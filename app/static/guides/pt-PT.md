@@ -851,6 +851,10 @@ obra, ou de obras diferentes.
 5. Clique em **Criar cover**. **Variações** a renderiza depois nas outras interpretações, e
    **Cantar de novo** dá outra voz sobre a mesma partitura, como com qualquer take.
 
+### Fazer uma versão de um take seu {#covering-one-of-your-own-takes}
+
+Também pode fazer uma versão de um take: na janela **Guardar**, **Usar como gravação** transforma-o numa gravação, tal como toca, com partitura e letra, sem correr nada de novo. Aparece em **De takes** no seletor de gravações, para uma versão ou um instrumental, pronta de imediato. Cante-o noutro estilo, com um LoRA, uma voz gravada ou letra nova na mesma melodia. O take e a gravação partilham um ficheiro, por isso não ocupa espaço extra, e apagar um deixa o outro. Um take cantado sem partitura não tem uma para trazer: carregue primeiro em **Transcrever**.
+
 ### Extrair a letra {#extracting-the-lyrics}
 
 **Extrair a letra**, ao lado de *Transcrever*, escreve o que a gravação canta: separa o vocal, escuta e coloca as linhas sob as secções da partitura. É feito quando você pede, não a cada transcrição, porque leva alguns minutos onde transcrever uma partitura leva segundos.

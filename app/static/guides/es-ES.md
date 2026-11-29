@@ -851,6 +851,10 @@ obra, o de obras distintas.
 5. Pulsa **Crear versión**. **Variaciones** la renderiza después en las otras interpretaciones, y
    **Cantar de nuevo** da otra voz sobre la misma partitura, como con cualquier toma.
 
+### Versionar una de tus tomas {#covering-one-of-your-own-takes}
+
+También puedes versionar una toma: en su ventana **Guardar**, **Usar como grabación** la convierte en una grabación, tal como suena, con su partitura y su letra, sin volver a ejecutar nada. Aparece en **De tomas** en el selector de grabaciones, para una versión o un instrumental, lista al momento. Cántala en otro estilo, con un LoRA, una voz grabada o letra nueva sobre la misma melodía. La toma y la grabación comparten un archivo, así que no ocupa más espacio, y borrar una deja la otra. Una toma cantada sin partitura no tiene una que aportar: pulsa antes **Transcribir**.
+
 ### Extraer la letra {#extracting-the-lyrics}
 
 **Extraer la letra**, junto a *Transcribir*, escribe lo que canta la grabación: separa la voz, la escucha y coloca los versos bajo las secciones de la partitura. Se hace cuando lo pides en vez de con cada transcripción, porque tarda un par de minutos donde transcribir una partitura tarda segundos.

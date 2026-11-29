@@ -851,6 +851,10 @@ partition complète avec ses accords.
 5. Appuyez sur **Créer la reprise**. **Variations** en fait ensuite le rendu dans les autres interprétations, et
    **Rechanter** donne une autre voix sur la même partition, comme pour toute prise.
 
+### Reprendre une de vos prises {#covering-one-of-your-own-takes}
+
+Une prise peut aussi être reprise : dans sa fenêtre **Enregistrer**, **Utiliser comme enregistrement** en fait un enregistrement, tel qu’il s’écoute, avec sa partition et ses paroles, sans rien relancer. Il apparaît sous **Depuis les prises** dans le choix d’enregistrement, pour une reprise ou un instrumental, prêt tout de suite. Chantez-la dans un autre style, avec un LoRA, une voix enregistrée ou de nouvelles paroles sur le même air. La prise et l’enregistrement partagent un fichier, donc sans place en plus, et supprimer l’un laisse l’autre. Une prise chantée sans partition n’en a pas à apporter : appuyez d’abord sur **Transcrire**.
+
 ### Extraire les paroles {#extracting-the-lyrics}
 
 **Extraire les paroles**, à côté de *Transcrire*, écrit ce que chante l'enregistrement : il sépare le chant, l'écoute et place les lignes sous les sections de la partition. Cela se fait sur demande plutôt qu'à chaque transcription, parce que cela prend quelques minutes là où transcrire une partition prend quelques secondes.

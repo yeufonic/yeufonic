@@ -36,7 +36,7 @@ Une interface web pour [YuE2](https://github.com/multimodal-art-projection/YuE),
 
 - **Une chanson depuis un prompt :** écrivez un plan de partition à partir d’un style et de paroles, modifiez-le, rendez-le.
 - **Choisissez votre moteur :** ComfyUI avec les nœuds YuE2, ou yue2.cpp (GGUF) pour les petits GPU.
-- **Reprenez un enregistrement :** transcrivez votre chanson, changez sa mélodie et ses accords, rendez une nouvelle version.
+- **Reprenez un enregistrement :** transcrivez votre chanson, changez sa mélodie et ses accords, rendez une nouvelle version. Ou reprendre une de vos prises, avec sa partition et ses paroles.
 - **Instrumentaux :** construisez la structure section par section, ou jouez la partition d’un enregistrement.
 - **Enregistrez un air :** chantez-le, fredonnez-le ou jouez-le, et faites de quelques mesures une chanson entière.
 - **Import MIDI** pour les reprises et les instrumentaux, avec piano roll et sons SF2.

@@ -36,7 +36,7 @@ Eine Weboberfläche für [YuE2](https://github.com/multimodal-art-projection/YuE
 
 - **Song aus einem Prompt:** einen Partiturplan aus Stil und Songtext schreiben, bearbeiten und rendern.
 - **Wähle deine Engine:** ComfyUI mit den YuE2-Nodes oder yue2.cpp (GGUF) für kleinere GPUs.
-- **Eine Aufnahme covern:** deinen Song transkribieren, Melodie und Akkorde ändern und eine neue Version rendern.
+- **Eine Aufnahme covern:** deinen Song transkribieren, Melodie und Akkorde ändern und eine neue Version rendern. Oder einen eigenen Take covern, mit Partitur und Text.
 - **Instrumentals:** die Struktur Abschnitt für Abschnitt aufbauen oder die Partitur einer Aufnahme spielen.
 - **Eine Melodie aufnehmen:** singen, summen oder spielen und ein paar Takte zu einem ganzen Song erweitern.
 - **MIDI-Import** für Covers und Instrumentals, mit Pianoroll und SF2-Klängen.

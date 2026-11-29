@@ -14,7 +14,7 @@ def _take(**fields):
 
 
 def test_a_take_becomes_a_recording_with_its_score_and_words_linked_not_copied(client):
-    take, audio = _take(title="Harbour Lights")
+    take, audio = _take(title="Paper Lanterns")
     r = client.post(f"/api/sources/from-take/{take['id']}")
     assert r.status_code == 200, r.text
     made = r.json()

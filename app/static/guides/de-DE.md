@@ -851,6 +851,10 @@ Werk oder aus verschiedenen.
 5. Drücke **Cover erstellen**. **Variationen** rendert es dann in den anderen Interpretationen, und
    **Erneut singen** gibt eine andere Stimme über dieselbe Partitur, wie bei jedem Take.
 
+### Einen eigenen Take covern {#covering-one-of-your-own-takes}
+
+Auch ein Take lässt sich covern: Im Dialog **Speichern** macht **Als Aufnahme verwenden** ihn zu einer Aufnahme, so wie er klingt, mit Partitur und Text, und nichts muss neu laufen. Sie steht unter **Aus Takes** in der Aufnahmeauswahl, für ein Cover oder ein Instrumental, sofort bereit. Sing ihn in einem anderen Stil, mit einem LoRA, einer aufgenommenen Stimme oder neuem Text auf dieselbe Melodie. Take und Aufnahme teilen sich eine Datei, also kein zusätzlicher Platz, und das Löschen des einen lässt das andere bestehen. Ein Take ohne Partitur bringt keine mit: Drücke zuerst **Transkribieren**.
+
 ### Den Text extrahieren {#extracting-the-lyrics}
 
 **Songtext extrahieren**, neben *Transkribieren*, schreibt auf, was die Aufnahme singt: Es trennt den Gesang, hört ihn an und legt die Zeilen unter die Teile der Partitur. Es wird auf Wunsch gemacht statt bei jeder Transkription, weil es ein paar Minuten dauert, wo das Transkribieren einer Partitur Sekunden braucht.

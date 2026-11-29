@@ -36,7 +36,7 @@ Een webinterface voor [YuE2](https://github.com/multimodal-art-projection/YuE), 
 
 - **Song uit een prompt:** schrijf een partituurplan vanuit een stijl en songtekst, bewerk het en render het.
 - **Kies je engine:** ComfyUI met de YuE2-nodes, of yue2.cpp (GGUF) voor kleinere GPU's.
-- **Een opname coveren:** transcribeer je song, verander melodie en akkoorden, render een nieuwe versie.
+- **Een opname coveren:** transcribeer je song, verander melodie en akkoorden, render een nieuwe versie. Of een eigen take coveren, met partituur en tekst.
 - **Instrumentals:** bouw de structuur sectie voor sectie op, of speel de partituur van een opname.
 - **Een melodie opnemen:** zing, neurie of speel hem, en maak van een paar maten een hele song.
 - **MIDI-import** voor covers en instrumentals, met pianorol en SF2-klanken.

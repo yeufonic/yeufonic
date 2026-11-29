@@ -919,6 +919,10 @@ work, or from different ones.
 5. Press **Create cover**. **Variations** then renders it in the other interpretations, and
    **Sing again** gives another voice over the same score, as with any take.
 
+### Covering one of your own takes {#covering-one-of-your-own-takes}
+
+A take can be covered too: in its **Save** dialog, **Use as a recording** makes it a recording, as it plays, with its score and its words, and nothing runs again. It is listed under **From takes** in the recording picker, for a cover or an instrumental, ready at once. Sing it in another style, with a LoRA, a recorded voice or new words over the same tune. The take and the recording share one file, so it takes no extra space, and deleting one leaves the other. A take sung with no score has none to bring: press **Transcribe** first.
+
 ### Extracting the lyrics {#extracting-the-lyrics}
 
 **Extract lyrics**, beside *Transcribe*, writes down what the recording sings: it separates the vocal, listens to it,

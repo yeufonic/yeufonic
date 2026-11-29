@@ -851,6 +851,10 @@ werk, of uit verschillend werk.
 5. Klik op **Cover maken**. **Variaties** rendert hem daarna in de andere interpretaties, en
    **Opnieuw zingen** geeft een andere stem op dezelfde partituur, zoals bij elke take.
 
+### Een eigen take coveren {#covering-one-of-your-own-takes}
+
+Ook een take kun je coveren: in het venster **Opslaan** maakt **Gebruiken als opname** er een opname van, zoals hij klinkt, met partituur en tekst, en er hoeft niets opnieuw te draaien. Hij staat onder **Uit takes** in de opnamekiezer, voor een cover of een instrumental, meteen klaar. Zing hem in een andere stijl, met een LoRA, een opgenomen stem of nieuwe tekst op dezelfde melodie. Take en opname delen één bestand, dus geen extra ruimte, en het ene verwijderen laat het andere staan. Een take zonder partituur heeft er geen om mee te brengen: druk eerst op **Transcriberen**.
+
 ### De tekst eruit halen {#extracting-the-lyrics}
 
 **Songtekst eruit halen**, naast *Transcriberen*, schrijft op wat de opname zingt: het scheidt de zang, luistert ernaar en zet de regels onder de delen van de partituur. Het gebeurt op verzoek in plaats van bij elke transcriptie, omdat het een paar minuten duurt waar het transcriberen van een partituur seconden kost.

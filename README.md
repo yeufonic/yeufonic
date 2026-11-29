@@ -42,7 +42,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 
 - **Song from a prompt:** write a score plan from a style and lyrics, edit it, render it.
 - **Choose your engine:** ComfyUI with the YuE2 nodes, or yue2.cpp (GGUF) for smaller GPUs.
-- **Cover a recording:** transcribe your song, change its melody and chords, render a new version.
+- **Cover a recording:** transcribe your song, change its melody and chords, render a new version. Or cover one of your own takes, with its score and words.
 - **Instrumentals:** build the structure section by section, or play a recording's score.
 - **Record a tune:** sing, hum or play one on an instrument, and expand a few bars into a whole song.
 - **MIDI import for covers and instrumentals:** MIDI editing with piano roll and sf2.

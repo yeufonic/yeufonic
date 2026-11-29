@@ -36,7 +36,7 @@ Una interfaz web para [YuE2](https://github.com/multimodal-art-projection/YuE), 
 
 - **Canción desde un prompt:** escribe un plan de partitura a partir de un estilo y una letra, edítalo y renderízalo.
 - **Elige tu motor:** ComfyUI con los nodos de YuE2, o yue2.cpp (GGUF) para GPU más pequeñas.
-- **Versiona una grabación:** transcribe tu canción, cambia su melodía y sus acordes y renderiza una versión nueva.
+- **Versiona una grabación:** transcribe tu canción, cambia su melodía y sus acordes y renderiza una versión nueva. O versionar una de tus tomas, con su partitura y su letra.
 - **Instrumentales:** construye la estructura sección a sección o toca la partitura de una grabación.
 - **Graba una melodía:** cántala, tararéala o tócala y convierte unos compases en una canción entera.
 - **Importación MIDI** para versiones e instrumentales, con piano roll y sonidos SF2.
