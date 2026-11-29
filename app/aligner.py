@@ -446,10 +446,19 @@ def sung_sections(lyrics_text: str) -> list[dict[str, Any]]:
     return out
 
 
-def align_lyrics_to_abc(abc_text: str, lyrics_text: str) -> str:
+# A section whose Vocal voice has fewer notes than this is not sung: a stray note or two a transcription left in an
+# intro or an interlude.  It is given no words, so the words meant for the next sung section are not started there.
+MIN_SUNG_NOTES = 4
+
+
+def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False) -> str:
     """Embed lyrics into an ABC score with accurate w: lines matched to vocal melody notes.
 
-    Preserves ABC headers, chords, instrument staves, and section markers.
+    Preserves ABC headers, chords, instrument staves, and section markers.  The sections keep the names the score
+    gives them unless `name_sections` is asked for: a MIDI import, whose sections have no names of their own, takes
+    them from the lyrics.  Renamed from words that were out of step with the sections (sections moved and words
+    not), a transcribed score's sections were named for the wrong music, and the render sang a chorus's words to
+    a verse.
     """
     if not abc_text or not lyrics_text or not lyrics_text.strip():
         return abc_text
@@ -600,7 +609,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str) -> str:
         s_start = s_item["bar"] * ticks_per_bar
         s_end = next_bar * ticks_per_bar
         sec_notes = [n for n in vocal_notes if s_start <= n["start_tick"] < s_end]
-        if sec_notes:
+        if len(sec_notes) >= MIN_SUNG_NOTES or (sec_notes and len(score_sections) == 1):
             vocal_score_sections.append({
                 "bar": s_item["bar"],
                 "text": s_item["text"],
@@ -719,7 +728,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str) -> str:
     for l_type, l_content, l_extra in parsed_lines:
         if l_type == "section":
             sec_bar = l_extra
-            new_tag = bar_to_section_tag.get(sec_bar)
+            new_tag = bar_to_section_tag.get(sec_bar) if name_sections else None
             if new_tag:
                 out_lines.append(new_tag)
             else:

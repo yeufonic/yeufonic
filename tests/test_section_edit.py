@@ -114,3 +114,50 @@ def test_the_words_note_says_what_the_words_need_after_each_kind_of_change():
     assert "took out 1 section" in lib("S.wordsNote(7, 6, false)") and "take their words out" in lib("S.wordsNote(7, 6, false)")
     assert "rearranged the sections" in lib("S.wordsNote(7, 7, true)")
     assert lib("S.wordsNote(7, 7, false)") is None                              # nothing changed, nothing to say
+
+
+# ---------------------------------------------------------------- the words go with their sections
+SUNG = ("X:1\nM:4/4\nL:1/16\nQ:1/4=90\nK:C\n"
+        '% intro\nV: Vocal\nz16|\nV: Ins\nc4e4g4e4|\n'
+        '% verse\nV: Vocal\nC4D4E4F4|G4A4B4c4|\nV: Ins\nA4c4e4c4|\n'
+        '% chorus\nV: Vocal\nc4B4A4G4|F4E4D4C4|\nV: Ins\nF4A4c4A4|\n'
+        '% interlude\nV: Vocal\nz12 C4|\nV: Ins\nF4A4c4A4|\n'
+        '% verse\nV: Vocal\nE4F4G4A4|B4c4d4e4|\nV: Ins\nA4c4e4a4|\n')
+WORDS = "[Verse]\nfirst verse words\n\n[Chorus]\nchorus words\n[male voice]\nmore chorus\n\n[Verse]\nsecond verse words\n"
+
+
+def run_words(abc, words, op):
+    script = ("const S = require(%s); let t=''; process.stdin.setEncoding('utf8'); process.stdin.on('data', c => t += c);"
+              "process.stdin.on('end', () => { const { abc, words, op } = JSON.parse(t);"
+              "console.log(JSON.stringify(S.changeWords(abc, words, op))); });" % json.dumps(str(MODULE)))
+    res = subprocess.run(["node", "-e", script], input=json.dumps({"abc": abc, "words": words, "op": op}),
+                         capture_output=True, text=True, check=True)
+    return json.loads(res.stdout)
+
+
+def blocks(words):
+    return [line for line in words.splitlines() if line.startswith("[") and "voice" not in line]
+
+
+def test_a_sung_section_takes_its_words_with_it():
+    out = run_words(SUNG, WORDS, {"act": "move", "index": 2, "to": 1})        # the chorus before the first verse
+    assert blocks(out) == ["[Chorus]", "[Verse]", "[Verse]"]
+    assert out.startswith("[Chorus]\nchorus words\n[male voice]\nmore chorus\n\n[Verse]\nfirst verse words")
+
+
+def test_a_wordless_section_moves_without_touching_the_words():
+    # The intro has no sung notes and the interlude one stray note: neither has words to move.
+    assert run_words(SUNG, WORDS, {"act": "move", "index": 0, "to": 3}) == WORDS
+    assert run_words(SUNG, WORDS, {"act": "move", "index": 3, "to": 1}) == WORDS
+
+
+def test_copying_and_removing_a_section_copy_and_remove_its_words():
+    copied = run_words(SUNG, WORDS, {"act": "copy", "index": 2})
+    assert blocks(copied) == ["[Verse]", "[Chorus]", "[Chorus]", "[Verse]"]
+    removed = run_words(SUNG, WORDS, {"act": "remove", "index": 1})
+    assert blocks(removed) == ["[Chorus]", "[Verse]"] and "first verse words" not in removed
+
+
+def test_words_that_do_not_pair_with_the_sung_sections_are_left_alone():
+    assert run_words(SUNG, "[Verse]\nonly one block\n", {"act": "move", "index": 2, "to": 1}) is None
+    assert run_words(SUNG, "[Verse]\na\n\n[Chorus]\n\n[Verse]\nb\n", {"act": "move", "index": 2, "to": 1}) is None

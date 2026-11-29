@@ -7826,6 +7826,8 @@ function loadWorkingScore() {
 function scoreBaseline(text) {
   State.savedAbc = text || '';
   State.sectionsOriginal = '';
+  State.wordsOriginal = '';
+  State.wordsFollowed = false;
   if (State.mode === 'cover' && $('structure-body')) { paintStructure(); }
   if (State.mode === 'inst' && $('structure-body')) { paintInstSource(); }
   paintStructureNotice();
@@ -10376,7 +10378,7 @@ function sectionsFromScore() {
 
 /* What a cover's words need after its sections changed (see ScoreSections.wordsNote). */
 function sectionWordsNote(spans) {
-  if (typeof ScoreSections === 'undefined' || !State.sectionsOriginal) { return ''; }
+  if (typeof ScoreSections === 'undefined' || !State.sectionsOriginal || State.wordsFollowed) { return ''; }
   var before = scoreSectionSpans(State.sectionsOriginal).map(function (span) { return span.was; });
   var after = spans.map(function (span) { return span.was; });
   var reordered = before.length === after.length && before.join('|') !== after.join('|');
@@ -10570,15 +10572,30 @@ function changeSections(act, index, to) {
     paintStructure();
     return;
   }
+  var lyricsBox = $('lyrics');
   if (act === 'restore') {
     if (!State.sectionsOriginal) { return; }
     box.value = State.sectionsOriginal;
+    if (State.wordsOriginal && lyricsBox) { lyricsBox.value = State.wordsOriginal; lyricsBox.dispatchEvent(new Event('input')); }
+    State.wordsOriginal = '';
+    State.wordsFollowed = false;
   } else {
     if (typeof ScoreSections === 'undefined') { return; }
-    var next = ScoreSections.change(box.value, { act: act, index: index, to: to });
+    var op = { act: act, index: index, to: to };
+    var next = ScoreSections.change(box.value, op);
     if (next === null || next === box.value) { return; }
+    // The words go with their sections: they are paired with the score's sections in order, so a section moved
+    // without its words is sung with another's.  Words that cannot be paired that way stay, and the note says so.
+    var words = lyricsBox && State.mode !== 'inst' && lyricsHaveWords(lyricsBox.value) && ScoreSections.changeWords
+      ? ScoreSections.changeWords(box.value, lyricsBox.value, op) : null;
     if (!State.sectionsOriginal) { State.sectionsOriginal = box.value; }
     box.value = next;
+    if (words !== null && words !== lyricsBox.value) {
+      if (!State.wordsOriginal) { State.wordsOriginal = lyricsBox.value; }
+      lyricsBox.value = words;
+      lyricsBox.dispatchEvent(new Event('input'));
+    }
+    State.wordsFollowed = words !== null;
   }
   box.dispatchEvent(new Event('input'));
   followRecordingCap();               // a cap the score set follows the score, as it does when the recording is chosen

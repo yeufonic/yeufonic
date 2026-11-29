@@ -1031,7 +1031,7 @@ def parse_midi(
 
     if extracted_lyrics:
         from . import aligner
-        abc_text = aligner.align_lyrics_to_abc(abc_text, extracted_lyrics)
+        abc_text = aligner.align_lyrics_to_abc(abc_text, extracted_lyrics, name_sections=True)
 
     min_score_dur = round(total_bars * (num * (4.0 / den)) * (60.0 / bpm), 2)
     if duration_sec < min_score_dur and total_bars == 4:

@@ -125,7 +125,7 @@ V: Ins
 
 
 def test_align_lyrics_updates_abc_section_tags():
-    """Verify that structured lyrics update ABC section comments to % chorus, % bridge, etc."""
+    """A MIDI import's sections take their names from structured lyrics: % chorus, % bridge, etc."""
     abc = """X:1
 T:Multi Section Test
 M:4/4
@@ -159,10 +159,44 @@ Here it comes
 [Outro]
 Yeah yeah yeah
 """
-    aligned = aligner.align_lyrics_to_abc(abc, lyrics)
+    aligned = aligner.align_lyrics_to_abc(abc, lyrics, name_sections=True)
     assert "% verse" in aligned
     assert "% chorus" in aligned
     assert "% outro" in aligned
+    # Any other score keeps the names it has, whatever the words call their sections.
+    kept = aligner.align_lyrics_to_abc(abc, lyrics)
+    assert [line for line in kept.splitlines() if line.startswith("% ")] == ["% verse"] * 3
+
+
+def test_moved_sections_keep_their_names_and_a_stray_note_gets_no_words():
+    """Sections moved and words not: each section keeps its own name, so the render is told what the music is, and an
+    interlude with one stray note from the transcription is not started on the next verse's words."""
+    abc = """X:1
+M:4/4
+L:1/16
+Q:1/4=100
+K:C
+% chorus
+V: Vocal
+C4D4E4F4|G4A4B4c4|
+V: Ins
+[CEG]16|[CEG]16|
+% interlude
+V: Vocal
+z12 C4|z16|
+V: Ins
+[CEG]16|[CEG]16|
+% verse
+V: Vocal
+E4F4G4A4|B4c4d4e4|
+V: Ins
+[A,CE]16|[CEG]16|
+"""
+    lyrics = "[Verse]\nfirst line here\nsecond line now\n\n[Chorus]\nsing it out loud\nsing it once more\n"
+    aligned = aligner.align_lyrics_to_abc(abc, lyrics)
+    assert [line for line in aligned.splitlines() if line.startswith("% ")] == ["% chorus", "% interlude", "% verse"]
+    interlude = aligned.split("% interlude")[1].split("% verse")[0]
+    assert "w:" not in interlude
 
 
 def test_build_render_graph_strips_w_lines():
