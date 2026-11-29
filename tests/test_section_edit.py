@@ -161,3 +161,20 @@ def test_copying_and_removing_a_section_copy_and_remove_its_words():
 def test_words_that_do_not_pair_with_the_sung_sections_are_left_alone():
     assert run_words(SUNG, "[Verse]\nonly one block\n", {"act": "move", "index": 2, "to": 1}) is None
     assert run_words(SUNG, "[Verse]\na\n\n[Chorus]\n\n[Verse]\nb\n", {"act": "move", "index": 2, "to": 1}) is None
+
+
+def test_a_heading_with_no_words_goes_with_its_wordless_section():
+    # [Intro] and [Interlude] have no lines: they pair with the intro and the interlude (one stray note), so moving a
+    # sung section still takes its words, and the headings stay with their own sections.
+    words = "[Intro]\n\n[Verse]\nfirst verse words\n\n[Chorus]\nchorus words\n\n[Interlude]\n\n[Verse]\nsecond verse words\n"
+    out = run_words(SUNG, words, {"act": "move", "index": 2, "to": 0})        # the chorus to the top
+    assert blocks(out) == ["[Chorus]", "[Intro]", "[Verse]", "[Interlude]", "[Verse]"]
+    moved = run_words(SUNG, words, {"act": "move", "index": 0, "to": 2})      # the intro after the chorus
+    assert blocks(moved) == ["[Verse]", "[Chorus]", "[Intro]", "[Interlude]", "[Verse]"]
+
+
+def test_headings_that_do_not_pair_go_with_the_words_after_them():
+    # One heading for two wordless sections: it travels with the block of words that follows it.
+    words = "[Intro]\n\n[Verse]\nfirst verse words\n\n[Chorus]\nchorus words\n\n[Verse]\nsecond verse words\n"
+    out = run_words(SUNG, words, {"act": "move", "index": 2, "to": 0})
+    assert blocks(out) == ["[Chorus]", "[Intro]", "[Verse]", "[Verse]"]

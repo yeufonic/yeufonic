@@ -123,25 +123,46 @@
 
   /**
    * The words rearranged as `op` rearranges the score's sections (move, copy, remove, as change() takes), so each
-   * sung section keeps its own words.  The words' blocks are paired in order with the sections that are sung; a
-   * wordless section (an intro, an interlude) has none and moving it leaves the words as they are.  Returns null when
-   * the words cannot be paired that way (a block for every sung section, each with words): the note says what to do.
+   * section keeps its own words.  The blocks with words are paired in order with the sections that are sung; a block
+   * that is only a heading ([Intro], [Bridge] with no lines) is paired in order with the wordless sections when there
+   * are as many of each, and otherwise goes with the block of words after it.  Returns null when the words cannot be
+   * paired that way (a block of words for every sung section): the note says what to do.
    */
   function changeWords(abc, words, op) {
     var parts = parse(abc).parts;
     var split = wordBlocks(words);
     var hasWords = function (block) { return block.slice(1).some(function (line) { return line.trim() && !BLOCK.test(line); }); };
-    if (!parts.length || !split.blocks.length || !split.blocks.every(hasWords)) { return null; }
-    var next = 0;
-    var items = parts.map(function (part) { return vocalNoteCount(part) >= SUNG ? next++ : null; });
-    if (next !== split.blocks.length) { return null; }
+    if (!parts.length || !split.blocks.length) { return null; }
+    var full = [], bare = [];
+    split.blocks.forEach(function (block, index) { (hasWords(block) ? full : bare).push(index); });
+    var sung = parts.map(function (part) { return vocalNoteCount(part) >= SUNG; });
+    var sungCount = sung.filter(Boolean).length;
+    if (sungCount !== full.length) { return null; }
+    var paired = bare.length === sung.length - sungCount;       // a heading for each wordless section
+    // What each section brings with it: a sung one its block of words (and, when headings are not paired, the
+    // headings just before that block); a wordless one its heading, when they are paired.
+    var withSection = [], nextFull = 0, nextBare = 0, waiting = [];
+    var tail = [];
+    if (!paired) {
+      var owner = {};
+      split.blocks.forEach(function (block, index) {
+        if (full.indexOf(index) >= 0) { owner[index] = waiting; waiting = []; } else { waiting.push(index); }
+      });
+      tail = waiting;
+      parts.forEach(function (part, i) {
+        if (sung[i]) { var w = full[nextFull++]; withSection.push(owner[w].concat([w])); } else { withSection.push([]); }
+      });
+    } else {
+      parts.forEach(function (part, i) { withSection.push(sung[i] ? [full[nextFull++]] : [bare[nextBare++]]); });
+    }
     var order = change(parts.map(function (part, i) { return '% s' + i + '\n'; }).join(''), op);   // the same op, on markers
     if (order === null) { return null; }
-    var moved = order.split('\n').filter(Boolean).map(function (line) { return items[Number(line.slice(3))]; })
-      .filter(function (item) { return item !== null; });
+    var picked = [];
+    order.split('\n').filter(Boolean).forEach(function (line) { picked = picked.concat(withSection[Number(line.slice(3))]); });
+    picked = picked.concat(tail);
     var trim = function (lines) { var out = lines.slice(); while (out.length && !out[out.length - 1].trim()) { out.pop(); } return out; };
     var head = trim(split.head);
-    var text = moved.map(function (item) { return trim(split.blocks[item]).join('\n'); }).join('\n\n');
+    var text = picked.map(function (index) { return trim(split.blocks[index]).join('\n'); }).join('\n\n');
     return (head.length ? head.join('\n') + '\n\n' : '') + text + (/\n$/.test(words) ? '\n' : '');
   }
 
