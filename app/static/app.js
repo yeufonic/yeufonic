@@ -8015,6 +8015,9 @@ async function saveScore(silent) {
   if (!scoreIsDirty()) { return true; }
   // A Jam pass open in the editor keeps the score it was made with: an edit goes with the render, onto the new take.
   if (jamPassInEditor()) { return true; }
+  // Sections rearranged here are not saved over the recording or the take as they go: they are made into the next
+  // cover or render, and Reset undoes them.  Saving them was what made a recording forget its own order.
+  if (silent && sectionsRearranged()) { return true; }
   var takeId = takeIdInEditor();
   var source = currentSource();
   var url = takeId ? '/api/takes/' + takeId + '/score'
@@ -10376,6 +10379,36 @@ function sectionsFromScore() {
   return State.mode === 'cover' && scoreSectionSpans($('abc').value).length > 0;
 }
 
+/* Reset, beside the Structure heading: an undo for rearranging the sections while editing.  It shows only once the
+   sections have been moved, copied or taken out here, and puts the score, and the words that moved with it, back as
+   the editor opened them.  A rearrangement is not saved over the recording or the take (sectionsRearranged): it goes
+   with the cover or render made from it, so leaving the editor and opening it again shows the sections as they were. */
+function sectionMusic(abc) {
+  if (typeof ScoreSections === 'undefined') { return ''; }
+  return ScoreSections.parse(abc).parts.map(function (part) {
+    return part.split('\n').filter(function (line) { return !/^\s*w:/i.test(line) && line.charAt(0) !== '%'; }).join('\n').trim();
+  }).join('\n\u00a7\n');
+}
+function sectionsRearranged() {
+  return Boolean(State.sectionsOriginal) && sectionMusic(State.sectionsOriginal) !== sectionMusic($('abc').value);
+}
+function paintStructureReset() {
+  var total = $('structure-total');
+  if (!total) { return; }
+  var button = $('structure-reset');
+  if (!button) {
+    button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'structure-reset';
+    button.className = 'chip action compact structure-reset';
+    button.addEventListener('click', function () { changeSections('restore'); });
+    total.insertAdjacentElement('beforebegin', button);
+  }
+  button.textContent = t('Reset');
+  button.title = t('Put the sections back as they were');
+  button.classList.toggle('hidden', !(sectionsFromScore() && sectionsRearranged()));
+}
+
 /* What a cover's words need after its sections changed (see ScoreSections.wordsNote). */
 function sectionWordsNote(spans) {
   if (typeof ScoreSections === 'undefined' || !State.sectionsOriginal || State.wordsFollowed) { return ''; }
@@ -10399,6 +10432,7 @@ function endedShortNote(total) {
 
 function paintStructure() {
   var cover = State.mode === 'cover';
+  if ($('structure-reset') && !sectionsFromScore()) { $('structure-reset').classList.add('hidden'); }
   if ($('structure-field') && (cover || State.mode === 'inst')) {
     $('structure-field').style.display = (State.mode === 'inst' || sectionsFromScore()) ? '' : 'none';
   }
@@ -10413,6 +10447,7 @@ function paintStructure() {
     var fit = typeof ScoreSections !== 'undefined' ? ScoreSections.capCheck(total, cap) : { over: false };
     $('structure-total').textContent = total ? t('{time} in all{value}', { time: clock(total), value: cap ? ' ' + t('· cap {time}', { time: clock(cap) }) : '' }) : '';
     $('structure-total').classList.toggle('over', fit.over);
+    paintStructureReset();
     var changed = Boolean(State.sectionsOriginal) && State.sectionsOriginal !== $('abc').value;
     var button = function (act, index, label, title, off) {
       return '<button type="button" class="struct-btn" data-sec-act="' + act + '" data-i="' + index + '" title="' + title + '"' +
@@ -10435,7 +10470,6 @@ function paintStructure() {
           (changed ? '' : endedShortNote(total)) +
           (fit.over ? '<p class="struct-note over">' + t('The cap is {time}, so the render would stop {time2} before the end of the score.', { time: clock(cap), time2: clock(fit.short) }) + ' <button type="button" class="chip action" data-sec-act="cap">' + t('Raise the cap to {time}', { time: clock(fit.raiseTo) }) + '</button></p>' : '') +
           (cover && changed ? sectionWordsNote(spans) : '') +
-          (changed ? '<p class="struct-note"><button type="button" class="chip action" data-sec-act="restore">' + t('Restore the original sections') + '</button></p>' : '') +
           (cover ? '' : '<p class="struct-note"><button type="button" class="chip action" data-sec-act="restructure">' + t('Write a new structure') + '</button></p>')
       : '<p class="struct-note">' + t('The sections come from the recording\'s score once it is transcribed.') + '</p>';
     if (!cover) { $('structure-preview').textContent = spans.length ? spans.map(function (span) { return '[' + span.name + ']'; }).join(' ') : '[instrumental]'; }

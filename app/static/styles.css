@@ -9554,3 +9554,6 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .save-as-recording { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 .save-as-recording .ghost { justify-self: start; }
 .save-as-recording.made .hint { color: var(--good, var(--ink-strong)); }
+
+/* Reset, beside the Structure heading: there only while the sections differ from the first ones. */
+.structure-reset { margin-left: 10px; margin-right: auto; }
