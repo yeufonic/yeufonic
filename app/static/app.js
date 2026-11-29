@@ -14750,7 +14750,8 @@ function paintTransport() {
     : playableTakes().length >= 2;
   $('btn-prev').disabled = !canStep;
   $('btn-next').disabled = !canStep;
-  $('btn-mute').classList.toggle('on', Boolean(audio.muted || audio.volume === 0));
+  $('btn-mute').classList.toggle('on', Boolean(audio.muted || Number($('volume').value) === 0));   // not an end fade
+  paintEndFade();
   paintEdTransport();
   paintSheet();
   if (window.Jam && window.Jam.isOpen() && typeof window.Jam.onTransportChange === 'function') {
@@ -16028,8 +16029,134 @@ function syncWaveRatio() {
   }
 }
 
+/* ------------------------------------------------------------ end fade
+   A fade over the last seconds of a take whose recording stops abruptly: one click on the player's fade button turns
+   it on, at the length set in Settings, and its pop-up changes the length or turns it off.  Nothing is written to the
+   take's audio: the player brings the volume down as the end comes, and a saved file (FLAC, WAV, MP3, video, DAW) is
+   written with the same fade.  Kept per take (end_fade). */
+var END_FADE = { gain: 1, saving: null };
+
+function endFadeOf(take) {
+  var seconds = take ? Number(take.end_fade) : 0;
+  return seconds > 0 ? seconds : 0;
+}
+
+function endFadeDefault() {
+  var seconds = Number(setting('playback.end_fade', 5));
+  return seconds > 0 ? seconds : 5;
+}
+
+/* The player's volume, times how far into the fade the take is.  Left alone while Jam's sync owns the volume. */
+function applyEndFade() {
+  var audio = $('audio');
+  if (!audio || !$('volume')) { return; }
+  if (window.Jam && typeof window.Jam.isSyncActive === 'function' && window.Jam.isSyncActive()) { return; }
+  var take = State.loadedId ? currentTake() : null;
+  var seconds = take && take.id === State.loadedId ? endFadeOf(take) : 0;
+  var gain = 1;
+  if (seconds && isFinite(audio.duration) && audio.duration > 0) {
+    var left = audio.duration - audio.currentTime;
+    if (left < seconds) { gain = Math.max(0, Math.min(1, left / seconds)); }
+  }
+  var want = (Number($('volume').value) / 100) * gain;
+  END_FADE.gain = gain;
+  if (Math.abs(audio.volume - want) > 0.002) { audio.volume = want; }
+}
+
+function paintEndFade() {
+  var button = $('btn-endfade');
+  if (!button) { return; }
+  var take = currentTake();
+  var on = Boolean(take && endFadeOf(take));
+  button.disabled = !take || !take.has_audio;
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  button.title = on ? t('Fades out over the last {seconds} s', { seconds: endFadeOf(take) }) : t('Fade out the end');
+  var pop = $('endfade-pop');
+  if (pop && !pop.classList.contains('hidden')) { paintEndFadePop(take); }
+}
+
+function paintEndFadePop(take) {
+  var seconds = endFadeOf(take);
+  $('endfade-on').checked = Boolean(seconds);
+  var shown = seconds || Number($('endfade-length').value) || endFadeDefault();
+  $('endfade-length').value = shown;
+  $('endfade-value').textContent = t('{seconds} s', { seconds: shown });
+  $('endfade-length').disabled = !seconds;
+}
+
+async function saveEndFade(take, seconds) {
+  var value = seconds ? Math.round(seconds * 10) / 10 : null;
+  take.end_fade = value;
+  (State.takes || []).forEach(function (item) { if (item.id === take.id) { item.end_fade = value; } });
+  if (State.loadedTake && State.loadedTake.id === take.id) { State.loadedTake.end_fade = value; }
+  applyEndFade();
+  paintEndFade();
+  try {
+    await api('/api/takes/' + encodeURIComponent(take.id) + '/end-fade', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seconds: value })
+    });
+  } catch (err) {
+    statusLine(t('Could not save the fade: {message}', { message: err.message }), 'bad');
+  }
+}
+
+function closeEndFadePop() {
+  var pop = $('endfade-pop');
+  if (pop) { pop.classList.add('hidden'); }
+}
+
+function wireEndFade() {
+  var button = $('btn-endfade');
+  if (!button || $('endfade-pop')) { return; }
+  var pop = document.createElement('div');
+  pop.id = 'endfade-pop';
+  pop.className = 'endfade-pop hidden';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', t('Fade out the end'));
+  pop.innerHTML =
+    '<label class="endfade-row"><span>' + esc(t('Length')) + '</span>' +
+      '<input type="range" id="endfade-length" min="1" max="30" step="0.5">' +
+      '<span id="endfade-value" class="muted"></span></label>' +
+    '<label class="check endfade-row"><input type="checkbox" id="endfade-on"> ' + esc(t('Fade out')) + '</label>' +
+    '<p class="hint">' + esc(t('Heard as it plays, and written into a file only when the take is saved.')) + '</p>';
+  document.body.appendChild(pop);
+  button.addEventListener('click', function (event) {
+    event.stopPropagation();
+    var take = currentTake();
+    if (!take || !take.has_audio) { return; }
+    if (!pop.classList.contains('hidden')) { closeEndFadePop(); return; }
+    // One click turns it on at the length in Settings; the pop-up is there to change it, or turn it off.
+    if (!endFadeOf(take)) { saveEndFade(take, endFadeDefault()); }
+    var box = button.getBoundingClientRect();
+    pop.classList.remove('hidden');
+    pop.style.right = Math.max(8, window.innerWidth - box.right) + 'px';
+    pop.style.bottom = (window.innerHeight - box.top + 8) + 'px';
+    paintEndFadePop(take);
+  });
+  pop.addEventListener('click', function (event) { event.stopPropagation(); });
+  $('endfade-length').addEventListener('input', function () {
+    $('endfade-value').textContent = t('{seconds} s', { seconds: Number($('endfade-length').value) });
+  });
+  $('endfade-length').addEventListener('change', function () {
+    var take = currentTake();
+    if (take && $('endfade-on').checked) { saveEndFade(take, Number($('endfade-length').value)); }
+  });
+  $('endfade-on').addEventListener('change', function () {
+    var take = currentTake();
+    if (!take) { return; }
+    saveEndFade(take, $('endfade-on').checked ? Number($('endfade-length').value) || endFadeDefault() : null);
+  });
+  // Anywhere else closes it: on pointerdown, since some of the page stops its clicks from reaching the document.
+  document.addEventListener('pointerdown', function (event) {
+    if (!pop.contains(event.target) && !button.contains(event.target)) { closeEndFadePop(); }
+  });
+  document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closeEndFadePop(); } });
+}
+
 function waveLoop() {
   abLoopCheck();
+  applyEndFade();
   syncWaveRatio();
   // Not under the full-screen visualizer, which covers it (it redraws the waveform on closing).
   if (!document.body.classList.contains('visualizer-open')) {
@@ -16233,6 +16360,8 @@ function wireTransport() {
   });
   $('volume').addEventListener('input', function () {
     audio.volume = Number($('volume').value) / 100;
+    END_FADE.gain = 1;
+    applyEndFade();
     audio.muted = false;
     if (window.Jam && typeof window.Jam.onVolumeChange === 'function') { window.Jam.onVolumeChange(); }
     try { localStorage.setItem('yue2.volume', $('volume').value); } catch (err) { /* private mode */ }
@@ -16286,7 +16415,10 @@ function wireTransport() {
       updateTimes(); paintTransport(); paintAudition();
     });
   });
-  audio.addEventListener('timeupdate', function () { abLoopCheck(); updateTimes(); });
+  audio.addEventListener('timeupdate', function () { abLoopCheck(); updateTimes(); applyEndFade(); });
+  audio.addEventListener('seeked', applyEndFade);
+  audio.addEventListener('loadedmetadata', applyEndFade);
+  wireEndFade();
   audio.addEventListener('seeked', function () { ABLOOP.last = audio.currentTime || 0; });
   if ($('btn-abloop')) { $('btn-abloop').addEventListener('click', abLoopPress); }
   paintAbLoop();

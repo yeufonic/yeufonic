@@ -9573,3 +9573,14 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .lora-section-head { margin: 22px 0 4px; font-size: 0.95rem; }
 .lora-section-head .muted { font-weight: 400; margin-left: 4px; }
 .lora-section-hint { margin: 0 0 10px; }
+
+/* The end fade's pop-up, above its button at the right of the player. */
+#btn-endfade.on { color: var(--accent); }
+.endfade-pop { position: fixed; z-index: 60; width: 290px; padding: 12px 14px; border-radius: 14px;
+  background: var(--panel, #1c1814); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: grid; gap: 10px; }
+.endfade-pop .endfade-row { display: flex; align-items: center; gap: 10px; }
+.endfade-pop input[type="range"] { flex: 1; min-width: 0; }
+.endfade-pop #endfade-value { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.endfade-pop .hint { margin: 0; }
+.endfade-pop.hidden { display: none; }

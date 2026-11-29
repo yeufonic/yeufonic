@@ -116,6 +116,16 @@ SETTINGS_SPEC: list[dict] = [
                 "long a render that will not stop is let run. Each take's own cap is in the editor.",
     },
     {
+        "key": "playback.end_fade",
+        "group": "audio",
+        "label": "End fade length",
+        "type": "select",
+        "default": "5",
+        "options": [{"value": str(seconds), "label": f"{seconds} seconds"} for seconds in (2, 3, 5, 8, 10, 15, 20)],
+        "help": "How long the fade-out is when you turn it on for a take in the player, to soften an ending that stops "
+                "abruptly. Each take's own length can be changed there.",
+    },
+    {
         "key": "jam.pass_seconds",
         "group": "audio",
         "label": "Length of a Jam pass",
@@ -5763,11 +5773,19 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
         shown = artwork.shown_path(take_id, take["parent_id"])   # the picture its card shows
         if not shown:
             raise HTTPException(409, "this take has no picture, so there is no video to make")
-        library.video_copy(src, shown[1], out, take["title"] or "", words, progress=progress)
+        library.video_copy(src, shown[1], out, take["title"] or "", words, progress=progress, end_fade=_end_fade_of(take))
         return
     codec = ["-c:a", "pcm_s24le"] if deep and fmt == "wav" else SAVE_FORMATS[fmt][1]
     library.tagged_copy(src, out, fmt, codec, take["title"] or "", words, library.music_tags(take["abc"]),
-                        progress=progress)
+                        progress=progress, end_fade=_end_fade_of(take))
+
+
+def _end_fade_of(take) -> float | None:
+    """The end fade chosen in the player for this take, written into a file only as it is saved."""
+    try:
+        return float(take["end_fade"]) if take["end_fade"] else None
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
 
 
 def _save_format(format: str | None) -> str | None:
@@ -5796,7 +5814,7 @@ def take_audio(
     _save_format(format)
     if download and fx:
         raise HTTPException(409, "this page is from before an update: reload it, then save again")
-    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
     safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
@@ -5839,7 +5857,7 @@ class PrepareDownloadIn(BaseModel):
 async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     """Start making the file a Save hands over; answers a token to ask after it with."""
     fmt = _save_format(body.format)
-    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, duration FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, duration, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
     if fmt == VIDEO_FORMAT and not artwork.shown_path(take_id, take["parent_id"]):
@@ -6225,7 +6243,7 @@ async def export_mastered_take(
     tagging and encoding to the requested format (FLAC, MP3, or WAV).
     If prepare=True, returns JSON {"download_url": ...} so browser triggers a native HTTP download prompt."""
     fmt = _save_format(format.lower())
-    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
 
@@ -6341,7 +6359,7 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
             upload.write_bytes(data)
             source = upload
         await asyncio.to_thread(library.tagged_copy, source, wav, "wav", ["-c:a", "pcm_s24le"], take["title"] or "",
-                                None, library.music_tags(take["abc"]))
+                                None, library.music_tags(take["abc"]), None, _end_fade_of(take))
         midi_bytes = None
         if midi_file is not None:
             midi_bytes = await midi_file.read()
@@ -6395,6 +6413,19 @@ def download_mastered_take(take_id: str, token: str = Query(...), recipe: bool =
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
         background=BackgroundTask(out_path.unlink, missing_ok=True)
     )
+
+
+class EndFadeIn(BaseModel):
+    seconds: float | None = Field(None, ge=0.5, le=60.0)
+
+
+@app.put("/api/takes/{take_id}/end-fade")
+def set_end_fade(take_id: str, body: EndFadeIn) -> dict:
+    """The fade over the take's last seconds, chosen in the player; empty for none.  Nothing is written to its audio:
+    the player plays it, and a saved file has it."""
+    if not execute("UPDATE takes SET end_fade = ? WHERE id = ?", (body.seconds, take_id)):
+        raise HTTPException(404, "no such take")
+    return {"id": take_id, "end_fade": body.seconds}
 
 
 @app.post("/api/takes/{take_id}/normalise")

@@ -1779,6 +1779,8 @@ The player bar stays visible at the bottom of the screen across the library, pla
 
 **Loop a part.** Press **A–B** at the start of a part, such as a chorus, and again at its end: the part is shaded on the waveform and plays round and round. Press **A–B** once more to let it go. Another take starts with no part set.
 
+**Fade out the end.** When a take stops abruptly, press the fade button at the far right of the player: the take fades out over its last seconds, at the length set in Settings → Audio, Takes & Stems (**End fade length**). It opens a small pop-up to change the length, or untick **Fade out** to turn it off. Each take keeps its own. Nothing is written to the take's audio: you hear the fade as it plays, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
+
 | Key | Does |
 |---|---|
 | Space | play or pause |

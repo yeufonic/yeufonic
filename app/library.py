@@ -648,19 +648,33 @@ def run_ffmpeg(cmd: list[str], timeout: float, progress=None, seconds: float | N
             proc.kill()
 
 
+def end_fade_filter(src: Path, seconds: float | None) -> list[str]:
+    """ffmpeg's arguments for a take's end fade (chosen in the player): its last `seconds` brought down to silence, as the
+    player plays it.  None when there is none, or the take is too short to say where it ends."""
+    if not seconds or seconds <= 0:
+        return []
+    total = audio_duration(src)
+    if not total:
+        return []
+    seconds = min(float(seconds), total)
+    return ["-af", f"afade=t=out:st={max(0.0, total - seconds):.3f}:d={seconds:.3f}"]
+
+
 def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title: str,
-                lyrics: str | None, music: dict[str, str] | None = None, progress=None) -> None:
+                lyrics: str | None, music: dict[str, str] | None = None, progress=None,
+                end_fade: float | None = None) -> None:
     """The take at src as a file to hand over, in fmt, with its tags.  A FLAC is copied
     rather than encoded again.  WAV has nowhere for lyrics, and ffmpeg's own tags suit it.
     `music` is the tempo and key from the score (music_tags), for a DAW or DJ program.
     Nothing here changes the sound: a mastered file is rendered by the rack in the browser,
     the same chain that plays it, and arrives here already processed."""
     music = music or {}
+    fade = end_fade_filter(src, end_fade)
     carried = {k: v for k, v in file_tags(src).items()
                if k.lower() != "encoder" and not (music and k.lower() in MUSIC_TAG_NAMES)}
 
     if fmt == "wav":
-        run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *(codec or []),
+        run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *fade, *(codec or []),
                     "-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}",
                     "-metadata", f"encoded_by=Yeufonic {config.VERSION}", str(dest)],
                    300, progress, audio_duration(src) if progress else None)
@@ -678,8 +692,10 @@ def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title:
             chosen_codec = codec or ["-c:a", "flac"]
     else:
         chosen_codec = codec or ["-c", "copy"]
+    if fade and chosen_codec == ["-c", "copy"]:      # a fade is a new encode: FLAC again, which loses nothing
+        chosen_codec = ["-c:a", "flac"]
 
-    run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *chosen_codec, *untagged, str(dest)],
+    run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *fade, *chosen_codec, *untagged, str(dest)],
                300, progress, audio_duration(src) if progress else None)
     if fmt == "mp3":
         dest.write_bytes(id3_tag(title, lyrics, carried, music) + dest.read_bytes())
@@ -695,13 +711,15 @@ def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title:
 
 
 
-def video_copy(src: Path, picture: Path, dest: Path, title: str, lyrics: str | None, progress=None) -> None:
+def video_copy(src: Path, picture: Path, dest: Path, title: str, lyrics: str | None, progress=None,
+               end_fade: float | None = None) -> None:
     """The take at src as an MP4 that shows its picture for the length of the song: a file that messaging apps
     such as WhatsApp send and play as a video, where an audio file goes as a document.  H.264 and AAC, which
     phones play everywhere.  The picture is one frame a second, with a keyframe every ten minutes: it never
     changes, so the picture costs about as much as a cover image.  Transparent parts of an older picture (cut
     out from its background) come out black."""
     seconds = audio_duration(src)
+    fade = end_fade_filter(src, end_fade)
     length = ["-t", f"{seconds:.3f}"] if seconds else ["-shortest"]
     tags = ["-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}"]
     if lyrics:
@@ -710,6 +728,7 @@ def video_copy(src: Path, picture: Path, dest: Path, title: str, lyrics: str | N
                 "-i", str(src), "-map", "0:v", "-map", "1:a", *length,
                 "-vf", "premultiply=inplace=1,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
                 "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "20", "-g", "600",
+                *fade,
                 "-c:a", "aac", "-b:a", "192k", "-map_metadata", "-1", *tags, "-movflags", "+faststart",
                 str(dest)],
                900, progress, seconds)

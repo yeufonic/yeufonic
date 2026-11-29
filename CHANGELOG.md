@@ -37,6 +37,10 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Fade out the end.** A fade button at the right of the player fades a take out over its last seconds, for one that stops abruptly: one click turns it on at the length set in Settings → Audio, Takes & Stems (**End fade length**), and its pop-up changes the length or turns it off. Each take keeps its own. Nothing is written to the take's audio: the player plays the fade, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
+
 ## 0.0.76 (2026-11-29)
 
 - **Fix: a cover's words did not follow its rearranged sections when some blocks were only a heading.** Words holding a heading with no lines, such as [Intro] or [Bridge] over an instrumental passage, stayed where they were when a section moved, and the note asked for them to be moved by hand. Headings now pair with the wordless sections, or go with the words after them.

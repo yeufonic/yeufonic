@@ -185,7 +185,8 @@ CREATE TABLE IF NOT EXISTS takes (
     hook_abc TEXT,
     hook_section TEXT,
     cfg_scale REAL,
-    voice_mix TEXT
+    voice_mix TEXT,
+    end_fade REAL
 );
 CREATE TABLE IF NOT EXISTS identities (
     id TEXT PRIMARY KEY,
@@ -641,6 +642,13 @@ def _source_origin() -> None:
         execute("ALTER TABLE sources ADD COLUMN origin TEXT NOT NULL DEFAULT 'upload'")
 
 
+def _end_fade() -> None:
+    """A fade over a take's last seconds, chosen in the player: heard as it plays and written into a file only when the
+    take is saved.  Empty for none."""
+    if "end_fade" not in _columns("takes"):
+        execute("ALTER TABLE takes ADD COLUMN end_fade REAL")
+
+
 def _source_take() -> None:
     """The take a recording was made from (Use as a recording), so the take can say it has one and the picker can
     list such recordings together."""
@@ -1032,6 +1040,7 @@ MIGRATIONS = [
     _voice_cleanup,                                                  # -> 61
     _take_list_index,                                                # -> 62
     _source_take,                                                    # -> 63
+    _end_fade,                                                       # -> 64
 ]
 
 

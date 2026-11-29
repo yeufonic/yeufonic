@@ -221,7 +221,7 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   all of them. Tick several cards and one button clears them all. Single keys act on the chosen take:
   mastering, edit, details, normalise, Variations, Try more, star and delete.
 - **A persistent player across every view.** A real waveform you can click to seek, previous and next through
-  the library (or Roll History passes in Jam), ten second skips, repeat, A–B loop, speed and volume, with keyboard shortcuts. The bottom player stays visible and uninterrupted when you open or close Jam or the editor, and clicking the playing title at the bottom left (which pulses while audio is playing) always jumps straight to the currently playing take — or re-opens its Jam page when a Jam pass is playing.
+  the library (or Roll History passes in Jam), ten second skips, repeat, A–B loop, speed and volume, and a fade-out for a take that ends abruptly (heard as it plays, written into a saved file), with keyboard shortcuts. The bottom player stays visible and uninterrupted when you open or close Jam or the editor, and clicking the playing title at the bottom left (which pulses while audio is playing) always jumps straight to the currently playing take — or re-opens its Jam page when a Jam pass is playing.
 - **Playlists and Liked songs.** Group takes into custom playlists and browse your starred songs in a
   dedicated view. Sort by title, duration, or date added, click any song title to jump straight to its
   space in the library, and play tracks directly with inline art-hover controls.

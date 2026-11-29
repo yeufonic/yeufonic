@@ -1553,6 +1553,8 @@ La barra del lettore rimane visibile in fondo allo schermo in libreria, playlist
 
 **Ripetere una parte.** Premi **A–B** all'inizio di una parte, per esempio un ritornello, e di nuovo alla fine: la parte viene ombreggiata sulla forma d'onda e suona a ciclo. Premi **A–B** ancora una volta per lasciarla. Un altro take parte senza nessuna parte impostata.
 
+**Dissolvenza finale.** Quando un take si interrompe di colpo, premi il pulsante di dissolvenza all’estrema destra del lettore: il take sfuma sugli ultimi secondi, per la durata impostata in Impostazioni → Audio, take e stem (**Durata della dissolvenza finale**). Si apre una piccola finestra per cambiare la durata, oppure togli la spunta a **Dissolvenza** per disattivarla. Ogni take tiene la sua. Nell’audio del take non si scrive nulla: senti la dissolvenza in riproduzione, e un file salvato come FLAC, WAV, MP3, video o per una DAW la contiene.
+
 | Tasto | Cosa fa |
 |---|---|
 | Spazio | riproduci o pausa |
