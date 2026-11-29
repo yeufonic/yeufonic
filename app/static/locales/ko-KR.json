@@ -3298,5 +3298,12 @@
  "set by TRAIN_MAX_MINUTES": "TRAIN_MAX_MINUTES로 설정됨",
  "No installer URL available for this update": "이 업데이트의 설치 프로그램 URL이 없습니다",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "체크섬 불일치: 예상 {expected_hash}, 실제 {actual_hash}",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "From takes": "테이크에서",
+ "Use as a recording": "녹음으로 사용",
+ "Already a recording: pick it under From takes when you make a cover or an instrumental.": "이미 녹음입니다. 커버나 인스트루멘털을 만들 때 테이크에서 항목에서 고르세요.",
+ "Keeps this take in Yeufonic as a recording, to cover or play as an instrumental, with its score and words. No extra space.": "이 테이크를 악보와 가사와 함께 Yeufonic에 녹음으로 남겨 커버하거나 인스트루멘털로 쓸 수 있게 합니다. 공간이 더 들지 않습니다.",
+ "“{title}” is a recording now: pick it under From takes when you make a cover or an instrumental.": "“{title}”이(가) 이제 녹음입니다. 커버나 인스트루멘털을 만들 때 테이크에서 항목에서 고르세요.",
+ "“{title}” is a recording now. It has no score: transcribe it before you cover it.": "“{title}”이(가) 이제 녹음입니다. 악보가 없으니 커버하기 전에 채보하세요.",
+ "Could not make it a recording: {message}": "녹음으로 만들 수 없습니다: {message}"
 }

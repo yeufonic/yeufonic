@@ -3298,5 +3298,12 @@
  "set by TRAIN_MAX_MINUTES": "由 TRAIN_MAX_MINUTES 設定",
  "No installer URL available for this update": "此更新沒有可用的安裝程式 URL",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "校驗和不匹配：預期 {expected_hash}，實際 {actual_hash}",
- "Accept failed on a socket": "接受連線失敗"
+ "Accept failed on a socket": "接受連線失敗",
+ "From takes": "來自版本",
+ "Use as a recording": "用作錄音",
+ "Already a recording: pick it under From takes when you make a cover or an instrumental.": "已經是錄音：做翻唱或純音樂時，在「來自版本」中選擇它。",
+ "Keeps this take in Yeufonic as a recording, to cover or play as an instrumental, with its score and words. No extra space.": "把這個版本連同樂譜和歌詞作為錄音留在 Yeufonic 中，用來翻唱或做純音樂。不額外佔用空間。",
+ "“{title}” is a recording now: pick it under From takes when you make a cover or an instrumental.": "「{title}」現在是錄音了：做翻唱或純音樂時，在「來自版本」中選擇它。",
+ "“{title}” is a recording now. It has no score: transcribe it before you cover it.": "「{title}」現在是錄音了。它沒有樂譜：翻唱前請先扒譜。",
+ "Could not make it a recording: {message}": "無法轉為錄音：{message}"
 }

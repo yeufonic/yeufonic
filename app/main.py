@@ -1972,7 +1972,7 @@ def list_sources(origin: str | None = None) -> list[dict]:
     args = (origin,) if origin else ()
     got = rows(
         f"""SELECT id, title, filename, created_at, transcribe_state, transcribe_error, duration,
-                  abc, lyrics_state, origin, instrument, (lyrics IS NOT NULL AND lyrics != '') AS has_lyrics,
+                  abc, lyrics_state, origin, instrument, take_id, (lyrics IS NOT NULL AND lyrics != '') AS has_lyrics,
                   (abc IS NOT NULL AND abc != '') AS has_score,
                   (SELECT COUNT(*) FROM takes t WHERE t.source_id = sources.id) AS take_count
            FROM sources {where} ORDER BY created_at DESC""",
@@ -2351,6 +2351,58 @@ async def source_from_corpus(song_id: str) -> dict:
     )
     log.info("Made corpus song '%s' a recording (%s), with its score%s", title, record["id"],
              " and words" if lyrics_text else "")
+    return {**record, "duplicate": False}
+
+
+# ------------------------------------------------------ a take as a recording
+@app.post("/api/sources/from-take/{take_id}")
+async def source_from_take(take_id: str) -> dict:
+    """Make a take a recording, to cover or play as an instrumental: its audio as it plays, linked in rather than
+    copied, so it takes no more space and outlives the take (as a corpus song's does); its score as the
+    transcription and its words as the lyrics, so nothing has to be run again.  A take sung with no score
+    arrives as an upload does, to be transcribed."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    playing = Path(take["audio_path"]) if take.get("audio_path") else None
+    if take.get("status") != "done" or not playing or not playing.is_file():
+        raise HTTPException(400, "this take has no audio yet")
+    existing = one("SELECT * FROM sources WHERE take_id = ?", (take_id,))
+    if existing and Path(existing["stored_path"]).is_file():
+        return {**existing, "duplicate": True}
+    digest = await asyncio.to_thread(_sha256_of, playing)
+    existing = one("SELECT * FROM sources WHERE sha256 = ?", (digest,))
+    if existing:
+        return {**existing, "duplicate": True}
+    title = take["title"] or "Untitled take"
+    dest = source_path(digest, title, "source", playing.suffix.lower() or ".flac")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(playing, dest)
+    except OSError:
+        await asyncio.to_thread(shutil.copyfile, playing, dest)
+    abc = "" if take.get("mode") == NO_SCORE else (take.get("abc") or "")
+    # A song's or a cover's words; an instrumental keeps only section tags where a song keeps its lyrics.
+    words = (take.get("lyrics") or "").strip() if take.get("kind") != "instrumental" else ""
+    now = time.time()
+    record = {
+        "id": uuid.uuid4().hex[:12], "title": title, "filename": f"{title}{dest.suffix}",
+        "stored_path": str(dest), "engine_file": None, "sha256": digest, "created_at": now,
+        "duration": take.get("duration") or await asyncio.to_thread(audio_duration, dest),
+        "abc": abc or None, "abc_updated_at": now if abc else None, "transcribe_state": "done" if abc else "none",
+        "lyrics": words or None, "lyrics_state": "done" if words else "none",
+        "lyrics_method": "the take it was made from" if words else None,
+        "origin": "take", "take_id": take_id,
+    }
+    execute(
+        """INSERT INTO sources(id, title, filename, stored_path, engine_file, sha256, created_at, duration,
+                               abc, abc_updated_at, transcribe_state, lyrics, lyrics_state, lyrics_method, origin, take_id)
+           VALUES(:id, :title, :filename, :stored_path, :engine_file, :sha256, :created_at, :duration,
+                  :abc, :abc_updated_at, :transcribe_state, :lyrics, :lyrics_state, :lyrics_method, :origin, :take_id)""",
+        record,
+    )
+    log.info("Made take '%s' (%s) a recording (%s), %s%s", title, take_id, record["id"],
+             "with its score" if abc else "to be transcribed", " and words" if words else "")
     return {**record, "duplicate": False}
 
 

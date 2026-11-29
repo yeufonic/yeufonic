@@ -3298,5 +3298,12 @@
  "set by TRAIN_MAX_MINUTES": "TRAIN_MAX_MINUTES で設定",
  "No installer URL available for this update": "このアップデートにはインストーラーの URL がありません",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "チェックサムが一致しません：期待値 {expected_hash}、実際 {actual_hash}",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "From takes": "テイクから",
+ "Use as a recording": "録音として使う",
+ "Already a recording: pick it under From takes when you make a cover or an instrumental.": "すでに録音です。カバーやインストを作るときに「テイクから」で選んでください。",
+ "Keeps this take in Yeufonic as a recording, to cover or play as an instrumental, with its score and words. No extra space.": "このテイクを楽譜と歌詞ごと Yeufonic に録音として残し、カバーやインストに使えるようにします。容量は増えません。",
+ "“{title}” is a recording now: pick it under From takes when you make a cover or an instrumental.": "「{title}」は録音になりました。カバーやインストを作るときに「テイクから」で選んでください。",
+ "“{title}” is a recording now. It has no score: transcribe it before you cover it.": "「{title}」は録音になりました。楽譜がないので、カバーする前に採譜してください。",
+ "Could not make it a recording: {message}": "録音にできませんでした: {message}"
 }

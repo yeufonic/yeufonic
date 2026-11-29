@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS sources (
     lyrics_method TEXT,
     corpus_song_id TEXT,
     origin TEXT NOT NULL DEFAULT 'upload',
-    instrument INTEGER NOT NULL DEFAULT 0
+    instrument INTEGER NOT NULL DEFAULT 0,
+    take_id TEXT
 );
 CREATE TABLE IF NOT EXISTS takes (
     id TEXT PRIMARY KEY,
@@ -640,6 +641,13 @@ def _source_origin() -> None:
         execute("ALTER TABLE sources ADD COLUMN origin TEXT NOT NULL DEFAULT 'upload'")
 
 
+def _source_take() -> None:
+    """The take a recording was made from (Use as a recording), so the take can say it has one and the picker can
+    list such recordings together."""
+    if "take_id" not in _columns("sources"):
+        execute("ALTER TABLE sources ADD COLUMN take_id TEXT")
+
+
 def _hook() -> None:
     """A song made from a recorded tune keeps the tune it holds in its sections, so it is held again
     when the plan is written again: the tune's header and bars, and the section it fills."""
@@ -1023,6 +1031,7 @@ MIGRATIONS = [
     _trash_space,                                                    # -> 60
     _voice_cleanup,                                                  # -> 61
     _take_list_index,                                                # -> 62
+    _source_take,                                                    # -> 63
 ]
 
 

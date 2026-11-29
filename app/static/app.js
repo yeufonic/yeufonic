@@ -4171,7 +4171,8 @@ function paintSourcePickerMenu() {
 
   var listed = State.sources.filter(function (s) { return matches(s.title); });
   var recordings = listed.filter(function (s) { return s.origin === 'recording'; });
-  var uploads = listed.filter(function (s) { return s.origin !== 'recording'; });
+  var fromTakes = listed.filter(function (s) { return s.origin === 'take'; });
+  var uploads = listed.filter(function (s) { return s.origin !== 'recording' && s.origin !== 'take'; });
 
   function sourceItemHtml(source) {
     var isMidi = Boolean(source.filename && source.filename.match(/\.midi?$/i));
@@ -4199,11 +4200,13 @@ function paintSourcePickerMenu() {
     '</div>';
   }
 
-  if (recordings.length > 0 && uploads.length > 0) {
-    itemsHtml += '<div class="source-picker-group-head">' + t('Voice Recordings') + '</div><div class="picker-children">';
-    itemsHtml += recordings.map(sourceItemHtml).join('') + '</div>';
-    itemsHtml += '<div class="source-picker-group-head">' + t('Uploaded Audio') + '</div><div class="picker-children">';
-    itemsHtml += uploads.map(sourceItemHtml).join('') + '</div>';
+  var groups = [[t('Voice Recordings'), recordings], [t('From takes'), fromTakes], [t('Uploaded Audio'), uploads]]
+    .filter(function (group) { return group[1].length > 0; });
+  if (groups.length > 1) {
+    groups.forEach(function (group) {
+      itemsHtml += '<div class="source-picker-group-head">' + group[0] + '</div><div class="picker-children">';
+      itemsHtml += group[1].map(sourceItemHtml).join('') + '</div>';
+    });
   } else {
     itemsHtml += listed.map(sourceItemHtml).join('');
   }
@@ -7257,6 +7260,7 @@ function openSaveModal(take) {
   }
   pickSaveFormat(offered.indexOf(last.fmt) >= 0 ? last.fmt : null);
   pickSaveRecipe(Boolean(last.recipe));
+  paintSaveAsRecording(take);
   paintSaveSpace(take, last);
   $('save-modal').classList.remove('hidden');
   $('save-run').focus();
@@ -7316,6 +7320,52 @@ function pickSaveRecipe(on) {
   b.classList.toggle('active', Boolean(on));
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   paintSaveChoice();
+}
+
+/* Use as a recording: the take, as it plays, becomes a recording to cover or play as an instrumental, with its score
+   and words, so it is ready at once.  Nothing is downloaded: the server links the file in. */
+function saveAsRecordingRow() {
+  var row = $('save-as-recording');
+  if (row || !$('save-run')) { return row; }
+  row = document.createElement('div');
+  row.id = 'save-as-recording';
+  row.className = 'save-as-recording';
+  row.innerHTML = '<button type="button" class="ghost" id="save-as-recording-run">' + esc(t('Use as a recording')) + '</button>' +
+    '<div class="hint" id="save-as-recording-note"></div>';
+  $('save-run').insertAdjacentElement('afterend', row);
+  $('save-as-recording-run').addEventListener('click', useTakeAsRecording);
+  return row;
+}
+
+function paintSaveAsRecording(take) {
+  var row = saveAsRecordingRow();
+  if (!row) { return; }
+  var ready = Boolean(take && take.status === 'done' && take.has_audio);
+  row.classList.toggle('hidden', !ready);
+  var made = ready && (State.sources || []).filter(function (src) { return src.take_id === take.id; })[0];
+  $('save-as-recording-run').disabled = Boolean(made);
+  row.classList.remove('made');
+  $('save-as-recording-note').textContent = made
+    ? t('Already a recording: pick it under From takes when you make a cover or an instrumental.')
+    : t('Keeps this take in Yeufonic as a recording, to cover or play as an instrumental, with its score and words. No extra space.');
+}
+
+async function useTakeAsRecording() {
+  var take = State.saveTake;
+  if (!take) { return; }
+  $('save-as-recording-run').disabled = true;
+  try {
+    var made = await api('/api/sources/from-take/' + encodeURIComponent(take.id), { method: 'POST' });
+    await loadSources();
+    // Said here, in the dialog, which stays open: the library has no status line of its own to say it in.
+    $('save-as-recording-note').textContent = (made.transcribe_state === 'done'
+      ? t('“{title}” is a recording now: pick it under From takes when you make a cover or an instrumental.', { title: made.title })
+      : t('“{title}” is a recording now. It has no score: transcribe it before you cover it.', { title: made.title }));
+    $('save-as-recording').classList.add('made');
+  } catch (err) {
+    $('save-as-recording-run').disabled = false;
+    $('save-as-recording-note').textContent = t('Could not make it a recording: {message}', { message: err.message });
+  }
 }
 
 function saveRecordingRow() {

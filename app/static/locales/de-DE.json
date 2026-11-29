@@ -3298,5 +3298,12 @@
  "set by TRAIN_MAX_MINUTES": "durch TRAIN_MAX_MINUTES festgelegt",
  "No installer URL available for this update": "Keine Installer-URL für dieses Update verfügbar",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "Prüfsummen stimmen nicht überein: erwartet {expected_hash}, erhalten {actual_hash}",
- "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen"
+ "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen",
+ "From takes": "Aus Takes",
+ "Use as a recording": "Als Aufnahme verwenden",
+ "Already a recording: pick it under From takes when you make a cover or an instrumental.": "Schon eine Aufnahme: Wähle sie unter „Aus Takes“, wenn du ein Cover oder ein Instrumental machst.",
+ "Keeps this take in Yeufonic as a recording, to cover or play as an instrumental, with its score and words. No extra space.": "Behält diesen Take in Yeufonic als Aufnahme, zum Covern oder als Instrumental, mit Partitur und Text. Kein zusätzlicher Platz.",
+ "“{title}” is a recording now: pick it under From takes when you make a cover or an instrumental.": "„{title}“ ist jetzt eine Aufnahme: Wähle sie unter „Aus Takes“, wenn du ein Cover oder ein Instrumental machst.",
+ "“{title}” is a recording now. It has no score: transcribe it before you cover it.": "„{title}“ ist jetzt eine Aufnahme. Sie hat keine Partitur: Transkribiere sie, bevor du sie coverst.",
+ "Could not make it a recording: {message}": "Konnte keine Aufnahme daraus machen: {message}"
 }
