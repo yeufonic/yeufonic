@@ -807,7 +807,9 @@ def test_the_launcher_starts_both_and_stops_both(monkeypatch, tmp_path):
         assert set(recorded) == {"launcher", "engine", "app"}
         deadline = time.time() + 20
         seen = []
-        while time.time() < deadline and "app ready" not in seen:
+        # Both, not only the app: the two stand-ins start together, and the app's can answer on a look where the
+        # engine's is not up yet, which left engine_ready unset when the loop stopped at "app ready" (seen in CI).
+        while time.time() < deadline and not ("app ready" in seen and run.engine_ready):
             seen.append(run.poll())
             time.sleep(0.2)
         logs = {name: log.read_text() if log.exists() else "(no log)" for name, (_, log) in run.programs.items()}
