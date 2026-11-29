@@ -3912,6 +3912,11 @@ function paintJob(current, queue, options) {
       return;
     }
     if (State.busy) { State.busy = false; loadTakes(); loadSources(); }
+    // A short transcription can start and finish between two polls, so the engine is never seen busy and the
+    // recording would stay "Queued for transcription" until something else reloaded the list.
+    else if ((State.sources || []).some(function (s) { return s.transcribe_state === 'queued' || s.transcribe_state === 'running'; })) {
+      loadSources();
+    }
     card.classList.add('hidden');
     closeJobPanel();
     return;
