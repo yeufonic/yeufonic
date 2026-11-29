@@ -901,7 +901,8 @@ Auch die Teile kommen aus der Partitur: einer pro Teil der Partitur, mit den Nam
 - Ziehe einen Teil an eine neue Stelle oder verschiebe ihn mit den Pfeilen.
 - Füge eine **Kopie** eines Teils hinter ihm ein.
 - Nimm einen Teil mit dem **✕** heraus.
-- **Ursprüngliche Teile wiederherstellen** stellt sie zurück, bis eine andere Partitur geladen wird.
+- **Zurücksetzen**, neben der Überschrift Struktur, macht das Umstellen rückgängig: Es erscheint, sobald ein Teil verschoben, kopiert oder entfernt wurde, und stellt die Teile so wieder her, wie der Editor sie geöffnet hat. Eine Umstellung wird nicht über die Aufnahme gespeichert; sie geht in das Cover oder Instrumental, das daraus entsteht.
+- Bei einem Cover wandert der Text eines Teils mit ihm, wird mitkopiert und mit entfernt. Ein Teil ohne gesungene Noten, etwa ein Intro, hat keinen.
 
 **Mitverfolgen.** Während der Take im Editor spielt, ist der Teil hervorgehoben, an dem er ist, und ein Doppelklick auf einen Teil springt dorthin. Die Zeiten kommen aus den Takten und dem Tempo der Partitur, denen das Rendering im ersten Teil eines Takes und bei einem vollständig gerenderten eng folgt. Ein Rendering, das deutlich vor seiner Partitur endet, hat weniger Musik gespielt, als die Partitur enthält, sodass die Liste im Lauf des Songs aus dem Takt mit dem Ton geraten kann; eine Zeile unter der Liste sagt das, und um wie viel.
 
@@ -1360,6 +1361,7 @@ Eine Take-Datei ist das Rezept eines Takes: alles, woraus er entstand, außer se
 
 - **Take**, daneben: das Rezept des Takes, eine kleine Datei (`<title>.yeufonic.json`) mit seinem Text, Stil und seiner Partitur, seinen Seeds und Einstellungen, seinen LoRAs nach Namen und den Einstellungen des Mastering-Racks, aber nicht seinem Ton. Mit einem gewählten Format kommen beide in einer ZIP; drücke das gewählte Format erneut, um nur das Rezept zu speichern. Die Datei enthält nichts von deiner Installation (keine Pfade, IDs oder Schlüssel), kann also aufbewahrt oder mit anderen Yeufonic-Nutzern geteilt werden.
 - **mit der Aufnahme**, ein Häkchen unter Take für einen Take aus einer Aufnahme (ein Cover oder ein Instrumental aus einer Aufnahme): Die Aufnahme, so wie sie hochgeladen wurde, kommt mit, unter `recording/` in der ZIP-Datei, damit der Take vollständig importiert werden kann.
+- **Als Aufnahme verwenden**, unter Speichern: Der Take wird so, wie er klingt, zu einer Aufnahme mit Partitur und Text, aufgeführt unter **Aus Takes**, wenn du eine Aufnahme für ein Cover oder ein Instrumental wählst. Nichts wird heruntergeladen, und es braucht keinen zusätzlichen Platz: Take und Aufnahme teilen sich eine Datei, und das Löschen des einen lässt das andere bestehen.
 
 **Importieren.** **Take importieren**, in der Liste der Bereiche, macht aus einer solchen Datei einen neuen Take im angezeigten Bereich; die Datei auf die Bibliothek zu ziehen, macht dasselbe. Der Take enthält den Plan, bereit zum Rendern, kann also vorher geprüft oder geändert werden.
 

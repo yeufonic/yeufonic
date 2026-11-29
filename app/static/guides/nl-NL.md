@@ -901,7 +901,8 @@ De delen komen ook uit de partituur: één per deel van de partituur, met de nam
 - Sleep een deel naar een nieuwe plek, of verplaats het met de pijlen.
 - Voeg een **kopie** van een deel toe na zichzelf.
 - Haal een deel weg met de **✕**.
-- **De oorspronkelijke secties herstellen** zet ze terug, tot er een andere partituur wordt geladen.
+- **Reset**, naast de kop Structuur, maakt het herschikken ongedaan: het verschijnt zodra een sectie is verplaatst, gekopieerd of verwijderd, en zet de secties terug zoals de editor ze opende. Een herschikking wordt niet over de opname opgeslagen; ze gaat in de cover of instrumental die ervan gemaakt wordt.
+- Bij een cover gaat de tekst van een sectie mee als die verplaatst, gekopieerd of verwijderd wordt. Een sectie zonder gezongen noten, zoals een intro, heeft geen tekst.
 
 **Meevolgen.** Terwijl de take in de editor speelt, licht het deel op waar hij is, en dubbelklikken op een deel springt erheen. De tijden komen uit de maten en het tempo van de partituur, die de render nauw volgt in het eerste deel van een take en bij een take die volledig rendert. Een render die ruim voor zijn partituur eindigt, heeft minder muziek gespeeld dan de partituur bevat, dus de lijst kan uit de pas raken met de audio naarmate het nummer vordert; een regel onder de lijst zegt dat, en hoeveel.
 
@@ -1362,6 +1363,7 @@ Een takebestand is het recept van een take: alles waaruit hij gemaakt is behalve
 
 - **Take**, ernaast: het recept van de take, een klein bestand (`<title>.yeufonic.json`) met zijn tekst, stijl en partituur, zijn seeds en instellingen, zijn LoRA's op naam en de instellingen van het masteringrack, maar niet zijn audio. Met ook een formaat gekozen komen beide in één zip; druk nog eens op het gekozen formaat om alleen het recept op te slaan. Het bestand bevat niets van je installatie (geen paden, id's of sleutels), dus het kan bewaard of gedeeld worden met een andere Yeufonic-gebruiker.
 - **met de opname**, een vinkje onder Take voor een take uit een opname (een cover, of een instrumental uit een opname): de opname zoals hij geüpload is gaat mee, onder `recording/` in de zip, zodat de take in zijn geheel geïmporteerd kan worden.
+- **Gebruiken als opname**, onder Opslaan: de take wordt zoals hij klinkt een opname met partituur en tekst, te vinden onder **Uit takes** als je een opname kiest voor een cover of een instrumental. Er wordt niets gedownload en het kost geen extra ruimte: take en opname delen één bestand, en het ene verwijderen laat het andere staan.
 
 **Importeren.** **Take importeren**, in de lijst van ruimtes, maakt van zo'n bestand een nieuwe take in de getoonde ruimte; het bestand op de bibliotheek slepen doet hetzelfde. De take bevat het plan, klaar om te renderen, dus hij kan eerst gecontroleerd of veranderd worden.
 

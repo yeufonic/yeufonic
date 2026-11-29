@@ -901,7 +901,8 @@ Les sections viennent aussi de la partition : une par section de la partition, a
 - Faites glisser une section à un autre endroit, ou déplacez-la avec les flèches.
 - Ajoutez une **copie** d'une section juste après elle.
 - Retirez une section avec le **✕**.
-- **Restaurer les sections d'origine** les remet, jusqu'à ce qu'une autre partition soit chargée.
+- **Réinitialiser**, à côté du titre Structure, annule le réarrangement : il apparaît dès qu’une section a été déplacée, copiée ou retirée, et remet les sections comme l’éditeur les a ouvertes. Un réarrangement n’est pas enregistré sur l’enregistrement ; il va dans la reprise ou l’instrumental qui en est fait.
+- Dans une reprise, les paroles d’une section la suivent quand elle est déplacée, copiée ou retirée. Une section sans notes chantées, comme une intro, n’en a pas.
 
 **Suivre la lecture.** Pendant que la prise joue dans l'éditeur, la section où elle en est s'allume, et un double-clic sur une section y saute. Les temps viennent des mesures et du tempo de la partition, que le rendu suit de près pour la première partie d'une prise et pour une prise rendue en entier. Un rendu qui s'arrête bien avant sa partition a joué moins de musique que la partition n'en contient, donc la liste peut se décaler de l'audio au fil de la chanson ; une ligne sous la liste le dit, et de combien.
 
@@ -1362,6 +1363,7 @@ Un fichier de prise est la recette d’une prise : tout ce qui l’a faite sauf 
 
 - **Prise**, à côté : la recette de la prise, un petit fichier (`<title>.yeufonic.json`) contenant ses paroles, son style et sa partition, ses graines et réglages, ses LoRA par nom et les réglages du rack de mastering, mais pas son audio. Avec un format choisi aussi, les deux arrivent dans un zip ; appuyez de nouveau sur le format choisi pour n'enregistrer que la recette. Le fichier ne contient rien de votre installation (ni chemins, ni identifiants, ni clés), il peut donc être gardé, ou partagé avec un autre utilisateur de Yeufonic.
 - **avec son enregistrement**, une case sous Prise pour une prise tirée d’un enregistrement (une reprise, ou un instrumental tiré d’un enregistrement) : l’enregistrement tel qu’il a été envoyé y va aussi, dans `recording/` dans le zip, pour importer la prise entière.
+- **Utiliser comme enregistrement**, sous Enregistrer : la prise, telle qu’elle s’écoute, devient un enregistrement avec sa partition et ses paroles, rangé sous **Depuis les prises** quand vous choisissez un enregistrement pour une reprise ou un instrumental. Rien n’est téléchargé et cela ne prend pas de place en plus : la prise et l’enregistrement partagent un fichier, et supprimer l’un laisse l’autre.
 
 **Importer.** **Importer une prise**, dans la liste des espaces, crée une nouvelle prise dans l'espace affiché à partir d'un tel fichier ; déposer le fichier sur la bibliothèque fait de même. La prise contient le plan, prêt pour le rendu, donc elle peut être vérifiée ou modifiée d'abord.
 

@@ -991,7 +991,8 @@ way to them.
 - Drag a section to a new place, or move it with the arrows.
 - Add a **copy** of a section after itself.
 - Take a section out with the **✕**.
-- **Restore the original sections** puts them back, until another score is loaded.
+- **Reset**, beside the Structure heading, undoes the rearranging: it shows once a section has been moved, copied or taken out, and puts the sections back as the editor opened them. A rearrangement is not saved over the recording; it goes into the cover or instrumental made from it.
+- In a cover, a section's words move, copy and go with it. A section with no sung notes, such as an intro, has none.
 
 **Following along.** While the take plays in the editor, the section it is at is lit, and double-clicking a section
 jumps to it. The times come from the score's bars and tempo, which the render follows closely for the first part of a
@@ -1528,6 +1529,7 @@ A take file is a take's recipe: everything that made it except its audio, in a s
   too, both come in one zip; press the chosen format again to save the recipe alone. The file holds nothing of your
   install (no paths, ids or keys), so it can be kept, or shared with another Yeufonic user.
 - **with its recording**, a tick under Take for a take made from a recording (a cover, or an instrumental from a recording): the recording as it was uploaded goes in too, under `recording/` in the zip, so the take can be imported whole.
+- **Use as a recording**, under Save: the take, as it plays, becomes a recording with its score and words, listed under **From takes** when you choose a recording for a cover or an instrumental. Nothing is downloaded and it takes no extra space: the take and the recording share one file, and deleting either leaves the other.
 
 **Importing.** **Import take**, in the list of spaces, makes a new take in the space on show from such a file; dropping the file on
 the library does the same. The take holds the plan, ready to render, so it can be checked or changed first.

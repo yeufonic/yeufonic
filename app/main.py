@@ -3037,9 +3037,12 @@ async def create_take(body: TakeIn) -> dict:
     abc_to_use = body.abc if body.abc is not None else (source["abc"] or "")
     if body.lyrics and abc_to_use and ("V: Vocal" in abc_to_use or "V:Vocal" in abc_to_use):
         try:
-            # A MIDI score's sections have no names of their own and take the lyrics'; any other keeps its own.
-            midi_score = (source.get("filename") or "").lower().endswith((".mid", ".midi"))
-            abc_to_use = aligner.align_lyrics_to_abc(abc_to_use, body.lyrics, name_sections=midi_score)
+            # A MIDI score's sections have no names of their own, and a hum's are the transcriber's guess at a tune
+            # with no song around it: both take the lyrics' names.  A song's transcription, or a take's score, keeps
+            # its own, which name the music even when the words are out of step with it.
+            guessed = ((source.get("filename") or "").lower().endswith((".mid", ".midi"))
+                       or source.get("origin") == "recording")
+            abc_to_use = aligner.align_lyrics_to_abc(abc_to_use, body.lyrics, name_sections=guessed)
         except Exception as exc:
             log.warning("Could not auto-align lyrics to ABC for take: %s", exc)
     _check_score(abc_to_use)

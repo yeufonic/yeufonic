@@ -901,7 +901,8 @@ As secções também vêm da partitura: uma por secção da partitura, com os no
 - Arraste uma secção para outro lugar, ou mova com as setas.
 - Acrescente uma **cópia** de uma secção logo depois dela.
 - Tire uma secção com o **✕**.
-- **Restaurar as secções originais** as devolve, até outra partitura ser carregada.
+- **Redefinir**, ao lado do título Estrutura, desfaz o rearranjo: aparece assim que uma secção é movida, copiada ou removida, e repõe as secções como o editor as abriu. Um rearranjo não é guardado sobre a gravação; vai para a versão ou instrumental feito a partir dela.
+- Numa versão, a letra de uma secção acompanha-a quando é movida, copiada ou removida. Uma secção sem notas cantadas, como uma intro, não tem letra.
 
 **Acompanhar.** Enquanto o take toca no editor, a secção em que ele está fica acesa, e clicar duas vezes numa secção pula para ela. Os tempos vêm dos compassos e do andamento da partitura, que a renderização segue de perto na primeira parte de um take e num take renderizado inteiro. Uma renderização que termina bem antes da partitura tocou menos música do que a partitura tem, então a lista pode sair de sincronia com o áudio ao longo da música; uma linha sob a lista diz isso, e quanto.
 
@@ -1361,6 +1362,7 @@ Um ficheiro de take é a receita de um take: tudo o que o fez, menos o áudio, n
 
 - **Take**, ao lado deles: a receita do take, um ficheiro pequeno (`<title>.yeufonic.json`) com a letra, o estilo e a partitura, as sementes e definições, os LoRAs pelo nome e as definições do rack de masterização, mas não o áudio. Com um formato escolhido também, os dois vêm num zip; prima de novo o formato escolhido para guardar só a receita. O ficheiro não contém nada da sua instalação (nem caminhos, nem ids, nem chaves), então pode ser guardado, ou partilhado com outra pessoa que use o Yeufonic.
 - **com a gravação**, uma caixa sob Take para um take feito a partir de uma gravação (um cover, ou um instrumental a partir de uma gravação): a gravação, tal como foi enviada, vai junto, em `recording/` dentro do zip, para importar o take inteiro.
+- **Usar como gravação**, em Guardar: o take, tal como toca, passa a ser uma gravação com partitura e letra, listada em **De takes** quando escolhe uma gravação para uma versão ou um instrumental. Nada é transferido e não ocupa espaço extra: o take e a gravação partilham um ficheiro, e apagar um deixa o outro.
 
 **Importar.** **Importar take**, na lista de espaços, cria um take novo no espaço mostrado a partir de um ficheiro assim; soltar o ficheiro na biblioteca faz o mesmo. O take contém o plano, pronto para renderizar, então pode ser conferido ou mudado antes.
 

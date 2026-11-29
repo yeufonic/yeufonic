@@ -901,7 +901,8 @@ Anche le sezioni vengono dalla partitura: una per ogni sezione della partitura, 
 - Trascina una sezione in un altro punto, o spostala con le frecce.
 - Aggiungi una **copia** di una sezione dopo di essa.
 - Togli una sezione con la **✕**.
-- **Ripristina le sezioni originali** le rimette, finché non viene caricata un'altra partitura.
+- **Azzera**, accanto al titolo Struttura, annulla il riordino: compare appena una sezione è stata spostata, copiata o tolta, e rimette le sezioni come l’editor le ha aperte. Un riordino non viene salvato sulla registrazione; va nella cover o nello strumentale che se ne ricava.
+- In una cover, il testo di una sezione la segue quando viene spostata, copiata o tolta. Una sezione senza note cantate, come un’intro, non ne ha.
 
 **Seguire l'ascolto.** Mentre il take suona nell'editor, la sezione in cui si trova è illuminata, e un doppio clic su una sezione ci salta. I tempi vengono dalle battute e dal tempo della partitura, che la generazione segue da vicino nella prima parte di un take e in uno generato per intero. Una generazione che finisce ben prima della sua partitura ha suonato meno musica di quanta ne contenga la partitura, quindi l'elenco può andare fuori fase con l'audio man mano che la canzone avanza; una riga sotto l'elenco lo dice, e di quanto.
 
@@ -1361,6 +1362,7 @@ Un file take è la ricetta di una take: tutto ciò che l’ha creata tranne il s
 
 - **Take**, accanto: la ricetta del take, un piccolo file (`<title>.yeufonic.json`) con il suo testo, stile e partitura, i suoi semi e impostazioni, i suoi LoRA per nome e le impostazioni del rack di mastering, ma non il suo audio. Con un formato scelto anche, entrambi arrivano in uno zip; premi di nuovo il formato scelto per salvare solo la ricetta. Il file non contiene niente della tua installazione (né percorsi, né id, né chiavi), quindi si può conservare, o condividere con un altro utente di Yeufonic.
 - **con la sua registrazione**, una spunta sotto Take per una take nata da una registrazione (una cover, o uno strumentale da una registrazione): anche la registrazione, così come è stata caricata, entra nello zip, in `recording/`, per importare la take intera.
+- **Usa come registrazione**, sotto Salva: il take, così come suona, diventa una registrazione con partitura e testo, elencata in **Dai take** quando scegli una registrazione per una cover o uno strumentale. Non si scarica nulla e non occupa spazio in più: take e registrazione condividono un file, ed eliminarne uno lascia l’altro.
 
 **Importare.** **Importa take**, nell'elenco degli spazi, crea un nuovo take nello spazio mostrato da un file così; trascinare il file sulla libreria fa lo stesso. Il take contiene il piano, pronto da generare, quindi si può controllare o cambiare prima.
 

@@ -37,6 +37,12 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **A take as a recording.** **Use as a recording**, in a take's Save dialog, makes the take, as it plays, a recording with its score and words, ready to cover or play as an instrumental with nothing run again. It is listed under **From takes** in the recording picker. The take and the recording share one file, so it takes no extra space, and deleting either leaves the other.
+- **Rearranging a cover's sections.** A section's words move, copy and go with it; a section with no sung notes has none. A **Reset** button beside the Structure heading undoes the rearranging, for covers and instrumentals from a recording, and a rearrangement is no longer saved over the recording: it goes into the cover or instrumental made from it.
+- **Fix: a rearranged cover sang the wrong words.** Making a cover renamed the score's sections after its words, so sections moved without their words were named, and sung, as other sections, and the names drifted further with each cover. A score now keeps its own section names (a MIDI import or a hummed recording still takes them from its words), and a section with only a stray sung note or two is given no words.
+
 ## 0.0.74 (2026-11-28)
 
 - **Jam: a pass opened in the editor renders its own score.** The editor's main button wrote a new plan, which made a different song from the pass; it is now **Render this score**, keeping the pass's melody and chords as **Full Song** does. **Write a new plan** on the Score page still writes a different one.
