@@ -1113,6 +1113,8 @@ artist, one genre, or a few similar artists.
 Open **Corpora** from the menu. It is on by default; `TRAINING_ENABLED=0` for the app, or an
 engine built with `WITH_TRAINER=0`, takes it out.
 
+**Without training.** With the yue2.cpp engine, or with training switched off, **Corpora** lists the style LoRAs installed instead: import one someone shared, look through the styles each one learned (**Use in a new song**, **Save as a style**), download one to share, or delete it.
+
 **What training needs.** It is the most demanding thing the app does:
 
 - **The full-quality (BF16) model**, the one recommended, needs at least about 12.5 GB of GPU memory (at a 3½ minute

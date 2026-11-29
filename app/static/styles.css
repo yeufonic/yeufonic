@@ -9557,3 +9557,16 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 
 /* Reset, beside the Structure heading: there only while the sections differ from the first ones. */
 .structure-reset { margin-left: 10px; margin-right: auto; }
+
+/* The Corpora window with no training: the installed LoRAs and what each learned. */
+.lora-card { cursor: pointer; }
+.lora-card .kind-pill { margin-left: 8px; }
+.lora-detail-head { margin-bottom: 14px; }
+.lora-detail-head .row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.lora-styles-head { margin: 18px 0 4px; font-size: 1rem; }
+.lora-style-rows { display: grid; gap: 8px; margin-top: 10px; }
+.lora-style-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px; }
+.lora-style-row .lora-style-text { min-width: 0; }
+.lora-style-row .row { gap: 6px; flex-shrink: 0; }
+@media (max-width: 640px) { .lora-style-row { flex-direction: column; align-items: stretch; } }

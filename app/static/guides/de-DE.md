@@ -1019,6 +1019,8 @@ Künstler, ein Genre oder einige ähnliche Künstler.
 Öffne **Korpora** im Menü. Es ist standardmäßig an; `TRAINING_ENABLED=0` für die App oder eine
 Engine, die mit `WITH_TRAINER=0` gebaut wurde, nimmt es heraus.
 
+**Ohne Training.** Mit der yue2.cpp-Engine oder bei ausgeschaltetem Training listet **Korpora** stattdessen die installierten Stil-LoRAs: Importiere ein geteiltes, sieh dir die gelernten Stile jedes LoRAs an (**In einem neuen Song verwenden**, **Als Stil speichern**), lade eines zum Teilen herunter oder lösche es.
+
 **Was das Training braucht.** Es ist das Anspruchsvollste, was die App tut:
 
 - **Das Modell in voller Qualität (BF16)**, das empfohlene, braucht mindestens etwa 12,5 GB GPU-Speicher (bei einem Schnitt von 3½ Minuten; ein längerer Schnitt braucht mehr), das meiste davon, während es die Songs vorbereitet. Eine 16-GB-Karte ist also das praktische Minimum, dazu 32 GB Arbeitsspeicher: ComfyUI legt die vollen YuE2-Gewichte und die Datensatz-Caches im Hauptspeicher ab (unter WSL2 setze `memory=32GB` in `.wslconfig`).

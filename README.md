@@ -403,7 +403,8 @@ The installer checks all of this before it downloads anything.
 3. **Choose your options:**
    - Accept the terms.
    - Choose the **engine**: *ComfyUI* (the default) does everything, LoRA training included; *yue2.cpp*
-     is smaller, for graphics cards with less memory, and does not train LoRAs.
+     is smaller, for graphics cards with less memory, and does not train LoRAs (its Corpora lists the LoRAs
+     installed, to import, look through and delete).
      [Choosing an engine](#choosing-an-engine) says how to decide. To switch later, run the installer
      again and choose the other: your library, settings and LoRAs are kept.
    - Choose the **YuE2 model size**: *Full quality* (the default, and what we recommend) or *Low
@@ -1032,7 +1033,7 @@ heard back to an earlier step with **Checkpoints**.
 | A job fails with *the engine stopped during this job* | the engine crashed and restarted | `docker compose logs engine` says why |
 | **Write score plan** is greyed out in Instrumental | the LoRA is not in `models/loras` | `sh scripts/fetch-models.sh`, then `docker compose restart engine` (yue2.cpp sees it without a restart) |
 | **Write lyrics** is greyed out | Gemma is not in `models/text_encoders`; with yue2.cpp, its Gemma add-on is not set up | `sh scripts/fetch-models.sh`, then `docker compose restart engine`; with yue2.cpp, `sh scripts/fetch-models.sh --cpp --gemma`, then `docker compose up -d` |
-| **Corpora** is not in the menu | `TRAINING_ENABLED` is `0`, or the engine was built with `WITH_TRAINER=0`, or the engine is yue2.cpp, which does not train | set both back to `1`, rebuild the engine if it was the second; see Training a LoRA above. To train, switch to ComfyUI |
+| **Corpora** lists only LoRAs, with no New corpus or training | `TRAINING_ENABLED` is `0`, or the engine was built with `WITH_TRAINER=0`, or the engine is yue2.cpp, which does not train: Corpora then lists the style LoRAs installed, to import, look through, download or delete | set both back to `1`, rebuild the engine if it was the second; see Training a LoRA above. To train, switch to ComfyUI |
 | Header says the checkpoint is missing | neither `yue2_3b_bf16.safetensors` nor `yue2_3b_int8_convrot.safetensors` is in `models/checkpoints` (ComfyUI; yue2.cpp without its model does not start, and its log says so) | `sh scripts/fetch-models.sh` (with yue2.cpp, `--cpp`), then `docker compose restart engine` |
 | **Render this score** and **Write a new plan** are greyed out | no take's score is in the editor | press **Score** on a take in the library, or write a plan |
 | The app restarts, and its log says it cannot open the database | `data/` belongs to root, because Docker created it | `sudo chown -R "$(id -u):$(id -g)" data engine-state/output`, with your ids as `APP_UID` and `APP_GID` in `.env` |

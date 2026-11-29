@@ -1021,6 +1021,8 @@ artiste, un genre, ou quelques artistes proches.
 Ouvrez **Corpus** depuis le menu. C’est activé par défaut ; `TRAINING_ENABLED=0` pour l’application, ou un
 moteur construit avec `WITH_TRAINER=0`, le retire.
 
+**Sans entraînement.** Avec le moteur yue2.cpp, ou l’entraînement désactivé, **Corpus** liste à la place les LoRA de style installés : importez-en un partagé, parcourez les styles que chacun a appris (**Utiliser dans une nouvelle chanson**, **Enregistrer comme style**), téléchargez-en un pour le partager, ou supprimez-le.
+
 **Ce que demande l'entraînement.** C'est la tâche la plus exigeante de l'app :
 
 - **Le modèle pleine qualité (BF16)**, celui recommandé, demande au moins environ 12,5 Go de mémoire GPU (avec une coupe de 3½ minutes ; une coupe plus longue en demande plus), surtout pendant qu'il prépare les chansons. Une carte de 16 Go est donc le minimum en pratique, avec 32 Go de RAM : ComfyUI charge les poids complets de YuE2 et les caches du jeu de données en mémoire système (sous WSL2, mettez `memory=32GB` dans `.wslconfig`).

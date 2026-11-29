@@ -1021,6 +1021,8 @@ artiest, één genre of een paar vergelijkbare artiesten.
 Open **Corpora** vanuit het menu. Het staat standaard aan; `TRAINING_ENABLED=0` voor de app, of een
 engine gebouwd met `WITH_TRAINER=0`, haalt het weg.
 
+**Zonder training.** Met de yue2.cpp-engine, of met training uitgeschakeld, toont **Corpora** in plaats daarvan de geïnstalleerde stijl-LoRA's: importeer een gedeelde, bekijk de geleerde stijlen van elke LoRA (**Gebruiken in een nieuw nummer**, **Opslaan als stijl**), download er een om te delen, of verwijder hem.
+
 **Wat trainen nodig heeft.** Het is het zwaarste wat de app doet:
 
 - **Het model in volle kwaliteit (BF16)**, het aanbevolen model, heeft minstens ongeveer 12,5 GB GPU-geheugen nodig (bij een knip van 3½ minuut; een langere knip vraagt meer), het meeste terwijl het de nummers voorbereidt. Een kaart van 16 GB is dus het praktische minimum, met 32 GB systeemgeheugen: ComfyUI zet de volledige YuE2-gewichten en de datasetcaches in het hoofdgeheugen (op WSL2 zet je `memory=32GB` in `.wslconfig`).

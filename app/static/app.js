@@ -450,8 +450,10 @@ async function pollState() {
     // No way in to a workflow that is switched off. Here rather than at
     // wiring time, because the options this reads arrive with the state, not before it.
     // Hidden rather than disabled: a greyed-out row invites a hunt for how to enable it.
+    // Shown with or without training: without it (yue2.cpp, or training switched off) the window lists the installed
+    // LoRAs alone, to look through, import and delete (showLoraLibrary).
     var corporaRow = $('menu-identities');
-    if (corporaRow) { corporaRow.classList.toggle('hidden', !trainingAvailable()); }
+    if (corporaRow) { corporaRow.classList.remove('hidden'); }
     paintCorporaBadge();
     lockGpuControls();
     pill.title = '';
@@ -11904,7 +11906,146 @@ function closeIdentities() {
 }
 var closePersonas = closeIdentities;
 
+/* ------------------------------------------------ the LoRAs alone
+   With no training (the yue2.cpp engine, or training switched off) there is no corpus to make, analyse or train, so
+   the Corpora window lists the style LoRAs installed instead: import one, look through the styles it learned (using
+   one in a new song, or keeping it as a style), download it to share, or delete it. */
+function loraLibraryItems() {
+  return loraCatalogue().slice().sort(function (a, b) {
+    return String(a.title || loraLabel(a.name)).toLowerCase().localeCompare(String(b.title || loraLabel(b.name)).toLowerCase());
+  });
+}
+
+function showLoraLibrary() {
+  IDENTITY.view = 'loras';
+  IDENTITY.id = null;
+  IDENTITY.lora = null;
+  var heading = getIdentityHeading();
+  if (heading) { heading.textContent = t('Corpora'); }
+  var back = getIdentityBack();
+  if (back) { back.classList.add('hidden'); }
+  var body = getIdentityBody();
+  if (!body) { return; }
+  var items = loraLibraryItems();
+  body.innerHTML =
+    '<p class="identity-intro persona-intro">' + t('The style LoRAs installed. Making and training a corpus need the ComfyUI engine with its trainer; here you can import a LoRA someone shared, look through the styles it learned, and delete one.') + '</p>' +
+    '<div class="row grid-toolbar">' +
+    '<button id="identity-import" class="ghost" title="' + t('Add a LoRA someone shared: the zip from their Download LoRA, or a .safetensors file') + '">' + t('Import LoRA') + '</button>' +
+    '<input id="identity-import-file" type="file" accept=".zip,.safetensors" class="hidden">' +
+    '<span id="identity-import-status" class="status"></span>' +
+    '<input id="identity-filter" class="grid-filter" type="search" placeholder="' + esc(t('Filter LoRAs…')) + '" aria-label="' + esc(t('Filter LoRAs…')) + '"></div>' +
+    (items.length ? '<div class="identity-cards persona-cards">' + items.map(function (item) {
+      var styles = (item.styles || []).length;
+      return '<div class="identity-card persona-card lora-card" data-lora-card="' + esc(item.name) + '" data-filter="' +
+          esc(((item.title || '') + ' ' + item.name + ' ' + (item.trigger || '')).toLowerCase()) + '">' +
+        '<div class="card-main">' +
+          '<div class="card-head-row"><strong>' + esc(item.title || loraLabel(item.name)) + '</strong>' + loraKindPillHtml(item.kind) + '</div>' +
+          '<span class="muted">' + (item.trigger ? t('trigger') + ' <code>' + esc(item.trigger) + '</code>' : esc(item.name)) +
+            (styles ? ' · ' + tn(styles, '{n} learned style', '{n} learned styles') : '') + '</span>' +
+        '</div></div>';
+    }).join('') + '</div>' : '<p class="muted">' + t('No style LoRAs are installed yet.') + '</p>');
+  var filter = $('identity-filter');
+  if (filter) {
+    filter.addEventListener('input', function () {
+      var q = filter.value.trim().toLowerCase();
+      Array.prototype.forEach.call(body.querySelectorAll('[data-lora-card]'), function (card) {
+        card.classList.toggle('hidden', Boolean(q && (card.getAttribute('data-filter') || '').indexOf(q) < 0));
+      });
+    });
+  }
+}
+
+function showLoraDetail(name) {
+  var item = loraLibraryItems().filter(function (entry) { return entry.name === name; })[0];
+  if (!item) { showLoraLibrary(); return; }
+  IDENTITY.view = 'lora';
+  IDENTITY.lora = name;
+  var heading = getIdentityHeading();
+  if (heading) { heading.textContent = item.title || loraLabel(item.name); }
+  var back = getIdentityBack();
+  if (back) { back.classList.remove('hidden'); back.textContent = t('All LoRAs'); }
+  var body = getIdentityBody();
+  if (!body) { return; }
+  var styles = item.styles || [];
+  var facts = [esc(item.name)];
+  if (item.trigger) { facts.push(t('trigger') + ' <code>' + esc(item.trigger) + '</code>'); }
+  if (item.family) { facts.push(esc(item.family)); }
+  body.innerHTML =
+    '<div class="lora-detail-head"><p class="muted">' + facts.join(' · ') + ' ' + loraKindPillHtml(item.kind) + '</p>' +
+    (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
+    '<div class="row">' +
+      '<a class="chip action" href="/api/loras/' + encodeURIComponent(item.name) + '/download" title="' + t('This LoRA and its note, learned styles included, in one zip to give to someone else') + '">' + t('Download LoRA') + '</a>' +
+      '<button type="button" class="ghost danger" data-lora-delete="' + esc(item.name) + '">' + t('Delete LoRA') + '</button>' +
+      '<span id="lora-library-status" class="status"></span>' +
+    '</div></div>' +
+    (styles.length
+      ? '<h3 class="lora-styles-head">' + tn(styles.length, '{n} learned style', '{n} learned styles') + '</h3>' +
+        '<p class="muted">' + t('What it was trained on, song by song. Use one in a new song with this LoRA, or keep it in the style list.') + '</p>' +
+        '<div class="lora-style-rows">' + styles.map(function (style, index) {
+          var prompt = loraStylePrompt(style);
+          return '<div class="lora-style-row">' +
+            '<div class="lora-style-text"><strong>' + esc(style.title || t('Style {n}', { n: index + 1 })) + '</strong>' +
+              (style.key ? ' <span class="muted">' + esc(style.key) + '</span>' : '') +
+              '<div class="muted small">' + esc(prompt) + '</div></div>' +
+            '<div class="row"><button type="button" class="ghost" data-lora-use="' + index + '" title="' + t('Open a new song with this LoRA and this style in its Style box') + '">' + t('Use in a new song') + '</button>' +
+            '<button type="button" class="ghost" data-lora-keep="' + index + '" title="' + t('Keep this style in the style list, to use for any song or cover') + '">' + t('Save as a style') + '</button></div>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<p class="muted">' + t('This LoRA came with no learned styles: start a song with it from the Style LoRA picker in the editor.') + '</p>');
+}
+
+async function loraLibraryClick(target) {
+  var card = target.closest('[data-lora-card]');
+  if (card) { showLoraDetail(card.dataset.loraCard); return true; }
+  var item = IDENTITY.lora ? loraLibraryItems().filter(function (entry) { return entry.name === IDENTITY.lora; })[0] : null;
+  var use = target.closest('[data-lora-use]');
+  var keep = target.closest('[data-lora-keep]');
+  var style = item && (use || keep) ? (item.styles || [])[Number((use || keep).dataset[use ? 'loraUse' : 'loraKeep'])] : null;
+  if (use && style) {
+    closeIdentities();
+    await newTake('song');
+    if (editorOpen() && $('style-lora') && $('style')) {
+      $('style-lora').value = item.name;
+      $('style-lora').dispatchEvent(new Event('change', { bubbles: true }));
+      applyLoraStyle(loraStylePrompt(style), item.trigger || '');
+    }
+    return true;
+  }
+  if (keep && style) {
+    if (await saveStyleAs(tidyStyle(loraStylePrompt(style)), style.title || '')) {
+      keep.textContent = t('Saved');
+      keep.disabled = true;
+    }
+    return true;
+  }
+  var del = target.closest('[data-lora-delete]');
+  if (del && item) {
+    var label = item.title || loraLabel(item.name);
+    if (!await confirmModal({
+      title: t('Delete LoRA'),
+      message: t('Delete {label}?\n\n{name} and its note are removed from models/loras. Takes made with it keep their audio but cannot be rendered with it again.', { label: label, name: item.name }),
+      confirmText: t('Delete'),
+      danger: true
+    })) { return true; }
+    try {
+      await api('/api/loras/' + encodeURIComponent(item.name), { method: 'DELETE' });
+      if ($('style-lora') && $('style-lora').value === item.name) {
+        $('style-lora').value = '';
+        $('style-lora').dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await pollState();
+      showLoraLibrary();
+    } catch (err) {
+      var said = $('lora-library-status');
+      if (said) { said.textContent = err.message; said.className = 'status bad'; }
+    }
+    return true;
+  }
+  return false;
+}
+
 async function showIdentityList() {
+  if (State.options && !trainingAvailable()) { showLoraLibrary(); return; }
   IDENTITY.view = 'list';
   IDENTITY.id = null;
   clearTimeout(IDENTITY.timer);
@@ -12414,6 +12555,7 @@ function identityWorking(data) {
 }
 
 async function showIdentity(id, preloaded) {
+  if (getIdentityBack()) { getIdentityBack().textContent = t('All corpora'); }   // the LoRA list calls it All LoRAs
   IDENTITY.view = 'identity';
   IDENTITY.id = id;
   IDENTITY.open = {};
@@ -12630,6 +12772,7 @@ var personaSong = identitySong;
 
 async function identityClick(event) {
   var target = event.target;
+  if ((IDENTITY.view === 'loras' || IDENTITY.view === 'lora') && await loraLibraryClick(target)) { return; }
   var card = target.closest('[data-identity]') || target.closest('[data-persona]');
   if (card) { showIdentity(card.dataset.identity || card.dataset.persona); return; }
   if (target.closest('#identity-new') || target.closest('#persona-new')) { showIdentityNew(); return; }
@@ -13059,9 +13202,11 @@ async function identityChange(event) {
       var made = await api('/api/loras/install', { method: 'POST', body: data });
       await pollState();
       var stylesPart = made.styles ? t(', with {styles} learned styles', { styles: made.styles }) : '';
-      said.textContent = made.converted
+      var saidText = made.converted
         ? t('Converted {name} to ComfyUI format and installed{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart })
         : t('Installed {name}{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart });
+      if (IDENTITY.view === 'loras') { showLoraLibrary(); said = $('identity-import-status'); }   // listed with the rest
+      said.textContent = saidText;
       said.className = 'status good';
     } catch (err) {
       said.textContent = err.message;
