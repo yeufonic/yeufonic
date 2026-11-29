@@ -1124,6 +1124,8 @@ engine built with `WITH_TRAINER=0`, takes it out.
 
 **Without training.** With the yue2.cpp engine, or with training switched off, **Corpora** lists the style LoRAs installed instead: import one someone shared, look through the styles each one learned (**Use in a new song**, **Save as a style**), download one to share, or delete it.
 
+**LoRAs on the page.** Every style LoRA installed is listed, in two sections: yours (trained here, or brought in with **Import LoRA**) and third-party ones (installed with the Starter Pack, or put in the LoRA folder by hand). With training, yours sit beside the corpora, and one trained here opens through its corpus. A LoRA's page lists its learned styles, with **Download LoRA** and **Delete LoRA**.
+
 **What training needs.** It is the most demanding thing the app does:
 
 - **The full-quality (BF16) model**, the one recommended, needs at least about 12.5 GB of GPU memory (at a 3½ minute

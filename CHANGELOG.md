@@ -39,6 +39,7 @@ cannot creep back in.
 
 ## Unreleased
 
+- **LoRAs on the Corpora page.** Every style LoRA installed is listed there now, in two sections: yours (trained here, or brought in with Import LoRA) and third-party ones (the Starter Pack, or put in the folder by hand). With training, yours sit beside the corpora.
 - **Corpora without training.** With the yue2.cpp engine, or with training switched off, **Corpora** is in the menu again and lists the style LoRAs installed: import one, look through the styles each learned (**Use in a new song** opens a song with the LoRA and the style, **Save as a style** keeps it), download one to share, or delete it. Making and training corpora still need ComfyUI with its trainer.
 - **A take as a recording.** **Use as a recording**, in a take's Save dialog, makes the take, as it plays, a recording with its score and words, ready to cover or play as an instrumental with nothing run again. It is listed under **From takes** in the recording picker. The take and the recording share one file, so it takes no extra space, and deleting either leaves the other.
 - **Rearranging a cover's sections.** A section's words move, copy and go with it; a section with no sung notes has none. A **Reset** button beside the Structure heading undoes the rearranging, for covers and instrumentals from a recording, and a rearrangement is no longer saved over the recording: it goes into the cover or instrumental made from it.

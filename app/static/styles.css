@@ -9570,3 +9570,6 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .lora-style-row .lora-style-text { min-width: 0; }
 .lora-style-row .row { gap: 6px; flex-shrink: 0; }
 @media (max-width: 640px) { .lora-style-row { flex-direction: column; align-items: stretch; } }
+.lora-section-head { margin: 22px 0 4px; font-size: 0.95rem; }
+.lora-section-head .muted { font-weight: 400; margin-left: 4px; }
+.lora-section-hint { margin: 0 0 10px; }

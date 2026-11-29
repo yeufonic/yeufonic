@@ -1022,6 +1022,8 @@ motore costruito con `WITH_TRAINER=0`, lo toglie.
 
 **Senza addestramento.** Con il motore yue2.cpp, o con l’addestramento disattivato, **Corpus** elenca invece i LoRA di stile installati: importane uno condiviso, sfoglia gli stili che ognuno ha imparato (**Usa in un nuovo brano**, **Salva come stile**), scaricane uno da condividere o eliminalo.
 
+**I LoRA nella pagina.** Ogni LoRA di stile installato è elencato, in due sezioni: i tuoi (addestrati qui, o aggiunti con **Importa LoRA**) e quelli di terzi (installati con lo Starter Pack, o messi a mano nella cartella dei LoRA). Con l’addestramento, i tuoi stanno accanto ai corpus, e uno addestrato qui si apre dal suo corpus. La pagina di un LoRA elenca i suoi stili imparati, con **Scarica LoRA** ed **Elimina LoRA**.
+
 **Che cosa richiede l'addestramento.** È la cosa più impegnativa che fa l'app:
 
 - **Il modello a qualità piena (BF16)**, quello consigliato, richiede almeno circa 12,5 GB di memoria GPU (con un taglio di 3½ minuti; un taglio più lungo ne richiede di più), per lo più mentre prepara le canzoni. Quindi una scheda da 16 GB è il minimo pratico, con 32 GB di RAM: ComfyUI carica i pesi completi di YuE2 e le cache del set di dati nella memoria di sistema (su WSL2, imposta `memory=32GB` in `.wslconfig`).

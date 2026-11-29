@@ -11916,6 +11916,35 @@ function loraLibraryItems() {
   });
 }
 
+/* Yours (trained here, or brought in with Import LoRA) or someone else's (the Starter Pack, or a file put in the LoRA
+   folder by hand): the note's group says which, as the picker's groups do. */
+function loraIsYours(item) {
+  return Boolean(corpusLoras()[item.name]) || item.family === 'Your corpora' || item.family === 'Installed';
+}
+
+function loraCardHtml(item) {
+  var styles = (item.styles || []).length;
+  return '<div class="identity-card persona-card lora-card" data-lora-card="' + esc(item.name) + '" data-filter="' +
+      esc(((item.title || '') + ' ' + item.name + ' ' + (item.trigger || '')).toLowerCase()) + '">' +
+    '<div class="card-main">' +
+      '<div class="card-head-row"><strong>' + esc(item.title || loraLabel(item.name)) + '</strong>' + loraKindPillHtml(item.kind) + '</div>' +
+      '<span class="muted">' + (item.trigger ? t('trigger') + ' <code>' + esc(item.trigger) + '</code>' : esc(item.name)) +
+        (styles ? ' · ' + tn(styles, '{n} learned style', '{n} learned styles') : '') + '</span>' +
+    '</div></div>';
+}
+
+function loraSectionHtml(heading, hint, items) {
+  if (!items.length) { return ''; }
+  return '<h3 class="lora-section-head">' + esc(heading) + ' <span class="muted">' + items.length + '</span></h3>' +
+    (hint ? '<p class="muted small lora-section-hint">' + esc(hint) + '</p>' : '') +
+    '<div class="identity-cards persona-cards">' + items.map(loraCardHtml).join('') + '</div>';
+}
+
+function thirdPartyLorasHtml(items) {
+  return loraSectionHtml(t('Third-party LoRAs'), t('Installed with the Starter Pack, or put in the LoRA folder by hand.'),
+    items.filter(function (item) { return !loraIsYours(item); }));
+}
+
 function showLoraLibrary() {
   IDENTITY.view = 'loras';
   IDENTITY.id = null;
@@ -11934,16 +11963,9 @@ function showLoraLibrary() {
     '<input id="identity-import-file" type="file" accept=".zip,.safetensors" class="hidden">' +
     '<span id="identity-import-status" class="status"></span>' +
     '<input id="identity-filter" class="grid-filter" type="search" placeholder="' + esc(t('Filter LoRAs…')) + '" aria-label="' + esc(t('Filter LoRAs…')) + '"></div>' +
-    (items.length ? '<div class="identity-cards persona-cards">' + items.map(function (item) {
-      var styles = (item.styles || []).length;
-      return '<div class="identity-card persona-card lora-card" data-lora-card="' + esc(item.name) + '" data-filter="' +
-          esc(((item.title || '') + ' ' + item.name + ' ' + (item.trigger || '')).toLowerCase()) + '">' +
-        '<div class="card-main">' +
-          '<div class="card-head-row"><strong>' + esc(item.title || loraLabel(item.name)) + '</strong>' + loraKindPillHtml(item.kind) + '</div>' +
-          '<span class="muted">' + (item.trigger ? t('trigger') + ' <code>' + esc(item.trigger) + '</code>' : esc(item.name)) +
-            (styles ? ' · ' + tn(styles, '{n} learned style', '{n} learned styles') : '') + '</span>' +
-        '</div></div>';
-    }).join('') + '</div>' : '<p class="muted">' + t('No style LoRAs are installed yet.') + '</p>');
+    (items.length
+      ? loraSectionHtml(t('Your LoRAs'), t('Trained here, or brought in with Import LoRA.'), items.filter(loraIsYours)) + thirdPartyLorasHtml(items)
+      : '<p class="muted">' + t('No style LoRAs are installed yet.') + '</p>');
   var filter = $('identity-filter');
   if (filter) {
     filter.addEventListener('input', function () {
@@ -11963,7 +11985,7 @@ function showLoraDetail(name) {
   var heading = getIdentityHeading();
   if (heading) { heading.textContent = item.title || loraLabel(item.name); }
   var back = getIdentityBack();
-  if (back) { back.classList.remove('hidden'); back.textContent = t('All LoRAs'); }
+  if (back) { back.classList.remove('hidden'); back.textContent = trainingAvailable() ? t('All corpora') : t('All LoRAs'); }
   var body = getIdentityBody();
   if (!body) { return; }
   var styles = item.styles || [];
@@ -12059,6 +12081,11 @@ async function showIdentityList() {
   }
   var body = getIdentityBody();
   if (!body) { return; }
+  // The LoRAs that are not a corpus here: yours (imported, or one whose corpus has gone) beside the corpora, and
+  // others' in a section of their own.  One trained here opens through its corpus, so it is not listed twice.
+  var mine = corpusLoras();
+  var LOOSE = { all: loraLibraryItems().filter(function (item) { return !mine[item.name]; }) };
+  LOOSE.yours = LOOSE.all.filter(loraIsYours);
   body.innerHTML =
     '<p class="identity-intro persona-intro">' + t('A corpus is a folder of recordings, prepared as a training set. Point at a folder: the app separates each vocal, finds its key and tempo, and drafts its lyrics for you to check. Then export the set and train it{value}.', { value: trainingAvailable() ? ' ' + t('— here, or anywhere else') : ' ' + t('with the trainer of your choice') }) + '</p>' +
     '<div class="row grid-toolbar"><button id="identity-new" class="ghost">' + t('New corpus') + '</button>' +
@@ -12066,6 +12093,7 @@ async function showIdentityList() {
     '<input id="identity-import-file" type="file" accept=".zip,.safetensors" class="hidden">' +
     '<span id="identity-import-status" class="status"></span>' +
     '<input id="identity-filter" class="grid-filter" type="search" placeholder="' + esc(t('Filter corpora…')) + '" aria-label="' + esc(t('Filter corpora')) + '"></div>' +
+    '<h3 class="lora-section-head">' + t('Your corpora and LoRAs') + '</h3>' +
     '<div class="identity-cards persona-cards">' + list.map(function (item) {
       var inc = Number(item.included) || 0;
       var total = Number(item.songs) || 0;
@@ -12088,12 +12116,12 @@ async function showIdentityList() {
         '</div>' +
         '<span class="corpus-progress" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
       '</div>';
-    }).join('') + '</div>';
+    }).join('') + LOOSE.yours.map(loraCardHtml).join('') + '</div>' + thirdPartyLorasHtml(LOOSE.all);
   var cFilter = $('identity-filter');
   if (cFilter) {
     cFilter.addEventListener('input', function () {
       var q = cFilter.value.trim().toLowerCase();
-      Array.prototype.forEach.call(body.querySelectorAll('.identity-card[data-identity]'), function (card) {
+      Array.prototype.forEach.call(body.querySelectorAll('.identity-card[data-identity], .identity-card[data-lora-card]'), function (card) {
         var hay = card.getAttribute('data-filter') || '';
         card.classList.toggle('hidden', Boolean(q && hay.indexOf(q) < 0));
       });
@@ -12772,7 +12800,7 @@ var personaSong = identitySong;
 
 async function identityClick(event) {
   var target = event.target;
-  if ((IDENTITY.view === 'loras' || IDENTITY.view === 'lora') && await loraLibraryClick(target)) { return; }
+  if ((IDENTITY.view === 'loras' || IDENTITY.view === 'lora' || target.closest('[data-lora-card]')) && await loraLibraryClick(target)) { return; }
   var card = target.closest('[data-identity]') || target.closest('[data-persona]');
   if (card) { showIdentity(card.dataset.identity || card.dataset.persona); return; }
   if (target.closest('#identity-new') || target.closest('#persona-new')) { showIdentityNew(); return; }

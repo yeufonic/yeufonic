@@ -1022,6 +1022,8 @@ motor construído com `WITH_TRAINER=0`, o remove.
 
 **Sem treino.** Com o motor yue2.cpp, ou com o treino desligado, **Corpus** lista em vez disso os LoRAs de estilo instalados: importe um partilhado, veja os estilos que cada um aprendeu (**Usar numa música nova**, **Guardar como estilo**), transfira um para partilhar ou apague-o.
 
+**Os LoRAs na página.** Todos os LoRAs de estilo instalados aparecem, em duas secções: os seus (treinados aqui, ou trazidos com **Importar LoRA**) e os de terceiros (instalados com o Starter Pack, ou colocados à mão na pasta de LoRAs). Com treino, os seus ficam ao lado dos corpus, e um treinado aqui abre pelo seu corpus. A página de um LoRA lista os estilos aprendidos, com **Transferir LoRA** e **Apagar LoRA**.
+
 **O que o treino precisa.** É a coisa mais exigente que a aplicação faz:
 
 - **O modelo de qualidade total (BF16)**, o recomendado, precisa de pelo menos uns 12,5 GB de memória de GPU (num corte de 3½ minutos; um corte mais longo precisa de mais), quase toda enquanto prepara as músicas. Então uma placa de 16 GB é o mínimo prático, com 32 GB de RAM: o ComfyUI carrega os pesos completos do YuE2 e os caches do conjunto de dados na memória do sistema (no WSL2, ponha `memory=32GB` em `.wslconfig`).

@@ -1023,6 +1023,8 @@ engine gebouwd met `WITH_TRAINER=0`, haalt het weg.
 
 **Zonder training.** Met de yue2.cpp-engine, of met training uitgeschakeld, toont **Corpora** in plaats daarvan de geïnstalleerde stijl-LoRA's: importeer een gedeelde, bekijk de geleerde stijlen van elke LoRA (**Gebruiken in een nieuw nummer**, **Opslaan als stijl**), download er een om te delen, of verwijder hem.
 
+**LoRA's op de pagina.** Elke geïnstalleerde stijl-LoRA staat erop, in twee secties: die van jou (hier getraind, of binnengehaald met **LoRA importeren**) en die van anderen (geïnstalleerd met het Starter Pack, of met de hand in de LoRA-map gezet). Met training staan de jouwe naast de corpora, en een hier getrainde opent via zijn corpus. De pagina van een LoRA toont zijn geleerde stijlen, met **LoRA downloaden** en **LoRA verwijderen**.
+
 **Wat trainen nodig heeft.** Het is het zwaarste wat de app doet:
 
 - **Het model in volle kwaliteit (BF16)**, het aanbevolen model, heeft minstens ongeveer 12,5 GB GPU-geheugen nodig (bij een knip van 3½ minuut; een langere knip vraagt meer), het meeste terwijl het de nummers voorbereidt. Een kaart van 16 GB is dus het praktische minimum, met 32 GB systeemgeheugen: ComfyUI zet de volledige YuE2-gewichten en de datasetcaches in het hoofdgeheugen (op WSL2 zet je `memory=32GB` in `.wslconfig`).
