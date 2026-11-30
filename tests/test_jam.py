@@ -266,3 +266,13 @@ def test_jam_vocal_tags_do_not_conflict_and_lead_parts():
     assert "if (GENDER_VOCAL_RE.test(p.name)) { return; }" in compile_block
     assert "if (s.vocals === 'instrumental' && ANY_VOCAL_RE.test(p.name)) { return; }" in compile_block
     assert compile_block.index("tokens.push(tonePrefix + vLabel)") < compile_block.index("sorted.forEach(")
+
+
+def test_jam_vocal_shift_applies_light_style_grip():
+    from pathlib import Path
+    jam_js = (Path(__file__).resolve().parent.parent / "app" / "static" / "jam.js").read_text(encoding="utf-8")
+    assert "VOCAL_SHIFT_CFG = 1.3" in jam_js
+    assert "seedVocals:" in jam_js
+    assert "function vocalsOfTake(" in jam_js
+    grip_block = jam_js[jam_js.index("function effectiveGrip("):jam_js.index("var SECTION_CACHE")]
+    assert "JamState.seedVocals" in grip_block and "VOCAL_SHIFT_CFG" in grip_block

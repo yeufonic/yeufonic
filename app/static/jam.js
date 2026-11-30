@@ -1019,6 +1019,7 @@
     lyrics: '',         // working lyrics for the next roll (starts from the Seed, saved per pass)
     seedLyrics: '',     // the Seed's own original lyrics (for Reset to Seed and edited state)
     seedStructure: '',  // an instrumental Seed's sections, planned again by Plan & Roll
+    seedVocals: '',     // the Seed's own vocal mode ('instrumental' | 'female' | 'male' | 'voice')
     styleLora: '',
     styleLoraModel: 0.7,
     styleLoraClip: 0.7,
@@ -1070,6 +1071,7 @@
         lyrics: JamState.lyrics,
         seedLyrics: JamState.seedLyrics,
         seedStructure: JamState.seedStructure,
+        seedVocals: JamState.seedVocals,
         styleLora: JamState.styleLora,
         styleLoraModel: JamState.styleLoraModel,
         styleLoraClip: JamState.styleLoraClip,
@@ -1108,6 +1110,7 @@
     JamState.lyrics = s.lyrics || '';
     JamState.seedLyrics = typeof s.seedLyrics === 'string' ? s.seedLyrics : (s.lyrics || '');
     JamState.seedStructure = s.seedStructure || '';
+    JamState.seedVocals = s.seedVocals || (s.passes && s.passes[0] && s.passes[0].snapshot && s.passes[0].snapshot.vocals) || '';
     JamState.styleLora = s.styleLora || '';
     JamState.styleLoraModel = s.styleLoraModel != null ? Number(s.styleLoraModel) : 0.7;
     JamState.styleLoraClip = s.styleLoraClip != null ? Number(s.styleLoraClip) : 0.7;
@@ -1144,6 +1147,7 @@
           if (rec.space_id && rec.space_id !== 'trash' && rec.space_id !== '__jam__') { JamState.spaceId = rec.space_id; }
           JamState.seedLyrics = seedWords;
           JamState.seedStructure = rec.kind === 'instrumental' ? (rec.lyrics || '') : '';
+          JamState.seedVocals = vocalsOfTake(rec);
           JamState.seedNormalise = Boolean(rec.normalise);
           JamState.seedRealaudio = rec.realaudio == null ? true : Boolean(rec.realaudio);
           JamState.seedKind = rec.kind || '';
@@ -1438,6 +1442,13 @@
     return Math.min(BPM_MAX, Math.max(BPM_MIN, bpm));
   }
 
+  function vocalsOfTake(take) {
+    if (!take) { return ''; }
+    if (take.kind === 'instrumental') { return 'instrumental'; }
+    if (take.voice_id) { return 'voice'; }
+    return /\bmale vocal/i.test(take.style || '') && !/female/i.test(take.style || '') ? 'male' : 'female';
+  }
+
   function seedFromTake(take) {
     JamState.starterName = take.title || t('Selected take');
     JamState.parentId = take.parent_id || take.id;
@@ -1449,7 +1460,9 @@
     JamState.parts = parts;
     JamState.vibe = { x: 0.5, y: 0.5 };
     JamState.bpm = seedTempo(take);
-    JamState.vocals = take.kind === 'instrumental' ? 'instrumental' : (take.voice_id ? 'voice' : (/male vocal/i.test(take.style || '') && !/female/i.test(take.style || '') ? 'male' : 'female'));
+    var seedVoc = vocalsOfTake(take);
+    JamState.vocals = seedVoc;
+    JamState.seedVocals = seedVoc;
     JamState.voiceId = take.voice_id || '';
     JamState.tones = [];
     var seedWords = take.kind === 'instrumental' ? '' : (take.lyrics || '');
@@ -2429,8 +2442,15 @@
                   outro: t('Outro'), interlude: t('Interlude') };
     return names[name] || name;
   }
+  var VOCAL_SHIFT_CFG = 1.3;
   function effectiveGrip(s, vi) {
-    return s && s.grip && GRIPS[s.grip] ? GRIPS[s.grip] : vi.cfgScale;
+    if (s && s.grip && GRIPS[s.grip]) { return GRIPS[s.grip]; }
+    var base = vi && vi.cfgScale ? vi.cfgScale : null;
+    var seedVoc = JamState.seedVocals || '';
+    if (s && s.vocals && seedVoc && s.vocals !== seedVoc && (s.vocals === 'female' || s.vocals === 'male')) {
+      return base ? Math.max(base, VOCAL_SHIFT_CFG) : VOCAL_SHIFT_CFG;
+    }
+    return base;
   }
 
   // The sections of the score a roll is made from, read from its `% name` lines once per take.
