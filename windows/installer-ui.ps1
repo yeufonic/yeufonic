@@ -72,7 +72,18 @@ public class YeufonicSetupRunner {
     }
 
     public void Kill() {
-        try { if (_proc != null && !_proc.HasExited) _proc.Kill(); } catch {}
+        try {
+            if (_proc != null && !_proc.HasExited) {
+                try {
+                    var tk = new ProcessStartInfo("taskkill.exe", "/T /F /PID " + _proc.Id);
+                    tk.UseShellExecute = false;
+                    tk.CreateNoWindow = true;
+                    var p = Process.Start(tk);
+                    if (p != null) p.WaitForExit(3000);
+                } catch {}
+                if (!_proc.HasExited) _proc.Kill();
+            }
+        } catch {}
     }
 }
 "@
@@ -1287,11 +1298,12 @@ function Create-Shortcut([string]$ShortcutPath, [string]$TargetPath, [string]$Ar
 
 function Copy-PayloadFiles([string]$DestDir) {
     New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
-    # Stop stray processes inside DestDir (same list as installer.nsi)
+    # Stop stray processes inside DestDir (same list as installer.nsi), plus any orphaned curl.exe targeting DestDir
     $names = @('Yeufonic.exe','python.exe','pythonw.exe','ffmpeg.exe','ffprobe.exe','fluidsynth.exe','yue-server.exe','ollama.exe','sd-server.exe')
     try {
         Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
-            $_.ExecutablePath -and $_.ExecutablePath.StartsWith($DestDir, [StringComparison]::OrdinalIgnoreCase) -and ($names -contains $_.Name)
+            ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($DestDir, [StringComparison]::OrdinalIgnoreCase) -and ($names -contains $_.Name)) -or
+            ($_.Name -ieq 'curl.exe' -and $_.CommandLine -and ($_.CommandLine.IndexOf($DestDir, [StringComparison]::OrdinalIgnoreCase) -ge 0))
         } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     } catch {}
 
@@ -1694,6 +1706,12 @@ $Window.Add_ContentRendered({
     $Window.Topmost = $true
     $Window.Activate() | Out-Null
     $Window.Topmost = $false
+})
+
+$Window.Add_Closing({
+    if ($script:IsInstalling -and $script:SetupProcess) {
+        try { $script:SetupProcess.Kill() } catch {}
+    }
 })
 
 Show-Page 1

@@ -621,8 +621,9 @@ function Get-Verified($spec, [string]$dest) {
         Move-Item -Force $part $dest
     }
     if ($spec.Size -and (Get-Item $dest).Length -ne $spec.Size) {
+        $actualSize = (Get-Item $dest).Length
         Remove-Item -Force $dest
-        Stop-Setup "$(Split-Path $dest -Leaf) came down the wrong size; it has been removed, so the next run fetches it again"
+        Stop-Setup "$(Split-Path $dest -Leaf) came down the wrong size ($actualSize bytes, expected $($spec.Size)); it has been removed, so the next run fetches it again"
     }
     if ($spec.Sha) {
         Say "  checking $(Split-Path $dest -Leaf)"
