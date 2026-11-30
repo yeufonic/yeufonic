@@ -2442,7 +2442,7 @@
                   outro: t('Outro'), interlude: t('Interlude') };
     return names[name] || name;
   }
-  var VOCAL_SHIFT_CFG = 1.3;
+  var VOCAL_SHIFT_CFG = 1.15;
   function effectiveGrip(s, vi) {
     if (s && s.grip && GRIPS[s.grip]) { return GRIPS[s.grip]; }
     var base = vi && vi.cfgScale ? vi.cfgScale : null;

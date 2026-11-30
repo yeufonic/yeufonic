@@ -271,7 +271,7 @@ def test_jam_vocal_tags_do_not_conflict_and_lead_parts():
 def test_jam_vocal_shift_applies_light_style_grip():
     from pathlib import Path
     jam_js = (Path(__file__).resolve().parent.parent / "app" / "static" / "jam.js").read_text(encoding="utf-8")
-    assert "VOCAL_SHIFT_CFG = 1.3" in jam_js
+    assert "VOCAL_SHIFT_CFG = 1.15" in jam_js
     assert "seedVocals:" in jam_js
     assert "function vocalsOfTake(" in jam_js
     grip_block = jam_js[jam_js.index("function effectiveGrip("):jam_js.index("var SECTION_CACHE")]
