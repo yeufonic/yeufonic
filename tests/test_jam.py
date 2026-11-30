@@ -254,3 +254,15 @@ def test_jam_edited_lyrics_align_to_vocal_seed_and_plan_from_instrumental_seed(c
     assert p2["kind"] == "song" and p2["lyrics"] == added.strip()
     assert p2["abc"] == "" and p2["auto_render"] == 1
     assert list(jobs.QUEUE._queue)[-1]["kind"] == "plan"
+
+
+def test_jam_vocal_tags_do_not_conflict_and_lead_parts():
+    from pathlib import Path
+    jam_js = (Path(__file__).resolve().parent.parent / "app" / "static" / "jam.js").read_text(encoding="utf-8")
+    assert "var GENDER_VOCAL_RE =" in jam_js and "var ANY_VOCAL_RE =" in jam_js
+    compile_block = jam_js[jam_js.index("function compileStyle("):jam_js.index("function computeDiffs(")]
+    parts_block = jam_js[jam_js.index("function partsFromStyle("):jam_js.index("function applyLoraSong(")]
+    assert "if (GENDER_VOCAL_RE.test(low)) { return; }" in parts_block
+    assert "if (GENDER_VOCAL_RE.test(p.name)) { return; }" in compile_block
+    assert "if (s.vocals === 'instrumental' && ANY_VOCAL_RE.test(p.name)) { return; }" in compile_block
+    assert compile_block.index("tokens.push(tonePrefix + vLabel)") < compile_block.index("sorted.forEach(")

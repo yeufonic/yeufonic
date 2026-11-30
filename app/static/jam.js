@@ -1258,6 +1258,9 @@
     };
   }
 
+  var GENDER_VOCAL_RE = /\b(?:fe)?male\s+(?:vocals?|voices?|singers?)\b|^lead\s+vocals?$/i;
+  var ANY_VOCAL_RE = /\b(?:vocals?|voices?|singers?)\b/i;
+
   function compileStyle(snap) {
     var s = snap || JamState;
     var vi = vibeInfo(s.vibe);
@@ -1267,17 +1270,7 @@
     if (lora && lora.trigger) { tokens.push(lora.trigger); }
     // Lead with concrete musical, tonal & dynamic descriptors so YuE2 weights Vibe strongly.
     if (vi.cue) { tokens.push(vi.cue); }
-    // Higher-level parts go next so YuE2 weights them strongly alongside the mood.
-    var sorted = s.parts.slice().sort(function (a, b) { return b.level - a.level; });
-    var trigger = lora && lora.trigger ? lora.trigger.toLowerCase() : '';
-    sorted.forEach(function (p) {
-      if (trigger && p.name.toLowerCase() === trigger) { return; }   // a session from before the trigger led
-      if (p.level >= 4) { tokens.push('lead ' + p.name.toLowerCase() + ' focus'); }
-      else if (p.level === 3) { tokens.push('prominent ' + p.name.toLowerCase()); }
-      else if (p.level === 1) { tokens.push('subtle ' + p.name.toLowerCase()); }
-      else { tokens.push(p.name.toLowerCase()); }
-    });
-
+    // Place the chosen vocal mode right after mood cues so singer gender isn't buried at the end.
     if (s.vocals === 'instrumental') {
       tokens.push('instrumental');
     } else {
@@ -1287,6 +1280,18 @@
       var tonePrefix = toneBits.length ? toneBits.join(', ') + ' ' : '';
       tokens.push(tonePrefix + vLabel);
     }
+    // Higher-level parts go next so YuE2 weights them strongly alongside the mood and voice.
+    var sorted = s.parts.slice().sort(function (a, b) { return b.level - a.level; });
+    var trigger = lora && lora.trigger ? lora.trigger.toLowerCase() : '';
+    sorted.forEach(function (p) {
+      if (trigger && p.name.toLowerCase() === trigger) { return; }   // a session from before the trigger led
+      if (GENDER_VOCAL_RE.test(p.name)) { return; }                  // legacy sessions keep Vocals out of Parts
+      if (s.vocals === 'instrumental' && ANY_VOCAL_RE.test(p.name)) { return; }
+      if (p.level >= 4) { tokens.push('lead ' + p.name.toLowerCase() + ' focus'); }
+      else if (p.level === 3) { tokens.push('prominent ' + p.name.toLowerCase()); }
+      else if (p.level === 1) { tokens.push('subtle ' + p.name.toLowerCase()); }
+      else { tokens.push(p.name.toLowerCase()); }
+    });
     if (s.bpm) { tokens.push(s.bpm + ' BPM'); }
     // Deduplicate comma-separated tags (e.g. a Seed rendered from an earlier Jam already carries Vibe cues).
     var seen = {};
@@ -1391,6 +1396,7 @@
     String(text || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean).forEach(function (tag) {
       var low = tag.toLowerCase();
       if (/^\d+\s*bpm$/.test(low) || low === 'instrumental' || /^key of /.test(low) || triggers.indexOf(low) >= 0) { return; }
+      if (GENDER_VOCAL_RE.test(low)) { return; }
       if (skipVocals && /\bvocals?\b/.test(low)) { return; }
       if (parts.length >= (limit || 7) || parts.some(function (p) { return p.name.toLowerCase() === low; })) { return; }
       var cat = 'genre';
