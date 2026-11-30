@@ -105,6 +105,9 @@ Var LorasText       ; the same for the style LoRAs
 Var VoicesText      ; the same for recorded voices
 Var DemosText       ; the same for the Starter Pack demo songs
 
+; Interactive installs launch our bespoke dark-themed WPF wizard (installer-ui.ps1) with zero
+; NSIS window flash; silent installs (/S) skip the custom page and run the headless sections below.
+Page custom LaunchWpfUi
 !define MUI_WELCOMEPAGE_TITLE "$WelcomeTitle"
 !define MUI_WELCOMEPAGE_TEXT "$WelcomeText"
 !insertmacro MUI_PAGE_WELCOME
@@ -142,6 +145,40 @@ Var PowerShellLink  ; for shortcuts
     StrCpy $PowerShell $PowerShellLink
   ${EndIf}
 !macroend
+
+Function LaunchWpfUi
+  HideWindow
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR\payload"
+  File /r "${STAGE}\studio"
+  File "${STAGE}\setup.ps1"
+  File "${STAGE}\installer-ui.ps1"
+  File "${STAGE}\launcher.py"
+  File "${STAGE}\Yeufonic.exe"
+  File "${STAGE}\yeufonic.ico"
+  File "${STAGE}\LICENSE.md"
+  File "${STAGE}\THIRD_PARTY_NOTICES.md"
+  File "${STAGE}\terms.txt"
+  WriteUninstaller "$PLUGINSDIR\payload\Uninstall.exe"
+
+  StrCpy $1 ""
+!ifdef TEST_MANIFEST
+  StrCpy $1 '$1 -TestManifest "${TEST_MANIFEST}"'
+!endif
+!ifdef TEST_SMALL
+  StrCpy $1 '$1 -TestSmall'
+!endif
+!ifdef TEST_CPP
+  StrCpy $1 '$1 -TestCpp'
+!endif
+!ifdef TEST_CPP_FULL
+  StrCpy $1 '$1 -TestCppFull'
+!endif
+
+  nsExec::Exec '"$PowerShell" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\payload\installer-ui.ps1" -PayloadDir "$PLUGINSDIR\payload" -Version "${VERSION}" -AppName "${APPNAME}" -RegName "${REGNAME}" -LegacyAppName "${LEGACY_APPNAME}" -LegacyRegName "${LEGACY_REGNAME}" -DefaultInstallDir "$INSTDIR" -SetupArgs "${SETUP_ARGS}" $1'
+  Pop $0
+  Quit
+FunctionEnd
 
 Function un.onInit
   !insertmacro FindPowerShell
@@ -639,7 +676,9 @@ FunctionEnd
 ; After the sections, so their names can be used here.
 Function .onInit
   !insertmacro FindPowerShell
-  Call WaitForYeufonicClosed
+  ${If} ${Silent}
+    Call WaitForYeufonicClosed
+  ${EndIf}
 !ifdef TEST_SMALL
   ; A test build that starts with the low-memory model chosen (the choice can still be changed).
   !insertmacro UnselectSection ${SecFull}

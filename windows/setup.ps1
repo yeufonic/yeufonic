@@ -580,7 +580,9 @@ function Stop-Setup([string]$why) {
     Write-Host "The details are in $(Join-Path $Logs 'install.log')."
     Write-Host 'Run the installer again to carry on from here.'
     Stop-Transcript | Out-Null
-    Read-Host 'Press Enter to close this window' | Out-Null
+    if ($env:YEUFONIC_INSTALLER_UI -ne '1' -and -not [Console]::IsInputRedirected) {
+        Read-Host 'Press Enter to close this window' | Out-Null
+    }
     exit 1
 }
 

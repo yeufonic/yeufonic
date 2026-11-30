@@ -33,7 +33,7 @@ BUILD_ID=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
 [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ] || BUILD_ID="$BUILD_ID+"
 echo "$BUILD_ID, $(date -u +'%-d %b %Y %H:%M UTC')${TEST_BUILD:+, test build}" > "$STAGE/studio/BUILD"
 tar -C "$ROOT/engine/custom_nodes" --exclude='__pycache__' -cf - yue2_harmony | tar -C "$STAGE/studio/engine-nodes" -xf -
-cp "$ROOT/windows/setup.ps1" "$ROOT/windows/launcher.py" "$ROOT/windows/yeufonic.ico" "$ROOT/windows/installer-panel.bmp" \
+cp "$ROOT/windows/setup.ps1" "$ROOT/windows/installer-ui.ps1" "$ROOT/windows/launcher.py" "$ROOT/windows/yeufonic.ico" "$ROOT/windows/installer-panel.bmp" \
    "$ROOT/windows/terms.txt" "$ROOT/LICENSE.md" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 
 EXE="Yeufonic-Setup-$VERSION${TEST_SMALL:+-int8}${TEST_CPP:+-cpp}${TEST_BUILD:+-test}.exe"
