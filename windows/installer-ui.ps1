@@ -264,18 +264,18 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="$AppName Setup"
-        Width="900" Height="640"
-        MinWidth="860" MinHeight="600"
+        Width="1080" Height="720"
+        MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResize"
         Background="#08080b"
         Foreground="#f4f4f7"
         FontFamily="Segoe UI, Arial"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="48" ResizeBorderThickness="0" CornerRadius="10" GlassFrameThickness="0"/>
+    <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" CornerRadius="10" GlassFrameThickness="0"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="BgBrush" Color="#08080b"/>
@@ -559,7 +559,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
       </Border>
 
       <!-- Main Page Area -->
-      <Grid Grid.Row="1" Margin="24,18,24,12">
+      <Grid Grid.Row="1" Margin="28,20,28,14">
 
         <!-- ==================== PAGE 1: WELCOME & TERMS ==================== -->
         <Grid x:Name="PageWelcome" Visibility="Visible">
@@ -640,7 +640,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
         <Grid x:Name="PageSetup" Visibility="Collapsed">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="1.05*"/>
-            <ColumnDefinition Width="18"/>
+            <ColumnDefinition Width="24"/>
             <ColumnDefinition Width="1.0*"/>
           </Grid.ColumnDefinitions>
 
@@ -897,7 +897,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
 
           <!-- Smooth gradient progress bar -->
           <Grid Grid.Row="2" Margin="0,0,0,14">
-            <Border Height="12" CornerRadius="6" Background="#1a1a24" BorderBrush="#2a2a38" BorderThickness="1">
+            <Border x:Name="ProgressTrack" Height="12" CornerRadius="6" Background="#1a1a24" BorderBrush="#2a2a38" BorderThickness="1">
               <Grid>
                 <Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="24" CornerRadius="5" Background="{StaticResource AccentGradient}"/>
               </Grid>
@@ -929,7 +929,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
 
         <!-- ==================== PAGE 4: DONE ==================== -->
         <Grid x:Name="PageDone" Visibility="Collapsed">
-          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="640">
             <Border Width="68" Height="68" CornerRadius="34" Background="#132a22" BorderBrush="#34d399" BorderThickness="2"
                     HorizontalAlignment="Center" Margin="0,0,0,18">
               <TextBlock Text="&#x2713;" FontSize="32" FontWeight="Bold" Foreground="#34d399" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1019,6 +1019,7 @@ $TxtInstallDir  = Ctrl 'TxtInstallDir'
 $BtnBrowse      = Ctrl 'BtnBrowse'
 $LogBox         = Ctrl 'LogBox'
 $LogPanel       = Ctrl 'LogPanel'
+$ProgressTrack  = Ctrl 'ProgressTrack'
 $ProgressFill   = Ctrl 'ProgressFill'
 
 # ------------------------------------------------------------------- state & UI logic
@@ -1051,7 +1052,7 @@ $script:StepMap = @(
 function Set-Progress([double]$Pct, [string]$StepLabel = '', [string]$Detail = '') {
     $clamped = [math]::Max(0.0, [math]::Min(100.0, $Pct))
     if ($clamped -gt $script:ProgressPct -or $clamped -eq 0) { $script:ProgressPct = $clamped }
-    $barMax = 840.0
+    $barMax = if ($ProgressTrack -and $ProgressTrack.ActualWidth -gt 4) { $ProgressTrack.ActualWidth - 2.0 } else { 1020.0 }
     $ProgressFill.Width = [math]::Max(18.0, ($barMax * $script:ProgressPct / 100.0))
     (Ctrl 'ProgressPctText').Text = ('{0:N0}%' -f $script:ProgressPct)
     if ($StepLabel) { (Ctrl 'InstallStepText').Text = $StepLabel }
@@ -1708,11 +1709,19 @@ $Window.Add_ContentRendered({
     $Window.Topmost = $false
 })
 
+$ProgressTrack.Add_SizeChanged({ if ($script:ProgressPct -gt 0) { Set-Progress $script:ProgressPct } })
+
 $Window.Add_Closing({
     if ($script:IsInstalling -and $script:SetupProcess) {
         try { $script:SetupProcess.Kill() } catch {}
     }
 })
+
+$work = [Windows.SystemParameters]::WorkArea
+$Window.Width     = [math]::Min(1080.0, [math]::Floor($work.Width * 0.94))
+$Window.Height    = [math]::Min(720.0,  [math]::Floor($work.Height * 0.92))
+$Window.MinWidth  = [math]::Min(960.0,  $Window.Width)
+$Window.MinHeight = [math]::Min(640.0,  $Window.Height)
 
 Show-Page 1
 $Window.ShowDialog() | Out-Null
