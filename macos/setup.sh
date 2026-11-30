@@ -200,19 +200,25 @@ LIST
 cpp_picture_encoder() {
   echo "text_encoders|Qwen3-4B-Q4_K_M.gguf|2497281312|f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a|$HF/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
 }
-# yue2.cpp's YuE2 in full quality, in place of the Q8 when it is chosen.
+# yue2.cpp's YuE2 in other sizes, in place of the Q8 when chosen.
 cpp_full_model() {
   echo "yue2cpp|YuE2-3B-BF16.gguf|7166072352|668ca9ffa4622449916aae5068b5737363e7ec186a824cd3d7a1a8a95269f166|$GGUF/YuE2-3B-BF16.gguf||$GGUF_COPIES/YuE2-3B-BF16.gguf"
+}
+cpp_q6_model() {
+  echo "yue2cpp|YuE2-3B-Q6_K.gguf|2943331072|42068d5e57713df11b9f6a5a3751072d9bbefe231d1d088f9c100e026ffa4ef9|$GGUF/YuE2-3B-Q6_K.gguf||$GGUF_COPIES/YuE2-3B-Q6_K.gguf"
+}
+cpp_q5_model() {
+  echo "yue2cpp|YuE2-3B-Q5_K_M.gguf|2622936832|cd3efd250b734a229172800f08f33a893ad1f66b521666e176cdae4a0729b281|$GGUF/YuE2-3B-Q5_K_M.gguf||$GGUF_COPIES/YuE2-3B-Q5_K_M.gguf"
 }
 # The model files the chosen engine reads, in model_list's and picture_list's forms.
 engine_models() {
   if [ "$CPP" -eq 1 ]; then
-    if [ "$CPP_MODEL" = bf16 ]; then
-      cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'
-      cpp_full_model
-    else
-      cpp_model_list
-    fi
+    case "$CPP_MODEL" in
+      bf16) cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_full_model ;;
+      q6)   cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_q6_model ;;
+      q5)   cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_q5_model ;;
+      *)    cpp_model_list ;;
+    esac
     model_list | grep '^loras|'
   else
     model_list
@@ -619,11 +625,11 @@ fi
 CPP=0
 if [ "$ENGINE_CHOICE" = yue2cpp ]; then CPP=1; else ENGINE_CHOICE=comfyui; fi
 say "Engine: $ENGINE_CHOICE"
-# yue2.cpp's size of YuE2: Q8 unless the full one is chosen, now or before.
+# yue2.cpp's size of YuE2: Q8 unless another size is chosen, now or before.
 if [ -n "$CPP_MODEL" ]; then
   case "$CPP_MODEL" in
-    q8|bf16) [ "$CHECK_ONLY" -eq 1 ] || echo "$CPP_MODEL" > "$STATE/cpp-model" ;;
-    *) problem "--cpp-model is q8 or bf16, not $CPP_MODEL." ;;
+    q5|q6|q8|bf16) [ "$CHECK_ONLY" -eq 1 ] || echo "$CPP_MODEL" > "$STATE/cpp-model" ;;
+    *) problem "--cpp-model is q5, q6, q8 or bf16, not $CPP_MODEL." ;;
   esac
   CPP_MODEL_ASKED=1
 else
@@ -1188,11 +1194,16 @@ if [ "$CPP" -eq 1 ]; then
   # Which YuE2 file the launcher gives yue2.cpp, unless settings.ini names one of the user's own and no size was asked for.
   named="$(ini_value yue2cpp_model)"
   case "$named" in
-    ''|YuE2-3B-Q8_0.gguf|YuE2-3B-BF16.gguf) own=0 ;;
+    ''|YuE2-3B-Q8_0.gguf|YuE2-3B-Q6_K.gguf|YuE2-3B-Q5_K_M.gguf|YuE2-3B-BF16.gguf) own=0 ;;
     *) own=1 ;;
   esac
   if [ "$own" -eq 0 ] || [ "$CPP_MODEL_ASKED" -eq 1 ]; then
-    if [ "$CPP_MODEL" = bf16 ]; then ini_set yue2cpp_model YuE2-3B-BF16.gguf; else ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; fi
+    case "$CPP_MODEL" in
+      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf; ini_set cpp_engine_args "" ;;
+      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf; ini_set cpp_engine_args "--max-seq 8192" ;;
+      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf; ini_set cpp_engine_args "--max-seq 8192 --vae-core 256" ;;
+      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; ini_set cpp_engine_args "" ;;
+    esac
   fi
 fi
 # The launcher runs this again whenever the app it comes with is not the one set up here, so

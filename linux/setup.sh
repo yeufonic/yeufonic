@@ -15,7 +15,10 @@
 #                      (smaller native engine; no training). Kept for later runs.
 #   --int8             low-memory YuE2 model (4.0 GB) instead of full quality BF16 (ComfyUI)
 #   --bf16             full-quality YuE2 model (7.8 GB, the default for ComfyUI)
-#   --cpp-model        yue2.cpp's YuE2: q8 (default, 3.8 GB) or bf16 (7.2 GB)
+#   --cpp-model        yue2.cpp's YuE2: q8 (default, 3.8 GB), q6 (2.9 GB, 6 GB VRAM), q5 (2.6 GB, 4 GB VRAM,
+#                      caps KV cache to 8192 & VAE tile to 256) or bf16 (7.2 GB)
+#   --low-vram         preset for 4-8 GB GPUs: on yue2.cpp selects q5 + capped context/VAE; on ComfyUI selects
+#                      INT8 + --lowvram --reserve-vram 1.0 and unloads models when idle
 #   --no-lyrics        leave out Gemma 4 (8.1 GB), for an external LLM in Settings instead
 #   --pictures         enable local take pictures (default: FLUX.2 klein 4B, ~8.3 GB);
 #                      --no-pictures fetches none. Asked once on first interactive run.
@@ -51,6 +54,7 @@ VOICES=""
 DEMOS=""
 ENGINE_CHOICE=""
 CPP_MODEL=""
+LOW_VRAM=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -62,6 +66,7 @@ while [ $# -gt 0 ]; do
     --bf16) INT8_CHOICE=bf16; shift ;;
     --cpp-model) CPP_MODEL="$2"; shift 2 ;;
     --cpp-model=*) CPP_MODEL="${1#*=}"; shift ;;
+    --low-vram|--lowvram) LOW_VRAM=1; shift ;;
     --lyrics) LYRICS_CHOICE=yes; shift ;;
     --no-lyrics) LYRICS_CHOICE=no; shift ;;
     --pictures) PICTURES=yes; shift ;;
@@ -227,18 +232,24 @@ LIST
 cpp_full_model() {
   echo "yue2cpp|YuE2-3B-BF16.gguf|7166072352|668ca9ffa4622449916aae5068b5737363e7ec186a824cd3d7a1a8a95269f166|$GGUF/YuE2-3B-BF16.gguf||$GGUF_COPIES/YuE2-3B-BF16.gguf"
 }
+cpp_q6_model() {
+  echo "yue2cpp|YuE2-3B-Q6_K.gguf|2943331072|42068d5e57713df11b9f6a5a3751072d9bbefe231d1d088f9c100e026ffa4ef9|$GGUF/YuE2-3B-Q6_K.gguf||$GGUF_COPIES/YuE2-3B-Q6_K.gguf"
+}
+cpp_q5_model() {
+  echo "yue2cpp|YuE2-3B-Q5_K_M.gguf|2622936832|cd3efd250b734a229172800f08f33a893ad1f66b521666e176cdae4a0729b281|$GGUF/YuE2-3B-Q5_K_M.gguf||$GGUF_COPIES/YuE2-3B-Q5_K_M.gguf"
+}
 cpp_picture_encoder() {
   echo "text_encoders|Qwen3-4B-Q4_K_M.gguf|2497281312|f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a|$HF/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
 }
 
 engine_models() {
   if [ "$CPP" -eq 1 ]; then
-    if [ "$CPP_MODEL" = bf16 ]; then
-      cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'
-      cpp_full_model
-    else
-      cpp_model_list
-    fi
+    case "$CPP_MODEL" in
+      bf16) cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_full_model ;;
+      q6)   cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_q6_model ;;
+      q5)   cpp_model_list | grep -v '|YuE2-3B-Q8_0.gguf|'; cpp_q5_model ;;
+      *)    cpp_model_list ;;
+    esac
     model_list | grep '^loras|'
   elif [ "$MODEL_SIZE" = int8 ]; then
     model_list | grep -v '|yue2_3b_bf16.safetensors|'
@@ -1002,16 +1013,22 @@ if [ "$CPP" -eq 0 ]; then
   elif [ -n "$SAVED_MODEL" ]; then
     INT8_CHOICE="$SAVED_MODEL"
   fi
+  if [ "$LOW_VRAM" -eq 1 ] && [ -z "$INT8_CHOICE" ]; then
+    INT8_CHOICE=int8
+  fi
   MODEL_SIZE="${INT8_CHOICE:-bf16}"
   say "YuE2 model: $MODEL_SIZE"
 else
   MODEL_SIZE=bf16
   SAVED_CPP_MODEL=""
   [ -f "$STATE/cpp-model" ] && SAVED_CPP_MODEL="$(cat "$STATE/cpp-model")"
+  if [ "$LOW_VRAM" -eq 1 ] && [ -z "$CPP_MODEL" ]; then
+    CPP_MODEL=q5
+  fi
   if [ -n "$CPP_MODEL" ]; then
     case "$CPP_MODEL" in
-      q8|bf16) ;;
-      *) problem "--cpp-model is q8 or bf16, not $CPP_MODEL." ;;
+      q5|q6|q8|bf16) ;;
+      *) problem "--cpp-model is q5, q6, q8 or bf16, not $CPP_MODEL." ;;
     esac
     CPP_MODEL_ASKED=1
   else
@@ -1020,18 +1037,41 @@ else
       CPP_MODEL="$SAVED_CPP_MODEL"
     elif [ "$INTERACTIVE" -eq 1 ]; then
       def_cm=1
-      [ "$SAVED_CPP_MODEL" = bf16 ] && def_cm=2
+      case "$SAVED_CPP_MODEL" in
+        q6)   def_cm=2 ;;
+        q5)   def_cm=3 ;;
+        bf16) def_cm=4 ;;
+        '')
+          if [ -n "$VRAM_GB" ] && awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 < 5.5) }'; then
+            def_cm=3
+          elif [ -n "$VRAM_GB" ] && awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 < 7.5) }'; then
+            def_cm=2
+          fi ;;
+      esac
       say ""
       say "YuE2 model size (yue2.cpp)"
-      say "  1) Low memory (Q8, 3.8 GB — near lossless, default)"
-      say "  2) Full quality (BF16, 7.2 GB — about twice the VRAM)"
-      ask_choice CPP_MODEL 'Choose yue2.cpp model (1 or 2)' q8 bf16 "$def_cm"
+      say "  1) Standard (Q8, 3.8 GB — near lossless, 6-8 GB+ VRAM, default)"
+      say "  2) Compact (Q6, 2.9 GB — 6 GB VRAM, caps context to 8192)"
+      say "  3) Low memory (Q5, 2.6 GB — 4 GB VRAM, caps context & VAE tiles)"
+      say "  4) Full quality (BF16, 7.2 GB — 12 GB+ VRAM)"
+      printf 'Choose yue2.cpp model (1-4) [%s]: ' "$def_cm"
+      read -r _cm_ans || _cm_ans=""
+      log_line "Choose yue2.cpp model (1-4) [$def_cm]: $_cm_ans"
+      case "${_cm_ans:-$def_cm}" in
+        2|q6)   CPP_MODEL=q6 ;;
+        3|q5)   CPP_MODEL=q5 ;;
+        4|bf16) CPP_MODEL=bf16 ;;
+        *)      CPP_MODEL=q8 ;;
+      esac
       CPP_MODEL_ASKED=1
     elif [ -n "$SAVED_CPP_MODEL" ]; then
       CPP_MODEL="$SAVED_CPP_MODEL"
     fi
   fi
-  [ "$CPP_MODEL" = bf16 ] || CPP_MODEL=q8
+  case "$CPP_MODEL" in
+    q5|q6|q8|bf16) ;;
+    *) CPP_MODEL=q8 ;;
+  esac
   say "yue2.cpp model: $CPP_MODEL"
   if [ -z "$CPP_URL" ]; then
     problem "The Linux yue2.cpp pre-release is not published yet (Phase 1). Use --engine comfyui for now, or set YEUFONIC_CPP_URL."
@@ -1882,14 +1922,23 @@ if [ "$CPP" -eq 1 ]; then
   ini_set gemma_model "$GEMMA_MODEL"
   named="$(ini_value yue2cpp_model)"
   case "$named" in
-    ''|YuE2-3B-Q8_0.gguf|YuE2-3B-BF16.gguf) own=0 ;;
+    ''|YuE2-3B-Q8_0.gguf|YuE2-3B-Q6_K.gguf|YuE2-3B-Q5_K_M.gguf|YuE2-3B-BF16.gguf) own=0 ;;
     *) own=1 ;;
   esac
   if [ "$own" -eq 0 ] || [ "$CPP_MODEL_ASKED" -eq 1 ]; then
-    if [ "$CPP_MODEL" = bf16 ]; then ini_set yue2cpp_model YuE2-3B-BF16.gguf; else ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; fi
+    case "$CPP_MODEL" in
+      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf; ini_set cpp_engine_args "" ;;
+      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf; ini_set cpp_engine_args "--max-seq 8192" ;;
+      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf; ini_set cpp_engine_args "--max-seq 8192 --vae-core 256" ;;
+      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; ini_set cpp_engine_args "" ;;
+    esac
   fi
 else
   ini_set model "$MODEL_SIZE"
+  if [ "$LOW_VRAM" -eq 1 ]; then
+    ini_set engine_args "--lowvram --reserve-vram 1.0"
+    ini_set unload_when_idle "1"
+  fi
 fi
 
 # Commit chosen component settings only after setup has finished cleanly so cancelling with

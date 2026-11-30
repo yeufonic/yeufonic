@@ -3,12 +3,15 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q8|bf16] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
-#   ... -CppModel         yue2.cpp's YuE2: q8 (near lossless, half the video memory: the default) or bf16 (full
-#                         quality, 7.2 GB).  Left out, the one settings.ini names, so Repair keeps it.
+#   ... -CppModel         yue2.cpp's YuE2: q8 (3.8 GB, default), q6 (2.9 GB, 6 GB cards), q5 (2.6 GB, 4 GB cards,
+#                         caps context to 8192 & VAE tile to 256) or bf16 (full quality, 7.2 GB).  Left out, the one
+#                         settings.ini names, so Repair keeps it.
+#   ... -LowVram          low-VRAM preset (4-8 GB GPUs): on yue2.cpp uses q5 + capped context/VAE; on ComfyUI uses
+#                         INT8 + --lowvram --reserve-vram 1.0 and unloads models when idle.
 #   ... -Int8             the smaller, low-memory YuE2 model instead of the full-quality one (ComfyUI)
 #   ... -Pictures         FLUX.2 klein, which draws each take's picture on this PC (about 8.3 GB)
 #   ... -Flux3            FLUX 3 klein GGUFs for take pictures (yue2.cpp only, FLUX Kommunity License, about 9.0 GB)
@@ -26,6 +29,7 @@ param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$Engine = '',
     [string]$CppModel = '',
+    [switch]$LowVram,
     [switch]$NoLyrics,
     [switch]$Int8,
     [switch]$Flux3,
@@ -45,7 +49,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -78,18 +82,26 @@ if ($EngineKind -notin @('comfyui', 'yue2cpp')) { $EngineKind = 'comfyui' }
 $Cpp = $EngineKind -eq 'yue2cpp'
 # yue2.cpp's size of YuE2: the one asked for, else the one settings.ini names (Repair runs with no arguments), else Q8.
 $CppQ8 = 'YuE2-3B-Q8_0.gguf'
+$CppQ6 = 'YuE2-3B-Q6_K.gguf'
+$CppQ5 = 'YuE2-3B-Q5_K_M.gguf'
 $CppBf16 = 'YuE2-3B-BF16.gguf'
 $CppSize = $CppModel.Trim().ToLower()
+if ($LowVram -and -not $CppSize -and $Cpp) { $CppSize = 'q5' }
+if ($LowVram -and -not $Cpp) { $Int8 = $true }
 $CppNamed = ''
 if (Test-Path $settingsIni) {
     $named = Get-Content $settingsIni | Where-Object { $_ -match '^\s*yue2cpp_model\s*=\s*(\S+)' } | Select-Object -First 1
     if ($named) { $CppNamed = $Matches[1] }
 }
-if (-not $CppSize -and $CppNamed -eq $CppBf16) { $CppSize = 'bf16' }
-if ($CppSize -ne 'bf16') { $CppSize = 'q8' }
-# A file of the user's own named in settings.ini (another quantisation, say) stays named there unless the full-quality
-# one is asked for: the installer always passes a size, and Q8 is its default.
-$CppOwnFile = $CppNamed -and $CppNamed -notin @($CppQ8, $CppBf16) -and $CppSize -ne 'bf16'
+if (-not $CppSize) {
+    if ($CppNamed -eq $CppBf16) { $CppSize = 'bf16' }
+    elseif ($CppNamed -eq $CppQ6) { $CppSize = 'q6' }
+    elseif ($CppNamed -eq $CppQ5) { $CppSize = 'q5' }
+}
+if ($CppSize -notin @('bf16', 'q8', 'q6', 'q5')) { $CppSize = 'q8' }
+# A file of the user's own named in settings.ini (another quantisation, say) stays named there unless a known size
+# was explicitly requested.
+$CppOwnFile = $CppNamed -and $CppNamed -notin @($CppQ8, $CppQ6, $CppQ5, $CppBf16) -and -not $CppModel.Trim() -and -not $LowVram
 
 # A key in settings.ini's [yue2] section, set or replaced, the rest of the file left as it is.
 function Set-IniValue([string]$path, [string]$key, [string]$value) {
@@ -526,14 +538,19 @@ if ($Cpp) {
     $shared = @($ModelFiles | Where-Object { $_.Dir -eq 'loras' -or ($_.Pictures -and $_.Dir -ne 'text_encoders') })
     # Its YuE2 in the size chosen: only that one is downloaded, and one already here is kept, so changing back costs no
     # download; settings.ini says which one the launcher starts (below).
-    if ($CppSize -eq 'bf16') {
-        $CppModelFiles = @($CppModelFiles | ForEach-Object {
-            if ($_.File -eq $CppQ8) {
-                @{ Name = 'YuE2, full quality BF16 (plans and renders)'; Dir = 'yue2cpp'; File = $CppBf16
-                   Copy = "$GgufCopies/$CppBf16"; Url = "$Gguf/$CppBf16"
-                   Sha = '668ca9ffa4622449916aae5068b5737363e7ec186a824cd3d7a1a8a95269f166'; Size = 7166072352 }
-            } else { $_ }
-        })
+    if ($CppSize -in @('bf16', 'q6', 'q5')) {
+        $chosenCpp = switch ($CppSize) {
+            'bf16' { @{ Name = 'YuE2, full quality BF16 (plans and renders)'; Dir = 'yue2cpp'; File = $CppBf16
+                        Copy = "$GgufCopies/$CppBf16"; Url = "$Gguf/$CppBf16"
+                        Sha = '668ca9ffa4622449916aae5068b5737363e7ec186a824cd3d7a1a8a95269f166'; Size = 7166072352 } }
+            'q6'   { @{ Name = 'YuE2, compact Q6 (plans and renders)'; Dir = 'yue2cpp'; File = $CppQ6
+                        Copy = "$GgufCopies/$CppQ6"; Url = "$Gguf/$CppQ6"
+                        Sha = '42068d5e57713df11b9f6a5a3751072d9bbefe231d1d088f9c100e026ffa4ef9'; Size = 2943331072 } }
+            'q5'   { @{ Name = 'YuE2, ultra-low memory Q5 (plans and renders)'; Dir = 'yue2cpp'; File = $CppQ5
+                        Copy = "$GgufCopies/$CppQ5"; Url = "$Gguf/$CppQ5"
+                        Sha = 'cd3efd250b734a229172800f08f33a893ad1f66b521666e176cdae4a0729b281'; Size = 2622936832 } }
+        }
+        $CppModelFiles = @($CppModelFiles | ForEach-Object { if ($_.File -eq $CppQ8) { $chosenCpp } else { $_ } })
     }
     $ModelFiles = @($CppModelFiles) + $shared
     if ($Pictures) { $ModelFiles = @($ModelFiles) + @($CppPictureEncoder) }
@@ -1117,10 +1134,21 @@ if ($Cpp -and -not $NoLyrics -and -not $SkipModels -and -not (IsDone "gemma-$($G
 Set-IniValue $settingsIni 'engine' $EngineKind
 if ($Cpp) {
     Set-IniValue $settingsIni 'gemma_model' $GemmaModel
-    if (-not $CppOwnFile) { Set-IniValue $settingsIni 'yue2cpp_model' $(if ($CppSize -eq 'bf16') { $CppBf16 } else { $CppQ8 }) }
+    if (-not $CppOwnFile) {
+        $cppFile = switch ($CppSize) { 'bf16' { $CppBf16 } 'q6' { $CppQ6 } 'q5' { $CppQ5 } default { $CppQ8 } }
+        $cppArgs = switch ($CppSize) { 'q5' { '--max-seq 8192 --vae-core 256' } 'q6' { '--max-seq 8192' } default { '' } }
+        Set-IniValue $settingsIni 'yue2cpp_model' $cppFile
+        Set-IniValue $settingsIni 'cpp_engine_args' $cppArgs
+    }
 }
 # And which size of YuE2 ComfyUI uses, as both may be here.  yue2.cpp has its own files: the choice stays as it was.
-if (-not $Cpp) { Set-IniValue $settingsIni 'model' $(if ($Int8) { 'int8' } else { 'bf16' }) }
+if (-not $Cpp) {
+    Set-IniValue $settingsIni 'model' $(if ($Int8) { 'int8' } else { 'bf16' })
+    if ($LowVram) {
+        Set-IniValue $settingsIni 'engine_args' '--lowvram --reserve-vram 1.0'
+        Set-IniValue $settingsIni 'unload_when_idle' '1'
+    }
+}
 # When FIBO 2.0 (ComfyUI) or FLUX 3 klein (yue2.cpp) was chosen on an existing install, switch Settings -> Take pictures: model.
 $chosenPicModel = if ($Fibo -and -not $Cpp) { 'fibo2' } elseif ($Flux3 -and $Cpp) { 'flux3' } else { '' }
 if ($chosenPicModel -and -not $SkipModels) {

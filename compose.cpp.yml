@@ -32,6 +32,10 @@ services:
       - /models/SheetSage2-Q8_0.gguf
       - --adapters
       - /adapters
+      - --max-seq
+      - "${YUE2CPP_MAX_SEQ:-24576}"
+      - --vae-core
+      - "${YUE2CPP_VAE_CORE:-512}"
     # Localhost only, for debugging: its own page is a plain test bench.
     ports:
       - "127.0.0.1:8189:8087"

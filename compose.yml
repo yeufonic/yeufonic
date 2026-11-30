@@ -31,6 +31,8 @@ services:
     # Where the engine's start-up message sends people: the app, not the engine.
     environment:
       YEUFONIC_APP_URL: http://127.0.0.1:${APP_PORT:-8090}
+      # Optional extra ComfyUI flags (e.g. COMFY_ARGS=--lowvram --reserve-vram 1.0 from fetch-models.sh --low-vram).
+      COMFY_ARGS: "${COMFY_ARGS:-}"
     # Localhost only, for debugging and for the optional ComfyUI UI.  The app
     # reaches the engine by service name over the compose network.
     ports:
@@ -104,6 +106,8 @@ services:
       # When the engine is asked to unload its models: auto (after a picture, and on a Mac whenever the GPU's
       # line runs dry), 1 whenever it runs dry, 0 never. Set UNLOAD_WHEN_IDLE in .env.
       UNLOAD_WHEN_IDLE: "${UNLOAD_WHEN_IDLE:-auto}"
+      # Stem separation on the GPU (1) or CPU (0, set by fetch-models.sh --low-vram for 6-8 GB cards).
+      STEMS_ON_GPU: "${STEMS_ON_GPU:-1}"
       # The voice service, when it runs (the "voice" profile below): recorded voices are trained and sung there.
       VOICE_URL: http://voice:8190
     volumes:

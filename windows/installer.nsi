@@ -326,6 +326,11 @@ SectionGroup /e "YuE2 model size" SecModelGroup
   SectionEnd
 SectionGroupEnd
 
+Section /o "Low-VRAM mode (4-6 GB GPUs)" SecLowVram
+  ; No extra files: tells setup.ps1 to use compact Q5 + capped KV cache/VAE on yue2.cpp,
+  ; or INT8 + --lowvram --reserve-vram 1.0 + unload-when-idle on ComfyUI.
+SectionEnd
+
 Section "Lyric drafts (Gemma 4)" SecLyrics
   AddSize 7900000
   ; No files: setup.ps1 is told whether to fetch Gemma.  Without it, lyric drafts and
@@ -372,12 +377,18 @@ Section "-Setup"
     StrCpy $1 "$1 -Engine yue2cpp"
     WriteRegStr HKCU "Software\${REGNAME}" "Engine" "yue2cpp"
     ; The sizes on the page are yue2.cpp's: ComfyUI's choice is remembered as it was, for a switch back.
-    ${If} ${SectionIsSelected} ${SecFull}
+    ${If} ${SectionIsSelected} ${SecLowVram}
+      StrCpy $1 "$1 -CppModel q5 -LowVram"
+      WriteRegDWORD HKCU "Software\${REGNAME}" "CppFullModel" 0
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 1
+    ${ElseIf} ${SectionIsSelected} ${SecFull}
       StrCpy $1 "$1 -CppModel bf16"
       WriteRegDWORD HKCU "Software\${REGNAME}" "CppFullModel" 1
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 0
     ${Else}
       StrCpy $1 "$1 -CppModel q8"
       WriteRegDWORD HKCU "Software\${REGNAME}" "CppFullModel" 0
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 0
     ${EndIf}
     ${If} $ComfyModel == ${SecSmall}
       WriteRegDWORD HKCU "Software\${REGNAME}" "SmallModel" 1
@@ -387,11 +398,17 @@ Section "-Setup"
   ${Else}
     StrCpy $1 "$1 -Engine comfyui"
     WriteRegStr HKCU "Software\${REGNAME}" "Engine" "comfyui"
-    ${If} ${SectionIsSelected} ${SecSmall}
+    ${If} ${SectionIsSelected} ${SecLowVram}
+      StrCpy $1 "$1 -Int8 -LowVram"
+      WriteRegDWORD HKCU "Software\${REGNAME}" "SmallModel" 1
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 1
+    ${ElseIf} ${SectionIsSelected} ${SecSmall}
       StrCpy $1 "$1 -Int8"
       WriteRegDWORD HKCU "Software\${REGNAME}" "SmallModel" 1
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 0
     ${Else}
       WriteRegDWORD HKCU "Software\${REGNAME}" "SmallModel" 0
+      WriteRegDWORD HKCU "Software\${REGNAME}" "LowVram" 0
     ${EndIf}
   ${EndIf}
   ${If} ${SectionIsSelected} ${SecPictures}
@@ -520,6 +537,7 @@ Function .onMouseOverSection
   !insertmacro MUI_DESCRIPTION_TEXT ${SecModelGroup} $(DESC_Full)
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFull} $FullText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecSmall} $SmallText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecLowVram} "For 4-6 GB graphics cards. With yue2.cpp: fetches the compact Q5 model (2.6 GB) and caps KV cache (8192) and VAE tiles (256). With ComfyUI: uses INT8 with --lowvram --reserve-vram 1.0 and unloads models when idle."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLyrics} $LyricsText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPictures} $PicturesText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFibo} $FiboText

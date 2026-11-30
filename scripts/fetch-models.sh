@@ -42,6 +42,12 @@
 #                                        about 9.0 GB, ungated; FLUX Kommunity License) for yue2.cpp's picture
 #                                        server (COMPOSE_PROFILES=pictures in .env). Choose FLUX 3 klein under
 #                                        Take pictures: model in Settings once restarted.
+#   sh scripts/fetch-models.sh --cpp-model q5|q6|q8|bf16   pick yue2.cpp's YuE2 size: q5 (2.6 GB, 4 GB cards,
+#                                        caps KV cache to 8192 & VAE tile to 256), q6 (2.9 GB, 6 GB cards, caps KV
+#                                        cache to 8192), q8 (3.8 GB, default) or bf16 (7.2 GB). Implies --cpp.
+#   sh scripts/fetch-models.sh --low-vram   preset for 4-8 GB GPUs: with --cpp (or on yue2.cpp) picks q5 + capped
+#                                        context/VAE; with ComfyUI picks --int8 + --lowvram --reserve-vram 1.0,
+#                                        UNLOAD_WHEN_IDLE=1 and STEMS_ON_GPU=0 in .env.
 #   sh scripts/fetch-models.sh --comfyui   back to the ComfyUI engine from yue2.cpp: its models (any still here are
 #                                        kept), and yue2.cpp taken out of .env.
 #   Switching either way stops and removes the engine left behind; docker compose up -d --build then starts
@@ -66,6 +72,8 @@ set -eu
 
 MODEL=bf16
 ENGINE=
+CPP_MODEL_CHOICE=
+LOW_VRAM=no
 GEMMA=no
 PICTURES=no
 FLUX3=no
@@ -73,10 +81,15 @@ FIBO=no
 LORAS=no
 VOICE=no
 DEMOS=no
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --int8) MODEL=int8 ;;
     --cpp) ENGINE=cpp ;;
+    --cpp-model)
+      [ $# -ge 2 ] || { echo "error: --cpp-model requires q5, q6, q8 or bf16" >&2; exit 1; }
+      CPP_MODEL_CHOICE="$2"; ENGINE=cpp; shift ;;
+    --cpp-model=*) CPP_MODEL_CHOICE="${1#*=}"; ENGINE=cpp ;;
+    --low-vram|--lowvram) LOW_VRAM=yes ;;
     --comfyui) ENGINE=comfyui ;;
     --gemma) GEMMA=yes ;;
     --pictures) PICTURES=yes ;;
@@ -86,8 +99,9 @@ for arg in "$@"; do
     --voice) VOICE=yes ;;
     --demos) DEMOS=yes ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
-    *) echo "unknown option: $arg (see --help)" >&2; exit 1 ;;
+    *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
+  shift
 done
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -165,6 +179,48 @@ fetch() {
 }
 
 if [ "$ENGINE" = cpp ]; then
+  # Resolve --cpp-model / --low-vram into YUE2CPP_MODEL, YUE2CPP_MAX_SEQ and YUE2CPP_VAE_CORE.
+  if [ "$LOW_VRAM" = yes ] && [ -z "$CPP_MODEL_CHOICE" ]; then
+    CPP_MODEL_CHOICE=q5
+  fi
+  set_env() {
+    key="$1"; val="$2"
+    touch "$ROOT/.env"
+    if [ -s "$ROOT/.env" ] && [ -n "$(tail -c 1 "$ROOT/.env")" ]; then echo >> "$ROOT/.env"; fi
+    if grep -qs "^${key}=" "$ROOT/.env"; then
+      sed -i "s|^${key}=.*|${key}=${val}|" "$ROOT/.env"
+    else
+      echo "${key}=${val}" >> "$ROOT/.env"
+    fi
+  }
+  case "$CPP_MODEL_CHOICE" in
+    '') ;;
+    q5|q5_k_m)
+      YUE2CPP_MODEL=YuE2-3B-Q5_K_M.gguf
+      set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"
+      set_env YUE2CPP_MAX_SEQ 8192
+      set_env YUE2CPP_VAE_CORE 256
+      echo "low-VRAM yue2.cpp preset: Q5_K_M (2.6 GB), max-seq=8192, vae-core=256" ;;
+    q6|q6_k)
+      YUE2CPP_MODEL=YuE2-3B-Q6_K.gguf
+      set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"
+      set_env YUE2CPP_MAX_SEQ 8192
+      set_env YUE2CPP_VAE_CORE 512
+      echo "compact yue2.cpp preset: Q6_K (2.9 GB), max-seq=8192" ;;
+    q8|q8_0)
+      YUE2CPP_MODEL=YuE2-3B-Q8_0.gguf
+      set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"
+      set_env YUE2CPP_MAX_SEQ 24576
+      set_env YUE2CPP_VAE_CORE 512 ;;
+    bf16)
+      YUE2CPP_MODEL=YuE2-3B-BF16.gguf
+      set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"
+      set_env YUE2CPP_MAX_SEQ 24576
+      set_env YUE2CPP_VAE_CORE 512 ;;
+    *)
+      echo "error: --cpp-model must be q5, q6, q8 or bf16 (got $CPP_MODEL_CHOICE)" >&2
+      exit 1 ;;
+  esac
   # The yue2.cpp engine: GGUF files, one folder of their own.  The transcriber finds its audio encoder beside it.
   # Unchanged copies of the author's files, tried first, with the author's own (at the revision tested) as the fallback.
   GGUF_COPIES=https://huggingface.co/pshields/yue2-gguf-copies/resolve/main
@@ -231,10 +287,26 @@ if [ "$ENGINE" = cpp ]; then
       echo "GEMMA_MODEL=$GEMMA_MODEL" >> "$ROOT/.env"
     fi
   fi
-elif [ "$MODEL" = int8 ]; then
+elif [ "$MODEL" = int8 ] || [ "$LOW_VRAM" = yes ]; then
   fetch "$YUE2/checkpoints/yue2_3b_int8_convrot.safetensors" \
         "$ROOT/models/checkpoints/yue2_3b_int8_convrot.safetensors"
-  if [ -s "$ROOT/models/checkpoints/yue2_3b_bf16.safetensors" ]; then
+  if [ "$LOW_VRAM" = yes ]; then
+    set_env_comfy() {
+      key="$1"; val="$2"
+      touch "$ROOT/.env"
+      if [ -s "$ROOT/.env" ] && [ -n "$(tail -c 1 "$ROOT/.env")" ]; then echo >> "$ROOT/.env"; fi
+      if grep -qs "^${key}=" "$ROOT/.env"; then
+        sed -i "s|^${key}=.*|${key}=${val}|" "$ROOT/.env"
+      else
+        echo "${key}=${val}" >> "$ROOT/.env"
+      fi
+    }
+    set_env_comfy YUE2_CHECKPOINT int8
+    set_env_comfy COMFY_ARGS "--lowvram --reserve-vram 1.0"
+    set_env_comfy UNLOAD_WHEN_IDLE 1
+    set_env_comfy STEMS_ON_GPU 0
+    echo "low-VRAM ComfyUI preset: INT8 + COMFY_ARGS='--lowvram --reserve-vram 1.0', UNLOAD_WHEN_IDLE=1, STEMS_ON_GPU=0"
+  elif [ -s "$ROOT/models/checkpoints/yue2_3b_bf16.safetensors" ]; then
     echo "note: yue2_3b_bf16.safetensors is also here, and the app uses it. To use the low-memory model,"
     echo "      remove that file (or set YUE2_CHECKPOINT=int8 for the app)."
   fi

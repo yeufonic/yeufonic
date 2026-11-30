@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import signal
 import sys
 import time
@@ -67,7 +68,10 @@ def wait() -> None:
 
 
 def main(argv: list[str]) -> None:
-    command = argv or ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188"]
+    command = list(argv) if argv else ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188"]
+    extra = os.environ.get("COMFY_ARGS", "").strip()
+    if extra:
+        command.extend(shlex.split(extra))
     found = None
     if "--cpu" not in command:
         try:
