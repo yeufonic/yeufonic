@@ -1020,7 +1020,22 @@ $script:InstallFailed   = $false
 $script:SetupProcess    = $null
 $script:LogVisible      = $true
 $script:ProgressPct     = 0.0
+$script:CurrentDownload = ''
 $script:LastLogLines    = New-Object System.Collections.Generic.List[string]
+$script:StepMap = @(
+    @{ Match = '^==\s*Checking this PC';         Pct = 14; Label = 'Checking your PC and GPU...' }
+    @{ Match = '^==\s*Tools';                    Pct = 22; Label = 'Setting up Python & audio tools...' }
+    @{ Match = '^==\s*The engine';               Pct = 36; Label = 'Setting up the music engine...' }
+    @{ Match = '^==\s*The app$';                 Pct = 48; Label = 'Installing Yeufonic app dependencies...' }
+    @{ Match = '^==\s*The models';               Pct = 58; Label = 'Downloading YuE2 models (the long part)...' }
+    @{ Match = "^==\s*The app's own models";     Pct = 70; Label = 'Downloading lyric timing & stem models...' }
+    @{ Match = '^==\s*Recorded voices';          Pct = 78; Label = 'Setting up Recorded voices (RVC)...' }
+    @{ Match = '^==\s*Whisper';                  Pct = 83; Label = 'Downloading Whisper model...' }
+    @{ Match = '^==\s*Gemma';                    Pct = 88; Label = 'Downloading Gemma 4 for lyric drafts...' }
+    @{ Match = '^==\s*SoundFonts';               Pct = 92; Label = 'Downloading SoundFonts...' }
+    @{ Match = '^==\s*Starter Pack';             Pct = 95; Label = 'Downloading Starter Pack demo songs...' }
+    @{ Match = '^==\s*Finished';                 Pct = 99; Label = 'Finishing up...' }
+)
 
 function Set-Progress([double]$Pct, [string]$StepLabel = '', [string]$Detail = '') {
     $clamped = [math]::Max(0.0, [math]::Min(100.0, $Pct))
@@ -1340,9 +1355,11 @@ function Start-Installation {
         return
     }
     (Ctrl 'RunningBanner').Visibility = 'Collapsed'
-    $script:IsInstalling   = $true
-    $script:InstallFailed  = $false
-    $script:InstallSuccess = $false
+    $script:IsInstalling    = $true
+    $script:InstallFailed   = $false
+    $script:InstallSuccess  = $false
+    $script:ProgressPct     = 0.0
+    $script:CurrentDownload = ''
     (Ctrl 'BtnOpenLog').Visibility = 'Collapsed'
     (Ctrl 'InstallTitleText').Text = if ($Updating) { "Updating $AppName to $Version..." } else { "Installing $AppName $Version..." }
     (Ctrl 'InstallTitleText').Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#ffffff')
@@ -1422,21 +1439,6 @@ function Start-Installation {
     $script:SetupProcess = $runner
     $runner.Start($psExe, ($argsList -join ' '))
 
-    $stepMap = @(
-        @{ Match = '^==\s*Checking this PC';         Pct = 14; Label = 'Checking your PC and GPU...' }
-        @{ Match = '^==\s*Tools';                    Pct = 22; Label = 'Setting up Python & audio tools...' }
-        @{ Match = '^==\s*The engine';               Pct = 36; Label = 'Setting up the music engine...' }
-        @{ Match = '^==\s*The app$';                 Pct = 48; Label = 'Installing Yeufonic app dependencies...' }
-        @{ Match = '^==\s*The models';               Pct = 58; Label = 'Downloading YuE2 models (the long part)...' }
-        @{ Match = "^==\s*The app's own models";     Pct = 70; Label = 'Downloading lyric timing & stem models...' }
-        @{ Match = '^==\s*Recorded voices';          Pct = 78; Label = 'Setting up Recorded voices (RVC)...' }
-        @{ Match = '^==\s*Whisper';                  Pct = 83; Label = 'Downloading Whisper model...' }
-        @{ Match = '^==\s*Gemma';                    Pct = 88; Label = 'Downloading Gemma 4 for lyric drafts...' }
-        @{ Match = '^==\s*SoundFonts';               Pct = 92; Label = 'Downloading SoundFonts...' }
-        @{ Match = '^==\s*Starter Pack';             Pct = 95; Label = 'Downloading Starter Pack demo songs...' }
-        @{ Match = '^==\s*Finished';                 Pct = 99; Label = 'Finishing up...' }
-    )
-
     if ($script:PollTimer) { $script:PollTimer.Stop() }
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(100)
@@ -1444,25 +1446,36 @@ function Start-Installation {
     $timer.Add_Tick({
         $line = $null
         $count = 0
-        while ($count -lt 40 -and $script:SetupProcess -and $script:SetupProcess.Lines.TryDequeue([ref]$line)) {
+        while ($count -lt 250 -and $script:SetupProcess -and $script:SetupProcess.Lines.TryDequeue([ref]$line)) {
             $count++
             if (-not $line) { continue }
-            if ($line -match '^[\s#O=\-\.%0-9,]+$' -and $line -match '#') {
-                if ($line -match '(\d+(?:\.\d+)?)%') {
-                    (Ctrl 'InstallDetailText').Text = "Downloading... $($Matches[1])%"
-                }
+            $clean = [regex]::Replace($line, '\x1b\[[0-9;?]*[A-Za-z]', '')
+            if (-not $clean.Trim()) { continue }
+            if ($clean -match '^\s*[#O=\-\s]*(\d+(?:\.\d+)?)%\s*$') {
+                $pct = $Matches[1]
+                (Ctrl 'InstallDetailText').Text = if ($script:CurrentDownload) { "$($script:CurrentDownload) — $pct%" } else { "Downloading... $pct%" }
                 continue
             }
-            Append-Log $line
-            if ($line -match '^==\s*(.+)$') {
-                foreach ($m in $stepMap) {
-                    if ($line -match $m.Match) {
+            if ($clean -match '^\s*[#O=\-]+\s*$') {
+                continue
+            }
+            if ($clean -match 'pulling\s+[0-9a-f]+.*?\b(\d+)%') {
+                $pct = $Matches[1]
+                (Ctrl 'InstallDetailText').Text = if ($script:CurrentDownload) { "$($script:CurrentDownload) — $pct%" } else { "Downloading... $pct%" }
+                continue
+            }
+            Append-Log $clean
+            if ($clean -match '^==\s*(.+)$') {
+                $script:CurrentDownload = ''
+                foreach ($m in $script:StepMap) {
+                    if ($clean -match $m.Match) {
                         Set-Progress $m.Pct $m.Label ''
                         break
                     }
                 }
-            } elseif ($line -match '^Downloading\s+(.+)$') {
-                (Ctrl 'InstallDetailText').Text = $line
+            } elseif ($clean -match '^Downloading\s+(.+)$') {
+                $script:CurrentDownload = $clean.Trim()
+                (Ctrl 'InstallDetailText').Text = $script:CurrentDownload
             }
         }
         if ($script:SetupProcess -and $script:SetupProcess.Exited -and $script:SetupProcess.Lines.IsEmpty) {
