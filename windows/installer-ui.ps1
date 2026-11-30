@@ -264,7 +264,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="$AppName Setup"
-        Width="1080" Height="720"
+        Width="1200" Height="820"
         MinWidth="960" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
@@ -272,10 +272,12 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
         Background="#08080b"
         Foreground="#f4f4f7"
         FontFamily="Segoe UI, Arial"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" CornerRadius="10" GlassFrameThickness="0"/>
+    <WindowChrome CaptionHeight="64" ResizeBorderThickness="6" CornerRadius="10" GlassFrameThickness="0"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="BgBrush" Color="#08080b"/>
@@ -494,6 +496,9 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
   <!-- Outer border -->
   <Border BorderBrush="#262633" BorderThickness="1" Background="#08080b">
     <Grid>
+      <Grid.LayoutTransform>
+        <ScaleTransform x:Name="UiScale" ScaleX="1.22" ScaleY="1.22"/>
+      </Grid.LayoutTransform>
       <Grid.RowDefinitions>
         <RowDefinition Height="52"/>
         <RowDefinition Height="*"/>
@@ -1019,6 +1024,7 @@ $TxtInstallDir  = Ctrl 'TxtInstallDir'
 $BtnBrowse      = Ctrl 'BtnBrowse'
 $LogBox         = Ctrl 'LogBox'
 $LogPanel       = Ctrl 'LogPanel'
+$UiScale        = Ctrl 'UiScale'
 $ProgressTrack  = Ctrl 'ProgressTrack'
 $ProgressFill   = Ctrl 'ProgressFill'
 
@@ -1052,7 +1058,7 @@ $script:StepMap = @(
 function Set-Progress([double]$Pct, [string]$StepLabel = '', [string]$Detail = '') {
     $clamped = [math]::Max(0.0, [math]::Min(100.0, $Pct))
     if ($clamped -gt $script:ProgressPct -or $clamped -eq 0) { $script:ProgressPct = $clamped }
-    $barMax = if ($ProgressTrack -and $ProgressTrack.ActualWidth -gt 4) { $ProgressTrack.ActualWidth - 2.0 } else { 1020.0 }
+    $barMax = if ($ProgressTrack -and $ProgressTrack.ActualWidth -gt 4) { $ProgressTrack.ActualWidth - 2.0 } else { 920.0 }
     $ProgressFill.Width = [math]::Max(18.0, ($barMax * $script:ProgressPct / 100.0))
     (Ctrl 'ProgressPctText').Text = ('{0:N0}%' -f $script:ProgressPct)
     if ($StepLabel) { (Ctrl 'InstallStepText').Text = $StepLabel }
@@ -1718,10 +1724,20 @@ $Window.Add_Closing({
 })
 
 $work = [Windows.SystemParameters]::WorkArea
-$Window.Width     = [math]::Min(1080.0, [math]::Floor($work.Width * 0.94))
-$Window.Height    = [math]::Min(720.0,  [math]::Floor($work.Height * 0.92))
-$Window.MinWidth  = [math]::Min(960.0,  $Window.Width)
-$Window.MinHeight = [math]::Min(640.0,  $Window.Height)
+$fitW = [math]::Floor($work.Width * 0.94)
+$fitH = [math]::Floor($work.Height * 0.94)
+$scale = [math]::Min(1.22, [math]::Min($fitW / 980.0, $fitH / 670.0))
+$scale = [math]::Max(0.85, [math]::Round($scale, 2))
+if ($UiScale) {
+    $UiScale.ScaleX = $scale
+    $UiScale.ScaleY = $scale
+}
+$chrome = [Windows.Shell.WindowChrome]::GetWindowChrome($Window)
+if ($chrome) { $chrome.CaptionHeight = [math]::Round(52.0 * $scale) }
+$Window.Width     = [math]::Min(1200.0, $fitW)
+$Window.Height    = [math]::Min(820.0,  $fitH)
+$Window.MinWidth  = [math]::Min([math]::Floor(900.0 * $scale), $Window.Width)
+$Window.MinHeight = [math]::Min([math]::Floor(620.0 * $scale), $Window.Height)
 
 Show-Page 1
 $Window.ShowDialog() | Out-Null
