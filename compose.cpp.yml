@@ -109,6 +109,7 @@ services:
     environment:
       ENGINE_URL: http://engine-cpp:8087
       ENGINE_KIND: yue2cpp
+      YUE2CPP_MAX_SEQ: "${YUE2CPP_MAX_SEQ:-24576}"
       # Asked whether it is there; without the gemma profile it is not, and Gemma's features are off.
       GEMMA_URL: http://gemma:11434
       GEMMA_MODEL: "${GEMMA_MODEL:-gemma4:e4b-it-qat}"

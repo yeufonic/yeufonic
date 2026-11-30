@@ -51,6 +51,24 @@ def test_the_budget_leaves_room_in_the_context_for_the_prompt():
     assert body["semantic_sampling"]["max_tokens"] > 600 * 25                        # still room for a long song
 
 
+def test_smaller_max_seq_caps_plan_and_render_budgets(monkeypatch):
+    """Low-VRAM installs pass --max-seq 8192; both /plan and /synth must fit within that context."""
+    monkeypatch.setattr(config, "YUE2CPP_MAX_SEQ", 8192)
+    server = FakeServer()
+    engine = _engine(server)
+
+    async def go():
+        await _finish(engine, await engine.submit(build_plan_graph(TAKE)))
+        await _finish(engine, await engine.submit(build_render_graph(TAKE)))
+    asyncio.run(go())
+    plan_body = json.loads(server.requests[0][1])
+    render_body = json.loads(server.requests[1][1])
+    plan_prompt = sum(len(plan_body[k].encode()) for k in ("style", "lyrics"))
+    render_prompt = sum(len(render_body[k].encode()) for k in ("style", "lyrics", "abc"))
+    assert plan_body["abc_sampling"]["max_tokens"] + plan_prompt + engine_cpp.PROMPT_FRAME < 8192
+    assert render_body["semantic_sampling"]["max_tokens"] + render_prompt + engine_cpp.PROMPT_FRAME < 8192
+
+
 def test_each_lora_half_keeps_its_own_strength():
     take = {**TAKE, "style_lora": "style.safetensors", "style_lora_model": 0.7, "style_lora_clip": 0.5,
             "voice_lora": "voice.safetensors", "voice_lora_strength": 0.9}

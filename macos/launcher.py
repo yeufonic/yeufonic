@@ -365,6 +365,14 @@ class Launcher:
         env = app_env(self.cfg)
         if self.cpp:
             env["ENGINE_KIND"] = "yue2cpp"
+            cpp_args = shlex.split(self.cfg.get("cpp_engine_args", ""))
+            for i, tok in enumerate(cpp_args):
+                if tok == "--max-seq" and i + 1 < len(cpp_args) and cpp_args[i + 1].isdigit():
+                    env["YUE2CPP_MAX_SEQ"] = cpp_args[i + 1]
+                    break
+                if tok.startswith("--max-seq=") and tok.split("=", 1)[1].isdigit():
+                    env["YUE2CPP_MAX_SEQ"] = tok.split("=", 1)[1]
+                    break
             for name, command, program_env, cwd, told in companions(self.cfg):
                 log = LOGS / f"{name}.log"
                 self.programs[name] = (subprocess.Popen(command, cwd=str(cwd), env=program_env,

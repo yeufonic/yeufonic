@@ -664,9 +664,17 @@ class Launcher:
             args += ["--transcriber", str(gguf / "SheetSage2-Q8_0.gguf")]
         # engine_args is ComfyUI's (an install switched from ComfyUI keeps it): yue2.cpp has switches of its own,
         # and stops at one it does not know.
-        started = [("engine", subprocess.Popen(args + shlex.split(self.cfg.get("cpp_engine_args", "")), cwd=str(CPP / "yue2cpp"),
+        cpp_args = shlex.split(self.cfg.get("cpp_engine_args", ""))
+        started = [("engine", subprocess.Popen(args + cpp_args, cwd=str(CPP / "yue2cpp"),
                                                stdout=engine_log.open("w", encoding="utf-8"), **hidden), engine_log)]
         env["ENGINE_KIND"] = "yue2cpp"
+        for i, tok in enumerate(cpp_args):
+            if tok == "--max-seq" and i + 1 < len(cpp_args) and cpp_args[i + 1].isdigit():
+                env["YUE2CPP_MAX_SEQ"] = cpp_args[i + 1]
+                break
+            if tok.startswith("--max-seq=") and tok.split("=", 1)[1].isdigit():
+                env["YUE2CPP_MAX_SEQ"] = tok.split("=", 1)[1]
+                break
         ollama = CPP / "ollama" / "ollama.exe"
         if ollama.exists() and (MODELS / "ollama" / "manifests").is_dir():
             port = self.cfg["gemma_port"]

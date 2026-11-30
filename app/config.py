@@ -12,6 +12,11 @@ ENGINE_URL = os.environ.get("ENGINE_URL", "http://127.0.0.1:8188")
 # yue2.cpp's server, which renders, plans and transcribes on smaller GPUs and Macs and
 # leaves training, Gemma and pictures to the ComfyUI engine (compose.cpp.yml sets it).
 ENGINE_KIND = os.environ.get("ENGINE_KIND", "comfyui").strip().lower() or "comfyui"
+# Context window passed to yue2.cpp (--max-seq).  0 means use the engine's default (24576).
+try:
+    YUE2CPP_MAX_SEQ = int(os.environ.get("YUE2CPP_MAX_SEQ", "0").strip() or "0")
+except ValueError:
+    YUE2CPP_MAX_SEQ = 0
 # Gemma beside the yue2.cpp engine, which cannot run it: Ollama's address (compose.cpp.yml's gemma
 # service) and the model.  Unset, lyric drafts and picture descriptions on this PC are not offered.
 GEMMA_URL = os.environ.get("GEMMA_URL", "").strip()

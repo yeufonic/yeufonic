@@ -57,10 +57,16 @@ CONTEXT = 24576
 PROMPT_FRAME = 512
 
 
-def music_budget(duration: float, *texts: str) -> int:
+def plan_budget(requested: int, *texts: str, context: int = CONTEXT) -> int:
+    """The plan stage's token budget: what the graph asked for, capped to what the context leaves after the prompt."""
+    room = context - PROMPT_FRAME - sum(len((t or "").encode("utf-8")) for t in texts) - 1
+    return max(1, min(requested, room))
+
+
+def music_budget(duration: float, *texts: str, context: int = CONTEXT) -> int:
     """The music stage's token budget: the length cap's worth, at least SEMANTIC_MAX, never more than the context
     leaves once the prompt is in it."""
-    room = CONTEXT - PROMPT_FRAME - sum(len((t or "").encode("utf-8")) for t in texts) - 1
+    room = context - PROMPT_FRAME - sum(len((t or "").encode("utf-8")) for t in texts) - 1
     return max(1, min(SEMANTIC_CEILING, room, max(SEMANTIC_MAX, int(math.ceil(duration * FRAME_RATE)))))
 
 # The stages of each kind of job as the progress bar has them: the names are the ComfyUI
@@ -192,7 +198,7 @@ def harmony_of(inputs: dict) -> dict:
     return out
 
 
-def translate(graph: dict) -> dict:
+def translate(graph: dict, context: int = CONTEXT) -> dict:
     """What a graph asks for, as a yue2.cpp request: {"kind", "path", "body"} plus, for the
     answer, the id of the node ComfyUI would have put it on.  Raises for a graph this engine
     cannot run."""
@@ -202,6 +208,8 @@ def translate(graph: dict) -> dict:
         _, sampler = _find(graph, SAMPLER_NODE)
         sampler_inputs = (sampler or {}).get("inputs") or {}
         duration = float(inputs.get("max_duration") or 360)
+        max_tokens = music_budget(duration, inputs.get("style"), inputs.get("lyrics"), inputs.get("abc"),
+                                  context=context)
         body = {
             "style": inputs.get("style") or "",
             "lyrics": inputs.get("lyrics") or "",
@@ -222,8 +230,8 @@ def translate(graph: dict) -> dict:
                 "top_k": int(inputs.get("top_k", 100)),
                 "repetition_penalty": float(inputs.get("repetition_penalty", 1.2)),
                 "penalty_window": 50,
-                "min_tokens": 200,
-                "max_tokens": music_budget(duration, inputs.get("style"), inputs.get("lyrics"), inputs.get("abc")),
+                "min_tokens": min(200, max_tokens),
+                "max_tokens": max_tokens,
             },
             "adapters": adapters_for(graph, inputs.get("clip"), sampler_inputs.get("model")),
         }
@@ -236,6 +244,8 @@ def translate(graph: dict) -> dict:
     nid, plan = _find(graph, PLAN_NODES)
     if plan:
         inputs = plan["inputs"]
+        max_tokens = plan_budget(int(inputs.get("max_abc_tokens") or 8192),
+                                 inputs.get("style"), inputs.get("lyrics"), context=context)
         body = {
             "style": inputs.get("style") or "",
             "lyrics": inputs.get("lyrics") or "",
@@ -247,8 +257,8 @@ def translate(graph: dict) -> dict:
                 "top_k": int(inputs.get("top_k", 30)),
                 "repetition_penalty": float(inputs.get("repetition_penalty", 1.005)),
                 "penalty_window": max(1, min(100, int(inputs.get("penalty_window", 100)))),
-                "min_tokens": 32,
-                "max_tokens": int(inputs.get("max_abc_tokens") or 8192),
+                "min_tokens": min(32, max_tokens),
+                "max_tokens": max_tokens,
             },
             "adapters": adapters_for(graph, inputs.get("clip"), None),
         }
@@ -637,9 +647,21 @@ class CppEngine(Engine):
             self.uploads.pop(next(iter(self.uploads)))
         return {"name": filename, "subfolder": "", "type": "input"}
 
+    def _context(self) -> int:
+        """Active KV context window: the smaller of YUE2CPP_MAX_SEQ (when configured) and /props's context,
+        falling back to CONTEXT.  Prebuilt yue-server binaries report the compile-time default in /props even
+        when launched with --max-seq, so YUE2CPP_MAX_SEQ takes precedence when smaller."""
+        limits = [CONTEXT]
+        props_ctx = int(self.props.get("context") or 0)
+        if props_ctx > 0:
+            limits.append(props_ctx)
+        if config.YUE2CPP_MAX_SEQ > 0:
+            limits.append(config.YUE2CPP_MAX_SEQ)
+        return min(limits)
+
     async def submit(self, graph: dict[str, Any]) -> str:
         assert self.client
-        job = translate(graph)
+        job = translate(graph, context=self._context())
         pid = uuid.uuid4().hex
         self.graphs[pid] = {nid: node["class_type"] for nid, node in graph.items()}
         self.progress[pid] = {"stage": None, "frac": 0.0, "value": None, "max": None, "kind": job["kind"],
