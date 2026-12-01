@@ -1,19 +1,24 @@
 # The Windows installer
 
-A small installer (under 1 MB) for people who would rather not use Docker. It runs natively
+A small installer (about 4 MB) for people who would rather not use Docker. It runs natively
 on Windows: no Docker, no WSL and no administrator prompt.
 
 ## What it does
 
-1. **Shows the terms** of each part (`terms.txt`) and asks whether to include Gemma, for lyric
-   drafts on this PC (8 GB). If you plan on configuring Yeufonic to use your own LLM via its API
-   (recommended for richer results), then you can leave this out.
-2. **Copies our own files** into `%LOCALAPPDATA%\Programs\Yeufonic`: the app, our engine node,
-   `setup.ps1`, `launcher.py` and the notices.
-   It also asks which engine to install: **ComfyUI** (everything, LoRA training included) or **yue2.cpp**
-   (smaller, for graphics cards with less memory; see `docs/ENGINES.md`). The choice goes to `setup.ps1` as
-   `-Engine`, and into `settings.ini` as `engine =`, which the launcher and a Repair read.
-3. **Runs `setup.ps1`** in a window that shows its progress.
+The installer (`installer.nsi`) unpacks our files and hands over to its own window, `installer-ui.ps1` (WPF, run
+by Windows PowerShell), in four steps:
+
+1. **Welcome** names the graphics card, recommends an engine and model size for its memory, and shows the terms of
+   each part (`terms.txt`). Over an existing install it says it is updating, and keeps the choices made before
+   (from `HKCU\Software\Yeufonic` and `settings.ini`).
+2. **Setup** asks which engine to install, **ComfyUI** (everything, LoRA training included) or **yue2.cpp**
+   (smaller, for graphics cards with less memory; see `docs/ENGINES.md`), which model size (ComfyUI's BF16, INT8 or
+   low-VRAM mode; yue2.cpp's BF16, Q8, Q6 or Q5), the add-ons (Gemma for lyric drafts, FLUX.2 klein or FIBO 2.0 for
+   pictures, style LoRAs, recorded voices, the Starter Pack) and the folder, by default
+   `%LOCALAPPDATA%\Programs\Yeufonic`. Each part says whether it is installed and what it would download. The
+   choices go to `setup.ps1` as switches (`-Engine`, `-CppModel`, `-Int8`, `-LowVram` or `-NoLowVram`, `-NoLyrics`
+   and so on), and the engine into `settings.ini` as `engine =`, which the launcher and a Repair read.
+3. **Install** runs `setup.ps1` inside the window, with its progress and its log; **Cancel** stops the whole setup.
    - It checks the PC: Windows 10 22H2 or 11, an NVIDIA card of compute capability 8.0 or
      higher (RTX 30-series or newer, for bf16), video memory, driver, RAM, disk space, ports and
      network.
@@ -34,7 +39,7 @@ on Windows: no Docker, no WSL and no administrator prompt.
        folder, so switching engines keeps the LoRAs.
    - Downloads resume. A second run keeps whatever is already in place, which is also what
      **Repair** in the Start menu does.
-4. **Adds shortcuts** to the Start menu and the desktop, and an uninstaller. The uninstaller
+4. **Done** offers to start Yeufonic. The installer has added shortcuts to the Start menu and the desktop, and an uninstaller. The uninstaller
    offers to keep the library and the models; a reinstall puts the models back.
 
 **The launcher.** The shortcuts start `Yeufonic.exe`, a small NSIS program
@@ -93,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir C:\somewhere -Che
 
 ## The model size
 
-The components page offers two sizes of the YuE2 model, full quality (BF16) and low memory (INT8), as
+The Setup page offers two sizes of the YuE2 model, full quality (BF16) and low memory (INT8), as
 a choice of one. The choice is passed to `setup.ps1` as `-Int8` for the small one and remembered in the
 registry for the next update. Only the chosen file is downloaded, but one already on disk is kept, so
 changing back costs no download; `setup.ps1` writes the choice to `settings.ini` (`model = bf16` or

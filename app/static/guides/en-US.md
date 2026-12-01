@@ -1279,7 +1279,7 @@ such rather than failing quietly inside a render.
 
 ### Where to find style LoRAs {#where-to-find-style-loras}
 
-The quickest way is at install: tick **Style LoRAs** on the installer's components page (or, with Docker, run
+The quickest way is at install: tick **Style LoRAs** on the installer's Setup page (or, with Docker, run
 `sh scripts/fetch-models.sh --loras`; on Linux, choose style LoRAs in `yeufonic setup` or run `yeufonic setup --loras`). That fetches 39 style LoRAs by their authors, 3.8 GB in all, each with a
 description giving its trigger word and suggested strengths: the sets below, two from atomtanstudio (dream pop
 and old school hip-hop), and sixteen concept sliders from ntc-ai, which shape the score only (Sound does nothing,
@@ -1592,7 +1592,7 @@ Pictures need something that can draw. There are two, and you can have either, b
 
 **To draw on this PC, install FLUX.2 klein.**
 
-- **Windows:** tick **FLUX.2 [klein]** on the installer's components page. It is not ticked
+- **Windows:** tick **FLUX.2 [klein]** on the installer's Setup page. It is not ticked
   unless you choose it. An installed app gets the same page when it updates, or run the installer again
   from the release page: the tick is remembered after that, and an update never downloads it twice. It
   is three files, about 8 GB in all.
@@ -1692,7 +1692,7 @@ FIBO, any commercial use, a cover for a song you sell included, needs an agreeme
 you use it.
 
 - **To install it:**
-  - **Windows:** check **FIBO 2.0 (take pictures)** on the installer's components page (or run `setup.ps1 -Fibo`).
+  - **Windows:** check **FIBO 2.0 (take pictures)** on the installer's Setup page (or run `setup.ps1 -Fibo`).
   - **Linux:** choose **FIBO 2.0** when prompted by `yeufonic setup` (or run `yeufonic setup --picture-model fibo2`).
   - **Mac:** answer yes when setup asks about FIBO 2.0, or run `setup.sh --fibo` (full-precision BF16, ~28 GB, needs 32 GB+ memory).
   - **Docker:** run `sh scripts/fetch-models.sh --fibo`, then `docker compose restart app`.
@@ -1912,7 +1912,7 @@ YuE2 comes in two sizes, and an install has one: **full quality**, which we reco
 memory**, a smaller copy for graphics cards with little video memory. **About**, in the same menu,
 says which you have. It is chosen when Yeufonic is installed, not here:
 
-- **On Windows**, run the installer again. Its components page offers both sizes and marks the ones
+- **On Windows**, run the installer again. Its Setup page offers both sizes and marks the ones
   already downloaded. Switching downloads the other the first time and keeps both, so switching back
   downloads nothing.
 - **With Docker**, `sh scripts/fetch-models.sh` fetches full quality and
@@ -1926,7 +1926,7 @@ the full-quality model; on, it uses the model the app renders with. It starts on
 model is installed. The README on GitHub has a section, *Choosing a model size*, with what to expect from each.
 
 Yeufonic can also run the **yue2.cpp** engine instead of ComfyUI, for graphics cards with less memory,
-chosen when it is set up: on the Windows installer's components page, or with Docker by
+chosen when it is set up: on the Windows installer's Setup page, or with Docker by
 `sh scripts/fetch-models.sh --cpp`. **About** says which engine is running, and a take's card which engine rendered it. It makes songs, covers and
 instrumentals and transcribes recordings, with your style LoRAs; Gemma can draft lyrics and describe pictures
 beside it (with Docker, `--gemma`), and FLUX.2 klein draw them (`--pictures`). Training needs the ComfyUI

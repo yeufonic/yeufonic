@@ -397,12 +397,18 @@ The installer checks all of this before it downloads anything.
 
 **Installing:**
 
+| | |
+|---|---|
+| [![Welcome: the graphics card and the terms](docs/screenshots/installer-welcome.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/installer-welcome.png) | [![Setup: the engine, the model size and the add-ons](docs/screenshots/installer-setup.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/installer-setup.png) |
+| [![Install: progress and the setup's log](docs/screenshots/installer-install.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/installer-install.png) | [![Done](docs/screenshots/installer-done.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/installer-done.png) |
+
 1. **Download** `Yeufonic-Setup-<version>.exe` from the
    [latest release](https://github.com/yeufonic/yeufonic/releases/latest).
 2. **Run it.** The installer is not signed yet, so Windows may say *Windows protected your PC*.
    Choose *More info*, then *Run anyway*.
-3. **Choose your options:**
-   - Accept the terms.
+3. **Choose your options.** The installer opens on **Welcome**, which names your graphics card and recommends an
+   engine and model size for it. Then:
+   - Accept the terms, and press **Next** for **Setup**.
    - Choose the **engine**: *ComfyUI* (the default) does everything, LoRA training included; *yue2.cpp*
      is smaller, for graphics cards with less memory, and does not train LoRAs (its Corpora lists the LoRAs
      installed, to import, look through and delete).
@@ -431,12 +437,13 @@ The installer checks all of this before it downloads anything.
    - Choose whether to include **Recorded voices**, ticked to begin with: train a singer's voice from
      recordings, your own or a corpus's songs, and have a take sung in it (see [Recorded voices](#recorded-voices)).
      About 4 GB to download; untick it if you will not use it.
-   - Keep or change the folder. The default is `%LOCALAPPDATA%\Programs\Yeufonic`.
-4. **Wait for setup.** A setup window checks the PC, then downloads each part from its own
-   publisher and checks it against its published checksum. The window may open behind the
-   installer. If a download breaks off, run the installer again: it carries on from where it
-   stopped.
-5. **Start Yeufonic** from the Start menu or the desktop. It opens in a window of its own within a
+   - Keep or change the folder. The default is `%LOCALAPPDATA%\Programs\Yeufonic`. Each part says whether it is
+     already installed, and the foot of the page what will be downloaded.
+4. **Wait for setup.** **Install Now** runs the setup inside the installer's window, with its progress and,
+   under **Show install log**, everything it does: it checks the PC, then downloads each part from its own
+   publisher and checks it against its published checksum. If a download breaks off, run the installer again:
+   it carries on from where it stopped. **Cancel** stops all of it.
+5. **Start Yeufonic** from the **Done** page (tick *Launch Yeufonic when I click Finish*), the Start menu or the desktop. It opens in a window of its own within a
    few seconds, while the engine finishes starting. Its icon sits by the clock: click it to open
    the window, and right-click it to quit. Closing the window leaves Yeufonic running there, so
    a render or training carries on. *Yeufonic (with console)* in the Start menu starts it with a
@@ -522,7 +529,7 @@ are not downloaded again. Deleting that folder removes it.
 YuE2 comes in two sizes for ComfyUI (yue2.cpp has its own, described in
 [docs/ENGINES.md](docs/ENGINES.md)). An install has one of them: **full quality** (BF16, 7.8 GB), which is what
 we recommend, or **low memory** (INT8, 4.0 GB), a smaller copy for graphics cards with little video
-memory. The Windows installer asks which on its components page; with Docker, `sh scripts/fetch-models.sh`
+memory. The Windows installer asks which on its Setup page; with Docker, `sh scripts/fetch-models.sh`
 fetches full quality and `sh scripts/fetch-models.sh --int8` the low-memory one; the app uses whichever
 is in `models/checkpoints`, so that is all the choosing there is. With both files there it uses full quality,
 and `YUE2_CHECKPOINT=int8` in `.env` picks the other, so a Docker install can keep both and switch (restart
@@ -565,7 +572,7 @@ run out of memory.
 
 **Smaller cards.** For a 6 to 8 GB card, ComfyUI has a **low-VRAM mode**: the low-memory model with ComfyUI's
 `--lowvram` switch, the models unloaded whenever the queue is empty, and stems separated on the CPU. Choose it on
-the Windows installer's components page, with `--low-vram` on Linux, or with `sh scripts/fetch-models.sh --low-vram`
+the Windows installer's Setup page, with `--low-vram` on Linux, or with `sh scripts/fetch-models.sh --low-vram`
 for Docker (`--no-low-vram` takes it back out). Below that, use yue2.cpp, whose **Compact** (Q6) and **Low-VRAM** (Q5)
 sizes are made for 6 GB and 4 GB cards: they hold shorter songs, and a plan too long for them says how much of it
 will fit. [docs/ENGINES.md](docs/ENGINES.md) has the detail.
@@ -590,7 +597,7 @@ YuE2 runs on one of two engines, chosen when you set up. **ComfyUI** is the defa
 this page. **yue2.cpp**, a smaller native engine, is for graphics cards with less memory: it makes songs,
 covers and instrumentals, and with its add-ons drafts lyrics and draws take pictures on your PC, but it does
 not train LoRAs. [docs/ENGINES.md](docs/ENGINES.md) has a table of what each one
-does, how to choose, and how to switch: on the Windows installer's components page, or with Docker
+does, how to choose, and how to switch: on the Windows installer's Setup page, or with Docker
 (`sh scripts/fetch-models.sh --cpp`).
 
 ## Quick start

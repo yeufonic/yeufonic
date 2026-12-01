@@ -138,7 +138,7 @@ gives step-by-step instructions for every platform, including which GGUF files y
 
 ## On Windows, with the installer
 
-The installer's components page asks which engine to install, beside the model size and the optional
+The installer's Setup page asks which engine to install, beside the model size and the optional
 parts. Lyric drafts and take pictures are offered for either engine. The model size follows the engine, and
 each engine keeps its own choice:
 
