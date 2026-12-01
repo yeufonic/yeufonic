@@ -49,6 +49,7 @@ cannot creep back in.
 - **Jam: a pass in the other voice.** Choosing a male or female voice other than the Seed's takes the Seed's own voice words out of the style, puts the chosen voice near the front, and holds the render slightly closer to the style, so the new voice comes through.
 - **Fix: a recording's quick transcription could stay "Queued for transcription"** until something else reloaded the list, when it started and finished between two of the page's checks.
 - **Fix: Show in folder, in the update window, seemed to do nothing.** The Downloads window opened behind Yeufonic's, a new one at every click; it now comes to the front.
+- **Fix: Linux and Mac setup could stop to ask whether to replace a Python environment.** An environment built on a Python found elsewhere on the computer broke when that Python was removed. Setup now uses only the Python it installs itself, and replaces a broken environment without asking.
 
 ## 0.0.76 (2026-11-29)
 

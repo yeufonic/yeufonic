@@ -1391,6 +1391,9 @@ fi
 # uv keeps its Pythons and cache inside INSTALL_DIR, leaving ~/.local and system Python untouched.
 # Large CUDA wheels (200-500 MB) from pypi.nvidia.com / download.pytorch.org can exceed uv's 30s default timeout.
 export UV_PYTHON_INSTALL_DIR="$INSTALL_DIR/python"
+# Only the Pythons uv installs here: left to choose, uv can take one it finds on the PATH (a conda one, say), and a
+# venv built on it breaks when that Python is removed.
+export UV_PYTHON_PREFERENCE=only-managed
 export UV_CACHE_DIR="$DOWNLOADS/uv-cache"
 export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}"
 export UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-5}"
@@ -1477,7 +1480,7 @@ else
       rm -rf "$KEEP"
     fi
     if [ ! -x "$ENGINE_VENV/bin/python" ]; then
-      "$UV" venv --python "$PYTHON" "$ENGINE_VENV" || stop_setup "the engine's Python could not be set up"
+      "$UV" venv --clear --python "$PYTHON" "$ENGINE_VENV" || stop_setup "the engine's Python could not be set up"
     fi
     say "Installing PyTorch ($VARIANT) and ComfyUI's packages"
     ENGINE_TORCH="$ENGINE_TORCH_CU130"
@@ -1538,7 +1541,7 @@ REQS="$STUDIO/requirements.txt"
 APP_MARK="app-$(sha_of "$REQS" | cut -c1-12)"
 if ! is_done "$APP_MARK" || [ ! -x "$APP_VENV/bin/python" ]; then
   if [ ! -x "$APP_VENV/bin/python" ]; then
-    "$UV" venv --python "$PYTHON" "$APP_VENV" || stop_setup "the app's Python could not be set up"
+    "$UV" venv --clear --python "$PYTHON" "$APP_VENV" || stop_setup "the app's Python could not be set up"
   fi
   run_live "$UV" pip install --python "$APP_VENV/bin/python" -r "$REQS" || stop_setup "the app's packages failed"
   # CPU build of torch for stems (identical to Dockerfile): the GPU belongs to YuE2.
@@ -1747,7 +1750,7 @@ if [ "$VOICES" = yes ]; then
       mark_done "python-$VOICE_PYTHON"
     fi
     if [ ! -x "$VOICE_VENV/bin/python" ]; then
-      "$UV" venv --python "$VOICE_PYTHON" "$VOICE_VENV" || stop_setup "the voice service's Python could not be set up"
+      "$UV" venv --clear --python "$VOICE_PYTHON" "$VOICE_VENV" || stop_setup "the voice service's Python could not be set up"
     fi
     # shellcheck disable=SC2086
     run_live "$UV" pip install --python "$VOICE_VENV/bin/python" $VOICE_TORCH \

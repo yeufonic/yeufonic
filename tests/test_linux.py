@@ -893,3 +893,12 @@ def test_yeufonic_start_detached_status_and_stop_lifecycle(tmp_path):
 
 
 
+
+
+def test_venvs_are_built_on_the_installs_own_python_and_a_broken_one_is_replaced():
+    """A venv built on a Python found on the PATH (a conda one) broke when that Python was removed, and the next
+    setup stopped to ask whether to replace it."""
+    for script in (SETUP, SETUP.parent.parent / "macos" / "setup.sh"):
+        text = script.read_text(encoding="utf-8")
+        assert "export UV_PYTHON_PREFERENCE=only-managed" in text
+        assert '"$UV" venv --python' not in text and text.count('"$UV" venv --clear --python') == 3

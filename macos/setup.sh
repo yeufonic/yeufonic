@@ -763,6 +763,9 @@ if ! is_done "$FLUIDSYNTH_NAME" || [ ! -x "$TOOLS/bin/fluidsynth" ]; then
 fi
 # uv keeps its Pythons and its cache in this folder, not in the user's own.
 export UV_PYTHON_INSTALL_DIR="$INSTALL_DIR/python"
+# Only the Pythons uv installs here: left to choose, uv can take one it finds on the PATH (a conda one, say), and a
+# venv built on it breaks when that Python is removed.
+export UV_PYTHON_PREFERENCE=only-managed
 export UV_CACHE_DIR="$DOWNLOADS/uv-cache"
 # --no-bin: uv would also put a python3.13 in the user's own ~/.local/bin, outside this folder.
 if ! is_done "python-$PYTHON"; then
@@ -816,7 +819,7 @@ else
       rm -rf "$KEEP"
     fi
     if [ ! -x "$ENGINE_VENV/bin/python" ]; then
-      "$UV" venv --python "$PYTHON" "$ENGINE_VENV" || stop_setup "the engine's Python could not be set up"
+      "$UV" venv --clear --python "$PYTHON" "$ENGINE_VENV" || stop_setup "the engine's Python could not be set up"
     fi
     say "Installing the engine's packages"
     # torch first, pinned, so ComfyUI's unpinned "torch" is already met.
@@ -854,7 +857,7 @@ REQS="$STUDIO/requirements.txt"
 APP_MARK="app-$(sha_of "$REQS" | cut -c1-12)"
 if ! is_done "$APP_MARK" || [ ! -x "$APP_VENV/bin/python" ]; then
   if [ ! -x "$APP_VENV/bin/python" ]; then
-    "$UV" venv --python "$PYTHON" "$APP_VENV" || stop_setup "the app's Python could not be set up"
+    "$UV" venv --clear --python "$PYTHON" "$APP_VENV" || stop_setup "the app's Python could not be set up"
   fi
   "$UV" pip install --python "$APP_VENV/bin/python" -r "$REQS" || stop_setup "the app's packages failed"
   # Stems run on the CPU, as in the app container: the GPU belongs to YuE2.
@@ -1016,7 +1019,7 @@ if [ "$VOICES" = yes ]; then
       mark_done "python-$VOICE_PYTHON"
     fi
     if [ ! -x "$VOICE_VENV/bin/python" ]; then
-      "$UV" venv --python "$VOICE_PYTHON" "$VOICE_VENV" || stop_setup "the voice service's Python could not be set up"
+      "$UV" venv --clear --python "$VOICE_PYTHON" "$VOICE_VENV" || stop_setup "the voice service's Python could not be set up"
     fi
     # shellcheck disable=SC2086
     "$UV" pip install --python "$VOICE_VENV/bin/python" $VOICE_TORCH || stop_setup "torch for the voice service failed"
