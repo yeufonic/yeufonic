@@ -17,8 +17,9 @@
 #   --bf16             full-quality YuE2 model (7.8 GB, the default for ComfyUI)
 #   --cpp-model        yue2.cpp's YuE2: q8 (default, 3.8 GB), q6 (2.9 GB, 6 GB VRAM), q5 (2.6 GB, 4 GB VRAM,
 #                      caps KV cache to 8192 & VAE tile to 256) or bf16 (7.2 GB)
-#   --low-vram         preset for 4-8 GB GPUs: on yue2.cpp selects q5 + capped context/VAE; on ComfyUI selects
-#                      INT8 + --lowvram --reserve-vram 1.0 and unloads models when idle
+#   --low-vram         preset for smaller GPUs: on yue2.cpp selects q5 + capped context/VAE (4-6 GB); on ComfyUI
+#                      selects INT8, adds --lowvram, unloads models when idle and separates stems on the CPU (6-8 GB)
+#   --no-low-vram      takes the ComfyUI low-VRAM preset back out (other engine switches are kept)
 #   --no-lyrics        leave out Gemma 4 (8.1 GB), for an external LLM in Settings instead
 #   --pictures         enable local take pictures (default: FLUX.2 klein 4B, ~8.3 GB);
 #                      --no-pictures fetches none. Asked once on first interactive run.
@@ -67,6 +68,7 @@ while [ $# -gt 0 ]; do
     --cpp-model) CPP_MODEL="$2"; shift 2 ;;
     --cpp-model=*) CPP_MODEL="${1#*=}"; shift ;;
     --low-vram|--lowvram) LOW_VRAM=1; shift ;;
+    --no-low-vram) LOW_VRAM=-1; shift ;;
     --lyrics) LYRICS_CHOICE=yes; shift ;;
     --no-lyrics) LYRICS_CHOICE=no; shift ;;
     --pictures) PICTURES=yes; shift ;;
@@ -1051,8 +1053,8 @@ else
       say ""
       say "YuE2 model size (yue2.cpp)"
       say "  1) Standard (Q8, 3.8 GB — near lossless, 6-8 GB+ VRAM, default)"
-      say "  2) Compact (Q6, 2.9 GB — 6 GB VRAM, caps context to 8192)"
-      say "  3) Low memory (Q5, 2.6 GB — 4 GB VRAM, caps context & VAE tiles)"
+      say "  2) Compact (Q6, 2.9 GB — 6 GB VRAM; shorter songs: 8192 context)"
+      say "  3) Low memory (Q5, 2.6 GB — 4 GB VRAM; shorter songs: 8192 context, tiled VAE)"
       say "  4) Full quality (BF16, 7.2 GB — 12 GB+ VRAM)"
       printf 'Choose yue2.cpp model (1-4) [%s]: ' "$def_cm"
       read -r _cm_ans || _cm_ans=""
@@ -1256,8 +1258,10 @@ if [ -n "$COMPUTE_CAP" ]; then
   fi
 fi
 if [ "$CPP" -eq 0 ] && [ -n "$VRAM_GB" ]; then
-  if awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 < 7.5) }'; then
-    problem "$GPU_NAME has $VRAM_GB GB of VRAM; ComfyUI YuE2 needs 8 GB (12 GB+ recommended)."
+  if [ "$LOW_VRAM" -eq 1 ] && awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 >= 5.5 && g + 0 < 7.5) }'; then
+    warning "$VRAM_GB GB of VRAM is below the 8 GB ComfyUI is made for: the low-VRAM preset may run, more slowly, and long songs may still run out of memory. yue2.cpp (--engine yue2cpp) is made for this card."
+  elif awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 < 7.5) }'; then
+    problem "$GPU_NAME has $VRAM_GB GB of VRAM; ComfyUI YuE2 needs 8 GB (12 GB+ recommended), or 6 GB with --low-vram. yue2.cpp (--engine yue2cpp) runs on 4 GB."
   elif awk -v g="$VRAM_GB" 'BEGIN { exit !(g + 0 < 11.5) }'; then
     warning "$VRAM_GB GB of VRAM works (consider --int8), though local Gemma lyric drafts will be tight. 12 GB+ is recommended."
   fi
@@ -1917,6 +1921,34 @@ ini_set() {
     END { if (!done) { if (!seen) print "[yue2]"; print k " = " v } }' "$INI" > "$INI.tmp" && mv "$INI.tmp" "$INI"
 }
 
+# An engine's switches as settings.ini has them, less the ones named: "--max-seq --vae-core" take a value, the
+# second list does not.  The presets change only their own switches; anything else there was put by the person.
+strip_switches() {
+  local args="$1" valued="$2" bare="$3" out="" skip=0 tok f
+  set -f
+  for tok in $args; do
+    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    for f in $valued; do
+      [ "$tok" = "$f" ] && { skip=1; continue 2; }
+      case "$tok" in "$f="*) continue 2 ;; esac
+    done
+    for f in $bare; do [ "$tok" = "$f" ] && continue 2; done
+    out="${out:+$out }$tok"
+  done
+  set +f
+  printf '%s' "$out"
+}
+# The size presets' own yue2.cpp switches: the context and the VAE tile.
+cpp_args_for() {
+  local kept add=""
+  kept="$(strip_switches "$(ini_value cpp_engine_args)" "--max-seq --vae-core" "")"
+  case "$1" in
+    q6) add="--max-seq 8192" ;;
+    q5) add="--max-seq 8192 --vae-core 256" ;;
+  esac
+  printf '%s' "$kept${kept:+${add:+ }}$add"
+}
+
 ini_set engine "$ENGINE_CHOICE"
 if [ "$CPP" -eq 1 ]; then
   ini_set gemma_model "$GEMMA_MODEL"
@@ -1927,17 +1959,36 @@ if [ "$CPP" -eq 1 ]; then
   esac
   if [ "$own" -eq 0 ] || [ "$CPP_MODEL_ASKED" -eq 1 ]; then
     case "$CPP_MODEL" in
-      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf; ini_set cpp_engine_args "" ;;
-      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf; ini_set cpp_engine_args "--max-seq 8192" ;;
-      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf; ini_set cpp_engine_args "--max-seq 8192 --vae-core 256" ;;
-      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; ini_set cpp_engine_args "" ;;
+      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf ;;
+      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf ;;
+      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf ;;
+      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf ;;
     esac
+    ini_set cpp_engine_args "$(cpp_args_for "$CPP_MODEL")"
   fi
 else
   ini_set model "$MODEL_SIZE"
-  if [ "$LOW_VRAM" -eq 1 ]; then
-    ini_set engine_args "--lowvram --reserve-vram 1.0"
-    ini_set unload_when_idle "1"
+  # The low-VRAM preset adds --lowvram to ComfyUI's switches and nothing else of them ("--reserve-vram 1.0", which
+  # an earlier preset wrote, is taken out: it starved a long render on 16 GB).  Turned off, it takes back only its own.
+  if [ "$LOW_VRAM" -ne 0 ]; then
+    was="$(ini_value low_vram)"
+    kept="$(ini_value engine_args)"
+    case " $kept " in *" --lowvram --reserve-vram 1.0 "*) was=1 ;; esac      # the earlier preset, which did not say so
+    kept="$(printf '%s' "$kept" | sed -e 's/\(^\|[[:space:]]\)--reserve-vram[[:space:]]\+1\.0\([[:space:]]\|$\)/\1\2/')"
+    kept="$(strip_switches "$kept" "" "--lowvram")"
+    if [ "$LOW_VRAM" -eq 1 ]; then
+      ini_set engine_args "${kept:+$kept }--lowvram"
+      ini_set unload_when_idle "1"
+      ini_set stems_on_gpu "0"
+      ini_set low_vram "1"
+    else
+      ini_set engine_args "$kept"
+      if [ "$was" = 1 ]; then
+        if [ "$(ini_value unload_when_idle)" = 1 ]; then ini_set unload_when_idle auto; fi
+        if [ "$(ini_value stems_on_gpu)" = 0 ]; then ini_set stems_on_gpu 1; fi
+      fi
+      ini_set low_vram "0"
+    fi
   fi
 fi
 

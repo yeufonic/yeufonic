@@ -384,8 +384,10 @@ def test_yue2cpp_starts_on_q8_and_its_full_model_can_be_chosen(tmp_path):
     full = check(tmp_path, "--engine", "yue2cpp", "--cpp-model", "bf16")
     assert "yue2.cpp model: bf16" in full.stdout
     assert needed_gb(full) - needed_gb(q8) in (3, 4)             # 7.2 GB in place of 3.8 GB
+    small = check(tmp_path, "--engine", "yue2cpp", "--cpp-model", "q5")
+    assert "yue2.cpp model: q5" in small.stdout
     bad = check(tmp_path, "--engine", "yue2cpp", "--cpp-model", "q4")
-    assert bad.returncode != 0 and "--cpp-model is q8 or bf16" in bad.stdout
+    assert bad.returncode != 0 and "--cpp-model is q5, q6, q8 or bf16" in bad.stdout
 
 
 @needs_bash

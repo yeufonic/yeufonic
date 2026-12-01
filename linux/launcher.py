@@ -295,6 +295,7 @@ def app_env(cfg: dict) -> dict:
         "HF_HOME": str(data / "models" / "whisper"),
         "TRAINING_ENABLED": "1" if yes(cfg.get("training", "yes")) else "0",
         "UNLOAD_WHEN_IDLE": cfg.get("unload_when_idle", "auto"),
+        "STEMS_ON_GPU": cfg.get("stems_on_gpu", "1"),
         "YEUFONIC_INSTALL": "linux",
         "PYTHONUTF8": "1",
         "PYTHONUNBUFFERED": "1",

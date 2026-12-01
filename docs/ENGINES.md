@@ -126,7 +126,9 @@ are yue2.cpp's, Gemma's and its picture encoder's; `models/checkpoints/` and
 
 | In `.env` | What it does |
 |---|---|
-| `YUE2CPP_MODEL` | Which size of YuE2 yue2.cpp uses: `YuE2-3B-Q8_0.gguf` (the default), `YuE2-3B-BF16.gguf` (full precision, 7.2 GB), `YuE2-3B-Q6_K.gguf` or `YuE2-3B-Q5_K_M.gguf` (smaller). Set it before `fetch-models.sh --cpp`, which fetches that one |
+| `YUE2CPP_MODEL` | Which size of YuE2 yue2.cpp uses: `YuE2-3B-Q8_0.gguf` (the default), `YuE2-3B-BF16.gguf` (full precision, 7.2 GB), `YuE2-3B-Q6_K.gguf` or `YuE2-3B-Q5_K_M.gguf` (smaller). `fetch-models.sh --cpp-model q8\|q6\|q5\|bf16` sets it, with the two below, and fetches that one |
+| `YUE2CPP_MAX_SEQ` | yue2.cpp's context, in tokens: 24576 unless set, 8192 for Q6 and Q5. The song's score, words and style share it with the music, so a smaller one holds a shorter song |
+| `YUE2CPP_VAE_CORE` | The audio decoder's tile, in frames: 512 unless set, 256 for Q5 |
 | `YUE2CPP_CUDA_ARCH` | Only when they are built here: which generation of NVIDIA card yue2.cpp and the picture server are built for. `YUE2CPP_BUILD=1 sh scripts/fetch-models.sh --cpp` sets it to this PC's card (`89` for an RTX 40, `86` for an RTX 30), which builds far faster than for every card. A newer card still runs that build, after a slower first start; take the line out (or set it) and build again to have it at full speed |
 | `GEMMA_MODEL` | The Gemma model, `gemma4:e4b-it-qat` unless set |
 
@@ -137,12 +139,25 @@ gives step-by-step instructions for every platform, including which GGUF files y
 ## On Windows, with the installer
 
 The installer's components page asks which engine to install, beside the model size and the optional
-parts. Lyric drafts and take pictures are offered for either engine. The model size follows the engine: with
-yue2.cpp it is **Low memory (Q8)**, ticked to begin with, or **Full quality** (BF16, 7.2 GB, about twice the
-video memory), and each engine keeps its own choice. A size already downloaded is kept, so changing back costs
-nothing; a file of your own named as `yue2cpp_model` in settings.ini stays unless Full quality is chosen.
+parts. Lyric drafts and take pictures are offered for either engine. The model size follows the engine, and
+each engine keeps its own choice:
 
-On a Mac, `setup.sh --engine yue2cpp` takes Q8 too, and `--cpp-model bf16` the full-quality one.
+- **ComfyUI:** **Full quality** (BF16), **Low memory** (INT8), or **Low-VRAM mode**: INT8 with ComfyUI's
+  `--lowvram`, the models unloaded when idle and stems separated on the CPU, for 6-8 GB cards.
+- **yue2.cpp:** **Full quality** (BF16, 7.2 GB, 12 GB cards and up), **Standard** (Q8, 3.8 GB, ticked to begin
+  with), **Compact** (Q6, 2.9 GB, 6 GB cards) or **Low-VRAM** (Q5, 2.6 GB, 4-6 GB cards).
+
+Compact and Low-VRAM run yue2.cpp with a smaller context (8192 tokens, and Low-VRAM with smaller VAE tiles). The
+song's score, words and style share that context with the music, so a long song has room for only part of
+itself: its plan says how much will fit before it is rendered, and the render stops there. Standard and Full
+quality hold far more.
+
+A size already downloaded is kept, so changing back costs nothing; a file of your own named as `yue2cpp_model`
+in settings.ini stays unless a size is chosen. Each preset changes only its own switches in settings.ini
+(`--max-seq` and `--vae-core` in `cpp_engine_args`, `--lowvram` in `engine_args`), and choosing another size takes
+them back out.
+
+On a Mac, `setup.sh --engine yue2cpp` takes Q8 too, and `--cpp-model q6`, `q5` or `bf16` another size.
 
 To switch, quit Yeufonic (right-click its icon by the clock and choose **Quit**), run the installer
 again and choose the other engine. Your library, settings and LoRAs are kept.

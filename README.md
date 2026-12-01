@@ -410,9 +410,10 @@ The installer checks all of this before it downloads anything.
    - Choose the **YuE2 model size**: *Full quality* (the default, and what we recommend) or *Low
      memory*, a smaller model for graphics cards with little video memory. To change your mind later,
      run the installer again and pick the other on this page; it downloads the new one and keeps the
-     old, so changing back downloads nothing. With yue2.cpp the same choice is yue2.cpp's own sizes:
-     *Low memory (Q8)*, ticked to begin with, or *Full quality* (BF16, 7.2 GB, about twice the video
-     memory). [Choosing a model size](#choosing-a-model-size) says how to decide.
+     old, so changing back downloads nothing. ComfyUI also has *Low-VRAM mode*, for 6 to 8 GB
+     cards. With yue2.cpp the same choice is yue2.cpp's own sizes: *Standard* (Q8), ticked to begin with,
+     *Full quality* (BF16, 7.2 GB, about twice the video memory), and two for smaller cards, *Compact* (Q6)
+     and *Low-VRAM* (Q5), which hold shorter songs. [Choosing a model size](#choosing-a-model-size) says how to decide.
    - Choose whether to include **Lyric drafts (Gemma 4)**. Leave it out if you will set up an
      external LLM; that saves a download of 8 GB (6 GB with yue2.cpp).
    - Choose whether to include **FLUX.2 [klein]**, unticked to begin with. It draws a
@@ -560,6 +561,13 @@ runs, so read them as a comparison between the two columns, not as figures for y
 Our advice: use full quality if your card has the room, and try low memory if renders are slow or
 run out of memory.
 
+**Smaller cards.** For a 6 to 8 GB card, ComfyUI has a **low-VRAM mode**: the low-memory model with ComfyUI's
+`--lowvram` switch, the models unloaded whenever the queue is empty, and stems separated on the CPU. Choose it on
+the Windows installer's components page, with `--low-vram` on Linux, or with `sh scripts/fetch-models.sh --low-vram`
+for Docker (`--no-low-vram` takes it back out). Below that, use yue2.cpp, whose **Compact** (Q6) and **Low-VRAM** (Q5)
+sizes are made for 6 GB and 4 GB cards: they hold shorter songs, and a plan too long for them says how much of it
+will fit. [docs/ENGINES.md](docs/ENGINES.md) has the detail.
+
 **Against a Mac.** The same checks (a full-length song, an instrumental and a cover of a 3-minute recording, with the
 same inputs and seed) on that PC and on a Mac mini with an M4 Pro (20-core GPU, 48 GB), each with both engines, in
 times real time: above 1, the music is made faster than it plays. Single runs again, so read them as a comparison.
@@ -589,6 +597,7 @@ cd yeufonic
 sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --int8   # the smaller low-memory model instead: see Choosing a model size
 # sh scripts/fetch-models.sh --cpp    # the yue2.cpp engine instead (5.4 GB): see Choosing an engine
+# sh scripts/fetch-models.sh --low-vram   # a 6 to 8 GB card: see Choosing a model size (with --cpp, yue2.cpp's Q5)
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --loras      # also 39 style LoRAs by their authors (3.8 GB, CC BY-NC 4.0)

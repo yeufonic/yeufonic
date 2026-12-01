@@ -747,7 +747,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                         <TextBlock Text="Recommended" FontSize="9.5" FontWeight="SemiBold" Foreground="#34d399"/>
                       </Border>
                     </StackPanel>
-                    <TextBlock x:Name="Tier3Desc" Text="Capped 8192 context · 6 GB GPUs" FontSize="11" Foreground="#9b9ba8" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="Tier3Desc" Text="Shorter songs (8192 context) · 6 GB GPUs" FontSize="11" Foreground="#9b9ba8" Margin="0,2,0,0"/>
                   </StackPanel>
                   <TextBlock x:Name="Tier3Size" Grid.Column="1" Text="2.9 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
@@ -766,7 +766,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                         <TextBlock Text="Recommended" FontSize="9.5" FontWeight="SemiBold" Foreground="#34d399"/>
                       </Border>
                     </StackPanel>
-                    <TextBlock x:Name="Tier4Desc" Text="Smallest model + 8192 context + tiled VAE · 4–6 GB GPUs" FontSize="11" Foreground="#9b9ba8" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="Tier4Desc" Text="Smallest model, shorter songs (8192 context), tiled VAE · 4–6 GB GPUs" FontSize="11" Foreground="#9b9ba8" Margin="0,2,0,0"/>
                   </StackPanel>
                   <TextBlock x:Name="Tier4Size" Grid.Column="1" Text="2.6 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
@@ -1156,12 +1156,12 @@ function Refresh-SetupPage {
         (Ctrl 'Tier2Rec').Visibility = if ($RecEngine -eq 'yue2cpp' -and $RecTier -eq 'q8') { 'Visible' } else { 'Collapsed' }
 
         (Ctrl 'Tier3Title').Text = 'Compact (Q6)'
-        (Ctrl 'Tier3Desc').Text  = 'Capped 8192 context · 6 GB GPUs'
+        (Ctrl 'Tier3Desc').Text  = 'Shorter songs (8192 context) · 6 GB GPUs'
         Set-SizeLabel 'Tier3Size' $inst.CppQ6 2.9
         (Ctrl 'Tier3Rec').Visibility = if ($RecEngine -eq 'yue2cpp' -and $RecTier -eq 'q6') { 'Visible' } else { 'Collapsed' }
 
         (Ctrl 'Tier4Title').Text = 'Low-VRAM (Q5)'
-        (Ctrl 'Tier4Desc').Text  = 'Smallest model + 8192 context + tiled VAE · 4–6 GB GPUs'
+        (Ctrl 'Tier4Desc').Text  = 'Smallest model, shorter songs (8192 context), tiled VAE · 4–6 GB GPUs'
         Set-SizeLabel 'Tier4Size' $inst.CppQ5 2.6
         (Ctrl 'Tier4Rec').Visibility = if ($RecEngine -eq 'yue2cpp' -and $RecTier -eq 'q5') { 'Visible' } else { 'Collapsed' }
 
@@ -1187,7 +1187,7 @@ function Refresh-SetupPage {
         (Ctrl 'Tier2Rec').Visibility = 'Collapsed'
 
         (Ctrl 'Tier3Title').Text = 'Low-VRAM mode (INT8 + offload)'
-        (Ctrl 'Tier3Desc').Text  = 'Adds --lowvram --reserve-vram 1.0 & unload-when-idle · 6–8 GB GPUs'
+        (Ctrl 'Tier3Desc').Text  = 'INT8 with --lowvram, unload-when-idle, stems on the CPU · 6–8 GB GPUs'
         Set-SizeLabel 'Tier3Size' $inst.ComfyInt8 4.0
         (Ctrl 'Tier3Rec').Visibility = 'Collapsed'
 
@@ -1435,9 +1435,10 @@ function Start-Installation {
             $argsList.Add('-Int8'); $argsList.Add('-LowVram')
             Set-RegDword $RegSoft 'SmallModel' 1; Set-RegDword $RegSoft 'LowVram' 1
         } elseif ($RadTier2.IsChecked) {
-            $argsList.Add('-Int8')
+            $argsList.Add('-Int8'); $argsList.Add('-NoLowVram')
             Set-RegDword $RegSoft 'SmallModel' 1; Set-RegDword $RegSoft 'LowVram' 0
         } else {
+            $argsList.Add('-NoLowVram')    # takes the low-VRAM preset back out, if it was chosen before
             Set-RegDword $RegSoft 'SmallModel' 0; Set-RegDword $RegSoft 'LowVram' 0
         }
     }

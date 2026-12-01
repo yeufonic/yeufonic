@@ -3,15 +3,16 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
 #   ... -CppModel         yue2.cpp's YuE2: q8 (3.8 GB, default), q6 (2.9 GB, 6 GB cards), q5 (2.6 GB, 4 GB cards,
 #                         caps context to 8192 & VAE tile to 256) or bf16 (full quality, 7.2 GB).  Left out, the one
 #                         settings.ini names, so Repair keeps it.
-#   ... -LowVram          low-VRAM preset (4-8 GB GPUs): on yue2.cpp uses q5 + capped context/VAE; on ComfyUI uses
-#                         INT8 + --lowvram --reserve-vram 1.0 and unloads models when idle.
+#   ... -LowVram          low-VRAM preset: on yue2.cpp uses q5 + capped context/VAE (4-6 GB cards); on ComfyUI uses
+#                         INT8, adds --lowvram, unloads models when idle and separates stems on the CPU (6-8 GB cards).
+#   ... -NoLowVram        takes the ComfyUI low-VRAM preset back out; the engine's other switches are kept.
 #   ... -Int8             the smaller, low-memory YuE2 model instead of the full-quality one (ComfyUI)
 #   ... -Pictures         FLUX.2 klein, which draws each take's picture on this PC (about 8.3 GB)
 #   ... -Flux3            FLUX 3 klein GGUFs for take pictures (yue2.cpp only, FLUX Kommunity License, about 9.0 GB)
@@ -30,6 +31,7 @@ param(
     [string]$Engine = '',
     [string]$CppModel = '',
     [switch]$LowVram,
+    [switch]$NoLowVram,
     [switch]$NoLyrics,
     [switch]$Int8,
     [switch]$Flux3,
@@ -49,7 +51,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -104,6 +106,28 @@ if ($CppSize -notin @('bf16', 'q8', 'q6', 'q5')) { $CppSize = 'q8' }
 $CppOwnFile = $CppNamed -and $CppNamed -notin @($CppQ8, $CppQ6, $CppQ5, $CppBf16) -and -not $CppModel.Trim() -and -not $LowVram
 
 # A key in settings.ini's [yue2] section, set or replaced, the rest of the file left as it is.
+function Get-IniValue([string]$path, [string]$key) {
+    if (-not (Test-Path $path)) { return '' }
+    $line = Get-Content $path | Where-Object { $_ -match ('^\s*' + $key + '\s*=') } | Select-Object -First 1
+    if ($line) { return ($line -replace ('^\s*' + $key + '\s*=\s*'), '').Trim() }
+    return ''
+}
+
+# An engine's switches less the ones named: $valued take a value (--max-seq 8192, or --max-seq=8192), $bare do not.
+# The presets change only their own switches; anything else there was put by the person.
+function Remove-Switches([string]$switches, [string[]]$valued, [string[]]$bare) {
+    $out = New-Object System.Collections.Generic.List[string]
+    $skip = $false
+    foreach ($tok in ($switches -split '\s+' | Where-Object { $_ })) {
+        if ($skip) { $skip = $false; continue }
+        if ($valued -contains $tok) { $skip = $true; continue }
+        if ($valued | Where-Object { $tok.StartsWith("$_=") }) { continue }
+        if ($bare -contains $tok) { continue }
+        $out.Add($tok)
+    }
+    return ($out -join ' ')
+}
+
 function Set-IniValue([string]$path, [string]$key, [string]$value) {
     $lines = @(if (Test-Path $path) { Get-Content $path } else { @() })
     if (-not ($lines | Where-Object { $_ -match '^\s*\[yue2\]' })) { $lines = @('[yue2]') + $lines }
@@ -711,7 +735,12 @@ if (-not (Test-Path $smi)) {
         if ($cap -and [double]$cap -lt 8.0) {
             [void]$problems.Add("$gpu is too old for YuE2, which needs an RTX 30-series card or newer (bf16).")
         }
-        if ($vramGB -lt 7.5) { [void]$problems.Add("$gpu has $vramGB GB of video memory; YuE2 needs 8 GB, and 12 GB or more is recommended.") }
+        # yue2.cpp is made for smaller cards (Q5 on 4 GB); ComfyUI needs 8 GB, or 6 GB with the low-VRAM preset.
+        if ($Cpp) { }
+        elseif ($vramGB -lt 7.5 -and $LowVram -and $vramGB -ge 5.5) {
+            [void]$warnings.Add("$vramGB GB of video memory is below the 8 GB ComfyUI is made for: the low-VRAM preset may run, more slowly, and long songs may still run out of memory. yue2.cpp is made for this card.")
+        }
+        elseif ($vramGB -lt 7.5) { [void]$problems.Add("$gpu has $vramGB GB of video memory; ComfyUI needs 8 GB, or 6 GB with its low-VRAM preset, and 12 GB or more is recommended. yue2.cpp runs on 4 GB.") }
         elseif ($vramGB -lt 11.5) { [void]$warnings.Add("$vramGB GB of video memory works, but lyric drafts on this PC will be slow. 12 GB or more is recommended.") }
     }
 }
@@ -1139,17 +1168,36 @@ if ($Cpp) {
     Set-IniValue $settingsIni 'gemma_model' $GemmaModel
     if (-not $CppOwnFile) {
         $cppFile = switch ($CppSize) { 'bf16' { $CppBf16 } 'q6' { $CppQ6 } 'q5' { $CppQ5 } default { $CppQ8 } }
-        $cppArgs = switch ($CppSize) { 'q5' { '--max-seq 8192 --vae-core 256' } 'q6' { '--max-seq 8192' } default { '' } }
+        $preset = switch ($CppSize) { 'q5' { '--max-seq 8192 --vae-core 256' } 'q6' { '--max-seq 8192' } default { '' } }
+        $kept = Remove-Switches (Get-IniValue $settingsIni 'cpp_engine_args') @('--max-seq', '--vae-core') @()
         Set-IniValue $settingsIni 'yue2cpp_model' $cppFile
-        Set-IniValue $settingsIni 'cpp_engine_args' $cppArgs
+        Set-IniValue $settingsIni 'cpp_engine_args' ((@($kept, $preset) | Where-Object { $_ }) -join ' ')
     }
 }
 # And which size of YuE2 ComfyUI uses, as both may be here.  yue2.cpp has its own files: the choice stays as it was.
 if (-not $Cpp) {
     Set-IniValue $settingsIni 'model' $(if ($Int8) { 'int8' } else { 'bf16' })
-    if ($LowVram) {
-        Set-IniValue $settingsIni 'engine_args' '--lowvram --reserve-vram 1.0'
-        Set-IniValue $settingsIni 'unload_when_idle' '1'
+    # The low-VRAM preset adds --lowvram to ComfyUI's switches and nothing else of them ("--reserve-vram 1.0", which an
+    # earlier preset wrote, is taken out: it starved a long render on 16 GB).  Turned off, it takes back only its own.
+    if ($LowVram -or $NoLowVram) {
+        $was = (Get-IniValue $settingsIni 'low_vram') -eq '1'
+        $kept = Get-IniValue $settingsIni 'engine_args'
+        if (" $kept " -like '* --lowvram --reserve-vram 1.0 *') { $was = $true }      # the earlier preset, which did not say so
+        $kept = (" $kept " -replace '\s--reserve-vram\s+1\.0(?=\s)', ' ').Trim()
+        $kept = Remove-Switches $kept @() @('--lowvram')
+        if ($LowVram) {
+            Set-IniValue $settingsIni 'engine_args' ((@($kept, '--lowvram') | Where-Object { $_ }) -join ' ')
+            Set-IniValue $settingsIni 'unload_when_idle' '1'
+            Set-IniValue $settingsIni 'stems_on_gpu' '0'
+            Set-IniValue $settingsIni 'low_vram' '1'
+        } else {
+            Set-IniValue $settingsIni 'engine_args' $kept
+            if ($was) {
+                if ((Get-IniValue $settingsIni 'unload_when_idle') -eq '1') { Set-IniValue $settingsIni 'unload_when_idle' 'auto' }
+                if ((Get-IniValue $settingsIni 'stems_on_gpu') -eq '0') { Set-IniValue $settingsIni 'stems_on_gpu' '1' }
+            }
+            Set-IniValue $settingsIni 'low_vram' '0'
+        }
     }
 }
 # When FIBO 2.0 (ComfyUI) or FLUX 3 klein (yue2.cpp) was chosen on an existing install, switch Settings -> Take pictures: model.

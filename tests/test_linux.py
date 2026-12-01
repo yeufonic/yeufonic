@@ -215,6 +215,57 @@ def test_check_only_rejects_old_glibc_or_old_gpu(tmp_path):
     assert "compute 6.1" in r2.stdout
 
 
+@needs_linux
+def test_a_6_gb_card_runs_comfyui_only_with_the_low_vram_preset(tmp_path):
+    def check(name, *extra):
+        env = _fake_linux(tmp_path / name, gpu="RTX 3050, 6144, 580.10, 8.6")
+        return subprocess.run(["bash", str(SETUP), "--install-dir", str(tmp_path / name / "inst"), "--check-only",
+                               "--engine", "comfyui", *extra], env=env, capture_output=True, text=True)
+    plain = check("plain")
+    assert plain.returncode != 0 and "6 GB with --low-vram" in plain.stdout
+    low = check("low", "--low-vram")
+    assert low.returncode == 0, low.stdout + low.stderr
+    assert "below the 8 GB ComfyUI is made for" in low.stdout
+
+
+def _settings_block(tmp_path, ini_text, script):
+    """setup.sh's settings.ini helpers and presets, run on a settings.ini of our own."""
+    text = SETUP.read_text(encoding="utf-8")
+    pick = lambda start: text[text.index(start):text.index("\n}\n", text.index(start)) + 3]
+    ini = tmp_path / "settings.ini"
+    ini.write_text(ini_text, encoding="utf-8")
+    low = text[text.index('  if [ "$LOW_VRAM" -ne 0 ]; then'):]
+    low = low[:low.index("\n  fi\n") + 6]
+    body = "\n".join(["set -euo pipefail", f"INI={ini}", pick("ini_value() {"), pick("ini_set() {"),
+                      pick("strip_switches() {"), pick("cpp_args_for() {"), "low_vram() {", low, "}", script])
+    res = subprocess.run(["bash", "-c", body], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+    return res.stdout, ini.read_text(encoding="utf-8")
+
+
+@needs_linux
+def test_the_presets_change_only_their_own_switches(tmp_path):
+    out, _ = _settings_block(tmp_path, "[yue2]\ncpp_engine_args = --no-fa --max-seq 8192 --vae-core=256\n",
+                             'echo "[$(cpp_args_for q8)] [$(cpp_args_for q6)] [$(cpp_args_for q5)]"')
+    assert out.strip() == "[--no-fa] [--no-fa --max-seq 8192] [--no-fa --max-seq 8192 --vae-core 256]"
+    # The ComfyUI preset adds --lowvram (and no --reserve-vram), and taken out again restores what it changed.
+    _, on = _settings_block(tmp_path, "[yue2]\nengine_args = --default-device 1\nunload_when_idle = auto\n",
+                            "LOW_VRAM=1 low_vram")
+    assert "engine_args = --default-device 1 --lowvram" in on and "reserve" not in on
+    assert "unload_when_idle = 1" in on and "stems_on_gpu = 0" in on and "low_vram = 1" in on
+    _, off = _settings_block(tmp_path, on, "LOW_VRAM=-1 low_vram")
+    assert "engine_args = --default-device 1\n" in off and "unload_when_idle = auto" in off
+    assert "stems_on_gpu = 1" in off and "low_vram = 0" in off
+    # An install from the earlier preset, which wrote --reserve-vram 1.0 and did not record itself, is cleaned too.
+    _, old = _settings_block(tmp_path, "[yue2]\nengine_args = --lowvram --reserve-vram 1.0\nunload_when_idle = 1\n",
+                             "LOW_VRAM=-1 low_vram")
+    assert "engine_args = \n" in old or "engine_args =\n" in old
+    assert "unload_when_idle = auto" in old
+    # Neither asked for: nothing is touched.
+    _, same = _settings_block(tmp_path, on, "LOW_VRAM=0 low_vram")
+    assert same == on
+
+
 # --------------------------------------------------------------- launcher
 
 def test_launcher_sets_cuda12_libs_no_proxy_and_linux_install_kind(tmp_path, monkeypatch):
@@ -485,7 +536,7 @@ def test_reconfigure_allows_switching_engine_interactively_with_saved_defaults(t
     out = bytearray()
     prompts = [
         ("Choose engine (1 or 2) [1]: ", b"2\n"),          # switch comfyui -> yue2cpp
-        ("Choose yue2.cpp model (1 or 2) [1]: ", b"2\n"),  # pick bf16
+        ("Choose yue2.cpp model (1-4) [1]: ", b"4\n"),     # pick bf16
         ("Include local Gemma 4? [Y/n] ", b"\n"),          # keep yes
         ("Set up local take pictures? [y/N] ", b"\n"),     # keep saved 'no' (shown as [y/N]!)
         ("Fetch the style LoRAs? [Y/n] ", b"\n"),          # keep saved 'yes' (shown as [Y/n]!)
@@ -633,7 +684,7 @@ def test_picture_model_selection_supports_flux3_on_yue2cpp_and_matches_windows_c
     out = bytearray()
     prompts = [
         ("Choose engine (1 or 2) [1]: ", b"2\n"),
-        ("Choose yue2.cpp model (1 or 2) [1]: ", b"1\n"),
+        ("Choose yue2.cpp model (1-4) [1]: ", b"1\n"),
         ("Include local Gemma 4? [Y/n] ", b"y\n"),
         ("Set up local take pictures? [Y/n] ", b"y\n"),
         ("Choose picture model (1 or 2) [1]: ", b"2\n"),

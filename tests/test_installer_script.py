@@ -323,10 +323,15 @@ def test_setup_fetches_yue2cpps_chosen_size_and_names_it_in_settings_ini():
     root = Path(__file__).resolve().parent.parent
     setup = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
     assert "[string]$CppModel = ''" in setup and "$again += @('-CppModel', $CppModel)" in setup
-    full = setup[setup.index("if ($CppSize -eq 'bf16') {"):]
-    sha = re.search(r"Sha = '([0-9a-f]{64})'; Size = (\d+)", full)
+    chosen = setup[setup.index("if ($CppSize -in @('bf16', 'q6', 'q5')) {"):]
     mac = (root / "macos" / "setup.sh").read_text(encoding="utf-8")
-    assert f"|YuE2-3B-BF16.gguf|{sha.group(2)}|{sha.group(1)}|" in mac
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    # Each size the same file, checksum and size on every installer.
+    for name, size in (("bf16", "BF16"), ("q6", "Q6_K"), ("q5", "Q5_K_M")):
+        block = chosen[re.search(rf"'{name}'\s+\{{ @\{{", chosen).start():]
+        sha = re.search(r"Sha = '([0-9a-f]{64})'; Size = (\d+)", block)
+        assert f"|YuE2-3B-{size}.gguf|{sha.group(2)}|{sha.group(1)}|" in mac
+        assert f"|YuE2-3B-{size}.gguf|{sha.group(2)}|{sha.group(1)}|" in linux
     assert "Set-IniValue $settingsIni 'yue2cpp_model'" in setup
     # Repair keeps the size settings.ini names, and a file of the user's own named there is left alone.
     assert "yue2cpp_model\\s*=\\s*(\\S+)" in setup and "$CppOwnFile" in setup
@@ -435,3 +440,17 @@ def test_setup_ps1_has_no_c_style_quote_escapes_and_parses_when_pwsh_present():
         assert res.returncode == 0, res.stderr or res.stdout
 
 
+
+
+def test_the_windows_low_vram_preset_adds_only_its_own_switch_and_can_be_taken_out():
+    root = Path(__file__).resolve().parent.parent
+    setup = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    assert "[switch]$NoLowVram" in setup and "'NoLowVram'" in setup
+    assert "Set-IniValue $settingsIni 'engine_args' '--lowvram --reserve-vram 1.0'" not in setup
+    assert "Remove-Switches $kept @() @('--lowvram')" in setup
+    assert "Remove-Switches (Get-IniValue $settingsIni 'cpp_engine_args') @('--max-seq', '--vae-core') @()" in setup
+    # The wizard says which way every time, so choosing another ComfyUI size takes the preset back out.
+    assert ui.count("$argsList.Add('-NoLowVram')") == 2 and "reserve-vram" not in ui
+    # A smaller card is refused by ComfyUI's need, not yue2.cpp's, and the preset lowers ComfyUI's to 6 GB.
+    assert "if ($Cpp) { }" in setup and "$LowVram -and $vramGB -ge 5.5" in setup

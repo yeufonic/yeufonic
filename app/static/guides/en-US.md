@@ -2218,11 +2218,15 @@ linked in `~/.local/bin`), with its own Python environment, engine, models and l
   YuE2 model size, and which optional parts to install (Gemma 4 for lyric drafts, **FLUX.2 klein 4B** or
   **FIBO 2.0** for take pictures, style LoRAs, recorded voices and the **Starter Pack** demo library, which
   defaults to yes on fresh installs and no on updates).
+- **Smaller graphics cards:** yue2.cpp's **Compact** (Q6) and **Low-VRAM** (Q5) sizes run on 6 GB and 4 GB
+  cards, and hold shorter songs: a plan too long for them says how much will fit. ComfyUI's low-VRAM mode
+  (`--low-vram`) runs the low-memory model on a 6 to 8 GB card.
 - **Starting and stopping:** run `yeufonic` to start in the foreground (or `yeufonic start -d` to start
   detached in the background), then open <http://localhost:8090>. Use `yeufonic status`, `yeufonic logs`
   and `yeufonic stop` to check or stop a detached instance.
 - **Switching engine or adding options later:** stop Yeufonic and run `yeufonic setup` (or pass flags such
-  as `--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--picture-model fibo2`, `--loras`, `--demos`). Your
+  as `--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--cpp-model q6`, `--low-vram`,
+  `--picture-model fibo2`, `--loras`, `--demos`). Your
   library, settings and LoRAs stay in place, and models already downloaded are kept.
 - **Updating and removing:** download a newer `.run` installer from the release page and run it again to
   update in place; run `yeufonic uninstall` to remove it (optionally keeping your library and models). See

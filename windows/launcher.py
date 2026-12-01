@@ -757,6 +757,7 @@ class Launcher:
             "TRAINING_ENABLED": "1",
             # When the engine is asked to unload its models: auto (after a picture), 1 whenever the GPU's work runs out, 0 never.
             "UNLOAD_WHEN_IDLE": self.cfg.get("unload_when_idle", "auto"),
+            "STEMS_ON_GPU": self.cfg.get("stems_on_gpu", "1"),
             # Which YuE2 size ComfyUI renders with (bf16 or int8), as the installer chose: both can be on disk.
             # Unset, the app takes the full-quality one where it is there.
             "YUE2_CHECKPOINT": self.cfg.get("model", ""),

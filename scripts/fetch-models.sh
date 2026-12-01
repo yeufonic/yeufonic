@@ -45,9 +45,10 @@
 #   sh scripts/fetch-models.sh --cpp-model q5|q6|q8|bf16   pick yue2.cpp's YuE2 size: q5 (2.6 GB, 4 GB cards,
 #                                        caps KV cache to 8192 & VAE tile to 256), q6 (2.9 GB, 6 GB cards, caps KV
 #                                        cache to 8192), q8 (3.8 GB, default) or bf16 (7.2 GB). Implies --cpp.
-#   sh scripts/fetch-models.sh --low-vram   preset for 4-8 GB GPUs: with --cpp (or on yue2.cpp) picks q5 + capped
-#                                        context/VAE; with ComfyUI picks --int8 + --lowvram --reserve-vram 1.0,
-#                                        UNLOAD_WHEN_IDLE=1 and STEMS_ON_GPU=0 in .env.
+#   sh scripts/fetch-models.sh --low-vram   preset for smaller GPUs: with --cpp (or on yue2.cpp) picks q5 + capped
+#                                        context/VAE (4-6 GB); with ComfyUI picks --int8 and adds --lowvram to
+#                                        COMFY_ARGS, with UNLOAD_WHEN_IDLE=1 and STEMS_ON_GPU=0 in .env (6-8 GB).
+#   sh scripts/fetch-models.sh --no-low-vram   takes the ComfyUI preset back out of .env (other COMFY_ARGS kept).
 #   sh scripts/fetch-models.sh --comfyui   back to the ComfyUI engine from yue2.cpp: its models (any still here are
 #                                        kept), and yue2.cpp taken out of .env.
 #   Switching either way stops and removes the engine left behind; docker compose up -d --build then starts
@@ -90,6 +91,7 @@ while [ $# -gt 0 ]; do
       CPP_MODEL_CHOICE="$2"; ENGINE=cpp; shift ;;
     --cpp-model=*) CPP_MODEL_CHOICE="${1#*=}"; ENGINE=cpp ;;
     --low-vram|--lowvram) LOW_VRAM=yes ;;
+    --no-low-vram) LOW_VRAM=off ;;
     --comfyui) ENGINE=comfyui ;;
     --gemma) GEMMA=yes ;;
     --pictures) PICTURES=yes ;;
@@ -105,6 +107,25 @@ while [ $# -gt 0 ]; do
 done
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+
+# A setting in .env: read, set (added, or the line replaced) and removed.
+env_get() { sed -n "s|^$1=||p" "$ROOT/.env" 2>/dev/null | head -1; }
+env_set() {
+  touch "$ROOT/.env"
+  if [ -s "$ROOT/.env" ] && [ -n "$(tail -c 1 "$ROOT/.env")" ]; then echo >> "$ROOT/.env"; fi
+  if grep -qs "^$1=" "$ROOT/.env"; then
+    sed -i "s|^$1=.*|$1=$2|" "$ROOT/.env"
+  else
+    echo "$1=$2" >> "$ROOT/.env"
+  fi
+}
+env_unset() { [ -f "$ROOT/.env" ] && sed -i "/^$1=/d" "$ROOT/.env" || true; }
+# COMFY_ARGS less the low-VRAM preset's own switches: --lowvram, and "--reserve-vram 1.0", which an earlier preset
+# wrote (it starved a long render on 16 GB).  Anything else there was put by the person.
+comfy_args_kept() {
+  env_get COMFY_ARGS | sed -e 's/\(^\|[[:space:]]\)--reserve-vram[[:space:]]\{1,\}1\.0\([[:space:]]\|$\)/\1\2/' \
+    -e 's/\(^\|[[:space:]]\)--lowvram\([[:space:]]\|$\)/\1\2/g' -e 's/[[:space:]]\{1,\}/ /g' -e 's/^ //' -e 's/ $//'
+}
 # The engine this checkout runs now, from .env: the one kept unless --cpp or --comfyui asks for the other.
 CURRENT=comfyui
 if grep -qs '^COMPOSE_FILE=.*compose\.cpp\.yml' "$ROOT/.env"; then CURRENT=cpp; fi
@@ -291,21 +312,12 @@ elif [ "$MODEL" = int8 ] || [ "$LOW_VRAM" = yes ]; then
   fetch "$YUE2/checkpoints/yue2_3b_int8_convrot.safetensors" \
         "$ROOT/models/checkpoints/yue2_3b_int8_convrot.safetensors"
   if [ "$LOW_VRAM" = yes ]; then
-    set_env_comfy() {
-      key="$1"; val="$2"
-      touch "$ROOT/.env"
-      if [ -s "$ROOT/.env" ] && [ -n "$(tail -c 1 "$ROOT/.env")" ]; then echo >> "$ROOT/.env"; fi
-      if grep -qs "^${key}=" "$ROOT/.env"; then
-        sed -i "s|^${key}=.*|${key}=${val}|" "$ROOT/.env"
-      else
-        echo "${key}=${val}" >> "$ROOT/.env"
-      fi
-    }
-    set_env_comfy YUE2_CHECKPOINT int8
-    set_env_comfy COMFY_ARGS "--lowvram --reserve-vram 1.0"
-    set_env_comfy UNLOAD_WHEN_IDLE 1
-    set_env_comfy STEMS_ON_GPU 0
-    echo "low-VRAM ComfyUI preset: INT8 + COMFY_ARGS='--lowvram --reserve-vram 1.0', UNLOAD_WHEN_IDLE=1, STEMS_ON_GPU=0"
+    kept=$(comfy_args_kept)
+    env_set YUE2_CHECKPOINT int8
+    env_set COMFY_ARGS "${kept:+$kept }--lowvram"
+    env_set UNLOAD_WHEN_IDLE 1
+    env_set STEMS_ON_GPU 0
+    echo "low-VRAM ComfyUI preset: INT8, COMFY_ARGS='${kept:+$kept }--lowvram', UNLOAD_WHEN_IDLE=1, STEMS_ON_GPU=0"
   elif [ -s "$ROOT/models/checkpoints/yue2_3b_bf16.safetensors" ]; then
     echo "note: yue2_3b_bf16.safetensors is also here, and the app uses it. To use the low-memory model,"
     echo "      remove that file (or set YUE2_CHECKPOINT=int8 for the app)."
@@ -313,6 +325,14 @@ elif [ "$MODEL" = int8 ] || [ "$LOW_VRAM" = yes ]; then
 else
   fetch "$YUE2/checkpoints/yue2_3b_bf16.safetensors" \
         "$ROOT/models/checkpoints/yue2_3b_bf16.safetensors"
+fi
+# The ComfyUI preset taken back out: only its own settings, as it left them.
+if [ "$LOW_VRAM" = off ]; then
+  kept=$(comfy_args_kept)
+  if [ -n "$kept" ]; then env_set COMFY_ARGS "$kept"; else env_unset COMFY_ARGS; fi
+  if [ "$(env_get UNLOAD_WHEN_IDLE)" = 1 ]; then env_unset UNLOAD_WHEN_IDLE; fi
+  if [ "$(env_get STEMS_ON_GPU)" = 0 ]; then env_unset STEMS_ON_GPU; fi
+  echo "low-VRAM ComfyUI preset taken out of .env${kept:+ (COMFY_ARGS kept: $kept)}"
 fi
 
 # ComfyUI's transcriber and Gemma: the yue2.cpp engine has its own transcriber and no Gemma.

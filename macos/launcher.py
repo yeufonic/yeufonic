@@ -212,6 +212,7 @@ def app_env(cfg: dict) -> dict:
         # When the engine is asked to unload its models: auto (after a picture, and whenever the GPU's work runs out,
         # as a Mac's GPU shares its memory), 1 the same, 0 never.
         "UNLOAD_WHEN_IDLE": cfg.get("unload_when_idle", "auto"),
+        "STEMS_ON_GPU": cfg.get("stems_on_gpu", "1"),
         "PYTHONUTF8": "1",
         "PYTHONUNBUFFERED": "1",
         # The app runs from inside Yeufonic.app, which is not to be written in: a byte-compiled

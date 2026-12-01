@@ -636,7 +636,7 @@ else
   CPP_MODEL_ASKED=0
   if [ -f "$STATE/cpp-model" ]; then CPP_MODEL="$(cat "$STATE/cpp-model")"; fi
 fi
-[ "$CPP_MODEL" = bf16 ] || CPP_MODEL=q8
+case "$CPP_MODEL" in q5|q6|q8|bf16) ;; *) CPP_MODEL=q8 ;; esac
 if [ "$CPP" -eq 1 ]; then say "yue2.cpp model: $CPP_MODEL"; fi
 if [ "$CPP" -eq 1 ] && [ -z "$CPP_URL" ]; then
   problem "The yue2.cpp engine for macOS is not published yet: run setup.sh --engine comfyui."
@@ -1188,6 +1188,34 @@ ini_set() {
     { print }
     END { if (!done) { if (!seen) print "[yue2]"; print k " = " v } }' "$INI" > "$INI.tmp" && mv "$INI.tmp" "$INI"
 }
+# An engine's switches as settings.ini has them, less the ones named: "--max-seq --vae-core" take a value, the
+# second list does not.  The presets change only their own switches; anything else there was put by the person.
+strip_switches() {
+  local args="$1" valued="$2" bare="$3" out="" skip=0 tok f
+  set -f
+  for tok in $args; do
+    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    for f in $valued; do
+      [ "$tok" = "$f" ] && { skip=1; continue 2; }
+      case "$tok" in "$f="*) continue 2 ;; esac
+    done
+    for f in $bare; do [ "$tok" = "$f" ] && continue 2; done
+    out="${out:+$out }$tok"
+  done
+  set +f
+  printf '%s' "$out"
+}
+# The size presets' own yue2.cpp switches: the context and the VAE tile.
+cpp_args_for() {
+  local kept add=""
+  kept="$(strip_switches "$(ini_value cpp_engine_args)" "--max-seq --vae-core" "")"
+  case "$1" in
+    q6) add="--max-seq 8192" ;;
+    q5) add="--max-seq 8192 --vae-core 256" ;;
+  esac
+  printf '%s' "$kept${kept:+${add:+ }}$add"
+}
+
 ini_set engine "$ENGINE_CHOICE"
 if [ "$CPP" -eq 1 ]; then
   ini_set gemma_model "$GEMMA_MODEL"
@@ -1199,11 +1227,12 @@ if [ "$CPP" -eq 1 ]; then
   esac
   if [ "$own" -eq 0 ] || [ "$CPP_MODEL_ASKED" -eq 1 ]; then
     case "$CPP_MODEL" in
-      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf; ini_set cpp_engine_args "" ;;
-      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf; ini_set cpp_engine_args "--max-seq 8192" ;;
-      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf; ini_set cpp_engine_args "--max-seq 8192 --vae-core 256" ;;
-      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf; ini_set cpp_engine_args "" ;;
+      bf16) ini_set yue2cpp_model YuE2-3B-BF16.gguf ;;
+      q6)   ini_set yue2cpp_model YuE2-3B-Q6_K.gguf ;;
+      q5)   ini_set yue2cpp_model YuE2-3B-Q5_K_M.gguf ;;
+      *)    ini_set yue2cpp_model YuE2-3B-Q8_0.gguf ;;
     esac
+    ini_set cpp_engine_args "$(cpp_args_for "$CPP_MODEL")"
   fi
 fi
 # The launcher runs this again whenever the app it comes with is not the one set up here, so

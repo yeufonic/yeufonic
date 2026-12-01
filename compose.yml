@@ -31,7 +31,7 @@ services:
     # Where the engine's start-up message sends people: the app, not the engine.
     environment:
       YEUFONIC_APP_URL: http://127.0.0.1:${APP_PORT:-8090}
-      # Optional extra ComfyUI flags (e.g. COMFY_ARGS=--lowvram --reserve-vram 1.0 from fetch-models.sh --low-vram).
+      # Optional extra ComfyUI flags (e.g. COMFY_ARGS=--lowvram, from fetch-models.sh --low-vram).
       COMFY_ARGS: "${COMFY_ARGS:-}"
     # Localhost only, for debugging and for the optional ComfyUI UI.  The app
     # reaches the engine by service name over the compose network.
