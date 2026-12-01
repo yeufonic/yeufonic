@@ -48,6 +48,7 @@ cannot creep back in.
 - **A new Windows installer.** The installer is a window of its own, in four steps (welcome, setup, install, done): it names the graphics card and recommends an engine and model size for it, shows each part as installed or not with what it would download, and runs the whole setup inside the window, its progress and log included, with no terminal window. Cancelling stops all of the setup, and a download that comes out the wrong size says by how much.
 - **Jam: a pass in the other voice.** Choosing a male or female voice other than the Seed's takes the Seed's own voice words out of the style, puts the chosen voice near the front, and holds the render slightly closer to the style, so the new voice comes through.
 - **Fix: a recording's quick transcription could stay "Queued for transcription"** until something else reloaded the list, when it started and finished between two of the page's checks.
+- **Fix: Show in folder, in the update window, seemed to do nothing.** The Downloads window opened behind Yeufonic's, a new one at every click; it now comes to the front.
 
 ## 0.0.76 (2026-11-29)
 

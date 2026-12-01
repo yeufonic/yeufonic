@@ -474,10 +474,61 @@ def reveal_installer() -> bool:
         return False
     if sys.platform == "win32":
         try:
+            before = _explorer_windows()
             subprocess.Popen(["explorer.exe", f"/select,{path_str}"])
-            return True
         except Exception as exc:
             log.warning("Could not reveal installer: %s", exc)
             raise
+        _bring_forward_new_window(before)
+        return True
     return False
+
+
+def _explorer_windows() -> set[int]:
+    """The File Explorer windows open now, by handle."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found: set[int] = set()
+    name = ctypes.create_unicode_buffer(64)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        user32.GetClassNameW(hwnd, name, 64)
+        if name.value == "CabinetWClass" and user32.IsWindowVisible(hwnd):
+            found.add(int(hwnd))
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def _bring_forward_new_window(before: set[int], wait: float = 3.0) -> None:
+    """The Explorer window just opened, brought in front of Yeufonic's.  Windows keeps a window opened by a
+    program in the background (the app is one: the page's window has the focus) behind the window in front, so
+    Show in folder seemed to do nothing while a new window opened, out of sight, at every click.  Joining the
+    input of the window in front lets this one come forward.  Best effort: a failure leaves it where it is."""
+    try:
+        import ctypes
+        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            new = _explorer_windows() - before
+            if new:
+                hwnd = max(new)
+                front = user32.GetForegroundWindow()
+                theirs = user32.GetWindowThreadProcessId(front, None)
+                ours = kernel32.GetCurrentThreadId()
+                joined = bool(theirs) and theirs != ours and user32.AttachThreadInput(ours, theirs, True)
+                try:
+                    user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+                    user32.BringWindowToTop(hwnd)
+                    user32.SetForegroundWindow(hwnd)
+                finally:
+                    if joined:
+                        user32.AttachThreadInput(ours, theirs, False)
+                return
+            time.sleep(0.1)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Could not bring the Downloads window forward: %s", exc)
 
