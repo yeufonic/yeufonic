@@ -3342,5 +3342,7 @@
  "Move the tune for a male voice": "Melodie verplaatsen voor een mannenstem",
  "Move the tune for a female voice": "Melodie verplaatsen voor een vrouwenstem",
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "Deze melodie is geschreven voor de stem die de take had, en YuE2 zingt de noten waar ze staan. Verplaatst kan de andere stem haar in haar eigen bereik zingen. Een octaaf verplaatst alleen de stem; een kleinere stap verplaatst de toonsoort van het nummer mee.",
- "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "deze partituur heeft een toonsoortwissel of een modus, dus de melodie kan niet worden verplaatst. Render haar zonder de melodie te verplaatsen, of verplaats haar op de pagina Partituur."
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "deze partituur heeft een toonsoortwissel of een modus, dus de melodie kan niet worden verplaatst. Render haar zonder de melodie te verplaatsen, of verplaats haar op de pagina Partituur.",
+ "Write new score plan": "Nieuw partituurplan schrijven",
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "Schrijft een nieuwe melodie en nieuwe akkoorden voor deze tekst, met de huidige instellingen, in een nieuwe take. Deze take houdt zijn partituur en audio. Gebruik Deze partituur renderen om deze melodie te houden."
 }

@@ -35,7 +35,8 @@ def test_a_rendered_song_offers_render_this_score_first(page, app_server):
     assert foot["renderText"] == "Render this score"
     assert "new take" in foot["renderTitle"] and "seed" in foot["renderTitle"]
     # The main button is last and filled; Write score plan is an outline before it.
-    assert foot["planText"] == "Write score plan"
+    assert foot["planText"] == "Write new score plan"
+    assert "new take" in page.locator("#create-song").get_attribute("title")
     assert foot["renderX"] > foot["planX"]
     assert foot["planBackground"] == "none"
     # The score page's own copy is not shown twice.
@@ -63,6 +64,7 @@ def test_new_words_and_new_song_keep_the_usual_foot(page, app_server):
     page.wait_for_function("() => !document.querySelector('.ed-foot').classList.contains('foot-rerender')")
     foot = _foot(page)
     assert not foot["render"] and not foot["rerender"]
+    assert foot["planText"] == "Write score plan"
     assert foot["planBackground"] != "none", "Write score plan is the filled main button again"
 
 

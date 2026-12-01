@@ -3342,5 +3342,7 @@
  "Move the tune for a male voice": "男性ボーカル用にメロディを移す",
  "Move the tune for a female voice": "女性ボーカル用にメロディを移す",
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "このメロディはテイクの元の声のために書かれており、YuE2 は書かれた音の高さで歌います。移すと、もう一方の声が自分の音域で歌えます。1オクターブなら声だけが移り、それより小さい幅では曲のキーも一緒に移ります。",
- "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "このスコアには転調か旋法があるため、メロディを移せません。メロディを移さずにレンダリングするか、スコアページで移してください。"
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "このスコアには転調か旋法があるため、メロディを移せません。メロディを移さずにレンダリングするか、スコアページで移してください。",
+ "Write new score plan": "新しい楽譜プランを書く",
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "この歌詞に新しいメロディとコードを、今の設定で新しいテイクとして書きます。このテイクの楽譜と音声はそのまま残ります。このメロディを残すには「この楽譜をレンダリング」を使ってください。"
 }

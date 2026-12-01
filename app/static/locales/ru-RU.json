@@ -3342,5 +3342,7 @@
  "Move the tune for a male voice": "Сдвинуть мелодию для мужского голоса",
  "Move the tune for a female voice": "Сдвинуть мелодию для женского голоса",
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "Эта мелодия написана для голоса, который был у дубля, и YuE2 поёт ноты там, где они записаны. Если её сдвинуть, другой голос споёт её в своём диапазоне. Октава сдвигает только голос; шаг поменьше сдвигает вместе с ним и тональность песни.",
- "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "в этой партитуре есть смена тональности или лад, поэтому её мелодию нельзя сдвинуть. Отрендерьте её без сдвига мелодии или сдвиньте её на странице «Партитура»."
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "в этой партитуре есть смена тональности или лад, поэтому её мелодию нельзя сдвинуть. Отрендерьте её без сдвига мелодии или сдвиньте её на странице «Партитура».",
+ "Write new score plan": "Написать новый план партитуры",
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "Пишет новую мелодию и аккорды для этих слов с текущими настройками в новом дубле. У этого дубля остаются его партитура и аудио. Чтобы сохранить эту мелодию, используйте «Рендерить эту партитуру»."
 }

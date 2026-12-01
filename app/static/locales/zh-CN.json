@@ -3342,5 +3342,7 @@
  "Move the tune for a male voice": "为男声移调旋律",
  "Move the tune for a female voice": "为女声移调旋律",
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "这段旋律是为该作品原来的嗓音写的，YuE2 会按写下的音高演唱。移调后，另一种嗓音可以在自己的音域里唱。一个八度只移动人声；更小的音程会连同歌曲的调一起移动。",
- "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "这份乐谱有转调或调式，因此无法移动旋律。请不移动旋律直接渲染，或在乐谱页面移调。"
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "这份乐谱有转调或调式，因此无法移动旋律。请不移动旋律直接渲染，或在乐谱页面移调。",
+ "Write new score plan": "写新的乐谱方案",
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "用当前设置为这些歌词写一段新的旋律与和弦，生成新作品。此作品保留它的乐谱和音频。要保留这段旋律，请用“渲染此乐谱”。"
 }

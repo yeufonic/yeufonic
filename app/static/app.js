@@ -8101,8 +8101,17 @@ function paintFootRender() {
   btn.title = rendered
     ? t('Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.')
     : (show ? t('Renders this take\'s plan, with the settings as they are now.') : '');
-  // Render this score leads; Write score plan steps back beside its tick box.
+  // Render this score leads; Write score plan steps back beside its tick box, named for what it does to a take that
+  // has a tune already: a new one, in a new take.
   if (btn.parentNode) { btn.parentNode.classList.toggle('foot-rerender', show); }
+  var plan = $('create-song');
+  if (plan && show) {
+    plan.textContent = t('Write new score plan');
+    plan.title = t('Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.');
+  } else if (plan && plan.textContent === t('Write new score plan')) {
+    plan.textContent = t('Write score plan');
+    plan.title = '';
+  }
   // Shown here, it is not shown twice: the score's own row loses its copy meanwhile.
   if ($('render-take')) { $('render-take').classList.toggle('hidden', show); }
   paintVocalMove(btn, show ? take : null);

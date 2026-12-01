@@ -3342,5 +3342,7 @@
  "Move the tune for a male voice": "Mover la melodía para una voz masculina",
  "Move the tune for a female voice": "Mover la melodía para una voz femenina",
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "Esta melodía se escribió para la voz que tenía la toma, y YuE2 canta las notas donde están escritas. Moverla permite que la otra voz la cante en su propio registro. Una octava mueve solo la voz; un paso menor mueve también la tonalidad de la canción.",
- "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "esta partitura tiene un cambio de tonalidad o un modo, así que su melodía no se puede mover. Renderízala sin mover la melodía o muévela en la página Partitura."
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "esta partitura tiene un cambio de tonalidad o un modo, así que su melodía no se puede mover. Renderízala sin mover la melodía o muévela en la página Partitura.",
+ "Write new score plan": "Escribir plan de partitura nuevo",
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "Escribe una melodía y acordes nuevos para esta letra, con los ajustes actuales, en una toma nueva. Esta toma conserva su partitura y su audio. Para conservar esta melodía, usa Renderizar esta partitura."
 }
