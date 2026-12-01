@@ -7,8 +7,8 @@
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
-#   ... -CppModel         yue2.cpp's YuE2: q8 (3.8 GB, default), q6 (2.9 GB, 6 GB cards), q5 (2.6 GB, 4 GB cards,
-#                         caps context to 8192 & VAE tile to 256) or bf16 (full quality, 7.2 GB).  Left out, the one
+#   ... -CppModel         yue2.cpp's YuE2: q8 (3.8 GB, default), q6 (2.9 GB, 6 GB cards, context 12288), q5 (2.6 GB,
+#                         4 GB cards, context 8192 & VAE tile 256) or bf16 (full quality, 7.2 GB).  Left out, the one
 #                         settings.ini names, so Repair keeps it.
 #   ... -LowVram          low-VRAM preset: on yue2.cpp uses q5 + capped context/VAE (4-6 GB cards); on ComfyUI uses
 #                         INT8, adds --lowvram, unloads models when idle and separates stems on the CPU (6-8 GB cards).
@@ -1168,7 +1168,7 @@ if ($Cpp) {
     Set-IniValue $settingsIni 'gemma_model' $GemmaModel
     if (-not $CppOwnFile) {
         $cppFile = switch ($CppSize) { 'bf16' { $CppBf16 } 'q6' { $CppQ6 } 'q5' { $CppQ5 } default { $CppQ8 } }
-        $preset = switch ($CppSize) { 'q5' { '--max-seq 8192 --vae-core 256' } 'q6' { '--max-seq 8192' } default { '' } }
+        $preset = switch ($CppSize) { 'q5' { '--max-seq 8192 --vae-core 256' } 'q6' { '--max-seq 12288' } default { '' } }
         $kept = Remove-Switches (Get-IniValue $settingsIni 'cpp_engine_args') @('--max-seq', '--vae-core') @()
         Set-IniValue $settingsIni 'yue2cpp_model' $cppFile
         Set-IniValue $settingsIni 'cpp_engine_args' ((@($kept, $preset) | Where-Object { $_ }) -join ' ')

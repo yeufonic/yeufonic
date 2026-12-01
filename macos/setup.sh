@@ -1210,7 +1210,7 @@ cpp_args_for() {
   local kept add=""
   kept="$(strip_switches "$(ini_value cpp_engine_args)" "--max-seq --vae-core" "")"
   case "$1" in
-    q6) add="--max-seq 8192" ;;
+    q6) add="--max-seq 12288" ;;
     q5) add="--max-seq 8192 --vae-core 256" ;;
   esac
   printf '%s' "$kept${kept:+${add:+ }}$add"

@@ -43,8 +43,8 @@
 #                                        server (COMPOSE_PROFILES=pictures in .env). Choose FLUX 3 klein under
 #                                        Take pictures: model in Settings once restarted.
 #   sh scripts/fetch-models.sh --cpp-model q5|q6|q8|bf16   pick yue2.cpp's YuE2 size: q5 (2.6 GB, 4 GB cards,
-#                                        caps KV cache to 8192 & VAE tile to 256), q6 (2.9 GB, 6 GB cards, caps KV
-#                                        cache to 8192), q8 (3.8 GB, default) or bf16 (7.2 GB). Implies --cpp.
+#                                        context 8192 & VAE tile 256), q6 (2.9 GB, 6 GB cards, context
+#                                        12288), q8 (3.8 GB, default) or bf16 (7.2 GB). Implies --cpp.
 #   sh scripts/fetch-models.sh --low-vram   preset for smaller GPUs: with --cpp (or on yue2.cpp) picks q5 + capped
 #                                        context/VAE (4-6 GB); with ComfyUI picks --int8 and adds --lowvram to
 #                                        COMFY_ARGS, with UNLOAD_WHEN_IDLE=1 and STEMS_ON_GPU=0 in .env (6-8 GB).
@@ -225,9 +225,9 @@ if [ "$ENGINE" = cpp ]; then
     q6|q6_k)
       YUE2CPP_MODEL=YuE2-3B-Q6_K.gguf
       set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"
-      set_env YUE2CPP_MAX_SEQ 8192
+      set_env YUE2CPP_MAX_SEQ 12288
       set_env YUE2CPP_VAE_CORE 512
-      echo "compact yue2.cpp preset: Q6_K (2.9 GB), max-seq=8192" ;;
+      echo "compact yue2.cpp preset: Q6_K (2.9 GB), max-seq=12288" ;;
     q8|q8_0)
       YUE2CPP_MODEL=YuE2-3B-Q8_0.gguf
       set_env YUE2CPP_MODEL "$YUE2CPP_MODEL"

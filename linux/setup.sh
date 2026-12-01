@@ -15,8 +15,8 @@
 #                      (smaller native engine; no training). Kept for later runs.
 #   --int8             low-memory YuE2 model (4.0 GB) instead of full quality BF16 (ComfyUI)
 #   --bf16             full-quality YuE2 model (7.8 GB, the default for ComfyUI)
-#   --cpp-model        yue2.cpp's YuE2: q8 (default, 3.8 GB), q6 (2.9 GB, 6 GB VRAM), q5 (2.6 GB, 4 GB VRAM,
-#                      caps KV cache to 8192 & VAE tile to 256) or bf16 (7.2 GB)
+#   --cpp-model        yue2.cpp's YuE2: q8 (default, 3.8 GB), q6 (2.9 GB, 6 GB VRAM, context 12288), q5 (2.6 GB,
+#                      4 GB VRAM, context 8192 & VAE tile 256) or bf16 (7.2 GB)
 #   --low-vram         preset for smaller GPUs: on yue2.cpp selects q5 + capped context/VAE (4-6 GB); on ComfyUI
 #                      selects INT8, adds --lowvram, unloads models when idle and separates stems on the CPU (6-8 GB)
 #   --no-low-vram      takes the ComfyUI low-VRAM preset back out (other engine switches are kept)
@@ -1053,7 +1053,7 @@ else
       say ""
       say "YuE2 model size (yue2.cpp)"
       say "  1) Standard (Q8, 3.8 GB — near lossless, 6-8 GB+ VRAM, default)"
-      say "  2) Compact (Q6, 2.9 GB — 6 GB VRAM; shorter songs: 8192 context)"
+      say "  2) Compact (Q6, 2.9 GB — 6 GB VRAM; shorter songs: 12288 context)"
       say "  3) Low memory (Q5, 2.6 GB — 4 GB VRAM; shorter songs: 8192 context, tiled VAE)"
       say "  4) Full quality (BF16, 7.2 GB — 12 GB+ VRAM)"
       printf 'Choose yue2.cpp model (1-4) [%s]: ' "$def_cm"
@@ -1943,7 +1943,7 @@ cpp_args_for() {
   local kept add=""
   kept="$(strip_switches "$(ini_value cpp_engine_args)" "--max-seq --vae-core" "")"
   case "$1" in
-    q6) add="--max-seq 8192" ;;
+    q6) add="--max-seq 12288" ;;
     q5) add="--max-seq 8192 --vae-core 256" ;;
   esac
   printf '%s' "$kept${kept:+${add:+ }}$add"

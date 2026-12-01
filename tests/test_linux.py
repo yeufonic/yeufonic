@@ -247,7 +247,7 @@ def _settings_block(tmp_path, ini_text, script):
 def test_the_presets_change_only_their_own_switches(tmp_path):
     out, _ = _settings_block(tmp_path, "[yue2]\ncpp_engine_args = --no-fa --max-seq 8192 --vae-core=256\n",
                              'echo "[$(cpp_args_for q8)] [$(cpp_args_for q6)] [$(cpp_args_for q5)]"')
-    assert out.strip() == "[--no-fa] [--no-fa --max-seq 8192] [--no-fa --max-seq 8192 --vae-core 256]"
+    assert out.strip() == "[--no-fa] [--no-fa --max-seq 12288] [--no-fa --max-seq 8192 --vae-core 256]"
     # The ComfyUI preset adds --lowvram (and no --reserve-vram), and taken out again restores what it changed.
     _, on = _settings_block(tmp_path, "[yue2]\nengine_args = --default-device 1\nunload_when_idle = auto\n",
                             "LOW_VRAM=1 low_vram")

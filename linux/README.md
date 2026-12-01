@@ -29,7 +29,7 @@ Arch, openSUSE, and native WSL2).
    the INT8 model, adds `--lowvram` to `engine_args` in `settings.ini`, unloads the models when idle and separates
    stems on the CPU; ComfyUI then accepts a 6 GB card, which it otherwise refuses. Each preset changes only its own
    switches, so anything else you put in `engine_args` or `cpp_engine_args` stays. The compact (Q6) and low-memory
-   (Q5) yue2.cpp sizes run with a smaller context (8192), which the song's score and words share with the music,
+   (Q5) yue2.cpp sizes run with a smaller context (12288 and 8192), which the song's score and words share with the music,
    so a long song stops early: a take that ran out of room says how much fitted.
 
    Models, LoRAs, SoundFonts and voice files already present on disk are verified once and skipped
