@@ -1969,32 +1969,28 @@ su questa macchina, senza accesso.
 
 ## Linux nativo {#native-linux}
 
-Su un PC Linux con scheda grafica NVIDIA (`x86_64`, glibc 2.28 o successiva), puoi installare ed eseguire
-Yeufonic direttamente senza Docker né `sudo`. Scarica `yeufonic-<version>-linux-x86_64.run` dall’[ultima
-versione](https://github.com/yeufonic/yeufonic/releases/latest) e avvialo:
+Su un PC Linux con una scheda grafica NVIDIA (`x86_64`, glibc 2.28 o successiva), Yeufonic si installa e funziona
+senza Docker né `sudo`. Tutto sta in una cartella, `~/.local/share/yeufonic`, con il comando `yeufonic` in
+`~/.local/bin`.
+
+**Installare:** scarica `yeufonic-<version>-linux-x86_64.run` dall'[ultima versione](https://github.com/yeufonic/yeufonic/releases/latest) ed eseguilo.
+Controlla il PC, poi chiede quale motore, quale dimensione del modello e quali componenti aggiuntivi vuoi:
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-Tutto risiede in una sola cartella utente (per impostazione predefinita `~/.local/share/yeufonic`, con il
-comando `yeufonic` collegato in `~/.local/bin`), con il proprio ambiente Python, motore, modelli e libreria.
+- **Aggiornare:** scarica il `.run` più recente ed eseguilo allo stesso modo. Libreria, impostazioni, modelli e
+  scelte restano, e si scarica solo ciò che è cambiato.
+- **Cambiare motore, dimensione del modello o componenti aggiuntivi:** chiudi Yeufonic ed esegui `yeufonic setup`.
+  Fa le stesse domande, con le tue scelte attuali come risposte.
+- **Avviare e fermare:** `yeufonic` lo avvia (Ctrl+C lo ferma); poi apri <http://localhost:8090>.
+- **Rimuovere:** `yeufonic uninstall`, che propone di tenere libreria e modelli.
 
-- **Scegliere motore e opzioni:** il programma di installazione verifica il sistema e chiede quale motore usare
-  (**ComfyUI** per tutto, incluso l’addestramento di LoRA, oppure **yue2.cpp** per schede con meno memoria),
-  quale dimensione del modello YuE2 e quali parti facoltative installare (Gemma 4 per bozze di testi,
-  **FLUX.2 klein 4B** o **FIBO 2.0** per le immagini dei take, LoRA di stile, voci registrate e la libreria demo
-  **Starter Pack**, attiva per impostazione predefinita sulle nuove installazioni e disattivata negli aggiornamenti).
-- **Avviare e fermare:** esegui `yeufonic` in primo piano (oppure `yeufonic start -d` in background), poi apri
-  <http://localhost:8090>. Usa `yeufonic status`, `yeufonic logs` e `yeufonic stop` per controllare o fermare
-  un’istanza in background.
-- **Cambiare motore o aggiungere opzioni in seguito:** ferma Yeufonic ed esegui `yeufonic setup` (o passa flag
-  come `--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--picture-model fibo2`, `--loras`, `--demos`). Libreria,
-  impostazioni, LoRA e modelli già scaricati vengono mantenuti.
-- **Aggiornare e rimuovere:** scarica un nuovo programma `.run` dalla pagina delle versioni e rieseguilo per
-  aggiornare sul posto; esegui `yeufonic uninstall` per rimuoverlo (conservando se vuoi libreria e modelli).
-  Vedi [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) per tutti i comandi.
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) elenca tutte le opzioni: per esempio `yeufonic setup --engine yue2cpp`, `--cpp-model q6` o
+`--low-vram` (per una scheda grafica più piccola) fanno una modifica senza le domande, e `yeufonic start -d` lo
+avvia in background.
 
 ---
 

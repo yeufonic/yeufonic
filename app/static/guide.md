@@ -2216,37 +2216,29 @@ on this machine only, with no login.
 
 ## Native Linux
 
-On a Linux PC with an NVIDIA graphics card (`x86_64`, glibc 2.28 or newer), you can install and run
-Yeufonic directly without Docker or `sudo`. Download `yeufonic-<version>-linux-x86_64.run` from the
-[latest release](https://github.com/yeufonic/yeufonic/releases/latest) and run it:
+On a Linux PC with an NVIDIA graphics card (`x86_64`, glibc 2.28 or newer), Yeufonic installs and runs without
+Docker or `sudo`. Everything lives in one folder, `~/.local/share/yeufonic`, with the `yeufonic` command in
+`~/.local/bin`.
+
+**Install:** download `yeufonic-<version>-linux-x86_64.run` from the
+[latest release](https://github.com/yeufonic/yeufonic/releases/latest) and run it. It checks the PC, then asks
+which engine, model size and add-ons you want:
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-Everything lives inside one user folder (by default `~/.local/share/yeufonic`, with the `yeufonic` command
-linked in `~/.local/bin`), with its own Python environment, engine, models and library.
+- **Update:** download the newer `.run` and run it the same way. Your library, settings, models and choices are
+  kept, and only what changed is downloaded.
+- **Change the engine, model size or add-ons:** stop Yeufonic and run `yeufonic setup`. It asks the same
+  questions, with your current choices as the answers.
+- **Start and stop:** `yeufonic` starts it (Ctrl+C stops it); then open <http://localhost:8090>.
+- **Remove:** `yeufonic uninstall`, which offers to keep your library and models.
 
-- **Choosing engine and options:** the installer checks your system and asks which engine to use
-  (**ComfyUI** for everything including LoRA training, or **yue2.cpp** for smaller graphics cards), which
-  YuE2 model size, and which optional parts to install (Gemma 4 for lyric drafts, **FLUX.2 klein 4B** or
-  **FIBO 2.0** for take pictures, style LoRAs, recorded voices and the **Starter Pack** demo library, which
-  defaults to yes on fresh installs and no on updates).
-- **Smaller graphics cards:** yue2.cpp's **Compact** (Q6) and **Low-VRAM** (Q5) sizes run on 6 GB and 4 GB
-  cards, and hold shorter songs: a plan too long for them says how much will fit. ComfyUI's low-VRAM mode
-  (`--low-vram`) runs the low-memory model on a 6 to 8 GB card.
-- **Starting and stopping:** run `yeufonic` to start in the foreground (or `yeufonic start -d` to start
-  detached in the background), then open <http://localhost:8090>. Use `yeufonic status`, `yeufonic logs`
-  and `yeufonic stop` to check or stop a detached instance.
-- **Switching engine or adding options later:** stop Yeufonic and run `yeufonic setup` (or pass flags such
-  as `--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--cpp-model q6`, `--low-vram`,
-  `--picture-model fibo2`, `--loras`, `--demos`). Your
-  library, settings and LoRAs stay in place, and models already downloaded are kept.
-- **Updating and removing:** download a newer `.run` installer from the release page and run it again to
-  update in place; run `yeufonic uninstall` to remove it (optionally keeping your library and models). See
-  [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) for the full list of
-  flags and commands.
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) lists every option: for example
+`yeufonic setup --engine yue2cpp`, `--cpp-model q6` or `--low-vram` (for a smaller graphics card) makes a change
+without the questions, and `yeufonic start -d` runs it in the background.
 
 ---
 

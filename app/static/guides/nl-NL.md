@@ -1966,33 +1966,28 @@ op deze machine, zonder inlog.
 
 ## Native Linux {#native-linux}
 
-Op een Linux-pc met een NVIDIA-videokaart (`x86_64`, glibc 2.28 of nieuwer) kun je Yeufonic direct zonder
-Docker en zonder `sudo` installeren en draaien. Download `yeufonic-<version>-linux-x86_64.run` bij de
-[nieuwste versie](https://github.com/yeufonic/yeufonic/releases/latest) en voer het uit:
+Op een Linux-pc met een NVIDIA-videokaart (`x86_64`, glibc 2.28 of nieuwer) installeer en draai je Yeufonic zonder
+Docker en zonder `sudo`. Alles staat in één map, `~/.local/share/yeufonic`, met het commando `yeufonic` in
+`~/.local/bin`.
+
+**Installeren:** download `yeufonic-<version>-linux-x86_64.run` van de [nieuwste release](https://github.com/yeufonic/yeufonic/releases/latest) en voer het uit.
+Het controleert de pc en vraagt dan welke engine, modelgrootte en extra's je wilt:
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-Alles staat in één gebruikersmap (standaard `~/.local/share/yeufonic`, met het commando `yeufonic` gekoppeld
-in `~/.local/bin`), met een eigen Python-omgeving, engine, modellen en bibliotheek.
+- **Bijwerken:** download de nieuwere `.run` en voer die op dezelfde manier uit. Je bibliotheek, instellingen,
+  modellen en keuzes blijven, en alleen wat veranderd is wordt gedownload.
+- **Engine, modelgrootte of extra's wijzigen:** stop Yeufonic en voer `yeufonic setup` uit. Het stelt dezelfde
+  vragen, met je huidige keuzes als antwoorden.
+- **Starten en stoppen:** `yeufonic` start het (Ctrl+C stopt het); open dan <http://localhost:8090>.
+- **Verwijderen:** `yeufonic uninstall`, dat aanbiedt je bibliotheek en modellen te bewaren.
 
-- **Engine en opties kiezen:** het installatieprogramma controleert je systeem en vraagt welke engine je wilt
-  gebruiken (**ComfyUI** voor alles inclusief LoRA-training, of **yue2.cpp** voor kaarten met minder geheugen),
-  welke grootte van het YuE2-model en welke optionele onderdelen (Gemma 4 voor tekstschetsen,
-  **FLUX.2 klein 4B** of **FIBO 2.0** voor take-afbeeldingen, stijl-LoRA's, opgenomen stemmen en de
-  **Starter Pack**-demobibliotheek, die bij schone installaties standaard op ja staat en bij updates op nee).
-- **Starten en stoppen:** voer `yeufonic` uit op de voorgrond (of `yeufonic start -d` op de achtergrond) en
-  open <http://localhost:8090>. Gebruik `yeufonic status`, `yeufonic logs` en `yeufonic stop` om een
-  achtergrondproces te bekijken of te stoppen.
-- **Later van engine wisselen of opties toevoegen:** stop Yeufonic en voer `yeufonic setup` uit (of geef
-  vlaggen mee zoals `--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--picture-model fibo2`,
-  `--loras`, `--demos`). Je bibliotheek, instellingen, LoRA's en al gedownloade modellen blijven behouden.
-- **Bijwerken en verwijderen:** download een nieuwer `.run`-installatieprogramma van de releasepagina en voer
-  het opnieuw uit om bij te werken; voer `yeufonic uninstall` uit om te verwijderen (desgewenst met behoud van
-  bibliotheek en modellen). Zie [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md)
-  voor alle opties en commando's.
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) somt alle opties op: zo maken `yeufonic setup --engine yue2cpp`, `--cpp-model q6` of
+`--low-vram` (voor een kleinere videokaart) een wijziging zonder de vragen, en draait `yeufonic start -d` het op de
+achtergrond.
 
 ---
 

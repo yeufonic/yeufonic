@@ -1924,32 +1924,27 @@ Windows 설치에서는 <http://localhost:8188>(`settings.ini`의 `engine_port`)
 
 ## 네이티브 Linux {#native-linux}
 
-NVIDIA 그래픽 카드가 장착된 Linux PC(`x86_64`, glibc 2.28 이상)에서는 Docker나 `sudo` 없이 Yeufonic을 직접
-설치하고 실행할 수 있습니다. [최신 릴리스](https://github.com/yeufonic/yeufonic/releases/latest)에서
-`yeufonic-<version>-linux-x86_64.run`을 내려받아 실행하세요.
+NVIDIA 그래픽카드가 있는 Linux PC(`x86_64`, glibc 2.28 이상)에서는 Docker나 `sudo` 없이 Yeufonic을 설치하고
+실행할 수 있습니다. 모든 것이 폴더 하나 `~/.local/share/yeufonic`에 있고, `yeufonic` 명령은 `~/.local/bin`에
+있습니다.
+
+**설치:** [최신 릴리스](https://github.com/yeufonic/yeufonic/releases/latest)에서 `yeufonic-<version>-linux-x86_64.run`을 내려받아 실행하세요. PC를 확인한 뒤
+엔진, 모델 크기, 추가 기능을 묻습니다:
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-자체 Python 환경, 엔진, 모델, 라이브러리가 모두 하나의 사용자 폴더(기본값 `~/.local/share/yeufonic`,
-`yeufonic` 명령은 `~/.local/bin`에 연결) 안에 들어갑니다.
+- **업데이트:** 새 `.run`을 내려받아 같은 방법으로 실행하세요. 라이브러리, 설정, 모델, 선택은 그대로 남고, 바뀐
+  것만 내려받습니다.
+- **엔진, 모델 크기, 추가 기능 바꾸기:** Yeufonic을 멈추고 `yeufonic setup`을 실행하세요. 같은 질문을 지금의 선택을
+  답으로 하여 다시 묻습니다.
+- **시작과 중지:** `yeufonic`으로 시작하고(Ctrl+C로 중지) <http://localhost:8090>을 엽니다.
+- **제거:** `yeufonic uninstall`. 라이브러리와 모델을 남길지 묻습니다.
 
-- <strong>엔진과 옵션 선택:</strong> 설치 프로그램이 시스템을 확인한 뒤 사용할 엔진(LoRA 학습까지 모두 지원하는
-  <strong>ComfyUI</strong> 또는 소용량 GPU용 <strong>yue2.cpp</strong>), YuE2 모델 크기, 선택 구성 요소(가사 초안용
-  Gemma 4, 테이크 그림용 <strong>FLUX.2 klein 4B</strong> 또는 <strong>FIBO 2.0</strong>, 스타일 LoRA, 녹음된 목소리, 그리고
-  신규 설치에서는 기본값이 예이고 업데이트에서는 아니요인 <strong>Starter Pack</strong> 데모 라이브러리)를
-  물어봅니다.
-- <strong>시작과 중지:</strong> 포그라운드에서 `yeufonic`(백그라운드 실행은 `yeufonic start -d`)을 실행한 뒤
-  <http://localhost:8090>을 엽니다. 백그라운드 인스턴스 확인과 중지에는 `yeufonic status`, `yeufonic logs`,
-  `yeufonic stop`을 사용합니다.
-- <strong>나중에 엔진 전환 또는 옵션 추가:</strong> Yeufonic을 중지하고 `yeufonic setup`을 실행하세요
-  (`--engine yue2cpp`, `--engine comfyui`, `--int8`, `--bf16`, `--picture-model fibo2`, `--loras`, `--demos` 등의 플래그
-  사용 가능). 라이브러리, 설정, LoRA, 이미 내려받은 모델은 그대로 유지됩니다.
-- <strong>업데이트와 제거:</strong> 릴리스 페이지에서 더 새로운 `.run` 설치 프로그램을 내려받아 다시 실행하면
-  기존 설치가 업데이트되며, 제거는 `yeufonic uninstall`을 실행합니다(라이브러리와 모델 보존 선택 가능). 전체
-  플래그와 명령은 [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md)를 참고하세요.
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md)에 모든 옵션이 있습니다. 예를 들어 `yeufonic setup --engine yue2cpp`, `--cpp-model q6`,
+`--low-vram`(작은 그래픽카드용)은 질문 없이 바꾸고, `yeufonic start -d`는 백그라운드에서 실행합니다.
 
 ---
 

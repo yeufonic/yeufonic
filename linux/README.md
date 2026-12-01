@@ -5,6 +5,14 @@ runs cleanly from the command line. It sits beside the Windows installer (`windo
 app (`macos/`), targeting common Linux distributions (Ubuntu/Debian, Red Hat/Fedora/Rocky/AlmaLinux,
 Arch, openSUSE, and native WSL2).
 
+- **Install:** download `yeufonic-<version>-linux-x86_64.run` from the
+  [latest release](https://github.com/yeufonic/yeufonic/releases/latest) and run it
+  (`chmod +x` it first, then `./yeufonic-<version>-linux-x86_64.run`).
+- **Update:** run the newer `.run` the same way. Your library, settings, models and choices are kept.
+- **Change the engine, model size or add-ons:** stop Yeufonic and run `yeufonic setup`.
+
+The rest of this page is the detail.
+
 ## What it does
 
 1. **One self-extracting command-line installer:** `yeufonic-<version>-linux-x86_64.run` (built by `linux/build.sh`).

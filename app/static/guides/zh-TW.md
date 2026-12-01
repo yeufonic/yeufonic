@@ -1549,24 +1549,24 @@ Windows 安裝為 <http://localhost:8188>（即 `settings.ini` 中的 `engine_po
 
 ## 原生 Linux {#native-linux}
 
-在配備 NVIDIA 顯示卡的 Linux 電腦（`x86_64`，glibc 2.28 或更新版本）上，無需 Docker 也無需 `sudo`
-即可直接安裝並執行 Yeufonic。從[最新版本](https://github.com/yeufonic/yeufonic/releases/latest)
-下載 `yeufonic-<version>-linux-x86_64.run` 並執行：
+在裝有 NVIDIA 顯示卡的 Linux 電腦上（`x86_64`，glibc 2.28 或更新），Yeufonic 不需 Docker 和 `sudo` 即可安裝執行。
+所有內容都在一個資料夾 `~/.local/share/yeufonic` 中，`yeufonic` 指令位於 `~/.local/bin`。
+
+**安裝**：從[最新版本](https://github.com/yeufonic/yeufonic/releases/latest)下載 `yeufonic-<version>-linux-x86_64.run` 並執行。它會檢查電腦，然後詢問你要哪個引擎、
+哪個模型大小和哪些附加元件：
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-所有內容都放在同一個使用者資料夾中（預設 `~/.local/share/yeufonic`，並在 `~/.local/bin` 中建立
-`yeufonic` 命令），自帶獨立的 Python 環境、引擎、模型與資料庫。
+- **更新**：下載較新的 `.run`，用同樣的方式執行。你的資料庫、設定、模型和選擇都會保留，只下載有變動的部分。
+- **變更引擎、模型大小或附加元件**：停止 Yeufonic 並執行 `yeufonic setup`。它會問同樣的問題，並以你目前的選擇作為答案。
+- **啟動與停止**：`yeufonic` 啟動它（Ctrl+C 停止）；然後開啟 <http://localhost:8090>。
+- **移除**：`yeufonic uninstall`，它會詢問是否保留資料庫和模型。
 
-- <strong>選擇引擎與可選項：</strong>安裝程式會檢查系統並詢問要使用的引擎（支援 LoRA 訓練等全部功能的 <strong>ComfyUI</strong>，或適合小顯存顯示卡的 <strong>yue2.cpp</strong>）、YuE2 模型大小以及可選元件（用於起草歌詞的 Gemma 4、用於生成圖片的 <strong>FLUX.2 klein 4B</strong> 或 <strong>FIBO 2.0</strong>、風格 LoRA、錄製的聲音以及 <strong>Starter Pack</strong> 示範曲庫——全新安裝時預設選擇「是」，更新時預設選擇「否」）。
-- <strong>啟動與停止：</strong>執行 `yeufonic` 在前景啟動（或 `yeufonic start -d` 在背景分離執行），然後開啟 <http://localhost:8090>。使用 `yeufonic status`、`yeufonic logs` 與 `yeufonic stop` 檢視或停止背景實例。
-- <strong>之後切換引擎或新增元件：</strong>先停止 Yeufonic，再執行 `yeufonic setup`（也可直接傳入 `--engine yue2cpp`、`--engine comfyui`、`--int8`、`--bf16`、`--picture-model fibo2`、`--loras`、`--demos` 等參數）。你的資料庫、設定、LoRA 以及已下載的模型都會保留。
-- <strong>更新與移除：</strong>從釋出頁面下載新版 `.run` 安裝程式重新執行即可原地更新；移除請執行
-  `yeufonic uninstall`（可選擇保留資料庫與模型）。完整參數與命令見
-  [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md)。
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) 列出所有選項：例如 `yeufonic setup --engine yue2cpp`、`--cpp-model q6` 或
+`--low-vram`（用於較小的顯示卡）不需提問即可變更，`yeufonic start -d` 讓它在背景執行。
 
 ---
 

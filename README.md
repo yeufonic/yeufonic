@@ -69,6 +69,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
   **[yeufonic.com/macos](https://yeufonic.com/macos/)**.
 - **Native Linux:** Install Yeufonic without Docker. See **[Native Linux](app/static/guide.md#native-linux)**.
 - **Docker (Linux and Windows WSL2):** Install and run Yeufonic in Docker. See **[Quick start](#quick-start)**.
+- **[Install, update, change](#install-update-change):** the one step for each, on every platform.
 - **Example LoRAs and songs generated with Yeufonic:**  **[examples](https://yeufonic.com/examples/)**
 
 Everything runs on one machine, in two parts: the app and the engine. With Docker they are two
@@ -79,6 +80,17 @@ external LLM for lyrics is optional.
                    |
                    v
                  engine  (ComfyUI + the YuE2 nodes, or yue2.cpp)  owns the GPU
+
+## Install, update, change
+
+| | Install | Update | Change the engine, model size or add-ons |
+|---|---|---|---|
+| **Windows** | Run `Yeufonic-Setup-<version>.exe` from the [latest release](https://github.com/yeufonic/yeufonic/releases/latest) ([more](#on-windows-without-docker)) | Run the newer installer. The app offers it when there is one | Run the installer again and choose differently |
+| **Native Linux** | Run `yeufonic-<version>-linux-x86_64.run` from the [latest release](https://github.com/yeufonic/yeufonic/releases/latest) ([more](app/static/guide.md#native-linux)) | Run the newer `.run` | `yeufonic setup` |
+| **Mac** | Drag `Yeufonic.app` from the disk image into Applications ([more](https://yeufonic.com/macos/)) | Drag the newer app over it | Quit Yeufonic, then `bash /Applications/Yeufonic.app/Contents/Resources/setup.sh` with what to change, such as `--engine yue2cpp` |
+| **Docker** | `git clone`, `sh scripts/fetch-models.sh`, `docker compose up -d --build` ([more](#quick-start)) | `git pull && docker compose up -d --build` | `sh scripts/fetch-models.sh` with what to change, such as `--cpp` or `--low-vram`, then `docker compose up -d --build` |
+
+An update keeps your library, settings, LoRAs, models and choices, and downloads only what changed.
 
 If you enjoy using this app, then please give it a ⭐️, and if you want to buy me a coffee, then please use [Buy Me a Coffee](https://buymeacoffee.com/dynamohum).
 
@@ -482,9 +494,11 @@ so none of your browsing comes into it. `window = browser` opens Yeufonic as an 
 your default browser instead.
 Other settings are environment variables: see [Environment variables](#environment-variables).
 
-**Updating:** run a newer installer over the top. It says it is an update, keeps the models and
-your library, and fetches only what has changed. The app tells you when there is a newer release:
-the pill beside the version hands you the installer for it.
+**Updating:** run the newer installer. The app tells you when there is one: the pill beside the version downloads
+it for you. Your library, settings and models are kept, and only what changed is downloaded.
+
+**Changing the engine, model size or add-ons:** run the installer again (the one you have, or a newer one) and choose
+differently on its Setup page.
 
 **Uninstalling:** use *Settings → Apps*. It asks two things:
 - **Keep your library?** Your songs, takes, corpora and LoRAs. Yes unless you say otherwise.
@@ -725,8 +739,9 @@ On Docker Desktop (Windows), run it in your WSL terminal, inside the Yeufonic fo
 The database migrates itself on the first start. Read the release notes for anything to do by
 hand, such as a new setting in `compose.yml`.
 
-If you have installed the standalone Windows app then running a newer release will update the existing
-installation and not require any downloading of existing models.
+To change the engine, model size or add-ons, run `sh scripts/fetch-models.sh` with what to change (its `--help` lists
+the options), then `docker compose up -d --build`. Windows, native Linux and the Mac: see
+[Install, update, change](#install-update-change).
 
 ## Moving from YuE2 Studio
 
@@ -945,9 +960,8 @@ for yue2.cpp).
 - **Docker Desktop on Windows**: works, with the settings in *Windows with Docker Desktop*
   above. It publishes ports onto the Windows host, so other devices can reach the UI once
   `ALLOWED_HOSTS` names them.
-- **Native Linux, no containers**: download `yeufonic-<version>-linux-x86_64.run` from the
-  [latest release](https://github.com/yeufonic/yeufonic/releases/latest) and run it (no Docker and no
-  `sudo`, supporting ComfyUI and yue2.cpp — see [linux/README.md](linux/README.md)). Or run manually from a checkout:
+- **Native Linux, no containers**: the `.run` installer (see [Install, update, change](#install-update-change)).
+  Or run manually from a checkout:
   install ComfyUI with the YuE2 nodes, or build yue2.cpp's server with the patches in
   `engine-cpp/patches` and set `ENGINE_KIND=yue2cpp`, and point `ENGINE_URL` at it. Install
   `requirements.txt`, ffmpeg and demucs, then run the app from the repository with

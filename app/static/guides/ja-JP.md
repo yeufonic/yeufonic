@@ -1551,24 +1551,28 @@ Windows のインストールでは <http://localhost:8188>（`settings.ini` の
 
 ## ネイティブ Linux {#native-linux}
 
-NVIDIA グラフィックカードを搭載した Linux PC（`x86_64`、glibc 2.28 以降）では、Docker も `sudo` もなしに
-Yeufonic を直接インストールして実行できます。[最新リリース](https://github.com/yeufonic/yeufonic/releases/latest)
-から `yeufonic-<version>-linux-x86_64.run` をダウンロードして実行してください。
+NVIDIA のグラフィックカードを積んだ Linux PC（`x86_64`、glibc 2.28 以降）なら、Yeufonic は Docker も `sudo` もなしで
+インストールして動かせます。すべてが 1 つのフォルダー `~/.local/share/yeufonic` に収まり、`yeufonic` コマンドは
+`~/.local/bin` に置かれます。
+
+**インストール：** [最新リリース](https://github.com/yeufonic/yeufonic/releases/latest)から `yeufonic-<version>-linux-x86_64.run` をダウンロードして実行します。
+PC を確認したあと、エンジン、モデルサイズ、追加機能を尋ねます：
 
 ```sh
 chmod +x yeufonic-<version>-linux-x86_64.run
 ./yeufonic-<version>-linux-x86_64.run
 ```
 
-Python 環境、エンジン、モデル、ライブラリまですべて 1 つのユーザーフォルダー（既定では
-`~/.local/share/yeufonic`、`yeufonic` コマンドは `~/.local/bin` にリンク）に収まります。
+- **アップデート：** 新しい `.run` をダウンロードし、同じように実行します。ライブラリー、設定、モデル、選択内容は
+  そのまま残り、変わった分だけがダウンロードされます。
+- **エンジン・モデルサイズ・追加機能の変更：** Yeufonic を止めて `yeufonic setup` を実行します。同じ質問を、
+  今の選択を答えとして示しながら尋ねます。
+- **起動と停止：** `yeufonic` で起動し（Ctrl+C で停止）、<http://localhost:8090> を開きます。
+- **削除：** `yeufonic uninstall`。ライブラリーとモデルを残すか尋ねます。
 
-- <strong>エンジンとオプションの選択：</strong>インストーラーが環境を確認し、使用するエンジン（LoRA 学習を含めすべて行える <strong>ComfyUI</strong>、または小容量カード向けの <strong>yue2.cpp</strong>）、YuE2 モデルのサイズ、任意コンポーネント（歌詞下書き用の Gemma 4、テイク画像用の <strong>FLUX.2 klein 4B</strong> または <strong>FIBO 2.0</strong>、スタイル LoRA、録音ボイス、および新規インストールでは既定で有効・更新時は無効となる <strong>Starter Pack</strong> デモライブラリ）を尋ねます。
-- <strong>起動と停止：</strong>フォアグラウンドで `yeufonic`（バックグラウンド実行なら `yeufonic start -d`）を実行し、<http://localhost:8090> を開きます。バックグラウンド実行の確認や停止には `yeufonic status`、`yeufonic logs`、`yeufonic stop` を使います。
-- <strong>あとからエンジン切り替えや追加を行う：</strong>Yeufonic を停止して `yeufonic setup` を実行します（`--engine yue2cpp`、`--engine comfyui`、`--int8`、`--bf16`、`--picture-model fibo2`、`--loras`、`--demos` などのフラグも指定可能）。ライブラリ、設定、LoRA、ダウンロード済みモデルはそのまま残ります。
-- <strong>更新と削除：</strong>リリースページから新しい `.run` インストーラーをダウンロードして再実行すると
-  そのまま更新されます。削除は `yeufonic uninstall` を実行します（ライブラリとモデルを残す選択も可能）。
-  全オプションとコマンドは [linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) を参照してください。
+[linux/README.md](https://github.com/yeufonic/yeufonic/blob/main/linux/README.md) にすべてのオプションがあります。たとえば `yeufonic setup --engine yue2cpp`、
+`--cpp-model q6`、`--low-vram`（小さめのグラフィックカード向け）は質問なしで変更し、`yeufonic start -d` は
+バックグラウンドで動かします。
 
 ---
 
