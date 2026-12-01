@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "Kies een opname om deze partituur in op te slaan.",
  "Score saved.": "Partituur opgeslagen.",
  "Could not save the score: {message}": "Kon de partituur niet opslaan: {message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "Zingt deze partituur opnieuw in een nieuwe take, met de instellingen zoals ze nu zijn: de stijl en zijn stem, de stijl-LoRA, de seed. De oorspronkelijke take blijft zoals hij is.",
+ "Renders this take's plan, with the settings as they are now.": "Rendert het plan van deze take, met de instellingen zoals ze nu zijn.",
  "Sing with new words": "Zingen met nieuwe woorden",
  "Render with no score": "Renderen zonder partituur",
  "Sing with no score": "Zingen zonder partituur",

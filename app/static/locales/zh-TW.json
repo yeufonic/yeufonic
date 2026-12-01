@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "選擇要儲存此樂譜的錄音。",
  "Score saved.": "樂譜已儲存。",
  "Could not save the score: {message}": "無法儲存樂譜：{message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "用目前的設定把這份樂譜重新演唱成一個新版本：風格及其人聲、風格 LoRA、種子。原版本保持不變。",
+ "Renders this take's plan, with the settings as they are now.": "用目前的設定渲染這個版本的方案。",
  "Sing with new words": "用新歌詞演唱",
  "Render with no score": "無樂譜渲染",
  "Sing with no score": "無樂譜演唱",

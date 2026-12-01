@@ -40,6 +40,7 @@ cannot creep back in.
 ## Unreleased
 
 - **Fade out the end.** A fade button at the right of the player fades a take out over its last seconds, for one that stops abruptly: one click turns it on at the length set in Settings → Audio, Takes & Stems (**End fade length**), and its pop-up changes the length or turns it off. Each take keeps its own. Nothing is written to the take's audio: the player plays the fade, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
+- **A song opened with its score offers Render this score first.** Edit and render again on a song that has been rendered now puts Render this score at the foot of the editor as the main button, with Write score plan beside it, so a take can be heard again with a new voice, a new LoRA or other settings, keeping its tune and its seed; it makes a new take and the original stays as it is. Before, only the Score page offered it. The same layout shows for a song planned but not yet rendered. A new song keeps Write score plan as the main button.
 
 ## 0.0.76 (2026-11-29)
 

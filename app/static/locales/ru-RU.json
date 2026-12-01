@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "Выберите запись, в которую сохранить эту партитуру.",
  "Score saved.": "Партитура сохранена.",
  "Could not save the score: {message}": "Не удалось сохранить партитуру: {message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "Поёт эту партитуру снова в новом дубле, с настройками в их нынешнем виде: стиль и его голос, LoRA стиля, сид. Исходный дубль остаётся как есть.",
+ "Renders this take's plan, with the settings as they are now.": "Рендерит план этого дубля с настройками в их нынешнем виде.",
  "Sing with new words": "Спеть с новыми словами",
  "Render with no score": "Рендер без партитуры",
  "Sing with no score": "Спеть без партитуры",

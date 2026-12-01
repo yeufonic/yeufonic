@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "이 악보를 저장할 녹음을 고르세요.",
  "Score saved.": "악보를 저장했습니다.",
  "Could not save the score: {message}": "악보를 저장할 수 없음: {message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "지금 설정 그대로 이 악보를 새 테이크로 다시 부릅니다. 스타일과 그 목소리, 스타일 LoRA, 시드입니다. 원래 테이크는 그대로 남습니다.",
+ "Renders this take's plan, with the settings as they are now.": "지금 설정 그대로 이 테이크의 계획을 렌더링합니다.",
  "Sing with new words": "새 가사로 부르기",
  "Render with no score": "악보 없이 렌더링",
  "Sing with no score": "악보 없이 부르기",

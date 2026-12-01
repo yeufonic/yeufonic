@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "Scegli una registrazione in cui salvare questa partitura.",
  "Score saved.": "Partitura salvata.",
  "Could not save the score: {message}": "Impossibile salvare la partitura: {message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "Canta di nuovo questa partitura in un take nuovo, con le impostazioni così come sono ora: lo stile e la sua voce, la LoRA di stile, il seed. Il take originale resta com'è.",
+ "Renders this take's plan, with the settings as they are now.": "Renderizza il piano di questo take, con le impostazioni così come sono ora.",
  "Sing with new words": "Canta con il nuovo testo",
  "Render with no score": "Renderizza senza partitura",
  "Sing with no score": "Canta senza partitura",

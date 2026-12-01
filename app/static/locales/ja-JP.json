@@ -1294,6 +1294,8 @@
  "Choose a recording to save this score to.": "この楽譜を保存する録音を選んでください。",
  "Score saved.": "楽譜を保存しました。",
  "Could not save the score: {message}": "楽譜を保存できませんでした：{message}",
+ "Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.": "今の設定のままで、この楽譜を新しいテイクとして歌い直します。スタイルとその声、スタイル LoRA、シードです。元のテイクはそのまま残ります。",
+ "Renders this take's plan, with the settings as they are now.": "今の設定のままで、このテイクのプランをレンダリングします。",
  "Sing with new words": "新しい歌詞で歌う",
  "Render with no score": "楽譜なしでレンダリング",
  "Sing with no score": "楽譜なしで歌う",

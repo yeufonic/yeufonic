@@ -4163,6 +4163,13 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
 .ed-foot #foot-render { order: 3; width: auto; margin: 0 0 0 auto; padding: 11px 26px; flex: 0 0 auto; }
 .ed-foot #foot-render.hidden { display: none; }
 .ed-foot #foot-render:not(.hidden) ~ #auto-wrap { margin-left: 14px; }
+/* A song open with its score: Render this score leads, last and filled; Write score plan, which writes a new tune,
+   steps back to an outline beside its tick box. */
+.ed-foot.foot-rerender #foot-render { order: 5; margin-left: 0; }
+.ed-foot.foot-rerender #foot-render:not(.hidden) ~ #auto-wrap { margin-left: auto; }
+.ed-foot.foot-rerender #create-song { background: transparent; border: 1px solid var(--song-a); color: var(--text);
+  padding: 10px 22px; font-weight: 600; }
+.ed-foot.foot-rerender #create-song:hover { background: var(--card-2); filter: none; }
 .ed-foot #render-status { display: block; order: 2; flex: 1 1 160px; min-width: 120px; min-height: 0; margin: 0; }
 .ed-foot #render-status.hidden { display: none; }
 /* A render's progress, when the take in the editor is rendering: the status line's place. */
