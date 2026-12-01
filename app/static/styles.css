@@ -4170,6 +4170,13 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
 .ed-foot.foot-rerender #create-song { background: transparent; border: 1px solid var(--song-a); color: var(--text);
   padding: 10px 22px; font-weight: 600; }
 .ed-foot.foot-rerender #create-song:hover { background: var(--card-2); filter: none; }
+/* Move the tune for the other voice: just before Render this score, which it changes. */
+.ed-foot .foot-vocal-move { order: 5; display: flex; align-items: center; gap: 8px; margin-left: 14px; font-size: 14px;
+  font-weight: 600; color: var(--text); }
+.ed-foot .foot-vocal-move.hidden { display: none; }
+.ed-foot .foot-vocal-move input { width: 16px; height: 16px; accent-color: var(--accent); }
+.ed-foot .foot-vocal-move select { width: auto; margin: 0; }
+.ed-foot .foot-vocal-move:has(#vocal-move:not(:checked)) select { opacity: 0.5; }
 .ed-foot #render-status { display: block; order: 2; flex: 1 1 160px; min-width: 120px; min-height: 0; margin: 0; }
 .ed-foot #render-status.hidden { display: none; }
 /* A render's progress, when the take in the editor is rendering: the status line's place. */

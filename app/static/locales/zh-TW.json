@@ -3329,5 +3329,18 @@
  "set by TRAIN_MAX_MINUTES": "由 TRAIN_MAX_MINUTES 設定",
  "No installer URL available for this update": "此更新沒有可用的安裝程式 URL",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "校驗和不匹配：預期 {expected_hash}，實際 {actual_hash}",
- "Accept failed on a socket": "接受連線失敗"
+ "Accept failed on a socket": "接受連線失敗",
+ "an octave": "一個八度",
+ "a fifth": "純五度",
+ "a fourth": "純四度",
+ "a major third": "大三度",
+ "a minor third": "小三度",
+ "{n} semitone": "{n} 個半音",
+ "{n} semitones": "{n} 個半音",
+ "down {amount}": "降低{amount}",
+ "up {amount}": "升高{amount}",
+ "Move the tune for a male voice": "為男聲移調旋律",
+ "Move the tune for a female voice": "為女聲移調旋律",
+ "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "這段旋律是為該作品原本的嗓音寫的，YuE2 會照寫下的音高演唱。移調後，另一種嗓音可以在自己的音域裡唱。一個八度只移動人聲；更小的音程會連同歌曲的調一起移動。",
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "這份樂譜有轉調或調式，因此無法移動旋律。請不移動旋律直接算繪，或在樂譜頁面移調。"
 }

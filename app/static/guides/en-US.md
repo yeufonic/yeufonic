@@ -469,6 +469,12 @@ The length of a song is set by its plan, and the render follows the plan's lengt
 
 - **Render this score** makes a new take whenever the open take already has audio, so a render never overwrites one
   you may want to compare. A take with no audio yet is filled in.
+- **Another voice for the same tune.** A score is written for the voice it was planned with, and YuE2 sings its notes
+  where they are written, so a tune planned for a female voice comes out female whatever the style, the LoRA or the
+  seed say. When the style in the editor asks for the other voice than the take's, a tick box beside **Render this
+  score** moves the sung melody first: an octave by default (down for a male voice, up for a female one), which leaves
+  the backing as it is, or a smaller step from its list, which moves the song's key with it. The new take keeps the
+  moved score; the original is not changed.
 - **Keep this tune** (after changing a take's words): sings the take's score with the new words, as a new take. The
   tune cannot gain sections or notes, so if your words have more sections than the tune does, or far more or far fewer
   syllables than it has notes (long lines on a tune made for short ones, or short lines on one made for long ones), the

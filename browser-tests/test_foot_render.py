@@ -64,3 +64,33 @@ def test_new_words_and_new_song_keep_the_usual_foot(page, app_server):
     foot = _foot(page)
     assert not foot["render"] and not foot["rerender"]
     assert foot["planBackground"] != "none", "Write score plan is the filled main button again"
+
+
+def test_another_voice_offers_to_move_the_tune(page, app_server):
+    """A song planned for a female voice, its style now asking for a male one: a tick box beside Render this score
+    moves the sung melody, an octave down unless another step is chosen."""
+    song = make_song(page, app_server)
+    _edit(page, song["id"])
+    page.wait_for_selector("#foot-render:not(.hidden)", state="visible")
+    assert page.locator("#foot-vocal-move").evaluate("el => el.classList.contains('hidden')")
+    page.fill("#style", "bright indie pop, male vocal")
+    page.wait_for_selector("#foot-vocal-move:not(.hidden)", state="visible")
+    assert page.locator("#vocal-move").is_checked()
+    assert page.locator("#vocal-move-text").text_content() == "Move the tune for a male voice"
+    assert page.locator("#vocal-move-steps").input_value() == "-12"
+    assert page.locator("#vocal-move-steps option").first.text_content() == "down an octave"
+    # Left of Render this score, which it changes.
+    box = page.locator("#foot-vocal-move").bounding_box()
+    assert box["x"] < page.locator("#foot-render").bounding_box()["x"]
+
+    before = take_ids(page)
+    page.click("#foot-render")
+    made = wait_take(app_server, new_take_id(page, before))
+    key = lambda abc: [line for line in abc.splitlines() if line.startswith("K:")]
+    assert made["abc"] != song["abc"] and key(made["abc"]) == key(song["abc"]), "the tune moved, the key kept"
+    assert take(app_server, song["id"])["abc"] == song["abc"]
+
+    # The voice back as it was: nothing to move.
+    _edit(page, song["id"])
+    page.fill("#style", "bright indie pop, female vocal")
+    page.wait_for_selector("#foot-vocal-move", state="hidden")

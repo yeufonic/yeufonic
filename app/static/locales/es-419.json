@@ -3329,5 +3329,18 @@
  "set by TRAIN_MAX_MINUTES": "fijado por TRAIN_MAX_MINUTES",
  "No installer URL available for this update": "No hay URL de instalador disponible para esta actualización",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "La suma de comprobación no coincide: se esperaba {expected_hash}, se obtuvo {actual_hash}",
- "Accept failed on a socket": "No se pudo aceptar una conexión"
+ "Accept failed on a socket": "No se pudo aceptar una conexión",
+ "an octave": "una octava",
+ "a fifth": "una quinta",
+ "a fourth": "una cuarta",
+ "a major third": "una tercera mayor",
+ "a minor third": "una tercera menor",
+ "{n} semitone": "{n} semitono",
+ "{n} semitones": "{n} semitonos",
+ "down {amount}": "{amount} más abajo",
+ "up {amount}": "{amount} más arriba",
+ "Move the tune for a male voice": "Mover la melodía para una voz masculina",
+ "Move the tune for a female voice": "Mover la melodía para una voz femenina",
+ "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "Esta melodía se escribió para la voz que tenía la toma, y YuE2 canta las notas donde están escritas. Moverla permite que la otra voz la cante en su propio registro. Una octava mueve solo la voz; un paso menor mueve también la tonalidad de la canción.",
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "esta partitura tiene un cambio de tonalidad o un modo, así que su melodía no se puede mover. Renderízala sin mover la melodía o muévela en la página Partitura."
 }

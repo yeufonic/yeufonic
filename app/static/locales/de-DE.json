@@ -3329,5 +3329,18 @@
  "set by TRAIN_MAX_MINUTES": "durch TRAIN_MAX_MINUTES festgelegt",
  "No installer URL available for this update": "Keine Installer-URL für dieses Update verfügbar",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "Prüfsummen stimmen nicht überein: erwartet {expected_hash}, erhalten {actual_hash}",
- "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen"
+ "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen",
+ "an octave": "eine Oktave",
+ "a fifth": "eine Quinte",
+ "a fourth": "eine Quarte",
+ "a major third": "eine große Terz",
+ "a minor third": "eine kleine Terz",
+ "{n} semitone": "{n} Halbton",
+ "{n} semitones": "{n} Halbtöne",
+ "down {amount}": "{amount} tiefer",
+ "up {amount}": "{amount} höher",
+ "Move the tune for a male voice": "Melodie für eine Männerstimme verschieben",
+ "Move the tune for a female voice": "Melodie für eine Frauenstimme verschieben",
+ "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "Diese Melodie wurde für die Stimme des Takes geschrieben, und YuE2 singt die Noten dort, wo sie stehen. Verschoben singt die andere Stimme sie in ihrer eigenen Lage. Eine Oktave verschiebt nur die Stimme; ein kleinerer Schritt verschiebt die Tonart des Songs mit.",
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "diese Partitur hat einen Tonartwechsel oder einen Modus, daher lässt sich ihre Melodie nicht verschieben. Rendere sie ohne Verschieben oder verschiebe sie auf der Partitur-Seite."
 }

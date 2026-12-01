@@ -4905,7 +4905,12 @@ function tidyStyle(text) {
    style reads "intimate female lead vocals". Whichever the text names last is the
    voice it asks for. \bmale\b does not match inside "female". */
 function currentVocalSex() {
-  var style = $('style').value;
+  return vocalSexOf($('style').value);
+}
+
+/* The voice a style asks for: the last of female or male it names wins, as the Vocals chips read it. */
+function vocalSexOf(style) {
+  style = String(style || '');
   if (/\bduet\b/i.test(style)) { return 'duet'; }
   var female = style.toLowerCase().lastIndexOf('female');
   var male = -1;
@@ -4961,6 +4966,7 @@ function paintVocals() {
       esc(word) + '</button>';
   }).join('');
   if (typeof syncStylePickerLabel === 'function') { syncStylePickerLabel(); }
+  if (typeof paintFootRender === 'function') { paintFootRender(); }   // the voice moved: whether the tune should move with it
 }
 
 var IDENTITIES_LIST = [];
@@ -8099,6 +8105,56 @@ function paintFootRender() {
   if (btn.parentNode) { btn.parentNode.classList.toggle('foot-rerender', show); }
   // Shown here, it is not shown twice: the score's own row loses its copy meanwhile.
   if ($('render-take')) { $('render-take').classList.toggle('hidden', show); }
+  paintVocalMove(btn, show ? take : null);
+}
+
+/* A song's tune is written for the voice it was planned with, and YuE2 sings the notes where they are written: a
+   tune written for a female voice comes out female whatever the style says. So when the style in the editor asks
+   for the other voice than the take's, a tick box beside Render this score offers to move the sung melody first,
+   an octave by default (the backing stays as it is), or a smaller interval, which moves the key with it. */
+function vocalMoveWanted() {
+  var wrap = $('foot-vocal-move');
+  if (!wrap || wrap.classList.contains('hidden') || !$('vocal-move').checked) { return 0; }
+  return Number($('vocal-move-steps').value) || 0;
+}
+
+function vocalMoveLabel(steps) {
+  var size = Math.abs(steps);
+  var named = { 12: t('an octave'), 7: t('a fifth'), 5: t('a fourth'), 4: t('a major third'), 3: t('a minor third') }[size];
+  var amount = named || tn(size, '{n} semitone', '{n} semitones');
+  return steps < 0 ? t('down {amount}', { amount: amount }) : t('up {amount}', { amount: amount });
+}
+
+function paintVocalMove(btn, take) {
+  var wrap = $('foot-vocal-move');
+  if (!wrap) {
+    if (!btn || !btn.parentNode) { return; }
+    wrap = document.createElement('span');
+    wrap.id = 'foot-vocal-move';
+    wrap.className = 'foot-vocal-move hidden';
+    wrap.innerHTML = '<label class="check"><input type="checkbox" id="vocal-move"> <span id="vocal-move-text"></span></label>' +
+      '<select id="vocal-move-steps"></select>';
+    btn.parentNode.insertBefore(wrap, btn);
+  }
+  var was = take ? vocalSexOf(take.style) : 'any';
+  var now = take ? vocalSexOf($('style').value) : 'any';
+  var change = (was === 'female' && now === 'male') || (was === 'male' && now === 'female') ? now : '';
+  wrap.classList.toggle('hidden', !change);
+  if (!change) { wrap.dataset.voice = ''; return; }
+  if (wrap.dataset.voice !== change) {
+    // Down for a male voice, up for a female one, an octave first; the other way is there too, last.
+    wrap.dataset.voice = change;
+    var sign = change === 'male' ? -1 : 1;
+    var order = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(function (n) { return sign * n; })
+      .concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return -sign * n; }));
+    $('vocal-move-steps').innerHTML = order.map(function (steps) {
+      return '<option value="' + steps + '">' + esc(vocalMoveLabel(steps)) + '</option>';
+    }).join('');
+    $('vocal-move-steps').value = String(sign * 12);
+    $('vocal-move').checked = true;
+    $('vocal-move-text').textContent = change === 'male' ? t('Move the tune for a male voice') : t('Move the tune for a female voice');
+  }
+  wrap.title = t('This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song\'s key with it.');
 }
 
 function setScoreActions() {
@@ -8419,6 +8475,7 @@ async function doRenderTake() {
   var payload = editorRenderSettings();
   payload.abc = $('abc').value;
   payload.title = $('title').value.trim();
+  if (vocalMoveWanted()) { payload.vocal_shift = vocalMoveWanted(); }
   try {
     var made = await api('/api/takes/' + take.id + '/rearrange', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -8451,6 +8508,7 @@ async function renderInPlace() {
     }
     var payload = editorRenderSettings();
     if (fromJam && !noScore()) { payload.abc = $('abc').value; }   // onto the new take, not the pass
+    if (vocalMoveWanted()) { payload.vocal_shift = vocalMoveWanted(); }
     var rendering = await api('/api/takes/' + id + '/render', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -10147,6 +10205,7 @@ function loraStylesShown(lora, wrap, box) {
 function loraStylePrompt(s) {
   return (s.prompt || '') + (s.tempo ? ', ' + s.tempo + ' BPM' : '');
 }
+
 
 /* What a style chip does: its style in the box, after the LoRA's trigger word. */
 function applyLoraStyle(prompt, trigger) {

@@ -1346,6 +1346,9 @@ class RenderIn(BaseModel):
     voice_lora: str | None = Field(None, max_length=200)
     voice_lora_strength: float | None = None
     seed: int | None = Field(None, ge=0, le=MAX_SEED)
+    # Semitones to move the sung melody before rendering: a tune written for one voice sung by another (a male
+    # voice an octave below a female one).  The backing moves only as far as the key must (transpose.move_vocal).
+    vocal_shift: int | None = Field(None, ge=-24, le=24)
     # What the editor shows, so a render is made from that rather than from what
     # the take last had. Each omitted field keeps the take's own.
     style: str | None = Field(None, max_length=2000)
@@ -2997,6 +3000,23 @@ def _locked_score(abc: str, adv: dict) -> str:
     return locked
 
 
+def _vocal_moved(abc: str, steps: int | None, adv: dict) -> str:
+    """The score with its sung melody moved `steps` semitones (`vocal_shift`), and a key lock moved with the key, so
+    a later render does not move it back.  A score it cannot read is refused rather than rendered unmoved: the person
+    asked for another voice's range."""
+    if not steps or not (abc or "").strip():
+        return abc
+    moved = transpose.move_vocal(abc, steps)
+    if moved is None:
+        raise HTTPException(400, "this score has a key change or a mode, so its tune cannot be moved. "
+                                 "Render it without moving the tune, or move it on the Score page.")
+    if adv.get("target_key") and transpose.key_steps(steps):
+        found = transpose.plan_key(moved)
+        if found:
+            adv["target_key"] = transpose.key_name(found[0], found[1], found[2] < 0)
+    return moved
+
+
 def _check_score(abc: str | None, kind: str | None = None) -> None:
     """Refuse to render a score that cannot be the song.  An empty score is allowed:
     the engine then writes its own."""
@@ -3898,6 +3918,7 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
         raise HTTPException(400, "this take has no score yet. Write a plan first.")
     if not scoreless:
         _check_score(take["abc"], take["kind"])
+        _vocal_moved(take["abc"], body.vocal_shift if body is not None else None, {})   # refused before anything changes
     take = _out_of_jam(take)
     take_id = take["id"]
     if edited is not None:
@@ -3927,7 +3948,7 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
     adv = _advanced_of(body, fallback=take)
     # The locks are on the score itself, so the Score the person reads is the one that is sung.
     stored = one("SELECT abc FROM takes WHERE id = ?", (take_id,))["abc"] or ""
-    locked = _locked_score(stored, adv)
+    locked = _vocal_moved(_locked_score(stored, adv), body.vocal_shift if body is not None else None, adv)
     if locked != stored:
         execute("UPDATE takes SET abc = ? WHERE id = ?", (locked, take_id))
     if body is not None and body.seed is not None:
@@ -4194,7 +4215,7 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     record.update(_render_settings(take, body))
     record.update(_advanced_of(body, fallback=take))
     # The locks are on the score itself, as for a take rendered in place.
-    record["abc"] = _locked_score(record["abc"], record)
+    record["abc"] = _vocal_moved(_locked_score(record["abc"], record), body.vocal_shift, record)
     if body.interpretation is not None:
         record["interpretation"] = _interpretation(body.interpretation)
     if body.realaudio is not None:

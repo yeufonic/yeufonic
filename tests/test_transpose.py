@@ -128,3 +128,56 @@ def test_a_cover_is_stored_at_the_locked_tempo_and_key(client):
     assert "Q:1/4=74" in stored and "K:Fm" in stored and '"Dm"' not in stored
     plain = client.post("/api/takes", json={"source_id": "src-lock"}).json()
     assert one("SELECT abc FROM takes WHERE id = ?", (plain["id"],))["abc"] == GOOD
+
+
+def test_an_octave_moves_the_sung_melody_alone():
+    """A tune written for one voice, sung by the other: an octave keeps the key, so only the Vocal voice moves."""
+    down = transpose.move_vocal(GOOD, -12)
+    assert lines(down, "K:") == ["K:Dm"]
+    assert '"Dm"D8F8A8z8|' in down                                   # d f a an octave lower
+    assert "Z|D2F2E2F2|D,4D,4|B,,4A,4|" in down                      # the backing as it was
+    assert '"Bbmaj7"' in down and '"C7/Bb"' in down                  # and its chords
+    assert transpose.move_vocal(down, 12) == GOOD
+    assert transpose.move_vocal(GOOD, 0) == GOOD
+
+
+def test_a_smaller_step_moves_the_key_the_nearer_way_and_the_voice_the_whole_way():
+    fourth = transpose.move_vocal(GOOD, -5)                           # down a fourth: everything down a fourth
+    assert lines(fourth, "K:") == ["K:Am"] and '"Am"A8c8e8z8|' in fourth and "Z|A,2C2B,2C2|" in fourth
+    fifth = transpose.move_vocal(GOOD, -7)                            # down a fifth: the key up a fourth, the voice down
+    assert lines(fifth, "K:") == ["K:Gm"] and '"Gm"G8B8d8z8|' in fifth and "Z|G2B2A2B2|" in fifth
+    assert [transpose.key_steps(n) for n in (-12, -7, -5, -3, 3, 7, 12)] == [0, 5, -5, -3, 3, -5, 0]
+
+
+def test_a_score_it_cannot_read_is_not_moved():
+    assert transpose.move_vocal(GOOD.replace("K:Dm", "K:D dor"), -12) is None
+
+
+def test_render_this_score_can_move_the_tune_for_the_other_voice(client):
+    made = client.post("/api/songs", json={"title": "V", "style": "pop, female vocal", "lyrics": "[Verse]\nla"}).json()
+    execute("UPDATE takes SET status = 'done', abc = ? WHERE id = ?", (GOOD, made["id"]))
+    reply = client.post(f"/api/takes/{made['id']}/rearrange",
+                        json={"abc": GOOD, "style": "pop, male vocal", "vocal_shift": -12})
+    assert reply.status_code == 200, reply.text
+    new = one("SELECT abc, style FROM takes WHERE id = ?", (reply.json()["id"],))
+    assert new["abc"] == transpose.move_vocal(GOOD, -12) and new["style"] == "pop, male vocal"
+    assert one("SELECT abc FROM takes WHERE id = ?", (made["id"],))["abc"] == GOOD      # the original as it was
+    # A key lock follows the key, so a later render does not move it back.
+    locked = client.post(f"/api/takes/{made['id']}/rearrange",
+                         json={"abc": GOOD, "target_key": "Dm", "vocal_shift": -5}).json()
+    stored = one("SELECT abc, target_key FROM takes WHERE id = ?", (locked["id"],))
+    assert "K:Am" in stored["abc"] and stored["target_key"] == "Am"
+    # Rendered in place (a plan not yet rendered), the take's own score moves.
+    execute("UPDATE takes SET status = 'planned' WHERE id = ?", (made["id"],))
+    assert client.post(f"/api/takes/{made['id']}/render", json={"vocal_shift": -12}).status_code == 200
+    assert one("SELECT abc FROM takes WHERE id = ?", (made["id"],))["abc"] == transpose.move_vocal(GOOD, -12)
+
+
+def test_a_tune_that_cannot_be_moved_is_refused_not_rendered_unmoved(client):
+    made = client.post("/api/songs", json={"title": "W", "style": "pop", "lyrics": "[Verse]\nla"}).json()
+    modal = GOOD.replace("K:Dm", "K:D dor")
+    execute("UPDATE takes SET status = 'planned', abc = ? WHERE id = ?", (modal, made["id"]))
+    reply = client.post(f"/api/takes/{made['id']}/render", json={"vocal_shift": -12})
+    assert reply.status_code == 400
+    kept = one("SELECT status, abc FROM takes WHERE id = ?", (made["id"],))
+    assert kept["status"] == "planned" and kept["abc"] == modal

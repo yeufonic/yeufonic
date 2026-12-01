@@ -198,13 +198,42 @@ def to_key(abc: str, target: str) -> str | None:
     wanted, current = read_key(target), plan_key(abc or "")
     if not wanted or not current:
         return None
-    tonic, minor, sharps = current
-    steps = (wanted[0] - tonic) % 12
+    steps = (wanted[0] - current[0]) % 12
     if steps > 6:
         steps -= 12
     if steps == 0:
         return abc
-    flats_named = bool(re.match(r"^\s*[A-Ga-g]b", target))
+    return _shift(abc, current, steps, bool(re.match(r"^\s*[A-Ga-g]b", target)))
+
+
+def key_steps(steps: int) -> int:
+    """How far the key moves when the vocal moves `steps` semitones: the same interval within an
+    octave, the nearer way (at most a tritone), so the backing stays near where it was written."""
+    within = steps % 12
+    return within - 12 if within > 6 else within
+
+
+def move_vocal(abc: str, steps: int, voice: str = "Vocal") -> str | None:
+    """The sung melody moved `steps` semitones (a male voice singing a tune written for a female
+    one, or the other way), and the backing with it only as far as the key must go: an octave
+    moves the vocal alone, a fourth down moves the vocal down a fourth and the song's key with it,
+    a fifth down the vocal down a fifth and the key up a fourth.  None when the score cannot be
+    read with certainty (more than one key, a mode); the score itself when `steps` is 0."""
+    if not steps:
+        return abc
+    current = plan_key(abc or "")
+    if not current:
+        return None
+    return _shift(abc, current, key_steps(steps), current[2] < 0, {voice: steps})
+
+
+def _shift(abc: str, current: tuple[int, bool, int], steps: int, flats_named: bool,
+           voices: dict[str, int] | None = None) -> str:
+    """Every note and chord moved `steps` semitones, and the key signature with them; a voice
+    named in `voices` moves by its own number instead (the same interval give or take octaves,
+    so its notes stay in the new key)."""
+    tonic, minor, sharps = current
+    voices = voices or {}
     new_tonic = (tonic + steps) % 12
     new_key = key_name(new_tonic, minor, flats_named)
     new_sharps = _sharps_of(new_key, minor)
@@ -222,6 +251,7 @@ def to_key(abc: str, target: str) -> str | None:
                 voice = stripped[2:].split()[0]          # a tie belongs to its voice
             out.append(line)
         else:
-            text, carries[voice] = _music_line(line, steps, key_in, key_out, flats, carries.get(voice))
+            text, carries[voice] = _music_line(line, voices.get(voice, steps), key_in, key_out, flats,
+                                               carries.get(voice))
             out.append(text)
     return "\n".join(out)

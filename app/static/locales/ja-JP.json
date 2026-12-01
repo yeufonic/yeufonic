@@ -3329,5 +3329,18 @@
  "set by TRAIN_MAX_MINUTES": "TRAIN_MAX_MINUTES で設定",
  "No installer URL available for this update": "このアップデートにはインストーラーの URL がありません",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "チェックサムが一致しません：期待値 {expected_hash}、実際 {actual_hash}",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "an octave": "1オクターブ",
+ "a fifth": "5度",
+ "a fourth": "4度",
+ "a major third": "長3度",
+ "a minor third": "短3度",
+ "{n} semitone": "{n} 半音",
+ "{n} semitones": "{n} 半音",
+ "down {amount}": "{amount}下げる",
+ "up {amount}": "{amount}上げる",
+ "Move the tune for a male voice": "男性ボーカル用にメロディを移す",
+ "Move the tune for a female voice": "女性ボーカル用にメロディを移す",
+ "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "このメロディはテイクの元の声のために書かれており、YuE2 は書かれた音の高さで歌います。移すと、もう一方の声が自分の音域で歌えます。1オクターブなら声だけが移り、それより小さい幅では曲のキーも一緒に移ります。",
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "このスコアには転調か旋法があるため、メロディを移せません。メロディを移さずにレンダリングするか、スコアページで移してください。"
 }

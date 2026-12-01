@@ -3329,5 +3329,18 @@
  "set by TRAIN_MAX_MINUTES": "TRAIN_MAX_MINUTES로 설정됨",
  "No installer URL available for this update": "이 업데이트의 설치 프로그램 URL이 없습니다",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "체크섬 불일치: 예상 {expected_hash}, 실제 {actual_hash}",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "an octave": "한 옥타브",
+ "a fifth": "5도",
+ "a fourth": "4도",
+ "a major third": "장3도",
+ "a minor third": "단3도",
+ "{n} semitone": "반음 {n}개",
+ "{n} semitones": "반음 {n}개",
+ "down {amount}": "{amount} 아래로",
+ "up {amount}": "{amount} 위로",
+ "Move the tune for a male voice": "남성 보컬에 맞게 멜로디 옮기기",
+ "Move the tune for a female voice": "여성 보컬에 맞게 멜로디 옮기기",
+ "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "이 멜로디는 테이크의 원래 목소리에 맞춰 쓰였고, YuE2는 적힌 음높이 그대로 노래합니다. 옮기면 다른 목소리가 자기 음역에서 부를 수 있습니다. 한 옥타브는 목소리만 옮기고, 그보다 작은 간격은 곡의 키도 함께 옮깁니다.",
+ "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "이 악보에는 조바꿈이나 선법이 있어서 멜로디를 옮길 수 없습니다. 멜로디를 옮기지 않고 렌더링하거나 악보 페이지에서 옮기세요."
 }
