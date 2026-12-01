@@ -3344,5 +3344,8 @@
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "이 멜로디는 테이크의 원래 목소리에 맞춰 쓰였고, YuE2는 적힌 음높이 그대로 노래합니다. 옮기면 다른 목소리가 자기 음역에서 부를 수 있습니다. 한 옥타브는 목소리만 옮기고, 그보다 작은 간격은 곡의 키도 함께 옮깁니다.",
  "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "이 악보에는 조바꿈이나 선법이 있어서 멜로디를 옮길 수 없습니다. 멜로디를 옮기지 않고 렌더링하거나 악보 페이지에서 옮기세요.",
  "Write new score plan": "새 악보 계획 쓰기",
- "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "이 가사에 새 멜로디와 코드를 지금 설정으로 새 테이크에 씁니다. 이 테이크의 악보와 오디오는 그대로 남습니다. 이 멜로디를 유지하려면 '이 악보 렌더링'을 쓰세요."
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "이 가사에 새 멜로디와 코드를 지금 설정으로 새 테이크에 씁니다. 이 테이크의 악보와 오디오는 그대로 남습니다. 이 멜로디를 유지하려면 '이 악보 렌더링'을 쓰세요.",
+ "The score, the words and the style share this model's memory with the music, and on the compact and low-VRAM models it holds about {time} of this song, so a render stops there. A shorter song fits; the Standard and Full quality models hold far more.": "악보, 가사, 스타일은 음악과 이 모델의 메모리를 나눠 씁니다. 컴팩트 모델과 저VRAM 모델에서는 이 곡의 약 {time}만 들어가서 렌더링이 거기서 멈춥니다. 더 짧은 곡은 들어가며, 표준 모델과 최고 품질 모델은 훨씬 더 많이 담습니다.",
+ "Plan ready: about {time} of it fits this model": "계획 준비됨: 이 모델에는 약 {time}만 들어감",
+ "Stopped at about {time}: the most this model has room for": "약 {time}에서 멈춤: 이 모델에 들어가는 최대치"
 }

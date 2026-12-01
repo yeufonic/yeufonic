@@ -595,6 +595,26 @@ def cfg_said(take: dict) -> str:
     return f"cfg={cfg:g}"
 
 
+def context_room(take: dict, planned: dict | None = None) -> float | None:
+    """On yue2.cpp with a context too small for this take's song (a compact or low-VRAM model), the seconds of music
+    it has room for; None when the song fits, or on ComfyUI, whose context is not shared with the score this way.
+    The song is the score's length, or the length cap when that is shorter."""
+    context = getattr(ENGINE, "context", None)
+    abc = take.get("abc") or ""
+    if not callable(context) or not abc.strip() or take.get("mode") == NO_SCORE or context() >= engine_cpp.CONTEXT:
+        return None
+    if planned is None:
+        planned = score.estimate(abc)
+    if not planned:
+        return None
+    cap = float(take.get("max_duration") or 0)
+    wanted = min(planned["seconds"], cap) if cap else planned["seconds"]
+    style = effective_style(take.get("style") or "", target_key=take.get("target_key"), target_bpm=take.get("target_bpm"),
+                            avoid=take.get("avoid"))
+    room = engine_cpp.music_room_seconds(style, take.get("lyrics") or "", abc, context=context())
+    return round(room) if room < wanted - 5 else None
+
+
 def build_render_graph(take: dict) -> dict:
     graph = load_template("render.json")
     graph["10"]["inputs"]["ckpt_name"] = config.CHECKPOINT
@@ -1457,7 +1477,8 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
     if kind == "render" and ref_id not in RETRIED_EARLY:
         rendered_for = await asyncio.to_thread(audio_duration, dest)
         sung_score = "" if record.get("mode") == NO_SCORE else record.get("abc")   # no score, no early end to judge
-        if score.stopped_early(rendered_for, sung_score, float(record.get("max_duration") or 0)):
+        # Stopped where the engine's context ran out (a compact or low-VRAM model): another seed would stop there too.
+        if score.stopped_early(rendered_for, sung_score, float(record.get("max_duration") or 0)) and not context_room(record):
             RETRIED_EARLY.add(ref_id)
             with contextlib.suppress(OSError):
                 dest.unlink(missing_ok=True)

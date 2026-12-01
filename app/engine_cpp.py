@@ -69,6 +69,14 @@ def music_budget(duration: float, *texts: str, context: int = CONTEXT) -> int:
     room = context - PROMPT_FRAME - sum(len((t or "").encode("utf-8")) for t in texts) - 1
     return max(1, min(SEMANTIC_CEILING, room, max(SEMANTIC_MAX, int(math.ceil(duration * FRAME_RATE)))))
 
+def music_room_seconds(*texts: str, context: int = CONTEXT) -> float:
+    """How much music the context has room for once the prompt (style, words, score) is in it, in seconds.  On a
+    smaller context (the compact and low-VRAM models' --max-seq) a long song's score and words leave room for less
+    music than the song lasts, and the render stops when the room runs out."""
+    room = context - PROMPT_FRAME - sum(len((t or "").encode("utf-8")) for t in texts) - 1
+    return max(0.0, min(room, SEMANTIC_CEILING) / FRAME_RATE)
+
+
 # The stages of each kind of job as the progress bar has them: the names are the ComfyUI
 # nodes they stand for, so the labels and weights in engine.py serve both engines.
 STAGES = {
@@ -646,6 +654,9 @@ class CppEngine(Engine):
         while len(self.uploads) > 8:
             self.uploads.pop(next(iter(self.uploads)))
         return {"name": filename, "subfolder": "", "type": "input"}
+
+    def context(self) -> int:
+        return self._context()
 
     def _context(self) -> int:
         """Active KV context window: the smaller of YUE2CPP_MAX_SEQ (when configured) and /props's context,

@@ -795,3 +795,19 @@ def test_settings_say_when_the_chosen_klein_cannot_draw():
     # FLUX 3 klein names its GGUF requirement on yue2.cpp; FIBO 2.0 is still said not to draw with yue2.cpp
     assert "FLUX 3 klein is not set up here" in note
     assert "fibo2: t('FIBO 2.0')" in js and "FIBO 2.0 does not draw with the yue2.cpp engine" in note
+
+
+def test_a_song_too_long_for_a_small_context_says_how_much_fits(monkeypatch):
+    """On the compact and low-VRAM models the score, words and style share an 8192 context with the music."""
+    from app import jobs, score
+    monkeypatch.setattr(score, "estimate", lambda abc: {"seconds": 240.0, "bars": 80, "bpm": 90})
+    take = {"abc": "X:1\nK:C\n" + "z8|" * 1300, "lyrics": "la " * 400, "style": "pop", "max_duration": 360}
+    monkeypatch.setattr(jobs, "ENGINE", type("E", (), {"context": lambda self: 8192})())
+    room = jobs.context_room(take)
+    prompt = sum(len(x.encode()) for x in (take["abc"], take["lyrics"], "pop"))
+    assert room == round((8192 - engine_cpp.PROMPT_FRAME - prompt - 1) / engine_cpp.FRAME_RATE) and room < 240
+    assert jobs.context_room({**take, "max_duration": room}) is None       # capped to what fits: nothing to say
+    monkeypatch.setattr(jobs, "ENGINE", type("E", (), {"context": lambda self: engine_cpp.CONTEXT})())
+    assert jobs.context_room(take) is None                                  # the full context holds it
+    monkeypatch.setattr(jobs, "ENGINE", object())
+    assert jobs.context_room(take) is None                                  # ComfyUI

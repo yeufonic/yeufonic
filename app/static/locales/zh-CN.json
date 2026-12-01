@@ -3344,5 +3344,8 @@
  "This tune was written for the voice the take had, and YuE2 sings the notes where they are written. Moving it lets the other voice sing it in its own range. An octave moves the voice alone; a smaller step moves the song's key with it.": "这段旋律是为该作品原来的嗓音写的，YuE2 会按写下的音高演唱。移调后，另一种嗓音可以在自己的音域里唱。一个八度只移动人声；更小的音程会连同歌曲的调一起移动。",
  "this score has a key change or a mode, so its tune cannot be moved. Render it without moving the tune, or move it on the Score page.": "这份乐谱有转调或调式，因此无法移动旋律。请不移动旋律直接渲染，或在乐谱页面移调。",
  "Write new score plan": "写新的乐谱方案",
- "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "用当前设置为这些歌词写一段新的旋律与和弦，生成新作品。此作品保留它的乐谱和音频。要保留这段旋律，请用“渲染此乐谱”。"
+ "Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.": "用当前设置为这些歌词写一段新的旋律与和弦，生成新作品。此作品保留它的乐谱和音频。要保留这段旋律，请用“渲染此乐谱”。",
+ "The score, the words and the style share this model's memory with the music, and on the compact and low-VRAM models it holds about {time} of this song, so a render stops there. A shorter song fits; the Standard and Full quality models hold far more.": "乐谱、歌词和风格与音乐共用这个模型的内存；在紧凑和低显存模型上，这首歌只能容纳约 {time}，渲染会在那里停止。更短的歌曲可以完整容纳；标准和全质量模型能容纳多得多。",
+ "Plan ready: about {time} of it fits this model": "方案已完成：此模型约能容纳其中 {time}",
+ "Stopped at about {time}: the most this model has room for": "约在 {time} 停止：这是此模型能容纳的上限"
 }

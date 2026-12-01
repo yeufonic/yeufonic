@@ -8117,6 +8117,12 @@ function paintFootRender() {
   paintVocalMove(btn, show ? take : null);
 }
 
+/* Why a take on yue2.cpp's compact or low-VRAM model stops short: the score, the words and the style share the
+   engine's context with the music, and its smaller context leaves room for only part of a long song. */
+function contextRoomTip(take) {
+  return t('The score, the words and the style share this model\'s memory with the music, and on the compact and low-VRAM models it holds about {time} of this song, so a render stops there. A shorter song fits; the Standard and Full quality models hold far more.', { time: clock(take.context_room) });
+}
+
 /* A song's tune is written for the voice it was planned with, and YuE2 sings the notes where they are written: a
    tune written for a female voice comes out female whatever the style says. So when the style in the editor asks
    for the other voice than the take's, a tick box beside Render this score offers to move the sung melody first,
@@ -14134,7 +14140,9 @@ function paintTakes() {
       // rendered, so the warning arrives while it still saves you something.
       live = take.error
         ? '<button class="take-status sung" data-act="render" data-id="' + take.id + '">' + esc(tr(take.error)) + '</button>'
-        : '<div class="take-status ready">' + t('plan ready') + '</div>';
+        : (take.context_room
+          ? '<div class="take-status weak" title="' + esc(contextRoomTip(take)) + '">' + t('Plan ready: about {time} of it fits this model', { time: clock(take.context_room) }) + '</div>'
+          : '<div class="take-status ready">' + t('plan ready') + '</div>');
     } else if (status !== 'done') {
       live = '<div class="take-meta">' + esc(status === 'queued' ? t('waiting for the engine') : status) + '</div>';
     } else if (State.normalising[take.id]) {
@@ -14152,6 +14160,11 @@ function paintTakes() {
           t('Weak render, normalised: try another seed if it sounds thin') + '</button>' +
           '<button class="status-x" data-act="dismiss-weak" data-id="' + take.id + '" title="' + t('It sounds fine: dismiss') + '" aria-label="' + t('Dismiss') + '">×</button></div>'
         : '<button class="take-status weak" data-act="normalise" data-id="' + take.id + '" title="' + t('Came out at {loudness} dB, far below the usual level. Takes like this often sound thin or distorted, and some are only quiet. If it still sounds wrong once normalised, try another seed.', { loudness: take.loudness.toFixed(1) }) + '">' + t('Weak render: click here to normalise, or try another seed') + '</button>';
+    } else if (take.context_room && !take.note_dismissed && (take.duration || 0) < take.context_room + 10) {
+      // On a compact or low-VRAM model the song's score and words leave the engine room for only part of it.
+      live = '<div class="take-status weak with-x" title="' + esc(contextRoomTip(take)) + '">' +
+        '<span>' + t('Stopped at about {time}: the most this model has room for', { time: clock(take.context_room) }) + '</span>' +
+        '<button class="status-x" data-act="dismiss-note" data-id="' + take.id + '" title="' + t('The end is fine: dismiss') + '" aria-label="' + t('Dismiss') + '">×</button></div>';
     } else if (take.stopped_early && !take.note_dismissed) {
       // The model wrote the song's end before its score's last section, twice: the app
       // had already tried once more with a new seed.

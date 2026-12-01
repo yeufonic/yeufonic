@@ -2675,7 +2675,9 @@ def list_takes(
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
         est = score.estimate(take.get("abc") or "") if take.get("abc") else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
-        take["stopped_early"] = score.stopped_early(take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
+        take["context_room"] = jobs.context_room(take, planned=est)
+        take["stopped_early"] = not take["context_room"] and score.stopped_early(
+            take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
         take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         if take.get("prompt_id") and take["status"] == "running":
             take["live"] = ENGINE.snapshot(take["prompt_id"])
@@ -2763,7 +2765,9 @@ def get_take(take_id: str) -> dict:
         raise HTTPException(404, "no such take")
     take["has_audio"] = bool(take["audio_path"] and Path(take["audio_path"]).exists())
     take["ran_to_cap"] = ran_to_cap(take)
-    take["stopped_early"] = score.stopped_early(take.get("duration"), take.get("abc"), take.get("max_duration"))
+    take["context_room"] = jobs.context_room(take)
+    take["stopped_early"] = not take["context_room"] and score.stopped_early(
+        take.get("duration"), take.get("abc"), take.get("max_duration"))
     if take.get("prompt_id") and take["status"] == "running":
         take["live"] = ENGINE.snapshot(take["prompt_id"])
     _attach_family([take])
@@ -3690,7 +3694,9 @@ def get_playlist(
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
         est = score.estimate(take.get("abc") or "") if take.get("abc") else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
-        take["stopped_early"] = score.stopped_early(take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
+        take["context_room"] = jobs.context_room(take, planned=est)
+        take["stopped_early"] = not take["context_room"] and score.stopped_early(
+            take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
         take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         take["added_at"] = take.get("item_added_at")
     _attach_stem_sets(items)
