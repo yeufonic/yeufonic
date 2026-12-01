@@ -382,7 +382,8 @@ installation, and running it again is also how you change the model size (below)
 
 - Windows 10 22H2 or Windows 11, 64-bit.
 - An NVIDIA graphics card, RTX 30-series or newer, with a recent driver. 12 GB of video memory is
-  recommended, and 8 GB works for making songs (with 6 GB or less, choose the low-memory model: see
+  recommended, and 8 GB works for making songs. With 6 GB or less, choose a smaller model: ComfyUI's low-VRAM
+  mode, or yue2.cpp's Compact or Low-VRAM size, which runs on a 4 GB card (see
   [Choosing a model size](https://github.com/yeufonic/yeufonic#choosing-a-model-size)). Training a LoRA can
   need more VRAM: about 12.5 GB free while it prepares the songs, so 16 GB is the practical minimum
   when using the recommended BF16 model. An 8 GB card can be used for training if the INT8 model is
@@ -503,7 +504,8 @@ are not downloaded again. Deleting that folder removes it.
   and dataset caches in host memory; on WSL2, set `memory=32GB` in `.wslconfig`). An 8 GB card
   can be used to train LoRAs if you are using the INT8 model. Regardless, you can always use
   LoRAs that have been trained elsewhere. These figures are ComfyUI's: for a card with less memory,
-  the yue2.cpp engine is the one to choose (see [Choosing an engine](#choosing-an-engine)).
+  the yue2.cpp engine is the one to choose (see [Choosing an engine](#choosing-an-engine)); its Low-VRAM size
+  runs on a 4 GB card, with shorter songs (see [Choosing a model size](#choosing-a-model-size)).
 - Docker with the NVIDIA container toolkit, so containers can see the GPU.
 - An NVIDIA driver that supports CUDA 13.0: the top line of `nvidia-smi` says `CUDA Version: 13.0` or higher.
   With an older driver, put `TORCH_CUDA=cu128` in `.env` before building the engine. Everything works on it,
@@ -567,6 +569,8 @@ the Windows installer's components page, with `--low-vram` on Linux, or with `sh
 for Docker (`--no-low-vram` takes it back out). Below that, use yue2.cpp, whose **Compact** (Q6) and **Low-VRAM** (Q5)
 sizes are made for 6 GB and 4 GB cards: they hold shorter songs, and a plan too long for them says how much of it
 will fit. [docs/ENGINES.md](docs/ENGINES.md) has the detail.
+
+**Runs on 4 GB cards.** With the yue2.cpp engine and its Low-VRAM size (Q5), Yeufonic makes songs, covers and instrumentals on a 4 GB RTX 30-series card or newer: songs of up to about two to three minutes, no LoRA training, and lyric drafts and pictures from an external LLM. We tested it on a larger card held to under 3 GB free; expect a 4 GB card itself to be slower.
 
 **Against a Mac.** The same checks (a full-length song, an instrumental and a cover of a 3-minute recording, with the
 same inputs and seed) on that PC and on a Mac mini with an M4 Pro (20-core GPU, 48 GB), each with both engines, in

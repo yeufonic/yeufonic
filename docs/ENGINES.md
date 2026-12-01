@@ -152,6 +152,8 @@ tiles). The song's score, words and style share that context with the music: Com
 five minutes, Low-VRAM two to three. A song too long for its size says so when it is planned, how much will fit,
 and the render stops there. Standard and Full quality hold far more.
 
+**Runs on 4 GB cards.** With the yue2.cpp engine and its Low-VRAM size (Q5), Yeufonic makes songs, covers and instrumentals on a 4 GB RTX 30-series card or newer: songs of up to about two to three minutes, no LoRA training, and lyric drafts and pictures from an external LLM. We tested it on a larger card held to under 3 GB free; expect a 4 GB card itself to be slower.
+
 A size already downloaded is kept, so changing back costs nothing; a file of your own named as `yue2cpp_model`
 in settings.ini stays unless a size is chosen. Each preset changes only its own switches in settings.ini
 (`--max-seq` and `--vae-core` in `cpp_engine_args`, `--lowvram` in `engine_args`), and choosing another size takes
