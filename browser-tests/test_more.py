@@ -30,10 +30,15 @@ def test_stems_are_separated_from_a_take(page, app_server):
         time.sleep(0.5)
 
 
+# A take's picture waits behind every picture earlier tests left queued, and steps aside for song work, so it can
+# come well over a minute after its take.
+PICTURE_WAIT = 180000
+
+
 def test_a_finished_take_gets_its_picture(page, app_server):
     made = make_song(page, app_server, style="synthwave, night drive")
     page.wait_for_function("(id) => { const c = document.querySelector(`#takes article.take[data-id='${id}'] .cover`);"
-                           " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=60000)
+                           " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=PICTURE_WAIT)
     src = card(page, made["id"]).locator(".cover").get_attribute("data-art")
     loaded = page.evaluate("(src) => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth);"
                            " i.onerror = () => ok(0); i.src = src; })", src)
@@ -46,7 +51,7 @@ def test_a_new_picture_replaces_the_whole_picture_in_place(page, app_server):
     made = make_song(page, app_server, style="dream pop, tape hiss")
     cover = card(page, made["id"]).locator(".cover")
     page.wait_for_function("(id) => { const c = document.querySelector(`#takes article.take[data-id='${id}'] .cover`);"
-                           " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=60000)
+                           " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=PICTURE_WAIT)
     time.sleep(1.2)                                   # a picture's address carries its time, to the second
     cover.click()
     page.wait_for_selector("#cover-popup:not(.hidden)")
@@ -59,7 +64,7 @@ def test_a_new_picture_replaces_the_whole_picture_in_place(page, app_server):
     assert page.locator("#picture-view").count() == 1      # still up while the new picture is made
     page.screenshot(path="browser-tests/artifacts/picture-view-making.png")
     page.wait_for_function("(before) => { const i = document.querySelector('#picture-view .picture-view-frame img');"
-                           " return i && i.getAttribute('src') !== before; }", arg=before, timeout=60000)
+                           " return i && i.getAttribute('src') !== before; }", arg=before, timeout=PICTURE_WAIT)
     page.wait_for_function("() => !document.querySelector('#picture-view .picture-view-note').textContent")
     assert page.locator('#picture-view [data-pic="make"]').is_enabled()
     page.screenshot(path="browser-tests/artifacts/picture-view-new.png")
@@ -178,7 +183,7 @@ def test_with_pictures_off_for_new_takes_a_picture_is_made_when_asked(page, app_
         page.wait_for_selector("#cover-popup:not(.hidden) .cover-popup-make:not([disabled])")
         page.click("#cover-popup .cover-popup-make")
         page.wait_for_function("(id) => { const c = document.querySelector(`#takes article.take[data-id='${id}'] .cover`);"
-                               " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=60000)
+                               " return c && c.classList.contains('has-art'); }", arg=made["id"], timeout=PICTURE_WAIT)
         # And the visualizer's own button to make a new one.
         page.keyboard.press("Escape")
         card(page, made["id"]).locator('[data-act="play"]').click()
