@@ -14354,7 +14354,7 @@ function paintTakes() {
           ' title="' + esc(UNFOLDED[take.id] ? t('Fold this take again') : t('Open this take')) + '" aria-label="' +
           esc(UNFOLDED[take.id] ? t('Fold this take again') : t('Open this take')) + '">' + icon(UNFOLDED[take.id] ? 'refold' : 'unfold') + '</button>' +
         '<div class="take-headtext">' +
-          '<div class="take-title" data-act="rename" data-id="' + take.id + '" title="' + t('{title} — double-click to rename', { title: esc(take.title) }) + '">' + esc(take.title) + '</div>' +
+          '<div class="take-title" data-act="rename" data-id="' + take.id + '" title="' + t('{title} — double-click to rename', { title: esc(take.title) }) + '">' + takeTitleInner(take) + '</div>' +
           '<div class="take-meta" title="' + esc(meta.join(' \u00b7 ')) + '">' + esc(meta.join(' \u00b7 ')) + '</div>' +
           '<div class="take-meta take-meta-short" title="' + esc(meta.join(' \u00b7 ')) + '">' + esc(shortMeta.join(' \u00b7 ')) + '</div>' +
         '</div>' +
@@ -14416,6 +14416,14 @@ function normalisedTo(take) {
   return t('Normalised to {value}{level} LUFS.', { value: level < 0 ? '\u2212' : '', level: Math.abs(level) });
 }
 
+/* A card's title: the name, cut short with an ellipsis when it is long, and a pencil after it, shown while the
+   pointer is over the name (always, on a touch screen), which renames the take in one click. */
+function takeTitleInner(take) {
+  return '<span class="take-title-text">' + esc(take.title) + '</span>' +
+    '<button type="button" class="take-rename" title="' + esc(t('Rename')) + '" aria-label="' + esc(t('Rename')) + '">' +
+    icon('note') + '</button>';
+}
+
 function startRenameTake(titleEl, takeId) {
   var take = takeById(takeId);
   if (!take) { return; }
@@ -14473,7 +14481,7 @@ function startRenameTake(titleEl, takeId) {
         statusLine(t('Could not rename take: {message}', { message: err.message }), 'bad');
       }
     }
-    titleEl.textContent = take.title;
+    titleEl.innerHTML = takeTitleInner(take);
   }
 
   input.addEventListener('keydown', function (e) {
@@ -17390,6 +17398,14 @@ function wire() {
       return;
     }
 
+    var pencil = event.target.closest('.take-rename');
+    if (pencil) {
+      event.preventDefault();
+      event.stopPropagation();
+      var named = pencil.closest('.take-title');
+      if (named && named.dataset.id) { startRenameTake(named, named.dataset.id); }
+      return;
+    }
     var titleEl = event.target.closest('.take-title');
     if (titleEl && !titleEl.querySelector('input')) {
       var id = titleEl.dataset.id || (titleEl.closest('.take') && titleEl.closest('.take').dataset.id);

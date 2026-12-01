@@ -2585,9 +2585,21 @@ label .lora-value:disabled { opacity: 0.6; }
   user-select: none;
   -webkit-user-select: none;
 }
-.take-title:hover {
+.take-title:hover .take-title-text {
   text-decoration: underline;
 }
+/* The name and, after it, the pencil that renames it: the name gives way to the pencil when it is long. */
+.take-title:not(:focus-within) { display: flex; align-items: center; gap: 4px; }
+.take-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.take-rename {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0; margin: 0; border: 0; border-radius: 4px;
+  background: none; color: var(--muted); cursor: pointer; visibility: hidden;
+}
+.take-rename svg { width: 15px; height: 15px; }
+.take-rename:hover { color: var(--text-strong); background: var(--card-2); }
+.take-title:hover .take-rename, .take-rename:focus-visible { visibility: visible; }
+@media (hover: none) { .take-rename { visibility: visible; } }
 .take-title:focus-within {
   overflow: visible;
 }

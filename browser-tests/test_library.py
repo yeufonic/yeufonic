@@ -53,6 +53,20 @@ def test_a_take_is_starred_renamed_and_deleted(page, app_server):
                            ".textContent.includes('second go')", arg=made["id"])
     assert take(app_server, made["id"])["title"] == "Harbour lights, second go"
 
+    # The pencil beside the name, shown while the pointer is over it, renames in one click.
+    pencil = tile.locator(".take-rename")
+    page.mouse.move(0, 0)
+    assert not pencil.is_visible()
+    tile.locator(".take-title-text").hover()
+    pencil.wait_for(state="visible")
+    pencil.click()
+    page.fill(".take-title-input", "Harbour lights, third go")
+    page.press(".take-title-input", "Enter")
+    page.wait_for_function("(id) => document.querySelector(`#takes article.take[data-id='${id}'] .take-title`)"
+                           ".textContent.includes('third go')", arg=made["id"])
+    assert take(app_server, made["id"])["title"] == "Harbour lights, third go"
+    assert tile.locator(".take-rename").count() == 1, "the pencil is back after the rename"
+
     tile.locator('[data-act="del"]').click()
     confirm(page)
     card(page, made["id"]).wait_for(state="detached")
