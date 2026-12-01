@@ -10203,9 +10203,15 @@ function loraStylesShown(lora, wrap, box) {
 }
 
 function loraStylePrompt(s) {
-  return (s.prompt || '') + (s.tempo ? ', ' + s.tempo + ' BPM' : '');
+  return withoutKeyPhrase(s.prompt || '') + (s.tempo ? ', ' + s.tempo + ' BPM' : '');
 }
 
+/* A learned style's caption names its song's key ("key of D minor"), which the trainer reads, but the planner does
+   not follow a key in the style (measured), so in the Style box it only promises what will not happen: a key is
+   chosen with the key lock. The tempo stays: the planner mostly follows it. */
+function withoutKeyPhrase(text) {
+  return tidyStyle(String(text || '').replace(/\bkey of\s+[A-G][#b\u266f\u266d]?(?:\s*(?:major|minor|maj|min)|m)?(?![a-z#])/gi, ''));
+}
 
 /* What a style chip does: its style in the box, after the LoRA's trigger word. */
 function applyLoraStyle(prompt, trigger) {
@@ -10241,7 +10247,7 @@ function corpusSongStyle(song) {
 function styleIsReplaceable() {
   var text = $('style').value || '';
   allKnownLoraTriggers().forEach(function (t) { text = removeStyleWord(text, t); });
-  text = tidyStyle(text);
+  text = withoutKeyPhrase(text);   // a learned style put in the box before its key was left out
   if (!text) { return true; }
   var learned = function (prompt) { return tidyStyle(prompt) === text; };
   return loraCatalogue().some(function (lora) {
