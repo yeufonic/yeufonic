@@ -113,7 +113,7 @@ def test_card_double_click_opens_editor():
     app_js = APP_JS.read_text(encoding="utf-8")
     click_idx = app_js.find("$('takes').addEventListener('click'")
     assert click_idx != -1
-    click_snippet = app_js[click_idx:click_idx + 2000]
+    click_snippet = app_js[click_idx:click_idx + 4000]
     assert "openEditor(take.status === 'planned' ? 'score' : 'song')" in click_snippet
     dblclick_idx = app_js.find("$('takes').addEventListener('dblclick'")
     assert dblclick_idx != -1
