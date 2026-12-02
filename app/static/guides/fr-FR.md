@@ -1529,11 +1529,38 @@ L'icône **Image** dans la rangée du haut de la fenêtre de l'éditeur, à côt
 
 - **Faire une nouvelle image** la refait en arrière-plan.
   - **Faire une nouvelle image avec un nouveau prompt**, à côté ici, sous l’image entière, dans le menu d’image du visualiseur et sur une carte sans image, est réglé par défaut sur **Dessiner ce prompt directement** (envoyé tel quel au modèle d’image, en ignorant le LLM, le style artistique et le prompt des paramètres), avec une option pour choisir **Utiliser comme style artistique** à la place (utilisé à la place de *Images des prises : style artistique* dans les Paramètres pour cette image seulement, sans modifier les Paramètres).
-- **Utiliser l'arrière-plan par défaut** la retire pour de bon : aucune image n'est plus faite pour cette prise, sauf si vous en demandez une.
+- **Utiliser l'arrière-plan par défaut** la retire pour de bon : aucune image n'est plus faite pour cette prise, sauf si vous en demandez une. L’image qu’elle avait reste parmi les pochettes précédentes de la prise, pour pouvoir la récupérer.
 
 Cliquez sur l'image pour la voir entière, aussi grande que la fenêtre le permet ; un clic n'importe où ou Échap la range et laisse l'éditeur tel qu'il était. L'image entière a les deux mêmes choix dessous : choisissez-y **Faire une nouvelle image** et l'image reste affichée pendant que la nouvelle se fait, avec ce qui se passe entre les boutons, puis passe à la nouvelle quand elle est prête.
 
 Sur la carte d'une prise, le carré en haut à gauche montre l'image quand vous le pointez. Une prise sans image y propose plutôt **Faire une nouvelle image**, là où ce PC peut faire des images.
+
+#### Le studio artwork {#the-artwork-studio}
+
+Le studio artwork façonne l’image d’une prise : ce à partir de quoi elle est dessinée, le texte posé dessus, qui la dessine, et les images précédentes de la prise. Ouvrez-le avec **A** sur une prise choisie, **Studio artwork (A)** dans le menu Image de l’éditeur, ou **Affiner (A)** sous l’image d’une carte. **A**, Échap, × ou un clic à côté le ferme. Si vous avez mis du texte sur la pochette sans l’enregistrer, il demande d’abord. Échap dans une zone de texte ne fait que quitter la zone.
+
+L’image occupe le milieu de la fenêtre. Cliquez dessus pour la voir en entier ; tant que du texte dessus n’est pas enregistré, la vue complète la montre comme le studio. Le badge à côté du nom de la prise dit où en est la pochette : **Prêt** telle qu’elle a été faite ou importée, **Modifiée** avec du texte enregistré, **Héritée** de la prise qui la contient, **Par défaut** pour l’arrière-plan par défaut, **Vide** s’il n’y en a pas encore. En haut, **Importer** fait d’un fichier image la pochette, **Télécharger** enregistre la pochette telle que vous la voyez en PNG, et **Arrière-plan par défaut** retire l’image de la prise.
+
+L’onglet **Prompt** dit à partir de quoi l’image est dessinée, de deux façons :
+
+- **Guidé** construit le prompt pour vous :
+  - **Style Hipgnosis par défaut** dessine dans le style pochette de disque de l’app, ou dans le vôtre si les Paramètres en ont un (l’onglet montre lequel). Désactivez-le pour saisir **Votre style artistique**, ou laissez-le vide et l’image suit seulement la chanson.
+  - **Laisser le titre inspirer l'image**, **Inclure le style de la chanson** et **Inclure les paroles** choisissent ce dont la description est faite.
+  - **Indications visuelles supplémentaires** ajoute vos propres détails : une palette, un angle de caméra, des objets.
+  - **Rédiger le prompt pour le relire et le modifier** écrit le prompt sans le dessiner et le passe en Direct, pour le changer avant de dessiner.
+- **Direct** envoie votre prompt au modèle d’image tel quel. **Rédiger depuis la prise** en écrit un pour commencer, **Charger le dernier** reprend le prompt de l’image actuelle, et **Vider** vide la zone. Chacun peut être annulé.
+
+Sous les deux, **Lettré par le modèle d'image** demande au modèle de dessiner un titre dans l’image, à l’endroit et avec les mots que vous choisissez. Le modèle dessine les lettres, elles peuvent donc sortir mal orthographiées : pour des mots exacts, utilisez l’onglet Texte. **Usure de pochette** donne à l’image l’aspect d’une pochette de disque usée. Guidé a aussi **Auto**, usée quand la chanson sonne comme un vieux disque ; Direct n’a que Désactivé et Activé, puisque votre prompt est utilisé tel quel.
+
+L’onglet **Texte** pose du texte sur l’image sans la redessiner. Les **Mises en page rapides** vous lancent (Classique, Bandeau de pochette, Minimal ; Vider retire le texte), et chacune peut être annulée. Ajoutez vos propres calques et donnez à chacun police, taille, espacement, couleur, ombre, contour et fond. Faites glisser le texte sur l’image, ou choisissez l’un des neuf points d’ancrage. **Bord de pochette** encadre l’image dans une pochette blanc cassé des années 70 ou un cadre de galerie sombre. Au-dessus de l’image, **Avec texte** et **Image sans texte** basculent entre les deux. **Enregistrer le texte** met le texte sur la pochette ; l’image sans texte et la mise en page sont gardées, pour que le texte puisse être changé à nouveau ou retiré avec **Revenir à l'image sans texte**.
+
+Une nouvelle image garde le texte que vous aviez dans le studio, marqué non enregistré : enregistrez-le pour le mettre sur la nouvelle pochette, ou effacez-le.
+
+L’onglet **Modèle** choisit qui écrit le prompt et qui dessine, pour cette image : **Rédacteur de prompt (LLM)**, **Générateur d'images**, le modèle de dessin local ou le modèle d’image externe, et une **Seed**. Une seed saisie sert pour chaque image jusqu’à ce que vous la vidiez : le même prompt donne alors la même image, ce que rappelle la ligne sous **Générer l'artwork**. **Dernière** remet la seed de l’image actuelle. **Rogner la bordure blanche unie** retire les marges blanches uniformes d’un détourage. **En faire le réglage par défaut pour chaque prise** enregistre le rédacteur de prompt, le générateur d’images et les modèles dans les Paramètres.
+
+**Générer l'artwork** dessine une nouvelle image avec tout cela. Quand rien ne peut dessiner, la ligne en dessous dit pourquoi.
+
+**Pochettes précédentes**, en bas, garde les images précédentes de la prise, la plus récente d’abord. Pointez-en une pour la voir en plus grand, et cliquez dessus pour en refaire la pochette : celle qu’elle remplace rejoint les autres, avec son texte enregistré toujours modifiable. Le × en retire une, avec quelques secondes pour annuler. Jusqu’à douze sont gardées ; au-delà, la plus ancienne s’en va. Une nouvelle image, un import, une pochette restaurée et **Arrière-plan par défaut** gardent tous ici la pochette qu’ils remplacent.
 
 ### Comparer des prises {#comparing-takes}
 
@@ -1618,6 +1645,7 @@ d’état qui dit pourquoi.
 | M | ouvrir le rack de mastering de la prise ; à nouveau pour le fermer |
 | E | ouvrir la prise dans l’éditeur |
 | J | ouvrir la prise dans Jam |
+| A | ouvrir le studio artwork de la prise ; à nouveau pour le fermer |
 | I | les détails de la prise : tout ce avec quoi elle a été faite, en mots, avec **Copier** |
 | N | normaliser la prise, ou annuler si elle est normalisée |
 | V | ouvrir ou fermer le visualiseur |
