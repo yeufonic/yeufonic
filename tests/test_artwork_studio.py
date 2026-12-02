@@ -390,6 +390,62 @@ def test_history_archive_serve_restore_delete_and_cleanup(client):
     assert not artwork.history_dir(take["id"]).exists()
 
 
+def test_default_background_keeps_previous_covers_and_the_current_one(client):
+    take = _take()
+    first = _solid_png((12, 24, 36), size=10)
+    second = _solid_png((48, 60, 72), size=10)
+    raw = _solid_png((1, 2, 3), size=10)
+    artwork.keep(take["id"], "First scene", raw, first, "model-a", "writer-a")
+    artwork.keep(take["id"], "Second scene", raw, second, "model-b", "writer-b")
+    assert len(client.get(f"/api/takes/{take['id']}/art").json()["history"]) == 1
+
+    res = client.delete(f"/api/takes/{take['id']}/art")
+    assert res.status_code == 200
+    info = res.json()
+    assert info["has"] is False and info["plain"] is True
+    # The cover it had joins the one already there: both can be brought back.
+    assert len(info["history"]) == 2
+    assert "Second scene" in (info["history"][0]["words"] or "")
+
+    back = client.post(f"/api/takes/{take['id']}/art/history/{info['history'][0]['id']}/restore")
+    assert back.status_code == 200
+    assert back.json()["plain"] is False
+    assert client.get(f"/api/takes/{take['id']}/art.png").content == second
+
+
+def test_restored_cover_keeps_its_editable_text(client):
+    take = _take()
+    clean = _solid_png((20, 30, 40), size=12)
+    composed = _solid_png((220, 200, 120), size=12)
+    other = _solid_png((90, 10, 10), size=12)
+    raw = _solid_png((1, 2, 3), size=12)
+    artwork.keep(take["id"], "Clean scene", raw, clean, "model-a", "writer-a")
+    overlay_json = '{"border":"none","layers":[{"id":"l1","text":"COPPER LANTERN","x":0.5,"y":0.14}]}'
+    assert client.post(
+        f"/api/takes/{take['id']}/art/compose",
+        files={"image": ("artwork.png", composed, "image/png")},
+        data={"overlay": overlay_json},
+    ).status_code == 200
+
+    # A new picture moves the cover with text into history, its clean image and layout with it.
+    artwork.keep(take["id"], "Another scene", raw, other, "model-b", "writer-b")
+    hist = client.get(f"/api/takes/{take['id']}/art").json()["history"]
+    assert len(hist) == 1  # the side files are not entries of their own
+
+    res = client.post(f"/api/takes/{take['id']}/art/history/{hist[0]['id']}/restore")
+    assert res.status_code == 200
+    info = res.json()
+    assert info["has_base"] is True
+    assert info["overlay"]["layers"][0]["text"] == "COPPER LANTERN"
+    assert client.get(f"/api/takes/{take['id']}/art.png").content == composed
+    assert client.get(f"/api/takes/{take['id']}/art.png?base=1").content == clean
+
+    # Removing the entry takes its side files too.
+    back = client.get(f"/api/takes/{take['id']}/art").json()["history"][0]["id"]
+    assert client.delete(f"/api/takes/{take['id']}/art/history/{back}").status_code == 200
+    assert not any(artwork.history_dir(take["id"]).iterdir())
+
+
 def test_history_deduplicates_preexisting_duplicates_and_preserves_three_unique_covers(client):
     take = _take()
     c1 = _solid_png((10, 10, 10), size=10)

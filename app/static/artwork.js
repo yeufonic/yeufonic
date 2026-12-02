@@ -51,27 +51,27 @@
   };
 
   var FONT_OPTIONS = [
-    { id: 'serif', label: 'Classic Serif', family: 'Georgia, "Times New Roman", serif', italic: false },
-    { id: 'sans', label: 'Modern Sans', family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', italic: false },
-    { id: 'geometric', label: 'Geometric', family: '"Trebuchet MS", "Segoe UI", sans-serif', italic: false },
-    { id: 'poster', label: 'Poster Condensed', family: 'Impact, "Arial Narrow", "Helvetica Neue", sans-serif', italic: false },
-    { id: 'editorial', label: 'Editorial Serif', family: '"Palatino Linotype", "Book Antiqua", Palatino, serif', italic: false },
-    { id: 'mono', label: 'Typewriter Mono', family: 'ui-monospace, "Cascadia Code", "Courier New", monospace', italic: false },
-    { id: 'italicserif', label: 'Italic Serif', family: 'Georgia, "Times New Roman", serif', italic: true }
+    { id: 'serif', label: t('Classic Serif'), family: 'Georgia, "Times New Roman", serif', italic: false },
+    { id: 'sans', label: t('Modern Sans'), family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', italic: false },
+    { id: 'geometric', label: t('Geometric'), family: '"Trebuchet MS", "Segoe UI", sans-serif', italic: false },
+    { id: 'poster', label: t('Poster Condensed'), family: 'Impact, "Arial Narrow", "Helvetica Neue", sans-serif', italic: false },
+    { id: 'editorial', label: t('Editorial Serif'), family: '"Palatino Linotype", "Book Antiqua", Palatino, serif', italic: false },
+    { id: 'mono', label: t('Typewriter Mono'), family: 'ui-monospace, "Cascadia Code", "Courier New", monospace', italic: false },
+    { id: 'italicserif', label: t('Italic Serif'), family: 'Georgia, "Times New Roman", serif', italic: true }
   ];
 
   var SWATCHES = ['#e8c56b', '#f5f0e6', '#ffffff', '#18181c', '#e14c5a', '#93c5fd'];
 
   var ANCHOR_POINTS = [
-    { id: 'tl', x: 0.08, y: 0.13, align: 'left', label: 'Top left' },
-    { id: 'tc', x: 0.50, y: 0.13, align: 'center', label: 'Top centre' },
-    { id: 'tr', x: 0.92, y: 0.13, align: 'right', label: 'Top right' },
-    { id: 'ml', x: 0.08, y: 0.50, align: 'left', label: 'Middle left' },
-    { id: 'mc', x: 0.50, y: 0.50, align: 'center', label: 'Centre' },
-    { id: 'mr', x: 0.92, y: 0.50, align: 'right', label: 'Middle right' },
-    { id: 'bl', x: 0.08, y: 0.87, align: 'left', label: 'Bottom left' },
-    { id: 'bc', x: 0.50, y: 0.87, align: 'center', label: 'Bottom centre' },
-    { id: 'br', x: 0.92, y: 0.87, align: 'right', label: 'Bottom right' }
+    { id: 'tl', x: 0.08, y: 0.13, align: 'left', label: t('Top left') },
+    { id: 'tc', x: 0.50, y: 0.13, align: 'center', label: t('Top centre') },
+    { id: 'tr', x: 0.92, y: 0.13, align: 'right', label: t('Top right') },
+    { id: 'ml', x: 0.08, y: 0.50, align: 'left', label: t('Middle left') },
+    { id: 'mc', x: 0.50, y: 0.50, align: 'center', label: t('Centre') },
+    { id: 'mr', x: 0.92, y: 0.50, align: 'right', label: t('Middle right') },
+    { id: 'bl', x: 0.08, y: 0.87, align: 'left', label: t('Bottom left') },
+    { id: 'bc', x: 0.50, y: 0.87, align: 'center', label: t('Bottom centre') },
+    { id: 'br', x: 0.92, y: 0.87, align: 'right', label: t('Bottom right') }
   ];
 
   var _layerSeq = 1;
@@ -168,7 +168,10 @@
     baseImageLoaded: false,
     layerBoxes: [],
     drag: null,
-    notice: null
+    notice: null,
+    pendingHistDel: null,
+    histSig: '',
+    closing: false
   };
 
   function readMaximizedPref() {
@@ -179,9 +182,20 @@
     try { localStorage.setItem(MAX_KEY, val ? '1' : '0'); } catch (err) { /* ignore */ }
   }
 
-  function setNotice(text, kind) {
-    S.notice = text ? { text: text, kind: kind || 'info' } : null;
+  /* A message at the top of the sidebar.  Errors stay until something replaces them; anything else fades
+     after a few seconds unless opts.sticky (work still under way).  opts.action adds a button, e.g. Undo. */
+  var noticeTimer = 0;
+  function setNotice(text, kind, opts) {
+    opts = opts || {};
+    clearTimeout(noticeTimer);
+    S.notice = text ? { text: text, kind: kind || 'info', action: opts.action || null } : null;
     paintNotice();
+    if (S.notice && S.notice.kind !== 'bad' && !opts.sticky) {
+      var shown = S.notice;
+      noticeTimer = setTimeout(function () {
+        if (S.notice === shown) { setNotice(null); }
+      }, shown.action ? 9000 : 4500);
+    }
   }
 
   function paintNotice() {
@@ -192,8 +206,61 @@
       el.className = 'art-notice hidden';
       return;
     }
-    el.textContent = S.notice.text;
     el.className = 'art-notice ' + (S.notice.kind || 'info');
+    el.innerHTML = '<span class="art-notice-text">' + escHtml(S.notice.text) + '</span>' +
+      (S.notice.action ? '<button type="button" class="art-notice-act">' + escHtml(S.notice.action.label) + '</button>' : '');
+    var act = el.querySelector('.art-notice-act');
+    if (act) {
+      var action = S.notice.action;
+      act.addEventListener('click', function () {
+        setNotice(null);
+        action.run();
+      });
+    }
+  }
+
+  /* Say what just happened, with an Undo button that runs undoFn. */
+  function offerUndo(text, undoFn) {
+    setNotice(text, 'good', { action: { label: t('Undo'), run: undoFn } });
+  }
+
+  function snapshotOverlay() {
+    return {
+      overlay: JSON.parse(JSON.stringify(S.overlay)),
+      activeLayerId: S.activeLayerId,
+      dirty: S.overlayDirty
+    };
+  }
+
+  function restoreOverlaySnapshot(snap) {
+    S.overlay = snap.overlay;
+    S.activeLayerId = snap.activeLayerId;
+    S.overlayDirty = snap.dirty;
+    S.previewBaseOnly = false;
+    renderCanvas();
+    paintTopActions();
+    paintSidebar();
+    paintFooterActions();
+    paintStageChrome();
+  }
+
+  /* Text on the cover that would be lost: edited and not saved, and either showing or replacing saved text. */
+  function overlayUnsaved() {
+    return Boolean(S.overlayDirty && (hasActiveOverlay() || (S.art && S.art.overlay)));
+  }
+
+  /* Ask before an action throws away unsaved text; resolves true to go ahead. */
+  async function okToDropOverlay(confirmText) {
+    if (!overlayUnsaved()) { return true; }
+    var msg = t('The text you put on this cover has not been saved. It will be lost.');
+    if (typeof window.confirmModal !== 'function') { return window.confirm(msg); }
+    return Boolean(await window.confirmModal({
+      title: t('Unsaved text on the cover'),
+      message: msg,
+      confirmText: confirmText || t('Discard text'),
+      cancelText: t('Keep editing'),
+      danger: true
+    }));
   }
 
   function isBusyState(state) {
@@ -214,6 +281,13 @@
     });
   }
 
+  function noGeneratorReason() {
+    var choice = S.model.drawer || 'auto';
+    if (choice === 'local') { return t('The drawing model for this PC is not installed.'); }
+    if (choice === 'external') { return t('The external image model is not set up in Settings.'); }
+    return t('No image generator is set up yet.');
+  }
+
   function canDrawNow() {
     var caps = (S.art && S.art.capabilities) || {};
     var drawerChoice = S.model.drawer || 'auto';
@@ -232,7 +306,6 @@
 
   function initDefaultsFromTake(take) {
     var title = cleanSongTitle(take && take.title);
-    var defaultStyle = readSetting('art.style', '');
     S.tab = 'prompt';
     S.promptMode = 'guided';
     S.guided = {
@@ -240,7 +313,7 @@
       includeTitle: true,
       includeSongStyle: true,
       includeLyrics: Boolean((take && take.lyrics || '').trim()),
-      artStyle: defaultStyle || '',
+      artStyle: '',
       direction: '',
       titleOnCover: readSetting('art.title', 'off') === 'on' ? 'auto' : 'off',
       titleText: title,
@@ -293,6 +366,9 @@
       if (typeof opts.include_song_style === 'boolean') { S.guided.includeSongStyle = opts.include_song_style; }
       if (typeof opts.include_lyrics === 'boolean') { S.guided.includeLyrics = opts.include_lyrics; }
       if (typeof opts.style === 'string') { S.guided.artStyle = opts.style; }
+      // Older choices could pair the default toggle with a typed style; the typed style is what was meant.
+      if (S.guided.artStyle.trim() && S.guided.artStyle.trim() !== defaultStyleText()) { S.guided.useDefaultStyle = false; }
+      if (S.guided.useDefaultStyle) { S.guided.artStyle = ''; }
       if (typeof opts.prompt === 'string') { S.guided.direction = opts.prompt; }
       if (opts.title_on_cover) { S.guided.titleOnCover = opts.title_on_cover; }
       if (typeof opts.title_text === 'string') { S.guided.titleText = opts.title_text; }
@@ -304,6 +380,17 @@
     if (opts.drawer) { S.model.drawer = opts.drawer; }
     if (opts.klein_model) { S.model.kleinModel = opts.klein_model; }
     if (typeof opts.image_model === 'string') { S.model.imageModel = opts.image_model; }
+  }
+
+  /* The style a picture gets when the default is on: Settings' art style, else the built-in one. */
+  function defaultStyleText() {
+    var caps = (S.art && S.art.capabilities) || {};
+    return String(caps.settings_art_style || readSetting('art.style', '') || caps.default_art_style || '').trim();
+  }
+
+  function defaultStyleIsBuiltIn() {
+    var caps = (S.art && S.art.capabilities) || {};
+    return !caps.default_art_style || defaultStyleText() === String(caps.default_art_style).trim();
   }
 
   function extractPromptBody(wordsText) {
@@ -375,9 +462,6 @@
     S.art = art || null;
 
     if (art && art.capabilities) {
-      if (!S.guided.artStyle && art.capabilities.default_art_style && S.guided.useDefaultStyle) {
-        S.guided.artStyle = art.capabilities.default_art_style;
-      }
       if (!S.model.llmModel && art.capabilities.active_llm_model) {
         S.model.llmModel = art.capabilities.active_llm_model;
       }
@@ -390,8 +474,10 @@
       } else if (art.prompt) {
         S.promptMode = 'direct';
         S.direct.prompt = art.prompt;
-      } else if (art.style && (!art.capabilities || art.style !== art.capabilities.default_art_style)) {
+      } else if (art.style && art.style.trim() !== defaultStyleText()) {
+        // A style typed for this take's last picture (not just the Settings one): show it as its own.
         S.guided.artStyle = art.style;
+        S.guided.useDefaultStyle = false;
       }
       S.overlay = cloneOverlay(art.overlay);
       S.activeLayerId = S.overlay.layers.length ? S.overlay.layers[0].id : null;
@@ -445,8 +531,7 @@
       payload.include_song_style = Boolean(S.guided.includeSongStyle);
       payload.include_lyrics = Boolean(S.guided.includeLyrics);
       var styleVal = (S.guided.artStyle || '').trim();
-      var defaultStyle = (S.art && S.art.capabilities && S.art.capabilities.default_art_style) || '';
-      if (styleVal && (styleVal !== defaultStyle || !S.guided.useDefaultStyle)) {
+      if (!S.guided.useDefaultStyle && styleVal) {
         payload.style = styleVal;
       }
       if ((S.guided.direction || '').trim()) {
@@ -477,12 +562,20 @@
         var latest = await window.api('/api/takes/' + encodeURIComponent(tid) + '/art');
         if (!S.open || S.takeId !== tid) { return; }
         var wasBusy = isBusyState(S.art && S.art.state);
+        var prevV = S.art ? S.art.v : null;
         applyArtInfo(latest, { syncOverlay: false });
         if (isBusyState(latest.state)) {
           schedulePolling();
         } else if (wasBusy) {
           if (latest.state === 'failed') {
             setNotice(tr(latest.error) || t('Artwork generation failed.'), 'bad');
+          } else if (latest.v !== prevV && hasActiveOverlay()) {
+            // The new picture is saved without text.  The text stays in the editor, marked unsaved, so what is
+            // shown here is never mistaken for the cover the library has.
+            S.overlayDirty = true;
+            paintSidebarTabs();
+            paintFooterActions();
+            setNotice(t('New artwork is ready. Your text is still on it here: Save text overlay to keep it on the cover, or clear it in the Text tab.'), 'good', { sticky: true });
           } else {
             setNotice(t('New artwork is ready.'), 'good');
           }
@@ -533,22 +626,38 @@
     }
   }
 
+  function snapshotPrompt() {
+    return { mode: S.promptMode, direct: Object.assign({}, S.direct) };
+  }
+
+  function restorePromptSnapshot(snap) {
+    S.promptMode = snap.mode;
+    S.direct = snap.direct;
+    paintSidebar();
+    paintFooterActions();
+  }
+
   async function handleDraftPrompt() {
     if (!S.takeId || S.drafting) { return; }
     S.drafting = true;
-    setNotice(t('Drafting prompt…'), 'info');
+    setNotice(t('Drafting prompt…'), 'info', { sticky: true });
     paintSidebar();
     try {
       var payload = buildGeneratePayload(true);
+      var before = snapshotPrompt();
       var res = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/draft-prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       S.direct.prompt = (res && res.prompt) || '';
+      // The draft already has the lettered title and the sleeve wear written into it: asking again would
+      // add them twice.
       S.direct.titleOnCover = 'off';
+      S.direct.sleeveWear = 'off';
       S.promptMode = 'direct';
-      setNotice(t('Drafted by {writer}. Edit freely, then draw.', { writer: (res && res.writer) || t('prompt writer') }), 'good');
+      offerUndo(t('Drafted by {writer}. Any title or sleeve wear is written into the prompt. Edit freely, then generate.', { writer: (res && res.writer) || t('prompt writer') }),
+        function () { restorePromptSnapshot(before); });
     } catch (err) {
       setNotice(err.message || t('Could not draft prompt.'), 'bad');
     } finally {
@@ -562,7 +671,7 @@
     if (!S.takeId || S.savingOverlay || isBusyState(S.art && S.art.state)) { return; }
     S.savingOverlay = true;
     paintFooterActions();
-    setNotice(t('Saving overlay…'), 'info');
+    setNotice(t('Saving overlay…'), 'info', { sticky: true });
     try {
       var blob = await exportComposedBlob();
       var fd = new FormData();
@@ -606,9 +715,10 @@
 
   async function handleUploadFile(file) {
     if (!file || !S.takeId || S.uploading || isBusyState(S.art && S.art.state)) { return; }
+    if (!(await okToDropOverlay(t('Discard text and upload')))) { return; }
     S.uploading = true;
     paintTopActions();
-    setNotice(t('Uploading image…'), 'info');
+    setNotice(t('Uploading image…'), 'info', { sticky: true });
     try {
       var fd = new FormData();
       fd.append('image', file, file.name || 'cover.png');
@@ -636,9 +746,11 @@
     if (typeof window.confirmModal === 'function') {
       var ok = await window.confirmModal({
         title: t('Use the default background'),
-        message: t('Remove the current cover artwork for this take? Previous covers in history stay untouched until deleted.'),
-        confirmLabel: t('Use default background'),
-        confirmClass: 'primary'
+        message: (overlayUnsaved() ? t('The text you put on this cover has not been saved and will be lost.') + ' ' : '') +
+          (S.art && S.art.has
+            ? t('The current cover moves to Previous covers, so you can bring it back.')
+            : t('This take will show the default background.')),
+        confirmText: t('Use default background')
       });
       if (!ok) { return; }
     }
@@ -659,8 +771,14 @@
   }
 
   async function handleRestoreHistory(itemId) {
-    if (!S.takeId || !itemId || S.restoringHistory || isBusyState(S.art && S.art.state)) { return; }
+    if (!S.takeId || !itemId || S.restoringHistory) { return; }
+    if (isBusyState(S.art && S.art.state)) {
+      setNotice(t('Wait until the new picture is made, then pick a previous cover.'), 'info');
+      return;
+    }
+    if (!(await okToDropOverlay(t('Discard text and restore')))) { return; }
     S.restoringHistory = true;
+    paintHistory();
     try {
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/history/' + encodeURIComponent(itemId) + '/restore', {
         method: 'POST'
@@ -676,19 +794,44 @@
       setNotice(err.message || t('Could not restore artwork.'), 'bad');
     } finally {
       S.restoringHistory = false;
+      paintHistory();
     }
   }
 
-  async function handleDeleteHistory(itemId) {
+  /* Removing a previous cover hides it at once and offers Undo; the file goes when the Undo has gone
+     (or sooner: another removal, closing the studio, leaving the page). */
+  function handleDeleteHistory(itemId) {
     if (!S.takeId || !itemId) { return; }
-    try {
-      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/history/' + encodeURIComponent(itemId), {
-        method: 'DELETE'
-      });
-      applyArtInfo(art, { syncOverlay: false });
-    } catch (err) {
-      setNotice(err.message || t('Could not remove history item.'), 'bad');
-    }
+    commitHistoryDelete();
+    var pending = { takeId: S.takeId, id: itemId, timer: 0 };
+    pending.timer = setTimeout(commitHistoryDelete, 9000);
+    S.pendingHistDel = pending;
+    paintHistory();
+    offerUndo(t('Removed a previous cover.'), function () {
+      if (S.pendingHistDel !== pending) { return; }
+      clearTimeout(pending.timer);
+      S.pendingHistDel = null;
+      paintHistory();
+    });
+  }
+
+  function historyDeleteUrl(p) {
+    return '/api/takes/' + encodeURIComponent(p.takeId) + '/art/history/' + encodeURIComponent(p.id);
+  }
+
+  function commitHistoryDelete() {
+    var p = S.pendingHistDel;
+    if (!p) { return; }
+    clearTimeout(p.timer);
+    S.pendingHistDel = null;
+    window.api(historyDeleteUrl(p), { method: 'DELETE' }).then(function (art) {
+      if (S.open && S.takeId === p.takeId) { applyArtInfo(art, { syncOverlay: false }); }
+    }).catch(function (err) {
+      if (S.open && S.takeId === p.takeId) {
+        setNotice(err.message || t('Could not remove history item.'), 'bad');
+        paintHistory();
+      }
+    });
   }
 
   async function handleFetchModels() {
@@ -719,7 +862,7 @@
     if (S.model.describer === 'external' && S.model.llmModel.trim()) {
       pairs.push(['llm.model', S.model.llmModel.trim()]);
     }
-    setNotice(t('Saving provider settings…'), 'info');
+    setNotice(t('Saving provider settings…'), 'info', { sticky: true });
     try {
       var lastData = null;
       for (var i = 0; i < pairs.length; i++) {
@@ -733,7 +876,7 @@
         if (typeof window.applySettings === 'function') { window.applySettings(lastData); }
       }
       if (typeof window.pollState === 'function') { window.pollState(); }
-      setNotice(t('Saved artwork providers to Settings.'), 'good');
+      setNotice(t('These are now the defaults for every take.'), 'good');
     } catch (err) {
       setNotice(err.message || t('Could not save settings.'), 'bad');
     }
@@ -1083,6 +1226,11 @@
   /* ------------------------------------------------------------ text presets */
   function applyTextPreset(kind) {
     var title = cleanSongTitle(S.take && S.take.title) || t('Untitled');
+    var before = snapshotOverlay();
+    var hadText = S.overlay.layers.length > 0 || S.overlay.border !== 'none';
+    var undoable = function (text) {
+      if (hadText) { offerUndo(text, function () { restoreOverlaySnapshot(before); }); }
+    };
     if (kind === 'clear') {
       S.overlay = { border: 'none', layers: [] };
       S.activeLayerId = null;
@@ -1093,6 +1241,7 @@
       paintSidebar();
       paintFooterActions();
       paintStageChrome();
+      undoable(t('Cleared the text.'));
       return;
     }
     if (kind === 'classic') {
@@ -1103,14 +1252,7 @@
         font: 'serif', size: 84, bold: false, italic: false, uppercase: true,
         letterSpacing: 4, color: '#e8c56b', opacity: 100, shadow: 'strong', outline: 'none', backing: 'none'
       });
-      var sub = makeLayer({
-        name: t('Subtitle'),
-        text: 'YEUFONIC',
-        x: 0.50, y: 0.22, align: 'center',
-        font: 'serif', size: 28, bold: false, italic: false, uppercase: true,
-        letterSpacing: 6, color: '#f5f0e6', opacity: 92, shadow: 'soft', outline: 'none', backing: 'none'
-      });
-      S.overlay = { border: 'none', layers: [top, sub] };
+      S.overlay = { border: 'none', layers: [top] };
       S.activeLayerId = top.id;
     } else if (kind === 'sleeve') {
       var band = makeLayer({
@@ -1140,6 +1282,7 @@
     paintSidebar();
     paintFooterActions();
     paintStageChrome();
+    undoable(t('Replaced the text with a new layout.'));
   }
 
   /* ------------------------------------------------------------ DOM rendering */
@@ -1226,7 +1369,9 @@
     } else if (art.has) {
       pill.textContent = art.has_base ? t('Edited') : t('Ready');
       pill.className = 'art-status-pill ready';
-      pill.title = '';
+      pill.title = art.has_base
+        ? t('The cover has text saved on it. The Text tab can change it, or revert to the clean picture.')
+        : t('The cover as it was made or uploaded.');
     } else if (S.take && S.take.art) {
       pill.textContent = t('Inherited');
       pill.className = 'art-status-pill';
@@ -1234,11 +1379,11 @@
     } else if (art.plain) {
       pill.textContent = t('Default');
       pill.className = 'art-status-pill';
-      pill.title = '';
+      pill.title = t('This take shows the default background.');
     } else {
       pill.textContent = t('Blank');
       pill.className = 'art-status-pill';
-      pill.title = '';
+      pill.title = t('No cover yet.');
     }
   }
 
@@ -1248,7 +1393,10 @@
     var up = document.getElementById('art-btn-upload');
     var dl = document.getElementById('art-btn-download');
     var def = document.getElementById('art-btn-default');
-    if (up) { up.disabled = busy || S.uploading; }
+    if (up) {
+      up.disabled = busy || S.uploading;
+      up.title = busy ? t('Wait until the new picture is made') : t('Upload a custom image file');
+    }
     if (dl) { dl.disabled = !((S.baseImage && S.baseImageLoaded) || hasActiveOverlay()); }
     if (def) { def.disabled = busy || Boolean(art.plain && !art.has); }
   }
@@ -1290,6 +1438,23 @@
       }).join('');
     };
 
+    // The title the image model letters into the picture (as opposed to text laid on top in the Text tab).
+    var letteringHtml = function (prefix, opts) {
+      return '<div class="art-group">' +
+        '<div class="art-group-head">' + escHtml(t('Lettered by the image model')) + '</div>' +
+        '<div class="art-field">' +
+          '<label for="art-' + prefix + '-title-pos">' + escHtml(t('Title in the picture')) + '</label>' +
+          '<select id="art-' + prefix + '-title-pos">' + optHtml(opts.titleOnCover) + '</select>' +
+        '</div>' +
+        (opts.titleOnCover !== 'off'
+          ? '<div class="art-field"><label for="art-' + prefix + '-title-text">' + escHtml(t('Words to letter')) + '</label>' +
+            '<input type="text" id="art-' + prefix + '-title-text" maxlength="200" value="' + escHtml(opts.titleText) + '" placeholder="' + escHtml(takeTitle || t('Title to letter')) + '"></div>'
+          : '') +
+        '<p class="art-hint">' + escHtml(t('The model draws the letters, so the spelling can come out wrong.')) + ' ' +
+          '<button type="button" class="link" data-goto-tab="text">' + escHtml(t('Add exact text in the Text tab')) + '</button></p>' +
+      '</div>';
+    };
+
     var modeHtml =
       '<div class="art-seg-pill" role="radiogroup" aria-label="' + escHtml(t('Prompt mode')) + '">' +
         '<button type="button" class="art-seg-btn' + (S.promptMode === 'guided' ? ' active' : '') + '" data-art-mode="guided">' + escHtml(t('Guided')) + '</button>' +
@@ -1307,24 +1472,16 @@
           '</div>' +
         '</div>' +
         '<textarea id="art-direct-prompt" class="art-textarea tall" maxlength="4000" spellcheck="true" placeholder="' + escHtml(t('Sent straight to the image model as written — total control, nothing hidden added…')) + '">' + escHtml(S.direct.prompt) + '</textarea>' +
-        '<div class="art-row-2">' +
-          '<div class="art-field">' +
-            '<label for="art-direct-title-pos">' + escHtml(t('Title in generated image')) + '</label>' +
-            '<select id="art-direct-title-pos">' + optHtml(S.direct.titleOnCover) + '</select>' +
+        '<p class="art-hint">' + escHtml(t('Direct mode sends this exact prompt without the default Hipgnosis framing or Settings prefix.')) + '</p>' +
+        letteringHtml('direct', S.direct) +
+        '<div class="art-field">' +
+          '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
+          '<div class="art-seg-pill compact">' +
+            '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear !== 'on' ? ' active' : '') + '" data-direct-wear="off">' + escHtml(t('Off')) + '</button>' +
+            '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear === 'on' ? ' active' : '') + '" data-direct-wear="on">' + escHtml(t('On')) + '</button>' +
           '</div>' +
-          '<div class="art-field">' +
-            '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
-            '<div class="art-seg-pill compact">' +
-              '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear !== 'on' ? ' active' : '') + '" data-direct-wear="off">' + escHtml(t('Off')) + '</button>' +
-              '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear === 'on' ? ' active' : '') + '" data-direct-wear="on">' + escHtml(t('On')) + '</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        (S.direct.titleOnCover !== 'off'
-          ? '<div class="art-field"><label for="art-direct-title-text">' + escHtml(t('Cover title text')) + '</label>' +
-            '<input type="text" id="art-direct-title-text" maxlength="200" value="' + escHtml(S.direct.titleText) + '" placeholder="' + escHtml(takeTitle || t('Title to letter')) + '"></div>'
-          : '') +
-        '<p class="art-hint">' + escHtml(t('Direct mode sends this exact prompt without the default Hipgnosis framing or Settings prefix.')) + '</p>';
+          '<span class="art-hint">' + escHtml(t('Your prompt is used as written, so there is no Auto here: On adds the worn-sleeve look.')) + '</span>' +
+        '</div>';
     }
 
     var toggle = function (key, label, sub, checked, disabled) {
@@ -1340,42 +1497,41 @@
 
     var stylePreview = takeStyle ? (takeStyle.length > 48 ? takeStyle.slice(0, 48) + '…' : takeStyle) : t('None on this take');
 
+    var builtIn = defaultStyleIsBuiltIn();
+    var styleField = S.guided.useDefaultStyle
+      ? '<div class="art-field">' +
+          '<label>' + escHtml(t('Art style')) + '</label>' +
+          '<div class="art-style-preview">' + escHtml(defaultStyleText() || t('The default art style')) + '</div>' +
+          '<span class="art-hint">' + escHtml(builtIn
+            ? t('Turn off the default style above to write your own.')
+            : t('Your art style from Settings. Turn off the default style above to write a different one.')) + '</span>' +
+        '</div>'
+      : '<div class="art-field">' +
+          '<label for="art-guided-style">' + escHtml(t('Your art style')) + '</label>' +
+          '<textarea id="art-guided-style" class="art-textarea" rows="3" maxlength="4000" spellcheck="true" placeholder="' + escHtml(t('Optional: e.g. minimalist brutalist poster, 35mm film. Left empty, the picture follows the song alone.')) + '">' + escHtml(S.guided.artStyle) + '</textarea>' +
+        '</div>';
+
     return modeHtml +
       '<div class="art-toggle-list">' +
-        toggle('useDefaultStyle', t('Default Hipgnosis style'), t('Turn off for full freedom without surrealist record-sleeve framing'), S.guided.useDefaultStyle, false) +
-        toggle('includeTitle', t('Include take title'), takeTitle || t('Untitled'), S.guided.includeTitle, false) +
+        toggle('useDefaultStyle', builtIn ? t('Default Hipgnosis style') : t('Default art style'), t('Turn off for full freedom without surrealist record-sleeve framing'), S.guided.useDefaultStyle, false) +
+        toggle('includeTitle', t('Let the title inspire the picture'), takeTitle || t('Untitled'), S.guided.includeTitle, false) +
         toggle('includeSongStyle', t('Include song style'), stylePreview, S.guided.includeSongStyle, !takeStyle) +
         toggle('includeLyrics', t('Include lyrics'), hasLyrics ? t('Up to 50 lines used for imagery') : t('No lyrics on this take'), S.guided.includeLyrics && hasLyrics, !hasLyrics) +
       '</div>' +
-      '<div class="art-field">' +
-        '<div class="art-field-head">' +
-          '<label for="art-guided-style">' + escHtml(t('Art style')) + '</label>' +
-          '<button type="button" class="link" id="art-btn-reset-style">' + escHtml(t('Default')) + '</button>' +
-        '</div>' +
-        '<textarea id="art-guided-style" class="art-textarea" rows="3" maxlength="4000" spellcheck="true" placeholder="' + escHtml(S.guided.useDefaultStyle ? t('Uses default or Settings art style…') : t('Optional custom style (e.g. minimalist brutalist poster, 35mm film)…')) + '">' + escHtml(S.guided.artStyle) + '</textarea>' +
-      '</div>' +
+      styleField +
       '<div class="art-field">' +
         '<label for="art-guided-direction">' + escHtml(t('Additional visual direction')) + '</label>' +
         '<textarea id="art-guided-direction" class="art-textarea" rows="2" maxlength="2000" spellcheck="true" placeholder="' + escHtml(t('Optional scene details, palette, camera angle, objects…')) + '">' + escHtml(S.guided.direction) + '</textarea>' +
       '</div>' +
-      '<div class="art-row-2">' +
-        '<div class="art-field">' +
-          '<label for="art-guided-title-pos">' + escHtml(t('Title in generated image')) + '</label>' +
-          '<select id="art-guided-title-pos">' + optHtml(S.guided.titleOnCover) + '</select>' +
-        '</div>' +
-        '<div class="art-field">' +
-          '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
-          '<div class="art-seg-pill compact">' +
-            '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'auto' ? ' active' : '') + '" data-guided-wear="auto">' + escHtml(t('Auto')) + '</button>' +
-            '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'off' ? ' active' : '') + '" data-guided-wear="off">' + escHtml(t('Off')) + '</button>' +
-            '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'on' ? ' active' : '') + '" data-guided-wear="on">' + escHtml(t('On')) + '</button>' +
-          '</div>' +
+      letteringHtml('guided', S.guided) +
+      '<div class="art-field">' +
+        '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
+        '<div class="art-seg-pill compact">' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'auto' ? ' active' : '') + '" data-guided-wear="auto" title="' + escHtml(t('Worn when the song sounds like an old record')) + '">' + escHtml(t('Auto')) + '</button>' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'off' ? ' active' : '') + '" data-guided-wear="off">' + escHtml(t('Off')) + '</button>' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'on' ? ' active' : '') + '" data-guided-wear="on">' + escHtml(t('On')) + '</button>' +
         '</div>' +
       '</div>' +
-      (S.guided.titleOnCover !== 'off'
-        ? '<div class="art-field"><label for="art-guided-title-text">' + escHtml(t('Cover title text')) + '</label>' +
-          '<input type="text" id="art-guided-title-text" maxlength="200" value="' + escHtml(S.guided.titleText) + '" placeholder="' + escHtml(takeTitle || t('Title to letter')) + '"></div>'
-        : '') +
       '<div class="art-inline-actions">' +
         '<button type="button" class="ghost small" id="art-btn-draft-guided"' + (S.drafting ? ' disabled' : '') + '>' + escHtml(S.drafting ? t('Drafting prompt…') : t('Draft prompt to inspect & edit')) + '</button>' +
       '</div>';
@@ -1417,7 +1573,7 @@
     var editorHtml = '';
     if (layer) {
       var fontOpts = FONT_OPTIONS.map(function (f) {
-        return '<option value="' + escHtml(f.id) + '"' + (layer.font === f.id ? ' selected' : '') + '>' + escHtml(t(f.label)) + '</option>';
+        return '<option value="' + escHtml(f.id) + '"' + (layer.font === f.id ? ' selected' : '') + '>' + escHtml(f.label) + '</option>';
       }).join('');
       var swatches = SWATCHES.map(function (hex) {
         var active = (layer.color || '').toLowerCase() === hex.toLowerCase();
@@ -1425,7 +1581,7 @@
       }).join('');
       var gridBtns = ANCHOR_POINTS.map(function (pt) {
         var near = Math.abs((layer.x || 0) - pt.x) < 0.04 && Math.abs((layer.y || 0) - pt.y) < 0.04;
-        return '<button type="button" class="art-anchor-btn' + (near ? ' active' : '') + '" data-anchor="' + pt.id + '" title="' + escHtml(t(pt.label)) + '"></button>';
+        return '<button type="button" class="art-anchor-btn' + (near ? ' active' : '') + '" data-anchor="' + pt.id + '" title="' + escHtml(pt.label) + '"></button>';
       }).join('');
 
       editorHtml =
@@ -1639,7 +1795,7 @@
         '<span class="art-toggle-track" aria-hidden="true"></span>' +
       '</label>' +
       '<div class="art-inline-actions">' +
-        '<button type="button" class="ghost small" id="art-btn-save-settings">' + escHtml(t('Save providers to Settings')) + '</button>' +
+        '<button type="button" class="ghost small" id="art-btn-save-settings" title="' + escHtml(t('Saves the prompt writer, image generator and models above to Settings, for every take')) + '">' + escHtml(t('Make these the default for every take')) + '</button>' +
       '</div>';
   }
 
@@ -1661,14 +1817,47 @@
     var canSaveOverlay = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
     var saveOv = document.getElementById('art-btn-save-overlay');
     var gen = document.getElementById('art-btn-generate');
-    if (!saveOv || !gen) {
+    var hint = document.getElementById('art-foot-hint');
+    if (!saveOv || !gen || !hint) {
       foot.innerHTML =
         '<button type="button" class="ghost art-save-overlay-btn hidden" id="art-btn-save-overlay"></button>' +
-        '<button type="button" class="primary art-generate-btn" id="art-btn-generate"></button>';
+        '<button type="button" class="primary art-generate-btn" id="art-btn-generate"></button>' +
+        '<div class="art-foot-hint hidden" id="art-foot-hint"></div>';
       saveOv = document.getElementById('art-btn-save-overlay');
       gen = document.getElementById('art-btn-generate');
+      hint = document.getElementById('art-foot-hint');
       if (saveOv) { saveOv.addEventListener('click', handleSaveOverlay); }
       if (gen) { gen.addEventListener('click', handleGenerate); }
+      if (hint) {
+        hint.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-foot-act]');
+          if (!b) { return; }
+          if (b.dataset.footAct === 'settings' && typeof window.openSettings === 'function') { window.openSettings(); }
+          if (b.dataset.footAct === 'model') { S.tab = 'model'; paintSidebar(); paintFooterActions(); }
+          if (b.dataset.footAct === 'unseed') {
+            S.model.seed = '';
+            var inp = document.getElementById('art-model-seed');
+            if (inp) { inp.value = ''; }
+            paintFooterActions();
+          }
+        });
+      }
+    }
+    if (hint) {
+      var why = (!busy && !canDrawNow()) ? noGeneratorReason() : '';
+      var seed = String(S.model.seed || '').trim();
+      var hintHtml = '';
+      if (why) {
+        hintHtml = '<span>' + escHtml(why) + '</span> ' +
+          '<button type="button" class="link" data-foot-act="model">' + escHtml(t('Model tab')) + '</button> · ' +
+          '<button type="button" class="link" data-foot-act="settings">' + escHtml(t('Settings…')) + '</button>';
+      } else if (/^\d+$/.test(seed) && !busy) {
+        hintHtml = '<span>' + escHtml(t('Fixed seed {seed}: the same prompt gives the same picture.', { seed: seed })) + '</span> ' +
+          '<button type="button" class="link" data-foot-act="unseed">' + escHtml(t('Use a random seed')) + '</button>';
+      }
+      hint.innerHTML = hintHtml;
+      hint.classList.toggle('hidden', !hintHtml);
+      if (gen) { gen.title = why; }
     }
     if (saveOv) {
       saveOv.classList.toggle('hidden', !showOverlayBtn);
@@ -1724,7 +1913,6 @@
         '<span class="art-meta-summary">' + escHtml(infoText + seedNote) + '</span>' +
         '<div class="art-meta-links">' +
           (promptBody ? '<button type="button" class="link" id="art-btn-toggle-prompt">' + escHtml(S.showPromptUsed ? t('Hide prompt') : t('View prompt')) + '</button>' : '') +
-          (art.has || (S.take && S.take.art) ? '<button type="button" class="link" id="art-btn-fullview">' + escHtml(t('Full view')) + '</button>' : '') +
         '</div>' +
       '</div>' +
       (S.showPromptUsed && promptBody
@@ -1752,20 +1940,34 @@
         setNotice(t('Copied prompt into Direct mode.'), 'info');
       });
     }
-    var full = document.getElementById('art-btn-fullview');
-    if (full) {
-      full.addEventListener('click', function () {
-        var src = (S.take && S.take.art) || (art.has ? ('/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + (art.v || 0)) : '');
-        if (src && typeof window.showPicture === 'function') {
-          window.showPicture(src, S.takeId);
-        }
-      });
+  }
+
+  /* The cover as the full view shows it, or '' when there is none to show. */
+  function fullViewSrc() {
+    var art = S.art || {};
+    return (S.take && S.take.art) || (art.has ? ('/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + (art.v || 0)) : '');
+  }
+  var fullViewUrl = '';
+  async function openFullView() {
+    if (typeof window.showPicture !== 'function') { return; }
+    if (overlayUnsaved()) {
+      // Show what the editor shows, unsaved text and all, rather than the saved cover.
+      try {
+        var blob = await exportComposedBlob();
+        if (fullViewUrl) { URL.revokeObjectURL(fullViewUrl); }
+        fullViewUrl = URL.createObjectURL(blob);
+        window.showPicture(fullViewUrl, S.takeId);
+        setNotice(t('Full view shows your unsaved text. Save text overlay to put it on the cover.'), 'info');
+        return;
+      } catch (err) { /* fall back to the saved cover */ }
     }
+    var src = fullViewSrc();
+    if (src) { window.showPicture(src, S.takeId); }
   }
 
   /* A large preview of a previous cover, shown while the pointer rests on its
      thumbnail. It lives on <body> with position: fixed, so the strip's scrolling
-     list can't clip it, and ignores the pointer so Restore and × stay clickable. */
+     list can't clip it, and ignores the pointer so the thumbnail and its × stay clickable. */
   var histPeekTimer = 0;
   function histPeekEl() {
     var el = document.getElementById('art-hist-peek');
@@ -1819,22 +2021,35 @@
   function paintHistory() {
     var strip = document.getElementById('art-history-strip');
     if (!strip) { return; }
+    var pendingId = S.pendingHistDel && S.pendingHistDel.takeId === S.takeId ? S.pendingHistDel.id : '';
+    var items = ((S.art && Array.isArray(S.art.history)) ? S.art.history : []).filter(function (it) {
+      return it.id !== pendingId;
+    });
+    var busy = isBusyState(S.art && S.art.state) || S.restoringHistory;
+    // Polling repaints every second or so while a picture is made: only rebuild when something changed,
+    // so a hovered thumbnail keeps its preview.
+    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; })]);
+    if (sig === S.histSig && strip.childElementCount) { return; }
+    S.histSig = sig;
     hideHistPeek();
-    var items = (S.art && Array.isArray(S.art.history)) ? S.art.history : [];
     if (!items.length) {
       strip.innerHTML = '';
       strip.classList.add('hidden');
       return;
     }
+    var max = (S.art && S.art.history_max) || 12;
+    var itemTitle = busy ? t('Wait until the new picture is made') : t('Restore this cover');
     strip.classList.remove('hidden');
     strip.innerHTML =
-      '<div class="art-history-head"><span>' + escHtml(t('Previous covers ({n})', { n: items.length })) + '</span></div>' +
-      '<div class="art-history-list">' +
+      '<div class="art-history-head" title="' + escHtml(t('Up to {max} previous covers are kept. When there are more, the oldest goes.', { max: max })) + '">' +
+        '<span>' + escHtml(t('Previous covers ({n})', { n: items.length })) + '</span>' +
+        (items.length >= max ? '<span class="art-history-full">' + escHtml(t('Full: the next new cover pushes out the oldest')) + '</span>' : '') +
+      '</div>' +
+      '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' +
         items.map(function (it) {
-          return '<div class="art-hist-item" data-hist-id="' + escHtml(it.id) + '">' +
+          return '<div class="art-hist-item" data-hist-restore="' + escHtml(it.id) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(itemTitle) + '">' +
             '<img src="' + escHtml(it.url) + '" alt="' + escHtml(t('Previous cover')) + '" loading="lazy">' +
             '<div class="art-hist-actions">' +
-              '<button type="button" class="art-hist-btn" data-hist-restore="' + escHtml(it.id) + '" title="' + escHtml(t('Restore this cover')) + '">' + escHtml(t('Restore')) + '</button>' +
               '<button type="button" class="art-hist-del" data-hist-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from history')) + '">&times;</button>' +
             '</div>' +
           '</div>';
@@ -1843,9 +2058,17 @@
 
     strip.querySelectorAll('[data-hist-restore]').forEach(function (b) {
       b.addEventListener('click', function () { handleRestoreHistory(this.dataset.histRestore); });
+      b.addEventListener('keydown', function (e) {
+        if (e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) { return; }
+        e.preventDefault();
+        handleRestoreHistory(b.dataset.histRestore);
+      });
     });
     strip.querySelectorAll('[data-hist-del]').forEach(function (b) {
-      b.addEventListener('click', function () { handleDeleteHistory(this.dataset.histDel); });
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        handleDeleteHistory(this.dataset.histDel);
+      });
     });
     strip.querySelectorAll('.art-hist-item').forEach(function (item) {
       item.addEventListener('mouseenter', function () { showHistPeek(item); });
@@ -1870,7 +2093,7 @@
     });
 
     var closeBtn = document.getElementById('art-btn-close');
-    if (closeBtn) { closeBtn.addEventListener('click', close); }
+    if (closeBtn) { closeBtn.addEventListener('click', requestClose); }
 
     var maxBtn = document.getElementById('art-btn-max');
     if (maxBtn) {
@@ -1918,15 +2141,7 @@
       cb.addEventListener('change', function () {
         var k = this.dataset.guidedToggle;
         S.guided[k] = Boolean(this.checked);
-        if (k === 'useDefaultStyle') {
-          var defaultStyle = (S.art && S.art.capabilities && S.art.capabilities.default_art_style) || readSetting('art.style', '');
-          if (!this.checked && S.guided.artStyle === defaultStyle) {
-            S.guided.artStyle = '';
-          } else if (this.checked && !S.guided.artStyle) {
-            S.guided.artStyle = defaultStyle;
-          }
-          paintSidebar();
-        }
+        if (k === 'useDefaultStyle') { paintSidebar(); }
       });
     });
 
@@ -1934,14 +2149,6 @@
     if (gStyle) { gStyle.addEventListener('input', function () { S.guided.artStyle = this.value; }); }
     var gDir = document.getElementById('art-guided-direction');
     if (gDir) { gDir.addEventListener('input', function () { S.guided.direction = this.value; }); }
-    var gResetStyle = document.getElementById('art-btn-reset-style');
-    if (gResetStyle) {
-      gResetStyle.addEventListener('click', function () {
-        S.guided.useDefaultStyle = true;
-        S.guided.artStyle = (S.art && S.art.capabilities && S.art.capabilities.default_art_style) || readSetting('art.style', '');
-        paintSidebar();
-      });
-    }
     var gTitlePos = document.getElementById('art-guided-title-pos');
     if (gTitlePos) {
       gTitlePos.addEventListener('change', function () {
@@ -1976,6 +2183,15 @@
       });
     });
 
+    body.querySelectorAll('[data-goto-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.tab = this.dataset.gotoTab;
+        paintSidebar();
+        paintFooterActions();
+        renderCanvas();
+      });
+    });
+
     var draftG = document.getElementById('art-btn-draft-guided');
     if (draftG) { draftG.addEventListener('click', handleDraftPrompt); }
     var draftD = document.getElementById('art-btn-draft-direct');
@@ -1983,15 +2199,23 @@
     var loadLast = document.getElementById('art-btn-load-last');
     if (loadLast) {
       loadLast.addEventListener('click', function () {
+        var before = snapshotPrompt();
         S.direct.prompt = (S.art && S.art.meta && S.art.meta.prompt_used) || extractPromptBody(S.art && S.art.words);
         paintSidebar();
+        if (before.direct.prompt.trim() && before.direct.prompt !== S.direct.prompt) {
+          offerUndo(t('Loaded the last prompt.'), function () { restorePromptSnapshot(before); });
+        }
       });
     }
     var clearDirect = document.getElementById('art-btn-clear-direct');
     if (clearDirect) {
       clearDirect.addEventListener('click', function () {
+        var before = snapshotPrompt();
         S.direct.prompt = '';
         paintSidebar();
+        if (before.direct.prompt.trim()) {
+          offerUndo(t('Cleared the prompt.'), function () { restorePromptSnapshot(before); });
+        }
         var box = document.getElementById('art-direct-prompt');
         if (box) { box.focus(); }
       });
@@ -2045,7 +2269,9 @@
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         var lid = this.dataset.layerDel;
+        var before = snapshotOverlay();
         S.overlay.layers = S.overlay.layers.filter(function (l) { return l.id !== lid; });
+        offerUndo(t('Deleted a text layer.'), function () { restoreOverlaySnapshot(before); });
         if (S.activeLayerId === lid) {
           S.activeLayerId = S.overlay.layers[0] ? S.overlay.layers[0].id : null;
         }
@@ -2214,7 +2440,7 @@
     var mImg = document.getElementById('art-model-external-image');
     if (mImg) { mImg.addEventListener('input', function () { S.model.imageModel = this.value; }); }
     var mSeed = document.getElementById('art-model-seed');
-    if (mSeed) { mSeed.addEventListener('input', function () { S.model.seed = this.value; }); }
+    if (mSeed) { mSeed.addEventListener('input', function () { S.model.seed = this.value; paintFooterActions(); }); }
     var mLastSeed = document.getElementById('art-btn-last-seed');
     if (mLastSeed) {
       mLastSeed.addEventListener('click', function () {
@@ -2222,6 +2448,7 @@
           S.model.seed = String(S.art.meta.seed);
           var inp = document.getElementById('art-model-seed');
           if (inp) { inp.value = S.model.seed; }
+          paintFooterActions();
         }
       });
     }
@@ -2231,6 +2458,7 @@
         S.model.seed = String(Math.floor(Math.random() * 2147483647));
         var inp = document.getElementById('art-model-seed');
         if (inp) { inp.value = S.model.seed; }
+        paintFooterActions();
       });
     }
     var mCut = document.getElementById('art-model-cutout');
@@ -2251,7 +2479,11 @@
       };
     };
 
+    // A plain click on the picture opens the full view; a press on a text layer
+    // (to drag it) or a press that moves does not.
+    var press = null;
     canvas.addEventListener('pointerdown', function (e) {
+      press = { x: e.clientX, y: e.clientY, onLayer: false };
       if (S.previewBaseOnly || !S.layerBoxes.length) { return; }
       var pt = normCoords(e);
       var hitId = null;
@@ -2263,6 +2495,7 @@
         }
       }
       if (!hitId) { return; }
+      press.onLayer = true;
       e.preventDefault();
       S.activeLayerId = hitId;
       if (S.tab !== 'text') {
@@ -2287,15 +2520,23 @@
       renderCanvas();
     });
 
+    canvas.addEventListener('click', function (e) {
+      var p = press;
+      press = null;
+      if (!p || p.onLayer || Math.abs(e.clientX - p.x) > 4 || Math.abs(e.clientY - p.y) > 4) { return; }
+      openFullView();
+    });
+
     canvas.addEventListener('pointermove', function (e) {
       if (!S.drag) {
+        var over = false;
         if (!S.previewBaseOnly && S.layerBoxes.length) {
           var hpt = normCoords(e);
-          var over = S.layerBoxes.some(function (b) {
+          over = S.layerBoxes.some(function (b) {
             return hpt.x >= b.x1 && hpt.x <= b.x2 && hpt.y >= b.y1 && hpt.y <= b.y2;
           });
-          canvas.style.cursor = over ? 'grab' : 'default';
         }
+        canvas.style.cursor = over ? 'grab' : (fullViewSrc() ? 'zoom-in' : 'default');
         return;
       }
       var layer = activeLayer();
@@ -2343,7 +2584,7 @@
     shell.id = 'artwork-shell';
     modal.appendChild(shell);
     modal.addEventListener('click', function (e) {
-      if (e.target === modal) { close(); }
+      if (e.target === modal) { requestClose(); }
     });
     document.body.appendChild(modal);
     return modal;
@@ -2358,10 +2599,17 @@
       }
       return;
     }
+    // Already open on this take with unsaved text: keep it rather than start the studio over.
+    if (S.open && S.takeId === take.id && overlayUnsaved()) { return; }
+    if (S.open && S.takeId !== take.id) {
+      if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
+      commitHistoryDelete();
+    }
     var modal = ensureArtworkModal();
 
     stopPolling();
     S.takeId = take.id;
+    S.histSig = '';
     S.take = findTake(take.id) || take;
     S.art = null;
     S.baseImage = null;
@@ -2394,8 +2642,37 @@
     }
   }
 
+  /* Close, asking first when there is unsaved text on the cover.  Every way out (×, Esc, A, the backdrop)
+     comes here. */
+  async function requestClose() {
+    if (!S.open || S.closing) { return; }
+    if (overlayUnsaved()) {
+      S.closing = true;
+      var ok = await okToDropOverlay(t('Discard and close'));
+      S.closing = false;
+      if (!ok) { return; }
+    }
+    close();
+  }
+
+  /* Esc: a text box or list in the studio lets go of the focus first, so typing then Esc doesn't close it. */
+  function handleEscape(event) {
+    var shell = document.getElementById('artwork-shell');
+    var el = document.activeElement;
+    if (shell && el && shell.contains(el) &&
+        (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+         (el.tagName === 'INPUT' && !/^(checkbox|radio|button|range|color|file)$/i.test(el.type)))) {
+      if (event) { event.preventDefault(); }
+      el.blur();
+      return;
+    }
+    requestClose();
+  }
+
   function close() {
     var modal = document.getElementById('artwork-modal');
+    commitHistoryDelete();
+    hideHistPeek();
     stopPolling();
     S.open = false;
     S.drag = null;
@@ -2410,7 +2687,7 @@
   function toggleForTake(takeOrId) {
     var tid = typeof takeOrId === 'string' ? takeOrId : (takeOrId && takeOrId.id);
     if (S.open && (!tid || S.takeId === tid)) {
-      close();
+      requestClose();
       return;
     }
     openForTake(takeOrId);
@@ -2427,13 +2704,22 @@
     var modalEl = document.getElementById('artwork-modal');
     if (modalEl) {
       modalEl.addEventListener('click', function (e) {
-        if (e.target === modalEl) { close(); }
+        if (e.target === modalEl) { requestClose(); }
       });
     }
+    // A removal still waiting out its Undo is carried out when the page goes.
+    window.addEventListener('pagehide', function () {
+      var p = S.pendingHistDel;
+      if (!p) { return; }
+      S.pendingHistDel = null;
+      try { fetch(historyDeleteUrl(p), { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
+    });
     window.ArtworkStudio = {
       openForTake: openForTake,
       toggleForTake: toggleForTake,
-      close: close,
+      close: requestClose,
+      forceClose: close,
+      escape: handleEscape,
       isOpen: isOpen
     };
   }

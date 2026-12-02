@@ -206,17 +206,30 @@ def _sha256_file(path: Path) -> str | None:
     return None
 
 
+def _history_base(png_file: Path) -> Path:
+    """A history entry's clean image, kept when the cover had a text overlay saved on it."""
+    return png_file.with_name(f"{png_file.stem}.base.png")
+
+
+def _history_overlay(png_file: Path) -> Path:
+    """A history entry's text overlay layout, so a restored cover's text can still be edited."""
+    return png_file.with_name(f"{png_file.stem}.overlay.json")
+
+
 def _unlink_history_entry(png_file: Path) -> None:
     png_file.unlink(missing_ok=True)
     png_file.with_suffix(".txt").unlink(missing_ok=True)
     png_file.with_name(f"{png_file.stem}.meta.json").unlink(missing_ok=True)
+    _history_base(png_file).unlink(missing_ok=True)
+    _history_overlay(png_file).unlink(missing_ok=True)
 
 
 def _history_entries(take_id: str) -> list[Path]:
     hdir = history_dir(take_id)
     if not hdir.is_dir():
         return []
-    items = [p for p in hdir.iterdir() if p.is_file() and p.suffix == ".png"]
+    # An entry is <id>.png; its clean image (<id>.base.png) is a side file of it, not an entry of its own.
+    items = [p for p in hdir.iterdir() if p.is_file() and p.suffix == ".png" and "." not in p.stem]
     items.sort(key=lambda p: (p.stat().st_mtime_ns, p.stem), reverse=True)
     return items
 
@@ -246,27 +259,38 @@ def archive_current(take_id: str) -> str | None:
     hdir.mkdir(parents=True, exist_ok=True)
     cur_bytes = png.read_bytes()
     cur_digest = _sha256_bytes(cur_bytes)
-    words = words_path(take_id)
-    meta = meta_path(take_id)
 
     for existing in _history_entries(take_id):
         if _sha256_file(existing) == cur_digest:
-            if words.is_file():
-                _atomic_write_text(existing.with_suffix(".txt"), words.read_text(encoding="utf-8"))
-            if meta.is_file():
-                _atomic_write_text(existing.with_name(f"{existing.stem}.meta.json"), meta.read_text(encoding="utf-8"))
+            _write_history_sidecars(take_id, existing)
             os.utime(existing, None)
             _prune_history(take_id)
             return existing.stem
 
     item_id = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
-    _atomic_write_bytes(hdir / f"{item_id}.png", cur_bytes)
-    if words.is_file():
-        _atomic_write_text(hdir / f"{item_id}.txt", words.read_text(encoding="utf-8"))
-    if meta.is_file():
-        _atomic_write_text(hdir / f"{item_id}.meta.json", meta.read_text(encoding="utf-8"))
+    entry = hdir / f"{item_id}.png"
+    _atomic_write_bytes(entry, cur_bytes)
+    _write_history_sidecars(take_id, entry)
     _prune_history(take_id)
     return item_id
+
+
+def _write_history_sidecars(take_id: str, entry: Path) -> None:
+    """The current cover's words, metadata, clean image and text layout, next to its history entry."""
+    pairs = (
+        (words_path(take_id), entry.with_suffix(".txt")),
+        (meta_path(take_id), entry.with_name(f"{entry.stem}.meta.json")),
+        (overlay_path(take_id), _history_overlay(entry)),
+    )
+    for src, dst in pairs:
+        if src.is_file():
+            _atomic_write_text(dst, src.read_text(encoding="utf-8"))
+        else:
+            dst.unlink(missing_ok=True)
+    if base_path(take_id).is_file():
+        _atomic_write_bytes(_history_base(entry), base_path(take_id).read_bytes())
+    else:
+        _history_base(entry).unlink(missing_ok=True)
 
 
 def list_history(take_id: str) -> list[dict[str, Any]]:
@@ -321,6 +345,9 @@ def restore_history(take_id: str, item_id: str) -> bool:
     txt_content = txt_src.read_text(encoding="utf-8") if txt_src.is_file() else None
     meta_src = src.with_name(f"{item_id}.meta.json")
     meta_content = meta_src.read_text(encoding="utf-8") if meta_src.is_file() else None
+    base_src, overlay_src = _history_base(src), _history_overlay(src)
+    base_content = base_src.read_bytes() if base_src.is_file() else None
+    overlay_content = overlay_src.read_text(encoding="utf-8") if overlay_src.is_file() else None
 
     _unlink_history_entry(src)
     for entry in _history_entries(take_id):
@@ -342,6 +369,11 @@ def restore_history(take_id: str, item_id: str) -> bool:
         meta_path(take_id).unlink(missing_ok=True)
     for path in (base_path(take_id), overlay_path(take_id), drawn_path(take_id), thumb_path(take_id), plain_path(take_id)):
         path.unlink(missing_ok=True)
+    # A cover saved with text on it comes back with its clean image and layout, so the text is still editable.
+    if base_content is not None:
+        _atomic_write_bytes(base_path(take_id), base_content)
+    if overlay_content is not None:
+        _atomic_write_text(overlay_path(take_id), overlay_content)
     _prune_history(take_id)
     return True
 
@@ -436,6 +468,7 @@ def info(take_id: str) -> dict[str, Any]:
         "overlay": _read_json(overlay_path(take_id)),
         "meta": _read_json(meta_path(take_id)),
         "history": list_history(take_id),
+        "history_max": MAX_HISTORY,
         "options": OPTIONS_FOR.get(take_id),
         "capabilities": {
             "local_ready": local_ready(),
@@ -443,6 +476,8 @@ def info(take_id: str) -> dict[str, Any]:
             "external_configured": external_api_configured(),
             "external_image_ready": external_ready(),
             "default_art_style": DEFAULT_ART_STYLE,
+            # The style a picture is drawn in when nothing else is typed: Settings' art style, else the default.
+            "settings_art_style": art_style(),
             "default_image_model": image_model(),
             "active_llm_model": cfg.get("model") or "",
             "active_api_url": cfg.get("api_url") or "",
@@ -494,8 +529,14 @@ def forget(take_id: str) -> None:
 
 
 def to_default(take_id: str) -> None:
-    """Back to the default background: the picture goes, and stays gone (the take inside another shows none either)."""
-    forget(take_id)
+    """Back to the default background: the picture goes, and stays gone (the take inside another shows none either).
+    The picture it had moves into the take's previous covers, and those are kept, so it can be brought back."""
+    archive_current(take_id)
+    STATE.pop(take_id, None)
+    OPTIONS_FOR.pop(take_id, None)
+    for path in (png_path(take_id), base_path(take_id), overlay_path(take_id), meta_path(take_id),
+                 drawn_path(take_id), words_path(take_id), plain_path(take_id), thumb_path(take_id)):
+        path.unlink(missing_ok=True)
     art_dir().mkdir(parents=True, exist_ok=True)
     plain_path(take_id).touch()
 

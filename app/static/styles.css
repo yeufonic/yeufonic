@@ -9797,6 +9797,21 @@ body.artwork-open #settings-modal { z-index: 68; }
   border-color: rgb(var(--info-rgb) / 0.35);
   background: rgb(var(--info-rgb) / 0.1);
 }
+.art-notice:not(.hidden) { display: flex; align-items: flex-start; gap: 10px; }
+.art-notice-text { flex: 1; min-width: 0; }
+.art-notice-act {
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.art-notice-act:hover { background: rgb(255 255 255 / 0.08); }
 
 .art-sidebar-body {
   flex: 1 1 0;
@@ -9817,7 +9832,10 @@ body.artwork-open #settings-modal { z-index: 68; }
   background: var(--panel);
   flex-shrink: 0;
 }
-.art-sidebar-foot button { width: 100%; justify-content: center; }
+.art-sidebar-foot > button { width: 100%; justify-content: center; }
+.art-foot-hint { font-size: 11.5px; line-height: 1.45; color: var(--muted); text-align: center; }
+.art-foot-hint.hidden { display: none; }
+.art-foot-hint .link { font-size: inherit; }
 .art-save-overlay-btn.hidden { display: none; }
 .art-save-overlay-btn.dirty {
   border-color: rgb(var(--accent-a-rgb) / 0.6);
@@ -9978,6 +9996,26 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .art-inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .art-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.art-hint .link { font-size: inherit; padding: 0; }
+.art-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.art-group-head { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.art-style-preview {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  padding: 9px 11px;
+  border: 1px dashed var(--input-border);
+  border-radius: 10px;
+  max-height: 6.5em;
+  overflow: auto;
+}
 
 /* Text overlay controls */
 .art-preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -10238,7 +10276,11 @@ body.artwork-open #settings-modal { z-index: 68; }
   flex-shrink: 0;
 }
 .art-history-strip.hidden { display: none; }
-.art-history-head { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.art-history-head { font-size: 11.5px; font-weight: 600; color: var(--muted); display: flex; gap: 10px; align-items: baseline; }
+.art-history-full { font-weight: 400; opacity: 0.85; }
+.art-history-list.is-busy .art-hist-item { cursor: progress; opacity: 0.55; }
+.art-history-list.is-busy .art-hist-item:hover,
+.art-history-list.is-busy .art-hist-item:focus-within { transform: none; border-color: var(--input-border); box-shadow: none; }
 .art-history-list {
   display: flex;
   gap: 8px;
@@ -10250,6 +10292,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-hist-item {
   position: relative;
   z-index: 0;
+  cursor: pointer;
   width: 62px;
   height: 62px;
   border-radius: 9px;
@@ -10280,18 +10323,17 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-hist-actions {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 4px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.08) 0%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.58) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 40%);
   opacity: 0;
   transition: opacity 0.14s;
 }
 .art-hist-item:hover .art-hist-actions,
 .art-hist-item:focus-within .art-hist-actions { opacity: 1; }
-.art-hist-btn,
+.art-hist-item:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 2px; }
 .art-hist-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
   border: 0;
   border-radius: 5px;
   background: rgba(20, 20, 28, 0.9);
@@ -10299,15 +10341,9 @@ body.artwork-open #settings-modal { z-index: 68; }
   font: inherit;
   font-size: 10.5px;
   font-weight: 600;
-  padding: 2px 5px;
-  cursor: pointer;
-}
-.art-hist-del {
-  position: absolute;
-  top: 3px;
-  right: 3px;
   line-height: 1;
   padding: 2px 5px;
+  cursor: pointer;
 }
 /* Large preview of the hovered previous cover (artwork.js: showHistPeek) */
 .art-hist-peek {
