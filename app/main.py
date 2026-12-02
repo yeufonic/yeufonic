@@ -30,7 +30,7 @@ import uuid
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -2913,9 +2913,53 @@ def take_art(take_id: str) -> dict:
 
 class TakeArtIn(BaseModel):
     # An art style for this picture only, in place of Settings' — or, with direct=True, a literal image prompt
-    # sent straight to the image model (Make a new picture with a new prompt).
+    # sent straight to the image model (Make a new picture with a new prompt) — plus optional fine-tune controls
+    # from Artwork Studio.
     style: str | None = Field(None, max_length=artwork.STYLE_MAX)
     direct: bool = False
+    mode: str | None = Field(None, pattern="^(guided|direct)$")
+    prompt: str | None = Field(None, max_length=artwork.STYLE_MAX)
+    use_default_style: bool | None = None
+    include_title: bool | None = None
+    include_song_style: bool | None = None
+    include_lyrics: bool | None = None
+    title_on_cover: str | None = None
+    title_text: str | None = Field(None, max_length=200)
+    sleeve_wear: str | None = Field(None, pattern="^(auto|on|off)$")
+    cut_out: bool | None = None
+    describer: str | None = Field(None, pattern="^(auto|local|take|external)$")
+    llm_model: str | None = Field(None, max_length=200)
+    drawer: str | None = Field(None, pattern="^(auto|local|external)$")
+    klein_model: str | None = Field(None, pattern="^(4b|9b|flux3|fibo2|auto)$")
+    image_model: str | None = Field(None, max_length=200)
+    seed: int | None = Field(None, ge=0, le=2147483647)
+
+
+_FINE_TUNE_FIELDS = (
+    "mode", "prompt", "use_default_style", "include_title", "include_song_style", "include_lyrics",
+    "title_on_cover", "title_text", "sleeve_wear", "cut_out", "describer", "llm_model",
+    "drawer", "klein_model", "image_model", "seed",
+)
+
+
+def _extract_art_options(body: TakeArtIn | None) -> dict[str, Any] | None:
+    if not body:
+        return None
+    opts: dict[str, Any] = {}
+    for key in _FINE_TUNE_FIELDS:
+        val = getattr(body, key, None)
+        if val is not None:
+            opts[key] = val
+    if not opts:
+        return None
+    if "title_on_cover" in opts:
+        pos = str(opts["title_on_cover"]).strip().lower()
+        if pos not in artwork.VALID_TITLE_POSITIONS:
+            raise HTTPException(400, f"invalid title_on_cover value: {opts['title_on_cover']}")
+        opts["title_on_cover"] = pos
+    if body.style is not None:
+        opts["style"] = body.style
+    return opts
 
 
 @app.post("/api/takes/{take_id}/art")
@@ -2926,27 +2970,141 @@ async def make_take_art(take_id: str, body: TakeArtIn | None = None) -> dict:
         raise HTTPException(404, "no such take")
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
-    problem = artwork.drawing_problem()
+    opts = _extract_art_options(body)
+    problem = artwork.resolve_drawing_problem(opts) if opts else artwork.drawing_problem()
     if problem:
         raise HTTPException(400, problem)
-    if body and body.direct:
+    if opts:
+        is_direct = bool((body and body.direct) or opts.get("mode") == "direct")
+        if is_direct and not (opts.get("prompt") or (body.style if body else "") or "").strip():
+            raise HTTPException(400, "Enter a prompt to draw.")
+        jobs.start_art(take_id, (body.style if body else None), direct=is_direct, options=opts)
+    elif body and body.direct:
         jobs.start_art(take_id, body.style, direct=True)
     else:
         jobs.start_art(take_id, (body.style if body else None))
     return artwork.info(take_id)
 
 
-@app.get("/api/takes/{take_id}/art.png")
-def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False, v: str | None = None) -> FileResponse:
-    """The picture, or with `drawn` the image model's own before its background was taken out, or with `thumb` a
-    small copy for the faint backgrounds behind cards.  An address with `v` (the picture's time, which the take
-    lists give) never changes what it holds, so the browser keeps it rather than asking again on every load."""
+@app.post("/api/takes/{take_id}/art/draft-prompt")
+async def draft_take_art_prompt(take_id: str, body: TakeArtIn | None = None) -> dict:
+    """Draft the image prompt for a take without drawing yet, so Artwork Studio can edit it."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    opts = _extract_art_options(body) or {}
+    if body and body.style is not None and "style" not in opts:
+        opts["style"] = body.style
+    try:
+        return await jobs.draft_art_prompt(take, opts)
+    except RuntimeError as exc:
+        msg = str(exc)
+        status = 409 if "song is being made" in msg else 400
+        raise HTTPException(status, msg) from exc
+
+
+@app.post("/api/takes/{take_id}/art/compose")
+async def compose_take_art(
+    take_id: str,
+    image: UploadFile = File(...),
+    overlay: str | None = Form(None),
+) -> dict:
+    """Save a client-composited artwork PNG with its non-destructive text overlay state."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    overlay_obj: dict[str, Any] | None = None
+    if overlay is not None and overlay.strip():
+        try:
+            parsed = json.loads(overlay)
+        except ValueError as exc:
+            raise HTTPException(400, "invalid overlay JSON") from exc
+        if not isinstance(parsed, dict):
+            raise HTTPException(400, "overlay must be a JSON object")
+        overlay_obj = parsed
+    data = await image.read()
+    try:
+        await asyncio.to_thread(artwork.save_composed, take_id, data, overlay_obj)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return artwork.info(take_id)
+
+
+@app.delete("/api/takes/{take_id}/art/overlay")
+def delete_take_art_overlay(take_id: str) -> dict:
+    """Revert a composed text overlay back to the clean pre-overlay image."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    artwork.revert_overlay(take_id)
+    return artwork.info(take_id)
+
+
+@app.post("/api/takes/{take_id}/art/upload")
+async def upload_take_art(take_id: str, image: UploadFile = File(...)) -> dict:
+    """Upload a custom image file to replace this take's cover, archiving the previous one."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    data = await image.read()
+    try:
+        await asyncio.to_thread(artwork.save_upload, take_id, data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return artwork.info(take_id)
+
+
+@app.get("/api/takes/{take_id}/art/history/{item_id}.png")
+def take_art_history_png(take_id: str, item_id: str, v: str | None = None) -> FileResponse:
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    path = artwork.history_png_path(take_id, item_id)
+    if not path:
+        raise HTTPException(404, "no such artwork history item")
     caching = "public, max-age=31536000, immutable" if v else "no-cache"
-    if thumb and not drawn:
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": caching})
+
+
+@app.post("/api/takes/{take_id}/art/history/{item_id}/restore")
+def restore_take_art_history(take_id: str, item_id: str) -> dict:
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    if not artwork.restore_history(take_id, item_id):
+        raise HTTPException(404, "no such artwork history item")
+    return artwork.info(take_id)
+
+
+@app.delete("/api/takes/{take_id}/art/history/{item_id}")
+def delete_take_art_history(take_id: str, item_id: str) -> dict:
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if not artwork.delete_history(take_id, item_id):
+        raise HTTPException(404, "no such artwork history item")
+    return artwork.info(take_id)
+
+
+@app.get("/api/takes/{take_id}/art.png")
+def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
+                 base: bool = False, v: str | None = None) -> FileResponse:
+    """The picture, or with `drawn` the image model's own before its background was taken out, or with `thumb` a
+    small copy for the faint backgrounds behind cards, or with `base` the clean image prior to text overlay.
+    An address with `v` (the picture's time, which the take lists give) never changes what it holds, so the
+    browser keeps it rather than asking again on every load."""
+    caching = "public, max-age=31536000, immutable" if v else "no-cache"
+    if thumb and not drawn and not base:
         made = artwork.thumbnail(take_id)
         if made:
             return FileResponse(made[0], media_type=made[1], headers={"Cache-Control": caching})
-    path = artwork.drawn_path(take_id) if drawn else artwork.png_path(take_id)
+    if base:
+        bpath = artwork.base_path(take_id)
+        path = bpath if bpath.exists() else artwork.png_path(take_id)
+    else:
+        path = artwork.drawn_path(take_id) if drawn else artwork.png_path(take_id)
     if not path.exists():
         raise HTTPException(404, "no picture")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": caching})

@@ -812,6 +812,7 @@
           <div class="hotkey-row"><span class="hk-keys"><kbd>Shift</kbd>+<kbd>V</kbd></span><span class="hk-desc">Variations of chosen take</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>E</kbd></span><span class="hk-desc">Open chosen take in editor</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>J</kbd></span><span class="hk-desc">Open chosen take in Jam</span></div>
+          <div class="hotkey-row"><span class="hk-keys"><kbd>A</kbd></span><span class="hk-desc">Artwork studio for chosen take; again to close</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>I</kbd></span><span class="hk-desc">Take details: prompt, seed, tags, with Copy</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>N</kbd></span><span class="hk-desc">Normalise take, or undo normalisation</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>T</kbd></span><span class="hk-desc">Try more takes with chosen take's score</span></div>
@@ -1935,6 +1936,10 @@
   <div class="modal-box theme-modal-box" id="theme-modal-box"></div>
 </div>
 
+<div id="artwork-modal" class="modal artwork-modal hidden" role="dialog" aria-modal="true" aria-label="Artwork">
+  <div class="modal-box artwork-shell" id="artwork-shell"></div>
+</div>
+
 <script>I18N.translateDom(document.body);</script>
 <script src="/static/abcjs-basic-min.js?v={{VERSION}}"></script>
 <script src="/static/pianoroll.js?v={{VERSION}}"></script>
@@ -1946,5 +1951,6 @@
 <script src="/static/themes.js?v={{VERSION}}"></script>
 <script src="/static/app.js?v={{VERSION}}"></script>
 <script src="/static/jam.js?v={{VERSION}}"></script>
+<script src="/static/artwork.js?v={{VERSION}}"></script>
 </body>
 </html>

@@ -1529,11 +1529,38 @@ O ícone **Imagem** na fileira de cima da janela do editor, ao lado dos outros b
 
 - **Fazer uma imagem nova** a refaz em segundo plano.
   - **Fazer uma imagem nova com um prompt novo**, ao lado aqui, sob a imagem inteira, no menu de imagem do visualizador e num cartão sem imagem, vem por padrão em **Desenhar este prompt diretamente** (enviado direto ao modelo de imagem como escrito, pulando o LLM, o estilo artístico e o prompt das Configurações), com a opção de alternar para **Usar como estilo artístico** (usado no lugar de *Imagens dos takes: estilo artístico* das Configurações só para esta imagem, deixando as Configurações inalteradas).
-- **Usar o fundo padrão** a tira para sempre: nenhuma imagem é feita de novo para aquele take, a menos que você peça.
+- **Usar o fundo padrão** a tira para sempre: nenhuma imagem é feita de novo para aquele take, a menos que você peça. A imagem que ele tinha fica entre as capas anteriores do take, para poder ser recuperada.
 
 Clique na imagem ali para vê-la inteira, tão grande quanto a janela permite; um clique em qualquer lugar ou Esc a guarda e deixa o editor como estava. A imagem inteira tem as mesmas duas opções embaixo: escolha ali **Fazer uma imagem nova** e a imagem continua à vista enquanto a nova é feita, com o que está acontecendo entre os botões, e então troca para a nova quando fica pronta.
 
 No cartão de um take, o quadrado no canto superior esquerdo mostra a imagem quando você aponta para ele. Um take sem imagem oferece ali **Fazer uma imagem nova**, onde este PC pode fazer imagens.
+
+#### O estúdio de artwork {#the-artwork-studio}
+
+O estúdio de artwork dá forma à imagem de um take: a partir do que ela é desenhada, o texto por cima, quem a desenha e as imagens anteriores do take. Abra-o com **A** num take escolhido, com **Estúdio de artwork (A)** no menu Imagem do editor ou com **Ajustar (A)** sob a imagem de um cartão. **A**, Esc, × ou um clique fora o fecha. Se você pôs texto na capa e não salvou, ele pergunta antes. Esc numa caixa de texto só sai da caixa.
+
+A imagem ocupa o meio da janela. Clique nela para vê-la inteira; enquanto houver texto não salvo nela, a visualização completa a mostra como o estúdio. O selo ao lado do nome do take diz como está a capa: **Pronto** como foi feita ou enviada, **Editada** com texto salvo, **Herdada** do take que a contém, **Padrão** para o fundo padrão, **Vazia** quando ainda não há nenhuma. No alto, **Enviar** faz de um arquivo de imagem a capa, **Baixar** salva a capa como você a vê em PNG, e **Fundo padrão** tira a imagem do take.
+
+A aba **Prompt** diz a partir do que a imagem é desenhada, de uma de duas maneiras:
+
+- **Guiado** monta o prompt para você:
+  - **Estilo Hipgnosis padrão** desenha no estilo de capa de disco do app, ou no seu se as Configurações tiverem um (a aba mostra qual). Desligue-o para digitar **Seu estilo artístico**, ou deixe vazio e a imagem segue só a música.
+  - **Deixar o título inspirar a imagem**, **Incluir o estilo da música** e **Incluir a letra** escolhem do que a descrição é feita.
+  - **Indicações visuais adicionais** acrescenta detalhes seus: uma paleta, um ângulo de câmera, objetos.
+  - **Rascunhar o prompt para revisar e editar** escreve o prompt sem desenhar e o passa para Direto, para mudá-lo antes de desenhar.
+- **Direto** envia seu prompt ao modelo de imagem como está escrito. **Rascunhar a partir do take** escreve um para começar, **Carregar o último** traz de volta o prompt da imagem atual, e **Limpar** esvazia a caixa. Cada um pode ser desfeito.
+
+Abaixo dos dois, **Letreiro do modelo de imagem** pede ao modelo que desenhe um título na imagem, onde você escolher, com as palavras que você der. O modelo desenha as letras, então elas podem sair com erros: para palavras exatas, use a aba Texto. **Desgaste da capa** dá à imagem o visual de uma capa de disco gasta. Guiado também tem **Auto**, gasta quando a música soa como um disco antigo; Direto só tem Desligado e Ligado, já que seu prompt é usado como está escrito.
+
+A aba **Texto** põe texto sobre a imagem sem desenhá-la de novo. Os **Layouts rápidos** dão um começo (Clássico, Faixa da capa, Mínimo; Limpar tira o texto), e cada um pode ser desfeito. Adicione camadas suas e dê a cada uma fonte, tamanho, espaçamento, cor, sombra, contorno e fundo. Arraste o texto sobre a imagem, ou escolha um dos nove pontos de ancoragem. **Borda da capa** emoldura a imagem numa capa off-white dos anos 70 ou numa moldura escura de galeria. Acima da imagem, **Com texto** e **Imagem limpa** alternam entre as duas. **Salvar texto** põe o texto na capa; a imagem limpa e o layout são guardados, então o texto pode ser mudado de novo ou tirado com **Voltar à imagem limpa**.
+
+Uma imagem nova mantém o texto que você tinha no estúdio, marcado como não salvo: salve-o para pô-lo na nova capa, ou apague-o.
+
+A aba **Modelo** escolhe quem escreve o prompt e quem desenha, para esta imagem: **Redator de prompts (LLM)**, **Gerador de imagens**, o modelo de desenho local ou o modelo de imagem externo, e uma **Seed**. Uma seed que você digitar vale para cada imagem até você apagá-la: o mesmo prompt dá então a mesma imagem, como lembra a linha sob **Gerar artwork**. **Última** recoloca a seed da imagem atual. **Cortar a borda branca lisa** tira margens brancas uniformes de um recorte. **Tornar isto o padrão para todos os takes** salva nas Configurações o redator de prompts, o gerador de imagens e os modelos.
+
+**Gerar artwork** desenha uma imagem nova com tudo isso. Quando nada pode desenhar, a linha abaixo diz por quê.
+
+**Capas anteriores**, embaixo, guarda as imagens anteriores do take, a mais recente primeiro. Aponte para uma para vê-la maior, e clique nela para torná-la a capa de novo: a que ela substitui se junta às outras, com o texto salvo ainda editável. O × remove uma, com alguns segundos para desfazer. São guardadas até doze; além disso, a mais antiga sai. Uma imagem nova, um envio, uma capa restaurada e **Fundo padrão** guardam todos aqui a capa que substituem.
 
 ### Comparar takes {#comparing-takes}
 
@@ -1618,6 +1645,7 @@ de status dizendo por quê.
 | M | abrir o rack de masterização do take; de novo para fechá-lo |
 | E | abrir o take no editor |
 | J | abrir o take no Jam |
+| A | abrir o estúdio de artwork do take; de novo para fechar |
 | I | os detalhes do take: tudo com que ele foi feito, em palavras, com **Copiar** |
 | N | normalizar o take, ou desfazer se estiver normalizado |
 | V | abrir ou fechar o visualizador |

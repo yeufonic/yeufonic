@@ -228,6 +228,11 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   FLUX.2 klein, FLUX 3 klein or FIBO 2.0 draws it on this PC in a few seconds (install options or helper commands; FLUX.2 klein 9B and
   ComfyUI FLUX 3 klein can be added by hand with step-by-step instructions in the guide) or the external LLM's image model does, and its background is taken out. The editor's **Picture** button makes a new one or goes back
   to the plain background. Without either way to draw, there are no pictures.
+- **The Artwork studio (A).** Shape a take's picture: a guided prompt (the default style or your own, the title,
+  style and words to draw from, a title lettered by the model, sleeve wear) or your own prompt sent as written; text
+  laid over the picture in layers, with fonts, colours, a sleeve border and drag-to-place, kept editable after it is
+  saved; the prompt writer, image generator and seed for this picture; uploading or downloading the cover. Earlier
+  pictures stay in **Previous covers**, up to twelve, to look at and bring back, text and all.
 - **A library.** Every take keeps its score, style, lyrics, seed and settings, so it can be
   reproduced, reworked, starred or deleted. Search by title, style, lyrics or LoRA, in one space or
   all of them. Tick several cards and one button clears them all. Single keys act on the chosen take:

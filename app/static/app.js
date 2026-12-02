@@ -15084,10 +15084,10 @@ function takeKey(event) {
     toggleHotkeys();
     return true;
   }
-  if (key.length !== 1 || 'meivntsdj'.indexOf(key) < 0) { return false; }
+  if (key.length !== 1 || 'meivntsdja'.indexOf(key) < 0) { return false; }
   if (key === 'v' && !event.shiftKey) { return false; }     // V alone is the visualizer; Shift+V is Variations
-  // In playlist view, ignore any take-specific hot keys apart from M for Mastering and J for Jam:
-  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j') {
+  // In playlist view, ignore any take-specific hot keys apart from M for Mastering, J for Jam, and A for Artwork:
+  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a') {
     return false;
   }
   var take = null;
@@ -15104,6 +15104,11 @@ function takeKey(event) {
   }
   var scored = take.abc && take.abc.length > 50 && take.status !== 'queued' && take.status !== 'running';
   var says = function (why) { statusLine(why, 'bad'); return true; };
+  if (key === 'a') {
+    if (event.shiftKey || (window.Visualizer && window.Visualizer.isOpen)) { return false; }
+    if (window.ArtworkStudio) { window.ArtworkStudio.toggleForTake(take); }
+    return true;
+  }
   if (key === 'j') {
     if (!take.has_audio) { return says(t('This take has no sound yet.')); }
     if (window.Jam) { window.Jam.openFromTake(take); }
@@ -15240,6 +15245,7 @@ function ensureCoverPopup() {
           '<div class="cover-popup-none">' + t('No picture yet.') + '</div>' +
           '<button type="button" class="chip cover-popup-make">' + t('Make a new picture') + '</button>' +
           '<button type="button" class="chip cover-popup-make cover-popup-make-own">' + t('Make a new picture with a new prompt') + '</button>' +
+          '<button type="button" class="chip cover-popup-studio">' + t('Fine-tune (A)') + '</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(pop);
@@ -15257,6 +15263,14 @@ function ensureCoverPopup() {
     pop.addEventListener('click', function (e) {
       e.stopPropagation();
       e.preventDefault();
+      if (e.target.closest('.cover-popup-studio')) {
+        var studioTakeId = pop.dataset.take || '';
+        closeCoverPopup(true);
+        if (studioTakeId && window.ArtworkStudio) {
+          window.ArtworkStudio.openForTake(takeById(studioTakeId) || { id: studioTakeId });
+        }
+        return;
+      }
       if (e.target.closest('.cover-popup-make-own')) { makeCoverPicture(pop, true); return; }
       if (e.target.closest('.cover-popup-make')) { makeCoverPicture(pop); return; }
       var artSrc = pop.dataset.art;
@@ -15539,6 +15553,11 @@ function showPicture(src, takeId) {
     makeOwn.className = 'chip';
     makeOwn.dataset.pic = 'make-own';
     makeOwn.textContent = t('Make a new picture with a new prompt');
+    var studioBtn = document.createElement('button');
+    studioBtn.type = 'button';
+    studioBtn.className = 'chip';
+    studioBtn.dataset.pic = 'studio';
+    studioBtn.textContent = t('Fine-tune (A)');
     var plain = document.createElement('button');
     plain.type = 'button';
     plain.className = 'chip';
@@ -15550,11 +15569,18 @@ function showPicture(src, takeId) {
     note.setAttribute('aria-live', 'polite');
     bar.appendChild(make);
     bar.appendChild(makeOwn);
+    bar.appendChild(studioBtn);
     bar.appendChild(note);
     bar.appendChild(plain);
     bar.addEventListener('click', function (e) { e.stopPropagation(); });
     make.addEventListener('click', function () { pictureViewAction(takeId, 'make'); });
     makeOwn.addEventListener('click', function () { pictureViewAction(takeId, 'make-own'); });
+    studioBtn.addEventListener('click', function () {
+      closePicture();
+      if (window.ArtworkStudio) {
+        window.ArtworkStudio.openForTake(takeById(takeId) || { id: takeId });
+      }
+    });
     plain.addEventListener('click', function () { pictureViewAction(takeId, 'plain'); });
     frame.appendChild(bar);
     paintPictureViewButtons(takeId, make, plain);
@@ -15576,6 +15602,8 @@ async function paintPictureViewButtons(takeId, make, plain) {
   make.disabled = making || !State.canDraw;
   var own = make.parentNode && make.parentNode.querySelector('[data-pic="make-own"]');
   if (own) { own.disabled = make.disabled; }
+  var studioBtn = make.parentNode && make.parentNode.querySelector('[data-pic="studio"]');
+  if (studioBtn) { studioBtn.disabled = false; }
   plain.disabled = making || Boolean(art.plain);
   if (making) { watchPictureView(takeId, art); }
 }
@@ -15698,6 +15726,7 @@ async function paintPictureMenu(takeId) {
     : art.plain ? t('This take has the default background.') : (art.has ? '' : (shown || t('No picture yet.')));
   menu.innerHTML = ((take.art ? '<img class="ed-picture-thumb" src="' + esc(artThumb(take.art)) + '" alt="' + t('The take\'s picture') + '" title="' + t('Show the whole picture') + '" role="button" tabindex="0">' : '') +
     (note ? '<p class="ed-picture-note' + (art.state === 'failed' ? ' bad' : '') + '">' + esc(note) + '</p>' : '')) +
+    '<button type="button" role="menuitem" data-pic="studio">' + t('Artwork studio (A)') + '</button>' +
     '<button type="button" role="menuitem" data-pic="make"' + (making || !State.canDraw ? ' disabled' : '') + '>' + t('Make a new picture') + '</button>' +
     '<button type="button" role="menuitem" data-pic="make-own"' + (making || !State.canDraw ? ' disabled' : '') + '>' + t('Make a new picture with a new prompt') + '</button>' +
     '<button type="button" role="menuitem" data-pic="plain"' + (making || art.plain ? ' disabled' : '') + '>' + t('Use the default background') + '</button>';
@@ -15710,6 +15739,13 @@ async function paintPictureMenu(takeId) {
   menu.querySelectorAll('[data-pic]').forEach(function (button) {
     button.addEventListener('click', async function () {
       var kind = this.dataset.pic;
+      if (kind === 'studio') {
+        closePictureMenu();
+        if (window.ArtworkStudio) {
+          window.ArtworkStudio.openForTake(takeById(takeId) || { id: takeId });
+        }
+        return;
+      }
       var make = kind === 'make' || kind === 'make-own';
       var style = null;
       if (kind === 'make-own') {
@@ -18509,6 +18545,10 @@ function wire() {
     if (event.key === 'Escape' && $('storage-modal') && !$('storage-modal').classList.contains('hidden')) { closeStorage(); return; }
     if (event.key === 'Escape' && window.CustomThemes && window.CustomThemes.isOpen()) { window.CustomThemes.closeBuilder(); return; }
     if (event.key === 'Escape' && !$('settings-modal').classList.contains('hidden')) { closeSettings(); return; }
+    if (event.key === 'Escape' && window.ArtworkStudio && window.ArtworkStudio.isOpen()) {
+      if (window.ArtworkStudio.escape) { window.ArtworkStudio.escape(event); } else { window.ArtworkStudio.close(); }
+      return;
+    }
     if (event.key === 'Escape' && !$('score-modal').classList.contains('hidden')) {
       if (scoreView() === 'roll' && window.PianoRoll && window.PianoRoll.hasSelection && window.PianoRoll.hasSelection()) {
         event.preventDefault();
@@ -18701,11 +18741,33 @@ function wire() {
       if (window.Visualizer) { window.Visualizer.toggle(); }
       return;
     }
+    // A opens/closes Artwork Studio from the editor or toggles it closed when already open.
+    var artBlocked = Boolean($('picture-view') || (window.Visualizer && window.Visualizer.isOpen) ||
+      Array.prototype.some.call(document.querySelectorAll('.modal:not(.hidden)'), function (m) {
+        return m.id !== 'artwork-modal' && m.id !== 'editor-modal' && m.id !== 'jam-modal';
+      }));
+    if ((event.key === 'a' || event.key === 'A') && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && !artBlocked) {
+      if (window.ArtworkStudio && window.ArtworkStudio.isOpen()) {
+        event.preventDefault();
+        window.ArtworkStudio.close();
+        return;
+      }
+      if (editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1) {
+        var edTake = editorTake();
+        if (edTake && edTake.id && window.ArtworkStudio) {
+          event.preventDefault();
+          window.ArtworkStudio.openForTake(edTake);
+          return;
+        }
+      }
+    }
     // The editor window, alone (or with the mastering rack over it), shares the persistent bottom player's keys:
     // typing is already left alone above.  Any other window in front keeps them, and the letter keys are the main page's only.
     var rackOverEditor = Editor.rackUp && editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;
     var inEditor = editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;
-    if (!inEditor && document.querySelector('.modal:not(.hidden)')) { return; }
+    var inArtwork = Boolean(window.ArtworkStudio && window.ArtworkStudio.isOpen() && !artBlocked);
+    if (!inEditor && !inArtwork && document.querySelector('.modal:not(.hidden)')) { return; }
     if (event.code === 'Space') {
       event.preventDefault();
       // The button last pressed is let go of: left with the focus, space would press it again as well,
@@ -18714,11 +18776,11 @@ function wire() {
       $('btn-play').click();
     }
     // Shift and an arrow: the previous or next take, through the playlist in the Playlists view, else the list.
-    else if (event.shiftKey && event.key === 'ArrowLeft' && !inEditor) { event.preventDefault(); stepTake(-1); }
-    else if (event.shiftKey && event.key === 'ArrowRight' && !inEditor) { event.preventDefault(); stepTake(1); }
+    else if (event.shiftKey && event.key === 'ArrowLeft' && !inEditor && !inArtwork) { event.preventDefault(); stepTake(-1); }
+    else if (event.shiftKey && event.key === 'ArrowRight' && !inEditor && !inArtwork) { event.preventDefault(); stepTake(1); }
     else if (event.key === 'ArrowLeft') { nudge(-5); }
     else if (event.key === 'ArrowRight') { nudge(5); }
-    else if (!inEditor && takeKey(event)) { event.preventDefault(); }
+    else if (!inEditor && !inArtwork && takeKey(event)) { event.preventDefault(); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); $('volume').value = Math.min(100, Number($('volume').value) + 5); $('volume').dispatchEvent(new Event('input')); }
     else if (event.key === 'ArrowDown') { event.preventDefault(); $('volume').value = Math.max(0, Number($('volume').value) - 5); $('volume').dispatchEvent(new Event('input')); }
   });

@@ -1529,11 +1529,38 @@ Het pictogram **Afbeelding** in de bovenste rij van het editorvenster, naast de 
 
 - **Een nieuwe afbeelding maken** maakt hem opnieuw op de achtergrond.
   - **Een nieuwe afbeelding maken met een nieuwe prompt**, hier ernaast, onder de hele afbeelding, in het afbeeldingsmenu van de visualizer en op een kaart zonder afbeelding, staat standaard op **Deze prompt direct tekenen** (letterlijk rechtstreeks naar het afbeeldingsmodel gestuurd, zonder LLM, kunststijl en instellingenprompt), met een schakelaar naar **Gebruiken als kunststijl** (vervangt *Take-afbeeldingen: kunststijl* uit Instellingen voor alleen deze afbeelding, terwijl Instellingen ongewijzigd blijven).
-- **De standaardachtergrond gebruiken** haalt hem voorgoed weg: voor die take wordt geen afbeelding meer gemaakt, tenzij je erom vraagt.
+- **De standaardachtergrond gebruiken** haalt hem voorgoed weg: voor die take wordt geen afbeelding meer gemaakt, tenzij je erom vraagt. De afbeelding die hij had, blijft bij de eerdere hoezen van de take, zodat je hem terug kunt halen.
 
 Klik daar op de afbeelding om hem helemaal te zien, zo groot als het venster toestaat; een klik ergens of Escape legt hem weg en laat de editor zoals hij was. De hele afbeelding heeft dezelfde twee keuzes eronder: kies daar **Een nieuwe afbeelding maken** en de afbeelding blijft staan terwijl de nieuwe gemaakt wordt, met wat er gebeurt tussen de knoppen, en wisselt dan naar de nieuwe als die klaar is.
 
 Op de kaart van een take toont het vierkantje linksboven de afbeelding als je erop wijst. Een take zonder afbeelding biedt daar in plaats daarvan **Een nieuwe afbeelding maken** aan, waar deze pc afbeeldingen kan maken.
+
+#### De artworkstudio {#the-artwork-studio}
+
+De artworkstudio vormt de afbeelding van één take: waaruit de afbeelding getekend wordt, tekst erover, wie hem tekent, en de eerdere afbeeldingen van de take. Open hem met **A** op een gekozen take, met **Artworkstudio (A)** in het Afbeelding-menu van de editor, of met **Verfijnen (A)** onder de afbeelding van een kaart. **A**, Escape, × of een klik ernaast sluit hem. Heb je tekst op de hoes gezet en niet bewaard, dan vraagt hij het eerst. Escape in een tekstvak verlaat alleen het vak.
+
+De afbeelding vult het midden van het venster. Klik erop om hem helemaal te zien; zolang er onbewaarde tekst op staat, toont het volledige beeld hem zoals de studio hem toont. Het label naast de naam van de take zegt hoe het met de hoes staat: **Klaar** zoals gemaakt of geüpload, **Bewerkt** met bewaarde tekst erop, **Geërfd** van de take waar hij in zit, **Standaard** voor de standaardachtergrond, **Leeg** als er nog geen is. Bovenaan maakt **Uploaden** een afbeeldingsbestand de hoes, bewaart **Downloaden** de hoes zoals je hem ziet als PNG, en haalt **Standaardachtergrond** de afbeelding van de take.
+
+Het tabblad **Prompt** zegt waaruit de afbeelding getekend wordt, op een van twee manieren:
+
+- **Begeleid** bouwt de prompt voor je:
+  - **Standaard Hipgnosis-stijl** tekent in de platenhoesstijl van de app, of in je eigen als Instellingen er een heeft (het tabblad toont welke). Zet hem uit om **Je eigen kunststijl** te typen, of laat dat leeg en de afbeelding volgt alleen het nummer.
+  - **Laat de titel het beeld inspireren**, **Stijl van het nummer meenemen** en **Songtekst meenemen** kiezen waaruit de beschrijving gemaakt wordt.
+  - **Extra visuele aanwijzingen** voegt eigen details toe: een palet, een camerahoek, voorwerpen.
+  - **Prompt opstellen om te bekijken en te bewerken** schrijft de prompt zonder te tekenen en zet hem in Direct, om hem te veranderen voordat je tekent.
+- **Direct** stuurt je prompt naar het beeldmodel zoals je hem schreef. **Opstellen uit take** schrijft er een om mee te beginnen, **Laatste laden** haalt de prompt van de huidige afbeelding terug, en **Wissen** maakt het vak leeg. Elk ervan kan ongedaan worden gemaakt.
+
+Onder beide vraagt **Belettering door het beeldmodel** het model een titel in de afbeelding te tekenen, waar je kiest, met de woorden die je geeft. Het model tekent de letters, dus ze kunnen verkeerd gespeld uitvallen: gebruik voor exacte woorden het tabblad Tekst. **Hoesslijtage** geeft de afbeelding de look van een versleten platenhoes. Begeleid heeft ook **Auto**, versleten als het nummer klinkt als een oude plaat; Direct heeft alleen Uit en Aan, omdat je prompt gebruikt wordt zoals geschreven.
+
+Het tabblad **Tekst** legt tekst over de afbeelding zonder hem opnieuw te tekenen. **Snelle opmaken** helpen je op weg (Klassiek, Hoesband, Minimaal; Wissen haalt de tekst weg), en elk kan ongedaan worden gemaakt. Voeg eigen lagen toe en geef elk een lettertype, grootte, spatiëring, kleur, schaduw, omlijning en achtergrond. Sleep de tekst over de afbeelding, of kies een van negen ankerpunten. **Hoesrand** lijst de afbeelding in met een gebroken witte jaren-70-hoes of een donkere galerijlijst. Boven de afbeelding wisselen **Met tekst** en **Schoon beeld** tussen de twee. **Tekstlaag bewaren** zet de tekst op de hoes; het schone beeld en de opmaak blijven bewaard, zodat de tekst weer veranderd of met **Terug naar het schone beeld** weggehaald kan worden.
+
+Een nieuwe afbeelding houdt de tekst die je in de studio had, gemarkeerd als onbewaard: bewaar hem om hem op de nieuwe hoes te zetten, of wis hem.
+
+Het tabblad **Model** kiest wie de prompt schrijft en wie tekent, voor deze afbeelding: **Promptschrijver (LLM)**, **Beeldgenerator**, het lokale tekenmodel of het externe beeldmodel, en een **Seed**. Een seed die je typt, geldt voor elke afbeelding tot je hem wist: dezelfde prompt geeft dan dezelfde afbeelding, waar de regel onder **Artwork maken** je aan herinnert. **Laatste** zet de seed van de huidige afbeelding terug. **Effen witte rand bijsnijden** haalt gelijkmatige witte marges van een uitsnede. **Maak dit de standaard voor elke take** bewaart de promptschrijver, beeldgenerator en modellen in Instellingen.
+
+**Artwork maken** tekent met dit alles een nieuwe afbeelding. Kan niets tekenen, dan zegt de regel eronder waarom.
+
+**Eerdere hoezen** onderaan bevat de eerdere afbeeldingen van de take, de nieuwste eerst. Wijs er een aan om hem groter te zien, en klik erop om hem weer de hoes te maken: de hoes die hij vervangt, komt bij de andere, met bewaarde tekst nog bewerkbaar. De × verwijdert er een, met een paar seconden om het ongedaan te maken. Er worden er tot twaalf bewaard; daarboven gaat de oudste weg. Een nieuwe afbeelding, een upload, een teruggezette hoes en **Standaardachtergrond** houden allemaal hier de hoes die ze vervangen.
 
 ### Takes vergelijken {#comparing-takes}
 
@@ -1618,6 +1645,7 @@ statusbalk die zegt waarom.
 | M | het masteringrack van de take openen; nog eens om het te sluiten |
 | E | de take in de editor openen |
 | J | de take in Jam openen |
+| A | de artworkstudio van de take openen; nogmaals om te sluiten |
 | I | de details van de take: alles waarmee hij gemaakt is, in woorden, met **Kopiëren** |
 | N | de take normaliseren, of dat ongedaan maken als hij genormaliseerd is |
 | V | de visualizer openen of sluiten |

@@ -1528,11 +1528,38 @@ L'icona **Immagine** nella riga in alto della finestra dell'editor, accanto agli
 
 - **Fai una nuova immagine** la rifà in background.
   - **Fai una nuova immagine con un nuovo prompt**, qui accanto, sotto l’immagine intera, nel menu immagine del visualizzatore e su una scheda senza immagine, usa per default **Disegna direttamente questo prompt** (inviato così com’è al modello di immagini, saltando LLM, stile artistico e prompt delle Impostazioni), con un interruttore per **Usa come stile artistico** al suo posto (usato invece di *Immagini dei take: stile artistico* delle Impostazioni solo per questa immagine, lasciando invariate le Impostazioni).
-- **Usa lo sfondo predefinito** la toglie per sempre: per quel take non si fa più nessuna immagine, a meno che tu non la chieda.
+- **Usa lo sfondo predefinito** la toglie per sempre: per quel take non si fa più nessuna immagine, a meno che tu non la chieda. L'immagine che aveva resta tra le copertine precedenti del take, così si può riprendere.
 
 Clicca l'immagine lì per vederla intera, grande quanto la finestra permette; un clic ovunque o Esc la mette via e lascia l'editor com'era. L'immagine intera ha sotto le stesse due scelte: scegli lì **Fai una nuova immagine** e l'immagine resta visibile mentre si fa la nuova, con ciò che sta accadendo tra i pulsanti, poi passa alla nuova quando è pronta.
 
 Sulla scheda di un take, il quadrato in alto a sinistra mostra l'immagine quando ci passi sopra. Un take senza immagine offre lì invece **Fai una nuova immagine**, dove questo PC può fare immagini.
+
+#### Lo studio artwork {#the-artwork-studio}
+
+Lo studio artwork dà forma all'immagine di un take: da cosa viene disegnata, il testo sopra, chi la disegna e le immagini precedenti del take. Aprilo con **A** su un take scelto, con **Studio artwork (A)** nel menu Immagine dell'editor o con **Rifinisci (A)** sotto l'immagine di una scheda. **A**, Esc, × o un clic fuori lo chiude. Se hai messo del testo sulla copertina senza salvarlo, prima chiede. Esc in una casella di testo esce solo dalla casella.
+
+L'immagine riempie il centro della finestra. Cliccala per vederla intera; finché il testo sopra non è salvato, la vista completa la mostra come la mostra lo studio. Il badge accanto al nome del take dice a che punto è la copertina: **Pronto** com'è stata creata o caricata, **Modificata** con testo salvato, **Ereditata** dal take che la contiene, **Predefinito** per lo sfondo predefinito, **Vuota** se non ce n'è ancora una. In alto, **Carica** fa di un file immagine la copertina, **Scarica** salva la copertina come la vedi in PNG, e **Sfondo predefinito** toglie l'immagine al take.
+
+La scheda **Prompt** dice da cosa viene disegnata l'immagine, in due modi:
+
+- **Guidato** costruisce il prompt per te:
+  - **Stile Hipgnosis predefinito** disegna nello stile da copertina di disco dell'app, o nel tuo se le Impostazioni ne hanno uno (la scheda mostra quale). Disattivalo per scrivere **Il tuo stile artistico**, oppure lascialo vuoto e l'immagine segue solo la canzone.
+  - **Lascia che il titolo ispiri l'immagine**, **Includi lo stile della canzone** e **Includi il testo** scelgono da cosa si fa la descrizione.
+  - **Indicazioni visive aggiuntive** aggiunge dettagli tuoi: una palette, un angolo di ripresa, degli oggetti.
+  - **Abbozza il prompt da controllare e modificare** scrive il prompt senza disegnarlo e lo passa a Diretto, da cambiare prima di disegnare.
+- **Diretto** invia il tuo prompt al modello di immagini così com'è. **Abbozza dal take** ne scrive uno da cui partire, **Carica l'ultimo** riporta il prompt dell'immagine attuale, e **Svuota** svuota la casella. Ognuno si può annullare.
+
+Sotto entrambi, **Scritto dal modello di immagini** chiede al modello di disegnare un titolo nell'immagine, dove e con le parole che scegli. Il modello disegna le lettere, quindi possono uscire sbagliate: per parole esatte usa la scheda Testo. **Usura della copertina** dà all'immagine l'aspetto di una copertina di disco consumata. Guidato ha anche **Auto**, consumata quando la canzone suona come un vecchio disco; Diretto ha solo Spento e Acceso, perché il tuo prompt è usato così com'è.
+
+La scheda **Testo** mette del testo sull'immagine senza ridisegnarla. I **Layout rapidi** ti danno un inizio (Classico, Fascia di copertina, Minimale; Svuota toglie il testo), e ognuno si può annullare. Aggiungi livelli tuoi e dai a ognuno carattere, dimensione, spaziatura, colore, ombra, contorno e sfondo. Trascina il testo sull'immagine, o scegli uno dei nove punti di ancoraggio. **Bordo di copertina** incornicia l'immagine in una copertina bianco sporco anni '70 o in una cornice da galleria scura. Sopra l'immagine, **Con testo** e **Immagine pulita** passano dall'una all'altra. **Salva il testo** mette il testo sulla copertina; l'immagine pulita e il layout restano, così il testo si può cambiare di nuovo o togliere con **Torna all'immagine senza testo**.
+
+Una nuova immagine tiene il testo che avevi nello studio, segnato come non salvato: salvalo per metterlo sulla nuova copertina, o cancellalo.
+
+La scheda **Modello** sceglie chi scrive il prompt e chi disegna, per questa immagine: **Autore del prompt (LLM)**, **Generatore di immagini**, il modello di disegno locale o quello di immagini esterno, e un **Seed**. Un seed che scrivi vale per ogni immagine finché non lo cancelli: lo stesso prompt dà allora la stessa immagine, come ricorda la riga sotto **Genera l'artwork**. **Ultimo** rimette il seed dell'immagine attuale. **Taglia il bordo bianco uniforme** toglie i margini bianchi uniformi da un ritaglio. **Rendili predefiniti per ogni take** salva nelle Impostazioni l'autore del prompt, il generatore di immagini e i modelli.
+
+**Genera l'artwork** disegna una nuova immagine con tutto questo. Quando niente può disegnare, la riga sotto dice perché.
+
+**Copertine precedenti**, in basso, tiene le immagini precedenti del take, la più recente per prima. Puntane una per vederla più grande, e cliccala per farla tornare copertina: quella che sostituisce si unisce alle altre, con il testo salvato ancora modificabile. La × ne toglie una, con qualche secondo per annullare. Se ne tengono fino a dodici; oltre, la più vecchia se ne va. Una nuova immagine, un caricamento, una copertina ripristinata e **Sfondo predefinito** tengono tutti qui la copertina che sostituiscono.
 
 ### Confrontare i take {#comparing-takes}
 
@@ -1617,6 +1644,7 @@ di stato che dice perché.
 | M | apri il rack di mastering del take; di nuovo per chiuderlo |
 | E | apri il take nell'editor |
 | J | apri il take in Jam |
+| A | apri lo studio artwork del take; di nuovo per chiuderlo |
 | I | i dettagli del take: tutto ciò con cui è stato fatto, a parole, con **Copia** |
 | N | normalizza il take, o annulla se è normalizzato |
 | V | apri o chiudi il visualizzatore |

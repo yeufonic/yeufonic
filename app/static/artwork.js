@@ -1,0 +1,2726 @@
+/* ============================================================================
+   Artwork Studio — fine-tune prompt control, provider selection, interactive
+   text overlay, upload, and history for a take's cover art (hotkey: A).
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  var _I18N = window.I18N || { t: function (k) { return k; }, tr: function (k) { return k; } };
+  var t = _I18N.t;
+  var tr = _I18N.tr;
+
+  function escHtml(s) {
+    if (typeof window.esc === 'function') { return window.esc(s); }
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function readSetting(key, fallback) {
+    if (typeof window.setting === 'function') { return window.setting(key, fallback); }
+    var s = window.State && window.State.settings ? window.State.settings : {};
+    var v = s[key];
+    return (v === undefined || v === null || v === '') ? fallback : v;
+  }
+
+  function findTake(id) {
+    if (!id) { return null; }
+    if (typeof window.takeById === 'function') {
+      var found = window.takeById(id);
+      if (found) { return found; }
+    }
+    var takes = (window.State && window.State.takes) || [];
+    for (var i = 0; i < takes.length; i++) {
+      if (takes[i].id === id) { return takes[i]; }
+    }
+    return null;
+  }
+
+  function cleanSongTitle(raw) {
+    var base = String(raw || '').split(' \u00b7 ')[0].trim();
+    if (!base || base.toLowerCase() === 'untitled') { return ''; }
+    return base;
+  }
+
+  var MAX_KEY = 'yeufonic.artMax';
+  var ART_STATES = {
+    queued: t('Waiting its turn…'),
+    writing: t('Writing prompt…'),
+    drawing: t('Drawing…'),
+    cutting: t('Finishing…')
+  };
+
+  var FONT_OPTIONS = [
+    { id: 'serif', label: t('Classic Serif'), family: 'Georgia, "Times New Roman", serif', italic: false },
+    { id: 'sans', label: t('Modern Sans'), family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', italic: false },
+    { id: 'geometric', label: t('Geometric'), family: '"Trebuchet MS", "Segoe UI", sans-serif', italic: false },
+    { id: 'poster', label: t('Poster Condensed'), family: 'Impact, "Arial Narrow", "Helvetica Neue", sans-serif', italic: false },
+    { id: 'editorial', label: t('Editorial Serif'), family: '"Palatino Linotype", "Book Antiqua", Palatino, serif', italic: false },
+    { id: 'mono', label: t('Typewriter Mono'), family: 'ui-monospace, "Cascadia Code", "Courier New", monospace', italic: false },
+    { id: 'italicserif', label: t('Italic Serif'), family: 'Georgia, "Times New Roman", serif', italic: true }
+  ];
+
+  var SWATCHES = ['#e8c56b', '#f5f0e6', '#ffffff', '#18181c', '#e14c5a', '#93c5fd'];
+
+  var ANCHOR_POINTS = [
+    { id: 'tl', x: 0.08, y: 0.13, align: 'left', label: t('Top left') },
+    { id: 'tc', x: 0.50, y: 0.13, align: 'center', label: t('Top centre') },
+    { id: 'tr', x: 0.92, y: 0.13, align: 'right', label: t('Top right') },
+    { id: 'ml', x: 0.08, y: 0.50, align: 'left', label: t('Middle left') },
+    { id: 'mc', x: 0.50, y: 0.50, align: 'center', label: t('Centre') },
+    { id: 'mr', x: 0.92, y: 0.50, align: 'right', label: t('Middle right') },
+    { id: 'bl', x: 0.08, y: 0.87, align: 'left', label: t('Bottom left') },
+    { id: 'bc', x: 0.50, y: 0.87, align: 'center', label: t('Bottom centre') },
+    { id: 'br', x: 0.92, y: 0.87, align: 'right', label: t('Bottom right') }
+  ];
+
+  var _layerSeq = 1;
+  function nextLayerId() {
+    _layerSeq += 1;
+    return 'layer-' + Date.now().toString(36) + '-' + _layerSeq;
+  }
+
+  function makeLayer(overrides) {
+    return Object.assign({
+      id: nextLayerId(),
+      name: t('Text'),
+      text: '',
+      visible: true,
+      x: 0.50,
+      y: 0.14,
+      align: 'center',
+      font: 'serif',
+      size: 74,
+      bold: false,
+      italic: false,
+      uppercase: true,
+      letterSpacing: 3,
+      color: '#e8c56b',
+      opacity: 100,
+      shadow: 'soft',
+      outline: 'none',
+      outlineColor: '#0c0c10',
+      backing: 'none'
+    }, overrides || {});
+  }
+
+  function cloneOverlay(ov) {
+    if (!ov || typeof ov !== 'object') { return { border: 'none', layers: [] }; }
+    var layers = Array.isArray(ov.layers) ? ov.layers.map(function (l) {
+      return Object.assign({}, makeLayer(), l, { id: l.id || nextLayerId() });
+    }) : [];
+    return {
+      border: ov.border === 'offwhite' || ov.border === 'dark' ? ov.border : 'none',
+      layers: layers
+    };
+  }
+
+  var S = {
+    open: false,
+    maximized: false,
+    takeId: null,
+    take: null,
+    art: null,
+    tab: 'prompt',
+    promptMode: 'guided',
+    guided: {
+      useDefaultStyle: true,
+      includeTitle: true,
+      includeSongStyle: true,
+      includeLyrics: true,
+      artStyle: '',
+      direction: '',
+      titleOnCover: 'off',
+      titleText: '',
+      sleeveWear: 'auto'
+    },
+    direct: {
+      prompt: '',
+      titleOnCover: 'off',
+      titleText: '',
+      sleeveWear: 'off',
+      cutOut: true
+    },
+    model: {
+      describer: 'auto',
+      llmModel: '',
+      llmModels: [],
+      llmModelsStatus: '',
+      drawer: 'auto',
+      kleinModel: '4b',
+      imageModel: '',
+      seed: '',
+      cutOut: true
+    },
+    overlay: { border: 'none', layers: [] },
+    activeLayerId: null,
+    previewBaseOnly: false,
+    overlayDirty: false,
+    showPromptUsed: false,
+    drafting: false,
+    savingOverlay: false,
+    uploading: false,
+    restoringHistory: false,
+    imgNonce: 0,
+    pollTimer: null,
+    baseImage: null,
+    baseImageUrl: '',
+    baseImageLoaded: false,
+    layerBoxes: [],
+    drag: null,
+    notice: null,
+    pendingHistDel: null,
+    histSig: '',
+    closing: false
+  };
+
+  function readMaximizedPref() {
+    try { return localStorage.getItem(MAX_KEY) === '1'; } catch (err) { return false; }
+  }
+
+  function writeMaximizedPref(val) {
+    try { localStorage.setItem(MAX_KEY, val ? '1' : '0'); } catch (err) { /* ignore */ }
+  }
+
+  /* A message at the top of the sidebar.  Errors stay until something replaces them; anything else fades
+     after a few seconds unless opts.sticky (work still under way).  opts.action adds a button, e.g. Undo. */
+  var noticeTimer = 0;
+  function setNotice(text, kind, opts) {
+    opts = opts || {};
+    clearTimeout(noticeTimer);
+    S.notice = text ? { text: text, kind: kind || 'info', action: opts.action || null } : null;
+    paintNotice();
+    if (S.notice && S.notice.kind !== 'bad' && !opts.sticky) {
+      var shown = S.notice;
+      noticeTimer = setTimeout(function () {
+        if (S.notice === shown) { setNotice(null); }
+      }, shown.action ? 9000 : 4500);
+    }
+  }
+
+  function paintNotice() {
+    var el = document.getElementById('art-studio-notice');
+    if (!el) { return; }
+    if (!S.notice || !S.notice.text) {
+      el.textContent = '';
+      el.className = 'art-notice hidden';
+      return;
+    }
+    el.className = 'art-notice ' + (S.notice.kind || 'info');
+    el.innerHTML = '<span class="art-notice-text">' + escHtml(S.notice.text) + '</span>' +
+      (S.notice.action ? '<button type="button" class="art-notice-act">' + escHtml(S.notice.action.label) + '</button>' : '');
+    var act = el.querySelector('.art-notice-act');
+    if (act) {
+      var action = S.notice.action;
+      act.addEventListener('click', function () {
+        setNotice(null);
+        action.run();
+      });
+    }
+  }
+
+  /* Say what just happened, with an Undo button that runs undoFn. */
+  function offerUndo(text, undoFn) {
+    setNotice(text, 'good', { action: { label: t('Undo'), run: undoFn } });
+  }
+
+  function snapshotOverlay() {
+    return {
+      overlay: JSON.parse(JSON.stringify(S.overlay)),
+      activeLayerId: S.activeLayerId,
+      dirty: S.overlayDirty
+    };
+  }
+
+  function restoreOverlaySnapshot(snap) {
+    S.overlay = snap.overlay;
+    S.activeLayerId = snap.activeLayerId;
+    S.overlayDirty = snap.dirty;
+    S.previewBaseOnly = false;
+    renderCanvas();
+    paintTopActions();
+    paintSidebar();
+    paintFooterActions();
+    paintStageChrome();
+  }
+
+  /* Text on the cover that would be lost: edited and not saved, and either showing or replacing saved text. */
+  function overlayUnsaved() {
+    return Boolean(S.overlayDirty && (hasActiveOverlay() || (S.art && S.art.overlay)));
+  }
+
+  /* Ask before an action throws away unsaved text; resolves true to go ahead. */
+  async function okToDropOverlay(confirmText) {
+    if (!overlayUnsaved()) { return true; }
+    var msg = t('The text you put on this cover has not been saved. It will be lost.');
+    if (typeof window.confirmModal !== 'function') { return window.confirm(msg); }
+    return Boolean(await window.confirmModal({
+      title: t('Unsaved text on the cover'),
+      message: msg,
+      confirmText: confirmText || t('Discard text'),
+      cancelText: t('Keep editing'),
+      danger: true
+    }));
+  }
+
+  function isBusyState(state) {
+    return Boolean(state && ART_STATES[state]);
+  }
+
+  function activeLayer() {
+    if (!S.overlay.layers.length) { return null; }
+    for (var i = 0; i < S.overlay.layers.length; i++) {
+      if (S.overlay.layers[i].id === S.activeLayerId) { return S.overlay.layers[i]; }
+    }
+    return S.overlay.layers[0];
+  }
+
+  function hasActiveOverlay() {
+    return S.overlay.border !== 'none' || S.overlay.layers.some(function (l) {
+      return l.visible !== false && String(l.text || '').trim().length > 0;
+    });
+  }
+
+  function noGeneratorReason() {
+    var choice = S.model.drawer || 'auto';
+    if (choice === 'local') { return t('The drawing model for this PC is not installed.'); }
+    if (choice === 'external') { return t('The external image model is not set up in Settings.'); }
+    return t('No image generator is set up yet.');
+  }
+
+  function canDrawNow() {
+    var caps = (S.art && S.art.capabilities) || {};
+    var drawerChoice = S.model.drawer || 'auto';
+    if (drawerChoice === 'local') {
+      return Boolean(caps.local_ready || (window.State && window.State.klein && (window.State.klein.installed || []).length));
+    }
+    if (drawerChoice === 'external') {
+      return Boolean(caps.external_configured);
+    }
+    return Boolean(
+      caps.local_ready ||
+      caps.external_image_ready ||
+      (window.State && (window.State.canDraw || window.State.picturesPossible))
+    );
+  }
+
+  function initDefaultsFromTake(take) {
+    var title = cleanSongTitle(take && take.title);
+    S.tab = 'prompt';
+    S.promptMode = 'guided';
+    S.guided = {
+      useDefaultStyle: true,
+      includeTitle: true,
+      includeSongStyle: true,
+      includeLyrics: Boolean((take && take.lyrics || '').trim()),
+      artStyle: '',
+      direction: '',
+      titleOnCover: readSetting('art.title', 'off') === 'on' ? 'auto' : 'off',
+      titleText: title,
+      sleeveWear: 'auto'
+    };
+    S.direct = {
+      prompt: '',
+      titleOnCover: 'off',
+      titleText: title,
+      sleeveWear: 'off',
+      cutOut: true
+    };
+    S.model = {
+      describer: readSetting('art.words', 'auto'),
+      llmModel: readSetting('llm.model', ''),
+      llmModels: (window.State && Array.isArray(window.State.llmModels)) ? window.State.llmModels.slice() : [],
+      llmModelsStatus: '',
+      drawer: readSetting('art.drawer', 'auto'),
+      kleinModel: readSetting('art.klein', '4b'),
+      imageModel: readSetting('art.model', ''),
+      seed: '',
+      cutOut: true
+    };
+    S.overlay = { border: 'none', layers: [] };
+    S.activeLayerId = null;
+    S.previewBaseOnly = false;
+    S.overlayDirty = false;
+    S.showPromptUsed = false;
+    S.drafting = false;
+    S.savingOverlay = false;
+    S.uploading = false;
+    S.restoringHistory = false;
+    S.notice = null;
+  }
+
+  function hydrateOptions(opts) {
+    if (!opts || typeof opts !== 'object') { return; }
+    if (opts.mode === 'direct' || opts.mode === 'guided') {
+      S.promptMode = opts.mode;
+    }
+    if (opts.mode === 'direct') {
+      if (typeof opts.prompt === 'string') { S.direct.prompt = opts.prompt; }
+      if (opts.title_on_cover) { S.direct.titleOnCover = opts.title_on_cover; }
+      if (typeof opts.title_text === 'string') { S.direct.titleText = opts.title_text; }
+      if (opts.sleeve_wear) { S.direct.sleeveWear = opts.sleeve_wear; }
+      if (typeof opts.cut_out === 'boolean') { S.direct.cutOut = opts.cut_out; S.model.cutOut = opts.cut_out; }
+    } else {
+      if (typeof opts.use_default_style === 'boolean') { S.guided.useDefaultStyle = opts.use_default_style; }
+      if (typeof opts.include_title === 'boolean') { S.guided.includeTitle = opts.include_title; }
+      if (typeof opts.include_song_style === 'boolean') { S.guided.includeSongStyle = opts.include_song_style; }
+      if (typeof opts.include_lyrics === 'boolean') { S.guided.includeLyrics = opts.include_lyrics; }
+      if (typeof opts.style === 'string') { S.guided.artStyle = opts.style; }
+      // Older choices could pair the default toggle with a typed style; the typed style is what was meant.
+      if (S.guided.artStyle.trim() && S.guided.artStyle.trim() !== defaultStyleText()) { S.guided.useDefaultStyle = false; }
+      if (S.guided.useDefaultStyle) { S.guided.artStyle = ''; }
+      if (typeof opts.prompt === 'string') { S.guided.direction = opts.prompt; }
+      if (opts.title_on_cover) { S.guided.titleOnCover = opts.title_on_cover; }
+      if (typeof opts.title_text === 'string') { S.guided.titleText = opts.title_text; }
+      if (opts.sleeve_wear) { S.guided.sleeveWear = opts.sleeve_wear; }
+      if (typeof opts.cut_out === 'boolean') { S.model.cutOut = opts.cut_out; }
+    }
+    if (opts.describer) { S.model.describer = opts.describer; }
+    if (typeof opts.llm_model === 'string') { S.model.llmModel = opts.llm_model; }
+    if (opts.drawer) { S.model.drawer = opts.drawer; }
+    if (opts.klein_model) { S.model.kleinModel = opts.klein_model; }
+    if (typeof opts.image_model === 'string') { S.model.imageModel = opts.image_model; }
+  }
+
+  /* The style a picture gets when the default is on: Settings' art style, else the built-in one. */
+  function defaultStyleText() {
+    var caps = (S.art && S.art.capabilities) || {};
+    return String(caps.settings_art_style || readSetting('art.style', '') || caps.default_art_style || '').trim();
+  }
+
+  function defaultStyleIsBuiltIn() {
+    var caps = (S.art && S.art.capabilities) || {};
+    return !caps.default_art_style || defaultStyleText() === String(caps.default_art_style).trim();
+  }
+
+  function extractPromptBody(wordsText) {
+    var raw = String(wordsText || '').trim();
+    if (!raw) { return ''; }
+    return raw.replace(/\n\n\(Described by [\s\S]*?\)\s*$/, '').trim();
+  }
+
+  function extractAttribution(wordsText) {
+    var raw = String(wordsText || '').trim();
+    var m = raw.match(/\((Described by [^)]+)\)\s*$/);
+    if (m) { return m[1]; }
+    if (raw === 'Uploaded image.') { return t('Uploaded image'); }
+    return '';
+  }
+
+  function loadBaseImageForTake() {
+    var take = S.take;
+    var art = S.art;
+    var url = '';
+    if (art && art.has) {
+      url = '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?base=1&v=' +
+        encodeURIComponent((art.v || 0) + '_' + (art.has_base ? 1 : 0) + '_' + (S.imgNonce || 0));
+    } else if (take && take.art) {
+      url = take.art;
+    }
+    if (!url) {
+      S.baseImage = null;
+      S.baseImageUrl = '';
+      S.baseImageLoaded = false;
+      renderCanvas();
+      paintTopActions();
+      paintFooterActions();
+      return;
+    }
+    if (S.baseImageUrl === url && S.baseImageLoaded) {
+      renderCanvas();
+      paintTopActions();
+      paintFooterActions();
+      return;
+    }
+    S.baseImageUrl = url;
+    S.baseImageLoaded = false;
+    var img = new Image();
+    img.onload = function () {
+      if (S.baseImageUrl !== url) { return; }
+      S.baseImage = img;
+      S.baseImageLoaded = true;
+      renderCanvas();
+      paintTopActions();
+      paintFooterActions();
+    };
+    img.onerror = function () {
+      if (S.baseImageUrl !== url) { return; }
+      S.baseImage = null;
+      S.baseImageLoaded = false;
+      renderCanvas();
+      paintTopActions();
+      paintFooterActions();
+    };
+    img.src = url;
+  }
+
+  function applyArtInfo(art, opts) {
+    opts = opts || {};
+    var prevV = S.art ? S.art.v : null;
+    var prevHas = S.art ? S.art.has : false;
+    var prevHasBase = S.art ? S.art.has_base : false;
+    S.art = art || null;
+
+    if (art && art.capabilities) {
+      if (!S.model.llmModel && art.capabilities.active_llm_model) {
+        S.model.llmModel = art.capabilities.active_llm_model;
+      }
+    }
+
+    if (opts.initial && art) {
+      var savedOpts = art.options || (art.meta && art.meta.options) || null;
+      if (savedOpts) {
+        hydrateOptions(savedOpts);
+      } else if (art.prompt) {
+        S.promptMode = 'direct';
+        S.direct.prompt = art.prompt;
+      } else if (art.style && art.style.trim() !== defaultStyleText()) {
+        // A style typed for this take's last picture (not just the Settings one): show it as its own.
+        S.guided.artStyle = art.style;
+        S.guided.useDefaultStyle = false;
+      }
+      S.overlay = cloneOverlay(art.overlay);
+      S.activeLayerId = S.overlay.layers.length ? S.overlay.layers[0].id : null;
+      S.overlayDirty = false;
+    } else if (opts.syncOverlay && art) {
+      S.overlay = cloneOverlay(art.overlay);
+      S.activeLayerId = S.overlay.layers.length ? S.overlay.layers[0].id : null;
+      S.overlayDirty = false;
+    }
+
+    if (opts.initial || !art || art.v !== prevV || art.has !== prevHas || art.has_base !== prevHasBase) {
+      loadBaseImageForTake();
+    }
+    paintHeaderStatus();
+    paintTopActions();
+    paintSidebar();
+    paintFooterActions();
+    paintStageChrome();
+    paintHistory();
+  }
+
+  /* ------------------------------------------------------------ payload builders */
+  function buildGeneratePayload(forceGuided) {
+    var mode = forceGuided ? 'guided' : S.promptMode;
+    var payload = {
+      mode: mode,
+      describer: S.model.describer || 'auto',
+      drawer: S.model.drawer || 'auto',
+      klein_model: S.model.kleinModel || '4b',
+      cut_out: Boolean(S.model.cutOut)
+    };
+    if (S.model.describer === 'external' && S.model.llmModel.trim()) {
+      payload.llm_model = S.model.llmModel.trim();
+    }
+    if (S.model.imageModel.trim()) {
+      payload.image_model = S.model.imageModel.trim();
+    }
+    var rawSeed = String(S.model.seed || '').trim();
+    if (rawSeed !== '' && /^\d+$/.test(rawSeed)) {
+      payload.seed = Math.min(2147483647, Math.max(0, parseInt(rawSeed, 10)));
+    }
+    if (mode === 'direct') {
+      payload.direct = true;
+      payload.prompt = S.direct.prompt || '';
+      payload.title_on_cover = S.direct.titleOnCover || 'off';
+      payload.title_text = S.direct.titleText || '';
+      payload.sleeve_wear = S.direct.sleeveWear || 'off';
+    } else {
+      payload.use_default_style = Boolean(S.guided.useDefaultStyle);
+      payload.include_title = Boolean(S.guided.includeTitle);
+      payload.include_song_style = Boolean(S.guided.includeSongStyle);
+      payload.include_lyrics = Boolean(S.guided.includeLyrics);
+      var styleVal = (S.guided.artStyle || '').trim();
+      if (!S.guided.useDefaultStyle && styleVal) {
+        payload.style = styleVal;
+      }
+      if ((S.guided.direction || '').trim()) {
+        payload.prompt = S.guided.direction.trim();
+      }
+      payload.title_on_cover = S.guided.titleOnCover || 'off';
+      payload.title_text = S.guided.titleText || '';
+      payload.sleeve_wear = S.guided.sleeveWear || 'auto';
+    }
+    return payload;
+  }
+
+  /* ------------------------------------------------------------ polling & API actions */
+  function stopPolling() {
+    if (S.pollTimer) {
+      clearTimeout(S.pollTimer);
+      S.pollTimer = null;
+    }
+  }
+
+  function schedulePolling() {
+    stopPolling();
+    if (!S.open || !S.takeId) { return; }
+    S.pollTimer = setTimeout(async function () {
+      if (!S.open || !S.takeId) { return; }
+      var tid = S.takeId;
+      try {
+        var latest = await window.api('/api/takes/' + encodeURIComponent(tid) + '/art');
+        if (!S.open || S.takeId !== tid) { return; }
+        var wasBusy = isBusyState(S.art && S.art.state);
+        var prevV = S.art ? S.art.v : null;
+        applyArtInfo(latest, { syncOverlay: false });
+        if (isBusyState(latest.state)) {
+          schedulePolling();
+        } else if (wasBusy) {
+          if (latest.state === 'failed') {
+            setNotice(tr(latest.error) || t('Artwork generation failed.'), 'bad');
+          } else if (latest.v !== prevV && hasActiveOverlay()) {
+            // The new picture is saved without text.  The text stays in the editor, marked unsaved, so what is
+            // shown here is never mistaken for the cover the library has.
+            S.overlayDirty = true;
+            paintSidebarTabs();
+            paintFooterActions();
+            setNotice(t('New artwork is ready. Your text is still on it here: Save text overlay to keep it on the cover, or clear it in the Text tab.'), 'good', { sticky: true });
+          } else {
+            setNotice(t('New artwork is ready.'), 'good');
+          }
+          await refreshTakesAndSync();
+        }
+      } catch (err) {
+        if (S.open && S.takeId === tid) { schedulePolling(); }
+      }
+    }, 1500);
+  }
+
+  async function refreshTakesAndSync() {
+    if (typeof window.loadTakes === 'function') {
+      try { await window.loadTakes(); } catch (err) { /* poll retries */ }
+    }
+    var updated = findTake(S.takeId);
+    if (updated) { S.take = updated; }
+    if (typeof window.paintEdPicture === 'function') { window.paintEdPicture(); }
+    if (typeof window.pollState === 'function') { window.pollState(); }
+  }
+
+  async function handleGenerate() {
+    if (!S.takeId || isBusyState(S.art && S.art.state)) { return; }
+    if (S.promptMode === 'direct' && !(S.direct.prompt || '').trim()) {
+      setNotice(t('Enter a prompt first, or draft one from the take.'), 'bad');
+      var directBox = document.getElementById('art-direct-prompt');
+      if (directBox) { directBox.focus(); }
+      return;
+    }
+    if (!canDrawNow()) {
+      setNotice(t('No image generator is ready with the selected provider.'), 'bad');
+      return;
+    }
+    setNotice(null);
+    var payload = buildGeneratePayload();
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: false });
+      schedulePolling();
+      if (typeof window.pollState === 'function') { window.pollState(); }
+    } catch (err) {
+      setNotice(err.message || t('Could not start artwork generation.'), 'bad');
+    }
+  }
+
+  function snapshotPrompt() {
+    return { mode: S.promptMode, direct: Object.assign({}, S.direct) };
+  }
+
+  function restorePromptSnapshot(snap) {
+    S.promptMode = snap.mode;
+    S.direct = snap.direct;
+    paintSidebar();
+    paintFooterActions();
+  }
+
+  async function handleDraftPrompt() {
+    if (!S.takeId || S.drafting) { return; }
+    S.drafting = true;
+    setNotice(t('Drafting prompt…'), 'info', { sticky: true });
+    paintSidebar();
+    try {
+      var payload = buildGeneratePayload(true);
+      var before = snapshotPrompt();
+      var res = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/draft-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      S.direct.prompt = (res && res.prompt) || '';
+      // The draft already has the lettered title and the sleeve wear written into it: asking again would
+      // add them twice.
+      S.direct.titleOnCover = 'off';
+      S.direct.sleeveWear = 'off';
+      S.promptMode = 'direct';
+      offerUndo(t('Drafted by {writer}. Any title or sleeve wear is written into the prompt. Edit freely, then generate.', { writer: (res && res.writer) || t('prompt writer') }),
+        function () { restorePromptSnapshot(before); });
+    } catch (err) {
+      setNotice(err.message || t('Could not draft prompt.'), 'bad');
+    } finally {
+      S.drafting = false;
+      paintSidebar();
+      paintFooterActions();
+    }
+  }
+
+  async function handleSaveOverlay() {
+    if (!S.takeId || S.savingOverlay || isBusyState(S.art && S.art.state)) { return; }
+    S.savingOverlay = true;
+    paintFooterActions();
+    setNotice(t('Saving overlay…'), 'info', { sticky: true });
+    try {
+      var blob = await exportComposedBlob();
+      var fd = new FormData();
+      fd.append('image', blob, 'artwork.png');
+      fd.append('overlay', JSON.stringify(S.overlay));
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/compose', {
+        method: 'POST',
+        body: fd
+      });
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Saved text overlay to cover.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not save text overlay.'), 'bad');
+    } finally {
+      S.savingOverlay = false;
+      paintFooterActions();
+    }
+  }
+
+  async function handleRevertOverlay() {
+    if (!S.takeId || isBusyState(S.art && S.art.state)) { return; }
+    setNotice(null);
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/overlay', {
+        method: 'DELETE'
+      });
+      S.overlay = { border: 'none', layers: [] };
+      S.activeLayerId = null;
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Reverted to clean image.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not revert overlay.'), 'bad');
+    }
+  }
+
+  async function handleUploadFile(file) {
+    if (!file || !S.takeId || S.uploading || isBusyState(S.art && S.art.state)) { return; }
+    if (!(await okToDropOverlay(t('Discard text and upload')))) { return; }
+    S.uploading = true;
+    paintTopActions();
+    setNotice(t('Uploading image…'), 'info', { sticky: true });
+    try {
+      var fd = new FormData();
+      fd.append('image', file, file.name || 'cover.png');
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/upload', {
+        method: 'POST',
+        body: fd
+      });
+      S.overlay = { border: 'none', layers: [] };
+      S.activeLayerId = null;
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Uploaded cover image.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not upload image.'), 'bad');
+    } finally {
+      S.uploading = false;
+      paintTopActions();
+    }
+  }
+
+  async function handleDefaultBackground() {
+    if (!S.takeId || isBusyState(S.art && S.art.state)) { return; }
+    if (typeof window.confirmModal === 'function') {
+      var ok = await window.confirmModal({
+        title: t('Use the default background'),
+        message: (overlayUnsaved() ? t('The text you put on this cover has not been saved and will be lost.') + ' ' : '') +
+          (S.art && S.art.has
+            ? t('The current cover moves to Previous covers, so you can bring it back.')
+            : t('This take will show the default background.')),
+        confirmText: t('Use default background')
+      });
+      if (!ok) { return; }
+    }
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art', { method: 'DELETE' });
+      S.overlay = { border: 'none', layers: [] };
+      S.activeLayerId = null;
+      S.overlayDirty = false;
+      S.baseImage = null;
+      S.baseImageUrl = '';
+      S.baseImageLoaded = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Using default background.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not reset artwork.'), 'bad');
+    }
+  }
+
+  async function handleRestoreHistory(itemId) {
+    if (!S.takeId || !itemId || S.restoringHistory) { return; }
+    if (isBusyState(S.art && S.art.state)) {
+      setNotice(t('Wait until the new picture is made, then pick a previous cover.'), 'info');
+      return;
+    }
+    if (!(await okToDropOverlay(t('Discard text and restore')))) { return; }
+    S.restoringHistory = true;
+    paintHistory();
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/history/' + encodeURIComponent(itemId) + '/restore', {
+        method: 'POST'
+      });
+      S.imgNonce += 1;
+      S.baseImageUrl = '';
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Restored cover from history.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not restore artwork.'), 'bad');
+    } finally {
+      S.restoringHistory = false;
+      paintHistory();
+    }
+  }
+
+  /* Removing a previous cover hides it at once and offers Undo; the file goes when the Undo has gone
+     (or sooner: another removal, closing the studio, leaving the page). */
+  function handleDeleteHistory(itemId) {
+    if (!S.takeId || !itemId) { return; }
+    commitHistoryDelete();
+    var pending = { takeId: S.takeId, id: itemId, timer: 0 };
+    pending.timer = setTimeout(commitHistoryDelete, 9000);
+    S.pendingHistDel = pending;
+    paintHistory();
+    offerUndo(t('Removed a previous cover.'), function () {
+      if (S.pendingHistDel !== pending) { return; }
+      clearTimeout(pending.timer);
+      S.pendingHistDel = null;
+      paintHistory();
+    });
+  }
+
+  function historyDeleteUrl(p) {
+    return '/api/takes/' + encodeURIComponent(p.takeId) + '/art/history/' + encodeURIComponent(p.id);
+  }
+
+  function commitHistoryDelete() {
+    var p = S.pendingHistDel;
+    if (!p) { return; }
+    clearTimeout(p.timer);
+    S.pendingHistDel = null;
+    window.api(historyDeleteUrl(p), { method: 'DELETE' }).then(function (art) {
+      if (S.open && S.takeId === p.takeId) { applyArtInfo(art, { syncOverlay: false }); }
+    }).catch(function (err) {
+      if (S.open && S.takeId === p.takeId) {
+        setNotice(err.message || t('Could not remove history item.'), 'bad');
+        paintHistory();
+      }
+    });
+  }
+
+  async function handleFetchModels() {
+    S.model.llmModelsStatus = t('Fetching models…');
+    paintSidebar();
+    try {
+      var res = await window.api('/api/settings/llm-models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      S.model.llmModels = (res && res.models) || [];
+      if (window.State) { window.State.llmModels = S.model.llmModels; }
+      S.model.llmModelsStatus = t('Loaded {n} models', { n: S.model.llmModels.length });
+    } catch (err) {
+      S.model.llmModelsStatus = err.message || t('Could not fetch models');
+    }
+    paintSidebar();
+  }
+
+  async function handleSaveProvidersToSettings() {
+    var pairs = [
+      ['art.words', S.model.describer || 'auto'],
+      ['art.drawer', S.model.drawer || 'auto'],
+      ['art.klein', S.model.kleinModel || '4b'],
+      ['art.model', S.model.imageModel.trim()]
+    ];
+    if (S.model.describer === 'external' && S.model.llmModel.trim()) {
+      pairs.push(['llm.model', S.model.llmModel.trim()]);
+    }
+    setNotice(t('Saving provider settings…'), 'info', { sticky: true });
+    try {
+      var lastData = null;
+      for (var i = 0; i < pairs.length; i++) {
+        lastData = await window.api('/api/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: pairs[i][0], value: pairs[i][1] })
+        });
+      }
+      if (lastData && lastData.settings && window.State) {
+        if (typeof window.applySettings === 'function') { window.applySettings(lastData); }
+      }
+      if (typeof window.pollState === 'function') { window.pollState(); }
+      setNotice(t('These are now the defaults for every take.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not save settings.'), 'bad');
+    }
+  }
+
+  async function handleDownloadPng() {
+    var titleSlug = (cleanSongTitle(S.take && S.take.title) || 'artwork').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'artwork';
+    try {
+      var blob = await exportComposedBlob();
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = titleSlug + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (err) {
+      setNotice(err.message || t('Nothing to download yet.'), 'bad');
+    }
+  }
+
+  /* ------------------------------------------------------------ canvas engine */
+  function fontSpecFor(layer, px) {
+    var opt = FONT_OPTIONS[0];
+    for (var i = 0; i < FONT_OPTIONS.length; i++) {
+      if (FONT_OPTIONS[i].id === layer.font) { opt = FONT_OPTIONS[i]; break; }
+    }
+    var italic = Boolean(layer.italic || opt.italic);
+    var weight = layer.bold ? '700' : '400';
+    return (italic ? 'italic ' : '') + weight + ' ' + Math.max(8, Math.round(px)) + 'px ' + opt.family;
+  }
+
+  function measureLineWidth(ctx, text, spacingPx) {
+    if (!text) { return 0; }
+    if (!spacingPx) { return ctx.measureText(text).width; }
+    var chars = Array.from(text);
+    var total = 0;
+    for (var i = 0; i < chars.length; i++) {
+      total += ctx.measureText(chars[i]).width;
+      if (i < chars.length - 1) { total += spacingPx; }
+    }
+    return total;
+  }
+
+  function drawSpacedLine(ctx, text, xStart, yMid, spacingPx, strokeWidth) {
+    if (!text) { return; }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    if (!spacingPx) {
+      if (strokeWidth > 0) { ctx.strokeText(text, xStart, yMid); }
+      ctx.fillText(text, xStart, yMid);
+      return;
+    }
+    var chars = Array.from(text);
+    var x = xStart;
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i];
+      if (strokeWidth > 0) { ctx.strokeText(ch, x, yMid); }
+      ctx.fillText(ch, x, yMid);
+      x += ctx.measureText(ch).width + spacingPx;
+    }
+  }
+
+  function hexToRgba(hex, alpha) {
+    var clean = String(hex || '#ffffff').replace('#', '');
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+    }
+    var n = parseInt(clean, 16);
+    if (isNaN(n)) { return 'rgba(255,255,255,' + alpha + ')'; }
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    var radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function drawComposition(ctx, size, baseImg, baseLoaded, overlay, opts) {
+    opts = opts || {};
+    var showOverlay = opts.showOverlay !== false;
+    var scale = size / 1024;
+    ctx.clearRect(0, 0, size, size);
+
+    var border = (showOverlay && overlay && overlay.border) ? overlay.border : 'none';
+    if (border === 'offwhite') {
+      ctx.fillStyle = '#f3eee3';
+      ctx.fillRect(0, 0, size, size);
+    } else if (border === 'dark') {
+      ctx.fillStyle = '#111216';
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    var padX = border !== 'none' ? Math.round(size * 0.068) : 0;
+    var padTop = border !== 'none' ? Math.round(size * 0.068) : 0;
+    var padBottom = border === 'offwhite' ? Math.round(size * 0.145) : (border === 'dark' ? Math.round(size * 0.068) : 0);
+    var boxW = size - padX * 2;
+    var boxH = size - padTop - padBottom;
+    var boxSize = Math.min(boxW, boxH);
+    var imgX = Math.round((size - boxSize) / 2);
+    var imgY = padTop;
+
+    if (baseImg && baseLoaded) {
+      var iw = baseImg.naturalWidth || baseImg.width || boxSize;
+      var ih = baseImg.naturalHeight || baseImg.height || boxSize;
+      var ratio = Math.min(boxSize / iw, boxSize / ih);
+      var dw = iw * ratio;
+      var dh = ih * ratio;
+      var dx = imgX + (boxSize - dw) / 2;
+      var dy = imgY + (boxSize - dh) / 2;
+      ctx.drawImage(baseImg, dx, dy, dw, dh);
+    } else if (border !== 'none') {
+      ctx.fillStyle = border === 'offwhite' ? '#1c1d24' : '#181a22';
+      ctx.fillRect(imgX, imgY, boxSize, boxSize);
+    }
+
+    if (border !== 'none') {
+      ctx.save();
+      ctx.strokeStyle = border === 'offwhite' ? 'rgba(28, 25, 20, 0.45)' : 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = Math.max(1, Math.round(2 * scale));
+      ctx.strokeRect(imgX + 0.5, imgY + 0.5, boxSize - 1, boxSize - 1);
+      ctx.restore();
+    }
+
+    var boxes = [];
+    if (showOverlay && overlay && Array.isArray(overlay.layers)) {
+      overlay.layers.forEach(function (layer) {
+        if (!layer || layer.visible === false) { return; }
+        var rawText = String(layer.text || '');
+        if (!rawText.trim()) { return; }
+        var display = layer.uppercase ? rawText.toUpperCase() : rawText;
+        var lines = display.split(/\r?\n/);
+        var fontSize = Math.max(12, (Number(layer.size) || 64) * scale);
+        var spacing = (Number(layer.letterSpacing) || 0) * scale;
+        var lineH = fontSize * 1.18;
+        ctx.save();
+        ctx.font = fontSpecFor(layer, fontSize);
+        var widths = lines.map(function (ln) { return measureLineWidth(ctx, ln, spacing); });
+        var maxW = Math.max.apply(null, widths.concat([20 * scale]));
+        var totalH = lines.length * lineH;
+
+        var cx = Math.max(0.02, Math.min(0.98, Number(layer.x != null ? layer.x : 0.5))) * size;
+        var cy = Math.max(0.02, Math.min(0.98, Number(layer.y != null ? layer.y : 0.5))) * size;
+        var align = layer.align || 'center';
+
+        var rectX;
+        if (align === 'left') { rectX = cx; }
+        else if (align === 'right') { rectX = cx - maxW; }
+        else { rectX = cx - maxW / 2; }
+        var rectY = cy - totalH / 2;
+
+        // Clamp hit/draw box cleanly inside frame if user aligned to edge
+        var padBoxX = Math.max(14 * scale, fontSize * 0.38);
+        var padBoxY = Math.max(10 * scale, fontSize * 0.24);
+
+        // Optional backing behind text
+        var alpha = Math.max(0.05, Math.min(1, (Number(layer.opacity != null ? layer.opacity : 100)) / 100));
+        if (layer.backing === 'gradient') {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          var topHalf = cy < size * 0.5;
+          var gTop = topHalf ? 0 : Math.max(0, rectY - padBoxY * 2.5);
+          var gBot = topHalf ? Math.min(size, rectY + totalH + padBoxY * 2.5) : size;
+          var grad = ctx.createLinearGradient(0, gTop, 0, gBot);
+          if (topHalf) {
+            grad.addColorStop(0, 'rgba(6, 7, 11, 0.72)');
+            grad.addColorStop(1, 'rgba(6, 7, 11, 0)');
+          } else {
+            grad.addColorStop(0, 'rgba(6, 7, 11, 0)');
+            grad.addColorStop(1, 'rgba(6, 7, 11, 0.75)');
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, gTop, size, gBot - gTop);
+          ctx.restore();
+        } else if (layer.backing === 'bar') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(8, 9, 13, ' + (0.68 * alpha) + ')';
+          ctx.fillRect(0, rectY - padBoxY, size, totalH + padBoxY * 2);
+          ctx.restore();
+        } else if (layer.backing === 'pill') {
+          ctx.save();
+          ctx.fillStyle = 'rgba(8, 9, 13, ' + (0.72 * alpha) + ')';
+          drawRoundedRect(ctx, rectX - padBoxX, rectY - padBoxY, maxW + padBoxX * 2, totalH + padBoxY * 2, Math.round(14 * scale));
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Shadow & outline setup
+        ctx.globalAlpha = alpha;
+        if (layer.shadow === 'soft') {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+          ctx.shadowBlur = Math.max(2, 14 * scale);
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = Math.max(1, 4 * scale);
+        } else if (layer.shadow === 'strong') {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+          ctx.shadowBlur = Math.max(3, 22 * scale);
+          ctx.shadowOffsetX = Math.max(1, 2 * scale);
+          ctx.shadowOffsetY = Math.max(2, 6 * scale);
+        } else {
+          ctx.shadowColor = 'transparent';
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+        }
+
+        var strokeW = layer.outline === 'thin' ? Math.max(1, fontSize * 0.045) : (layer.outline === 'bold' ? Math.max(2, fontSize * 0.095) : 0);
+        if (strokeW > 0) {
+          ctx.strokeStyle = layer.outlineColor || '#0c0c10';
+          ctx.lineWidth = strokeW;
+          ctx.lineJoin = 'round';
+        }
+        ctx.fillStyle = layer.color || '#ffffff';
+
+        for (var li = 0; li < lines.length; li++) {
+          var lw = widths[li];
+          var lx;
+          if (align === 'left') { lx = cx; }
+          else if (align === 'right') { lx = cx - lw; }
+          else { lx = cx - lw / 2; }
+          var ly = rectY + li * lineH + lineH / 2;
+          drawSpacedLine(ctx, lines[li], lx, ly, spacing, strokeW);
+        }
+        ctx.restore();
+
+        boxes.push({
+          id: layer.id,
+          x1: (rectX - 10 * scale) / size,
+          y1: (rectY - 8 * scale) / size,
+          x2: (rectX + maxW + 10 * scale) / size,
+          y2: (rectY + totalH + 8 * scale) / size
+        });
+      });
+    }
+
+    // Editor snap & selection guides (preview only)
+    if (opts.guides) {
+      if (S.drag && S.drag.snapX) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(123, 92, 255, 0.78)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, 0);
+        ctx.lineTo(size * 0.5, size);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (S.drag && S.drag.snapY) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(123, 92, 255, 0.78)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, size * 0.5);
+        ctx.lineTo(size, size * 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (S.tab === 'text' && S.activeLayerId) {
+        for (var bi = 0; bi < boxes.length; bi++) {
+          if (boxes[bi].id === S.activeLayerId) {
+            var b = boxes[bi];
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(b.x1 * size, b.y1 * size, (b.x2 - b.x1) * size, (b.y2 - b.y1) * size);
+            ctx.restore();
+            break;
+          }
+        }
+      }
+    }
+    return boxes;
+  }
+
+  function renderCanvas() {
+    var canvas = document.getElementById('art-canvas');
+    var blank = document.getElementById('art-blank-state');
+    if (!canvas) { return; }
+
+    var hasContent = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
+    canvas.classList.toggle('hidden', !hasContent);
+    if (blank) { blank.classList.toggle('hidden', hasContent); }
+    if (!hasContent) {
+      S.layerBoxes = [];
+      return;
+    }
+
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var rect = canvas.getBoundingClientRect();
+    var cssSize = Math.max(320, Math.round(rect.width || 520));
+    var pxSize = Math.round(cssSize * dpr);
+    if (canvas.width !== pxSize || canvas.height !== pxSize) {
+      canvas.width = pxSize;
+      canvas.height = pxSize;
+    }
+    var ctx = canvas.getContext('2d');
+    if (!ctx) { return; }
+    S.layerBoxes = drawComposition(ctx, pxSize, S.baseImage, S.baseImageLoaded, S.overlay, {
+      showOverlay: !S.previewBaseOnly,
+      guides: !S.previewBaseOnly
+    });
+  }
+
+  function exportComposedBlob() {
+    return new Promise(function (resolve, reject) {
+      var hasContent = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
+      if (!hasContent) {
+        reject(new Error(t('Generate or upload an image first.')));
+        return;
+      }
+      var exportSize = 1024;
+      if (S.baseImage && S.baseImageLoaded && S.baseImage.naturalWidth) {
+        exportSize = Math.max(1024, Math.min(2048, S.baseImage.naturalWidth));
+      }
+      var off = document.createElement('canvas');
+      off.width = exportSize;
+      off.height = exportSize;
+      var ctx = off.getContext('2d');
+      drawComposition(ctx, exportSize, S.baseImage, S.baseImageLoaded, S.overlay, {
+        showOverlay: true,
+        guides: false
+      });
+      if (off.toBlob) {
+        off.toBlob(function (blob) {
+          if (blob) { resolve(blob); } else { reject(new Error(t('Could not encode PNG.'))); }
+        }, 'image/png');
+      } else {
+        reject(new Error(t('Canvas PNG export is unavailable.')));
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------ text presets */
+  function applyTextPreset(kind) {
+    var title = cleanSongTitle(S.take && S.take.title) || t('Untitled');
+    var before = snapshotOverlay();
+    var hadText = S.overlay.layers.length > 0 || S.overlay.border !== 'none';
+    var undoable = function (text) {
+      if (hadText) { offerUndo(text, function () { restoreOverlaySnapshot(before); }); }
+    };
+    if (kind === 'clear') {
+      S.overlay = { border: 'none', layers: [] };
+      S.activeLayerId = null;
+      S.overlayDirty = true;
+      S.previewBaseOnly = false;
+      renderCanvas();
+      paintTopActions();
+      paintSidebar();
+      paintFooterActions();
+      paintStageChrome();
+      undoable(t('Cleared the text.'));
+      return;
+    }
+    if (kind === 'classic') {
+      var top = makeLayer({
+        name: t('Title'),
+        text: title,
+        x: 0.50, y: 0.14, align: 'center',
+        font: 'serif', size: 84, bold: false, italic: false, uppercase: true,
+        letterSpacing: 4, color: '#e8c56b', opacity: 100, shadow: 'strong', outline: 'none', backing: 'none'
+      });
+      S.overlay = { border: 'none', layers: [top] };
+      S.activeLayerId = top.id;
+    } else if (kind === 'sleeve') {
+      var band = makeLayer({
+        name: t('Title'),
+        text: title,
+        x: 0.50, y: 0.925, align: 'center',
+        font: 'sans', size: 46, bold: true, italic: false, uppercase: true,
+        letterSpacing: 3, color: '#18181c', opacity: 100, shadow: 'none', outline: 'none', backing: 'none'
+      });
+      S.overlay = { border: 'offwhite', layers: [band] };
+      S.activeLayerId = band.id;
+    } else if (kind === 'minimal') {
+      var minLayer = makeLayer({
+        name: t('Title'),
+        text: title,
+        x: 0.08, y: 0.87, align: 'left',
+        font: 'sans', size: 52, bold: true, italic: false, uppercase: false,
+        letterSpacing: 1, color: '#ffffff', opacity: 95, shadow: 'soft', outline: 'none', backing: 'gradient'
+      });
+      S.overlay = { border: 'none', layers: [minLayer] };
+      S.activeLayerId = minLayer.id;
+    }
+    S.overlayDirty = true;
+    S.previewBaseOnly = false;
+    renderCanvas();
+    paintTopActions();
+    paintSidebar();
+    paintFooterActions();
+    paintStageChrome();
+    undoable(t('Replaced the text with a new layout.'));
+  }
+
+  /* ------------------------------------------------------------ DOM rendering */
+  function buildShell() {
+    var shell = document.getElementById('artwork-shell');
+    if (!shell) { return; }
+    var take = S.take || {};
+    var kindClass = { song: 'tone-song', instrumental: 'tone-inst' }[take.kind] || 'tone-cover';
+    var titleText = take.title ? cleanSongTitle(take.title) || take.title : t('Artwork');
+    shell.innerHTML =
+      '<div class="art-topbar">' +
+        '<div class="art-brand">' +
+          '<span class="art-bar ' + kindClass + '"></span>' +
+          '<h2 class="art-heading">' + escHtml(t('Artwork')) + '</h2>' +
+          '<span class="art-take-name" title="' + escHtml(titleText) + '">' + escHtml(titleText) + '</span>' +
+          '<span id="art-status-pill" class="art-status-pill"></span>' +
+        '</div>' +
+        '<div class="art-top-actions" id="art-top-actions">' +
+          '<input type="file" id="art-upload-input" accept="image/*" class="hidden">' +
+          '<button type="button" id="art-btn-upload" class="ghost small" title="' + escHtml(t('Upload a custom image file')) + '">' + escHtml(t('Upload')) + '</button>' +
+          '<button type="button" id="art-btn-download" class="ghost small" title="' + escHtml(t('Download cover PNG')) + '">' + escHtml(t('Download')) + '</button>' +
+          '<button type="button" id="art-btn-default" class="ghost small" title="' + escHtml(t('Use the default background')) + '">' + escHtml(t('Default background')) + '</button>' +
+          '<button type="button" id="art-btn-max" class="ghost ed-max-btn" aria-pressed="' + (S.maximized ? 'true' : 'false') + '" title="' + escHtml(t('Expand window')) + '">' +
+            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>' +
+          '</button>' +
+          '<button type="button" id="art-btn-close" class="ghost modal-close" title="' + escHtml(t('Close (Esc or A)')) + '" aria-label="' + escHtml(t('Close')) + '">&times;</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="art-workspace">' +
+        '<aside class="art-sidebar">' +
+          '<div class="art-tabs" role="tablist" aria-label="' + escHtml(t('Artwork controls')) + '">' +
+            '<button type="button" role="tab" class="art-tab" data-art-tab="prompt">' + escHtml(t('Prompt')) + '</button>' +
+            '<button type="button" role="tab" class="art-tab" data-art-tab="text">' + escHtml(t('Text')) + '<span class="art-tab-dot hidden" id="art-text-dot"></span></button>' +
+            '<button type="button" role="tab" class="art-tab" data-art-tab="model">' + escHtml(t('Model')) + '</button>' +
+          '</div>' +
+          '<div id="art-studio-notice" class="art-notice hidden" aria-live="polite"></div>' +
+          '<div class="art-sidebar-body" id="art-sidebar-body"></div>' +
+          '<div class="art-sidebar-foot" id="art-sidebar-foot"></div>' +
+        '</aside>' +
+        '<main class="art-stage">' +
+          '<div class="art-stage-top" id="art-stage-top"></div>' +
+          '<div class="art-canvas-wrap">' +
+            '<div class="art-canvas-frame" id="art-canvas-frame">' +
+              '<canvas id="art-canvas"></canvas>' +
+              '<div class="art-blank-state" id="art-blank-state">' +
+                '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
+                  '<rect x="3" y="3" width="18" height="18" rx="3"/>' +
+                  '<circle cx="8.5" cy="8.5" r="1.5"/>' +
+                  '<path d="M21 15l-5-5L5 21"/>' +
+                '</svg>' +
+                '<strong>' + escHtml(t('No artwork yet')) + '</strong>' +
+                '<span>' + escHtml(t('Shape the prompt on the left, add text, or upload an image.')) + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="art-meta-bar" id="art-meta-bar"></div>' +
+          '<div class="art-history-strip hidden" id="art-history-strip"></div>' +
+        '</main>' +
+      '</div>';
+
+    wireShellEvents(shell);
+    paintHeaderStatus();
+    paintTopActions();
+    paintSidebar();
+    paintFooterActions();
+    paintStageChrome();
+    paintHistory();
+    renderCanvas();
+  }
+
+  function paintHeaderStatus() {
+    var pill = document.getElementById('art-status-pill');
+    if (!pill) { return; }
+    var art = S.art || {};
+    var state = art.state || 'none';
+    if (isBusyState(state)) {
+      pill.textContent = '';
+      pill.className = 'art-status-pill hidden';
+      pill.title = '';
+    } else if (state === 'failed') {
+      pill.textContent = t('Failed');
+      pill.className = 'art-status-pill bad';
+      pill.title = tr(art.error || '');
+    } else if (art.has) {
+      pill.textContent = art.has_base ? t('Edited') : t('Ready');
+      pill.className = 'art-status-pill ready';
+      pill.title = art.has_base
+        ? t('The cover has text saved on it. The Text tab can change it, or revert to the clean picture.')
+        : t('The cover as it was made or uploaded.');
+    } else if (S.take && S.take.art) {
+      pill.textContent = t('Inherited');
+      pill.className = 'art-status-pill';
+      pill.title = t('Showing the cover of the take this one is inside.');
+    } else if (art.plain) {
+      pill.textContent = t('Default');
+      pill.className = 'art-status-pill';
+      pill.title = t('This take shows the default background.');
+    } else {
+      pill.textContent = t('Blank');
+      pill.className = 'art-status-pill';
+      pill.title = t('No cover yet.');
+    }
+  }
+
+  function paintTopActions() {
+    var art = S.art || {};
+    var busy = isBusyState(art.state);
+    var up = document.getElementById('art-btn-upload');
+    var dl = document.getElementById('art-btn-download');
+    var def = document.getElementById('art-btn-default');
+    if (up) {
+      up.disabled = busy || S.uploading;
+      up.title = busy ? t('Wait until the new picture is made') : t('Upload a custom image file');
+    }
+    if (dl) { dl.disabled = !((S.baseImage && S.baseImageLoaded) || hasActiveOverlay()); }
+    if (def) { def.disabled = busy || Boolean(art.plain && !art.has); }
+  }
+
+  function paintSidebarTabs() {
+    var shell = document.getElementById('artwork-shell');
+    if (!shell) { return; }
+    shell.querySelectorAll('[data-art-tab]').forEach(function (btn) {
+      var on = btn.dataset.artTab === S.tab;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var dot = document.getElementById('art-text-dot');
+    if (dot) {
+      dot.classList.toggle('hidden', !hasActiveOverlay() && !S.overlayDirty);
+    }
+  }
+
+  function renderPromptTab() {
+    var take = S.take || {};
+    var takeTitle = cleanSongTitle(take.title);
+    var takeStyle = (take.style || '').trim();
+    var hasLyrics = Boolean((take.lyrics || '').trim());
+    var titleOptions = [
+      { v: 'off', l: t('Off') },
+      { v: 'auto', l: t('Auto (sleeve or corner)') },
+      { v: 'top band', l: t('Top sleeve band') },
+      { v: 'bottom band', l: t('Bottom sleeve band') },
+      { v: 'top left', l: t('Top left') },
+      { v: 'top centre', l: t('Top centre') },
+      { v: 'top right', l: t('Top right') },
+      { v: 'bottom left', l: t('Bottom left') },
+      { v: 'bottom centre', l: t('Bottom centre') },
+      { v: 'bottom right', l: t('Bottom right') }
+    ];
+    var optHtml = function (selected) {
+      return titleOptions.map(function (o) {
+        return '<option value="' + escHtml(o.v) + '"' + (o.v === selected ? ' selected' : '') + '>' + escHtml(o.l) + '</option>';
+      }).join('');
+    };
+
+    // The title the image model letters into the picture (as opposed to text laid on top in the Text tab).
+    var letteringHtml = function (prefix, opts) {
+      return '<div class="art-group">' +
+        '<div class="art-group-head">' + escHtml(t('Lettered by the image model')) + '</div>' +
+        '<div class="art-field">' +
+          '<label for="art-' + prefix + '-title-pos">' + escHtml(t('Title in the picture')) + '</label>' +
+          '<select id="art-' + prefix + '-title-pos">' + optHtml(opts.titleOnCover) + '</select>' +
+        '</div>' +
+        (opts.titleOnCover !== 'off'
+          ? '<div class="art-field"><label for="art-' + prefix + '-title-text">' + escHtml(t('Words to letter')) + '</label>' +
+            '<input type="text" id="art-' + prefix + '-title-text" maxlength="200" value="' + escHtml(opts.titleText) + '" placeholder="' + escHtml(takeTitle || t('Title to letter')) + '"></div>'
+          : '') +
+        '<p class="art-hint">' + escHtml(t('The model draws the letters, so the spelling can come out wrong.')) + ' ' +
+          '<button type="button" class="link" data-goto-tab="text">' + escHtml(t('Add exact text in the Text tab')) + '</button></p>' +
+      '</div>';
+    };
+
+    var modeHtml =
+      '<div class="art-seg-pill" role="radiogroup" aria-label="' + escHtml(t('Prompt mode')) + '">' +
+        '<button type="button" class="art-seg-btn' + (S.promptMode === 'guided' ? ' active' : '') + '" data-art-mode="guided">' + escHtml(t('Guided')) + '</button>' +
+        '<button type="button" class="art-seg-btn' + (S.promptMode === 'direct' ? ' active' : '') + '" data-art-mode="direct">' + escHtml(t('Direct')) + '</button>' +
+      '</div>';
+
+    if (S.promptMode === 'direct') {
+      return modeHtml +
+        '<div class="art-field-head">' +
+          '<label for="art-direct-prompt">' + escHtml(t('Image prompt')) + '</label>' +
+          '<div class="art-field-links">' +
+            '<button type="button" class="link" id="art-btn-draft-direct"' + (S.drafting ? ' disabled' : '') + '>' + escHtml(S.drafting ? t('Drafting…') : t('Draft from take')) + '</button>' +
+            (S.art && S.art.words ? '<button type="button" class="link" id="art-btn-load-last">' + escHtml(t('Load last')) + '</button>' : '') +
+            '<button type="button" class="link" id="art-btn-clear-direct">' + escHtml(t('Clear')) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<textarea id="art-direct-prompt" class="art-textarea tall" maxlength="4000" spellcheck="true" placeholder="' + escHtml(t('Sent straight to the image model as written — total control, nothing hidden added…')) + '">' + escHtml(S.direct.prompt) + '</textarea>' +
+        '<p class="art-hint">' + escHtml(t('Direct mode sends this exact prompt without the default Hipgnosis framing or Settings prefix.')) + '</p>' +
+        letteringHtml('direct', S.direct) +
+        '<div class="art-field">' +
+          '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
+          '<div class="art-seg-pill compact">' +
+            '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear !== 'on' ? ' active' : '') + '" data-direct-wear="off">' + escHtml(t('Off')) + '</button>' +
+            '<button type="button" class="art-seg-btn' + (S.direct.sleeveWear === 'on' ? ' active' : '') + '" data-direct-wear="on">' + escHtml(t('On')) + '</button>' +
+          '</div>' +
+          '<span class="art-hint">' + escHtml(t('Your prompt is used as written, so there is no Auto here: On adds the worn-sleeve look.')) + '</span>' +
+        '</div>';
+    }
+
+    var toggle = function (key, label, sub, checked, disabled) {
+      return '<label class="art-toggle' + (disabled ? ' disabled' : '') + '">' +
+        '<span class="art-toggle-text">' +
+          '<strong>' + escHtml(label) + '</strong>' +
+          (sub ? '<small>' + escHtml(sub) + '</small>' : '') +
+        '</span>' +
+        '<input type="checkbox" data-guided-toggle="' + key + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
+        '<span class="art-toggle-track" aria-hidden="true"></span>' +
+      '</label>';
+    };
+
+    var stylePreview = takeStyle ? (takeStyle.length > 48 ? takeStyle.slice(0, 48) + '…' : takeStyle) : t('None on this take');
+
+    var builtIn = defaultStyleIsBuiltIn();
+    var styleField = S.guided.useDefaultStyle
+      ? '<div class="art-field">' +
+          '<label>' + escHtml(t('Art style')) + '</label>' +
+          '<div class="art-style-preview">' + escHtml(defaultStyleText() || t('The default art style')) + '</div>' +
+          '<span class="art-hint">' + escHtml(builtIn
+            ? t('Turn off the default style above to write your own.')
+            : t('Your art style from Settings. Turn off the default style above to write a different one.')) + '</span>' +
+        '</div>'
+      : '<div class="art-field">' +
+          '<label for="art-guided-style">' + escHtml(t('Your art style')) + '</label>' +
+          '<textarea id="art-guided-style" class="art-textarea" rows="3" maxlength="4000" spellcheck="true" placeholder="' + escHtml(t('Optional: e.g. minimalist brutalist poster, 35mm film. Left empty, the picture follows the song alone.')) + '">' + escHtml(S.guided.artStyle) + '</textarea>' +
+        '</div>';
+
+    return modeHtml +
+      '<div class="art-toggle-list">' +
+        toggle('useDefaultStyle', builtIn ? t('Default Hipgnosis style') : t('Default art style'), t('Turn off for full freedom without surrealist record-sleeve framing'), S.guided.useDefaultStyle, false) +
+        toggle('includeTitle', t('Let the title inspire the picture'), takeTitle || t('Untitled'), S.guided.includeTitle, false) +
+        toggle('includeSongStyle', t('Include song style'), stylePreview, S.guided.includeSongStyle, !takeStyle) +
+        toggle('includeLyrics', t('Include lyrics'), hasLyrics ? t('Up to 50 lines used for imagery') : t('No lyrics on this take'), S.guided.includeLyrics && hasLyrics, !hasLyrics) +
+      '</div>' +
+      styleField +
+      '<div class="art-field">' +
+        '<label for="art-guided-direction">' + escHtml(t('Additional visual direction')) + '</label>' +
+        '<textarea id="art-guided-direction" class="art-textarea" rows="2" maxlength="2000" spellcheck="true" placeholder="' + escHtml(t('Optional scene details, palette, camera angle, objects…')) + '">' + escHtml(S.guided.direction) + '</textarea>' +
+      '</div>' +
+      letteringHtml('guided', S.guided) +
+      '<div class="art-field">' +
+        '<label>' + escHtml(t('Sleeve wear')) + '</label>' +
+        '<div class="art-seg-pill compact">' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'auto' ? ' active' : '') + '" data-guided-wear="auto" title="' + escHtml(t('Worn when the song sounds like an old record')) + '">' + escHtml(t('Auto')) + '</button>' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'off' ? ' active' : '') + '" data-guided-wear="off">' + escHtml(t('Off')) + '</button>' +
+          '<button type="button" class="art-seg-btn' + (S.guided.sleeveWear === 'on' ? ' active' : '') + '" data-guided-wear="on">' + escHtml(t('On')) + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="art-inline-actions">' +
+        '<button type="button" class="ghost small" id="art-btn-draft-guided"' + (S.drafting ? ' disabled' : '') + '>' + escHtml(S.drafting ? t('Drafting prompt…') : t('Draft prompt to inspect & edit')) + '</button>' +
+      '</div>';
+  }
+
+  function renderTextTab() {
+    var layer = activeLayer();
+    var takeTitle = cleanSongTitle(S.take && S.take.title);
+    var presetsHtml =
+      '<div class="art-field">' +
+        '<label>' + escHtml(t('Quick layouts')) + '</label>' +
+        '<div class="art-preset-row">' +
+          '<button type="button" class="chip" data-text-preset="classic">' + escHtml(t('Classic')) + '</button>' +
+          '<button type="button" class="chip" data-text-preset="sleeve">' + escHtml(t('Sleeve Band')) + '</button>' +
+          '<button type="button" class="chip" data-text-preset="minimal">' + escHtml(t('Minimal')) + '</button>' +
+          '<button type="button" class="chip" data-text-preset="clear">' + escHtml(t('Clear')) + '</button>' +
+        '</div>' +
+      '</div>';
+
+    var layersHtml =
+      '<div class="art-field">' +
+        '<div class="art-field-head"><label>' + escHtml(t('Text layers')) + '</label>' +
+          '<button type="button" class="link" id="art-btn-add-layer">+ ' + escHtml(t('Add text')) + '</button>' +
+        '</div>' +
+        '<div class="art-layer-pills">' +
+          S.overlay.layers.map(function (l, idx) {
+            var isCur = layer && l.id === layer.id;
+            var label = (l.text || '').trim().split('\n')[0] || l.name || (t('Layer') + ' ' + (idx + 1));
+            if (label.length > 16) { label = label.slice(0, 16) + '…'; }
+            return '<div class="art-layer-pill' + (isCur ? ' active' : '') + (l.visible === false ? ' hidden-layer' : '') + '" data-layer-select="' + escHtml(l.id) + '">' +
+              '<button type="button" class="art-layer-name" data-layer-select="' + escHtml(l.id) + '">' + escHtml(label) + '</button>' +
+              '<button type="button" class="art-layer-icon" data-layer-eye="' + escHtml(l.id) + '" title="' + escHtml(l.visible === false ? t('Show layer') : t('Hide layer')) + '">' + (l.visible === false ? '&#9675;' : '&#9679;') + '</button>' +
+              '<button type="button" class="art-layer-icon" data-layer-del="' + escHtml(l.id) + '" title="' + escHtml(t('Delete layer')) + '">&times;</button>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+
+    var editorHtml = '';
+    if (layer) {
+      var fontOpts = FONT_OPTIONS.map(function (f) {
+        return '<option value="' + escHtml(f.id) + '"' + (layer.font === f.id ? ' selected' : '') + '>' + escHtml(f.label) + '</option>';
+      }).join('');
+      var swatches = SWATCHES.map(function (hex) {
+        var active = (layer.color || '').toLowerCase() === hex.toLowerCase();
+        return '<button type="button" class="art-swatch' + (active ? ' active' : '') + '" data-swatch="' + hex + '" style="background:' + hex + '" title="' + hex + '"></button>';
+      }).join('');
+      var gridBtns = ANCHOR_POINTS.map(function (pt) {
+        var near = Math.abs((layer.x || 0) - pt.x) < 0.04 && Math.abs((layer.y || 0) - pt.y) < 0.04;
+        return '<button type="button" class="art-anchor-btn' + (near ? ' active' : '') + '" data-anchor="' + pt.id + '" title="' + escHtml(pt.label) + '"></button>';
+      }).join('');
+
+      editorHtml =
+        '<div class="art-field">' +
+          '<div class="art-field-head">' +
+            '<label for="art-layer-text">' + escHtml(t('Text')) + '</label>' +
+            (takeTitle ? '<button type="button" class="link" id="art-btn-use-title">' + escHtml(t('Use take title')) + '</button>' : '') +
+          '</div>' +
+          '<textarea id="art-layer-text" class="art-textarea" rows="2" maxlength="300" placeholder="' + escHtml(t('Title, artist, or caption…')) + '">' + escHtml(layer.text) + '</textarea>' +
+        '</div>' +
+        '<div class="art-row-2">' +
+          '<div class="art-field">' +
+            '<label for="art-layer-font">' + escHtml(t('Font')) + '</label>' +
+            '<select id="art-layer-font">' + fontOpts + '</select>' +
+          '</div>' +
+          '<div class="art-field">' +
+            '<label>' + escHtml(t('Style & Align')) + '</label>' +
+            '<div class="art-chip-bar">' +
+              '<button type="button" class="art-mini-chip' + (layer.bold ? ' active' : '') + '" data-layer-flag="bold" title="' + escHtml(t('Bold')) + '">B</button>' +
+              '<button type="button" class="art-mini-chip' + (layer.italic ? ' active' : '') + '" data-layer-flag="italic" title="' + escHtml(t('Italic')) + '"><i>I</i></button>' +
+              '<button type="button" class="art-mini-chip' + (layer.uppercase ? ' active' : '') + '" data-layer-flag="uppercase" title="' + escHtml(t('All caps')) + '">AA</button>' +
+              '<span class="art-chip-sep"></span>' +
+              '<button type="button" class="art-mini-chip' + (layer.align === 'left' ? ' active' : '') + '" data-layer-align="left" title="' + escHtml(t('Align left')) + '">L</button>' +
+              '<button type="button" class="art-mini-chip' + (layer.align === 'center' ? ' active' : '') + '" data-layer-align="center" title="' + escHtml(t('Align centre')) + '">C</button>' +
+              '<button type="button" class="art-mini-chip' + (layer.align === 'right' ? ' active' : '') + '" data-layer-align="right" title="' + escHtml(t('Align right')) + '">R</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="art-slider-row">' +
+          '<label for="art-layer-size">' + escHtml(t('Size')) + '</label>' +
+          '<input type="range" id="art-layer-size" min="18" max="160" step="1" value="' + escHtml(layer.size) + '">' +
+          '<span class="art-val" id="art-layer-size-val">' + escHtml(layer.size) + '</span>' +
+        '</div>' +
+        '<div class="art-slider-row">' +
+          '<label for="art-layer-spacing">' + escHtml(t('Spacing')) + '</label>' +
+          '<input type="range" id="art-layer-spacing" min="-2" max="24" step="1" value="' + escHtml(layer.letterSpacing) + '">' +
+          '<span class="art-val" id="art-layer-spacing-val">' + escHtml(layer.letterSpacing) + '</span>' +
+        '</div>' +
+        '<div class="art-field">' +
+          '<label>' + escHtml(t('Colour & Opacity')) + '</label>' +
+          '<div class="art-color-row">' +
+            swatches +
+            '<input type="color" id="art-layer-color" value="' + escHtml(layer.color || '#ffffff') + '" title="' + escHtml(t('Custom colour')) + '">' +
+            '<input type="range" id="art-layer-opacity" min="10" max="100" step="1" value="' + escHtml(layer.opacity != null ? layer.opacity : 100) + '" title="' + escHtml(t('Opacity')) + '">' +
+            '<span class="art-val" id="art-layer-opacity-val">' + escHtml(layer.opacity != null ? layer.opacity : 100) + '%</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="art-row-3">' +
+          '<div class="art-field">' +
+            '<label for="art-layer-shadow">' + escHtml(t('Shadow')) + '</label>' +
+            '<select id="art-layer-shadow">' +
+              '<option value="none"' + (layer.shadow === 'none' ? ' selected' : '') + '>' + escHtml(t('None')) + '</option>' +
+              '<option value="soft"' + (layer.shadow === 'soft' ? ' selected' : '') + '>' + escHtml(t('Soft')) + '</option>' +
+              '<option value="strong"' + (layer.shadow === 'strong' ? ' selected' : '') + '>' + escHtml(t('Strong')) + '</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="art-field">' +
+            '<label for="art-layer-outline">' + escHtml(t('Outline')) + '</label>' +
+            '<div class="art-outline-ctl">' +
+              '<select id="art-layer-outline">' +
+                '<option value="none"' + (layer.outline === 'none' ? ' selected' : '') + '>' + escHtml(t('None')) + '</option>' +
+                '<option value="thin"' + (layer.outline === 'thin' ? ' selected' : '') + '>' + escHtml(t('Thin')) + '</option>' +
+                '<option value="bold"' + (layer.outline === 'bold' ? ' selected' : '') + '>' + escHtml(t('Bold')) + '</option>' +
+              '</select>' +
+              '<input type="color" id="art-layer-outline-color" value="' + escHtml(layer.outlineColor || '#0c0c10') + '"' + (layer.outline === 'none' ? ' disabled' : '') + ' title="' + escHtml(t('Outline colour')) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="art-field">' +
+            '<label for="art-layer-backing">' + escHtml(t('Backing')) + '</label>' +
+            '<select id="art-layer-backing">' +
+              '<option value="none"' + (layer.backing === 'none' ? ' selected' : '') + '>' + escHtml(t('None')) + '</option>' +
+              '<option value="gradient"' + (layer.backing === 'gradient' ? ' selected' : '') + '>' + escHtml(t('Gradient')) + '</option>' +
+              '<option value="bar"' + (layer.backing === 'bar' ? ' selected' : '') + '>' + escHtml(t('Bar')) + '</option>' +
+              '<option value="pill"' + (layer.backing === 'pill' ? ' selected' : '') + '>' + escHtml(t('Pill')) + '</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="art-pos-row">' +
+          '<div class="art-anchor-grid" role="group" aria-label="' + escHtml(t('Text position')) + '">' + gridBtns + '</div>' +
+          '<div class="art-pos-hint">' +
+            '<strong>' + escHtml(t('Position')) + '</strong>' +
+            '<span>' + escHtml(t('Drag text directly on the artwork, or pick an anchor point.')) + '</span>' +
+          '</div>' +
+        '</div>';
+    } else {
+      editorHtml = '<p class="art-hint">' + escHtml(t('Pick a layout above or click + Add text to overlay titles onto the artwork.')) + '</p>';
+    }
+
+    var borderHtml =
+      '<div class="art-field">' +
+        '<label for="art-overlay-border">' + escHtml(t('Sleeve border')) + '</label>' +
+        '<select id="art-overlay-border">' +
+          '<option value="none"' + (S.overlay.border === 'none' ? ' selected' : '') + '>' + escHtml(t('None (full bleed)')) + '</option>' +
+          '<option value="offwhite"' + (S.overlay.border === 'offwhite' ? ' selected' : '') + '>' + escHtml(t('Off-white 1970s sleeve')) + '</option>' +
+          '<option value="dark"' + (S.overlay.border === 'dark' ? ' selected' : '') + '>' + escHtml(t('Dark gallery frame')) + '</option>' +
+        '</select>' +
+      '</div>';
+
+    var revertHtml = (S.art && S.art.has_base)
+      ? '<div class="art-inline-actions"><button type="button" class="ghost small" id="art-btn-revert-overlay">' + escHtml(t('Revert to clean image')) + '</button></div>'
+      : '';
+
+    return presetsHtml + layersHtml + editorHtml + borderHtml + revertHtml;
+  }
+
+  function renderModelTab() {
+    var caps = (S.art && S.art.capabilities) || {};
+    var installedKlein = (window.State && window.State.klein && window.State.klein.installed) || [];
+    var hasLocalArt = Boolean(caps.local_ready || installedKlein.length);
+    var hasGemma = Boolean(caps.gemma_ready);
+    var hasExtCfg = Boolean(caps.external_configured);
+
+    var describerOpts = [
+      { v: 'auto', l: t('Auto (Settings default)') },
+      { v: 'local', l: hasGemma ? t('Local Gemma (this PC)') : t('Local Gemma (not installed)') },
+      { v: 'take', l: t('From the take itself (no LLM, quickest)') },
+      { v: 'external', l: hasExtCfg ? t('External LLM (OpenAI-compatible API)') : t('External LLM (not configured in Settings)') }
+    ];
+    var drawerOpts = [
+      { v: 'auto', l: t('Auto (Settings default)') },
+      { v: 'local', l: hasLocalArt ? t('This PC (local model below)') : t('This PC (not installed)') },
+      { v: 'external', l: hasExtCfg ? t('External LLM image model') : t('External LLM image model (not configured)') }
+    ];
+    var kleinOpts = [
+      { v: '4b', l: t('FLUX.2 klein 4B') },
+      { v: '9b', l: t('FLUX.2 klein 9B') },
+      { v: 'flux3', l: t('FLUX 3 klein') },
+      { v: 'fibo2', l: t('FIBO 2.0') },
+      { v: 'auto', l: t('Auto (9B if installed, else 4B)') }
+    ];
+
+    var selHtml = function (id, val, opts, formatter) {
+      return '<select id="' + id + '">' + opts.map(function (o) {
+        var label = formatter ? formatter(o) : o.l;
+        return '<option value="' + escHtml(o.v) + '"' + (o.v === val ? ' selected' : '') + '>' + escHtml(label) + '</option>';
+      }).join('') + '</select>';
+    };
+
+    var llmModelsHtml = '';
+    if (S.model.describer === 'external') {
+      var list = S.model.llmModels || [];
+      var modelSelect = list.length
+        ? '<select id="art-model-llm-select"><option value="">-- ' + escHtml(t('Select from {n} models', { n: list.length })) + ' --</option>' +
+          list.map(function (m) {
+            return '<option value="' + escHtml(m.id) + '"' + (m.id === S.model.llmModel ? ' selected' : '') + '>' + escHtml(m.label || m.name || m.id) + '</option>';
+          }).join('') + '</select>'
+        : '';
+      llmModelsHtml =
+        '<div class="art-subbox">' +
+          '<div class="art-field">' +
+            '<div class="art-field-head"><label for="art-model-llm-name">' + escHtml(t('External LLM model')) + '</label>' +
+              '<button type="button" class="link" id="art-btn-open-settings">' + escHtml(t('Settings…')) + '</button>' +
+            '</div>' +
+            '<div class="art-input-row">' +
+              '<input type="text" id="art-model-llm-name" value="' + escHtml(S.model.llmModel) + '" placeholder="' + escHtml(caps.active_llm_model || 'gpt-4o-mini') + '">' +
+              '<button type="button" class="ghost small" id="art-btn-fetch-models">' + escHtml(t('Fetch')) + '</button>' +
+            '</div>' +
+            modelSelect +
+            (S.model.llmModelsStatus ? '<span class="art-hint">' + escHtml(S.model.llmModelsStatus) + '</span>' : '') +
+            (caps.active_api_url ? '<span class="art-hint">' + escHtml(caps.active_api_url) + '</span>' : '') +
+          '</div>' +
+        '</div>';
+    }
+
+    var localModelBox = (S.model.drawer === 'local' || S.model.drawer === 'auto')
+      ? '<div class="art-field"><label for="art-model-klein">' + escHtml(t('Local drawing model')) + '</label>' +
+        selHtml('art-model-klein', S.model.kleinModel, kleinOpts, function (o) {
+          if (o.v !== 'auto' && installedKlein.length && installedKlein.indexOf(o.v) < 0) {
+            return o.l + ' (' + t('not installed') + ')';
+          }
+          return o.l;
+        }) + '</div>'
+      : '';
+
+    var extImageBox = (S.model.drawer === 'external' || S.model.drawer === 'auto')
+      ? '<div class="art-field"><label for="art-model-external-image">' + escHtml(t('External image model')) + '</label>' +
+        '<input type="text" id="art-model-external-image" value="' + escHtml(S.model.imageModel) + '" placeholder="' + escHtml(caps.default_image_model || 'gemini-3.1-flash-image') + '"></div>'
+      : '';
+
+    var lastSeed = S.art && S.art.meta && S.art.meta.seed != null ? S.art.meta.seed : null;
+
+    return '' +
+      '<div class="art-field">' +
+        '<div class="art-field-head"><label for="art-model-describer">' + escHtml(t('Prompt writer (LLM)')) + '</label>' +
+          (S.model.describer !== 'external' ? '<button type="button" class="link" id="art-btn-open-settings">' + escHtml(t('Settings…')) + '</button>' : '') +
+        '</div>' +
+        selHtml('art-model-describer', S.model.describer, describerOpts) +
+      '</div>' +
+      llmModelsHtml +
+      '<div class="art-field">' +
+        '<label for="art-model-drawer">' + escHtml(t('Image generator')) + '</label>' +
+        selHtml('art-model-drawer', S.model.drawer, drawerOpts) +
+      '</div>' +
+      localModelBox +
+      extImageBox +
+      '<div class="art-field">' +
+        '<div class="art-field-head"><label for="art-model-seed">' + escHtml(t('Seed')) + '</label>' +
+          '<div class="art-field-links">' +
+            (lastSeed != null ? '<button type="button" class="link" id="art-btn-last-seed">' + escHtml(t('Last ({seed})', { seed: lastSeed })) + '</button>' : '') +
+            '<button type="button" class="link" id="art-btn-rand-seed">' + escHtml(t('Random')) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<input type="number" id="art-model-seed" min="0" max="2147483647" step="1" value="' + escHtml(S.model.seed) + '" placeholder="' + escHtml(t('Blank = random')) + '">' +
+      '</div>' +
+      '<label class="art-toggle">' +
+        '<span class="art-toggle-text">' +
+          '<strong>' + escHtml(t('Trim solid white border')) + '</strong>' +
+          '<small>' + escHtml(t('Removes uniform white margins round cutouts; keeps full-bleed covers')) + '</small>' +
+        '</span>' +
+        '<input type="checkbox" id="art-model-cutout"' + (S.model.cutOut ? ' checked' : '') + '>' +
+        '<span class="art-toggle-track" aria-hidden="true"></span>' +
+      '</label>' +
+      '<div class="art-inline-actions">' +
+        '<button type="button" class="ghost small" id="art-btn-save-settings" title="' + escHtml(t('Saves the prompt writer, image generator and models above to Settings, for every take')) + '">' + escHtml(t('Make these the default for every take')) + '</button>' +
+      '</div>';
+  }
+
+  function paintSidebar() {
+    paintSidebarTabs();
+    var body = document.getElementById('art-sidebar-body');
+    if (!body) { return; }
+    if (S.tab === 'prompt') { body.innerHTML = renderPromptTab(); }
+    else if (S.tab === 'text') { body.innerHTML = renderTextTab(); }
+    else { body.innerHTML = renderModelTab(); }
+    wireSidebarEvents(body);
+  }
+
+  function paintFooterActions() {
+    var foot = document.getElementById('art-sidebar-foot');
+    if (!foot) { return; }
+    var busy = isBusyState(S.art && S.art.state);
+    var showOverlayBtn = S.tab === 'text' || S.overlayDirty || hasActiveOverlay();
+    var canSaveOverlay = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
+    var saveOv = document.getElementById('art-btn-save-overlay');
+    var gen = document.getElementById('art-btn-generate');
+    var hint = document.getElementById('art-foot-hint');
+    if (!saveOv || !gen || !hint) {
+      foot.innerHTML =
+        '<button type="button" class="ghost art-save-overlay-btn hidden" id="art-btn-save-overlay"></button>' +
+        '<button type="button" class="primary art-generate-btn" id="art-btn-generate"></button>' +
+        '<div class="art-foot-hint hidden" id="art-foot-hint"></div>';
+      saveOv = document.getElementById('art-btn-save-overlay');
+      gen = document.getElementById('art-btn-generate');
+      hint = document.getElementById('art-foot-hint');
+      if (saveOv) { saveOv.addEventListener('click', handleSaveOverlay); }
+      if (gen) { gen.addEventListener('click', handleGenerate); }
+      if (hint) {
+        hint.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-foot-act]');
+          if (!b) { return; }
+          if (b.dataset.footAct === 'settings' && typeof window.openSettings === 'function') { window.openSettings(); }
+          if (b.dataset.footAct === 'model') { S.tab = 'model'; paintSidebar(); paintFooterActions(); }
+          if (b.dataset.footAct === 'unseed') {
+            S.model.seed = '';
+            var inp = document.getElementById('art-model-seed');
+            if (inp) { inp.value = ''; }
+            paintFooterActions();
+          }
+        });
+      }
+    }
+    if (hint) {
+      var why = (!busy && !canDrawNow()) ? noGeneratorReason() : '';
+      var seed = String(S.model.seed || '').trim();
+      var hintHtml = '';
+      if (why) {
+        hintHtml = '<span>' + escHtml(why) + '</span> ' +
+          '<button type="button" class="link" data-foot-act="model">' + escHtml(t('Model tab')) + '</button> · ' +
+          '<button type="button" class="link" data-foot-act="settings">' + escHtml(t('Settings…')) + '</button>';
+      } else if (/^\d+$/.test(seed) && !busy) {
+        hintHtml = '<span>' + escHtml(t('Fixed seed {seed}: the same prompt gives the same picture.', { seed: seed })) + '</span> ' +
+          '<button type="button" class="link" data-foot-act="unseed">' + escHtml(t('Use a random seed')) + '</button>';
+      }
+      hint.innerHTML = hintHtml;
+      hint.classList.toggle('hidden', !hintHtml);
+      if (gen) { gen.title = why; }
+    }
+    if (saveOv) {
+      saveOv.classList.toggle('hidden', !showOverlayBtn);
+      saveOv.classList.toggle('dirty', Boolean(S.overlayDirty));
+      saveOv.disabled = busy || S.savingOverlay || !canSaveOverlay;
+      saveOv.textContent = S.savingOverlay ? t('Saving overlay…') : t('Save text overlay');
+    }
+    if (gen) {
+      gen.classList.toggle('is-busy', busy);
+      gen.disabled = busy || !canDrawNow();
+      gen.textContent = busy
+        ? (ART_STATES[S.art.state] || t('Making artwork…'))
+        : (S.art && S.art.has ? t('Generate new artwork') : t('Generate artwork'));
+    }
+  }
+
+  function paintStageChrome() {
+    var top = document.getElementById('art-stage-top');
+    if (top) {
+      var overlayActive = hasActiveOverlay();
+      top.classList.toggle('hidden', !overlayActive);
+      if (overlayActive) {
+        top.innerHTML =
+          '<div class="art-seg-pill compact">' +
+            '<button type="button" class="art-seg-btn' + (!S.previewBaseOnly ? ' active' : '') + '" data-preview-base="0">' + escHtml(t('With text')) + '</button>' +
+            '<button type="button" class="art-seg-btn' + (S.previewBaseOnly ? ' active' : '') + '" data-preview-base="1">' + escHtml(t('Clean base')) + '</button>' +
+          '</div>';
+        top.querySelectorAll('[data-preview-base]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            S.previewBaseOnly = this.dataset.previewBase === '1';
+            paintStageChrome();
+            renderCanvas();
+          });
+        });
+      } else {
+        top.innerHTML = '';
+      }
+    }
+
+    var metaBar = document.getElementById('art-meta-bar');
+    if (!metaBar) { return; }
+    var art = S.art || {};
+    var attr = extractAttribution(art.words);
+    var promptBody = (art.meta && art.meta.prompt_used) || extractPromptBody(art.words);
+    var inherited = Boolean(!art.has && S.take && S.take.art);
+    var infoText = inherited
+      ? t('Showing the cover of the take this one is inside.')
+      : (attr || (art.has ? '' : t('Blank canvas — generate, upload, or compose text.')));
+    var seedNote = (art.meta && art.meta.seed != null) ? (' · ' + t('Seed {seed}', { seed: art.meta.seed })) : '';
+
+    metaBar.innerHTML =
+      '<div class="art-meta-row">' +
+        '<span class="art-meta-summary">' + escHtml(infoText + seedNote) + '</span>' +
+        '<div class="art-meta-links">' +
+          (promptBody ? '<button type="button" class="link" id="art-btn-toggle-prompt">' + escHtml(S.showPromptUsed ? t('Hide prompt') : t('View prompt')) + '</button>' : '') +
+        '</div>' +
+      '</div>' +
+      (S.showPromptUsed && promptBody
+        ? '<div class="art-prompt-drawer">' +
+            '<pre>' + escHtml(promptBody) + '</pre>' +
+            '<div class="art-prompt-drawer-acts"><button type="button" class="chip" id="art-btn-use-in-direct">' + escHtml(t('Use in Direct prompt')) + '</button></div>' +
+          '</div>'
+        : '');
+
+    var tog = document.getElementById('art-btn-toggle-prompt');
+    if (tog) {
+      tog.addEventListener('click', function () {
+        S.showPromptUsed = !S.showPromptUsed;
+        paintStageChrome();
+      });
+    }
+    var useDir = document.getElementById('art-btn-use-in-direct');
+    if (useDir) {
+      useDir.addEventListener('click', function () {
+        S.direct.prompt = promptBody;
+        S.promptMode = 'direct';
+        S.tab = 'prompt';
+        paintSidebar();
+        paintFooterActions();
+        setNotice(t('Copied prompt into Direct mode.'), 'info');
+      });
+    }
+  }
+
+  /* The cover as the full view shows it, or '' when there is none to show. */
+  function fullViewSrc() {
+    var art = S.art || {};
+    return (S.take && S.take.art) || (art.has ? ('/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + (art.v || 0)) : '');
+  }
+  var fullViewUrl = '';
+  async function openFullView() {
+    if (typeof window.showPicture !== 'function') { return; }
+    if (overlayUnsaved()) {
+      // Show what the editor shows, unsaved text and all, rather than the saved cover.
+      try {
+        var blob = await exportComposedBlob();
+        if (fullViewUrl) { URL.revokeObjectURL(fullViewUrl); }
+        fullViewUrl = URL.createObjectURL(blob);
+        window.showPicture(fullViewUrl, S.takeId);
+        setNotice(t('Full view shows your unsaved text. Save text overlay to put it on the cover.'), 'info');
+        return;
+      } catch (err) { /* fall back to the saved cover */ }
+    }
+    var src = fullViewSrc();
+    if (src) { window.showPicture(src, S.takeId); }
+  }
+
+  /* A large preview of a previous cover, shown while the pointer rests on its
+     thumbnail. It lives on <body> with position: fixed, so the strip's scrolling
+     list can't clip it, and ignores the pointer so the thumbnail and its × stay clickable. */
+  var histPeekTimer = 0;
+  function histPeekEl() {
+    var el = document.getElementById('art-hist-peek');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'art-hist-peek';
+      el.className = 'art-hist-peek';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<img alt="">';
+      document.body.appendChild(el);
+      // If the thumbnail goes away under the pointer (studio closed, strip
+      // repainted) no mouseleave arrives, so any other pointer move hides it.
+      document.addEventListener('pointerover', function (e) {
+        if (!(e.target && e.target.closest && e.target.closest('.art-hist-item'))) { hideHistPeek(); }
+      }, true);
+      window.addEventListener('scroll', hideHistPeek, true);
+      window.addEventListener('blur', hideHistPeek);
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hideHistPeek(); } });
+    }
+    return el;
+  }
+  function hideHistPeek() {
+    clearTimeout(histPeekTimer);
+    var el = document.getElementById('art-hist-peek');
+    if (el) { el.classList.remove('show'); }
+  }
+  function showHistPeek(item) {
+    var img = item && item.querySelector('img');
+    if (!img || !img.getAttribute('src')) { return; }
+    clearTimeout(histPeekTimer);
+    histPeekTimer = setTimeout(function () {
+      if (!item.isConnected) { return; }
+      var el = histPeekEl();
+      var big = el.querySelector('img');
+      if (big.getAttribute('src') !== img.getAttribute('src')) { big.setAttribute('src', img.getAttribute('src')); }
+      var r = item.getBoundingClientRect();
+      var vw = window.innerWidth, vh = window.innerHeight, gap = 10, pad = 8;
+      var size = Math.max(120, Math.min(360, vw - pad * 2, Math.max(r.top, vh - r.bottom) - gap - pad));
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+      var left = Math.min(Math.max(pad, r.left + r.width / 2 - size / 2), vw - size - pad);
+      var above = r.top - gap - size >= pad;
+      var top = above ? (r.top - gap - size) : Math.min(r.bottom + gap, vh - size - pad);
+      el.style.left = Math.round(left) + 'px';
+      el.style.top = Math.round(top) + 'px';
+      el.style.transformOrigin = (r.left + r.width / 2 - left) + 'px ' + (above ? '100%' : '0%');
+      el.classList.add('show');
+    }, 120);
+  }
+
+  function paintHistory() {
+    var strip = document.getElementById('art-history-strip');
+    if (!strip) { return; }
+    var pendingId = S.pendingHistDel && S.pendingHistDel.takeId === S.takeId ? S.pendingHistDel.id : '';
+    var items = ((S.art && Array.isArray(S.art.history)) ? S.art.history : []).filter(function (it) {
+      return it.id !== pendingId;
+    });
+    var busy = isBusyState(S.art && S.art.state) || S.restoringHistory;
+    // Polling repaints every second or so while a picture is made: only rebuild when something changed,
+    // so a hovered thumbnail keeps its preview.
+    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; })]);
+    if (sig === S.histSig && strip.childElementCount) { return; }
+    S.histSig = sig;
+    hideHistPeek();
+    if (!items.length) {
+      strip.innerHTML = '';
+      strip.classList.add('hidden');
+      return;
+    }
+    var max = (S.art && S.art.history_max) || 12;
+    var itemTitle = busy ? t('Wait until the new picture is made') : t('Restore this cover');
+    strip.classList.remove('hidden');
+    strip.innerHTML =
+      '<div class="art-history-head" title="' + escHtml(t('Up to {max} previous covers are kept. When there are more, the oldest goes.', { max: max })) + '">' +
+        '<span>' + escHtml(t('Previous covers ({n})', { n: items.length })) + '</span>' +
+        (items.length >= max ? '<span class="art-history-full">' + escHtml(t('Full: the next new cover pushes out the oldest')) + '</span>' : '') +
+      '</div>' +
+      '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' +
+        items.map(function (it) {
+          return '<div class="art-hist-item" data-hist-restore="' + escHtml(it.id) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(itemTitle) + '">' +
+            '<img src="' + escHtml(it.url) + '" alt="' + escHtml(t('Previous cover')) + '" loading="lazy">' +
+            '<div class="art-hist-actions">' +
+              '<button type="button" class="art-hist-del" data-hist-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from history')) + '">&times;</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+
+    strip.querySelectorAll('[data-hist-restore]').forEach(function (b) {
+      b.addEventListener('click', function () { handleRestoreHistory(this.dataset.histRestore); });
+      b.addEventListener('keydown', function (e) {
+        if (e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) { return; }
+        e.preventDefault();
+        handleRestoreHistory(b.dataset.histRestore);
+      });
+    });
+    strip.querySelectorAll('[data-hist-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        handleDeleteHistory(this.dataset.histDel);
+      });
+    });
+    strip.querySelectorAll('.art-hist-item').forEach(function (item) {
+      item.addEventListener('mouseenter', function () { showHistPeek(item); });
+      item.addEventListener('mouseleave', hideHistPeek);
+      item.addEventListener('focusin', function () { showHistPeek(item); });
+      item.addEventListener('focusout', hideHistPeek);
+      item.addEventListener('click', hideHistPeek);
+    });
+    var list = strip.querySelector('.art-history-list');
+    if (list) { list.addEventListener('scroll', hideHistPeek, { passive: true }); }
+  }
+
+  /* ------------------------------------------------------------ event wiring */
+  function wireShellEvents(shell) {
+    shell.querySelectorAll('[data-art-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        S.tab = this.dataset.artTab;
+        paintSidebar();
+        paintFooterActions();
+        renderCanvas();
+      });
+    });
+
+    var closeBtn = document.getElementById('art-btn-close');
+    if (closeBtn) { closeBtn.addEventListener('click', requestClose); }
+
+    var maxBtn = document.getElementById('art-btn-max');
+    if (maxBtn) {
+      maxBtn.addEventListener('click', function () {
+        S.maximized = !S.maximized;
+        writeMaximizedPref(S.maximized);
+        var modal = document.getElementById('artwork-modal');
+        if (modal) { modal.classList.toggle('artwork-max', S.maximized); }
+        maxBtn.setAttribute('aria-pressed', S.maximized ? 'true' : 'false');
+        setTimeout(renderCanvas, 30);
+      });
+    }
+
+    var uploadBtn = document.getElementById('art-btn-upload');
+    var uploadInput = document.getElementById('art-upload-input');
+    if (uploadBtn && uploadInput) {
+      uploadBtn.addEventListener('click', function () { uploadInput.click(); });
+      uploadInput.addEventListener('change', function () {
+        var f = this.files && this.files[0];
+        this.value = '';
+        if (f) { handleUploadFile(f); }
+      });
+    }
+
+    var dlBtn = document.getElementById('art-btn-download');
+    if (dlBtn) { dlBtn.addEventListener('click', handleDownloadPng); }
+
+    var defBtn = document.getElementById('art-btn-default');
+    if (defBtn) { defBtn.addEventListener('click', handleDefaultBackground); }
+
+    wireCanvasInteraction();
+  }
+
+  function wireSidebarEvents(body) {
+    // Prompt tab events
+    body.querySelectorAll('[data-art-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.promptMode = this.dataset.artMode === 'direct' ? 'direct' : 'guided';
+        paintSidebar();
+        paintFooterActions();
+      });
+    });
+
+    body.querySelectorAll('[data-guided-toggle]').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        var k = this.dataset.guidedToggle;
+        S.guided[k] = Boolean(this.checked);
+        if (k === 'useDefaultStyle') { paintSidebar(); }
+      });
+    });
+
+    var gStyle = document.getElementById('art-guided-style');
+    if (gStyle) { gStyle.addEventListener('input', function () { S.guided.artStyle = this.value; }); }
+    var gDir = document.getElementById('art-guided-direction');
+    if (gDir) { gDir.addEventListener('input', function () { S.guided.direction = this.value; }); }
+    var gTitlePos = document.getElementById('art-guided-title-pos');
+    if (gTitlePos) {
+      gTitlePos.addEventListener('change', function () {
+        S.guided.titleOnCover = this.value;
+        paintSidebar();
+      });
+    }
+    var gTitleText = document.getElementById('art-guided-title-text');
+    if (gTitleText) { gTitleText.addEventListener('input', function () { S.guided.titleText = this.value; }); }
+    body.querySelectorAll('[data-guided-wear]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.guided.sleeveWear = this.dataset.guidedWear;
+        paintSidebar();
+      });
+    });
+
+    var dPrompt = document.getElementById('art-direct-prompt');
+    if (dPrompt) { dPrompt.addEventListener('input', function () { S.direct.prompt = this.value; }); }
+    var dTitlePos = document.getElementById('art-direct-title-pos');
+    if (dTitlePos) {
+      dTitlePos.addEventListener('change', function () {
+        S.direct.titleOnCover = this.value;
+        paintSidebar();
+      });
+    }
+    var dTitleText = document.getElementById('art-direct-title-text');
+    if (dTitleText) { dTitleText.addEventListener('input', function () { S.direct.titleText = this.value; }); }
+    body.querySelectorAll('[data-direct-wear]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.direct.sleeveWear = this.dataset.directWear;
+        paintSidebar();
+      });
+    });
+
+    body.querySelectorAll('[data-goto-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.tab = this.dataset.gotoTab;
+        paintSidebar();
+        paintFooterActions();
+        renderCanvas();
+      });
+    });
+
+    var draftG = document.getElementById('art-btn-draft-guided');
+    if (draftG) { draftG.addEventListener('click', handleDraftPrompt); }
+    var draftD = document.getElementById('art-btn-draft-direct');
+    if (draftD) { draftD.addEventListener('click', handleDraftPrompt); }
+    var loadLast = document.getElementById('art-btn-load-last');
+    if (loadLast) {
+      loadLast.addEventListener('click', function () {
+        var before = snapshotPrompt();
+        S.direct.prompt = (S.art && S.art.meta && S.art.meta.prompt_used) || extractPromptBody(S.art && S.art.words);
+        paintSidebar();
+        if (before.direct.prompt.trim() && before.direct.prompt !== S.direct.prompt) {
+          offerUndo(t('Loaded the last prompt.'), function () { restorePromptSnapshot(before); });
+        }
+      });
+    }
+    var clearDirect = document.getElementById('art-btn-clear-direct');
+    if (clearDirect) {
+      clearDirect.addEventListener('click', function () {
+        var before = snapshotPrompt();
+        S.direct.prompt = '';
+        paintSidebar();
+        if (before.direct.prompt.trim()) {
+          offerUndo(t('Cleared the prompt.'), function () { restorePromptSnapshot(before); });
+        }
+        var box = document.getElementById('art-direct-prompt');
+        if (box) { box.focus(); }
+      });
+    }
+
+    // Text tab events
+    body.querySelectorAll('[data-text-preset]').forEach(function (b) {
+      b.addEventListener('click', function () { applyTextPreset(this.dataset.textPreset); });
+    });
+    var addLayer = document.getElementById('art-btn-add-layer');
+    if (addLayer) {
+      addLayer.addEventListener('click', function () {
+        var title = cleanSongTitle(S.take && S.take.title) || t('Title');
+        var created = makeLayer({
+          name: t('Layer') + ' ' + (S.overlay.layers.length + 1),
+          text: S.overlay.layers.length === 0 ? title : t('Subtitle'),
+          y: S.overlay.layers.length === 0 ? 0.14 : 0.86,
+          size: S.overlay.layers.length === 0 ? 74 : 38
+        });
+        S.overlay.layers.push(created);
+        S.activeLayerId = created.id;
+        S.overlayDirty = true;
+        S.previewBaseOnly = false;
+        paintSidebar();
+        paintFooterActions();
+        paintStageChrome();
+        renderCanvas();
+      });
+    }
+    body.querySelectorAll('[data-layer-select]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        if (e.target.closest('[data-layer-eye]') || e.target.closest('[data-layer-del]')) { return; }
+        S.activeLayerId = this.dataset.layerSelect;
+        paintSidebar();
+        renderCanvas();
+      });
+    });
+    body.querySelectorAll('[data-layer-eye]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var lid = this.dataset.layerEye;
+        S.overlay.layers.forEach(function (l) { if (l.id === lid) { l.visible = (l.visible === false); } });
+        S.overlayDirty = true;
+        paintSidebar();
+        paintFooterActions();
+        paintStageChrome();
+        renderCanvas();
+      });
+    });
+    body.querySelectorAll('[data-layer-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var lid = this.dataset.layerDel;
+        var before = snapshotOverlay();
+        S.overlay.layers = S.overlay.layers.filter(function (l) { return l.id !== lid; });
+        offerUndo(t('Deleted a text layer.'), function () { restoreOverlaySnapshot(before); });
+        if (S.activeLayerId === lid) {
+          S.activeLayerId = S.overlay.layers[0] ? S.overlay.layers[0].id : null;
+        }
+        S.overlayDirty = true;
+        paintSidebar();
+        paintFooterActions();
+        paintStageChrome();
+        renderCanvas();
+      });
+    });
+
+    var layer = activeLayer();
+    var markOverlayEdit = function (redrawPanel) {
+      S.overlayDirty = true;
+      S.previewBaseOnly = false;
+      paintSidebarTabs();
+      paintTopActions();
+      paintFooterActions();
+      paintStageChrome();
+      renderCanvas();
+      if (redrawPanel) { paintSidebar(); }
+    };
+
+    if (layer) {
+      var lt = document.getElementById('art-layer-text');
+      if (lt) {
+        lt.addEventListener('input', function () {
+          layer.text = this.value;
+          var activePill = body.querySelector('.art-layer-pill.active .art-layer-name');
+          if (activePill) {
+            var lbl = this.value.trim().split('\n')[0] || layer.name || t('Text');
+            activePill.textContent = lbl.length > 16 ? lbl.slice(0, 16) + '…' : lbl;
+          }
+          markOverlayEdit(false);
+        });
+      }
+      var useTitle = document.getElementById('art-btn-use-title');
+      if (useTitle) {
+        useTitle.addEventListener('click', function () {
+          layer.text = cleanSongTitle(S.take && S.take.title) || '';
+          markOverlayEdit(true);
+        });
+      }
+      var lf = document.getElementById('art-layer-font');
+      if (lf) { lf.addEventListener('change', function () { layer.font = this.value; markOverlayEdit(false); }); }
+      body.querySelectorAll('[data-layer-flag]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var k = this.dataset.layerFlag;
+          layer[k] = !layer[k];
+          markOverlayEdit(true);
+        });
+      });
+      body.querySelectorAll('[data-layer-align]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          layer.align = this.dataset.layerAlign;
+          markOverlayEdit(true);
+        });
+      });
+      var ls = document.getElementById('art-layer-size');
+      if (ls) {
+        ls.addEventListener('input', function () {
+          layer.size = Number(this.value);
+          var out = document.getElementById('art-layer-size-val');
+          if (out) { out.textContent = this.value; }
+          markOverlayEdit(false);
+        });
+      }
+      var lsp = document.getElementById('art-layer-spacing');
+      if (lsp) {
+        lsp.addEventListener('input', function () {
+          layer.letterSpacing = Number(this.value);
+          var out = document.getElementById('art-layer-spacing-val');
+          if (out) { out.textContent = this.value; }
+          markOverlayEdit(false);
+        });
+      }
+      body.querySelectorAll('[data-swatch]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          layer.color = this.dataset.swatch;
+          markOverlayEdit(true);
+        });
+      });
+      var lc = document.getElementById('art-layer-color');
+      if (lc) { lc.addEventListener('input', function () { layer.color = this.value; markOverlayEdit(false); }); }
+      var lo = document.getElementById('art-layer-opacity');
+      if (lo) {
+        lo.addEventListener('input', function () {
+          layer.opacity = Number(this.value);
+          var out = document.getElementById('art-layer-opacity-val');
+          if (out) { out.textContent = this.value + '%'; }
+          markOverlayEdit(false);
+        });
+      }
+      var lsh = document.getElementById('art-layer-shadow');
+      if (lsh) { lsh.addEventListener('change', function () { layer.shadow = this.value; markOverlayEdit(false); }); }
+      var lout = document.getElementById('art-layer-outline');
+      if (lout) { lout.addEventListener('change', function () { layer.outline = this.value; markOverlayEdit(true); }); }
+      var loutc = document.getElementById('art-layer-outline-color');
+      if (loutc) { loutc.addEventListener('input', function () { layer.outlineColor = this.value; markOverlayEdit(false); }); }
+      var lbk = document.getElementById('art-layer-backing');
+      if (lbk) { lbk.addEventListener('change', function () { layer.backing = this.value; markOverlayEdit(false); }); }
+      body.querySelectorAll('[data-anchor]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = this.dataset.anchor;
+          for (var i = 0; i < ANCHOR_POINTS.length; i++) {
+            if (ANCHOR_POINTS[i].id === id) {
+              layer.x = ANCHOR_POINTS[i].x;
+              layer.y = ANCHOR_POINTS[i].y;
+              layer.align = ANCHOR_POINTS[i].align;
+              break;
+            }
+          }
+          markOverlayEdit(true);
+        });
+      });
+    }
+
+    var borderSel = document.getElementById('art-overlay-border');
+    if (borderSel) {
+      borderSel.addEventListener('change', function () {
+        S.overlay.border = this.value;
+        markOverlayEdit(false);
+      });
+    }
+    var revOv = document.getElementById('art-btn-revert-overlay');
+    if (revOv) { revOv.addEventListener('click', handleRevertOverlay); }
+
+    // Model tab events
+    var mDesc = document.getElementById('art-model-describer');
+    if (mDesc) {
+      mDesc.addEventListener('change', function () {
+        S.model.describer = this.value;
+        paintSidebar();
+      });
+    }
+    var mLlm = document.getElementById('art-model-llm-name');
+    if (mLlm) { mLlm.addEventListener('input', function () { S.model.llmModel = this.value; }); }
+    var mLlmSel = document.getElementById('art-model-llm-select');
+    if (mLlmSel) {
+      mLlmSel.addEventListener('change', function () {
+        if (this.value) {
+          S.model.llmModel = this.value;
+          var inp = document.getElementById('art-model-llm-name');
+          if (inp) { inp.value = this.value; }
+        }
+      });
+    }
+    var mFetch = document.getElementById('art-btn-fetch-models');
+    if (mFetch) { mFetch.addEventListener('click', handleFetchModels); }
+    var mOpenSet = document.getElementById('art-btn-open-settings');
+    if (mOpenSet) {
+      mOpenSet.addEventListener('click', function () {
+        if (typeof window.openSettings === 'function') { window.openSettings(); }
+      });
+    }
+    var mDraw = document.getElementById('art-model-drawer');
+    if (mDraw) {
+      mDraw.addEventListener('change', function () {
+        S.model.drawer = this.value;
+        paintSidebar();
+        paintFooterActions();
+      });
+    }
+    var mKlein = document.getElementById('art-model-klein');
+    if (mKlein) { mKlein.addEventListener('change', function () { S.model.kleinModel = this.value; }); }
+    var mImg = document.getElementById('art-model-external-image');
+    if (mImg) { mImg.addEventListener('input', function () { S.model.imageModel = this.value; }); }
+    var mSeed = document.getElementById('art-model-seed');
+    if (mSeed) { mSeed.addEventListener('input', function () { S.model.seed = this.value; paintFooterActions(); }); }
+    var mLastSeed = document.getElementById('art-btn-last-seed');
+    if (mLastSeed) {
+      mLastSeed.addEventListener('click', function () {
+        if (S.art && S.art.meta && S.art.meta.seed != null) {
+          S.model.seed = String(S.art.meta.seed);
+          var inp = document.getElementById('art-model-seed');
+          if (inp) { inp.value = S.model.seed; }
+          paintFooterActions();
+        }
+      });
+    }
+    var mRandSeed = document.getElementById('art-btn-rand-seed');
+    if (mRandSeed) {
+      mRandSeed.addEventListener('click', function () {
+        S.model.seed = String(Math.floor(Math.random() * 2147483647));
+        var inp = document.getElementById('art-model-seed');
+        if (inp) { inp.value = S.model.seed; }
+        paintFooterActions();
+      });
+    }
+    var mCut = document.getElementById('art-model-cutout');
+    if (mCut) { mCut.addEventListener('change', function () { S.model.cutOut = Boolean(this.checked); }); }
+    var mSave = document.getElementById('art-btn-save-settings');
+    if (mSave) { mSave.addEventListener('click', handleSaveProvidersToSettings); }
+  }
+
+  function wireCanvasInteraction() {
+    var canvas = document.getElementById('art-canvas');
+    if (!canvas) { return; }
+
+    var normCoords = function (e) {
+      var rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) / (rect.width || 1),
+        y: (e.clientY - rect.top) / (rect.height || 1)
+      };
+    };
+
+    // A plain click on the picture opens the full view; a press on a text layer
+    // (to drag it) or a press that moves does not.
+    var press = null;
+    canvas.addEventListener('pointerdown', function (e) {
+      press = { x: e.clientX, y: e.clientY, onLayer: false };
+      if (S.previewBaseOnly || !S.layerBoxes.length) { return; }
+      var pt = normCoords(e);
+      var hitId = null;
+      for (var i = S.layerBoxes.length - 1; i >= 0; i--) {
+        var b = S.layerBoxes[i];
+        if (pt.x >= b.x1 && pt.x <= b.x2 && pt.y >= b.y1 && pt.y <= b.y2) {
+          hitId = b.id;
+          break;
+        }
+      }
+      if (!hitId) { return; }
+      press.onLayer = true;
+      e.preventDefault();
+      S.activeLayerId = hitId;
+      if (S.tab !== 'text') {
+        S.tab = 'text';
+        paintSidebar();
+        paintFooterActions();
+      } else {
+        paintSidebar();
+      }
+      var layer = activeLayer();
+      if (!layer) { return; }
+      S.drag = {
+        layerId: hitId,
+        offsetX: pt.x - (layer.x != null ? layer.x : 0.5),
+        offsetY: pt.y - (layer.y != null ? layer.y : 0.5),
+        snapX: false,
+        snapY: false
+      };
+      if (canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      renderCanvas();
+    });
+
+    canvas.addEventListener('click', function (e) {
+      var p = press;
+      press = null;
+      if (!p || p.onLayer || Math.abs(e.clientX - p.x) > 4 || Math.abs(e.clientY - p.y) > 4) { return; }
+      openFullView();
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (!S.drag) {
+        var over = false;
+        if (!S.previewBaseOnly && S.layerBoxes.length) {
+          var hpt = normCoords(e);
+          over = S.layerBoxes.some(function (b) {
+            return hpt.x >= b.x1 && hpt.x <= b.x2 && hpt.y >= b.y1 && hpt.y <= b.y2;
+          });
+        }
+        canvas.style.cursor = over ? 'grab' : (fullViewSrc() ? 'zoom-in' : 'default');
+        return;
+      }
+      var layer = activeLayer();
+      if (!layer || layer.id !== S.drag.layerId) { return; }
+      var pt = normCoords(e);
+      var nx = Math.max(0.03, Math.min(0.97, pt.x - S.drag.offsetX));
+      var ny = Math.max(0.03, Math.min(0.97, pt.y - S.drag.offsetY));
+      S.drag.snapX = Math.abs(nx - 0.5) < 0.015;
+      S.drag.snapY = Math.abs(ny - 0.5) < 0.015;
+      if (S.drag.snapX) { nx = 0.5; }
+      if (S.drag.snapY) { ny = 0.5; }
+      layer.x = Number(nx.toFixed(4));
+      layer.y = Number(ny.toFixed(4));
+      S.overlayDirty = true;
+      canvas.style.cursor = 'grabbing';
+      paintSidebarTabs();
+      paintFooterActions();
+      renderCanvas();
+    });
+
+    var endDrag = function (e) {
+      if (!S.drag) { return; }
+      if (canvas.releasePointerCapture && e && e.pointerId != null) {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      S.drag = null;
+      canvas.style.cursor = 'grab';
+      renderCanvas();
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+  }
+
+  function ensureArtworkModal() {
+    var modal = document.getElementById('artwork-modal');
+    if (modal) { return modal; }
+    modal = document.createElement('div');
+    modal.id = 'artwork-modal';
+    modal.className = 'modal artwork-modal hidden';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', t('Artwork'));
+    var shell = document.createElement('div');
+    shell.className = 'modal-box artwork-shell';
+    shell.id = 'artwork-shell';
+    modal.appendChild(shell);
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) { requestClose(); }
+    });
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  /* ------------------------------------------------------------ public lifecycle */
+  async function openForTake(takeOrId) {
+    var take = typeof takeOrId === 'string' ? findTake(takeOrId) : takeOrId;
+    if (!take || !take.id) {
+      if (typeof window.statusLine === 'function') {
+        window.statusLine(t('Choose a take first: click its card.'), 'bad');
+      }
+      return;
+    }
+    // Already open on this take with unsaved text: keep it rather than start the studio over.
+    if (S.open && S.takeId === take.id && overlayUnsaved()) { return; }
+    if (S.open && S.takeId !== take.id) {
+      if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
+      commitHistoryDelete();
+    }
+    var modal = ensureArtworkModal();
+
+    stopPolling();
+    S.takeId = take.id;
+    S.histSig = '';
+    S.take = findTake(take.id) || take;
+    S.art = null;
+    S.baseImage = null;
+    S.baseImageUrl = '';
+    S.baseImageLoaded = false;
+    S.maximized = readMaximizedPref();
+    initDefaultsFromTake(S.take);
+
+    S.open = true;
+    modal.classList.remove('hidden');
+    modal.classList.toggle('artwork-max', S.maximized);
+    document.body.classList.add('artwork-open');
+    document.body.style.overflow = 'hidden';
+
+    buildShell();
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(renderCanvas);
+    }
+
+    var tid = S.takeId;
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(tid) + '/art');
+      if (!S.open || S.takeId !== tid) { return; }
+      applyArtInfo(art, { initial: true });
+      if (isBusyState(art.state)) { schedulePolling(); }
+    } catch (err) {
+      if (S.open && S.takeId === tid) {
+        setNotice(err.message || t('Could not load artwork details.'), 'bad');
+      }
+    }
+  }
+
+  /* Close, asking first when there is unsaved text on the cover.  Every way out (×, Esc, A, the backdrop)
+     comes here. */
+  async function requestClose() {
+    if (!S.open || S.closing) { return; }
+    if (overlayUnsaved()) {
+      S.closing = true;
+      var ok = await okToDropOverlay(t('Discard and close'));
+      S.closing = false;
+      if (!ok) { return; }
+    }
+    close();
+  }
+
+  /* Esc: a text box or list in the studio lets go of the focus first, so typing then Esc doesn't close it. */
+  function handleEscape(event) {
+    var shell = document.getElementById('artwork-shell');
+    var el = document.activeElement;
+    if (shell && el && shell.contains(el) &&
+        (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ||
+         (el.tagName === 'INPUT' && !/^(checkbox|radio|button|range|color|file)$/i.test(el.type)))) {
+      if (event) { event.preventDefault(); }
+      el.blur();
+      return;
+    }
+    requestClose();
+  }
+
+  function close() {
+    var modal = document.getElementById('artwork-modal');
+    commitHistoryDelete();
+    hideHistPeek();
+    stopPolling();
+    S.open = false;
+    S.drag = null;
+    if (modal) { modal.classList.add('hidden'); }
+    document.body.classList.remove('artwork-open');
+    if (!(typeof window.editorOpen === 'function' && window.editorOpen()) &&
+        !(window.Jam && window.Jam.isOpen && window.Jam.isOpen())) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function toggleForTake(takeOrId) {
+    var tid = typeof takeOrId === 'string' ? takeOrId : (takeOrId && takeOrId.id);
+    if (S.open && (!tid || S.takeId === tid)) {
+      requestClose();
+      return;
+    }
+    openForTake(takeOrId);
+  }
+
+  function isOpen() {
+    return Boolean(S.open);
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', function () {
+      if (S.open) { renderCanvas(); }
+    });
+    var modalEl = document.getElementById('artwork-modal');
+    if (modalEl) {
+      modalEl.addEventListener('click', function (e) {
+        if (e.target === modalEl) { requestClose(); }
+      });
+    }
+    // A removal still waiting out its Undo is carried out when the page goes.
+    window.addEventListener('pagehide', function () {
+      var p = S.pendingHistDel;
+      if (!p) { return; }
+      S.pendingHistDel = null;
+      try { fetch(historyDeleteUrl(p), { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
+    });
+    window.ArtworkStudio = {
+      openForTake: openForTake,
+      toggleForTake: toggleForTake,
+      close: requestClose,
+      forceClose: close,
+      escape: handleEscape,
+      isOpen: isOpen
+    };
+  }
+})();

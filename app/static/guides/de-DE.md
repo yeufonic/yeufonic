@@ -1528,11 +1528,38 @@ Das Symbol **Bild** in der oberen Zeile des Editorfensters, neben den anderen Sc
 
 - **Ein neues Bild machen** macht es im Hintergrund neu.
   - **Ein neues Bild mit neuem Prompt machen**, hier daneben, unter dem ganzen Bild, im Bildmenü des Visualizers und auf einer Karte ohne Bild, steht standardmäßig auf **Diesen Prompt direkt zeichnen** (unverändert direkt an das Bildmodell gesendet, ohne LLM, Kunststil und Einstellungs-Prompt) und bietet einen Umschalter zu **Als Kunststil verwenden** (gilt nur für dieses Bild anstelle von *Take-Bilder: Kunststil* in den Einstellungen, die unverändert bleiben).
-- **Den Standardhintergrund verwenden** nimmt es endgültig weg: Für diesen Take wird kein Bild mehr gemacht, außer du bittest darum.
+- **Den Standardhintergrund verwenden** nimmt es endgültig weg: Für diesen Take wird kein Bild mehr gemacht, außer du bittest darum. Das Bild, das er hatte, bleibt bei den früheren Covern des Takes, sodass es sich zurückholen lässt.
 
 Klicke dort auf das Bild, um es ganz zu sehen, so groß, wie das Fenster erlaubt; ein Klick irgendwo oder Escape legt es weg und lässt den Editor, wie er war. Das ganze Bild hat dieselben zwei Möglichkeiten darunter: Wähle dort **Ein neues Bild machen**, und das Bild bleibt stehen, während das neue entsteht, mit dem, was gerade passiert, zwischen den Schaltflächen, und wechselt dann zum neuen, wenn es fertig ist.
 
 Auf der Karte eines Takes zeigt das Quadrat oben links das Bild, wenn du darauf zeigst. Ein Take ohne Bild bietet dort stattdessen **Ein neues Bild machen** an, wo dieser PC Bilder machen kann.
+
+#### Das Artwork-Studio {#the-artwork-studio}
+
+Das Artwork-Studio gestaltet das Bild eines Takes: woraus das Bild gezeichnet wird, Text darüber, wer es zeichnet, und die früheren Bilder des Takes. Öffne es mit **A** bei einem gewählten Take, mit **Artwork-Studio (A)** im Bildmenü des Editors oder mit **Feinabstimmen (A)** unter dem Bild einer Karte. **A**, Escape, × oder ein Klick daneben schließt es. Hast du Text aufs Cover gesetzt und nicht gespeichert, fragt es vorher. Escape in einem Textfeld verlässt nur das Feld.
+
+Das Bild füllt die Mitte des Fensters. Klicke darauf, um es ganz zu sehen; solange Text darauf ungespeichert ist, zeigt die Vollansicht es so, wie das Studio es zeigt. Das Abzeichen neben dem Namen des Takes sagt, wie es um das Cover steht: **Bereit** so, wie es erstellt oder hochgeladen wurde, **Bearbeitet** mit gespeichertem Text, **Geerbt** vom Take, in dem es liegt, **Standard** für den Standardhintergrund, **Leer**, wenn es noch keins gibt. Oben macht **Hochladen** eine Bilddatei zum Cover, **Herunterladen** speichert das Cover so, wie du es siehst, als PNG, und **Standardhintergrund** nimmt das Bild vom Take.
+
+Der Tab **Prompt** sagt, woraus das Bild gezeichnet wird, auf eine von zwei Arten:
+
+- **Geführt** baut den Prompt für dich:
+  - **Standard-Hipgnosis-Stil** zeichnet im Plattenhüllen-Stil der App oder in deinem eigenen, falls die Einstellungen einen haben (der Tab zeigt, welcher). Schalte ihn aus, um **Dein Kunststil** einzutippen, oder lass das leer, dann folgt das Bild nur dem Song.
+  - **Den Titel das Bild inspirieren lassen**, **Song-Stil einbeziehen** und **Songtext einbeziehen** wählen, woraus die Beschreibung gemacht wird.
+  - **Weitere visuelle Vorgaben** fügt eigene Details hinzu: eine Farbpalette, einen Kamerawinkel, Gegenstände.
+  - **Prompt zum Prüfen und Bearbeiten entwerfen** schreibt den Prompt, ohne zu zeichnen, und verschiebt ihn nach Direkt, um ihn vor dem Zeichnen zu ändern.
+- **Direkt** schickt deinen Prompt so ans Bildmodell, wie er dasteht. **Aus dem Take entwerfen** schreibt einen zum Anfangen, **Letzten laden** holt den Prompt des aktuellen Bildes zurück, und **Leeren** leert das Feld. Alles lässt sich rückgängig machen.
+
+Unter beiden bittet **Vom Bildmodell beschriftet** das Modell, einen Titel ins Bild zu zeichnen, an der Stelle und mit den Wörtern, die du wählst. Das Modell zeichnet die Buchstaben, sie können also falsch geschrieben herauskommen: Für genaue Wörter nimm den Tab Text. **Hüllenverschleiß** gibt dem Bild den Look einer abgenutzten Plattenhülle. Geführt hat dazu **Auto**, abgenutzt, wenn der Song wie eine alte Platte klingt; Direkt hat nur Aus und Ein, da dein Prompt so verwendet wird, wie er dasteht.
+
+Der Tab **Text** legt Text über das Bild, ohne es neu zu zeichnen. **Schnelle Layouts** geben dir einen Anfang (Klassisch, Hüllenband, Minimal; Leeren nimmt den Text weg), und jedes lässt sich rückgängig machen. Füge eigene Ebenen hinzu und gib jeder Schrift, Größe, Abstand, Farbe, Schatten, Kontur und Hinterlegung. Ziehe den Text auf dem Bild oder wähle einen von neun Ankerpunkten. **Hüllenrand** rahmt das Bild in eine cremeweiße 70er-Hülle oder einen dunklen Galerierahmen. Über dem Bild wechseln **Mit Text** und **Sauberes Bild** zwischen beiden. **Textebene speichern** bringt den Text aufs Cover; das saubere Bild und das Layout werden behalten, sodass sich der Text wieder ändern oder mit **Zum sauberen Bild zurück** entfernen lässt.
+
+Ein neues Bild behält den Text, den du im Studio hattest, als ungespeichert markiert: Speichere ihn, um ihn aufs neue Cover zu bringen, oder entferne ihn.
+
+Der Tab **Modell** wählt, wer den Prompt schreibt und wer zeichnet, für dieses Bild: **Prompt-Schreiber (LLM)**, **Bildgenerator**, das lokale Zeichenmodell oder das externe Bildmodell, und einen **Seed**. Ein eingetippter Seed gilt für jedes Bild, bis du ihn leerst: Derselbe Prompt ergibt dann dasselbe Bild, woran die Zeile unter **Artwork erstellen** erinnert. **Letzter** setzt den Seed des aktuellen Bildes wieder ein. **Einfarbigen weißen Rand abschneiden** nimmt gleichmäßige weiße Ränder von einem Freisteller. **Zum Standard für jeden Take machen** speichert Prompt-Schreiber, Bildgenerator und Modelle in den Einstellungen.
+
+**Artwork erstellen** zeichnet mit all dem ein neues Bild. Kann nichts zeichnen, sagt die Zeile darunter, warum.
+
+**Frühere Cover** am unteren Rand hält die früheren Bilder des Takes, das neueste zuerst. Zeige auf eins, um es größer zu sehen, und klicke darauf, um es wieder zum Cover zu machen: Das ersetzte Cover kommt zu den anderen, gespeicherter Text bleibt bearbeitbar. Das × entfernt eins, mit ein paar Sekunden zum Rückgängigmachen. Bis zu zwölf werden behalten; darüber hinaus fällt das älteste weg. Ein neues Bild, ein Upload, ein wiederhergestelltes Cover und **Standardhintergrund** behalten alle das Cover, das sie ersetzen, hier.
 
 ### Takes vergleichen {#comparing-takes}
 
@@ -1617,6 +1644,7 @@ leiste, die sagt, warum.
 | M | das Mastering-Rack für den Take öffnen; erneut, um es zu schließen |
 | E | den Take im Editor öffnen |
 | J | den Take in Jam öffnen |
+| A | das Artwork-Studio des Takes öffnen; nochmals zum Schließen |
 | I | die Details des Takes: alles, womit er gemacht wurde, in Worten, mit **Kopieren** |
 | N | den Take normalisieren oder es rückgängig machen, wenn er normalisiert ist |
 | V | den Visualizer öffnen oder schließen |

@@ -1755,7 +1755,7 @@ choices:
 - **Make a new picture** makes it again in the background.
   - **Make a new picture with a new prompt**, beside it here, under the whole picture, in the visualizer's picture menu and on a card with no picture, defaults to **Draw this prompt directly** (sent straight to the image model as written, skipping the LLM, art style and Settings prompt), with a toggle to **Use as art style** instead (used in place of Settings' *Take pictures: art style* for this picture only, leaving Settings unchanged).
 - **Use the default background** takes it away for good: no picture is made for that take again unless you ask for
-  one.
+  one. The picture it had is kept among the take's previous covers, so it can be brought back.
 
 Click the picture there to see the whole of it, as large as the window allows; a click anywhere or Escape puts it away
 and leaves the editor as it was. The whole picture has the same two choices under it: choose **Make a new picture**
@@ -1764,6 +1764,59 @@ to the new one when it is done.
 
 On a take's card, the square at the top left shows the picture when you point at it. A take with no picture offers
 **Make a new picture** there instead, where this PC can make pictures.
+
+#### The Artwork studio {#the-artwork-studio}
+
+The Artwork studio shapes one take's picture: what the picture is drawn from, text laid over it, who draws it, and
+the take's earlier pictures. Open it with **A** on a chosen take, **Artwork studio (A)** in the editor's Picture menu,
+or **Fine-tune (A)** under a card's picture. **A**, Escape, × or a click outside closes it. If you have put text on
+the cover and not saved it, it asks first. Escape in a text box only leaves the box.
+
+The picture fills the middle of the window. Click it to see it whole; while text on it is unsaved, the whole view
+shows it as the studio does. The badge beside the take's name says where the cover stands: **Ready** as it was made
+or uploaded, **Edited** with text saved on it, **Inherited** from the take it is inside, **Default** for the default
+background, **Blank** with none yet. At the top, **Upload** makes an image file the cover, **Download** saves the
+cover as you see it as a PNG, and **Default background** takes the picture off the take.
+
+The **Prompt** tab says what the picture is drawn from, in one of two ways:
+
+- **Guided** builds the prompt for you:
+  - **Default Hipgnosis style** draws in the app's album-sleeve style, or in your own if Settings has one (the tab
+    shows which). Turn it off to type **Your art style**, or leave that empty and the picture follows the song alone.
+  - **Let the title inspire the picture**, **Include song style** and **Include lyrics** choose what the description
+    is made from.
+  - **Additional visual direction** adds details of your own: a palette, a camera angle, objects.
+  - **Draft prompt to inspect & edit** writes the prompt without drawing it and moves it to Direct, to change before
+    you draw.
+- **Direct** sends your prompt to the image model as written. **Draft from take** writes one to start from, **Load
+  last** brings back the prompt of the current picture, and **Clear** empties the box. Each offers Undo.
+
+Under both, **Lettered by the image model** asks the model to draw a title into the picture, where you choose, in the
+words you give. The model draws the letters, so they can come out misspelled: for exact words, use the Text tab.
+**Sleeve wear** gives the picture the look of a worn record sleeve. Guided also has **Auto**, worn when the song sounds
+like an old record; Direct has only Off and On, since your prompt is used as written.
+
+The **Text** tab lays text over the picture without drawing it again. **Quick layouts** start you off (Classic, Sleeve
+Band, Minimal; Clear takes the text away), and each can be undone. Add layers of your own, and give each a font, size,
+spacing, color, shadow, outline and backing. Drag the text on the picture, or pick one of nine anchor points.
+**Sleeve border** frames the picture in an off-white 1970s sleeve or a dark gallery frame. Above the picture, **With
+text** and **Clean base** switch between the two. **Save text overlay** puts the text on the cover; the clean picture
+and the layout are kept, so the text can be changed again or taken off with **Revert to clean image**.
+
+A new picture keeps any text you had in the studio, marked unsaved: save it to put it on the new cover, or clear it.
+
+The **Model** tab chooses who writes the prompt and who draws it, for this picture: **Prompt writer (LLM)**, **Image
+generator**, the local drawing model or the external image model, and a **Seed**. A seed you type is used for every
+picture until you clear it: the same prompt then gives the same picture, which the line under **Generate** reminds you
+of. **Last** puts back the current picture's seed. **Trim solid white border** takes uniform white margins off a cut-out.
+**Make these the default for every take** saves the prompt writer, image generator and models to Settings.
+
+**Generate artwork** draws a new picture with all of this. When nothing can draw, the line under it says why.
+
+**Previous covers** along the bottom holds the take's earlier pictures, newest first. Point at one to see it larger, and
+click it to make it the cover again: the cover it replaces joins the others, with any saved text still editable. The ×
+removes one, with a few seconds to undo it. Up to twelve are kept; past that, the oldest goes. A new picture, an
+upload, a restored cover and **Default background** all keep the cover they replace here.
 
 ### Comparing takes {#comparing-takes}
 
@@ -1849,6 +1902,7 @@ bar saying why.
 | M | open the mastering rack for the take; again to close it |
 | E | open the take in the editor |
 | J | open the take in Jam |
+| A | open the take's Artwork studio; again to close it |
 | I | the take's details: everything it was made with, in words, with **Copy** |
 | N | normalize the take, or undo it if it is normalized |
 | V | open or close the Visualizer |

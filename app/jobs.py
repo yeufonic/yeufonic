@@ -730,23 +730,41 @@ def songs_in_flight() -> bool:
     return bool(one("SELECT 1 FROM takes WHERE status IN ('queued', 'running') LIMIT 1"))
 
 
-def start_art(take_id: str, style: str | None = None, direct: bool = False) -> None:
+def start_art(take_id: str, style: str | None = None, direct: bool = False,
+              options: dict[str, Any] | None = None) -> None:
     """Make the take's picture in the background.  Described by Gemma or drawn by FLUX.2 klein it waits until the
     GPU has no song work (ART_WAITING); described and drawn by the external provider it runs beside the render.
     `style`: an art style typed for this one picture, in place of Settings' — or, when `direct` is True, a
-    literal image prompt sent straight to the image model without running an LLM."""
-    if direct and style and style.strip():
-        artwork.DIRECT_FOR[take_id] = style.strip()[:artwork.STYLE_MAX]
+    literal image prompt sent straight to the image model without running an LLM.
+    `options`: optional Artwork Studio fine-tune settings for this take's picture."""
+    if options:
+        artwork.OPTIONS_FOR[take_id] = dict(options)
+    else:
+        artwork.OPTIONS_FOR.pop(take_id, None)
+
+    direct_text = (style or "").strip() if direct else ((options or {}).get("prompt") or "").strip() if (options and options.get("mode") == "direct") else ""
+    if (direct or (options and options.get("mode") == "direct")) and direct_text:
+        artwork.DIRECT_FOR[take_id] = direct_text[:artwork.STYLE_MAX]
         artwork.STYLE_FOR.pop(take_id, None)
     else:
         artwork.DIRECT_FOR.pop(take_id, None)
-        if style and style.strip():
-            artwork.STYLE_FOR[take_id] = style.strip()[:artwork.STYLE_MAX]
+        style_text = (style or ((options or {}).get("style") if options else None) or "").strip()
+        if style_text:
+            artwork.STYLE_FOR[take_id] = style_text[:artwork.STYLE_MAX]
         else:
             artwork.STYLE_FOR.pop(take_id, None)
     artwork.STATE[take_id] = {"state": "queued", "error": None, "started": time.time()}
-    skip_llm = bool(artwork.DIRECT_FOR.get(take_id) or (not artwork.STYLE_FOR.get(take_id) and artwork.own_prompt_replaces()))
-    if (not skip_llm and artwork.words_by_engine()) or artwork.drawer() == "local":
+    is_direct = bool(artwork.DIRECT_FOR.get(take_id) or (options and options.get("mode") == "direct"))
+    skip_llm = bool(is_direct or (not options and not artwork.STYLE_FOR.get(take_id) and artwork.own_prompt_replaces()))
+    if options and (options.get("describer") or "").strip() not in ("", "auto"):
+        writes_by_engine = artwork.resolve_describer(options) == "gemma"
+    else:
+        writes_by_engine = artwork.words_by_engine()
+    if options and (options.get("drawer") or "").strip() not in ("", "auto"):
+        draws_local = artwork.resolve_drawer(options) == "local"
+    else:
+        draws_local = artwork.drawer() == "local"
+    if (not skip_llm and writes_by_engine) or draws_local:
         if take_id not in ART_WAITING:
             ART_WAITING.append(take_id)
     else:
@@ -794,6 +812,50 @@ def _forget_art_fallbacks(take_id: str) -> None:
     _ART_WORDS_FALLBACK.discard(take_id)
 
 
+async def draft_art_prompt(take: dict, opts: dict[str, Any]) -> dict[str, str]:
+    """Run only the prompt-writing stage for Artwork Studio so the user can inspect and edit before drawing."""
+    writes = artwork.resolve_describer(opts)
+    wear_opt = opts.get("sleeve_wear")
+    worn = True if wear_opt == "on" else (False if wear_opt == "off" else artwork.is_well_worn(take))
+    lettered = artwork.title_at(take, opts) if opts.get("title_on_cover") is not None else artwork.title_at(take)
+    title_for_cover = (opts.get("title_text") or "").strip() or artwork.lettered_title(take)
+
+    if writes == "take":
+        prompt_text = artwork.take_description(take, well_worn=worn, opts=opts)
+        writer = "from the take itself"
+    elif writes == "external":
+        if not artwork.external_api_configured():
+            raise RuntimeError("External LLM is not configured in Settings")
+        prompt_text = await artwork.describe_external(take, lettered, opts=opts)
+        writer = (opts.get("llm_model") or "").strip() or llm.get_config()["model"]
+    else:
+        if songs_in_flight():
+            raise RuntimeError("A song is being made right now — wait for it to finish, or choose From the take itself / External LLM")
+        job = await _run_graph("art", take["id"], artwork.describe_graph(take, int(time.time()) % 2**31,
+                                                                        lettered, opts=opts))
+        prompt_text = artwork.tidy_description(extract_text_output(job, "TextGenerate", "PreviewAny") or "")
+        writer = "Gemma on this PC"
+
+    if not prompt_text:
+        prompt_text = artwork.take_description(take, well_worn=worn, opts=opts)
+        writer = "from the take itself"
+
+    if writes != "take":
+        if lettered and title_for_cover:
+            prompt_text = artwork.with_title(prompt_text, title_for_cover, lettered, opts)
+        want_wear = (wear_opt == "on") or (
+            wear_opt != "off" and worn and opts.get("use_default_style") is not False and not (opts.get("style") or "").strip()
+        )
+        if want_wear:
+            prompt_text = artwork.with_wear(prompt_text)
+    else:
+        if lettered and title_for_cover and opts.get("title_on_cover") not in (None, "off"):
+            prompt_text = artwork.with_title(prompt_text, title_for_cover, lettered, opts)
+        if wear_opt == "on" and opts.get("use_default_style") is False:
+            prompt_text = artwork.with_wear(prompt_text)
+    return {"prompt": prompt_text, "writer": writer}
+
+
 async def run_art(take_id: str, on_gpu: bool = False) -> None:
     """A take's picture: the description (made from the take, written by Gemma on the engine, or by the external
     LLM), the drawing (FLUX.2 klein on the engine or the external image model), then the white background taken out.
@@ -807,10 +869,20 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
     try:
         began = time.time()
         artwork.STATE[take_id] = {"state": "writing", "error": None, "started": began}
+        opts = artwork.OPTIONS_FOR.get(take_id) or None
         direct_prompt = artwork.DIRECT_FOR.get(take_id)
-        settings_direct = None if (direct_prompt or artwork.STYLE_FOR.get(take_id) or not artwork.own_prompt_replaces()) else artwork.own_words()
+        if opts and opts.get("mode") == "direct":
+            direct_prompt = (opts.get("prompt") or direct_prompt or "").strip()
+        settings_direct = None if (direct_prompt or opts or artwork.STYLE_FOR.get(take_id) or not artwork.own_prompt_replaces()) else artwork.own_words()
         if direct_prompt or settings_direct:
             full_prompt = direct_prompt or settings_direct
+            if opts:
+                lettered = artwork.title_at(take, opts) if opts.get("title_on_cover") not in (None, "off") else None
+                title_for_cover = (opts.get("title_text") or "").strip() or artwork.lettered_title(take)
+                if lettered and title_for_cover:
+                    full_prompt = artwork.with_title(full_prompt, title_for_cover, lettered, opts)
+                if opts.get("sleeve_wear") == "on":
+                    full_prompt = artwork.with_wear(full_prompt)
             description = full_prompt
             as_given = True
             writer = "your prompt" if direct_prompt else "your own prompt"
@@ -820,7 +892,8 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
             if artwork.STYLE_FOR.get(take_id):
                 log.info("Picture for '%s' (%s) uses an art style typed for it: %s", take.get("title") or take_id, take_id,
                          artwork.STYLE_FOR[take_id])
-            writes = artwork.describer()
+            writes = artwork.resolve_describer(opts)
+            explicit_external_words = bool(opts and (opts.get("describer") or "").lower() == "external")
             failed_words = ""
             if writes == "external" and take_id in _ART_WORDS_FALLBACK and artwork.gemma_ready():
                 writes = "gemma"
@@ -829,22 +902,31 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
             if writes == "gemma" and not on_gpu:
                 _art_waits_for_gpu(take_id)
                 return
-            passed_over = artwork.words_passed_over()
+            passed_over = None if opts else artwork.words_passed_over()
             if passed_over and take_id not in _ART_WORDS_FALLBACK:
                 log.warning("Picture for '%s' (%s): not described by the external LLM, as %s; %s instead",
                             take.get("title") or take_id, take_id, passed_over,
                             "Gemma on this PC" if writes == "gemma" else "the take's own scene")
-            worn = artwork.is_well_worn(take)
+            wear_opt = (opts or {}).get("sleeve_wear")
+            worn = True if wear_opt == "on" else (False if wear_opt == "off" else artwork.is_well_worn(take))
             # An LLM's image prompt is drawn as it is; the take's own description is made into the drawer's prompt.
             as_given = False
-            lettered = artwork.title_at(take) if writes in ("gemma", "external") else None
+            if opts and opts.get("title_on_cover") is not None:
+                lettered = artwork.title_at(take, opts)
+            else:
+                lettered = artwork.title_at(take) if writes in ("gemma", "external") else None
+            title_for_cover = ((opts or {}).get("title_text") or "").strip() or artwork.lettered_title(take)
             if writes == "take":
-                description = artwork.take_description(take, well_worn=worn)
+                description = (artwork.take_description(take, well_worn=worn, opts=opts)
+                               if opts else artwork.take_description(take, well_worn=worn))
+                if opts and opts.get("use_default_style") is False:
+                    as_given = True
                 writer = "its own title, style and words"
             elif writes == "gemma":
                 try:
-                    job = await _run_graph("art", take_id, artwork.describe_graph(take, int(time.time()) % 2**31,
-                                                                                    lettered))
+                    graph = (artwork.describe_graph(take, int(time.time()) % 2**31, lettered, opts=opts)
+                             if opts else artwork.describe_graph(take, int(time.time()) % 2**31, lettered))
+                    job = await _run_graph("art", take_id, graph)
                     description = artwork.tidy_description(extract_text_output(job, "TextGenerate", "PreviewAny") or "")
                     as_given = bool(description)
                     writer = f"Gemma on this PC{failed_words}"
@@ -853,14 +935,18 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
                 except Exception as exc:
                     log.warning("Gemma failed to describe picture for '%s' (%s): %s; falling back to take description",
                                 take.get("title"), take_id, exc)
-                    description = artwork.take_description(take, well_worn=worn)
+                    description = (artwork.take_description(take, well_worn=worn, opts=opts)
+                                   if opts else artwork.take_description(take, well_worn=worn))
                     writer = "its own title, style and words (Gemma failed)"
             else:
                 try:
-                    description = await artwork.describe_external(take, lettered)
+                    description = (await artwork.describe_external(take, lettered, opts=opts)
+                                   if opts else await artwork.describe_external(take, lettered))
                     as_given = bool(description)
-                    writer = llm.get_config()["model"]
+                    writer = ((opts or {}).get("llm_model") or "").strip() or llm.get_config()["model"]
                 except Exception as exc:
+                    if explicit_external_words:
+                        raise
                     llm.record_alert_from_exception(exc)
                     log.warning("External LLM failed to describe picture for '%s' (%s): %s; falling back to %s",
                                 take.get("title"), take_id, exc,
@@ -874,26 +960,41 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
                         else:
                             _art_waits_for_gpu(take_id)
                         return
-                    description = artwork.take_description(take, well_worn=worn)
+                    description = (artwork.take_description(take, well_worn=worn, opts=opts)
+                                   if opts else artwork.take_description(take, well_worn=worn))
                     writer = f"its own title, style and words ({llm.get_config().get('model', 'external LLM')} failed)"
             if not description:
-                description = artwork.take_description(take, well_worn=worn)
+                description = (artwork.take_description(take, well_worn=worn, opts=opts)
+                               if opts else artwork.take_description(take, well_worn=worn))
                 writer = "its own title, style and words"
             if as_given:
-                full_prompt = description if artwork.STYLE_FOR.get(take_id) else artwork.with_own_words(description)
-                if lettered:
-                    full_prompt = artwork.with_title(full_prompt, artwork.lettered_title(take), lettered)
-                if worn and artwork.is_default_style(take_id):
+                full_prompt = description if (opts or artwork.STYLE_FOR.get(take_id)) else artwork.with_own_words(description)
+                if lettered and title_for_cover:
+                    full_prompt = (artwork.with_title(full_prompt, title_for_cover, lettered, opts)
+                                   if opts else artwork.with_title(full_prompt, title_for_cover, lettered))
+                want_wear = (
+                    wear_opt == "on"
+                    or (wear_opt != "off" and worn and not (opts and opts.get("use_default_style") is False)
+                        and not ((opts or {}).get("style") or "").strip() and artwork.is_default_style(take_id))
+                )
+                if want_wear:
                     full_prompt = artwork.with_wear(full_prompt)
             else:
                 full_prompt = artwork.drawing_request(description, take, well_worn=worn)
+                if opts and lettered and title_for_cover and opts.get("title_on_cover") not in (None, "off"):
+                    full_prompt = artwork.with_title(full_prompt, title_for_cover, lettered, opts)
             description = full_prompt
         described = time.time()
-        drawer = artwork.drawer()
-        if drawer == "external" and take_id in _ART_DRAWER_FALLBACK:
+        drawer = artwork.resolve_drawer(opts)
+        explicit_external_draw = bool(opts and (opts.get("drawer") or "").lower() == "external")
+        if drawer == "external" and take_id in _ART_DRAWER_FALLBACK and not explicit_external_draw:
             drawer = "local"
-        drawer_name = artwork.image_model() if drawer == "external" else artwork.klein_name()
-        passed_over = artwork.drawing_passed_over()
+        klein_override = ((opts or {}).get("klein_model") or "").strip() or None
+        img_model_override = ((opts or {}).get("image_model") or "").strip() or None
+        seed_val = (opts or {}).get("seed")
+        used_seed = int(seed_val) if seed_val is not None else int(time.time() * 1000) % 2**31
+        drawer_name = artwork.resolve_image_model(opts) if drawer == "external" else artwork.resolve_klein_name(opts)
+        passed_over = None if opts else artwork.drawing_passed_over()
         if drawer == "local" and passed_over and take_id not in _ART_DRAWER_FALLBACK:
             log.warning("Picture for '%s' (%s): not drawn by %s, as %s; FLUX.2 klein on this PC instead",
                         take.get("title") or take_id, take_id, artwork.image_model(), passed_over)
@@ -907,15 +1008,23 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
                 if take_id not in ART_WAITING:
                     ART_WAITING.append(take_id)
                 return
-            drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
+            if opts:
+                drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
+                                              as_given=as_given, seed=used_seed,
+                                              klein_override=klein_override, opts=opts)
+            else:
+                drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
                                               as_given=as_given)
-            painter = f"{artwork.klein_name()} on this PC"
+            painter = f"{artwork.resolve_klein_name(opts)} on this PC"
         elif drawer == "external":
             try:
-                drawn = await artwork.draw(description, as_given=as_given)
-                painter = artwork.image_model()
+                if img_model_override:
+                    drawn = await artwork.draw(description, as_given=as_given, image_model_override=img_model_override)
+                else:
+                    drawn = await artwork.draw(description, as_given=as_given)
+                painter = artwork.resolve_image_model(opts)
             except Exception as exc:
-                if artwork.local_ready():
+                if artwork.local_ready() and not explicit_external_draw:
                     log.warning("External image model (%s) failed to draw picture for '%s' (%s): %s; falling back to FLUX.2 klein on this PC",
                                 artwork.image_model(), take.get("title"), take_id, exc)
                     artwork.record_external_draw_failure(str(exc))
@@ -926,20 +1035,36 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
                         if take_id not in ART_WAITING:
                             ART_WAITING.append(take_id)
                         return
-                    drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
-                                              as_given=as_given)
-                    painter = f"{artwork.klein_name()} on this PC ({artwork.image_model()} failed)"
+                    if opts:
+                        drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
+                                                      as_given=as_given, seed=used_seed,
+                                                      klein_override=klein_override, opts=opts)
+                    else:
+                        drawn = await _draw_on_engine(take_id, description, title=artwork.clean_cover_title(take),
+                                                      as_given=as_given)
+                    painter = f"{artwork.resolve_klein_name(opts)} on this PC ({artwork.resolve_image_model(opts)} failed)"
                 else:
                     raise
         else:
-            raise RuntimeError(artwork.drawing_problem() or "nothing here can draw a picture")
+            raise RuntimeError(artwork.resolve_drawing_problem(opts) or "nothing here can draw a picture")
         artwork.STATE[take_id]["state"] = "cutting"
-        picture = await asyncio.to_thread(artwork.cut_out, drawn)
+        if opts and opts.get("cut_out") is False:
+            picture = await asyncio.to_thread(lambda d: artwork.png_bytes(artwork.decode(d)), drawn)
+        else:
+            picture = await asyncio.to_thread(artwork.cut_out, drawn)
         if take_id in CANCELLED or not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
             artwork.STATE.pop(take_id, None)
             _forget_art_fallbacks(take_id)
             return
-        await asyncio.to_thread(artwork.keep, take_id, description, drawn, picture, painter, writer)
+        meta = {
+            "prompt_used": description,
+            "writer": writer,
+            "drawer": drawer,
+            "model": painter,
+            "seed": used_seed if drawer == "local" else None,
+            "options": opts,
+        }
+        await asyncio.to_thread(artwork.keep, take_id, description, drawn, picture, painter, writer, meta=meta)
         artwork.STATE.pop(take_id, None)
         _forget_art_fallbacks(take_id)
         done = time.time()
@@ -965,10 +1090,18 @@ async def run_art(take_id: str, on_gpu: bool = False) -> None:
         artwork.STATE[take_id] = {"state": "failed", "error": str(exc)}
 
 
-async def _draw_on_engine(take_id: str, description: str, title: str = "", as_given: bool = False) -> bytes:
+async def _draw_on_engine(take_id: str, description: str, title: str = "", as_given: bool = False,
+                          seed: int | None = None, klein_override: str | None = None,
+                          opts: dict[str, Any] | None = None) -> bytes:
     """FLUX.2 klein draws the picture on the engine; the app takes its copy and the engine's goes."""
-    graph = artwork.picture_graph(description, int(time.time() * 1000) % 2**31, f"yeufonic/picture-{take_id}",
-                                 title=title, as_given=as_given)
+    used_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2**31
+    if klein_override or opts is not None:
+        graph = artwork.picture_graph(description, used_seed, f"yeufonic/picture-{take_id}",
+                                      title=title, as_given=as_given,
+                                      klein_override=klein_override, opts=opts)
+    else:
+        graph = artwork.picture_graph(description, used_seed, f"yeufonic/picture-{take_id}",
+                                      title=title, as_given=as_given)
     job = await _run_graph("art", take_id, graph)
     item = next((out["images"][0] for out in _outputs_of(job, ("SaveImage",)) if out.get("images")), None)
     if not item:
