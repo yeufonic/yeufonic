@@ -1763,9 +1763,63 @@
     }
   }
 
+  /* A large preview of a previous cover, shown while the pointer rests on its
+     thumbnail. It lives on <body> with position: fixed, so the strip's scrolling
+     list can't clip it, and ignores the pointer so Restore and × stay clickable. */
+  var histPeekTimer = 0;
+  function histPeekEl() {
+    var el = document.getElementById('art-hist-peek');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'art-hist-peek';
+      el.className = 'art-hist-peek';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<img alt="">';
+      document.body.appendChild(el);
+      // If the thumbnail goes away under the pointer (studio closed, strip
+      // repainted) no mouseleave arrives, so any other pointer move hides it.
+      document.addEventListener('pointerover', function (e) {
+        if (!(e.target && e.target.closest && e.target.closest('.art-hist-item'))) { hideHistPeek(); }
+      }, true);
+      window.addEventListener('scroll', hideHistPeek, true);
+      window.addEventListener('blur', hideHistPeek);
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { hideHistPeek(); } });
+    }
+    return el;
+  }
+  function hideHistPeek() {
+    clearTimeout(histPeekTimer);
+    var el = document.getElementById('art-hist-peek');
+    if (el) { el.classList.remove('show'); }
+  }
+  function showHistPeek(item) {
+    var img = item && item.querySelector('img');
+    if (!img || !img.getAttribute('src')) { return; }
+    clearTimeout(histPeekTimer);
+    histPeekTimer = setTimeout(function () {
+      if (!item.isConnected) { return; }
+      var el = histPeekEl();
+      var big = el.querySelector('img');
+      if (big.getAttribute('src') !== img.getAttribute('src')) { big.setAttribute('src', img.getAttribute('src')); }
+      var r = item.getBoundingClientRect();
+      var vw = window.innerWidth, vh = window.innerHeight, gap = 10, pad = 8;
+      var size = Math.max(120, Math.min(360, vw - pad * 2, Math.max(r.top, vh - r.bottom) - gap - pad));
+      el.style.width = size + 'px';
+      el.style.height = size + 'px';
+      var left = Math.min(Math.max(pad, r.left + r.width / 2 - size / 2), vw - size - pad);
+      var above = r.top - gap - size >= pad;
+      var top = above ? (r.top - gap - size) : Math.min(r.bottom + gap, vh - size - pad);
+      el.style.left = Math.round(left) + 'px';
+      el.style.top = Math.round(top) + 'px';
+      el.style.transformOrigin = (r.left + r.width / 2 - left) + 'px ' + (above ? '100%' : '0%');
+      el.classList.add('show');
+    }, 120);
+  }
+
   function paintHistory() {
     var strip = document.getElementById('art-history-strip');
     if (!strip) { return; }
+    hideHistPeek();
     var items = (S.art && Array.isArray(S.art.history)) ? S.art.history : [];
     if (!items.length) {
       strip.innerHTML = '';
@@ -1793,6 +1847,15 @@
     strip.querySelectorAll('[data-hist-del]').forEach(function (b) {
       b.addEventListener('click', function () { handleDeleteHistory(this.dataset.histDel); });
     });
+    strip.querySelectorAll('.art-hist-item').forEach(function (item) {
+      item.addEventListener('mouseenter', function () { showHistPeek(item); });
+      item.addEventListener('mouseleave', hideHistPeek);
+      item.addEventListener('focusin', function () { showHistPeek(item); });
+      item.addEventListener('focusout', hideHistPeek);
+      item.addEventListener('click', hideHistPeek);
+    });
+    var list = strip.querySelector('.art-history-list');
+    if (list) { list.addEventListener('scroll', hideHistPeek, { passive: true }); }
   }
 
   /* ------------------------------------------------------------ event wiring */

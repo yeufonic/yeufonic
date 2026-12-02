@@ -480,4 +480,5 @@ def test_frontend_artwork_studio_modal_hotkey_and_module():
     assert ".art-generate-btn.is-busy" in css
     assert "@keyframes art-gen-pulse" in css
     assert ".art-hist-item:hover" in css
-    assert "transform: scale(1.35)" in css
+    assert ".art-hist-peek" in css
+    assert "showHistPeek" in art_js
