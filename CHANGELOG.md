@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.78 (2026-12-02)
 
 - **Fix: some antivirus programs blocked the 0.0.77 Windows installer.** Kaspersky took the new setup window for a PowerShell trojan, and Windows then said it could not access the file. The window now starts setup without the patterns that set it off, and Kaspersky passes it.
 
