@@ -5,13 +5,16 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import os
 import random
 import logging
 import re
+import shutil
 import struct
 import threading
 import time
+import uuid
 import zlib
 from pathlib import Path
 from typing import Any
@@ -120,8 +123,33 @@ def art_dir() -> Path:
     return config.DATA_DIR / "art"
 
 
+MAX_HISTORY = 12
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+HISTORY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def png_path(take_id: str) -> Path:
     return art_dir() / f"{take_id}.png"
+
+
+def base_path(take_id: str) -> Path:
+    """Clean image preserved before a text overlay is baked onto the cover."""
+    return art_dir() / f"{take_id}-base.png"
+
+
+def overlay_path(take_id: str) -> Path:
+    """JSON layout of text overlay layers and sleeve border for non-destructive editing."""
+    return art_dir() / f"{take_id}.overlay.json"
+
+
+def meta_path(take_id: str) -> Path:
+    """JSON metadata of the prompt, writer, drawer, seed, and fine-tune options used."""
+    return art_dir() / f"{take_id}.meta.json"
+
+
+def history_dir(take_id: str) -> Path:
+    return art_dir() / "history" / take_id
 
 
 def drawn_path(take_id: str) -> Path:
@@ -143,21 +171,214 @@ def plain_path(take_id: str) -> Path:
     return art_dir() / f"{take_id}.plain"
 
 
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.part")
+    part.write_bytes(data)
+    os.replace(part, path)
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    _atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        if path.is_file():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _history_entries(take_id: str) -> list[Path]:
+    hdir = history_dir(take_id)
+    if not hdir.is_dir():
+        return []
+    items = [p for p in hdir.iterdir() if p.is_file() and p.suffix == ".png"]
+    items.sort(key=lambda p: (p.stat().st_mtime_ns, p.stem), reverse=True)
+    return items
+
+
+def archive_current(take_id: str) -> str | None:
+    """Keep the current cover in this take's history strip before replacing it."""
+    png = png_path(take_id)
+    if not png.is_file():
+        return None
+    hdir = history_dir(take_id)
+    hdir.mkdir(parents=True, exist_ok=True)
+    item_id = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+    _atomic_write_bytes(hdir / f"{item_id}.png", png.read_bytes())
+    words = words_path(take_id)
+    if words.is_file():
+        _atomic_write_text(hdir / f"{item_id}.txt", words.read_text(encoding="utf-8"))
+    meta = meta_path(take_id)
+    if meta.is_file():
+        _atomic_write_text(hdir / f"{item_id}.meta.json", meta.read_text(encoding="utf-8"))
+    for stale in _history_entries(take_id)[MAX_HISTORY:]:
+        stale.unlink(missing_ok=True)
+        stale.with_suffix(".txt").unlink(missing_ok=True)
+        stale.with_name(f"{stale.stem}.meta.json").unlink(missing_ok=True)
+    return item_id
+
+
+def list_history(take_id: str) -> list[dict[str, Any]]:
+    """Saved previous covers for this take, newest first."""
+    out: list[dict[str, Any]] = []
+    for p in _history_entries(take_id):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        txt_file = p.with_suffix(".txt")
+        words = None
+        try:
+            if txt_file.is_file():
+                words = txt_file.read_text(encoding="utf-8")
+        except OSError:
+            words = None
+        v = int(st.st_mtime)
+        out.append({
+            "id": p.stem,
+            "v": v,
+            "url": f"/api/takes/{take_id}/art/history/{p.stem}.png?v={v}",
+            "words": words,
+        })
+    return out
+
+
+def history_png_path(take_id: str, item_id: str) -> Path | None:
+    if not HISTORY_ID_RE.match(item_id or ""):
+        return None
+    hdir = history_dir(take_id).resolve()
+    target = (hdir / f"{item_id}.png").resolve()
+    if target.parent != hdir or not target.is_file():
+        return None
+    return target
+
+
+def restore_history(take_id: str, item_id: str) -> bool:
+    src = history_png_path(take_id, item_id)
+    if not src:
+        return False
+    new_bytes = src.read_bytes()
+    cur_png = png_path(take_id)
+    if cur_png.is_file() and cur_png.read_bytes() != new_bytes:
+        archive_current(take_id)
+    _atomic_write_bytes(cur_png, new_bytes)
+    txt_src = src.with_suffix(".txt")
+    if txt_src.is_file():
+        _atomic_write_text(words_path(take_id), txt_src.read_text(encoding="utf-8"))
+    meta_src = src.with_name(f"{item_id}.meta.json")
+    if meta_src.is_file():
+        _atomic_write_text(meta_path(take_id), meta_src.read_text(encoding="utf-8"))
+    else:
+        meta_path(take_id).unlink(missing_ok=True)
+    for path in (base_path(take_id), overlay_path(take_id), drawn_path(take_id), thumb_path(take_id), plain_path(take_id)):
+        path.unlink(missing_ok=True)
+    return True
+
+
+def delete_history(take_id: str, item_id: str) -> bool:
+    src = history_png_path(take_id, item_id)
+    if not src:
+        return False
+    src.unlink(missing_ok=True)
+    src.with_suffix(".txt").unlink(missing_ok=True)
+    src.with_name(f"{item_id}.meta.json").unlink(missing_ok=True)
+    return True
+
+
+def save_composed(take_id: str, png_data: bytes, overlay: dict[str, Any] | None) -> None:
+    """Save a composed cover (with text overlay) while keeping the clean base image for revert."""
+    if not png_data or len(png_data) > MAX_IMAGE_BYTES:
+        raise ValueError("invalid image size")
+    try:
+        rgba = decode(png_data)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("invalid image data") from exc
+    art_dir().mkdir(parents=True, exist_ok=True)
+    cur_png = png_path(take_id)
+    cur_base = base_path(take_id)
+    if cur_png.is_file() and not cur_base.is_file():
+        _atomic_write_bytes(cur_base, cur_png.read_bytes())
+    out = png_data if png_data.startswith(PNG_MAGIC) else png_bytes(rgba)
+    _atomic_write_bytes(cur_png, out)
+    plain_path(take_id).unlink(missing_ok=True)
+    thumb_path(take_id).unlink(missing_ok=True)
+    if isinstance(overlay, dict) and overlay:
+        _atomic_write_text(overlay_path(take_id), json.dumps(overlay, ensure_ascii=False))
+    else:
+        overlay_path(take_id).unlink(missing_ok=True)
+
+
+def revert_overlay(take_id: str) -> bool:
+    """Restore the clean pre-overlay image and drop the saved text overlay."""
+    cur_base = base_path(take_id)
+    cur_overlay = overlay_path(take_id)
+    if cur_base.is_file():
+        _atomic_write_bytes(png_path(take_id), cur_base.read_bytes())
+        cur_base.unlink(missing_ok=True)
+        cur_overlay.unlink(missing_ok=True)
+        thumb_path(take_id).unlink(missing_ok=True)
+        return True
+    if cur_overlay.is_file():
+        cur_overlay.unlink(missing_ok=True)
+        return True
+    return False
+
+
+def save_upload(take_id: str, data: bytes) -> None:
+    """Save a user-uploaded image as this take's cover, archiving any existing cover."""
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("invalid image size")
+    try:
+        rgba = decode(data)
+        encoded = png_bytes(rgba)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("invalid image file") from exc
+    archive_current(take_id)
+    art_dir().mkdir(parents=True, exist_ok=True)
+    for path in (base_path(take_id), overlay_path(take_id), drawn_path(take_id),
+                 thumb_path(take_id), plain_path(take_id), meta_path(take_id)):
+        path.unlink(missing_ok=True)
+    _atomic_write_bytes(png_path(take_id), encoded)
+    _atomic_write_text(words_path(take_id), "Uploaded image.\n")
+
+
 def info(take_id: str) -> dict[str, Any]:
     png, words = png_path(take_id), words_path(take_id)
     held = STATE.get(take_id) or {}
+    cfg = llm.get_config()
     return {
         "state": held.get("state") or ("ready" if png.exists() else "none"),
         "error": held.get("error"),
         "has": png.exists(),
         "plain": plain_path(take_id).exists(),
         "has_drawn": drawn_path(take_id).exists(),
+        "has_base": base_path(take_id).exists(),
         "v": int(png.stat().st_mtime) if png.exists() else None,
         "words": words.read_text(encoding="utf-8") if words.exists() else None,
         # What a picture made now starts from: this take's own art style while one is being made with it, else
         # Settings' (the page fills its "with a new prompt" box with it).
         "style": STYLE_FOR.get(take_id) or art_style(),
         "prompt": DIRECT_FOR.get(take_id) or "",
+        "overlay": _read_json(overlay_path(take_id)),
+        "meta": _read_json(meta_path(take_id)),
+        "history": list_history(take_id),
+        "options": OPTIONS_FOR.get(take_id),
+        "capabilities": {
+            "local_ready": local_ready(),
+            "gemma_ready": gemma_ready(),
+            "external_configured": external_api_configured(),
+            "external_image_ready": external_ready(),
+            "default_art_style": DEFAULT_ART_STYLE,
+            "default_image_model": image_model(),
+            "active_llm_model": cfg.get("model") or "",
+            "active_api_url": cfg.get("api_url") or "",
+            "session_local_only": llm.is_session_local_only(),
+        },
     }
 
 
@@ -196,8 +417,11 @@ def busy(take_id: str) -> bool:
 def forget(take_id: str) -> None:
     """A deleted take's picture goes with it."""
     STATE.pop(take_id, None)
-    for path in (png_path(take_id), drawn_path(take_id), words_path(take_id), plain_path(take_id), thumb_path(take_id)):
+    OPTIONS_FOR.pop(take_id, None)
+    for path in (png_path(take_id), base_path(take_id), overlay_path(take_id), meta_path(take_id),
+                 drawn_path(take_id), words_path(take_id), plain_path(take_id), thumb_path(take_id)):
         path.unlink(missing_ok=True)
+    shutil.rmtree(history_dir(take_id), ignore_errors=True)
 
 
 def to_default(take_id: str) -> None:
@@ -211,6 +435,17 @@ def to_default(take_id: str) -> None:
 def gemma_ready() -> bool:
     """Gemma is on the engine (the Lyric drafts install option), with the node that runs it."""
     return bool((engine_options() or {}).get("lyrics"))
+
+
+def external_api_configured() -> bool:
+    """Whether an external LLM/image endpoint is configured (API URL + key, or a local server URL)."""
+    cfg = llm.get_config()
+    url = (cfg.get("api_url") or "").strip().lower()
+    if not url:
+        return False
+    if (cfg.get("api_key") or "").strip():
+        return True
+    return any(host in url for host in ("localhost", "127.0.0.1", "host.docker.internal"))
 
 
 def describer() -> str:
@@ -228,6 +463,22 @@ def describer() -> str:
     if chosen != "local" and gemma_slow():
         return "take"
     return "gemma" if gemma_ready() else "take"
+
+
+def resolve_describer(opts: dict[str, Any] | None = None) -> str:
+    """Per-request describer override (Artwork Studio), falling back to Settings' describer() when unset."""
+    chosen = ((opts or {}).get("describer") or "").strip().lower()
+    if not chosen or chosen == "auto":
+        return describer()
+    if chosen == "take":
+        return "take"
+    if chosen == "local":
+        return "gemma" if gemma_ready() else "take"
+    if chosen == "external":
+        if external_api_configured():
+            return "external"
+        return "gemma" if gemma_ready() else "take"
+    return describer()
 
 
 # ------------------------------------------------------------------ the image prompt
@@ -289,6 +540,7 @@ def with_own_words(prompt: str) -> str:
 TITLE_OVER = 0.2               # how often the title goes over the picture instead of in a border
 TITLE_BANDS = ("top band", "bottom band")
 TITLE_CORNERS = ("top left", "top centre", "top right", "bottom left", "bottom centre", "bottom right")
+VALID_TITLE_POSITIONS = frozenset({"off", "auto", *TITLE_BANDS, *TITLE_CORNERS})
 # The sleeve: the photograph framed by a thin dark line inside a wide off-white border, deeper on one side, where the
 # title is set, as on many 1970s sleeves.  The 9B tended to box the title in a panel of its own inside the band; told
 # the band is plain it did so less often.
@@ -309,11 +561,20 @@ TITLE_ON_PICTURE = ('{where}, the title "{text}" in bold sans-serif letters, in 
                     'with the slightly worn look of print on an old sleeve.')
 
 
-def title_at(take: dict) -> str | None:
-    """Where the song's title is lettered, when Settings ask for it: mostly in a band of an off-white border at the top
-    or the bottom ("top band", "bottom band"), and about one in five (TITLE_OVER) over the picture itself, at a corner
-    or centred along the top or the bottom ("top left" ... "bottom right"), all at random.  None when Settings do not
-    ask, or the take has no title to show."""
+def title_at(take: dict, opts: dict[str, Any] | None = None) -> str | None:
+    """Where the song's title is lettered, when Settings or request options ask for it: mostly in a band of an
+    off-white border at the top or the bottom ("top band", "bottom band"), and about one in five (TITLE_OVER) over
+    the picture itself, at a corner or centred along the top or the bottom ("top left" ... "bottom right")."""
+    if opts and opts.get("title_on_cover") is not None:
+        pos = str(opts["title_on_cover"]).strip().lower()
+        title_str = (opts.get("title_text") or "").strip() or lettered_title(take)
+        if pos == "off" or not title_str:
+            return None
+        if pos == "auto":
+            return random.choice(TITLE_CORNERS if random.random() < TITLE_OVER else TITLE_BANDS)
+        if pos in TITLE_BANDS or pos in TITLE_CORNERS:
+            return pos
+        return None
     if (get_setting("art.title", "off") or "off").strip().lower() != "on" or not lettered_title(take):
         return None
     return random.choice(TITLE_CORNERS if random.random() < TITLE_OVER else TITLE_BANDS)
@@ -336,14 +597,15 @@ def title_clear_space(at: str | None) -> str:
     return f"the {side}" if across == "centre" else f"the {at} corner"
 
 
-def with_title(prompt: str, title: str, at: str) -> str:
+def with_title(prompt: str, title: str, at: str, opts: dict[str, Any] | None = None) -> str:
     """The image prompt with the song's title lettered on the cover, bold as Hipgnosis lettered theirs, in capitals or
     in small letters, either at random: in the border's band (at "top band" or "bottom band"), or over the picture
     (at "top left" and the like).  klein copies the case of what it is given in quotes rather than a "capital
     letters" asked for, so the title is given in the case wanted."""
     text = title.upper() if random.random() < 0.5 else title.lower()
     if at.endswith(" band"):
-        band = TITLE_BAND_FIBO if draws_with_fibo() else TITLE_BAND
+        use_fibo = draws_with_fibo(opts) if opts else draws_with_fibo()
+        band = TITLE_BAND_FIBO if use_fibo else TITLE_BAND
         line = band.format(side=at.removesuffix(" band"), text=text)
     else:
         side, _, across = at.partition(" ")
@@ -352,8 +614,10 @@ def with_title(prompt: str, title: str, at: str) -> str:
     return f"{prompt.rstrip()}\n\n{line}"
 
 
-def draws_with_fibo() -> bool:
+def draws_with_fibo(opts: dict[str, Any] | None = None) -> bool:
     """The picture is to be drawn by FIBO 2.0 on this PC, so its prompt is worded for FIBO."""
+    if opts:
+        return resolve_drawer(opts) == "local" and resolve_klein_size(opts) == "fibo2"
     return drawer() == "local" and klein_size() == "fibo2"
 
 
@@ -368,6 +632,8 @@ STYLE_FOR: dict[str, str] = {}
 # A literal image prompt typed for one picture (Make a new picture with a new prompt -> direct mode), by take:
 # sent straight to the image model as written, skipping the LLM, art style, Settings' own prompt, and sleeve wear.
 DIRECT_FOR: dict[str, str] = {}
+# Fine-tune options held for a take's picture request (Artwork Studio).
+OPTIONS_FOR: dict[str, dict[str, Any]] = {}
 STYLE_MAX = 4000
 
 
@@ -404,21 +670,55 @@ def song_words(lyrics: str, limit: int = PROMPT_LINES) -> str:
     return "\n".join(out).strip()
 
 
-def description_request(take: dict, title_at: str | None = None) -> str:
+def description_request(take: dict, title_at: str | None = None, opts: dict[str, Any] | None = None) -> str:
     """What Gemma or the external LLM is asked: an image prompt from the title, the art style, the song's style and
-    its words.  title_at: where the title is to be lettered (title_at()); over the picture, that part is kept clear."""
+    its words.  title_at: where the title is to be lettered (title_at()); over the picture, that part is kept clear.
+    opts: optional Artwork Studio overrides for style, direction, and which take fields to include."""
     parts = ["create an image prompt for an album cover based on the following criteria:"]
-    title = clean_cover_title(take)
-    if title:
-        parts.append(f"Song title: {title}")
-    parts.append(f"Album art style: {art_style(take.get('id'))}")
-    style = clean_cover_style(take.get("style") or "", take)
-    if style:
-        parts.append(f"Song style: {style}")
-    words = song_words(take.get("lyrics") or "")
-    if words:
-        parts.append(f"Lyrics:\n\n{words}")
-    parts.append(PROMPT_BRIEF if is_default_style(take.get("id")) else CUSTOM_STYLE_BRIEF)
+    if opts is None:
+        title = clean_cover_title(take)
+        if title:
+            parts.append(f"Song title: {title}")
+        parts.append(f"Album art style: {art_style(take.get('id'))}")
+        style = clean_cover_style(take.get("style") or "", take)
+        if style:
+            parts.append(f"Song style: {style}")
+        words = song_words(take.get("lyrics") or "")
+        if words:
+            parts.append(f"Lyrics:\n\n{words}")
+        parts.append(PROMPT_BRIEF if is_default_style(take.get("id")) else CUSTOM_STYLE_BRIEF)
+    else:
+        use_default = opts.get("use_default_style") is not False
+        include_title = opts.get("include_title") is not False
+        include_song_style = opts.get("include_song_style") is not False
+        include_lyrics = opts.get("include_lyrics") is not False
+        custom_style = (opts.get("style") or "").strip()
+        extra_prompt = (opts.get("prompt") or "").strip()
+
+        if include_title:
+            title = clean_cover_title(take)
+            if title:
+                parts.append(f"Song title: {title}")
+        if custom_style:
+            parts.append(f"Album art style: {custom_style}")
+            brief = PROMPT_BRIEF if (use_default and custom_style == DEFAULT_ART_STYLE) else CUSTOM_STYLE_BRIEF
+        elif use_default:
+            resolved_style = art_style(take.get("id"))
+            parts.append(f"Album art style: {resolved_style}")
+            brief = PROMPT_BRIEF if resolved_style == DEFAULT_ART_STYLE else CUSTOM_STYLE_BRIEF
+        else:
+            brief = CUSTOM_STYLE_BRIEF
+        if include_song_style:
+            style = clean_cover_style(take.get("style") or "", take)
+            if style:
+                parts.append(f"Song style: {style}")
+        if include_lyrics:
+            words = song_words(take.get("lyrics") or "")
+            if words:
+                parts.append(f"Lyrics:\n\n{words}")
+        if extra_prompt:
+            parts.append(f"Additional visual direction: {extra_prompt}")
+        parts.append(brief)
     clear = title_clear_space(title_at)
     if clear:
         parts.append(f"Keep {clear} of the picture clear and uncluttered for the song's title, which is the only "
@@ -616,27 +916,64 @@ def album_cover_prefix(well_worn: bool = False, style: str | None = None) -> str
     )
 
 
-def take_description(take: dict, scene: str | None = None, well_worn: bool | None = None) -> str:
+def take_description(take: dict, scene: str | None = None, well_worn: bool | None = None,
+                     opts: dict[str, Any] | None = None) -> str:
     """An album cover prompt in the style of Hipgnosis, built from the song's title, style and a visual scene.
     With no scene given (nothing wrote one), the scene is made from the take itself (`artscene`): a title and
     style tags alone gave klein nothing to draw but a landscape."""
-    title = clean_cover_title(take)
-    style = clean_cover_style(take.get("style") or "", take) or config.DEFAULT_STYLE
+    if opts is None:
+        title = clean_cover_title(take)
+        style = clean_cover_style(take.get("style") or "", take) or config.DEFAULT_STYLE
+        if scene is None:
+            scene = artscene.take_scene(title, style, take.get("lyrics") or "")
+        worn = is_well_worn(take) if well_worn is None else well_worn
+        parts = [
+            f"{album_cover_prefix(worn, STYLE_FOR.get(take.get('id') or ''))}\n"
+        ]
+        if title:
+            parts.append(f"Song title: {title}\n")
+        parts.append(f'cover style:\n"{style}"')
+        if scene:
+            clean_scene = clean_prompt_text(scene.strip(), take)
+            clean_scene = re.sub(r",?\s*(?:designed by|created by|in the style of|by)?\s*(?:hipgnosis|hignosis)\b", "", clean_scene, flags=re.IGNORECASE)
+            clean_scene = re.sub(r"  +", " ", clean_scene).strip()
+            if clean_scene:
+                parts.append(f'\nvisual scene:\n"{clean_scene}"')
+        return "\n".join(parts)
+
+    use_default = opts.get("use_default_style") is not False
+    include_title = opts.get("include_title") is not False
+    include_song_style = opts.get("include_song_style") is not False
+    include_lyrics = opts.get("include_lyrics") is not False
+    custom_style = (opts.get("style") or "").strip()
+    extra_prompt = (opts.get("prompt") or "").strip()
+
+    title = clean_cover_title(take) if include_title else ""
+    raw_style = clean_cover_style(take.get("style") or "", take) if include_song_style else ""
+    style = raw_style or (config.DEFAULT_STYLE if include_song_style else "")
+    lyrics = (take.get("lyrics") or "") if include_lyrics else ""
     if scene is None:
-        scene = artscene.take_scene(title, style, take.get("lyrics") or "")
+        scene = artscene.take_scene(title, style, lyrics)
+    clean_scene = clean_prompt_text((scene or "").strip(), take)
+    clean_scene = re.sub(r",?\s*(?:designed by|created by|in the style of|by)?\s*(?:hipgnosis|hignosis)\b", "",
+                         clean_scene, flags=re.IGNORECASE)
+    clean_scene = re.sub(r"  +", " ", clean_scene).strip()
+
+    if not use_default:
+        direct_parts = [p for p in (extra_prompt, custom_style, clean_scene) if p]
+        return ". ".join(p.rstrip(".") for p in direct_parts if p) + ("." if direct_parts else "")
+
     worn = is_well_worn(take) if well_worn is None else well_worn
-    parts = [
-        f"{album_cover_prefix(worn, STYLE_FOR.get(take.get('id') or ''))}\n"
-    ]
+    style_for_prefix = custom_style or STYLE_FOR.get(take.get("id") or "")
+    parts = [f"{album_cover_prefix(worn, style_for_prefix)}\n"]
     if title:
         parts.append(f"Song title: {title}\n")
-    parts.append(f'cover style:\n"{style}"')
-    if scene:
-        clean_scene = clean_prompt_text(scene.strip(), take)
-        clean_scene = re.sub(r",?\s*(?:designed by|created by|in the style of|by)?\s*(?:hipgnosis|hignosis)\b", "", clean_scene, flags=re.IGNORECASE)
-        clean_scene = re.sub(r"  +", " ", clean_scene).strip()
-        if clean_scene:
-            parts.append(f'\nvisual scene:\n"{clean_scene}"')
+    if style:
+        parts.append(f'cover style:\n"{style}"')
+    if extra_prompt:
+        parts.append(f'\nvisual direction:\n"{clean_prompt_text(extra_prompt, take)}"')
+    if clean_scene:
+        parts.append(f'\nvisual scene:\n"{clean_scene}"')
     return "\n".join(parts)
 
 
@@ -645,6 +982,11 @@ def image_model() -> str:
     if chosen:
         return chosen
     return DEFAULT_GEMINI_MODEL if _is_gemini(llm.get_config()["api_url"]) else DEFAULT_OPENAI_MODEL
+
+
+def resolve_image_model(opts: dict[str, Any] | None = None) -> str:
+    chosen = ((opts or {}).get("image_model") or "").strip()
+    return chosen or image_model()
 
 
 def klein_size() -> str | None:
@@ -660,6 +1002,16 @@ def klein_size() -> str | None:
     return next((size for size in ("9b", "4b", "flux3", "fibo2") if size in have), None)
 
 
+def resolve_klein_size(opts: dict[str, Any] | None = None) -> str | None:
+    chosen = ((opts or {}).get("klein_model") or "").strip().lower()
+    if not chosen:
+        return klein_size()
+    have = (engine_options() or {}).get("klein") or {}
+    if chosen in have:
+        return chosen
+    return next((size for size in ("9b", "4b", "flux3", "fibo2") if size in have), None)
+
+
 def klein_files() -> tuple[str, str]:
     """The klein model and text encoder the picture is drawn with."""
     size = klein_size()
@@ -669,8 +1021,29 @@ def klein_files() -> tuple[str, str]:
     return config.PICTURE_MODEL, config.PICTURE_TEXT
 
 
+def resolve_klein_files(opts: dict[str, Any] | None = None) -> tuple[str, str]:
+    if not ((opts or {}).get("klein_model") or "").strip():
+        return klein_files()
+    size = resolve_klein_size(opts)
+    if size:
+        model, encoder = (engine_options() or {})["klein"][size]
+        return model, encoder
+    return config.PICTURE_MODEL, config.PICTURE_TEXT
+
+
 def klein_name() -> str:
     size = klein_size()
+    if size == "flux3":
+        return "FLUX 3 klein"
+    if size == "fibo2":
+        return "FIBO 2.0"
+    return f"FLUX.2 klein {size.upper()}" if size else "FLUX.2 klein"
+
+
+def resolve_klein_name(opts: dict[str, Any] | None = None) -> str:
+    if not ((opts or {}).get("klein_model") or "").strip():
+        return klein_name()
+    size = resolve_klein_size(opts)
     if size == "flux3":
         return "FLUX 3 klein"
     if size == "fibo2":
@@ -750,6 +1123,18 @@ def drawer() -> str | None:
     return None
 
 
+def resolve_drawer(opts: dict[str, Any] | None = None) -> str | None:
+    """Per-request drawer override (Artwork Studio), falling back to Settings' drawer() when unset."""
+    chosen = ((opts or {}).get("drawer") or "").strip().lower()
+    if not chosen or chosen == "auto":
+        return drawer()
+    if chosen == "local":
+        return "local" if local_ready() else None
+    if chosen == "external":
+        return "external" if external_api_configured() else None
+    return drawer()
+
+
 def words_passed_over() -> str | None:
     """Why the external LLM, chosen in Settings to describe pictures, is not asked this time; None when it is
     asked or was not chosen."""
@@ -800,6 +1185,18 @@ def drawing_problem() -> str | None:
     return None
 
 
+def resolve_drawing_problem(opts: dict[str, Any] | None = None) -> str | None:
+    """Why a picture cannot be drawn with the given options, or None."""
+    chosen = ((opts or {}).get("drawer") or "").strip().lower()
+    if not chosen or chosen == "auto":
+        return drawing_problem()
+    if chosen == "local" and not local_ready():
+        return "FLUX.2 klein is not installed on this PC"
+    if chosen == "external" and not external_api_configured():
+        return "the external LLM is not set up (configure its API URL and key in Settings)"
+    return None
+
+
 def _is_gemini(url: str) -> bool:
     return "generativelanguage.googleapis.com" in (url or "")
 
@@ -822,18 +1219,23 @@ def tidy_description(reply: str) -> str:
     return text.strip().strip('"').strip()
 
 
-async def describe_external(take: dict, title_at: str | None = None) -> str:
-    reply = await llm.chat_complete([{"role": "user", "content": description_request(take, title_at)}],
-                                    temperature=0.9, max_tokens=2048, timeout=120)
+async def describe_external(take: dict, title_at: str | None = None, opts: dict[str, Any] | None = None) -> str:
+    prompt = description_request(take, title_at, opts=opts) if opts is not None else description_request(take, title_at)
+    llm_model = ((opts or {}).get("llm_model") or "").strip()
+    kwargs: dict[str, Any] = {"temperature": 0.9, "max_tokens": 2048, "timeout": 120}
+    if llm_model:
+        kwargs["config_override"] = {"model": llm_model}
+    reply = await llm.chat_complete([{"role": "user", "content": prompt}], **kwargs)
     return tidy_description(reply)
 
 
-def describe_graph(take: dict, seed: int, title_at: str | None = None) -> dict:
+def describe_graph(take: dict, seed: int, title_at: str | None = None, opts: dict[str, Any] | None = None) -> dict:
     """Gemma on the engine writes the image prompt, through the same nodes as the lyrics."""
+    prompt = description_request(take, title_at, opts=opts) if opts is not None else description_request(take, title_at)
     return {
         "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
         "2": {"class_type": "TextGenerate", "inputs": {
-            "clip": ["1", 0], "prompt": description_request(take, title_at),
+            "clip": ["1", 0], "prompt": prompt,
             "max_length": 1024, "thinking": False,
             "sampling_mode": "on", "sampling_mode.temperature": 0.9, "sampling_mode.top_k": 64,
             "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05,
@@ -888,7 +1290,8 @@ def wordless_scene(scene: str, title: str) -> str:
     return re.sub(r"  +", " ", text).strip(" ,;:-")
 
 
-def klein_request(description: str, take: dict | None = None, title: str = "") -> str:
+def klein_request(description: str, take: dict | None = None, title: str = "",
+                  opts: dict[str, Any] | None = None) -> str:
     """The prompt for FLUX.2 [klein] on this PC, which cannot spell.
 
     The scene first, then the house look described rather than named (naming the design group, or
@@ -902,9 +1305,27 @@ def klein_request(description: str, take: dict | None = None, title: str = "") -
     worn, style, scene = description_parts(text)
     scene = re.sub(r",?\s*(?:designed by|created by|in the style of|by)?\s*(?:hipgnosis|hignosis)\b", "",
                    scene, flags=re.IGNORECASE)
-    title = title or clean_cover_title(take or {})
+    include_title = not opts or opts.get("include_title") is not False
+    title = (title or clean_cover_title(take or {})) if include_title else ""
     scene = wordless_scene(scene, title)
-    custom_style = STYLE_FOR.get((take or {}).get("id") or "")
+    custom_style = ((opts or {}).get("style") or "").strip() or STYLE_FOR.get((take or {}).get("id") or "")
+    use_default = not opts or opts.get("use_default_style") is not False
+
+    if not use_default:
+        parts = []
+        if scene:
+            parts.append(scene)
+        if custom_style and custom_style not in scene:
+            parts.append(custom_style)
+        if not parts:
+            mood = picture_mood(without_title(style, title))
+            if mood:
+                parts.append(f"Its mood: {mood}.")
+        if opts and opts.get("sleeve_wear") == "on":
+            parts.append(KLEIN_WORN)
+        parts.append(KLEIN_WORDLESS)
+        return "\n\n".join(parts)
+
     look = custom_style or KLEIN_LOOK
     parts = []
     if scene:
@@ -914,7 +1335,9 @@ def klein_request(description: str, take: dict | None = None, title: str = "") -
         mood = picture_mood(without_title(style, title))
         if mood:
             parts.append(f"Its mood: {mood}.")
-    if worn and not custom_style:
+    wear_opt = (opts or {}).get("sleeve_wear")
+    want_wear = (wear_opt == "on") or (wear_opt != "off" and worn and not custom_style)
+    if want_wear:
         parts.append(KLEIN_WORN)
     parts.append(KLEIN_WORDLESS)
     return "\n\n".join(parts)
@@ -930,15 +1353,27 @@ FIBO2_TURBO_STEPS, FIBO2_TURBO_CFG = 8, 1.0
 FIBO2_STEPS, FIBO2_CFG = 50, 5.0
 
 
-def picture_graph(description: str, seed: int, prefix: str, title: str = "", as_given: bool = False) -> dict:
+def picture_graph(description: str, seed: int, prefix: str, title: str = "", as_given: bool = False,
+                  klein_override: str | None = None, opts: dict[str, Any] | None = None) -> dict:
     """FLUX.2 klein on the engine, as ComfyUI's own workflow for it runs it: no guidance, four steps.  The 4B
     and the 9B are both distilled for that, so they share it; only the files differ.  as_given: the prompt is
     drawn as it is (an LLM's image prompt), not made into klein's own (klein_request)."""
-    model, encoder = klein_files()
-    text = description if as_given else klein_request(description, title=title)
-    if klein_size() == "flux3":
+    if (klein_override or "").strip():
+        size_opts = {"klein_model": klein_override}
+        size = resolve_klein_size(size_opts)
+        model, encoder = resolve_klein_files(size_opts)
+    else:
+        size = klein_size()
+        model, encoder = klein_files()
+    if as_given:
+        text = description
+    elif opts is not None:
+        text = klein_request(description, title=title, opts=opts)
+    else:
+        text = klein_request(description, title=title)
+    if size == "flux3":
         return flux3_graph(model, encoder, text, seed, prefix)
-    if klein_size() == "fibo2":
+    if size == "fibo2":
         return fibo2_graph(model, encoder, text, seed, prefix, turbo=bool((engine_options() or {}).get("fibo2_turbo")))
     return {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": model, "weight_dtype": "default"}},
@@ -1005,10 +1440,10 @@ def fibo2_graph(model: str, encoder: str, text: str, seed: int, prefix: str, tur
     return graph
 
 
-async def draw(description: str, as_given: bool = False) -> bytes:
+async def draw(description: str, as_given: bool = False, image_model_override: str | None = None) -> bytes:
     """The external image model's picture, as the bytes of an image file.  as_given: the prompt is sent as it is."""
     cfg = llm.get_config()
-    model = image_model()
+    model = (image_model_override or "").strip() or image_model()
     prompt = description if as_given else drawing_request(description)
     started = time.time()
     async with httpx.AsyncClient(timeout=DRAW_TIMEOUT) as client:
@@ -1223,9 +1658,16 @@ def thumbnail(take_id: str) -> tuple[Path, str] | None:
         return None
 
 
-def keep(take_id: str, description: str, drawn: bytes, picture: bytes, model: str, writer: str) -> None:
+def keep(take_id: str, description: str, drawn: bytes, picture: bytes, model: str, writer: str,
+         *, meta: dict[str, Any] | None = None) -> None:
+    archive_current(take_id)
     art_dir().mkdir(parents=True, exist_ok=True)
-    plain_path(take_id).unlink(missing_ok=True)
-    drawn_path(take_id).write_bytes(png_bytes(decode(drawn)))
-    png_path(take_id).write_bytes(picture)
-    words_path(take_id).write_text(f"{description}\n\n(Described by {writer}; drawn by {model}.)\n", encoding="utf-8")
+    for path in (plain_path(take_id), base_path(take_id), overlay_path(take_id), thumb_path(take_id)):
+        path.unlink(missing_ok=True)
+    _atomic_write_bytes(drawn_path(take_id), png_bytes(decode(drawn)))
+    _atomic_write_bytes(png_path(take_id), picture)
+    _atomic_write_text(words_path(take_id), f"{description}\n\n(Described by {writer}; drawn by {model}.)\n")
+    if meta is not None:
+        _atomic_write_text(meta_path(take_id), json.dumps(meta, ensure_ascii=False))
+    else:
+        meta_path(take_id).unlink(missing_ok=True)
