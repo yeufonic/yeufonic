@@ -472,3 +472,10 @@ def test_frontend_artwork_studio_modal_hotkey_and_module():
     assert "/art/compose" in art_js
     assert "/art/draft-prompt" in art_js
     assert "/api/settings/llm-models" in art_js
+
+    # Single pulsating generation indicator (lower-left button only; no top badges)
+    css = (static / "styles.css").read_text(encoding="utf-8")
+    assert "art-live-badge" not in art_js
+    assert "pill.className = 'art-status-pill hidden';" in art_js
+    assert ".art-generate-btn.is-busy" in css
+    assert "@keyframes art-gen-pulse" in css

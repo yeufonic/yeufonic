@@ -1216,8 +1216,9 @@
     var art = S.art || {};
     var state = art.state || 'none';
     if (isBusyState(state)) {
-      pill.textContent = ART_STATES[state];
-      pill.className = 'art-status-pill busy';
+      pill.textContent = '';
+      pill.className = 'art-status-pill hidden';
+      pill.title = '';
     } else if (state === 'failed') {
       pill.textContent = t('Failed');
       pill.className = 'art-status-pill bad';
@@ -1658,43 +1659,53 @@
     var busy = isBusyState(S.art && S.art.state);
     var showOverlayBtn = S.tab === 'text' || S.overlayDirty || hasActiveOverlay();
     var canSaveOverlay = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
-    foot.innerHTML =
-      (showOverlayBtn
-        ? '<button type="button" class="ghost art-save-overlay-btn' + (S.overlayDirty ? ' dirty' : '') + '" id="art-btn-save-overlay"' + (busy || S.savingOverlay || !canSaveOverlay ? ' disabled' : '') + '>' +
-            escHtml(S.savingOverlay ? t('Saving overlay…') : t('Save text overlay')) +
-          '</button>'
-        : '') +
-      '<button type="button" class="primary art-generate-btn" id="art-btn-generate"' + (busy || !canDrawNow() ? ' disabled' : '') + '>' +
-        escHtml(busy ? (ART_STATES[S.art.state] || t('Making artwork…')) : (S.art && S.art.has ? t('Generate new artwork') : t('Generate artwork'))) +
-      '</button>';
-    var gen = document.getElementById('art-btn-generate');
-    if (gen) { gen.addEventListener('click', handleGenerate); }
     var saveOv = document.getElementById('art-btn-save-overlay');
-    if (saveOv) { saveOv.addEventListener('click', handleSaveOverlay); }
+    var gen = document.getElementById('art-btn-generate');
+    if (!saveOv || !gen) {
+      foot.innerHTML =
+        '<button type="button" class="ghost art-save-overlay-btn hidden" id="art-btn-save-overlay"></button>' +
+        '<button type="button" class="primary art-generate-btn" id="art-btn-generate"></button>';
+      saveOv = document.getElementById('art-btn-save-overlay');
+      gen = document.getElementById('art-btn-generate');
+      if (saveOv) { saveOv.addEventListener('click', handleSaveOverlay); }
+      if (gen) { gen.addEventListener('click', handleGenerate); }
+    }
+    if (saveOv) {
+      saveOv.classList.toggle('hidden', !showOverlayBtn);
+      saveOv.classList.toggle('dirty', Boolean(S.overlayDirty));
+      saveOv.disabled = busy || S.savingOverlay || !canSaveOverlay;
+      saveOv.textContent = S.savingOverlay ? t('Saving overlay…') : t('Save text overlay');
+    }
+    if (gen) {
+      gen.classList.toggle('is-busy', busy);
+      gen.disabled = busy || !canDrawNow();
+      gen.textContent = busy
+        ? (ART_STATES[S.art.state] || t('Making artwork…'))
+        : (S.art && S.art.has ? t('Generate new artwork') : t('Generate artwork'));
+    }
   }
 
   function paintStageChrome() {
     var top = document.getElementById('art-stage-top');
     if (top) {
       var overlayActive = hasActiveOverlay();
-      var busy = isBusyState(S.art && S.art.state);
-      var leftHtml = overlayActive
-        ? '<div class="art-seg-pill compact">' +
+      top.classList.toggle('hidden', !overlayActive);
+      if (overlayActive) {
+        top.innerHTML =
+          '<div class="art-seg-pill compact">' +
             '<button type="button" class="art-seg-btn' + (!S.previewBaseOnly ? ' active' : '') + '" data-preview-base="0">' + escHtml(t('With text')) + '</button>' +
             '<button type="button" class="art-seg-btn' + (S.previewBaseOnly ? ' active' : '') + '" data-preview-base="1">' + escHtml(t('Clean base')) + '</button>' +
-          '</div>'
-        : '<span></span>';
-      var rightHtml = busy
-        ? '<span class="art-live-badge">' + escHtml(ART_STATES[S.art.state] || t('Working…')) + '</span>'
-        : '<span></span>';
-      top.innerHTML = leftHtml + rightHtml;
-      top.querySelectorAll('[data-preview-base]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          S.previewBaseOnly = this.dataset.previewBase === '1';
-          paintStageChrome();
-          renderCanvas();
+          '</div>';
+        top.querySelectorAll('[data-preview-base]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            S.previewBaseOnly = this.dataset.previewBase === '1';
+            paintStageChrome();
+            renderCanvas();
+          });
         });
-      });
+      } else {
+        top.innerHTML = '';
+      }
     }
 
     var metaBar = document.getElementById('art-meta-bar');
