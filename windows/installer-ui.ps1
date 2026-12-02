@@ -16,77 +16,65 @@ param(
     [switch]$TestCppFull
 )
 
-# Ensure 64-bit PowerShell so nvidia-smi and 64-bit system paths work reliably.
-if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-    $native = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
-    $again = @('-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
-               '-PayloadDir', $PayloadDir, '-Version', $Version, '-AppName', $AppName, '-RegName', $RegName,
-               '-LegacyAppName', $LegacyAppName, '-LegacyRegName', $LegacyRegName)
-    if ($DefaultInstallDir) { $again += @('-DefaultInstallDir', $DefaultInstallDir) }
-    if ($SetupArgs) { $again += @('-SetupArgs', $SetupArgs) }
-    if ($TestManifest) { $again += @('-TestManifest', $TestManifest) }
-    foreach ($f in @('TestSmall', 'TestCpp', 'TestCppFull')) { if ($PSBoundParameters[$f]) { $again += "-$f" } }
-    & $native @again
-    exit $LASTEXITCODE
-}
-
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
-# Lightweight thread-safe process runner so stdout/stderr stream into WPF without runspace scoping issues.
-Add-Type -TypeDefinition @"
-using System;
-using System.Collections.Concurrent;
-using System.Diagnostics;
-
-public class YeufonicSetupRunner {
-    public ConcurrentQueue<string> Lines = new ConcurrentQueue<string>();
-    public volatile bool Exited = false;
-    public volatile int ExitCode = -1;
-    private Process _proc;
-
-    public void Start(string fileName, string arguments) {
-        var psi = new ProcessStartInfo();
-        psi.FileName = fileName;
-        psi.Arguments = arguments;
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.RedirectStandardOutput = true;
-        psi.RedirectStandardError = true;
-        psi.EnvironmentVariables["YEUFONIC_INSTALLER_UI"] = "1";
-
-        _proc = new Process();
-        _proc.StartInfo = psi;
-        _proc.EnableRaisingEvents = true;
-        _proc.OutputDataReceived += (s, e) => { if (e.Data != null) Lines.Enqueue(e.Data); };
-        _proc.ErrorDataReceived  += (s, e) => { if (e.Data != null) Lines.Enqueue(e.Data); };
-        _proc.Exited += (s, e) => {
-            try { ExitCode = _proc.ExitCode; } catch { ExitCode = 1; }
-            Exited = true;
-        };
-        _proc.Start();
-        _proc.BeginOutputReadLine();
-        _proc.BeginErrorReadLine();
-    }
-
-    public void Kill() {
-        try {
-            if (_proc != null && !_proc.HasExited) {
-                try {
-                    var tk = new ProcessStartInfo("taskkill.exe", "/T /F /PID " + _proc.Id);
-                    tk.UseShellExecute = false;
-                    tk.CreateNoWindow = true;
-                    var p = Process.Start(tk);
-                    if (p != null) p.WaitForExit(3000);
-                } catch {}
-                if (!_proc.HasExited) _proc.Kill();
-            }
-        } catch {}
+# setup.ps1 runs as a child with no window; its output is read a line at a time on the UI's timer
+# (ReadLineAsync, polled), so no other thread ever touches the window.
+function Start-SetupRunner([string]$FileName, [string]$Arguments) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FileName
+    $psi.Arguments = $Arguments
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['YEUFONIC_INSTALLER_UI'] = '1'
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    return [pscustomobject]@{
+        Proc    = $proc
+        Out     = $proc.StandardOutput.ReadLineAsync()
+        Err     = $proc.StandardError.ReadLineAsync()
+        OutDone = $false
+        ErrDone = $false
     }
 }
-"@
+
+# Up to $Max lines that have arrived since the last call, from either stream.
+function Read-SetupLines($Runner, [int]$Max) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $more = $true
+    while ($more -and $lines.Count -lt $Max) {
+        $more = $false
+        if (-not $Runner.OutDone -and $Runner.Out.IsCompleted) {
+            $more = $true
+            $l = $Runner.Out.Result
+            if ($null -eq $l) { $Runner.OutDone = $true } else { $lines.Add($l); $Runner.Out = $Runner.Proc.StandardOutput.ReadLineAsync() }
+        }
+        if (-not $Runner.ErrDone -and $Runner.Err.IsCompleted) {
+            $more = $true
+            $l = $Runner.Err.Result
+            if ($null -eq $l) { $Runner.ErrDone = $true } else { $lines.Add($l); $Runner.Err = $Runner.Proc.StandardError.ReadLineAsync() }
+        }
+    }
+    return ,$lines
+}
+
+function Test-SetupFinished($Runner) {
+    return ($Runner.OutDone -and $Runner.ErrDone -and $Runner.Proc.HasExited)
+}
+
+# Stops setup and everything it started (downloads, pip, the engine's first run).
+function Stop-SetupRunner($Runner) {
+    try {
+        if (-not $Runner.Proc.HasExited) {
+            try { & "$env:WINDIR\System32\taskkill.exe" /T /F /PID $Runner.Proc.Id 2>&1 | Out-Null } catch {}
+            if (-not $Runner.Proc.HasExited) { $Runner.Proc.Kill() }
+        }
+    } catch {}
+}
 
 $ErrorActionPreference = 'Stop'
 
@@ -1455,19 +1443,15 @@ function Start-Installation {
 
     Set-Progress 10 'Starting setup...' 'Checking system requirements and fetching components...'
     $psExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $runner = New-Object YeufonicSetupRunner
-    $script:SetupProcess = $runner
-    $runner.Start($psExe, ($argsList -join ' '))
+    $script:SetupProcess = Start-SetupRunner $psExe ($argsList -join ' ')
 
     if ($script:PollTimer) { $script:PollTimer.Stop() }
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(100)
     $script:PollTimer = $timer
     $timer.Add_Tick({
-        $line = $null
-        $count = 0
-        while ($count -lt 250 -and $script:SetupProcess -and $script:SetupProcess.Lines.TryDequeue([ref]$line)) {
-            $count++
+        $arrived = if ($script:SetupProcess) { Read-SetupLines $script:SetupProcess 250 } else { @() }
+        foreach ($line in $arrived) {
             if (-not $line) { continue }
             $clean = [regex]::Replace($line, '\x1b\[[0-9;?]*[A-Za-z]', '')
             if (-not $clean.Trim()) { continue }
@@ -1498,8 +1482,8 @@ function Start-Installation {
                 (Ctrl 'InstallDetailText').Text = $script:CurrentDownload
             }
         }
-        if ($script:SetupProcess -and $script:SetupProcess.Exited -and $script:SetupProcess.Lines.IsEmpty) {
-            $code = $script:SetupProcess.ExitCode
+        if ($script:SetupProcess -and (Test-SetupFinished $script:SetupProcess)) {
+            $code = $script:SetupProcess.Proc.ExitCode
             $script:PollTimer.Stop()
             $script:IsInstalling = $false
             $script:SetupProcess = $null
@@ -1619,7 +1603,7 @@ $cancelAction = {
     if ($script:IsInstalling -and $script:SetupProcess) {
         $ans = [Windows.MessageBox]::Show("Setup is currently running. Stop setup and close?", "$AppName Setup", 'YesNo', 'Warning')
         if ($ans -ne 'Yes') { return }
-        try { $script:SetupProcess.Kill() } catch {}
+        Stop-SetupRunner $script:SetupProcess
     }
     $Window.DialogResult = $script:InstallSuccess
     $Window.Close()
@@ -1720,7 +1704,7 @@ $ProgressTrack.Add_SizeChanged({ if ($script:ProgressPct -gt 0) { Set-Progress $
 
 $Window.Add_Closing({
     if ($script:IsInstalling -and $script:SetupProcess) {
-        try { $script:SetupProcess.Kill() } catch {}
+        Stop-SetupRunner $script:SetupProcess
     }
 })
 
