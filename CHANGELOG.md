@@ -37,6 +37,10 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Fix: some antivirus programs blocked the 0.0.77 Windows installer.** Kaspersky took the new setup window for a PowerShell trojan, and Windows then said it could not access the file. The window now starts setup without the patterns that set it off, and Kaspersky passes it.
+
 ## 0.0.77 (2026-12-01)
 
 - **Smaller graphics cards, down to 4 GB.** With the yue2.cpp engine and its Low-VRAM size (Q5), Yeufonic makes songs, covers and instrumentals on a 4 GB RTX 30-series card or newer: songs of up to about two to three minutes, no LoRA training, and lyric drafts and pictures from an external LLM. We tested it on a larger card held to under 3 GB free; expect a 4 GB card itself to be slower. yue2.cpp has two more sizes of YuE2: Compact (Q6, 2.9 GB) for 6 GB cards and Low-VRAM (Q5, 2.6 GB) for 4 GB cards, on every installer and with `fetch-models.sh --cpp-model`. They run with a smaller context, which the song's score, words and style share with the music, so they hold shorter songs: a plan too long for them says how much will fit, and a take that stopped there says so, rather than being rendered again. ComfyUI has a low-VRAM mode for 6 to 8 GB cards (the low-memory model with `--lowvram`, the models unloaded when idle and stems separated on the CPU), which the installers now accept on a 6 GB card, and which can be taken back out (`--no-low-vram`). Each preset changes only its own switches in settings.ini or `.env`, and the Windows installer no longer refuses a card under 8 GB for yue2.cpp.
