@@ -175,7 +175,7 @@ Function LaunchWpfUi
   StrCpy $1 '$1 -TestCppFull'
 !endif
 
-  nsExec::Exec '"$PowerShell" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\payload\installer-ui.ps1" -PayloadDir "$PLUGINSDIR\payload" -Version "${VERSION}" -AppName "${APPNAME}" -RegName "${REGNAME}" -LegacyAppName "${LEGACY_APPNAME}" -LegacyRegName "${LEGACY_REGNAME}" -DefaultInstallDir "$INSTDIR" -SetupArgs "${SETUP_ARGS}" $1'
+  nsExec::Exec '"$PowerShell" -NoProfile -STA -ExecutionPolicy Bypass -File "$PLUGINSDIR\payload\installer-ui.ps1" -PayloadDir "$PLUGINSDIR\payload" -Version "${VERSION}" -AppName "${APPNAME}" -RegName "${REGNAME}" -LegacyAppName "${LEGACY_APPNAME}" -LegacyRegName "${LEGACY_REGNAME}" -DefaultInstallDir "$INSTDIR" -SetupArgs "${SETUP_ARGS}" $1'
   Pop $0
   Quit
 FunctionEnd
