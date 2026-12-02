@@ -160,6 +160,8 @@
     drafting: false,
     savingOverlay: false,
     uploading: false,
+    restoringHistory: false,
+    imgNonce: 0,
     pollTimer: null,
     baseImage: null,
     baseImageUrl: '',
@@ -270,6 +272,7 @@
     S.drafting = false;
     S.savingOverlay = false;
     S.uploading = false;
+    S.restoringHistory = false;
     S.notice = null;
   }
 
@@ -323,7 +326,7 @@
     var url = '';
     if (art && art.has) {
       url = '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?base=1&v=' +
-        encodeURIComponent((art.v || 0) + '_' + (art.has_base ? 1 : 0));
+        encodeURIComponent((art.v || 0) + '_' + (art.has_base ? 1 : 0) + '_' + (S.imgNonce || 0));
     } else if (take && take.art) {
       url = take.art;
     }
@@ -656,11 +659,14 @@
   }
 
   async function handleRestoreHistory(itemId) {
-    if (!S.takeId || !itemId || isBusyState(S.art && S.art.state)) { return; }
+    if (!S.takeId || !itemId || S.restoringHistory || isBusyState(S.art && S.art.state)) { return; }
+    S.restoringHistory = true;
     try {
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/history/' + encodeURIComponent(itemId) + '/restore', {
         method: 'POST'
       });
+      S.imgNonce += 1;
+      S.baseImageUrl = '';
       S.overlayDirty = false;
       S.previewBaseOnly = false;
       applyArtInfo(art, { syncOverlay: true });
@@ -668,6 +674,8 @@
       setNotice(t('Restored cover from history.'), 'good');
     } catch (err) {
       setNotice(err.message || t('Could not restore artwork.'), 'bad');
+    } finally {
+      S.restoringHistory = false;
     }
   }
 

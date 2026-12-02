@@ -359,21 +359,82 @@ def test_history_archive_serve_restore_delete_and_cleanup(client):
     assert client.get(f"/api/takes/{take['id']}/art/history/..%2Fsecret.png").status_code == 404
     assert client.post(f"/api/takes/{take['id']}/art/history/missing-id/restore").status_code == 404
 
-    # Restore brings back first and archives second
+    # Restore brings back first and swaps second into history (no duplicate active cover in history)
     res = client.post(f"/api/takes/{take['id']}/art/history/{hist_id}/restore")
     assert res.status_code == 200
     assert client.get(f"/api/takes/{take['id']}/art.png").content == first
     res_info = res.json()
-    assert len(res_info["history"]) == 2
+    assert len(res_info["history"]) == 1
+    assert "Second scene" in (res_info["history"][0]["words"] or "")
+    assert "First scene" in (res_info["words"] or "")
 
-    # Delete history item
-    del_res = client.delete(f"/api/takes/{take['id']}/art/history/{hist_id}")
+    # Restoring back and forth 6 times never creates duplicates
+    for step in range(6):
+        cur_hist = client.get(f"/api/takes/{take['id']}/art").json()["history"]
+        assert len(cur_hist) == 1
+        flip = client.post(f"/api/takes/{take['id']}/art/history/{cur_hist[0]['id']}/restore")
+        assert flip.status_code == 200
+        flip_info = flip.json()
+        assert len(flip_info["history"]) == 1
+        expected_active = second if step % 2 == 0 else first
+        assert client.get(f"/api/takes/{take['id']}/art.png").content == expected_active
+
+    # Delete remaining history item leaves history empty
+    rem_id = client.get(f"/api/takes/{take['id']}/art").json()["history"][0]["id"]
+    del_res = client.delete(f"/api/takes/{take['id']}/art/history/{rem_id}")
     assert del_res.status_code == 200
-    assert len(del_res.json()["history"]) == 1
+    assert del_res.json()["history"] == []
 
     # Forget removes history folder completely
     artwork.forget(take["id"])
     assert not artwork.history_dir(take["id"]).exists()
+
+
+def test_history_deduplicates_preexisting_duplicates_and_preserves_three_unique_covers(client):
+    take = _take()
+    c1 = _solid_png((10, 10, 10), size=10)
+    c2 = _solid_png((20, 80, 160), size=10)
+    c3 = _solid_png((200, 120, 30), size=10)
+    raw = _solid_png((1, 2, 3), size=10)
+
+    artwork.keep(take["id"], "Cover one", raw, c1, "model", "writer")
+    artwork.keep(take["id"], "Cover two", raw, c2, "model", "writer")
+    artwork.keep(take["id"], "Cover three", raw, c3, "model", "writer")
+
+    info = client.get(f"/api/takes/{take['id']}/art").json()
+    assert len(info["history"]) == 2
+    hist_bytes = {
+        client.get(item["url"]).content for item in info["history"]
+    }
+    assert hist_bytes == {c1, c2}
+
+    # Simulate pre-fix duplicate files in history directory (duplicates of c2 and active c3)
+    hdir = artwork.history_dir(take["id"])
+    (hdir / "dup-c2-a.png").write_bytes(c2)
+    (hdir / "dup-c2-b.png").write_bytes(c2)
+    (hdir / "dup-active-c3.png").write_bytes(c3)
+
+    # list_history filters out active cover and duplicates immediately
+    deduped = client.get(f"/api/takes/{take['id']}/art").json()["history"]
+    assert len(deduped) == 2
+    assert {client.get(item["url"]).content for item in deduped} == {c1, c2}
+
+    # Restoring c1 removes all duplicate copies of c1/c2/c3 from disk as well
+    c1_item = next(item for item in deduped if client.get(item["url"]).content == c1)
+    res = client.post(f"/api/takes/{take['id']}/art/history/{c1_item['id']}/restore")
+    assert res.status_code == 200
+    after_restore = res.json()["history"]
+    assert len(after_restore) == 2
+    assert {client.get(item["url"]).content for item in after_restore} == {c2, c3}
+    assert len(list(hdir.glob("*.png"))) == 2
+
+    # Deleting c2 removes it cleanly even if extra duplicates existed on disk
+    (hdir / "extra-dup-c2.png").write_bytes(c2)
+    c2_item = next(item for item in after_restore if client.get(item["url"]).content == c2)
+    del_res = client.delete(f"/api/takes/{take['id']}/art/history/{c2_item['id']}")
+    assert del_res.status_code == 200
+    assert len(del_res.json()["history"]) == 1
+    assert len(list(hdir.glob("*.png"))) == 1
 
 
 # ------------------------------------------------------------------ frontend wiring

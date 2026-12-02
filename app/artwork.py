@@ -4,6 +4,7 @@ Prompted from the song's title and style, and drawn by the external image model 
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -192,6 +193,25 @@ def _read_json(path: Path) -> dict[str, Any] | None:
     return None
 
 
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str | None:
+    try:
+        if path.is_file():
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+    return None
+
+
+def _unlink_history_entry(png_file: Path) -> None:
+    png_file.unlink(missing_ok=True)
+    png_file.with_suffix(".txt").unlink(missing_ok=True)
+    png_file.with_name(f"{png_file.stem}.meta.json").unlink(missing_ok=True)
+
+
 def _history_entries(take_id: str) -> list[Path]:
     hdir = history_dir(take_id)
     if not hdir.is_dir():
@@ -201,32 +221,65 @@ def _history_entries(take_id: str) -> list[Path]:
     return items
 
 
+def _prune_history(take_id: str) -> None:
+    seen: set[str] = set()
+    kept = 0
+    for entry in _history_entries(take_id):
+        digest = _sha256_file(entry)
+        if digest and digest in seen:
+            _unlink_history_entry(entry)
+            continue
+        if kept >= MAX_HISTORY:
+            _unlink_history_entry(entry)
+            continue
+        if digest:
+            seen.add(digest)
+        kept += 1
+
+
 def archive_current(take_id: str) -> str | None:
-    """Keep the current cover in this take's history strip before replacing it."""
+    """Keep the current cover in this take's history strip before replacing it, without duplicates."""
     png = png_path(take_id)
     if not png.is_file():
         return None
     hdir = history_dir(take_id)
     hdir.mkdir(parents=True, exist_ok=True)
-    item_id = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
-    _atomic_write_bytes(hdir / f"{item_id}.png", png.read_bytes())
+    cur_bytes = png.read_bytes()
+    cur_digest = _sha256_bytes(cur_bytes)
     words = words_path(take_id)
+    meta = meta_path(take_id)
+
+    for existing in _history_entries(take_id):
+        if _sha256_file(existing) == cur_digest:
+            if words.is_file():
+                _atomic_write_text(existing.with_suffix(".txt"), words.read_text(encoding="utf-8"))
+            if meta.is_file():
+                _atomic_write_text(existing.with_name(f"{existing.stem}.meta.json"), meta.read_text(encoding="utf-8"))
+            os.utime(existing, None)
+            _prune_history(take_id)
+            return existing.stem
+
+    item_id = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+    _atomic_write_bytes(hdir / f"{item_id}.png", cur_bytes)
     if words.is_file():
         _atomic_write_text(hdir / f"{item_id}.txt", words.read_text(encoding="utf-8"))
-    meta = meta_path(take_id)
     if meta.is_file():
         _atomic_write_text(hdir / f"{item_id}.meta.json", meta.read_text(encoding="utf-8"))
-    for stale in _history_entries(take_id)[MAX_HISTORY:]:
-        stale.unlink(missing_ok=True)
-        stale.with_suffix(".txt").unlink(missing_ok=True)
-        stale.with_name(f"{stale.stem}.meta.json").unlink(missing_ok=True)
+    _prune_history(take_id)
     return item_id
 
 
 def list_history(take_id: str) -> list[dict[str, Any]]:
-    """Saved previous covers for this take, newest first."""
+    """Saved previous covers for this take, newest first, deduplicated and excluding the active cover."""
     out: list[dict[str, Any]] = []
+    active_digest = _sha256_file(png_path(take_id))
+    seen: set[str] = set()
     for p in _history_entries(take_id):
+        digest = _sha256_file(p)
+        if digest:
+            if digest == active_digest or digest in seen:
+                continue
+            seen.add(digest)
         try:
             st = p.stat()
         except OSError:
@@ -263,20 +316,33 @@ def restore_history(take_id: str, item_id: str) -> bool:
     if not src:
         return False
     new_bytes = src.read_bytes()
-    cur_png = png_path(take_id)
-    if cur_png.is_file() and cur_png.read_bytes() != new_bytes:
-        archive_current(take_id)
-    _atomic_write_bytes(cur_png, new_bytes)
+    new_digest = _sha256_bytes(new_bytes)
     txt_src = src.with_suffix(".txt")
-    if txt_src.is_file():
-        _atomic_write_text(words_path(take_id), txt_src.read_text(encoding="utf-8"))
+    txt_content = txt_src.read_text(encoding="utf-8") if txt_src.is_file() else None
     meta_src = src.with_name(f"{item_id}.meta.json")
-    if meta_src.is_file():
-        _atomic_write_text(meta_path(take_id), meta_src.read_text(encoding="utf-8"))
+    meta_content = meta_src.read_text(encoding="utf-8") if meta_src.is_file() else None
+
+    _unlink_history_entry(src)
+    for entry in _history_entries(take_id):
+        if _sha256_file(entry) == new_digest:
+            _unlink_history_entry(entry)
+
+    cur_png = png_path(take_id)
+    if cur_png.is_file() and _sha256_bytes(cur_png.read_bytes()) != new_digest:
+        archive_current(take_id)
+
+    _atomic_write_bytes(cur_png, new_bytes)
+    if txt_content is not None:
+        _atomic_write_text(words_path(take_id), txt_content)
+    else:
+        words_path(take_id).unlink(missing_ok=True)
+    if meta_content is not None:
+        _atomic_write_text(meta_path(take_id), meta_content)
     else:
         meta_path(take_id).unlink(missing_ok=True)
     for path in (base_path(take_id), overlay_path(take_id), drawn_path(take_id), thumb_path(take_id), plain_path(take_id)):
         path.unlink(missing_ok=True)
+    _prune_history(take_id)
     return True
 
 
@@ -284,9 +350,12 @@ def delete_history(take_id: str, item_id: str) -> bool:
     src = history_png_path(take_id, item_id)
     if not src:
         return False
-    src.unlink(missing_ok=True)
-    src.with_suffix(".txt").unlink(missing_ok=True)
-    src.with_name(f"{item_id}.meta.json").unlink(missing_ok=True)
+    target_digest = _sha256_file(src)
+    _unlink_history_entry(src)
+    if target_digest:
+        for entry in _history_entries(take_id):
+            if _sha256_file(entry) == target_digest:
+                _unlink_history_entry(entry)
     return True
 
 
