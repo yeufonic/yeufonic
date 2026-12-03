@@ -48,48 +48,61 @@ def studio_open(page):
     return page.evaluate("() => window.ArtworkStudio.isOpen()")
 
 
-def test_unsaved_text_is_never_lost_without_asking(page, app_server):
+def saved_text(app_server, take_id):
+    ov = art(app_server, take_id)["overlay"] or {}
+    return [layer.get("text") for layer in ov.get("layers") or []]
+
+
+def wait_saved(page, take_id, text):
+    page.wait_for_function(
+        "([id, text]) => fetch('/api/takes/' + id + '/art').then(r => r.json())"
+        ".then(a => Boolean(a.overlay && a.overlay.layers.some(l => l.text === text)))",
+        arg=[take_id, text])
+
+
+def test_text_on_the_cover_saves_itself(page, app_server):
     song = make_song(page, app_server)
     upload(page, app_server, song["id"], (200, 40, 40))
     upload(page, app_server, song["id"], (40, 40, 200))
     open_studio(page, song["id"])
 
+    # A layout goes onto the cover by itself, and there is no button to press.
     page.click('[data-art-tab="text"]')
     page.click('[data-text-preset="classic"]')
-    assert page.locator("#art-btn-save-overlay.dirty").is_visible()
-
-    # Esc in a text box only leaves the box.
-    page.click("#art-layer-text")
-    page.keyboard.press("Escape")
-    assert studio_open(page)
-    assert page.locator("#confirm-modal").is_hidden()
-
-    # Esc again would close: it asks first, and Keep editing keeps everything.
-    page.keyboard.press("Escape")
-    page.wait_for_selector("#confirm-modal:not(.hidden)")
-    assert "not been saved" in page.inner_text("#confirm-message")
-    page.click("#confirm-cancel")
-    assert studio_open(page)
-    assert page.locator("#art-btn-save-overlay.dirty").is_visible()
-
-    # Restoring a previous cover asks too.
-    page.locator(".art-hist-item").first.click()
-    page.wait_for_selector("#confirm-modal:not(.hidden)")
-    page.click("#confirm-cancel")
-    assert art(app_server, song["id"])["has_base"] is False
-
-    # The full view shows the editor's picture, unsaved text and all.
-    page.click("#art-canvas")
-    page.wait_for_selector("#picture-view")
-    assert page.locator("#picture-view img").get_attribute("src").startswith("blob:")
-    page.keyboard.press("Escape")
-    page.wait_for_selector("#picture-view", state="detached")
-
-    page.click("#art-btn-save-overlay")
     page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Edited'")
+    assert page.locator("#art-btn-save-overlay").is_hidden()
+    assert art(app_server, song["id"])["has_base"] is True
+
+    # Typing saves too, and the box keeps the focus while it does.
+    page.fill("#art-layer-text", "Brass Lantern")
+    wait_saved(page, song["id"], "Brass Lantern")
+    assert page.evaluate("() => document.activeElement && document.activeElement.id") == "art-layer-text"
+
+    # Moving the text saves where it was dropped.
+    box = page.locator("#art-canvas").bounding_box()
+    before = art(app_server, song["id"])["overlay"]["layers"][0]
+    page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.14)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.6, steps=8)
+    page.mouse.up()
+    page.wait_for_function(
+        "([id, y]) => fetch('/api/takes/' + id + '/art').then(r => r.json()).then(a => a.overlay.layers[0].y > y + 0.2)",
+        arg=[song["id"], before["y"]])
+
+    # An edit closed straight after is saved on the way out, with nothing to answer.
+    page.fill("#art-layer-text", "Brass Lantern Two")
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
     assert page.locator("#confirm-modal").is_hidden()
+    assert saved_text(app_server, song["id"]) == ["Brass Lantern Two"]
+
+    # Clear takes the text off the cover, back to the clean picture.
+    open_studio(page, song["id"])
+    page.click('[data-art-tab="text"]')
+    page.click('[data-text-preset="clear"]')
+    page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Ready'")
+    assert art(app_server, song["id"])["overlay"] is None
 
 
 # The page may ask for the take's picture just as the default background takes it away: that one answers 404.
@@ -103,11 +116,10 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
     # Text saved on the current cover survives a trip through Previous covers.
     page.click('[data-art-tab="text"]')
     page.click('[data-text-preset="minimal"]')
-    page.click("#art-btn-save-overlay")
     page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Edited'")
     page.locator(".art-hist-item").first.click()
     page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Ready'")
-    assert page.locator(".art-notice.good").is_visible()
+    page.wait_for_selector(".art-notice.good")
     page.locator(".art-hist-item").first.click()
     page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Edited'")
     now = art(app_server, song["id"])

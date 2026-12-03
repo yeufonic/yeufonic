@@ -391,19 +391,36 @@ def delete_history(take_id: str, item_id: str) -> bool:
     return True
 
 
-def save_composed(take_id: str, png_data: bytes, overlay: dict[str, Any] | None) -> None:
-    """Save a composed cover (with text overlay) while keeping the clean base image for revert."""
+def save_composed(take_id: str, png_data: bytes, overlay: dict[str, Any] | None,
+                  base_data: bytes | None = None) -> None:
+    """Save a composed cover (with text overlay) while keeping the clean base image for revert.
+
+    The clean image is the cover as it was before any text; a take with no cover of its own has none, so the page
+    sends `base_data`, the picture it put the text on.  Without one, the next save's clean image would be this
+    composed cover, text and all."""
     if not png_data or len(png_data) > MAX_IMAGE_BYTES:
         raise ValueError("invalid image size")
     try:
         rgba = decode(png_data)
     except Exception as exc:  # noqa: BLE001
         raise ValueError("invalid image data") from exc
+    base_png = None
+    if base_data:
+        if len(base_data) > MAX_IMAGE_BYTES:
+            raise ValueError("invalid image size")
+        try:
+            base_rgba = decode(base_data)
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError("invalid image data") from exc
+        base_png = base_data if base_data.startswith(PNG_MAGIC) else png_bytes(base_rgba)
     art_dir().mkdir(parents=True, exist_ok=True)
     cur_png = png_path(take_id)
     cur_base = base_path(take_id)
-    if cur_png.is_file() and not cur_base.is_file():
-        _atomic_write_bytes(cur_base, cur_png.read_bytes())
+    if not cur_base.is_file():
+        if cur_png.is_file():
+            _atomic_write_bytes(cur_base, cur_png.read_bytes())
+        elif base_png is not None:
+            _atomic_write_bytes(cur_base, base_png)
     out = png_data if png_data.startswith(PNG_MAGIC) else png_bytes(rgba)
     _atomic_write_bytes(cur_png, out)
     plain_path(take_id).unlink(missing_ok=True)

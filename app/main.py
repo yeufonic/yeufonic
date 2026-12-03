@@ -3008,8 +3008,10 @@ async def compose_take_art(
     take_id: str,
     image: UploadFile = File(...),
     overlay: str | None = Form(None),
+    base: UploadFile | None = File(None),
 ) -> dict:
-    """Save a client-composited artwork PNG with its non-destructive text overlay state."""
+    """Save a client-composited artwork PNG with its non-destructive text overlay state.  `base` is the picture
+    under the text, for a take with no picture of its own yet (blank, or showing another take's cover)."""
     if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
         raise HTTPException(404, "no such take")
     if artwork.busy(take_id):
@@ -3024,8 +3026,9 @@ async def compose_take_art(
             raise HTTPException(400, "overlay must be a JSON object")
         overlay_obj = parsed
     data = await image.read()
+    base_data = await base.read() if base is not None else None
     try:
-        await asyncio.to_thread(artwork.save_composed, take_id, data, overlay_obj)
+        await asyncio.to_thread(artwork.save_composed, take_id, data, overlay_obj, base_data)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return artwork.info(take_id)

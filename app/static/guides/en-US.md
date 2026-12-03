@@ -1800,10 +1800,10 @@ The **Text** tab lays text over the picture without drawing it again. **Quick la
 Band, Minimal; Clear takes the text away), and each can be undone. Add layers of your own, and give each a font, size,
 spacing, color, shadow, outline and backing. Drag the text on the picture, or pick one of nine anchor points.
 **Sleeve border** frames the picture in an off-white 1970s sleeve or a dark gallery frame. Above the picture, **With
-text** and **Clean base** switch between the two. **Save text overlay** puts the text on the cover; the clean picture
+text** and **Clean base** switch between the two. Each change goes onto the cover as you make it; the clean picture
 and the layout are kept, so the text can be changed again or taken off with **Revert to clean image**.
 
-A new picture keeps any text you had in the studio, marked unsaved: save it to put it on the new cover, or clear it.
+A new picture gets the text you had in the studio; clear it in the Text tab to keep the picture plain.
 
 The **Model** tab chooses who writes the prompt and who draws it, for this picture: **Prompt writer (LLM)**, **Image
 generator**, the local drawing model or the external image model, and a **Seed**. A seed you type is used for every

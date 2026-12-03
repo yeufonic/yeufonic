@@ -159,6 +159,7 @@
     showPromptUsed: false,
     drafting: false,
     savingOverlay: false,
+    overlaySaveFailed: false,
     uploading: false,
     restoringHistory: false,
     imgNonce: 0,
@@ -166,6 +167,7 @@
     baseImage: null,
     baseImageUrl: '',
     baseImageLoaded: false,
+    baseImageWaiting: false,
     layerBoxes: [],
     drag: null,
     notice: null,
@@ -227,16 +229,15 @@
   function snapshotOverlay() {
     return {
       overlay: JSON.parse(JSON.stringify(S.overlay)),
-      activeLayerId: S.activeLayerId,
-      dirty: S.overlayDirty
+      activeLayerId: S.activeLayerId
     };
   }
 
   function restoreOverlaySnapshot(snap) {
     S.overlay = snap.overlay;
     S.activeLayerId = snap.activeLayerId;
-    S.overlayDirty = snap.dirty;
     S.previewBaseOnly = false;
+    markOverlayDirty();
     renderCanvas();
     paintTopActions();
     paintSidebar();
@@ -261,6 +262,126 @@
       cancelText: t('Keep editing'),
       danger: true
     }));
+  }
+
+  /* ------------------------------------------------------------ the text, saved onto the cover as it changes */
+  var OVERLAY_SAVE_DELAY = 800;
+  var overlaySaveTimer = 0;
+  var overlayEditSeq = 0;
+  var overlaySaving = null;
+
+  /* Every change to the text or the border comes here: the cover follows the editor a moment later. */
+  function markOverlayDirty() {
+    S.overlayDirty = true;
+    S.overlaySaveFailed = false;
+    overlayEditSeq += 1;
+    scheduleOverlaySave();
+  }
+
+  function cancelOverlaySave() {
+    if (overlaySaveTimer) {
+      clearTimeout(overlaySaveTimer);
+      overlaySaveTimer = 0;
+    }
+  }
+
+  function scheduleOverlaySave(delay) {
+    cancelOverlaySave();
+    if (!S.overlayDirty) { return; }
+    overlaySaveTimer = setTimeout(function () {
+      overlaySaveTimer = 0;
+      saveOverlayNow();
+    }, delay == null ? OVERLAY_SAVE_DELAY : delay);
+  }
+
+  /* Not while a picture is being made (the poll saves when it lands), mid-drag (the drop saves), or while the
+     picture under the text is still loading (its load saves). */
+  function overlaySaveBlocked() {
+    return !S.open || !S.takeId || isBusyState(S.art && S.art.state) || Boolean(S.drag) || S.baseImageWaiting;
+  }
+
+  /* The cover as saved: repaint what shows it, but not a text box being typed in. */
+  function takeSavedArt(art) {
+    var prevV = S.art ? S.art.v : null;
+    var hadBase = Boolean(S.art && S.art.has_base);
+    S.art = art || null;
+    if (!art || art.v !== prevV || Boolean(art.has_base) !== hadBase) { loadBaseImageForTake(); }
+    paintHeaderStatus();
+    paintTopActions();
+    paintStageChrome();
+    paintHistory();
+    if (art && Boolean(art.has_base) !== hadBase && S.tab === 'text') {
+      // The Revert button comes and goes with the saved text.
+      var body = document.getElementById('art-sidebar-body');
+      var el = document.activeElement;
+      if (!(body && el && body.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) { paintSidebar(); }
+    }
+  }
+
+  function saveOverlayNow() {
+    if (overlaySaving) { return overlaySaving; }
+    if (!S.overlayDirty || overlaySaveBlocked()) { return Promise.resolve(); }
+    var tid = S.takeId;
+    var seq = overlayEditSeq;
+    var url = '/api/takes/' + encodeURIComponent(tid);
+    var saved = S.art || {};
+    var req;
+    if (!S.overlay.layers.length && S.overlay.border === 'none') {
+      // No text left: the cover goes back to its clean picture rather than a copy of it.
+      if (!(saved.has_base || saved.overlay)) {
+        S.overlayDirty = false;
+        return Promise.resolve();
+      }
+      req = window.api(url + '/art/overlay', { method: 'DELETE' });
+    } else if (!(S.baseImage && S.baseImageLoaded) && !hasActiveOverlay()) {
+      S.overlayDirty = false;
+      return Promise.resolve();
+    } else {
+      // Both taken now, as the editor shows them; the request goes after.
+      // A take with no picture of its own (blank, or showing the cover of the take it is inside) sends the picture
+      // under the text too, kept as the clean image: otherwise the next save would letter over its own text.
+      var layout = JSON.stringify(S.overlay);
+      var parts = [exportComposedBlob(), saved.has ? Promise.resolve(null) : exportComposedBlob(true)];
+      req = Promise.all(parts).then(function (blobs) {
+        var fd = new FormData();
+        fd.append('image', blobs[0], 'artwork.png');
+        if (blobs[1]) { fd.append('base', blobs[1], 'base.png'); }
+        fd.append('overlay', layout);
+        return window.api(url + '/art/compose', { method: 'POST', body: fd });
+      });
+    }
+    S.savingOverlay = true;
+    paintFooterActions();
+    overlaySaving = req.then(function (art) {
+      if (S.takeId !== tid) { return refreshTakesAndSync(); }
+      if (overlayEditSeq === seq) { S.overlayDirty = false; }
+      if (S.overlaySaveFailed && S.notice && S.notice.kind === 'bad') { setNotice(null); }
+      S.overlaySaveFailed = false;
+      takeSavedArt(art);
+      return refreshTakesAndSync();
+    }).catch(function (err) {
+      if (S.takeId === tid) {
+        S.overlaySaveFailed = true;
+        setNotice(err.message || t('Could not save text overlay.'), 'bad');
+      }
+    }).then(function () {
+      overlaySaving = null;
+      S.savingOverlay = false;
+      paintSidebarTabs();
+      paintFooterActions();
+      if (S.takeId === tid && S.overlayDirty && !S.overlaySaveFailed) { scheduleOverlaySave(); }
+    });
+    return overlaySaving;
+  }
+
+  /* Before anything that replaces the cover or leaves it: put the text on it now. */
+  async function flushOverlaySave() {
+    cancelOverlaySave();
+    if (overlaySaving) {
+      await overlaySaving;
+      cancelOverlaySave();
+    }
+    if (S.overlayDirty && !overlaySaveBlocked()) { await saveOverlayNow(); }
   }
 
   function isBusyState(state) {
@@ -341,6 +462,8 @@
     S.activeLayerId = null;
     S.previewBaseOnly = false;
     S.overlayDirty = false;
+    S.overlaySaveFailed = false;
+    cancelOverlaySave();
     S.showPromptUsed = false;
     S.drafting = false;
     S.savingOverlay = false;
@@ -421,6 +544,7 @@
       S.baseImage = null;
       S.baseImageUrl = '';
       S.baseImageLoaded = false;
+      S.baseImageWaiting = false;
       renderCanvas();
       paintTopActions();
       paintFooterActions();
@@ -432,24 +556,30 @@
       paintFooterActions();
       return;
     }
+    // The picture already shown stays until the new one has loaded, so the canvas doesn't blink on each save;
+    // the text is not saved onto it meanwhile (baseImageWaiting).
     S.baseImageUrl = url;
-    S.baseImageLoaded = false;
+    S.baseImageWaiting = true;
     var img = new Image();
     img.onload = function () {
       if (S.baseImageUrl !== url) { return; }
       S.baseImage = img;
       S.baseImageLoaded = true;
+      S.baseImageWaiting = false;
       renderCanvas();
       paintTopActions();
       paintFooterActions();
+      if (S.overlayDirty) { scheduleOverlaySave(); }
     };
     img.onerror = function () {
       if (S.baseImageUrl !== url) { return; }
       S.baseImage = null;
       S.baseImageLoaded = false;
+      S.baseImageWaiting = false;
       renderCanvas();
       paintTopActions();
       paintFooterActions();
+      if (S.overlayDirty) { scheduleOverlaySave(); }
     };
     img.src = url;
   }
@@ -569,16 +699,13 @@
         } else if (wasBusy) {
           if (latest.state === 'failed') {
             setNotice(tr(latest.error) || t('Artwork generation failed.'), 'bad');
-          } else if (latest.v !== prevV && hasActiveOverlay()) {
-            // The new picture is saved without text.  The text stays in the editor, marked unsaved, so what is
-            // shown here is never mistaken for the cover the library has.
-            S.overlayDirty = true;
-            paintSidebarTabs();
-            paintFooterActions();
-            setNotice(t('New artwork is ready. Your text is still on it here: Save text overlay to keep it on the cover, or clear it in the Text tab.'), 'good', { sticky: true });
           } else {
+            // The new picture is saved without text: the editor's text goes onto it, as with any change to the
+            // text, so the cover is always what the studio shows.
+            if (latest.v !== prevV && hasActiveOverlay()) { markOverlayDirty(); }
             setNotice(t('New artwork is ready.'), 'good');
           }
+          if (S.overlayDirty) { scheduleOverlaySave(); }
           await refreshTakesAndSync();
         }
       } catch (err) {
@@ -667,35 +794,13 @@
     }
   }
 
-  async function handleSaveOverlay() {
-    if (!S.takeId || S.savingOverlay || isBusyState(S.art && S.art.state)) { return; }
-    S.savingOverlay = true;
-    paintFooterActions();
-    setNotice(t('Saving overlay…'), 'info', { sticky: true });
-    try {
-      var blob = await exportComposedBlob();
-      var fd = new FormData();
-      fd.append('image', blob, 'artwork.png');
-      fd.append('overlay', JSON.stringify(S.overlay));
-      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/compose', {
-        method: 'POST',
-        body: fd
-      });
-      S.overlayDirty = false;
-      S.previewBaseOnly = false;
-      applyArtInfo(art, { syncOverlay: true });
-      await refreshTakesAndSync();
-      setNotice(t('Saved text overlay to cover.'), 'good');
-    } catch (err) {
-      setNotice(err.message || t('Could not save text overlay.'), 'bad');
-    } finally {
-      S.savingOverlay = false;
-      paintFooterActions();
-    }
-  }
-
   async function handleRevertOverlay() {
     if (!S.takeId || isBusyState(S.art && S.art.state)) { return; }
+    cancelOverlaySave();
+    if (overlaySaving) {
+      await overlaySaving;
+      cancelOverlaySave();
+    }
     setNotice(null);
     try {
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/overlay', {
@@ -704,6 +809,7 @@
       S.overlay = { border: 'none', layers: [] };
       S.activeLayerId = null;
       S.overlayDirty = false;
+      S.overlaySaveFailed = false;
       S.previewBaseOnly = false;
       applyArtInfo(art, { syncOverlay: true });
       await refreshTakesAndSync();
@@ -715,7 +821,9 @@
 
   async function handleUploadFile(file) {
     if (!file || !S.takeId || S.uploading || isBusyState(S.art && S.art.state)) { return; }
+    await flushOverlaySave();
     if (!(await okToDropOverlay(t('Discard text and upload')))) { return; }
+    cancelOverlaySave();
     S.uploading = true;
     paintTopActions();
     setNotice(t('Uploading image…'), 'info', { sticky: true });
@@ -743,6 +851,7 @@
 
   async function handleDefaultBackground() {
     if (!S.takeId || isBusyState(S.art && S.art.state)) { return; }
+    await flushOverlaySave();
     if (typeof window.confirmModal === 'function') {
       var ok = await window.confirmModal({
         title: t('Use the default background'),
@@ -755,6 +864,7 @@
       if (!ok) { return; }
     }
     try {
+      cancelOverlaySave();
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art', { method: 'DELETE' });
       S.overlay = { border: 'none', layers: [] };
       S.activeLayerId = null;
@@ -776,7 +886,9 @@
       setNotice(t('Wait until the new picture is made, then pick a previous cover.'), 'info');
       return;
     }
+    await flushOverlaySave();
     if (!(await okToDropOverlay(t('Discard text and restore')))) { return; }
+    cancelOverlaySave();
     S.restoringHistory = true;
     paintHistory();
     try {
@@ -1194,7 +1306,8 @@
     });
   }
 
-  function exportComposedBlob() {
+  /* The cover as the editor shows it, or with clean set, the picture under the text alone. */
+  function exportComposedBlob(clean) {
     return new Promise(function (resolve, reject) {
       var hasContent = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
       if (!hasContent) {
@@ -1210,7 +1323,7 @@
       off.height = exportSize;
       var ctx = off.getContext('2d');
       drawComposition(ctx, exportSize, S.baseImage, S.baseImageLoaded, S.overlay, {
-        showOverlay: true,
+        showOverlay: !clean,
         guides: false
       });
       if (off.toBlob) {
@@ -1234,7 +1347,7 @@
     if (kind === 'clear') {
       S.overlay = { border: 'none', layers: [] };
       S.activeLayerId = null;
-      S.overlayDirty = true;
+      markOverlayDirty();
       S.previewBaseOnly = false;
       renderCanvas();
       paintTopActions();
@@ -1275,7 +1388,7 @@
       S.overlay = { border: 'none', layers: [minLayer] };
       S.activeLayerId = minLayer.id;
     }
-    S.overlayDirty = true;
+    markOverlayDirty();
     S.previewBaseOnly = false;
     renderCanvas();
     paintTopActions();
@@ -1813,8 +1926,6 @@
     var foot = document.getElementById('art-sidebar-foot');
     if (!foot) { return; }
     var busy = isBusyState(S.art && S.art.state);
-    var showOverlayBtn = S.tab === 'text' || S.overlayDirty || hasActiveOverlay();
-    var canSaveOverlay = Boolean((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
     var saveOv = document.getElementById('art-btn-save-overlay');
     var gen = document.getElementById('art-btn-generate');
     var hint = document.getElementById('art-foot-hint');
@@ -1826,7 +1937,8 @@
       saveOv = document.getElementById('art-btn-save-overlay');
       gen = document.getElementById('art-btn-generate');
       hint = document.getElementById('art-foot-hint');
-      if (saveOv) { saveOv.addEventListener('click', handleSaveOverlay); }
+      // Text saves itself; this button is there only when a save failed, to try again.
+      if (saveOv) { saveOv.addEventListener('click', function () { saveOverlayNow(); }); }
       if (gen) { gen.addEventListener('click', handleGenerate); }
       if (hint) {
         hint.addEventListener('click', function (e) {
@@ -1860,9 +1972,9 @@
       if (gen) { gen.title = why; }
     }
     if (saveOv) {
-      saveOv.classList.toggle('hidden', !showOverlayBtn);
+      saveOv.classList.toggle('hidden', !S.overlaySaveFailed);
       saveOv.classList.toggle('dirty', Boolean(S.overlayDirty));
-      saveOv.disabled = busy || S.savingOverlay || !canSaveOverlay;
+      saveOv.disabled = busy || S.savingOverlay;
       saveOv.textContent = S.savingOverlay ? t('Saving overlay…') : t('Save text overlay');
     }
     if (gen) {
@@ -1957,7 +2069,6 @@
         if (fullViewUrl) { URL.revokeObjectURL(fullViewUrl); }
         fullViewUrl = URL.createObjectURL(blob);
         window.showPicture(fullViewUrl, S.takeId);
-        setNotice(t('Full view shows your unsaved text. Save text overlay to put it on the cover.'), 'info');
         return;
       } catch (err) { /* fall back to the saved cover */ }
     }
@@ -2237,7 +2348,7 @@
         });
         S.overlay.layers.push(created);
         S.activeLayerId = created.id;
-        S.overlayDirty = true;
+        markOverlayDirty();
         S.previewBaseOnly = false;
         paintSidebar();
         paintFooterActions();
@@ -2258,7 +2369,7 @@
         e.stopPropagation();
         var lid = this.dataset.layerEye;
         S.overlay.layers.forEach(function (l) { if (l.id === lid) { l.visible = (l.visible === false); } });
-        S.overlayDirty = true;
+        markOverlayDirty();
         paintSidebar();
         paintFooterActions();
         paintStageChrome();
@@ -2275,7 +2386,7 @@
         if (S.activeLayerId === lid) {
           S.activeLayerId = S.overlay.layers[0] ? S.overlay.layers[0].id : null;
         }
-        S.overlayDirty = true;
+        markOverlayDirty();
         paintSidebar();
         paintFooterActions();
         paintStageChrome();
@@ -2285,7 +2396,7 @@
 
     var layer = activeLayer();
     var markOverlayEdit = function (redrawPanel) {
-      S.overlayDirty = true;
+      markOverlayDirty();
       S.previewBaseOnly = false;
       paintSidebarTabs();
       paintTopActions();
@@ -2550,7 +2661,7 @@
       if (S.drag.snapY) { ny = 0.5; }
       layer.x = Number(nx.toFixed(4));
       layer.y = Number(ny.toFixed(4));
-      S.overlayDirty = true;
+      markOverlayDirty();
       canvas.style.cursor = 'grabbing';
       paintSidebarTabs();
       paintFooterActions();
@@ -2565,6 +2676,7 @@
       S.drag = null;
       canvas.style.cursor = 'grab';
       renderCanvas();
+      if (S.overlayDirty) { scheduleOverlaySave(); }
     };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
@@ -2602,6 +2714,7 @@
     // Already open on this take with unsaved text: keep it rather than start the studio over.
     if (S.open && S.takeId === take.id && overlayUnsaved()) { return; }
     if (S.open && S.takeId !== take.id) {
+      await flushOverlaySave();
       if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
       commitHistoryDelete();
     }
@@ -2642,15 +2755,19 @@
     }
   }
 
-  /* Close, asking first when there is unsaved text on the cover.  Every way out (×, Esc, A, the backdrop)
-     comes here. */
+  /* Close, saving any text still waiting first, and asking only when it could not be saved (a picture is being
+     made, or the save failed).  Every way out (×, Esc, A, the backdrop) comes here. */
   async function requestClose() {
     if (!S.open || S.closing) { return; }
-    if (overlayUnsaved()) {
-      S.closing = true;
-      var ok = await okToDropOverlay(t('Discard and close'));
+    S.closing = true;
+    try {
+      await flushOverlaySave();
+      if (overlayUnsaved()) {
+        if (!(await okToDropOverlay(t('Discard and close')))) { return; }
+        S.overlayDirty = false;
+      }
+    } finally {
       S.closing = false;
-      if (!ok) { return; }
     }
     close();
   }
@@ -2674,6 +2791,9 @@
     commitHistoryDelete();
     hideHistPeek();
     stopPolling();
+    // Closed some other way than requestClose: text still waiting is saved on the way out.
+    cancelOverlaySave();
+    if (S.overlayDirty) { saveOverlayNow(); }
     S.open = false;
     S.drag = null;
     if (modal) { modal.classList.add('hidden'); }

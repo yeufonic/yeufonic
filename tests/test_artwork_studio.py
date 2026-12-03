@@ -310,6 +310,35 @@ def test_compose_overlay_preserves_base_and_reverts_cleanly(client):
     assert client.get(f"/api/takes/{take['id']}/art.png").content == base_png
 
 
+def test_compose_on_a_take_with_no_picture_keeps_the_picture_it_was_put_on(client):
+    # A blank take, or one showing the cover of the take it is inside, has no clean image of its own: the page sends
+    # the one under the text, so saving again does not letter over the text already saved.
+    take = _take()
+    under = _solid_png((60, 90, 120), size=12)
+    first = _solid_png((200, 180, 90), size=12)
+    second = _solid_png((90, 180, 200), size=12)
+    comp = client.post(
+        f"/api/takes/{take['id']}/art/compose",
+        files={"image": ("artwork.png", first, "image/png"), "base": ("base.png", under, "image/png")},
+        data={"overlay": '{"border":"none","layers":[{"id":"l1","text":"TIN HARBOUR"}]}'},
+    )
+    assert comp.status_code == 200 and comp.json()["has_base"] is True
+    assert client.get(f"/api/takes/{take['id']}/art.png?base=1").content == under
+    # Once the take has a clean image, a later save keeps it whatever is sent.
+    again = client.post(
+        f"/api/takes/{take['id']}/art/compose",
+        files={"image": ("artwork.png", second, "image/png"), "base": ("base.png", first, "image/png")},
+        data={"overlay": '{"border":"none","layers":[{"id":"l1","text":"TIN HARBOUR 2"}]}'},
+    )
+    assert again.status_code == 200
+    assert client.get(f"/api/takes/{take['id']}/art.png").content == second
+    assert client.get(f"/api/takes/{take['id']}/art.png?base=1").content == under
+    assert client.post(
+        f"/api/takes/{take['id']}/art/compose",
+        files={"image": ("artwork.png", second, "image/png"), "base": ("base.png", b"not-an-image", "image/png")},
+    ).status_code == 400
+
+
 def test_upload_replaces_cover_and_archives_previous(client):
     take = _take()
     first = _solid_png((10, 20, 30), size=10)
