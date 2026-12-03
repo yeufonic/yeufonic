@@ -2238,6 +2238,7 @@
  "Unsaved text on the cover": "封面上有未保存的文字",
  "Discard text": "放弃文字",
  "Keep editing": "继续编辑",
+ "Put text on this cover first": "请先在这张封面上放文字",
  "Could not save text overlay.": "无法保存文字。",
  "The drawing model for this PC is not installed.": "本机的绘图模型尚未安装。",
  "The external image model is not set up in Settings.": "外部图像模型尚未在设置中配置。",

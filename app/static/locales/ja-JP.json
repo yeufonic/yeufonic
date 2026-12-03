@@ -2238,6 +2238,7 @@
  "Unsaved text on the cover": "カバーに未保存のテキストがあります",
  "Discard text": "テキストを破棄",
  "Keep editing": "編集を続ける",
+ "Put text on this cover first": "先にこのカバーにテキストを載せてください",
  "Could not save text overlay.": "テキストを保存できませんでした。",
  "The drawing model for this PC is not installed.": "この PC の描画モデルがインストールされていません。",
  "The external image model is not set up in Settings.": "外部の画像モデルが設定で設定されていません。",

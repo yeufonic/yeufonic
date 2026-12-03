@@ -313,6 +313,12 @@ def test_the_text_goes_onto_other_takes_with_their_own_titles(page, app_server):
     upload(page, app_server, other["id"], (40, 120, 200))
     open_studio(page, song["id"], history=False)
     page.click('[data-art-tab="text"]')
+    # There from the start, usable once the cover has text: typing turns it on without a repaint.
+    assert page.locator("#art-btn-apply-open").is_disabled()
+    page.fill("#art-layer-text", "Brass Lantern")
+    page.wait_for_function("() => !document.getElementById('art-btn-apply-open').disabled")
+    page.fill("#art-layer-text", "")
+    page.wait_for_function("() => document.getElementById('art-btn-apply-open').disabled")
     page.click('[data-text-preset="classic"]')
     page.locator(".art-text-tab-name", has_text="Artist").click()
     page.fill("#art-layer-text", "Mira Coastline")
@@ -325,6 +331,10 @@ def test_the_text_goes_onto_other_takes_with_their_own_titles(page, app_server):
         if box.get_attribute("data-apply-take") != other["id"]:
             box.uncheck()
     page.click("#art-btn-apply-go")
+    # Takes from earlier tests in this space may have text, which unticked takes lose: that is asked first.
+    page.wait_for_selector(".art-notice.good, #confirm-modal:not(.hidden)")
+    if page.locator("#confirm-modal:not(.hidden)").count():
+        confirm(page)
     page.wait_for_selector(".art-notice.good")
     got = art(app_server, other["id"])
     assert [layer["text"] for layer in got["overlay"]["layers"]] == [other["title"], "Mira Coastline"]

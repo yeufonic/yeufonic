@@ -2238,6 +2238,7 @@
  "Unsaved text on the cover": "커버에 저장되지 않은 텍스트",
  "Discard text": "텍스트 버리기",
  "Keep editing": "계속 편집",
+ "Put text on this cover first": "먼저 이 커버에 텍스트를 넣으세요",
  "Could not save text overlay.": "텍스트를 저장하지 못했습니다.",
  "The drawing model for this PC is not installed.": "이 PC의 그리기 모델이 설치되어 있지 않습니다.",
  "The external image model is not set up in Settings.": "외부 이미지 모델이 설정에서 구성되지 않았습니다.",

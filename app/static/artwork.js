@@ -369,6 +369,17 @@
     S.overlaySaveFailed = false;
     overlayEditSeq += 1;
     scheduleOverlaySave();
+    syncApplyButton();
+  }
+
+  /* Use on other takes is always there when the space has other takes, and usable once this cover has text: typing
+     does not repaint the panel (the box keeps its focus), so the button follows the text here. */
+  function syncApplyButton() {
+    var b = document.getElementById('art-btn-apply-open');
+    if (!b) { return; }
+    var has = hasAnyText(S.overlay);
+    b.disabled = !has;
+    b.title = has ? '' : t('Put text on this cover first');
   }
 
   function cancelOverlaySave() {
@@ -1961,8 +1972,10 @@
     if (S.art && S.art.has_base) {
       actions.push('<button type="button" class="ghost small" id="art-btn-revert-overlay">' + escHtml(t('Revert to clean image')) + '</button>');
     }
-    if (hasAnyText(S.overlay) && others.length && !S.applyOpen) {
-      actions.push('<button type="button" class="ghost small" id="art-btn-apply-open">' + escHtml(t('Use on other takes…')) + '</button>');
+    if (others.length && !S.applyOpen) {
+      var hasText = hasAnyText(S.overlay);
+      actions.push('<button type="button" class="ghost small" id="art-btn-apply-open"' +
+        (hasText ? '' : ' disabled title="' + escHtml(t('Put text on this cover first')) + '"') + '>' + escHtml(t('Use on other takes…')) + '</button>');
     }
     var revertHtml = actions.length ? '<div class="art-inline-actions">' + actions.join('') + '</div>' : '';
 
