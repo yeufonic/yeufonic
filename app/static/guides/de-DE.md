@@ -1580,6 +1580,8 @@ Die Player-Leiste bleibt in der Bibliothek, in Playlists, im Editor und in Jam u
 
 **Einen Teil wiederholen.** Drücke **A–B** am Anfang eines Teils, etwa eines Refrains, und noch einmal an seinem Ende: Der Teil wird in der Wellenform hinterlegt und läuft in Schleife. Ein weiteres **A–B** gibt ihn wieder frei. Ein anderer Take beginnt ohne gesetzten Teil.
 
+**J und A.** Sobald ein Take gewählt ist, erscheinen **J** und **A** unten links neben **?**, **M** und **V**: **J** öffnet den Take in Jam, **A** in seinem Artwork-Studio, wie die Tasten. **J** leuchtet, wenn der Take Jam-Durchgänge hat, **A**, wenn er ein Bild hat.
+
 **Das Ende ausblenden.** Endet ein Take abrupt, drück den Ausblenden-Knopf ganz rechts im Player: Der Take wird über seine letzten Sekunden ausgeblendet, so lang wie unter Einstellungen → Audio, Takes & Stems (**Länge der Ausblendung am Ende**) eingestellt. Ein kleines Fenster öffnet sich, um die Länge zu ändern, oder entferne das Häkchen bei **Ausblenden**, um es abzuschalten. Jeder Take behält seine eigene. Nichts wird ins Audio des Takes geschrieben: Du hörst die Ausblendung beim Abspielen, und eine als FLAC, WAV, MP3, Video oder für eine DAW gespeicherte Datei hat sie.
 
 | Taste | Bewirkt |

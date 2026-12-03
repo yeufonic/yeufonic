@@ -1581,6 +1581,8 @@ La barre de lecture reste visible en bas de l’écran dans la bibliothèque, le
 
 **Boucler un passage.** Appuyez sur **A–B** au début d'un passage, un refrain par exemple, puis à sa fin : le passage est grisé sur la forme d'onde et tourne en boucle. Un nouvel appui sur **A–B** le libère. Une autre prise commence sans passage défini.
 
+**J et A.** Dès qu’une prise est choisie, **J** et **A** apparaissent en bas à gauche à côté de **?**, **M** et **V** : **J** ouvre la prise dans Jam et **A** dans son studio d’illustration, comme les touches. **J** s’allume quand la prise a des passes Jam, **A** quand elle a une image.
+
 **Fondu de fin.** Quand une prise s’arrête net, appuyez sur le bouton de fondu tout à droite du lecteur : la prise s’estompe sur ses dernières secondes, sur la durée réglée dans Réglages → Audio, prises et stems (**Durée du fondu de fin**). Une petite fenêtre s’ouvre pour changer la durée, ou décochez **Fondu de fin** pour l’enlever. Chaque prise garde le sien. Rien n’est écrit dans l’audio de la prise : vous entendez le fondu à la lecture, et un fichier enregistré en FLAC, WAV, MP3, vidéo ou pour une STAN l’a.
 
 | Touche | Effet |

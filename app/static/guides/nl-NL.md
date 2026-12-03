@@ -1581,6 +1581,8 @@ De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeelli
 
 **Een stuk herhalen.** Druk op **A–B** aan het begin van een stuk, zoals een refrein, en nog eens aan het eind: het stuk wordt gearceerd in de golfvorm en speelt rond en rond. Druk nog één keer op **A–B** om het los te laten. Een andere take begint zonder ingesteld stuk.
 
+**J en A.** Zodra een take gekozen is, staan **J** en **A** linksonder naast **?**, **M** en **V**: **J** opent de take in Jam en **A** in zijn artworkstudio, zoals de toetsen. **J** licht op als de take Jam-passes heeft, **A** als hij een afbeelding heeft.
+
 **Het einde uitfaden.** Stopt een take abrupt, druk dan op de fadeknop helemaal rechts in de speler: de take fadet uit over zijn laatste seconden, zo lang als ingesteld bij Instellingen → Audio, takes en stems (**Lengte van de eindfade**). Er opent een klein venster om de lengte te wijzigen, of vink **Uitfaden** uit om hem uit te zetten. Elke take houdt zijn eigen. Er wordt niets in de audio van de take geschreven: je hoort de fade tijdens het afspelen, en een bestand opgeslagen als FLAC, WAV, MP3, video of voor een DAW heeft hem.
 
 | Toets | Doet |

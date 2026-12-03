@@ -1580,6 +1580,8 @@ A barra do leitor permanece visível na parte inferior na biblioteca, playlists,
 
 **Repetir um trecho.** Prima **A–B** no início de um trecho, como um refrão, e de novo no fim: o trecho fica sombreado na forma de onda e toca em ciclo. Prima **A–B** mais uma vez para o soltar. Outro take começa sem trecho marcado.
 
+**J e A.** Com um take escolhido, **J** e **A** aparecem no canto inferior esquerdo ao lado de **?**, **M** e **V**: **J** abre o take no Jam e **A** no estúdio de arte, como as teclas. **J** acende quando o take tem passagens do Jam, **A** quando tem imagem.
+
 **Fade-out no final.** Quando um take para de repente, carregue no botão de fade na ponta direita do leitor: o take faz fade-out nos últimos segundos, com a duração definida em Definições → Áudio, takes e stems (**Duração do fade-out final**). Abre-se uma pequena janela para mudar a duração, ou desmarque **Fade-out** para desligar. Cada take guarda o seu. Nada é gravado no áudio do take: ouve o fade ao tocar, e um ficheiro guardado como FLAC, WAV, MP3, vídeo ou para uma DAW tem-no.
 
 | Tecla | Faz |
