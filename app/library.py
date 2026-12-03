@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -545,13 +546,15 @@ def _utf16(text: str) -> bytes:
     return text.encode("utf-16")   # with its byte order mark, as ID3v2.3 wants
 
 
-def id3_tag(title: str, lyrics: str | None, extra: dict[str, str], music: dict[str, str] | None = None) -> bytes:
+def id3_tag(title: str, lyrics: str | None, extra: dict[str, str], music: dict[str, str] | None = None,
+            artist: str = "", cover: bytes | None = None) -> bytes:
     """An ID3v2.3 tag, written here because ffmpeg can only put a comment or lyrics in
     a custom TXXX frame, which players do not show.  v2.3 rather than v2.4 because it
     is the one every player reads.  Lyrics are marked 'XXX', language unknown.  `music`
     is the tempo and key a DAW or DJ program reads (music_tags)."""
     software = f"Yeufonic {config.VERSION}"
     frames = [_id3_frame("TIT2", b"\x01" + _utf16(title)),
+              *([_id3_frame("TPE1", b"\x01" + _utf16(artist))] if artist else []),
               _id3_frame("TENC", b"\x01" + _utf16(software)),
               _id3_frame("TSSE", b"\x01" + _utf16(software)),
               _id3_frame("COMM", b"\x01eng" + _utf16("") + b"\0\0" + _utf16(MADE_WITH))]
@@ -564,6 +567,8 @@ def id3_tag(title: str, lyrics: str | None, extra: dict[str, str], music: dict[s
         frames.append(_id3_frame("USLT", b"\x01XXX" + _utf16("") + b"\0\0" + _utf16(lyrics)))
     for key, value in extra.items():
         frames.append(_id3_frame("TXXX", b"\x01" + _utf16(key) + b"\0\0" + _utf16(value)))
+    if cover:   # the front cover: encoding, MIME type, picture type 3, no description
+        frames.append(_id3_frame("APIC", b"\x00image/jpeg\0\x03\0" + cover))
     body = b"".join(frames)
     size = bytes((len(body) >> shift) & 0x7F for shift in (21, 14, 7, 0))
     return b"ID3\x03\x00\x00" + size + body
@@ -580,9 +585,40 @@ def vorbis_comments(fields: list[tuple[str, str]]) -> bytes:
     return body
 
 
-def set_flac_comments(path: Path, fields: list[tuple[str, str]]) -> None:
-    """Swap a FLAC's tag block for one holding fields.  The other blocks, and the
-    audio after them, are left as they are."""
+def flac_picture(jpeg: bytes) -> bytes:
+    """A FLAC PICTURE block's body: the front cover (type 3), a JPEG, its size read from the file."""
+    width = height = 0
+    at = 2
+    while at + 9 < len(jpeg):           # the size is in the first start-of-frame marker
+        if jpeg[at] != 0xFF:
+            break
+        marker, size = jpeg[at + 1], int.from_bytes(jpeg[at + 2:at + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2):
+            height, width = int.from_bytes(jpeg[at + 5:at + 7], "big"), int.from_bytes(jpeg[at + 7:at + 9], "big")
+            break
+        at += 2 + size
+    mime = b"image/jpeg"
+    return (struct.pack(">II", 3, len(mime)) + mime + struct.pack(">I", 0)
+            + struct.pack(">IIIII", width, height, 24, 0, len(jpeg)) + jpeg)
+
+
+def cover_jpeg(picture: Path, size: int = 1000) -> bytes | None:
+    """The take's picture as a JPEG for a file's tags, no larger than size: what players show as the cover.  A
+    picture's clear parts come out black, as in the video."""
+    try:
+        done = subprocess.run(["ffmpeg", "-v", "error", "-i", str(picture), "-frames:v", "1",
+                               "-vf", f"premultiply=inplace=1,scale='min({size},iw)':-2,format=yuvj420p",
+                               "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"],
+                              capture_output=True, timeout=60, check=True)
+    except (subprocess.SubprocessError, OSError) as exc:
+        log.warning("Could not make the cover for a saved file from %s: %s", picture.name, exc)
+        return None
+    return done.stdout if done.stdout[:2] == b"\xff\xd8" else None
+
+
+def set_flac_comments(path: Path, fields: list[tuple[str, str]], picture: bytes | None = None) -> None:
+    """Swap a FLAC's tag block for one holding fields, and with picture, its pictures for that one.  The other
+    blocks, and the audio after them, are left as they are."""
     data = path.read_bytes()
     if data[:4] != b"fLaC":
         raise OSError(f"{path.name} is not a FLAC")
@@ -590,10 +626,12 @@ def set_flac_comments(path: Path, fields: list[tuple[str, str]]) -> None:
     while not last:
         last, kind = bool(data[at] & 0x80), data[at] & 0x7F
         size = int.from_bytes(data[at + 1:at + 4], "big")
-        if kind != 4:   # 4 is VORBIS_COMMENT, the tag block
+        if kind != 4 and not (picture and kind == 6):   # 4 is VORBIS_COMMENT, the tag block; 6 is PICTURE
             blocks.append((kind, data[at + 4:at + 4 + size]))
         at += 4 + size
     blocks.insert(1, (4, vorbis_comments(fields)))   # STREAMINFO stays first
+    if picture:
+        blocks.insert(2, (6, picture))
     head = b"".join(bytes([kind | (0x80 if i == len(blocks) - 1 else 0)]) + len(body).to_bytes(3, "big") + body
                     for i, (kind, body) in enumerate(blocks))
     path.write_bytes(b"fLaC" + head + data[at:])
@@ -662,7 +700,7 @@ def end_fade_filter(src: Path, seconds: float | None) -> list[str]:
 
 def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title: str,
                 lyrics: str | None, music: dict[str, str] | None = None, progress=None,
-                end_fade: float | None = None) -> None:
+                end_fade: float | None = None, artist: str = "", cover: bytes | None = None) -> None:
     """The take at src as a file to hand over, in fmt, with its tags.  A FLAC is copied
     rather than encoded again.  WAV has nowhere for lyrics, and ffmpeg's own tags suit it.
     `music` is the tempo and key from the score (music_tags), for a DAW or DJ program.
@@ -671,11 +709,13 @@ def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title:
     music = music or {}
     fade = end_fade_filter(src, end_fade)
     carried = {k: v for k, v in file_tags(src).items()
-               if k.lower() != "encoder" and not (music and k.lower() in MUSIC_TAG_NAMES)}
+               if k.lower() != "encoder" and not (music and k.lower() in MUSIC_TAG_NAMES)
+               and not (artist and k.lower() == "artist")}
 
-    if fmt == "wav":
+    if fmt == "wav":     # (no room for a picture in a WAV's tags)
         run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *fade, *(codec or []),
                     "-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}",
+                    *(["-metadata", f"artist={artist}"] if artist else []),
                     "-metadata", f"encoded_by=Yeufonic {config.VERSION}", str(dest)],
                    300, progress, audio_duration(src) if progress else None)
         return
@@ -698,16 +738,18 @@ def tagged_copy(src: Path, dest: Path, fmt: str, codec: list[str] | None, title:
     run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(src), *fade, *chosen_codec, *untagged, str(dest)],
                300, progress, audio_duration(src) if progress else None)
     if fmt == "mp3":
-        dest.write_bytes(id3_tag(title, lyrics, carried, music) + dest.read_bytes())
+        dest.write_bytes(id3_tag(title, lyrics, carried, music, artist=artist, cover=cover) + dest.read_bytes())
         return
     fields = [("TITLE", title), ("COMMENT", MADE_WITH)]
+    if artist:
+        fields.append(("ARTIST", artist))
     if music.get("bpm"):
         fields.append(("BPM", music["bpm"]))
     if music.get("key"):
         fields.append(("INITIALKEY", music["key"]))
     if lyrics:
         fields.append(("LYRICS", lyrics))
-    set_flac_comments(dest, fields + list(carried.items()))
+    set_flac_comments(dest, fields + list(carried.items()), picture=flac_picture(cover) if cover else None)
 
 
 

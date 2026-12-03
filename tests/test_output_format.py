@@ -191,3 +191,75 @@ def test_nothing_sung_means_no_lyrics_tag(client, tmp_path):
     assert "USLT" not in frames and "COMM" in frames
     got = client.get(f"/api/takes/{take['id']}/audio?download=1&format=flac").content
     assert "LYRICS" not in flac_comments(got)[1]
+
+
+def _png(size=48, rgb=(200, 80, 40)):
+    import struct
+    import zlib
+    raw = (b"\x00" + bytes(rgb) * size) * size
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def covered_take(tmp_path, artist="Mira Coastline"):
+    """A take with a picture, and the Artwork studio's text on it naming an artist."""
+    import json
+    from app import artwork
+    take = engine_take(tmp_path, title="Paper Lanterns", lyrics=WORDS)
+    artwork.art_dir().mkdir(parents=True, exist_ok=True)
+    artwork.png_path(take["id"]).write_bytes(_png())
+    artwork.overlay_path(take["id"]).write_text(json.dumps({"border": "none", "layers": [
+        {"role": "title", "text": "Paper Lanterns"}, {"role": "artist", "text": artist}]}))
+    return take
+
+
+def test_a_saved_file_carries_the_covers_artist_and_picture(client, tmp_path):
+    take = covered_take(tmp_path)
+
+    mp3 = client.get(f"/api/takes/{take['id']}/audio?download=1&format=mp3").content
+    frames = id3_frames(mp3)
+    assert frames["TPE1"] == [b"\x01" + "Mira Coastline".encode("utf-16")]
+    apic = frames["APIC"][0]
+    assert apic.startswith(b"\x00image/jpeg\x00\x03\x00") and apic[len(b"\x00image/jpeg\x00\x03\x00"):][:2] == b"\xff\xd8"
+    assert tags_of(mp3, tmp_path, "mp3")["artist"] == "Mira Coastline"
+
+    flac = client.get(f"/api/takes/{take['id']}/audio?download=1&format=flac").content
+    _, fields = flac_comments(flac)
+    assert fields["ARTIST"] == "Mira Coastline"
+    # A front-cover picture block, its JPEG's size read into it; ffmpeg still reads the audio unchanged.
+    at, pictures = 4, []
+    while True:
+        last, kind = bool(flac[at] & 0x80), flac[at] & 0x7F
+        size = int.from_bytes(flac[at + 1:at + 4], "big")
+        if kind == 6:
+            pictures.append(flac[at + 4:at + 4 + size])
+        at += 4 + size
+        if last:
+            break
+    assert len(pictures) == 1
+    body = pictures[0]
+    assert int.from_bytes(body[:4], "big") == 3 and body[8:18] == b"image/jpeg"
+    width, height = int.from_bytes(body[22:26], "big"), int.from_bytes(body[26:30], "big")
+    assert (width, height) == (48, 48)
+    assert pcm_md5_bytes(flac, tmp_path) == pcm_md5(take["audio_path"])
+
+    wav = client.get(f"/api/takes/{take['id']}/audio?download=1&format=wav").content
+    assert tags_of(wav, tmp_path, "wav")["artist"] == "Mira Coastline"
+
+
+def test_no_artist_line_means_no_artist_tag(client, tmp_path):
+    take = covered_take(tmp_path, artist="")
+    frames = id3_frames(client.get(f"/api/takes/{take['id']}/audio?download=1&format=mp3").content)
+    assert "TPE1" not in frames and "APIC" in frames
+
+
+def pcm_md5_bytes(content: bytes, tmp_path) -> str:
+    """The audio's checksum alone: ffmpeg reads the cover as a stream of its own, which pcm_md5 would count."""
+    path = tmp_path / "cover-check.flac"
+    path.write_bytes(content)
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a", "-f", "md5", "-"],
+                          capture_output=True, text=True).stdout.strip()

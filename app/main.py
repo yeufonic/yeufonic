@@ -5982,8 +5982,12 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
         library.video_copy(src, shown[1], out, take["title"] or "", words, progress=progress, end_fade=_end_fade_of(take))
         return
     codec = ["-c:a", "pcm_s24le"] if deep and fmt == "wav" else SAVE_FORMATS[fmt][1]
+    # The cover's artist line and its picture go in with the title, so a music player shows all three.
+    shown = artwork.shown_path(take_id, take["parent_id"])
+    cover = library.cover_jpeg(shown[1]) if shown and fmt in ("mp3", "flac") else None
     library.tagged_copy(src, out, fmt, codec, take["title"] or "", words, library.music_tags(take["abc"]),
-                        progress=progress, end_fade=_end_fade_of(take))
+                        progress=progress, end_fade=_end_fade_of(take),
+                        artist=artwork.artist_of(take_id, take["parent_id"]), cover=cover)
 
 
 def _end_fade_of(take) -> float | None:

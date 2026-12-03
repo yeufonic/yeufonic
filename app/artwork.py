@@ -516,6 +516,20 @@ def shown_path(take_id: str, parent_id: str | None = None) -> tuple[str, Path] |
     return None
 
 
+def artist_of(take_id: str, parent_id: str | None = None) -> str:
+    """The artist line on the cover a take shows (its Artwork studio text), for the tags of a file saved from it."""
+    shown = shown_path(take_id, parent_id)
+    owners = [shown[0]] if shown else [take_id]
+    for owner in owners:
+        overlay = _read_json(overlay_path(owner)) or {}
+        for layer in overlay.get("layers") or []:
+            if isinstance(layer, dict) and layer.get("role") == "artist" and layer.get("visible", True) is not False:
+                text = " ".join(str(layer.get("text") or "").split())
+                if text:
+                    return text[:200]
+    return ""
+
+
 def url_for(take_id: str, parent_id: str | None = None) -> str | None:
     """Where the page finds the picture shown for a take: as shown_path, in two looks at the disk rather than
     four, since the take lists ask it of every card on every poll."""
