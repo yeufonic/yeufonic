@@ -4459,6 +4459,35 @@ button.ghost.run-all { margin-left: 10px; }
   transform: translateY(1px);
 }
 
+/* J (Jam) and A (Artwork studio) by the player, for the chosen take: quiet until the take has Jam passes or a
+   picture, then lit in their own colour. */
+.take-chiclet-btn {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 22px; margin-right: 6px;
+  background: linear-gradient(180deg, #3f3f46 0%, #27272a 60%, #18181b 100%);
+  border: 1px solid #52525b; border-bottom: 2px solid #3f3f46; border-radius: 5px;
+  color: #a1a1aa;
+  font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: transform 70ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  user-select: none; flex: 0 0 auto;
+}
+.take-chiclet-btn.hidden { display: none; }
+.take-chiclet-btn:hover { filter: brightness(1.15); color: #e4e4e7; }
+.take-chiclet-btn:active { transform: translateY(1px); border-bottom-width: 1px; }
+.jam-chiclet-btn.lit {
+  background: linear-gradient(180deg, #9a3412 0%, #7c2d12 60%, #431407 100%);
+  border-color: #fb923c; border-bottom-color: #c2410c; color: #fed7aa;
+  box-shadow: 0 0 8px rgba(251, 146, 60, 0.45), inset 0 1px 0 rgba(255,255,255,0.18);
+}
+.art-chiclet-btn.lit {
+  background: linear-gradient(180deg, #9d174d 0%, #831843 60%, #500724 100%);
+  border-color: #f472b6; border-bottom-color: #be185d; color: #fbcfe8;
+  box-shadow: 0 0 8px rgba(244, 114, 182, 0.45), inset 0 1px 0 rgba(255,255,255,0.18);
+}
+
 .rack-chiclet-btn {
   position: relative;
   display: inline-flex;

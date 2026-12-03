@@ -44,6 +44,7 @@
 var Selection = { formTakeId: null, boxKind: 'none', boxId: null, awaiting: null };
 
 function paintTakeHighlights() {
+  if (typeof paintTakeChiclets === 'function') { paintTakeChiclets(); }
   if (typeof selectedTakeId !== 'function' || !document.getElementById('takes')) { return; }
   var activeId = selectedTakeId() || (typeof takeIdInEditor === 'function' ? takeIdInEditor() : '');
   var activeTake = typeof takeById === 'function' ? takeById(activeId) : null;
@@ -8643,6 +8644,7 @@ async function loadTakes() {
   }
   State.takes = State.listed.concat(insideTakes());
   paintTakes();
+  paintTakeChiclets();      // the chosen take may have a picture now
   var curPlayingId = State.playing || State.loadedId;
   if (curPlayingId && typeof takeById === 'function') {
     var curPlaying = takeById(curPlayingId);
@@ -14824,6 +14826,7 @@ function updateTimes() {
 }
 
 function paintTransport() {
+  paintTakeChiclets();
   var audio = $('audio');
   // What is playing may be a stem rather than a take, and a stem deliberately
   // owns no take. The button follows the sound, so it shows Pause whenever
@@ -15077,6 +15080,31 @@ function edTakeTools(take) {
    through a window, never with Ctrl, Alt or the system key, which belong to the browser.  Each does what the card's
    button does, and says why when the take cannot. */
 var runTakeAction = null;
+/* The take the J, M and A keys (and their buttons by the player) act on: the one chosen, else the one playing; in a
+   playlist, the one loaded or playing. */
+function hotkeyTake() {
+  if (State.activeView === 'playlists') {
+    return State.loadedTake || (State.playing ? (takeById(State.playing) || (State.activePlaylist && State.activePlaylist.items ? State.activePlaylist.items.filter(function (t) { return t.id === State.playing; })[0] : null)) : null) || takeById(selectedTakeId());
+  }
+  return takeById(selectedTakeId()) || (State.playing ? takeById(State.playing) : null);
+}
+
+/* J and A by the player: shown once a take is chosen, lit when it has Jam passes or a picture. */
+function paintTakeChiclets() {
+  var jam = $('btn-jam-take');
+  var art = $('btn-art-take');
+  if (!jam || !art) { return; }
+  var take = hotkeyTake();
+  jam.classList.toggle('hidden', !take);
+  art.classList.toggle('hidden', !take);
+  if (!take) { return; }
+  var jammed = jamPasses(take.id) > 0;
+  jam.classList.toggle('lit', jammed);
+  art.classList.toggle('lit', Boolean(take.art));
+  jam.title = (jammed ? t('Jam: this take has passes') : t('Jam')) + ' (J)';
+  art.title = (take.art ? t('Artwork studio: this take has a picture') : t('Artwork studio')) + ' (A)';
+}
+
 function takeKey(event) {
   if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || !runTakeAction) { return false; }
   var key = (event.key || '').toLowerCase();
@@ -15090,12 +15118,7 @@ function takeKey(event) {
   if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a') {
     return false;
   }
-  var take = null;
-  if (State.activeView === 'playlists') {
-    take = State.loadedTake || (State.playing ? (takeById(State.playing) || (State.activePlaylist && State.activePlaylist.items ? State.activePlaylist.items.filter(function (t) { return t.id === State.playing; })[0] : null)) : null) || takeById(selectedTakeId());
-  } else {
-    take = takeById(selectedTakeId()) || (State.playing ? takeById(State.playing) : null);
-  }
+  var take = hotkeyTake();
   if (!take) {
     if (State.activeView !== 'playlists') {
       statusLine(t('Choose a take first: click its card.'), 'bad');
@@ -16497,6 +16520,23 @@ function wireTransport() {
       loadTakes();
     } catch (err) { /* leave the star as it was */ }
   });
+  // J and A by the player do what the keys do, for the same take.
+  if ($('btn-jam-take')) {
+    $('btn-jam-take').addEventListener('click', function () {
+      this.blur();
+      var take = hotkeyTake();
+      if (!take) { return; }
+      if (!take.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
+      if (window.Jam) { window.Jam.openFromTake(take); }
+    });
+  }
+  if ($('btn-art-take')) {
+    $('btn-art-take').addEventListener('click', function () {
+      this.blur();
+      var take = hotkeyTake();
+      if (take && window.ArtworkStudio) { window.ArtworkStudio.toggleForTake(take); }
+    });
+  }
   if ($('btn-fx-rack')) {
     $('btn-fx-rack').addEventListener('click', function () {
       if (window.Rack) { window.Rack.toggle(); }
