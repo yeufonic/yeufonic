@@ -25,7 +25,11 @@ def solid_png(rgb, size=64):
 def upload(page, app_server, take_id, rgb):
     # A new song has its own picture made first: wait for that, as a person would.
     deadline = time.time() + 60
-    while art(app_server, take_id)["state"] in ("queued", "writing", "drawing", "cutting") and time.time() < deadline:
+    while time.time() < deadline:
+        now = art(app_server, take_id)
+        # Before its job is queued a new song's picture reads as none: wait for the picture itself.
+        if now["state"] not in ("queued", "writing", "drawing", "cutting") and (now["has"] or now["state"] == "failed"):
+            break
         time.sleep(0.3)
     res = page.request.post(f"{app_server['url']}/api/takes/{take_id}/art/upload",
                             multipart={"image": {"name": "cover.png", "mimeType": "image/png", "buffer": solid_png(rgb)}})
@@ -53,11 +57,21 @@ def saved_text(app_server, take_id):
     return [layer.get("text") for layer in ov.get("layers") or []]
 
 
-def wait_saved(page, take_id, text):
-    page.wait_for_function(
-        "([id, text]) => fetch('/api/takes/' + id + '/art').then(r => r.json())"
-        ".then(a => Boolean(a.overlay && a.overlay.layers.some(l => l.text === text)))",
-        arg=[take_id, text])
+def wait_art(app_server, take_id, test, timeout=15):
+    """Until the take's picture, as the server has it, passes test.  (Asked from here: a page function that returns
+    a promise is truthy at once to wait_for_function, so it would not wait at all.)"""
+    deadline = time.time() + timeout
+    while True:
+        now = art(app_server, take_id)
+        if test(now):
+            return now
+        assert time.time() < deadline, f"the picture never got there: {now}"
+        time.sleep(0.2)
+
+
+def wait_saved(app_server, take_id, text):
+    return wait_art(app_server, take_id,
+                    lambda a: bool(a["overlay"] and any(layer.get("text") == text for layer in a["overlay"]["layers"])))
 
 
 def test_text_on_the_cover_saves_itself(page, app_server):
@@ -75,7 +89,7 @@ def test_text_on_the_cover_saves_itself(page, app_server):
 
     # Typing saves too, and the box keeps the focus while it does.
     page.fill("#art-layer-text", "Brass Lantern")
-    wait_saved(page, song["id"], "Brass Lantern")
+    wait_saved(app_server, song["id"], "Brass Lantern")
     assert page.evaluate("() => document.activeElement && document.activeElement.id") == "art-layer-text"
 
     # Moving the text saves where it was dropped.
@@ -85,9 +99,7 @@ def test_text_on_the_cover_saves_itself(page, app_server):
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.6, steps=8)
     page.mouse.up()
-    page.wait_for_function(
-        "([id, y]) => fetch('/api/takes/' + id + '/art').then(r => r.json()).then(a => a.overlay.layers[0].y > y + 0.2)",
-        arg=[song["id"], before["y"]])
+    wait_art(app_server, song["id"], lambda a: a["overlay"]["layers"][0]["y"] > before["y"] + 0.2)
 
     # An edit closed straight after is saved on the way out, with nothing to answer.
     page.fill("#art-layer-text", "Brass Lantern Two")
@@ -95,7 +107,7 @@ def test_text_on_the_cover_saves_itself(page, app_server):
     page.keyboard.press("Escape")
     page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
     assert page.locator("#confirm-modal").is_hidden()
-    assert saved_text(app_server, song["id"]) == ["Brass Lantern Two"]
+    assert saved_text(app_server, song["id"]) == ["Brass Lantern Two", ""]
 
     # Clear takes the text off the cover, back to the clean picture.
     open_studio(page, song["id"])
@@ -103,6 +115,60 @@ def test_text_on_the_cover_saves_itself(page, app_server):
     page.click('[data-text-preset="clear"]')
     page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Ready'")
     assert art(app_server, song["id"])["overlay"] is None
+
+
+def test_title_and_artist_tabs_and_layouts_kept_as_left(page, app_server):
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (40, 120, 90))
+    open_studio(page, song["id"], history=False)
+    page.click('[data-art-tab="text"]')
+    page.click('[data-text-preset="classic"]')
+
+    # Title and Artist are always there as tabs; the artist line is typed in its own tab.
+    tabs = page.locator(".art-text-tab-name").all_inner_texts()
+    assert tabs == ["Title", "Artist"]
+    page.locator(".art-text-tab-name", has_text="Artist").click()
+    page.fill("#art-layer-text", "Mira Coastline")
+    wait_saved(app_server, song["id"], "Mira Coastline")
+    layers = art(app_server, song["id"])["overlay"]["layers"]
+    assert [layer["role"] for layer in layers] == ["title", "artist"]
+    assert layers[1]["y"] > layers[0]["y"] and layers[1]["size"] < layers[0]["size"]
+
+    # A title moved to the foot of the cover in Classic is still there after a trip through another layout.
+    page.locator(".art-text-tab-name", has_text="Title").click()
+    page.click('[data-anchor="bc"]')
+    page.click('[data-text-preset="minimal"]')
+    page.click('[data-text-preset="classic"]')
+    wait_art(app_server, song["id"],
+             lambda a: bool(a["overlay"]) and a["overlay"]["layout"] == "classic" and a["overlay"]["layers"][0]["y"] > 0.8)
+    now = art(app_server, song["id"])["overlay"]["layers"]
+    assert now[1]["text"] == "Mira Coastline"
+
+    # + adds a further line, which can be deleted; Title and Artist cannot.
+    page.click("#art-btn-add-layer")
+    assert page.locator(".art-text-tab-name").all_inner_texts() == ["Title", "Artist", "Text 3"]
+    assert page.locator(".art-text-tab [data-layer-del]").count() == 1
+    page.click(".art-text-tab [data-layer-del]")
+    assert page.locator(".art-text-tab-name").all_inner_texts() == ["Title", "Artist"]
+
+    # The next cover offers the artist last typed.
+    page.evaluate("() => window.ArtworkStudio.close()")
+    page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
+    other = make_song(page, app_server)
+    upload(page, app_server, other["id"], (90, 40, 120))
+    open_studio(page, other["id"], history=False)
+    page.click('[data-art-tab="text"]')
+    # A layout brings the artist last typed with the title; the empty Artist box offers it, and clicking in puts it there.
+    page.click('[data-text-preset="minimal"]')
+    wait_saved(app_server, other["id"], "Mira Coastline")
+    page.click('[data-text-preset="clear"]')
+    page.locator(".art-text-tab-name", has_text="Artist").click()
+    assert page.get_attribute("#art-layer-text", "placeholder") == "Mira Coastline"
+    page.click("#art-layer-text")
+    assert page.input_value("#art-layer-text") == "Mira Coastline"
+    page.keyboard.type("Pell Harbour")
+    wait_saved(app_server, other["id"], "Pell Harbour")
+    assert saved_text(app_server, other["id"])[1] == "Pell Harbour"
 
 
 @pytest.mark.parametrize("wait_for_it", [True, False], ids=["after", "while-made"])
@@ -118,9 +184,7 @@ def test_a_picture_made_from_the_full_view_shows_in_the_studio(page, app_server,
     page.wait_for_selector("#picture-view")
     page.click('#picture-view [data-pic="make"]')
     if wait_for_it:
-        page.wait_for_function(
-            "([id, v]) => fetch('/api/takes/' + id + '/art').then(r => r.json()).then(a => a.state === 'ready' && a.v !== v)",
-            arg=[song["id"], before["v"]], timeout=60000)
+        wait_art(app_server, song["id"], lambda a: a["state"] == "ready" and a["v"] != before["v"], timeout=60)
     page.keyboard.press("Escape")
     page.wait_for_selector("#picture-view", state="detached")
 
@@ -186,8 +250,7 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
     assert len(art(app_server, song["id"])["history"]) == count
     page.click("#art-btn-close")
     page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
-    page.wait_for_function("([id, n]) => fetch('/api/takes/' + id + '/art').then(r => r.json())"
-                           ".then(a => a.history.length === n)", arg=[song["id"], count - 1])
+    wait_art(app_server, song["id"], lambda a: len(a["history"]) == count - 1)
 
     # The default background keeps the cover it replaces among the previous covers.
     page.evaluate("(id) => window.ArtworkStudio.openForTake({ id: id })", song["id"])

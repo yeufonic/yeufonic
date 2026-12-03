@@ -104,15 +104,105 @@
     }, overrides || {});
   }
 
-  function cloneOverlay(ov) {
-    if (!ov || typeof ov !== 'object') { return { border: 'none', layers: [] }; }
-    var layers = Array.isArray(ov.layers) ? ov.layers.map(function (l) {
+  /* The cover's text is a Title line and an Artist line, always there as the Text tab's first two tabs (empty text
+     draws nothing), and any further lines (role 'extra').  An overlay saved before the roles existed takes them by
+     order: its first layer is the title, its second the artist. */
+  var LAYOUT_KINDS = ['classic', 'sleeve', 'minimal'];
+
+  function textOf(layer) { return String((layer && layer.text) || ''); }
+
+  function roleLayer(ov, role) {
+    for (var i = 0; i < ov.layers.length; i++) {
+      if (ov.layers[i].role === role) { return ov.layers[i]; }
+    }
+    return null;
+  }
+
+  /* The artist line for a title: its lettering, smaller, just below it (above it on the lower half of the cover);
+     where a layout puts it, kind says. */
+  function artistFor(title, kind) {
+    var size = kind === 'sleeve' ? 24 : Math.max(18, Math.round((Number(title.size) || 74) * 0.5));
+    var gap = ((Number(title.size) || 74) * 0.6 + size * 0.6) / 1024 + 0.01;
+    var y = kind === 'sleeve' ? 0.962 : (title.y < 0.5 ? title.y + gap : title.y - gap);
+    return makeLayer({
+      role: 'artist',
+      name: t('Artist'),
+      text: '',
+      x: title.x, y: Number(Math.max(0.03, Math.min(0.97, y)).toFixed(4)), align: title.align,
+      font: title.font, size: size, bold: title.bold, italic: title.italic, uppercase: title.uppercase,
+      letterSpacing: title.letterSpacing, color: title.color, opacity: title.opacity, shadow: title.shadow,
+      outline: title.outline, outlineColor: title.outlineColor, backing: 'none'
+    });
+  }
+
+  function ensureRoles(ov) {
+    var layers = ov.layers;
+    var title = roleLayer(ov, 'title');
+    if (!title) {
+      title = layers.filter(function (l) { return !l.role; })[0] || null;
+      if (title) { title.role = 'title'; } else { title = makeLayer({ role: 'title', text: '' }); }
+    }
+    var artist = roleLayer(ov, 'artist');
+    if (!artist) {
+      artist = layers.filter(function (l) { return !l.role; })[0] || null;
+      if (artist) { artist.role = 'artist'; } else { artist = artistFor(title, ov.layout); }
+    }
+    title.name = t('Title');
+    artist.name = t('Artist');
+    var extras = layers.filter(function (l) { return l !== title && l !== artist; });
+    extras.forEach(function (l) { l.role = 'extra'; });
+    ov.layers = [title, artist].concat(extras);
+    return ov;
+  }
+
+  function emptyOverlay() {
+    return ensureRoles({ border: 'none', layers: [], layout: null, layouts: {} });
+  }
+
+  function cloneLayers(list) {
+    return (Array.isArray(list) ? list : []).map(function (l) {
       return Object.assign({}, makeLayer(), l, { id: l.id || nextLayerId() });
-    }) : [];
-    return {
-      border: ov.border === 'offwhite' || ov.border === 'dark' ? ov.border : 'none',
-      layers: layers
-    };
+    });
+  }
+
+  function cleanBorder(b) { return b === 'offwhite' || b === 'dark' ? b : 'none'; }
+
+  function cloneOverlay(ov) {
+    if (!ov || typeof ov !== 'object') { return emptyOverlay(); }
+    // How each quick layout was last left (its border and its title and artist lines), so going back to one finds
+    // it as it was, not as the layout starts.
+    var layouts = {};
+    if (ov.layouts && typeof ov.layouts === 'object') {
+      LAYOUT_KINDS.forEach(function (k) {
+        var v = ov.layouts[k];
+        if (v && typeof v === 'object') { layouts[k] = { border: cleanBorder(v.border), layers: cloneLayers(v.layers) }; }
+      });
+    }
+    return ensureRoles({
+      border: cleanBorder(ov.border),
+      layers: cloneLayers(ov.layers),
+      layout: LAYOUT_KINDS.indexOf(ov.layout) >= 0 ? ov.layout : null,
+      layouts: layouts
+    });
+  }
+
+  function hasAnyText(ov) {
+    return ov.layers.some(function (l) { return textOf(l).trim().length > 0; });
+  }
+
+  /* What an empty Title or Artist line is offered: the take's title, or the artist last typed on any cover. */
+  function suggestedText(layer) {
+    if (layer.role === 'title') { return cleanSongTitle(S.take && S.take.title) || ''; }
+    if (layer.role === 'artist') { return readLastArtist(); }
+    return '';
+  }
+
+  var LAST_ARTIST_KEY = 'yeufonic.art.lastArtist';
+  function readLastArtist() {
+    try { return localStorage.getItem(LAST_ARTIST_KEY) || ''; } catch (err) { return ''; }
+  }
+  function writeLastArtist(val) {
+    try { if (val) { localStorage.setItem(LAST_ARTIST_KEY, val); } } catch (err) { /* ignore */ }
   }
 
   var S = {
@@ -152,7 +242,7 @@
       seed: '',
       cutOut: true
     },
-    overlay: { border: 'none', layers: [] },
+    overlay: null,
     activeLayerId: null,
     previewBaseOnly: false,
     overlayDirty: false,
@@ -175,6 +265,8 @@
     histSig: '',
     closing: false
   };
+
+  S.overlay = emptyOverlay();
 
   function readMaximizedPref() {
     try { return localStorage.getItem(MAX_KEY) === '1'; } catch (err) { return false; }
@@ -327,7 +419,7 @@
     var url = '/api/takes/' + encodeURIComponent(tid);
     var saved = S.art || {};
     var req;
-    if (!S.overlay.layers.length && S.overlay.border === 'none') {
+    if (!hasAnyText(S.overlay) && S.overlay.border === 'none') {
       // No text left: the cover goes back to its clean picture rather than a copy of it.
       if (!(saved.has_base || saved.overlay)) {
         S.overlayDirty = false;
@@ -459,7 +551,7 @@
       seed: '',
       cutOut: true
     };
-    S.overlay = { border: 'none', layers: [] };
+    S.overlay = emptyOverlay();
     S.activeLayerId = null;
     S.previewBaseOnly = false;
     S.overlayDirty = false;
@@ -837,7 +929,7 @@
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/overlay', {
         method: 'DELETE'
       });
-      S.overlay = { border: 'none', layers: [] };
+      S.overlay = emptyOverlay();
       S.activeLayerId = null;
       S.overlayDirty = false;
       S.overlaySaveFailed = false;
@@ -865,7 +957,7 @@
         method: 'POST',
         body: fd
       });
-      S.overlay = { border: 'none', layers: [] };
+      S.overlay = emptyOverlay();
       S.activeLayerId = null;
       S.overlayDirty = false;
       S.previewBaseOnly = false;
@@ -897,7 +989,7 @@
     try {
       cancelOverlaySave();
       var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art', { method: 'DELETE' });
-      S.overlay = { border: 'none', layers: [] };
+      S.overlay = emptyOverlay();
       S.activeLayerId = null;
       S.overlayDirty = false;
       S.baseImage = null;
@@ -1368,57 +1460,75 @@
   }
 
   /* ------------------------------------------------------------ text presets */
-  function applyTextPreset(kind) {
-    var title = cleanSongTitle(S.take && S.take.title) || t('Untitled');
-    var before = snapshotOverlay();
-    var hadText = S.overlay.layers.length > 0 || S.overlay.border !== 'none';
-    var undoable = function (text) {
-      if (hadText) { offerUndo(text, function () { restoreOverlaySnapshot(before); }); }
-    };
-    if (kind === 'clear') {
-      S.overlay = { border: 'none', layers: [] };
-      S.activeLayerId = null;
-      markOverlayDirty();
-      S.previewBaseOnly = false;
-      renderCanvas();
-      paintTopActions();
-      paintSidebar();
-      paintFooterActions();
-      paintStageChrome();
-      undoable(t('Cleared the text.'));
-      return;
-    }
+  /* A quick layout as it starts: its border, and its title and artist lines. */
+  function freshLayout(kind) {
+    var title;
+    var border = 'none';
     if (kind === 'classic') {
-      var top = makeLayer({
-        name: t('Title'),
-        text: title,
-        x: 0.50, y: 0.14, align: 'center',
+      title = makeLayer({
+        role: 'title', x: 0.50, y: 0.14, align: 'center',
         font: 'serif', size: 84, bold: false, italic: false, uppercase: true,
         letterSpacing: 4, color: '#e8c56b', opacity: 100, shadow: 'strong', outline: 'none', backing: 'none'
       });
-      S.overlay = { border: 'none', layers: [top] };
-      S.activeLayerId = top.id;
     } else if (kind === 'sleeve') {
-      var band = makeLayer({
-        name: t('Title'),
-        text: title,
-        x: 0.50, y: 0.925, align: 'center',
+      border = 'offwhite';
+      title = makeLayer({
+        role: 'title', x: 0.50, y: 0.915, align: 'center',
         font: 'sans', size: 46, bold: true, italic: false, uppercase: true,
         letterSpacing: 3, color: '#18181c', opacity: 100, shadow: 'none', outline: 'none', backing: 'none'
       });
-      S.overlay = { border: 'offwhite', layers: [band] };
-      S.activeLayerId = band.id;
-    } else if (kind === 'minimal') {
-      var minLayer = makeLayer({
-        name: t('Title'),
-        text: title,
-        x: 0.08, y: 0.87, align: 'left',
+    } else {
+      title = makeLayer({
+        role: 'title', x: 0.08, y: 0.87, align: 'left',
         font: 'sans', size: 52, bold: true, italic: false, uppercase: false,
         letterSpacing: 1, color: '#ffffff', opacity: 95, shadow: 'soft', outline: 'none', backing: 'gradient'
       });
-      S.overlay = { border: 'none', layers: [minLayer] };
-      S.activeLayerId = minLayer.id;
     }
+    var artist = artistFor(title, kind);
+    if (kind === 'minimal') { artist.bold = false; }
+    return { border: border, layers: [title, artist] };
+  }
+
+  function applyTextPreset(kind) {
+    var before = snapshotOverlay();
+    var cur = S.overlay;
+    var hadText = hasAnyText(cur) || cur.border !== 'none';
+    var undoable = function (text) {
+      if (hadText) { offerUndo(text, function () { restoreOverlaySnapshot(before); }); }
+    };
+    var activeRole = (activeLayer() || {}).role || 'title';
+    // The layout being left is remembered as it is now, so coming back to it finds it so.
+    var layouts = Object.assign({}, cur.layouts || {});
+    if (cur.layout && cur.layout !== kind) {
+      layouts[cur.layout] = {
+        border: cur.border,
+        layers: JSON.parse(JSON.stringify(cur.layers.filter(function (l) { return l.role !== 'extra'; })))
+      };
+    }
+    if (kind === 'clear') {
+      S.overlay = emptyOverlay();
+      S.overlay.layouts = layouts;
+    } else {
+      var curTitle = roleLayer(cur, 'title');
+      var curArtist = roleLayer(cur, 'artist');
+      var titleText = textOf(curTitle).trim() ? textOf(curTitle) : (cleanSongTitle(S.take && S.take.title) || t('Untitled'));
+      var artistText = textOf(curArtist).trim() ? textOf(curArtist) : readLastArtist();
+      var base = (layouts[kind] && cur.layout !== kind)
+        ? { border: layouts[kind].border, layers: cloneLayers(layouts[kind].layers) }
+        : freshLayout(kind);
+      var next = ensureRoles({
+        border: base.border,
+        layers: base.layers.concat(cur.layers.filter(function (l) { return l.role === 'extra'; })),
+        layout: kind,
+        layouts: layouts
+      });
+      // The words go with you from one layout to another; only the look and the place change.
+      roleLayer(next, 'title').text = titleText;
+      roleLayer(next, 'artist').text = artistText;
+      S.overlay = next;
+    }
+    var keep = roleLayer(S.overlay, activeRole) || S.overlay.layers[0];
+    S.activeLayerId = keep.id;
     markOverlayDirty();
     S.previewBaseOnly = false;
     renderCanvas();
@@ -1426,7 +1536,7 @@
     paintSidebar();
     paintFooterActions();
     paintStageChrome();
-    undoable(t('Replaced the text with a new layout.'));
+    undoable(kind === 'clear' ? t('Cleared the text.') : t('Replaced the text with a new layout.'));
   }
 
   /* ------------------------------------------------------------ DOM rendering */
@@ -1695,22 +1805,25 @@
         '</div>' +
       '</div>';
 
+    // One tab per line of text: Title and Artist always, then any added with +.
+    var tabLabel = function (l, idx) {
+      if (l.role === 'title') { return t('Title'); }
+      if (l.role === 'artist') { return t('Artist'); }
+      return t('Text {n}', { n: idx + 1 });
+    };
     var layersHtml =
       '<div class="art-field">' +
-        '<div class="art-field-head"><label>' + escHtml(t('Text layers')) + '</label>' +
-          '<button type="button" class="link" id="art-btn-add-layer">+ ' + escHtml(t('Add text')) + '</button>' +
-        '</div>' +
-        '<div class="art-layer-pills">' +
+        '<div class="art-text-tabs" role="tablist" aria-label="' + escHtml(t('Text on the cover')) + '">' +
           S.overlay.layers.map(function (l, idx) {
             var isCur = layer && l.id === layer.id;
-            var label = (l.text || '').trim().split('\n')[0] || l.name || (t('Layer') + ' ' + (idx + 1));
-            if (label.length > 16) { label = label.slice(0, 16) + '…'; }
-            return '<div class="art-layer-pill' + (isCur ? ' active' : '') + (l.visible === false ? ' hidden-layer' : '') + '" data-layer-select="' + escHtml(l.id) + '">' +
-              '<button type="button" class="art-layer-name" data-layer-select="' + escHtml(l.id) + '">' + escHtml(label) + '</button>' +
+            var empty = !textOf(l).trim();
+            return '<div class="art-text-tab' + (isCur ? ' active' : '') + (l.visible === false ? ' hidden-layer' : '') + (empty ? ' is-empty' : '') + '" data-layer-select="' + escHtml(l.id) + '">' +
+              '<button type="button" role="tab" aria-selected="' + (isCur ? 'true' : 'false') + '" class="art-text-tab-name" data-layer-select="' + escHtml(l.id) + '">' + escHtml(tabLabel(l, idx)) + '</button>' +
               '<button type="button" class="art-layer-icon" data-layer-eye="' + escHtml(l.id) + '" title="' + escHtml(l.visible === false ? t('Show layer') : t('Hide layer')) + '">' + (l.visible === false ? '&#9675;' : '&#9679;') + '</button>' +
-              '<button type="button" class="art-layer-icon" data-layer-del="' + escHtml(l.id) + '" title="' + escHtml(t('Delete layer')) + '">&times;</button>' +
+              (l.role === 'extra' ? '<button type="button" class="art-layer-icon" data-layer-del="' + escHtml(l.id) + '" title="' + escHtml(t('Delete layer')) + '">&times;</button>' : '') +
             '</div>';
           }).join('') +
+          '<button type="button" class="art-text-tab-add" id="art-btn-add-layer" title="' + escHtml(t('Add another line of text')) + '" aria-label="' + escHtml(t('Add another line of text')) + '">+</button>' +
         '</div>' +
       '</div>';
 
@@ -1732,9 +1845,8 @@
         '<div class="art-field">' +
           '<div class="art-field-head">' +
             '<label for="art-layer-text">' + escHtml(t('Text')) + '</label>' +
-            (takeTitle ? '<button type="button" class="link" id="art-btn-use-title">' + escHtml(t('Use take title')) + '</button>' : '') +
           '</div>' +
-          '<textarea id="art-layer-text" class="art-textarea" rows="2" maxlength="300" placeholder="' + escHtml(t('Title, artist, or caption…')) + '">' + escHtml(layer.text) + '</textarea>' +
+          '<textarea id="art-layer-text" class="art-textarea" rows="2" maxlength="300" placeholder="' + escHtml(suggestedText(layer) || (layer.role === 'title' ? t('Title') : layer.role === 'artist' ? t('Artist name') : t('Title, artist, or caption…'))) + '">' + escHtml(layer.text) + '</textarea>' +
         '</div>' +
         '<div class="art-row-2">' +
           '<div class="art-field">' +
@@ -1810,8 +1922,6 @@
             '<span>' + escHtml(t('Drag text directly on the artwork, or pick an anchor point.')) + '</span>' +
           '</div>' +
         '</div>';
-    } else {
-      editorHtml = '<p class="art-hint">' + escHtml(t('Pick a layout above or click + Add text to overlay titles onto the artwork.')) + '</p>';
     }
 
     var borderHtml =
@@ -2370,21 +2480,18 @@
     var addLayer = document.getElementById('art-btn-add-layer');
     if (addLayer) {
       addLayer.addEventListener('click', function () {
-        var title = cleanSongTitle(S.take && S.take.title) || t('Title');
+        // A further line, lettered like the title, in the middle of the cover until it is moved.
+        var title = roleLayer(S.overlay, 'title');
         var created = makeLayer({
-          name: t('Layer') + ' ' + (S.overlay.layers.length + 1),
-          text: S.overlay.layers.length === 0 ? title : t('Subtitle'),
-          y: S.overlay.layers.length === 0 ? 0.14 : 0.86,
-          size: S.overlay.layers.length === 0 ? 74 : 38
+          role: 'extra', text: '', x: 0.5, y: 0.5, align: 'center',
+          font: title.font, color: title.color, shadow: title.shadow, size: 38
         });
         S.overlay.layers.push(created);
         S.activeLayerId = created.id;
-        markOverlayDirty();
         S.previewBaseOnly = false;
         paintSidebar();
-        paintFooterActions();
-        paintStageChrome();
-        renderCanvas();
+        var box = document.getElementById('art-layer-text');
+        if (box) { box.focus(); }
       });
     }
     body.querySelectorAll('[data-layer-select]').forEach(function (el) {
@@ -2412,7 +2519,8 @@
         e.stopPropagation();
         var lid = this.dataset.layerDel;
         var before = snapshotOverlay();
-        S.overlay.layers = S.overlay.layers.filter(function (l) { return l.id !== lid; });
+        // Only an added line goes: the Title and Artist tabs stay, and are emptied instead.
+        S.overlay.layers = S.overlay.layers.filter(function (l) { return l.id !== lid || l.role !== 'extra'; });
         offerUndo(t('Deleted a text layer.'), function () { restoreOverlaySnapshot(before); });
         if (S.activeLayerId === lid) {
           S.activeLayerId = S.overlay.layers[0] ? S.overlay.layers[0].id : null;
@@ -2442,19 +2550,25 @@
       if (lt) {
         lt.addEventListener('input', function () {
           layer.text = this.value;
-          var activePill = body.querySelector('.art-layer-pill.active .art-layer-name');
-          if (activePill) {
-            var lbl = this.value.trim().split('\n')[0] || layer.name || t('Text');
-            activePill.textContent = lbl.length > 16 ? lbl.slice(0, 16) + '…' : lbl;
-          }
+          if (layer.role === 'artist') { writeLastArtist(this.value.trim()); }
           markOverlayEdit(false);
+          // An empty line's tab is dimmed; the box keeps the focus.
+          var tab = body.querySelector('.art-text-tab.active');
+          if (tab) { tab.classList.toggle('is-empty', !this.value.trim()); }
         });
       }
-      var useTitle = document.getElementById('art-btn-use-title');
-      if (useTitle) {
-        useTitle.addEventListener('click', function () {
-          layer.text = cleanSongTitle(S.take && S.take.title) || '';
-          markOverlayEdit(true);
+      // An empty Title or Artist box offers what goes there: the take's title, the artist last typed.  Clicking
+      // into it puts that in, selected, so typing replaces it and anything else edits it.
+      if (lt && !textOf(layer).trim() && suggestedText(layer)) {
+        lt.addEventListener('focus', function onFirstFocus() {
+          lt.removeEventListener('focus', onFirstFocus);
+          if (textOf(layer).trim()) { return; }
+          layer.text = suggestedText(layer);
+          lt.value = layer.text;
+          lt.select();
+          markOverlayEdit(false);
+          var tab = body.querySelector('.art-text-tab.active');
+          if (tab) { tab.classList.remove('is-empty'); }
         });
       }
       var lf = document.getElementById('art-layer-font');

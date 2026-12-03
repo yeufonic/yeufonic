@@ -1809,9 +1809,10 @@ words you give. The model draws the letters, so they can come out misspelt: for 
 **Sleeve wear** gives the picture the look of a worn record sleeve. Guided also has **Auto**, worn when the song sounds
 like an old record; Direct has only Off and On, since your prompt is used as written.
 
-The **Text** tab lays text over the picture without drawing it again. **Quick layouts** start you off (Classic, Sleeve
-Band, Minimal; Clear takes the text away), and each can be undone. Add layers of your own, and give each a font, size,
-spacing, colour, shadow, outline and backing. Drag the text on the picture, or pick one of nine anchor points.
+The **Text** tab lays text over the picture without drawing it again. Its tabs hold the **Title** and the **Artist**
+line, and **+** adds more lines; give each a font, size, spacing, colour, shadow, outline and backing. **Quick layouts**
+set both lines for you (Classic, Sleeve Band, Minimal; Clear takes the text away), each can be undone, and a layout you
+go back to is as you left it. An empty Title or Artist line offers the take's title or the artist you last typed; click into it to use it, and edit it from there. Drag the text on the picture, or pick one of nine anchor points.
 **Sleeve border** frames the picture in an off-white 1970s sleeve or a dark gallery frame. Above the picture, **With
 text** and **Clean base** switch between the two. Each change goes onto the cover as you make it; the clean picture
 and the layout are kept, so the text can be changed again or taken off with **Revert to clean image**.

@@ -3721,7 +3721,7 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
   margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline;
   /* a solid strip, so the headings stand out, over a picture too */
   padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, color-mix(in srgb, var(--panel) 86%, var(--text) 14%) 70%, transparent); text-shadow: none; }
-.sheet-blk h3 .link { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.sheet-blk h3 .link { text-transform: none; letter-spacing: 0; font-size: 12px; align-self: center; }
 .sheet-blk .fold-head { cursor: pointer; justify-content: flex-start; align-items: center; gap: 8px; }
 .sheet-blk .fold-head .link { margin-left: auto; }
 .sheet-blk .fold-arrow { display: inline-flex; width: 16px; height: 16px; flex: 0 0 auto; color: var(--accent-a);
@@ -9997,9 +9997,10 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .art-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 .art-hint .link { font-size: inherit; }
-/* The studio's small actions (Add text, Use take title, Settings…, Last, Random, Draft from take…) are buttons, not
-   underlined links: a tinted pill in the accent colour, so they stand out from the plain chips around them. */
-.artwork-shell .link {
+/* Small actions are buttons, not underlined links: a tinted pill in the accent colour, so they stand out from the
+   plain chips around them.  The Artwork studio's (Add text, Use take title, Settings…, Last, Random, Draft from
+   take…) and Open on the take's Words and Score. */
+.artwork-shell .link, .sheet-blk h3 .link {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 10px; border-radius: 999px; line-height: 1.35;
   font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
@@ -10007,8 +10008,8 @@ body.artwork-open #settings-modal { z-index: 68; }
   border: 1px solid rgb(var(--accent-a-rgb) / 0.38);
   transition: background 0.12s, border-color 0.12s;
 }
-.artwork-shell .link:hover { color: var(--text-strong); background: rgb(var(--accent-a-rgb) / 0.26); border-color: rgb(var(--accent-a-rgb) / 0.6); }
-.artwork-shell .link:focus-visible { outline: 2px solid rgb(var(--accent-a-rgb) / 0.7); outline-offset: 1px; }
+.artwork-shell .link:hover, .sheet-blk h3 .link:hover { color: var(--text-strong); background: rgb(var(--accent-a-rgb) / 0.26); border-color: rgb(var(--accent-a-rgb) / 0.6); }
+.artwork-shell .link:focus-visible, .sheet-blk h3 .link:focus-visible { outline: 2px solid rgb(var(--accent-a-rgb) / 0.7); outline-offset: 1px; }
 .artwork-shell .link:disabled { opacity: 0.45; cursor: not-allowed; }
 .artwork-shell .art-hint .link, .artwork-shell .art-foot-hint .link { font-size: 11px; padding: 1px 8px; vertical-align: baseline; }
 .art-group {
@@ -10033,22 +10034,37 @@ body.artwork-open #settings-modal { z-index: 68; }
 
 /* Text overlay controls */
 .art-preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.art-layer-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-.art-layer-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  padding: 2px 6px 2px 10px;
+.art-text-tabs {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px;
+  padding: 3px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card);
 }
-.art-layer-pill.active {
-  border-color: var(--accent-a);
-  background: rgb(var(--accent-a-rgb) / 0.15);
+/* Like the studio's Prompt / Text / Model tabs, smaller: one per line of text on the cover. */
+.art-text-tab {
+  flex: 1 1 0; min-width: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  border-radius: 7px; border: 1px solid transparent;
+  transition: background 0.12s, border-color 0.12s;
 }
-.art-layer-pill.hidden-layer { opacity: 0.55; }
-.art-layer-name,
+.art-text-tab:hover { background: var(--card-2); }
+.art-text-tab.active { background: var(--card-2); border-color: var(--input-border); }
+.art-text-tab.hidden-layer .art-text-tab-name { opacity: 0.55; }
+.art-text-tab.is-empty .art-text-tab-name { color: var(--muted); }
+.art-text-tab .art-text-tab-name {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--muted); padding: 5px 4px 5px 10px; cursor: pointer; text-align: center;
+}
+.art-text-tab.active .art-text-tab-name { color: var(--text-strong); }
+.art-text-tab .art-layer-icon { padding: 2px 4px; }
+.art-text-tab .art-layer-icon:last-child { margin-right: 4px; }
+.art-text-tab-add {
+  flex: 0 0 auto; width: 30px;
+  border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: 16px; font-weight: 600; line-height: 1;
+}
+.art-text-tab-add:hover { color: var(--text); background: var(--card-2); }
+
 .art-layer-icon {
   border: 0;
   background: transparent;
