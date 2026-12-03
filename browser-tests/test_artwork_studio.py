@@ -200,6 +200,10 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
     page.wait_for_function(f"(n) => ({shown})() === n", arg=count)
     after = art(app_server, song["id"])
     assert after["plain"] is True and len(after["history"]) == count
+    # The picture goes from the studio at once, not when it is next opened; and stays gone.
+    page.wait_for_selector("#art-blank-state:not(.hidden)")
+    time.sleep(1.5)
+    assert page.locator("#art-canvas").get_attribute("class") and "hidden" in page.locator("#art-canvas").get_attribute("class")
 
 
 def test_prompt_tab_style_and_lettering(page, app_server):

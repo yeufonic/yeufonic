@@ -538,7 +538,9 @@
     if (art && art.has) {
       url = '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?base=1&v=' +
         encodeURIComponent((art.v || 0) + '_' + (art.has_base ? 1 : 0) + '_' + (S.imgNonce || 0));
-    } else if (take && take.art) {
+    } else if (take && take.art && !(art && art.plain)) {
+      // Another take's cover, shown here (this one is inside it).  Never with the default background, which shows
+      // none: the library's take.art may still be the picture just taken away.
       url = take.art;
     }
     if (!url) {
@@ -743,7 +745,12 @@
       try { await window.loadTakes(); } catch (err) { /* poll retries */ }
     }
     var updated = findTake(S.takeId);
-    if (updated) { S.take = updated; }
+    if (updated) {
+      var artChanged = !S.take || S.take.art !== updated.art;
+      S.take = updated;
+      // The cover this one shows from the take it is inside may have changed with it.
+      if (artChanged && S.open && !(S.art && S.art.has)) { loadBaseImageForTake(); }
+    }
     if (typeof window.paintEdPicture === 'function') { window.paintEdPicture(); }
     if (typeof window.pollState === 'function') { window.pollState(); }
   }
