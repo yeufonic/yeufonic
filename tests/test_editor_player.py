@@ -115,8 +115,9 @@ def test_the_editor_has_the_pages_playback_keys():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     keys = app_js[app_js.index("var rackOverEditor = "):app_js.index("\nwire();")]
     assert "var inEditor = editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;" in keys
-    assert "if (!inEditor && document.querySelector('.modal:not(.hidden)')) { return; }" in keys
-    assert "else if (!inEditor && takeKey(event)) { event.preventDefault(); }" in keys
+    # (the Artwork studio, like the editor, keeps the player's keys and leaves the letter keys alone)
+    assert "if (!inEditor && !inArtwork && document.querySelector('.modal:not(.hidden)')) { return; }" in keys
+    assert "else if (!inEditor && !inArtwork && takeKey(event)) { event.preventDefault(); }" in keys
     # play uses the unified bottom player, and the button last pressed lets go
     assert "$('btn-play').click();" in keys
     # typing is left alone, whether the focus or the key is aimed at a box
