@@ -310,6 +310,7 @@
     paintTopActions();
     paintStageChrome();
     paintHistory();
+    if (art && isBusyState(art.state) && S.open && !S.pollTimer) { schedulePolling(); }
     if (art && Boolean(art.has_base) !== hadBase && S.tab === 'text') {
       // The Revert button comes and goes with the saved text.
       var body = document.getElementById('art-sidebar-body');
@@ -621,6 +622,8 @@
     if (opts.initial || !art || art.v !== prevV || art.has !== prevHas || art.has_base !== prevHasBase) {
       loadBaseImageForTake();
     }
+    // A picture being made, however it was asked for, is watched until it lands.
+    if (art && isBusyState(art.state) && S.open && !S.pollTimer) { schedulePolling(); }
     paintHeaderStatus();
     paintTopActions();
     paintSidebar();
@@ -2755,6 +2758,44 @@
     }
   }
 
+  /* The picture may have changed behind the studio (the full view's Make a new picture or Use the default
+     background, which is the app's and not the studio's): read it again.  A picture still being made is watched by
+     the poll, which handles its landing; one already made is taken up here the same way. */
+  async function refresh() {
+    if (!S.open || !S.takeId) { return; }
+    var tid = S.takeId;
+    var latest;
+    try {
+      latest = await window.api('/api/takes/' + encodeURIComponent(tid) + '/art');
+    } catch (err) { return; }
+    if (!S.open || S.takeId !== tid) { return; }
+    var prev = S.art || {};
+    if (isBusyState(latest.state)) {
+      applyArtInfo(latest, { syncOverlay: false });
+      return;
+    }
+    if (latest.v === prev.v && latest.has === prev.has && latest.plain === prev.plain &&
+        (latest.history || []).length === (prev.history || []).length) {
+      applyArtInfo(latest, { syncOverlay: false });
+      return;
+    }
+    cancelOverlaySave();
+    if (!latest.has) {
+      // The default background: no cover, so no text on it either.
+      applyArtInfo(latest, { syncOverlay: true });
+    } else {
+      applyArtInfo(latest, { syncOverlay: false });
+      if (latest.state === 'failed') {
+        setNotice(tr(latest.error) || t('Artwork generation failed.'), 'bad');
+      } else {
+        // A new picture is saved without text: the editor's text goes onto it, as when the studio made it.
+        if (hasActiveOverlay() && !latest.overlay) { markOverlayDirty(); }
+        setNotice(t('New artwork is ready.'), 'good');
+      }
+    }
+    await refreshTakesAndSync();
+  }
+
   /* Close, saving any text still waiting first, and asking only when it could not be saved (a picture is being
      made, or the save failed).  Every way out (×, Esc, A, the backdrop) comes here. */
   async function requestClose() {
@@ -2840,6 +2881,7 @@
       close: requestClose,
       forceClose: close,
       escape: handleEscape,
+      refresh: refresh,
       isOpen: isOpen
     };
   }

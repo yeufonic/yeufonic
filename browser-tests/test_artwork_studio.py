@@ -105,6 +105,36 @@ def test_text_on_the_cover_saves_itself(page, app_server):
     assert art(app_server, song["id"])["overlay"] is None
 
 
+@pytest.mark.parametrize("wait_for_it", [True, False], ids=["after", "while-made"])
+def test_a_picture_made_from_the_full_view_shows_in_the_studio(page, app_server, wait_for_it):
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (200, 40, 40))
+    upload(page, app_server, song["id"], (40, 40, 200))
+    open_studio(page, song["id"])
+    before = art(app_server, song["id"])
+    shown = "() => document.querySelectorAll('.art-hist-item').length"
+
+    page.click("#art-canvas")
+    page.wait_for_selector("#picture-view")
+    page.click('#picture-view [data-pic="make"]')
+    if wait_for_it:
+        page.wait_for_function(
+            "([id, v]) => fetch('/api/takes/' + id + '/art').then(r => r.json()).then(a => a.state === 'ready' && a.v !== v)",
+            arg=[song["id"], before["v"]], timeout=60000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#picture-view", state="detached")
+
+    # Back in the studio, it follows the new picture to the end: made and shown, the uploaded one among the previous
+    # covers.  (The stand-in engine draws the same picture every time, so the count of previous covers stays put.)
+    page.wait_for_function("() => document.getElementById('art-status-pill').textContent === 'Ready'"
+                           " && !document.getElementById('art-btn-generate').classList.contains('is-busy')"
+                           " && !document.getElementById('art-meta-bar').textContent.includes('Uploaded image')",
+                           timeout=60000)
+    now = art(app_server, song["id"])
+    assert now["v"] != before["v"]
+    page.wait_for_function(f"(n) => ({shown})() === n", arg=len(now["history"]))
+
+
 # The page may ask for the take's picture just as the default background takes it away: that one answers 404.
 @pytest.mark.console_allows("status of 404")
 def test_previous_covers_restore_remove_and_the_default_background(page, app_server):

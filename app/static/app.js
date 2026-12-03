@@ -15688,6 +15688,10 @@ function closePicture() {
   if (view) { clearTimeout(view._artPoll); }
   if (view) { if (view.remove) { view.remove(); } else if (view.parentNode) { view.parentNode.removeChild(view); } }
   window.removeEventListener('keydown', pictureKey, true);
+  // The full view can make a new picture or take it away under an open Artwork studio: the studio reads it again.
+  if (view && window.ArtworkStudio && window.ArtworkStudio.isOpen() && window.ArtworkStudio.refresh) {
+    window.ArtworkStudio.refresh();
+  }
 }
 
 function closePictureMenu() {
