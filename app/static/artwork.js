@@ -392,6 +392,13 @@
     return !S.open || !S.takeId || isBusyState(S.art && S.art.state) || Boolean(S.drag) || S.baseImageWaiting;
   }
 
+  /* Text laid out before the take had a picture, and a picture there now without it (made or uploaded since, the
+     studio perhaps closed): the studio puts the text on when it opens. */
+  function layoutWaiting(art) {
+    return Boolean(art && art.has && !art.has_base && art.overlay &&
+      (art.overlay.layers || []).some(function (l) { return l && l.visible !== false && String(l.text || '').trim(); }));
+  }
+
   /* The cover as saved: repaint what shows it, but not a text box being typed in. */
   function takeSavedArt(art) {
     var prevV = S.art ? S.art.v : null;
@@ -426,9 +433,15 @@
         return Promise.resolve();
       }
       req = window.api(url + '/art/overlay', { method: 'DELETE' });
-    } else if (!(S.baseImage && S.baseImageLoaded) && !hasActiveOverlay()) {
-      S.overlayDirty = false;
-      return Promise.resolve();
+    } else if (!saved.has && !(S.baseImage && S.baseImageLoaded)) {
+      // No picture under the text (blank, or the default background): the layout is kept for the take, and goes
+      // onto the picture when one comes.  A cover of text alone would be a see-through square, and would go among
+      // the previous covers as if it were a picture.
+      req = window.api(url + '/art/layout', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overlay: S.overlay })
+      });
     } else {
       // Both taken now, as the editor shows them; the request goes after.
       // A take with no picture of its own (blank, or showing the cover of the take it is inside) sends the picture
@@ -557,6 +570,9 @@
     S.overlayDirty = false;
     S.overlaySaveFailed = false;
     cancelOverlaySave();
+    S.applyOpen = false;
+    S.applying = false;
+    S.applySel = {};
     S.showPromptUsed = false;
     S.drafting = false;
     S.savingOverlay = false;
@@ -1120,11 +1136,13 @@
   async function handleDownloadPng() {
     var titleSlug = (cleanSongTitle(S.take && S.take.title) || 'artwork').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'artwork';
     try {
-      var blob = await exportComposedBlob();
+      // As the picture shows above: with its text, or the clean picture when Clean base is chosen.
+      var clean = Boolean(S.previewBaseOnly && hasActiveOverlay());
+      var blob = await exportComposedBlob(clean);
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = titleSlug + '.png';
+      a.download = titleSlug + (clean ? '-clean' : '') + '.png';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1651,7 +1669,10 @@
       up.disabled = busy || S.uploading;
       up.title = busy ? t('Wait until the new picture is made') : t('Upload a custom image file');
     }
-    if (dl) { dl.disabled = !((S.baseImage && S.baseImageLoaded) || hasActiveOverlay()); }
+    if (dl) {
+      dl.disabled = !((S.baseImage && S.baseImageLoaded) || hasActiveOverlay());
+      dl.title = S.previewBaseOnly && hasActiveOverlay() ? t('Download the picture without its text') : t('Download cover PNG');
+    }
     if (def) { def.disabled = busy || Boolean(art.plain && !art.has); }
   }
 
@@ -1934,11 +1955,121 @@
         '</select>' +
       '</div>';
 
-    var revertHtml = (S.art && S.art.has_base)
-      ? '<div class="art-inline-actions"><button type="button" class="ghost small" id="art-btn-revert-overlay">' + escHtml(t('Revert to clean image')) + '</button></div>'
-      : '';
+    var others = otherTakes();
+    var actions = [];
+    if (S.art && S.art.has_base) {
+      actions.push('<button type="button" class="ghost small" id="art-btn-revert-overlay">' + escHtml(t('Revert to clean image')) + '</button>');
+    }
+    if (hasAnyText(S.overlay) && others.length && !S.applyOpen) {
+      actions.push('<button type="button" class="ghost small" id="art-btn-apply-open">' + escHtml(t('Use on other takes…')) + '</button>');
+    }
+    var revertHtml = actions.length ? '<div class="art-inline-actions">' + actions.join('') + '</div>' : '';
 
-    return presetsHtml + layersHtml + editorHtml + borderHtml + revertHtml;
+    return presetsHtml + layersHtml + editorHtml + borderHtml + revertHtml + (S.applyOpen ? renderApplyPanel(others) : '');
+  }
+
+  /* ------------------------------------------------------------ the text on other takes' covers */
+  /* The other takes in this take's space: an album's worth of covers that can share this one's lettering. */
+  function otherTakes() {
+    var all = (window.State && Array.isArray(window.State.takes)) ? window.State.takes : [];
+    var space = S.take && S.take.space_id;
+    return all.filter(function (tk) {
+      return tk && tk.id !== S.takeId && tk.space_id === space && tk.space_id !== '__jam__' && tk.space_id !== 'trash';
+    });
+  }
+
+  function renderApplyPanel(others) {
+    var sel = S.applySel || {};
+    var rows = others.map(function (tk) {
+      var name = cleanSongTitle(tk.title) || tk.title || t('Untitled');
+      return '<label class="art-apply-row"><input type="checkbox" data-apply-take="' + escHtml(tk.id) + '"' +
+        (sel[tk.id] !== false ? ' checked' : '') + (S.applying ? ' disabled' : '') + '><span>' + escHtml(name) + '</span></label>';
+    }).join('');
+    return '<div class="art-field art-apply-panel">' +
+      '<label>' + escHtml(t('Put this text on')) + '</label>' +
+      '<p class="art-hint">' + escHtml(t('Each keeps its own title; the artist, lettering, places and border are this cover’s. Text already on them is replaced.')) + '</p>' +
+      '<div class="art-apply-list">' + rows + '</div>' +
+      '<div class="art-inline-actions">' +
+        '<button type="button" class="primary small" id="art-btn-apply-go"' + (S.applying ? ' disabled' : '') + '>' + escHtml(S.applying ? t('Working…') : t('Apply')) + '</button>' +
+        '<button type="button" class="ghost small" id="art-btn-apply-cancel"' + (S.applying ? ' disabled' : '') + '>' + escHtml(t('Cancel')) + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function loadImage(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error(t('Could not load the picture.'))); };
+      img.src = url;
+    });
+  }
+
+  function canvasBlob(img, overlay, clean) {
+    return new Promise(function (resolve, reject) {
+      var size = Math.max(1024, Math.min(2048, (img && img.naturalWidth) || 1024));
+      var off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      drawComposition(off.getContext('2d'), size, img, Boolean(img), overlay, { showOverlay: !clean, guides: false });
+      off.toBlob(function (blob) {
+        if (blob) { resolve(blob); } else { reject(new Error(t('Could not encode PNG.'))); }
+      }, 'image/png');
+    });
+  }
+
+  /* This cover's text on one other take: its own title in the title line.  A take with a picture gets the text drawn
+     onto it, as the studio would; one with none keeps the layout until a picture comes. */
+  async function applyTextTo(tk) {
+    var overlay = JSON.parse(JSON.stringify(S.overlay));
+    overlay.layers.forEach(function (l) {
+      if (l.role === 'title') { l.text = cleanSongTitle(tk.title) || tk.title || ''; }
+    });
+    Object.keys(overlay.layouts || {}).forEach(function (k) {
+      (overlay.layouts[k].layers || []).forEach(function (l) {
+        if (l.role === 'title') { l.text = cleanSongTitle(tk.title) || tk.title || ''; }
+      });
+    });
+    var url = '/api/takes/' + encodeURIComponent(tk.id);
+    var art = await window.api(url + '/art');
+    if (isBusyState(art.state)) { return false; }
+    var picture = art.has
+      ? url + '/art.png?base=1&v=' + encodeURIComponent((art.v || 0) + '_' + (art.has_base ? 1 : 0))
+      : (!art.plain && tk.art ? tk.art : '');
+    if (!picture) {
+      await window.api(url + '/art/layout', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ overlay: overlay })
+      });
+      return true;
+    }
+    var img = await loadImage(picture);
+    var fd = new FormData();
+    fd.append('image', await canvasBlob(img, overlay, false), 'artwork.png');
+    if (!art.has) { fd.append('base', await canvasBlob(img, overlay, true), 'base.png'); }
+    fd.append('overlay', JSON.stringify(overlay));
+    await window.api(url + '/art/compose', { method: 'POST', body: fd });
+    return true;
+  }
+
+  async function handleApplyToOthers() {
+    if (S.applying) { return; }
+    var sel = S.applySel || {};
+    var chosen = otherTakes().filter(function (tk) { return sel[tk.id] !== false; });
+    if (!chosen.length) { return; }
+    S.applying = true;
+    paintSidebar();
+    var done = 0;
+    for (var i = 0; i < chosen.length; i++) {
+      setNotice(t('Putting the text on {n} of {total}…', { n: i + 1, total: chosen.length }), 'info', { sticky: true });
+      try {
+        if (await applyTextTo(chosen[i])) { done += 1; }
+      } catch (err) { /* counted as not done; the rest go on */ }
+    }
+    S.applying = false;
+    S.applyOpen = false;
+    paintSidebar();
+    setNotice(t('Text put on {n} of {total} covers.', { n: done, total: chosen.length }), done === chosen.length ? 'good' : 'bad');
+    await refreshTakesAndSync();
   }
 
   function renderModelTab() {
@@ -2142,6 +2273,7 @@
           b.addEventListener('click', function () {
             S.previewBaseOnly = this.dataset.previewBase === '1';
             paintStageChrome();
+            paintTopActions();
             renderCanvas();
           });
         });
@@ -2652,6 +2784,26 @@
         markOverlayEdit(false);
       });
     }
+    var applyOpen = document.getElementById('art-btn-apply-open');
+    if (applyOpen) {
+      applyOpen.addEventListener('click', function () {
+        S.applyOpen = true;
+        S.applySel = {};
+        paintSidebar();
+        var panel = document.querySelector('.art-apply-panel');
+        if (panel && panel.scrollIntoView) { panel.scrollIntoView({ block: 'nearest' }); }
+      });
+    }
+    body.querySelectorAll('[data-apply-take]').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        S.applySel = S.applySel || {};
+        S.applySel[this.dataset.applyTake] = this.checked;
+      });
+    });
+    var applyGo = document.getElementById('art-btn-apply-go');
+    if (applyGo) { applyGo.addEventListener('click', handleApplyToOthers); }
+    var applyCancel = document.getElementById('art-btn-apply-cancel');
+    if (applyCancel) { applyCancel.addEventListener('click', function () { S.applyOpen = false; paintSidebar(); }); }
     var revOv = document.getElementById('art-btn-revert-overlay');
     if (revOv) { revOv.addEventListener('click', handleRevertOverlay); }
 
@@ -2893,6 +3045,7 @@
       if (!S.open || S.takeId !== tid) { return; }
       applyArtInfo(art, { initial: true });
       if (isBusyState(art.state)) { schedulePolling(); }
+      else if (layoutWaiting(art)) { markOverlayDirty(); }
     } catch (err) {
       if (S.open && S.takeId === tid) {
         setNotice(err.message || t('Could not load artwork details.'), 'bad');
@@ -2931,7 +3084,7 @@
         setNotice(tr(latest.error) || t('Artwork generation failed.'), 'bad');
       } else {
         // A new picture is saved without text: the editor's text goes onto it, as when the studio made it.
-        if (hasActiveOverlay() && !latest.overlay) { markOverlayDirty(); }
+        if (hasActiveOverlay() && !latest.has_base) { markOverlayDirty(); }
         setNotice(t('New artwork is ready.'), 'good');
       }
     }

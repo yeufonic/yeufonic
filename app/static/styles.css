@@ -10456,3 +10456,9 @@ body.artwork-open #settings-modal { z-index: 68; }
   .art-sidebar-body { overflow: visible; }
   .art-canvas-frame { width: min(100%, 380px); }
 }
+
+/* Use on other takes: the takes of this take's space, each with a box, ticked to begin with. */
+.art-apply-panel { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.art-apply-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.art-apply-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--text); padding: 3px 2px; cursor: pointer; }
+.art-apply-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

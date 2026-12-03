@@ -269,6 +269,70 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
     assert page.locator("#art-canvas").get_attribute("class") and "hidden" in page.locator("#art-canvas").get_attribute("class")
 
 
+# As above: the default background takes the picture away while the page may still ask for it.
+@pytest.mark.console_allows("status of 404")
+def test_text_on_a_blank_cover_waits_for_a_picture(page, app_server):
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (10, 120, 10))
+    open_studio(page, song["id"])
+    page.click("#art-btn-default")
+    confirm(page)
+    page.wait_for_selector("#art-blank-state:not(.hidden)")
+    count = len(wait_art(app_server, song["id"], lambda a: a["plain"])["history"])
+
+    # Text on the blank cover is kept as a layout: no cover is made of it, and none goes among the previous covers.
+    page.click('[data-art-tab="text"]')
+    page.click('[data-text-preset="classic"]')
+    page.fill("#art-layer-text", "Brass Lantern")
+    now = wait_saved(app_server, song["id"], "Brass Lantern")
+    assert now["has"] is False and now["has_base"] is False and len(now["history"]) == count
+    page.evaluate("() => window.ArtworkStudio.close()")
+    page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
+
+    # A picture that comes later gets the text when the studio next opens, and the blank one is not a previous cover.
+    upload(page, app_server, song["id"], (40, 40, 200))
+    assert art(app_server, song["id"])["overlay"]["layers"][0]["text"] == "Brass Lantern"
+    open_studio(page, song["id"], history=False)
+    now = wait_art(app_server, song["id"], lambda a: a["has"] and a["has_base"])
+    assert now["overlay"]["layers"][0]["text"] == "Brass Lantern" and len(now["history"]) == count
+
+    # Download saves the cover as it shows: with its text, or the clean picture under Clean base.
+    with page.expect_download() as dl:
+        page.click("#art-btn-download")
+    assert not dl.value.suggested_filename.endswith("-clean.png")
+    page.click('[data-preview-base="1"]')
+    with page.expect_download() as dl:
+        page.click("#art-btn-download")
+    assert dl.value.suggested_filename.endswith("-clean.png")
+
+
+def test_the_text_goes_onto_other_takes_with_their_own_titles(page, app_server):
+    other = make_song(page, app_server)
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (200, 120, 40))
+    upload(page, app_server, other["id"], (40, 120, 200))
+    open_studio(page, song["id"], history=False)
+    page.click('[data-art-tab="text"]')
+    page.click('[data-text-preset="classic"]')
+    page.locator(".art-text-tab-name", has_text="Artist").click()
+    page.fill("#art-layer-text", "Mira Coastline")
+    wait_saved(app_server, song["id"], "Mira Coastline")
+
+    # Only the take ticked gets it: each keeps its own title, with this cover's artist and lettering.
+    page.click("#art-btn-apply-open")
+    page.wait_for_selector(".art-apply-panel")
+    for box in page.locator("[data-apply-take]").all():
+        if box.get_attribute("data-apply-take") != other["id"]:
+            box.uncheck()
+    page.click("#art-btn-apply-go")
+    page.wait_for_selector(".art-notice.good")
+    got = art(app_server, other["id"])
+    assert [layer["text"] for layer in got["overlay"]["layers"]] == [other["title"], "Mira Coastline"]
+    assert got["has_base"] is True
+    mine = art(app_server, song["id"])["overlay"]["layers"]
+    assert got["overlay"]["layers"][1]["font"] == mine[1]["font"] and got["overlay"]["layout"] == "classic"
+
+
 def test_prompt_tab_style_and_lettering(page, app_server):
     song = make_song(page, app_server)
     upload(page, app_server, song["id"], (90, 90, 30))

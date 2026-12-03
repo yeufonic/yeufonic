@@ -3034,6 +3034,24 @@ async def compose_take_art(
     return artwork.info(take_id)
 
 
+class ArtLayoutIn(BaseModel):
+    overlay: dict[str, Any]
+
+
+@app.put("/api/takes/{take_id}/art/layout")
+def put_take_art_layout(take_id: str, body: ArtLayoutIn) -> dict:
+    """The Artwork studio's text for a take with no picture yet, kept until one arrives rather than made a cover."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    try:
+        artwork.save_layout(take_id, body.overlay)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return artwork.info(take_id)
+
+
 @app.delete("/api/takes/{take_id}/art/overlay")
 def delete_take_art_overlay(take_id: str) -> dict:
     """Revert a composed text overlay back to the clean pre-overlay image."""

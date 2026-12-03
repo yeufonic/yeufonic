@@ -456,10 +456,11 @@ def save_upload(take_id: str, data: bytes) -> None:
         encoded = png_bytes(rgba)
     except Exception as exc:  # noqa: BLE001
         raise ValueError("invalid image file") from exc
+    waiting = layout_waiting(take_id)       # text laid out before there was a picture stays, for the studio to put on
     archive_current(take_id)
     art_dir().mkdir(parents=True, exist_ok=True)
-    for path in (base_path(take_id), overlay_path(take_id), drawn_path(take_id),
-                 thumb_path(take_id), plain_path(take_id), meta_path(take_id)):
+    for path in (base_path(take_id), drawn_path(take_id), thumb_path(take_id), plain_path(take_id),
+                 meta_path(take_id)) + (() if waiting else (overlay_path(take_id),)):
         path.unlink(missing_ok=True)
     _atomic_write_bytes(png_path(take_id), encoded)
     _atomic_write_text(words_path(take_id), "Uploaded image.\n")
@@ -1785,11 +1786,27 @@ def thumbnail(take_id: str) -> tuple[Path, str] | None:
         return None
 
 
+def layout_waiting(take_id: str) -> bool:
+    """Text laid out in the Artwork studio for a take with no picture: kept until one arrives, for the studio to put
+    on it (its overlay with no clean image under it)."""
+    return overlay_path(take_id).is_file() and not png_path(take_id).is_file()
+
+
+def save_layout(take_id: str, overlay: dict[str, Any]) -> None:
+    """The studio's text for a take with no picture yet: the layout alone, no cover made from it.  A text-only
+    cover would only be a see-through square, and would go among the previous covers when a picture came."""
+    if png_path(take_id).is_file():
+        raise ValueError("this take has a picture: its text goes onto it")
+    art_dir().mkdir(parents=True, exist_ok=True)
+    _atomic_write_text(overlay_path(take_id), json.dumps(overlay, ensure_ascii=False))
+
+
 def keep(take_id: str, description: str, drawn: bytes, picture: bytes, model: str, writer: str,
          *, meta: dict[str, Any] | None = None) -> None:
+    waiting = layout_waiting(take_id)
     archive_current(take_id)
     art_dir().mkdir(parents=True, exist_ok=True)
-    for path in (plain_path(take_id), base_path(take_id), overlay_path(take_id), thumb_path(take_id)):
+    for path in (plain_path(take_id), base_path(take_id), thumb_path(take_id)) + (() if waiting else (overlay_path(take_id),)):
         path.unlink(missing_ok=True)
     _atomic_write_bytes(drawn_path(take_id), png_bytes(decode(drawn)))
     _atomic_write_bytes(png_path(take_id), picture)

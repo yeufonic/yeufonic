@@ -339,6 +339,30 @@ def test_compose_on_a_take_with_no_picture_keeps_the_picture_it_was_put_on(clien
     ).status_code == 400
 
 
+def test_text_on_a_take_with_no_picture_is_a_layout_until_one_comes(client):
+    take = _take()
+    layout = {"border": "none", "layers": [{"id": "l1", "role": "title", "text": "TIN HARBOUR"}]}
+    got = client.put(f"/api/takes/{take['id']}/art/layout", json={"overlay": layout})
+    assert got.status_code == 200
+    now = got.json()
+    assert now["has"] is False and now["overlay"]["layers"][0]["text"] == "TIN HARBOUR" and now["history"] == []
+
+    # An upload keeps the layout for the studio to put on, and nothing goes among the previous covers.
+    up = client.post(f"/api/takes/{take['id']}/art/upload",
+                     files={"image": ("cover.png", _solid_png((40, 60, 200), size=12), "image/png")})
+    assert up.status_code == 200
+    now = client.get(f"/api/takes/{take['id']}/art").json()
+    assert now["has"] is True and now["has_base"] is False and now["history"] == []
+    assert now["overlay"]["layers"][0]["text"] == "TIN HARBOUR"
+    # With a picture there, a layout alone is refused: its text goes onto the picture.
+    assert client.put(f"/api/takes/{take['id']}/art/layout", json={"overlay": layout}).status_code == 409
+
+    # A picture made over a cover's own text (not a waiting layout) starts plain, as before.
+    artwork.save_composed(take["id"], _solid_png((1, 2, 3), size=12), layout)
+    artwork.save_upload(take["id"], _solid_png((9, 9, 9), size=12))
+    assert client.get(f"/api/takes/{take['id']}/art").json()["overlay"] is None
+
+
 def test_upload_replaces_cover_and_archives_previous(client):
     take = _take()
     first = _solid_png((10, 20, 30), size=10)

@@ -1517,7 +1517,7 @@ always stays on one line, ending in … when it is long; hover over a card's tit
 **Save** asks which format to download the take in. It starts with what you saved last time, and with nothing chosen
 the first time.
 
-- **FLAC, WAV or MP3:** the audio. A FLAC or MP3 also carries the tempo and key from the take's score, which DAWs and DJ programs read.
+- **FLAC, WAV or MP3:** the audio. A FLAC or MP3 also carries the tempo and key from the take's score, which DAWs and DJ programs read. It carries the cover's picture and its artist line (from the Artwork studio's Text tab) too; a WAV, the artist.
 - **For a DAW:** one zip with the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe. With the mastering rack on, the WAV is mastered.
 - **Video**, for a take with a picture: an MP4 of the song that shows the picture its card shows (H.264 video, AAC
   audio at 192 kbps). Messaging apps such as WhatsApp send and play it as a video, where an audio file goes as a
@@ -1818,6 +1818,9 @@ text** and **Clean base** switch between the two. Each change goes onto the cove
 and the layout are kept, so the text can be changed again or taken off with **Revert to clean image**.
 
 A new picture gets the text you had in the studio; clear it in the Text tab to keep the picture plain.
+On a take with no picture yet, the text is kept as a layout and goes onto the picture when one is made or uploaded.
+Under **Clean base**, **Download** saves the picture without its text. **Use on other takes…** puts this text on the
+other takes in the space that you tick, each with its own title.
 
 The **Model** tab chooses who writes the prompt and who draws it, for this picture: **Prompt writer (LLM)**, **Image
 generator**, the local drawing model or the external image model, and a **Seed**. A seed you type is used for every

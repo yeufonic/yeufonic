@@ -230,9 +230,11 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   to the plain background. Without either way to draw, there are no pictures.
 - **The Artwork studio (A).** Shape a take's picture: a guided prompt (the default style or your own, the title,
   style and words to draw from, a title lettered by the model, sleeve wear) or your own prompt sent as written; text
-  laid over the picture in layers, with fonts, colours, a sleeve border and drag-to-place, kept editable after it is
-  saved; the prompt writer, image generator and seed for this picture; uploading or downloading the cover. Earlier
-  pictures stay in **Previous covers**, up to twelve, to look at and bring back, text and all.
+  laid over the picture (a title, an artist line and more), with fonts, colours, a sleeve border and drag-to-place,
+  kept editable after it is saved and usable on the other takes of a space; the prompt writer, image generator and
+  seed for this picture; uploading or downloading the cover, with or without its text. Earlier pictures stay in
+  **Previous covers**, up to twelve, to look at and bring back, text and all. A FLAC or MP3 saved from the take
+  carries the cover and the artist.
 - **A library.** Every take keeps its score, style, lyrics, seed and settings, so it can be
   reproduced, reworked, starred or deleted. Search by title, style, lyrics or LoRA, in one space or
   all of them. Tick several cards and one button clears them all. Single keys act on the chosen take:
