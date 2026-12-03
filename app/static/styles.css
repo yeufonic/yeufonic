@@ -9996,7 +9996,21 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .art-inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .art-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
-.art-hint .link { font-size: inherit; padding: 0; }
+.art-hint .link { font-size: inherit; }
+/* The studio's small actions (Add text, Use take title, Settings…, Last, Random, Draft from take…) are buttons, not
+   underlined links: a tinted pill in the accent colour, so they stand out from the plain chips around them. */
+.artwork-shell .link {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px; line-height: 1.35;
+  font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  color: var(--text); background: rgb(var(--accent-a-rgb) / 0.16);
+  border: 1px solid rgb(var(--accent-a-rgb) / 0.38);
+  transition: background 0.12s, border-color 0.12s;
+}
+.artwork-shell .link:hover { color: var(--text-strong); background: rgb(var(--accent-a-rgb) / 0.26); border-color: rgb(var(--accent-a-rgb) / 0.6); }
+.artwork-shell .link:focus-visible { outline: 2px solid rgb(var(--accent-a-rgb) / 0.7); outline-offset: 1px; }
+.artwork-shell .link:disabled { opacity: 0.45; cursor: not-allowed; }
+.artwork-shell .art-hint .link, .artwork-shell .art-foot-hint .link { font-size: 11px; padding: 1px 8px; vertical-align: baseline; }
 .art-group {
   display: flex;
   flex-direction: column;
