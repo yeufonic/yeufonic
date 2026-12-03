@@ -7,6 +7,7 @@
 
   var _I18N = window.I18N || { t: function (k) { return k; }, tr: function (k) { return k; } };
   var t = _I18N.t;
+  var tn = _I18N.tn || function (n, one, other) { return (n === 1 ? one : other).replace('{n}', n); };
   var tr = _I18N.tr;
 
   function escHtml(s) {
@@ -1986,8 +1987,12 @@
         (sel[tk.id] !== false ? ' checked' : '') + (S.applying ? ' disabled' : '') + '><span>' + escHtml(name) + '</span></label>';
     }).join('');
     return '<div class="art-field art-apply-panel">' +
-      '<label>' + escHtml(t('Put this text on')) + '</label>' +
-      '<p class="art-hint">' + escHtml(t('Each keeps its own title; the artist, lettering, places and border are this cover’s. Text already on them is replaced.')) + '</p>' +
+      '<div class="art-apply-head"><label>' + escHtml(t('Put this text on')) + '</label>' +
+        '<span class="art-apply-all">' +
+          '<button type="button" class="link" data-apply-all="1"' + (S.applying ? ' disabled' : '') + '>' + escHtml(t('All')) + '</button>' +
+          '<button type="button" class="link" data-apply-all="0"' + (S.applying ? ' disabled' : '') + '>' + escHtml(t('None')) + '</button>' +
+        '</span></div>' +
+      '<p class="art-hint">' + escHtml(t('Each keeps its own title; the artist, lettering, places and border are this cover’s. Text already on them is replaced, and taken off those left unticked.')) + '</p>' +
       '<div class="art-apply-list">' + rows + '</div>' +
       '<div class="art-inline-actions">' +
         '<button type="button" class="primary small" id="art-btn-apply-go"' + (S.applying ? ' disabled' : '') + '>' + escHtml(S.applying ? t('Working…') : t('Apply')) + '</button>' +
@@ -2051,24 +2056,66 @@
     return true;
   }
 
+  /* An unticked take's own text, taken off: the clean picture back, or a waiting layout dropped.  False when it
+     has none (or its picture is being made). */
+  async function removeTextFrom(tk) {
+    var url = '/api/takes/' + encodeURIComponent(tk.id);
+    var art = await window.api(url + '/art');
+    if (!art.overlay || isBusyState(art.state)) { return false; }
+    await window.api(url + '/art/overlay', { method: 'DELETE' });
+    return true;
+  }
+
   async function handleApplyToOthers() {
     if (S.applying) { return; }
     var sel = S.applySel || {};
-    var chosen = otherTakes().filter(function (tk) { return sel[tk.id] !== false; });
-    if (!chosen.length) { return; }
+    var others = otherTakes();
+    var chosen = others.filter(function (tk) { return sel[tk.id] !== false; });
+    var left = others.filter(function (tk) { return sel[tk.id] === false; });
     S.applying = true;
     paintSidebar();
-    var done = 0;
+    // Which of those left unticked have text to take off, asked before anything changes.
+    var bare = [];
+    for (var k = 0; k < left.length; k++) {
+      try {
+        var a = await window.api('/api/takes/' + encodeURIComponent(left[k].id) + '/art');
+        if (a.overlay) { bare.push(left[k]); }
+      } catch (err) { /* left as it is */ }
+    }
+    if (bare.length) {
+      var ask = window.confirmModal || function (o) { return Promise.resolve(window.confirm(o.message)); };
+      var ok = await ask({
+        title: t('Take the text off?'),
+        message: tn(bare.length, 'The text on {n} unticked take will be taken off.', 'The text on {n} unticked takes will be taken off.'),
+        confirmText: t('Take it off'),
+        danger: true
+      });
+      if (!ok) {
+        S.applying = false;
+        paintSidebar();
+        return;
+      }
+    }
+    var done = 0, removed = 0;
     for (var i = 0; i < chosen.length; i++) {
       setNotice(t('Putting the text on {n} of {total}…', { n: i + 1, total: chosen.length }), 'info', { sticky: true });
       try {
         if (await applyTextTo(chosen[i])) { done += 1; }
       } catch (err) { /* counted as not done; the rest go on */ }
     }
+    for (var j = 0; j < bare.length; j++) {
+      try {
+        if (await removeTextFrom(bare[j])) { removed += 1; }
+      } catch (err) { /* counted as not done */ }
+    }
     S.applying = false;
     S.applyOpen = false;
     paintSidebar();
-    setNotice(t('Text put on {n} of {total} covers.', { n: done, total: chosen.length }), done === chosen.length ? 'good' : 'bad');
+    var parts = [];
+    if (chosen.length) { parts.push(t('Text put on {n} of {total} covers.', { n: done, total: chosen.length })); }
+    if (bare.length) { parts.push(tn(removed, 'Text taken off {n} cover.', 'Text taken off {n} covers.')); }
+    var allWent = done === chosen.length && removed === bare.length;
+    setNotice(parts.length ? parts.join(' ') : t('Nothing to change.'), allWent ? 'good' : 'bad');
     await refreshTakesAndSync();
   }
 
@@ -2794,6 +2841,16 @@
         if (panel && panel.scrollIntoView) { panel.scrollIntoView({ block: 'nearest' }); }
       });
     }
+    body.querySelectorAll('[data-apply-all]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = this.dataset.applyAll === '1';
+        S.applySel = {};
+        body.querySelectorAll('[data-apply-take]').forEach(function (cb) {
+          cb.checked = on;
+          S.applySel[cb.dataset.applyTake] = on;
+        });
+      });
+    });
     body.querySelectorAll('[data-apply-take]').forEach(function (cb) {
       cb.addEventListener('change', function () {
         S.applySel = S.applySel || {};

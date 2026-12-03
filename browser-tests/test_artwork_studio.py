@@ -332,6 +332,20 @@ def test_the_text_goes_onto_other_takes_with_their_own_titles(page, app_server):
     mine = art(app_server, song["id"])["overlay"]["layers"]
     assert got["overlay"]["layers"][1]["font"] == mine[1]["font"] and got["overlay"]["layout"] == "classic"
 
+    # None, then Apply, takes the text off the takes left unticked, once that is confirmed.
+    page.click("#art-btn-apply-open")
+    page.click('[data-apply-all="0"]')
+    assert page.locator("[data-apply-take]:checked").count() == 0
+    page.click("#art-btn-apply-go")
+    confirm(page)
+    page.wait_for_selector(".art-notice.good")
+    wait_art(app_server, other["id"], lambda a: a["overlay"] is None and a["has"])
+    # All ticks them again.
+    page.click("#art-btn-apply-open")
+    page.click('[data-apply-all="0"]')
+    page.click('[data-apply-all="1"]')
+    assert page.locator("[data-apply-take]:not(:checked)").count() == 0
+
 
 def test_prompt_tab_style_and_lettering(page, app_server):
     song = make_song(page, app_server)

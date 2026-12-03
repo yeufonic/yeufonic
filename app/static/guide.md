@@ -1820,7 +1820,8 @@ and the layout are kept, so the text can be changed again or taken off with **Re
 A new picture gets the text you had in the studio; clear it in the Text tab to keep the picture plain.
 On a take with no picture yet, the text is kept as a layout and goes onto the picture when one is made or uploaded.
 Under **Clean base**, **Download** saves the picture without its text. **Use on other takes…** puts this text on the
-other takes in the space that you tick, each with its own title.
+other takes in the space that you tick, each with its own title. Takes left unticked have their text taken off,
+after asking; **All** and **None** tick or clear the list.
 
 The **Model** tab chooses who writes the prompt and who draws it, for this picture: **Prompt writer (LLM)**, **Image
 generator**, the local drawing model or the external image model, and a **Seed**. A seed you type is used for every
