@@ -135,6 +135,21 @@ def test_a_picture_made_from_the_full_view_shows_in_the_studio(page, app_server,
     page.wait_for_function(f"(n) => ({shown})() === n", arg=len(now["history"]))
 
 
+def test_the_full_view_makes_the_picture_as_the_studio_is_set(page, app_server):
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (200, 40, 40))
+    open_studio(page, song["id"], history=False)
+    page.select_option("#art-guided-title-pos", "top left")
+    page.click("#art-canvas")
+    page.wait_for_selector("#picture-view")
+    with page.expect_request(lambda r: r.method == "POST" and r.url.endswith(f"/api/takes/{song['id']}/art")) as req:
+        page.click('#picture-view [data-pic="make"]')
+    body = req.value.post_data_json
+    assert body["title_on_cover"] == "top left" and body["mode"] == "guided"
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => !document.getElementById('art-btn-generate').classList.contains('is-busy')", timeout=60000)
+
+
 # The page may ask for the take's picture just as the default background takes it away: that one answers 404.
 @pytest.mark.console_allows("status of 404")
 def test_previous_covers_restore_remove_and_the_default_background(page, app_server):

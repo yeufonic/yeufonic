@@ -15466,7 +15466,13 @@ function askPictureStyle(takeId) {
 /* A new picture for a take, with a direct prompt or an art style of its own when given. */
 function makePictureRequest(takeId, choice) {
   var options = { method: 'POST' };
-  if (choice) {
+  // With the Artwork studio open on this take (the full view over it), the picture is made as the studio is set.
+  var studio = window.ArtworkStudio && window.ArtworkStudio.payloadForTake
+    ? window.ArtworkStudio.payloadForTake(takeId, choice) : null;
+  if (studio) {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(studio);
+  } else if (choice) {
     var payload = typeof choice === 'string'
       ? { style: choice }
       : { style: choice.style, direct: Boolean(choice.direct) };

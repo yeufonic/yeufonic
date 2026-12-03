@@ -677,6 +677,27 @@
     return payload;
   }
 
+  /* What the full view's Make a new picture sends while the studio is open on its take: the studio's own settings
+     (title in the picture, sleeve wear, prompt writer, image generator, seed…), not Settings' defaults.  choice is
+     what Make a new picture with a new prompt asked for ({ style, direct }), drawn with the rest of the studio's
+     settings.  null when the studio is not open on that take. */
+  function payloadForTake(takeId, choice) {
+    if (!S.open || S.takeId !== takeId) { return null; }
+    var own = choice && typeof choice === 'object' ? choice : (choice ? { style: choice, direct: false } : null);
+    var useDirect = own ? Boolean(own.direct) : (S.promptMode === 'direct' && (S.direct.prompt || '').trim());
+    var payload = buildGeneratePayload(!useDirect);
+    if (own && own.direct) {
+      payload.mode = 'direct';
+      payload.direct = true;
+      payload.prompt = own.style;
+      payload.style = own.style;
+    } else if (own) {
+      payload.use_default_style = false;
+      payload.style = own.style;
+    }
+    return payload;
+  }
+
   /* ------------------------------------------------------------ polling & API actions */
   function stopPolling() {
     if (S.pollTimer) {
@@ -2882,6 +2903,7 @@
       forceClose: close,
       escape: handleEscape,
       refresh: refresh,
+      payloadForTake: payloadForTake,
       isOpen: isOpen
     };
   }
