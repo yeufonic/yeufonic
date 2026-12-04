@@ -3178,7 +3178,12 @@ def _preview_info(take_id: str) -> dict | None:
     for fmt in animation.FORMATS:
         p = animation.folder(take_id) / f"{fmt}-preview.mp4"
         if p.exists():
-            return {"name": f"{fmt}-preview", "format": fmt, "v": p.stat().st_mtime_ns}
+            try:
+                made_from = json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("stamp")
+            except (OSError, ValueError):
+                made_from = None
+            return {"name": f"{fmt}-preview", "format": fmt, "v": p.stat().st_mtime_ns,
+                    "stale_picture": made_from != animation.picture_stamp(take_id)}
     return None
 
 

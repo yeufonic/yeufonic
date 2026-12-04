@@ -69,7 +69,9 @@
       A.data = data;
       if (!A.settings) { A.settings = data.settings; }
       A.loading = false;
-      if (!A.playing && data.preview) { A.playing = data.preview.name; }
+      // A video made from an earlier cover is listed (marked) but not put on the stage: the stage shows the cover.
+      if (A.playing && stalePlaying(data)) { A.playing = null; }
+      if (!A.playing && data.preview && !data.preview.stale_picture) { A.playing = data.preview.name; }
       schedulePoll();
       repaint();
     }).catch(function (err) {
@@ -77,6 +79,12 @@
       A.error = err.message || String(err);
       repaint();
     });
+  }
+
+  function stalePlaying(data) {
+    if (data.preview && data.preview.name === A.playing) { return Boolean(data.preview.stale_picture); }
+    var r = (data.renders || []).filter(function (x) { return x.name === A.playing; })[0];
+    return !r || Boolean(r.stale_picture);
   }
 
   function jobLive() {
@@ -145,7 +153,8 @@
   }
 
   function renderTab(ctx) {
-    if (ctx.takeId !== A.takeId || (!A.data && !A.loading)) { load(ctx.takeId); }
+    // Asked again each time the tab is opened: the cover may have changed since (a new picture, or new text).
+    if (ctx.takeId !== A.takeId || !A.entered || (!A.data && !A.loading)) { A.entered = true; load(ctx.takeId); }
     if (!ctx.hasPicture) {
       return '<p class="art-hint anim-empty">' + esc(t('Animation moves the cover: make or upload a picture first.')) + '</p>';
     }
@@ -463,6 +472,7 @@
   }
 
   function leaveStage() {
+    A.entered = false;
     var frame = document.getElementById('art-anim-frame');
     var cover = document.getElementById('art-canvas-frame');
     if (frame) {
