@@ -7272,6 +7272,20 @@ function openSaveModal(take) {
     row.classList.toggle('hidden', !hasRecording);
     $('save-recording').checked = hasRecording && Boolean(last.recording);
   }
+  // A video can be the take's animated cover (the Artwork studio's Animate tab), once it has a whole-song one.
+  var animRow = saveAnimatedRow();
+  if (animRow) {
+    animRow.classList.add('hidden');
+    $('save-animated').checked = false;
+    if (take.art && window.ArtAnimate) {
+      window.ArtAnimate.hasVideo(take.id).then(function (has) {
+        if (State.saveTakeId !== take.id) { return; }
+        animRow.classList.toggle('hidden', !has);
+        $('save-animated').checked = has && last.animated !== false;
+        paintSaveChoice();
+      });
+    }
+  }
   pickSaveFormat(offered.indexOf(last.fmt) >= 0 ? last.fmt : null);
   pickSaveRecipe(Boolean(last.recipe));
   paintSaveAsRecording(take);
@@ -7397,13 +7411,30 @@ function saveRecordingRow() {
   return row;
 }
 
+function saveAnimatedRow() {
+  var row = $('save-animated-row');
+  if (row || !$('save-format')) { return row; }
+  var choices = $('save-format').closest('.save-choices');
+  if (!choices) { return null; }
+  row = document.createElement('label');
+  row.id = 'save-animated-row';
+  row.className = 'check save-animated hidden';
+  row.innerHTML = '<input type="checkbox" id="save-animated"> <span>' + esc(t('with the animation')) + '</span>';
+  row.title = t('The cover as animated in the Artwork studio (its newest whole-song video), in place of the still picture');
+  choices.insertAdjacentElement('afterend', row);
+  $('save-animated').addEventListener('change', paintSaveChoice);
+  return row;
+}
+
 function saveChoice() {
   var chosen = ($('save-format') && $('save-format').querySelector('button.active')) ||
     ($('save-space') && $('save-space').querySelector('button.active'));
   var recipe = Boolean($('save-recipe') && $('save-recipe').classList.contains('active'));
   var row = $('save-recording-row');
+  var anim = $('save-animated-row');
   return { fmt: chosen ? chosen.dataset.format : null, recipe: recipe,
-           recording: Boolean(recipe && row && !row.classList.contains('hidden') && $('save-recording').checked) };
+           recording: Boolean(recipe && row && !row.classList.contains('hidden') && $('save-recording').checked),
+           animated: Boolean(chosen && chosen.dataset.format === 'mp4' && anim && !anim.classList.contains('hidden') && $('save-animated').checked) };
 }
 
 function paintSaveChoice() {
@@ -7413,8 +7444,9 @@ function paintSaveChoice() {
     $('save-recording').disabled = !c.recipe || c.fmt === 'daw';
     $('save-recording-row').classList.toggle('off', !c.recipe || c.fmt === 'daw');
   }
+  if ($('save-animated-row')) { $('save-animated-row').classList.toggle('off', c.fmt !== 'mp4'); $('save-animated').disabled = c.fmt !== 'mp4'; }
   if (!note) { return; }
-  note.textContent = c.recording && c.fmt && c.fmt !== 'daw' ? t('The audio, the take’s recipe and its recording, in one zip.')
+  note.textContent = c.animated ? t('The song with its animated cover, as an MP4 video.') : c.recording && c.fmt && c.fmt !== 'daw' ? t('The audio, the take’s recipe and its recording, in one zip.')
     : c.recording && !c.fmt ? t('The take’s recipe and its recording, in one zip, to import whole.')
     : c.fmt && c.recipe ? t('The audio and the take’s recipe, in one zip.')
     : c.recipe ? t('The take’s recipe: its words, score and settings, to keep, share or import. No audio.')
@@ -7450,7 +7482,8 @@ function runSave() {
     var kept = $('save-recording-row') && !$('save-recording-row').classList.contains('hidden') ? $('save-recording').checked : undefined;
     var before = {};
     try { before = JSON.parse(localStorage.getItem(SAVE_CHOICE_KEY) || '{}') || {}; } catch (e) { before = {}; }
-    localStorage.setItem(SAVE_CHOICE_KEY, JSON.stringify({ fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept }));
+    var animKept = $('save-animated-row') && !$('save-animated-row').classList.contains('hidden') ? $('save-animated').checked : before.animated;
+    localStorage.setItem(SAVE_CHOICE_KEY, JSON.stringify({ fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept, animated: animKept }));
   } catch (err) { /* private mode */ }
   closeSaveModal();
   if (/^space-/.test(fmt || '')) {   // 3D Space: rendered by the rack, with the recipe beside it when asked for
@@ -7509,7 +7542,7 @@ function runSave() {
       return;
     }
 
-    await prepareDownload(id, fmt, withRecipe, withRecording);
+    await prepareDownload(id, fmt, withRecipe, withRecording, choice.animated);
   })();
 }
 
@@ -7521,13 +7554,13 @@ function savingWork(id, stage, progress) {
   return window.pageWork(t('Saving “{title}”', { title: take.title || t('the take') }), stage, progress);
 }
 
-async function prepareDownload(id, fmt, withRecipe, withRecording) {
+async function prepareDownload(id, fmt, withRecipe, withRecording, animated) {
   var label = t('Making the {value}', { value: SAVE_NAMES[fmt] || fmt.toUpperCase() });
   var work = savingWork(id, label, 0);
   try {
     var job = await api('/api/takes/' + id + '/prepare-download', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording) })
+      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording), animated: Boolean(animated) })
     });
     var state;
     for (;;) {

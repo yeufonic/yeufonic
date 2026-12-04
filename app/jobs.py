@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, voices
+from . import animation, artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, voices
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path, remove_tree,
@@ -1164,6 +1164,8 @@ def fail(kind: str, ref_id: str, message: str) -> None:
                 f" (made with {custom.lstrip(', ').replace(', custom:', '; custom:')})" if custom else "")
     if kind == "art":
         artwork.STATE[ref_id] = {"state": "failed", "error": message}
+    elif kind == "animate":
+        animation.fail(ref_id, message)
     elif kind == "lyrics":
         if ref_id in LYRICS:
             LYRICS[ref_id].update({"status": "failed", "error": message})
@@ -1280,6 +1282,9 @@ async def run_job(kind: str, ref_id: str) -> None:
         return
     if kind == "art":
         await run_art(ref_id, on_gpu=True)
+        return
+    if kind == "animate":
+        await run_animation(ref_id)
         return
     if kind == "voice":
         await run_voice_train(ref_id)
@@ -2296,6 +2301,115 @@ async def _upload(path: Path, name: str) -> str:
     if not result.get("name"):
         raise RuntimeError("the engine did not accept the audio")
     return result["name"]
+
+
+# ------------------------------------------------------------ animated covers (#86)
+def can_animate() -> bool:
+    """Whether the engine has the animated-cover node (a ComfyUI engine built with it)."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("animate"))
+
+
+def start_animation(job: dict) -> None:
+    """Queue an animation behind the song work, in the GPU lane: it never runs beside a render."""
+    QUEUE.put_nowait({"kind": "animate", "id": job["id"]})
+
+
+async def cancel_animation(job_id: str) -> bool:
+    """Stop an animation: one still waiting is dropped when the lane reaches it, one running is cancelled on the
+    engine."""
+    job = animation.JOBS.get(job_id)
+    if not job or job["state"] not in ("queued", "running"):
+        return False
+    if job["state"] == "queued":
+        job.update(state="cancelled", finished=time.time())
+        return True
+    CANCELLED.add(job_id)
+    if CURRENT.get("id") == job_id and CURRENT.get("prompt_id"):
+        await ENGINE.cancel(CURRENT["prompt_id"])
+    return True
+
+
+async def run_animation(job_id: str) -> None:
+    job = animation.JOBS.get(job_id)
+    if not job or job["state"] != "queued":
+        return   # cancelled while it waited
+    take_id = job["take_id"]
+    take = one("SELECT id, title, kind, lyrics, abc, audio_path, end_fade FROM takes WHERE id = ?", (take_id,))
+    if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
+        animation.fail(job_id, "the take has no audio")
+        return
+    job.update(state="running", started=time.time(), progress=0.01, stage="Sending it to the engine")
+    token = job_id
+    config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="anim-", dir=config.WORK_DIR))
+    item = None
+    try:
+        staged = work / "audio.flac"
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", take["audio_path"], "-vn",
+                                                 "-map_metadata", "-1", "-c:a", "flac", str(staged)],
+                                check=True, capture_output=True, timeout=600)
+        uploaded = {"audio": await _upload(staged, f"anim-{token}.flac"), "pictures": []}
+        for i, pic in enumerate(animation.picture_paths(take_id, job["settings"])):
+            uploaded["pictures"].append(await _upload(pic, f"anim-{token}-{i}.png"))
+        if animation.text_path(take_id).is_file():
+            uploaded["text"] = await _upload(animation.text_path(take_id), f"anim-{token}-text.png")
+        spec = animation.spec_for(job, dict(take), uploaded)
+        graph = {"1": {"class_type": animation.NODE, "inputs": {"spec": json.dumps(spec)}}}
+        job["stage"] = "Waiting for the GPU"
+
+        async def watch() -> None:
+            while True:
+                await asyncio.sleep(0.7)
+                rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
+                if rec.get("value") is not None:
+                    job["progress"] = round(0.03 + 0.9 * (rec.get("frac") or 0.0), 3)
+                    job["stage"] = "Drawing the frames"
+                elif CURRENT.get("prompt_id"):
+                    job["stage"] = "Reading the beat and the depth"
+
+        watcher = asyncio.create_task(watch())
+        try:
+            result = await _run_graph("animate", job_id, graph)
+        finally:
+            watcher.cancel()
+        outs = _outputs_of(result, (animation.NODE,))
+        item = next((o["videos"][0] for o in outs if o.get("videos")), None)
+        made = next((json.loads(o["animation"][0]) for o in outs if o.get("animation")), {})
+        if not item:
+            raise RuntimeError("the engine made no video")
+        job["stage"] = "Adding the sound"
+        silent = work / "silent.mp4"
+        await ENGINE.download(item, silent)
+        name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
+        dest_dir = animation.folder(take_id)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / f"{name}.mp4"
+        partial = dest_dir / f"{name}.part.mp4"
+        start, length = float(made.get("start") or 0.0), float(made.get("length") or 0.0)
+        whole = job["length"] == "full" and not job["preview"]
+        await asyncio.to_thread(library.animation_copy, silent, Path(take["audio_path"]), partial, take["title"] or "",
+                                library.sung_words(take["kind"], take["lyrics"]), start, length, whole,
+                                float(take["end_fade"]) if take["end_fade"] else None)
+        partial.replace(dest)
+        (dest_dir / f"{name}.json").write_text(json.dumps({
+            "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
+            "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
+            "made": time.time(), "engine": made}), encoding="utf-8")
+        job.update(state="done", progress=1.0, finished=time.time(), stage=None,
+                   result={"name": name, "start": start, "seconds": length})
+        log.info("Animated '%s' (%s, %s) in %s", take["title"] or take_id, job["format"],
+                 "preview" if job["preview"] else job["length"], took(time.time() - job["started"]))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        message = "cancelled" if str(exc) == "cancelled" else str(exc)
+        log.warning("Animating take %s failed: %s", take_id, message)
+        job.update(state="cancelled" if message == "cancelled" else "failed", error=None if message == "cancelled" else message,
+                   finished=time.time(), stage=None)
+    finally:
+        if item:
+            _drop_engine_output(item)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 # ------------------------------------------------------------ stems on the GPU

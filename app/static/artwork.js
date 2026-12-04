@@ -1601,6 +1601,7 @@
             '<button type="button" role="tab" class="art-tab" data-art-tab="prompt">' + escHtml(t('Prompt')) + '</button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="text">' + escHtml(t('Text')) + '<span class="art-tab-dot hidden" id="art-text-dot"></span></button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="model">' + escHtml(t('Model')) + '</button>' +
+            '<button type="button" role="tab" class="art-tab hidden" data-art-tab="animate" id="art-tab-animate">' + escHtml(t('Animate')) + '</button>' +
           '</div>' +
           '<div id="art-studio-notice" class="art-notice hidden" aria-live="polite"></div>' +
           '<div class="art-sidebar-body" id="art-sidebar-body"></div>' +
@@ -1700,6 +1701,9 @@
     if (dot) {
       dot.classList.toggle('hidden', !hasActiveOverlay() && !S.overlayDirty);
     }
+    // Animate only for a take with a picture of its own, and only once animate.js is on the page.
+    var anim = document.getElementById('art-tab-animate');
+    if (anim) { anim.classList.toggle('hidden', !(window.ArtAnimate && S.art && S.art.has)); }
   }
 
   function renderPromptTab() {
@@ -2248,15 +2252,63 @@
     paintSidebarTabs();
     var body = document.getElementById('art-sidebar-body');
     if (!body) { return; }
+    if (S.tab === 'animate' && !(window.ArtAnimate && S.art && S.art.has)) { S.tab = 'prompt'; paintSidebarTabs(); }
+    if (S.tab === 'animate') {
+      body.innerHTML = window.ArtAnimate.renderTab(animationContext());
+      window.ArtAnimate.wireTab(body);
+      window.ArtAnimate.paintStage(document.querySelector('#artwork-shell .art-canvas-wrap'));
+      return;
+    }
+    if (window.ArtAnimate) { window.ArtAnimate.leave(); }
     if (S.tab === 'prompt') { body.innerHTML = renderPromptTab(); }
     else if (S.tab === 'text') { body.innerHTML = renderTextTab(); }
     else { body.innerHTML = renderModelTab(); }
     wireSidebarEvents(body);
   }
 
+  /* What the Animate tab (animate.js) needs from the studio. */
+  function animationContext() {
+    return { takeId: S.takeId, hasPicture: Boolean(S.art && S.art.has),
+      coverUrl: '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + ((S.art && S.art.v) || '') };
+  }
+
+  /* The cover's text, and its border when it has one, as a picture of its own (transparent where the picture shows),
+     drawn as the canvas draws it; and the box the picture sits in, as shares of the cover.  The animation lays it over
+     the moving picture unmoved. */
+  function animationTextLayer() {
+    var size = 1024;
+    var border = (S.overlay && S.overlay.border) || 'none';
+    var padX = border !== 'none' ? Math.round(size * 0.068) : 0;
+    var padTop = padX;
+    var padBottom = border === 'offwhite' ? Math.round(size * 0.145) : (border === 'dark' ? Math.round(size * 0.068) : 0);
+    var boxSize = Math.min(size - padX * 2, size - padTop - padBottom);
+    var box = [Math.round((size - boxSize) / 2) / size, padTop / size, boxSize / size, boxSize / size];
+    if (!hasActiveOverlay()) { return { png: null, box: box }; }
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var ctx = c.getContext('2d');
+    if (border !== 'none') {
+      drawComposition(ctx, size, null, false, { border: border, layers: [] }, {});
+      ctx.clearRect(box[0] * size, box[1] * size, boxSize, boxSize);
+    }
+    var words = document.createElement('canvas');
+    words.width = words.height = size;
+    drawComposition(words.getContext('2d'), size, null, false, { border: 'none', layers: S.overlay.layers || [] }, {});
+    ctx.drawImage(words, 0, 0);
+    return { png: c.toDataURL('image/png'), box: box };
+  }
+
   function paintFooterActions() {
     var foot = document.getElementById('art-sidebar-foot');
     if (!foot) { return; }
+    // The Animate tab has its own buttons (Preview, Make the video) in place of Generate.
+    var animating = S.tab === 'animate' && window.ArtAnimate;
+    foot.classList.toggle('art-foot-animate', Boolean(animating));
+    if (animating) {
+      window.ArtAnimate.paintFoot(foot, animationContext());
+      return;
+    }
+    if (window.ArtAnimate) { window.ArtAnimate.hideFoot(); }
     var busy = isBusyState(S.art && S.art.state);
     var saveOv = document.getElementById('art-btn-save-overlay');
     var gen = document.getElementById('art-btn-generate');
@@ -3248,7 +3300,19 @@
       escape: handleEscape,
       refresh: refresh,
       payloadForTake: payloadForTake,
-      isOpen: isOpen
+      isOpen: isOpen,
+      animation: {
+        isOpen: isOpen,
+        tab: function () { return S.tab; },
+        repaint: function () { paintSidebar(); paintFooterActions(); },
+        repaintFoot: function () {
+          paintFooterActions();
+          if (S.tab === 'animate' && window.ArtAnimate) {
+            window.ArtAnimate.paintStage(document.querySelector('#artwork-shell .art-canvas-wrap'));
+          }
+        },
+        textLayer: animationTextLayer
+      }
     };
   }
 })();

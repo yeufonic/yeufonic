@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import base64
 import shutil
 import subprocess
 import tempfile
@@ -43,7 +44,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, composer, config, daw, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, voices
+from . import aligner, animation, artwork, composer, config, daw, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, voices
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -1572,6 +1573,10 @@ def _job_title(kind: str, ref_id: str) -> str | None:
     if kind == "art":
         row = one("SELECT title FROM takes WHERE id = ?", (ref_id,))
         return f"Picture: {row['title']}" if row else None
+    if kind == "animate":
+        job = animation.JOBS.get(ref_id)
+        row = one("SELECT title FROM takes WHERE id = ?", (job["take_id"],)) if job else None
+        return row["title"] if row else None
     if kind == "voice":
         voice = persona.one(ref_id)
         return voice["name"] if voice else None   # the job's own label says it is a voice
@@ -1641,6 +1646,9 @@ def queue_view() -> list[dict]:
             row = one("SELECT title, transcribe_state AS status FROM sources WHERE id = ?", (job["id"],))
         elif job["kind"] == "art":
             row = {"title": _job_title("art", job["id"]), "status": artwork.info(job["id"])["state"]}
+        elif job["kind"] == "animate":
+            anim = animation.JOBS.get(job["id"])
+            row = {"title": _job_title("animate", job["id"]), "status": anim["state"]} if anim else None
         elif job["kind"] == "voice":
             voice = persona.one(job["id"])
             row = {"title": _job_title("voice", job["id"]),
@@ -3129,6 +3137,113 @@ def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
     if not path.exists():
         raise HTTPException(404, "no picture")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": caching})
+
+
+# ---------------------------------------------------------------- animated covers (#86)
+
+class AnimationRenderIn(BaseModel):
+    preview: bool = False
+    format: str = Field("square", pattern="^(square|vertical|landscape)$")
+    length: str = Field("full", pattern="^(full|clip)$")
+    clip_seconds: int = Field(30, ge=5, le=180)
+    start: float | None = Field(None, ge=0)
+    settings: dict[str, Any] | None = None
+    text_png: str | None = Field(None, max_length=30_000_000)   # the cover's text as the studio draws it, a data URL
+    box: list[float] | None = None
+
+
+def _animation_take(take_id: str):
+    take = one("SELECT id, title, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    return take
+
+
+@app.get("/api/takes/{take_id}/animation")
+def take_animation(take_id: str) -> dict:
+    """The take's animated cover: whether it can be made here, its settings, the videos kept and any job."""
+    take = _animation_take(take_id)
+    has_picture = artwork.png_path(take_id).exists()
+    timing = animation.timing_of(take["abc"])
+    history = [{"id": h["id"], "v": h.get("v")} for h in artwork.list_history(take_id)] if has_picture else []
+    return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
+            "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
+            "renders": animation.renders(take_id), "job": animation.job_for(take_id),
+            "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
+            "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
+            "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
+
+
+def _preview_info(take_id: str) -> dict | None:
+    for fmt in animation.FORMATS:
+        p = animation.folder(take_id) / f"{fmt}-preview.mp4"
+        if p.exists():
+            return {"name": f"{fmt}-preview", "format": fmt, "v": p.stat().st_mtime_ns}
+    return None
+
+
+@app.put("/api/takes/{take_id}/animation/settings")
+def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
+    _animation_take(take_id)
+    return {"settings": animation.save_settings(take_id, body)}
+
+
+@app.post("/api/takes/{take_id}/animation/render")
+def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
+    """Queue a preview (a few seconds, small) or a video of the take's animated cover, in the GPU lane."""
+    _animation_take(take_id)
+    if not artwork.png_path(take_id).exists():
+        raise HTTPException(409, "this take has no picture to animate")
+    if not jobs.can_animate():
+        raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine, rebuilt with this version")
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's animation is already being made")
+    settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
+    png = None
+    if body.text_png:
+        try:
+            png = base64.b64decode(body.text_png.split(",", 1)[-1], validate=False)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, "the text picture could not be read") from exc
+    try:
+        animation.save_text(take_id, png, body.box)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    # A preview starts where asked, else where the clip would (the node finds the loudest stretch).
+    job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
+                            clip_seconds=float(body.clip_seconds), start=body.start, settings=settings)
+    jobs.start_animation(job)
+    return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/cancel")
+async def cancel_animation(take_id: str) -> dict:
+    job = animation.job_for(take_id)
+    if not job or not await jobs.cancel_animation(job["id"]):
+        raise HTTPException(409, "nothing is being made for this take")
+    return {"job": animation.job_for(take_id)}
+
+
+@app.get("/api/takes/{take_id}/animation/{name}.mp4")
+def animation_file(take_id: str, name: str, download: bool = False) -> FileResponse:
+    if not animation.RENDER_NAME_RE.match(name):
+        raise HTTPException(404, "no such video")
+    path = animation.folder(take_id) / f"{name}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, "no such video")
+    take = _animation_take(take_id)
+    safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
+    return FileResponse(path, media_type="video/mp4", filename=f"{safe} ({name}).mp4",
+                        content_disposition_type="attachment" if download else "inline",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.delete("/api/takes/{take_id}/animation/{name}")
+def delete_animation(take_id: str, name: str) -> dict:
+    _animation_take(take_id)
+    if not animation.delete_render(take_id, name):
+        raise HTTPException(404, "no such video")
+    return {"renders": animation.renders(take_id)}
 
 
 @app.delete("/api/takes/{take_id}/art")
@@ -5969,12 +6084,19 @@ SAVE_FORMATS = {
 VIDEO_FORMAT = "mp4"
 
 
-def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None) -> None:
+def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None,
+               animated: bool = False) -> None:
     """The file a Save hands over: the audio in an audio format with its tags, or the video with the take's
     picture.  `deep` is a 24-bit source (the rack's mastered render), which a WAV keeps rather than being cut
     to 16 bits; a FLAC follows its source's depth by itself.  Raises HTTPException 409 for a video of a take
     with no picture."""
     words = library.sung_words(take["kind"], take["lyrics"])
+    if fmt == VIDEO_FORMAT and animated:
+        made = animation.full_render(take_id)
+        if not made:
+            raise HTTPException(409, "this take has no animation yet: make one in the Artwork studio's Animate tab")
+        shutil.copyfile(made, out)
+        return
     if fmt == VIDEO_FORMAT:
         shown = artwork.shown_path(take_id, take["parent_id"])   # the picture its card shows
         if not shown:
@@ -6061,6 +6183,7 @@ class PrepareDownloadIn(BaseModel):
     format: str = Field(..., max_length=10)
     recipe: bool = False
     recording: bool = False
+    animated: bool = False   # a video: the take's animated cover (its newest whole-song one) in place of the still
 
 
 @app.post("/api/takes/{take_id}/prepare-download")
@@ -6070,7 +6193,7 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, duration, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
-    if fmt == VIDEO_FORMAT and not artwork.shown_path(take_id, take["parent_id"]):
+    if fmt == VIDEO_FORMAT and not artwork.shown_path(take_id, take["parent_id"]) and not body.animated:
         raise HTTPException(409, "this take has no picture, so there is no video to make")
     now = time.time()
     for token, old in list(_DOWNLOADS.items()):        # ones never fetched go after an hour
@@ -6090,7 +6213,8 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
 
     async def make() -> None:
         try:
-            await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress)
+            await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress,
+                                    body.animated and fmt == VIDEO_FORMAT)
             entry.update(state="done", progress=1.0)
         except HTTPException as exc:
             entry.update(state="failed", error=str(exc.detail))
