@@ -196,8 +196,8 @@
       if (cueSecs.length) {
         html += '<div class="art-field"><label>' + esc(t('Add a cue at')) + '</label>' +
           '<div class="anim-chips">' + cueSecs.map(function (c) {
-            return '<button type="button" class="anim-chip" data-anim-cue="' + esc(c.cue) + '" title="' + esc(when(c.start)) + '">' +
-              esc(c.label) + ' <span class="anim-cue-at">' + esc(when(c.start)) + '</span></button>';
+            return '<button type="button" class="anim-chip" data-anim-cue="' + esc(c.cue) + '" title="' + esc(clock(c.start)) + '">' +
+              esc(c.label) + ' <span class="anim-cue-at">' + esc(clock(c.start)) + '</span></button>';
           }).join('') + '</div></div>';
       }
     }
@@ -311,6 +311,11 @@
       var cue = count[x.name] > 1 ? x.name + ' ' + seen[x.name] : x.name;
       return { cue: cue, start: x.start, label: cue.charAt(0).toUpperCase() + cue.slice(1) };
     });
+  }
+
+  function clock(sec) {
+    var n = Math.max(0, Math.round(Number(sec) || 0));
+    return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
   }
 
   function when(sec) {

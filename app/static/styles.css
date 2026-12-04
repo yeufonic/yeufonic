@@ -9751,11 +9751,12 @@ body.artwork-open #settings-modal { z-index: 68; }
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 390px minmax(0, 1fr);
+  grid-template-columns: var(--art-side, 390px) minmax(0, 1fr);
 }
 
 /* Left sidebar */
 .art-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -10454,6 +10455,7 @@ body.artwork-open #settings-modal { z-index: 68; }
     overflow: visible;
   }
   .art-sidebar-body { overflow: visible; }
+  .art-side-handle { display: none; }
   .art-canvas-frame { width: min(100%, 380px); }
 }
 
@@ -10519,3 +10521,8 @@ body.artwork-open #settings-modal { z-index: 68; }
 /* Animate: the video model's prompt */
 .anim-ltx-prompt { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 13px; margin: 6px 0; }
 .anim-cue-at { opacity: 0.6; font-variant-numeric: tabular-nums; margin-left: 2px; }
+
+/* The bar on the Artwork studio's left column that drags it wider (setupSidebarWidth in artwork.js) */
+.art-side-handle { position: absolute; top: 0; bottom: 0; right: -7px; width: 14px; cursor: col-resize; z-index: 3; touch-action: none; }
+.art-side-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; border-radius: 1px; background: transparent; transition: background 0.15s; }
+.art-side-handle:hover::after, .art-side-handle.dragging::after { background: rgb(var(--ink) / 0.25); }

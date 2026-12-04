@@ -1629,6 +1629,7 @@
       '</div>';
 
     wireShellEvents(shell);
+    setupSidebarWidth(shell);
     paintHeaderStatus();
     paintTopActions();
     paintSidebar();
@@ -2578,6 +2579,56 @@
   }
 
   /* ------------------------------------------------------------ event wiring */
+  // The left column's width: a bar on its right edge drags it wider (for the longer descriptions of the Animate tab),
+  // kept between visits; a double-click puts it back.  Off where the columns stack (narrow windows).
+  var ART_SIDE_KEY = 'yeufonic.artSidebarWidth';
+  var ART_SIDE_MIN = 320;
+  function applySidebarWidth(ws, px) {
+    if (px) { ws.style.setProperty('--art-side', Math.round(px) + 'px'); } else { ws.style.removeProperty('--art-side'); }
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+  }
+  function setupSidebarWidth(shell) {
+    var ws = shell.querySelector('.art-workspace');
+    var side = ws && ws.querySelector('.art-sidebar');
+    if (!side || side.querySelector('.art-side-handle')) { return; }
+    var most = function () { return Math.max(ART_SIDE_MIN, ws.clientWidth - 360); };
+    try {
+      var saved = Number(localStorage.getItem(ART_SIDE_KEY));
+      if (saved >= ART_SIDE_MIN) { ws.style.setProperty('--art-side', Math.round(saved) + 'px'); }
+    } catch (e) {}
+    var handle = document.createElement('div');
+    handle.className = 'art-side-handle';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.title = t('Drag to widen or narrow the columns. Double-click for the usual widths.');
+    handle.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      event.preventDefault();
+      event.stopPropagation();
+      var startX = event.clientX, startW = side.offsetWidth;
+      handle.classList.add('dragging');
+      document.body.classList.add('ed-col-dragging');
+      if (handle.setPointerCapture) { handle.setPointerCapture(event.pointerId); }
+      function move(ev) { applySidebarWidth(ws, Math.max(ART_SIDE_MIN, Math.min(most(), startW + ev.clientX - startX))); }
+      function end() {
+        handle.classList.remove('dragging');
+        document.body.classList.remove('ed-col-dragging');
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        try { localStorage.setItem(ART_SIDE_KEY, String(side.offsetWidth)); } catch (e) {}
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    });
+    handle.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(ART_SIDE_KEY); } catch (e) {}
+      applySidebarWidth(ws, null);
+    });
+    side.appendChild(handle);
+  }
+
   function wireShellEvents(shell) {
     shell.querySelectorAll('[data-art-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
