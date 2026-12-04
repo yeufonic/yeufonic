@@ -154,7 +154,11 @@
 
   function renderTab(ctx) {
     // Asked again each time the tab is opened: the cover may have changed since (a new picture, or new text).
-    if (ctx.takeId !== A.takeId || !A.entered || (!A.data && !A.loading)) { A.entered = true; load(ctx.takeId); }
+    if (ctx.takeId !== A.takeId || !A.entered || A.cover !== ctx.coverUrl || (!A.data && !A.loading)) {
+      A.entered = true;
+      A.cover = ctx.coverUrl;
+      load(ctx.takeId);
+    }
     if (!ctx.hasPicture) {
       return '<p class="art-hint anim-empty">' + esc(t('Animation moves the cover: make or upload a picture first.')) + '</p>';
     }
