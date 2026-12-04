@@ -10515,3 +10515,6 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-anim-label { position: absolute; top: 10px; left: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #fff; opacity: 0.8; pointer-events: none; }
 .art-anim-label:empty { display: none; }
 .save-animated.hidden { display: none; }
+
+/* Animate: the video model's prompt */
+.anim-ltx-prompt { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 13px; margin: 6px 0; }

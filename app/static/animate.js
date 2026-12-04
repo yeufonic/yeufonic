@@ -177,6 +177,23 @@
       ? t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.', { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 })
       : t('In time with the take: the tempo and beats come from the audio.')) + '</p>';
 
+    // How it is made: the cover moved by itself, or a video model's take on it
+    var ltx = s.engine === 'ltx';
+    html += '<div class="art-group">' +
+      '<div class="art-group-head">' + esc(t('Made by')) + '</div>' +
+      seg('engine', [['picture', 'Moving picture'], ['ltx', 'Video model']], s.engine || 'picture');
+    if (ltx) {
+      if (!d.ltx) {
+        html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.3) is not installed in the engine.')) + '</p>';
+      }
+      html += '<p class="art-hint">' + esc(t('LTX-2.3 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
+        '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="6" placeholder="' + esc(d.ltx_prompt_default || '') + '">' +
+        esc(s.ltx_prompt || '') + '</textarea>' +
+        '<p class="art-hint">' + esc(t('Empty uses the picture\'s own description. Each run is new: make it again for another take on it.')) + '</p>';
+    }
+    html += '</div>';
+
+    if (!ltx) {
     // Living picture
     html += '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Living picture')) + '</div>' +
@@ -249,11 +266,13 @@
       '<p class="art-hint">' + esc(t('Particles sit at depths of their own, so something near the camera hides those behind it.')) + '</p>' +
     '</div>';
 
+    }   // the moving picture's own settings
+
     // Video
     html += '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Video')) + '</div>' +
       seg('format', FORMATS, A.format);
-    if (A.format !== 'square') {
+    if (A.format !== 'square' && !ltx) {
       html += slider('scale', t('Size'), s.scale, t('0 fits the cover across the frame; 100 fills it, cropping the sides')) +
         slider('position', t('Position'), s.position, A.format === 'vertical' ? t('Where the cover sits, top to bottom') : t('Where the cover sits, left to right')) +
         '<div class="art-field"><label>' + esc(t('Background')) + '</label>' + seg('background', BACKGROUNDS, s.background) + '</div>';
@@ -320,6 +339,8 @@
         saveSoon();
       });
     });
+    var ltxPrompt = body.querySelector('#anim-ltx-prompt');
+    if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
     var bars = body.querySelector('#anim-shot-bars');
     if (bars) { bars.addEventListener('change', function () { A.settings.shot_bars = Number(bars.value); saveSoon(); }); }
     body.querySelectorAll('[data-anim-pic]').forEach(function (b) {
@@ -370,7 +391,7 @@
 
   var STAGES = { 'Sending it to the engine': 'Sending it to the engine', 'Waiting for the GPU': 'Waiting for the GPU',
     'Reading the beat and the depth': 'Reading the beat and the depth', 'Drawing the frames': 'Drawing the frames',
-    'Adding the sound': 'Adding the sound' };
+    'Adding the sound': 'Adding the sound', 'Making the video': 'Making the video' };
 
   function paintFoot(foot, ctx) {
     var box = document.getElementById('art-anim-foot');
@@ -390,7 +411,7 @@
     box.classList.remove('hidden');
     var d = A.data, j = d && d.job;
     var live = jobLive();
-    var can = Boolean(d && d.available && ctx.hasPicture && !live);
+    var can = Boolean(d && d.available && ctx.hasPicture && !live && (!A.settings || A.settings.engine !== 'ltx' || d.ltx));
     var status = '';
     if (live) {
       var pct = j.state === 'running' ? Math.round((j.progress || 0) * 100) : 0;

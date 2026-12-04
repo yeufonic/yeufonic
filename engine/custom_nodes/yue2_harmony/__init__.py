@@ -612,6 +612,11 @@ try:
 
     NODE_CLASS_MAPPINGS["YeufonicAnimate"] = YeufonicAnimate
     NODE_DISPLAY_NAME_MAPPINGS["YeufonicAnimate"] = "Yeufonic animated cover"
+
+    from .clip import YeufonicSaveClip
+
+    NODE_CLASS_MAPPINGS["YeufonicSaveClip"] = YeufonicSaveClip
+    NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveClip"] = "Yeufonic save a video model's clip"
 except Exception:  # noqa: BLE001
     logging.getLogger(__name__).warning("the animated cover node is not available", exc_info=True)
 

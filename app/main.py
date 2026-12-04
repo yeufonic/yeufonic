@@ -3169,6 +3169,7 @@ def take_animation(take_id: str) -> dict:
     return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
+            "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
             "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
@@ -3204,6 +3205,8 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     if animation.busy(take_id):
         raise HTTPException(409, "this take's animation is already being made")
     settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
+    if settings.get("engine") == "ltx" and not jobs.can_ltx():
+        raise HTTPException(409, "the video model (LTX-2.3) is not installed in the engine")
     png = None
     if body.text_png:
         try:
