@@ -10518,3 +10518,4 @@ body.artwork-open #settings-modal { z-index: 68; }
 
 /* Animate: the video model's prompt */
 .anim-ltx-prompt { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 13px; margin: 6px 0; }
+.anim-cue-at { opacity: 0.6; font-variant-numeric: tabular-nums; margin-left: 2px; }

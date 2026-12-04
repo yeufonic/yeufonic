@@ -230,7 +230,7 @@ def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> st
 
 
 CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
-CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 ]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
+CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 \-]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
 LTX_MIN_PART = 2.0        # seconds: a cue closer than this to the one before moves on to it
 LTX_MAX_PART = 12.0
 
@@ -245,7 +245,9 @@ def _section_times(label: str, sections: list) -> list[float]:
     word, nth = (m.group(1), int(m.group(2))) if m else (key, None)
     if not word:
         return []
-    hits = [float(sc["start"]) for sc in sections if word in str(sc.get("name", "")).lower()]
+    # sections named exactly so ("chorus"), else any with it in the name ("chorus" in "big chorus")
+    hits = [float(sc["start"]) for sc in sections if str(sc.get("name", "")).strip().lower() == word] or \
+        [float(sc["start"]) for sc in sections if word in str(sc.get("name", "")).lower()]
     if nth is not None:
         return hits[nth - 1:nth] if 0 < nth <= len(hits) else []
     return hits

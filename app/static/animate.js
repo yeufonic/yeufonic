@@ -189,10 +189,17 @@
       html += '<p class="art-hint">' + esc(t('LTX-2.3 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
         '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="8">' + esc(s.ltx_prompt || d.ltx_prompt_default || '') + '</textarea>' +
         '<p class="art-hint">' + esc(t('It starts from the picture\'s own description: change it to say how things move. Each run is new: make it again for another take on it.')) + '</p>' +
-        '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
-        ((d.timing && d.timing.sections && d.timing.sections.length)
-          ? ' ' + esc(t('Sections: {names}.', { names: d.timing.sections.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; }).join(', ') })) : '') +
+        '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). The buttons below add one at a section. Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
+        '' +
         (s.ltx_prompt ? ' <button type="button" class="link" data-anim-ltx-reset>' + esc(t('Back to the description')) + '</button>' : '') + '</p>';
+      var cueSecs = ltxSections(d);
+      if (cueSecs.length) {
+        html += '<div class="art-field"><label>' + esc(t('Add a cue at')) + '</label>' +
+          '<div class="anim-chips">' + cueSecs.map(function (c) {
+            return '<button type="button" class="anim-chip" data-anim-cue="' + esc(c.cue) + '" title="' + esc(when(c.start)) + '">' +
+              esc(c.label) + ' <span class="anim-cue-at">' + esc(when(c.start)) + '</span></button>';
+          }).join('') + '</div></div>';
+      }
     }
     html += '</div>';
 
@@ -294,6 +301,18 @@
     return html;
   }
 
+  // The score's sections as cues: each one's name, numbered where a name comes more than once ("chorus 2").
+  function ltxSections(d) {
+    var secs = (d && d.timing && d.timing.sections) || [];
+    var count = {}, seen = {};
+    secs.forEach(function (x) { count[x.name] = (count[x.name] || 0) + 1; });
+    return secs.filter(function (x) { return x.name && x.name !== 'silence'; }).map(function (x) {
+      seen[x.name] = (seen[x.name] || 0) + 1;
+      var cue = count[x.name] > 1 ? x.name + ' ' + seen[x.name] : x.name;
+      return { cue: cue, start: x.start, label: cue.charAt(0).toUpperCase() + cue.slice(1) };
+    });
+  }
+
   function when(sec) {
     try { return new Date(sec * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
     catch (e) { return ''; }
@@ -344,6 +363,19 @@
     });
     var ltxPrompt = body.querySelector('#anim-ltx-prompt');
     if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
+    body.querySelectorAll('[data-anim-cue]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var box = body.querySelector('#anim-ltx-prompt');
+        if (!box) { return; }
+        var text = box.value.replace(/\s+$/, '');
+        box.value = text + (text ? '\n' : '') + b.getAttribute('data-anim-cue') + ': ';
+        A.settings.ltx_prompt = box.value;
+        saveSoon();
+        box.focus();
+        box.selectionStart = box.selectionEnd = box.value.length;
+        box.scrollTop = box.scrollHeight;
+      });
+    });
     var ltxReset = body.querySelector('[data-anim-ltx-reset]');
     if (ltxReset) { ltxReset.addEventListener('click', function () { A.settings.ltx_prompt = ''; saveSoon(); repaint(); }); }
     var bars = body.querySelector('#anim-shot-bars');
