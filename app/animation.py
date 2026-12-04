@@ -26,12 +26,13 @@ CAMERAS = ("drift", "push", "orbit", "still")
 STORIES = ("one", "shots", "pictures")
 TRANSITIONS = ("fade", "cut", "flash", "zoom")
 BACKGROUNDS = ("blur", "dark", "colour")
+WINDS = ("right", "left", "up", "down", "swirl")
 ELEMENTS = ("dust", "snow", "rain", "embers", "fireflies", "bokeh", "leaks", "grain", "vignette")
 MAX_PICTURES = 8
 
 DEFAULTS: dict[str, Any] = {
     "camera": "drift",
-    "motion": 25,        # how far the camera moves
+    "motion": 15,        # how far the camera moves
     "speed": 30,         # how quickly: a slow cycle of 32 bars at 0, 4 bars at 100
     "pulse": 40,         # the push and light on each beat
     "depth": 50,         # how much nearer things move than far ones
@@ -44,6 +45,13 @@ DEFAULTS: dict[str, Any] = {
     "scale": 0,          # the cover's size in a vertical or landscape frame: 0 fits the short side, 100 fills
     "position": 50,      # and where it sits along the long side
     "background": "blur",
+    # The living picture: parts of it moving by themselves (the far distance flowing, the middle swaying, cloud
+    # shadows crossing what is near), surging on the beat.
+    "life_sky": 60,
+    "life_sway": 30,
+    "life_shadows": 30,
+    "life_beat": 50,
+    "wind": "right",
 }
 
 # Jobs asked for, by id: {take_id, preview, format, length, start, state, progress, error, ...}.  Kept in memory; a
@@ -67,12 +75,14 @@ def _num(value, lo: float, hi: float, default: float) -> float:
 def clean_settings(raw: dict | None) -> dict[str, Any]:
     raw = raw or {}
     out = dict(DEFAULTS)
-    for key in ("motion", "speed", "pulse", "depth", "react", "scale", "position"):
+    for key in ("motion", "speed", "pulse", "depth", "react", "scale", "position", "life_sky", "life_sway", "life_shadows",
+                "life_beat"):
         out[key] = round(_num(raw.get(key), 0, 100, DEFAULTS[key]))
     out["camera"] = raw.get("camera") if raw.get("camera") in CAMERAS else DEFAULTS["camera"]
     out["story"] = raw.get("story") if raw.get("story") in STORIES else DEFAULTS["story"]
     out["transition"] = raw.get("transition") if raw.get("transition") in TRANSITIONS else DEFAULTS["transition"]
     out["background"] = raw.get("background") if raw.get("background") in BACKGROUNDS else DEFAULTS["background"]
+    out["wind"] = raw.get("wind") if raw.get("wind") in WINDS else DEFAULTS["wind"]
     out["shot_bars"] = int(raw.get("shot_bars")) if str(raw.get("shot_bars")) in ("0", "2", "4", "8", "16") else 0
     pics = raw.get("pictures") if isinstance(raw.get("pictures"), list) else []
     out["pictures"] = [p for p in pics if isinstance(p, str) and artwork.HISTORY_ID_RE.match(p)][:MAX_PICTURES - 1]

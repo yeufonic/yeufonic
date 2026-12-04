@@ -350,6 +350,86 @@ def light_leak(t: float, h: int, w: int, swell: float, amount: float, device) ->
     return out * (amount / 100.0) * (0.25 + 0.75 * swell) * 0.55
 
 
+# ------------------------------------------------------------------------------------------------ living picture
+
+WINDS = {"right": (1.0, 0.0), "left": (-1.0, 0.0), "up": (0.0, -1.0), "down": (0.0, 1.0), "swirl": (0.0, 0.0)}
+LIFE_RES = 160
+# The depth model puts the sky at (nearly) its furthest, and a thing standing against it only a few hundredths nearer:
+# the sky is what lies within SKY_MARGIN of the picture's furthest twentieth, fading out over SKY_RAMP.
+SKY_MARGIN = 0.025
+SKY_RAMP = 0.012
+
+
+def _waves(seed: int, count: int, lo: float, hi: float):
+    rng = np.random.default_rng(seed)
+    angle = rng.random(count) * 2 * math.pi
+    k = (lo + rng.random(count) * (hi - lo)) * 2 * math.pi
+    return (k * np.cos(angle), k * np.sin(angle), rng.random(count) * 2 * math.pi,
+            (rng.random(count) - 0.5) * 0.25, 1.0 / (1 + np.arange(count) * 0.35))
+
+
+class Life:
+    """Parts of a picture moving by themselves, in loops that never stretch: the distance (sky, sea) flows along the
+    wind with a billowing curl, the middle distance sways, and soft cloud shadows cross what is near.  Which part is
+    which comes from the depth.  Fields are made small (LIFE_RES) in the picture's own space and sampled where the
+    camera looks.
+
+    The flow is a flow map: two copies of the picture slide along the flow half a cycle apart, each fading out as it
+    reaches the end of its slide, so the motion runs on without the picture tearing."""
+
+    def __init__(self, depth: torch.Tensor, far_below: float, sky: float, sway: float, shadows: float, wind: str, device):
+        self.device = device
+        # the nearest depth in each cell, so a thin thing against the sky keeps its cell still
+        d = -F.adaptive_max_pool2d(-depth, (LIFE_RES, LIFE_RES))[0, 0]
+        self.far = ((far_below - d) / SKY_RAMP).clamp(0, 1)
+        self.mid = (((d - 0.28) / 0.14).clamp(0, 1) * ((0.88 - d) / 0.14).clamp(0, 1))
+        self.sky, self.sway, self.shadows = sky, sway, shadows
+        self.wind = WINDS.get(wind, WINDS["right"])
+        self.swirl = wind == "swirl"
+        ys, xs = torch.meshgrid(torch.linspace(0, 1, LIFE_RES, device=device), torch.linspace(0, 1, LIFE_RES, device=device),
+                                indexing="ij")
+        self.xs, self.ys = xs, ys
+        self.curl_w = _waves(5, 7, 1.0, 3.2)
+        self.sway_w = _waves(11, 4, 0.8, 2.0)
+        self.shadow_w = _waves(23, 6, 0.8, 2.2)
+
+    def _sum(self, waves, t: float, shift=(0.0, 0.0)):
+        kx, ky, ph, om, amp = waves
+        val = torch.zeros_like(self.xs)
+        gx = torch.zeros_like(self.xs)
+        gy = torch.zeros_like(self.xs)
+        for i in range(len(kx)):
+            arg = kx[i] * (self.xs - shift[0]) + ky[i] * (self.ys - shift[1]) + ph[i] + om[i] * t
+            val += amp[i] * torch.sin(arg)
+            c = amp[i] * torch.cos(arg)
+            gx += c * kx[i]
+            gy += c * ky[i]
+        return val, gx, gy
+
+    def field(self, t: float, bar: float) -> torch.Tensor:
+        """(1, 5, R, R): the flow's direction (2, per unit of slide), the sway (2) and the shadow (1), in grid units."""
+        _, gx, gy = self._sum(self.curl_w, t)
+        cx, cy = gy, -gx                          # curl of a smooth field: it billows without bunching up
+        norm = torch.sqrt(cx * cx + cy * cy).amax().clamp(min=1e-6)
+        cx, cy = cx / norm, cy / norm
+        wx, wy = self.wind
+        curl = 1.0 if self.swirl else 0.55
+        fx = (wx * 0.85 + cx * curl) * self.far
+        fy = (wy * 0.85 + cy * curl) * self.far
+        n, _, _ = self._sum(self.sway_w, 0.0)
+        phase = 2 * math.pi * (t / (2 * bar)) + n * 2.5
+        sx = 0.007 * self.sway * self.mid * torch.sin(phase)
+        sy = 0.0025 * self.sway * self.mid * torch.cos(phase * 0.7)
+        if self.shadows:
+            drift = (t * 0.018 * (wx or 0.7), t * 0.018 * wy)
+            sh, _, _ = self._sum(self.shadow_w, t * 0.2, drift)
+            sh = sh / 2.5
+            shade = ((sh - 0.15) / 0.5).clamp(0, 1) * (1 - self.far) * self.shadows
+        else:
+            shade = torch.zeros_like(fx)
+        return torch.stack([fx, fy, sx, sy, shade])[None]
+
+
 # ------------------------------------------------------------------------------------------------ the render
 
 def load_rgb(path: Path) -> np.ndarray:
@@ -421,7 +501,7 @@ def render(spec: dict) -> dict:
         text = (tt[:, :3] * tt[:, 3:4], tt[:, 3:4])   # premultiplied colour, alpha
 
     # Pictures and their depth.
-    pictures, depths, frames_of = [], [], []
+    pictures, depths, sharp, frames_of = [], [], [], []
     for name in spec["pictures"]:
         rgb = load_rgb(inputs / name)
         key = f"{name}:{os.path.getmtime(inputs / name)}"
@@ -431,8 +511,13 @@ def render(spec: dict) -> dict:
         dt = torch.from_numpy(d)[None, None].to(device)
         dt = F.interpolate(dt, size=(pic_side, pic_side), mode="bilinear", align_corners=False)
         depths.append(blur(dt, 8))
+        sharp.append(dt)
     release_depth()
-    sources = [torch.cat([p, d], 1) for p, d in zip(pictures, depths)]   # 4 channels: colour and depth, warped together
+    # 5 channels, warped together: colour, the depth softened (for the camera's parallax) and as it is (to tell the
+    # sky from a thin thing standing against it)
+    sources = [torch.cat([p, d, sd], 1) for p, d, sd in zip(pictures, depths, sharp)]
+    # The far distance of each picture (SKY_MARGIN), so the sky moves and a chair standing in it does not.
+    far_below = [float(torch.quantile(sd.flatten()[::7], 0.05)) + SKY_MARGIN for sd in sharp]
 
     story = settings.get("story", "one")
     shots = build_shots(info, story, int(settings.get("shot_bars", 0) or 0), len(pictures), frames_of)
@@ -471,6 +556,18 @@ def render(spec: dict) -> dict:
     times = start + np.arange(n) / fps
     pulse = pulse_at(times, info["beats"], info["strength"])
     starts = np.array([s["start"] for s in info["sections"]])
+
+    # The living picture: its clock runs a little faster on each beat, so the flow surges with the music.
+    sky = float(settings.get("life_sky", 0)) / 100.0
+    sway = float(settings.get("life_sway", 0)) / 100.0
+    shadows = float(settings.get("life_shadows", 0)) / 100.0
+    life_beat = float(settings.get("life_beat", 50)) / 100.0
+    lives = ([Life(d, fb, sky, sway, shadows, settings.get("wind", "right"), device) for d, fb in zip(sharp, far_below)]
+             if (sky or sway or shadows) else [])
+    taus = times + life_beat * 0.8 * np.cumsum(pulse) / fps
+    flow_period = 4 * info["bar"]             # one slide of the flow map
+    slide = 0.10 * sky                        # how far a slide goes, in grid units (2 across)
+    life_now = {"tau": 0.0}
 
     out_dir = Path(folder_paths.get_output_directory()) / "yeufonic"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -511,7 +608,35 @@ def render(spec: dict) -> dict:
         gx = (ccx - 0.5) * 2 + xs / z_px - 2 * ox * (0.3 + parallax * dd)
         gy = (ccy - 0.5) * 2 + ys / z_px - 2 * oy * (0.3 + parallax * dd)
         grid = torch.stack([gx, gy], -1)[None]
-        return F.grid_sample(src, grid, mode="bilinear", padding_mode="reflection", align_corners=False)
+        if not lives:
+            return F.grid_sample(src, grid, mode="bilinear", padding_mode="reflection", align_corners=False)
+        life = lives[shot["picture"]]
+        tau = life_now["tau"]
+        fld = F.grid_sample(life.field(tau, info["bar"]), grid, mode="bilinear", padding_mode="border", align_corners=False)
+        flow, swayed, shade = fld[:, 0:2], fld[:, 2:4], fld[:, 4:5]
+        base = grid + swayed.permute(0, 2, 3, 1)
+        fa = (tau / flow_period) % 1.0
+        fb = (fa + 0.5) % 1.0
+        wa = 1 - abs(2 * fa - 1)
+        f = flow.permute(0, 2, 3, 1) * slide
+        still = F.grid_sample(src, base, mode="bilinear", padding_mode="reflection", align_corners=False)
+        if slide:
+            a = F.grid_sample(src, base - f * (fa - 0.5), mode="bilinear", padding_mode="reflection", align_corners=False)
+            b = F.grid_sample(src, base - f * (fb - 0.5), mode="bilinear", padding_mode="reflection", align_corners=False)
+            # Only sky is slid, and only sky is pulled in: a sample that lands on something nearer (a chair against
+            # the clouds) gives its share back to the picture as it stands, so nothing leaves a ghost behind it.
+            fb_ = far_below[shot["picture"]]
+            sky_of = lambda x: ((fb_ - x[:, 4:5]) / SKY_RAMP).clamp(0, 1)   # noqa: E731
+            w_a = wa * sky_of(a)
+            w_b = (1 - wa) * sky_of(b)
+            moved = a * w_a + b * w_b + still * (1 - w_a - w_b)
+            here = sky_of(still)
+            moved = moved * here + still * (1 - here)
+        else:
+            moved = still
+        if shadows:
+            moved = torch.cat([moved[:, :3] * (1 - 0.38 * shade), moved[:, 3:]], 1)
+        return moved
 
     try:
         for i in range(n):
@@ -519,6 +644,7 @@ def render(spec: dict) -> dict:
                 mm.throw_exception_if_processing_interrupted()
             t = float(times[i])
             p = float(pulse[i])
+            life_now["tau"] = float(taus[i])
             k = shot_at(shots, t)
             beat_zoom = 1 + 0.03 * pulse_amt * p
             frame4 = view(shots[k], t, beat_zoom)

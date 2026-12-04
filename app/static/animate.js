@@ -25,6 +25,7 @@
     ['bokeh', 'Bokeh'], ['leaks', 'Light leaks'], ['grain', 'Film grain'], ['vignette', 'Vignette']];
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
   var BACKGROUNDS = [['blur', 'Blurred'], ['dark', 'Black'], ['colour', 'Colour']];
+  var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
 
   var A = {
     takeId: null,
@@ -162,6 +163,16 @@
     html += '<p class="art-hint anim-timing">' + esc(timing && timing.bpm
       ? t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.', { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 })
       : t('In time with the take: the tempo and beats come from the audio.')) + '</p>';
+
+    // Living picture
+    html += '<div class="art-group">' +
+      '<div class="art-group-head">' + esc(t('Living picture')) + '</div>' +
+      slider('life_sky', t('Sky flow'), s.life_sky, t('The far distance (sky, sea) flowing along the wind')) +
+      '<div class="art-field"><label>' + esc(t('Wind')) + '</label>' + seg('wind', WINDS, s.wind) + '</div>' +
+      slider('life_sway', t('Sway'), s.life_sway, t('The middle distance swaying, as in a breeze')) +
+      slider('life_shadows', t('Shadows'), s.life_shadows, t('Soft cloud shadows crossing what is near')) +
+      slider('life_beat', t('Surge'), s.life_beat, t('How much the movement quickens on each beat')) +
+    '</div>';
 
     // Camera
     html += '<div class="art-group">' +
