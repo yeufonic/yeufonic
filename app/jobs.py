@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import animation, artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, voices
+from . import animation, artwork, config, engine_cpp, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, voices
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path, remove_tree,
