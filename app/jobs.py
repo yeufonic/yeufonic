@@ -2356,26 +2356,32 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     length = max(2.0, min(length, total - start))
     w, h = animation.LTX_SIZES[job["format"]]
     out_w, out_h = animation.FORMATS[job["format"]]
-    parts = max(1, round(length / animation.LTX_SEGMENT))
-    each = length / parts
-    prompt = animation.ltx_prompt(take_id, job["settings"])
+    sections = (animation.timing_of(take.get("abc")) or {}).get("sections") or []
+    plan = animation.ltx_plan(take_id, job["settings"], sections, start, length)
+    parts = len(plan)
     seed = random.randint(1, 2 ** 31)
 
-    first = work / "start0.png"
-    pic = animation.picture_paths(take_id, {})[0]
-    await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(pic), "-vf",
-                                             f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}",
-                                             str(first)], check=True, capture_output=True, timeout=60)
-    image = await _upload(first, f"ltx-{token}-0.png")
+    async def picture(i: int, n: int | None) -> str:
+        """A new scene's picture, cropped to the format and sent to the engine."""
+        out = work / f"start{i}.png"
+        src = animation.picture_for_cue(take_id, n)
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
+                                                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}",
+                                                 str(out)], check=True, capture_output=True, timeout=60)
+        return await _upload(out, f"ltx-{token}-s{i}.png")
+
     clips: list[Path] = []
-    for i in range(parts):
-        at = start + i * each
+    image = ""
+    for i, part in enumerate(plan):
+        if part["new"]:
+            image = await picture(i, part["picture"])
+        seconds = part["frames"] / animation.LTX_FPS
         wav = work / f"a{i}.wav"
-        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.3f}", "-t", f"{each:.3f}",
-                                                 "-i", str(staged), "-ac", "2", "-ar", "48000", str(wav)],
-                                check=True, capture_output=True, timeout=120)
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['at']:.3f}",
+                                                 "-t", f"{seconds:.3f}", "-i", str(staged), "-ac", "2", "-ar", "48000",
+                                                 "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
         audio = await _upload(wav, f"ltx-{token}-{i}.wav")
-        graph = animation.ltx_graph(image, audio, prompt, w, h, each, seed + i, f"ltx-{token}-{i}")
+        graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}")
         job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
 
         async def watch(i: int = i) -> None:
@@ -2398,15 +2404,15 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         clip = work / f"c{i}.mp4"
         await ENGINE.download(video, clip)
         clips.append(clip)
-        if i + 1 < parts:
+        if i + 1 < parts and not plan[i + 1]["new"]:
             frame = work / f"l{i}.png"
             await ENGINE.download(last, frame)
             image = await _upload(frame, f"ltx-{token}-{i + 1}.png")
         _drop_engine_output(video)
         _drop_engine_output(last)
 
-    # Joined: each part after the first starts on the frame the one before ended on, so that frame is dropped;
-    # held on its last frame to the full length, and scaled to the format.
+    # Joined: a part that carries on starts on the frame the one before ended on, so that frame is dropped (a new
+    # scene keeps all of its own); held on its last frame to the full length, and scaled to the format.
     job["stage"] = "Adding the sound"
     silent = work / "silent.mp4"
     cmd = ["ffmpeg", "-v", "error", "-y"]
@@ -2414,7 +2420,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         cmd += ["-i", str(c)]
     chains = []
     for i in range(len(clips)):
-        trim = "trim=start_frame=1," if i else ""
+        trim = "" if plan[i]["new"] else "trim=start_frame=1,"
         chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
     joined = "".join(f"[v{i}]" for i in range(len(clips)))
     graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
@@ -2422,8 +2428,8 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "medium",
             "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
     await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
-    return silent, {"start": start, "length": length, "parts": parts, "prompt": prompt, "seed": seed,
-                    "model": "ltx-2.3"}
+    return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.3",
+                    "plan": [{k: p[k] for k in ("at", "frames", "new", "prompt")} for p in plan]}
 
 
 async def _picture_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict, dict]:

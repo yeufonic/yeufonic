@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
 import uuid
@@ -208,26 +209,139 @@ LTX_SEGMENT = 10.0        # seconds per run; a longer stretch is several, each s
 LTX_NEGATIVE = "pc game, console game, video game, cartoon, childish, ugly, text, watermark, subtitles, letters"
 
 
-def ltx_prompt(take_id: str, settings: dict) -> str:
-    """What the video model is told happens: the person's words, else the picture's own description and movement."""
+def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> str:
+    """What the video model is told happens: the person's words (less any cue lines), else the picture's own
+    description and movement."""
     typed = (settings.get("ltx_prompt") or "").strip()
     if typed:
-        return typed
+        base, _ = parse_cues(typed, sections or [])
+        if base:
+            return base
     try:
         words = artwork.words_path(take_id).read_text(encoding="utf-8").strip()
     except OSError:
         words = ""
+    # the scene only: the picture's own prompt goes on to its sleeve and border in a later paragraph
+    words = words.split("\n\n")[0].strip()
     if not words or words.lower().startswith("uploaded"):
         words = "The scene in the picture."
     return (f"{words} The scene comes alive with the music: everything in it moves naturally and gently, "
             "hair and cloth in a soft breeze, light and haze drifting. The camera drifts slowly and steadily, film look.")
 
 
-def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, seconds: float, seed: int, name: str,
+CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
+CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 ]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
+LTX_MIN_PART = 2.0        # seconds: a cue closer than this to the one before moves on to it
+LTX_MAX_PART = 12.0
+
+
+def _section_times(label: str, sections: list) -> list[float]:
+    """Where a cue named by a section starts: every section of that name ("chorus"), or the nth ("chorus 2")."""
+    key = label.strip().lower()
+    exact = [float(sc["start"]) for sc in sections if str(sc.get("name", "")).strip().lower() == key]
+    if exact:
+        return exact
+    m = re.fullmatch(r"(.*?)\s*(\d+)", key)
+    word, nth = (m.group(1), int(m.group(2))) if m else (key, None)
+    if not word:
+        return []
+    hits = [float(sc["start"]) for sc in sections if word in str(sc.get("name", "")).lower()]
+    if nth is not None:
+        return hits[nth - 1:nth] if 0 < nth <= len(hits) else []
+    return hits
+
+
+def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
+    """The description with its cues taken out, and the cues: lines that start with a time in the song ("1:05 they
+    begin to dance"), or with a section of the score ("chorus: the camera rises"); "new" after either starts a new
+    scene ("1:05 new: a wide shot of the city"), and "new picture 2" starts it from the second earlier cover."""
+    base, cues = [], []
+    for line in (text or "").splitlines():
+        m = CUE_TIME_RE.match(line)
+        if m and (m.group(5) or m.group(3)):
+            cues.append({"at": int(m.group(1)) * 60 + float(m.group(2)), "new": bool(m.group(3)), "specific": True,
+                         "picture": int(m.group(4)) if m.group(4) else None, "text": m.group(5).strip()})
+            continue
+        m = CUE_SECTION_RE.match(line)
+        times = _section_times(m.group(1), sections) if m else []
+        if times:
+            # "chorus 2" (or a section named exactly so) wins over "chorus" where both land
+            specific = len(times) == 1 or any(str(sc.get("name", "")).strip().lower() == m.group(1).strip().lower()
+                                              for sc in sections)
+            for at in times:
+                cues.append({"at": at, "new": bool(m.group(2)), "specific": specific and len(times) == 1, "picture": int(m.group(3)) if m.group(3) else None,
+                             "text": m.group(4).strip()})
+            continue
+        base.append(line)
+    cues.sort(key=lambda c: c["at"])
+    return "\n".join(base).strip(), cues
+
+
+def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length: float) -> list[dict[str, Any]]:
+    """The parts a video is made in: one at each cue inside the stretch, each part of a long stretch split to at most
+    LTX_MAX_PART seconds.  Each has its frames (LTX counts 8k+1, and a part that carries on from the one before loses
+    its first frame, which is that one's last), the description it is made from, and whether it starts a new scene
+    (and from which picture).  The frames are counted against the song's own time, so cues stay on time."""
+    base = ltx_prompt(take_id, settings, sections)
+    _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
+    end = start + length
+    # the stretch's own cues; one at or before its start sets how it begins
+    begin = {"at": start, "new": True, "picture": None, "text": ""}
+    for c in cues:
+        if c["at"] <= start + 0.05:
+            begin = {**c, "at": start, "new": True, "scene": c["new"]}
+    marks = [begin] + [c for c in cues if start + LTX_MIN_PART <= c["at"] <= end - LTX_MIN_PART]
+    kept = [marks[0]]
+    for c in marks[1:]:
+        if c["at"] - kept[-1]["at"] >= LTX_MIN_PART:
+            kept.append(c)
+        elif len(kept) > 1 and (c.get("specific") or not kept[-1].get("specific")):
+            kept[-1] = {**c, "at": kept[-1]["at"]}     # two cues at one moment: the more particular one
+    parts: list[dict[str, Any]] = []
+    scene = base
+    for i, c in enumerate(kept):
+        until = kept[i + 1]["at"] if i + 1 < len(kept) else end
+        if c.get("scene", c["new"]):
+            scene = c["text"] or base
+            what = scene
+        else:
+            what = f"{base} {c['text']}".strip() if c["text"] else base
+        pieces = max(1, math.ceil((until - c["at"]) / LTX_MAX_PART))
+        step = (until - c["at"]) / pieces
+        for j in range(pieces):
+            parts.append({"at": c["at"] + j * step, "until": c["at"] + (j + 1) * step, "prompt": what,
+                          "new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None})
+    # frames: each part ends on the frame the song's time asks for
+    made = 0
+    for p in parts:
+        target = round((p["until"] - start) * LTX_FPS)
+        fresh = p["new"] or not made
+        want = target - made - (1 if fresh else 0)
+        k = max(1, round(want / 8))
+        p["frames"] = 8 * k + 1
+        made += p["frames"] - (0 if fresh else 1)
+        p["new"] = fresh
+    return parts
+
+
+def picture_for_cue(take_id: str, n: int | None) -> Path:
+    """The picture a new scene starts from: the cover, or the nth earlier cover (as the Storyboard lists them)."""
+    if n:
+        hist = artwork.list_history(take_id)
+        if 0 < n <= len(hist):
+            p = artwork.history_dir(take_id) / f"{hist[n - 1]['id']}.png"
+            clean = p.with_name(f"{hist[n - 1]['id']}.base.png")
+            if clean.is_file():
+                return clean
+            if p.is_file():
+                return p
+    return picture_paths(take_id, {})[0]
+
+
+def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
               strength: float = 0.7) -> dict[str, Any]:
     """LTX-2.3 from a picture and a stretch of audio (ComfyUI's own image+audio-to-video recipe, with the split int8
     model): a half-size pass hearing the audio, the x2 upscaler, and a refining pass; the frames saved as a clip."""
-    frames = max(9, int(round(seconds * LTX_FPS)) // 8 * 8 + 1)
     f = LTX_FILES
     g = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),

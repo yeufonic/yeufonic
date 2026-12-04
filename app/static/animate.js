@@ -187,9 +187,12 @@
         html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.3) is not installed in the engine.')) + '</p>';
       }
       html += '<p class="art-hint">' + esc(t('LTX-2.3 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
-        '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="6" placeholder="' + esc(d.ltx_prompt_default || '') + '">' +
-        esc(s.ltx_prompt || '') + '</textarea>' +
-        '<p class="art-hint">' + esc(t('Empty uses the picture\'s own description. Each run is new: make it again for another take on it.')) + '</p>';
+        '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="8">' + esc(s.ltx_prompt || d.ltx_prompt_default || '') + '</textarea>' +
+        '<p class="art-hint">' + esc(t('It starts from the picture\'s own description: change it to say how things move. Each run is new: make it again for another take on it.')) + '</p>' +
+        '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
+        ((d.timing && d.timing.sections && d.timing.sections.length)
+          ? ' ' + esc(t('Sections: {names}.', { names: d.timing.sections.map(function (x) { return x.name; }).filter(function (n, i, a) { return a.indexOf(n) === i; }).join(', ') })) : '') +
+        (s.ltx_prompt ? ' <button type="button" class="link" data-anim-ltx-reset>' + esc(t('Back to the description')) + '</button>' : '') + '</p>';
     }
     html += '</div>';
 
@@ -341,6 +344,8 @@
     });
     var ltxPrompt = body.querySelector('#anim-ltx-prompt');
     if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
+    var ltxReset = body.querySelector('[data-anim-ltx-reset]');
+    if (ltxReset) { ltxReset.addEventListener('click', function () { A.settings.ltx_prompt = ''; saveSoon(); repaint(); }); }
     var bars = body.querySelector('#anim-shot-bars');
     if (bars) { bars.addEventListener('change', function () { A.settings.shot_bars = Number(bars.value); saveSoon(); }); }
     body.querySelectorAll('[data-anim-pic]').forEach(function (b) {
