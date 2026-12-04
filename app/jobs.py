@@ -2377,8 +2377,9 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
             image = await picture(i, part["picture"])
         seconds = part["frames"] / animation.LTX_FPS
         wav = work / f"a{i}.wav"
+        # -t after the input: it limits what is written, so apad (silence past the song's end) stops there
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['at']:.3f}",
-                                                 "-t", f"{seconds:.3f}", "-i", str(staged), "-ac", "2", "-ar", "48000",
+                                                 "-i", str(staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
                                                  "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
         audio = await _upload(wav, f"ltx-{token}-{i}.wav")
         graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}")
