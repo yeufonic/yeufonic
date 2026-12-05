@@ -3248,7 +3248,10 @@ async def create_take(body: TakeIn) -> dict:
     if not source:
         raise HTTPException(404, "no such source")
     abc_to_use = body.abc if body.abc is not None else (source["abc"] or "")
-    if body.lyrics and abc_to_use and ("V: Vocal" in abc_to_use or "V:Vocal" in abc_to_use):
+    if body.lyrics and abc_to_use and ("V: Vocal" in abc_to_use or "V:Vocal" in abc_to_use) \
+            and not aligner.score_has_words_for(abc_to_use, body.lyrics):
+        # A score that already sings these words keeps them where they are (as arranged in the piano roll): fitted
+        # again, every word moved with any note added to the Vocal lane, from the first verse on.
         try:
             # A MIDI score's sections have no names of their own, and a hum's are the transcriber's guess at a tune
             # with no song around it: both take the lyrics' names.  A song's transcription, or a take's score, keeps
@@ -3421,7 +3424,8 @@ async def jam_roll(body: JamRollIn) -> dict:
                     body.lyrics = _words_from_section(body.lyrics, body.start_section)
             if kind == "instrumental":
                 locked_abc = _unsung(locked_abc)
-            elif body.lyrics.strip() and ("V: Vocal" in locked_abc or "V:Vocal" in locked_abc):
+            elif body.lyrics.strip() and ("V: Vocal" in locked_abc or "V:Vocal" in locked_abc) \
+                    and not aligner.score_has_words_for(locked_abc, body.lyrics):
                 try:
                     locked_abc = aligner.align_lyrics_to_abc(locked_abc, body.lyrics)
                 except Exception as exc:

@@ -446,6 +446,38 @@ def sung_sections(lyrics_text: str) -> list[dict[str, Any]]:
     return out
 
 
+def _letters(text: str) -> str:
+    """Only the letters, lower-cased: words compared whatever their syllables, hyphens, holds or punctuation."""
+    return "".join(re.findall(r"[^\W\d_]", (text or "").lower()))
+
+
+def score_words(abc_text: str) -> str:
+    """The words a score's Vocal voice already carries (its w: lines), as letters only; empty for a score with none."""
+    words: list[str] = []
+    voice = None
+    for line in (abc_text or "").splitlines():
+        raw = line.strip()
+        if raw.startswith("V:"):
+            voice = (raw[2:].split() or [""])[0]
+            continue
+        if raw.startswith("w:") and voice in (None, "Vocal"):
+            # "*" skips a note, "_" holds one: neither is a letter, so the syllables join up as written
+            words.append(raw[2:])
+    return _letters(" ".join(words))
+
+
+def score_has_words_for(abc_text: str, lyrics_text: str) -> bool:
+    """Whether a score's own w: lines already sing these lyrics: the same words in the same order (ignoring section
+    headings, cues, syllable breaks and punctuation).  A score arranged in the piano roll then keeps its words where
+    they were placed rather than being fitted again; one with no words, or words since changed in the lyrics, is
+    fitted."""
+    have = score_words(abc_text)
+    if not have:
+        return False
+    want = _letters(" ".join(line for sec in sung_sections(lyrics_text) for line in sec["lines"]))
+    return bool(want) and have == want
+
+
 # A section whose Vocal voice has fewer notes than this is not sung: a stray note or two a transcription left in an
 # intro or an interlude.  It is given no words, so the words meant for the next sung section are not started there.
 MIN_SUNG_NOTES = 4
