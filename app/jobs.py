@@ -3575,6 +3575,8 @@ def unload_when_idle(kind: str = "") -> bool:
         return False
     if kind == "art":   # the next picture goes only when no song is waiting or under way (next_gpu_job)
         return not (ART_WAITING and QUEUE.empty() and not songs_in_flight())
+    if kind == "animate":   # the video model (LTX-2.3) is larger than the card: left loaded, it holds the card idle
+        return QUEUE.empty()
     wanted = ENGINE.shares_memory if setting == "auto" else setting in ("1", "true", "yes", "on")
     return wanted and QUEUE.empty() and not ART_WAITING
 
