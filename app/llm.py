@@ -426,15 +426,16 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
     return tags
 
 
-async def video_storyline(scene: str, title: str, style: str, lyrics_text: str,
-                          sections: list[dict[str, Any]], current: str = "") -> str:
-    """A storyline for the video model (LTX-2.3) over a take's sections: the scene in one line, then a cue line per
-    section saying what happens in it, in the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").
-    Sends the take's title, style and words, and the picture's description: never an artist."""
-    log.info("Starting external LLM video storyline for '%s'", title)
+def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
+                      sections: list[dict[str, Any]], current: str = "") -> str:
+    """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.3) over a take's sections:
+    the scene in one line, then a cue line per section saying what happens in it, in the form the Animate tab reads
+    ("chorus 1: ...", "bridge new: ...").  The take's title, style and words, and the picture's description: never an
+    artist."""
     listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds)"
                         for s in sections)
     parts = [
+        "You are a music video director writing shot descriptions for an AI video model.",
         "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
         "The video starts on the cover picture and follows the song's sections.",
         f"\nThe cover picture: {scene.strip()}",
@@ -454,20 +455,23 @@ async def video_storyline(scene: str, title: str, style: str, lyrics_text: str,
         "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
         "description of the new shot, its people and place>', since that section starts afresh from the cover.",
     ]
-    messages = [
-        {"role": "system", "content": "You are a music video director writing shot descriptions for an AI video "
-                                      "model. Output only the requested lines."},
-        {"role": "user", "content": "\n".join(x for x in parts if x)},
-    ]
-    reply = await chat_complete(messages, temperature=0.8, max_tokens=4096, timeout=180)
+    return "\n".join(x for x in parts if x)
+
+
+def tidy_storyline(reply: str) -> str:
+    """A storyline reply as lines: bullets, numbering, bold and code fences taken off."""
     lines = []
-    for line in reply.replace("\r", "").splitlines():
+    for line in (reply or "").replace("\r", "").splitlines():
         line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).replace("**", "").strip()
         if line and not line.startswith("```"):
             lines.append(line)
-    text = "\n".join(lines)
-    log.info("Finished external LLM video storyline for '%s' (%d lines)", title, len(lines))
-    return text
+    return "\n".join(lines)
+
+
+async def video_storyline(request: str) -> str:
+    """The storyline from the external LLM."""
+    reply = await chat_complete([{"role": "user", "content": request}], temperature=0.8, max_tokens=4096, timeout=180)
+    return tidy_storyline(reply)
 
 
 # The tags a corpus draft may use: YuE2's own section names.

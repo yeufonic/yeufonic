@@ -198,7 +198,7 @@
           '<button type="button" class="ghost small" data-anim-storyline' + (A.storyBusy ? ' disabled' : '') + '>' +
             esc(A.storyBusy ? t('Writing…') : t('Write a storyline')) + '</button>' +
           (A.storyPrev != null && !A.storyBusy ? ' <button type="button" class="link" data-anim-story-undo>' + esc(t('Undo')) + '</button>' : '') +
-          '<span class="art-hint">' + esc(t('The LLM writes what happens in each section, from the description and the words.')) + '</span>' +
+          '<span class="art-hint">' + esc(d.storyline === 'gemma' ? t('Gemma writes what happens in each section, from the description and the words.') : t('The external LLM writes what happens in each section, from the description and the words.')) + '</span>' +
         '</div>' +
         (A.storyError ? '<p class="art-hint anim-error">' + esc(A.storyError) + '</p>' : '');
       }

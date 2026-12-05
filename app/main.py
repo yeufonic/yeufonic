@@ -3170,7 +3170,7 @@ def take_animation(take_id: str) -> dict:
             "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
-            "storyline": llm.is_external_enabled(),
+            "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
             "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
@@ -3201,11 +3201,13 @@ class StorylineIn(BaseModel):
 
 @app.post("/api/takes/{take_id}/animation/storyline")
 async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
-    """The external LLM writes the video model's description as a storyline: the scene, then a cue for each section
-    of the score.  Starts from what is in the box (its ideas kept), else the picture's own description."""
+    """An LLM writes the video model's description as a storyline: the scene, then a cue for each section of the
+    score.  Gemma on the engine where it is installed, else the external LLM.  Starts from what is in the box (its
+    ideas kept), else the picture's own description."""
     _animation_take(take_id)
-    if not llm.is_external_enabled():
-        raise HTTPException(400, "a storyline is written by the external LLM, which is not set in Settings")
+    gemma = artwork.gemma_ready()
+    if not gemma and not llm.is_external_enabled():
+        raise HTTPException(400, "a storyline is written by Gemma (the Lyric drafts install option) or the external LLM, and neither is set up")
     take = one("SELECT title, style, kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
     sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     cues = animation.cue_sections(sections, float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 0))
@@ -3213,16 +3215,31 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
         raise HTTPException(400, "this take's score names no sections to write a storyline over")
     base, _ = animation.parse_cues(body.text or "", sections)
     scene = base or animation.ltx_prompt(take_id, {})
+    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "",
+                                    library.sung_words(take["kind"], take["lyrics"]), cues, body.text or "")
     try:
-        text = await llm.video_storyline(scene, take["title"] or "", take["style"] or "",
-                                         library.sung_words(take["kind"], take["lyrics"]), cues, body.text or "")
+        if gemma:
+            if jobs.songs_in_flight():
+                raise HTTPException(409, "a song is being made right now: wait for it to finish")
+            text = llm.tidy_storyline(await jobs.gemma_text(take_id, request, max_length=2048, temperature=0.8))
+            writer = "Gemma"
+        else:
+            text = await llm.video_storyline(request)
+            writer = "external LLM"
+    except HTTPException:
+        raise
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so Gemma stopped: try again when it is made") from exc
     except Exception as exc:  # noqa: BLE001
-        llm.record_alert_from_exception(exc)
-        raise HTTPException(502, f"the LLM could not write a storyline: {exc}") from exc
+        if not gemma:
+            llm.record_alert_from_exception(exc)
+        raise HTTPException(502, f"the storyline could not be written: {exc}") from exc
     found = animation.parse_cues(text, sections)[1]
     if not found:
-        raise HTTPException(502, "the LLM's reply had no section cues; try again")
-    return {"text": text, "cues": len(found)}
+        log.warning("Storyline for take %s by %s had no section cues: %r", take_id, writer, text[:200])
+        raise HTTPException(502, "the reply had no section cues; try again")
+    log.info("Storyline for '%s' written by %s (%d cues)", take["title"] or take_id, writer, len(found))
+    return {"text": text, "cues": len(found), "writer": writer}
 
 
 @app.post("/api/takes/{take_id}/animation/render")

@@ -703,6 +703,21 @@ def build_lyrics_graph(record: dict) -> dict:
     }
 
 
+async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperature: float = 0.8) -> str:
+    """Gemma on the engine answers a prompt (the Lyric drafts model, through ComfyUI's own text nodes)."""
+    graph = {
+        "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
+        "2": {"class_type": "TextGenerate", "inputs": {
+            "clip": ["1", 0], "prompt": prompt, "max_length": max_length, "thinking": False,
+            "sampling_mode": "on", "sampling_mode.temperature": temperature, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05,
+            "sampling_mode.seed": int(time.time()) % 2 ** 31}},
+        "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+    }
+    job = await _run_graph("art", owner, graph)
+    return extract_text_output(job, "TextGenerate", "PreviewAny") or ""
+
+
 # The pictures read what the engine has (FLUX.2 klein or not) from the engine client held here.
 artwork.engine_options = lambda: getattr(ENGINE, "options", None) or {}
 artwork.gemma_slow = lambda: getattr(ENGINE, "kind", "comfyui") == "comfyui" and bool(getattr(ENGINE, "shares_memory", False))
