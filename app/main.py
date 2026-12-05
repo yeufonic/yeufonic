@@ -3170,6 +3170,7 @@ def take_animation(take_id: str) -> dict:
             "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
+            "ltx_enhancer": artwork.gemma_ready(),
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,

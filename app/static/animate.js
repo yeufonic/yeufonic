@@ -192,6 +192,13 @@
         '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). The buttons below add one at a section. Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
         '' +
         (s.ltx_prompt ? ' <button type="button" class="link" data-anim-ltx-reset>' + esc(t('Back to the description')) + '</button>' : '') + '</p>';
+      if (d.ltx_enhancer) {
+        html += '<label class="art-toggle">' +
+          '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
+          '<small>' + esc(t('Gemma rewrites each part in the style LTX was trained on, looking at its first frame. It takes longer.')) + '</small></span>' +
+          '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
+          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+      }
       var cueSecs = ltxSections(d);
       if (cueSecs.length && d.storyline) {
         html += '<div class="anim-story-row">' +
@@ -377,6 +384,8 @@
     });
     var ltxPrompt = body.querySelector('#anim-ltx-prompt');
     if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
+    var enhanceBox = body.querySelector('[data-anim-enhance]');
+    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); }); }
     body.querySelectorAll('[data-anim-cue]').forEach(function (b) {
       b.addEventListener('click', function () {
         var box = body.querySelector('#anim-ltx-prompt');

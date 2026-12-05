@@ -2375,6 +2375,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     plan = animation.ltx_plan(take_id, job["settings"], sections, start, length)
     parts = len(plan)
     seed = random.randint(1, 2 ** 31)
+    enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
 
     async def picture(i: int, n: int | None) -> str:
         """A new scene's picture, cropped to the format and sent to the engine."""
@@ -2397,7 +2398,8 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                                                  "-i", str(staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
                                                  "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
         audio = await _upload(wav, f"ltx-{token}-{i}.wav")
-        graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}")
+        graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}",
+                                    enhance=enhance)
         job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
 
         async def watch(i: int = i) -> None:
@@ -2412,6 +2414,9 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
             result = await _run_graph("animate", job_id, graph)
         finally:
             watcher.cancel()
+        if enhance:
+            part["enhanced"] = extract_text_output(result, "PreviewAny") or ""
+            log.info("animation %s part %d: the enhancer wrote: %s", job_id, i + 1, part["enhanced"])
         outs = _outputs_of(result, ("YeufonicSaveClip",))
         video = next((o["videos"][0] for o in outs if o.get("videos")), None)
         last = next((o["images"][0] for o in outs if o.get("images")), None)
@@ -2445,7 +2450,8 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
             "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
     await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
     return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
-                    "plan": [{k: p[k] for k in ("at", "frames", "new", "prompt")} for p in plan]}
+                    "enhanced": enhance,
+                    "plan": [{k: p[k] for k in ("at", "frames", "new", "prompt", "enhanced") if k in p} for p in plan]}
 
 
 async def _picture_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict, dict]:

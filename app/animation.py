@@ -58,6 +58,8 @@ DEFAULTS: dict[str, Any] = {
     # video from the cover and the take's audio, from what ltx_prompt says happens.
     "engine": "picture",
     "ltx_prompt": "",
+    # LTX's prompt enhancer (on trial): Gemma rewrites each part's words in LTX's caption style, seeing its first frame.
+    "ltx_enhance": False,
 }
 
 # Jobs asked for, by id: {take_id, preview, format, length, start, state, progress, error, ...}.  Kept in memory; a
@@ -99,6 +101,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["elements"] = elements
     out["engine"] = raw.get("engine") if raw.get("engine") in ENGINES else DEFAULTS["engine"]
     out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:2000]
+    out["ltx_enhance"] = raw.get("ltx_enhance") is True
     return out
 
 
@@ -357,7 +360,7 @@ def picture_for_cue(take_id: str, n: int | None) -> Path:
 
 
 def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
-              strength: float = 0.7) -> dict[str, Any]:
+              strength: float = 0.7, enhance: bool = False) -> dict[str, Any]:
     """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
     encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
     pass; the frames saved as a clip."""
@@ -404,6 +407,18 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
                                   "temporal_size": 64, "temporal_overlap": 16}),
         "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
+    if enhance:
+        # LTX's prompt enhancer on the app's Gemma (its own instructions, looking at the part's first frame); what it
+        # wrote comes back through PreviewAny.  The last sentence because it once misspelt a cover's title.
+        g["6"] = ("CLIPLoader", {"clip_name": config.LYRICS_MODEL, "type": "ltxv", "device": "default"})
+        g["7"] = ("TextGenerateLTX2Prompt", {
+            "clip": ["6", 0], "image": ["11", 0], "max_length": 600, "thinking": False, "use_default_template": True,
+            "prompt": prompt.strip() + " Any lettering in the picture stays exactly as it is written.",
+            "sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.15,
+            "sampling_mode.seed": seed})
+        g["8"] = ("PreviewAny", {"source": ["7", 0]})
+        g["20"] = ("CLIPTextEncode", {"text": ["7", 0], "clip": ["3", 0]})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
