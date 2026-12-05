@@ -528,6 +528,8 @@ Clique em **Piano roll** na janela da partitura para abrir o editor MIDI visual.
 
 O editor mostra as duas vozes da partitura ao mesmo tempo — **Vocal** (a melodia cantada principal em azul-celeste) e **Ins** (o acompanhamento instrumental em âmbar quente). As duas vozes estão sempre totalmente ativas, visíveis, selecionáveis e editáveis. Os botões **Desenhar** no canto superior esquerdo escolhem a que voz as notas novas são atribuídas quando você clica para adicioná-las.
 
+A faixa **Vocal** é uma única linha cantada: um render canta a sua melodia, por isso as notas empilhadas aí (uma harmonia escrita sobre a melodia) não são cantadas, e o piano roll avisa junto do tom e do andamento. Uma nota empilhada não recebe palavra própria, e as palavras seguintes ficam no lugar. Para harmonias, peça-as no estilo (por exemplo "vocal harmonies" ou "backing vocals").
+
 #### Editar notas {#editing-notes}
 
 - **Adicionar uma nota:** clique em uma célula vazia da grelha para criar uma nota nessa altura e nesse momento. A nota toca de imediato para você ouvir o tom.

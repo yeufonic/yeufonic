@@ -528,6 +528,8 @@ Cliquez sur **Piano roll** dans la fenêtre de partition pour ouvrir l’éditeu
 
 L’éditeur affiche les deux voix de la partition à la fois — **Vocal** (la mélodie chantée principale en bleu ciel) et **Ins** (l’accompagnement instrumental en ambre chaud). Les deux voix sont toujours pleinement actives, visibles, sélectionnables et modifiables. Les boutons **Dessiner** en haut à gauche choisissent à quelle voix sont attribuées les nouvelles notes quand vous cliquez pour en ajouter.
 
+La piste **Vocal** est une seule ligne chantée : un rendu chante sa mélodie, donc les notes empilées (une harmonie écrite au-dessus de la mélodie) ne sont pas chantées, et le rouleau l’indique à côté de la tonalité et du tempo. Une note empilée ne prend pas de mot à elle, et les mots suivants restent à leur place. Pour des harmonies, demandez-les dans le style (par exemple « vocal harmonies » ou « backing vocals »).
+
 #### Modifier les notes {#editing-notes}
 
 - **Ajouter une note :** cliquez sur une case vide de la grille pour créer une note à cette hauteur et ce moment. La note sonne aussitôt pour que vous entendiez son ton.

@@ -682,13 +682,13 @@
               return rn.voice === lastMusicVoice && rn.barIndex === barNum;
             });
             barNotes.sort(function (a, b) { return a.tickInBar - b.tickInBar; });
-            for (var bnIdx = 0; bnIdx < barNotes.length && bnIdx < tokens.length; bnIdx++) {
-              var tVal = tokens[bnIdx];
-              if (tVal === '*' || tVal === '_') {
-                barNotes[bnIdx].lyric = '';
-              } else {
-                barNotes[bnIdx].lyric = tVal;
-              }
+            // A syllable to each note or chord: the notes of a chord all start together and share one.
+            var slot = -1, lastTick = null;
+            for (var bnIdx = 0; bnIdx < barNotes.length; bnIdx++) {
+              if (barNotes[bnIdx].tickInBar !== lastTick) { slot++; lastTick = barNotes[bnIdx].tickInBar; }
+              if (slot >= tokens.length) { break; }
+              var tVal = tokens[slot];
+              barNotes[bnIdx].lyric = (tVal === '*' || tVal === '_') ? '' : tVal;
             }
           }
         }
@@ -1065,9 +1065,14 @@
               if (chordMap[curBarTick]) {
                 barStr += '"' + chordMap[curBarTick] + '"';
               }
-              var dur = group[0].durationTicks;
+              // A line of the score holds one note (or one chord) at a time: notes that start together are a
+              // chord, as long as the longest of them, and one that is still sounding when the next starts is
+              // cut there.  Laid end to end instead, the bar ran past its length and every later bar moved.
+              var nextTick = ti + 1 < sortedTicks.length ? sortedTicks[ti + 1] : ticksPerBar;
+              var longest = Math.max.apply(null, group.map(function (g) { return g.durationTicks; }));
+              var dur = Math.max(1, Math.min(longest, nextTick - tVal));
               var dStr = dur > 1 ? String(dur) : "";
-              var tStr = group[0].tied ? "-" : "";
+              var tStr = group.some(function (g) { return g.tied && g.durationTicks === dur; }) ? "-" : "";
               if (group.length === 1) {
                 var nStr = spell(group[0].pitch);
                 barStr += nStr + dStr + tStr;
@@ -1086,15 +1091,22 @@
           barBuffer.push(barStr);
 
           if (voiceName === "Vocal") {
+            // One syllable to a note or a chord, as the score reads them: a harmony note stacked on the tune
+            // takes no word of its own (written per note, each one moved every later word a note along).  Of
+            // the notes that start together, a word beats a hold, and the lowest note's word is taken.
             var barLyricTokens = [];
+            var lyricTicks = {};
             for (var si = 0; si < segs.length; si++) {
               var segItem = segs[si];
-              if (segItem.lyric) {
-                barLyricTokens.push(segItem.lyric);
-              } else {
-                barLyricTokens.push("*");
+              var have = lyricTicks[segItem.tickInBar];
+              var rank = function (x) { return !x ? 0 : (x.lyric === '_' ? 1 : 2); };
+              if (!have || rank(segItem) > rank(have) || (rank(segItem) === rank(have) && segItem.pitch < have.pitch)) {
+                lyricTicks[segItem.tickInBar] = segItem;
               }
             }
+            Object.keys(lyricTicks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (tk) {
+              barLyricTokens.push(lyricTicks[tk].lyric ? lyricTicks[tk].lyric : "*");
+            });
             while (barLyricTokens.length > 0 && barLyricTokens[barLyricTokens.length - 1] === "*") {
               barLyricTokens.pop();
             }
@@ -1489,6 +1501,17 @@
       var metaEl = document.getElementById('roll-meta');
       if (metaEl && this.model) {
         metaEl.textContent = t('Key {key} • {value} • {bpm} BPM', { key: this.model.key, value: this.model.meter || (this.model.ticksPerBar === 16 ? '4/4' : t('Metre')), bpm: this.model.bpm });
+        // The render sings one line from the Vocal lane: notes stacked or overlapping there are not sung as a
+        // harmony, so say so once they are there (the score keeps one note or chord at a time).
+        var vocal = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; })
+          .sort(function (a, b) { return a.startTick - b.startTick; });
+        var stacked = false, reach = -1;
+        for (var vn = 0; vn < vocal.length && !stacked; vn++) {
+          if (vocal[vn].startTick < reach) { stacked = true; }
+          reach = Math.max(reach, vocal[vn].startTick + vocal[vn].durationTicks);
+        }
+        metaEl.classList.toggle('roll-meta-warn', stacked);
+        if (stacked) { metaEl.textContent += ' • ' + t('The Vocal lane sings one line: stacked notes are not sung as harmony'); }
       }
     },
 

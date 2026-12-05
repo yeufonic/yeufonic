@@ -593,6 +593,8 @@ Click **Piano Roll** in the score window to open the visual MIDI editor. Rather 
 
 The editor displays both score voices simultaneously — **Vocal** (the lead singing melody in sky blue) and **Ins** (the instrumental accompaniment in warm amber). Both voices are always fully active, visible, selectable, and editable. The **Draw** buttons at the top left choose which voice new notes will be assigned to when you click to add notes.
 
+The **Vocal** lane is one sung line: a render sings its melody, so notes stacked there (a harmony written over the tune) are not sung, and the roll says so beside the key and tempo. A stacked note takes no word of its own, and the words after it stay in place. For harmonies, ask for them in the style (for example "vocal harmonies" or "backing vocals").
+
 #### Editing notes
 
 - **Add a note:** Click any empty cell on the grid to create a note at that pitch and time. The note auditions immediately so you can hear its tone.

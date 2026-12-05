@@ -10464,3 +10464,4 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-apply-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-apply-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .art-apply-all { display: inline-flex; gap: 6px; }
+#roll-meta.roll-meta-warn { color: var(--warn, #c8902a); }

@@ -3594,5 +3594,6 @@
  "set by TRAIN_MAX_MINUTES": "TRAIN_MAX_MINUTES로 설정됨",
  "No installer URL available for this update": "이 업데이트의 설치 프로그램 URL이 없습니다",
  "Checksum mismatch: expected {expected_hash}, got {actual_hash}": "체크섬 불일치: 예상 {expected_hash}, 실제 {actual_hash}",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "The Vocal lane sings one line: stacked notes are not sung as harmony": "Vocal 레인은 한 줄만 부릅니다. 겹친 음표는 화음으로 불리지 않습니다"
 }

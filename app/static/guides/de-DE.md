@@ -528,6 +528,8 @@ Klicke im Partiturfenster auf **Piano Roll**, um den visuellen MIDI-Editor zu ö
 
 Der Editor zeigt beide Partiturstimmen gleichzeitig — **Vocal** (die gesungene Hauptmelodie in Himmelblau) und **Ins** (die instrumentale Begleitung in warmem Bernstein). Beide Stimmen sind immer voll aktiv, sichtbar, auswählbar und bearbeitbar. Die Schaltflächen **Zeichnen** oben links wählen, welcher Stimme neue Noten zugeordnet werden, wenn du klickst, um Noten hinzuzufügen.
 
+Die **Vocal**-Spur ist eine gesungene Stimme: Ein Render singt ihre Melodie, gestapelte Noten (eine über die Melodie geschriebene Harmonie) werden also nicht gesungen, und die Rolle zeigt das neben Tonart und Tempo an. Eine gestapelte Note bekommt kein eigenes Wort, und die Wörter danach bleiben an ihrem Platz. Harmonien wünschst du dir im Stil (zum Beispiel „vocal harmonies“ oder „backing vocals“).
+
 #### Noten bearbeiten {#editing-notes}
 
 - **Eine Note hinzufügen:** Klicke auf eine leere Zelle im Raster, um eine Note bei dieser Tonhöhe und Zeit zu erzeugen. Die Note erklingt sofort, sodass du ihren Ton hörst.

@@ -528,6 +528,8 @@ Klik op **Pianoroll** in het partituurvenster om de visuele MIDI-editor te opene
 
 De editor toont beide stemmen van de partituur tegelijk — **Vocal** (de hoofdzangmelodie in hemelsblauw) en **Ins** (de instrumentale begeleiding in warm amber). Beide stemmen zijn altijd volledig actief, zichtbaar, selecteerbaar en bewerkbaar. De knoppen **Tekenen** linksboven kiezen aan welke stem nieuwe noten worden toegewezen als je klikt om ze toe te voegen.
 
+De **Vocal**-baan is één gezongen lijn: een render zingt de melodie ervan, dus noten die daar gestapeld staan (een harmonie boven de melodie) worden niet gezongen, en de rol meldt dat naast toonsoort en tempo. Een gestapelde noot krijgt geen eigen woord en de woorden erna blijven op hun plaats. Wil je harmonieën, vraag er dan om in de stijl (bijvoorbeeld "vocal harmonies" of "backing vocals").
+
 #### Noten bewerken {#editing-notes}
 
 - **Een noot toevoegen:** klik op een lege cel in het raster om een noot op die toonhoogte en dat moment te maken. De noot klinkt meteen zodat je de toon hoort.
