@@ -428,7 +428,7 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
 
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       sections: list[dict[str, Any]], current: str = "") -> str:
-    """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.3) over a take's sections:
+    """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, then a cue line per section saying what happens in it, in the form the Animate tab reads
     ("chorus 1: ...", "bridge new: ...").  The take's title, style and words, and the picture's description: never an
     artist."""

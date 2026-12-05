@@ -54,7 +54,7 @@ DEFAULTS: dict[str, Any] = {
     "life_shadows": 30,
     "life_beat": 50,
     "wind": "right",
-    # How it is made: "picture" moves the cover itself (the node above); "ltx" has a video model (LTX-2.3) make a
+    # How it is made: "picture" moves the cover itself (the node above); "ltx" has a video model (LTX-2.5) make a
     # video from the cover and the take's audio, from what ltx_prompt says happens.
     "engine": "picture",
     "ltx_prompt": "",
@@ -195,18 +195,17 @@ def picture_stamp(take_id: str) -> str:
 # ------------------------------------------------------------------------------------------------ the video model
 
 LTX_FILES = {
-    "unet": "ltx-2.3-22b-distilled-1.1_transformer_only_int8_convrot.safetensors",
-    "vae": "LTX23_video_vae_bf16.safetensors",
-    "text": "gemma_3_12B_it_fp8_scaled.safetensors",
-    "projection": "ltx-2.3_text_projection_bf16.safetensors",
-    "audio_vae": "LTX23_audio_vae_bf16.safetensors",
-    "upscaler": "ltx-2.3-spatial-upscaler-x2-1.1.safetensors",
+    "unet": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "vae": "ltx-2.5-video-vae-bf16.safetensors",
+    "text": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",   # Gemma 4 12B with LTX's projection
+    "audio_vae": "ltx-2.5-audio-vae-bf16.safetensors",
+    "upscaler": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
 }
 # What LTX draws for each format (a half-size pass, then the x2 upscaler), scaled up to FORMATS afterwards.
 LTX_SIZES = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
 LTX_FPS = 24
 LTX_SEGMENT = 10.0        # seconds per run; a longer stretch is several, each starting from the last one's end
-LTX_NEGATIVE = "pc game, console game, video game, cartoon, childish, ugly, text, watermark, subtitles, letters"
+LTX_NEGATIVE = "pc game, console game, video game, cartoon, childish, ugly"   # not "text": a cover's title is wanted
 
 
 def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> str:
@@ -359,14 +358,15 @@ def picture_for_cue(take_id: str, n: int | None) -> Path:
 
 def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
               strength: float = 0.7) -> dict[str, Any]:
-    """LTX-2.3 from a picture and a stretch of audio (ComfyUI's own image+audio-to-video recipe, with the split int8
-    model): a half-size pass hearing the audio, the x2 upscaler, and a refining pass; the frames saved as a clip."""
+    """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
+    encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
+    pass; the frames saved as a clip."""
     f = LTX_FILES
     g = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
         "2": ("VAELoader", {"vae_name": f["vae"]}),
-        "3": ("LTXAVTextEncoderLoader", {"text_encoder": f["text"], "ckpt_name": f["projection"], "device": "default"}),
-        "4": ("LTXVAudioVAELoader", {"ckpt_name": f["audio_vae"]}),
+        "3": ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"}),
+        "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
         "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
         "10": ("LoadImage", {"image": image}),
         "11": ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18}),
@@ -381,26 +381,27 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
         "31": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0], "strength": strength,
                                          "bypass": False}),
         "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0], "audio_latent": ["15", 0]}),
-        "33": ("CFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1], "cfg": 1.0}),
+        "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
         "34": ("RandomNoise", {"noise_seed": seed}),
-        "35": ("KSamplerSelect", {"sampler_name": "euler"}),
+        "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
         "36": ("ManualSigmas", {"sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"}),
         "37": ("SamplerCustomAdvanced", {"noise": ["34", 0], "guider": ["33", 0], "sampler": ["35", 0],
                                          "sigmas": ["36", 0], "latent_image": ["32", 0]}),
         "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
-        "39": ("LTXVCropGuides", {"positive": ["22", 0], "negative": ["22", 1], "latent": ["38", 0]}),
         "40": ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
         "41": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0], "strength": 1.0,
                                          "bypass": False}),
         "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0], "audio_latent": ["38", 1]}),
-        "43": ("CFGGuider", {"model": ["1", 0], "positive": ["39", 0], "negative": ["39", 1], "cfg": 1.0}),
+        "43": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
         "44": ("RandomNoise", {"noise_seed": seed + 1}),
         "45": ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"}),
         "46": ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
                                          "sigmas": ["45", 0], "latent_image": ["42", 0]}),
         "47": ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]}),
-        "48": ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 768, "overlap": 64,
-                                  "temporal_size": 4096, "temporal_overlap": 4}),
+        "48": ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                  "temporal_size": 64, "temporal_overlap": 16}),
         "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}

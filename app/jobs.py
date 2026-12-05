@@ -2325,7 +2325,7 @@ def can_animate() -> bool:
 
 
 def can_ltx() -> bool:
-    """Whether the engine can make an animated cover with the video model (LTX-2.3 is installed)."""
+    """Whether the engine can make an animated cover with the video model (LTX-2.5 is installed)."""
     return bool((getattr(ENGINE, "options", None) or {}).get("ltx"))
 
 
@@ -2350,7 +2350,7 @@ async def cancel_animation(job_id: str) -> bool:
 
 
 async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
-    """A video model's take on the cover (LTX-2.3): the picture cropped to the format, then the stretch of the song
+    """A video model's take on the cover (LTX-2.5): the picture cropped to the format, then the stretch of the song
     made in parts of about LTX_SEGMENT seconds, each hearing its own stretch of the take and starting from the last
     frame of the one before, joined and scaled to the format.  Returns the silent video and what it covers."""
     import random
@@ -2444,7 +2444,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "medium",
             "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
     await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
-    return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.3",
+    return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
                     "plan": [{k: p[k] for k in ("at", "frames", "new", "prompt")} for p in plan]}
 
 
@@ -3575,7 +3575,7 @@ def unload_when_idle(kind: str = "") -> bool:
         return False
     if kind == "art":   # the next picture goes only when no song is waiting or under way (next_gpu_job)
         return not (ART_WAITING and QUEUE.empty() and not songs_in_flight())
-    if kind == "animate":   # the video model (LTX-2.3) is larger than the card: left loaded, it holds the card idle
+    if kind == "animate":   # the video model (LTX-2.5) is larger than the card: left loaded, it holds the card idle
         return QUEUE.empty()
     wanted = ENGINE.shares_memory if setting == "auto" else setting in ("1", "true", "yes", "on")
     return wanted and QUEUE.empty() and not ART_WAITING

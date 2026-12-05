@@ -484,9 +484,10 @@ class Engine:
                         "separate": "Yue2Separate" in info,
                         "hear": "Yue2Hear" in info,
                         "animate": "YeufonicAnimate" in info,
-                        # The video model (LTX-2.3) for animated covers: its model is here and the engine can save it.
-                        "ltx": ("ltx-2.3-22b-distilled-1.1_transformer_only_int8_convrot.safetensors" in unets
-                                and "LTXVAudioVAEEncode" in info and "YeufonicSaveClip" in info),
+                        # The video model (LTX-2.5) for animated covers: its model is here and the engine can save it.
+                        "ltx": ("ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" in unets
+                                and "LTXVAudioVAEEncode" in info and "LTXVDualCFGGuider" in info
+                                and "YeufonicSaveClip" in info),
                         # Lyrics are optional: without Gemma or the node, the button is greyed out.
                         "lyrics": "TextGenerate" in info and config.LYRICS_MODEL in text_models,
                         "instrumental": config.INSTRUMENTAL_LORA in loras,

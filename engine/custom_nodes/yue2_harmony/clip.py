@@ -1,6 +1,6 @@
 """Yeufonic: frames from a video model saved as a clip, with its last frame (#86).
 
-YeufonicSaveClip takes the frames LTX-2.3 decoded and writes them as an mp4 (no sound) and the last frame as a PNG,
+YeufonicSaveClip takes the frames LTX-2.5 decoded and writes them as an mp4 (no sound) and the last frame as a PNG,
 so the app can start the next stretch of the song from where this one ended.
 """
 from __future__ import annotations

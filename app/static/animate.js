@@ -184,9 +184,9 @@
       seg('engine', [['picture', 'Moving picture'], ['ltx', 'Video model']], s.engine || 'picture');
     if (ltx) {
       if (!d.ltx) {
-        html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.3) is not installed in the engine.')) + '</p>';
+        html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.5) is not installed in the engine.')) + '</p>';
       }
-      html += '<p class="art-hint">' + esc(t('LTX-2.3 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
+      html += '<p class="art-hint">' + esc(t('LTX-2.5 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
         '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="8">' + esc(s.ltx_prompt || d.ltx_prompt_default || '') + '</textarea>' +
         '<p class="art-hint">' + esc(t('It starts from the picture\'s own description: change it to say how things move. Each run is new: make it again for another take on it.')) + '</p>' +
         '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). The buttons below add one at a section. Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
