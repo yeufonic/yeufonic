@@ -2372,8 +2372,12 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     w, h = animation.LTX_SIZES[job["format"]]
     out_w, out_h = animation.FORMATS[job["format"]]
     sections = (animation.timing_of(take.get("abc")) or {}).get("sections") or []
-    plan = animation.ltx_plan(take_id, job["settings"], sections, start, length)
+    lines = animation.sung_lines(take.get("abc"), library.sung_words(take.get("kind"), take.get("lyrics")))
+    plan = animation.ltx_plan(take_id, job["settings"], sections, start, length, lines)
     parts = len(plan)
+    for i, p in enumerate(plan):
+        log.info("animation %s part %d: %.2f-%.2f s, %d frames%s%s", job_id, i + 1, p["at"], p["until"], p["frames"],
+                 ", new scene" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
     seed = random.randint(1, 2 ** 31)
     enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
 
@@ -2394,7 +2398,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         seconds = part["frames"] / animation.LTX_FPS
         wav = work / f"a{i}.wav"
         # -t after the input: it limits what is written, so apad (silence past the song's end) stops there
-        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['at']:.3f}",
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['audio_at']:.3f}",
                                                  "-i", str(staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
                                                  "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
         audio = await _upload(wav, f"ltx-{token}-{i}.wav")
@@ -2451,7 +2455,8 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
     return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
                     "enhanced": enhance,
-                    "plan": [{k: p[k] for k in ("at", "frames", "new", "prompt", "enhanced") if k in p} for p in plan]}
+                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "new", "prompt", "sung", "enhanced") if k in p}
+                             for p in plan]}
 
 
 async def _picture_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict, dict]:

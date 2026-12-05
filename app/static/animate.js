@@ -199,6 +199,11 @@
           '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
           '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       }
+      html += '<label class="art-toggle">' +
+        '<span class="art-toggle-text"><strong>' + esc(t('Sung words')) + '</strong>' +
+        '<small>' + esc(t('Each part is told the words sung in it, for the singer\'s lips to follow.')) + '</small></span>' +
+        '<input type="checkbox" data-anim-words' + (s.ltx_words !== false ? ' checked' : '') + '>' +
+        '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       var cueSecs = ltxSections(d);
       if (cueSecs.length && d.storyline) {
         html += '<div class="anim-story-row">' +
@@ -386,6 +391,8 @@
     if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
     if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); }); }
+    var wordsBox = body.querySelector('[data-anim-words]');
+    if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
     body.querySelectorAll('[data-anim-cue]').forEach(function (b) {
       b.addEventListener('click', function () {
         var box = body.querySelector('#anim-ltx-prompt');

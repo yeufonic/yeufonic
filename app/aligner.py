@@ -421,6 +421,7 @@ def assign_lyrics_to_vocal_notes(
         first = groups[gi]["members"][0]
         first["lyric"] = tok["tok"]
         first["lyric_section"] = tok["owner"]
+        first["line_start"], first["line_end"] = tok["line_start"], tok["line_end"]
         count += 1
     return count
 
@@ -451,7 +452,8 @@ def sung_sections(lyrics_text: str) -> list[dict[str, Any]]:
 MIN_SUNG_NOTES = 4
 
 
-def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False) -> str:
+def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False,
+                        notes_out: list | None = None) -> str:
     """Embed lyrics into an ABC score with accurate w: lines matched to vocal melody notes.
 
     Preserves ABC headers, chords, instrument staves, and section markers.  The sections keep the names the score
@@ -459,6 +461,9 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     them from the lyrics.  Renamed from words that were out of step with the sections (sections moved and words
     not), a transcribed score's sections were named for the wrong music, and the render sang a chorus's words to
     a verse.
+    
+    With `notes_out`, the Vocal notes are added to it as they were given words: each with its tick, length and
+    syllable, and whether the syllable opens or closes its line (the Animate tab times the sung lines from them).
     """
     if not abc_text or not lyrics_text or not lyrics_text.strip():
         return abc_text
@@ -722,6 +727,9 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         for lsi in lyric_sections:
             all_lines.extend(lsi["lines"])
         assigned_count += assign_lyrics_to_vocal_notes(all_lines, vocal_notes, ticks_per_bar)
+
+    if notes_out is not None:
+        notes_out.extend(vocal_notes)
 
     # Reconstruct ABC text with w: lines
     out_lines = []

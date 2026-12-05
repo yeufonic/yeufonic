@@ -3216,8 +3216,12 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
         raise HTTPException(400, "this take's score names no sections to write a storyline over")
     base, _ = animation.parse_cues(body.text or "", sections)
     scene = base or animation.ltx_prompt(take_id, {})
-    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "",
-                                    library.sung_words(take["kind"], take["lyrics"]), cues, body.text or "")
+    words = library.sung_words(take["kind"], take["lyrics"])
+    lines = animation.sung_lines(take["abc"], words)
+    if lines:
+        for c in cues:
+            c["sung"] = bool(animation.sung_in(c["start"], c["end"], lines))
+    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "")
     try:
         if gemma:
             if jobs.songs_in_flight():

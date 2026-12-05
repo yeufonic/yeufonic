@@ -432,7 +432,9 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     the scene in one line, then a cue line per section saying what happens in it, in the form the Animate tab reads
     ("chorus 1: ...", "bridge new: ...").  The take's title, style and words, and the picture's description: never an
     artist."""
-    listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds)"
+    def kind(s: dict) -> str:
+        return {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "")
+    listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds{kind(s)})"
                         for s in sections)
     parts = [
         "You are a music video director writing shot descriptions for an AI video model.",
@@ -446,12 +448,17 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         "Line 1: the scene and its characters as they are in the picture, in one paragraph on one line.\n"
+        "Line 2: 'Singer: ' then the person who sings the song as they look on screen, in one sentence: age, hair, "
+        "face, clothes (the same person all through the video), or 'Singer: none' for a video with no singer.\n"
         "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
         "happens in that section: '<section>: <what happens>'.\n"
         "Rules for each section's line: present tense, 30 to 60 words, concrete visible actions and movement "
         "(people, things, light, weather) and one camera move; the energy follows the music (quiet sections calm, "
         "choruses fuller); the same characters and place carry on from section to section, and the story builds. "
-        "No on-screen text, no dialogue, no sounds. "
+        "In a sung section the singer sings to the camera: keep their face and mouth in clear view, head and shoulders, "
+        "the camera steady or moving slowly. Do not write out the lyrics: the sung words are added to each section "
+        "for you. In an instrumental section no one sings: wider shots of the place and what happens in it. "
+        "No on-screen text. "
         "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
         "description of the new shot, its people and place>', since that section starts afresh from the cover.",
     ]
