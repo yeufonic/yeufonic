@@ -426,6 +426,50 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
     return tags
 
 
+async def video_storyline(scene: str, title: str, style: str, lyrics_text: str,
+                          sections: list[dict[str, Any]], current: str = "") -> str:
+    """A storyline for the video model (LTX-2.3) over a take's sections: the scene in one line, then a cue line per
+    section saying what happens in it, in the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").
+    Sends the take's title, style and words, and the picture's description: never an artist."""
+    log.info("Starting external LLM video storyline for '%s'", title)
+    listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds)"
+                        for s in sections)
+    parts = [
+        "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
+        "The video starts on the cover picture and follows the song's sections.",
+        f"\nThe cover picture: {scene.strip()}",
+        f"Song title: {title}" if title else "",
+        f"Musical style: {style}" if style else "",
+        f"Lyrics:\n{lyrics_text.strip()[:3000]}" if lyrics_text and lyrics_text.strip() else "",
+        f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if current.strip() else "",
+        f"\nThe sections, in order:\n{listing}",
+        "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
+        "Line 1: the scene and its characters as they are in the picture, in one paragraph on one line.\n"
+        "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
+        "happens in that section: '<section>: <what happens>'.\n"
+        "Rules for each section's line: present tense, 30 to 60 words, concrete visible actions and movement "
+        "(people, things, light, weather) and one camera move; the energy follows the music (quiet sections calm, "
+        "choruses fuller); the same characters and place carry on from section to section, and the story builds. "
+        "No on-screen text, no dialogue, no sounds. "
+        "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
+        "description of the new shot, its people and place>', since that section starts afresh from the cover.",
+    ]
+    messages = [
+        {"role": "system", "content": "You are a music video director writing shot descriptions for an AI video "
+                                      "model. Output only the requested lines."},
+        {"role": "user", "content": "\n".join(x for x in parts if x)},
+    ]
+    reply = await chat_complete(messages, temperature=0.8, max_tokens=4096, timeout=180)
+    lines = []
+    for line in reply.replace("\r", "").splitlines():
+        line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).replace("**", "").strip()
+        if line and not line.startswith("```"):
+            lines.append(line)
+    text = "\n".join(lines)
+    log.info("Finished external LLM video storyline for '%s' (%d lines)", title, len(lines))
+    return text
+
+
 # The tags a corpus draft may use: YuE2's own section names.
 SECTION_NAMES = {"intro": "Intro", "verse": "Verse", "pre-chorus": "Pre-Chorus", "prechorus": "Pre-Chorus",
                  "chorus": "Chorus", "bridge": "Bridge", "outro": "Outro"}

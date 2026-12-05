@@ -193,6 +193,15 @@
         '' +
         (s.ltx_prompt ? ' <button type="button" class="link" data-anim-ltx-reset>' + esc(t('Back to the description')) + '</button>' : '') + '</p>';
       var cueSecs = ltxSections(d);
+      if (cueSecs.length && d.storyline) {
+        html += '<div class="anim-story-row">' +
+          '<button type="button" class="ghost small" data-anim-storyline' + (A.storyBusy ? ' disabled' : '') + '>' +
+            esc(A.storyBusy ? t('Writing…') : t('Write a storyline')) + '</button>' +
+          (A.storyPrev != null && !A.storyBusy ? ' <button type="button" class="link" data-anim-story-undo>' + esc(t('Undo')) + '</button>' : '') +
+          '<span class="art-hint">' + esc(t('The LLM writes what happens in each section, from the description and the words.')) + '</span>' +
+        '</div>' +
+        (A.storyError ? '<p class="art-hint anim-error">' + esc(A.storyError) + '</p>' : '');
+      }
       if (cueSecs.length) {
         html += '<div class="art-field"><label>' + esc(t('Add a cue at')) + '</label>' +
           '<div class="anim-chips">' + cueSecs.map(function (c) {
@@ -381,6 +390,33 @@
         box.scrollTop = box.scrollHeight;
       });
     });
+    var story = body.querySelector('[data-anim-storyline]');
+    if (story) {
+      story.addEventListener('click', function () {
+        var box = body.querySelector('#anim-ltx-prompt');
+        var current = box ? box.value : (A.settings.ltx_prompt || '');
+        A.storyBusy = true;
+        A.storyError = '';
+        repaint();
+        api(base() + '/storyline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: current }) })
+          .then(function (r) {
+            A.storyPrev = current;
+            A.settings.ltx_prompt = r.text;
+            saveSoon();
+          })
+          .catch(function (err) { A.storyError = tr(err.message || String(err)); })
+          .then(function () { A.storyBusy = false; repaint(); });
+      });
+    }
+    var storyUndo = body.querySelector('[data-anim-story-undo]');
+    if (storyUndo) {
+      storyUndo.addEventListener('click', function () {
+        A.settings.ltx_prompt = A.storyPrev || '';
+        A.storyPrev = null;
+        saveSoon();
+        repaint();
+      });
+    }
     var ltxReset = body.querySelector('[data-anim-ltx-reset]');
     if (ltxReset) { ltxReset.addEventListener('click', function () { A.settings.ltx_prompt = ''; saveSoon(); repaint(); }); }
     var bars = body.querySelector('#anim-shot-bars');

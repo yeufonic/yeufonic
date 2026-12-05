@@ -253,6 +253,23 @@ def _section_times(label: str, sections: list) -> list[float]:
     return hits
 
 
+def cue_sections(sections: list, total: float) -> list[dict[str, Any]]:
+    """The score's sections as the Animate tab offers them for cues: a name that comes more than once is numbered
+    ("chorus 2"), with where each starts and ends."""
+    named = [sc for sc in sections if sc.get("name") and sc["name"] != "silence"]
+    count: dict[str, int] = {}
+    for sc in named:
+        count[sc["name"]] = count.get(sc["name"], 0) + 1
+    seen: dict[str, int] = {}
+    out = []
+    for i, sc in enumerate(named):
+        seen[sc["name"]] = seen.get(sc["name"], 0) + 1
+        cue = f"{sc['name']} {seen[sc['name']]}" if count[sc["name"]] > 1 else sc["name"]
+        end = float(named[i + 1]["start"]) if i + 1 < len(named) else total
+        out.append({"cue": cue, "start": float(sc["start"]), "end": max(end, float(sc["start"]))})
+    return out
+
+
 def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
     """The description with its cues taken out, and the cues: lines that start with a time in the song ("1:05 they
     begin to dance"), or with a section of the score ("chorus: the camera rises"); "new" after either starts a new

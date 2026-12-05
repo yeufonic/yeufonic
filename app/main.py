@@ -3170,6 +3170,7 @@ def take_animation(take_id: str) -> dict:
             "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
+            "storyline": llm.is_external_enabled(),
             "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
             "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
@@ -3192,6 +3193,36 @@ def _preview_info(take_id: str) -> dict | None:
 def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
     _animation_take(take_id)
     return {"settings": animation.save_settings(take_id, body)}
+
+
+class StorylineIn(BaseModel):
+    text: str = ""
+
+
+@app.post("/api/takes/{take_id}/animation/storyline")
+async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
+    """The external LLM writes the video model's description as a storyline: the scene, then a cue for each section
+    of the score.  Starts from what is in the box (its ideas kept), else the picture's own description."""
+    _animation_take(take_id)
+    if not llm.is_external_enabled():
+        raise HTTPException(400, "a storyline is written by the external LLM, which is not set in Settings")
+    take = one("SELECT title, style, kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
+    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    cues = animation.cue_sections(sections, float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 0))
+    if not cues:
+        raise HTTPException(400, "this take's score names no sections to write a storyline over")
+    base, _ = animation.parse_cues(body.text or "", sections)
+    scene = base or animation.ltx_prompt(take_id, {})
+    try:
+        text = await llm.video_storyline(scene, take["title"] or "", take["style"] or "",
+                                         library.sung_words(take["kind"], take["lyrics"]), cues, body.text or "")
+    except Exception as exc:  # noqa: BLE001
+        llm.record_alert_from_exception(exc)
+        raise HTTPException(502, f"the LLM could not write a storyline: {exc}") from exc
+    found = animation.parse_cues(text, sections)[1]
+    if not found:
+        raise HTTPException(502, "the LLM's reply had no section cues; try again")
+    return {"text": text, "cues": len(found)}
 
 
 @app.post("/api/takes/{take_id}/animation/render")
