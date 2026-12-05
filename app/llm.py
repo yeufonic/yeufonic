@@ -427,11 +427,12 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
 
 
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
-                      sections: list[dict[str, Any]], current: str = "") -> str:
+                      sections: list[dict[str, Any]], current: str = "", picture: str = "") -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
-    the scene in one line, then a cue line per section saying what happens in it, in the form the Animate tab reads
-    ("chorus 1: ...", "bridge new: ...").  The take's title, style and words, and the picture's description: never an
-    artist."""
+    the scene in one line, the singer as they look, then a cue line per section saying what the story shots show, in
+    the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").  The singer's own shots are the app's.
+    `picture` says what the picture Gemma is shown is ("the cover", "the singer"); "" when it sees none.  The take's
+    title, style and words, and the picture's description: never an artist."""
     def kind(s: dict) -> str:
         return {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "")
     listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds{kind(s)})"
@@ -439,7 +440,9 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     parts = [
         "You are a music video director writing shot descriptions for an AI video model.",
         "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
-        "The video starts on the cover picture and follows the song's sections.",
+        "The video cuts between two kinds of shot. The singer's shots, head and shoulders singing to the camera, are "
+        "made for you. The story shots, cut in between them and over the instrumental sections, are yours to write.",
+        f"\nThe attached picture is {picture}." if picture else "",
         f"\nThe cover picture: {scene.strip()}",
         f"Song title: {title}" if title else "",
         f"Musical style: {style}" if style else "",
@@ -448,19 +451,19 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         "Line 1: the scene and its characters as they are in the picture, in one paragraph on one line.\n"
-        "Line 2: 'Singer: ' then the person who sings the song as they look on screen, in one sentence: age, hair, "
-        "face, clothes (the same person all through the video), or 'Singer: none' for a video with no singer.\n"
+        "Line 2: 'Singer: ' then the person who sings the song, in one sentence: age, hair, face, clothes, "
+        + ("exactly as they look in the attached picture" if picture else "only as the cover picture's description gives them")
+        + ", inventing nothing (the same person all through the video); or 'Singer: none' for a video with no singer.\n"
         "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
-        "happens in that section: '<section>: <what happens>'.\n"
+        "the story shots in that section show: '<section>: <what happens>'.\n"
         "Rules for each section's line: present tense, 30 to 60 words, concrete visible actions and movement "
         "(people, things, light, weather) and one camera move; the energy follows the music (quiet sections calm, "
         "choruses fuller); the same characters and place carry on from section to section, and the story builds. "
-        "In a sung section the singer sings to the camera: keep their face and mouth in clear view, head and shoulders, "
-        "the camera steady or moving slowly. Do not write out the lyrics: the sung words are added to each section "
-        "for you. In an instrumental section no one sings: wider shots of the place and what happens in it. "
-        "No on-screen text. "
+        "Story shots are wide or medium shots of the place and what happens in it; the singer may be in them, seen "
+        "from a distance, but never singing and never a close-up of their face. Do not write the singer's own shots "
+        "or the lyrics. No on-screen text. "
         "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
-        "description of the new shot, its people and place>', since that section starts afresh from the cover.",
+        "description of the new shot, its people and place>', since that section's story starts afresh from the cover.",
     ]
     return "\n".join(x for x in parts if x)
 

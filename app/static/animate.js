@@ -204,6 +204,22 @@
         '<small>' + esc(t('Each part is told the words sung in it, for the singer\'s lips to follow.')) + '</small></span>' +
         '<input type="checkbox" data-anim-words' + (s.ltx_words !== false ? ' checked' : '') + '>' +
         '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+      html += '<label class="art-toggle">' +
+        '<span class="art-toggle-text"><strong>' + esc(t('Cut away')) + '</strong>' +
+        '<small>' + esc(t('Every other sung line cuts to a story shot instead of the singer.')) + '</small></span>' +
+        '<input type="checkbox" data-anim-cutaways' + (s.ltx_cutaways !== false ? ' checked' : '') + '>' +
+        '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+      var singerHist = d.history || [];
+      html += '<div class="art-field"><label>' + esc(t('Singer picture')) + '</label>' +
+        '<div class="anim-pics">' +
+          '<button type="button" class="anim-pic' + (!s.ltx_singer ? ' on' : '') + '" data-anim-singer="" title="' + esc(t('The cover')) + '">' +
+            '<img src="' + esc(ctx.coverUrl) + '" alt=""></button>' +
+          singerHist.map(function (h) {
+            return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-anim-singer="' + esc(h.id) + '">' +
+              '<img src="/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') + '" alt="" loading="lazy"></button>';
+          }).join('') +
+        '</div>' +
+        '<p class="art-hint">' + esc(t('Each section\'s singing starts from this picture. A head-and-shoulders portrait made in the Artwork studio works best.')) + '</p></div>';
       var cueSecs = ltxSections(d);
       if (cueSecs.length && d.storyline) {
         html += '<div class="anim-story-row">' +
@@ -391,6 +407,15 @@
     if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
     if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); }); }
+    var cutBox = body.querySelector('[data-anim-cutaways]');
+    if (cutBox) { cutBox.addEventListener('change', function () { A.settings.ltx_cutaways = cutBox.checked; saveSoon(); }); }
+    body.querySelectorAll('[data-anim-singer]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        A.settings.ltx_singer = b.dataset.animSinger || '';
+        body.querySelectorAll('[data-anim-singer]').forEach(function (x) { x.classList.toggle('on', x === b); });
+        saveSoon();
+      });
+    });
     var wordsBox = body.querySelector('[data-anim-words]');
     if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
     body.querySelectorAll('[data-anim-cue]').forEach(function (b) {
@@ -414,7 +439,7 @@
         A.storyBusy = true;
         A.storyError = '';
         repaint();
-        api(base() + '/storyline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: current }) })
+        api(base() + '/storyline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: current, singer: A.settings.ltx_singer || '' }) })
           .then(function (r) {
             A.storyPrev = current;
             A.settings.ltx_prompt = r.text;

@@ -3198,6 +3198,7 @@ def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
 
 class StorylineIn(BaseModel):
     text: str = ""
+    singer: str | None = None      # the singer picture chosen on the page, which may not be saved yet
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
@@ -3221,12 +3222,19 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
     if lines:
         for c in cues:
             c["sung"] = bool(animation.sung_in(c["start"], c["end"], lines))
-    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "")
+    # Gemma looks at the singer picture (the cover unless another is chosen), so the singer is described as they are
+    settings = animation.load_settings(take_id)
+    if body.singer is not None:
+        settings = animation.clean_settings({**settings, "ltx_singer": body.singer})
+    shown = animation.singer_picture(take_id, settings) if gemma else None
+    seen = ("the singer" if settings.get("ltx_singer") else "the cover, showing the singer") if shown else ""
+    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen)
     try:
         if gemma:
             if jobs.songs_in_flight():
                 raise HTTPException(409, "a song is being made right now: wait for it to finish")
-            text = llm.tidy_storyline(await jobs.gemma_text(take_id, request, max_length=2048, temperature=0.8))
+            text = llm.tidy_storyline(await jobs.gemma_text(take_id, request, max_length=2048, temperature=0.8,
+                                                            image=shown if shown and shown.is_file() else None))
             writer = "Gemma"
         else:
             text = await llm.video_storyline(request)

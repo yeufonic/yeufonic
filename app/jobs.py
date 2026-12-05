@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -703,8 +704,10 @@ def build_lyrics_graph(record: dict) -> dict:
     }
 
 
-async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperature: float = 0.8) -> str:
-    """Gemma on the engine answers a prompt (the Lyric drafts model, through ComfyUI's own text nodes)."""
+async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperature: float = 0.8,
+                     image: Path | None = None) -> str:
+    """Gemma on the engine answers a prompt (the Lyric drafts model, through ComfyUI's own text nodes), looking at a
+    picture if it is given one."""
     graph = {
         "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
         "2": {"class_type": "TextGenerate", "inputs": {
@@ -714,6 +717,9 @@ async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperatur
             "sampling_mode.seed": int(time.time()) % 2 ** 31}},
         "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
     }
+    if image is not None:
+        graph["4"] = {"class_type": "LoadImage", "inputs": {"image": await _upload(image, f"gemma-{owner}-{uuid.uuid4().hex[:8]}.png")}}
+        graph["2"]["inputs"]["image"] = ["4", 0]
     job = await _run_graph("art", owner, graph)
     return extract_text_output(job, "TextGenerate", "PreviewAny") or ""
 
@@ -2376,25 +2382,28 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     plan = animation.ltx_plan(take_id, job["settings"], sections, start, length, lines)
     parts = len(plan)
     for i, p in enumerate(plan):
-        log.info("animation %s part %d: %.2f-%.2f s, %d frames%s%s", job_id, i + 1, p["at"], p["until"], p["frames"],
-                 ", new scene" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
+        log.info("animation %s part %d: %.2f-%.2f s, %d frames, %s's camera%s%s", job_id, i + 1, p["at"], p["until"],
+                 p["frames"], p["camera"], ", afresh" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
     seed = random.randint(1, 2 ** 31)
     enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
 
-    async def picture(i: int, n: int | None) -> str:
-        """A new scene's picture, cropped to the format and sent to the engine."""
+    async def picture(i: int, n) -> str:
+        """A new shot's picture (the singer picture, an earlier cover, or the cover), cropped to the format and sent
+        to the engine."""
         out = work / f"start{i}.png"
-        src = animation.picture_for_cue(take_id, n)
+        src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else animation.picture_for_cue(take_id, n)
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
                                                  f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}",
                                                  str(out)], check=True, capture_output=True, timeout=60)
         return await _upload(out, f"ltx-{token}-s{i}.png")
 
     clips: list[Path] = []
-    image = ""
+    last: dict[str, str] = {}      # each camera's last frame, on the engine
     for i, part in enumerate(plan):
-        if part["new"]:
-            image = await picture(i, part["picture"])
+        if part["new"] or part["camera"] not in last:
+            image = await picture(i, part["picture"] if part["new"] else None)
+        else:
+            image = last[part["camera"]]
         seconds = part["frames"] / animation.LTX_FPS
         wav = work / f"a{i}.wav"
         # -t after the input: it limits what is written, so apad (silence past the song's end) stops there
@@ -2423,18 +2432,18 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
             log.info("animation %s part %d: the enhancer wrote: %s", job_id, i + 1, part["enhanced"])
         outs = _outputs_of(result, ("YeufonicSaveClip",))
         video = next((o["videos"][0] for o in outs if o.get("videos")), None)
-        last = next((o["images"][0] for o in outs if o.get("images")), None)
-        if not video or not last:
+        end_frame = next((o["images"][0] for o in outs if o.get("images")), None)
+        if not video or not end_frame:
             raise RuntimeError("the engine made no video")
         clip = work / f"c{i}.mp4"
         await ENGINE.download(video, clip)
         clips.append(clip)
-        if i + 1 < parts and not plan[i + 1]["new"]:
+        if any(not q["new"] and q["camera"] == part["camera"] for q in plan[i + 1:]):
             frame = work / f"l{i}.png"
-            await ENGINE.download(last, frame)
-            image = await _upload(frame, f"ltx-{token}-{i + 1}.png")
+            await ENGINE.download(end_frame, frame)
+            last[part["camera"]] = await _upload(frame, f"ltx-{token}-l{i}.png")
         _drop_engine_output(video)
-        _drop_engine_output(last)
+        _drop_engine_output(end_frame)
 
     # Joined: a part that carries on starts on the frame the one before ended on, so that frame is dropped (a new
     # scene keeps all of its own); held on its last frame to the full length, and scaled to the format.
@@ -2455,7 +2464,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
     return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
                     "enhanced": enhance,
-                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "new", "prompt", "sung", "enhanced") if k in p}
+                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "camera", "new", "prompt", "sung", "enhanced") if k in p}
                              for p in plan]}
 
 
