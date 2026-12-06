@@ -206,7 +206,7 @@
         '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       html += '<label class="art-toggle">' +
         '<span class="art-toggle-text"><strong>' + esc(t('Cut away')) + '</strong>' +
-        '<small>' + esc(t('Every other sung line cuts to a story shot instead of the singer.')) + '</small></span>' +
+        '<small>' + esc(t('One sung line in each longer section cuts to a shot of the place.')) + '</small></span>' +
         '<input type="checkbox" data-anim-cutaways' + (s.ltx_cutaways !== false ? ' checked' : '') + '>' +
         '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       var singerHist = d.history || [];

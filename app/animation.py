@@ -253,13 +253,40 @@ def singer_of(text: str) -> str:
     return ""
 
 
-def singer_prompt(words: str, singer: str) -> str:
-    """A singer's shot: head and shoulders, facing the camera, which keeps still enough for the lips to be seen; the
-    words in quotes as LTX reads speech ("" leaves them out)."""
+# How the singer performs, a different way each shot: the face always large and turned to the camera (where it was
+# small, in profile or turned away, LTX made no singing and let the face change), the body, hands and camera moving.
+# Calm for verses; fuller for choruses and bridges.  Told nothing, LTX keeps a singer standing still, smiling.
+SINGER_MOVES = {
+    "calm": [
+        ("head-and-shoulders", "swaying gently to the music, the head tilting and the shoulders moving, hair stirring. "
+         "The camera drifts slowly round in a small arc"),
+        ("head-and-shoulders", "walking slowly forward through the scene. The camera glides back ahead of the singer"),
+        ("head-and-shoulders", "one hand rising slowly to the chest and falling again, the head turning a little from "
+         "side to side. The camera pushes in slowly"),
+        ("head-and-shoulders", "glancing away and back into the lens, the body swaying with the beat. The camera "
+         "drifts gently sideways"),
+    ],
+    "full": [
+        ("waist-up", "moving with the beat, the shoulders and arms swaying, one hand reaching out towards the camera. "
+         "The camera circles slowly"),
+        ("waist-up", "striding forward through the scene, singing out. The camera tracks back in front of the singer"),
+        ("waist-up", "the head lifting on the long notes and coming back to the camera, both arms opening wide. The "
+         "camera rises slowly"),
+        ("waist-up", "turning a little to one side and back with the music, hair and clothes swinging. The camera "
+         "sways gently, handheld"),
+    ],
+}
+
+
+def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False) -> str:
+    """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
+    of the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves them out)."""
     who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
     sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
-    return (f"A head-and-shoulders shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with "
-            "every word. The camera is steady, pushing in very slowly.")
+    frame, how = SINGER_MOVES["full" if full else "calm"][move % 4]
+    return (f"A {frame} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
+            f"{how}, the face always in view. The expression is serious and heartfelt, lost in the song, and does "
+            "not smile.")
 
 
 def story_prompt(what: str, sung: bool) -> str:
@@ -455,13 +482,16 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         for j in range(len(bounds) - 1):
             pieces.append({"at": bounds[j], "until": bounds[j + 1], "what": what,
                            "cue_new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None})
-    # Two cameras, and cutaways.  The singer's: sung lines, head and shoulders, each section's first shot starting
+    # Two cameras, and cutaways.  The singer's: sung lines, performed (SINGER_MOVES), each section's first shot starting
     # afresh from the singer picture and the rest carrying on from its last shot's end, so a face cannot drift for
     # longer than a section.  The story's: the storyline's shots over the instrumental stretches, carrying on from its
     # own last shot.  A cutaway: one sung line in a section of three or more (its last but one, so the section opens
     # and closes on the singer), a shot of the place with no one in it, made from its words alone (anyone in shot
     # while LTX hears singing sings, or stands with a fixed smile).  A song with no lines to time is all story.
-    section_starts = sorted(float(sc["start"]) for sc in sections) or [0.0]
+    by_start = sorted(sections, key=lambda sc: float(sc["start"]))
+    section_starts = [float(sc["start"]) for sc in by_start] or [0.0]
+    full_sections = {i for i, sc in enumerate(by_start)
+                     if any(w in str(sc.get("name", "")).lower() for w in ("chorus", "bridge", "hook", "drop"))}
     for pc in pieces:
         pc["sung"] = sung_in(pc["at"], pc["until"], lines) if lines else ""
         mid = (pc["at"] + pc["until"]) / 2
@@ -476,6 +506,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     started = {"singer": False, "story": False}
     story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a sung shot waits for the story
     last_section, singer_fresh = None, True
+    moves = {"calm": 0, "full": 0}     # each singer shot performs differently from the one before of its energy
     for i, pc in enumerate(pieces):
         sung = pc["sung"]
         if pc["section"] != last_section:
@@ -486,7 +517,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if camera == "singer":
             new = singer_fresh or not started["singer"]
             singer_fresh = False
-            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer)
+            full = pc["section"] in full_sections
+            energy = "full" if full else "calm"
+            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full)
+            moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
             new, picture = True, "none"
