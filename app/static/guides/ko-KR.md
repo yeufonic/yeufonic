@@ -1275,7 +1275,7 @@ zip으로 내려받습니다. 지우기 전까지 남습니다.
 - <strong>공간 고르기:</strong> 이름을 클릭하면 공간 목록이 나옵니다. 이름을 입력해 찾거나, 화살표 키와 Enter로 고릅니다. 최근에 쓴 다섯 개가 먼저 나오고, 그다음 모든 공간이 각각 테이크 수와 함께 나옵니다.
 - <strong>새 공간</strong>, <strong>이 공간 이름 바꾸기</strong>, <strong>테이크 가져오기</strong>, <strong>이 공간 삭제</strong>는 목록 아래에 있습니다. 테이크나 공간을 삭제하면 해당 테이크는 공간 목록 맨 아래의 <strong>Trash</strong>로 이동하며, 거기서 복원하거나 다른 공간으로 옮길 수 있습니다. <strong>Trash</strong>에서 삭제하거나 <strong>Trash 비우기</strong>를 누르거나 <strong>설정 → 저장 공간</strong>에서 정리하면 디스크의 파일까지 영구 삭제됩니다.
 - <strong>테이크 옮기기:</strong> 카드의 폴더 버튼은 그 테이크를, 안에 든 테이크와 함께 다른 공간으로 옮깁니다.
-- <strong>Starter Pack:</strong> 바로 재생하고 편집할 수 있는 선별 테이크 라이브러리(선택 사항)로, 아트워크, 마스터링 설정, 커버 녹음, 목소리, 스타일 LoRA와 함께 <strong>Starter Pack</strong> 공간에 설치됩니다(이미 있는 LoRA나 목소리는 건너뛰며 기존 테이크는 덮어쓰지 않습니다). Windows, 네이티브 Linux, macOS의 신규 설치에서는 기본으로 켜져 있고 기존 사용자의 업데이트에서는 기본으로 건너뛰며, 언제든 `sh scripts/fetch-models.sh --demos`(Docker), `yeufonic setup --demos`(네이티브 Linux), `setup.sh --demos`(macOS)를 실행하거나 Windows 설치 프로그램에서 <strong>Starter Pack (demo songs)</strong>를 체크해 추가할 수 있습니다.
+- <strong>Starter Pack:</strong> 바로 재생하고 편집할 수 있는 선별 테이크 라이브러리(선택 사항)로, 아트워크, 마스터링 설정, 커버 녹음, 목소리, 스타일 LoRA와 함께 <strong>Starter Pack</strong> 공간에 설치됩니다(이미 있는 LoRA나 목소리는 건너뛰며 기존 테이크는 덮어쓰지 않습니다). Windows, 네이티브 Linux, macOS의 신규 설치에서는 기본으로 켜져 있고 기존 사용자의 업데이트에서는 기본으로 건너뛰며, 언제든 `sh scripts/fetch-models.sh --demos`(Docker), `yeufonic setup --demos`(네이티브 Linux), `setup.sh --demos`(macOS)를 실행하거나 Windows 설치 프로그램에서 <strong>Starter Pack (demo songs)</strong>를 체크해 추가할 수 있습니다. 이 명령들에서 `--demos` 뒤에 `--reinstall`를 붙이면 삭제한 데모 테이크(또는 공간 전체)를 되살릴 수 있으며, 아직 공간에 있는 테이크는 편집 여부와 관계없이 그대로 둡니다.
 - 녹음은 모든 공간이 함께 쓰므로, 한 녹음을 여러 공간에서 커버할 수 있습니다.
 
 ### 테이크 안의 테이크 {#takes-inside-a-take}

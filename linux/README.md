@@ -73,10 +73,11 @@ yeufonic setup --engine yue2cpp  # switch engines directly (keeps ComfyUI's file
 yeufonic setup --pictures        # add optional components directly
 yeufonic setup --engine yue2cpp --picture-model flux3  # FLUX 3 klein GGUFs (~9 GB) on yue2.cpp
 yeufonic setup --demos           # download and install the Starter Pack demo takes (~1.7 GB)
+yeufonic setup --demos --reinstall  # the Starter Pack again: brings back demo takes deleted or in Trash
 yeufonic uninstall               # remove Yeufonic (offers to keep data/ and models/)
 ```
 
-On an existing install, the **Starter Pack** is skipped by default during updates; run `yeufonic setup --demos` (or pass `--demos` to the `.run` installer) to add it at any time. Any style LoRAs or voices already installed are skipped, and existing takes are never overwritten — the demo takes appear in a **Starter Pack** space the next time Yeufonic starts.
+On an existing install, the **Starter Pack** is skipped by default during updates; run `yeufonic setup --demos` (or pass `--demos` to the `.run` installer) to add it at any time. Any style LoRAs or voices already installed are skipped, and existing takes are never overwritten — the demo takes appear in a **Starter Pack** space the next time Yeufonic starts. `yeufonic setup --demos --reinstall` brings back demo takes you deleted (or the whole space); those still in a space, edited or not, stay as they are.
 
 `settings.ini` inside the install folder overrides ports, library path, model size, and browser mode:
 

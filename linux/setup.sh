@@ -8,7 +8,7 @@
 #   bash setup.sh [--install-dir <folder>] [--engine comfyui|yue2cpp] [--int8 | --bf16]
 #                 [--cpp-model q8|bf16] [--no-lyrics] [--pictures | --no-pictures]
 #                 [--picture-model 4b|flux3|fibo2] [--loras | --no-loras] [--voices | --no-voices]
-#                 [--demos | --no-demos] [--force-downloads] [--reconfigure] [--check-only] [--skip-models]
+#                 [--demos [--reinstall] | --no-demos] [--force-downloads] [--reconfigure] [--check-only] [--skip-models]
 #
 #   --install-dir      where it goes (default: ~/.local/share/yeufonic)
 #   --engine           comfyui (everything, LoRA training included: the default) or yue2cpp
@@ -32,6 +32,8 @@
 #   --demos            Starter Pack (curated demo takes in a "Starter Pack" space with artwork, mastering
 #                      settings, cover recording, voice and style LoRAs, ~1.7 GB); --no-demos none.
 #                      Defaults to yes on a fresh install and no on an existing install.
+#   --reinstall        with --demos: the Starter Pack again, even when it is installed, to bring back demo
+#                      takes deleted or in Trash. Takes still in a space, edited or not, are kept as they are.
 #   --force-downloads  re-download models, LoRAs, SoundFonts and voice files even if already present
 #   --reconfigure      re-ask engine, model size and component choices (pre-filling current settings)
 #   --check-only       only run the system check (downloads nothing)
@@ -53,6 +55,7 @@ PICTURE_MODEL=""
 LORAS=""
 VOICES=""
 DEMOS=""
+REINSTALL=0
 ENGINE_CHOICE=""
 CPP_MODEL=""
 LOW_VRAM=0
@@ -81,6 +84,7 @@ while [ $# -gt 0 ]; do
     --no-voices) VOICES=no; shift ;;
     --demos) DEMOS=yes; shift ;;
     --no-demos) DEMOS=no; shift ;;
+    --reinstall) REINSTALL=1; shift ;;
     --force-downloads|--redownload) FORCE_DOWNLOADS=1; shift ;;
     --reconfigure) RECONFIGURE=1; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
@@ -89,6 +93,10 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
 done
+
+if [ "$REINSTALL" -eq 1 ] && [ "$DEMOS" != yes ]; then
+  echo "error: --reinstall goes with --demos (it installs the Starter Pack again)" >&2; exit 1
+fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -1334,7 +1342,7 @@ $(voice_list)
 EOF
   fi
   NEED=$((NEED + 3300000000))   # app Whisper + engine Whisper + demucs
-  if [ "$DEMOS" = yes ] && [ ! -f "$STATE/starter-pack.done" ]; then
+  if [ "$DEMOS" = yes ] && { [ ! -f "$STATE/starter-pack.done" ] || [ "$REINSTALL" -eq 1 ]; }; then
     NEED=$((NEED + 1800000000))
   fi
   if [ "$CPP" -eq 1 ] && [ "$NO_LYRICS" -eq 0 ] && [ ! -d "$MODELS/ollama/manifests" ]; then
@@ -1823,11 +1831,12 @@ PY
 )
 EOF
 
-  SP_PLAN="$("$APP_VENV/bin/python" - "$SP_MANIFEST" "$DATA" <<'PY'
+  SP_PLAN="$("$APP_VENV/bin/python" - "$SP_MANIFEST" "$DATA" "$REINSTALL" <<'PY'
 import json, sqlite3, sys
 from pathlib import Path
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 data_dir = Path(sys.argv[2])
+reinstall = sys.argv[3] == "1"
 pack_id = str(m.get("pack_id") or "")
 space_name = str(m.get("space_name") or "Starter Pack")
 db_path = data_dir / "yue2.sqlite"
@@ -1854,7 +1863,7 @@ if db_path.is_file():
                     installed = True
     finally:
         con.close()
-if installed:
+if installed and not reinstall:
     print(f"SKIP|{pack_id}")
 else:
     for v in m.get("voices") or []:
@@ -1872,7 +1881,7 @@ PY
   while IFS='|' read -r kind a b c d e; do
     case "$kind" in
       SKIP)
-        say "Starter Pack ($a) is already installed."
+        say "Starter Pack ($a) is already installed (--demos --reinstall brings back takes deleted from it)."
         SP_SKIPPED=1 ;;
       VOICE)
         mkdir -p "$SP_STAGE/voices/$a"

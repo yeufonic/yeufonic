@@ -1005,7 +1005,7 @@ zip でダウンロードできます。削除するまで残ります。
 - <strong>スペースを選ぶ：</strong> 名前をクリックするとスペースの一覧が出ます。名前を入力して探すか、矢印キーと Enter で選びます。最近使った 5 つが先頭に、そのあとにすべてのスペースが、それぞれのテイク数付きで並びます。
 - <strong>新しいスペース</strong>、<strong>このスペースの名前を変更</strong>、<strong>テイクをインポート</strong>、<strong>このスペースを削除</strong> は一覧の下にあります。テイクまたはスペースを削除すると、そのテイクはスペース一覧の一番下にある <strong>Trash</strong> に移り、そこから復元したり別のスペースへ戻したりできます。<strong>Trash</strong> から削除するか、<strong>Trash を空にする</strong>、または <strong>設定 → ストレージ</strong> から削除すると、ディスク上のファイルも完全に消去されます。
 - <strong>テイクを移す：</strong> カードのフォルダーボタンで、そのテイクを中に含むテイクごと別のスペースへ移します。
-- <strong>Starter Pack：</strong> すぐに再生・編集できる厳選テイク集を <strong>Starter Pack</strong> スペースにインストールする任意のライブラリです。アートワーク、マスタリング設定、カバー録音、ボイス、スタイル LoRA も同梱されます（既存の LoRA やボイスはスキップし、既存のテイクを上書きすることはありません）。Windows・ネイティブ Linux・macOS の新規インストールでは既定で有効、既存ユーザーの更新時は既定でスキップされます。いつでも Docker では `sh scripts/fetch-models.sh --demos`、ネイティブ Linux では `yeufonic setup --demos`、macOS では `setup.sh --demos` を実行するか、Windows インストーラーで <strong>Starter Pack (demo songs)</strong> にチェックを入れて追加できます。
+- <strong>Starter Pack：</strong> すぐに再生・編集できる厳選テイク集を <strong>Starter Pack</strong> スペースにインストールする任意のライブラリです。アートワーク、マスタリング設定、カバー録音、ボイス、スタイル LoRA も同梱されます（既存の LoRA やボイスはスキップし、既存のテイクを上書きすることはありません）。Windows・ネイティブ Linux・macOS の新規インストールでは既定で有効、既存ユーザーの更新時は既定でスキップされます。いつでも Docker では `sh scripts/fetch-models.sh --demos`、ネイティブ Linux では `yeufonic setup --demos`、macOS では `setup.sh --demos` を実行するか、Windows インストーラーで <strong>Starter Pack (demo songs)</strong> にチェックを入れて追加できます。これらのコマンドで `--demos` の後に `--reinstall` を付けると、削除したデモのテイク（またはスペースごと）が戻ります。スペースに残っているテイクは、編集の有無にかかわらずそのまま残ります。
 - 録音はすべてのスペースで共有されるので、1 つの録音を複数のスペースでカバーできます。
 
 ### テイクの中のテイク {#takes-inside-a-take}

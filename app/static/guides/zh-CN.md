@@ -1005,7 +1005,7 @@ zip 下载。它们会一直保留，直到你删除。
 - <strong>选择空间：</strong> 点击名称打开空间列表。输入名称的一部分来查找，或用方向键和 Enter 选择。最近用过的五个排在最前，然后是所有空间，每个都标有其中的版本数。
 - <strong>新建空间</strong>、<strong>重命名此空间</strong>、<strong>导入版本</strong> 和 <strong>删除此空间</strong> 位于列表底部。删除版本或空间会将其中的版本移至空间列表底部的 <strong>Trash</strong>，你可以在那里还原或将其移回其他空间。在 <strong>Trash</strong> 中删除版本、点击 <strong>清空 Trash</strong>，或在 <strong>设置 → 存储空间</strong> 中清理 Trash，会将其文件从磁盘永久删除。
 - <strong>移动版本：</strong> 卡片上的文件夹按钮会把这个版本连同它里面的版本移到另一个空间。
-- <strong>Starter Pack：</strong> 可选的精选演示曲库，将可直接播放和编辑的示例版本连同其封面图片、母带设置、翻唱录音、音色与风格 LoRA 一并安装到 <strong>Starter Pack</strong> 空间中（已存在的 LoRA 或音色会自动跳过，且绝不覆盖已有版本）。在 Windows、原生 Linux 和 macOS 的全新安装中默认启用，在老用户更新时默认跳过；随时可通过 `sh scripts/fetch-models.sh --demos`（Docker）、`yeufonic setup --demos`（原生 Linux）、`setup.sh --demos`（macOS），或在 Windows 安装程序中勾选 <strong>Starter Pack (demo songs)</strong> 来安装。
+- <strong>Starter Pack：</strong> 可选的精选演示曲库，将可直接播放和编辑的示例版本连同其封面图片、母带设置、翻唱录音、音色与风格 LoRA 一并安装到 <strong>Starter Pack</strong> 空间中（已存在的 LoRA 或音色会自动跳过，且绝不覆盖已有版本）。在 Windows、原生 Linux 和 macOS 的全新安装中默认启用，在老用户更新时默认跳过；随时可通过 `sh scripts/fetch-models.sh --demos`（Docker）、`yeufonic setup --demos`（原生 Linux）、`setup.sh --demos`（macOS），或在 Windows 安装程序中勾选 <strong>Starter Pack (demo songs)</strong> 来安装。在以上任一命令中于 `--demos` 后加上 `--reinstall`，即可找回已删除的演示版本（或整个空间）；仍在某个空间中的版本，无论是否编辑过，都保持不变。
 - 录音在所有空间中共享，所以一个录音可以在多个空间中翻唱。
 
 ### 版本里的版本 {#takes-inside-a-take}

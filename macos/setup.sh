@@ -6,7 +6,7 @@
 # and it keeps that script's order, so the two can be read side by side.
 #
 #   bash setup.sh [--install-dir <folder>] [--engine comfyui|yue2cpp] [--no-lyrics] [--pictures | --no-pictures]
-#                 [--fibo | --no-fibo] [--loras | --no-loras] [--voices | --no-voices] [--demos | --no-demos] [--check-only] [--skip-models] [--then-open <app>]
+#                 [--fibo | --no-fibo] [--loras | --no-loras] [--voices | --no-voices] [--demos [--reinstall] | --no-demos] [--check-only] [--skip-models] [--then-open <app>]
 #   ... --install-dir   where it goes (default: ~/Library/Application Support/Yeufonic)
 #   ... --engine        comfyui (everything, the default) or yue2cpp (yue2.cpp's server: faster lyric drafts and
 #                       pictures on a Mac, with Gemma in Ollama and pictures in stable-diffusion.cpp beside it,
@@ -27,6 +27,8 @@
 #   ... --demos         Starter Pack: curated demo takes in a "Starter Pack" space with artwork, mastering
 #                       settings, cover recording, voice and style LoRAs (about 1.7 GB); --no-demos none.
 #                       Defaults to yes on a fresh install, and no on an existing install.
+#   ... --reinstall     with --demos: the Starter Pack again, even when it is installed, to bring back demo takes
+#                       deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
 #   ... --check-only    only the system check
 #   ... --skip-models   everything but the 18 GB of models (for testing)
 #   ... --then-open     open this app when setup has finished (the launcher passes itself)
@@ -44,6 +46,7 @@ FIBO=""
 LORAS=""
 VOICES=""
 DEMOS=""
+REINSTALL=0
 ENGINE_CHOICE=""
 CPP_MODEL=""
 while [ $# -gt 0 ]; do
@@ -62,6 +65,7 @@ while [ $# -gt 0 ]; do
     --no-voices) VOICES=no; shift ;;
     --demos) DEMOS=yes; shift ;;
     --no-demos) DEMOS=no; shift ;;
+    --reinstall) REINSTALL=1; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
     --skip-models) SKIP_MODELS=1; shift ;;
     --then-open) THEN_OPEN="$2"; shift 2 ;;
@@ -69,6 +73,9 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
 done
+if [ "$REINSTALL" -eq 1 ] && [ "$DEMOS" != yes ]; then
+  echo "error: --reinstall goes with --demos (it installs the Starter Pack again)" >&2; exit 1
+fi
 
 # What this script was given: inside the app it sits beside studio/ (the app, its
 # requirements, VERSION, BUILD and our engine node); run from a checkout, the checkout is it.
@@ -690,7 +697,7 @@ $(voice_list)
 EOF
   fi
   NEED=$((NEED + 1700000000))   # Whisper and demucs, for the app
-  if [ "$DEMOS" = yes ] && [ ! -f "$STATE/starter-pack.done" ]; then NEED=$((NEED + 1800000000)); fi
+  if [ "$DEMOS" = yes ] && { [ ! -f "$STATE/starter-pack.done" ] || [ "$REINSTALL" -eq 1 ]; }; then NEED=$((NEED + 1800000000)); fi
   # Gemma, which Ollama fetches for yue2.cpp.
   if [ "$CPP" -eq 1 ] && [ "$NO_LYRICS" -eq 0 ] && [ ! -d "$MODELS/ollama/manifests" ]; then NEED=$((NEED + 6200000000)); fi
 fi
@@ -1090,11 +1097,12 @@ PY
 )
 EOF
 
-  SP_PLAN="$("$APP_VENV/bin/python" - "$SP_MANIFEST" "$DATA" <<'PY'
+  SP_PLAN="$("$APP_VENV/bin/python" - "$SP_MANIFEST" "$DATA" "$REINSTALL" <<'PY'
 import json, sqlite3, sys
 from pathlib import Path
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 data_dir = Path(sys.argv[2])
+reinstall = sys.argv[3] == "1"
 pack_id = str(m.get("pack_id") or "")
 space_name = str(m.get("space_name") or "Starter Pack")
 db_path = data_dir / "yue2.sqlite"
@@ -1121,7 +1129,7 @@ if db_path.is_file():
                     installed = True
     finally:
         con.close()
-if installed:
+if installed and not reinstall:
     print(f"SKIP|{pack_id}")
 else:
     for v in m.get("voices") or []:
@@ -1139,7 +1147,7 @@ PY
   while IFS='|' read -r kind a b c d e; do
     case "$kind" in
       SKIP)
-        say "Starter Pack ($a) is already installed."
+        say "Starter Pack ($a) is already installed (--demos --reinstall brings back takes deleted from it)."
         SP_SKIPPED=1 ;;
       VOICE)
         mkdir -p "$SP_STAGE/voices/$a"
