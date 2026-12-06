@@ -43,6 +43,7 @@ cannot creep back in.
 - **Notes stacked in the piano roll's Vocal lane no longer garble the score.** A note written over the tune (a harmony) takes no word of its own, so the words after it stay where they were, and a note still sounding when the next begins is cut there rather than laid after it, so no bar runs past its length and the song keeps its timing. The roll says when the Vocal lane has stacked notes: a render sings one line from it, so they are not sung as a harmony.
 - **A cover made into a song no longer replaces the cover.** With a cover open in the editor and **Song** chosen, **Render this score** (or **Sing with new words**) makes a new song from a prompt beside the cover, with the cover's score and the words and style as edited; before, it rendered over the cover's own audio.
 - **The Starter Pack installs again after its space is deleted.** Deleting the space moves its takes to Trash, and installing the pack again then found them there and added none, leaving an empty space. A demo take found in Trash is now replaced by the pack's own copy; one in any other space is still left as it is.
+- **`fetch-models.sh --demos --reinstall`** fetches the Starter Pack again when it is already installed, to bring back demo takes deleted or in Trash. Takes still in a space, edited or not, are left as they are.
 
 ## 0.0.79 (2026-12-03)
 

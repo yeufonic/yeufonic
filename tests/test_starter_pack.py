@@ -237,6 +237,22 @@ def test_build_fetch_and_install_starter_pack_end_to_end(client, tmp_path):
     assert fetch_again["skipped_bundle"] is True
     assert fetch_again["loras_fetched"] == 0
 
+    # A demo deleted for good, then --demos --reinstall: the bundle is fetched again and only the missing take comes
+    # back; the other, edited, is left as it is.
+    db.execute("UPDATE takes SET title = 'Edited Second' WHERE id = 'take00000002'")
+    db.execute("DELETE FROM takes WHERE id = 'take00000001'")
+    httpd3, url3 = _serve_directory(r2_dir)
+    try:
+        again = fetcher.fetch_starter_pack(dest_root, base_url=url3, trigger_live=False, reinstall=True)
+    finally:
+        httpd3.shutdown()
+    assert again["skipped_bundle"] is False
+    back = client.post("/api/starter-pack/install").json()
+    assert back["takes_added"] == 1 and back["takes_skipped"] == 1
+    assert db.one("SELECT title FROM takes WHERE id = 'take00000001'")["title"] == "First Demo"
+    assert db.one("SELECT title FROM takes WHERE id = 'take00000002'")["title"] == "Edited Second"
+    assert client.get("/api/takes/take00000001/audio").content == b"fLaC_FAKE_TAKE1_AUDIO"
+
 
 def test_starter_pack_import_is_idempotent_and_reuses_existing_voice_and_space(client, tmp_path):
     """Existing 'Starter Pack' space, existing voice (by name), and existing takes are preserved without duplication."""
@@ -307,6 +323,7 @@ def test_fetch_models_script_documents_and_parses_demos_flag():
     script = (REPO_ROOT / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
     assert "--demos)" in script
     assert "DEMOS=yes" in script
+    assert "--reinstall)" in script and "--reinstall\n" in script
     assert "_fetch_starter_pack.py" in script
     assert "STARTER_PACK_URL" in script
     builder = _load_module("build_starter_pack_schema_check", "tools/build_starter_pack.py")

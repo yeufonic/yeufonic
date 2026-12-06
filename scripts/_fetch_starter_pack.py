@@ -12,8 +12,10 @@ library and ``curl``).
    or ``<root>/data/yue2.sqlite`` (matched by id or name) into
    ``<root>/data/starter-pack/voices/<id>/``.
 4. Downloads ``starter-pack.zip`` (unless this pack_id is already installed in
-   a non-empty Starter Pack space), verifies its SHA-256, and extracts it into
-   ``<root>/data/starter-pack/``.
+   a non-empty Starter Pack space, and ``--reinstall`` was not given), verifies
+   its SHA-256, and extracts it into ``<root>/data/starter-pack/``.  The import
+   adds only the takes missing from the library (or in Trash), so a reinstall
+   brings back deleted demos and leaves the rest as they are.
 5. If Yeufonic is already running on localhost, triggers
    ``POST /api/starter-pack/install`` so the space appears immediately;
    otherwise leaves ``data/starter-pack/`` staged for automatic import on next
@@ -225,6 +227,7 @@ def fetch_starter_pack(
     *,
     fallback_url: str | None = None,
     trigger_live: bool = True,
+    reinstall: bool = False,
 ) -> dict[str, Any]:
     active_base = base_url.rstrip("/")
     if fallback_url is None:
@@ -278,8 +281,8 @@ def fetch_starter_pack(
 
     pack_id = str(manifest.get("pack_id") or "")
     space_name = str(manifest.get("space_name") or "Starter Pack")
-    if _already_installed(data_dir, pack_id, space_name):
-        print(f"have  {space_name} ({pack_id})")
+    if not reinstall and _already_installed(data_dir, pack_id, space_name):
+        print(f"have  {space_name} ({pack_id}); --demos --reinstall brings back takes deleted from it")
         return {"skipped_bundle": True, "pack_id": pack_id, "loras_fetched": loras_fetched}
 
     # 2. Voices: download only if not already present by id or name
@@ -317,7 +320,9 @@ def fetch_starter_pack(
         if live_result and live_result.get("installed"):
             print(
                 f"installed {live_result['space_name']}: "
-                f"{live_result['takes_added']} takes, "
+                f"{live_result['takes_added']} takes"
+                + (f" ({live_result['takes_skipped']} already there)" if live_result.get("takes_skipped") else "")
+                + ", "
                 f"{live_result['voices_added']} voices, "
                 f"{live_result['sources_added']} sources"
             )
@@ -346,6 +351,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Fallback mirror base URL (defaults to Hugging Face when --url is the default R2 URL)",
     )
     ap.add_argument("--no-live", action="store_true", help="Do not attempt to ping a running Yeufonic server")
+    ap.add_argument(
+        "--reinstall",
+        action="store_true",
+        help="Fetch the pack again even if it is installed, to bring back demo takes deleted or in Trash",
+    )
     args = ap.parse_args(argv)
     try:
         fetch_starter_pack(
@@ -353,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
             base_url=args.url,
             fallback_url=args.fallback_url,
             trigger_live=not args.no_live,
+            reinstall=args.reinstall,
         )
     except Exception as exc:
         print(f"error: Starter Pack: {exc}", file=sys.stderr)

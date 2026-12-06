@@ -64,6 +64,8 @@
 #                                        when not already present), downloaded from media.yeufonic.com (override
 #                                        with STARTER_PACK_URL). Imported immediately if Yeufonic is running, or
 #                                        on next start.
+#   sh scripts/fetch-models.sh --demos --reinstall   the Starter Pack again, to bring back demo takes deleted
+#                                        or in Trash. Those still in a space, edited or not, are kept as they are.
 #
 # One size or the other: with both in models/checkpoints the app uses the full-quality one.
 # A file that is already there is kept, and an interrupted download resumes.
@@ -82,6 +84,7 @@ FIBO=no
 LORAS=no
 VOICE=no
 DEMOS=no
+REINSTALL=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --int8) MODEL=int8 ;;
@@ -100,11 +103,16 @@ while [ $# -gt 0 ]; do
     --loras) LORAS=yes ;;
     --voice) VOICE=yes ;;
     --demos) DEMOS=yes ;;
+    --reinstall) REINSTALL=yes ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
   shift
 done
+
+if [ "$REINSTALL" = yes ] && [ "$DEMOS" != yes ]; then
+  echo "error: --reinstall goes with --demos (it installs the Starter Pack again)" >&2; exit 1
+fi
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -555,7 +563,11 @@ fetch "https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFon
 
 if [ "$DEMOS" = yes ]; then
   STARTER_PACK_URL="${STARTER_PACK_URL:-https://media.yeufonic.com/starter-pack}"
-  python3 "$ROOT/scripts/_fetch_starter_pack.py" --root "$ROOT" --url "$STARTER_PACK_URL"
+  if [ "$REINSTALL" = yes ]; then
+    python3 "$ROOT/scripts/_fetch_starter_pack.py" --root "$ROOT" --url "$STARTER_PACK_URL" --reinstall
+  else
+    python3 "$ROOT/scripts/_fetch_starter_pack.py" --root "$ROOT" --url "$STARTER_PACK_URL"
+  fi
 fi
 
 # Back to ComfyUI: compose.cpp.yml and its add-ons' profiles come out of .env (a line left with nothing else to say
