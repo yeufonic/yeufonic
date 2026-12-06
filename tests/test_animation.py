@@ -137,3 +137,10 @@ def test_the_video_save_can_hand_over_the_animation(client, tmp_path):
     # and deleting the take takes its animations with it
     artwork.forget(take["id"])
     assert not folder.exists()
+
+
+def test_the_storyboards_place_only_line_is_read_as_no_people():
+    from app import animation
+    assert animation.story_shots_of("Story shots: the place only, no people.") == "place"
+    assert animation.story_shots_of("Story shots: the singer too.") == "singer"
+    assert animation.story_shots_of("Story shots: other people.") == "people"

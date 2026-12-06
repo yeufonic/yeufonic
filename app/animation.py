@@ -316,7 +316,11 @@ def story_shots_of(text: str) -> str:
         m = STORY_SHOTS_RE.match(line)
         if m:
             said = m.group(1).lower()
-            return "singer" if "singer" in said else "people" if "people" in said else "place" if "place" in said else ""
+            if "singer" in said:
+                return "singer"
+            if re.search(r"\bno (?:people|one)\b|\bplace only\b|\bno-one\b|\bnobody\b", said):
+                return "place"      # the Storyboard writes "the place only, no people": not "people"
+            return "people" if "people" in said else "place" if "place" in said else ""
     return ""
 
 
