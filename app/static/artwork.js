@@ -3285,6 +3285,7 @@
     if (S.open && S.takeId !== take.id) {
       await flushOverlaySave();
       if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
+      stopStageVideo();
       commitHistoryDelete();
     }
     var modal = ensureArtworkModal();
@@ -3394,8 +3395,15 @@
     requestClose();
   }
 
+  /* The Animate stage's video plays its own sound, which the bottom player cannot stop: it stops with the studio. */
+  function stopStageVideo() {
+    var video = document.getElementById('art-anim-video');
+    if (video && !video.paused) { video.pause(); }
+  }
+
   function close() {
     var modal = document.getElementById('artwork-modal');
+    stopStageVideo();
     commitHistoryDelete();
     commitUploadDelete();
     hideHistPeek();
