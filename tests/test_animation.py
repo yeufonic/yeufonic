@@ -144,3 +144,13 @@ def test_the_storyboards_place_only_line_is_read_as_no_people():
     assert animation.story_shots_of("Story shots: the place only, no people.") == "place"
     assert animation.story_shots_of("Story shots: the singer too.") == "singer"
     assert animation.story_shots_of("Story shots: other people.") == "people"
+
+
+def test_a_shot_with_no_one_in_it_leaves_out_the_lines_about_someone():
+    from app import animation
+    what = ("Rolling hills at dusk. The singer walks along the wall as the camera follows her. "
+            "A drone shot sweeps over the scene.")
+    shot = animation.story_prompt(what, True)
+    assert "singer" not in shot and "follows her" not in shot
+    assert shot.startswith("Rolling hills at dusk. A drone shot sweeps over the scene.")
+    assert "The singer walks" in animation.story_prompt(what, False, "singer")

@@ -413,9 +413,23 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
     """A story shot: the storyline's own words; over a sung line (a cutaway, made from the words alone), no one is in
     it at all (anyone in shot while LTX hears singing either sings or stands with a fixed smile); over the
     instrumental stretches, who the text's "Story shots:" line asks for."""
-    what = what.strip()
+    who = "place" if sung else who if who in STORY_PEOPLE else ""
+    what = without_people(what) if who == "place" else what.strip()
     end = what if not what or what[-1] in ".!?" else what + "."
-    return f"{end} {STORY_PEOPLE['place' if sung else who if who in STORY_PEOPLE else '']}".strip()
+    return f"{end} {STORY_PEOPLE[who]}".strip()
+
+
+PEOPLE_RE = re.compile(r"\b(?:singers?|she|her|hers|herself|he|him|his|himself|people|persons?|figures?|silhouettes?|"
+                       r"wom[ae]n|m[ae]n|girls?|boys?|crowds?|dancers?|musicians?|someone|somebody|villagers?|"
+                       r"couples?|child(?:ren)?|strangers?|walkers?|passers?-?by|locals|inhabitants|faces?)\b", re.I)
+
+
+def without_people(what: str) -> str:
+    """The storyline's words for a shot with no one in it, leaving out each sentence about someone: a line written
+    for the singer ("The singer walks slowly along the wall") would put them, or a crowd, back in (LTX draws small,
+    distant people badly), whatever "There are no people in the shot" says after it."""
+    sentences = re.split(r"(?<=[.!?])\s+", what.strip())
+    return " ".join(x for x in sentences if x and not PEOPLE_RE.search(x))
 
 
 # ------------------------------------------------------------------------------------------------ pictures
