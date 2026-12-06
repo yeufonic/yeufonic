@@ -399,3 +399,22 @@ def test_a_score_that_ends_on_notes_or_cannot_be_read_is_left_alone():
     uneven = PADDED.replace("V: Ins\nZ4|", "V: Ins\nZ3|")       # the voices disagree on the bars
     assert instrumental.trim_added_silence(uneven, 5) == uneven
     assert instrumental.trim_added_silence("", 5) == ""
+
+
+def test_a_cover_rendered_as_a_song_is_a_new_song_beside_the_cover(client, monkeypatch):
+    engine_ready(monkeypatch)
+    cover = make_take(kind="cover", source_id="rec1", title="Road (cover)", lyrics="[verse]\nla la", abc=RECORDED,
+                      status="done")
+    made = client.post(f"/api/takes/{cover['id']}/rearrange",
+                       json={"abc": RECORDED, "kind": "song", "lyrics": "[verse]\nla la", "style": "folk"})
+    assert made.status_code == 200, made.text
+    new = one("SELECT * FROM takes WHERE id = ?", (made.json()["id"],))
+    assert new["id"] != cover["id"] and new["kind"] == "song" and new["source_id"] is None
+    assert new["style"] == "folk" and new["abc"] == RECORDED and new["status"] == "queued"
+    kept = one("SELECT kind, style, status, source_id FROM takes WHERE id = ?", (cover["id"],))
+    assert kept == {"kind": "cover", "style": cover["style"], "status": "done", "source_id": "rec1"}
+    drain()
+    words = client.post(f"/api/takes/{cover['id']}/words", json={"lyrics": "[verse]\nlo lo", "kind": "song"})
+    assert words.status_code == 200, words.text
+    assert one("SELECT kind, source_id FROM takes WHERE id = ?", (words.json()["id"],)) == {"kind": "song", "source_id": None}
+    drain()

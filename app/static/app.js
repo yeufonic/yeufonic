@@ -8341,13 +8341,14 @@ async function doSingNewWords() {
   payload.brief = $('write-brief') ? $('write-brief').value.trim() : undefined;
   payload.abc = $('abc').value;
   payload.title = $('title').value.trim();
+  if (coverAsSong(take)) { payload.kind = 'song'; }
   try {
     var made = await api('/api/takes/' + take.id + '/words', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     // The form now describes the new take, which owns the score and the words.
-    State.formTake = { id: made.id, kind: take.kind, lyrics: payload.lyrics, abc: payload.abc };
+    State.formTake = { id: made.id, kind: payload.kind || take.kind, lyrics: payload.lyrics, abc: payload.abc };
     $('title').value = made.title;
     scoreBaseline($('abc').value);
     setSelection({ formTakeId: made.id, boxKind: 'take', boxId: made.id });
@@ -8487,10 +8488,13 @@ async function doPlan() {
    overwrites one that may be worth keeping.  A take with no audio yet is filled in. */
 async function doRenderTake() {
   var take = scoreOwner();
-  if (!take || take.status !== 'done' || take.kind === 'cover' || wordsChanged()) { await renderInPlace(); return; }
+  var asSong = coverAsSong(take);
+  if (asSong && wordsChanged()) { await doSingNewWords(); return; }
+  if (!asSong && (!take || take.status !== 'done' || take.kind === 'cover' || wordsChanged())) { await renderInPlace(); return; }
   var payload = editorRenderSettings();
   payload.abc = $('abc').value;
   payload.title = $('title').value.trim();
+  if (asSong) { payload.kind = 'song'; payload.lyrics = $('lyrics').value; }
   if (vocalMoveWanted()) { payload.vocal_shift = vocalMoveWanted(); }
   try {
     var made = await api('/api/takes/' + take.id + '/rearrange', {
@@ -8504,6 +8508,12 @@ async function doRenderTake() {
   } catch (err) {
     statusLine(t('Could not render: {message}', { message: err.message }), 'bad');
   }
+}
+
+/* A cover open in the editor with Song chosen: its score becomes a new song from a prompt beside it, never a
+   render over the cover's own audio. */
+function coverAsSong(take) {
+  return Boolean(take && take.kind === 'cover' && State.mode === 'song');
 }
 
 async function renderInPlace() {

@@ -41,6 +41,7 @@ cannot creep back in.
 
 - **Render keeps the words a score already sings.** A score whose words match the lyrics (the same words in the same order) keeps them where they are, as arranged in the piano roll, instead of having the lyrics fitted to it again; notes added to the Vocal lane no longer move every word from the first verse on. A score with no words, or words that have since changed in the lyrics, is fitted as before. The same goes for a Jam pass that keeps the score.
 - **Notes stacked in the piano roll's Vocal lane no longer garble the score.** A note written over the tune (a harmony) takes no word of its own, so the words after it stay where they were, and a note still sounding when the next begins is cut there rather than laid after it, so no bar runs past its length and the song keeps its timing. The roll says when the Vocal lane has stacked notes: a render sings one line from it, so they are not sung as a harmony.
+- **A cover made into a song no longer replaces the cover.** With a cover open in the editor and **Song** chosen, **Render this score** (or **Sing with new words**) makes a new song from a prompt beside the cover, with the cover's score and the words and style as edited; before, it rendered over the cover's own audio.
 
 ## 0.0.79 (2026-12-03)
 

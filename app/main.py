@@ -1384,12 +1384,16 @@ class WordsIn(RenderIn):
     # original keeps its own. Omitted, the take's score is used.
     abc: str | None = Field(None, max_length=200_000)
     title: str | None = Field(None, max_length=200)
+    # "song": a cover's score made into a song from a prompt (the editor switched to Song), not another cover.
+    kind: Literal["song"] | None = None
 
 
 class RearrangeIn(RenderIn):
     # The score as the editor holds it, with its sections changed.
     abc: str = Field(max_length=200_000)
     title: str | None = Field(None, max_length=200)
+    kind: Literal["song"] | None = None     # as for WordsIn
+    lyrics: str | None = Field(None, max_length=20_000)   # with kind: the words as the editor holds them
 
 
 class VariationsIn(BaseModel):
@@ -4226,6 +4230,11 @@ _REVOICE_FRESH = {"id", "title", "status", "stage", "error", "audio_path", "dura
                   "normalised_to", "weak_dismissed", "note_dismissed", "parent_id", "take_note", "trashed_from"}
 
 
+def _as_song() -> dict:
+    """What turns a copy of a cover into a song from a prompt: its score and words stay, its recording goes."""
+    return {"kind": "song", "source_id": None}
+
+
 def _copy_of(take: dict) -> dict:
     """A new take's record made from this one: its settings, in the space its copies belong in."""
     record = {key: value for key, value in take.items() if key not in _REVOICE_FRESH}
@@ -4334,6 +4343,8 @@ async def new_words(take_id: str, body: WordsIn) -> dict:
         _check_score(abc, take["kind"])
     _checkpoint()
     record = _copy_of(take)
+    if take["kind"] == "cover" and body.kind == "song":
+        record.update(_as_song())
     if body.brief is not None:
         record["brief"] = body.brief.strip() or None
     title = " ".join((body.title or "").split())
@@ -4372,7 +4383,8 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
-    if take["kind"] == "cover":
+    as_song = take["kind"] == "cover" and body.kind == "song"
+    if take["kind"] == "cover" and not as_song:
         raise HTTPException(400, "a cover is made again from its recording, not from a score")
     scoreless = _render_settings(take, body)["mode"] == NO_SCORE
     if scoreless:
@@ -4392,6 +4404,8 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     else:
         seed = take["seed"]
     abc, lyrics = body.abc, take["lyrics"]
+    if as_song:
+        lyrics = (body.lyrics or "").replace("\r\n", "\n") or take["lyrics"]
     if take["kind"] == "instrumental" and take.get("source_id"):
         # An edit to a recording's score may have given it a sung melody, or changed its sections.
         abc = _unsung(abc)
@@ -4401,6 +4415,8 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     record.update(id=uuid.uuid4().hex[:12], title=title, abc=abc, status="queued", created_at=time.time(),
                   lyrics=lyrics, checkpoint=config.CHECKPOINT, seed=seed,
                   sound_seed=take.get("sound_seed") if seed == take["seed"] else None)
+    if as_song:
+        record.update(_as_song())
     record.update(_render_settings(take, body))
     record.update(_advanced_of(body, fallback=take))
     # The locks are on the score itself, as for a take rendered in place.
