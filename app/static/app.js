@@ -4049,6 +4049,25 @@ function windowJobPill(id) {
 }
 if (typeof window !== 'undefined') { window.windowJobPill = windowJobPill; }
 
+/* The top bar's engine pill ("Engine ready · 2 GB free"), copied for a window that covers the bar: its colour, words
+   and hover text follow the real one. */
+function windowEnginePill(id) {
+  var made = $(id);
+  var source = $('engine-pill');
+  if (made || !source) { return made; }
+  made = document.createElement('div');
+  made.id = id;
+  var mirror = function () {
+    made.className = source.className + ' win-engine';
+    made.textContent = source.textContent;
+    made.title = source.title;
+  };
+  new MutationObserver(mirror).observe(source, { attributes: true, attributeFilter: ['class', 'title'], childList: true, characterData: true, subtree: true });
+  mirror();
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowEnginePill = windowEnginePill; }
+
 /* A copy of the top bar's job pill for a window that covers it: the same line, time and bar, shown while the pill
    is (and `skip` does not say otherwise).  A click opens the queue under it, over the window. */
 function jobPillCopy(id, cls, skip) {

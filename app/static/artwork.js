@@ -1694,6 +1694,10 @@
     if (!S.jobPill && typeof window.windowJobPill === 'function') { S.jobPill = window.windowJobPill('art-job'); }
     var brand = shell.querySelector('.art-brand');
     if (S.jobPill && brand) { brand.appendChild(S.jobPill); }
+    // And the engine's state, on the right as in the top bar.
+    if (!S.enginePill && typeof window.windowEnginePill === 'function') { S.enginePill = window.windowEnginePill('art-engine'); }
+    var actions = shell.querySelector('.art-top-actions');
+    if (S.enginePill && actions) { actions.insertBefore(S.enginePill, actions.firstChild); }
     wireShellEvents(shell);
     setupSidebarWidth(shell);
     paintHeaderStatus();

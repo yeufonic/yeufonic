@@ -518,6 +518,8 @@
     // What the GPU is doing, as the page's top bar shows it (the window covers that bar).
     var pill = typeof window.windowJobPill === 'function' ? window.windowJobPill('sb-job') : null;
     if (pill) { modal.querySelector('.modal-head').insertBefore(pill, modal.querySelector('.sb-head-hint')); }
+    var engine = typeof window.windowEnginePill === 'function' ? window.windowEnginePill('sb-engine') : null;
+    if (engine) { modal.querySelector('.modal-head').insertBefore(engine, modal.querySelector('#sb-close')); }
     modal.addEventListener('mousedown', function (e) { if (e.target === modal) { close(); } });
     modal.querySelector('#sb-close').addEventListener('click', close);
     return modal;

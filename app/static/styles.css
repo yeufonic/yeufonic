@@ -2834,6 +2834,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .jam-job.hidden { display: none; }
 .win-job { min-width: 90px; max-width: 320px; font-size: 12.5px; padding: 5px 11px; margin-left: 10px; flex: 0 1 auto; }
 .win-job.hidden { display: none; }
+.win-engine { flex: 0 0 auto; white-space: nowrap; margin-right: 6px; }
 .art-close-btn { padding: 7px 14px; }
 #art-btn-max { margin-left: 0; }
 /* How far it has got: a line along the pill's foot. */
