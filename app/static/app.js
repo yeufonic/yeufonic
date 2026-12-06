@@ -3950,7 +3950,8 @@ function paintJob(current, queue, options) {
     $('job-title').textContent = (titles[current.kind] || t('Working')) + (jobTitle(shown) ? ': ' + jobTitle(shown) : '');
     var avg = average(current.kind);
     var eta = avg > 0 ? Math.max(0, avg - (current.elapsed || 0)) : 0;
-    $('job-time').textContent = secs(current.elapsed) + (eta ? ' / about ' + secs(avg) : '');
+    $('job-time').textContent = (current.parts ? current.parts[0] + '/' + current.parts[1] + ' \u00b7 ' : '') +
+      secs(current.elapsed) + (eta ? ' / about ' + secs(avg) : '');
     $('job-bar').style.width = Math.max(3, Math.round((current.progress || 0) * 100)) + '%';
     var label = tr(current.label) || (head ? t('Starting') : t('Waiting for the engine'));
     if (current.value && current.max) { label += ' \u00b7 ' + current.value + '/' + current.max; }

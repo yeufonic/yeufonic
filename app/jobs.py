@@ -2418,6 +2418,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}",
                                     enhance=enhance, words_only=part["picture"] == "none")
         job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
+        job["parts_done"], job["parts"] = i, parts      # for the job pill: "3/10"
 
         async def watch(i: int = i) -> None:
             while True:

@@ -1870,6 +1870,10 @@ def _state_payload() -> dict:
         elif current.get("stage"):
             current["label"] = stage_label(current["stage"])
         current["title"] = _job_title(CURRENT["kind"], CURRENT["id"])
+        if CURRENT["kind"] == "animate":      # the video model's parts, each its own engine job: how many are made
+            anim = animation.JOBS.get(CURRENT["id"]) or {}
+            if (anim.get("parts") or 0) > 1:
+                current["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
     elif jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
         stg = jobs.CURRENT_IDENTITY.get("stage") or "Preparing recording"
