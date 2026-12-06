@@ -4037,6 +4037,17 @@ function jamJobPill() {
 }
 if (typeof window !== 'undefined') { window.jamJobPill = jamJobPill; }
 
+/* The Artwork studio and the Storyboard cover the top bar as well: each asks for its own copy by id, placed in its
+   own header. */
+function windowJobPill(id) {
+  var made = $(id);
+  if (made || !$('job-card')) { return made; }
+  made = jobPillCopy(id, 'win-job');
+  paintOneJobPill(made);
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowJobPill = windowJobPill; }
+
 /* A copy of the top bar's job pill for a window that covers it: the same line, time and bar, shown while the pill
    is (and `skip` does not say otherwise).  A click opens the queue under it, over the window. */
 function jobPillCopy(id, cls, skip) {
@@ -4072,13 +4083,15 @@ function jobPillCopy(id, cls, skip) {
 }
 
 function paintEditorJobPill() {
-  [editorJobPill(), $('jam-job')].forEach(function (pill) {
-    if (!pill) { return; }
-    pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
-    pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
-    pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
-    if (pill.mirror) { pill.mirror(); }
-  });
+  [editorJobPill(), $('jam-job'), $('art-job'), $('sb-job')].forEach(paintOneJobPill);
+}
+
+function paintOneJobPill(pill) {
+  if (!pill) { return; }
+  pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
+  pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
+  pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
+  if (pill.mirror) { pill.mirror(); }
 }
 
 function closeJobPanel() {

@@ -506,9 +506,12 @@
     modal.innerHTML = '<div class="modal-box storyboard-shell">' +
       '<div class="modal-head"><strong>' + esc(t('Storyboard')) + '</strong>' +
         '<span class="art-hint sb-head-hint">' + esc(t('Choose a little, or a lot: the video is made from the text at the bottom, which your choices write.')) + '</span>' +
-        '<button type="button" class="ghost modal-close" id="sb-close" title="' + esc(t('Close (Esc)')) + '" aria-label="' + esc(t('Close')) + '">&times;</button></div>' +
+        '<button type="button" class="ghost art-close-btn" id="sb-close" title="' + esc(t('Close (Esc)')) + '">' + esc(t('Close')) + '</button></div>' +
       '<div class="sb-body"></div></div>';
     document.body.appendChild(modal);
+    // What the GPU is doing, as the page's top bar shows it (the window covers that bar).
+    var pill = typeof window.windowJobPill === 'function' ? window.windowJobPill('sb-job') : null;
+    if (pill) { modal.querySelector('.modal-head').insertBefore(pill, modal.querySelector('.sb-head-hint')); }
     modal.addEventListener('mousedown', function (e) { if (e.target === modal) { close(); } });
     modal.querySelector('#sb-close').addEventListener('click', close);
     return modal;
