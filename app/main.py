@@ -4054,6 +4054,21 @@ def _out_of_jam(take: dict) -> dict:
     return one("SELECT * FROM takes WHERE id = ?", (record["id"],))
 
 
+def _beside_if_heard(take: dict) -> dict:
+    """A take to write a new plan for: one with audio keeps its score and audio, and the new plan goes into a new
+    take beside it (a plan that fails then fails there, not on the take that was fine); one without is planned again
+    in place."""
+    if not take.get("audio_path"):
+        return take
+    record = _copy_of(take)
+    record.update(id=uuid.uuid4().hex[:12], title=f"{_base_title(take['title'])} \u00b7 new plan", status="planned",
+                  created_at=time.time(), checkpoint=config.CHECKPOINT)
+    columns = list(record)
+    execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
+    log.info("New plan for '%s' (%s): written into a new take %s beside it", take.get("title"), take["id"], record["id"])
+    return one("SELECT * FROM takes WHERE id = ?", (record["id"],))
+
+
 def _render_settings(take: dict, body: RenderIn | None) -> dict:
     """The style, length cap, mode, style LoRA and recorded voice a render asks for, each falling
     back to the take's own when the request leaves it out."""
@@ -4192,6 +4207,7 @@ async def replan_take(take_id: str, body: ReplanIn | None = None) -> dict:
     body = body or ReplanIn()
     _check_harmony(body.harmony)
     take = _out_of_jam(take)
+    take = _beside_if_heard(take)
     take_id = take["id"]
     variety = body.variety if body.variety in PLAN_VARIETY else take["variety"]
     harmony = take["harmony"] if body.harmony is None else body.harmony
@@ -4220,7 +4236,7 @@ TRY_TAIL = re.compile(r"try \d+|planner \d+\.\d\d")
 def _base_title(title: str) -> str:
     """'Night drive · Tight' -> 'Night drive', so a variation of a variation is not 'X · Tight · Loose'."""
     head, sep, tail = title.rpartition(" \u00b7 ")
-    known = tail in INTERPRETATION_NAMES.values() or tail in ("new voice", "sung again", "new words", "instrumental")
+    known = tail in INTERPRETATION_NAMES.values() or tail in ("new voice", "sung again", "new words", "instrumental", "new plan")
     return head if sep and (known or TRY_TAIL.fullmatch(tail)) else title
 
 

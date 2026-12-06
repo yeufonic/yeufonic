@@ -24,7 +24,7 @@ Para ler o plano antes de qualquer render, desmarque primeiro **Renderizar assim
 take então para no plano: abra-o, e na página **Partitura** dele, **Escrever um plano novo** joga os dados de novo para uma melodia de que você não
 gostou pelo preço de alguns segundos, e **Renderizar esta partitura** a renderiza. Um take que ainda não tem áudio
 é completado; um que já tem áudio é renderizado como um take novo ao lado, então um render nunca
-sobrescreve um que você queira guardar.
+sobrescreve um que você queira guardar. **Escrever um plano novo** funciona do mesmo jeito: num take com áudio, o plano novo é escrito num take novo ao lado (com *new plan* no título), e o take que você ouviu mantém a partitura e o áudio.
 
 O take aparece na biblioteca à direita e toca na barra de baixo.
 
@@ -1301,7 +1301,7 @@ Os takes moram em **espaços**: um espaço por música, por álbum, ou para rasc
 - **Escolher um:** clique no nome para ver a lista de espaços. Digite para achar um pelo nome, ou escolha com as setas e Enter. Os cinco usados por último vêm primeiro, depois todos os espaços, cada um com quantos takes tem.
 - **Novo espaço**, **Renomear este espaço**, **Importar take** e **Excluir este espaço** ficam no pé da lista. Excluir um take ou um espaço move os takes para **Trash**, no fim da lista de espaços, onde você pode restaurá-los ou movê-los de volta. Excluir um take de **Trash**, clicar em **Esvaziar Lixeira** ou liberar Trash em **Configurações → Armazenamento** remove os arquivos do disco permanentemente.
 - **Mover um take:** o botão de pasta num cartão move aquele take para outro espaço, com os takes que ele contém.
-- **Starter Pack:** uma biblioteca opcional com curadoria de takes prontos para ouvir e editar, instalada no espaço **Starter Pack** com suas capas, configurações de masterização, gravação de cover, voz e LoRAs de estilo (pulando qualquer LoRA ou voz já presente e nunca sobrescrevendo takes existentes). Ativado por padrão em instalações novas no Windows, Linux nativo e macOS, e pulado por padrão em atualizações de quem já usa o app; adicione quando quiser com `sh scripts/fetch-models.sh --demos` (Docker), `yeufonic setup --demos` (Linux nativo), `setup.sh --demos` (macOS) ou marcando **Starter Pack (demo songs)** no instalador do Windows. Com `--reinstall` depois de `--demos` em qualquer um desses comandos, ele traz de volta os takes de demonstração que você apagou (ou o espaço inteiro); os que ainda estão em um espaço, editados ou não, ficam como estão.
+- **Starter Pack:** uma biblioteca opcional com curadoria de takes prontos para ouvir e editar, instalada no espaço **Starter Pack** com suas capas, configurações de masterização, gravação de cover, voz e LoRAs de estilo (pulando qualquer LoRA ou voz já presente e nunca sobrescrevendo takes existentes). Ativado por padrão em instalações novas no Windows, Linux nativo e macOS, e pulado por padrão em atualizações de quem já usa o app; adicione quando quiser com `sh scripts/fetch-models.sh --demos` (Docker), `yeufonic setup --demos` (Linux nativo), `setup.sh --demos` (macOS) ou marcando **Starter Pack (demo songs)** no instalador do Windows. Adicionar `--reinstall` depois de `--demos`, ou marcá-lo de novo no instalador do Windows, traz de volta os takes de demonstração que você apagou (ou o espaço inteiro); os que ainda estão em um espaço, editados ou não, ficam como estão.
 - As gravações são compartilhadas por todos os espaços, então uma gravação pode virar cover em vários.
 
 ### Takes dentro de um take {#takes-inside-a-take}

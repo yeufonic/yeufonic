@@ -24,7 +24,7 @@ To read the plan before anything is rendered, untick **Render as soon as the pla
 take then stops at its plan: open it, and on its **Score** page **Write a new plan** rerolls a melody you
 do not like for the cost of a few seconds, and **Render this score** renders it. A take with no audio yet
 is filled in; one that already has audio is rendered as a new take beside it, so a render never
-overwrites one you may want to keep.
+overwrites one you may want to keep. **Write a new plan** works the same way: on a take with audio, the new plan is written into a new take beside it (titled *new plan*), and the take you heard keeps its score and audio.
 
 The take appears in the library on the right, and plays in the bar at the bottom.
 
@@ -1458,7 +1458,7 @@ on show, and anything you make lands there.
   or move them back out. Deleting a take from **Trash**, pressing **Empty Trash**, or reclaiming Trash in
   **Settings → Storage** removes its files from disk permanently.
 - **Moving a take:** the folder button on a card moves that take to another space, with any takes inside it.
-- **Starter Pack:** an optional curated library of ready-to-play and editable takes installed into a **Starter Pack** space with their artwork, mastering settings, cover recording, voice and style LoRAs (skipping any LoRA or voice already present, and never overwriting existing takes). Enabled by default on fresh Windows, native Linux and macOS installs and skipped by default on updates for existing users; add it any time with `sh scripts/fetch-models.sh --demos` (Docker), `yeufonic setup --demos` (native Linux), `setup.sh --demos` (macOS), or by checking **Starter Pack (demo songs)** in the Windows installer. With `--reinstall` after `--demos` in any of these commands, it brings back demo takes you deleted (or the whole space); the ones still in a space, edited or not, stay as they are.
+- **Starter Pack:** an optional curated library of ready-to-play and editable takes installed into a **Starter Pack** space with their artwork, mastering settings, cover recording, voice and style LoRAs (skipping any LoRA or voice already present, and never overwriting existing takes). Enabled by default on fresh Windows, native Linux and macOS installs and skipped by default on updates for existing users; add it any time with `sh scripts/fetch-models.sh --demos` (Docker), `yeufonic setup --demos` (native Linux), `setup.sh --demos` (macOS), or by checking **Starter Pack (demo songs)** in the Windows installer. Adding `--reinstall` after `--demos`, or checking it again in the Windows installer, brings back demo takes you deleted (or the whole space); the ones still in a space, edited or not, stay as they are.
 - Recordings are shared by every space, so one recording can be covered in several.
 
 ### Takes inside a take {#takes-inside-a-take}

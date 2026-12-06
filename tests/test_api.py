@@ -71,6 +71,25 @@ def test_render_and_replan_refuse_a_busy_take(client):
     assert client.post(f"/api/takes/{take['id']}/replan").status_code == 409
 
 
+def test_a_new_plan_for_a_take_with_audio_is_a_new_take_beside_it(client, tmp_path):
+    score = "X:1\nL:1/8\nK:C\nV:Vocal\n|\"C\"c4 d4|\"G\"e4 d4|\"Am\"c4 A4|\"F\"G8|\n" * 3
+    audio = tmp_path / "heard.flac"
+    audio.write_bytes(b"fLaC")
+    heard = make_take(title="Quiet hours", abc=score, audio_path=str(audio), variety="normal")
+    made = client.post(f"/api/takes/{heard['id']}/replan", json={"variety": "lively"}).json()
+    assert made["id"] != heard["id"]
+    # the take that was heard keeps its score, audio and state; the plan is written in the new one
+    assert one("SELECT abc, audio_path, status FROM takes WHERE id = ?", (heard["id"],)) == \
+        {"abc": score, "audio_path": str(audio), "status": "done"}
+    new = one("SELECT title, abc, audio_path, status, variety, lyrics FROM takes WHERE id = ?", (made["id"],))
+    assert new == {"title": "Quiet hours \u00b7 new plan", "abc": "", "audio_path": None, "status": "queued",
+                   "variety": "lively", "lyrics": heard["lyrics"]}
+    # one with no audio yet (a plan that failed there) is planned again in place, not copied once more
+    execute("UPDATE takes SET status = 'failed' WHERE id = ?", (made["id"],))
+    again = client.post(f"/api/takes/{made['id']}/replan", json={}).json()
+    assert again["id"] == made["id"]
+
+
 def test_render_take_honors_custom_seed(client):
     valid_score = "X:1\nL:1/8\nK:C\nV:Vocal\n|\"C\"c4 d4|\"G\"e4 d4|\"Am\"c4 A4|\"F\"G8|\n" * 3
     take = make_take(status="planned", abc=valid_score, seed=12345)
