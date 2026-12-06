@@ -288,10 +288,19 @@ def test_starter_pack_import_is_idempotent_and_reuses_existing_voice_and_space(c
 
     # Edit take title, then re-run install_pending — must skip existing takes and preserve user edit
     db.execute("UPDATE takes SET title = 'My Edited Demo' WHERE id = 'take00000001'")
-    second = starter_pack.install_pending(keep_stage=False)
+    second = starter_pack.install_pending(keep_stage=True)
     assert second["takes_added"] == 0
     assert second["takes_skipped"] == 2
     assert db.one("SELECT title FROM takes WHERE id = 'take00000001'")["title"] == "My Edited Demo"
+
+    # The space deleted (its takes go to Trash) and the pack installed again: the pack's copy replaces the one in
+    # Trash, and the edit goes with it.
+    db.execute("UPDATE takes SET space_id = 'trash' WHERE id = 'take00000001'")
+    third = starter_pack.install_pending(keep_stage=False)
+    assert third["takes_added"] == 1 and third["takes_skipped"] == 1
+    back = db.one("SELECT title, space_id, audio_path FROM takes WHERE id = 'take00000001'")
+    assert back["space_id"] == "custom_sp" and back["title"] != "My Edited Demo"
+    assert Path(back["audio_path"]).is_file()
 
 
 def test_fetch_models_script_documents_and_parses_demos_flag():

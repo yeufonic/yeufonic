@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from . import artwork, config, library
-from .db import execute, get_setting, migrate, one, set_setting, transaction
+from .db import TRASH_SPACE, execute, get_setting, migrate, one, rows, set_setting, transaction
 
 log = logging.getLogger("yue2.starter_pack")
 
@@ -273,6 +273,23 @@ def _import_source(entry: dict[str, Any], stage: Path, *, move: bool) -> tuple[s
     return sid, True
 
 
+def _discard(take: dict[str, Any]) -> None:
+    """Delete a take from Trash for good, rows first, then its folder (only one inside the library)."""
+    tid = take["id"]
+    stems = [Path(row["folder"]) for row in rows("SELECT folder FROM stem_sets WHERE take_id = ?", (tid,)) if row["folder"]]
+    execute("DELETE FROM stem_sets WHERE take_id = ?", (tid,))
+    execute("DELETE FROM playlist_items WHERE take_id = ?", (tid,))
+    execute("DELETE FROM takes WHERE id = ?", (tid,))
+    artwork.forget(tid)
+    folder = Path(take["audio_path"]).parent if take.get("audio_path") else library.take_folder(tid, take.get("title") or "")
+    if library.inside(folder, config.TAKES_DIR) and folder.resolve() != config.TAKES_DIR.resolve():
+        library.remove_tree(folder)
+    for item in stems:
+        if library.inside(item, config.DATA_DIR) and item.resolve() != config.DATA_DIR.resolve():
+            library.remove_tree(item)
+    log.warning("Starter Pack: take '%s' (%s) was in Trash; replaced by the pack's copy", take.get("title") or tid, tid)
+
+
 def _import_take(
     entry: dict[str, Any],
     stage: Path,
@@ -282,14 +299,18 @@ def _import_take(
     *,
     move: bool,
 ) -> bool:
-    """Import one take if its id is not already in the database. Returns True if added."""
+    """Import one take if its id is not already in the database. Returns True if added.  A copy of it in Trash (as
+    deleting the Starter Pack space leaves its takes) was thrown away: the pack's own takes its place."""
     tid = str(entry.get("id") or "").strip()
     title = str(entry.get("title") or "Untitled").strip()
     if not tid:
         return False
 
-    if one("SELECT id FROM takes WHERE id = ?", (tid,)):
+    there = one("SELECT * FROM takes WHERE id = ?", (tid,))
+    if there and there.get("space_id") != TRASH_SPACE:
         return False
+    if there:
+        _discard(there)
 
     files = entry.get("files") or {}
     src_audio = _safe_rel(stage, files.get("audio"))
