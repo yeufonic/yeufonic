@@ -62,11 +62,28 @@ DEFAULTS: dict[str, Any] = {
     "ltx_enhance": False,
     # Each part's prompt says what is sung in it, word for word, for the singer's lips to follow (on trial).
     "ltx_words": True,
-    # A section of three or more sung lines cuts away from the singer for one of them (on trial); and the picture the singer's shots
-    # start from: an earlier cover's id, or "" for the cover.
-    "ltx_cutaways": True,
+    # Cutaways from the singer to the place over sung lines: "none", "some" (one in a section of three or more lines)
+    # or "many" (every other line); and the picture the singer's shots start from: an earlier cover's id, or "" for
+    # the cover.
+    "ltx_cutaways": "some",
     "ltx_singer": "",
+    # The storyboard's choices (the Storyboard window), which write ltx_prompt; ltx_hand: the text was edited by hand
+    # since, so the choices no longer rewrite it.
+    "ltx_board": {},
+    "ltx_hand": False,
 }
+
+# The storyboard's words: what the window offers, and what the plan reads from the text's "Performance:" and
+# "Story shots:" lines (so the text alone says it all, for anyone who writes it by hand).
+PERFORMANCES = ("still", "sway", "move", "dance")
+EXPRESSIONS = ("heartfelt", "tender", "joyful", "fierce")
+FRAMINGS = ("close", "waist", "mixed")
+STORY_WHO = ("place", "singer", "people")
+CUTAWAYS = ("none", "some", "many")
+BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
+BOARD_LIGHTS = ("golden", "day", "dawn", "dusk", "night", "neon")
+BOARD_WEATHER = ("clear", "breeze", "mist", "rain", "snow", "storm")
+BOARD_CAMERAS = ("auto", "in", "out", "pan", "orbit", "crane", "drone", "hand", "still")
 
 # Jobs asked for, by id: {take_id, preview, format, length, start, state, progress, error, ...}.  Kept in memory; a
 # restart forgets one that had not finished, and the page asks again.
@@ -109,10 +126,44 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:8000]    # a storyline over a dozen sections runs to 4,000
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
     out["ltx_words"] = raw.get("ltx_words") is not False
-    out["ltx_cutaways"] = raw.get("ltx_cutaways") is not False
+    cut = raw.get("ltx_cutaways")
+    out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
+    out["ltx_board"] = clean_board(raw.get("ltx_board"))
+    out["ltx_hand"] = raw.get("ltx_hand") is True
     singer = raw.get("ltx_singer")
     out["ltx_singer"] = singer if isinstance(singer, str) and artwork.HISTORY_ID_RE.match(singer) else ""
     return out
+
+
+def clean_board(raw: Any) -> dict[str, Any]:
+    """The storyboard's choices as the window keeps them, each checked; {} for none yet."""
+    if not isinstance(raw, dict) or not raw:
+        return {}
+
+    def one(key: str, allowed: tuple, default: str) -> str:
+        return raw.get(key) if raw.get(key) in allowed else default
+
+    def some(key: str, allowed: tuple) -> list[str]:
+        items = raw.get(key) if isinstance(raw.get(key), list) else []
+        return [x for x in allowed if x in items]
+
+    def text(value: Any, cap: int) -> str:
+        return " ".join(str(value or "").split())[:cap]
+
+    things = raw.get("things") if isinstance(raw.get("things"), list) else []
+    sections = {}
+    for cue, sec in (raw.get("sections") if isinstance(raw.get("sections"), dict) else {}).items():
+        if isinstance(cue, str) and len(cue) <= 40 and isinstance(sec, dict) and len(sections) < 40:
+            sections[cue] = {"text": text(sec.get("text"), 600),
+                             "camera": sec.get("camera") if sec.get("camera") in BOARD_CAMERAS else "auto",
+                             "new": sec.get("new") is True}
+    return {"perf": one("perf", PERFORMANCES, "move"), "expr": one("expr", EXPRESSIONS, "heartfelt"),
+            "frame": one("frame", FRAMINGS, "mixed"), "who": one("who", STORY_WHO, "place"),
+            "looks": text(raw.get("looks"), 300), "place": text(raw.get("place"), 600),
+            "mood": some("mood", BOARD_MOODS), "light": one("light", BOARD_LIGHTS, ""),
+            "weather": some("weather", BOARD_WEATHER),
+            "things": [text(x, 40) for x in things if isinstance(x, str) and x.strip()][:8],
+            "sections": sections}
 
 
 def load_settings(take_id: str) -> dict[str, Any]:
@@ -243,6 +294,31 @@ def sung_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
     return " ".join(words)
 
 
+def performance_of(text: str) -> tuple[str, str, str]:
+    """How the singer performs, from the text's "Performance:" line ("move, heartfelt, mixed"): the performance, the
+    expression and the framing, each the default where it says none."""
+    perf, expr, frame = "move", "heartfelt", "mixed"
+    for line in (text or "").splitlines():
+        m = PERFORMANCE_RE.match(line)
+        if m:
+            words = re.findall(r"[a-z]+", m.group(1).lower())
+            perf = next((w for w in words if w in PERFORMANCES), perf)
+            expr = next((w for w in words if w in EXPRESSIONS), expr)
+            frame = next((w for w in words if w in FRAMINGS), frame)
+    return perf, expr, frame
+
+
+def story_shots_of(text: str) -> str:
+    """Who the instrumental story shots show, from the text's "Story shots:" line: "place" (no one), "singer",
+    "people"; "" where it says nothing."""
+    for line in (text or "").splitlines():
+        m = STORY_SHOTS_RE.match(line)
+        if m:
+            said = m.group(1).lower()
+            return "singer" if "singer" in said else "people" if "people" in said else "place" if "place" in said else ""
+    return ""
+
+
 def singer_of(text: str) -> str:
     """The singer as the storyline describes them ("Singer: ..."), to go into every sung part; "" for none."""
     for line in (text or "").splitlines():
@@ -255,50 +331,86 @@ def singer_of(text: str) -> str:
 
 # How the singer performs, a different way each shot: the face always large and turned to the camera (where it was
 # small, in profile or turned away, LTX made no singing and let the face change), the body, hands and camera moving.
-# Calm for verses; fuller for choruses and bridges.  Told nothing, LTX keeps a singer standing still, smiling.
+# By the performance asked for (still, sway, move, dance), calm for verses and fuller for choruses and bridges.  Told
+# nothing, LTX keeps a singer standing still, smiling.
 SINGER_MOVES = {
-    "calm": [
-        ("head-and-shoulders", "swaying gently to the music, the head tilting and the shoulders moving, hair stirring. "
-         "The camera drifts slowly round in a small arc"),
-        ("head-and-shoulders", "walking slowly forward through the scene. The camera glides back ahead of the singer"),
-        ("head-and-shoulders", "one hand rising slowly to the chest and falling again, the head turning a little from "
-         "side to side. The camera pushes in slowly"),
-        ("head-and-shoulders", "glancing away and back into the lens, the body swaying with the beat. The camera "
-         "drifts gently sideways"),
-    ],
-    "full": [
-        ("waist-up", "moving with the beat, the shoulders and arms swaying, one hand reaching out towards the camera. "
-         "The camera circles slowly"),
-        ("waist-up", "striding forward through the scene, singing out. The camera tracks back in front of the singer"),
-        ("waist-up", "the head lifting on the long notes and coming back to the camera, both arms opening wide. The "
-         "camera rises slowly"),
-        ("waist-up", "turning a little to one side and back with the music, hair and clothes swinging. The camera "
-         "sways gently, handheld"),
-    ],
+    "still": {
+        "calm": ["standing still, only the head and shoulders moving a little with the music. The camera holds steady",
+                 "standing still, the eyes closing on the long notes. The camera pushes in very slowly"],
+        "full": ["standing still, singing out, the head lifting on the long notes. The camera holds steady",
+                 "standing still, one hand rising a little with the music. The camera pushes in very slowly"],
+    },
+    "sway": {
+        "calm": ["swaying gently to the music, the head tilting, hair stirring. The camera drifts slowly",
+                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
+        "full": ["swaying with the beat, the shoulders and arms moving. The camera drifts slowly round in a small arc",
+                 "turning a little to one side and back with the music, hair swinging. The camera sways gently, handheld"],
+    },
+    "move": {
+        "calm": ["swaying gently to the music, the head tilting and the shoulders moving, hair stirring. The camera "
+                 "drifts slowly round in a small arc",
+                 "walking slowly forward through the scene. The camera glides back ahead of the singer",
+                 "one hand rising slowly to the chest and falling again, the head turning a little from side to side. "
+                 "The camera pushes in slowly",
+                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
+        "full": ["moving with the beat, the shoulders and arms swaying, one hand reaching out towards the camera. The "
+                 "camera circles slowly",
+                 "striding forward through the scene, singing out. The camera tracks back in front of the singer",
+                 "the head lifting on the long notes and coming back to the camera, both arms opening wide. The camera "
+                 "rises slowly",
+                 "turning a little to one side and back with the music, hair and clothes swinging. The camera sways "
+                 "gently, handheld"],
+    },
+    "dance": {
+        "calm": ["moving softly to the rhythm, the hips and shoulders swaying, the hands drifting. The camera drifts "
+                 "with the singer",
+                 "stepping slowly from side to side with the beat, the arms loose. The camera glides alongside"],
+        "full": ["dancing freely to the beat, the arms and hips moving, coming back round to face the camera. The "
+                 "camera moves with the dance, handheld",
+                 "dancing forward towards the camera, hair swinging, the arms rising. The camera tracks back",
+                 "spinning once and landing facing the camera, singing out. The camera circles quickly"],
+    },
+}
+SINGER_FRAMES = {"close": ("head-and-shoulders", "head-and-shoulders"), "waist": ("waist-up", "waist-up"),
+                 "mixed": ("head-and-shoulders", "waist-up")}
+SINGER_FACES = {
+    "heartfelt": "The expression is serious and heartfelt, lost in the song, and does not smile.",
+    "tender": "The expression is tender and soft, the eyes half closing on the long notes, and does not smile.",
+    "joyful": "The expression is joyful and bright, smiling between the lines.",
+    "fierce": "The expression is fierce and intense, singing with force.",
 }
 
 
-def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False) -> str:
+def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, perf: str = "move",
+                  expr: str = "heartfelt", frame: str = "mixed") -> str:
     """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
-    of the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves them out)."""
+    of the performance and the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves
+    them out)."""
     who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
     sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
-    frame, how = SINGER_MOVES["full" if full else "calm"][move % 4]
-    return (f"A {frame} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
-            f"{how}, the face always in view. The expression is serious and heartfelt, lost in the song, and does "
-            "not smile.")
+    ways = SINGER_MOVES.get(perf, SINGER_MOVES["move"])["full" if full else "calm"]
+    how = ways[move % len(ways)]
+    shot = SINGER_FRAMES.get(frame, SINGER_FRAMES["mixed"])[1 if full else 0]
+    return (f"A {shot} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
+            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])}")
 
 
-def story_prompt(what: str, sung: bool) -> str:
+STORY_PEOPLE = {
+    "place": "There are no people in the shot.",
+    "singer": "The singer is in the shot, seen from a distance, always moving, never facing the camera.",
+    "people": "People of the place go about their day, never looking at the camera.",
+    # said nothing: the cover may have the singer in it, and posed, hearing music, LTX holds them still, smiling
+    "": "Anyone in the shot keeps moving naturally and does not look at the camera.",
+}
+
+
+def story_prompt(what: str, sung: bool, who: str = "") -> str:
     """A story shot: the storyline's own words; over a sung line (a cutaway, made from the words alone), no one is in
-    it at all: anyone in shot while LTX hears singing either sings or stands with a fixed smile; anyone in the
-    others keeps moving."""
+    it at all (anyone in shot while LTX hears singing either sings or stands with a fixed smile); over the
+    instrumental stretches, who the text's "Story shots:" line asks for."""
     what = what.strip()
     end = what if not what or what[-1] in ".!?" else what + "."
-    if sung:
-        return end + " There are no people in the shot."
-    # the cover may have the singer in it: posed and hearing music, LTX holds them still with a fixed smile
-    return end + " Anyone in the shot keeps moving naturally and does not look at the camera."
+    return f"{end} {STORY_PEOPLE['place' if sung else who if who in STORY_PEOPLE else '']}".strip()
 
 
 # ------------------------------------------------------------------------------------------------ pictures
@@ -369,6 +481,8 @@ def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> st
 
 CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
 SINGER_RE = re.compile(r"^\s*singer\s*:\s*(.+)$", re.I)
+PERFORMANCE_RE = re.compile(r"^\s*performance\s*:\s*(.+)$", re.I)
+STORY_SHOTS_RE = re.compile(r"^\s*story shots\s*:\s*(.+)$", re.I)
 CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 \-]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
 CUE_NEW_AFTER_RE = re.compile(r"^new(?:\s+picture\s+(\d+))?\s*[:\-–]\s*(.+)$", re.I)
 LTX_MIN_PART = 2.0        # seconds: a cue closer than this to the one before moves on to it
@@ -419,6 +533,8 @@ def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
     for line in (text or "").splitlines():
         if SINGER_RE.match(line) and not _section_times("singer", sections):
             continue      # the singer goes into the sung parts' prompts (singer_of)
+        if PERFORMANCE_RE.match(line) or STORY_SHOTS_RE.match(line):
+            continue      # read by the plan (performance_of, story_shots_of)
         m = CUE_TIME_RE.match(line)
         if m and (m.group(5) or m.group(3)):
             cues.append({"at": int(m.group(1)) * 60 + float(m.group(2)), "new": bool(m.group(3)), "specific": True,
@@ -455,6 +571,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
     lines = lines or []
     singer = singer_of(settings.get("ltx_prompt") or "")
+    perf, expr, frame = performance_of(settings.get("ltx_prompt") or "")
+    who = story_shots_of(settings.get("ltx_prompt") or "")
+    cutaways = settings.get("ltx_cutaways")
+    cutaways = cutaways if cutaways in CUTAWAYS else "none" if cutaways is False else "some"
     end = start + length
     # the stretch's own cues; one at or before its start sets how it begins
     begin = {"at": start, "new": True, "picture": None, "text": ""}
@@ -485,9 +605,11 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     # Two cameras, and cutaways.  The singer's: sung lines, performed (SINGER_MOVES), each section's first shot starting
     # afresh from the singer picture and the rest carrying on from its last shot's end, so a face cannot drift for
     # longer than a section.  The story's: the storyline's shots over the instrumental stretches, carrying on from its
-    # own last shot.  A cutaway: one sung line in a section of three or more (its last but one, so the section opens
-    # and closes on the singer), a shot of the place with no one in it, made from its words alone (anyone in shot
-    # while LTX hears singing sings, or stands with a fixed smile).  A song with no lines to time is all story.
+    # own last shot, and made from its words alone where it shows the place with no one in it (the cover may have the
+    # singer in it).  A cutaway ("some"): one sung line in a section of three or more (its last but one, so the
+    # section opens and closes on the singer); "many": every other line.  A shot of the place with no one in it, made
+    # from its words alone (anyone in shot while LTX hears singing sings, or stands with a fixed smile).  A song with
+    # no lines to time is all story.
     by_start = sorted(sections, key=lambda sc: float(sc["start"]))
     section_starts = [float(sc["start"]) for sc in by_start] or [0.0]
     full_sections = {i for i, sc in enumerate(by_start)
@@ -497,11 +619,12 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         mid = (pc["at"] + pc["until"]) / 2
         pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
     away: set[int] = set()
-    if settings.get("ltx_cutaways", True):
-        for sec in {pc["section"] for pc in pieces}:
-            sung = [i for i, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]]
-            if len(sung) >= 3:
-                away.add(sung[-2])
+    for sec in {pc["section"] for pc in pieces}:
+        sung = [i for i, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]]
+        if cutaways == "some" and len(sung) >= 3:
+            away.add(sung[-2])
+        elif cutaways == "many":
+            away.update(sung[1::2])
     parts: list[dict[str, Any]] = []
     started = {"singer": False, "story": False}
     story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a sung shot waits for the story
@@ -519,7 +642,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             singer_fresh = False
             full = pc["section"] in full_sections
             energy = "full" if full else "calm"
-            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full)
+            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
+                                   perf, expr, frame)
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
@@ -528,8 +652,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         else:
             new = story_new is not None or not started["story"]
             picture = story_new["picture"] if story_new else None
+            if picture is None and who == "place":
+                picture = "none"       # no one in it: not from the cover, which may have the singer in it
             story_new = None
-            prompt = story_prompt(pc["what"], False)
+            prompt = story_prompt(pc["what"], False, who)
         started[camera] = True
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
                       "picture": picture if new else None, "sung": sung})

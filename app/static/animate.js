@@ -186,12 +186,16 @@
       if (!d.ltx) {
         html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.5) is not installed in the engine.')) + '</p>';
       }
-      html += '<p class="art-hint">' + esc(t('LTX-2.5 makes a video from the cover, hearing the take. Say what happens in it.')) + '</p>' +
-        '<textarea id="anim-ltx-prompt" class="anim-ltx-prompt" rows="8">' + esc(s.ltx_prompt || d.ltx_prompt_default || '') + '</textarea>' +
-        '<p class="art-hint">' + esc(t('It starts from the picture\'s own description: change it to say how things move. Each run is new: make it again for another take on it.')) + '</p>' +
-        '<p class="art-hint anim-cues-hint">' + esc(t('Cues, a line each: "0:45 they begin to dance" from a time in the song, or "chorus: the camera rises" at each chorus ("chorus 2:" for one). The buttons below add one at a section. Add "new" for a new scene ("1:30 new: a wide shot of the city"), and "new picture 2" to start it from an earlier cover.')) +
-        '' +
-        (s.ltx_prompt ? ' <button type="button" class="link" data-anim-ltx-reset>' + esc(t('Back to the description')) + '</button>' : '') + '</p>';
+      // What happens in it is set in the Storyboard window: here, the start of the text it writes
+      var said = (s.ltx_prompt || '').split('\n').filter(function (l) { return l.trim(); });
+      html += '<p class="art-hint">' + esc(t('LTX-2.5 makes a video from the cover, hearing the take.')) + '</p>' +
+        '<div class="anim-board-sum">' +
+          '<div class="anim-board-said">' + (said.length
+            ? said.slice(0, 3).map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('') +
+              (said.length > 3 ? '<span class="anim-board-more">' + esc(t('and {n} more lines', { n: said.length - 3 })) + '</span>' : '')
+            : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') + '</div>' +
+          '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
+        '</div>';
       if (d.ltx_enhancer) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
@@ -204,39 +208,6 @@
         '<small>' + esc(t('Each part is told the words sung in it, for the singer\'s lips to follow.')) + '</small></span>' +
         '<input type="checkbox" data-anim-words' + (s.ltx_words !== false ? ' checked' : '') + '>' +
         '<span class="art-toggle-track" aria-hidden="true"></span></label>';
-      html += '<label class="art-toggle">' +
-        '<span class="art-toggle-text"><strong>' + esc(t('Cut away')) + '</strong>' +
-        '<small>' + esc(t('One sung line in each longer section cuts to a shot of the place.')) + '</small></span>' +
-        '<input type="checkbox" data-anim-cutaways' + (s.ltx_cutaways !== false ? ' checked' : '') + '>' +
-        '<span class="art-toggle-track" aria-hidden="true"></span></label>';
-      var singerHist = d.history || [];
-      html += '<div class="art-field"><label>' + esc(t('Singer picture')) + '</label>' +
-        '<div class="anim-pics">' +
-          '<button type="button" class="anim-pic' + (!s.ltx_singer ? ' on' : '') + '" data-anim-singer="" title="' + esc(t('The cover')) + '">' +
-            '<img src="' + esc(ctx.coverUrl) + '" alt=""></button>' +
-          singerHist.map(function (h) {
-            return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-anim-singer="' + esc(h.id) + '">' +
-              '<img src="/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') + '" alt="" loading="lazy"></button>';
-          }).join('') +
-        '</div>' +
-        '<p class="art-hint">' + esc(t('Each section\'s singing starts from this picture. A head-and-shoulders portrait made in the Artwork studio works best.')) + '</p></div>';
-      var cueSecs = ltxSections(d);
-      if (cueSecs.length && d.storyline) {
-        html += '<div class="anim-story-row">' +
-          '<button type="button" class="ghost small" data-anim-storyline' + (A.storyBusy ? ' disabled' : '') + '>' +
-            esc(A.storyBusy ? t('Writing…') : t('Write a storyline')) + '</button>' +
-          (A.storyPrev != null && !A.storyBusy ? ' <button type="button" class="link" data-anim-story-undo>' + esc(t('Undo')) + '</button>' : '') +
-          '<span class="art-hint">' + esc(d.storyline === 'gemma' ? t('Gemma writes what happens in each section, from the description and the words.') : t('The external LLM writes what happens in each section, from the description and the words.')) + '</span>' +
-        '</div>' +
-        (A.storyError ? '<p class="art-hint anim-error">' + esc(A.storyError) + '</p>' : '');
-      }
-      if (cueSecs.length) {
-        html += '<div class="art-field"><label>' + esc(t('Add a cue at')) + '</label>' +
-          '<div class="anim-chips">' + cueSecs.map(function (c) {
-            return '<button type="button" class="anim-chip" data-anim-cue="' + esc(c.cue) + '" title="' + esc(clock(c.start)) + '">' +
-              esc(c.label) + ' <span class="anim-cue-at">' + esc(clock(c.start)) + '</span></button>';
-          }).join('') + '</div></div>';
-      }
     }
     html += '</div>';
 
@@ -338,18 +309,6 @@
     return html;
   }
 
-  // The score's sections as cues: each one's name, numbered where a name comes more than once ("chorus 2").
-  function ltxSections(d) {
-    var secs = (d && d.timing && d.timing.sections) || [];
-    var count = {}, seen = {};
-    secs.forEach(function (x) { count[x.name] = (count[x.name] || 0) + 1; });
-    return secs.filter(function (x) { return x.name && x.name !== 'silence'; }).map(function (x) {
-      seen[x.name] = (seen[x.name] || 0) + 1;
-      var cue = count[x.name] > 1 ? x.name + ' ' + seen[x.name] : x.name;
-      return { cue: cue, start: x.start, label: cue.charAt(0).toUpperCase() + cue.slice(1) };
-    });
-  }
-
   function clock(sec) {
     var n = Math.max(0, Math.round(Number(sec) || 0));
     return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
@@ -378,7 +337,8 @@
           '</span>' +
         '</div>';
       }).join('') +
-      '<p class="art-hint">' + esc(t('The newest whole-song video is the one the take’s Save → Video can use.')) + '</p>' +
+      '<p class="art-hint">' + esc(t('A new video replaces the one of the same shape and length: download any you want to keep.')) + ' ' +
+        esc(t('The newest whole-song video is the one the take’s Save → Video can use.')) + '</p>' +
     '</div>';
   }
 
@@ -403,63 +363,12 @@
         saveSoon();
       });
     });
-    var ltxPrompt = body.querySelector('#anim-ltx-prompt');
-    if (ltxPrompt) { ltxPrompt.addEventListener('input', function () { A.settings.ltx_prompt = ltxPrompt.value; saveSoon(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
     if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); }); }
-    var cutBox = body.querySelector('[data-anim-cutaways]');
-    if (cutBox) { cutBox.addEventListener('change', function () { A.settings.ltx_cutaways = cutBox.checked; saveSoon(); }); }
-    body.querySelectorAll('[data-anim-singer]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        A.settings.ltx_singer = b.dataset.animSinger || '';
-        body.querySelectorAll('[data-anim-singer]').forEach(function (x) { x.classList.toggle('on', x === b); });
-        saveSoon();
-      });
-    });
     var wordsBox = body.querySelector('[data-anim-words]');
     if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
-    body.querySelectorAll('[data-anim-cue]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var box = body.querySelector('#anim-ltx-prompt');
-        if (!box) { return; }
-        var text = box.value.replace(/\s+$/, '');
-        box.value = text + (text ? '\n' : '') + b.getAttribute('data-anim-cue') + ': ';
-        A.settings.ltx_prompt = box.value;
-        saveSoon();
-        box.focus();
-        box.selectionStart = box.selectionEnd = box.value.length;
-        box.scrollTop = box.scrollHeight;
-      });
-    });
-    var story = body.querySelector('[data-anim-storyline]');
-    if (story) {
-      story.addEventListener('click', function () {
-        var box = body.querySelector('#anim-ltx-prompt');
-        var current = box ? box.value : (A.settings.ltx_prompt || '');
-        A.storyBusy = true;
-        A.storyError = '';
-        repaint();
-        api(base() + '/storyline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: current, singer: A.settings.ltx_singer || '' }) })
-          .then(function (r) {
-            A.storyPrev = current;
-            A.settings.ltx_prompt = r.text;
-            saveSoon();
-          })
-          .catch(function (err) { A.storyError = tr(err.message || String(err)); })
-          .then(function () { A.storyBusy = false; repaint(); });
-      });
-    }
-    var storyUndo = body.querySelector('[data-anim-story-undo]');
-    if (storyUndo) {
-      storyUndo.addEventListener('click', function () {
-        A.settings.ltx_prompt = A.storyPrev || '';
-        A.storyPrev = null;
-        saveSoon();
-        repaint();
-      });
-    }
-    var ltxReset = body.querySelector('[data-anim-ltx-reset]');
-    if (ltxReset) { ltxReset.addEventListener('click', function () { A.settings.ltx_prompt = ''; saveSoon(); repaint(); }); }
+    var boardBtn = body.querySelector('[data-anim-board]');
+    if (boardBtn) { boardBtn.addEventListener('click', openBoard); }
     var bars = body.querySelector('#anim-shot-bars');
     if (bars) { bars.addEventListener('change', function () { A.settings.shot_bars = Number(bars.value); saveSoon(); }); }
     body.querySelectorAll('[data-anim-pic]').forEach(function (b) {
@@ -627,6 +536,23 @@
     if (cover) { cover.classList.remove('hidden'); }
     hideFoot();
     if (A.poll) { clearTimeout(A.poll); A.poll = null; }
+  }
+
+  /* The Storyboard window (storyboard.js, loaded the first time it is asked for): it changes A.settings and saves
+     them through here, and the tab shows the start of what it wrote when it closes. */
+  function openBoard() {
+    function go() {
+      window.Storyboard.open({
+        takeId: A.takeId, data: A.data, settings: function () { return A.settings; },
+        coverUrl: A.cover, save: saveSoon, closed: repaint, api: api
+      });
+    }
+    if (window.Storyboard) { go(); return; }
+    var own = document.querySelector('script[src*="/static/animate.js"]');
+    var tag = document.createElement('script');
+    tag.src = '/static/storyboard.js' + (own && own.src.indexOf('?') >= 0 ? own.src.slice(own.src.indexOf('?')) : '');
+    tag.onload = go;
+    document.head.appendChild(tag);
   }
 
   /* What the Save window asks: whether the take has a whole-song animation for its video. */

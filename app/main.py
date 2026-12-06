@@ -3199,6 +3199,29 @@ def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
 class StorylineIn(BaseModel):
     text: str = ""
     singer: str | None = None      # the singer picture chosen on the page, which may not be saved yet
+    board: dict[str, Any] | None = None     # the Storyboard window's choices, for the storyline to follow
+
+
+class AnimationPlanIn(BaseModel):
+    settings: dict[str, Any] = {}
+
+
+@app.post("/api/takes/{take_id}/animation/plan")
+def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
+    """The shots a whole-song video from the video model would be made in, for these (perhaps unsaved) settings: the
+    sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
+    _animation_take(take_id)
+    take = one("SELECT kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
+    settings = animation.clean_settings(body.settings)
+    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 30)
+    lines = animation.sung_lines(take["abc"], library.sung_words(take["kind"], take["lyrics"]))
+    cues = animation.cue_sections(sections, total)
+    for c in cues:
+        c["sung"] = bool(lines and animation.sung_in(c["start"], c["end"], lines))
+    plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines)
+    return {"sections": cues,
+            "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new")} for p in plan]}
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
@@ -3216,7 +3239,8 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
     if not cues:
         raise HTTPException(400, "this take's score names no sections to write a storyline over")
     base, _ = animation.parse_cues(body.text or "", sections)
-    scene = base or animation.ltx_prompt(take_id, {})
+    # from the Storyboard window the place comes apart, with the other choices: the scene is the picture's own
+    scene = (base if not body.board else "") or animation.ltx_prompt(take_id, {})
     words = library.sung_words(take["kind"], take["lyrics"])
     lines = animation.sung_lines(take["abc"], words)
     if lines:
@@ -3228,7 +3252,9 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
         settings = animation.clean_settings({**settings, "ltx_singer": body.singer})
     shown = animation.singer_picture(take_id, settings) if gemma else None
     seen = ("the singer" if settings.get("ltx_singer") else "the cover, showing the singer") if shown else ""
-    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen)
+    board = animation.clean_board(body.board) if body.board else None
+    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen,
+                                    board)
     try:
         if gemma:
             if jobs.songs_in_flight():
@@ -3252,7 +3278,18 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
         log.warning("Storyline for take %s by %s had no section cues: %r", take_id, writer, text[:200])
         raise HTTPException(502, "the reply had no section cues; try again")
     log.info("Storyline for '%s' written by %s (%d cues)", take["title"] or take_id, writer, len(found))
-    return {"text": text, "cues": len(found), "writer": writer}
+    # for the Storyboard window: the place, the singer and each section's line, apart
+    base_text, _ = animation.parse_cues(text, sections)
+    lines_of = {}
+    for line in text.splitlines():
+        m = animation.CUE_SECTION_RE.match(line)
+        if m and any(c["cue"] == m.group(1).strip().lower() for c in cues):
+            said = m.group(4).strip()
+            late = animation.CUE_NEW_AFTER_RE.match(said)
+            lines_of[m.group(1).strip().lower()] = (late.group(2) if late else said).strip()
+    fill = {"place": base_text.splitlines()[0].strip() if base_text.strip() else "",
+            "singer": animation.singer_of(text), "sections": lines_of}
+    return {"text": text, "cues": len(found), "writer": writer, "fill": fill}
 
 
 @app.post("/api/takes/{take_id}/animation/render")

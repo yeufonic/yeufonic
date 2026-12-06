@@ -18628,6 +18628,7 @@ function wire() {
     if (event.key === 'Escape' && $('storage-modal') && !$('storage-modal').classList.contains('hidden')) { closeStorage(); return; }
     if (event.key === 'Escape' && window.CustomThemes && window.CustomThemes.isOpen()) { window.CustomThemes.closeBuilder(); return; }
     if (event.key === 'Escape' && !$('settings-modal').classList.contains('hidden')) { closeSettings(); return; }
+    if (event.key === 'Escape' && window.Storyboard && window.Storyboard.isOpen()) { window.Storyboard.escape(event); return; }
     if (event.key === 'Escape' && window.ArtworkStudio && window.ArtworkStudio.isOpen()) {
       if (window.ArtworkStudio.escape) { window.ArtworkStudio.escape(event); } else { window.ArtworkStudio.close(); }
       return;

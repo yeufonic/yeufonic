@@ -427,16 +427,45 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
 
 
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
-                      sections: list[dict[str, Any]], current: str = "", picture: str = "") -> str:
+                      sections: list[dict[str, Any]], current: str = "", picture: str = "",
+                      board: dict[str, Any] | None = None) -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, the singer as they look, then a cue line per section saying what the story shots show, in
     the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").  The singer's own shots are the app's.
     `picture` says what the picture Gemma is shown is ("the cover", "the singer"); "" when it sees none.  The take's
-    title, style and words, and the picture's description: never an artist."""
+    title, style and words, and the picture's description: never an artist.  `board`: the Storyboard window's choices
+    (mood, light, weather, things, who the instrumental shots show, the place and the singer as the person put them,
+    and each section's chosen camera), for the storyline to follow."""
+    board = board or {}
+    chosen_cam = {cue for cue, sec in (board.get("sections") or {}).items() if sec.get("camera", "auto") != "auto"}
+
     def kind(s: dict) -> str:
-        return {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "")
+        return {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "") + \
+            (", its camera move is chosen: do not describe the camera" if s["cue"] in chosen_cam else "")
     listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds{kind(s)})"
                         for s in sections)
+    wanted = []
+    if board.get("place"):
+        wanted.append(f"The place, as the person puts it: {board['place']}")
+    if board.get("looks"):
+        wanted.append(f"The singer, as the person puts it: {board['looks']}")
+    if board.get("mood"):
+        wanted.append("Mood: " + ", ".join(board["mood"]))
+    if board.get("light"):
+        wanted.append("Light: " + {"golden": "golden hour", "day": "daylight", "dawn": "dawn", "dusk": "dusk",
+                                   "night": "night", "neon": "neon"}.get(board["light"], board["light"]))
+    if board.get("weather"):
+        wanted.append("Weather: " + ", ".join(board["weather"]))
+    if board.get("things"):
+        wanted.append("Things to show in the story: " + ", ".join(board["things"]))
+    who = board.get("who") or "singer"
+    people = {
+        "place": "In an instrumental section the shot has no people in it either. ",
+        "people": "In an instrumental section people of the place may be in the shot, going about their day, never "
+                  "looking at the camera; the singer is not. ",
+    }.get(who, "In an instrumental section the singer may be in the shot, seen from a distance or from behind and "
+               "always doing something (walking, turning away, reaching out), never standing still facing the camera "
+               "and never a close-up. ")
     parts = [
         "You are a music video director writing shot descriptions for an AI video model.",
         "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
@@ -449,6 +478,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"Musical style: {style}" if style else "",
         f"Lyrics:\n{lyrics_text.strip()[:3000]}" if lyrics_text and lyrics_text.strip() else "",
         f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if current.strip() else "",
+        ("\nThe person's choices for the video (follow them):\n" + "\n".join(wanted)) if wanted else "",
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         "Line 1: the place, its light and its look as they are in the picture, in one paragraph on one line, with no "
@@ -458,13 +488,12 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         + ", inventing nothing (the same person all through the video); or 'Singer: none' for a video with no singer.\n"
         "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
         "the story shots in that section show: '<section>: <what happens>'.\n"
-        "Rules for each section's line: present tense, 30 to 60 words, concrete visible movement and one camera move; "
+        "Rules for each section's line: present tense, 30 to 60 words, concrete visible movement and one camera move "
+        "(none where its camera is chosen); "
         "the energy follows the music (quiet sections calm, choruses fuller); the place carries on from section to "
         "section, and the story builds. In a sung section the shot has no people in it at all: the place, light, "
-        "weather, animals and things moving. In an instrumental section the singer may be in the shot, seen from a "
-        "distance or from behind and always doing something (walking, turning away, reaching out), never standing "
-        "still facing the camera and never a close-up. Do not write the singer's own shots or the lyrics. No "
-        "on-screen text. "
+        "weather, animals and things moving. " + people +
+        "Do not write the singer's own shots or the lyrics. No on-screen text. "
         "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
         "description of the new shot and its place>', since that section's story starts afresh from the cover.",
     ]

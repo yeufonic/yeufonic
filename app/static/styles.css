@@ -10529,3 +10529,56 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-side-handle:hover::after, .art-side-handle.dragging::after { background: rgb(var(--ink) / 0.25); }
 .anim-story-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0 10px; }
 .anim-story-row .art-hint { flex: 1 1 180px; margin: 0; }
+
+/* ============================================================================
+   STORYBOARD — the video model's window, opened from the Animate tab (storyboard.js)
+   ============================================================================ */
+.anim-board-sum { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); }
+.anim-board-said { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text); }
+.anim-board-said span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anim-board-said .anim-board-more { color: var(--muted); }
+button.ghost.anim-board-btn { flex: none; border-color: rgb(var(--accent-a-rgb) / 0.6); color: var(--text-strong); }
+button.ghost.anim-board-btn:hover { background: rgb(var(--accent-a-rgb) / 0.16); }
+
+#storyboard-modal { z-index: 66; bottom: var(--player-h, 77px); padding: 20px; }
+.storyboard-shell { width: min(1180px, 100%); height: min(940px, 100%); max-height: 100%; padding: 14px 16px; gap: 10px; }
+.storyboard-shell .modal-head strong { margin-right: 0; }
+.sb-head-hint { flex: 1; margin: 0; }
+.sb-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.sb-helpers { display: flex; flex-direction: column; gap: 12px; transition: opacity 0.2s; }
+.sb-helpers.sb-dim { opacity: 0.4; pointer-events: none; }
+.sb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+@media (max-width: 860px) { .sb-cols { grid-template-columns: 1fr; } }
+.sb-pick { display: flex; align-items: flex-start; gap: 10px; }
+.sb-pick > label { flex: none; width: 92px; padding-top: 5px; font-size: 12px; color: var(--muted); }
+.sb-pick .anim-chips { flex: 1; }
+.sb-line { width: 100%; box-sizing: border-box; }
+.sb-things { align-items: center; }
+.sb-x { margin-left: 5px; opacity: 0.6; }
+.anim-chips.sb-things input.sb-thing-new { flex: none; width: 150px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; }
+.sb-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--muted); }
+.sb-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.sb-legend-hint { margin-left: auto; }
+.sb-cards { display: flex; flex-direction: column; gap: 8px; }
+.sb-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.sb-card-head { display: flex; align-items: baseline; gap: 10px; }
+.sb-card-head strong { font-size: 13px; color: var(--text-strong); }
+.sb-when { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sb-kind { margin-left: auto; font-size: 11px; color: var(--muted); }
+.sb-bar { display: flex; gap: 2px; height: 14px; }
+.sb-shot { min-width: 5px; height: 100%; padding: 0; border: 0; border-radius: 3px; cursor: pointer; }
+.sb-shot.singer, .sb-legend i.singer { background: rgb(var(--accent-a-rgb) / 0.85); }
+.sb-shot.away, .sb-legend i.away { background: rgb(var(--accent-b-rgb) / 0.6); }
+.sb-shot.story, .sb-legend i.story { background: rgb(var(--ink) / 0.22); }
+.sb-shot:hover { filter: brightness(1.15); }
+.sb-shot.sel { outline: 2px solid var(--text-strong); outline-offset: -2px; }
+.sb-told { padding: 8px 10px; border-left: 3px solid rgb(var(--accent-a-rgb) / 0.8); border-radius: 6px; background: var(--bg-2);
+  font-size: 12.5px; line-height: 1.45; color: var(--text); }
+.sb-told-head { margin-bottom: 3px; font-size: 11px; color: var(--muted); }
+.sb-cams .anim-chip { padding: 2px 9px; font-size: 11.5px; }
+.sb-card-text { width: 100%; box-sizing: border-box; min-height: 40px; resize: vertical; font: inherit; font-size: 12.5px; line-height: 1.4; }
+.sb-new { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); cursor: pointer; width: fit-content; }
+.sb-astext summary { cursor: pointer; font-size: 12.5px; color: var(--text); }
+.sb-astext details[open] summary { margin-bottom: 6px; }
+.sb-hand { color: var(--accent-a); }
