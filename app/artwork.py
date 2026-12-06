@@ -321,6 +321,7 @@ def list_history(take_id: str) -> list[dict[str, Any]]:
             "v": v,
             "url": f"/api/takes/{take_id}/art/history/{p.stem}.png?v={v}",
             "words": words,
+            "digest": (digest or "")[:16],       # an uploaded picture's pool id when it is one (add_to_pool)
         })
     return out
 

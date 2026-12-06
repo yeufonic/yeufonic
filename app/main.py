@@ -3227,7 +3227,8 @@ def take_animation(take_id: str) -> dict:
     take = _animation_take(take_id)
     has_picture = artwork.png_path(take_id).exists()
     timing = animation.timing_of(take["abc"])
-    history = [{"id": h["id"], "v": h.get("v")} for h in artwork.list_history(take_id)] if has_picture else []
+    history = [{"id": h["id"], "v": h.get("v"), "digest": h.get("digest")} for h in artwork.list_history(take_id)] \
+        if has_picture else []
     return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
@@ -3235,6 +3236,7 @@ def take_animation(take_id: str) -> dict:
             "ltx_enhancer": artwork.gemma_ready(),
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
+            "cover_digest": (artwork._sha256_file(artwork.png_path(take_id)) or "")[:16] if has_picture else "",
             "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
             "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}

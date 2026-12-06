@@ -235,15 +235,21 @@
       return;
     }
     var b = B.board, hand = Boolean(s.ltx_hand);
+    // An uploaded picture is also the cover, or an earlier cover, where it was uploaded as one: shown once, the
+    // upload kept and the earlier cover left out (whichever is picked stays in view).
+    var pooled = {};
+    (d.uploads || []).forEach(function (u) { pooled[u.id] = true; });
+    var earlier = (d.history || []).filter(function (h) { return !(h.digest && pooled[h.digest]) || s.ltx_singer === h.id; });
+    var uploads = (d.uploads || []).filter(function (u) { return u.id !== d.cover_digest || s.ltx_singer === 'u:' + u.id; });
     var pics = '<div class="anim-pics">' +
       '<button type="button" class="anim-pic' + (!s.ltx_singer ? ' on' : '') + '" data-sb-singer="" title="' + esc(t('The cover')) + '">' +
         '<img src="' + esc(B.ctx.coverUrl) + '" alt=""></button>' +
-      (d.history || []).map(function (h) {
+      earlier.map(function (h) {
         return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-sb-singer="' + esc(h.id) + '">' +
           '<img src="/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') +
           '" alt="" loading="lazy"></button>';
       }).join('') +
-      (d.uploads || []).map(function (u) {
+      uploads.map(function (u) {
         return '<button type="button" class="anim-pic' + (s.ltx_singer === 'u:' + u.id ? ' on' : '') + '" data-sb-singer="u:' + esc(u.id) +
           '" title="' + esc(u.name || t('Uploaded picture')) + '"><img src="' + esc(u.thumb) + '" alt="" loading="lazy"></button>';
       }).join('') +
