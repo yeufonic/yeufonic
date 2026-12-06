@@ -2382,7 +2382,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     plan = animation.ltx_plan(take_id, job["settings"], sections, start, length, lines)
     parts = len(plan)
     for i, p in enumerate(plan):
-        log.info("animation %s part %d: %.2f-%.2f s, %d frames, %s's camera%s%s", job_id, i + 1, p["at"], p["until"],
+        log.info("animation %s part %d: %.2f-%.2f s, %d frames, %s shot%s%s", job_id, i + 1, p["at"], p["until"],
                  p["frames"], p["camera"], ", afresh" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
     seed = random.randint(1, 2 ** 31)
     enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
@@ -2391,7 +2391,8 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         """A new shot's picture (the singer picture, an earlier cover, or the cover), cropped to the format and sent
         to the engine."""
         out = work / f"start{i}.png"
-        src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else animation.picture_for_cue(take_id, n)
+        src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else \
+            animation.picture_for_cue(take_id, None if n == "none" else n)      # "none": unused, the graph wants one
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
                                                  f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}",
                                                  str(out)], check=True, capture_output=True, timeout=60)
@@ -2412,7 +2413,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                                                  "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
         audio = await _upload(wav, f"ltx-{token}-{i}.wav")
         graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}",
-                                    enhance=enhance)
+                                    enhance=enhance, words_only=part["picture"] == "none")
         job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
 
         async def watch(i: int = i) -> None:

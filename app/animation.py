@@ -62,7 +62,7 @@ DEFAULTS: dict[str, Any] = {
     "ltx_enhance": False,
     # Each part's prompt says what is sung in it, word for word, for the singer's lips to follow (on trial).
     "ltx_words": True,
-    # Sung lines alternate between the singer's shots and story shots (on trial); and the picture the singer's shots
+    # A section of three or more sung lines cuts away from the singer for one of them (on trial); and the picture the singer's shots
     # start from: an earlier cover's id, or "" for the cover.
     "ltx_cutaways": True,
     "ltx_singer": "",
@@ -263,11 +263,15 @@ def singer_prompt(words: str, singer: str) -> str:
 
 
 def story_prompt(what: str, sung: bool) -> str:
-    """A story shot: the storyline's own words; over a sung line, no one in it sings (LTX hears the singing)."""
+    """A story shot: the storyline's own words; over a sung line (a cutaway, made from the words alone), no one is in
+    it at all: anyone in shot while LTX hears singing either sings or stands with a fixed smile; anyone in the
+    others keeps moving."""
     what = what.strip()
+    end = what if not what or what[-1] in ".!?" else what + "."
     if sung:
-        what = (what if not what or what[-1] in ".!?" else what + ".") + " No one in the shot is singing."
-    return what
+        return end + " There are no people in the shot."
+    # the cover may have the singer in it: posed and hearing music, LTX holds them still with a fixed smile
+    return end + " Anyone in the shot keeps moving naturally and does not look at the camera."
 
 
 # ------------------------------------------------------------------------------------------------ pictures
@@ -339,6 +343,7 @@ def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> st
 CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
 SINGER_RE = re.compile(r"^\s*singer\s*:\s*(.+)$", re.I)
 CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 \-]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
+CUE_NEW_AFTER_RE = re.compile(r"^new(?:\s+picture\s+(\d+))?\s*[:\-–]\s*(.+)$", re.I)
 LTX_MIN_PART = 2.0        # seconds: a cue closer than this to the one before moves on to it
 LTX_MAX_PART = 12.0
 LTX_MIN_SHOT = 4.0        # seconds: the shortest shot of singing; a line shorter goes with the next
@@ -398,9 +403,13 @@ def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
             # "chorus 2" (or a section named exactly so) wins over "chorus" where both land
             specific = len(times) == 1 or any(str(sc.get("name", "")).strip().lower() == m.group(1).strip().lower()
                                               for sc in sections)
+            new, pic, said = bool(m.group(2)), m.group(3), m.group(4).strip()
+            late = CUE_NEW_AFTER_RE.match(said)      # "interlude: new: ..." as well as "interlude new: ..."
+            if not new and late:
+                new, pic, said = True, late.group(1), late.group(2).strip()
             for at in times:
-                cues.append({"at": at, "new": bool(m.group(2)), "specific": specific and len(times) == 1, "picture": int(m.group(3)) if m.group(3) else None,
-                             "text": m.group(4).strip()})
+                cues.append({"at": at, "new": new, "specific": specific and len(times) == 1,
+                             "picture": int(pic) if pic else None, "text": said})
             continue
         base.append(line)
     cues.sort(key=lambda c: c["at"])
@@ -413,7 +422,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     longer than LTX_MAX_PART seconds.  Each has its camera (the singer's or the story's), its frames (LTX counts
     8k+1, and a part that carries on from its camera's last shot loses its first frame, which is that shot's last),
     where its sound starts, its prompt, the words sung in it, and whether it starts afresh (and from which picture:
-    "singer", an earlier cover's number, or None for the cover).  The frames are counted against the song's own
+    "singer", an earlier cover's number, None for the cover, or "none" for a shot made from its words alone).  The frames are counted against the song's own
     time, so cues stay on time."""
     base = ltx_prompt(take_id, settings, sections)
     _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
@@ -446,38 +455,48 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         for j in range(len(bounds) - 1):
             pieces.append({"at": bounds[j], "until": bounds[j + 1], "what": what,
                            "cue_new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None})
-    # Two cameras.  The singer's: sung lines, head and shoulders, each section's first shot starting afresh from the
-    # singer picture and the rest carrying on from its last shot's end, so a face cannot drift for longer than a
-    # section.  The story's: the storyline's shots, over the instrumental stretches and every other sung line (each
-    # sung line takes the other camera from the shot before), carrying on from its own last shot.  A song with no lines to time is all story, as before.
+    # Two cameras, and cutaways.  The singer's: sung lines, head and shoulders, each section's first shot starting
+    # afresh from the singer picture and the rest carrying on from its last shot's end, so a face cannot drift for
+    # longer than a section.  The story's: the storyline's shots over the instrumental stretches, carrying on from its
+    # own last shot.  A cutaway: one sung line in a section of three or more (its last but one, so the section opens
+    # and closes on the singer), a shot of the place with no one in it, made from its words alone (anyone in shot
+    # while LTX hears singing sings, or stands with a fixed smile).  A song with no lines to time is all story.
     section_starts = sorted(float(sc["start"]) for sc in sections) or [0.0]
+    for pc in pieces:
+        pc["sung"] = sung_in(pc["at"], pc["until"], lines) if lines else ""
+        mid = (pc["at"] + pc["until"]) / 2
+        pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
+    away: set[int] = set()
+    if settings.get("ltx_cutaways", True):
+        for sec in {pc["section"] for pc in pieces}:
+            sung = [i for i, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]]
+            if len(sung) >= 3:
+                away.add(sung[-2])
     parts: list[dict[str, Any]] = []
     started = {"singer": False, "story": False}
-    story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a singer's shot waits for the story
-    last_section, singer_fresh, previous = None, True, "story"
-    for pc in pieces:
-        sung = sung_in(pc["at"], pc["until"], lines) if lines else ""
-        mid = (pc["at"] + pc["until"]) / 2
-        section = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
-        if section != last_section:
-            last_section, singer_fresh = section, True
+    story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a sung shot waits for the story
+    last_section, singer_fresh = None, True
+    for i, pc in enumerate(pieces):
+        sung = pc["sung"]
+        if pc["section"] != last_section:
+            last_section, singer_fresh = pc["section"], True
         if pc["cue_new"]:
             story_new = {"picture": pc["picture"]}
-        camera = "story"
-        if sung:      # a sung line goes to the other camera from the shot before (the singer's after a story shot)
-            camera = "singer" if not settings.get("ltx_cutaways", True) or previous == "story" else "story"
+        camera = "away" if i in away else "singer" if sung else "story"
         if camera == "singer":
             new = singer_fresh or not started["singer"]
             singer_fresh = False
             prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer)
             picture: Any = "singer"
+        elif camera == "away":
+            new, picture = True, "none"
+            prompt = story_prompt(pc["what"], True)
         else:
             new = story_new is not None or not started["story"]
             picture = story_new["picture"] if story_new else None
             story_new = None
-            prompt = story_prompt(pc["what"], bool(sung))
+            prompt = story_prompt(pc["what"], False)
         started[camera] = True
-        previous = camera
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
                       "picture": picture if new else None, "sung": sung})
     # frames: each part ends on the frame the song's time asks for
@@ -554,10 +573,10 @@ def picture_for_cue(take_id: str, n: int | None) -> Path:
 
 
 def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
-              strength: float = 0.7, enhance: bool = False) -> dict[str, Any]:
+              strength: float = 0.7, enhance: bool = False, words_only: bool = False) -> dict[str, Any]:
     """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
     encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
-    pass; the frames saved as a clip."""
+    pass; the frames saved as a clip.  `words_only`: from the prompt alone, the picture not used (a cutaway)."""
     f = LTX_FILES
     g = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
@@ -576,7 +595,7 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
         "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
         "30": ("EmptyLTXVLatentVideo", {"width": width // 2, "height": height // 2, "length": frames, "batch_size": 1}),
         "31": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0], "strength": strength,
-                                         "bypass": False}),
+                                         "bypass": words_only}),
         "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0], "audio_latent": ["15", 0]}),
         "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
                                      "video_cfg": 1.0, "audio_cfg": 1.0}),
@@ -588,7 +607,7 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
         "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
         "40": ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
         "41": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0], "strength": 1.0,
-                                         "bypass": False}),
+                                         "bypass": words_only}),
         "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0], "audio_latent": ["38", 1]}),
         "43": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
                                      "video_cfg": 1.0, "audio_cfg": 1.0}),
@@ -611,6 +630,8 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
             "sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
             "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.15,
             "sampling_mode.seed": seed})
+        if words_only:
+            del g["7"][1]["image"]
         g["8"] = ("PreviewAny", {"source": ["7", 0]})
         g["20"] = ("CLIPTextEncode", {"text": ["7", 0], "clip": ["3", 0]})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}

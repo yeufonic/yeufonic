@@ -440,8 +440,9 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     parts = [
         "You are a music video director writing shot descriptions for an AI video model.",
         "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
-        "The video cuts between two kinds of shot. The singer's shots, head and shoulders singing to the camera, are "
-        "made for you. The story shots, cut in between them and over the instrumental sections, are yours to write.",
+        "The video cuts between kinds of shot. The singer's shots, head and shoulders singing to the camera, are made "
+        "for you. The story shots are yours to write: over the instrumental sections, and short cutaways from the "
+        "singer in the sung sections.",
         f"\nThe attached picture is {picture}." if picture else "",
         f"\nThe cover picture: {scene.strip()}",
         f"Song title: {title}" if title else "",
@@ -450,20 +451,22 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if current.strip() else "",
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
-        "Line 1: the scene and its characters as they are in the picture, in one paragraph on one line.\n"
+        "Line 1: the place, its light and its look as they are in the picture, in one paragraph on one line, with no "
+        "people in it (the singer is the next line).\n"
         "Line 2: 'Singer: ' then the person who sings the song, in one sentence: age, hair, face, clothes, "
         + ("exactly as they look in the attached picture" if picture else "only as the cover picture's description gives them")
         + ", inventing nothing (the same person all through the video); or 'Singer: none' for a video with no singer.\n"
         "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
         "the story shots in that section show: '<section>: <what happens>'.\n"
-        "Rules for each section's line: present tense, 30 to 60 words, concrete visible actions and movement "
-        "(people, things, light, weather) and one camera move; the energy follows the music (quiet sections calm, "
-        "choruses fuller); the same characters and place carry on from section to section, and the story builds. "
-        "Story shots are wide or medium shots of the place and what happens in it; the singer may be in them, seen "
-        "from a distance, but never singing and never a close-up of their face. Do not write the singer's own shots "
-        "or the lyrics. No on-screen text. "
+        "Rules for each section's line: present tense, 30 to 60 words, concrete visible movement and one camera move; "
+        "the energy follows the music (quiet sections calm, choruses fuller); the place carries on from section to "
+        "section, and the story builds. In a sung section the shot has no people in it at all: the place, light, "
+        "weather, animals and things moving. In an instrumental section the singer may be in the shot, seen from a "
+        "distance or from behind and always doing something (walking, turning away, reaching out), never standing "
+        "still facing the camera and never a close-up. Do not write the singer's own shots or the lyrics. No "
+        "on-screen text. "
         "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
-        "description of the new shot, its people and place>', since that section's story starts afresh from the cover.",
+        "description of the new shot and its place>', since that section's story starts afresh from the cover.",
     ]
     return "\n".join(x for x in parts if x)
 
