@@ -646,6 +646,20 @@
           </div>
           <div id="score-note" class="hint"></div>
         </details>
+        <details id="harmony-box" class="block hidden">
+          <summary>Vocal harmony</summary>
+          <p class="hint">Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.</p>
+          <ul id="harmony-list" class="struct-list harmony-list"></ul>
+          <div class="row harmony-level">
+            <label for="harmony-level">Level</label>
+            <input id="harmony-level" type="range" min="-18" max="0" step="1" value="-7">
+            <span id="harmony-level-value" class="muted"></span>
+          </div>
+          <div class="row">
+            <button id="harmony-make" class="ghost">Add vocal harmony</button>
+          </div>
+          <div id="harmony-note" class="hint"></div>
+        </details>
 
         </div>
       </div>

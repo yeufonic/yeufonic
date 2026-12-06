@@ -1,0 +1,506 @@
+"""Vocal harmony: harmony voices made from a take's own vocal, on the sections asked for.
+
+YuE2 sings one line, so a harmony cannot come out of the render.  It is made afterwards: the take's vocal is separated,
+a copy of it is retuned note by note to a harmony part, and the copy is mixed under the take.  It is the same voice,
+so it blends.  The steps:
+
+* the sung pitch is tracked (YIN, every 10 ms), and the song's key is the score's, checked against what is sung;
+* each note of the lead is moved by an interval counted in the key's own scale (a third above is three or four
+  semitones, as the key has it), decided on a smoothed pitch and held over a note, then applied to the pitch as
+  sung, so the lead's vibrato and slides carry into the harmony;
+* the copy is retuned by pitch-synchronous overlap-add (TD-PSOLA), which keeps the voice's character; its formants
+  can be moved a little, so a voice above sounds a touch brighter and one below a touch darker;
+* only the sung phrases of the chosen sections keep a harmony, and only where the lead holds a pitch: consonants
+  and breaths stay single;
+* each voice is set slightly apart from the lead (a few milliseconds late, a few cents off, panned, quieter) and the
+  harmonies get a little room, so they sit back as another part rather than a copy.
+
+numpy only: no compiled library to install, on any platform the app runs on.  Audio is read and written by ffmpeg.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import re
+import subprocess
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+
+from . import score, transpose
+
+log = logging.getLogger("yue2.vocalharmony")
+
+# The harmony voices a section can have: an interval counted in the key's scale (degrees), whole octaves on top,
+# and a formant move (a voice above a little brighter, one below a little darker).
+VOICES: dict[str, dict] = {
+    "third_above": {"steps": 2, "octaves": 0, "formant": 1.04},
+    "third_below": {"steps": -2, "octaves": 0, "formant": 0.97},
+    "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95},
+    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04},
+    "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94},
+    "double": {"steps": 0, "octaves": 0, "formant": 0.99},
+}
+MAX_VOICES = 3                  # per section: more of the same voice turns to mush
+LEVEL_MIN, LEVEL_MAX, LEVEL_DEFAULT = -18.0, 0.0, -7.0
+# How each voice of a stack is set apart from the lead, by its place in the stack: delay (ms), detune (cents), pan
+# (-1 left to 1 right) and a level below the first voice (dB).  A single voice leans a little left.
+SPREAD = {
+    1: [(18, 6, -0.25, 0.0)],
+    2: [(18, 6, -0.4, 0.0), (28, -7, 0.4, -1.0)],
+    3: [(18, 6, -0.45, 0.0), (28, -7, 0.45, -1.0), (36, 4, 0.0, -2.0)],
+}
+ROOM_SECONDS, ROOM_WET = 1.4, 0.22
+HOP = 0.01                      # pitch frames, seconds
+FMIN, FMAX = 80.0, 1000.0       # the sung range the tracker looks in
+PHRASE_GAP = 0.25               # a breath shorter than this does not end a phrase
+FADE = 0.04                     # in and out of a harmony, seconds
+SECTION_MARK = re.compile(r"^%[ \t]*([A-Za-z][\w -]*?)[ \t]*$", re.M)   # as the page reads them (scoreSectionSpans)
+MAJOR = (0, 2, 4, 5, 7, 9, 11)
+
+
+class HarmonyError(RuntimeError):
+    pass
+
+
+# ----------------------------------------------------------------- the request
+def clean_request(raw: dict | None, sections: int) -> dict:
+    """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "level_db": float}.  Indexes
+    are the score's sections in order (-1, the whole song, for a score without any).  Raises ValueError."""
+    raw = raw or {}
+    level = raw.get("level_db", LEVEL_DEFAULT)
+    try:
+        level = float(level)
+    except (TypeError, ValueError):
+        raise ValueError("the harmony level must be a number") from None
+    if not LEVEL_MIN <= level <= LEVEL_MAX:
+        raise ValueError(f"the harmony level must be between {LEVEL_MIN:g} and {LEVEL_MAX:g} dB")
+    picked: dict[int, list[str]] = {}
+    for key, voices in (raw.get("sections") or {}).items():
+        try:
+            index = int(key)
+        except (TypeError, ValueError):
+            raise ValueError("a section is named by its number") from None
+        if not (index == -1 and sections == 0) and not 0 <= index < sections:
+            raise ValueError("there is no such section in this take's score")
+        chosen = []
+        for name in voices or []:
+            if name not in VOICES:
+                raise ValueError(f"there is no harmony voice called {name}")
+            if name not in chosen:
+                chosen.append(name)
+        if len(chosen) > MAX_VOICES:
+            raise ValueError(f"a section can have up to {MAX_VOICES} harmony voices")
+        if chosen:
+            picked[index] = chosen
+    if not picked:
+        raise ValueError("choose a harmony voice for at least one section")
+    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "level_db": round(level, 1)}
+
+
+# ---------------------------------------------------------- the score's sections
+def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
+    """(name, start, end) in seconds of the score for each of its marked sections, in order."""
+    text = abc or ""
+    marks = list(SECTION_MARK.finditer(text))
+    if not marks:
+        return []
+    whole = score.estimate(text)
+    total = whole["seconds"] if whole else 0.0
+    starts = []
+    for index, mark in enumerate(marks):
+        if index == 0:
+            starts.append(0.0)
+            continue
+        before = score.estimate(text[:mark.start()])
+        starts.append(before["seconds"] if before else starts[-1])
+    ends = starts[1:] + [max(total, starts[-1])]
+    return [(m.group(1).strip().lower(), s, e) for m, s, e in zip(marks, starts, ends)]
+
+
+def section_lead(abc: str | None) -> float:
+    """How far a render's sections run ahead of the score's clock: a beat and a half, between 0.3 and 0.9 s (as the
+    page has it, sectionLead)."""
+    found = re.search(r"^Q:\s*(?:\d+/\d+\s*=\s*)?(\d+(?:\.\d+)?)", abc or "", re.M)
+    tempo = float(found.group(1)) if found else 120.0
+    beat = 60.0 / tempo if tempo > 0 else 0.5
+    return min(0.9, max(0.3, beat * 1.5))
+
+
+def wanted_spans(abc: str | None, sections: dict[str, list[str]], duration: float) -> list[tuple[float, float, list[str]]]:
+    """Where in the audio each chosen section is, with its voices: the score's times moved by the lead."""
+    spans = section_spans(abc)
+    lead = section_lead(abc)
+    out = []
+    for key, voices in sections.items():
+        index = int(key)
+        if index == -1:
+            out.append((0.0, duration + 1.0, voices))
+        elif 0 <= index < len(spans):
+            _, start, end = spans[index]
+            out.append((0.0 if index == 0 else max(0.0, start - lead), end - lead if index < len(spans) - 1 else duration + 1.0, voices))
+    return out
+
+
+# ------------------------------------------------------------------- audio io
+def read_audio(path: Path, rate: int, channels: int = 2) -> np.ndarray:
+    """A file as float32 samples (n, channels) at `rate`, through ffmpeg."""
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-acodec", "pcm_f32le",
+           "-ac", str(channels), "-ar", str(rate), "-"]
+    done = subprocess.run(cmd, capture_output=True, timeout=600)
+    if done.returncode != 0:
+        raise HarmonyError("could not read " + path.name + ": " + done.stderr.decode("utf-8", "replace")[-300:])
+    return np.frombuffer(done.stdout, dtype=np.float32).reshape(-1, channels).copy()
+
+
+def write_audio(path: Path, data: np.ndarray, rate: int, bits: int = 16) -> None:
+    """Stereo float32 samples to a FLAC file, at 16 bits or 24."""
+    fmt = ["-sample_fmt", "s16"] if bits <= 16 else ["-sample_fmt", "s32", "-bits_per_raw_sample", "24"]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", str(data.shape[1]), "-i", "-",
+           "-c:a", "flac", *fmt, str(path)]
+    done = subprocess.run(cmd, input=np.ascontiguousarray(data, dtype=np.float32).tobytes(), capture_output=True, timeout=600)
+    if done.returncode != 0:
+        raise HarmonyError("could not write " + path.name + ": " + done.stderr.decode("utf-8", "replace")[-300:])
+
+
+# --------------------------------------------------------------- pitch tracking
+def track_pitch(x: np.ndarray, rate: int, threshold: float = 0.15, quiet_db: float = -45.0) -> tuple[np.ndarray, np.ndarray]:
+    """YIN: (frame times in seconds, f0 in Hz, 0 where no pitch is held), a frame every HOP seconds."""
+    hop = max(1, int(round(rate * HOP)))
+    tau_min, tau_max = int(rate / FMAX), int(math.ceil(rate / FMIN))
+    width = max(tau_max, int(0.025 * rate))
+    span = width + tau_max
+    frames = 1 + len(x) // hop
+    padded = np.concatenate([np.zeros(width // 2, np.float32), x.astype(np.float32), np.zeros(span + hop, np.float32)])
+    nfft = 1 << int(math.ceil(math.log2(span + width)))
+    f0 = np.zeros(frames, np.float64)
+    power = np.zeros(frames, np.float64)
+    taus = np.arange(1, tau_max + 1)
+    for c0 in range(0, frames, 512):
+        c1 = min(frames, c0 + 512)
+        idx = (np.arange(c0, c1) * hop)[:, None] + np.arange(span)[None, :]
+        block = padded[idx].astype(np.float64)
+        head = block[:, :width]
+        corr = np.fft.irfft(np.conj(np.fft.rfft(head, nfft)) * np.fft.rfft(block, nfft), nfft)[:, :tau_max + 1]
+        cs = np.concatenate([np.zeros((len(block), 1)), np.cumsum(block ** 2, axis=1)], axis=1)
+        e0 = cs[:, width]
+        etau = cs[:, width:width + tau_max + 1] - cs[:, :tau_max + 1]
+        diff = np.maximum(e0[:, None] + etau - 2.0 * corr, 0.0)
+        cum = np.cumsum(diff[:, 1:], axis=1)
+        cmnd = diff[:, 1:] * taus / np.maximum(cum, 1e-12)            # index i is tau i + 1
+        seg = cmnd[:, tau_min - 1:tau_max - 1]
+        power[c0:c1] = e0 / width
+        below = seg < threshold
+        found = below.any(axis=1)
+        first = np.argmax(below, axis=1)
+        for row in np.nonzero(found)[0]:
+            j = first[row]
+            line = seg[row]
+            while j + 1 < len(line) and line[j + 1] < line[j]:
+                j += 1
+            delta = 0.0
+            if 0 < j < len(line) - 1:
+                a, b, c = line[j - 1], line[j], line[j + 1]
+                bend = a - 2 * b + c
+                if bend > 0:
+                    delta = 0.5 * (a - c) / bend
+            f0[c0 + row] = rate / (tau_min + j + delta)
+    loud = power > 0
+    if loud.any():
+        floor = power.max() * 10 ** (quiet_db / 10)
+        f0[power < floor] = 0.0
+    times = np.arange(frames) * hop / rate
+    return times, f0
+
+
+def _sliding(values: np.ndarray, size: int) -> np.ndarray:
+    pad = size // 2
+    return np.lib.stride_tricks.sliding_window_view(np.pad(values, (pad, size - 1 - pad), mode="edge"), size)
+
+
+def smooth_midi(f0: np.ndarray, size: int = 9) -> np.ndarray:
+    """The sung pitch in MIDI numbers, median-smoothed over `size` frames (NaN where nothing is sung)."""
+    midi = np.full(len(f0), np.nan)
+    voiced = f0 > 0
+    midi[voiced] = 69 + 12 * np.log2(f0[voiced] / 440.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(_sliding(midi, size), axis=1)
+
+
+# ---------------------------------------------------------------------- the key
+def scale_of(abc: str | None, midi: np.ndarray) -> tuple[list[int], str]:
+    """The pitch classes of the song's key: the score's when what is sung keeps to it, else the major scale (or its
+    relative minor, the same notes) that holds the most of what is sung."""
+    sung = midi[~np.isnan(midi)]
+    hist = np.bincount((np.round(sung).astype(int) % 12), minlength=12) if len(sung) else np.zeros(12)
+
+    def share(tonic: int) -> float:
+        return float(sum(hist[(tonic + s) % 12] for s in MAJOR) / max(1, hist.sum()))
+
+    key = transpose.plan_key(abc or "")
+    if key:
+        tonic, minor, _ = key
+        major_tonic = (tonic + 3) % 12 if minor else tonic
+        if not len(sung) or share(major_tonic) >= 0.7:
+            return sorted((major_tonic + s) % 12 for s in MAJOR), "score"
+    best = max(range(12), key=share)
+    return sorted((best + s) % 12 for s in MAJOR), "sung"
+
+
+def degree_shift(midi: np.ndarray, scale: list[int], steps: int) -> np.ndarray:
+    """Semitones from each frame's nearest scale note to the one `steps` degrees away (0 where nothing is sung)."""
+    out = np.zeros(len(midi))
+    have = ~np.isnan(midi)
+    if steps == 0 or not have.any():
+        return out
+    m = midi[have]
+    base = np.round(m).astype(int)
+    best = None
+    best_dist = None
+    for d in (-2, -1, 0, 1, 2):
+        cand = base + d
+        ok = np.isin(cand % 12, scale)
+        dist = np.where(ok, np.abs(cand - m), np.inf)
+        if best is None:
+            best, best_dist = cand.copy(), dist
+        else:
+            take = dist < best_dist
+            best[take], best_dist[take] = cand[take], dist[take]
+    index = np.searchsorted(scale, best % 12)
+    octave, t_index = np.divmod(index + steps, 7)
+    target = best - best % 12 + np.asarray(scale)[t_index] + 12 * octave
+    out[have] = target - best
+    return out
+
+
+def hold_notes(shift: np.ndarray, size: int = 15) -> np.ndarray:
+    """The most common shift over `size` frames, so a shift does not flicker between a minor and a major interval
+    inside one note."""
+    values = np.unique(shift)
+    if len(values) < 2:
+        return shift
+    windows = _sliding(shift, size)
+    counts = np.stack([(windows == v).sum(axis=1) for v in values], axis=1)
+    return values[np.argmax(counts, axis=1)]
+
+
+# ------------------------------------------------------------------- retuning
+def _marks(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Analysis marks for PSOLA: one per period where a pitch is held, on the waveform's peak each period (so the
+    grains line up), and every 10 ms elsewhere.  (sample, period in samples, voiced?)"""
+    n = len(x)
+    hop = rate * HOP
+    k = max(1, int(0.001 * rate))
+    smooth = np.convolve(x, np.ones(k) / k, mode="same")
+    marks, periods, voiced = [], [], []
+    plain = int(0.01 * rate)
+    i = 0
+    last_voiced = False
+    while i < n:
+        frame = min(len(f0) - 1, int(i / hop))
+        f = f0[frame]
+        if f > 0:
+            p = rate / f
+            if last_voiced:
+                lo, hi = int(i - 0.25 * p), int(i + 0.25 * p) + 1
+            else:
+                lo, hi = i, int(i + p) + 1
+            lo, hi = max(0, lo), min(n, hi)
+            at = lo + int(np.argmax(smooth[lo:hi])) if hi > lo else i
+            marks.append(at)
+            periods.append(p)
+            voiced.append(True)
+            i = max(at + 1, int(round(at + p)))
+            last_voiced = True
+        else:
+            marks.append(i)
+            periods.append(plain)
+            voiced.append(False)
+            i += plain
+            last_voiced = False
+    return np.asarray(marks, np.int64), np.asarray(periods, np.float64), np.asarray(voiced, bool)
+
+
+def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0) -> np.ndarray:
+    """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held: TD-PSOLA.  The grains
+    are resampled by `formant` to move the formants (above 1 brighter)."""
+    n = len(x)
+    marks, periods, voiced = _marks(x, rate, times, f0)
+    hop = rate * HOP
+    frame_of = np.minimum(len(ratio) - 1, (marks / hop).astype(int))
+    mark_ratio = np.where(voiced, ratio[frame_of], 1.0)
+    out = np.zeros(n + 4 * rate // 10, np.float32)     # float32: a long song's buffers stay a few hundred MB
+    weight = np.zeros_like(out)
+    pad = 2 * rate // 10
+    xp = np.concatenate([np.zeros(pad, np.float32), x, np.zeros(pad, np.float32)])
+    s = float(marks[0]) if len(marks) else 0.0
+    k = 0
+    windows: dict[int, np.ndarray] = {}
+    while s < n and len(marks):
+        while k + 1 < len(marks) and abs(marks[k + 1] - s) <= abs(marks[k] - s):
+            k += 1
+        p = periods[k]
+        half = int(round(p))
+        grain = xp[pad + marks[k] - half: pad + marks[k] + half].astype(np.float64)
+        if voiced[k] and formant != 1.0 and len(grain) > 4:
+            size = max(4, int(round(len(grain) / formant)))
+            grain = np.interp(np.linspace(0, len(grain) - 1, size), np.arange(len(grain)), grain)
+        size = len(grain)
+        window = windows.get(size)
+        if window is None:
+            window = windows[size] = np.hanning(size + 2)[1:-1]
+        start = int(round(s)) - size // 2 + pad
+        if start >= 0 and start + size <= len(out):
+            out[start:start + size] += grain * window
+            weight[start:start + size] += window
+        s += p / mark_ratio[k]
+    body = slice(pad, pad + n)
+    w = weight[body]
+    y = np.where(w > 1e-3, out[body] / np.maximum(w, np.float32(1e-3)), np.float32(0.0))
+    return y.astype(np.float32, copy=False)
+
+
+# ------------------------------------------------------------- phrases and mix
+def phrases(times: np.ndarray, f0: np.ndarray) -> list[tuple[float, float]]:
+    """Sung phrases: runs of held pitch, joined across breaths shorter than PHRASE_GAP."""
+    out: list[list[float]] = []
+    gap = PHRASE_GAP
+    for t, f in zip(times, f0):
+        if f <= 0:
+            continue
+        if out and t - out[-1][1] <= gap:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return [(a, b + HOP) for a, b in out]
+
+
+def kept_phrases(sung: list[tuple[float, float]], spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The phrases a voice sings in: one whose middle is in a chosen span is kept whole when it runs at most a second
+    past the span's edges (a line is not cut for starting a little early), and otherwise only its part inside the
+    span, if that part is a second or more (singing that carries on across a section's edge without a breath)."""
+    kept = []
+    for start, end in sung:
+        for a, b in spans:
+            lo, hi = max(start, a), min(end, b)
+            if hi <= lo:
+                continue
+            if a <= (start + end) / 2 < b and (end - start) - (hi - lo) <= 1.0:
+                kept.append((start, end))
+                break
+            if hi - lo >= 1.0:
+                kept.append((lo, hi))
+    return kept
+
+
+def _moving_average(values: np.ndarray, size: int) -> np.ndarray:
+    if size < 2:
+        return values
+    cs = np.concatenate([[0.0], np.cumsum(values, dtype=np.float64)])
+    pad = size // 2
+    idx = np.arange(len(values))
+    lo = np.clip(idx - pad, 0, len(values))
+    hi = np.clip(idx - pad + size, 0, len(values))
+    return ((cs[hi] - cs[lo]) / size).astype(np.float32)
+
+
+def mask_for(kept: list[tuple[float, float]], times: np.ndarray, f0: np.ndarray, n: int, rate: int) -> np.ndarray:
+    """1 on the held pitch of the kept phrases, 0 elsewhere, with short fades, at the sample rate."""
+    m = np.zeros(n, np.float32)
+    for a, b in kept:
+        m[int(a * rate):int(b * rate)] = 1.0
+    held = np.interp(np.arange(n) / rate, times, (f0 > 0).astype(np.float32)).astype(np.float32)
+    return _moving_average(m * held, int(FADE * rate))
+
+
+def delay(y: np.ndarray, ms: float, rate: int) -> np.ndarray:
+    d = int(ms / 1000 * rate)
+    return np.concatenate([np.zeros(d, y.dtype), y[:len(y) - d]]) if d else y
+
+
+def pan(y: np.ndarray, where: float) -> np.ndarray:
+    a = (where + 1) * math.pi / 4
+    return np.stack([y * math.cos(a), y * math.sin(a)], axis=1)
+
+
+def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: float = ROOM_WET) -> np.ndarray:
+    """A plain room (decaying noise, a different one each side), added to the harmonies by block convolution."""
+    rng = np.random.default_rng(7)
+    length = int(seconds * rate)
+    env = np.exp(-6.9 * np.arange(length) / length)
+    block = 1 << 16
+    nfft = 1 << int(math.ceil(math.log2(block + length - 1)))
+    out = stereo.astype(np.float32).copy()
+    for ch in range(stereo.shape[1]):
+        ir = rng.standard_normal(length) * env
+        ir /= np.sqrt(np.sum(ir ** 2))
+        spectrum = np.fft.rfft(ir, nfft)
+        tail = np.zeros(len(stereo) + nfft, np.float64)
+        signal = stereo[:, ch]
+        for start in range(0, len(signal), block):
+            piece = signal[start:start + block]
+            if not np.any(piece):
+                continue
+            tail[start:start + nfft] += np.fft.irfft(np.fft.rfft(piece, nfft) * spectrum, nfft)
+        out[:, ch] += (wet * tail[:len(signal)]).astype(np.float32)
+    return out
+
+
+def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rate: int, bits: int = 16,
+         progress=None) -> dict:
+    """The take `dry` with harmony voices made from its separated `vocal`, written to `dest`.  Returns what was
+    done, for the log."""
+    started = time.time()
+
+    def say(frac: float, label: str) -> None:
+        if progress:
+            progress(frac, label)
+
+    say(0.05, label="Reading the take")
+    song = read_audio(dry, rate)
+    voc = read_audio(vocal, rate)
+    n = min(len(song), len(voc))
+    song, voc = song[:n], voc[:n]
+    lead = voc.mean(axis=1)
+    say(0.15, label="Following the sung pitch")
+    times, f0 = track_pitch(lead, rate)
+    midi = smooth_midi(f0)
+    scale, key_from = scale_of(abc, midi)
+    spans = wanted_spans(abc, request["sections"], n / rate)
+    sung = phrases(times, f0)
+    # Each voice that is wanted anywhere, made once over the whole vocal; each section keeps its own voices.
+    names = sorted({name for _, _, voices in spans for name in voices}, key=list(VOICES).index)
+    level = float(request.get("level_db", LEVEL_DEFAULT))
+    bus = np.zeros((n, 2), np.float32)
+    used_phrases = 0
+    for number, name in enumerate(names):
+        say(0.2 + 0.6 * number / max(1, len(names)), "Singing the harmony")
+        spec = VOICES[name]
+        kept = kept_phrases(sung, [(a, b) for a, b, voices in spans if name in voices])
+        if not kept:
+            continue
+        used_phrases = max(used_phrases, len(kept))
+        # Where this voice sits in its stack decides how it is set apart; a voice in stacks of different sizes takes
+        # the spread of the largest.
+        stack = max((voices for _, _, voices in spans if name in voices), key=len)
+        place = stack.index(name)
+        ms, cents, where, below = SPREAD[len(stack)][place]
+        shift = hold_notes(degree_shift(midi, scale, spec["steps"])) + 12 * spec["octaves"]
+        ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
+        copy = retune(lead, rate, times, f0, ratio, spec["formant"])
+        copy *= mask_for(kept, times, f0, n, rate)
+        bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** ((level + below) / 20))
+    if not names or not np.any(bus):
+        raise HarmonyError("nothing is sung in the sections chosen, so there is nothing to harmonise")
+    say(0.85, label="Mixing")
+    mix = song + room(bus, rate)
+    peak = float(np.max(np.abs(mix)))
+    if peak > 0.999:
+        mix *= np.float32(0.999 / peak)
+        log.warning("Vocal harmony for %s would clip: the mix is %.1f dB quieter", dest.name, 20 * math.log10(peak / 0.999))
+    write_audio(dest, mix, rate, bits)
+    say(1.0, label="Done")
+    return {"voices": names, "phrases": used_phrases, "key": key_from, "seconds": round(time.time() - started, 1)}

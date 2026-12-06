@@ -19,11 +19,11 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, voices
+from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
-from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path, remove_tree,
-                      take_audio_path, vocal_path, write_take_note)
+from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
+                      read_flac_streaminfo, remove_tree, rendered_path, take_audio_path, vocal_path, write_take_note)
 
 personas = identities
 
@@ -1693,6 +1693,8 @@ async def cancel_take(take: dict) -> None:
         CANCELLED.add(cid)
         if CURRENT.get("id") == cid and CURRENT.get("prompt_id"):
             await ENGINE.cancel(CURRENT["prompt_id"])
+        if CURRENT_STEMS.get("id") == cid and CURRENT_STEMS.get("task"):   # a harmony, on the CPU lane
+            CURRENT_STEMS["task"].cancel()
     art_task = _ART_TASKS.pop(cid, None)
     if art_task and not art_task.done():
         art_task.cancel()
@@ -3656,11 +3658,11 @@ async def run_cover_lyrics(source_id: str) -> None:
 async def stems_worker() -> None:
     while True:
         job = await STEM_QUEUE.get()
-        lyrics_job = job.get("kind") == "lyrics"
-        table, fail = ("sources", fail_cover_lyrics) if lyrics_job else ("stem_sets", fail_stem)
+        kind = job.get("kind")
+        table, fail, run = {"lyrics": ("sources", fail_cover_lyrics, run_cover_lyrics),
+                            "harmony": ("takes", fail_harmony, run_harmony_job)}.get(kind, ("stem_sets", fail_stem, run_stems_job))
         row = one(f"SELECT title FROM {table} WHERE id = ?", (job["id"],))
-        task = asyncio.create_task(
-            run_cover_lyrics(job["id"]) if lyrics_job else run_stems_job(job["id"]))
+        task = asyncio.create_task(run(job["id"]))
         CURRENT_STEMS.clear()
         CURRENT_STEMS.update({"id": job["id"], "started": time.time(), "task": task,
                               "title": row["title"] if row else ""})
@@ -3681,6 +3683,136 @@ async def stems_worker() -> None:
         finally:
             CURRENT_STEMS.clear()
             STEM_QUEUE.task_done()
+
+
+# ---------------------------------------------------------------------- vocal harmony
+# A harmony take's progress while it is made (its card reads it as a render's), by take id.
+HARMONY_LIVE: dict[str, dict] = {}
+# Beside a take's audio: the take as it was before harmony (dry.flac), its separated vocal (vocal.flac) and what the
+# vocal was separated from (source.json), so another harmony from the same take need not separate it again.
+HARMONY_PARTS = "harmony"
+HARMONY_STEM_MODEL = "htdemucs_2s"
+
+
+def harmony_parts(audio: Path) -> Path:
+    return audio.parent / HARMONY_PARTS
+
+
+def fail_harmony(take_id: str, message: str) -> None:
+    row = one("SELECT title FROM takes WHERE id = ?", (take_id,))
+    log.warning("vocal harmony %s%s failed: %s", take_id, f" for '{row['title']}'" if row else "", message)
+    execute("UPDATE takes SET status = 'failed', error = ?, stage = 'harmony' WHERE id = ?", (message, take_id))
+
+
+def _link_or_copy(src: Path, dest: Path) -> None:
+    """A second name for a file in the library (the same filesystem), or a copy where links are refused."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.unlink(missing_ok=True)
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copy2(src, dest)
+
+
+async def run_harmony_job(take_id: str) -> None:
+    """A harmony take: the take it was made from, with harmony voices made from that take's own vocal
+    (vocalharmony.make).  The vocal is separated once per take and kept beside it."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take or take["status"] != "queued":
+        return
+    source = one("SELECT * FROM takes WHERE id = ?", (take.get("vocal_harmony_from") or "",))
+    have = Path(source["audio_path"]) if source and source.get("audio_path") else None
+    if not have or not have.exists():
+        fail_harmony(take_id, "the take this harmony was made from has no audio any more")
+        return
+    started = time.time()
+    execute("UPDATE takes SET status = 'running', stage = 'harmony', error = NULL WHERE id = ?", (take_id,))
+    live = HARMONY_LIVE[take_id] = {"label": "Separating the vocal", "progress": 0.0}
+
+    def report(low: float, high: float):
+        def step(frac: float, label: str) -> None:
+            live.update(progress=round(low + (high - low) * max(0.0, min(1.0, frac)), 3), label=label)
+        return step
+
+    work = None
+    try:
+        parts_from = harmony_parts(have)
+        # A harmony take's own parts hold the take before its harmony: another harmony starts from that, not from
+        # the mix, so voices never stack on voices.
+        made_from_harmony = bool(source.get("vocal_harmony_from")) and (parts_from / "dry.flac").is_file()
+        dry = parts_from / "dry.flac" if made_from_harmony else rendered_path(have)
+        vocal, stamp = parts_from / "vocal.flac", parts_from / "source.json"
+        key = {"size": dry.stat().st_size, "mtime": int(dry.stat().st_mtime)}
+        try:
+            fresh = vocal.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == key
+        except (OSError, ValueError):
+            fresh = False
+        if not fresh:
+            work = Path(tempfile.mkdtemp(prefix="harmony-", dir=_work_root()))
+            done = await separate_stems(dry, work / "stems", HARMONY_STEM_MODEL, ["vocals"], "flac",
+                                        report(0.0, 0.6), work_root=_work_root())
+            separated = Path(done["stems"]["vocals"])
+            parts_from.mkdir(parents=True, exist_ok=True)
+            # Replaced, never written through: these files are linked into the harmony takes made before.
+            shutil.move(str(separated), str(vocal))
+            fresh_stamp = stamp.with_suffix(".tmp")
+            fresh_stamp.write_text(json.dumps(key), encoding="utf-8")
+            os.replace(fresh_stamp, stamp)
+        live.update(progress=0.6, label="Singing the harmony")
+        if ref_gone(take_id):
+            return
+        dest = take_audio_path(take_id, take.get("title") or take_id)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        parts = harmony_parts(dest)
+        for name, path in (("dry.flac", dry), ("vocal.flac", vocal), ("source.json", stamp)):
+            _link_or_copy(path, parts / name)
+        info = read_flac_streaminfo(dry)
+        rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
+        request = json.loads(take.get("vocal_harmony") or "{}")
+        stats = await asyncio.to_thread(vocalharmony.make, parts / "dry.flac", parts / "vocal.flac", dest,
+                                        take.get("abc"), request, rate, bits, report(0.6, 0.97))
+        if ref_gone(take_id):
+            remove_tree(dest.parent)
+            return
+        level = await asyncio.to_thread(loudness, dest)
+        normalised, normalised_to, playing = 0, None, dest
+        if take.get("normalise"):
+            try:
+                target = float(take["target_lufs"]) if take.get("target_lufs") is not None else normal_target()
+                playing = await asyncio.to_thread(normalise, dest, target)
+                normalised, normalised_to = 1, target
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Could not normalise '%s'; it keeps its level: %s", take.get("title") or take_id, exc)
+        duration = await asyncio.to_thread(audio_duration, dest)
+        elapsed = time.time() - started
+        execute("UPDATE takes SET status = 'done', stage = NULL, audio_path = ?, duration = ?, finished_at = ?, elapsed = ?, "
+                "error = NULL, loudness = ?, normalised = ?, normalised_to = ? WHERE id = ?",
+                (str(playing), duration, time.time(), elapsed, level, normalised, normalised_to, take_id))
+        fresh_take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+        if fresh_take:
+            await asyncio.to_thread(write_take_note, fresh_take, dest)
+        await asyncio.to_thread(ensure_peaks, playing)
+        log.info("Vocal harmony for '%s' (%s from %s) made in %.1fs: %s on %d phrases, key from the %s%s",
+                 take.get("title") or take_id, take_id, source["id"], elapsed, ", ".join(stats["voices"]),
+                 stats["phrases"], stats["key"], "" if fresh else ", vocal separated")
+    except vocalharmony.HarmonyError as exc:
+        fail_harmony(take_id, str(exc))
+    finally:
+        HARMONY_LIVE.pop(take_id, None)
+        CANCELLED.discard(take_id)
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _work_root() -> Path:
+    config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+    return config.WORK_DIR
+
+
+def ref_gone(take_id: str) -> bool:
+    """Deleted or cancelled while it was being made."""
+    row = one("SELECT status FROM takes WHERE id = ?", (take_id,))
+    return not row or row["status"] != "running"
 
 
 def cancel_stems(item: dict) -> None:

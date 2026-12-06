@@ -1,0 +1,231 @@
+"""Vocal harmony: harmony voices on chosen sections, made from a take's own vocal (vocalharmony.py), as a new take."""
+import asyncio
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import app.jobs as jobs
+from app import library, stems, vocalharmony as vh
+from app.db import execute, one
+from tests.conftest import make_take
+
+RATE = 24000
+# Two sections of four bars at 120 bpm in 4/4: eight seconds each.
+ABC = "X:1\nT:Paper boat\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\n%verse\nV:Vocal\nC D E F|G A B c|C D E F|G A B c|\n%chorus\nC D E F|G A B c|C D E F|G A B c|\n"
+NOTES = [60, 64, 67, 64, 60, 62, 65, 69]          # a tune in C major
+
+
+def sung(notes=NOTES, seconds=0.5, gap=0.1, rate=RATE) -> np.ndarray:
+    """A voice-like tone: each note a stack of harmonics with a little vibrato, with a breath between."""
+    out = []
+    for note in notes:
+        f = 440.0 * 2 ** ((note - 69) / 12)
+        t = np.arange(int(seconds * rate)) / rate
+        phase = 2 * np.pi * np.cumsum(f * (1 + 0.004 * np.sin(2 * np.pi * 5.5 * t))) / rate
+        tone = sum(np.sin(k * phase) / k for k in range(1, 8)) * np.hanning(len(t)) ** 0.25
+        out.append(0.3 * tone)
+        out.append(np.zeros(int(gap * rate)))
+    return np.concatenate(out).astype(np.float32)
+
+
+def median_note(x: np.ndarray, start: float, end: float, rate=RATE) -> float:
+    times, f0 = vh.track_pitch(x, rate)
+    keep = (times >= start) & (times < end) & (f0 > 0)
+    return float(np.median(69 + 12 * np.log2(f0[keep] / 440.0)))
+
+
+def test_the_tracker_hears_the_notes_sung():
+    voice = sung()
+    for index, note in enumerate(NOTES):
+        start = index * 0.6 + 0.1
+        assert abs(median_note(voice, start, start + 0.3) - note) < 0.2
+
+
+def test_a_third_above_is_counted_in_the_key():
+    """C to E is four semitones, E to G three: the interval is the key's, not a fixed one."""
+    midi = np.array([60.0, 64.0, 67.0, 62.0, np.nan])
+    scale, _ = vh.scale_of(ABC, midi)
+    assert list(vh.degree_shift(midi, scale, 2)) == [4, 3, 4, 3, 0]          # C-E, E-G, G-B, D-F
+    assert list(vh.degree_shift(midi, scale, -2)) == [-3, -4, -3, -3, 0]     # C-A, E-C, G-E, D-B
+
+
+def test_the_key_is_what_is_sung_when_the_score_says_otherwise():
+    midi = np.array([float(n) for n in [62, 66, 69, 71, 73, 74] * 20])        # D major, sung
+    scale, came_from = vh.scale_of(ABC, midi)                               # the score says C
+    assert came_from == "sung"
+    assert 6 in scale and 1 in scale                                         # F sharp and C sharp
+
+
+def test_a_retuned_copy_sings_the_harmony_and_keeps_the_rhythm():
+    voice = sung()
+    times, f0 = vh.track_pitch(voice, RATE)
+    midi = vh.smooth_midi(f0)
+    scale, _ = vh.scale_of(ABC, midi)
+    shift = vh.hold_notes(vh.degree_shift(midi, scale, 2))
+    up = vh.retune(voice, RATE, times, f0, 2.0 ** (shift / 12), vh.VOICES["third_above"]["formant"])
+    assert len(up) == len(voice)
+    wanted = [64, 67, 71, 67, 64, 65, 69, 72]                                # a third above each, in C
+    for index, note in enumerate(wanted):
+        start = index * 0.6 + 0.12
+        assert abs(median_note(up, start, start + 0.26) - note) < 0.35, index
+
+
+def test_the_score_sections_and_where_they_are_heard():
+    spans = vh.section_spans(ABC)
+    assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]
+    lead = vh.section_lead(ABC)
+    assert lead == pytest.approx(0.75)
+    wanted = vh.wanted_spans(ABC, {"1": ["double"]}, 16.0)
+    assert wanted == [(pytest.approx(8.0 - lead), 17.0, ["double"])]
+
+
+def test_a_request_is_checked():
+    assert vh.clean_request({"sections": {"1": ["third_above", "third_above", "sixth_below"]}}, 2) == \
+        {"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -7.0}
+    assert vh.clean_request({"sections": {"-1": ["double"]}, "level_db": -3}, 0)["sections"] == {"-1": ["double"]}
+    for bad in ({"sections": {}}, {"sections": {"5": ["double"]}}, {"sections": {"0": ["choir"]}},
+                {"sections": {"0": ["double"]}, "level_db": 6},
+                {"sections": {"0": ["double", "third_above", "third_below", "fifth_above"]}},
+                {"sections": {"-1": ["double"]}}):
+        with pytest.raises(ValueError):
+            vh.clean_request(bad, 2)
+
+
+def test_only_the_chosen_sections_are_harmonised(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)                      # 16 seconds of singing, room to spare
+    band = 0.1 * np.sin(2 * np.pi * 110 * np.arange(len(voice)) / RATE).astype(np.float32)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice + band, voice + band], axis=1), RATE)
+    request = vh.clean_request({"sections": {"1": ["third_above"]}, "level_db": 0}, 2)
+    stats = vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
+    assert stats["voices"] == ["third_above"] and stats["key"] == "score"
+    dry = vh.read_audio(tmp_path / "dry.flac", RATE)
+    out = vh.read_audio(tmp_path / "out.flac", RATE)
+    added = (out - dry).mean(axis=1)
+    lead = vh.section_lead(ABC)
+    verse = added[:int((8.0 - lead - 0.5) * RATE)]
+    chorus = added[int((8.0 - lead + 1.6) * RATE):int(15.0 * RATE)]
+    assert np.sqrt(np.mean(verse ** 2)) < 0.01                               # 16-bit noise, no voice
+    assert np.sqrt(np.mean(chorus ** 2)) > 0.03
+
+
+def test_nothing_sung_in_the_sections_is_an_error(tmp_path):
+    quiet = np.zeros((RATE * 16, 2), np.float32)
+    vh.write_audio(tmp_path / "vocal.flac", quiet, RATE)
+    vh.write_audio(tmp_path / "dry.flac", quiet, RATE)
+    with pytest.raises(vh.HarmonyError):
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC,
+                vh.clean_request({"sections": {"0": ["double"]}}, 2), RATE)
+
+
+# ------------------------------------------------------------------ the route and the job
+@pytest.fixture(autouse=True)
+def pause_stems_worker(monkeypatch):
+    event = asyncio.Event()
+
+    async def idle():
+        await event.wait()
+    monkeypatch.setattr(jobs, "stems_worker", idle)
+    monkeypatch.setattr(stems, "installed", lambda: True)
+    while not jobs.STEM_QUEUE.empty():
+        jobs.STEM_QUEUE.get_nowait()
+    yield
+    event.set()
+    while not jobs.STEM_QUEUE.empty():
+        jobs.STEM_QUEUE.get_nowait()
+
+
+def heard_take(**fields) -> dict:
+    voice = sung(NOTES * 4, seconds=0.4, gap=0.1)
+    take = make_take(abc=ABC, **fields)
+    path = library.take_audio_path(take["id"], take["title"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    vh.write_audio(path, np.stack([voice, voice], axis=1), RATE)
+    execute("UPDATE takes SET audio_path = ? WHERE id = ?", (str(path), take["id"]))
+    return {**take, "audio_path": str(path)}
+
+
+def test_harmony_is_a_new_take_inside_the_one_it_is_made_from(client):
+    take = heard_take()
+    made = client.post(f"/api/takes/{take['id']}/vocal-harmony",
+                       json={"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -6}).json()
+    child = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+    assert child["parent_id"] == take["id"] and child["vocal_harmony_from"] == take["id"]
+    assert child["status"] == "queued" and not child["audio_path"]
+    assert child["title"] == "Test song · vocal harmony"
+    assert json.loads(child["vocal_harmony"]) == {"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -6.0}
+    assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
+    source = one("SELECT * FROM takes WHERE id = ?", (take["id"],))
+    assert source["audio_path"] == take["audio_path"] and source["vocal_harmony"] is None
+    # One made from a harmony take goes beside it, not inside it, and its title does not grow.
+    execute("UPDATE takes SET status = 'done', audio_path = ? WHERE id = ?", (take["audio_path"], made["id"]))
+    again = client.post(f"/api/takes/{made['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
+    second = one("SELECT * FROM takes WHERE id = ?", (again["id"],))
+    assert second["parent_id"] == take["id"] and second["vocal_harmony_from"] == made["id"]
+    assert second["title"] == "Test song · vocal harmony"
+
+
+@pytest.mark.parametrize("fields, body, says", [
+    ({"kind": "instrumental"}, {"sections": {"0": ["double"]}}, "instrumental"),
+    ({"status": "planned"}, {"sections": {"0": ["double"]}}, "no audio"),
+    ({}, {"sections": {"0": ["choir"]}}, "no harmony voice"),
+    ({}, {"sections": {"9": ["double"]}}, "no such section"),
+    ({}, {"sections": {}}, "at least one section"),
+])
+def test_a_harmony_that_cannot_be_made_is_refused(client, fields, body, says):
+    take = heard_take(**fields)
+    response = client.post(f"/api/takes/{take['id']}/vocal-harmony", json=body)
+    assert response.status_code == 400 and says in response.json()["detail"]
+    assert jobs.STEM_QUEUE.empty()
+
+
+def test_the_job_separates_once_and_mixes_the_harmony(client, monkeypatch):
+    take = heard_take()
+    separations = []
+
+    async def separate(src, dest_dir, model, wanted, fmt, on_progress=None, work_root=None):
+        separations.append((Path(src).name, model))
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest_dir / "vocals.flac")                          # the take is all voice
+        return {"stems": {"vocals": str(dest_dir / "vocals.flac")}, "model": model, "format": fmt, "seconds": 0}
+    monkeypatch.setattr(jobs, "separate_stems", separate)
+
+    def make(sections):
+        made = client.post(f"/api/takes/{take['id']}/vocal-harmony", json={"sections": sections}).json()
+        jobs.STEM_QUEUE.get_nowait()
+        asyncio.run(jobs.run_harmony_job(made["id"]))
+        return one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+
+    first = make({"1": ["third_above"]})
+    assert first["status"] == "done", first["error"]
+    audio = Path(first["audio_path"])
+    assert audio.exists() and first["duration"] > 15
+    parts = audio.parent / "harmony"
+    assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"}
+    assert separations == [(Path(take["audio_path"]).name, "htdemucs_2s")]
+    assert (Path(take["audio_path"]).parent / "harmony" / "vocal.flac").exists()   # kept beside the source
+    second = make({"0": ["double"]})
+    assert second["status"] == "done" and len(separations) == 1               # the kept vocal was used
+    # A harmony made from a harmony take starts from the take before any harmony.
+    made = client.post(f"/api/takes/{first['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
+    jobs.STEM_QUEUE.get_nowait()
+    asyncio.run(jobs.run_harmony_job(made["id"]))
+    third = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+    assert third["status"] == "done" and len(separations) == 1
+    dry = Path(third["audio_path"]).parent / "harmony" / "dry.flac"
+    assert dry.read_bytes() == Path(take["audio_path"]).read_bytes()
+
+
+def test_a_failed_harmony_is_made_again_from_its_card(client):
+    take = heard_take()
+    made = client.post(f"/api/takes/{take['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
+    jobs.STEM_QUEUE.get_nowait()
+    execute("UPDATE takes SET status = 'failed', error = 'interrupted by a restart' WHERE id = ?", (made["id"],))
+    again = client.post(f"/api/takes/{made['id']}/render", json={})
+    assert again.status_code == 200, again.text
+    assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
+    assert jobs.QUEUE.empty()                                                 # never rendered from its score
+    assert one("SELECT status FROM takes WHERE id = ?", (made["id"],))["status"] == "queued"

@@ -716,6 +716,24 @@ Des paroles qui gardent le nombre de syllabes des anciennes lignes collent le mi
 - **Plus de sections, ou bien plus de syllabes que l'air n'a de notes :** de longues lignes sur un air fait pour des courtes sortent répétées ou coupées.
 - **Bien moins de syllabes :** de courtes lignes sur un air fait pour des longues laissent des notes en trop, que la voix comble avec ses propres mots.
 
+### Harmonie vocale {#vocal-harmony}
+
+YuE2 chante une seule ligne. **Harmonie vocale**, sur la page Partition de l’éditeur d’une chanson ou d’une reprise
+terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la voix même de la prise :
+
+1. Choisissez des voix pour une section : **Tierce au-dessus**, **Tierce en dessous**, **Sixte en dessous**,
+   **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois). Jusqu’à trois
+   par section ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
+2. Réglez le **Niveau** des harmonies par rapport à la voix principale.
+3. Appuyez sur **Ajouter une harmonie vocale**. La nouvelle prise apparaît dans celle-ci, qui reste telle quelle.
+
+La voix de la prise est séparée, et une copie est réaccordée note par note sur l’harmonie, avec les intervalles dans la
+tonalité de la chanson. Seules les phrases chantées des sections choisies reçoivent une harmonie, un peu décalée de la
+voix principale pour sonner comme un second chanteur à la même voix. Une harmonie suit le rythme et les paroles de la
+voix principale : elle ne peut pas chanter une autre ligne. Sur une prise terminée bien avant la fin de sa partition,
+les dernières sections peuvent être décalées par rapport à l’audio. Une prise avec harmonie s’ouvre avec les choix qui
+l’ont faite, et une autre harmonie faite à partir d’elle repart de la prise sans harmonie.
+
 ### Finition de production {#production-polish}
 
 **Finition de production** applique la LoRA de décodeur Realaudio de Mothersuperior. YuE2 tel quel sonne souvent étouffé

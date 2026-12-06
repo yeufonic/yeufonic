@@ -789,6 +789,23 @@ The words do not fit when there are:
 - **Far fewer syllables:** short lines on a tune made for long ones leave spare notes, which the singer fills with
   words of its own.
 
+### Vocal harmony
+
+YuE2 sings one line. **Vocal harmony**, on the editor's Score page of a finished song or cover, adds harmony voices to
+the sections you choose, sung by the take's own voice:
+
+1. Pick voices for a section: **Third above**, **Third below**, **Sixth below**, **Fifth above**, **Octave below** or
+   **Double** (the same line sung again). Up to three for each section; a third above and a sixth below on the
+   choruses is a good start.
+2. Set the **Level** of the harmonies against the lead.
+3. Press **Add vocal harmony**. The new take appears inside this one, which stays as it is.
+
+The take's vocal is separated, and a copy is retuned note by note to the harmony, with the intervals in the song's key.
+Only the sung phrases of the chosen sections get a harmony, set a little apart from the lead so it sounds like a second
+singer with the same voice. A harmony follows the lead's rhythm and words: it cannot sing a different line. On a take
+that ended well short of its score, the later sections can be out of step with the audio. A harmony take opens with
+the choices it was made with, and another harmony made from it starts again from the take without one.
+
 ### Production polish
 
 **Production polish** applies Mothersuperior's Realaudio decoder LoRA. Stock YuE2 often sounds boxy

@@ -150,6 +150,9 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   and its score is sung with them as a new take with the same seed. A new plan would be a new tune.
 - **Or no score at all.** Mode's *No score* sings the words with no plan: YuE2 writes the tune and the chords as
   it sings, as the original YuE did, for a song that moves differently from a planned one.
+- **Vocal harmony.** YuE2 sings one line. On a finished song or cover, choose harmony voices for the sections you
+  want (a third above on the choruses, say, and a sixth below), and a new take adds them, sung by the take's own voice.
+  See the guide's *Vocal harmony*.
 - **Choose how adventurous the chords are.** YuE2 tends to write one four-chord loop for a whole
   song. The Harmony slider, from Familiar to Outside, pushes the planner towards chords it has not
   just used, without breaking the song's structure.

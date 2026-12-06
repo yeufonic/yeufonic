@@ -8223,6 +8223,7 @@ function setScoreActions() {
         ? t('The words have changed. Sing with new words keeps this score\'s tune and makes a new take; the original stays as it is.')
         : t('Render this score makes audio from the score above, keeping its melody and chords. Write a new plan asks YuE2 for a different melody, same words.')));
   paintFootRender();
+  if (typeof paintHarmony === 'function') { paintHarmony(); }
 }
 
 /* Changed words on a song with a score, and Keep this tune ticked: the main button
@@ -19267,6 +19268,7 @@ function paintEditor() {
   if (page === 'score') { $('score-box').open = true; }
   paintWriteJob(State.currentJob, []);
   paintEdTransport();
+  paintHarmony();
 }
 
 /* After the main button: a render is queued, so the window closes and the card shows
@@ -19283,7 +19285,131 @@ async function newTake(kind) {
   openEditor('song');
 }
 
+/* Vocal harmony: harmony voices on the sections chosen, made from the take's own vocal, as a new take.  On the Score
+   page of a finished song or cover.  The choices are kept per take while the page is open; a harmony take opens with
+   what it was made with. */
+var HARMONY_VOICES = ['third_above', 'third_below', 'sixth_below', 'fifth_above', 'octave_below', 'double'];
+function harmonyVoiceName(id) {
+  return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
+    fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
+}
+var HARMONY_MAX = 3;
+var Harmony = { key: null, picks: {}, level: -7, busy: false };
+
+function harmonyTake() {
+  var take = editorTake();
+  if (!take || take.status !== 'done' || !take.has_audio || take.kind === 'instrumental') { return null; }
+  if (take.space_id === '__jam__' || take.space_id === 'trash' || (typeof jamPassInEditor === 'function' && jamPassInEditor())) { return null; }
+  return take;
+}
+
+function paintHarmony(force) {
+  if (!Harmony) { return; }   // called while the page is set up, before this part of the script has run
+  var box = $('harmony-box');
+  if (!box || !$('harmony-list')) { return; }   // a page from before the field
+  var take = harmonyTake();
+  box.classList.toggle('hidden', !take);
+  if (!take) { Harmony.key = null; return; }
+  var key = take.id + '|' + (take.abc || '').length + '|' + (take.duration || 0);
+  if (key === Harmony.key && !force) { return; }
+  if (!force || key !== Harmony.key) {
+    Harmony.picks = {};
+    Harmony.level = -7;
+    if (take.vocal_harmony) {
+      try {
+        var was = JSON.parse(take.vocal_harmony);
+        Harmony.picks = was.sections || {};
+        if (typeof was.level_db === 'number') { Harmony.level = was.level_db; }
+      } catch (err) { Harmony.picks = {}; }
+    }
+  }
+  Harmony.key = key;
+  var spans = scoreSectionSpans(take.abc);
+  var lead = sectionLead(take.abc);
+  var rowsHtml = (spans.length ? spans : [{ was: t('Whole song'), start: 0, end: 0, whole: true }]).map(function (span, index) {
+    var at = span.whole ? -1 : index;
+    var picked = Harmony.picks[String(at)] || [];
+    var chips = HARMONY_VOICES.map(function (voice) {
+      var on = picked.indexOf(voice) >= 0;
+      return '<button type="button" class="chip compact' + (on ? ' active' : '') + '" data-hsec="' + at + '" data-hvoice="' + voice + '"' +
+        ' aria-pressed="' + on + '">' + esc(harmonyVoiceName(voice)) + '</button>';
+    }).join('');
+    var when = span.whole ? '' : '<span class="struct-time">' + clock(sectionStart(span, index, lead)) + '</span>';
+    var name = span.whole ? span.was : span.was.charAt(0).toUpperCase() + span.was.slice(1);
+    return '<li class="struct-row struct-fixed' + (picked.length ? ' picked' : '') + '"><span class="struct-name">' + esc(name) + '</span>' +
+      when + '<span class="harmony-voices">' + chips + '</span></li>';
+  }).join('');
+  $('harmony-list').innerHTML = rowsHtml;
+  $('harmony-level').value = String(Harmony.level);
+  paintHarmonyLevel();
+  var total = spans.length ? spans[spans.length - 1].end : 0;
+  var short = total && take.duration && total - take.duration >= 6 && take.duration <= total * 0.95;
+  $('harmony-note').textContent = short
+    ? t('This take ended {gap} s short of its score, so the later sections may not line up with the audio.', { gap: Math.round(total - take.duration) })
+    : '';
+  paintHarmonyButton();
+}
+
+function paintHarmonyLevel() {
+  if ($('harmony-level-value')) { $('harmony-level-value').textContent = t('{value} dB', { value: $('harmony-level').value }); }
+}
+
+function harmonyPicked() {
+  return Object.keys(Harmony.picks).some(function (k) { return (Harmony.picks[k] || []).length; });
+}
+
+function paintHarmonyButton() {
+  var button = $('harmony-make');
+  if (button) { button.disabled = Harmony.busy || !harmonyPicked(); }
+}
+
+async function makeHarmony() {
+  var take = harmonyTake();
+  if (!take || !harmonyPicked() || Harmony.busy) { return; }
+  var sections = {};
+  Object.keys(Harmony.picks).forEach(function (k) { if ((Harmony.picks[k] || []).length) { sections[k] = Harmony.picks[k]; } });
+  Harmony.busy = true;
+  paintHarmonyButton();
+  try {
+    var made = await api('/api/takes/' + take.id + '/vocal-harmony', {
+      method: 'POST', body: JSON.stringify({ sections: sections, level_db: Number($('harmony-level').value) })
+    });
+    $('harmony-note').textContent = t('Making “{title}”: it appears inside this take when it is done.', { title: made.title });
+    loadTakes();
+  } catch (err) {
+    $('harmony-note').textContent = tr(err.message || String(err));
+  } finally {
+    Harmony.busy = false;
+    paintHarmonyButton();
+  }
+}
+
+function wireHarmony() {
+  if (!$('harmony-list') || !$('harmony-make')) { return; }
+  $('harmony-list').addEventListener('click', function (event) {
+    var chip = event.target.closest('[data-hvoice]');
+    if (!chip) { return; }
+    var at = chip.dataset.hsec, voice = chip.dataset.hvoice;
+    var picked = (Harmony.picks[at] || []).slice();
+    var where = picked.indexOf(voice);
+    if (where >= 0) {
+      picked.splice(where, 1);
+    } else {
+      if (picked.length >= HARMONY_MAX) { picked.shift(); }   // the oldest choice gives way
+      picked.push(voice);
+    }
+    Harmony.picks[at] = picked;
+    paintHarmony(true);
+  });
+  $('harmony-level').addEventListener('input', function () {
+    Harmony.level = Number($('harmony-level').value);
+    paintHarmonyLevel();
+  });
+  $('harmony-make').addEventListener('click', makeHarmony);
+}
+
 function wireEditor() {
+  try { wireHarmony(); } catch (err) { console.warn('vocal harmony', err); }
   if (!$('editor-modal') || !$('sheet-panel')) { return; }   // a page from before the editor window
   $('sheet-panel').addEventListener('keydown', function (event) {
     var fold = event.target.closest && event.target.closest('.fold-head');

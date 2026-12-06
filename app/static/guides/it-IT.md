@@ -716,6 +716,24 @@ Un testo nuovo che mantiene il numero di sillabe dei versi vecchi si adatta megl
 - **Più sezioni, o molte più sillabe di quante note abbia la melodia:** versi lunghi su una melodia fatta per versi brevi escono ripetuti o tagliati.
 - **Molte meno sillabe:** versi brevi su una melodia fatta per versi lunghi lasciano note in avanzo, che chi canta riempie con parole sue.
 
+### Armonia vocale {#vocal-harmony}
+
+YuE2 canta una sola linea. **Armonia vocale**, nella pagina Partitura dell’editor di un brano o di una cover finiti,
+aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa della take:
+
+1. Scegli le voci per una sezione: **Terza sopra**, **Terza sotto**, **Sesta sotto**, **Quinta sopra**,
+   **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo). Fino a tre per sezione; una terza sopra e una
+   sesta sotto nei ritornelli sono un buon inizio.
+2. Regola il **Livello** delle armonie rispetto alla voce principale.
+3. Premi **Aggiungi armonia vocale**. La nuova take compare dentro questa, che resta com’è.
+
+La voce della take viene separata, e una copia viene riaccordata nota per nota sull’armonia, con gli intervalli nella
+tonalità del brano. Solo le frasi cantate delle sezioni scelte ricevono un’armonia, un po’ staccata dalla voce
+principale perché suoni come un secondo cantante con la stessa voce. Un’armonia segue il ritmo e le parole della voce
+principale: non può cantare un’altra linea. In una take finita molto prima della sua partitura, le ultime sezioni
+possono non combaciare con l’audio. Una take con armonia si apre con le scelte con cui è stata fatta, e un’altra
+armonia fatta da essa riparte dalla take senza armonia.
+
 ### Rifinitura della produzione {#production-polish}
 
 **Rifinitura di produzione** applica la LoRA del decodificatore Realaudio di Mothersuperior. YuE2 così com'è suona spesso inscatolato

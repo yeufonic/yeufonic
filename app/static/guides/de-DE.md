@@ -716,6 +716,24 @@ Neuer Text, der die Silbenzahlen der alten Zeilen beibehält, passt am besten zu
 - **Mehr Teile oder weit mehr Silben, als die Melodie Noten hat:** Lange Zeilen auf einer Melodie für kurze kommen wiederholt oder weggelassen heraus.
 - **Weit weniger Silben:** Kurze Zeilen auf einer Melodie für lange lassen Noten übrig, die die singende Stimme mit eigenen Wörtern füllt.
 
+### Gesangsharmonie {#vocal-harmony}
+
+YuE2 singt eine Stimme. **Gesangsharmonie** auf der Partitur-Seite des Editors, bei einem fertigen Song oder Cover,
+fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stimme des Takes:
+
+1. Wähle Stimmen für einen Teil: **Terz darüber**, **Terz darunter**, **Sexte darunter**, **Quinte darüber**,
+   **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen). Bis zu drei pro Teil; eine Terz
+   darüber und eine Sexte darunter in den Refrains sind ein guter Anfang.
+2. Stelle den **Pegel** der Harmonien gegenüber der Hauptstimme ein.
+3. Drücke **Gesangsharmonie hinzufügen**. Der neue Take erscheint in diesem, der bleibt, wie er ist.
+
+Der Gesang des Takes wird getrennt, und eine Kopie wird Note für Note auf die Harmonie umgestimmt, mit den Intervallen
+in der Tonart des Songs. Nur die gesungenen Phrasen der gewählten Teile bekommen eine Harmonie, etwas von der
+Hauptstimme abgesetzt, damit sie wie ein zweiter Sänger mit derselben Stimme klingt. Eine Harmonie folgt Rhythmus und
+Text der Hauptstimme: Sie kann keine andere Linie singen. Bei einem Take, der deutlich vor dem Ende seiner Partitur
+endete, können spätere Teile vom Audio abweichen. Ein Harmonie-Take öffnet mit der Auswahl, mit der er gemacht wurde,
+und eine weitere Harmonie daraus beginnt wieder beim Take ohne Harmonie.
+
 ### Produktionsschliff {#production-polish}
 
 **Produktionsschliff** wendet die Realaudio-Decoder-LoRA von Mothersuperior an. Standard-YuE2 klingt in den Mitten oft

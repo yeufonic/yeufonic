@@ -10465,3 +10465,11 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-apply-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .art-apply-all { display: inline-flex; gap: 6px; }
 #roll-meta.roll-meta-warn { color: var(--warn, #c8902a); }
+
+/* Vocal harmony: a row per score section, with the voices it can have as chips. */
+.harmony-list .struct-row { flex-wrap: wrap; padding: 6px 8px 6px 9px; }
+.harmony-list .struct-name { flex: 0 0 7.5em; }
+.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+.harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.55); }
+.harmony-level { align-items: center; gap: 10px; margin-top: 10px; }
+.harmony-level input[type="range"] { flex: 0 1 220px; }

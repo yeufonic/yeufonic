@@ -186,7 +186,9 @@ CREATE TABLE IF NOT EXISTS takes (
     hook_section TEXT,
     cfg_scale REAL,
     voice_mix TEXT,
-    end_fade REAL
+    end_fade REAL,
+    vocal_harmony TEXT,
+    vocal_harmony_from TEXT
 );
 CREATE TABLE IF NOT EXISTS identities (
     id TEXT PRIMARY KEY,
@@ -649,6 +651,16 @@ def _end_fade() -> None:
         execute("ALTER TABLE takes ADD COLUMN end_fade REAL")
 
 
+def _vocal_harmony() -> None:
+    """Vocal harmony (vocalharmony.py): a take whose audio is another take's with harmony voices added holds what was
+    asked for (the sections and their voices, and the level) and the take it was made from."""
+    cols = _columns("takes")
+    if "vocal_harmony" not in cols:
+        execute("ALTER TABLE takes ADD COLUMN vocal_harmony TEXT")
+    if "vocal_harmony_from" not in cols:
+        execute("ALTER TABLE takes ADD COLUMN vocal_harmony_from TEXT")
+
+
 def _source_take() -> None:
     """The take a recording was made from (Use as a recording), so the take can say it has one and the picker can
     list such recordings together."""
@@ -1041,6 +1053,7 @@ MIGRATIONS = [
     _take_list_index,                                                # -> 62
     _source_take,                                                    # -> 63
     _end_fade,                                                       # -> 64
+    _vocal_harmony,                                                  # -> 65
 ]
 
 
@@ -1075,6 +1088,9 @@ def migrate() -> None:
     if "cfg_scale" not in _columns("takes"):
         with transaction():
             _cfg_scale()
+    if "vocal_harmony_from" not in _columns("takes"):     # past 64 on a parked branch (animated artwork) first
+        with transaction():
+            _vocal_harmony()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()

@@ -716,6 +716,24 @@ Uma letra nova que mantém o número de sílabas das linhas antigas encaixa melh
 - **Mais seções, ou muito mais sílabas do que a melodia tem notas:** linhas longas numa melodia feita para curtas saem repetidas ou cortadas.
 - **Muito menos sílabas:** linhas curtas numa melodia feita para longas deixam notas sobrando, que quem canta preenche com palavras próprias.
 
+### Harmonia vocal {#vocal-harmony}
+
+O YuE2 canta uma só linha. **Harmonia vocal**, na página Partitura do editor de uma música ou cover terminados,
+acrescenta vozes de harmonia às seções que escolher, cantadas pela própria voz do take:
+
+1. Escolha vozes para uma seção: **Terça acima**, **Terça abaixo**, **Sexta abaixo**, **Quinta acima**, **Oitava abaixo** ou
+   **Dobra** (a mesma linha cantada outra vez). Até três por seção; uma terça acima e uma sexta abaixo nos refrões é
+   um bom começo.
+2. Ajuste o **Nível** das harmonias em relação à voz principal.
+3. Pressione **Adicionar harmonia vocal**. O take novo aparece dentro deste, que fica como está.
+
+A voz do take é separada, e uma cópia é reafinada nota a nota para a harmonia, com os intervalos na tonalidade da
+música. Só as frases cantadas das seções escolhidas recebem harmonia, um pouco afastada da voz principal para soar
+como um segundo cantor com a mesma voz. Uma harmonia segue o ritmo e a letra da voz principal: não consegue cantar
+outra linha. Em um take que terminou bem antes da partitura, as últimas seções podem não coincidir com o áudio. Um take
+com harmonia abre com as escolhas com que foi feito, e outra harmonia feita a partir dele recomeça do take sem
+harmonia.
+
 ### Acabamento de produção {#production-polish}
 
 **Acabamento de produção** aplica o LoRA de decodificador Realaudio, de Mothersuperior. O YuE2 puro costuma soar abafado

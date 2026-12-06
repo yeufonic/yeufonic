@@ -716,6 +716,24 @@ Nieuwe woorden die het aantal lettergrepen van de oude regels aanhouden, passen 
 - **Meer delen, of veel meer lettergrepen dan de melodie noten heeft:** lange regels op een melodie voor korte komen herhaald of weggelaten uit.
 - **Veel minder lettergrepen:** korte regels op een melodie voor lange laten noten over, die de zanger met eigen woorden vult.
 
+### Vocale harmonie {#vocal-harmony}
+
+YuE2 zingt één lijn. **Vocale harmonie**, op de Partituurpagina van de editor bij een klaar nummer of cover, voegt
+harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van de take:
+
+1. Kies stemmen voor een deel: **Terts erboven**, **Terts eronder**, **Sext eronder**, **Kwint erboven**,
+   **Octaaf eronder** of **Verdubbeling** (dezelfde lijn nog eens gezongen). Tot drie per deel; een terts erboven en
+   een sext eronder in de refreinen is een goed begin.
+2. Stel het **Niveau** van de harmonieën in ten opzichte van de hoofdstem.
+3. Druk op **Vocale harmonie toevoegen**. De nieuwe take verschijnt in deze, die blijft zoals hij is.
+
+De zang van de take wordt gescheiden, en een kopie wordt noot voor noot naar de harmonie gestemd, met de intervallen
+in de toonsoort van het nummer. Alleen de gezongen frasen van de gekozen delen krijgen een harmonie, iets los van de
+hoofdstem zodat het klinkt als een tweede zanger met dezelfde stem. Een harmonie volgt het ritme en de woorden van de
+hoofdstem: ze kan geen andere lijn zingen. Bij een take die ruim voor het einde van zijn partituur stopte, kunnen de
+latere delen uit de pas lopen met de audio. Een harmonietake opent met de keuzes waarmee hij is gemaakt, en een nieuwe
+harmonie daarvan begint weer bij de take zonder harmonie.
+
 ### Productieafwerking {#production-polish}
 
 **Productieafwerking** past de Realaudio-decoder-LoRA van Mothersuperior toe. YuE2 zoals het is klinkt vaak dof
