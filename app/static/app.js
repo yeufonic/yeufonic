@@ -18871,6 +18871,8 @@ function wire() {
       // The button last pressed is let go of: left with the focus, space would press it again as well,
       // which for the window's Mastering button shut the rack.
       if (tag === 'BUTTON') { focus.blur(); }
+      // The Artwork studio's Animate tab with a video on its stage: space is the video's.
+      if (inArtwork && window.ArtAnimate && typeof window.ArtAnimate.toggleVideo === 'function' && window.ArtAnimate.toggleVideo()) { return; }
       $('btn-play').click();
     }
     // Shift and an arrow: the previous or next take, through the playlist in the Playlists view, else the list.

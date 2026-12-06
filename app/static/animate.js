@@ -499,6 +499,13 @@
       frame.innerHTML = '<video id="art-anim-video" controls loop playsinline preload="metadata"></video>' +
         '<div class="art-anim-label" id="art-anim-label"></div>';
       wrap.appendChild(frame);
+      // One sound at a time: the video starting pauses the take in the bottom player, and the player starting
+      // pauses the video (oneSound, below).
+      frame.querySelector('video').addEventListener('play', function () {
+        var main = document.getElementById('audio');
+        if (main && !main.paused) { main.pause(); }
+      });
+      oneSound();
     }
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
@@ -522,6 +529,26 @@
     document.getElementById('art-anim-label').textContent = info.preview ? t('Preview') : '';
     frame.classList.remove('hidden');
     if (cover) { cover.classList.add('hidden'); }
+  }
+
+  function oneSound() {
+    var main = document.getElementById('audio');
+    if (!main || main.dataset.animWatch) { return; }
+    main.dataset.animWatch = '1';
+    main.addEventListener('play', function () {
+      var video = document.getElementById('art-anim-video');
+      if (video && !video.paused) { video.pause(); }
+    });
+  }
+
+  /* Space while a video is on the stage plays or pauses it, rather than the take in the bottom player.  True when
+     it did. */
+  function toggleVideo() {
+    var frame = document.getElementById('art-anim-frame');
+    var video = document.getElementById('art-anim-video');
+    if (!frame || !video || frame.classList.contains('hidden') || !frame.offsetParent || !video.currentSrc) { return false; }
+    if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
+    return true;
   }
 
   function leaveStage() {
@@ -570,6 +597,7 @@
     paintStage: paintStage,
     leave: leaveStage,
     hasVideo: hasVideo,
+    toggleVideo: toggleVideo,
     reload: function () { if (A.takeId) { load(A.takeId); } }
   };
 })();
