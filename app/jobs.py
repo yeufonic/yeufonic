@@ -2355,6 +2355,9 @@ async def cancel_animation(job_id: str) -> bool:
     return True
 
 
+SINGER_FRAME_AT = (1.5, 3.0, 4.5)     # seconds into a singer shot made from the picture: the next sections' starts
+
+
 async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
     """A video model's take on the cover (LTX-2.5): the picture cropped to the format, then the stretch of the song
     made in parts of about LTX_SEGMENT seconds, each hearing its own stretch of the take and starting from the last
@@ -2403,9 +2406,20 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
 
     clips: list[Path] = []
     last: dict[str, str] = {}      # each camera's last frame, on the engine
+    # Where the singer starts afresh (a new section): the singer picture the first time, then frames taken early in
+    # that shot, one a section, then the picture again.  Starting every section from the same picture showed the
+    # same pose again and again; a frame from a shot made from the picture itself is one step from it, early in the
+    # shot before LTX has drifted the face.
+    singer_starts: list[Path] = []
     for i, part in enumerate(plan):
-        if part["new"] or part["camera"] not in last:
+        from_picture = False
+        if part["new"] and part["picture"] == "singer" and singer_starts:
+            frame = singer_starts.pop(0)
+            image = await _upload(frame, f"ltx-{token}-f{i}.png")
+            log.info("animation %s part %d: the singer starts from a frame of an earlier shot", job_id, i + 1)
+        elif part["new"] or part["camera"] not in last:
             image = await picture(i, part["picture"] if part["new"] else None)
+            from_picture = part["new"] and part["picture"] == "singer"
         else:
             image = last[part["camera"]]
         seconds = part["frames"] / animation.LTX_FPS
@@ -2443,6 +2457,15 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         clip = work / f"c{i}.mp4"
         await ENGINE.download(video, clip)
         clips.append(clip)
+        if from_picture:
+            seconds_made = part["frames"] / animation.LTX_FPS
+            for k, at in enumerate(t for t in SINGER_FRAME_AT if t < seconds_made - 1.0):
+                grab = work / f"f{i}-{k}.png"
+                done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
+                                                                "-i", str(clip), "-frames:v", "1", str(grab)],
+                                               capture_output=True, timeout=60)
+                if done.returncode == 0 and grab.is_file():
+                    singer_starts.append(grab)
         if any(not q["new"] and q["camera"] == part["camera"] for q in plan[i + 1:]):
             frame = work / f"l{i}.png"
             await ENGINE.download(end_frame, frame)

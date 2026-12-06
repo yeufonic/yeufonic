@@ -397,7 +397,12 @@ def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, pe
     how = ways[move % len(ways)]
     shot = SINGER_FRAMES.get(frame, SINGER_FRAMES["mixed"])[1 if full else 0]
     return (f"A {shot} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
-            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])}")
+            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])} {SINGER_SKIN}")
+
+
+# LTX smooths a real face shot by shot, younger and softer-skinned: said in the singer's own words what to keep
+SINGER_SKIN = ("The face keeps the exact age, lines and natural skin texture of the first frame, as in an unretouched "
+               "photograph.")
 
 
 STORY_PEOPLE = {
