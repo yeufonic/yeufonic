@@ -1078,6 +1078,66 @@
     });
   }
 
+  /* An uploaded picture (from any take) as this take's cover, the current one kept in Previous covers. */
+  async function handleUseUpload(id) {
+    if (!S.takeId || !id || S.restoringHistory) { return; }
+    if (isBusyState(S.art && S.art.state)) {
+      setNotice(t('Wait until the new picture is made, then pick a previous cover.'), 'info');
+      return;
+    }
+    await flushOverlaySave();
+    if (!(await okToDropOverlay(t('Discard text and use this picture')))) { return; }
+    cancelOverlaySave();
+    S.restoringHistory = true;
+    paintHistory();
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/uploads/' + encodeURIComponent(id), { method: 'POST' });
+      S.imgNonce += 1;
+      S.baseImageUrl = '';
+      S.overlay = emptyOverlay();
+      S.activeLayerId = null;
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Uploaded cover image.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not upload image.'), 'bad');
+    } finally {
+      S.restoringHistory = false;
+      paintHistory();
+    }
+  }
+
+  /* Removing an upload takes it from every take's list (a cover already made from it stays), with an Undo. */
+  function handleDeleteUpload(id) {
+    if (!id) { return; }
+    commitUploadDelete();
+    var pending = { id: id, timer: 0 };
+    pending.timer = setTimeout(commitUploadDelete, 9000);
+    S.pendingUpDel = pending;
+    paintHistory();
+    offerUndo(t('Removed an uploaded picture.'), function () {
+      if (S.pendingUpDel !== pending) { return; }
+      clearTimeout(pending.timer);
+      S.pendingUpDel = null;
+      paintHistory();
+    });
+  }
+
+  function commitUploadDelete() {
+    var p = S.pendingUpDel;
+    if (!p) { return; }
+    clearTimeout(p.timer);
+    S.pendingUpDel = null;
+    window.api('/api/art/uploads/' + encodeURIComponent(p.id), { method: 'DELETE' }).then(function (r) {
+      if (S.art) { S.art.uploads = r.items || []; }
+      if (S.open) { paintHistory(); }
+    }).catch(function (err) {
+      if (S.open) { setNotice(err.message || t('Could not remove history item.'), 'bad'); paintHistory(); }
+    });
+  }
+
   function historyDeleteUrl(p) {
     return '/api/takes/' + encodeURIComponent(p.takeId) + '/art/history/' + encodeURIComponent(p.id);
   }
@@ -2498,8 +2558,8 @@
     histPeekTimer = setTimeout(function () {
       if (!item.isConnected) { return; }
       var el = histPeekEl();
-      var big = el.querySelector('img');
-      if (big.getAttribute('src') !== img.getAttribute('src')) { big.setAttribute('src', img.getAttribute('src')); }
+      var big = el.querySelector('img'), src = item.dataset.peek || img.getAttribute('src');    // an upload: the whole picture
+      if (big.getAttribute('src') !== src) { big.setAttribute('src', src); }
       var r = item.getBoundingClientRect();
       var vw = window.innerWidth, vh = window.innerHeight, gap = 10, pad = 8;
       var size = Math.max(120, Math.min(360, vw - pad * 2, Math.max(r.top, vh - r.bottom) - gap - pad));
@@ -2522,14 +2582,18 @@
     var items = ((S.art && Array.isArray(S.art.history)) ? S.art.history : []).filter(function (it) {
       return it.id !== pendingId;
     });
+    var pendingUp = S.pendingUpDel ? S.pendingUpDel.id : '';
+    var uploads = ((S.art && Array.isArray(S.art.uploads)) ? S.art.uploads : []).filter(function (it) {
+      return it.id !== pendingUp;
+    });
     var busy = isBusyState(S.art && S.art.state) || S.restoringHistory;
     // Polling repaints every second or so while a picture is made: only rebuild when something changed,
     // so a hovered thumbnail keeps its preview.
-    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; })]);
+    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; }), uploads.map(function (it) { return it.url; })]);
     if (sig === S.histSig && strip.childElementCount) { return; }
     S.histSig = sig;
     hideHistPeek();
-    if (!items.length) {
+    if (!items.length && !uploads.length) {
       strip.innerHTML = '';
       strip.classList.add('hidden');
       return;
@@ -2537,7 +2601,7 @@
     var max = (S.art && S.art.history_max) || 12;
     var itemTitle = busy ? t('Wait until the new picture is made') : t('Restore this cover');
     strip.classList.remove('hidden');
-    strip.innerHTML =
+    strip.innerHTML = (!items.length ? '' :
       '<div class="art-history-head" title="' + escHtml(t('Up to {max} previous covers are kept. When there are more, the oldest goes.', { max: max })) + '">' +
         '<span>' + escHtml(t('Previous covers ({n})', { n: items.length })) + '</span>' +
         (items.length >= max ? '<span class="art-history-full">' + escHtml(t('Full: the next new cover pushes out the oldest')) + '</span>' : '') +
@@ -2551,8 +2615,36 @@
             '</div>' +
           '</div>';
         }).join('') +
-      '</div>';
+      '</div>') +
+      (!uploads.length ? '' :
+      '<div class="art-history-head" title="' + escHtml(t('Every picture uploaded, for any take')) + '">' +
+        '<span>' + escHtml(t('Uploads ({n})', { n: uploads.length })) + '</span>' +
+      '</div>' +
+      '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' +
+        uploads.map(function (it) {
+          return '<div class="art-hist-item" data-up-use="' + escHtml(it.id) + '" data-peek="' + escHtml(it.url) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(busy ? t('Wait until the new picture is made') : (it.name ? it.name + ': ' : '') + t('Use as this cover')) + '">' +
+            '<img src="' + escHtml(it.thumb) + '" alt="' + escHtml(t('Uploaded picture')) + '" loading="lazy">' +
+            '<div class="art-hist-actions">' +
+              '<button type="button" class="art-hist-del" data-up-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from uploads')) + '">&times;</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>');
 
+    strip.querySelectorAll('[data-up-use]').forEach(function (b) {
+      b.addEventListener('click', function () { handleUseUpload(this.dataset.upUse); });
+      b.addEventListener('keydown', function (e) {
+        if (e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) { return; }
+        e.preventDefault();
+        handleUseUpload(b.dataset.upUse);
+      });
+    });
+    strip.querySelectorAll('[data-up-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        handleDeleteUpload(this.dataset.upDel);
+      });
+    });
     strip.querySelectorAll('[data-hist-restore]').forEach(function (b) {
       b.addEventListener('click', function () { handleRestoreHistory(this.dataset.histRestore); });
       b.addEventListener('keydown', function (e) {
@@ -3298,6 +3390,7 @@
   function close() {
     var modal = document.getElementById('artwork-modal');
     commitHistoryDelete();
+    commitUploadDelete();
     hideHistPeek();
     stopPolling();
     // Closed some other way than requestClose: text still waiting is saved on the way out.
@@ -3338,6 +3431,11 @@
     }
     // A removal still waiting out its Undo is carried out when the page goes.
     window.addEventListener('pagehide', function () {
+      var u = S.pendingUpDel;
+      if (u) {
+        S.pendingUpDel = null;
+        try { fetch('/api/art/uploads/' + encodeURIComponent(u.id), { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
+      }
       var p = S.pendingHistDel;
       if (!p) { return; }
       S.pendingHistDel = null;

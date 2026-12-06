@@ -3081,8 +3081,66 @@ async def upload_take_art(take_id: str, image: UploadFile = File(...)) -> dict:
     data = await image.read()
     try:
         await asyncio.to_thread(artwork.save_upload, take_id, data)
+        await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")     # for any take, later
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    return artwork.info(take_id)
+
+
+@app.get("/api/art/uploads")
+def art_uploads() -> dict:
+    """Every picture uploaded, for any take."""
+    return {"items": artwork.list_pool()}
+
+
+@app.post("/api/art/uploads")
+async def add_art_upload(image: UploadFile = File(...)) -> dict:
+    """A picture added to the uploads without changing any cover (the Storyboard's singer)."""
+    data = await image.read()
+    try:
+        pool_id = await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"id": pool_id, "items": artwork.list_pool()}
+
+
+@app.get("/api/art/uploads/{pool_id}.png")
+def art_upload_png(pool_id: str, v: str | None = None) -> FileResponse:
+    path = artwork.pool_path(pool_id)
+    if not path:
+        raise HTTPException(404, "no such upload")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=31536000, immutable" if v else "no-cache"})
+
+
+@app.get("/api/art/uploads/{pool_id}.thumb")
+def art_upload_thumb(pool_id: str, v: str | None = None) -> FileResponse:
+    path = artwork.pool_path(pool_id)
+    thumb = path.with_suffix(".thumb") if path else None
+    if not thumb or not thumb.is_file():
+        raise HTTPException(404, "no such upload")
+    kind = "image/webp" if thumb.read_bytes()[:4] == b"RIFF" else "image/png"
+    return FileResponse(thumb, media_type=kind, headers={"Cache-Control": "max-age=31536000, immutable" if v else "no-cache"})
+
+
+@app.delete("/api/art/uploads/{pool_id}")
+def delete_art_upload(pool_id: str) -> dict:
+    if not artwork.delete_from_pool(pool_id):
+        raise HTTPException(404, "no such upload")
+    return {"items": artwork.list_pool()}
+
+
+@app.post("/api/takes/{take_id}/art/uploads/{pool_id}")
+async def use_art_upload(take_id: str, pool_id: str) -> dict:
+    """An uploaded picture as this take's cover, the previous one kept in its history."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    path = artwork.pool_path(pool_id)
+    if not path:
+        raise HTTPException(404, "no such upload")
+    await asyncio.to_thread(artwork.save_upload, take_id, path.read_bytes())
+    os.utime(path)          # used: to the front
     return artwork.info(take_id)
 
 
@@ -3172,7 +3230,8 @@ def take_animation(take_id: str) -> dict:
             "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
-            "preview": _preview_info(take_id), "history": history, "duration": take["duration"],
+            "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
+            "duration": take["duration"],
             "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
             "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
 

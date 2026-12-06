@@ -10492,6 +10492,8 @@ body.artwork-open #settings-modal { z-index: 68; }
 .anim-pic.on, .anim-pic.first { border-color: var(--accent-a); }
 .anim-pic.on img, .anim-pic.first img { opacity: 1; }
 .anim-pic.first { cursor: default; }
+.sb-pic-add { border: 2px dashed var(--line, rgba(127,127,127,0.4)); background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
+.sb-pic-add:hover { color: var(--text); border-color: var(--accent-a); }
 .anim-pic-n {
   position: absolute; top: 3px; left: 3px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
   background: var(--accent-a); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;

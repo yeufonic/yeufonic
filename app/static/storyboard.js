@@ -242,7 +242,14 @@
         return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-sb-singer="' + esc(h.id) + '">' +
           '<img src="/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') +
           '" alt="" loading="lazy"></button>';
-      }).join('') + '</div>';
+      }).join('') +
+      (d.uploads || []).map(function (u) {
+        return '<button type="button" class="anim-pic' + (s.ltx_singer === 'u:' + u.id ? ' on' : '') + '" data-sb-singer="u:' + esc(u.id) +
+          '" title="' + esc(u.name || t('Uploaded picture')) + '"><img src="' + esc(u.thumb) + '" alt="" loading="lazy"></button>';
+      }).join('') +
+      '<button type="button" class="anim-pic sb-pic-add" id="sb-pic-add" title="' + esc(t('Upload a picture of the singer')) + '">' +
+        (B.uploading ? '…' : '+') + '</button>' +
+      '<input type="file" id="sb-pic-file" accept="image/*" class="hidden"></div>';
     var things = '<div class="anim-chips sb-things">' + (b.things || []).map(function (x, i) {
       return '<button type="button" class="anim-chip on" data-sb-thing="' + i + '" title="' + esc(t('Remove')) + '">' + esc(x) +
         '<span class="sb-x" aria-hidden="true">×</span></button>';
@@ -342,6 +349,26 @@
         changed(false);
       });
     });
+    var addPic = document.getElementById('sb-pic-add'), picFile = document.getElementById('sb-pic-file');
+    if (addPic && picFile) {
+      addPic.addEventListener('click', function () { if (!B.uploading) { picFile.click(); } });
+      picFile.addEventListener('change', function () {
+        var f = picFile.files && picFile.files[0];
+        picFile.value = '';
+        if (!f) { return; }
+        var fd = new FormData();
+        fd.append('image', f, f.name || 'singer.png');
+        B.uploading = true;
+        paint();
+        B.ctx.api('/api/art/uploads', { method: 'POST', body: fd }).then(function (r) {
+          B.ctx.data.uploads = r.items || [];
+          s.ltx_singer = 'u:' + r.id;
+          changed(false);
+        }).catch(function (err) {
+          window.toast && window.toast(err.message || t('Could not upload the picture.'), 'bad');
+        }).then(function () { B.uploading = false; paint(); });
+      });
+    }
     [['sb-looks', 'looks'], ['sb-place', 'place']].forEach(function (pair) {
       var el = document.getElementById(pair[0]);
       if (el) { el.addEventListener('input', function () { b[pair[1]] = el.value; changed(); }); }

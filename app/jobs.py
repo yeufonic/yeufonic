@@ -2393,8 +2393,11 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         out = work / f"start{i}.png"
         src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else \
             animation.picture_for_cue(take_id, None if n == "none" else n)      # "none": unused, the graph wants one
+        # The singer's picture is cut nearer its top where it is taller than the video, so a portrait keeps the face.
+        top = "(ih-oh)/4" if n == "singer" else "(ih-oh)/2"
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
-                                                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}",
+                                                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                                                 f"crop={w}:{h}:(iw-ow)/2:{top}",
                                                  str(out)], check=True, capture_output=True, timeout=60)
         return await _upload(out, f"ltx-{token}-s{i}.png")
 

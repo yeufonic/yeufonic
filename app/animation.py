@@ -131,7 +131,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_board"] = clean_board(raw.get("ltx_board"))
     out["ltx_hand"] = raw.get("ltx_hand") is True
     singer = raw.get("ltx_singer")
-    out["ltx_singer"] = singer if isinstance(singer, str) and artwork.HISTORY_ID_RE.match(singer) else ""
+    out["ltx_singer"] = singer if isinstance(singer, str) and (artwork.HISTORY_ID_RE.match(singer) or (
+        singer.startswith("u:") and artwork.POOL_ID_RE.match(singer[2:]))) else ""    # u:<id>, an uploaded picture
     return out
 
 
@@ -705,9 +706,13 @@ def _bounds(a: float, until: float, lines: list[dict[str, Any]]) -> list[float]:
 
 
 def singer_picture(take_id: str, settings: dict) -> Path:
-    """The picture the singer's shots start from: the earlier cover chosen for it (its clean copy if it has one),
-    else the cover."""
+    """The picture the singer's shots start from: an uploaded picture or the earlier cover chosen for it (its clean
+    copy if it has one), else the cover."""
     hid = settings.get("ltx_singer") or ""
+    if hid.startswith("u:"):
+        up = artwork.pool_path(hid[2:])
+        if up:
+            return up
     if hid and artwork.HISTORY_ID_RE.match(hid):
         p = artwork.history_dir(take_id) / f"{hid}.png"
         clean = p.with_name(f"{hid}.base.png")
