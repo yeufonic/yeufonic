@@ -3,7 +3,7 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
@@ -23,6 +23,8 @@
 #                         and its models (about 4 GB to download)
 #   ... -Demos            Starter Pack: curated demo takes in a "Starter Pack" space with artwork, mastering
 #                         settings, cover recording, voice and style LoRAs (about 1.7 GB; skips files already present)
+#   ... -Reinstall        with -Demos: the Starter Pack again, even when it is installed, to bring back demo takes
+#                         deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
 #   ... -CheckOnly        only the system check
 #   ... -SkipModels       everything but the 18 GB of models (for testing)
 
@@ -40,6 +42,7 @@ param(
     [switch]$Loras,
     [switch]$Voices,
     [switch]$Demos,
+    [switch]$Reinstall,
     [switch]$CheckOnly,
     [switch]$SkipModels
 )
@@ -51,13 +54,17 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest's bar is very slow in 5.1
+if ($Reinstall -and -not $Demos) {
+    Write-Host 'error: -Reinstall goes with -Demos (it installs the Starter Pack again)' -ForegroundColor Red
+    exit 1
+}
 $Host.UI.RawUI.WindowTitle = 'Setting up Yeufonic'
 
 $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
@@ -755,7 +762,7 @@ if ($ramGB -lt 15) { [void]$warnings.Add("This PC has $ramGB GB of memory; 16 GB
 $needBytes = 16e9   # the engine, the app, Whisper and demucs, and room to unpack
 foreach ($m in $ModelFiles) { if (-not (Test-Path (Join-Path (Join-Path $Models $m.Dir) $m.File))) { $needBytes += $m.Size } }
 if ($Cpp -and -not $NoLyrics -and -not (Test-Path (Join-Path $Models 'ollama\manifests'))) { $needBytes += 6.2e9 + 1.7e9 }
-if ($Demos -and -not (IsDone 'starter-pack')) { $needBytes += 1.8e9 }
+if ($Demos -and ($Reinstall -or -not (IsDone 'starter-pack'))) { $needBytes += 1.8e9 }
 if ($SkipModels) { $needBytes = 12e9 }
 $drive = (Get-Item $InstallDir).PSDrive
 $freeGB = [math]::Round($drive.Free / 1e9, 1)
@@ -1313,14 +1320,14 @@ print(json.dumps(out))
 '@
         try {
             $probe = ($pyCheck | & $appPyExe - $dbPath $packId $spaceName 2>$null) | ConvertFrom-Json
-            if ($probe.installed) { $alreadyInstalled = $true }
+            if ($probe.installed -and -not $Reinstall) { $alreadyInstalled = $true }
             foreach ($vid in @($probe.voice_ids)) { $existingVoiceIds[$vid] = $true }
             foreach ($vname in @($probe.voice_names)) { $existingVoiceNames[$vname] = $true }
         } catch { }
     }
 
     if ($alreadyInstalled) {
-        Say "Starter Pack ($packId) is already installed."
+        Say "Starter Pack ($packId) is already installed (-Demos -Reinstall brings back takes deleted from it)."
     } else {
         $stageDir = Join-Path $dataDir 'starter-pack'
         New-Item -ItemType Directory -Force -Path $stageDir | Out-Null

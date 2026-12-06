@@ -474,6 +474,11 @@ Section "-Setup"
   ${EndIf}
   ${If} ${SectionIsSelected} ${SecDemos}
     StrCpy $1 "$1 -Demos"
+    ; Ticked when it is already installed: fetched again, so demo takes deleted since come back (the ones still in
+    ; the library are left as they are).
+    ${If} ${FileExists} "$INSTDIR\state\starter-pack.done"
+      StrCpy $1 "$1 -Reinstall"
+    ${EndIf}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Demos" 1
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Demos" 0
@@ -751,9 +756,9 @@ Function .onInit
     ; Starter Pack: unticked by default for existing Yeufonic users (they can tick it to opt in).
     !insertmacro UnselectSection ${SecDemos}
     ${If} ${FileExists} "$INSTDIR\state\starter-pack.done"
-      SectionSetSize ${SecDemos} 0
+      SectionSetSize ${SecDemos} 340000
       SectionSetText ${SecDemos} "Starter Pack (installed)"
-      StrCpy $DemosText "The Starter Pack is already installed on this PC. Leave it unticked on updates; ticking it checks for any missing LoRAs or updates without overwriting your takes."
+      StrCpy $DemosText "The Starter Pack is already installed on this PC. Tick it to bring back demo takes you deleted (about 340 MB to download); the ones still in your library are kept as they are."
     ${EndIf}
     ; Recorded voices as chosen last time: kept, and brought up to date, if they are here.
     ReadRegDWORD $2 HKCU "Software\$R9" "Voices"
