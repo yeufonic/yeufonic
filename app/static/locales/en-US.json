@@ -93,5 +93,6 @@
  "Colour value must be a hex string like #7b5cff": "Color value must be a hex string like #7b5cff",
  "Invalid hex colour: {value}": "Invalid hex color: {value}",
  "an instrumental has no vocal to harmonise": "an instrumental has no vocal to harmonize",
- "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize"
+ "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize",
+ "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize"
 }

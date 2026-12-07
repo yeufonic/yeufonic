@@ -256,3 +256,53 @@ def test_a_failed_harmony_is_made_again_from_its_card(client):
     assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
     assert jobs.QUEUE.empty()                                                 # never rendered from its score
     assert one("SELECT status FROM takes WHERE id = ?", (made["id"],))["status"] == "queued"
+
+
+def test_a_section_is_auditioned_once_the_vocal_is_separated(client, monkeypatch):
+    take = heard_take()
+
+    async def separate(src, dest_dir, model, wanted, fmt, on_progress=None, work_root=None):
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest_dir / "vocals.flac")
+        return {"stems": {"vocals": str(dest_dir / "vocals.flac")}, "model": model, "format": fmt, "seconds": 0}
+    monkeypatch.setattr(jobs, "separate_stems", separate)
+    body = {"sections": {"0": ["double"], "1": ["third_above"]}, "section": "1"}
+    url = f"/api/takes/{take['id']}/vocal-harmony/audition"
+    # The first asks for the vocal to be separated, once, and says so while it waits.
+    first = client.post(url, json=body)
+    assert first.status_code == 202 and first.json()["preparing"]
+    assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony-prep", "id": take["id"]}
+    assert client.post(url, json=body).status_code == 202 and jobs.STEM_QUEUE.empty()
+    asyncio.run(jobs.run_harmony_prep(take["id"]))
+    assert take["id"] not in jobs.HARMONY_PREP
+    heard = client.post(url, json=body)
+    assert heard.status_code == 200 and heard.headers["content-type"] == "audio/flac"
+    clip = Path(library.take_audio_path(take["id"], take["title"])).parent / "clip.flac"
+    clip.write_bytes(heard.content)
+    audio = vh.read_audio(clip, RATE)
+    lead = vh.section_lead(ABC)
+    assert len(audio) / RATE == pytest.approx(16.0 - (8.0 - lead - vh.AUDITION_BEFORE), abs=0.1)   # the chorus to the end
+    assert one("SELECT COUNT(*) AS n FROM takes")["n"] == 1                                         # nothing kept
+    # A section without a harmony is refused.
+    assert client.post(url, json={**body, "section": "5"}).status_code == 400
+
+
+def test_an_audition_mixes_as_the_take_would(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.zeros((len(voice), 2), np.float32), RATE)
+    request = vh.clean_request({"sections": {"1": ["third_above"]}, "voices": {"third_above": {"pan": -100}}}, 2)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "take.flac", ABC, request, RATE)
+    assert (tmp_path / f"pitch-{RATE}.npz").exists()                                     # the pitch is kept
+    clip, start = vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "1", RATE)
+    whole = vh.read_audio(tmp_path / "take.flac", RATE)
+    at = int(round(start * RATE))
+    # The same voice at the same level and time (the grains of a retuned copy fall a little differently from a cut
+    # start, so it is the loudness of each 100 ms that is compared, away from the fades and the cut).
+    def loudness(x):
+        frames = x[RATE * 2:RATE * 5, 0].reshape(-1, RATE // 10)
+        return np.sqrt(np.mean(frames ** 2, axis=1))
+    assert np.allclose(loudness(clip), loudness(whole[at:]), rtol=0.15, atol=2e-3)
+    assert np.sqrt(np.mean(clip[:, 1] ** 2)) < 1e-3                                     # hard left, as asked
+    with pytest.raises(vh.HarmonyError):
+        vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "0", RATE)

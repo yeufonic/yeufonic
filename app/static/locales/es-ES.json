@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "el nivel y la posición de una voz deben ser números",
  "Take the harmony off this section": "Quitar la armonía de esta sección",
  "Take the harmony off every section": "Quitar la armonía de todas las secciones",
- "Clear all": "Quitar todo"
+ "Clear all": "Quitar todo",
+ "Hear this section with its harmony, as the new take will have it": "Escuchar esta sección con su armonía, como la tendrá la toma nueva",
+ "Making the audition…": "Preparando la escucha…",
+ "Separating this take's vocal for the first audition: {value}%": "Separando la voz de esta toma para la primera escucha: {value} %",
+ "the take this harmony was made from has no audio any more": "la toma de la que salió esta armonía ya no tiene audio",
+ "choose a harmony voice for this section first": "elige primero una voz de armonía para esta sección",
+ "Waiting to separate the vocal": "Esperando para separar la voz",
+ "nothing is sung in this section, so there is nothing to harmonise": "en esta sección no se canta, así que no hay nada que armonizar"
 }

@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "уровень и положение голоса должны быть числами",
  "Take the harmony off this section": "Убрать гармонию из этой части",
  "Take the harmony off every section": "Убрать гармонию из всех частей",
- "Clear all": "Очистить всё"
+ "Clear all": "Очистить всё",
+ "Hear this section with its harmony, as the new take will have it": "Прослушать эту часть с гармонией, как она будет в новом дубле",
+ "Making the audition…": "Готовлю прослушивание…",
+ "Separating this take's vocal for the first audition: {value}%": "Отделяю вокал этого дубля для первого прослушивания: {value}%",
+ "the take this harmony was made from has no audio any more": "у дубля, из которого сделана эта гармония, больше нет звука",
+ "choose a harmony voice for this section first": "сначала выберите голос гармонии для этой части",
+ "Waiting to separate the vocal": "Ожидание отделения вокала",
+ "nothing is sung in this section, so there is nothing to harmonise": "в этой части не поют, поэтому гармонизировать нечего"
 }

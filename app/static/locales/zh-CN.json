@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "声部的音量和声像必须是数字",
  "Take the harmony off this section": "移除此段落的和声",
  "Take the harmony off every section": "移除所有段落的和声",
- "Clear all": "全部清除"
+ "Clear all": "全部清除",
+ "Hear this section with its harmony, as the new take will have it": "试听此段落加上和声的效果，与新版本一致",
+ "Making the audition…": "正在制作试听…",
+ "Separating this take's vocal for the first audition: {value}%": "正在为首次试听分离此版本的人声：{value}%",
+ "the take this harmony was made from has no audio any more": "制作此和声的原版本已没有音频",
+ "choose a harmony voice for this section first": "请先为此段落选择和声声部",
+ "Waiting to separate the vocal": "正在等待分离人声",
+ "nothing is sung in this section, so there is nothing to harmonise": "此段落没有演唱，无法添加和声"
 }

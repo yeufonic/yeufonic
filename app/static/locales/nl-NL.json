@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "niveau en positie van een stem moeten getallen zijn",
  "Take the harmony off this section": "De harmonie van dit deel halen",
  "Take the harmony off every section": "De harmonie van alle delen halen",
- "Clear all": "Alles wissen"
+ "Clear all": "Alles wissen",
+ "Hear this section with its harmony, as the new take will have it": "Dit deel met zijn harmonie horen, zoals de nieuwe take het krijgt",
+ "Making the audition…": "Luisterfragment wordt gemaakt…",
+ "Separating this take's vocal for the first audition: {value}%": "De zang van deze take wordt gescheiden voor het eerste luisterfragment: {value}%",
+ "the take this harmony was made from has no audio any more": "de take waaruit deze harmonie is gemaakt heeft geen audio meer",
+ "choose a harmony voice for this section first": "kies eerst een harmoniestem voor dit deel",
+ "Waiting to separate the vocal": "Wachten op het scheiden van de zang",
+ "nothing is sung in this section, so there is nothing to harmonise": "in dit deel wordt niet gezongen, dus er is niets te harmoniseren"
 }

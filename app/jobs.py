@@ -3660,7 +3660,8 @@ async def stems_worker() -> None:
         job = await STEM_QUEUE.get()
         kind = job.get("kind")
         table, fail, run = {"lyrics": ("sources", fail_cover_lyrics, run_cover_lyrics),
-                            "harmony": ("takes", fail_harmony, run_harmony_job)}.get(kind, ("stem_sets", fail_stem, run_stems_job))
+                            "harmony": ("takes", fail_harmony, run_harmony_job),
+                            "harmony-prep": ("takes", fail_harmony_prep, run_harmony_prep)}.get(kind, ("stem_sets", fail_stem, run_stems_job))
         row = one(f"SELECT title FROM {table} WHERE id = ?", (job["id"],))
         task = asyncio.create_task(run(job["id"]))
         CURRENT_STEMS.clear()
@@ -3696,6 +3697,71 @@ HARMONY_STEM_MODEL = "htdemucs_2s"
 
 def harmony_parts(audio: Path) -> Path:
     return audio.parent / HARMONY_PARTS
+
+
+def harmony_source(take: dict) -> dict:
+    """What a harmony made from `take` starts from: the take before any harmony (`dry`: a harmony take's own dry.flac,
+    so voices never stack on voices, or else the take's rendered audio), its separated vocal and whether that is
+    still the vocal of `dry` (`fresh`)."""
+    have = Path(take["audio_path"]) if take.get("audio_path") else None
+    if not have or not have.exists():
+        raise vocalharmony.HarmonyError("the take this harmony was made from has no audio any more")
+    parts = harmony_parts(have)
+    made_from_harmony = bool(take.get("vocal_harmony_from")) and (parts / "dry.flac").is_file()
+    dry = parts / "dry.flac" if made_from_harmony else rendered_path(have)
+    vocal, stamp = parts / "vocal.flac", parts / "source.json"
+    key = {"size": dry.stat().st_size, "mtime": int(dry.stat().st_mtime)}
+    try:
+        fresh = vocal.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == key
+    except (OSError, ValueError):
+        fresh = False
+    return {"parts": parts, "dry": dry, "vocal": vocal, "stamp": stamp, "key": key, "fresh": fresh}
+
+
+async def separate_for_harmony(src: dict, progress) -> None:
+    """The vocal of src["dry"], separated and kept beside the take (vocalharmony's starting point)."""
+    work = Path(tempfile.mkdtemp(prefix="harmony-", dir=_work_root()))
+    try:
+        done = await separate_stems(src["dry"], work / "stems", HARMONY_STEM_MODEL, ["vocals"], "flac",
+                                    progress, work_root=_work_root())
+        separated = Path(done["stems"]["vocals"])
+        src["parts"].mkdir(parents=True, exist_ok=True)
+        # Replaced, never written through: these files are linked into the harmony takes made before.
+        shutil.move(str(separated), str(src["vocal"]))
+        fresh_stamp = src["stamp"].with_suffix(".tmp")
+        fresh_stamp.write_text(json.dumps(src["key"]), encoding="utf-8")
+        os.replace(fresh_stamp, src["stamp"])
+        src["fresh"] = True
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# An audition waiting on its take's vocal to be separated, by take id: progress, or the error it failed with.
+HARMONY_PREP: dict[str, dict] = {}
+
+
+def fail_harmony_prep(take_id: str, message: str) -> None:
+    log.warning("Separating the vocal of %s for an audition failed: %s", take_id, message)
+    HARMONY_PREP[take_id] = {"error": message}
+
+
+async def run_harmony_prep(take_id: str) -> None:
+    """The vocal of a take separated ahead of any harmony, so its sections can be auditioned."""
+    entry = HARMONY_PREP.setdefault(take_id, {})
+    entry.update(label="Separating the vocal", progress=0.0)
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    try:
+        if not take:
+            raise vocalharmony.HarmonyError("no such take")
+        src = harmony_source(take)
+        if not src["fresh"]:
+            def step(frac: float, label: str) -> None:
+                entry.update(progress=round(max(0.0, min(1.0, frac)), 3), label=label)
+            await separate_for_harmony(src, step)
+            log.info("Separated the vocal of '%s' (%s) for vocal harmony", take.get("title") or take_id, take_id)
+        HARMONY_PREP.pop(take_id, None)
+    except vocalharmony.HarmonyError as exc:
+        fail_harmony_prep(take_id, str(exc))
 
 
 def fail_harmony(take_id: str, message: str) -> None:
@@ -3734,30 +3800,12 @@ async def run_harmony_job(take_id: str) -> None:
             live.update(progress=round(low + (high - low) * max(0.0, min(1.0, frac)), 3), label=label)
         return step
 
-    work = None
     try:
-        parts_from = harmony_parts(have)
-        # A harmony take's own parts hold the take before its harmony: another harmony starts from that, not from
-        # the mix, so voices never stack on voices.
-        made_from_harmony = bool(source.get("vocal_harmony_from")) and (parts_from / "dry.flac").is_file()
-        dry = parts_from / "dry.flac" if made_from_harmony else rendered_path(have)
-        vocal, stamp = parts_from / "vocal.flac", parts_from / "source.json"
-        key = {"size": dry.stat().st_size, "mtime": int(dry.stat().st_mtime)}
-        try:
-            fresh = vocal.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == key
-        except (OSError, ValueError):
-            fresh = False
+        src = harmony_source(source)
+        fresh = src["fresh"]
         if not fresh:
-            work = Path(tempfile.mkdtemp(prefix="harmony-", dir=_work_root()))
-            done = await separate_stems(dry, work / "stems", HARMONY_STEM_MODEL, ["vocals"], "flac",
-                                        report(0.0, 0.6), work_root=_work_root())
-            separated = Path(done["stems"]["vocals"])
-            parts_from.mkdir(parents=True, exist_ok=True)
-            # Replaced, never written through: these files are linked into the harmony takes made before.
-            shutil.move(str(separated), str(vocal))
-            fresh_stamp = stamp.with_suffix(".tmp")
-            fresh_stamp.write_text(json.dumps(key), encoding="utf-8")
-            os.replace(fresh_stamp, stamp)
+            await separate_for_harmony(src, report(0.0, 0.6))
+        dry, vocal, stamp = src["dry"], src["vocal"], src["stamp"]
         live.update(progress=0.6, label="Singing the harmony")
         if ref_gone(take_id):
             return
@@ -3769,7 +3817,8 @@ async def run_harmony_job(take_id: str) -> None:
         info = read_flac_streaminfo(dry)
         rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
         request = json.loads(take.get("vocal_harmony") or "{}")
-        stats = await asyncio.to_thread(vocalharmony.make, parts / "dry.flac", parts / "vocal.flac", dest,
+        # The vocal read from where it was separated, so the pitch kept beside it (by an audition, say) is found.
+        stats = await asyncio.to_thread(vocalharmony.make, parts / "dry.flac", vocal, dest,
                                         take.get("abc"), request, rate, bits, report(0.6, 0.97))
         if ref_gone(take_id):
             remove_tree(dest.parent)
@@ -3800,8 +3849,6 @@ async def run_harmony_job(take_id: str) -> None:
     finally:
         HARMONY_LIVE.pop(take_id, None)
         CANCELLED.discard(take_id)
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
 
 
 def _work_root() -> Path:

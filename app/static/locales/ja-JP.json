@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "ボイスのレベルと定位は数値で指定してください",
  "Take the harmony off this section": "このセクションのハーモニーを外す",
  "Take the harmony off every section": "すべてのセクションのハーモニーを外す",
- "Clear all": "すべてクリア"
+ "Clear all": "すべてクリア",
+ "Hear this section with its harmony, as the new take will have it": "新しいテイクと同じハーモニー付きでこのセクションを試聴",
+ "Making the audition…": "試聴を作成中…",
+ "Separating this take's vocal for the first audition: {value}%": "最初の試聴のためにこのテイクのボーカルを分離中: {value}%",
+ "the take this harmony was made from has no audio any more": "このハーモニーの元のテイクには音声がもうありません",
+ "choose a harmony voice for this section first": "まずこのセクションのハーモニーボイスを選んでください",
+ "Waiting to separate the vocal": "ボーカルの分離を待っています",
+ "nothing is sung in this section, so there is nothing to harmonise": "このセクションでは歌われていないため、ハーモニーを付けられません"
 }

@@ -3640,5 +3640,12 @@
  "a voice's level and place must be numbers": "보이스의 레벨과 위치는 숫자여야 합니다",
  "Take the harmony off this section": "이 섹션의 하모니 지우기",
  "Take the harmony off every section": "모든 섹션의 하모니 지우기",
- "Clear all": "모두 지우기"
+ "Clear all": "모두 지우기",
+ "Hear this section with its harmony, as the new take will have it": "새 테이크에 들어갈 하모니와 함께 이 섹션 듣기",
+ "Making the audition…": "미리듣기 만드는 중…",
+ "Separating this take's vocal for the first audition: {value}%": "첫 미리듣기를 위해 이 테이크의 보컬 분리 중: {value}%",
+ "the take this harmony was made from has no audio any more": "이 하모니를 만든 원래 테이크에 더 이상 오디오가 없습니다",
+ "choose a harmony voice for this section first": "먼저 이 섹션의 하모니 보이스를 고르세요",
+ "Waiting to separate the vocal": "보컬 분리를 기다리는 중",
+ "nothing is sung in this section, so there is nothing to harmonise": "이 섹션에서는 노래하지 않아 하모니를 넣을 수 없습니다"
 }

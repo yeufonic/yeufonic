@@ -466,6 +466,92 @@ def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: floa
     return out
 
 
+def pitch_track(lead: np.ndarray, rate: int, vocal: Path | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """track_pitch of a separated vocal, kept beside it (pitch-<rate>.npz) so the next harmony or audition from the
+    same vocal need not follow it again.  Made afresh when the vocal file changes."""
+    cache = vocal.with_name(f"pitch-{rate}.npz") if vocal else None
+    stamp = None
+    if cache:
+        try:
+            info = vocal.stat()
+            stamp = np.array([info.st_size, info.st_mtime_ns, len(lead)], np.int64)
+            with np.load(cache) as saved:
+                if np.array_equal(saved["stamp"], stamp):
+                    return saved["times"], saved["f0"]
+        except (OSError, ValueError, KeyError):
+            pass
+    times, f0 = track_pitch(lead, rate)
+    if cache and stamp is not None:
+        try:
+            # Replaced, never written through: the parts folder is linked into the harmony takes made from it.
+            tmp = cache.with_name(cache.name + ".tmp")
+            with open(tmp, "wb") as fh:
+                np.savez(fh, stamp=stamp, times=times, f0=f0)
+            tmp.replace(cache)
+        except OSError as exc:
+            log.warning("Could not keep the pitch of %s: %s", vocal, exc)
+    return times, f0
+
+
+class _Sung:
+    """A separated vocal, read and followed once: what every voice is made from."""
+
+    def __init__(self, song: np.ndarray, voc: np.ndarray, rate: int, abc: str | None, request: dict, vocal: Path | None):
+        n = min(len(song), len(voc))
+        self.song, self.rate, self.n = song[:n], rate, n
+        self.lead = voc[:n].mean(axis=1)
+        self.times, self.f0 = pitch_track(self.lead, rate, vocal)
+        self.midi = smooth_midi(self.f0)
+        self.scale, self.key_from = scale_of(abc, self.midi)
+        self.spans = wanted_spans(abc, request["sections"], n / rate)
+        self.sung = phrases(self.times, self.f0)
+        self.request = request
+        # Each voice that is wanted anywhere; each section keeps its own voices.
+        self.names = sorted({name for _, _, voices in self.spans for name in voices}, key=list(VOICES).index)
+
+    def voices(self, first: int = 0, last: int | None = None, say=None) -> tuple[np.ndarray, int]:
+        """The harmony voices, stereo, over pitch frames first..last (all of the song by default), and the most
+        phrases a voice sang in."""
+        rate, hop = self.rate, int(round(self.rate * HOP))
+        last = len(self.f0) if last is None else min(last, len(self.f0))
+        lo, hi = first * hop, min(self.n, last * hop)
+        offset = first * HOP
+        lead, times, f0, midi = self.lead[lo:hi], self.times[first:last] - offset, self.f0[first:last], self.midi[first:last]
+        n = hi - lo
+        bus = np.zeros((n, 2), np.float32)
+        used = 0
+        for number, name in enumerate(self.names):
+            if say:
+                say(0.2 + 0.6 * number / max(1, len(self.names)), "Singing the harmony")
+            spec = VOICES[name]
+            kept = kept_phrases(self.sung, [(a, b) for a, b, voices in self.spans if name in voices])
+            used = max(used, len(kept))
+            kept = [(a - offset, b - offset) for a, b in kept if b > offset and a < offset + n / rate]
+            if not kept:
+                continue
+            # Where this voice sits in its stack decides how late and how far off tune it is; a voice in stacks of
+            # different sizes takes the spread of the largest.  Its level and place are the user's.
+            stack = max((voices for _, _, voices in self.spans if name in voices), key=len)
+            ms, cents = SPREAD[len(stack)][stack.index(name)]
+            mix = self.request.get("voices", {}).get(name) or {}
+            level = float(mix.get("level_db", spec["level_db"]))
+            where = float(mix.get("pan", spec["pan"])) / 100.0
+            shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
+            ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
+            copy = retune(lead, rate, times, f0, ratio, spec["formant"])
+            copy *= mask_for(kept, times, f0, n, rate)
+            bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
+        return bus, used
+
+
+def _guarded(mix: np.ndarray, what: str) -> np.ndarray:
+    peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
+    if peak > 0.999:
+        mix *= np.float32(0.999 / peak)
+        log.warning("Vocal harmony for %s would clip: the mix is %.1f dB quieter", what, 20 * math.log10(peak / 0.999))
+    return mix
+
+
 def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rate: int, bits: int = 16,
          progress=None) -> dict:
     """The take `dry` with harmony voices made from its separated `vocal`, written to `dest`.  Returns what was
@@ -477,48 +563,40 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
             progress(frac, label)
 
     say(0.05, label="Reading the take")
-    song = read_audio(dry, rate)
-    voc = read_audio(vocal, rate)
-    n = min(len(song), len(voc))
-    song, voc = song[:n], voc[:n]
-    lead = voc.mean(axis=1)
+    song, voc = read_audio(dry, rate), read_audio(vocal, rate)
     say(0.15, label="Following the sung pitch")
-    times, f0 = track_pitch(lead, rate)
-    midi = smooth_midi(f0)
-    scale, key_from = scale_of(abc, midi)
-    spans = wanted_spans(abc, request["sections"], n / rate)
-    sung = phrases(times, f0)
-    # Each voice that is wanted anywhere, made once over the whole vocal; each section keeps its own voices.
-    names = sorted({name for _, _, voices in spans for name in voices}, key=list(VOICES).index)
-    bus = np.zeros((n, 2), np.float32)
-    used_phrases = 0
-    for number, name in enumerate(names):
-        say(0.2 + 0.6 * number / max(1, len(names)), "Singing the harmony")
-        spec = VOICES[name]
-        kept = kept_phrases(sung, [(a, b) for a, b, voices in spans if name in voices])
-        if not kept:
-            continue
-        used_phrases = max(used_phrases, len(kept))
-        # Where this voice sits in its stack decides how late and how far off tune it is; a voice in stacks of
-        # different sizes takes the spread of the largest.  Its level and place are the user's.
-        stack = max((voices for _, _, voices in spans if name in voices), key=len)
-        ms, cents = SPREAD[len(stack)][stack.index(name)]
-        mix = request.get("voices", {}).get(name) or {}
-        level = float(mix.get("level_db", spec["level_db"]))
-        where = float(mix.get("pan", spec["pan"])) / 100.0
-        shift = hold_notes(degree_shift(midi, scale, spec["steps"])) + 12 * spec["octaves"]
-        ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
-        copy = retune(lead, rate, times, f0, ratio, spec["formant"])
-        copy *= mask_for(kept, times, f0, n, rate)
-        bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
-    if not names or not np.any(bus):
+    sung = _Sung(song, voc, rate, abc, request, vocal)
+    bus, used = sung.voices(say=say)
+    if not sung.names or not np.any(bus):
         raise HarmonyError("nothing is sung in the sections chosen, so there is nothing to harmonise")
     say(0.85, label="Mixing")
-    mix = song + room(bus, rate)
-    peak = float(np.max(np.abs(mix)))
-    if peak > 0.999:
-        mix *= np.float32(0.999 / peak)
-        log.warning("Vocal harmony for %s would clip: the mix is %.1f dB quieter", dest.name, 20 * math.log10(peak / 0.999))
-    write_audio(dest, mix, rate, bits)
+    write_audio(dest, _guarded(sung.song + room(bus, rate), dest.name), rate, bits)
     say(1.0, label="Done")
-    return {"voices": names, "phrases": used_phrases, "key": key_from, "seconds": round(time.time() - started, 1)}
+    return {"voices": sung.names, "phrases": used, "key": sung.key_from, "seconds": round(time.time() - started, 1)}
+
+
+AUDITION_BEFORE, AUDITION_AFTER = 1.0, 1.5     # seconds of the take heard around an auditioned section
+
+
+def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int) -> tuple[np.ndarray, float]:
+    """One section of the take with its harmony, as `make` would mix it (the whole request is given, so each voice is
+    set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
+    song, voc = read_audio(dry, rate), read_audio(vocal, rate)
+    sung = _Sung(song, voc, rate, abc, request, vocal)
+    picked = wanted_spans(abc, {section: request["sections"].get(section) or []}, sung.n / rate)
+    if not picked or not picked[0][2]:
+        raise HarmonyError("choose a harmony voice for this section first")
+    a, b, _ = picked[0]
+    first = max(0, int((a - AUDITION_BEFORE) / HOP))
+    last = int(math.ceil(min(sung.n / rate, b + AUDITION_AFTER) / HOP))
+    bus, _ = sung.voices(first, last)
+    if not np.any(bus):
+        raise HarmonyError("nothing is sung in this section, so there is nothing to harmonise")
+    hop = int(round(rate * HOP))
+    mix = sung.song[first * hop:first * hop + len(bus)] + room(bus, rate)
+    edge = min(len(mix) // 2, int(0.05 * rate))
+    if edge:
+        ramp = np.linspace(0.0, 1.0, edge, dtype=np.float32)[:, None]
+        mix[:edge] *= ramp
+        mix[-edge:] *= ramp[::-1]
+    return _guarded(mix, "an audition"), first * HOP

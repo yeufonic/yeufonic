@@ -10478,7 +10478,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);
   box-shadow: inset 3px 0 0 rgb(var(--accent-a-rgb)); }
 .harmony-list .chip.active { background: rgb(var(--accent-a-rgb) / 0.6); border-color: rgb(var(--accent-a-rgb)); color: #fff; }
-.harmony-list .harmony-clear { margin-left: auto; }
+.harmony-list .harmony-hear { margin-left: auto; }
 .harmony-picked { margin-left: 8px; font-size: 0.88em; color: rgb(var(--accent-a-rgb)); }
 /* Each voice in use: its level and its place left to right. */
 .harmony-mix { display: grid; grid-template-columns: minmax(8.5em, max-content) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 18px; align-items: center; max-width: 820px; margin: 12px 0 14px; }

@@ -4305,10 +4305,8 @@ class VocalHarmonyIn(BaseModel):
     voices: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
-@app.post("/api/takes/{take_id}/vocal-harmony")
-async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
-    """Harmony voices on chosen sections, made from the take's own vocal: a new take inside the one it is made from,
-    which is left as it was.  Nothing is rendered: the vocal is separated (once per take) and retuned on the CPU lane."""
+def _harmony_take(take_id: str) -> dict:
+    """A take a harmony can be made from, or the HTTPException that says why not."""
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
@@ -4322,11 +4320,23 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
         raise HTTPException(400, "a Jam pass is a sketch: make it a Full Song first")
     if not stems.installed() and not jobs._can_separate_on_engine():
         raise HTTPException(503, "separating the vocal needs demucs, which is not installed here")
+    return take
+
+
+def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
     spans = vocalharmony.section_spans(take.get("abc"))
     try:
-        request = vocalharmony.clean_request(body.model_dump(), len(spans))
+        return vocalharmony.clean_request(body.model_dump(), len(spans)), spans
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+@app.post("/api/takes/{take_id}/vocal-harmony")
+async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
+    """Harmony voices on chosen sections, made from the take's own vocal: a new take inside the one it is made from,
+    which is left as it was.  Nothing is rendered: the vocal is separated (once per take) and retuned on the CPU lane."""
+    take = _harmony_take(take_id)
+    request, spans = _harmony_request(take, body)
     record = _copy_of(take)
     # Beside the takes made from the same one: inside the take it came from, or the one that take is inside.
     home = take.get("parent_id") or take["id"]
@@ -4341,6 +4351,54 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     log.info("Queued vocal harmony for '%s' (%s -> %s): %s (%s)", take.get("title") or take_id, take_id,
              record["id"], asked, mix)
     return {"id": record["id"], "title": record["title"]}
+
+
+class VocalHarmonyAuditionIn(VocalHarmonyIn):
+    section: str          # the one to hear, of `sections`
+
+
+@app.post("/api/takes/{take_id}/vocal-harmony/audition", response_model=None)
+async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
+    """One section of the take with its harmony, to hear before making the take: FLAC, not kept.  The whole choice is
+    sent, so each voice is set apart as it will be in the take.  The first audition of a take waits on its vocal being
+    separated (on the CPU lane, as a harmony's is): until then the answer is 202 with how far that has got."""
+    take = _harmony_take(take_id)
+    request, _ = _harmony_request(take, body)
+    if body.section not in request["sections"]:
+        raise HTTPException(400, "choose a harmony voice for this section first")
+    prep = jobs.HARMONY_PREP.get(take_id)
+    if prep and prep.get("error"):
+        jobs.HARMONY_PREP.pop(take_id, None)
+        raise HTTPException(500, prep["error"])
+    try:
+        src = jobs.harmony_source(take)
+    except vocalharmony.HarmonyError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if not src["fresh"]:
+        if prep is None:
+            jobs.HARMONY_PREP[take_id] = {"label": "Waiting to separate the vocal", "progress": 0.0}
+            await STEM_QUEUE.put({"kind": "harmony-prep", "id": take_id})
+            log.info("Queued separating the vocal of '%s' (%s) for an audition", take.get("title") or take_id, take_id)
+        prep = jobs.HARMONY_PREP.get(take_id) or {}
+        return JSONResponse({"preparing": True, "label": prep.get("label") or "Separating the vocal",
+                             "progress": prep.get("progress") or 0.0}, status_code=202)
+    info = jobs.read_flac_streaminfo(src["dry"])
+    rate = info.sample_rate if info else 48000
+
+    def hear() -> bytes:
+        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], take.get("abc"), request, body.section, rate)
+        out = Path(tempfile.mkdtemp(prefix="audition-", dir=jobs._work_root()))
+        try:
+            vocalharmony.write_audio(out / "audition.flac", mix, rate)
+            return (out / "audition.flac").read_bytes()
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+    try:
+        audio = await asyncio.to_thread(hear)
+    except vocalharmony.HarmonyError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return Response(audio, media_type="audio/flac", headers={"Cache-Control": "no-store"})
 
 
 async def _harmony_again(take: dict) -> dict:
