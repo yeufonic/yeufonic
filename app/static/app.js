@@ -19306,7 +19306,7 @@ function vocalHarmonyVoiceName(id) {
   return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
     fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
 }
-var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, busy: false, hearing: null, player: null, asking: 0 };
+var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, busy: false, hearing: null, player: null, asking: 0, heard: [] };
 
 function vocalHarmonyTake() {
   var take = editorTake();
@@ -19346,6 +19346,8 @@ function paintVocalHarmony(force) {
   if (key === VocalHarmony.key && !force) { return; }
   if (key !== VocalHarmony.key) {
     stopVocalHarmonyAudition();
+    VocalHarmony.heard.forEach(function (item) { URL.revokeObjectURL(item.url); });
+    VocalHarmony.heard = [];
     VocalHarmony.picks = {};
     VocalHarmony.mix = {};
     if (take.vocal_harmony) {
@@ -19426,8 +19428,7 @@ function stopVocalHarmonyAudition() {
   if (!VocalHarmony) { return; }
   VocalHarmony.asking += 1;            // an answer still on its way is dropped
   if (VocalHarmony.player) {
-    VocalHarmony.player.pause();
-    if (VocalHarmony.player.src) { URL.revokeObjectURL(VocalHarmony.player.src); }
+    VocalHarmony.player.pause();      // its address stays: the audition is kept (VocalHarmony.heard)
     VocalHarmony.player = null;
   }
   var was = VocalHarmony.hearing;
@@ -19453,6 +19454,15 @@ async function auditionVocalHarmony(at) {
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
   var body = JSON.stringify({ sections: sections, voices: voices, section: at });
+  // An audition heard before with the same choices plays again at once.  The choices are written in a fixed order,
+  // so the same ones always read the same; a few are kept, the oldest given up first.
+  var memo = take.id + '|' + at + '|' + JSON.stringify(Object.keys(sections).sort().map(function (k) { return [k, sections[k]]; })) +
+    '|' + JSON.stringify(Object.keys(voices).sort().map(function (v) { return [v, voices[v].level_db, voices[v].pan]; }));
+  var kept = VocalHarmony.heard.filter(function (item) { return item.memo === memo; })[0];
+  if (kept) {
+    playVocalHarmonyAudition(kept.url, ticket);
+    return;
+  }
   $('harmony-note').textContent = t('Making the audition…');
   try {
     for (;;) {
@@ -19472,18 +19482,29 @@ async function auditionVocalHarmony(at) {
         throw new Error(said.detail || response.statusText);
       }
       var blob = await response.blob();
+      var url = URL.createObjectURL(blob);
+      VocalHarmony.heard.push({ memo: memo, url: url });
+      while (VocalHarmony.heard.length > 12) { URL.revokeObjectURL(VocalHarmony.heard.shift().url); }
       if (ticket !== VocalHarmony.asking) { return; }
-      var player = new Audio(URL.createObjectURL(blob));
-      VocalHarmony.player = player;
-      player.addEventListener('ended', function () { if (VocalHarmony.player === player) { stopVocalHarmonyAudition(); } });
-      $('harmony-note').textContent = '';
-      await player.play();
+      await playVocalHarmonyAudition(url, ticket);
       return;
     }
   } catch (err) {
     if (ticket !== VocalHarmony.asking) { return; }
     stopVocalHarmonyAudition();
     $('harmony-note').textContent = tr(err.message || String(err));
+  }
+}
+
+async function playVocalHarmonyAudition(url, ticket) {
+  var player = new Audio(url);
+  VocalHarmony.player = player;
+  player.addEventListener('ended', function () { if (VocalHarmony.player === player) { stopVocalHarmonyAudition(); } });
+  $('harmony-note').textContent = '';
+  try {
+    await player.play();
+  } catch (err) {
+    if (ticket === VocalHarmony.asking) { stopVocalHarmonyAudition(); $('harmony-note').textContent = tr(err.message || String(err)); }
   }
 }
 
