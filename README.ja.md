@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-ja.svg" alt="プロンプトから曲を · 自分の録音をカバー · インスト · スタイル LoRA: 自分で学習またはインポート · 声: 自分で学習またはインポート · ステムとマスタリング"><br>
-  <img src="docs/readme/chip-engines-ja.svg" alt="2つのエンジン: ComfyUI と yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ja.svg" alt="yeufonic.com のサンプル"></a>
+  <img src="docs/readme/chip-engines-ja.svg" alt="2つのエンジン: ComfyUI と yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ja.svg" alt="yeufonic.com のサンプル"></a><br>
+  <a href="app/static/guides/ja-JP.md#jam"><img src="docs/readme/chip-jam-ja.svg" alt="Jam: テイクで別のスタイルや歌声を試し、すぐに切り替え"></a><a href="app/static/guides/ja-JP.md#vocal-harmony"><img src="docs/readme/chip-harmony-ja.svg" alt="ハーモニー: 歌入りのテイクに最大 6 声の重ねたハーモニーを追加"></a>
 </p>
 
 <p align="center">

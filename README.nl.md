@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-nl.svg" alt="songs uit een prompt · covers van je opnames · instrumentals · stijl-LoRA's: train je eigen of importeer · stemmen: train je eigen of importeer · stems en mastering"><br>
-  <img src="docs/readme/chip-engines-nl.svg" alt="twee engines: ComfyUI of yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-nl.svg" alt="voorbeelden op yeufonic.com"></a>
+  <img src="docs/readme/chip-engines-nl.svg" alt="twee engines: ComfyUI of yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-nl.svg" alt="voorbeelden op yeufonic.com"></a><br>
+  <a href="app/static/guides/nl-NL.md#jam"><img src="docs/readme/chip-jam-nl.svg" alt="jam: probeer andere stijlen of zang op je take en wissel er meteen tussen"></a><a href="app/static/guides/nl-NL.md#vocal-harmony"><img src="docs/readme/chip-harmony-nl.svg" alt="harmonieën: tot 6 gelaagde harmonieën op elke take met zang"></a>
 </p>
 
 <p align="center">

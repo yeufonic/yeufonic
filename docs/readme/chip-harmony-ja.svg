@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="413" height="58" viewBox="0 0 413 58">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#ff4d94"/></linearGradient></defs>
+  <g transform="translate(6 8)">
+    <rect width="405.0" height="48" rx="24.0" fill="#17121f" stroke="url(#g)" stroke-opacity="0.7" stroke-width="1.5"/>
+    <rect x="4" y="8" width="36" height="32" rx="16.0" fill="url(#g)"/>
+    <g transform="translate(12 14) scale(0.833)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1C7 13 7 11 9.5 11c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1C7 19 7 17 9.5 17c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></g>
+    <text font-family="SFMono-Regular, Consolas, Menlo, ui-monospace, monospace" font-size="13" fill="#e6e1f5"><tspan x="52" y="20.5">ハーモニー: 歌入りのテイクに</tspan><tspan x="52" y="37.5">最大 6 声の重ねたハーモニーを追加</tspan></text>
+  </g>
+</svg>

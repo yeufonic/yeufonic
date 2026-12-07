@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-ru.svg" alt="песни по описанию · каверы ваших записей · инструменталы · LoRA стиля: обучите свои или импортируйте · голоса: обучите свои или импортируйте · стемы и мастеринг"><br>
-  <img src="docs/readme/chip-engines-ru.svg" alt="два движка: ComfyUI или yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ru.svg" alt="примеры на yeufonic.com"></a>
+  <img src="docs/readme/chip-engines-ru.svg" alt="два движка: ComfyUI или yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ru.svg" alt="примеры на yeufonic.com"></a><br>
+  <a href="app/static/guides/ru-RU.md#jam"><img src="docs/readme/chip-jam-ru.svg" alt="jam: пробуйте другие стили или голоса в своём дубле и мгновенно переключайтесь"></a><a href="app/static/guides/ru-RU.md#vocal-harmony"><img src="docs/readme/chip-harmony-ru.svg" alt="гармонии: до 6 многослойных гармоний для любого дубля с вокалом"></a>
 </p>
 
 <p align="center">

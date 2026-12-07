@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-zh-CN.svg" alt="从提示词写歌 · 翻唱你的录音 · 纯音乐 · 风格 LoRA：自己训练或导入 · 嗓音：自己训练或导入 · 分轨与母带"><br>
-  <img src="docs/readme/chip-engines-zh-CN.svg" alt="两种引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-CN.svg" alt="yeufonic.com 上的示例"></a>
+  <img src="docs/readme/chip-engines-zh-CN.svg" alt="两种引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-CN.svg" alt="yeufonic.com 上的示例"></a><br>
+  <a href="app/static/guides/zh-CN.md#jam"><img src="docs/readme/chip-jam-zh-CN.svg" alt="Jam：在一首歌上尝试不同风格或嗓音，并即时切换"></a><a href="app/static/guides/zh-CN.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-CN.svg" alt="和声：为任何有人声的版本添加最多 6 层叠加和声"></a>
 </p>
 
 <p align="center">

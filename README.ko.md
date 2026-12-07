@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-ko.svg" alt="프롬프트로 노래를 · 내 녹음을 커버 · 연주곡 · 스타일 LoRA: 직접 학습하거나 가져오기 · 목소리: 직접 학습하거나 가져오기 · 스템과 마스터링"><br>
-  <img src="docs/readme/chip-engines-ko.svg" alt="두 가지 엔진: ComfyUI 또는 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ko.svg" alt="yeufonic.com의 예제"></a>
+  <img src="docs/readme/chip-engines-ko.svg" alt="두 가지 엔진: ComfyUI 또는 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ko.svg" alt="yeufonic.com의 예제"></a><br>
+  <a href="app/static/guides/ko-KR.md#jam"><img src="docs/readme/chip-jam-ko.svg" alt="Jam: 테이크에 다른 스타일이나 목소리를시험하고 즉시 전환"></a><a href="app/static/guides/ko-KR.md#vocal-harmony"><img src="docs/readme/chip-harmony-ko.svg" alt="하모니: 보컬이 있는 테이크에최대 6개의 레이어드 하모니 추가"></a>
 </p>
 
 <p align="center">

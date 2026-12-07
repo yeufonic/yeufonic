@@ -6,7 +6,8 @@
 
 <p align="center">
   <img src="docs/readme/chips-it.svg" alt="canzoni da un prompt · cover delle tue registrazioni · strumentali · LoRA di stile: addestra le tue o importale · voci: addestra le tue o importale · stem e mastering"><br>
-  <img src="docs/readme/chip-engines-it.svg" alt="due motori: ComfyUI o yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-it.svg" alt="esempi su yeufonic.com"></a>
+  <img src="docs/readme/chip-engines-it.svg" alt="due motori: ComfyUI o yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-it.svg" alt="esempi su yeufonic.com"></a><br>
+  <a href="app/static/guides/it-IT.md#jam"><img src="docs/readme/chip-jam-it.svg" alt="jam: prova altri stili o voci sulla tua take e passa dall’uno all’altro all’istante"></a><a href="app/static/guides/it-IT.md#vocal-harmony"><img src="docs/readme/chip-harmony-it.svg" alt="armonie: fino a 6 armonie sovrapposte su qualsiasi take con voce"></a>
 </p>
 
 <p align="center">
