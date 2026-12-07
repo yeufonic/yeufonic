@@ -4161,7 +4161,9 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
    down a flex chain, so the same sum is done in calc.  At 62vh it grew with the screen
    until the controls above it scrolled out of reach. */
 .ed-score #abc { float: left; width: calc(62% - 12px); margin-right: 24px; font-size: 12.5px;
-                 height: max(200px, calc(0.75 * (min(960px, 100vh - 44px) - 169px))); }
+                 height: max(200px, calc(0.75 * (min(960px, 100vh - 44px) - 169px)));
+                 /* Wider or narrower by its corner (kept, wireAbcWidth); the tools beside it keep 300px. */
+                 resize: horizontal; min-width: 280px; max-width: calc(100% - 300px); }
 .ed-score #score-box > .row, .ed-score #score-tools, .ed-score #plan-actions { flex-wrap: wrap; }
 .ed-score #chart { overflow: auto; }
 .ed-score #score-box::after { content: ''; display: block; clear: both; }
@@ -10465,3 +10467,26 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-apply-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .art-apply-all { display: inline-flex; gap: 6px; }
 #roll-meta.roll-meta-warn { color: var(--warn, #c8902a); }
+
+/* Vocal harmony: in the column beside the score, under the plan's buttons (below the score it was out of sight), a
+   row per score section with the voices it can have as chips.  Its own block beside the float. */
+.ed-score #harmony-box { overflow: hidden; margin-top: 14px; }
+.harmony-list .struct-row { flex-wrap: wrap; padding: 6px 8px 6px 9px; }
+.harmony-list .struct-name { flex: 0 0 7.5em; }
+.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+/* A section with a harmony stands out: tinted, with a bar down its edge, its voices filled in, and Clear at the end. */
+.harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);
+  box-shadow: inset 3px 0 0 rgb(var(--accent-a-rgb)); }
+.harmony-list .chip.active { background: rgb(var(--accent-a-rgb) / 0.6); border-color: rgb(var(--accent-a-rgb)); color: #fff; }
+.harmony-list .harmony-hear { margin-left: auto; }
+.harmony-picked { margin-left: 8px; font-size: 0.88em; color: rgb(var(--accent-a-rgb)); }
+/* Each voice in use: its level and its place left to right. */
+.harmony-mix { display: grid; grid-template-columns: minmax(8.5em, max-content) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 18px; align-items: center; max-width: 820px; margin: 12px 0 14px; }
+.harmony-mix-head, .harmony-mix-row { display: contents; }
+.harmony-mix-head span { font-size: 0.85em; color: var(--muted); }
+.harmony-mix-name { max-width: 18em; }
+.harmony-mix-where { color: rgb(var(--accent-a-rgb)); }
+.harmony-mix-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.harmony-mix-ctl input[type="range"] { flex: 1 1 auto; min-width: 60px; }
+.harmony-mix-ctl .muted { flex: 0 0 5.5em; font-size: 0.85em; }
+.harmony-mix.hidden { display: none; }

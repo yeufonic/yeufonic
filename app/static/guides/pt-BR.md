@@ -716,6 +716,38 @@ Uma letra nova que mantém o número de sílabas das linhas antigas encaixa melh
 - **Mais seções, ou muito mais sílabas do que a melodia tem notas:** linhas longas numa melodia feita para curtas saem repetidas ou cortadas.
 - **Muito menos sílabas:** linhas curtas numa melodia feita para longas deixam notas sobrando, que quem canta preenche com palavras próprias.
 
+### Harmonia vocal {#vocal-harmony}
+
+O YuE2 canta uma só linha. **Harmonia vocal**, na página Partitura do editor de uma música ou cover terminados,
+acrescenta vozes de harmonia às seções que escolher, cantadas pela própria voz do take:
+
+1. Escolha vozes para uma seção: **Terça acima**, **Terça abaixo**, **Sexta abaixo**, **Quinta acima**, **Oitava abaixo** ou
+   **Dobra** (a mesma linha cantada outra vez). Até três por seção; uma terça acima e uma sexta abaixo nos refrões é
+   um bom começo.
+2. Cada voz escolhida tem um **Nível** em relação à voz principal e um **Pan**, seu lugar da esquerda para a
+   direita. Valem em cada seção em que a voz canta; um clique duplo num controle o volta ao valor inicial.
+3. Numa take com áudio, **Ouvir** toca uma seção com a harmonia como a nova take terá (a primeira vez espera a
+   voz ser separada), e **Adicionar harmonia vocal** cria a nova take, dentro desta, que fica como está. Uma seção com
+   harmonia fica marcada; o **Limpar** dela tira a harmonia, e **Limpar tudo** tira de todas as seções.
+
+**Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
+take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um
+cover, ou um plano escrito) você escolhe por seção; com o plano ainda por escrever, por tipo de seção, a partir dos
+títulos da letra ([verse], [chorus] e assim por diante), e uma harmonia em *Chorus* vai em cada refrão que o plano
+escrever. Se o plano não tiver nenhuma seção de um tipo escolhido, ou a harmonia não puder ser adicionada, o cartão da
+take avisa. Sem partitura, a harmonia fica na música inteira.
+
+**Quem canta.** Numa take cantada com uma voz gravada, marcar **Cantar a harmonia com a própria voz do YuE2** faz o
+YuE2 cantar a harmonia, a partir do render anterior à voz gravada, para outro cantor atrás da voz principal. Não há mais
+nada a escolher sobre a voz da harmonia: ela decorre da altura.
+
+A voz do take é separada, e uma cópia é reafinada nota a nota para a harmonia, com os intervalos na tonalidade da
+música. Só as frases cantadas das seções escolhidas recebem harmonia, um pouco afastada da voz principal para soar
+como um segundo cantor com a mesma voz. Uma harmonia segue o ritmo e a letra da voz principal: não consegue cantar
+outra linha. Em um take que terminou bem antes da partitura, as últimas seções podem não coincidir com o áudio. Um take
+com harmonia abre com as escolhas com que foi feito, e outra harmonia feita a partir dele recomeça do take sem
+harmonia.
+
 ### Acabamento de produção {#production-polish}
 
 **Acabamento de produção** aplica o LoRA de decodificador Realaudio, de Mothersuperior. O YuE2 puro costuma soar abafado

@@ -645,6 +645,18 @@
             <button id="reroll" class="ghost">Write a new plan</button>
           </div>
           <div id="score-note" class="hint"></div>
+          <details id="harmony-box" class="block hidden">
+            <summary>Vocal harmony <span id="harmony-picked" class="harmony-picked"></span></summary>
+            <p class="hint" id="vocal-harmony-hint">Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.</p>
+            <ul id="harmony-list" class="struct-list harmony-list"></ul>
+            <div id="harmony-mix" class="harmony-mix hidden"></div>
+            <label class="check hidden" id="harmony-yue2-wrap" title="The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead"><input id="harmony-yue2" type="checkbox"> Sing the harmony in YuE2's own voice</label>
+            <div class="row">
+              <button id="harmony-make" class="ghost">Add vocal harmony</button>
+              <button id="harmony-clear-all" class="ghost hidden" title="Take the harmony off every section">Clear all</button>
+            </div>
+            <div id="harmony-note" class="hint"></div>
+          </details>
         </details>
 
         </div>

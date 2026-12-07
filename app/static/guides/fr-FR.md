@@ -716,6 +716,39 @@ Des paroles qui gardent le nombre de syllabes des anciennes lignes collent le mi
 - **Plus de sections, ou bien plus de syllabes que l'air n'a de notes :** de longues lignes sur un air fait pour des courtes sortent répétées ou coupées.
 - **Bien moins de syllabes :** de courtes lignes sur un air fait pour des longues laissent des notes en trop, que la voix comble avec ses propres mots.
 
+### Harmonie vocale {#vocal-harmony}
+
+YuE2 chante une seule ligne. **Harmonie vocale**, sur la page Partition de l’éditeur d’une chanson ou d’une reprise
+terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la voix même de la prise :
+
+1. Choisissez des voix pour une section : **Tierce au-dessus**, **Tierce en dessous**, **Sixte en dessous**,
+   **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois). Jusqu’à trois
+   par section ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
+2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
+   droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
+3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
+   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise, dans
+   celle-ci, qui reste telle quelle. Une section avec une harmonie est marquée ; son **Vider** lui retire l'harmonie,
+   et **Tout retirer** la retire de toutes les sections.
+
+**Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise, ou
+une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition dans
+l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par section ; avec un plan encore à écrire, par type
+de section, d'après les titres des paroles ([verse], [chorus], etc.), et une harmonie sur *Chorus* va sur chaque refrain
+que le plan écrit. Si le plan n'a aucune section d'un type choisi, ou si l'harmonie n'a pas pu être ajoutée, la carte de
+la prise le dit. Sans partition, l'harmonie est sur toute la chanson.
+
+**Qui la chante.** Sur une prise chantée par une voix enregistrée, cocher **Chanter l'harmonie avec la voix propre de
+YuE2** fait chanter l'harmonie par YuE2, à partir de son rendu d'avant la voix enregistrée, pour un autre chanteur
+derrière la voix principale. Il n'y a rien d'autre à choisir sur la voix de l'harmonie : elle découle de sa hauteur.
+
+La voix de la prise est séparée, et une copie est réaccordée note par note sur l’harmonie, avec les intervalles dans la
+tonalité de la chanson. Seules les phrases chantées des sections choisies reçoivent une harmonie, un peu décalée de la
+voix principale pour sonner comme un second chanteur à la même voix. Une harmonie suit le rythme et les paroles de la
+voix principale : elle ne peut pas chanter une autre ligne. Sur une prise terminée bien avant la fin de sa partition,
+les dernières sections peuvent être décalées par rapport à l’audio. Une prise avec harmonie s’ouvre avec les choix qui
+l’ont faite, et une autre harmonie faite à partir d’elle repart de la prise sans harmonie.
+
 ### Finition de production {#production-polish}
 
 **Finition de production** applique la LoRA de décodeur Realaudio de Mothersuperior. YuE2 tel quel sonne souvent étouffé
