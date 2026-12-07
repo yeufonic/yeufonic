@@ -3638,5 +3638,7 @@
  "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "het niveau van een harmoniestem moet tussen {LEVEL_MIN} en {LEVEL_MAX} dB liggen",
  "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "de positie van een harmoniestem moet tussen {PAN_MIN} (links) en {PAN_MAX} (rechts) liggen",
  "a voice's level and place must be numbers": "niveau en positie van een stem moeten getallen zijn",
- "Take the harmony off this section": "De harmonie van dit deel halen"
+ "Take the harmony off this section": "De harmonie van dit deel halen",
+ "Take the harmony off every section": "De harmonie van alle delen halen",
+ "Clear all": "Alles wissen"
 }

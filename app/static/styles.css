@@ -4161,7 +4161,9 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
    down a flex chain, so the same sum is done in calc.  At 62vh it grew with the screen
    until the controls above it scrolled out of reach. */
 .ed-score #abc { float: left; width: calc(62% - 12px); margin-right: 24px; font-size: 12.5px;
-                 height: max(200px, calc(0.75 * (min(960px, 100vh - 44px) - 169px))); }
+                 height: max(200px, calc(0.75 * (min(960px, 100vh - 44px) - 169px)));
+                 /* Wider or narrower by its corner (kept, wireAbcWidth); the tools beside it keep 300px. */
+                 resize: horizontal; min-width: 280px; max-width: calc(100% - 300px); }
 .ed-score #score-box > .row, .ed-score #score-tools, .ed-score #plan-actions { flex-wrap: wrap; }
 .ed-score #chart { overflow: auto; }
 .ed-score #score-box::after { content: ''; display: block; clear: both; }

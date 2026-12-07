@@ -3638,5 +3638,7 @@
  "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "和聲聲部的音量必須介於 {LEVEL_MIN} 到 {LEVEL_MAX} dB",
  "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "和聲聲部的聲像必須介於 {PAN_MIN}（左）到 {PAN_MAX}（右）",
  "a voice's level and place must be numbers": "聲部的音量和聲像必須是數字",
- "Take the harmony off this section": "移除此段落的和聲"
+ "Take the harmony off this section": "移除此段落的和聲",
+ "Take the harmony off every section": "移除所有段落的和聲",
+ "Clear all": "全部清除"
 }

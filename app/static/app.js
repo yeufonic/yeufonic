@@ -120,6 +120,7 @@ var SHEET_KEY = 'yue2.sheet';   // the take panel folded away, or not
 var SHEET_KIND = { song: t('Song from a prompt'), cover: t('Cover of a recording'), instrumental: t('Instrumental') };
 var Editor = { page: 'song', step: 0 };   // the editor window's page and step
 var WIDTH_KEY = 'yue2.width';
+var ABC_WIDTH_KEY = 'yue2.abcWidth';      // the editor's score box, as a share of the Score page's width
 var SPACE_KEY = 'yue2.space';
 var FILTER_KEY = 'yue2.filter';
 var KINDS_KEY = 'yue2.kinds';
@@ -8401,7 +8402,7 @@ async function watchPlan() {
     $('score-badge').textContent = t('plan ready');
     $('score-badge').className = 'badge ok';
     $('score-box').open = true;
-    setChart(chordChart(take.abc));
+    refreshChart(take.abc);
     // The plan may have raised the take's cap to fit it; the box follows unless it was typed in.
     if (!State.capTyped && take.max_duration) { $('max-duration').value = Math.round(take.max_duration); }
     showPlanLength(take.abc);
@@ -10743,7 +10744,7 @@ function changeSections(act, index, to) {
   }
   box.dispatchEvent(new Event('input'));
   followRecordingCap();               // a cap the score set follows the score, as it does when the recording is chosen
-  setChart(chordChart(box.value));
+  refreshChart(box.value);
   showPlanLength(box.value);
   paintStructure();
   paintStructureNotice();
@@ -13548,7 +13549,7 @@ function selectTake(take) {
     : t('no plan yet');
   $('score-badge').className = take.abc ? 'badge ok' : 'badge';
   if (take.abc) { $('score-box').open = true; }
-  setChart(chordChart(take.abc || ''));
+  refreshChart(take.abc);
   showPlanLength(take.abc || '');
   if (isInst) { paintSource(); }
   syncEditor();
@@ -16841,7 +16842,13 @@ function planLength(abc) {
   return { bars: bars[longest], bpm: bpm, seconds: quarters[longest] * 60 / bpm };
 }
 
-/* The chart is a toggle. The button says what the next click will do. */
+/* The chart is a toggle, hidden until asked for. The button says what the next click will do. */
+/* A new score (a take opened, a plan or a transcription in, chords replaced) brings a chart that is showing up to
+   date, and leaves a hidden one hidden. */
+function refreshChart(abc) {
+  setChart($('chart').textContent ? chordChart(abc || '') : '');
+}
+
 function setChart(text) {
   var hasChart = Boolean(text);
   $('chart').textContent = hasChart ? text : '';
@@ -17399,7 +17406,7 @@ function wire() {
     var count = text.split(quoted).length - 1;
     if (!count) { statusLine(t('This score has no chord "{find}".', { find: find }), 'bad'); return; }
     $('abc').value = text.split(quoted).join('"' + replace + '"');
-    setChart(chordChart($('abc').value));
+    refreshChart($('abc').value);
     syncEditor();
     statusLine(t('Replaced {count} with "{replace}". Now save the score, then render.', { count: count, replace: replace }), 'good');
   });
@@ -19415,6 +19422,7 @@ function vocalHarmonyPicked() {
 function paintVocalHarmonyButton() {
   var button = $('harmony-make');
   if (button) { button.disabled = VocalHarmony.busy || !vocalHarmonyPicked(); }
+  if ($('harmony-clear-all')) { $('harmony-clear-all').classList.toggle('hidden', !vocalHarmonyPicked()); }
 }
 
 async function makeVocalHarmony() {
@@ -19486,10 +19494,38 @@ function wireVocalHarmony() {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   $('harmony-make').addEventListener('click', makeVocalHarmony);
+  if ($('harmony-clear-all')) {
+    $('harmony-clear-all').addEventListener('click', function () {
+      VocalHarmony.picks = {};
+      paintVocalHarmony(true);
+    });
+  }
+}
+
+/* The score box on the Score page is widened or narrowed by its corner; the width is kept as a share of the page, so it
+   suits the next window size too. */
+function wireAbcWidth() {
+  var box = $('abc');
+  if (!box || typeof ResizeObserver !== 'function') { return; }
+  try {
+    var kept = parseFloat(localStorage.getItem(ABC_WIDTH_KEY));
+    if (kept > 0.2 && kept < 0.9) { box.style.width = (kept * 100).toFixed(1) + '%'; }
+  } catch (err) { /* private mode */ }
+  var timer = null;
+  new ResizeObserver(function () {
+    if (!box.style.width || box.style.width.slice(-1) === '%' || !box.offsetParent) { return; }   // not dragged, or hidden
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var page = box.parentElement.clientWidth;
+      if (!page) { return; }
+      try { localStorage.setItem(ABC_WIDTH_KEY, String((box.offsetWidth / page).toFixed(3))); } catch (err) { /* private mode */ }
+    }, 300);
+  }).observe(box);
 }
 
 function wireEditor() {
   try { wireVocalHarmony(); } catch (err) { console.warn('vocal harmony', err); }
+  try { wireAbcWidth(); } catch (err) { console.warn('score width', err); }
   if (!$('editor-modal') || !$('sheet-panel')) { return; }   // a page from before the editor window
   $('sheet-panel').addEventListener('keydown', function (event) {
     var fold = event.target.closest && event.target.closest('.fold-head');

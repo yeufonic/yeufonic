@@ -3638,5 +3638,7 @@
  "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "le niveau d'une voix d'harmonie doit être compris entre {LEVEL_MIN} et {LEVEL_MAX} dB",
  "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "la position d'une voix d'harmonie doit être comprise entre {PAN_MIN} (gauche) et {PAN_MAX} (droite)",
  "a voice's level and place must be numbers": "le niveau et la position d'une voix doivent être des nombres",
- "Take the harmony off this section": "Retirer l'harmonie de cette section"
+ "Take the harmony off this section": "Retirer l'harmonie de cette section",
+ "Take the harmony off every section": "Retirer l'harmonie de toutes les sections",
+ "Clear all": "Tout retirer"
 }
