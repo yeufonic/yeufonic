@@ -441,7 +441,7 @@ Der Plan ist in **ABC-Notation** geschrieben: Musik als reiner Text, Buchstaben 
 Chris Walshaw hat sie Anfang der 1990er erfunden, um Folk-Melodien per E-Mail zu verschicken, und sie hat sich gehalten.
 
 Du musst sie nicht lesen können. Die App zeigt denselben Plan als **Akkordtabelle** und als echte **Noten**
-unter dem Editor, und **Vergrößern** öffnet alles in voller Größe. Aber der Text ist das, was YuE2
+unter dem Editor, und **Piano Roll** öffnet alles in voller Größe. Aber der Text ist das, was YuE2
 geschrieben hat und woraus es rendert, also lohnt es sich, sich darin zurechtzufinden.
 
 ### Einen Plan lesen {#reading-a-plan}
@@ -727,7 +727,7 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
    links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.
 3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
-   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take, in
+   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take, neben
    diesem, der bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein **Leeren** nimmt die Harmonie weg, und
    **Alle entfernen** nimmt sie von allen Teilen.
 

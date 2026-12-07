@@ -120,6 +120,7 @@ var SHEET_KEY = 'yue2.sheet';   // the take panel folded away, or not
 var SHEET_KIND = { song: t('Song from a prompt'), cover: t('Cover of a recording'), instrumental: t('Instrumental') };
 var Editor = { page: 'song', step: 0 };   // the editor window's page and step
 var WIDTH_KEY = 'yue2.width';
+var SCORE_HIDDEN_KEY = 'yue2.scoreHidden';   // the Score page's Hide: the score's text put away
 var ABC_WIDTH_KEY = 'yue2.abcWidth';      // the editor's score box, as a share of the Score page's width
 var SPACE_KEY = 'yue2.space';
 var FILTER_KEY = 'yue2.filter';
@@ -3351,7 +3352,10 @@ function openScoreEditor(view) {
   initScoreSf2Select();
   paintScoreTempo();
   if (scoreStack.items[scoreStack.index] !== $('abc').value) { scoreReset($('abc').value); }
-  if (view) { State.scoreView = view; }
+  if (view) {   // kept, as the window's own tabs keep theirs, so it opens the same way next time
+    State.scoreView = view;
+    try { localStorage.setItem(SCORE_VIEW_KEY, view); } catch (err) { /* private mode */ }
+  }
   paintScoreView();
   paintScoreMaximized();
   updateScoreCount();
@@ -3852,8 +3856,8 @@ function showWriteError(message) {
    answers { done }. */
 var LAST_JOB = [null, [], {}];
 
-window.pageWork = function (title, stage, progress) {
-  var work = { title: title, stage: stage, started: Date.now(), progress: progress == null ? null : progress };
+window.pageWork = function (title, stage, progress, takeId) {
+  var work = { title: title, stage: stage, started: Date.now(), progress: progress == null ? null : progress, take: takeId || '' };
   State.pageWork = work;
   var tick = setInterval(function () { if (State.pageWork === work) { paintJob.apply(null, LAST_JOB); } }, 1000);
   paintJob.apply(null, LAST_JOB);
@@ -3867,6 +3871,17 @@ window.pageWork = function (title, stage, progress) {
     done: function () {
       clearInterval(tick);
       if (State.pageWork === work) { State.pageWork = null; paintJob.apply(null, LAST_JOB); }
+    },
+    // The work is over: the pill says how it ended, with its time stopped and the bar full, for a few seconds, then goes.
+    finish: function (endTitle, endStage, hold) {
+      clearInterval(tick);
+      work.title = endTitle;
+      work.stage = endStage;
+      work.progress = 1;
+      work.ended = Date.now();
+      if (State.pageWork === work) { paintJob.apply(null, LAST_JOB); }
+      var self = this;
+      setTimeout(function () { self.done(); }, hold || 8000);
     }
   };
 };
@@ -3900,12 +3915,13 @@ function paintJob(current, queue, options) {
       return;
     }
     if (State.pageWork) {
-      var work = State.pageWork, seconds = (Date.now() - work.started) / 1000;
+      var work = State.pageWork, seconds = ((work.ended || Date.now()) - work.started) / 1000;
       card.classList.remove('hidden');
       $('job-stop').style.display = 'none';
       $('job-title').textContent = work.title;
-      $('job-title').dataset.take = '';
-      $('job-title').classList.remove('job-take-link');
+      $('job-title').dataset.take = work.take || '';
+      $('job-title').classList.toggle('job-take-link', Boolean(work.take));
+      $('job-title').title = work.take ? t('Show this take') : '';
       $('job-time').textContent = secs(seconds);
       $('job-bar').style.width = (work.progress != null ? Math.max(3, Math.round(work.progress * 100)) : Math.min(90, 3 + seconds * 3)) + '%';
       $('job-stage').textContent = (work.stage || '') + (work.progress != null ? ' \u00b7 ' + Math.round(work.progress * 100) + '%' : '');
@@ -18436,10 +18452,13 @@ function wire() {
     if (backdropClick(event, $('stems-modal'))) { closeStemsModal(); }
   });
   $('lyrics-expand').addEventListener('click', openLyricsEditor);
-  $('score-expand').addEventListener('click', function (event) {
-    event.preventDefault();   // the Expand sits inside a summary, which toggles the box
-    openScoreEditor();
-  });
+  // An old page still has Expand (the same window, on the tab used last): it still works until the app restarts.
+  if ($('score-expand')) {
+    $('score-expand').addEventListener('click', function (event) {
+      event.preventDefault();   // it sits inside a summary, which toggles the box
+      openScoreEditor();
+    });
+  }
   var scoreRoll = $('score-roll');
   if (scoreRoll) {
     scoreRoll.addEventListener('click', function (event) {
@@ -19649,6 +19668,10 @@ function paintVocalHarmonyButton() {
   var button = $('harmony-make');
   if (button) { button.disabled = VocalHarmony.busy || !vocalHarmonyPicked(); }
   if ($('harmony-clear-all')) { $('harmony-clear-all').classList.toggle('hidden', !vocalHarmonyPicked()); }
+  // With harmonies chosen on a take with its audio, say which button adds them: Render this score does not.
+  if ($('harmony-make-hint')) {
+    $('harmony-make-hint').classList.toggle('hidden', VocalHarmony.mode !== 'heard' || !vocalHarmonyPicked());
+  }
 }
 
 async function makeVocalHarmony() {
@@ -19664,14 +19687,55 @@ async function makeVocalHarmony() {
     var made = await api('/api/takes/' + take.id + '/vocal-harmony', {
       method: 'POST', body: JSON.stringify({ sections: sections, voices: voices, sung_by: vocalHarmonySungBy() })
     });
-    $('harmony-note').textContent = t('Making “{title}”: it appears inside this take when it is done.', { title: made.title });
+    $('harmony-note').textContent = t('Making “{title}”: it appears beside this take when it is done.', { title: made.title });
     loadTakes();
+    followVocalHarmony(made, take.id);
   } catch (err) {
     $('harmony-note').textContent = tr(err.message || String(err));
   } finally {
     VocalHarmony.busy = false;
     paintVocalHarmonyButton();
   }
+}
+
+/* A harmony take being made runs on the server's CPU lane, not the engine, so the job pill does not see it: it is shown
+   there as this page's own work (in the top bar, and the editor's copy of the pill), from the take's progress, and
+   says when the take is ready or why it failed. */
+function followVocalHarmony(made, fromId) {
+  if (typeof window.pageWork !== 'function' || !made || !made.id) { return; }
+  var title = made.title || t('the take');
+  var work = window.pageWork(t('Adding vocal harmony: {title}', { title: title }), t('Waiting to start'), 0, made.id);
+  var misses = 0;
+  var look = async function () {
+    var take;
+    try { take = await api('/api/takes/' + made.id); misses = 0; } catch (err) {
+      if (++misses > 20) { work.done(); return; }      // the take has gone, or the server has: say nothing more
+      setTimeout(look, 2000);
+      return;
+    }
+    if (take.status === 'done') {
+      work.finish(t('Vocal harmony added: {title}', { title: title }), t('Ready beside the take it was made from'));
+      statusLine(t('“{title}” is ready, beside the take it was made from.', { title: title }), 'good');
+      var open = vocalHarmonyTake();
+      if (open && open.id === fromId) {     // the box still shows the take it was made from
+        $('harmony-note').textContent = t('“{title}” is ready, beside the take it was made from.', { title: title });
+      }
+      loadTakes();
+      return;
+    }
+    if (take.status === 'failed' || take.status === 'cancelled') {
+      var why = tr(take.error) || t('Stopped');
+      work.finish(t('Vocal harmony failed: {title}', { title: title }), why, 12000);
+      statusLine(t('No vocal harmony for “{title}”: {why}', { title: title, why: why }), 'bad');
+      loadTakes();
+      return;
+    }
+    var live = take.live || {};
+    work.update(take.status === 'queued' ? t('Waiting to start') : (tr(live.label) || t('Adding vocal harmony')),
+      take.status === 'queued' ? 0 : (live.progress != null ? live.progress : null));
+    setTimeout(look, 1000);
+  };
+  setTimeout(look, 600);
 }
 
 function wireVocalHarmony() {
@@ -19768,9 +19832,32 @@ function wireAbcWidth() {
   }).observe(box);
 }
 
+// Hide on the Score page puts the score's text away, so the tools and the harmony box have the page; Show brings it
+// back.  Kept between visits.
+function wireScoreHide() {
+  var button = $('score-hide');
+  if (!button) { return; }   // a page from before the button
+  function paint(hidden) {
+    $('score-box').classList.toggle('abc-hidden', hidden);
+    button.textContent = hidden ? t('Show') : t('Hide');
+    button.title = hidden ? t('Show the score\'s text again') : t('Hide the score\'s text, so the rest of the page has the room');
+    button.setAttribute('aria-pressed', String(hidden));
+  }
+  var hidden = false;
+  try { hidden = localStorage.getItem(SCORE_HIDDEN_KEY) === '1'; } catch (err) { /* private mode */ }
+  paint(hidden);
+  button.addEventListener('click', function (event) {
+    event.preventDefault();   // it sits inside a summary, which toggles the box
+    hidden = !$('score-box').classList.contains('abc-hidden');
+    paint(hidden);
+    try { localStorage.setItem(SCORE_HIDDEN_KEY, hidden ? '1' : '0'); } catch (err) { /* private mode */ }
+  });
+}
+
 function wireEditor() {
   try { wireVocalHarmony(); } catch (err) { console.warn('vocal harmony', err); }
   try { wireAbcWidth(); } catch (err) { console.warn('score width', err); }
+  try { wireScoreHide(); } catch (err) { console.warn('score hide', err); }
   if (!$('editor-modal') || !$('sheet-panel')) { return; }   // a page from before the editor window
   $('sheet-panel').addEventListener('keydown', function (event) {
     var fold = event.target.closest && event.target.closest('.fold-head');

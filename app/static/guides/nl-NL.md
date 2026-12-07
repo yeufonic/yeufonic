@@ -441,7 +441,7 @@ Het plan is geschreven in **ABC-notatie**: muziek als platte tekst, letters in p
 Chris Walshaw bedacht het begin jaren negentig om folkmelodieën per e-mail te versturen, en het bleef.
 
 Je hoeft het niet te kunnen lezen. De app toont hetzelfde plan als **akkoordenschema** en als echte **notatie
-op notenbalken** onder de editor, en **Uitvouwen** opent het geheel op volle grootte. Maar de tekst is wat YuE2
+op notenbalken** onder de editor, en **Pianoroll** opent het geheel op volle grootte. Maar de tekst is wat YuE2
 schreef en waaruit het rendert, dus het loont om je erin te kunnen redden.
 
 ### Een plan lezen {#reading-a-plan}
@@ -727,7 +727,7 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
 2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
    naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
 3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
-   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, in deze, die blijft
+   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, naast deze, die blijft
    zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen** haalt de harmonie eraf, en **Alles wissen**
    haalt hem van elke sectie.
 

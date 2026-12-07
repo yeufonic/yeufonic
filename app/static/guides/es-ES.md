@@ -441,7 +441,7 @@ El plan está escrito en **notación ABC**: música como texto plano, letras en 
 Chris Walshaw la ideó a principios de los noventa para enviar melodías folk por correo electrónico, y se quedó.
 
 No necesitas leerla. La aplicación muestra el mismo plan como **cifrado de acordes** y como **notación
-en pentagrama** real bajo el editor, y **Ampliar** lo abre todo a tamaño completo. Pero el texto es lo que YuE2
+en pentagrama** real bajo el editor, y **Piano roll** lo abre todo a tamaño completo. Pero el texto es lo que YuE2
 escribió y a partir de lo que renderiza, así que vale la pena saber moverse por él.
 
 ### Leer un plan {#reading-a-plan}
@@ -727,7 +727,7 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
 2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a
    derecha. Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor.
 3. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
-   primera vez espera a que se separe la voz), y **Añadir armonía vocal** crea la toma nueva, dentro de esta, que queda
+   primera vez espera a que se separe la voz), y **Añadir armonía vocal** crea la toma nueva, junto a esta, que queda
    como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía, y **Quitar todo** se la quita
    a todas las secciones.
 

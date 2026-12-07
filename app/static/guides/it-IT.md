@@ -441,7 +441,7 @@ Il piano è scritto in **notazione ABC**: musica come testo semplice, lettere al
 Chris Walshaw la ideò all'inizio degli anni Novanta per spedire melodie folk via e-mail, ed è rimasta.
 
 Non devi saperla leggere. L'app mostra lo stesso piano come **sigle degli accordi** e come vera **notazione
-su pentagramma** sotto l'editor, e **Espandi** apre il tutto a piena grandezza. Ma il testo è ciò che YuE2
+su pentagramma** sotto l'editor, e **Piano roll** apre il tutto a piena grandezza. Ma il testo è ciò che YuE2
 ha scritto e da cui renderizza, quindi vale la pena sapercisi muovere.
 
 ### Leggere un piano {#reading-a-plan}
@@ -727,7 +727,7 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
 3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
-   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, dentro questa, che resta
+   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, accanto a questa, che resta
    com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie l'armonia, e **Togli tutto** la toglie da
    tutte le sezioni.
 

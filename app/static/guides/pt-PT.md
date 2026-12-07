@@ -441,7 +441,7 @@ O plano é escrito em **notação ABC**: música como texto puro, letras no luga
 Chris Walshaw a criou no começo dos anos noventa para mandar melodias folk por e-mail, e ela pegou.
 
 Você não precisa lê-la. A aplicação mostra o mesmo plano como **cifra** e como **notação
-em pauta** de verdade sob o editor, e **Expandir** abre tudo em tamanho cheio. Mas o texto é o que o YuE2
+em pauta** de verdade sob o editor, e **Piano roll** abre tudo em tamanho cheio. Mas o texto é o que o YuE2
 escreveu e a partir do que renderiza, então vale a pena saber se orientar nele.
 
 ### Ler um plano {#reading-a-plan}
@@ -727,7 +727,7 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e uma **Panorâmica**, o seu lugar da esquerda
    para a direita. Valem em cada secção em que a voz canta; um duplo clique num controlo repõe o valor inicial.
 3. Num take com áudio, **Ouvir** toca uma secção com a harmonia como o novo take a terá (da primeira vez espera
-   que a voz seja separada), e **Adicionar harmonia vocal** cria o novo take, dentro deste, que fica como está. Uma
+   que a voz seja separada), e **Adicionar harmonia vocal** cria o novo take, ao lado deste, que fica como está. Uma
    secção com harmonia fica marcada; o seu **Limpar** tira-lhe a harmonia, e **Limpar tudo** tira-a de todas as
    secções.
 

@@ -441,7 +441,7 @@ Le plan est écrit en **notation ABC** : de la musique en texte brut, des lettre
 Chris Walshaw l’a conçue au début des années 1990 pour envoyer des airs folk par e-mail, et elle est restée.
 
 Vous n’avez pas besoin de la lire. L’application affiche le même plan sous forme de **grille d’accords** et de vraie **notation
-sur portée** sous l’éditeur, et **Agrandir** ouvre le tout en grand. Mais le texte est ce que YuE2
+sur portée** sous l’éditeur, et **Piano roll** ouvre le tout en grand. Mais le texte est ce que YuE2
 a écrit et ce à partir de quoi il fait le rendu, il vaut donc la peine de savoir s’y repérer.
 
 ### Lire un plan {#reading-a-plan}
@@ -727,7 +727,7 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
 3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
-   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise, dans
+   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise, à côté de
    celle-ci, qui reste telle quelle. Une section avec une harmonie est marquée ; son **Vider** lui retire l'harmonie,
    et **Tout retirer** la retire de toutes les sections.
 

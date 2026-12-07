@@ -623,7 +623,7 @@
           <summary>
             <span id="score-label">Score</span> <span id="score-badge" class="badge">no score</span>
             <button id="score-roll" class="chip action compact" title="Open the visual piano roll note editor">Piano roll</button>
-            <button id="score-expand" class="chip action compact" title="Open a full size editor">Expand</button>
+            <button id="score-hide" class="chip action compact" aria-pressed="false" title="Hide the score's text, so the rest of the page has the room">Hide</button>
           </summary>
           <p class="hint">Chords live in the quoted symbols. Change them and the next render follows your harmony.</p>
           <textarea id="abc" spellcheck="false" placeholder="Transcribe a recording, or write a score plan, to fill this in."></textarea>
@@ -655,6 +655,7 @@
               <button id="harmony-make" class="ghost">Add vocal harmony</button>
               <button id="harmony-clear-all" class="ghost hidden" title="Take the harmony off every section">Clear all</button>
             </div>
+            <p id="harmony-make-hint" class="hint hidden">Note: click Add vocal harmony to create a new take beside this one that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.</p>
             <div id="harmony-note" class="hint"></div>
           </details>
         </details>

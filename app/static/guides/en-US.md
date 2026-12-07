@@ -490,7 +490,7 @@ The plan is written in **ABC notation**: music as plain text, letters instead of
 Chris Walshaw devised it in the early 1990s for sending folk tunes by email, and it stuck.
 
 You do not need to read it. The app renders the same plan as a **chord chart** and as real **staff
-notation** below the editor, and **Expand** opens all of it full size. But the text is what YuE2
+notation** below the editor, and **Piano roll** opens all of it full size. But the text is what YuE2
 wrote and what it renders from, so it is worth being able to find your way around.
 
 ### Reading a plan {#reading-a-plan}
@@ -797,7 +797,7 @@ the sections you choose, sung by the take's own voice:
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They
    hold in every section the voice sings in; double-click a slider to put it back.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
-   waits while the vocal is separated), and **Add vocal harmony** makes the new take, inside this one, which stays as
+   waits while the vocal is separated), and **Add vocal harmony** makes the new take beside this one, which stays as
    it is. A section with a harmony is marked; its **Clear** takes the harmony off, and **Clear all** takes it off
    every section.
 
