@@ -592,9 +592,11 @@ without playing, for anyone who would rather have it ready first.
 
 Click **Piano Roll** in the score window to open the visual MIDI editor. Rather than editing raw ABC letters, you can see and shape the melody directly on an interactive pitch and time grid.
 
-The editor displays both score voices simultaneously — **Vocal** (the lead singing melody in sky blue) and **Ins** (the instrumental accompaniment in warm amber). Both voices are always fully active, visible, selectable, and editable. The **Draw** buttons at the top left choose which voice new notes will be assigned to when you click to add notes.
+The editor displays the score's voices together — **Vocal** (the lead singing melody in sky blue), **Ins** (the instrumental accompaniment in warm amber) and, once you write in it, **Harmony** (in green). Every voice is always fully active, visible, selectable, and editable. The **Draw** buttons at the top left choose which voice new notes will be assigned to when you click to add notes.
 
-The **Vocal** lane is one sung line: a render sings its melody, so notes stacked there (a harmony written over the tune) are not sung, and the roll says so beside the key and tempo. A stacked note takes no word of its own, and the words after it stay in place. For harmonies, ask for them in the style (for example "vocal harmonies" or "backing vocals").
+The **Vocal** lane is one sung line: a render sings its melody, so notes stacked there (a harmony written over the tune) are not sung, and the roll says so beside the key and tempo. A stacked note takes no word of its own, and the words after it stay in place. For a harmony, write it in the **Harmony** lane, or ask for one in the style (for example "vocal harmonies" or "backing vocals").
+
+The **Harmony** lane (green) holds harmony you write yourself, on just the words you choose: up to three notes stacked on the tune. It is kept in the score but never sent to YuE2: once the take is rendered, the take's own voice sings it, a copy of the lead retuned to each written note (see [Vocal harmony](#vocal-harmony)). A written note sounds only while the lead sings, in the lead's rhythm and words. **Move to Harmony**, beside the warning about stacked notes, keeps the tune in the Vocal lane and moves the notes stacked on it into the Harmony lane.
 
 #### Editing notes
 
@@ -800,7 +802,7 @@ the sections you choose, sung by the take's own voice:
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They
    hold in every section the voice sings in; double-click a slider to put it back.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
-   waits while the vocal is separated), and **Add vocal harmony** makes the new take, a take of its own in the same
+   waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in the same
    space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
    **Clear all** takes it off every section.
 
@@ -810,6 +812,12 @@ written plan) you choose by section of the score; with the plan still to be writ
 their headings ([verse], [chorus] and so on), and a harmony on *Chorus 2* goes on the second chorus the plan writes.
 If the plan has no such section, or the harmony could not be added, the take's card says so. With no score, the
 harmony is on the whole song.
+
+**Notes written in the piano roll.** A section whose [Harmony lane](#the-piano-roll) has notes shows *Notes written in
+the piano roll* instead of the voices: the written notes are sung there in their place, at the level and pan of
+**Written notes**. On a take with its audio, write them in the roll, **Audition** a section, and **Create take with new harmonies**
+makes the new take, which keeps them in its score; if the score has other changes too, they are sung once it is
+rendered. A take still to be rendered sings them as it is rendered, with no voices to choose.
 
 **Who sings it.** On a take sung in a recorded voice, ticking **Sing the harmony in YuE2's own voice** has YuE2 sing
 the harmony, from its render before the recorded voice, for a different singer behind the lead. There is nothing else

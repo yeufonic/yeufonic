@@ -530,6 +530,8 @@ L’éditeur affiche les deux voix de la partition à la fois — **Vocal** (la 
 
 La piste **Vocal** est une seule ligne chantée : un rendu chante sa mélodie, donc les notes empilées (une harmonie écrite au-dessus de la mélodie) ne sont pas chantées, et le rouleau l’indique à côté de la tonalité et du tempo. Une note empilée ne prend pas de mot à elle, et les mots suivants restent à leur place. Pour des harmonies, demandez-les dans le style (par exemple « vocal harmonies » ou « backing vocals »).
 
+La piste **Harmony** (verte) contient l’harmonie que vous écrivez vous-même, sur les seuls mots que vous choisissez : jusqu’à trois notes empilées sur la mélodie. Elle est gardée dans la partition mais jamais envoyée à YuE2 : une fois la prise rendue, la voix de la prise la chante, une copie de la voix principale réaccordée sur chaque note écrite (voir [Harmonie vocale](#vocal-harmony)). Une note écrite ne sonne que pendant que la voix principale chante, sur son rythme et ses mots. **Déplacer vers Harmonie**, à côté de l’avertissement sur les notes empilées, garde la mélodie dans la piste Vocal et déplace les notes empilées dessus vers la piste Harmony.
+
 #### Modifier les notes {#editing-notes}
 
 - **Ajouter une note :** cliquez sur une case vide de la grille pour créer une note à cette hauteur et ce moment. La note sonne aussitôt pour que vous entendiez son ton.
@@ -727,7 +729,7 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
 3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
-   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise,
+   (la première fois attend que la voix soit séparée), et **Créer une prise avec les nouvelles harmonies** crée la nouvelle prise,
    une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
    marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections.
 
@@ -737,6 +739,8 @@ dans l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par se
 encore à écrire, par section des paroles, d'après leurs titres ([verse], [chorus], etc.), et une harmonie
 sur *Chorus 2* va sur le deuxième refrain que le plan écrit. Si le plan n'a pas cette section, ou si l'harmonie n'a pas pu être
 ajoutée, la carte de la prise le dit. Sans partition, l'harmonie est sur toute la chanson.
+
+**Notes écrites dans le piano roll.** Une section dont la [piste Harmony](#the-piano-roll) a des notes affiche *Notes écrites dans le piano roll* au lieu des voix : les notes écrites y sont chantées à leur place, au niveau et au panoramique de **Notes écrites**. Sur une prise avec son audio, écrivez-les dans le piano roll, écoutez une section avec **Audition**, et **Créer une prise avec les nouvelles harmonies** crée la nouvelle prise, qui les garde dans sa partition ; si la partition a aussi d’autres modifications, elles sont chantées une fois celle-ci rendue. Une prise encore à rendre les chante au rendu, sans voix à choisir.
 
 **Qui la chante.** Sur une prise chantée par une voix enregistrée, cocher **Chanter l'harmonie avec la voix propre de
 YuE2** fait chanter l'harmonie par YuE2, à partir de son rendu d'avant la voix enregistrée, pour un autre chanteur

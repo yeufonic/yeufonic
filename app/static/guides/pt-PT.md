@@ -530,6 +530,8 @@ O editor mostra as duas vozes da partitura ao mesmo tempo — **Vocal** (a melod
 
 A faixa **Vocal** é uma única linha cantada: um render canta a sua melodia, por isso as notas empilhadas aí (uma harmonia escrita sobre a melodia) não são cantadas, e o piano roll avisa junto do tom e do andamento. Uma nota empilhada não recebe palavra própria, e as palavras seguintes ficam no lugar. Para harmonias, peça-as no estilo (por exemplo "vocal harmonies" ou "backing vocals").
 
+A faixa **Harmony** (verde) guarda a harmonia que escreve, só nas palavras que escolher: até três notas empilhadas sobre a melodia. Ela fica na partitura, mas nunca é enviada ao YuE2: depois que o take é renderizada, a própria voz do take a canta, uma cópia da voz principal reafinada para cada nota escrita (veja [Harmonia vocal](#vocal-harmony)). Uma nota escrita só soa enquanto a voz principal canta, no ritmo e nas palavras dela. **Mover para Harmonia**, ao lado do aviso sobre notas empilhadas, mantém a melodia na faixa Vocal e move as notas empilhadas sobre ela para a faixa Harmony.
+
 #### Editar notas {#editing-notes}
 
 - **Adicionar uma nota:** clique em uma célula vazia da grelha para criar uma nota nessa altura e nesse momento. A nota toca de imediato para você ouvir o tom.
@@ -727,7 +729,7 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e uma **Panorâmica**, o seu lugar da esquerda
    para a direita. Valem em cada secção em que a voz canta; um duplo clique num controlo repõe o valor inicial.
 3. Num take com áudio, **Ouvir** toca uma secção com a harmonia como o novo take a terá (da primeira vez espera que
-   a voz seja separada), e **Adicionar harmonia vocal** cria o novo take, um take próprio no mesmo espaço, e este
+   a voz seja separada), e **Criar take com novas harmonias** cria o novo take, um take próprio no mesmo espaço, e este
    fica como está. Uma secção com harmonia fica marcada; o seu **Limpar** tira-lhe a harmonia, e **Limpar tudo**
    tira-a de todas as secções.
 
@@ -737,6 +739,8 @@ versão, ou um plano escrito) escolhe por secção da partitura; com o plano ain
 partir dos títulos dela ([verse], [chorus] e assim por diante), e uma harmonia em *Chorus 2* vai no segundo refrão que
 o plano escrever. Se o plano não tiver essa secção, ou a harmonia não puder ser adicionada, o cartão do take diz. Sem
 partitura, a harmonia fica na canção inteira.
+
+**Notas escritas no piano roll.** Uma secção cuja [faixa Harmony](#the-piano-roll) tem notas mostra *Notas escritas no piano roll* em vez das vozes: ali as notas escritas são cantadas no lugar delas, com o nível e o pan de **Notas escritas**. Num take com áudio, escreva-as no piano roll, ouça uma secção com **Audição**, e **Criar take com novas harmonias** cria o novo take, que as mantém na partitura; se a partitura tiver outras alterações também, elas são cantadas quando for renderizada. Um take ainda por renderizar as canta ao renderizar, sem vozes para escolher.
 
 **Quem canta.** Num take cantado com uma voz gravada, marcar **Cantar a harmonia com a própria voz do YuE2** faz o YuE2
 cantar a harmonia, a partir do render anterior à voz gravada, para outro cantor atrás da voz principal. Não há mais nada

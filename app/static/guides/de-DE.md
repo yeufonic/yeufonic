@@ -530,6 +530,8 @@ Der Editor zeigt beide Partiturstimmen gleichzeitig — **Vocal** (die gesungene
 
 Die **Vocal**-Spur ist eine gesungene Stimme: Ein Render singt ihre Melodie, gestapelte Noten (eine über die Melodie geschriebene Harmonie) werden also nicht gesungen, und die Rolle zeigt das neben Tonart und Tempo an. Eine gestapelte Note bekommt kein eigenes Wort, und die Wörter danach bleiben an ihrem Platz. Harmonien wünschst du dir im Stil (zum Beispiel „vocal harmonies“ oder „backing vocals“).
 
+Die **Harmony**-Spur (grün) enthält Harmonie, die du selbst schreibst, nur auf den Wörtern, die du willst: bis zu drei Noten über der Melodie gestapelt. Sie bleibt in der Partitur, geht aber nie an YuE2: Sobald der Take gerendert ist, singt die eigene Stimme des Takes sie, eine Kopie der Leadstimme, auf jede geschriebene Note umgestimmt (siehe [Gesangsharmonie](#vocal-harmony)). Eine geschriebene Note klingt nur, während die Leadstimme singt, in deren Rhythmus und Worten. **Zur Harmonie verschieben** neben dem Hinweis auf gestapelte Noten lässt die Melodie in der Vocal-Spur und verschiebt die darauf gestapelten Noten in die Harmony-Spur.
+
 #### Noten bearbeiten {#editing-notes}
 
 - **Eine Note hinzufügen:** Klicke auf eine leere Zelle im Raster, um eine Note bei dieser Tonhöhe und Zeit zu erzeugen. Die Note erklingt sofort, sodass du ihren Ton hörst.
@@ -727,7 +729,7 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
    links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.
 3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
-   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take,
+   (beim ersten Mal wird zuerst der Gesang getrennt), und **Take mit neuen Harmonien erstellen** macht den neuen Take,
    einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
    **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen.
 
@@ -737,6 +739,8 @@ Partitur im Editor (der eines Covers oder einem geschriebenen Plan) wählst du n
 noch nicht geschrieben, nach Teil des Textes, aus seinen Überschriften ([verse], [chorus] usw.), und eine Harmonie auf
 *Chorus 2* kommt auf den zweiten Refrain, den der Plan schreibt. Hat der Plan keinen solchen Teil, oder konnte die
 Harmonie nicht hinzugefügt werden, sagt es die Karte des Takes. Ohne Partitur liegt die Harmonie auf dem ganzen Song.
+
+**In der Pianorolle geschriebene Noten.** Ein Abschnitt, dessen [Harmony-Spur](#the-piano-roll) Noten hat, zeigt statt der Stimmen *Noten in der Pianorolle geschrieben*: Dort werden die geschriebenen Noten an ihrer Stelle gesungen, mit Pegel und Panorama von **Geschriebene Noten**. Bei einem Take mit Audio schreibst du sie in die Pianorolle, hörst einen Abschnitt mit **Probehören**, und **Take mit neuen Harmonien erstellen** macht den neuen Take, der sie in seiner Partitur behält; hat die Partitur noch andere Änderungen, werden sie gesungen, sobald sie gerendert ist. Ein Take, der noch gerendert wird, singt sie beim Rendern, ohne dass Stimmen zu wählen sind.
 
 **Wer sie singt.** Bei einem Take mit aufgenommener Stimme lässt **Harmonie mit YuE2s eigener Stimme singen** YuE2 die
 Harmonie singen, aus seiner Wiedergabe vor der aufgenommenen Stimme, für einen anderen Sänger hinter der Hauptstimme.

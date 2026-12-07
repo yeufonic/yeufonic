@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "選んだセクションに、このテイク自身の声で歌うハーモニーを加えます。新しいテイクになり、このテイクはそのまま残ります。",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "このテイクは録音した声で歌われています。ハーモニーはその声でも、その前のレンダーにある YuE2 自身の声でも歌えます。リードの後ろに別の歌い手を置けます",
  "Sing the harmony in YuE2's own voice": "ハーモニーを YuE2 自身の声で歌う",
- "Add vocal harmony": "ボーカルハーモニーを追加",
+ "Create take with new harmonies": "新しいハーモニーでテイクを作成",
  "Take the harmony off every section": "すべてのセクションのハーモニーを外す",
  "Clear all": "すべてクリア",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "注：「ボーカルハーモニーを追加」をクリックすると、元の演奏はそのままに、選んだハーモニーを加えた新しいテイクが作られます。「この楽譜をレンダリング」はハーモニーなしで曲をレンダリングし直します。",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "注：「新しいハーモニーでテイクを作成」をクリックすると、元の演奏はそのままに、選んだハーモニーを加えた新しいテイクが作られます。「この楽譜をレンダリング」はハーモニーなしで曲をレンダリングし直します。",
  "Render as soon as the plan is ready": "プランができたらすぐにレンダリング",
  "Create cover": "カバーを作成",
  "Write score plan": "楽譜プランを書く",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "ボーカルハーモニーを一部省略: 理由はカーソルを合わせて確認",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "このハーモニーで「{title}」をレンダリングし直しています：このテイクのハーモニーは音声の一部です。",
  "this take's harmony is in its audio and it has no score to render again": "このテイクのハーモニーは音声に入っていて、レンダリングし直す楽譜がありません",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "このテイクのハーモニーは音声に入っているため、別のハーモニーで試聴できません：「ボーカルハーモニーを追加」で新しいハーモニー付きでレンダリングし直します"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "このテイクのハーモニーは音声に入っているため、別のハーモニーで試聴できません：「新しいハーモニーでテイクを作成」で新しいハーモニー付きでレンダリングし直します",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "ハーモニーの音符を追加（緑）。テイク自身の声で歌われます • または選択した音符をハーモニーへ移動",
+ "● Harmony": "● ハーモニー",
+ "Written notes": "書いた音符",
+ "Change them in the piano roll's Harmony lane": "ピアノロールのハーモニーレーンで変更します",
+ "Notes written in the piano roll": "ピアノロールで書いた音符",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "ピアノロールのハーモニー音符は、このスコアの他の変更がレンダリングされると歌われます。",
+ "Move to Harmony": "ハーモニーへ移動",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "メロディーはボーカルレーンに残し、その上に重ねた音符をテイク自身の声が歌うハーモニーレーンへ移動します",
+ "this score has changes besides its Harmony lane: render it to hear them": "このスコアにはハーモニーレーン以外の変更があります：聴くにはレンダリングしてください"
 }

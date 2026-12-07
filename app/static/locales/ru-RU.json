@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Голоса гармонии в выбранных частях, спетые собственным голосом этого дубля. Новый дубль: этот остаётся как есть.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "Тейк спет записанным голосом: гармонию может петь этот голос или собственный голос YuE2 из рендера до него — другой певец за ведущим голосом",
  "Sing the harmony in YuE2's own voice": "Петь гармонию собственным голосом YuE2",
- "Add vocal harmony": "Добавить вокальную гармонию",
+ "Create take with new harmonies": "Создать тейк с новыми гармониями",
  "Take the harmony off every section": "Убрать гармонию из всех частей",
  "Clear all": "Очистить всё",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Примечание: нажмите «Добавить вокальную гармонию», чтобы создать новый тейк, в котором исходное исполнение сохранится и добавятся выбранные гармонии. «Рендерить эту партитуру» отрендерит песню заново, без них.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Примечание: нажмите «Создать тейк с новыми гармониями», чтобы создать новый тейк, в котором исходное исполнение сохранится и добавятся выбранные гармонии. «Рендерить эту партитуру» отрендерит песню заново, без них.",
  "Render as soon as the plan is ready": "Рендерить сразу, как план будет готов",
  "Create cover": "Создать кавер",
  "Write score plan": "Написать план партитуры",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Вокальная гармония местами пропущена: наведите, чтобы узнать почему",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "«{title}» рендерится заново с этой гармонией: гармония этого тейка — часть его звука.",
  "this take's harmony is in its audio and it has no score to render again": "гармония этого тейка уже в его звуке, а партитуры для нового рендера у него нет",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "гармония этого тейка уже в его звуке, поэтому его нельзя прослушать с другой: «Добавить вокальную гармонию» отрендерит его заново с новой"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "гармония этого тейка уже в его звуке, поэтому его нельзя прослушать с другой: «Создать тейк с новыми гармониями» отрендерит его заново с новой",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Добавить ноты гармонии (зелёные), их поёт собственный голос дубля • или перенести выбранные ноты в Гармонию",
+ "● Harmony": "● Гармония",
+ "Written notes": "Записанные ноты",
+ "Change them in the piano roll's Harmony lane": "Измените их в дорожке Гармонии на пианоролле",
+ "Notes written in the piano roll": "Ноты, записанные на пианоролле",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Ноты гармонии с пианоролла прозвучат, когда остальные изменения этой партитуры будут отрендерены.",
+ "Move to Harmony": "Перенести в Гармонию",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Оставить мелодию в дорожке Vocal, а ноты, наложенные на неё, перенести в дорожку Гармонии, которую поёт собственный голос дубля",
+ "this score has changes besides its Harmony lane: render it to hear them": "в этой партитуре есть изменения помимо дорожки Гармонии: отрендерите её, чтобы их услышать"
 }

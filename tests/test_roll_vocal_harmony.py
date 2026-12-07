@@ -54,3 +54,48 @@ def test_an_overlapping_note_never_makes_a_bar_too_long():
     assert score.problems(out["abc"]) == []
     assert score.estimate(out["abc"]) == score.estimate(roll(TUNE, "")["abc"])
     assert w_words(out["abc"]) == w_words(TUNE)
+
+
+def test_the_harmony_lane_is_written_a_line_per_stacked_note_and_never_reaches_the_engine():
+    from app import writtenharmony
+    # A note held under two moving ones, all in the Harmony lane.
+    lane = ("m.notes.push({id: 1, voice: 'Harmony', pitch: 64, startTick: 0, durationTicks: 8, lyric: ''},"
+            " {id: 2, voice: 'Harmony', pitch: 67, startTick: 0, durationTicks: 4, lyric: ''},"
+            " {id: 3, voice: 'Harmony', pitch: 69, startTick: 4, durationTicks: 4, lyric: ''})")
+    out = roll(TUNE, lane)
+    assert "V: Harmony\n" in out["abc"] and "V: Harmony2\n" in out["abc"]
+    assert w_words(out["abc"]) == w_words(TUNE) and score.problems(out["abc"]) == []
+    written = sorted((n["start"], n["length"], n["pitch"]) for n in writtenharmony.read(out["abc"]).written())
+    assert written == [(0, 4, 67), (0, 8, 64), (4, 4, 69)]
+    # Read back into the roll, the lines are one Harmony voice again.
+    again = json.loads(subprocess.run(["node", "-e", (
+        f"const P = require({json.dumps(str(PIANOROLL_JS))}); const m = P.parseAbc({json.dumps(out['abc'])});"
+        "console.log(JSON.stringify({voices: m.voices, lane: m.notes.filter(n => n.voice === 'Harmony').length}))")],
+        capture_output=True, text=True, check=True).stdout)
+    assert again == {"voices": ["Vocal", "Ins", "Harmony"], "lane": 3}
+    # The engine is given the score as it was before the lane was written.
+    assert writtenharmony.without(out["abc"]).strip() == roll(TUNE, "")["abc"].strip()
+    # With its notes taken off, the lane is gone from the score.
+    assert "Harmony" not in roll(TUNE, lane + "; m.notes = m.notes.filter(n => n.voice !== 'Harmony')")["abc"]
+
+
+def test_notes_stacked_on_the_tune_move_to_the_harmony_lane():
+    out = roll(TUNE, harmony(4, 3) + ";" + harmony(8, 3, 12) +
+               "; P.PianoRoll.moveStackedToHarmony.call({model: m, commitEdit: function () {}})")
+    assert w_words(out["abc"]) == w_words(TUNE)
+    assert [p for _, p, _ in out["words"]] == [60, 62, 64, 65, 67, 69, 67]      # the tune, as it was
+    from app import writtenharmony
+    assert [(n["start"], n["pitch"]) for n in writtenharmony.read(out["abc"]).written()] == [(4, 65), (8, 67)]
+
+
+def test_a_lane_note_written_twice_is_one_note():
+    from app import writtenharmony
+    twice = ("m.notes.push({id: 1, voice: 'Harmony', pitch: 64, startTick: 0, durationTicks: 4, lyric: ''},"
+             " {id: 2, voice: 'Harmony', pitch: 64, startTick: 0, durationTicks: 8, lyric: ''})")
+    out = roll(TUNE, twice)
+    again = json.loads(subprocess.run(["node", "-e", (
+        f"const P = require({json.dumps(str(PIANOROLL_JS))}); const m = P.parseAbc({json.dumps(out['abc'])});"
+        "console.log(JSON.stringify(m.notes.filter(n => n.voice === 'Harmony').map(n => [n.startTick, n.durationTicks, n.pitch])))")],
+        capture_output=True, text=True, check=True).stdout)
+    assert again == [[0, 8, 64]]
+    assert [(n["length"], line) for n, line in writtenharmony.lines(writtenharmony.read(out["abc"]).written())] == [(8, 0)]

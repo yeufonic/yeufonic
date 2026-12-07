@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Voci d'armonia sulle sezioni che scegli, cantate dalla voce stessa di questa take. Una take nuova: questa resta com'è.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "La take è cantata con una voce registrata: l'armonia può cantarla quella voce o quella di YuE2, dal render precedente, per un altro cantante dietro la voce principale",
  "Sing the harmony in YuE2's own voice": "Canta l'armonia con la voce di YuE2",
- "Add vocal harmony": "Aggiungi armonia vocale",
+ "Create take with new harmonies": "Crea take con le nuove armonie",
  "Take the harmony off every section": "Togli l'armonia da tutte le sezioni",
  "Clear all": "Togli tutto",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: fai clic su Aggiungi armonia vocale per creare una nuova take che mantiene l'esecuzione originale con in più le armonie scelte. Renderizza questa partitura renderizzerà di nuovo la canzone senza di esse.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: fai clic su Crea take con le nuove armonie per creare una nuova take che mantiene l'esecuzione originale con in più le armonie scelte. Renderizza questa partitura renderizzerà di nuovo la canzone senza di esse.",
  "Render as soon as the plan is ready": "Renderizza appena il piano è pronto",
  "Create cover": "Crea cover",
  "Write score plan": "Scrivi il piano della partitura",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Armonia vocale omessa in alcuni punti: passa sopra per sapere perché",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "Nuovo rendering di «{title}» con questa armonia: l'armonia di questa take fa parte del suo audio.",
  "this take's harmony is in its audio and it has no score to render again": "l'armonia di questa take è nel suo audio e non ha una partitura da renderizzare di nuovo",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "l'armonia di questa take è nel suo audio, quindi non si può ascoltare con un'altra: Aggiungi armonia vocale la renderizza di nuovo con la nuova"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "l'armonia di questa take è nel suo audio, quindi non si può ascoltare con un'altra: Crea take con le nuove armonie la renderizza di nuovo con la nuova",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Aggiungi note di armonia (verde), cantate dalla voce stessa della take • o sposta le note selezionate in Armonia",
+ "● Harmony": "● Armonia",
+ "Written notes": "Note scritte",
+ "Change them in the piano roll's Harmony lane": "Modificale nella traccia Armonia del piano roll",
+ "Notes written in the piano roll": "Note scritte nel piano roll",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Le note di armonia del piano roll vengono cantate quando le altre modifiche di questa partitura sono renderizzate.",
+ "Move to Harmony": "Sposta in Armonia",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Lascia la melodia nella traccia Vocal e sposta le note impilate su di essa nella traccia Armonia, cantata dalla voce stessa della take",
+ "this score has changes besides its Harmony lane: render it to hear them": "questa partitura ha modifiche oltre alla sua traccia Armonia: renderizzala per sentirle"
 }

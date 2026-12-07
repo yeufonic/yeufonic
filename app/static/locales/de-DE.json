@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Harmoniestimmen in den gewählten Teilen, gesungen von der eigenen Stimme dieses Takes. Ein neuer Take: dieser bleibt, wie er ist.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "Der Take wird mit einer aufgenommenen Stimme gesungen: Die Harmonie kann diese Stimme singen oder YuE2s eigene aus der Wiedergabe davor, für einen anderen Sänger hinter der Hauptstimme",
  "Sing the harmony in YuE2's own voice": "Harmonie mit YuE2s eigener Stimme singen",
- "Add vocal harmony": "Gesangsharmonie hinzufügen",
+ "Create take with new harmonies": "Take mit neuen Harmonien erstellen",
  "Take the harmony off every section": "Die Harmonie von allen Teilen entfernen",
  "Clear all": "Alle entfernen",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Hinweis: Klicke auf Gesangsharmonie hinzufügen, um einen neuen Take zu erstellen, der die ursprüngliche Aufnahme behält und deine gewählten Harmonien hinzufügt. Diese Partitur rendern rendert den Song neu, ohne sie.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Hinweis: Klicke auf Take mit neuen Harmonien erstellen, um einen neuen Take zu erstellen, der die ursprüngliche Aufnahme behält und deine gewählten Harmonien hinzufügt. Diese Partitur rendern rendert den Song neu, ohne sie.",
  "Render as soon as the plan is ready": "Rendern, sobald der Plan fertig ist",
  "Create cover": "Cover erstellen",
  "Write score plan": "Partiturplan schreiben",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Vokalharmonie stellenweise weggelassen: für den Grund darüberfahren",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "„{title}“ wird mit dieser Harmonie neu gerendert: Die Harmonie dieses Takes ist Teil seines Audios.",
  "this take's harmony is in its audio and it has no score to render again": "Die Harmonie dieses Takes steckt in seinem Audio, und er hat keine Partitur, um ihn neu zu rendern",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "Die Harmonie dieses Takes steckt in seinem Audio, daher kann er nicht mit einer anderen probegehört werden: Gesangsharmonie hinzufügen rendert ihn mit der neuen neu"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "Die Harmonie dieses Takes steckt in seinem Audio, daher kann er nicht mit einer anderen probegehört werden: Take mit neuen Harmonien erstellen rendert ihn mit der neuen neu",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Harmonie-Noten hinzufügen (Grün), gesungen von der eigenen Stimme des Takes • oder ausgewählte Noten zur Harmonie verschieben",
+ "● Harmony": "● Harmonie",
+ "Written notes": "Geschriebene Noten",
+ "Change them in the piano roll's Harmony lane": "Ändere sie in der Harmonie-Spur der Pianorolle",
+ "Notes written in the piano roll": "Noten in der Pianorolle geschrieben",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Die Harmonie-Noten der Pianorolle werden gesungen, sobald die anderen Änderungen dieser Partitur gerendert sind.",
+ "Move to Harmony": "Zur Harmonie verschieben",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Die Melodie bleibt in der Vocal-Spur; die darauf gestapelten Noten wandern in die Harmonie-Spur, die die eigene Stimme des Takes singt",
+ "this score has changes besides its Harmony lane: render it to hear them": "diese Partitur hat Änderungen außerhalb ihrer Harmonie-Spur: rendere sie, um sie zu hören"
 }

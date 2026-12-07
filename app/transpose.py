@@ -224,7 +224,9 @@ def move_vocal(abc: str, steps: int, voice: str = "Vocal") -> str | None:
     current = plan_key(abc or "")
     if not current:
         return None
-    return _shift(abc, current, key_steps(steps), current[2] < 0, {voice: steps})
+    # The piano roll's Harmony lane is sung by the same voice, so it moves as far as the tune.
+    lanes = {name: steps for name in re.findall(r"^\s*V:\s*(Harmony\d*)\b", abc, re.M)}
+    return _shift(abc, current, key_steps(steps), current[2] < 0, {**lanes, voice: steps})
 
 
 def _shift(abc: str, current: tuple[int, bool, int], steps: int, flats_named: bool,

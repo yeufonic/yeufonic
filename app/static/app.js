@@ -2522,7 +2522,7 @@ function notationAbc() {
     emit(line, false);
     var voice = /^V:\s*(\w+)/.exec(trimmed);
     if (inBody && voice && choice && !given[voice[1]]) {
-      var program = voice[1] === 'Vocal' ? choice.voice : choice.lead;
+      var program = /^(Vocal|Harmony\d*)$/.test(voice[1]) ? choice.voice : choice.lead;   // the Harmony lane is sung too
       if (program !== null && program !== undefined) { given[voice[1]] = true; emit('%%MIDI program ' + program, true); }
     }
     pos += lines[i].length + 1;
@@ -7625,7 +7625,7 @@ function dawMidiBytes(take) {
     out.push(line);
     var voice = /^V:\s*(\w+)/.exec(trimmed);
     if (inBody && voice && choice && !given[voice[1]]) {
-      var program = voice[1] === 'Vocal' ? choice.voice : choice.lead;
+      var program = /^(Vocal|Harmony\d*)$/.test(voice[1]) ? choice.voice : choice.lead;   // the Harmony lane is sung too
       if (program !== null && program !== undefined) { given[voice[1]] = true; out.push('%%MIDI program ' + program); }
     }
   });
@@ -19352,7 +19352,7 @@ async function newTake(kind) {
 
 /* Vocal harmony: harmony voices on the sections chosen, made from the take's own vocal.  On the Score page of a song
    or a cover, in one of two ways:
-   - a take with its audio: Add vocal harmony makes a new take inside it, and Audition plays a section first;
+   - a take with its audio: Create take with new harmonies makes a new take, and Audition plays a section first;
    - a take still to be rendered (a new one, or one with its plan): the choices go with it, and the harmony is added as
      it is rendered.  With a score, by section; with none yet (the plan is still to be written), by kind of section,
      from the words' [chorus] and [verse] headings: every section of that kind the plan writes.
@@ -19362,8 +19362,51 @@ var VOCAL_HARMONY_VOICES = ['third_above', 'third_below', 'sixth_below', 'fifth_
 // Where each voice starts in the mix, as the server has it (vocalharmony.VOICES): a level in dB, a place -100..100.
 var VOCAL_HARMONY_MIX = {
   third_above: { level_db: -8, pan: -40 }, third_below: { level_db: -9, pan: 40 }, sixth_below: { level_db: -9, pan: 40 },
-  fifth_above: { level_db: -10, pan: 25 }, octave_below: { level_db: -10, pan: 0 }, double: { level_db: -9, pan: 20 }
+  fifth_above: { level_db: -10, pan: 25 }, octave_below: { level_db: -10, pan: 0 }, double: { level_db: -9, pan: 20 },
+  written: { level_db: -8, pan: -30 }      // the notes written in the piano roll's Harmony lane (vocalharmony.WRITTEN_MIX)
 };
+
+/* The piano roll's Harmony lane: notes written in V: Harmony (Harmony2, Harmony3 where they are stacked), kept in the
+   score and sung by the take's own voice after it is rendered; the engine never sees them (writtenharmony.py).
+   The sections whose lane has notes, by index as scoreSectionSpans counts them (-1 before the first, or in a score
+   with none). */
+function writtenHarmonySections(abc) {
+  var found = [], index = -1, inLane = false;
+  String(abc || '').split('\n').forEach(function (raw) {
+    var line = raw.trim();
+    if (/^%[ \t]*[A-Za-z][\w -]*?[ \t]*$/.test(line)) { index++; inLane = false; return; }
+    if (line.charAt(0) === '%') { inLane = false; return; }
+    var voice = /^V:\s*(\S+)/.exec(line);
+    if (voice) { inLane = /^Harmony\d*$/.test(voice[1]); return; }
+    if (!inLane || /^[A-Za-z]:/.test(line)) { return; }
+    if (/[A-Ga-g]/.test(line.replace(/"[^"]*"/g, '').replace(/\[[A-Za-z]:[^\]]*\]/g, '')) && found.indexOf(index) < 0) {
+      found.push(index);
+    }
+  });
+  return found;
+}
+
+// The score without its Harmony lane, its spacing aside: two scores the same but for the lane read the same.
+function withoutWrittenHarmony(abc) {
+  var inLane = false;
+  return String(abc || '').split('\n').filter(function (raw) {
+    var line = raw.trim();
+    var voice = /^V:\s*(\S+)/.exec(line);
+    if (voice) { inLane = /^Harmony\d*$/.test(voice[1]); } else if (line.charAt(0) === '%') { inLane = false; }
+    return !inLane && line;
+  }).map(function (line) { return line.replace(/\s+/g, ''); }).join('\n');
+}
+
+/* The score a harmony is made with for a take with its audio: the editor's, when it differs from the take's only in
+   its Harmony lane (written in the piano roll since the take was opened), else the take's own.  { abc, sent (the
+   editor's score is to be sent), held (the editor has lane notes that wait on the score's other changes) }. */
+function vocalHarmonyScore(take) {
+  var own = take.abc || '';
+  var editing = $('abc') ? $('abc').value : own;
+  if (editing === own) { return { abc: own, sent: false, held: false }; }
+  if (withoutWrittenHarmony(editing) === withoutWrittenHarmony(own)) { return { abc: editing, sent: true, held: false }; }
+  return { abc: own, sent: false, held: writtenHarmonySections(editing).length > 0 };
+}
 // How many voices one section may have: Settings, Audio, Takes & Stems (harmony.max_voices), 1 to 6, 3 unless changed.
 function vocalHarmonyMax() {
   var most = parseInt(setting('harmony.max_voices', '3'), 10);
@@ -19371,10 +19414,10 @@ function vocalHarmonyMax() {
 }
 function vocalHarmonyVoiceName(id) {
   return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
-    fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
+    fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double'), written: t('Written notes') })[id] || id;
 }
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
-  busy: false, hearing: null, player: null, asking: 0, heard: [] };
+  busy: false, hearing: null, player: null, asking: 0, heard: [], written: [], score: null };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
    none) } for one still to be rendered, or null where there is no harmony to choose. */
@@ -19387,7 +19430,7 @@ function vocalHarmonyPlace() {
   return { mode: 'pending', take: take };
 }
 
-// The take with its audio the box is about, for Add vocal harmony and Audition; null when it is about a new one.
+// The take with its audio the box is about, for Create take with new harmonies and Audition; null when it is about a new one.
 function vocalHarmonyTake() {
   var place = vocalHarmonyPlace();
   return place && place.mode === 'heard' ? place.take : null;
@@ -19418,11 +19461,22 @@ function vocalHarmonyParts(words) {
   return parts;
 }
 
-// The voices picked in any row, in the list's order.
+// The voices picked in any row, in the list's order, and the written notes where the Harmony lane has some.
 function vocalHarmonyUsed() {
+  var chosen = vocalHarmonyChosen();
   return VOCAL_HARMONY_VOICES.filter(function (voice) {
-    return Object.keys(VocalHarmony.picks).some(function (k) { return (VocalHarmony.picks[k] || []).indexOf(voice) >= 0; });
+    return Object.keys(chosen).some(function (k) { return chosen[k].indexOf(voice) >= 0; });
+  }).concat((VocalHarmony.written || []).length ? ['written'] : []);
+}
+
+// The voices picked for each section, those whose notes are written in the Harmony lane left out (the written notes
+// take their place).
+function vocalHarmonyChosen() {
+  var chosen = {};
+  Object.keys(VocalHarmony.picks).forEach(function (k) {
+    if ((VocalHarmony.picks[k] || []).length && (VocalHarmony.written || []).indexOf(Number(k)) < 0) { chosen[k] = VocalHarmony.picks[k]; }
   });
+  return chosen;
 }
 
 function vocalHarmonyMixOf(voice) {
@@ -19497,13 +19551,17 @@ function paintVocalHarmony(force) {
   // a plan), or with none there, from the words.
   // Rendered with no score, there are no sections to find: the harmony is on the whole song.
   var off = !heard && typeof noScore === 'function' && noScore();
-  var abc = heard ? take.abc || '' : (off ? '' : $('abc').value);
+  var score = heard ? vocalHarmonyScore(take) : null;
+  var abc = heard ? score.abc : (off ? '' : $('abc').value);
   var spans = scoreSectionSpans(abc);
   var byPart = !heard && !spans.length && !off;
   var parts = byPart ? vocalHarmonyParts($('lyrics').value) : [];
+  var written = byPart || off ? [] : writtenHarmonySections(abc);
   var key = place.mode + '|' + (take ? take.id : 'new') + '|' + abc.length + '|' + (take && take.duration || 0) + '|' +
     parts.map(function (part) { return part.at; }).join(',') +
-    '|' + off;
+    '|' + off + '|' + written.join(',') + '|' + (score ? score.sent + ',' + score.held : '');
+  VocalHarmony.written = written;
+  VocalHarmony.score = score;
   if (key === VocalHarmony.key && !force) { return; }
   var who = place.mode + '|' + (take ? take.id : 'new');
   if (!VocalHarmony.key || VocalHarmony.key.split('|').slice(0, 2).join('|') !== who) {
@@ -19532,8 +19590,10 @@ function paintVocalHarmony(force) {
     });
   $('harmony-list').innerHTML = rows.map(function (row) {
     var at = row.at;
-    var picked = VocalHarmony.picks[at] || [];
-    var chips = VOCAL_HARMONY_VOICES.map(function (voice) {
+    var penned = written.indexOf(Number(at)) >= 0;
+    var picked = penned ? [] : VocalHarmony.picks[at] || [];
+    var chips = penned ? '<span class="harmony-written muted" title="' + esc(t('Change them in the piano roll\'s Harmony lane')) + '">' +
+      esc(t('Notes written in the piano roll')) + '</span>' : VOCAL_HARMONY_VOICES.map(function (voice) {
       var on = picked.indexOf(voice) >= 0;
       return '<button type="button" class="chip compact' + (on ? ' active' : '') + '" data-hsec="' + esc(at) + '" data-hvoice="' + voice + '"' +
         ' aria-pressed="' + on + '">' + esc(vocalHarmonyVoiceName(voice)) + '</button>';
@@ -19541,14 +19601,14 @@ function paintVocalHarmony(force) {
     var when = row.start ? '<span class="struct-time">' + row.start + '</span>' : '';
     VocalHarmony.names[at] = row.name;
     VocalHarmony.order.push(at);
-    if (picked.length) { named.push(row.start ? row.name + ' ' + row.start : row.name); }
+    if (picked.length || penned) { named.push(row.start ? row.name + ' ' + row.start : row.name); }
     var hearing = VocalHarmony.hearing === at;
-    var hear = heard && picked.length ? '<button type="button" class="chip compact action harmony-hear' + (hearing ? ' active' : '') +
+    var hear = heard && (picked.length || penned) ? '<button type="button" class="chip compact action harmony-hear' + (hearing ? ' active' : '') +
       '" data-hhear="' + esc(at) + '" title="' + esc(t('Hear this section with its harmony, as the new take will have it')) + '">' +
       esc(hearing ? t('Stop') : t('Audition')) + '</button>' : '';
     var clear = picked.length ? '<button type="button" class="chip compact action harmony-clear" data-hclear="' + esc(at) + '" title="' +
       esc(t('Take the harmony off this section')) + '">' + esc(t('Clear')) + '</button>' : '';
-    return '<li class="struct-row struct-fixed' + (picked.length ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
+    return '<li class="struct-row struct-fixed' + (picked.length || penned ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
       when + '<span class="harmony-voices">' + chips + '</span>' + hear + clear + '</li>';
   }).join('');
   // Folded, the heading still says where the harmonies are.
@@ -19576,6 +19636,9 @@ function paintVocalHarmony(force) {
   } else if (byPart && !parts.length) {
     note = t('Head the words\' sections with [verse], [chorus] and so on to choose harmony for them, or write the plan first.');
   }
+  if (heard && score.held) {
+    note = t('The Harmony notes in the piano roll are sung once this score\'s other changes are rendered.');
+  }
   $('harmony-note').textContent = note;
   paintVocalHarmonyButton();
 }
@@ -19587,10 +19650,11 @@ function vocalHarmonyWanted() {
   if (!place || place.mode !== 'pending' || !$('harmony-box')) { return undefined; }
   paintVocalHarmony();
   var picks = {};
-  Object.keys(VocalHarmony.picks).forEach(function (k) {
-    if ((VocalHarmony.picks[k] || []).length && VocalHarmony.order.indexOf(k) >= 0) { picks[k] = VocalHarmony.picks[k]; }
+  var chosen = vocalHarmonyChosen();
+  Object.keys(chosen).forEach(function (k) {
+    if (VocalHarmony.order.indexOf(k) >= 0) { picks[k] = chosen[k]; }
   });
-  if (!Object.keys(picks).length) { return {}; }
+  if (!Object.keys(picks).length && !VocalHarmony.written.length) { return {}; }
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
   var wanted = VocalHarmony.byPart ? { parts: picks, voices: voices } : { sections: picks, voices: voices };
@@ -19608,9 +19672,11 @@ function paintVocalHarmonyMix() {
     // The sections it sings in come first (each name once: three choruses read "Chorus"), so a row says which harmony
     // it is.
     var where = [];
+    var chosen = vocalHarmonyChosen();
     VocalHarmony.order.forEach(function (k) {
       var section = String((VocalHarmony.names || {})[k] || '').replace(/\s+\d+$/, '');
-      if (section && (VocalHarmony.picks[k] || []).indexOf(voice) >= 0 && where.indexOf(section) < 0) { where.push(section); }
+      var sings = voice === 'written' ? VocalHarmony.written.indexOf(Number(k)) >= 0 : (chosen[k] || []).indexOf(voice) >= 0;
+      if (section && sings && where.indexOf(section) < 0) { where.push(section); }
     });
     var name = (where.length ? '<span class="harmony-mix-where">' + esc(where.join(', ')) + ' \u00b7 </span>' : '') +
       esc(vocalHarmonyVoiceName(voice));
@@ -19651,16 +19717,18 @@ async function auditionVocalHarmony(at) {
   var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
   if (button) { button.classList.add('active'); button.textContent = t('Stop'); }
   if (!$('audio').paused) { togglePlay(State.playing); }   // one thing playing at a time
-  var sections = {};
-  Object.keys(VocalHarmony.picks).forEach(function (k) { if ((VocalHarmony.picks[k] || []).length) { sections[k] = VocalHarmony.picks[k]; } });
+  var sections = vocalHarmonyChosen();
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
-  var body = JSON.stringify({ sections: sections, voices: voices, section: at, sung_by: vocalHarmonySungBy() });
+  var asked = { sections: sections, voices: voices, section: at, sung_by: vocalHarmonySungBy() };
+  var score = vocalHarmonyScore(take);
+  if (score.sent) { asked.abc = score.abc; }
+  var body = JSON.stringify(asked);
   // An audition heard before with the same choices plays again at once.  The choices are written in a fixed order,
   // so the same ones always read the same; a few are kept, the oldest given up first.
   var memo = take.id + '|' + at + '|' + JSON.stringify(Object.keys(sections).sort().map(function (k) { return [k, sections[k]]; })) +
     '|' + JSON.stringify(Object.keys(voices).sort().map(function (v) { return [v, voices[v].level_db, voices[v].pan]; })) +
-    '|' + vocalHarmonySungBy();
+    '|' + vocalHarmonySungBy() + '|' + (score.sent ? score.abc : '');
   var kept = VocalHarmony.heard.filter(function (item) { return item.memo === memo; })[0];
   if (kept) {
     playVocalHarmonyAudition(kept.url, ticket);
@@ -19724,7 +19792,7 @@ function vocalHarmonyPicked() {
 function paintVocalHarmonyButton() {
   var button = $('harmony-make');
   if (button) { button.disabled = VocalHarmony.busy || !vocalHarmonyPicked(); }
-  if ($('harmony-clear-all')) { $('harmony-clear-all').classList.toggle('hidden', !vocalHarmonyPicked()); }
+  if ($('harmony-clear-all')) { $('harmony-clear-all').classList.toggle('hidden', !Object.keys(vocalHarmonyChosen()).length); }
   // With harmonies chosen on a take with its audio, say which button adds them: Render this score does not.
   if ($('harmony-make-hint')) {
     $('harmony-make-hint').classList.toggle('hidden', VocalHarmony.mode !== 'heard' || !vocalHarmonyPicked());
@@ -19734,16 +19802,16 @@ function paintVocalHarmonyButton() {
 async function makeVocalHarmony() {
   var take = vocalHarmonyTake();
   if (!take || !vocalHarmonyPicked() || VocalHarmony.busy) { return; }
-  var sections = {};
-  Object.keys(VocalHarmony.picks).forEach(function (k) { if ((VocalHarmony.picks[k] || []).length) { sections[k] = VocalHarmony.picks[k]; } });
+  var sections = vocalHarmonyChosen();
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
+  var asked = { sections: sections, voices: voices, sung_by: vocalHarmonySungBy() };
+  var score = vocalHarmonyScore(take);
+  if (score.sent) { asked.abc = score.abc; }
   VocalHarmony.busy = true;
   paintVocalHarmonyButton();
   try {
-    var made = await api('/api/takes/' + take.id + '/vocal-harmony', {
-      method: 'POST', body: JSON.stringify({ sections: sections, voices: voices, sung_by: vocalHarmonySungBy() })
-    });
+    var made = await api('/api/takes/' + take.id + '/vocal-harmony', { method: 'POST', body: JSON.stringify(asked) });
     loadTakes();
     if (made.rendered) {     // its harmony was in its audio (imported so): rendered again, which the job pill follows
       $('harmony-note').textContent = t('Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.', { title: made.title });
@@ -19854,13 +19922,18 @@ function wireVocalHarmony() {
       VocalHarmony.yue2 = $('harmony-yue2').checked;
     });
   }
-  // A take still to come follows the score box and the words as they are typed (rows by section, or by kind).
+  // A take still to come follows the score box and the words as they are typed (rows by section, or by kind); a take
+  // with its audio follows the score box for notes written in the piano roll's Harmony lane.
   var follow = null;
   function later() {
     clearTimeout(follow);
     follow = setTimeout(function () { if (VocalHarmony.mode !== 'heard') { paintVocalHarmony(); } }, 400);
   }
-  if ($('abc')) { $('abc').addEventListener('input', later); }
+  function lane() {
+    clearTimeout(follow);
+    follow = setTimeout(function () { paintVocalHarmony(); }, 400);
+  }
+  if ($('abc')) { $('abc').addEventListener('input', lane); }
   if ($('lyrics')) { $('lyrics').addEventListener('input', later); }
   $('harmony-box').addEventListener('toggle', function () { if ($('harmony-box').open) { paintVocalHarmony(true); } });
   if ($('harmony-clear-all')) {

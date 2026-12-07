@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "선택한 섹션에 이 테이크 자신의 목소리로 부르는 하모니를 더합니다. 새 테이크가 만들어지고 이 테이크는 그대로 남습니다.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "이 테이크는 녹음한 목소리로 불렸습니다. 하모니는 그 목소리로, 또는 그 전 렌더의 YuE2 자체 목소리로 부를 수 있어 리드 뒤에 다른 가수를 둘 수 있습니다",
  "Sing the harmony in YuE2's own voice": "하모니를 YuE2 자체 목소리로 부르기",
- "Add vocal harmony": "보컬 하모니 추가",
+ "Create take with new harmonies": "새 하모니로 테이크 만들기",
  "Take the harmony off every section": "모든 섹션의 하모니 지우기",
  "Clear all": "모두 지우기",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "참고: '보컬 하모니 추가'를 클릭하면 원래 연주는 그대로 두고 고른 하모니를 더한 새 테이크가 만들어집니다. '이 악보 렌더링'은 하모니 없이 곡을 다시 렌더링합니다.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "참고: '새 하모니로 테이크 만들기'를 클릭하면 원래 연주는 그대로 두고 고른 하모니를 더한 새 테이크가 만들어집니다. '이 악보 렌더링'은 하모니 없이 곡을 다시 렌더링합니다.",
  "Render as soon as the plan is ready": "계획이 준비되면 바로 렌더링",
  "Create cover": "커버 만들기",
  "Write score plan": "악보 계획 쓰기",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "보컬 하모니 일부 생략: 이유는 마우스를 올려 확인",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "이 하모니로 '{title}'을(를) 다시 렌더링하는 중: 이 테이크의 하모니는 오디오의 일부입니다.",
  "this take's harmony is in its audio and it has no score to render again": "이 테이크의 하모니는 오디오에 들어 있고, 다시 렌더링할 악보가 없습니다",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "이 테이크의 하모니는 오디오에 들어 있어 다른 하모니로 미리 들을 수 없습니다: '보컬 하모니 추가'가 새 하모니로 다시 렌더링합니다"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "이 테이크의 하모니는 오디오에 들어 있어 다른 하모니로 미리 들을 수 없습니다: '새 하모니로 테이크 만들기'가 새 하모니로 다시 렌더링합니다",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "하모니 음표 추가(초록), 테이크 자신의 목소리로 부름 • 또는 선택한 음표를 하모니로 이동",
+ "● Harmony": "● 하모니",
+ "Written notes": "직접 쓴 음표",
+ "Change them in the piano roll's Harmony lane": "피아노 롤의 하모니 레인에서 바꾸세요",
+ "Notes written in the piano roll": "피아노 롤에 쓴 음표",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "피아노 롤의 하모니 음표는 이 악보의 다른 변경 사항이 렌더링되면 불립니다.",
+ "Move to Harmony": "하모니로 이동",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "선율은 보컬 레인에 두고, 그 위에 쌓인 음표는 테이크 자신의 목소리가 부르는 하모니 레인으로 옮깁니다",
+ "this score has changes besides its Harmony lane: render it to hear them": "이 악보에는 하모니 레인 외의 변경 사항이 있습니다: 들으려면 렌더링하세요"
 }

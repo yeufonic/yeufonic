@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Harmoniestemmen in de delen die je kiest, gezongen door de eigen stem van deze take. Een nieuwe take: deze blijft zoals hij is.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "De take wordt gezongen met een opgenomen stem: de harmonie kan door die stem worden gezongen, of door YuE2's eigen stem uit de render ervoor, voor een andere zanger achter de leadzang",
  "Sing the harmony in YuE2's own voice": "Zing de harmonie met YuE2's eigen stem",
- "Add vocal harmony": "Vocale harmonie toevoegen",
+ "Create take with new harmonies": "Take maken met nieuwe harmonieën",
  "Take the harmony off every section": "De harmonie van alle delen halen",
  "Clear all": "Alles wissen",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Let op: klik op Vocale harmonie toevoegen om een nieuwe take te maken die de oorspronkelijke uitvoering behoudt, met je gekozen harmonieën erbij. Deze partituur renderen rendert het nummer opnieuw, zonder ze.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Let op: klik op Take maken met nieuwe harmonieën om een nieuwe take te maken die de oorspronkelijke uitvoering behoudt, met je gekozen harmonieën erbij. Deze partituur renderen rendert het nummer opnieuw, zonder ze.",
  "Render as soon as the plan is ready": "Renderen zodra het plan klaar is",
  "Create cover": "Cover maken",
  "Write score plan": "Partituurplan schrijven",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Vocale harmonie hier en daar weggelaten: wijs aan om te zien waarom",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "“{title}” wordt opnieuw gerenderd met deze harmonie: de harmonie van deze take is deel van zijn audio.",
  "this take's harmony is in its audio and it has no score to render again": "de harmonie van deze take zit in zijn audio en hij heeft geen partituur om opnieuw te renderen",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "de harmonie van deze take zit in zijn audio, dus hij kan niet met een andere worden beluisterd: Vocale harmonie toevoegen rendert hem opnieuw met de nieuwe"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "de harmonie van deze take zit in zijn audio, dus hij kan niet met een andere worden beluisterd: Take maken met nieuwe harmonieën rendert hem opnieuw met de nieuwe",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Harmonienoten toevoegen (groen), gezongen door de eigen stem van de take • of geselecteerde noten naar Harmonie verplaatsen",
+ "● Harmony": "● Harmonie",
+ "Written notes": "Geschreven noten",
+ "Change them in the piano roll's Harmony lane": "Wijzig ze in de Harmonie-baan van de pianorol",
+ "Notes written in the piano roll": "Noten geschreven in de pianorol",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "De harmonienoten in de pianorol worden gezongen zodra de andere wijzigingen van deze partituur gerenderd zijn.",
+ "Move to Harmony": "Naar Harmonie verplaatsen",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Houd de melodie in de Vocal-baan en verplaats de noten die erop gestapeld zijn naar de Harmonie-baan, die de eigen stem van de take zingt",
+ "this score has changes besides its Harmony lane: render it to hear them": "deze partituur heeft wijzigingen naast de Harmonie-baan: render haar om ze te horen"
 }
