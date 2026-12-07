@@ -54,7 +54,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Languages:** the app and its user guide in fifteen languages, machine-translated: English (US and UK), Simplified and Traditional Chinese, Japanese, Korean, German, Dutch, French, Italian, Russian, Spanish (Spain and Latin America) and Portuguese (Brazil and Portugal).
 - **Vintage mastering rack:** a skeuomorphic channel strip with a 1073-style EQ, a seven-band parametric equalizer you shape by dragging its bands on a graph over the live spectrum, vintage compressor, stereo imager, and master limiter with tube warmth to polish and master any take in real time.
 - **3D Space:** a module of the mastering rack that places a take around you on headphones, from the mix or stem by stem, and saves it for headphones or as 5.1 (FLAC or AC-3) for surround speakers.
-- **An MCP server (off by default):** let an AI agent such as Claude Code make songs, covers and instrumentals, sing them in your recorded voices, try them other ways, jam on them, give them pictures, gather them into playlists and tidy the library, in your own words. See [Using Yeufonic from an AI agent](app/static/guide.md#using-yeufonic-from-an-ai-agent-mcp).
+- **An MCP server (off by default):** let an AI agent such as Claude Code make songs, covers and instrumentals, sing them in your recorded voices, add vocal harmony, try them other ways, jam on them, give them pictures, gather them into playlists and tidy the library, in your own words. See [Using Yeufonic from an AI agent](app/static/guide.md#using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** split any take into vocals, drums, bass and more, or into vocals and a backing track.
 - **For a DAW:** save a take as one zip of its audio, stems, MIDI, score and chord chart.
 - **A library:** spaces, stars, and every take's settings kept so it can be made again.
@@ -214,7 +214,8 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   search finds takes by their notes, and a take's recipe file carries its note.
 - **A take's recipe as a file.** Save a take's words, score, seeds and settings as a small file, alone or beside
   the audio and, for a cover, its recording, and import it as the same take on either engine: to keep a recipe, or
-  to share it with another Yeufonic user. A cover saved with its recording arrives whole, linked to that recording.
+  to share it with another Yeufonic user. A cover saved with its recording arrives whole, linked to that recording,
+  and a take's vocal harmony comes with it.
 - **Save a take as a video.** A take with a picture can be saved as an MP4 that shows the picture for the length
   of the song, which messaging apps such as WhatsApp send and play as a video rather than as a file.
 - **Save a take for a DAW.** One zip holding the take as a 24-bit WAV, its stems, the score as MIDI and ABC, a

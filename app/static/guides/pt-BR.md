@@ -726,9 +726,10 @@ acrescenta vozes de harmonia às seções que escolher, cantadas pela própria v
    um bom começo.
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e um **Pan**, seu lugar da esquerda para a
    direita. Valem em cada seção em que a voz canta; um clique duplo num controle o volta ao valor inicial.
-3. Numa take com áudio, **Ouvir** toca uma seção com a harmonia como a nova take terá (a primeira vez espera a
-   voz ser separada), e **Adicionar harmonia vocal** cria a nova take, ao lado desta, que fica como está. Uma seção com
-   harmonia fica marcada; o **Limpar** dela tira a harmonia, e **Limpar tudo** tira de todas as seções.
+3. Numa take com áudio, **Ouvir** toca uma seção com a harmonia como a nova take terá (a primeira vez espera a voz
+   ser separada), e **Adicionar harmonia vocal** cria a nova take, uma take própria no mesmo espaço, e esta fica
+   como está. Uma seção com harmonia fica marcada; o **Limpar** dela tira a harmonia, e **Limpar tudo** tira de
+   todas as seções.
 
 **Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
 take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um
@@ -1423,6 +1424,7 @@ Um arquivo de take é a receita de um take: tudo o que o fez, menos o áudio, nu
 - Qualquer um dos motores pode renderizá-lo: a mesma partitura e semente no mesmo motor dão um take muito parecido, no outro motor um diferente.
 - Um LoRA que ele cita e que não está instalado aqui é avisado na importação, para você instalá-lo ou escolher outro antes de renderizar.
 - Um take chega como o tipo com que foi salvo, com todas as configurações. Importe um zip salvo com o áudio, a gravação ou ambos, ou escolha o arquivo do take junto com a gravação: a gravação entra na biblioteca (ou a mesma que já está lá é usada) e o take é vinculado a ela; com o áudio, o take chega pronto para tocar. Um cover importado sem a gravação renderiza a própria partitura, e é vinculado à gravação assim que ela for importada ou escolhida para ele no editor.
+- **A harmonia vocal** vem junto, por seção da letra (o segundo refrão, por exemplo), com o nível e o lugar de cada voz. Importado sem o áudio, a harmonia é adicionada quando o take é renderizado. Importado com ele, a harmonia está nesse áudio, então uma harmonia nova renderiza o take de novo em vez de ir por cima.
 
 ### Uma imagem para cada take {#a-picture-for-each-take}
 
@@ -1869,6 +1871,7 @@ reconecte o agente (no Claude Code, `/mcp`). Reconecte também depois de reinici
 | “Escreva uma letra sobre um trem noturno, em tom falado” | O **Escrever letra** do próprio app, com as formas de música, linhas por seção e tons dele. O agente também pode escrever a letra por conta própria |
 | “Faça um cover de *a gravação* no estilo jazz” | Faz um cover a partir de uma gravação que já está na sua biblioteca. Precisa de uma partitura (transcreva-a antes no app). Sem letra sua, usa as palavras ouvidas na gravação |
 | “Que vozes eu tenho?”, “cante com a minha voz Night Singer, um pouco mais grave” | Lista suas vozes gravadas e faz uma música ou cover cantada com uma delas, ou renderiza um take de novo com uma, com configurações próprias para esse take (formante, mistura, semelhança e o resto), como as **configurações** da voz no editor |
+| “Coloque uma terça acima nos refrões”, “…e um dobro no último” | **Harmonia vocal**: num take pronto, um take novo com as vozes, e o original fica como está; pedida com uma música ou cover nova, ou ao renderizar, é adicionada quando o take renderiza. As seções são nomeadas como a letra as nomeia (“chorus 2”), ou pelo tipo para todas daquele tipo |
 | “Toque” | Abre o take no seu navegador, onde ele toca |
 | “Ponha estrela nesse”, “chame de Sunrise”, “mova para o espaço Folk” | Põe estrela, renomeia ou move um take |
 | “Renderize de novo com uma seed nova”, “pare isso” | Renderiza um take de novo, ou cancela um em andamento |
@@ -1943,6 +1946,7 @@ dizer ao seu agente qual quer.
 | `list_recordings`, `transcribe_recording` | Mostra as gravações da biblioteca e se cada uma tem partitura; transcreve a que não tem |
 | `list_style_loras` | Os LoRAs de estilo instalados, com as palavras-gatilho e as forças salvas com eles |
 | `list_voices` | Suas vozes gravadas, se cada uma está pronta e seus padrões. `make_song`, `make_cover` e `render_take` recebem uma pelo nome, com configurações próprias para esse take; `get_take` diz qual voz cantou um take |
+| `add_vocal_harmony` | Vozes de harmonia nas seções nomeadas de um take pronto, como take novo. `make_song`, `make_cover` e `render_take` aceitam `vocal_harmony` para adicioná-las ao renderizar; `get_take` lista as seções de um take e a harmonia que ele tem |
 | `list_spaces`, `move_take`, `create_space` | Os espaços e o que cada um contém; move um take para outro; cria um espaço novo |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | As playlists e os takes de uma; cria uma; põe ou tira takes |
 | `make_picture` | Uma imagem nova para um take, com um link que a abre. `get_take` também dá o link para a imagem de um take |

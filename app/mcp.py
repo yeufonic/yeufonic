@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from . import recipe as recipes
+from . import vocalharmony
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 Api = Callable[..., Awaitable[Any]]      # api(method, path, json=None, params=None) -> the route's JSON
@@ -90,6 +91,27 @@ _VOICE = {
                                                "its vocal sung again in that voice."},
     "voice_settings": _VOICE_SETTINGS,
 }
+# Vocal harmony: copies of the take's own lead, retuned to sing with it, on the sections asked for.  Sections are named
+# as the words name them, with their number among those of their kind ("chorus 2"); a kind alone ("chorus") is every
+# one of that kind, and "whole song" every section.
+WHOLE_SONG = "whole song"
+_HARMONY_SECTIONS = {"type": "object", "description": "The sections to harmonise, each with its voices (up to the number "
+                     "Settings allows, 3 unless changed): by kind and number as the words name them, such as \"chorus 2\" "
+                     "for the second chorus; a kind alone, such as \"chorus\", for every chorus; \"whole song\" for all of "
+                     "it. Voices: " + ", ".join(vocalharmony.VOICES) + ".",
+                     "additionalProperties": {"type": "array", "items": {"type": "string", "enum": list(vocalharmony.VOICES)}}}
+_HARMONY_MIX = {"type": "object", "description": "Each voice's level and place, by voice; left out, its own: about -8 to "
+                f"-10 dB. level_db, {vocalharmony.LEVEL_MIN:g} to {vocalharmony.LEVEL_MAX:g}, is against the lead; pan, "
+                f"{vocalharmony.PAN_MIN} (left) to {vocalharmony.PAN_MAX} (right), is where it sits.",
+                "additionalProperties": {"type": "object", "properties": {"level_db": {"type": "number"},
+                                                                          "pan": {"type": "number"}}}}
+_HARMONY_SUNG_BY = {"type": "string", "enum": ["take", "yue2"], "description": "On a take sung in a recorded voice: "
+                    "\"take\" (the default) has that voice sing the harmony, \"yue2\" has YuE2's own voice sing it, from "
+                    "the render before the voice sang it."}
+_VOCAL_HARMONY = {"vocal_harmony": {"type": "object", "description": "Harmony voices added as the take is rendered, sung "
+                  "by the take's own voice: such as {\"sections\": {\"chorus\": [\"third_above\"]}}. Not for an "
+                  "instrumental.", "properties": {"sections": _HARMONY_SECTIONS, "voices": _HARMONY_MIX,
+                                                    "sung_by": _HARMONY_SUNG_BY}}}
 _SONG_ONLY = {
     "follow_structure": {"type": "boolean", "description": "Plan exactly the sections the lyrics name, in order, and no others. "
                                                           "Default false: the planner may add an intro, an outro or an interlude, or "
@@ -188,7 +210,7 @@ TOOLS: list[dict] = [
             "lora_planner": {"type": "number", "description": "How strongly it shapes the plan, 0 to 3. Default: the strength saved with it."},
             "lora_sound": {"type": "number", "description": "How strongly it shapes the sound, 0 to 3. Default: the strength saved with it."},
             "render": {"type": "boolean", "description": "Render as well as plan. Default true."},
-            **_INTERPRETATION, **_PLANNING, **_LOCKS, **_SONG_ONLY, **_VOICE}},
+            **_INTERPRETATION, **_PLANNING, **_LOCKS, **_SONG_ONLY, **_VOICE, **_VOCAL_HARMONY}},
     },
     {
         "name": "list_recordings",
@@ -216,7 +238,7 @@ TOOLS: list[dict] = [
                                                            "trigger word is added to the style for you."},
             "lora_planner": {"type": "number", "description": "How strongly it shapes the plan, 0 to 3. Default: the strength saved with it."},
             "lora_sound": {"type": "number", "description": "How strongly it shapes the sound, 0 to 3. Default: the strength saved with it."},
-            **_INTERPRETATION, **_LOCKS, **_VOICE}},
+            **_INTERPRETATION, **_LOCKS, **_VOICE, **_VOCAL_HARMONY}},
     },
     {
         "name": "list_voices",
@@ -324,11 +346,27 @@ TOOLS: list[dict] = [
         "name": "render_take",
         "description": "Render a planned take, or render a finished one again (with new_seed for a different result). With "
                        "voice, it is sung in that recorded voice this time (\"none\" for the model's own singing); left out, it "
-                       "keeps the voice it had.",
+                       "keeps the voice it had. With vocal_harmony, that harmony is added as it renders ({} for none); left "
+                       "out, it keeps the harmony it was asked for. To harmonise a finished take without rendering it again, "
+                       "use add_vocal_harmony.",
         "inputSchema": {"type": "object", "required": ["take_id"], "properties": {
             "take_id": {"type": "string"},
             "new_seed": {"type": "boolean"},
             **_VOICE,
+            **_VOCAL_HARMONY,
+        }},
+    },
+    {
+        "name": "add_vocal_harmony",
+        "description": "Add harmony voices to a finished song or cover: a new take with them, the original left as it is. "
+                       "They are made from the take's own vocal, retuned, without rendering, in a minute or two. get_take "
+                       "lists the take's `sections` by the names to use. A take imported with its harmony already in its "
+                       "audio is rendered again with the new one instead. Follow it with wait_for_take.",
+        "inputSchema": {"type": "object", "required": ["take_id", "sections"], "properties": {
+            "take_id": {"type": "string"},
+            "sections": _HARMONY_SECTIONS,
+            "voices": _HARMONY_MIX,
+            "sung_by": _HARMONY_SUNG_BY,
         }},
     },
     {
@@ -586,7 +624,7 @@ def timed_structure(total: int) -> str:
 JAM_SPACE = "__jam__"
 TAKE_TOOLS = ("jam_roll", "try_more", "make_stems", "get_stems", "get_take", "wait_for_take", "move_take", "delete_take", "render_take", "cancel_take",
               "star_take", "rename_take", "sing_again", "make_variations", "new_words", "instrumental_from_take", "replan_take",
-              "take_out", "make_picture", "save_take_recipe")
+              "take_out", "make_picture", "save_take_recipe", "add_vocal_harmony")
 _BRIEF = ("id", "title", "kind", "status", "duration", "style", "favourite", "error")
 
 
@@ -618,9 +656,116 @@ async def _space_names(api: Api) -> dict:
     return {space["id"]: space["name"] for space in await api("GET", "/api/spaces")}
 
 
+_WORDS_HEAD = re.compile(r"^\s*\[([^\]]+)\]\s*$", re.M)
+
+
+def _words_sections(lyrics: str | None) -> list[str]:
+    """The sections of the words by kind, in order, as the page reads them: [Verse], [Chorus 2]; voice cues are not."""
+    kinds = []
+    for head in _WORDS_HEAD.finditer(lyrics or ""):
+        if re.search("voice", head.group(1), re.I):
+            continue
+        kind = vocalharmony.kind_of(head.group(1))
+        if vocalharmony.KIND.match(kind):
+            kinds.append(kind)
+    return kinds
+
+
+def _score_sections(abc: str | None) -> list[str]:
+    return [name for name, _, _ in vocalharmony.section_spans(abc)]
+
+
+def _harmony_asked(raw: Any, where: str = "vocal_harmony") -> dict | None:
+    """The harmony an agent asked for, by section name: {"sections": {name: [voice, ...]}, "voices": ..., "sung_by": ...},
+    names and voices in the app's spelling.  None for none asked."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict):
+        raise ApiRefused(f"{where} must be an object such as {{\"sections\": {{\"chorus\": [\"third_above\"]}}}}.")
+    sections = raw.get("sections")
+    if sections in (None, {}):
+        return None
+    if not isinstance(sections, dict):
+        raise ApiRefused("sections names each section, such as \"chorus 2\", with a list of its voices.")
+    out: dict[str, Any] = {"sections": {}}
+    for name, voices in sections.items():
+        if isinstance(voices, str):
+            voices = [voices]
+        if not isinstance(voices, list):
+            raise ApiRefused(f"the voices for '{name}' must be a list, such as [\"third_above\"].")
+        out["sections"][re.sub(r"\s+", " ", str(name).strip().lower())] = [
+            re.sub(r"[\s-]+", "_", str(v).strip().lower()) for v in voices]
+    mix = raw.get("voices")
+    if mix:
+        if not isinstance(mix, dict):
+            raise ApiRefused("voices gives each voice's level_db and pan, by voice.")
+        out["voices"] = {re.sub(r"[\s-]+", "_", str(k).strip().lower()): v for k, v in mix.items()}
+    if raw.get("sung_by"):
+        out["sung_by"] = str(raw["sung_by"]).strip().lower()
+    return out
+
+
+def _harmony_on(asked: dict, kinds: list[str]) -> dict[int, list[str]]:
+    """Each asked-for section as its place among `kinds` (the sections in order, by kind), -1 for the whole of a song
+    whose sections are not named.  A kind alone is every section of that kind; a numbered one wins over it."""
+    names = vocalharmony.numbered(kinds)
+    picks: dict[int, list[str]] = {}
+    ordered = sorted(asked["sections"].items(), key=lambda item: bool(vocalharmony.PART.match(item[0])))
+    for key, voices in ordered:
+        if key in (WHOLE_SONG, "whole", "all"):
+            for index in range(len(kinds)) if kinds else [-1]:
+                picks[index] = voices
+            continue
+        hits = [i for i, name in enumerate(names) if name == key] or [i for i, kind in enumerate(kinds) if kind == key]
+        if not hits:
+            there = ", ".join(names) if names else "none: use \"whole song\""
+            raise ApiRefused(f"there is no section called '{key}'. The sections are: {there}.")
+        for index in hits:
+            picks[index] = voices
+    return picks
+
+
+def _harmony_extra(asked: dict) -> dict:
+    return {key: asked[key] for key in ("voices", "sung_by") if asked.get(key)}
+
+
+def _harmony_pending(asked: dict, abc: str | None, lyrics: str | None) -> dict:
+    """A harmony to add as a take renders, by section of the words ("chorus 2"), so it lands on the plan's sections as
+    the plan writes them: the score's sections where it has any, else the words'."""
+    kinds = [vocalharmony.kind_of(name) for name in _score_sections(abc)] or _words_sections(lyrics)
+    if not kinds and not (abc or "").strip():
+        raise ApiRefused("the words name no sections ([Verse], [Chorus]) to put a harmony on.")
+    picks = _harmony_on(asked, kinds)
+    if not kinds:
+        return {"sections": {"-1": picks[-1]}, **_harmony_extra(asked)}
+    names = vocalharmony.numbered(kinds)
+    return {"parts": {names[index]: voices for index, voices in picks.items()}, **_harmony_extra(asked)}
+
+
+def _harmony_words(take: dict) -> dict | None:
+    """A take's harmony as an agent asks for one: sections by name, voices, who sings it."""
+    harmony = recipes.harmony_of(take)
+    if not harmony:
+        return None
+    sections = harmony.get("parts") or harmony.get("kinds") or {}
+    if harmony.get("sections"):
+        sections = {WHOLE_SONG: voices for voices in harmony["sections"].values()}
+    return {"sections": sections, **_harmony_extra(harmony)}
+
+
 def _full(take: dict, include_score: bool, spaces: dict | None = None, base: str = "") -> dict:
     out = {key: value for key, value in take.items()
-           if value is not None and key not in ("abc", "audio_path", "prompt_id", "live", "weak_dismissed", "voice_mix")}
+           if value is not None and key not in ("abc", "audio_path", "prompt_id", "live", "weak_dismissed", "voice_mix",
+                                                "vocal_harmony", "vocal_harmony_from")}
+    # The sections a harmony can be asked for on, by name, and the one it has.
+    names = vocalharmony.numbered([vocalharmony.kind_of(n) for n in _score_sections(take.get("abc"))])
+    if names and take.get("kind") != "instrumental":
+        out["sections"] = names
+    harmony = _harmony_words(take)
+    if harmony:
+        out["vocal_harmony"] = harmony
+    if take.get("vocal_harmony_from"):
+        out["harmony_made_from"] = take["vocal_harmony_from"]
     if spaces and take.get("space_id") in spaces:
         out["space"] = spaces[take["space_id"]]
     if take.get("live"):
@@ -997,6 +1142,9 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
             await _shape(api, args, body, planning=True, song=name == "make_song")
             if name == "make_song":
                 await _with_voice(api, args, body)
+                asked = _harmony_asked(args.get("vocal_harmony"))
+                if asked:
+                    body["vocal_harmony"] = _harmony_pending(asked, None, args["lyrics"])
             if name == "make_instrumental":
                 # What the person asked for, or a timed structure for the length: never bare, which fails.
                 body["structure"] = str(args.get("structure") or "").strip() or timed_structure(
@@ -1040,6 +1188,9 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
             await _with_lora(api, args, body)
             await _shape(api, args, body)
             await _with_voice(api, args, body)
+            asked = _harmony_asked(args.get("vocal_harmony"))
+            if asked:
+                body["vocal_harmony"] = _harmony_pending(asked, source.get("abc"), lyrics)
             made = await api("POST", "/api/takes", json=body)
             if isinstance(made, dict) and "id" in made:
                 return _text({"kind": "cover", **_brief(made, await _space_names(api))})     # the route's reply does not say
@@ -1362,8 +1513,28 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
         if name == "render_take":
             body = {"reseed": bool(args.get("new_seed"))}
             await _with_voice(api, args, body, none_allowed=True)
+            if "vocal_harmony" in args:
+                asked = _harmony_asked(args["vocal_harmony"])
+                if asked:
+                    take = await api("GET", f"/api/takes/{args['take_id']}")
+                    body["vocal_harmony"] = _harmony_pending(asked, take.get("abc"), take.get("lyrics"))
+                else:
+                    body["vocal_harmony"] = {}                       # none
             made = await api("POST", f"/api/takes/{args['take_id']}/render", json=body)
             return _text(made)
+        if name == "add_vocal_harmony":
+            asked = _harmony_asked({key: args.get(key) for key in ("sections", "voices", "sung_by")}, "sections")
+            if not asked:
+                return _text("choose the sections to harmonise and their voices, such as {\"chorus\": [\"third_above\"]}.", True)
+            take = await api("GET", f"/api/takes/{args['take_id']}")
+            kinds = [vocalharmony.kind_of(n) for n in _score_sections(take.get("abc"))]
+            picks = _harmony_on(asked, kinds)
+            made = await api("POST", f"/api/takes/{args['take_id']}/vocal-harmony",
+                             json={"sections": {str(k): v for k, v in picks.items()}, **_harmony_extra(asked)})
+            return _text({"id": made["id"], "short_id": made["id"][:6], "title": made["title"],
+                          "next": ("It is being rendered again with this harmony, as the harmony it had is in its audio. "
+                                   if made.get("rendered") else "The harmony is being made from the take's vocal. ")
+                                  + "Use wait_for_take on it; the original take is unchanged."})
         if name == "list_voices":
             return _text([{"name": v["name"], "id": v["id"], "short_id": v["id"][:6], "ready": v.get("state") == "ready",
                            "state": v.get("state"), "defaults": _voice_words(v)} for v in await _voices(api)])

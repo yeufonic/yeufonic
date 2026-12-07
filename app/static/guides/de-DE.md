@@ -727,9 +727,9 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
    links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.
 3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
-   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take, neben
-   diesem, der bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein **Leeren** nimmt die Harmonie weg, und
-   **Alle entfernen** nimmt sie von allen Teilen.
+   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take,
+   einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
+   **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen.
 
 **Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
 neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer
@@ -1424,6 +1424,7 @@ Eine Take-Datei ist das Rezept eines Takes: alles, woraus er entstand, außer se
 - Jede Engine kann ihn rendern: Dieselbe Partitur und derselbe Seed auf derselben Engine ergeben einen sehr ähnlichen Take, auf der anderen Engine einen anderen.
 - Ein genanntes LoRA, das hier nicht installiert ist, wird beim Import genannt, sodass du es installieren oder vor dem Rendern ein anderes wählen kannst.
 - Ein Take kommt als die Art an, als die er gespeichert wurde, mit allen Einstellungen. Importiere eine ZIP-Datei mit Audio, Aufnahme oder beidem, oder wähle die Take-Datei zusammen mit ihrer Aufnahme: Die Aufnahme kommt in die Bibliothek (oder dieselbe, die schon dort ist, wird verwendet) und der Take wird mit ihr verknüpft; mit seinem Audio kommt der Take fertig an, bereit zum Abspielen. Ein Cover ohne Aufnahme rendert seine eigene Partitur und wird mit seiner Aufnahme verknüpft, sobald sie importiert oder im Editor für ihn gewählt wird.
+- **Seine Gesangsharmonie** kommt mit, nach Abschnitt des Textes (etwa der zweite Refrain), mit Pegel und Platz jeder Stimme. Ohne sein Audio importiert, wird die Harmonie beim Rendern hinzugefügt. Mit Audio importiert, steckt die Harmonie in diesem Audio, daher rendert eine neue Harmonie den Take neu, statt sich darüberzulegen.
 
 ### Ein Bild für jeden Take {#a-picture-for-each-take}
 
@@ -1871,6 +1872,7 @@ verbinde den Agenten neu (in Claude Code `/mcp`). Verbinde auch nach einem Neust
 | „Schreib einen Text über einen Nachtzug, gesprochen“ | Das eigene **Songtext schreiben** der App, mit seinen Songformen, Zeilen pro Abschnitt und Klangarten. Der Agent kann Texte auch selbst schreiben |
 | „Mach ein Cover von *der Aufnahme* im Jazz-Stil“ | Macht ein Cover aus einer Aufnahme, die schon in deiner Bibliothek ist. Es braucht eine Partitur (transkribiere sie zuerst in der App). Ohne eigenen Text nutzt es die in der Aufnahme gehörten Wörter |
 | „Welche Stimmen habe ich?“, „sing es mit meiner Stimme Night Singer, etwas tiefer“ | Listet deine aufgenommenen Stimmen auf und macht einen Song oder ein Cover, gesungen in einer davon, oder rendert einen Take neu in einer, mit eigenen Einstellungen für diesen Take (Formant, Mischung, Ähnlichkeit und der Rest), wie die **Einstellungen** der Stimme im Editor |
+| „Leg eine Terz darüber auf die Refrains“, „…und eine Dopplung auf den letzten“ | **Gesangsharmonie**: bei einem fertigen Take ein neuer Take mit den Stimmen, der ursprüngliche bleibt, wie er ist; zusammen mit einem neuen Song oder Cover oder beim Rendern verlangt, beim Rendern hinzugefügt. Abschnitte werden so genannt, wie der Text sie nennt („chorus 2“), oder nach Art für alle davon |
 | „Spiel es ab“ | Öffnet den Take in deinem Browser, wo er spielt |
 | „Gib dem einen Stern“, „nenn es Sunrise“, „verschieb es in den Bereich Folk“ | Gibt einem Take einen Stern, benennt ihn um oder verschiebt ihn |
 | „Render es neu mit einem neuen Seed“, „stopp das“ | Rendert einen Take erneut oder bricht einen laufenden ab |
@@ -1945,6 +1947,7 @@ deinem Agenten sagen kannst, welches du meinst.
 | `list_recordings`, `transcribe_recording` | Zeigt die Aufnahmen in der Bibliothek und ob jede eine Partitur hat; transkribiert eine ohne |
 | `list_style_loras` | Die installierten Stil-LoRAs, mit ihren Triggerwörtern und den mit ihnen gespeicherten Stärken |
 | `list_voices` | Deine aufgenommenen Stimmen, ob jede bereit ist, und ihre Voreinstellungen. `make_song`, `make_cover` und `render_take` nehmen eine beim Namen, mit eigenen Einstellungen für diesen Take; `get_take` sagt, welche Stimme einen Take gesungen hat |
+| `add_vocal_harmony` | Harmoniestimmen auf den genannten Abschnitten eines fertigen Takes, als neuer Take. `make_song`, `make_cover` und `render_take` nehmen `vocal_harmony`, um sie beim Rendern hinzuzufügen; `get_take` nennt die Abschnitte eines Takes und seine Harmonie |
 | `list_spaces`, `move_take`, `create_space` | Die Bereiche und was jeder enthält; verschiebt einen Take in einen anderen; macht einen neuen Bereich |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | Die Playlists und die Takes in einer; macht eine; legt Takes hinein oder nimmt sie heraus |
 | `make_picture` | Ein neues Bild für einen Take, mit einem Link, der es öffnet. `get_take` gibt auch den Link zum Bild eines Takes |

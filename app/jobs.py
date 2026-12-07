@@ -1733,8 +1733,14 @@ async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
         log.info("Vocal harmony added to '%s' (%s) as it was rendered: %s on %d phrases, key from the %s%s",
                  title, take_id, ", ".join(stats["voices"]), stats["phrases"], stats["key"], vocalharmony.lost_words(stats))
     except Exception as exc:  # noqa: BLE001
-        (harmony_parts(dest) / "dry.flac").unlink(missing_ok=True)
         dest.with_name(dest.stem + ".harmony" + dest.suffix).unlink(missing_ok=True)
+        # The take as rendered is still its own before-harmony: kept as its dry.flac, so a take whose harmony is
+        # asked for but has no dry.flac is one whose audio holds its harmony (imported with its audio).
+        dry = harmony_parts(dest) / "dry.flac"
+        with contextlib.suppress(OSError):
+            if not dry.is_file():
+                dry.parent.mkdir(parents=True, exist_ok=True)
+                os.link(dest, dry)
         notes.append(dict(note=f"No harmony was added: {exc}"))
         log.warning("Could not add vocal harmony to '%s' (%s); it keeps its audio as rendered: %s", title, take_id, exc)
     # Each note a line of its own, so the page translates each on its own.
@@ -3970,6 +3976,8 @@ async def run_harmony_job(take_id: str) -> None:
         if fresh_take:
             await asyncio.to_thread(write_take_note, fresh_take, dest)
         await asyncio.to_thread(ensure_peaks, playing)
+        # It came with its take's picture; where that take had none, it gets one as any new take does.
+        art_for_new_take(take_id)
         log.info("Vocal harmony for '%s' (%s from %s) made in %.1fs: %s on %d phrases, key from the %s%s%s",
                  take.get("title") or take_id, take_id, source["id"], elapsed, ", ".join(stats["voices"]),
                  stats["phrases"], stats["key"], "" if fresh else ", vocal separated", vocalharmony.lost_words(stats))

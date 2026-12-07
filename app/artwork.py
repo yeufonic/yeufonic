@@ -172,6 +172,23 @@ def plain_path(take_id: str) -> Path:
     return art_dir() / f"{take_id}.plain"
 
 
+def copy_picture(src_id: str, dest_id: str) -> bool:
+    """The picture `src_id` shows, with what it was made from (its clean image, text layout, words and details), or its
+    mark that it is on the default background, given to `dest_id` as its own: for a new take of the same song.  Its
+    history stays with `src_id`.  Whether there was anything to copy."""
+    paths = (png_path, base_path, overlay_path, meta_path, drawn_path, thumb_path, words_path, plain_path)
+    copied = False
+    for path in paths:
+        src = path(src_id)
+        if src.is_file():
+            dest = path(dest_id)
+            tmp = dest.with_name(dest.name + ".tmp")
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dest)
+            copied = True
+    return copied
+
+
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.part")

@@ -172,13 +172,19 @@ def heard_take(**fields) -> dict:
     return {**take, "audio_path": str(path)}
 
 
-def test_harmony_is_a_new_take_inside_the_one_it_is_made_from(client):
+def test_harmony_is_a_new_take_of_its_own_with_its_takes_picture(client):
+    from app import artwork
     take = heard_take()
+    artwork.png_path(take["id"]).parent.mkdir(parents=True, exist_ok=True)
+    artwork.png_path(take["id"]).write_bytes(b"the take's picture")
+    artwork.overlay_path(take["id"]).write_text("{}")
     made = client.post(f"/api/takes/{take['id']}/vocal-harmony",
                        json={"sections": {"1": ["third_above", "sixth_below"]},
                              "voices": {"third_above": {"level_db": -6, "pan": -55}}}).json()
     child = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
-    assert child["parent_id"] == take["id"] and child["vocal_harmony_from"] == take["id"]
+    assert child["parent_id"] is None and child["vocal_harmony_from"] == take["id"]
+    assert child["space_id"] == one("SELECT space_id FROM takes WHERE id = ?", (take["id"],))["space_id"]
+    assert artwork.png_path(made["id"]).read_bytes() == b"the take's picture" and artwork.overlay_path(made["id"]).exists()
     assert child["status"] == "queued" and not child["audio_path"]
     assert child["title"] == "Test song · vocal harmony"
     assert json.loads(child["vocal_harmony"]) == {"sections": {"1": ["third_above", "sixth_below"]},
@@ -187,11 +193,19 @@ def test_harmony_is_a_new_take_inside_the_one_it_is_made_from(client):
     assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
     source = one("SELECT * FROM takes WHERE id = ?", (take["id"],))
     assert source["audio_path"] == take["audio_path"] and source["vocal_harmony"] is None
-    # One made from a harmony take goes beside it, not inside it, and its title does not grow.
+    # One made from a harmony take is a take of its own too, and its title does not grow.  (A harmony take keeps the
+    # take before its harmony beside it, as dry.flac.)
     execute("UPDATE takes SET status = 'done', audio_path = ? WHERE id = ?", (take["audio_path"], made["id"]))
+    jobs.harmony_parts(Path(take["audio_path"])).mkdir(parents=True, exist_ok=True)
+    shutil.copy(take["audio_path"], jobs.harmony_parts(Path(take["audio_path"])) / "dry.flac")
     again = client.post(f"/api/takes/{made['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
     second = one("SELECT * FROM takes WHERE id = ?", (again["id"],))
-    assert second["parent_id"] == take["id"] and second["vocal_harmony_from"] == made["id"]
+    assert second["parent_id"] is None and second["vocal_harmony_from"] == made["id"]
+    # One made from a take inside another starts with the picture that take shows: the one it is inside.
+    inner = heard_take(parent_id=take["id"])
+    third = client.post(f"/api/takes/{inner['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
+    assert one("SELECT parent_id FROM takes WHERE id = ?", (third["id"],))["parent_id"] is None
+    assert artwork.png_path(third["id"]).read_bytes() == b"the take's picture"
     assert second["title"] == "Test song · vocal harmony"
 
 
@@ -551,3 +565,93 @@ def test_how_many_voices_a_section_may_have_is_a_setting(client):
     # Every stack size has its own spread, each voice set apart from the others.
     for size in range(1, len(vh.VOICES) + 1):
         assert len(set(vh.SPREAD[size])) == size
+
+
+LYRICS = "[verse]\nPaper on the water\n[chorus]\nSail away"
+MIX = {"third_above": {"level_db": -6.0, "pan": -55}}
+
+
+def test_a_take_file_keeps_the_harmony_by_section_of_the_words(client):
+    take = heard_take(lyrics=LYRICS)
+    made = client.post(f"/api/takes/{take['id']}/vocal-harmony",
+                       json={"sections": {"1": ["third_above"]}, "voices": MIX}).json()
+    data = client.get(f"/api/takes/{made['id']}/recipe").json()
+    assert data["take"]["vocal_harmony"] == {"parts": {"chorus 1": ["third_above"]}, "voices": MIX}
+    got = client.post("/api/takes/import", json={"recipe": data})
+    assert got.status_code == 200, got.text
+    row = one("SELECT * FROM takes WHERE id = ?", (got.json()["id"],))
+    # Imported without its audio: on its score's sections, added as it is rendered.
+    assert row["status"] == "planned" and row["vocal_harmony_from"] is None
+    assert json.loads(row["vocal_harmony"]) == {"sections": {"1": ["third_above"]}, "voices": MIX}
+    # A score without that section keeps it by section of the words, for the plan written for it.
+    other = {**data, "take": {**data["take"], "score": ABC.replace("%chorus", "%bridge")}}
+    row = one("SELECT vocal_harmony FROM takes WHERE id = ?",
+              (client.post("/api/takes/import", json={"recipe": other}).json()["id"],))
+    assert json.loads(row["vocal_harmony"]) == {"parts": {"chorus 1": ["third_above"]}, "voices": MIX}
+    bad = {**data, "take": {**data["take"], "vocal_harmony": {"parts": {"chorus 1": ["a choir"]}}}}
+    refused = client.post("/api/takes/import", json={"recipe": bad})
+    assert refused.status_code == 400 and "a choir" in refused.json()["detail"]
+    # A take without harmony says nothing of it.
+    assert "vocal_harmony" not in client.get(f"/api/takes/{take['id']}/recipe").json()["take"]
+
+
+def test_a_take_whose_harmony_is_in_its_audio_is_rendered_again_for_another(client, monkeypatch):
+    monkeypatch.setitem(jobs.ENGINE.options, "checkpoints", ["yue2_3b_bf16.safetensors"])
+    monkeypatch.setattr(jobs.ENGINE, "options_loaded", True)
+    # Imported with its audio: its harmony is asked for, and nothing from before it is kept.
+    take = heard_take(lyrics=LYRICS, vocal_harmony=json.dumps({"sections": {"1": ["double"]}}))
+    made = client.post(f"/api/takes/{take['id']}/vocal-harmony",
+                       json={"sections": {"1": ["third_above"]}, "voices": MIX}).json()
+    assert made["rendered"] is True
+    row = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+    assert row["status"] == "queued" and row["vocal_harmony_from"] is None and row["parent_id"] is None
+    assert json.loads(row["vocal_harmony"]) == {"sections": {"1": ["third_above"]}, "voices": MIX}
+    assert row["seed"] == take["seed"]
+    assert jobs.STEM_QUEUE.empty()
+    assert any(item.get("kind") == "render" and item.get("id") == made["id"] for item in list(jobs.QUEUE._queue))
+    heard = client.post(f"/api/takes/{take['id']}/vocal-harmony/audition",
+                        json={"sections": {"1": ["third_above"]}, "section": "1"})
+    assert heard.status_code == 400 and "in its audio" in heard.json()["detail"]
+
+
+def mcp_call(client, tool, **arguments):
+    from app.db import set_setting
+    set_setting("mcp.enabled", "on")
+    reply = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": tool, "arguments": arguments}}).json()["result"]
+    text = reply["content"][0]["text"]
+    return reply["isError"], (text if reply["isError"] else json.loads(text))
+
+
+def test_an_agent_names_sections_as_the_words_do(client, monkeypatch):
+    monkeypatch.setitem(jobs.ENGINE.options, "checkpoints", ["yue2_3b_bf16.safetensors"])
+    monkeypatch.setattr(jobs.ENGINE, "options_loaded", True)
+    words = "[Verse]\nOne\n[Chorus]\nTwo\n[Verse]\nThree\n[Chorus]\nFour"
+    error, made = mcp_call(client, "make_song", style="folk", lyrics=words, vocal_harmony={
+        "sections": {"chorus": ["third above"], "chorus 2": ["third_above", "double"], "verse 2": "octave_below"},
+        "voices": {"double": {"level_db": -12, "pan": 10}}})
+    assert not error, made
+    row = one("SELECT vocal_harmony FROM takes WHERE id = ?", (made["id"],))
+    assert json.loads(row["vocal_harmony"]) == {
+        "parts": {"chorus 1": ["third_above"], "chorus 2": ["third_above", "double"], "verse 2": ["octave_below"]},
+        "voices": {"third_above": {"level_db": -8.0, "pan": -40}, "double": {"level_db": -12.0, "pan": 10},
+                   "octave_below": {"level_db": -10.0, "pan": 0}}}
+    error, said = mcp_call(client, "make_song", style="folk", lyrics=words, vocal_harmony={"sections": {"bridge": ["double"]}})
+    assert error and "verse 1, chorus 1, verse 2, chorus 2" in said
+
+
+def test_an_agent_adds_harmony_to_a_finished_take(client):
+    take = heard_take(lyrics=LYRICS)
+    error, seen = mcp_call(client, "get_take", take_id=take["id"])
+    assert not error and seen["sections"] == ["verse 1", "chorus 1"] and "vocal_harmony" not in seen
+    error, made = mcp_call(client, "add_vocal_harmony", take_id=take["id"][:6],
+                           sections={"chorus": ["third_above"]}, voices=MIX)
+    assert not error, made
+    row = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+    assert row["vocal_harmony_from"] == take["id"] and row["parent_id"] is None
+    assert json.loads(row["vocal_harmony"]) == {"sections": {"1": ["third_above"]}, "voices": MIX}
+    error, seen = mcp_call(client, "get_take", take_id=made["id"])
+    assert seen["vocal_harmony"] == {"sections": {"chorus 1": ["third_above"]}, "voices": MIX}
+    assert seen["harmony_made_from"] == take["id"]
+    error, said = mcp_call(client, "add_vocal_harmony", take_id=take["id"], sections={"bridge": ["double"]})
+    assert error and "verse 1, chorus 1" in said

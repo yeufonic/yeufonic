@@ -797,9 +797,9 @@ the sections you choose, sung by the take's own voice:
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They
    hold in every section the voice sings in; double-click a slider to put it back.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
-   waits while the vocal is separated), and **Add vocal harmony** makes the new take beside this one, which stays as
-   it is. A section with a harmony is marked; its **Clear** takes the harmony off, and **Clear all** takes it off
-   every section.
+   waits while the vocal is separated), and **Add vocal harmony** makes the new take, a take of its own in the same
+   space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
+   **Clear all** takes it off every section.
 
 **A take still to be rendered** gets its harmony as it is rendered, in the same take: a new song or cover, or a take
 with its plan written. Choose the voices before you press the main button. With a score in the editor (a cover's, or a
@@ -1599,6 +1599,7 @@ the library does the same. The take holds the plan, ready to render, so it can b
 - A LoRA it names that is not installed here is named when it is imported, so you can install it or choose another
   before rendering.
 - A take arrives as the kind it was saved as, every setting kept. Import a zip saved with its audio, its recording or both, or choose the take file together with its recording: the recording joins the library (or the same one already there is used) and the take is linked to it, and with its audio the take arrives done, ready to play. A cover imported without its recording renders its own score, and is linked to its recording as soon as that is imported or chosen for it in the editor.
+- **Its vocal harmony** comes too, by section of the words (the second chorus, say), with each voice's level and place. Imported without its audio, the harmony is added as the take is rendered. Imported with it, the harmony is in that audio, so a new harmony renders the take again rather than going on top.
 
 ### A picture for each take {#a-picture-for-each-take}
 
@@ -2136,6 +2137,7 @@ reconnect the agent (in Claude Code, `/mcp`). Reconnect after restarting Yeufoni
 | "Write lyrics about a night train, in a spoken feel" | The app's own **Write lyrics**, with its song shapes, lines per section and feels. The agent can also write words itself |
 | "Make a cover of *the recording* in a jazz style" | Makes a cover from a recording already in your library. It needs a score (transcribe it in the app first). Without words of your own it uses the words heard in the recording |
 | "Which voices do I have?", "sing it in my Night Singer voice, a little deeper" | Lists your recorded voices and makes a song or cover sung in one, or renders a take again in one, with settings of its own for that take (formant, blend, likeness and the rest), as the editor's voice **Settings** do |
+| "Add a third above on the choruses", "…and a double on the last one" | **Vocal harmony**: on a finished take, a new take with the voices, the original left as it is; asked for with a new song or cover, or when rendering, added as the take renders. Sections are named as the words name them ("chorus 2"), or by kind for every one |
 | "Play it" | Opens the take in your browser, where it plays |
 | "Star that one", "call it Sunrise", "move it to the Folk space" | Stars, renames or moves a take |
 | "Render it again with a new seed", "stop that" | Renders a take again, or cancels one in progress |
@@ -2210,6 +2212,7 @@ tell your agent which one you mean.
 | `list_recordings`, `transcribe_recording` | Shows the recordings in the library and whether each has a score; transcribes one that has none |
 | `list_style_loras` | The style LoRAs installed, with their trigger words and the strengths saved with them |
 | `list_voices` | Your recorded voices, whether each is ready, and its default settings. `make_song`, `make_cover` and `render_take` take one by name, with settings of its own for that take; `get_take` says which voice sang a take |
+| `add_vocal_harmony` | Harmony voices on the named sections of a finished take, as a new take. `make_song`, `make_cover` and `render_take` take `vocal_harmony` to add them as the take renders; `get_take` lists a take's sections and the harmony it has |
 | `list_spaces`, `move_take`, `create_space` | The spaces and what each holds; moves a take to another; makes a new space |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | The playlists and the takes in one; makes one; puts takes in or takes them out |
 | `make_picture` | A new picture for a take, with a link that opens it. `get_take` gives the link to a take's picture too |

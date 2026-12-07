@@ -727,9 +727,9 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
 2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
    naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
 3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
-   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, naast deze, die blijft
-   zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen** haalt de harmonie eraf, en **Alles wissen**
-   haalt hem van elke sectie.
+   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, een eigen
+   take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
+   haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
 
 **Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer
 of een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
@@ -1426,6 +1426,7 @@ Een takebestand is het recept van een take: alles waaruit hij gemaakt is behalve
 - Beide engines kunnen hem renderen: dezelfde partituur en seed op dezelfde engine geven een zeer vergelijkbare take, op de andere engine een andere.
 - Een LoRA die hij noemt en die hier niet geïnstalleerd is, wordt bij het importeren genoemd, zodat je hem kunt installeren of een andere kiezen voor het renderen.
 - Een take komt binnen als het soort waarin hij is bewaard, met al zijn instellingen. Importeer een zip die met de audio, de opname of beide is bewaard, of kies het takebestand samen met de opname: de opname komt in de bibliotheek (of dezelfde die er al staat wordt gebruikt) en de take wordt eraan gekoppeld; met de audio komt de take klaar binnen, klaar om af te spelen. Een cover die zonder opname wordt geïmporteerd rendert zijn eigen partituur, en wordt aan de opname gekoppeld zodra die wordt geïmporteerd of in de editor voor hem wordt gekozen.
+- **Zijn vocale harmonie** komt ook mee, per sectie van de tekst (het tweede refrein bijvoorbeeld), met het niveau en de plek van elke stem. Zonder audio geïmporteerd, wordt de harmonie toegevoegd als de take wordt gerenderd. Met audio geïmporteerd, zit de harmonie in die audio, dus een nieuwe harmonie rendert de take opnieuw in plaats van eroverheen te gaan.
 
 ### Een afbeelding voor elke take {#a-picture-for-each-take}
 
@@ -1872,6 +1873,7 @@ verbind de agent daarna opnieuw (in Claude Code, `/mcp`). Verbind ook opnieuw na
 | “Schrijf een tekst over een nachttrein, in spreektoon” | De eigen **Songtekst schrijven** van de app, met zijn nummervormen, regels per sectie en tonen. De agent kan de tekst ook zelf schrijven |
 | “Maak een cover van *de opname* in jazzstijl” | Maakt een cover van een opname die al in je bibliotheek staat. Heeft een partituur nodig (transcribeer hem eerst in de app). Zonder eigen tekst gebruikt hij de woorden die in de opname gehoord zijn |
 | “Welke stemmen heb ik?”, “zing het met mijn stem Night Singer, iets dieper” | Somt je opgenomen stemmen op en maakt een nummer of cover gezongen met een ervan, of rendert een take opnieuw met een ervan, met eigen instellingen voor die take (formant, mengverhouding, gelijkenis en de rest), zoals de **instellingen** van de stem in de editor |
+| “Zet een terts erboven op de refreinen”, “…en een verdubbeling op het laatste” | **Vocale harmonie**: op een afgemaakte take een nieuwe take met de stemmen, het origineel blijft zoals het is; gevraagd bij een nieuw nummer of cover, of bij het renderen, toegevoegd als de take rendert. Secties heten zoals de tekst ze noemt (“chorus 2”), of per soort voor alle van die soort |
 | “Speel het af” | Opent de take in je browser, waar hij speelt |
 | “Geef die een ster”, “noem hem Sunrise”, “verplaats hem naar de ruimte Folk” | Geeft een ster, hernoemt of verplaatst een take |
 | “Render hem opnieuw met een nieuwe seed”, “stop daarmee” | Rendert een take opnieuw, of annuleert een lopende |
@@ -1946,6 +1948,7 @@ agent kunt zeggen welke je wilt.
 | `list_recordings`, `transcribe_recording` | Toont de opnames in de bibliotheek en of elk een partituur heeft; transcribeert er een die er geen heeft |
 | `list_style_loras` | De geïnstalleerde stijl-LoRA's, met hun triggerwoorden en de sterktes die ermee bewaard zijn |
 | `list_voices` | Je opgenomen stemmen, of elke klaar is, en de standaardinstellingen ervan. `make_song`, `make_cover` en `render_take` nemen er een bij naam, met eigen instellingen voor die take; `get_take` zegt welke stem een take zong |
+| `add_vocal_harmony` | Harmoniestemmen op de genoemde secties van een afgemaakte take, als nieuwe take. `make_song`, `make_cover` en `render_take` nemen `vocal_harmony` om ze bij het renderen toe te voegen; `get_take` noemt de secties van een take en de harmonie die hij heeft |
 | `list_spaces`, `move_take`, `create_space` | De ruimtes en wat erin zit; verplaatst een take naar een andere; maakt een nieuwe ruimte |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | Afspeellijsten en de takes in een lijst; maakt er een; zet takes erin of haalt ze eruit |
 | `make_picture` | Een nieuwe afbeelding voor een take, met een link die hem opent. `get_take` geeft ook de link naar de afbeelding van een take |

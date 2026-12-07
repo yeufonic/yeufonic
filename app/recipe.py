@@ -9,6 +9,10 @@ A take made from a recording (a cover, or an instrumental from a recording) name
 length and fingerprint (sha256).  The recording itself can travel beside the file (#60: in the zip under
 `recording/`, or chosen with it); without it, the take arrives as the kind it was saved as, linked to that recording
 when it is in the library, or later when it is imported.
+
+Its vocal harmony travels as the voices on each section of its words by kind and number ("chorus 2"), with each
+voice's level and place, so it holds for the score the take has and for one written again: imported without its
+audio, the harmony is added as the take is rendered.
 """
 from __future__ import annotations
 
@@ -67,6 +71,38 @@ FIELDS = {
 FLAGS = {"length_cap_set", "production_polish", "normalise"}
 
 
+def harmony_of(take: dict) -> dict | None:
+    """A take's vocal harmony as the file holds it: by section of the words ("chorus 2") where its score names its
+    sections, so nothing in it depends on the order of this score's sections; as asked for where it is still by
+    section of the words (or by kind); the whole song by -1, as the take holds it, for a score with no sections."""
+    from . import vocalharmony
+    try:
+        harmony = json.loads(take.get("vocal_harmony") or "null")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(harmony, dict) or take.get("kind") == "instrumental":
+        return None
+    extra = {key: harmony[key] for key in ("voices", "sung_by") if harmony.get(key)}
+    for key in ("parts", "kinds"):
+        if isinstance(harmony.get(key), dict) and harmony[key]:
+            return {key: harmony[key], **extra}
+    sections = harmony.get("sections")
+    if not isinstance(sections, dict) or not sections:
+        return None
+    names = vocalharmony.numbered([name for name, _, _ in vocalharmony.section_spans(take.get("abc"))])
+    if not names:
+        return {"sections": sections, **extra}
+    parts = {}
+    for key, voices in sections.items():
+        try:
+            index = int(key)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= index < len(names) and voices:
+            parts[names[index]] = voices
+    return {"parts": parts, **extra} if parts else None
+
+
 def recording_of(source: dict | None) -> dict | None:
     """What a recipe says of a recording: enough to find it again, nothing of this install."""
     if not source:
@@ -116,6 +152,9 @@ def export(take: dict, version: str, voice: str | None = None, recording: dict |
         sampling = None
     if isinstance(sampling, dict) and sampling:
         out["sampling"] = sampling
+    harmony = harmony_of(take)
+    if harmony:
+        out["vocal_harmony"] = harmony
     return {
         "format": FORMAT,
         "version": VERSION,
@@ -157,6 +196,9 @@ def read(data: Any) -> dict:
     sampling = take.get("sampling")
     if isinstance(sampling, dict) and sampling:
         columns["sampling"] = sampling      # checked where the take is made
+    harmony = take.get("vocal_harmony")
+    if isinstance(harmony, dict) and harmony:
+        columns["vocal_harmony"] = harmony  # likewise
     return columns
 
 

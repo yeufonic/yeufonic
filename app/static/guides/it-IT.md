@@ -727,9 +727,9 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
 3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
-   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, accanto a questa, che resta
-   com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie l'armonia, e **Togli tutto** la toglie da
-   tutte le sezioni.
+   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, una take a sé nello
+   stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
+   l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
 
 **Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
 cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura
@@ -1424,6 +1424,7 @@ Un file take è la ricetta di una take: tutto ciò che l’ha creata tranne il s
 - Entrambi i motori possono generarlo: la stessa partitura e lo stesso seme sullo stesso motore danno un take molto simile, sull'altro motore uno diverso.
 - Un LoRA che nomina e che qui non è installato viene segnalato all'importazione, così puoi installarlo o sceglierne un altro prima di generare.
 - Una take arriva del tipo con cui è stata salvata, con tutte le impostazioni. Importa uno zip salvato con il suo audio, la sua registrazione o entrambi, oppure scegli il file della take insieme alla sua registrazione: la registrazione entra nella libreria (o si usa la stessa già presente) e la take viene collegata; con il suo audio, la take arriva finita, pronta da ascoltare. Una cover importata senza registrazione esegue la propria partitura, e viene collegata alla registrazione appena questa viene importata o scelta per lei nell’editor.
+- **La sua armonia vocale** viene anche lei, per sezione del testo (il secondo ritornello, per esempio), con livello e posizione di ogni voce. Importata senza il suo audio, l'armonia viene aggiunta quando la take viene renderizzata. Importata con l'audio, l'armonia è in quell'audio, quindi una nuova armonia renderizza di nuovo la take invece di sovrapporsi.
 
 ### Un'immagine per ogni take {#a-picture-for-each-take}
 
@@ -1874,6 +1875,7 @@ ricollega l'agente (in Claude Code, `/mcp`). Ricollegalo anche dopo aver riavvia
 | “Scrivi un testo su un treno notturno, in tono parlato” | Il **Scrivi testo** dell'app stessa, con le sue forme di canzone, righe per sezione e toni. L'agente può anche scrivere il testo da sé |
 | “Fai una cover di *la registrazione* in stile jazz” | Fa una cover da una registrazione già nella tua libreria. Serve una partitura (trascrivila prima nell'app). Senza un testo tuo, usa le parole sentite nella registrazione |
 | “Quali voci ho?”, “cantala con la mia voce Night Singer, un po’ più profonda” | Elenca le tue voci registrate e fa una canzone o una cover cantata con una di esse, o rigenera un take con una, con impostazioni proprie per quel take (formante, miscela, somiglianza e il resto), come le **impostazioni** della voce nell’editor |
+| «Aggiungi una terza sopra nei ritornelli», «…e un raddoppio nell'ultimo» | **Armonia vocale**: su una take finita, una nuova take con le voci, e l'originale resta com'è; chiesta con una nuova canzone o cover, o al rendering, viene aggiunta quando la take viene renderizzata. Le sezioni si nominano come le nomina il testo («chorus 2»), o per tipo per tutte quelle di quel tipo |
 | “Riproducilo” | Apre il take nel tuo browser, dove suona |
 | “Metti la stella a quello”, “chiamalo Sunrise”, “spostalo nello spazio Folk” | Mette la stella, rinomina o sposta un take |
 | “Renderizzalo di nuovo con un seed nuovo”, “ferma quello” | Renderizza di nuovo un take, o ne annulla uno in corso |
@@ -1948,6 +1950,7 @@ dire al tuo agente quale vuoi.
 | `list_recordings`, `transcribe_recording` | Mostra le registrazioni della libreria e se ciascuna ha una partitura; trascrive quella che non ce l'ha |
 | `list_style_loras` | Le LoRA di stile installate, con le loro parole chiave e le intensità salvate con esse |
 | `list_voices` | Le tue voci registrate, se ognuna è pronta e le sue impostazioni predefinite. `make_song`, `make_cover` e `render_take` ne prendono una per nome, con impostazioni proprie per quel take; `get_take` dice quale voce ha cantato un take |
+| `add_vocal_harmony` | Voci d'armonia sulle sezioni nominate di una take finita, come nuova take. `make_song`, `make_cover` e `render_take` accettano `vocal_harmony` per aggiungerle al rendering; `get_take` elenca le sezioni di una take e la sua armonia |
 | `list_spaces`, `move_take`, `create_space` | Gli spazi e cosa contiene ciascuno; sposta un take in un altro; crea uno spazio nuovo |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | Le playlist e i take di una; ne crea una; mette o toglie take |
 | `make_picture` | Un'immagine nuova per un take, con un link che la apre. Anche `get_take` dà il link all'immagine di un take |

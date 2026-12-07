@@ -727,9 +727,9 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
 3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
-   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise, à côté de
-   celle-ci, qui reste telle quelle. Une section avec une harmonie est marquée ; son **Vider** lui retire l'harmonie,
-   et **Tout retirer** la retire de toutes les sections.
+   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise,
+   une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
+   marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections.
 
 **Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise,
 ou une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition
@@ -1426,6 +1426,7 @@ Un fichier de prise est la recette d’une prise : tout ce qui l’a faite sauf 
 - Les deux moteurs peuvent en faire le rendu : la même partition et la même graine sur le même moteur donnent une prise très proche, sur l'autre moteur une différente.
 - Un LoRA qu'elle nomme et qui n'est pas installé ici est signalé à l'import, pour que vous puissiez l'installer ou en choisir un autre avant le rendu.
 - Une prise arrive dans le genre où elle a été enregistrée, avec tous ses réglages. Importez un zip enregistré avec son audio, son enregistrement ou les deux, ou choisissez le fichier de prise avec son enregistrement : l’enregistrement rejoint la bibliothèque (ou celui qui s’y trouve déjà est utilisé) et la prise y est liée ; avec son audio, la prise arrive terminée, prête à écouter. Une reprise importée sans son enregistrement rend sa propre partition, et est liée à son enregistrement dès qu’il est importé ou choisi pour elle dans l’éditeur.
+- **Son harmonie vocale** vient aussi, par section des paroles (le deuxième refrain, par exemple), avec le niveau et la place de chaque voix. Importée sans son audio, l'harmonie est ajoutée au rendu de la prise. Importée avec, l'harmonie est dans cet audio : une nouvelle harmonie refait donc le rendu de la prise plutôt que de s'y superposer.
 
 ### Une image pour chaque prise {#a-picture-for-each-take}
 
@@ -1872,6 +1873,7 @@ reconnectez l’agent (dans Claude Code, `/mcp`). Reconnectez-le aussi après un
 | « Écris des paroles sur un train de nuit, façon parlée » | Le **Écrire les paroles** de l’application, avec ses formes de chanson, ses lignes par section et ses façons. L’agent peut aussi écrire les paroles lui-même |
 | « Fais une reprise de *l’enregistrement* dans un style jazz » | Fait une reprise à partir d’un enregistrement déjà dans votre bibliothèque. Il faut une partition (transcrivez-le d’abord dans l’application). Sans paroles de votre part, il utilise les mots entendus dans l’enregistrement |
 | « Quelles voix ai-je ? », « chante-la avec ma voix Night Singer, un peu plus grave » | Liste vos voix enregistrées et fait une chanson ou une reprise chantée avec l’une d’elles, ou refait le rendu d’une prise avec l’une d’elles, avec des réglages propres à cette prise (formant, mélange, ressemblance et le reste), comme les **paramètres** de la voix dans l’éditeur |
+| « Ajoute une tierce au-dessus sur les refrains », « …et un doublage sur le dernier » | **Harmonie vocale** : sur une prise terminée, une nouvelle prise avec les voix, l'originale reste telle quelle ; demandée avec une nouvelle chanson ou reprise, ou au rendu, elle est ajoutée au rendu de la prise. Les sections sont nommées comme les paroles les nomment (« chorus 2 »), ou par genre pour toutes celles de ce genre |
 | « Lance-la » | Ouvre la prise dans votre navigateur, où elle se lit |
 | « Mets une étoile à celle-là », « appelle-la Sunrise », « déplace-la dans l’espace Folk » | Met une étoile, renomme ou déplace une prise |
 | « Refais le rendu avec une nouvelle seed », « arrête ça » | Refait le rendu d’une prise, ou en annule une en cours |
@@ -1946,6 +1948,7 @@ dire à votre agent lequel vous voulez.
 | `list_recordings`, `transcribe_recording` | Montre les enregistrements de la bibliothèque et si chacun a une partition ; transcrit celui qui n’en a pas |
 | `list_style_loras` | Les LoRA de style installées, avec leurs mots déclencheurs et les forces enregistrées avec elles |
 | `list_voices` | Vos voix enregistrées, si chacune est prête, et ses réglages par défaut. `make_song`, `make_cover` et `render_take` en prennent une par son nom, avec des réglages propres à cette prise ; `get_take` dit quelle voix a chanté une prise |
+| `add_vocal_harmony` | Des voix d'harmonie sur les sections nommées d'une prise terminée, en nouvelle prise. `make_song`, `make_cover` et `render_take` acceptent `vocal_harmony` pour les ajouter au rendu ; `get_take` donne les sections d'une prise et son harmonie |
 | `list_spaces`, `move_take`, `create_space` | Les espaces et ce que chacun contient ; déplace une prise vers un autre ; crée un nouvel espace |
 | `list_playlists`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` | Les playlists et les prises d’une playlist ; en crée une ; y ajoute ou en retire des prises |
 | `make_picture` | Une nouvelle image pour une prise, avec un lien qui l’ouvre. `get_take` donne aussi le lien vers l’image d’une prise |

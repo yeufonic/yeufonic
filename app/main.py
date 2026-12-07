@@ -4377,13 +4377,24 @@ def _harmony_take(take_id: str) -> dict:
     return take
 
 
+def _harmony_in_audio(take: dict) -> bool:
+    """Whether a take's audio already holds its vocal harmony with nothing kept from before it: one imported from a
+    take file with its audio.  (A harmony added here keeps the take before it as its dry.flac.)  A harmony made from
+    its audio would go on top of the one in it, so the take is rendered again instead."""
+    if not take.get("vocal_harmony") or not take.get("audio_path"):
+        return False
+    return not (jobs.harmony_parts(Path(take["audio_path"])) / "dry.flac").is_file()
+
+
 def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
     spans = vocalharmony.section_spans(take.get("abc"))
     try:
         request = vocalharmony.clean_request(body.model_dump(), len(spans), _harmony_limit())
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    if request.get("sung_by") == "yue2" and not _harmony_yue2(take):
+    # Rendered again, a take in a recorded voice keeps YuE2's render as it is sung.
+    yue2 = _harmony_yue2(take) or (_harmony_in_audio(take) and bool(take.get("voice_id")))
+    if request.get("sung_by") == "yue2" and not yue2:
         raise HTTPException(400, "this take's render before its recorded voice was not kept, so YuE2's own voice "
                                  "cannot sing the harmony")
     return request, spans
@@ -4391,24 +4402,42 @@ def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
 
 @app.post("/api/takes/{take_id}/vocal-harmony")
 async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
-    """Harmony voices on chosen sections, made from the take's own vocal: a new take inside the one it is made from,
-    which is left as it was.  Nothing is rendered: the vocal is separated (once per take) and retuned on the CPU lane."""
+    """Harmony voices on chosen sections, made from the take's own vocal: a new take of its own, in the same space, and
+    the take it is made from is left as it was.  (It was once put inside that take; a new take is simpler to find and
+    to change again.)  It starts with the picture that take shows.  Nothing is rendered: the vocal is separated (once
+    per take) and retuned on the CPU lane."""
     take = _harmony_take(take_id)
     request, spans = _harmony_request(take, body)
+    again = _harmony_in_audio(take)
+    if again:            # its harmony is in its audio: rendered again from its score, with this harmony added
+        _gpu_free_for_rendering()
+        if not _scoreless(take):
+            if not (take["abc"] or "").strip():
+                raise HTTPException(400, "this take's harmony is in its audio and it has no score to render again")
+            _check_score(take["abc"], take["kind"])
+        _checkpoint()
     record = _copy_of(take)
-    # Beside the takes made from the same one: inside the take it came from, or the one that take is inside.
-    home = take.get("parent_id") or take["id"]
     record.update(id=uuid.uuid4().hex[:12], title=f"{_base_title(take['title'])} \u00b7 vocal harmony",
-                  status="queued", stage="harmony", created_at=time.time(), parent_id=home,
-                  vocal_harmony=json.dumps(request), vocal_harmony_from=take["id"])
+                  status="queued", stage=None if again else "harmony", created_at=time.time(),
+                  vocal_harmony=json.dumps(request), vocal_harmony_from=None if again else take["id"])
+    if again:
+        record.update(checkpoint=config.CHECKPOINT, sound_seed=take.get("sound_seed"))
     columns = list(record)
     execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
-    await STEM_QUEUE.put({"kind": "harmony", "id": record["id"]})
+    # The same song: the picture its take shows (that take's own, or the one it is inside), not a new one.
+    try:
+        artwork.copy_picture(take.get("parent_id") or take["id"], record["id"])
+    except OSError as exc:
+        log.warning("Could not give the harmony take '%s' its take's picture: %s", record["title"], exc)
+    if again:
+        await queue_take("render", record["id"])
+    else:
+        await STEM_QUEUE.put({"kind": "harmony", "id": record["id"]})
     asked = "; ".join(f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items())
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
-    log.info("Queued vocal harmony for '%s' (%s -> %s): %s (%s)", take.get("title") or take_id, take_id,
-             record["id"], asked, mix)
-    return {"id": record["id"], "title": record["title"]}
+    log.info("Queued vocal harmony for '%s' (%s -> %s)%s: %s (%s)", take.get("title") or take_id, take_id,
+             record["id"], ", rendered again: its harmony is in its audio" if again else "", asked, mix)
+    return {"id": record["id"], "title": record["title"], "rendered": again}
 
 
 class VocalHarmonyAuditionIn(VocalHarmonyIn):
@@ -4421,6 +4450,9 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     sent, so each voice is set apart as it will be in the take.  The first audition of a take waits on its vocal being
     separated (on the CPU lane, as a harmony's is): until then the answer is 202 with how far that has got."""
     take = _harmony_take(take_id)
+    if _harmony_in_audio(take):
+        raise HTTPException(400, "this take's harmony is in its audio, so it cannot be heard with another: "
+                                 "Add vocal harmony renders it again with the new one")
     request, _ = _harmony_request(take, body)
     if body.section not in request["sections"]:
         raise HTTPException(400, "choose a harmony voice for this section first")
@@ -6451,6 +6483,23 @@ async def import_take(body: ImportTakeIn) -> dict:
     return _import_recipe(body.recipe, body.space_id)
 
 
+def _imported_harmony(harmony: dict | None, take: "RecipeTakeIn") -> str | None:
+    """The vocal harmony a take file holds, as the take keeps it: on the sections of its score where the score has
+    every section it names, else as it was asked for, to be put on the plan's sections as it is rendered.  Its voices
+    are taken as many to a section as the file has: the setting for how many is a limit on what the page offers."""
+    if not harmony or take.kind == "instrumental":
+        return None
+    try:
+        pending = vocalharmony.clean_pending(harmony, take.abc, len(vocalharmony.VOICES))
+    except ValueError as exc:
+        raise HTTPException(400, f"this take file has a setting Yeufonic cannot use: {exc}") from None
+    if pending and (pending.get("parts") or pending.get("kinds")):
+        resolved, missing = vocalharmony.resolve(pending, take.abc)
+        if resolved and not missing:
+            pending = resolved
+    return json.dumps(pending) if pending else None
+
+
 def _import_recipe(recipe: dict, space_id: str, source_id: str | None = None) -> dict:
     """The take a recipe describes, made in the space asked for, as the kind it was saved as (#60): nothing is
     converted, and every setting is kept, so it renders as the original did.  A take made from a recording is linked
@@ -6466,6 +6515,7 @@ def _import_recipe(recipe: dict, space_id: str, source_id: str | None = None) ->
     if not (columns.get("abc") or "").strip() and columns.get("mode") != NO_SCORE:
         raise HTTPException(400, "this take file has no score to render")
     named = columns.pop("recording_ref", None)
+    harmony = columns.pop("vocal_harmony", None)
     try:
         take = RecipeTakeIn(**{k: v for k, v in columns.items() if v is not None})
     except ValueError as exc:
@@ -6493,6 +6543,7 @@ def _import_recipe(recipe: dict, space_id: str, source_id: str | None = None) ->
     except ValueError as exc:
         raise HTTPException(400, f"this take file has a setting Yeufonic cannot use: {exc}") from exc
     record["sampling"] = json.dumps(sampling, sort_keys=True) if sampling else None
+    record["vocal_harmony"] = _imported_harmony(harmony, take)
     # Its recording: the one that came with it, else the one in the library with its fingerprint, else named only.
     linked = None
     if source_id:

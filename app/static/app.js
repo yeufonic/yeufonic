@@ -19744,8 +19744,12 @@ async function makeVocalHarmony() {
     var made = await api('/api/takes/' + take.id + '/vocal-harmony', {
       method: 'POST', body: JSON.stringify({ sections: sections, voices: voices, sung_by: vocalHarmonySungBy() })
     });
-    $('harmony-note').textContent = t('Making “{title}”: it appears beside this take when it is done.', { title: made.title });
     loadTakes();
+    if (made.rendered) {     // its harmony was in its audio (imported so): rendered again, which the job pill follows
+      $('harmony-note').textContent = t('Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.', { title: made.title });
+      return;
+    }
+    $('harmony-note').textContent = t('Making “{title}”: it appears as a new take when it is done.', { title: made.title });
     followVocalHarmony(made, take.id);
   } catch (err) {
     $('harmony-note').textContent = tr(err.message || String(err));
@@ -19771,11 +19775,11 @@ function followVocalHarmony(made, fromId) {
       return;
     }
     if (take.status === 'done') {
-      work.finish(t('Vocal harmony added: {title}', { title: title }), t('Ready beside the take it was made from'));
-      statusLine(t('“{title}” is ready, beside the take it was made from.', { title: title }), 'good');
+      work.finish(t('Vocal harmony added: {title}', { title: title }), t('Ready as a new take'));
+      statusLine(t('“{title}” is ready as a new take.', { title: title }), 'good');
       var open = vocalHarmonyTake();
       if (open && open.id === fromId) {     // the box still shows the take it was made from
-        $('harmony-note').textContent = t('“{title}” is ready, beside the take it was made from.', { title: title });
+        $('harmony-note').textContent = t('“{title}” is ready as a new take.', { title: title });
       }
       loadTakes();
       return;
