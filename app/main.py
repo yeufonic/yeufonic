@@ -2937,6 +2937,15 @@ def restore_take(take_id: str) -> dict:
     return {"space_id": dest["id"], "name": dest["name"]}
 
 
+def _own_picture(take_id: str) -> None:
+    """A take whose picture can be made or changed: one kept inside another always shows that take's picture."""
+    take = one("SELECT parent_id FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    if take["parent_id"]:
+        raise HTTPException(400, "This take shows the picture of the take it is inside: change it there.")
+
+
 @app.get("/api/takes/{take_id}/art")
 def take_art(take_id: str) -> dict:
     """Where the take's picture is: none, being made (queued, writing, drawing, cutting), failed, or ready."""
@@ -3000,8 +3009,7 @@ def _extract_art_options(body: TakeArtIn | None) -> dict[str, Any] | None:
 async def make_take_art(take_id: str, body: TakeArtIn | None = None) -> dict:
     """Make the take's picture again, in the background, replacing any it has (the editor's Make a new picture).
     Needing the GPU (Gemma or FLUX.2 klein), it waits until no song is being made; otherwise it runs beside them."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     opts = _extract_art_options(body)
@@ -3046,8 +3054,7 @@ async def compose_take_art(
 ) -> dict:
     """Save a client-composited artwork PNG with its non-destructive text overlay state.  `base` is the picture
     under the text, for a take with no picture of its own yet (blank, or showing another take's cover)."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     overlay_obj: dict[str, Any] | None = None
@@ -3075,8 +3082,7 @@ class ArtLayoutIn(BaseModel):
 @app.put("/api/takes/{take_id}/art/layout")
 def put_take_art_layout(take_id: str, body: ArtLayoutIn) -> dict:
     """The Artwork studio's text for a take with no picture yet, kept until one arrives rather than made a cover."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     try:
@@ -3089,8 +3095,7 @@ def put_take_art_layout(take_id: str, body: ArtLayoutIn) -> dict:
 @app.delete("/api/takes/{take_id}/art/overlay")
 def delete_take_art_overlay(take_id: str) -> dict:
     """Revert a composed text overlay back to the clean pre-overlay image."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     artwork.revert_overlay(take_id)
@@ -3100,8 +3105,7 @@ def delete_take_art_overlay(take_id: str) -> dict:
 @app.post("/api/takes/{take_id}/art/upload")
 async def upload_take_art(take_id: str, image: UploadFile = File(...)) -> dict:
     """Upload a custom image file to replace this take's cover, archiving the previous one."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     data = await image.read()
@@ -3125,8 +3129,7 @@ def take_art_history_png(take_id: str, item_id: str, v: str | None = None) -> Fi
 
 @app.post("/api/takes/{take_id}/art/history/{item_id}/restore")
 def restore_take_art_history(take_id: str, item_id: str) -> dict:
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     if not artwork.restore_history(take_id, item_id):
@@ -3136,8 +3139,7 @@ def restore_take_art_history(take_id: str, item_id: str) -> dict:
 
 @app.delete("/api/takes/{take_id}/art/history/{item_id}")
 def delete_take_art_history(take_id: str, item_id: str) -> dict:
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if not artwork.delete_history(take_id, item_id):
         raise HTTPException(404, "no such artwork history item")
     return artwork.info(take_id)
@@ -3168,8 +3170,7 @@ def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
 @app.delete("/api/takes/{take_id}/art")
 def delete_take_art(take_id: str) -> dict:
     """Back to the default background, for good: no picture is made for the take again unless asked for."""
-    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
-        raise HTTPException(404, "no such take")
+    _own_picture(take_id)
     if artwork.busy(take_id):
         raise HTTPException(409, "this take's picture is being made")
     artwork.to_default(take_id)

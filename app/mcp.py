@@ -882,17 +882,13 @@ _DRAWING = ("queued", "writing", "drawing", "cutting")
 
 
 async def _picture_url(api: Api, take: dict, base: str) -> str | None:
-    """Where the picture shown for a take is: its own, or the one of the take it is inside, as the page shows it."""
-    own = await api("GET", f"/api/takes/{take['id']}/art")
-    if own.get("plain"):
+    """Where the picture shown for a take is, as the page shows it: its own, or for a take kept inside another, always
+    that take's."""
+    owner = take.get("parent_id") or take["id"]
+    art = await api("GET", f"/api/takes/{owner}/art")
+    if art.get("plain") or not art.get("has"):
         return None
-    for owner, art in ((take["id"], own), (take.get("parent_id"), None)):
-        if not owner:
-            continue
-        art = art or await api("GET", f"/api/takes/{owner}/art")
-        if art.get("has"):
-            return f"{base}/api/takes/{owner}/art.png?v={art.get('v')}"
-    return None
+    return f"{base}/api/takes/{owner}/art.png?v={art.get('v')}"
 
 
 _STATIC = Path(__file__).with_name("static")

@@ -505,15 +505,13 @@ def info(take_id: str) -> dict[str, Any]:
 
 
 def shown_path(take_id: str, parent_id: str | None = None) -> tuple[str, Path] | None:
-    """The picture shown for a take, and whose it is: its own, or the one of the take it is inside."""
-    if plain_path(take_id).exists():
+    """The picture shown for a take, and whose it is: its own, or, for a take kept inside another, always that
+    take's (one made for it before this rule stays on disk, for if it is taken out again, but is not shown)."""
+    owner = parent_id or take_id
+    if plain_path(owner).exists():
         return None
-    for owner in (take_id, parent_id):
-        if owner:
-            png = png_path(owner)
-            if png.exists():
-                return owner, png
-    return None
+    png = png_path(owner)
+    return (owner, png) if png.exists() else None
 
 
 def artist_of(take_id: str, parent_id: str | None = None) -> str:
@@ -534,16 +532,14 @@ def url_for(take_id: str, parent_id: str | None = None) -> str | None:
     """Where the page finds the picture shown for a take: as shown_path, in two looks at the disk rather than
     four, since the take lists ask it of every card on every poll."""
     folder = os.fspath(art_dir())
-    if os.path.exists(os.path.join(folder, f"{take_id}.plain")):
+    owner = parent_id or take_id       # a take kept inside another shows that take's picture, always
+    if os.path.exists(os.path.join(folder, f"{owner}.plain")):
         return None
-    for owner in (take_id, parent_id):
-        if owner:
-            try:
-                made = os.stat(os.path.join(folder, f"{owner}.png")).st_mtime
-            except OSError:
-                continue
-            return f"/api/takes/{owner}/art.png?v={int(made)}"
-    return None
+    try:
+        made = os.stat(os.path.join(folder, f"{owner}.png")).st_mtime
+    except OSError:
+        return None
+    return f"/api/takes/{owner}/art.png?v={int(made)}"
 
 
 def busy(take_id: str) -> bool:

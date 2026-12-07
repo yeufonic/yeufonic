@@ -1988,7 +1988,8 @@
     var all = (window.State && Array.isArray(window.State.takes)) ? window.State.takes : [];
     var space = S.take && S.take.space_id;
     return all.filter(function (tk) {
-      return tk && tk.id !== S.takeId && tk.space_id === space && tk.space_id !== '__jam__' && tk.space_id !== 'trash';
+      // A take kept inside another has that take's cover, so it is not offered on its own.
+      return tk && tk.id !== S.takeId && !tk.parent_id && tk.space_id === space && tk.space_id !== '__jam__' && tk.space_id !== 'trash';
     });
   }
 
@@ -3075,6 +3076,13 @@
     if (!take || !take.id) {
       if (typeof window.statusLine === 'function') {
         window.statusLine(t('Choose a take first: click its card.'), 'bad');
+      }
+      return;
+    }
+    // A take kept inside another has that take's picture, always: there is nothing of its own to change.
+    if ((findTake(take.id) || take).parent_id) {
+      if (typeof window.statusLine === 'function') {
+        window.statusLine(t('This take shows the picture of the take it is inside: change it there.'), 'bad');
       }
       return;
     }

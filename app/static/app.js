@@ -15350,6 +15350,12 @@ function ensureCoverPopup() {
   return pop;
 }
 
+// A take kept inside another has that take's picture, always: it has none of its own to make or change.
+function pictureInherited(takeId) {
+  var take = takeId ? takeById(takeId) : null;
+  return Boolean(take && take.parent_id);
+}
+
 function showCoverPopup(anchorEl, artSrc, title, pin) {
   if (!anchorEl) { return; }
 
@@ -15375,7 +15381,11 @@ function showCoverPopup(anchorEl, artSrc, title, pin) {
   pop.dataset.take = (card && card.dataset.id) || '';
   // A take with no picture: its square offers to make one, as the enlarged picture does.
   pop.classList.toggle('no-art', !artSrc);
-  if (!artSrc) { paintCoverMake(pop, pop.dataset.take); }
+  var inherited = pictureInherited(pop.dataset.take);
+  pop.classList.toggle('inherits', inherited);
+  if (inherited) {
+    pop.querySelector('.cover-popup-none').textContent = t('This take shows the picture of the take it is inside: change it there.');
+  } else if (!artSrc) { paintCoverMake(pop, pop.dataset.take); }
   var img = pop.querySelector('.cover-popup-img');
   if (img) {
     if (img.src !== artSrc) {
@@ -15611,7 +15621,7 @@ function showPicture(src, takeId) {
   // The two picture actions the editor's menu offers, under the picture itself: a new one at the
   // bottom left, the default background back at the bottom right.  Only for the take it is the
   // picture of; a picture with no take behind it is just a picture.
-  if (takeId) {
+  if (takeId && !pictureInherited(takeId)) {
     var bar = document.createElement('div');
     bar.className = 'picture-view-bar';
     var make = document.createElement('button');
@@ -15795,7 +15805,18 @@ async function paintPictureMenu(takeId) {
   if (!menu) { return; }
   var making = Boolean(ART_STATES[art.state]);
   var take = takeById(takeId) || {};
-  var shown = take.art && !art.has ? t('Showing the picture of the take it is inside.') : '';
+  if (take.parent_id) {     // the picture of the take it is inside, to look at only
+    menu.innerHTML = (take.art ? '<img class="ed-picture-thumb" src="' + esc(artThumb(take.art)) + '" alt="' + t('The take\'s picture') + '" title="' + t('Show the whole picture') + '" role="button" tabindex="0">' : '') +
+      '<p class="ed-picture-note">' + esc(t('This take shows the picture of the take it is inside: change it there.')) + '</p>';
+    var look = menu.querySelector('.ed-picture-thumb');
+    if (look) {
+      var wholeOnly = function () { var src = take.art; closePictureMenu(); showPicture(src, takeId); };
+      look.addEventListener('click', wholeOnly);
+      look.addEventListener('keydown', function (event) { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); wholeOnly(); } });
+    }
+    return;
+  }
+  var shown = '';
   var note = making ? ART_STATES[art.state]
     : art.state === 'failed' ? t('The last try failed: {value}', { value: tr(art.error) || t('no reason given') })
     : art.plain ? t('This take has the default background.') : (art.has ? '' : (shown || t('No picture yet.')));

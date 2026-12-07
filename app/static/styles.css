@@ -10513,3 +10513,6 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-mix-ctl input[type="range"] { flex: 1 1 auto; min-width: 60px; }
 .harmony-mix-ctl .muted { flex: 0 0 5.5em; font-size: 0.85em; }
 .harmony-mix.hidden { display: none; }
+/* The cover of a take kept inside another is that take's: nothing to make or change from it. */
+.cover-popup.inherits .cover-popup-make, .cover-popup.inherits .cover-popup-studio { display: none; }
+.cover-popup.inherits .cover-popup-none { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }

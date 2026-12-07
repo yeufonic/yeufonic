@@ -249,10 +249,8 @@ def test_back_to_the_default_background_stays_there(client, monkeypatch):
     execute("UPDATE takes SET parent_id = ? WHERE id = ?", (take["id"], inner["id"]))
     artwork.art_dir().mkdir(parents=True, exist_ok=True)
     artwork.png_path(take["id"]).write_bytes(as_file(drawing()))
-    got = client.delete(f"/api/takes/{inner['id']}/art").json()      # the take inside: no longer shows its mother's
-    assert got["plain"] and not got["has"]
-    assert artwork.url_for(inner["id"], take["id"]) is None and artwork.url_for(take["id"]) is not None
     assert client.delete(f"/api/takes/{take['id']}/art").json()["plain"]
+    assert artwork.url_for(inner["id"], take["id"]) is None              # the take inside follows its mother
     assert not artwork.png_path(take["id"]).exists() and artwork.url_for(take["id"]) is None
     calls = started(monkeypatch)
     external()
@@ -1367,3 +1365,20 @@ def test_the_song_title_is_lettered_in_a_border_or_now_and_then_over_the_picture
                           "three sides and a deeper band along the top. In that band, centred, the title "
                           '"CORNER SHOP" in bold sans-serif letters, in a dark colour taken from the photograph. The '
                           f"band is plain, with no box or line around the title.\n\n{artwork.KLEIN_WORN}"]
+
+
+def test_a_take_inside_another_always_shows_that_takes_picture(client, monkeypatch):
+    take, inner = a_take(), a_take()
+    execute("UPDATE takes SET parent_id = ? WHERE id = ?", (take["id"], inner["id"]))
+    artwork.art_dir().mkdir(parents=True, exist_ok=True)
+    artwork.png_path(take["id"]).write_bytes(as_file(drawing()))
+    artwork.png_path(inner["id"]).write_bytes(as_file(drawing()))      # one made for it before: kept, not shown
+    assert artwork.url_for(inner["id"], take["id"]).startswith(f"/api/takes/{take['id']}/art.png")
+    assert artwork.shown_path(inner["id"], take["id"])[0] == take["id"]
+    # Nothing of its own to make or change.
+    for method, path in (("post", "/art"), ("delete", "/art"), ("delete", "/art/overlay")):
+        refused = getattr(client, method)(f"/api/takes/{inner['id']}{path}")
+        assert refused.status_code == 400 and "inside" in refused.json()["detail"]
+    # Taken out again, it is a take of its own, with its own picture.
+    execute("UPDATE takes SET parent_id = NULL WHERE id = ?", (inner["id"],))
+    assert artwork.url_for(inner["id"]).startswith(f"/api/takes/{inner['id']}/art.png")
