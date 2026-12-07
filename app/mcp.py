@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from . import recipe as recipes
-from . import vocalharmony
+from . import vocalharmony, writtenharmony
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 Api = Callable[..., Awaitable[Any]]      # api(method, path, json=None, params=None) -> the route's JSON
@@ -361,7 +361,10 @@ TOOLS: list[dict] = [
         "description": "Add harmony voices to a finished song or cover: a new take with them, the original left as it is. "
                        "They are made from the take's own vocal, retuned, without rendering, in a minute or two. get_take "
                        "lists the take's `sections` by the names to use. A take imported with its harmony already in its "
-                       "audio is rendered again with the new one instead. Follow it with wait_for_take.",
+                       "audio is rendered again with the new one instead. Notes written in the score's Harmony lane "
+                       "(V: Harmony, the piano roll's; get_take's `harmony_written_in`) are sung too, in place of voices "
+                       "chosen for their sections: sections may then be {}, and their level and pan are voices.written. "
+                       "Follow it with wait_for_take.",
         "inputSchema": {"type": "object", "required": ["take_id", "sections"], "properties": {
             "take_id": {"type": "string"},
             "sections": _HARMONY_SECTIONS,
@@ -766,6 +769,10 @@ def _full(take: dict, include_score: bool, spaces: dict | None = None, base: str
         out["vocal_harmony"] = harmony
     if take.get("vocal_harmony_from"):
         out["harmony_made_from"] = take["vocal_harmony_from"]
+    # Notes written in the score's Harmony lane (the piano roll's), sung by the take's own voice where they are.
+    if writtenharmony.has_written(take.get("abc")):
+        out["harmony_written_in"] = [names[k] if 0 <= k < len(names) else WHOLE_SONG
+                                     for k in sorted(writtenharmony.written_sections(take.get("abc")))]
     if spaces and take.get("space_id") in spaces:
         out["space"] = spaces[take["space_id"]]
     if take.get("live"):
@@ -1524,9 +1531,14 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
             return _text(made)
         if name == "add_vocal_harmony":
             asked = _harmony_asked({key: args.get(key) for key in ("sections", "voices", "sung_by")}, "sections")
-            if not asked:
-                return _text("choose the sections to harmonise and their voices, such as {\"chorus\": [\"third_above\"]}.", True)
             take = await api("GET", f"/api/takes/{args['take_id']}")
+            written = writtenharmony.has_written(take.get("abc"))
+            if not asked and not written:
+                return _text("choose the sections to harmonise and their voices, such as {\"chorus\": [\"third_above\"]}.", True)
+            if not asked:      # the written notes alone, at the level and place asked for them
+                asked = _harmony_asked({"sections": {WHOLE_SONG: []}, "voices": args.get("voices"),
+                                        "sung_by": args.get("sung_by")}, "sections")
+                asked["sections"] = {}
             kinds = [vocalharmony.kind_of(n) for n in _score_sections(take.get("abc"))]
             picks = _harmony_on(asked, kinds)
             made = await api("POST", f"/api/takes/{args['take_id']}/vocal-harmony",

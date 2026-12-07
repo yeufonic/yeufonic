@@ -530,6 +530,8 @@ De editor toont beide stemmen van de partituur tegelijk — **Vocal** (de hoofdz
 
 De **Vocal**-baan is één gezongen lijn: een render zingt de melodie ervan, dus noten die daar gestapeld staan (een harmonie boven de melodie) worden niet gezongen, en de rol meldt dat naast toonsoort en tempo. Een gestapelde noot krijgt geen eigen woord en de woorden erna blijven op hun plaats. Wil je harmonieën, vraag er dan om in de stijl (bijvoorbeeld "vocal harmonies" of "backing vocals").
 
+De **Harmony**-baan (groen) bevat harmonie die je zelf schrijft, alleen op de woorden die je kiest: tot drie noten gestapeld op de melodie. Ze blijft in de partituur, maar gaat nooit naar YuE2: zodra de take gerenderd is, zingt de eigen stem van de take haar, een kopie van de leadstem, gestemd op elke geschreven noot (zie [Vocale harmonie](#vocal-harmony)). Een geschreven noot klinkt alleen terwijl de leadstem zingt, op haar ritme en woorden. **Naar Harmonie verplaatsen**, naast de waarschuwing over gestapelde noten, houdt de melodie in de Vocal-baan en verplaatst de noten die erop gestapeld zijn naar de Harmony-baan.
+
 #### Noten bewerken {#editing-notes}
 
 - **Een noot toevoegen:** klik op een lege cel in het raster om een noot op die toonhoogte en dat moment te maken. De noot klinkt meteen zodat je de toon hoort.
@@ -727,7 +729,7 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
 2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
    naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
 3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
-   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, een eigen
+   eerste keer wacht tot de zang is gescheiden), en **Take maken met nieuwe harmonieën** maakt de nieuwe take, een eigen
    take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
    haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
 
@@ -738,6 +740,8 @@ dat nog geschreven moet worden, per sectie van de tekst, uit de koppen ervan ([v
 harmonie op *Chorus 2* komt op het tweede refrein dat het plan schrijft. Heeft het plan die sectie niet, of kon de
 harmonie niet worden toegevoegd, dan zegt de kaart van de take dat. Zonder partituur ligt de harmonie op het hele
 nummer.
+
+**Noten geschreven in de pianorol.** Een sectie waarvan de [Harmony-baan](#the-piano-roll) noten heeft, toont *Noten geschreven in de pianorol* in plaats van de stemmen: daar worden de geschreven noten in hun plaats gezongen, op het niveau en de panning van **Geschreven noten**. Bij een take met audio schrijf je ze in de pianorol, beluister je een sectie met **Auditie**, en **Take maken met nieuwe harmonieën** maakt de nieuwe take, die ze in haar partituur houdt; heeft de partituur ook andere wijzigingen, dan worden ze gezongen zodra die gerenderd is. Een take die nog gerenderd moet worden, zingt ze bij het renderen, zonder stemmen te kiezen.
 
 **Wie hem zingt.** Bij een take met een opgenomen stem laat **Zing de harmonie met YuE2's eigen stem** YuE2 de harmonie
 zingen, uit zijn render van vóór de opgenomen stem, voor een andere zanger achter de leadzang. Verder is er aan de stem

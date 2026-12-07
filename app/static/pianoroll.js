@@ -358,7 +358,7 @@
     var filter = ctx.createBiquadFilter();
 
 
-    osc.type = voiceType === 'Ins' ? 'sawtooth' : 'triangle';
+    osc.type = voiceType === 'Ins' ? 'sawtooth' : (voiceType === 'Harmony' ? 'sine' : 'triangle');
     osc.frequency.setValueAtTime(midiToFreq(pitch), now);
 
     filter.type = 'lowpass';
@@ -855,7 +855,11 @@
 
     for (var k = 0; k < notes.length; k++) {
       delete notes[k]._tiedNext;
+      if (HARMONY_LINE.test(notes[k].voice)) { notes[k].voice = 'Harmony'; }
     }
+    // The Harmony lane is written as a line per stacked note (Harmony, Harmony2, ...): in the roll it is one voice.
+    voices = voices.map(function (v) { return HARMONY_LINE.test(v) ? 'Harmony' : v; })
+      .filter(function (v, i, all) { return all.indexOf(v) === i; });
 
     if (voices.indexOf("Vocal") === -1) { voices.push("Vocal"); }
     if (voices.indexOf("Ins") === -1) { voices.push("Ins"); }
@@ -877,6 +881,26 @@
   }
 
   /* ---------------------------------------------------- ABC Serializer */
+  var HARMONY_LINE = /^Harmony\d*$/;
+
+  /* The Harmony lane's notes, a line each wherever they are stacked: the first line takes each note it can (one that
+     starts after its last ends, the highest of notes starting together), the next the rest, and so on.  A line of a
+     score holds one note at a time, so a note held under moving ones keeps its length.  { note id: 'Harmony' or
+     'Harmony2' ... } and how many lines. */
+  function harmonyLines(notes) {
+    var lane = notes.filter(function (n) { return n.voice === 'Harmony'; }).sort(function (a, b) {
+      return a.startTick - b.startTick || b.pitch - a.pitch;
+    });
+    var ends = [], lineOf = {};
+    lane.forEach(function (n) {
+      var line = 0;
+      while (line < ends.length && ends[line] > n.startTick) { line++; }
+      ends[line] = n.startTick + n.durationTicks;
+      lineOf[n.id] = line ? 'Harmony' + (line + 1) : 'Harmony';
+    });
+    return { lineOf: lineOf, count: ends.length };
+  }
+
   function serializeToAbc(model) {
     var lines = [];
     var ticksPerBar = model.ticksPerBar || 16;
@@ -918,6 +942,10 @@
         voiceList.push(nVoice);
       }
     }
+    // The Harmony lane goes last, a line per stacked note, and not at all once it has no notes.
+    var harmony = harmonyLines(model.notes);
+    voiceList = voiceList.filter(function (v) { return !HARMONY_LINE.test(v); });
+    for (var hl = 0; hl < harmony.count; hl++) { voiceList.push(hl ? 'Harmony' + (hl + 1) : 'Harmony'); }
 
     var barSegments = {};
     for (var vIdx = 0; vIdx < voiceList.length; vIdx++) {
@@ -956,6 +984,7 @@
 
     for (var m = 0; m < model.notes.length; m++) {
       var curNote = model.notes[m];
+      if (curNote.voice === 'Harmony') { curNote = Object.assign({}, curNote, { voice: harmony.lineOf[curNote.id] }); }
       var remDur = curNote.durationTicks;
       var curTick = curNote.startTick;
 
@@ -1199,6 +1228,21 @@
       } else {
         rollVoices.style.display = '';
       }
+      // The Harmony lane's chip, on a page from before it too.
+      if (rollVoices && !document.getElementById('roll-voice-harmony')) {
+        var harmonyChip = document.createElement('button');
+        harmonyChip.className = 'chip compact';
+        harmonyChip.id = 'roll-voice-harmony';
+        harmonyChip.dataset.voice = 'Harmony';
+        harmonyChip.title = t('Add Harmony notes (Green), sung by the take\'s own voice • or move selected notes to Harmony');
+        harmonyChip.textContent = t('● Harmony');
+        rollVoices.appendChild(harmonyChip);
+      }
+      var harmonyBtn = document.getElementById('roll-voice-harmony');
+      if (harmonyBtn && !harmonyBtn._bound) {
+        harmonyBtn._bound = true;
+        harmonyBtn.addEventListener('click', function () { self.setVoice('Harmony', true); });
+      }
 
       var vocalBtn = document.getElementById('roll-voice-vocal');
       var insBtn = document.getElementById('roll-voice-ins');
@@ -1380,8 +1424,10 @@
       if (typeof document !== 'undefined') {
         var vocalBtn = document.getElementById('roll-voice-vocal');
         var insBtn = document.getElementById('roll-voice-ins');
+        var harmonyBtn = document.getElementById('roll-voice-harmony');
         if (vocalBtn) { vocalBtn.classList.toggle('active', this.currentVoice === 'Vocal'); }
         if (insBtn) { insBtn.classList.toggle('active', this.currentVoice === 'Ins'); }
+        if (harmonyBtn) { harmonyBtn.classList.toggle('active', this.currentVoice === 'Harmony'); }
       }
 
       if (convertSelected && this.model && this.hasSelection && this.hasSelection()) {
@@ -1404,7 +1450,7 @@
     },
 
     toggleVoice: function () {
-      var nextVoice = (this.currentVoice === 'Ins') ? 'Vocal' : 'Ins';
+      var nextVoice = (this.currentVoice === 'Vocal') ? 'Ins' : 'Vocal';
       if (this.model && this.hasSelection && this.hasSelection()) {
         var hasVocal = false;
         var hasIns = false;
@@ -1512,7 +1558,55 @@
         }
         metaEl.classList.toggle('roll-meta-warn', stacked);
         if (stacked) { metaEl.textContent += ' • ' + t('The Vocal lane sings one line: stacked notes are not sung as harmony'); }
+        var move = document.getElementById('roll-stacked-move');
+        if (!move && stacked && metaEl.parentNode) {
+          var self = this;
+          move = document.createElement('button');
+          move.id = 'roll-stacked-move';
+          move.className = 'ghost compact';
+          move.textContent = t('Move to Harmony');
+          move.title = t('Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take\'s own voice sings');
+          move.addEventListener('click', function () { self.moveStackedToHarmony(); });
+          metaEl.parentNode.insertBefore(move, metaEl.nextSibling);
+        }
+        if (move) { move.classList.toggle('hidden', !stacked); }
       }
+    },
+
+    /* The Vocal lane sings one line.  Where notes are stacked or overlap there, the one that is the tune stays and the
+       others move to the Harmony lane: the one with a word over one without, then the one that started first, then the
+       one making the smoother line with the tune's notes either side.  Returns how many moved. */
+    moveStackedToHarmony: function () {
+      if (!this.model) { return 0; }
+      var vocal = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; })
+        .sort(function (a, b) { return a.startTick - b.startTick || a.pitch - b.pitch; });
+      var sung = function (n) { return n.lyric && n.lyric !== '_' && n.lyric !== '*' ? 1 : 0; };
+      var kept = [], moved = 0;
+      for (var i = 0; i < vocal.length; i++) {
+        var n = vocal[i];
+        var last = kept[kept.length - 1];
+        if (!last || n.startTick >= last.startTick + last.durationTicks) { kept.push(n); continue; }
+        var before = kept[kept.length - 2];
+        var stay = last;
+        if (sung(n) !== sung(last)) {
+          stay = sung(n) ? n : last;
+        } else if (n.startTick === last.startTick) {
+          // Started together: the one that makes the smoother line with the tune's notes either side.
+          var past = Math.max(n.startTick + n.durationTicks, last.startTick + last.durationTicks);
+          var after = vocal.filter(function (x) { return x.startTick >= past; })[0];
+          var gap = function (x) {
+            return (before ? Math.abs(x.pitch - before.pitch) : 0) + (after ? Math.abs(x.pitch - after.pitch) : 0);
+          };
+          stay = gap(n) < gap(last) ? n : last;
+        }
+        var go = stay === n ? last : n;
+        go.voice = 'Harmony';
+        go.lyric = '';
+        moved++;
+        if (stay === n) { kept[kept.length - 1] = n; }
+      }
+      if (moved) { this.commitEdit(); }
+      return moved;
     },
 
     renderKeys: function () {
@@ -1770,8 +1864,8 @@
           label = noteName;
         }
 
-        var voiceClass = (note.voice === 'Ins') ? 'ins' : 'vocal';
-        var voiceLabel = (note.voice === 'Ins') ? t('Instrument') : t('Vocal');
+        var voiceClass = (note.voice === 'Ins') ? 'ins' : (note.voice === 'Harmony' ? 'harmony' : 'vocal');
+        var voiceLabel = (note.voice === 'Ins') ? t('Instrument') : (note.voice === 'Harmony' ? t('Harmony') : t('Vocal'));
         var selClass = isSelected ? 'selected' : '';
         var lyrClass = lyricText ? ' has-lyric' : '';
         var noteTitle = t('{voiceLabel} Note ({noteName}) • Press V to flip voice', { voiceLabel: voiceLabel, noteName: noteName });

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices
+from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -632,6 +632,8 @@ def build_render_graph(take: dict) -> dict:
         line for line in abc_raw.splitlines()
         if not line.strip().startswith(("w:", "W:"))
     )
+    # The Harmony lane is sung afterwards, from the take's own vocal (writtenharmony): the engine never sees it.
+    abc_clean = writtenharmony.without(abc_clean)
     node["abc"] = lock_tempo(abc_clean, take.get("target_bpm"))
     node["seed"] = int(take["seed"])
     node["mode"] = take["mode"]
@@ -1649,8 +1651,9 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
             if os.path.samefile(kept, dest):       # not sung again (no voice ready, or it failed): nothing to keep
                 kept.unlink()
     # Harmony asked for before the render is added to it now, before the level is read, as the voice was.
-    if kind == "render" and record.get("vocal_harmony") and not record.get("vocal_harmony_from") \
-            and record.get("kind") != "instrumental":
+    wanted = record.get("vocal_harmony") or writtenharmony.has_written(
+        (one("SELECT abc FROM takes WHERE id = ?", (ref_id,)) or {}).get("abc"))
+    if kind == "render" and wanted and not record.get("vocal_harmony_from") and record.get("kind") != "instrumental":
         await _harmony_at_render(ref_id, record, dest)
     else:
         execute("UPDATE takes SET vocal_harmony_note = NULL WHERE id = ?", (ref_id,))
@@ -1695,6 +1698,7 @@ async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
     notes: list[dict] = []
     try:
         request = json.loads(record.get("vocal_harmony") or "{}")
+        request.setdefault("sections", {})          # only the notes written in the Harmony lane
         abc = (one("SELECT abc FROM takes WHERE id = ?", (take_id,)) or {}).get("abc") or ""
         resolved, missing = vocalharmony.resolve(request, abc)
         if missing:

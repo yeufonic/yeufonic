@@ -652,10 +652,10 @@
             <div id="harmony-mix" class="harmony-mix hidden"></div>
             <label class="check hidden" id="harmony-yue2-wrap" title="The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead"><input id="harmony-yue2" type="checkbox"> Sing the harmony in YuE2's own voice</label>
             <div class="row">
-              <button id="harmony-make" class="ghost">Add vocal harmony</button>
+              <button id="harmony-make" class="ghost">Create take with new harmonies</button>
               <button id="harmony-clear-all" class="ghost hidden" title="Take the harmony off every section">Clear all</button>
             </div>
-            <p id="harmony-make-hint" class="hint hidden">Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.</p>
+            <p id="harmony-make-hint" class="hint hidden">Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.</p>
             <div id="harmony-note" class="hint"></div>
           </details>
         </details>
@@ -1083,6 +1083,7 @@
           <span class="roll-label" title="Active voice when adding new notes:">Voice:</span>
           <button class="chip compact active" id="roll-voice-vocal" data-voice="Vocal" title="Add Vocal notes (Blue) • or convert selected notes to Vocal (V)">● Vocal</button>
           <button class="chip compact" id="roll-voice-ins" data-voice="Ins" title="Add Instrument notes (Amber) • or convert selected notes to Instrument (V)">● Ins</button>
+          <button class="chip compact" id="roll-voice-harmony" data-voice="Harmony" title="Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony">● Harmony</button>
         </div>
         <div class="roll-select">
           <button id="roll-select-all" class="ghost compact" title="Select all notes across both Vocal and Instrument voices (Ctrl+A)">Select All</button>

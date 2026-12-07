@@ -530,6 +530,8 @@ El editor muestra las dos voces de la partitura a la vez — **Vocal** (la melod
 
 El carril **Vocal** es una sola línea cantada: un render canta su melodía, así que las notas apiladas ahí (una armonía escrita sobre la melodía) no se cantan, y el rollo lo indica junto a la tonalidad y el tempo. Una nota apilada no recibe palabra propia y las palabras siguientes se quedan en su sitio. Para armonías, pídelas en el estilo (por ejemplo «vocal harmonies» o «backing vocals»).
 
+El carril **Harmony** (verde) guarda la armonía que escribes tú, solo en las palabras que elijas: hasta tres notas apiladas sobre la melodía. Se guarda en la partitura pero nunca se envía a YuE2: cuando la toma está renderizada, la canta la propia voz de la toma, una copia de la voz principal reafinada a cada nota escrita (consulta [Armonía vocal](#vocal-harmony)). Una nota escrita solo suena mientras canta la voz principal, con su ritmo y sus palabras. **Mover a Armonía**, junto al aviso de notas apiladas, deja la melodía en el carril Vocal y mueve las notas apiladas sobre ella al carril Harmony.
+
 #### Editar notas {#editing-notes}
 
 - **Añadir una nota:** haz clic en una celda vacía de la cuadrícula para crear una nota en esa altura y ese momento. La nota suena enseguida para que oigas su tono.
@@ -727,7 +729,7 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
 2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a
    derecha. Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor.
 3. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
-   primera vez espera a que se separe la voz), y **Añadir armonía vocal** crea la toma nueva, una toma propia en el
+   primera vez espera a que se separe la voz), y **Crear toma con nuevas armonías** crea la toma nueva, una toma propia en el
    mismo espacio, y esta queda como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía,
    y **Quitar todo** se la quita a todas las secciones.
 
@@ -737,6 +739,8 @@ de una versión o un plan escrito) eliges por sección de la partitura; con el p
 letra, a partir de sus encabezados ([verse], [chorus], etc.), y una armonía en *Chorus 2* va en el segundo estribillo
 que escriba el plan. Si el plan no tiene esa sección, o no se pudo añadir la armonía, lo dice la tarjeta de la toma.
 Sin partitura, la armonía va en toda la canción.
+
+**Notas escritas en el piano roll.** Una sección cuyo [carril Harmony](#the-piano-roll) tiene notas muestra *Notas escritas en el piano roll* en lugar de las voces: allí se cantan las notas escritas en su lugar, con el nivel y el paneo de **Notas escritas**. En una toma con audio, escríbelas en el piano roll, escucha una sección con **Audición**, y **Crear toma con nuevas armonías** crea la toma nueva, que las conserva en su partitura; si la partitura tiene también otros cambios, se cantan cuando se renderice. Una toma aún por renderizar las canta al renderizarse, sin voces que elegir.
 
 **Quién la canta.** En una toma cantada con una voz grabada, marcar **Cantar la armonía con la propia voz de YuE2** hace
 que YuE2 cante la armonía, desde su render anterior a la voz grabada, para otro cantante detrás de la voz principal. No

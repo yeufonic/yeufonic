@@ -978,7 +978,7 @@ button.primary {
 #plan-actions[data-mode="inst"] button { background: linear-gradient(90deg, var(--inst-b), var(--inst-a)); color: #07140c; }
 #plan-actions button:hover:not(:disabled) { filter: brightness(1.08); }
 #plan-actions button:disabled { opacity: 0.45; cursor: default; filter: none; }
-/* Add vocal harmony is shaded the same way, in the mode's colour, so it stands out from Clear all beside it. */
+/* Create take with new harmonies is shaded the same way, in the mode's colour, so it stands out from Clear all beside it. */
 #harmony-make { border: 0; color: #fff; font-weight: 600; background: linear-gradient(90deg, var(--song-a), var(--song-b)); }
 #plan-actions[data-mode="cover"] ~ #harmony-box #harmony-make { background: linear-gradient(90deg, var(--cover-a), var(--cover-b)); }
 #harmony-make:hover:not(:disabled) { filter: brightness(1.08); }
@@ -1708,6 +1708,15 @@ label .lora-value:disabled { opacity: 0.6; }
   border-color: #d97706;
   background: rgba(217, 119, 6, 0.2);
 }
+#roll-voice-harmony:hover {
+  color: #86efac;
+  border-color: #4ade80;
+}
+#roll-voice-harmony.active {
+  color: #4ade80;
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.2);
+}
 .roll-history button:disabled {
   opacity: 0.35;
   cursor: default;
@@ -2164,6 +2173,11 @@ label .lora-value:disabled { opacity: 0.6; }
   background: linear-gradient(135deg, #d97706, #fbbf24);
   color: #1e1e1e;
   border: 1px solid #fde68a;
+}
+.roll-note.harmony {
+  background: linear-gradient(135deg, #16a34a, #4ade80);
+  color: #0b1f12;
+  border: 1px solid #86efac;
 }
 .roll-note.ghost {
   opacity: 0.32;
@@ -4176,7 +4190,7 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
 /* Hide (wireScoreHide): the score's text is put away and the rest has the page; the harmony box sits in the middle. */
 .ed-score #score-box.abc-hidden #abc { display: none; }
 .ed-score #score-box.abc-hidden #harmony-box { max-width: 900px; margin-left: auto; margin-right: auto; }
-/* Under Add vocal harmony: plain text, not the editor's medium-weight hints. */
+/* Under Create take with new harmonies: plain text, not the editor's medium-weight hints. */
 #editor #harmony-make-hint { font-weight: 400; }
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .ed-foot .primary { width: auto; margin: 0; margin-left: auto; padding: 11px 26px; order: 4; flex: 0 0 auto; }

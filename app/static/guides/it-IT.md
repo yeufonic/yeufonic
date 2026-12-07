@@ -530,6 +530,8 @@ L'editor mostra le due voci della partitura insieme — **Vocal** (la melodia ca
 
 La corsia **Vocal** è una sola linea cantata: un render ne canta la melodia, quindi le note sovrapposte (un’armonia scritta sopra la melodia) non vengono cantate, e il piano roll lo segnala accanto a tonalità e tempo. Una nota sovrapposta non riceve una parola propria e le parole successive restano al loro posto. Per le armonie, chiedile nello stile (ad esempio «vocal harmonies» o «backing vocals»).
 
+La corsia **Harmony** (verde) contiene l’armonia che scrivi tu, solo sulle parole che scegli: fino a tre note impilate sulla melodia. Resta nella partitura ma non viene mai inviata a YuE2: quando la take è renderizzata, la canta la voce stessa della take, una copia della voce principale riaccordata su ogni nota scritta (vedi [Armonia vocale](#vocal-harmony)). Una nota scritta suona solo mentre canta la voce principale, con il suo ritmo e le sue parole. **Sposta in Armonia**, accanto all’avviso sulle note impilate, lascia la melodia nella corsia Vocal e sposta le note impilate su di essa nella corsia Harmony.
+
 #### Modificare le note {#editing-notes}
 
 - **Aggiungere una nota:** clicca su una cella vuota della griglia per creare una nota a quell'altezza e in quel momento. La nota suona subito così ne senti il tono.
@@ -727,7 +729,7 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
 3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
-   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, una take a sé nello
+   volta attende che la voce sia separata), e **Crea take con le nuove armonie** crea la nuova take, una take a sé nello
    stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
    l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
 
@@ -737,6 +739,8 @@ nell'editor (quella di una cover, o un piano scritto) scegli per sezione della p
 scrivere, per sezione del testo, dai suoi titoli ([verse], [chorus] e così via), e un'armonia su *Chorus 2* va sul
 secondo ritornello che il piano scrive. Se il piano non ha quella sezione, o l'armonia non è stata aggiunta, lo dice
 la scheda della take. Senza partitura, l'armonia è su tutta la canzone.
+
+**Note scritte nel piano roll.** Una sezione la cui [corsia Harmony](#the-piano-roll) ha note mostra *Note scritte nel piano roll* al posto delle voci: lì le note scritte vengono cantate al loro posto, con livello e pan di **Note scritte**. Su una take con il suo audio, scrivile nel piano roll, ascolta una sezione con **Audizione**, e **Crea take con le nuove armonie** crea la nuova take, che le conserva nella sua partitura; se la partitura ha anche altre modifiche, vengono cantate quando viene renderizzata. Una take ancora da renderizzare le canta al render, senza voci da scegliere.
 
 **Chi la canta.** Su una take cantata con una voce registrata, spuntare **Canta l'armonia con la voce di YuE2** fa
 cantare l'armonia a YuE2, dal suo render prima della voce registrata, per un altro cantante dietro la voce principale.

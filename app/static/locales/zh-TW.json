@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "在你選擇的段落加上和聲，由此版本自己的聲音演唱。會產生新版本，此版本保持不變。",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "這個作品用錄製的音色演唱：和聲可以由該音色演唱，也可以用之前算繪中 YuE2 自己的聲音，讓主唱身後換一位歌手",
  "Sing the harmony in YuE2's own voice": "用 YuE2 自己的聲音唱和聲",
- "Add vocal harmony": "加入人聲和聲",
+ "Create take with new harmonies": "用新和聲建立作品",
  "Take the harmony off every section": "移除所有段落的和聲",
  "Clear all": "全部清除",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "注意：點選「加入人聲和聲」會產生一個新作品，保留原來的演唱，並加上你選的和聲。「渲染此樂譜」會重新渲染這首歌，不帶和聲。",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "注意：點選「用新和聲建立作品」會產生一個新作品，保留原來的演唱，並加上你選的和聲。「渲染此樂譜」會重新渲染這首歌，不帶和聲。",
  "Render as soon as the plan is ready": "方案就緒後立即渲染",
  "Create cover": "建立翻唱",
  "Write score plan": "寫樂譜方案",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "部分位置未加人聲和聲：懸停查看原因",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "正在用這個和聲重新算繪「{title}」：這個作品的和聲已是音訊的一部分。",
  "this take's harmony is in its audio and it has no score to render again": "這個作品的和聲已在音訊中，且沒有可重新算繪的樂譜",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "這個作品的和聲已在音訊中，所以無法試聽另一種和聲：「加入人聲和聲」會用新的和聲重新算繪它"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "這個作品的和聲已在音訊中，所以無法試聽另一種和聲：「用新和聲建立作品」會用新的和聲重新算繪它",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "新增和聲音符（綠色），由本條錄音自己的嗓音演唱 • 或把所選音符移到和聲",
+ "● Harmony": "● 和聲",
+ "Written notes": "手寫音符",
+ "Change them in the piano roll's Harmony lane": "在鋼琴捲簾的和聲軌中修改",
+ "Notes written in the piano roll": "在鋼琴捲簾中寫的音符",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "鋼琴捲簾中的和聲音符會在這份樂譜的其他改動算繪後唱出。",
+ "Move to Harmony": "移到和聲",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "旋律留在人聲軌，疊在其上的音符移到和聲軌，由本條錄音自己的嗓音演唱",
+ "this score has changes besides its Harmony lane: render it to hear them": "這份樂譜除和聲軌外還有其他改動：算繪後才能聽到"
 }

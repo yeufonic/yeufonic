@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Vozes de harmonia nas secções que escolher, cantadas pela própria voz deste take. Um take novo: este fica como está.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "O take é cantado com uma voz gravada: a harmonia pode ser cantada por essa voz ou pela própria voz do YuE2, do render anterior, para outro cantor atrás da voz principal",
  "Sing the harmony in YuE2's own voice": "Cantar a harmonia com a própria voz do YuE2",
- "Add vocal harmony": "Adicionar harmonia vocal",
+ "Create take with new harmonies": "Criar take com novas harmonias",
  "Take the harmony off every section": "Tirar a harmonia de todas as secções",
  "Clear all": "Limpar tudo",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: clique em Adicionar harmonia vocal para criar um novo take que mantém a interpretação original com as harmonias escolhidas. Renderizar esta partitura vai renderizar a canção de novo sem elas.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: clique em Criar take com novas harmonias para criar um novo take que mantém a interpretação original com as harmonias escolhidas. Renderizar esta partitura vai renderizar a canção de novo sem elas.",
  "Render as soon as the plan is ready": "Renderizar assim que o plano estiver pronto",
  "Create cover": "Criar cover",
  "Write score plan": "Escrever o plano da partitura",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Harmonia vocal omitida em alguns trechos: passe o rato para ver porquê",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "A renderizar “{title}” de novo com esta harmonia: a harmonia deste take faz parte do áudio.",
  "this take's harmony is in its audio and it has no score to render again": "a harmonia deste take está no áudio e não tem partitura para renderizar de novo",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "a harmonia deste take está no áudio, por isso não pode ser ouvido com outra: Adicionar harmonia vocal renderiza-o de novo com a nova"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "a harmonia deste take está no áudio, por isso não pode ser ouvido com outra: Criar take com novas harmonias renderiza-o de novo com a nova",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Adicionar notas de harmonia (verde), cantadas pela própria voz do take • ou mover as notas selecionadas para Harmonia",
+ "● Harmony": "● Harmonia",
+ "Written notes": "Notas escritas",
+ "Change them in the piano roll's Harmony lane": "Altere-as na faixa de Harmonia do piano roll",
+ "Notes written in the piano roll": "Notas escritas no piano roll",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "As notas de harmonia do piano roll são cantadas quando as outras alterações desta partitura forem renderizadas.",
+ "Move to Harmony": "Mover para Harmonia",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Mantém a melodia na faixa Vocal e move as notas empilhadas sobre ela para a faixa de Harmonia, cantada pela própria voz do take",
+ "this score has changes besides its Harmony lane: render it to hear them": "esta partitura tem alterações para além da faixa de Harmonia: renderize-a para as ouvir"
 }

@@ -249,10 +249,10 @@
  "Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.": "Voces de armonía en las secciones que elijas, cantadas por la propia voz de esta toma. Una toma nueva: esta queda como está.",
  "The take is sung in a recorded voice: the harmony can be sung by that voice, or by YuE2's own from the render before it, for a different singer behind the lead": "La toma está cantada con una voz grabada: la armonía puede cantarla esa voz o la propia de YuE2, del render anterior, para otro cantante detrás de la voz principal",
  "Sing the harmony in YuE2's own voice": "Cantar la armonía con la propia voz de YuE2",
- "Add vocal harmony": "Añadir armonía vocal",
+ "Create take with new harmonies": "Crear toma con nuevas armonías",
  "Take the harmony off every section": "Quitar la armonía de todas las secciones",
  "Clear all": "Quitar todo",
- "Note: click Add vocal harmony to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: pulsa Añadir armonía vocal para crear una toma nueva que conserva la interpretación original con las armonías que has elegido. Renderizar esta partitura volverá a renderizar la canción sin ellas.",
+ "Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.": "Nota: pulsa Crear toma con nuevas armonías para crear una toma nueva que conserva la interpretación original con las armonías que has elegido. Renderizar esta partitura volverá a renderizar la canción sin ellas.",
  "Render as soon as the plan is ready": "Renderizar en cuanto el plan esté listo",
  "Create cover": "Crear versión",
  "Write score plan": "Escribir plan de partitura",
@@ -3682,5 +3682,14 @@
  "Vocal harmony left out in places: hover for why": "Armonía vocal omitida en algunos tramos: pasa el ratón para ver por qué",
  "Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.": "Renderizando «{title}» de nuevo con esta armonía: la armonía de esta toma es parte de su audio.",
  "this take's harmony is in its audio and it has no score to render again": "la armonía de esta toma está en su audio y no tiene partitura para volver a renderizarla",
- "this take's harmony is in its audio, so it cannot be heard with another: Add vocal harmony renders it again with the new one": "la armonía de esta toma está en su audio, así que no se puede escuchar con otra: Añadir armonía vocal la vuelve a renderizar con la nueva"
+ "this take's harmony is in its audio, so it cannot be heard with another: Create take with new harmonies renders it again with the new one": "la armonía de esta toma está en su audio, así que no se puede escuchar con otra: Crear toma con nuevas armonías la vuelve a renderizar con la nueva",
+ "Add Harmony notes (Green), sung by the take's own voice • or move selected notes to Harmony": "Añadir notas de armonía (verde), cantadas por la propia voz de la toma • o mover las notas seleccionadas a Armonía",
+ "● Harmony": "● Armonía",
+ "Written notes": "Notas escritas",
+ "Change them in the piano roll's Harmony lane": "Cámbialas en la pista de Armonía del piano roll",
+ "Notes written in the piano roll": "Notas escritas en el piano roll",
+ "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Las notas de armonía del piano roll se cantan cuando se rendericen los demás cambios de esta partitura.",
+ "Move to Harmony": "Mover a Armonía",
+ "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Deja la melodía en la pista Vocal y mueve las notas apiladas sobre ella a la pista de Armonía, que canta la propia voz de la toma",
+ "this score has changes besides its Harmony lane: render it to hear them": "esta partitura tiene cambios además de su pista de Armonía: renderízala para oírlos"
 }

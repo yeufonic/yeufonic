@@ -43,7 +43,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, composer, config, daw, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices
+from . import aligner, artwork, composer, config, daw, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -4357,6 +4357,9 @@ class VocalHarmonyIn(BaseModel):
     voices: dict[str, dict[str, float]] = Field(default_factory=dict)
     # On a take sung in a recorded voice: "yue2" has YuE2's own voice sing the harmony, from the render it kept.
     sung_by: Literal["take", "yue2"] = "take"
+    # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
+    # only in that lane, and the harmony take keeps it.
+    abc: str | None = Field(None, max_length=200_000)
 
 
 def _harmony_take(take_id: str) -> dict:
@@ -4386,10 +4389,21 @@ def _harmony_in_audio(take: dict) -> bool:
     return not (jobs.harmony_parts(Path(take["audio_path"])) / "dry.flac").is_file()
 
 
+def _harmony_score(take: dict, body: "VocalHarmonyIn") -> str | None:
+    """The score a harmony is made with: the take's, or the editor's when only its Harmony lane is different."""
+    if body.abc is None:
+        return take.get("abc")
+    if not writtenharmony.same_but_written(body.abc, take.get("abc")):
+        raise HTTPException(400, "this score has changes besides its Harmony lane: render it to hear them")
+    return body.abc
+
+
 def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
-    spans = vocalharmony.section_spans(take.get("abc"))
+    abc = _harmony_score(take, body)
+    spans = vocalharmony.section_spans(abc)
     try:
-        request = vocalharmony.clean_request(body.model_dump(), len(spans), _harmony_limit())
+        request = vocalharmony.clean_request(body.model_dump(exclude={"abc"}), len(spans), _harmony_limit(),
+                                             writtenharmony.has_written(abc))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     # Rendered again, a take in a recorded voice keeps YuE2's render as it is sung.
@@ -4419,7 +4433,8 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     record = _copy_of(take)
     record.update(id=uuid.uuid4().hex[:12], title=f"{_base_title(take['title'])} \u00b7 vocal harmony",
                   status="queued", stage=None if again else "harmony", created_at=time.time(),
-                  vocal_harmony=json.dumps(request), vocal_harmony_from=None if again else take["id"])
+                  vocal_harmony=json.dumps(request), vocal_harmony_from=None if again else take["id"],
+                  abc=_harmony_score(take, body))
     if again:
         record.update(checkpoint=config.CHECKPOINT, sound_seed=take.get("sound_seed"))
     columns = list(record)
@@ -4433,7 +4448,8 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
         await queue_take("render", record["id"])
     else:
         await STEM_QUEUE.put({"kind": "harmony", "id": record["id"]})
-    asked = "; ".join(f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items())
+    asked = "; ".join([f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items()]
+                      + (["notes written in the Harmony lane"] if writtenharmony.has_written(record["abc"]) else []))
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
     log.info("Queued vocal harmony for '%s' (%s -> %s)%s: %s (%s)", take.get("title") or take_id, take_id,
              record["id"], ", rendered again: its harmony is in its audio" if again else "", asked, mix)
@@ -4452,9 +4468,10 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     take = _harmony_take(take_id)
     if _harmony_in_audio(take):
         raise HTTPException(400, "this take's harmony is in its audio, so it cannot be heard with another: "
-                                 "Add vocal harmony renders it again with the new one")
+                                 "Create take with new harmonies renders it again with the new one")
     request, _ = _harmony_request(take, body)
-    if body.section not in request["sections"]:
+    abc = _harmony_score(take, body)
+    if body.section not in request["sections"] and int(body.section) not in writtenharmony.written_sections(abc):
         raise HTTPException(400, "choose a harmony voice for this section first")
     sung_by = request.get("sung_by") or "take"
     key = f"{take_id}|{sung_by}"
@@ -4478,7 +4495,7 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     rate = info.sample_rate if info else 48000
 
     def hear() -> bytes:
-        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], take.get("abc"), request, body.section, rate)
+        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate)
         out = Path(tempfile.mkdtemp(prefix="audition-", dir=jobs._work_root()))
         try:
             vocalharmony.write_audio(out / "audition.flac", mix, rate)

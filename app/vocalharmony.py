@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import score, transpose
+from . import score, transpose, writtenharmony
 
 log = logging.getLogger("yue2.vocalharmony")
 
@@ -82,20 +82,27 @@ def _voices_of(voices, limit: int = DEFAULT_VOICES) -> list[str]:
     return chosen
 
 
+# The notes written in the piano roll's Harmony lane (writtenharmony) are one more voice in the mix: its level and place
+# are those of the first written line; a second is set as far the other way, a third in the middle.
+WRITTEN = "written"
+WRITTEN_MIX = {"level_db": -8.0, "pan": -30}
+MIXED = {**{name: spec for name, spec in VOICES.items()}, WRITTEN: WRITTEN_MIX}
+
+
 def _mix_of(raw: dict, used: list[str]) -> dict:
     """A level and a place for every voice used: its own where none was given."""
     asked = raw.get("voices") or {}
     if not isinstance(asked, dict):
         raise ValueError("the voices' levels and places are given by voice")
     for name in asked:
-        if name not in VOICES:
+        if name not in MIXED:
             raise ValueError(f"there is no harmony voice called {name}")
     mix = {}
-    for name in sorted(used, key=list(VOICES).index):
+    for name in sorted(used, key=list(MIXED).index):
         given = asked.get(name) or {}
         try:
-            level = float(given.get("level_db", VOICES[name]["level_db"]))
-            where = float(given.get("pan", VOICES[name]["pan"]))
+            level = float(given.get("level_db", MIXED[name]["level_db"]))
+            where = float(given.get("pan", MIXED[name]["pan"]))
         except (TypeError, ValueError, AttributeError):
             raise ValueError("a voice's level and place must be numbers") from None
         if not LEVEL_MIN <= level <= LEVEL_MAX:
@@ -118,11 +125,12 @@ def _sung_by(raw: dict) -> dict:
     return {"sung_by": sung_by} if sung_by != "take" else {}
 
 
-def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES) -> dict:
+def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, written: bool = False) -> dict:
     """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
     float, "pan": int}}}, with a level and a place for every voice used (its default where none was given), and
     "sung_by": "yue2" when asked.  Indexes are the score's sections in order (-1, the whole song, for a score without
-    any).  Raises ValueError."""
+    any).  With `written` (the score's Harmony lane has notes), no section need be chosen, and the mix has a level
+    and place for the written notes too.  Raises ValueError."""
     raw = raw or {}
     picked: dict[int, list[str]] = {}
     for key, voices in (raw.get("sections") or {}).items():
@@ -135,9 +143,10 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES) 
         chosen = _voices_of(voices, limit)
         if chosen:
             picked[index] = chosen
-    if not picked:
+    if not picked and not written:
         raise ValueError("choose a harmony voice for at least one section")
-    used = sorted({name for voices in picked.values() for name in voices}, key=list(VOICES).index)
+    used = sorted({name for voices in picked.values() for name in voices} | ({WRITTEN} if written else set()),
+                  key=list(MIXED).index)
     return {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": _mix_of(raw, used), **_sung_by(raw)}
 
 
@@ -196,9 +205,10 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
             return None
         used = sorted({name for voices in kinds.values() for name in voices}, key=list(VOICES).index)
         return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw)}
-    if not any(raw.get("sections", {}).values()):
+    written = writtenharmony.has_written(abc)
+    if not any((raw.get("sections") or {}).values()) and not written:
         return None
-    return clean_request(raw, len(section_spans(abc)), limit)
+    return clean_request(raw, len(section_spans(abc)), limit, written)
 
 
 def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
@@ -209,6 +219,7 @@ def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
     wanted = request.get("parts") or request.get("kinds")
     if not wanted:
         return request, []
+    written = writtenharmony.has_written(abc)
     spans = section_spans(abc)
     names = [name for name, _, _ in spans]
     keys = numbered(names) if request.get("parts") else [kind_of(name) for name in names]
@@ -220,9 +231,9 @@ def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
             sections[str(index)] = list(voices)
             found.add(key)
     missing = [key for key in wanted if key not in found]
-    if not sections:
+    if not sections and not written:
         return None, missing
-    used = {name for voices in sections.values() for name in voices}
+    used = {name for voices in sections.values() for name in voices} | ({WRITTEN} if written else set())
     mix = {name: value for name, value in (request.get("voices") or {}).items() if name in used}
     return {"sections": sections, "voices": mix, **({"sung_by": request["sung_by"]} if request.get("sung_by") else {})}, missing
 
@@ -703,8 +714,14 @@ class _Sung:
         self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
         self.midi = smooth_midi(self.f0)
         self.scale, self.key_from = scale_of(abc, self.midi)
-        self.spans = wanted_spans(abc, request["sections"], n / rate)
+        # Notes written in the Harmony lane take the place of the voices chosen for their sections.
+        sung_midi = np.where(self.f0 > 0, self.midi, np.nan)
+        self.written, _ = writtenharmony.place(abc, sung_midi, section_lead(abc))
+        self.written_sections = writtenharmony.written_sections(abc) if self.written else set()
+        chosen = {k: v for k, v in request["sections"].items() if int(k) not in self.written_sections}
+        self.spans = wanted_spans(abc, chosen, n / rate)
         self.sung = phrases(self.times, self.f0)
+        self.sung_midi = sung_midi
         self.request = request
         # Each voice that is wanted anywhere; each section keeps its own voices.
         self.names = sorted({name for _, _, voices in self.spans for name in voices}, key=list(VOICES).index)
@@ -742,6 +759,26 @@ class _Sung:
             copy = retune(lead, rate, times, f0, ratio, spec["formant"])
             copy *= mask_for(kept, times, held, n, rate)
             bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
+        # The written lines: each note sung at its written pitch, set apart like a stack of chosen voices.
+        lines = sorted({note["voice"] for note in self.written})
+        mix = self.request.get("voices", {}).get(WRITTEN) or {}
+        level = float(mix.get("level_db", WRITTEN_MIX["level_db"]))
+        where = float(mix.get("pan", WRITTEN_MIX["pan"])) / 100.0
+        for number, line in enumerate(lines):
+            if say:
+                say(0.8, "Singing the harmony")
+            moved, kept = writtenharmony.shifts(self.written, line, self.sung_midi)
+            used = max(used, len(kept))
+            kept = [(a - offset, b - offset) for a, b in kept if b > offset and a < offset + n / rate]
+            if not kept:
+                continue
+            ms, cents = SPREAD[len(lines)][number]
+            ratio = 2.0 ** ((moved[first:last] + cents / 100.0) / 12.0)
+            up = float(np.mean(moved[moved != 0])) if np.any(moved) else 0.0
+            copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96)
+            copy *= mask_for(kept, times, held, n, rate)
+            place = (where, -where, 0.0)[number]
+            bus += pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
         return bus, used
 
 
@@ -768,13 +805,15 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
     say(0.15, label="Following the sung pitch")
     sung = _Sung(song, voc, rate, abc, request, vocal)
     bus, used = sung.voices(say=say)
-    if not sung.names or not np.any(bus):
+    if not (sung.names or sung.written) or not np.any(bus):
         raise HarmonyError("nothing is sung in the sections chosen, so there is nothing to harmonise")
     say(0.85, label="Mixing")
     write_audio(dest, _guarded(sung.song + room(bus, rate), dest.name), rate, bits)
     say(1.0, label="Done")
-    lost = lost_spans(sung.times, sung.dropped, [(a, b) for a, b, _ in sung.spans])
-    return {"voices": sung.names, "phrases": used, "key": sung.key_from, "seconds": round(time.time() - started, 1),
+    lost = lost_spans(sung.times, sung.dropped, [(a, b) for a, b, _ in sung.spans]
+                      + [(note["start"], note["end"]) for note in sung.written])
+    return {"voices": sung.names + ([WRITTEN] if sung.written else []), "phrases": used, "key": sung.key_from,
+            "seconds": round(time.time() - started, 1),
             "lost": lost, "fixed": sung.fixed}
 
 
@@ -800,7 +839,8 @@ def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: st
     set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
     song, voc = read_audio(dry, rate), read_audio(vocal, rate)
     sung = _Sung(song, voc, rate, abc, request, vocal)
-    picked = wanted_spans(abc, {section: request["sections"].get(section) or []}, sung.n / rate)
+    written = int(section) in sung.written_sections
+    picked = wanted_spans(abc, {section: request["sections"].get(section) or ([WRITTEN] if written else [])}, sung.n / rate)
     if not picked or not picked[0][2]:
         raise HarmonyError("choose a harmony voice for this section first")
     a, b, _ = picked[0]
