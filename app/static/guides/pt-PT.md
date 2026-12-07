@@ -724,7 +724,8 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
 1. Escolha vozes para uma secção: **Terceira acima**, **Terceira abaixo**, **Sexta abaixo**, **Quinta acima**, **Oitava abaixo** ou
    **Dobragem** (a mesma linha cantada outra vez). Até três por secção; uma terceira acima e uma sexta abaixo nos refrões é
    um bom começo.
-2. Ajuste o **Nível** das harmonias em relação à voz principal.
+2. Cada voz escolhida tem um **Nível** em relação à voz principal e uma **Panorâmica**, o seu lugar da esquerda
+   para a direita. Valem em cada secção em que a voz canta; um duplo clique num controlo repõe o valor inicial.
 3. Pressione **Adicionar harmonia vocal**. O take novo aparece dentro deste, que fica como está.
 
 A voz do take é separada, e uma cópia é reafinada nota a nota para a harmonia, com os intervalos na tonalidade da

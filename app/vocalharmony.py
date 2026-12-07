@@ -12,8 +12,9 @@ so it blends.  The steps:
   can be moved a little, so a voice above sounds a touch brighter and one below a touch darker;
 * only the sung phrases of the chosen sections keep a harmony, and only where the lead holds a pitch: consonants
   and breaths stay single;
-* each voice is set slightly apart from the lead (a few milliseconds late, a few cents off, panned, quieter) and the
-  harmonies get a little room, so they sit back as another part rather than a copy.
+* each voice is set slightly apart from the lead (a few milliseconds late, a few cents off), at the level and the
+  place left to right the user chose, and the harmonies get a little room, so they sit back as another part rather
+  than a copy.
 
 numpy only: no compiled library to install, on any platform the app runs on.  Audio is read and written by ffmpeg.
 """
@@ -33,24 +34,27 @@ from . import score, transpose
 
 log = logging.getLogger("yue2.vocalharmony")
 
-# The harmony voices a section can have: an interval counted in the key's scale (degrees), whole octaves on top,
-# and a formant move (a voice above a little brighter, one below a little darker).
+# The harmony voices a section can have: an interval counted in the key's scale (degrees), whole octaves on top, a
+# formant move (a voice above a little brighter, one below a little darker), and where it starts in the mix: a level
+# (dB) and a place left to right (-100 to 100).  The user can move both; these place the usual pairs apart (the
+# voices above leaning one way, those below the other) and keep a lower or a thicker voice a little quieter.
 VOICES: dict[str, dict] = {
-    "third_above": {"steps": 2, "octaves": 0, "formant": 1.04},
-    "third_below": {"steps": -2, "octaves": 0, "formant": 0.97},
-    "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95},
-    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04},
-    "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94},
-    "double": {"steps": 0, "octaves": 0, "formant": 0.99},
+    "third_above": {"steps": 2, "octaves": 0, "formant": 1.04, "level_db": -7.0, "pan": -40},
+    "third_below": {"steps": -2, "octaves": 0, "formant": 0.97, "level_db": -8.0, "pan": 40},
+    "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95, "level_db": -8.0, "pan": 40},
+    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -9.0, "pan": 25},
+    "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -9.0, "pan": 0},
+    "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -8.0, "pan": 20},
 }
 MAX_VOICES = 3                  # per section: more of the same voice turns to mush
-LEVEL_MIN, LEVEL_MAX, LEVEL_DEFAULT = -18.0, 0.0, -7.0
-# How each voice of a stack is set apart from the lead, by its place in the stack: delay (ms), detune (cents), pan
-# (-1 left to 1 right) and a level below the first voice (dB).  A single voice leans a little left.
+LEVEL_MIN, LEVEL_MAX = -18.0, 0.0
+PAN_MIN, PAN_MAX = -100, 100
+# How each voice of a stack is set apart in time and tune from the lead, by its place in the stack: a delay (ms) and
+# a detune (cents), so two voices never land together.
 SPREAD = {
-    1: [(18, 6, -0.25, 0.0)],
-    2: [(18, 6, -0.4, 0.0), (28, -7, 0.4, -1.0)],
-    3: [(18, 6, -0.45, 0.0), (28, -7, 0.45, -1.0), (36, 4, 0.0, -2.0)],
+    1: [(18, 6)],
+    2: [(18, 6), (28, -7)],
+    3: [(18, 6), (28, -7), (36, 4)],
 }
 ROOM_SECONDS, ROOM_WET = 1.4, 0.22
 HOP = 0.01                      # pitch frames, seconds
@@ -67,16 +71,10 @@ class HarmonyError(RuntimeError):
 
 # ----------------------------------------------------------------- the request
 def clean_request(raw: dict | None, sections: int) -> dict:
-    """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "level_db": float}.  Indexes
+    """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
+    float, "pan": int}}}, with a level and a place for every voice used (its default where none was given).  Indexes
     are the score's sections in order (-1, the whole song, for a score without any).  Raises ValueError."""
     raw = raw or {}
-    level = raw.get("level_db", LEVEL_DEFAULT)
-    try:
-        level = float(level)
-    except (TypeError, ValueError):
-        raise ValueError("the harmony level must be a number") from None
-    if not LEVEL_MIN <= level <= LEVEL_MAX:
-        raise ValueError(f"the harmony level must be between {LEVEL_MIN:g} and {LEVEL_MAX:g} dB")
     picked: dict[int, list[str]] = {}
     for key, voices in (raw.get("sections") or {}).items():
         try:
@@ -97,10 +95,29 @@ def clean_request(raw: dict | None, sections: int) -> dict:
             picked[index] = chosen
     if not picked:
         raise ValueError("choose a harmony voice for at least one section")
-    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "level_db": round(level, 1)}
+    asked = raw.get("voices") or {}
+    if not isinstance(asked, dict):
+        raise ValueError("the voices' levels and places are given by voice")
+    for name in asked:
+        if name not in VOICES:
+            raise ValueError(f"there is no harmony voice called {name}")
+    used = sorted({name for voices in picked.values() for name in voices}, key=list(VOICES).index)
+    mix = {}
+    for name in used:
+        given = asked.get(name) or {}
+        try:
+            level = float(given.get("level_db", VOICES[name]["level_db"]))
+            where = float(given.get("pan", VOICES[name]["pan"]))
+        except (TypeError, ValueError, AttributeError):
+            raise ValueError("a voice's level and place must be numbers") from None
+        if not LEVEL_MIN <= level <= LEVEL_MAX:
+            raise ValueError(f"a harmony voice's level must be between {LEVEL_MIN:g} and {LEVEL_MAX:g} dB")
+        if not PAN_MIN <= where <= PAN_MAX:
+            raise ValueError(f"a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)")
+        mix[name] = {"level_db": round(level, 1), "pan": int(round(where))}
+    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": mix}
 
 
-# ---------------------------------------------------------- the score's sections
 def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
     """(name, start, end) in seconds of the score for each of its marked sections, in order."""
     text = abc or ""
@@ -473,7 +490,6 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
     sung = phrases(times, f0)
     # Each voice that is wanted anywhere, made once over the whole vocal; each section keeps its own voices.
     names = sorted({name for _, _, voices in spans for name in voices}, key=list(VOICES).index)
-    level = float(request.get("level_db", LEVEL_DEFAULT))
     bus = np.zeros((n, 2), np.float32)
     used_phrases = 0
     for number, name in enumerate(names):
@@ -483,16 +499,18 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
         if not kept:
             continue
         used_phrases = max(used_phrases, len(kept))
-        # Where this voice sits in its stack decides how it is set apart; a voice in stacks of different sizes takes
-        # the spread of the largest.
+        # Where this voice sits in its stack decides how late and how far off tune it is; a voice in stacks of
+        # different sizes takes the spread of the largest.  Its level and place are the user's.
         stack = max((voices for _, _, voices in spans if name in voices), key=len)
-        place = stack.index(name)
-        ms, cents, where, below = SPREAD[len(stack)][place]
+        ms, cents = SPREAD[len(stack)][stack.index(name)]
+        mix = request.get("voices", {}).get(name) or {}
+        level = float(mix.get("level_db", spec["level_db"]))
+        where = float(mix.get("pan", spec["pan"])) / 100.0
         shift = hold_notes(degree_shift(midi, scale, spec["steps"])) + 12 * spec["octaves"]
         ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
         copy = retune(lead, rate, times, f0, ratio, spec["formant"])
         copy *= mask_for(kept, times, f0, n, rate)
-        bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** ((level + below) / 20))
+        bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
     if not names or not np.any(bus):
         raise HarmonyError("nothing is sung in the sections chosen, so there is nothing to harmonise")
     say(0.85, label="Mixing")

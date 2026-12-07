@@ -794,7 +794,8 @@ the sections you choose, sung by the take's own voice:
 1. Pick voices for a section: **Third above**, **Third below**, **Sixth below**, **Fifth above**, **Octave below** or
    **Double** (the same line sung again). Up to three for each section; a third above and a sixth below on the
    choruses is a good start.
-2. Set the **Level** of the harmonies against the lead.
+2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They
+   hold in every section the voice sings in; double-click a slider to put it back.
 3. Press **Add vocal harmony**. The new take appears inside this one, which stays as it is.
 
 The take's vocal is separated, and a copy is retuned note by note to the harmony, with the intervals in the song's key.

@@ -4301,7 +4301,8 @@ async def revoice(take_id: str) -> dict:
 class VocalHarmonyIn(BaseModel):
     # The score's sections by number ("-1" for the whole of a take whose score has none), each with its voices.
     sections: dict[str, list[str]] = Field(default_factory=dict)
-    level_db: float = vocalharmony.LEVEL_DEFAULT
+    # Each voice's level (dB) and place left to right (-100 to 100); a voice left out starts where it usually does.
+    voices: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
 @app.post("/api/takes/{take_id}/vocal-harmony")
@@ -4336,8 +4337,9 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
     await STEM_QUEUE.put({"kind": "harmony", "id": record["id"]})
     asked = "; ".join(f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items())
-    log.info("Queued vocal harmony for '%s' (%s -> %s): %s at %.1f dB", take.get("title") or take_id, take_id,
-             record["id"], asked, request["level_db"])
+    mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
+    log.info("Queued vocal harmony for '%s' (%s -> %s): %s (%s)", take.get("title") or take_id, take_id,
+             record["id"], asked, mix)
     return {"id": record["id"], "title": record["title"]}
 
 

@@ -724,7 +724,8 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
 1. Choisissez des voix pour une section : **Tierce au-dessus**, **Tierce en dessous**, **Sixte en dessous**,
    **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois). Jusqu’à trois
    par section ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
-2. Réglez le **Niveau** des harmonies par rapport à la voix principale.
+2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
+   droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
 3. Appuyez sur **Ajouter une harmonie vocale**. La nouvelle prise apparaît dans celle-ci, qui reste telle quelle.
 
 La voix de la prise est séparée, et une copie est réaccordée note par note sur l’harmonie, avec les intervalles dans la

@@ -724,7 +724,8 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
 1. Kies stemmen voor een deel: **Terts erboven**, **Terts eronder**, **Sext eronder**, **Kwint erboven**,
    **Octaaf eronder** of **Verdubbeling** (dezelfde lijn nog eens gezongen). Tot drie per deel; een terts erboven en
    een sext eronder in de refreinen is een goed begin.
-2. Stel het **Niveau** van de harmonieën in ten opzichte van de hoofdstem.
+2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
+   naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
 3. Druk op **Vocale harmonie toevoegen**. De nieuwe take verschijnt in deze, die blijft zoals hij is.
 
 De zang van de take wordt gescheiden, en een kopie wordt noot voor noot naar de harmonie gestemd, met de intervallen

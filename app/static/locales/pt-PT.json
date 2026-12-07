@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "uma passagem do Jam é um esboço: transforme-a primeiro numa Música completa",
  "separating the vocal needs demucs, which is not installed here": "separar a voz requer o demucs, que não está instalado aqui",
  "the take this harmony was made from has been deleted": "o take de onde esta harmonia foi feita foi eliminado",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "o nível da harmonia tem de estar entre {LEVEL_MIN} e {LEVEL_MAX} dB",
  "choose a harmony voice for at least one section": "escolha uma voz de harmonia para pelo menos uma secção",
  "could not read {name}: {value}": "não foi possível ler {name}: {value}",
  "could not write {name}: {value}": "não foi possível gravar {name}: {value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "A acompanhar a altura cantada",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "nada é cantado nas secções escolhidas, por isso não há nada para harmonizar",
  "Mixing": "A misturar",
- "the harmony level must be a number": "o nível da harmonia tem de ser um número",
  "there is no such section in this take's score": "essa secção não existe na partitura deste take",
  "a section can have up to {MAX_VOICES} harmony voices": "uma secção pode ter até {MAX_VOICES} vozes de harmonia",
  "a section is named by its number": "uma secção é indicada pelo seu número",
- "there is no harmony voice called {name}": "não existe nenhuma voz de harmonia chamada {name}"
+ "there is no harmony voice called {name}": "não existe nenhuma voz de harmonia chamada {name}",
+ "{value}% left": "{value}% à esquerda",
+ "{value}% right": "{value}% à direita",
+ "Pan": "Panorâmica",
+ "{name} level": "Nível: {name}",
+ "{name} pan": "Panorâmica: {name}",
+ "the voices' levels and places are given by voice": "o nível e a posição são dados voz a voz",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "o nível de uma voz de harmonia deve estar entre {LEVEL_MIN} e {LEVEL_MAX} dB",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "a posição de uma voz de harmonia deve estar entre {PAN_MIN} (esquerda) e {PAN_MAX} (direita)",
+ "a voice's level and place must be numbers": "o nível e a posição de uma voz devem ser números"
 }

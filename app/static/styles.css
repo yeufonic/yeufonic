@@ -10471,5 +10471,11 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-list .struct-name { flex: 0 0 7.5em; }
 .harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.55); }
-.harmony-level { align-items: center; gap: 10px; margin-top: 10px; }
-.harmony-level input[type="range"] { flex: 0 1 220px; }
+/* Each voice in use: its level and its place left to right. */
+.harmony-mix { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) minmax(0, 1fr); gap: 4px 18px; align-items: center; max-width: 820px; margin: 12px 0 14px; }
+.harmony-mix-head, .harmony-mix-row { display: contents; }
+.harmony-mix-head span { font-size: 0.85em; color: var(--muted); }
+.harmony-mix-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.harmony-mix-ctl input[type="range"] { flex: 1 1 auto; min-width: 60px; }
+.harmony-mix-ctl .muted { flex: 0 0 5.5em; font-size: 0.85em; }
+.harmony-mix.hidden { display: none; }

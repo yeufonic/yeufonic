@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "Jam のパスはスケッチです。先にフルソングにしてください",
  "separating the vocal needs demucs, which is not installed here": "ボーカルの分離には demucs が必要ですが、ここにはインストールされていません",
  "the take this harmony was made from has been deleted": "このハーモニーの元になったテイクは削除されています",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "ハーモニーのレベルは {LEVEL_MIN}〜{LEVEL_MAX} dB にしてください",
  "choose a harmony voice for at least one section": "少なくとも1つのセクションでハーモニーの声を選んでください",
  "could not read {name}: {value}": "{name} を読み込めませんでした：{value}",
  "could not write {name}: {value}": "{name} を書き込めませんでした：{value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "歌の音程を追跡中",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "選んだセクションでは何も歌われていないため、ハーモニーを付けられません",
  "Mixing": "ミキシング中",
- "the harmony level must be a number": "ハーモニーのレベルは数値にしてください",
  "there is no such section in this take's score": "このテイクの楽譜にそのセクションはありません",
  "a section can have up to {MAX_VOICES} harmony voices": "1つのセクションに付けられるハーモニーの声は {MAX_VOICES} つまでです",
  "a section is named by its number": "セクションは番号で指定します",
- "there is no harmony voice called {name}": "{name} というハーモニーの声はありません"
+ "there is no harmony voice called {name}": "{name} というハーモニーの声はありません",
+ "{value}% left": "左 {value}%",
+ "{value}% right": "右 {value}%",
+ "Pan": "パン",
+ "{name} level": "{name} のレベル",
+ "{name} pan": "{name} のパン",
+ "the voices' levels and places are given by voice": "レベルと定位はボイスごとに指定します",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "ハーモニーボイスのレベルは {LEVEL_MIN}〜{LEVEL_MAX} dB にしてください",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "ハーモニーボイスの定位は {PAN_MIN}（左）〜{PAN_MAX}（右）にしてください",
+ "a voice's level and place must be numbers": "ボイスのレベルと定位は数値で指定してください"
 }

@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "Jam 패스는 스케치입니다. 먼저 전체 곡으로 만드세요",
  "separating the vocal needs demucs, which is not installed here": "보컬을 분리하려면 demucs가 필요한데 여기에는 설치되어 있지 않습니다",
  "the take this harmony was made from has been deleted": "이 하모니를 만든 원래 테이크가 삭제되었습니다",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "하모니 레벨은 {LEVEL_MIN}~{LEVEL_MAX} dB 사이여야 합니다",
  "choose a harmony voice for at least one section": "적어도 한 섹션에 하모니 목소리를 고르세요",
  "could not read {name}: {value}": "{name}을(를) 읽을 수 없습니다: {value}",
  "could not write {name}: {value}": "{name}을(를) 쓸 수 없습니다: {value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "노래 음높이 따라가는 중",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "선택한 섹션에서 부르는 부분이 없어 하모니를 만들 수 없습니다",
  "Mixing": "믹싱 중",
- "the harmony level must be a number": "하모니 레벨은 숫자여야 합니다",
  "there is no such section in this take's score": "이 테이크의 악보에 그런 섹션이 없습니다",
  "a section can have up to {MAX_VOICES} harmony voices": "한 섹션에는 하모니 목소리를 {MAX_VOICES}개까지 넣을 수 있습니다",
  "a section is named by its number": "섹션은 번호로 지정합니다",
- "there is no harmony voice called {name}": "{name}(이)라는 하모니 목소리는 없습니다"
+ "there is no harmony voice called {name}": "{name}(이)라는 하모니 목소리는 없습니다",
+ "{value}% left": "왼쪽 {value}%",
+ "{value}% right": "오른쪽 {value}%",
+ "Pan": "팬",
+ "{name} level": "{name} 레벨",
+ "{name} pan": "{name} 팬",
+ "the voices' levels and places are given by voice": "레벨과 위치는 보이스별로 지정합니다",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "하모니 보이스의 레벨은 {LEVEL_MIN}~{LEVEL_MAX} dB 사이여야 합니다",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "하모니 보이스의 위치는 {PAN_MIN}(왼쪽)~{PAN_MAX}(오른쪽) 사이여야 합니다",
+ "a voice's level and place must be numbers": "보이스의 레벨과 위치는 숫자여야 합니다"
 }

@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "проход Jam — это набросок: сначала сделайте из него Целую песню",
  "separating the vocal needs demucs, which is not installed here": "для отделения вокала нужен demucs, а он здесь не установлен",
  "the take this harmony was made from has been deleted": "дубль, из которого сделана эта гармония, удалён",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "уровень гармонии должен быть от {LEVEL_MIN} до {LEVEL_MAX} дБ",
  "choose a harmony voice for at least one section": "выберите голос гармонии хотя бы для одной части",
  "could not read {name}: {value}": "не удалось прочитать {name}: {value}",
  "could not write {name}: {value}": "не удалось записать {name}: {value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "Отслеживание спетой высоты",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "в выбранных частях ничего не поётся, гармонизировать нечего",
  "Mixing": "Сведение",
- "the harmony level must be a number": "уровень гармонии должен быть числом",
  "there is no such section in this take's score": "такой части нет в партитуре этого дубля",
  "a section can have up to {MAX_VOICES} harmony voices": "у части может быть до {MAX_VOICES} голосов гармонии",
  "a section is named by its number": "часть указывается её номером",
- "there is no harmony voice called {name}": "голоса гармонии с названием {name} нет"
+ "there is no harmony voice called {name}": "голоса гармонии с названием {name} нет",
+ "{value}% left": "{value}% влево",
+ "{value}% right": "{value}% вправо",
+ "Pan": "Панорама",
+ "{name} level": "Уровень: {name}",
+ "{name} pan": "Панорама: {name}",
+ "the voices' levels and places are given by voice": "уровень и положение задаются для каждого голоса",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "уровень голоса гармонии должен быть от {LEVEL_MIN} до {LEVEL_MAX} дБ",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "положение голоса гармонии должно быть от {PAN_MIN} (слева) до {PAN_MAX} (справа)",
+ "a voice's level and place must be numbers": "уровень и положение голоса должны быть числами"
 }

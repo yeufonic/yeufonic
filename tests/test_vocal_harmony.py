@@ -83,11 +83,17 @@ def test_the_score_sections_and_where_they_are_heard():
 
 
 def test_a_request_is_checked():
-    assert vh.clean_request({"sections": {"1": ["third_above", "third_above", "sixth_below"]}}, 2) == \
-        {"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -7.0}
-    assert vh.clean_request({"sections": {"-1": ["double"]}, "level_db": -3}, 0)["sections"] == {"-1": ["double"]}
+    # Every voice used gets a level and a place: its own where none is given, and only the voices used are kept.
+    assert vh.clean_request({"sections": {"1": ["third_above", "third_above", "sixth_below"]},
+                             "voices": {"sixth_below": {"level_db": -12, "pan": 70}, "double": {"pan": 10}}}, 2) == \
+        {"sections": {"1": ["third_above", "sixth_below"]},
+         "voices": {"third_above": {"level_db": -7.0, "pan": -40}, "sixth_below": {"level_db": -12.0, "pan": 70}}}
+    assert vh.clean_request({"sections": {"-1": ["double"]}}, 0)["sections"] == {"-1": ["double"]}
     for bad in ({"sections": {}}, {"sections": {"5": ["double"]}}, {"sections": {"0": ["choir"]}},
-                {"sections": {"0": ["double"]}, "level_db": 6},
+                {"sections": {"0": ["double"]}, "voices": {"double": {"level_db": 6}}},
+                {"sections": {"0": ["double"]}, "voices": {"double": {"pan": -120}}},
+                {"sections": {"0": ["double"]}, "voices": {"double": {"pan": "left"}}},
+                {"sections": {"0": ["double"]}, "voices": {"choir": {"pan": 0}}},
                 {"sections": {"0": ["double", "third_above", "third_below", "fifth_above"]}},
                 {"sections": {"-1": ["double"]}}):
         with pytest.raises(ValueError):
@@ -99,7 +105,7 @@ def test_only_the_chosen_sections_are_harmonised(tmp_path):
     band = 0.1 * np.sin(2 * np.pi * 110 * np.arange(len(voice)) / RATE).astype(np.float32)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
     vh.write_audio(tmp_path / "dry.flac", np.stack([voice + band, voice + band], axis=1), RATE)
-    request = vh.clean_request({"sections": {"1": ["third_above"]}, "level_db": 0}, 2)
+    request = vh.clean_request({"sections": {"1": ["third_above"]}, "voices": {"third_above": {"level_db": 0, "pan": 0}}}, 2)
     stats = vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
     assert stats["voices"] == ["third_above"] and stats["key"] == "score"
     dry = vh.read_audio(tmp_path / "dry.flac", RATE)
@@ -110,6 +116,24 @@ def test_only_the_chosen_sections_are_harmonised(tmp_path):
     chorus = added[int((8.0 - lead + 1.6) * RATE):int(15.0 * RATE)]
     assert np.sqrt(np.mean(verse ** 2)) < 0.01                               # 16-bit noise, no voice
     assert np.sqrt(np.mean(chorus ** 2)) > 0.03
+
+
+def test_each_voice_sits_where_it_is_put(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.zeros((len(voice), 2), np.float32), RATE)
+    request = vh.clean_request({"sections": {"1": ["third_above", "octave_below"]},
+                                "voices": {"third_above": {"level_db": -3, "pan": -100},
+                                           "octave_below": {"level_db": -18, "pan": -100}}}, 2)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "loud.flac", ABC, request, RATE)
+    out = vh.read_audio(tmp_path / "loud.flac", RATE)
+    left, right = np.sqrt(np.mean(out ** 2, axis=0))
+    assert left > 0.02 and right < 1e-3                                       # both hard left: nothing on the right
+    request["voices"]["third_above"].update(level_db=-18, pan=100)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "quiet.flac", ABC, request, RATE)
+    quiet = vh.read_audio(tmp_path / "quiet.flac", RATE)
+    assert np.sqrt(np.mean(quiet[:, 1] ** 2)) < np.sqrt(np.mean(out[:, 0] ** 2)) / 3   # 15 dB down, on the right now
+    assert np.sqrt(np.mean(quiet[:, 1] ** 2)) > 1e-3
 
 
 def test_nothing_sung_in_the_sections_is_an_error(tmp_path):
@@ -151,12 +175,15 @@ def heard_take(**fields) -> dict:
 def test_harmony_is_a_new_take_inside_the_one_it_is_made_from(client):
     take = heard_take()
     made = client.post(f"/api/takes/{take['id']}/vocal-harmony",
-                       json={"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -6}).json()
+                       json={"sections": {"1": ["third_above", "sixth_below"]},
+                             "voices": {"third_above": {"level_db": -6, "pan": -55}}}).json()
     child = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
     assert child["parent_id"] == take["id"] and child["vocal_harmony_from"] == take["id"]
     assert child["status"] == "queued" and not child["audio_path"]
     assert child["title"] == "Test song · vocal harmony"
-    assert json.loads(child["vocal_harmony"]) == {"sections": {"1": ["third_above", "sixth_below"]}, "level_db": -6.0}
+    assert json.loads(child["vocal_harmony"]) == {"sections": {"1": ["third_above", "sixth_below"]},
+                                                  "voices": {"third_above": {"level_db": -6.0, "pan": -55},
+                                                             "sixth_below": {"level_db": -8.0, "pan": 40}}}
     assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
     source = one("SELECT * FROM takes WHERE id = ?", (take["id"],))
     assert source["audio_path"] == take["audio_path"] and source["vocal_harmony"] is None

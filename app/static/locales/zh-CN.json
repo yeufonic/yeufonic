@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "Jam 片段只是草稿：请先把它做成完整歌曲",
  "separating the vocal needs demucs, which is not installed here": "分离人声需要 demucs，但这里没有安装",
  "the take this harmony was made from has been deleted": "生成此和声的原版本已被删除",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "和声音量必须在 {LEVEL_MIN} 到 {LEVEL_MAX} dB 之间",
  "choose a harmony voice for at least one section": "请至少为一个段落选择和声声部",
  "could not read {name}: {value}": "无法读取 {name}：{value}",
  "could not write {name}: {value}": "无法写入 {name}：{value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "正在跟踪演唱音高",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "所选段落中没有演唱，因此没有可加和声的内容",
  "Mixing": "正在混音",
- "the harmony level must be a number": "和声音量必须是数字",
  "there is no such section in this take's score": "此版本的乐谱中没有这个段落",
  "a section can have up to {MAX_VOICES} harmony voices": "一个段落最多可以有 {MAX_VOICES} 个和声声部",
  "a section is named by its number": "段落用编号指定",
- "there is no harmony voice called {name}": "没有名为 {name} 的和声声部"
+ "there is no harmony voice called {name}": "没有名为 {name} 的和声声部",
+ "{value}% left": "偏左 {value}%",
+ "{value}% right": "偏右 {value}%",
+ "Pan": "声像",
+ "{name} level": "{name}音量",
+ "{name} pan": "{name}声像",
+ "the voices' levels and places are given by voice": "音量和声像按声部分别指定",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "和声声部的音量必须在 {LEVEL_MIN} 到 {LEVEL_MAX} dB 之间",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "和声声部的声像必须在 {PAN_MIN}（左）到 {PAN_MAX}（右）之间",
+ "a voice's level and place must be numbers": "声部的音量和声像必须是数字"
 }

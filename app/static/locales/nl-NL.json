@@ -3618,7 +3618,6 @@
  "a Jam pass is a sketch: make it a Full Song first": "een Jam-ronde is een schets: maak er eerst een Heel nummer van",
  "separating the vocal needs demucs, which is not installed here": "zang scheiden vereist demucs, dat hier niet is geïnstalleerd",
  "the take this harmony was made from has been deleted": "de take waarvan deze harmonie is gemaakt, is verwijderd",
- "the harmony level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "het harmonieniveau moet tussen {LEVEL_MIN} en {LEVEL_MAX} dB liggen",
  "choose a harmony voice for at least one section": "kies voor minstens één deel een harmoniestem",
  "could not read {name}: {value}": "kon {name} niet lezen: {value}",
  "could not write {name}: {value}": "kon {name} niet schrijven: {value}",
@@ -3626,9 +3625,17 @@
  "Following the sung pitch": "Gezongen toonhoogte volgen",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "in de gekozen delen wordt niet gezongen, dus er valt niets te harmoniseren",
  "Mixing": "Mixen",
- "the harmony level must be a number": "het harmonieniveau moet een getal zijn",
  "there is no such section in this take's score": "dat deel bestaat niet in de partituur van deze take",
  "a section can have up to {MAX_VOICES} harmony voices": "een deel kan tot {MAX_VOICES} harmoniestemmen hebben",
  "a section is named by its number": "een deel wordt aangeduid met zijn nummer",
- "there is no harmony voice called {name}": "er is geen harmoniestem met de naam {name}"
+ "there is no harmony voice called {name}": "er is geen harmoniestem met de naam {name}",
+ "{value}% left": "{value}% links",
+ "{value}% right": "{value}% rechts",
+ "Pan": "Panorama",
+ "{name} level": "Niveau: {name}",
+ "{name} pan": "Panorama: {name}",
+ "the voices' levels and places are given by voice": "niveau en positie worden per stem opgegeven",
+ "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "het niveau van een harmoniestem moet tussen {LEVEL_MIN} en {LEVEL_MAX} dB liggen",
+ "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "de positie van een harmoniestem moet tussen {PAN_MIN} (links) en {PAN_MAX} (rechts) liggen",
+ "a voice's level and place must be numbers": "niveau en positie van een stem moeten getallen zijn"
 }
