@@ -726,7 +726,21 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
    sesta sotto nei ritornelli sono un buon inizio.
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
-3. Premi **Aggiungi armonia vocale**. La nuova take compare dentro questa, che resta com’è.
+3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
+   volta attende che la voce sia separata), e **Aggiungi armonia vocale** crea la nuova take, dentro questa, che resta
+   com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie l'armonia, e **Togli tutto** la toglie da
+   tutte le sezioni.
+
+**Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
+cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura
+nell'editor (quella di una cover, o un piano scritto) scegli per sezione; con il piano ancora da scrivere, per tipo di
+sezione, dai titoli del testo ([verse], [chorus] e così via), e un'armonia su *Chorus* va su ogni ritornello che il piano
+scrive. Se il piano non ha sezioni di un tipo scelto, o l'armonia non è stata aggiunta, lo dice la scheda della take.
+Senza partitura, l'armonia è su tutta la canzone.
+
+**Chi la canta.** Su una take cantata con una voce registrata, spuntare **Canta l'armonia con la voce di YuE2** fa
+cantare l'armonia a YuE2, dal suo render prima della voce registrata, per un altro cantante dietro la voce principale.
+Non c'è altro da scegliere sulla voce dell'armonia: dipende dalla sua altezza.
 
 La voce della take viene separata, e una copia viene riaccordata nota per nota sull’armonia, con gli intervalli nella
 tonalità del brano. Solo le frasi cantate delle sezioni scelte ricevono un’armonia, un po’ staccata dalla voce

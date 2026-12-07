@@ -726,7 +726,21 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
    een sext eronder in de refreinen is een goed begin.
 2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
    naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
-3. Druk op **Vocale harmonie toevoegen**. De nieuwe take verschijnt in deze, die blijft zoals hij is.
+3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
+   eerste keer wacht tot de zang is gescheiden), en **Vocale harmonie toevoegen** maakt de nieuwe take, in deze, die blijft
+   zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen** haalt de harmonie eraf, en **Alles wissen**
+   haalt hem van elke sectie.
+
+**Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer of
+een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
+partituur in de editor (die van een cover, of een geschreven plan) kies je per sectie; met een plan dat nog geschreven
+moet worden, per soort sectie, uit de koppen van de tekst ([verse], [chorus] enzovoort), en een harmonie op *Chorus*
+komt op elk refrein dat het plan schrijft. Heeft het plan geen sectie van een gekozen soort, of kon de harmonie niet
+worden toegevoegd, dan zegt de kaart van de take dat. Zonder partituur ligt de harmonie op het hele nummer.
+
+**Wie hem zingt.** Bij een take met een opgenomen stem laat **Zing de harmonie met YuE2's eigen stem** YuE2 de harmonie
+zingen, uit zijn render van vóór de opgenomen stem, voor een andere zanger achter de leadzang. Verder is er aan de stem
+van de harmonie niets te kiezen: die volgt uit de toonhoogte.
 
 De zang van de take wordt gescheiden, en een kopie wordt noot voor noot naar de harmonie gestemd, met de intervallen
 in de toonsoort van het nummer. Alleen de gezongen frasen van de gekozen delen krijgen een harmonie, iets los van de

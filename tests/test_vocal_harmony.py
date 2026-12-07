@@ -271,10 +271,10 @@ def test_a_section_is_auditioned_once_the_vocal_is_separated(client, monkeypatch
     # The first asks for the vocal to be separated, once, and says so while it waits.
     first = client.post(url, json=body)
     assert first.status_code == 202 and first.json()["preparing"]
-    assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony-prep", "id": take["id"]}
+    assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony-prep", "id": take["id"] + "|take"}
     assert client.post(url, json=body).status_code == 202 and jobs.STEM_QUEUE.empty()
-    asyncio.run(jobs.run_harmony_prep(take["id"]))
-    assert take["id"] not in jobs.HARMONY_PREP
+    asyncio.run(jobs.run_harmony_prep(take["id"] + "|take"))
+    assert take["id"] + "|take" not in jobs.HARMONY_PREP
     heard = client.post(url, json=body)
     assert heard.status_code == 200 and heard.headers["content-type"] == "audio/flac"
     clip = Path(library.take_audio_path(take["id"], take["title"])).parent / "clip.flac"
@@ -293,7 +293,7 @@ def test_an_audition_mixes_as_the_take_would(tmp_path):
     vh.write_audio(tmp_path / "dry.flac", np.zeros((len(voice), 2), np.float32), RATE)
     request = vh.clean_request({"sections": {"1": ["third_above"]}, "voices": {"third_above": {"pan": -100}}}, 2)
     vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "take.flac", ABC, request, RATE)
-    assert (tmp_path / f"pitch-{RATE}.npz").exists()                                     # the pitch is kept
+    assert (tmp_path / f"vocal.pitch-{RATE}.npz").exists()                                     # the pitch is kept
     clip, start = vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "1", RATE)
     whole = vh.read_audio(tmp_path / "take.flac", RATE)
     at = int(round(start * RATE))
@@ -306,3 +306,124 @@ def test_an_audition_mixes_as_the_take_would(tmp_path):
     assert np.sqrt(np.mean(clip[:, 1] ** 2)) < 1e-3                                     # hard left, as asked
     with pytest.raises(vh.HarmonyError):
         vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "0", RATE)
+
+
+# ------------------------------------------------------------------ harmony asked for before the render
+def test_harmony_is_asked_for_by_section_or_by_kind():
+    assert vh.clean_pending(None, ABC) is None and vh.clean_pending({"sections": {}}, ABC) is None
+    assert vh.clean_pending({"kinds": {"Chorus 2": ["third_above"], "verse": []}}, None) == \
+        {"kinds": {"chorus": ["third_above"]}, "voices": {"third_above": {"level_db": -7.0, "pan": -40}}}
+    assert vh.clean_pending({"sections": {"1": ["double"]}, "sung_by": "yue2"}, ABC)["sung_by"] == "yue2"
+    for bad in ({"kinds": {"chorus!": ["double"]}}, {"kinds": {"chorus": ["choir"]}},
+                {"sections": {"7": ["double"]}}, {"sections": {"0": ["double"]}, "sung_by": "someone"}):
+        with pytest.raises(ValueError):
+            vh.clean_pending(bad, ABC)
+    # Every section of a kind asked for, as the plan names them; the kinds the plan has none of are said.
+    two_choruses = ABC + "%chorus\nC D E F|\n%bridge\nG A B c|\n"
+    resolved, missing = vh.resolve({"kinds": {"chorus": ["double"], "middle": ["third_above"]},
+                                    "voices": {"double": {"level_db": -9.0, "pan": 20}, "third_above": {"level_db": -7.0, "pan": -40}}},
+                                   two_choruses)
+    assert resolved == {"sections": {"1": ["double"], "2": ["double"]}, "voices": {"double": {"level_db": -9.0, "pan": 20}}}
+    assert missing == ["middle"]
+    assert vh.resolve({"kinds": {"middle": ["double"]}, "voices": {}}, two_choruses) == (None, ["middle"])
+
+
+def test_a_new_take_carries_its_harmony_to_the_render(client):
+    song = client.post("/api/songs", json={"title": "S", "style": "rock", "lyrics": "[verse]\nla la\n[chorus]\nla la",
+                                           "vocal_harmony": {"kinds": {"chorus": ["third_above"]}}}).json()
+    stored = json.loads(one("SELECT vocal_harmony FROM takes WHERE id = ?", (song["id"],))["vocal_harmony"])
+    assert stored["kinds"] == {"chorus": ["third_above"]}
+    assert client.post("/api/songs", json={"title": "S", "style": "rock", "lyrics": "[verse]\nla",
+                                           "vocal_harmony": {"kinds": {"chorus": ["choir"]}}}).status_code == 400
+    # A planned take: Render this score says what to add ({} for none) and keeps it otherwise.
+    planned = make_take(status="planned", abc=ABC)
+    url = f"/api/takes/{planned['id']}/render"
+    assert client.post(url, json={"vocal_harmony": {"sections": {"1": ["double"]}}}).status_code == 200
+    assert json.loads(one("SELECT vocal_harmony FROM takes WHERE id = ?", (planned["id"],))["vocal_harmony"])["sections"] == {"1": ["double"]}
+    execute("UPDATE takes SET status = 'planned' WHERE id = ?", (planned["id"],))
+    assert client.post(url, json={}).status_code == 200
+    assert one("SELECT vocal_harmony FROM takes WHERE id = ?", (planned["id"],))["vocal_harmony"]
+    execute("UPDATE takes SET status = 'planned' WHERE id = ?", (planned["id"],))
+    assert client.post(url, json={"vocal_harmony": {}}).status_code == 200
+    assert one("SELECT vocal_harmony FROM takes WHERE id = ?", (planned["id"],))["vocal_harmony"] is None
+
+
+def rendered(monkeypatch, tmp_path, voice=None, **fields):
+    """A render job run to its end with a fake engine whose audio is the sung test tune (all voice), and a fake
+    separator that hands the audio back as its vocal."""
+    from test_jobs import FakeEngine, render_history, use
+    sung_audio = tmp_path / "engine" / "yeufonic" / "take_00001_.flac"
+    sung_audio.parent.mkdir(parents=True)
+    tune = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(sung_audio, np.stack([tune, tune], axis=1), RATE)
+    separated = []
+
+    async def separate(src, dest_dir, model, wanted, fmt, on_progress=None, work_root=None):
+        separated.append(Path(src).name)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest_dir / "vocals.flac")
+        return {"stems": {"vocals": str(dest_dir / "vocals.flac")}, "model": model, "format": fmt, "seconds": 0}
+    monkeypatch.setattr(jobs, "separate_stems", separate)
+    monkeypatch.setattr(jobs, "art_for_new_take", lambda take_id: None)
+    if voice:
+        monkeypatch.setattr(jobs, "_sing_in_voice", voice)
+    take = make_take(status="queued", abc=ABC, lyrics="[verse]\nla\n[chorus]\nla", **fields)
+    use(monkeypatch, FakeEngine([render_history()], audio=sung_audio))
+    asyncio.run(jobs.run_job("render", take["id"]))
+    return one("SELECT * FROM takes WHERE id = ?", (take["id"],)), separated, tune
+
+
+def test_harmony_asked_for_is_added_as_the_take_is_rendered(client, monkeypatch, tmp_path):
+    asked = {"kinds": {"chorus": ["third_above"], "bridge": ["double"]}, "voices": {"third_above": {"level_db": 0, "pan": -100}}}
+    take, separated, tune = rendered(monkeypatch, tmp_path, vocal_harmony=json.dumps(asked))
+    assert take["status"] == "done", take["error"]
+    audio = vh.read_audio(Path(take["audio_path"]), RATE)
+    parts = Path(take["audio_path"]).parent / "harmony"
+    dry = vh.read_audio(parts / "dry.flac", RATE)                 # the take as rendered, kept
+    added = audio - dry
+    lead = vh.section_lead(ABC)
+    assert np.sqrt(np.mean(added[:int((8.0 - lead - 0.5) * RATE)] ** 2)) < 0.01       # nothing on the verse
+    assert np.sqrt(np.mean(added[int((8.0 - lead + 1.6) * RATE):int(15 * RATE), 0] ** 2)) > 0.03
+    assert np.sqrt(np.mean(added[:, 1] ** 2)) < 0.01                                    # hard left, as asked
+    assert json.loads(take["vocal_harmony"])["sections"] == {"1": ["third_above"]}    # what the plan made of it
+    assert "no bridge" in take["vocal_harmony_note"]
+    assert separated == ["dry.flac"]
+    # Another harmony made from it starts from the take as rendered, not from the one with harmony.
+    src = jobs.harmony_source(take)
+    assert src["dry"] == parts / "dry.flac" and src["fresh"]
+
+
+def test_a_recorded_voice_take_can_have_its_harmony_sung_by_yue2(client, monkeypatch, tmp_path):
+    async def voice(take_id, record, dest):          # the recorded voice: the same tune, quieter, in a new file
+        sung_again = vh.read_audio(dest, RATE) * 0.5
+        out = dest.with_name("sung.flac")
+        vh.write_audio(out, sung_again, RATE)
+        out.replace(dest)
+    asked = {"sections": {"1": ["double"]}, "sung_by": "yue2"}
+    take, separated, tune = rendered(monkeypatch, tmp_path, voice=voice, voice_id="v1", vocal_harmony=json.dumps(asked))
+    assert take["status"] == "done", take["error"]
+    assert not take["vocal_harmony_note"], take["vocal_harmony_note"]
+    parts = Path(take["audio_path"]).parent / "harmony"
+    assert (parts / "yue2.flac").is_file() and separated == ["yue2.flac"]
+    # The render as YuE2 sang it is louder than the recorded voice's: the harmony is YuE2's.
+    yue2 = vh.read_audio(parts / "vocal-yue2.flac", RATE)
+    dry = vh.read_audio(parts / "dry.flac", RATE)
+    assert np.sqrt(np.mean(yue2 ** 2)) > 1.8 * np.sqrt(np.mean(dry ** 2))
+    # Without a kept render, a harmony in YuE2's voice is refused up front.
+    plain = heard_take()
+    refused = client.post(f"/api/takes/{plain['id']}/vocal-harmony", json={"sections": {"1": ["double"]}, "sung_by": "yue2"})
+    assert refused.status_code == 400 and "YuE2" in refused.json()["detail"]
+
+
+def test_new_words_carry_the_harmony_asked_for(client):
+    take = make_take(status="planned", abc=ABC)
+    made = client.post(f"/api/takes/{take['id']}/words", json={"lyrics": "[verse]\nnew words",
+                                                               "vocal_harmony": {"sections": {"1": ["octave_below"]}}}).json()
+    stored = json.loads(one("SELECT vocal_harmony FROM takes WHERE id = ?", (made["id"],))["vocal_harmony"])
+    assert stored["sections"] == {"1": ["octave_below"]}
+
+
+def test_the_page_sends_the_harmony_with_a_take_still_to_be_rendered():
+    app_js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert app_js.count("vocal_harmony: vocalHarmonyWanted(),") == 2          # a new song and a new cover
+    assert "if (harmony !== undefined) { data.vocal_harmony = harmony; }" in app_js   # Render this score

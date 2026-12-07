@@ -726,7 +726,21 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
    par section ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
-3. Appuyez sur **Ajouter une harmonie vocale**. La nouvelle prise apparaît dans celle-ci, qui reste telle quelle.
+3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
+   (la première fois attend que la voix soit séparée), et **Ajouter une harmonie vocale** crée la nouvelle prise, dans
+   celle-ci, qui reste telle quelle. Une section avec une harmonie est marquée ; son **Vider** lui retire l'harmonie,
+   et **Tout retirer** la retire de toutes les sections.
+
+**Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise, ou
+une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition dans
+l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par section ; avec un plan encore à écrire, par type
+de section, d'après les titres des paroles ([verse], [chorus], etc.), et une harmonie sur *Chorus* va sur chaque refrain
+que le plan écrit. Si le plan n'a aucune section d'un type choisi, ou si l'harmonie n'a pas pu être ajoutée, la carte de
+la prise le dit. Sans partition, l'harmonie est sur toute la chanson.
+
+**Qui la chante.** Sur une prise chantée par une voix enregistrée, cocher **Chanter l'harmonie avec la voix propre de
+YuE2** fait chanter l'harmonie par YuE2, à partir de son rendu d'avant la voix enregistrée, pour un autre chanteur
+derrière la voix principale. Il n'y a rien d'autre à choisir sur la voix de l'harmonie : elle découle de sa hauteur.
 
 La voix de la prise est séparée, et une copie est réaccordée note par note sur l’harmonie, avec les intervalles dans la
 tonalité de la chanson. Seules les phrases chantées des sections choisies reçoivent une harmonie, un peu décalée de la

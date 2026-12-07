@@ -1634,9 +1634,26 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
                 await asyncio.to_thread(fade_out_end, dest, fade_seconds, rendered_for)
             except Exception as exc:  # noqa: BLE001
                 log.warning("Could not fade out '%s' at its length cap: %s", record.get("title") or ref_id, exc)
+    # Whatever was kept for harmony belonged to the audio this render replaces.
+    shutil.rmtree(harmony_parts(dest), ignore_errors=True)
     # A recorded voice sings the vocal again, before the level is read: what is measured and normalised is what plays.
     if kind == "render" and record.get("voice_id") and record.get("kind") != "instrumental":   # no vocal to sing
+        # The render as YuE2 sang it is kept (a second name for the file the voice replaces), so a harmony can be
+        # sung in YuE2's own voice behind the recorded one.
+        with contextlib.suppress(OSError):
+            harmony_parts(dest).mkdir(parents=True, exist_ok=True)
+            os.link(dest, harmony_parts(dest) / "yue2.flac")
         await _sing_in_voice(ref_id, record, dest)
+        kept = harmony_parts(dest) / "yue2.flac"
+        with contextlib.suppress(OSError):
+            if os.path.samefile(kept, dest):       # not sung again (no voice ready, or it failed): nothing to keep
+                kept.unlink()
+    # Harmony asked for before the render is added to it now, before the level is read, as the voice was.
+    if kind == "render" and record.get("vocal_harmony") and not record.get("vocal_harmony_from") \
+            and record.get("kind") != "instrumental":
+        await _harmony_at_render(ref_id, record, dest)
+    else:
+        execute("UPDATE takes SET vocal_harmony_note = NULL WHERE id = ?", (ref_id,))
     # The level as rendered, before any normalising: a render far quieter than usual
     # has often gone wrong, and a louder copy of it has not been put right.
     level = await asyncio.to_thread(loudness, dest)
@@ -1666,6 +1683,59 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
     log.info("Audio render finished for '%s' (duration=%.1fs, elapsed=%.1fs)",
              record.get("title") or ref_id, duration or 0.0, elapsed)
     art_for_new_take(ref_id)
+
+
+async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
+    """Harmony asked for with a new take, added to it as it is rendered: the voices on the sections asked for (by kind
+    of section, they go on every section of that kind the plan wrote), from the take's own vocal.  The take as
+    rendered is kept as its dry.flac, so a harmony made from it later starts from that.  What could not be done as
+    asked is said on the take's card; a failure keeps the take as rendered."""
+    title = record.get("title") or take_id
+    notes: list[dict] = []
+    try:
+        request = json.loads(record.get("vocal_harmony") or "{}")
+        abc = (one("SELECT abc FROM takes WHERE id = ?", (take_id,)) or {}).get("abc") or ""
+        resolved, missing = vocalharmony.resolve(request, abc)
+        if missing:
+            kinds = ", ".join(missing)
+            notes.append(dict(note=f"The plan has no {kinds}, so no harmony was added there."))
+        if not resolved:
+            raise vocalharmony.HarmonyError("none of the sections asked for are in the plan")
+        execute("UPDATE takes SET stage = 'harmony' WHERE id = ?", (take_id,))
+        CURRENT.update({"prompt_id": None, "label": "Adding vocal harmony", "progress": None})
+        parts = harmony_parts(dest)
+        parts.mkdir(parents=True, exist_ok=True)
+        dry = parts / "dry.flac"
+        dry.unlink(missing_ok=True)
+        os.link(dest, dry)        # the take as rendered: dest is replaced below, never written through
+        src = harmony_source({"audio_path": str(dest)}, resolved.get("sung_by") or "take")
+
+        def step(frac: float, label: str) -> None:
+            CURRENT.update(label=label)
+        if not src["fresh"]:
+            await separate_for_harmony(src, step)
+        info = read_flac_streaminfo(dry)
+        rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
+        made = dest.with_name(dest.stem + ".harmony" + dest.suffix)
+        stats = await asyncio.to_thread(vocalharmony.make, dry, src["vocal"], made, abc, resolved, rate, bits, step)
+        made.replace(dest)
+        # Ended well short of its score: the later sections may not be where the score puts them.
+        whole = score.estimate(abc) if abc else None
+        length = await asyncio.to_thread(audio_duration, dest)
+        if whole and length and whole["seconds"] - length >= 6 and length <= whole["seconds"] * 0.95:
+            gap = round(whole["seconds"] - length)
+            notes.append(dict(note=f"This take ended {gap} s short of its score, so the harmony on later sections may be out of place."))
+        execute("UPDATE takes SET vocal_harmony = ? WHERE id = ?", (json.dumps(resolved), take_id))
+        log.info("Vocal harmony added to '%s' (%s) as it was rendered: %s on %d phrases, key from the %s",
+                 title, take_id, ", ".join(stats["voices"]), stats["phrases"], stats["key"])
+    except Exception as exc:  # noqa: BLE001
+        (harmony_parts(dest) / "dry.flac").unlink(missing_ok=True)
+        dest.with_name(dest.stem + ".harmony" + dest.suffix).unlink(missing_ok=True)
+        notes.append(dict(note=f"No harmony was added: {exc}"))
+        log.warning("Could not add vocal harmony to '%s' (%s); it keeps its audio as rendered: %s", title, take_id, exc)
+    # Each note a line of its own, so the page translates each on its own.
+    execute("UPDATE takes SET vocal_harmony_note = ?, note_dismissed = 0 WHERE id = ?",
+            ("\n".join(n["note"] for n in notes) or None, take_id))
 
 
 def _drop_engine_output(item: dict) -> None:
@@ -3699,30 +3769,43 @@ def harmony_parts(audio: Path) -> Path:
     return audio.parent / HARMONY_PARTS
 
 
-def harmony_source(take: dict) -> dict:
-    """What a harmony made from `take` starts from: the take before any harmony (`dry`: a harmony take's own dry.flac,
-    so voices never stack on voices, or else the take's rendered audio), its separated vocal and whether that is
-    still the vocal of `dry` (`fresh`)."""
+# What a take's harmony folder may hold: the take before harmony (dry.flac, when harmony was added to it as it was
+# rendered, or for a harmony take), the render before it was sung again in a recorded voice (yue2.flac), and the
+# vocal separated from each, with what it was separated from (vocal*.flac, source*.json).
+HARMONY_FILES = ("dry.flac", "yue2.flac", "vocal.flac", "source.json", "vocal-yue2.flac", "source-yue2.json")
+
+
+def harmony_source(take: dict, sung_by: str = "take") -> dict:
+    """What a harmony made from `take` starts from: the take before any harmony (`dry`: its kept dry.flac, so voices
+    never stack on voices, or else the take's rendered audio), the vocal to retune (separated from the take as it is
+    sung, or for "yue2" from the render before a recorded voice sang it), and whether that vocal is still current
+    (`fresh`)."""
     have = Path(take["audio_path"]) if take.get("audio_path") else None
     if not have or not have.exists():
         raise vocalharmony.HarmonyError("the take this harmony was made from has no audio any more")
     parts = harmony_parts(have)
-    made_from_harmony = bool(take.get("vocal_harmony_from")) and (parts / "dry.flac").is_file()
-    dry = parts / "dry.flac" if made_from_harmony else rendered_path(have)
-    vocal, stamp = parts / "vocal.flac", parts / "source.json"
-    key = {"size": dry.stat().st_size, "mtime": int(dry.stat().st_mtime)}
+    dry = parts / "dry.flac" if (parts / "dry.flac").is_file() else rendered_path(have)
+    if sung_by == "yue2":
+        start = parts / "yue2.flac"
+        if not start.is_file():
+            raise vocalharmony.HarmonyError("this take's render before its recorded voice was not kept, so YuE2's own "
+                                            "voice cannot sing the harmony")
+        vocal, stamp = parts / "vocal-yue2.flac", parts / "source-yue2.json"
+    else:
+        start, vocal, stamp = dry, parts / "vocal.flac", parts / "source.json"
+    key = {"size": start.stat().st_size, "mtime": int(start.stat().st_mtime)}
     try:
         fresh = vocal.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == key
     except (OSError, ValueError):
         fresh = False
-    return {"parts": parts, "dry": dry, "vocal": vocal, "stamp": stamp, "key": key, "fresh": fresh}
+    return {"parts": parts, "dry": dry, "start": start, "vocal": vocal, "stamp": stamp, "key": key, "fresh": fresh}
 
 
 async def separate_for_harmony(src: dict, progress) -> None:
-    """The vocal of src["dry"], separated and kept beside the take (vocalharmony's starting point)."""
+    """The vocal of src["start"], separated and kept in the take's harmony folder (vocalharmony's starting point)."""
     work = Path(tempfile.mkdtemp(prefix="harmony-", dir=_work_root()))
     try:
-        done = await separate_stems(src["dry"], work / "stems", HARMONY_STEM_MODEL, ["vocals"], "flac",
+        done = await separate_stems(src["start"], work / "stems", HARMONY_STEM_MODEL, ["vocals"], "flac",
                                     progress, work_root=_work_root())
         separated = Path(done["stems"]["vocals"])
         src["parts"].mkdir(parents=True, exist_ok=True)
@@ -3736,32 +3819,33 @@ async def separate_for_harmony(src: dict, progress) -> None:
         shutil.rmtree(work, ignore_errors=True)
 
 
-# An audition waiting on its take's vocal to be separated, by take id: progress, or the error it failed with.
+# An audition waiting on its take's vocal to be separated, by "<take id>|<sung_by>": progress, or the error it failed with.
 HARMONY_PREP: dict[str, dict] = {}
 
 
-def fail_harmony_prep(take_id: str, message: str) -> None:
-    log.warning("Separating the vocal of %s for an audition failed: %s", take_id, message)
-    HARMONY_PREP[take_id] = {"error": message}
+def fail_harmony_prep(key: str, message: str) -> None:
+    log.warning("Separating the vocal of %s for an audition failed: %s", key.split("|")[0], message)
+    HARMONY_PREP[key] = {"error": message}
 
 
-async def run_harmony_prep(take_id: str) -> None:
+async def run_harmony_prep(key: str) -> None:
     """The vocal of a take separated ahead of any harmony, so its sections can be auditioned."""
-    entry = HARMONY_PREP.setdefault(take_id, {})
+    take_id, _, sung_by = key.partition("|")
+    entry = HARMONY_PREP.setdefault(key, {})
     entry.update(label="Separating the vocal", progress=0.0)
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     try:
         if not take:
             raise vocalharmony.HarmonyError("no such take")
-        src = harmony_source(take)
+        src = harmony_source(take, sung_by or "take")
         if not src["fresh"]:
             def step(frac: float, label: str) -> None:
                 entry.update(progress=round(max(0.0, min(1.0, frac)), 3), label=label)
             await separate_for_harmony(src, step)
             log.info("Separated the vocal of '%s' (%s) for vocal harmony", take.get("title") or take_id, take_id)
-        HARMONY_PREP.pop(take_id, None)
+        HARMONY_PREP.pop(key, None)
     except vocalharmony.HarmonyError as exc:
-        fail_harmony_prep(take_id, str(exc))
+        fail_harmony_prep(key, str(exc))
 
 
 def fail_harmony(take_id: str, message: str) -> None:
@@ -3801,7 +3885,8 @@ async def run_harmony_job(take_id: str) -> None:
         return step
 
     try:
-        src = harmony_source(source)
+        request = json.loads(take.get("vocal_harmony") or "{}")
+        src = harmony_source(source, request.get("sung_by") or "take")
         fresh = src["fresh"]
         if not fresh:
             await separate_for_harmony(src, report(0.0, 0.6))
@@ -3812,11 +3897,14 @@ async def run_harmony_job(take_id: str) -> None:
         dest = take_audio_path(take_id, take.get("title") or take_id)
         dest.parent.mkdir(parents=True, exist_ok=True)
         parts = harmony_parts(dest)
-        for name, path in (("dry.flac", dry), ("vocal.flac", vocal), ("source.json", stamp)):
-            _link_or_copy(path, parts / name)
+        # The take before harmony, and whatever else was kept beside the source (the other singer's render and
+        # vocal), so a harmony made from this one finds them as it would on the source.
+        _link_or_copy(dry, parts / "dry.flac")
+        for name in HARMONY_FILES[1:]:
+            if (src["parts"] / name).is_file():
+                _link_or_copy(src["parts"] / name, parts / name)
         info = read_flac_streaminfo(dry)
         rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
-        request = json.loads(take.get("vocal_harmony") or "{}")
         # The vocal read from where it was separated, so the pitch kept beside it (by an audition, say) is found.
         stats = await asyncio.to_thread(vocalharmony.make, parts / "dry.flac", vocal, dest,
                                         take.get("abc"), request, rate, bits, report(0.6, 0.97))

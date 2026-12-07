@@ -70,40 +70,28 @@ class HarmonyError(RuntimeError):
 
 
 # ----------------------------------------------------------------- the request
-def clean_request(raw: dict | None, sections: int) -> dict:
-    """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
-    float, "pan": int}}}, with a level and a place for every voice used (its default where none was given).  Indexes
-    are the score's sections in order (-1, the whole song, for a score without any).  Raises ValueError."""
-    raw = raw or {}
-    picked: dict[int, list[str]] = {}
-    for key, voices in (raw.get("sections") or {}).items():
-        try:
-            index = int(key)
-        except (TypeError, ValueError):
-            raise ValueError("a section is named by its number") from None
-        if not (index == -1 and sections == 0) and not 0 <= index < sections:
-            raise ValueError("there is no such section in this take's score")
-        chosen = []
-        for name in voices or []:
-            if name not in VOICES:
-                raise ValueError(f"there is no harmony voice called {name}")
-            if name not in chosen:
-                chosen.append(name)
-        if len(chosen) > MAX_VOICES:
-            raise ValueError(f"a section can have up to {MAX_VOICES} harmony voices")
-        if chosen:
-            picked[index] = chosen
-    if not picked:
-        raise ValueError("choose a harmony voice for at least one section")
+def _voices_of(voices) -> list[str]:
+    chosen = []
+    for name in voices or []:
+        if name not in VOICES:
+            raise ValueError(f"there is no harmony voice called {name}")
+        if name not in chosen:
+            chosen.append(name)
+    if len(chosen) > MAX_VOICES:
+        raise ValueError(f"a section can have up to {MAX_VOICES} harmony voices")
+    return chosen
+
+
+def _mix_of(raw: dict, used: list[str]) -> dict:
+    """A level and a place for every voice used: its own where none was given."""
     asked = raw.get("voices") or {}
     if not isinstance(asked, dict):
         raise ValueError("the voices' levels and places are given by voice")
     for name in asked:
         if name not in VOICES:
             raise ValueError(f"there is no harmony voice called {name}")
-    used = sorted({name for voices in picked.values() for name in voices}, key=list(VOICES).index)
     mix = {}
-    for name in used:
+    for name in sorted(used, key=list(VOICES).index):
         given = asked.get(name) or {}
         try:
             level = float(given.get("level_db", VOICES[name]["level_db"]))
@@ -115,7 +103,96 @@ def clean_request(raw: dict | None, sections: int) -> dict:
         if not PAN_MIN <= where <= PAN_MAX:
             raise ValueError(f"a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)")
         mix[name] = {"level_db": round(level, 1), "pan": int(round(where))}
-    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": mix}
+    return mix
+
+
+# Who sings the harmony on a take sung in a recorded voice: the voice the take is sung in (the default), or YuE2's
+# own, from the render before it was sung again (a different singer behind the lead).
+SUNG_BY = ("take", "yue2")
+
+
+def _sung_by(raw: dict) -> dict:
+    sung_by = raw.get("sung_by") or "take"
+    if sung_by not in SUNG_BY:
+        raise ValueError("a harmony is sung in the take's voice or in YuE2's own")
+    return {"sung_by": sung_by} if sung_by != "take" else {}
+
+
+def clean_request(raw: dict | None, sections: int) -> dict:
+    """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
+    float, "pan": int}}}, with a level and a place for every voice used (its default where none was given), and
+    "sung_by": "yue2" when asked.  Indexes are the score's sections in order (-1, the whole song, for a score without
+    any).  Raises ValueError."""
+    raw = raw or {}
+    picked: dict[int, list[str]] = {}
+    for key, voices in (raw.get("sections") or {}).items():
+        try:
+            index = int(key)
+        except (TypeError, ValueError):
+            raise ValueError("a section is named by its number") from None
+        if not (index == -1 and sections == 0) and not 0 <= index < sections:
+            raise ValueError("there is no such section in this take's score")
+        chosen = _voices_of(voices)
+        if chosen:
+            picked[index] = chosen
+    if not picked:
+        raise ValueError("choose a harmony voice for at least one section")
+    used = sorted({name for voices in picked.values() for name in voices}, key=list(VOICES).index)
+    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": _mix_of(raw, used), **_sung_by(raw)}
+
+
+KIND = re.compile(r"^[a-z][a-z -]{0,39}$")
+
+
+def kind_of(name: str) -> str:
+    """A section's kind, as a score or the words name it: "Chorus 2" and "chorus" are both "chorus"."""
+    return re.sub(r"[\s\d]+$", "", (name or "").strip().lower())
+
+
+def clean_pending(raw: dict | None, abc: str | None) -> dict | None:
+    """Harmony asked for before a take has its audio, to be added when it is rendered: by section of the score where
+    there is one ({"sections": ...}, as clean_request), or by kind of section where the plan is still to be written
+    ({"kinds": {"chorus": [voice, ...]}}: every section of that kind, once the plan names them).  None for none.
+    Raises ValueError."""
+    raw = raw or {}
+    if raw.get("kinds"):
+        kinds: dict[str, list[str]] = {}
+        for name, voices in raw["kinds"].items():
+            kind = kind_of(str(name))
+            if not KIND.match(kind):
+                raise ValueError("a kind of section is named by a word, such as chorus")
+            chosen = _voices_of(voices)
+            if chosen:
+                kinds[kind] = chosen
+        if not kinds:
+            return None
+        used = sorted({name for voices in kinds.values() for name in voices}, key=list(VOICES).index)
+        return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw)}
+    if not any(raw.get("sections", {}).values()):
+        return None
+    return clean_request(raw, len(section_spans(abc)))
+
+
+def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
+    """A request by kind made into one by section of this score: every section of a kind asked for gets its voices.
+    (The request by section, or None when no section of the score is of any kind asked for; the kinds the score has
+    none of.)  A request by section comes back as it is."""
+    if not request.get("kinds"):
+        return request, []
+    spans = section_spans(abc)
+    sections: dict[str, list[str]] = {}
+    found = set()
+    for index, (name, _, _) in enumerate(spans):
+        voices = request["kinds"].get(kind_of(name))
+        if voices:
+            sections[str(index)] = list(voices)
+            found.add(kind_of(name))
+    missing = [kind for kind in request["kinds"] if kind not in found]
+    if not sections:
+        return None, missing
+    used = {name for voices in sections.values() for name in voices}
+    mix = {name: value for name, value in (request.get("voices") or {}).items() if name in used}
+    return {"sections": sections, "voices": mix, **({"sung_by": request["sung_by"]} if request.get("sung_by") else {})}, missing
 
 
 def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
@@ -467,9 +544,9 @@ def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: floa
 
 
 def pitch_track(lead: np.ndarray, rate: int, vocal: Path | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """track_pitch of a separated vocal, kept beside it (pitch-<rate>.npz) so the next harmony or audition from the
-    same vocal need not follow it again.  Made afresh when the vocal file changes."""
-    cache = vocal.with_name(f"pitch-{rate}.npz") if vocal else None
+    """track_pitch of a separated vocal, kept beside it (<vocal>.pitch-<rate>.npz) so the next harmony or audition
+    from the same vocal need not follow it again.  Made afresh when the vocal file changes."""
+    cache = vocal.with_name(f"{vocal.stem}.pitch-{rate}.npz") if vocal else None
     stamp = None
     if cache:
         try:

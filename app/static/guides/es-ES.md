@@ -726,7 +726,21 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
    sexta abajo en los estribillos es un buen comienzo.
 2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a
    derecha. Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor.
-3. Pulsa **Añadir armonía vocal**. La toma nueva aparece dentro de esta, que queda como está.
+3. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
+   primera vez espera a que se separe la voz), y **Añadir armonía vocal** crea la toma nueva, dentro de esta, que queda
+   como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía, y **Quitar todo** se la quita
+   a todas las secciones.
+
+**Una toma aún por renderizar** recibe su armonía al renderizarse, en la misma toma: una canción o versión nueva, o una
+toma con su plan escrito. Elige las voces antes de pulsar el botón principal. Con una partitura en el editor (la de una
+versión o un plan escrito) eliges por sección; con el plan aún por escribir, por tipo de sección, a partir de los
+encabezados de la letra ([verse], [chorus], etc.), y una armonía en *Chorus* va en cada estribillo que escriba el plan.
+Si el plan no tiene ninguna sección de un tipo elegido, o no se pudo añadir la armonía, lo dice la tarjeta de la toma.
+Sin partitura, la armonía va en toda la canción.
+
+**Quién la canta.** En una toma cantada con una voz grabada, marcar **Cantar la armonía con la propia voz de YuE2** hace
+que YuE2 cante la armonía, desde su render anterior a la voz grabada, para otro cantante detrás de la voz principal. No
+hay nada más que elegir sobre la voz de la armonía: depende de su altura.
 
 La voz de la toma se separa, y una copia se reafina nota a nota a la armonía, con los intervalos en la tonalidad de la
 canción. Solo las frases cantadas de las secciones elegidas reciben armonía, algo separada de la voz principal para

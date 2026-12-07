@@ -788,7 +788,7 @@ The words do not fit when there are:
 
 ### Vocal harmony {#vocal-harmony}
 
-YuE2 sings one line. **Vocal harmony**, on the editor's Score page of a finished song or cover, adds harmony voices to
+YuE2 sings one line. **Vocal harmony**, on the editor's Score page of a song or cover, adds harmony voices to
 the sections you choose, sung by the take's own voice:
 
 1. Pick voices for a section: **Third above**, **Third below**, **Sixth below**, **Fifth above**, **Octave below** or
@@ -796,7 +796,21 @@ the sections you choose, sung by the take's own voice:
    choruses is a good start.
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They
    hold in every section the voice sings in; double-click a slider to put it back.
-3. Press **Add vocal harmony**. The new take appears inside this one, which stays as it is.
+3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
+   waits while the vocal is separated), and **Add vocal harmony** makes the new take, inside this one, which stays as
+   it is. A section with a harmony is marked; its **Clear** takes the harmony off, and **Clear all** takes it off
+   every section.
+
+**A take still to be rendered** gets its harmony as it is rendered, in the same take: a new song or cover, or a take
+with its plan written. Choose the voices before you press the main button. With a score in the editor (a cover's, or
+a written plan) you choose by section; with the plan still to be written, by kind of section, from the words' headings
+([verse], [chorus] and so on), and a harmony on *Chorus* goes on every chorus the plan writes. If the plan has none of
+a kind you chose, or the harmony could not be added, the take's card says so. With no score, the harmony is on the
+whole song.
+
+**Who sings it.** On a take sung in a recorded voice, ticking **Sing the harmony in YuE2's own voice** has YuE2 sing
+the harmony, from its render before the recorded voice, for a different singer behind the lead. There is nothing else
+to choose about the harmony's voice: it follows from its pitch.
 
 The take's vocal is separated, and a copy is retuned note by note to the harmony, with the intervals in the song's key.
 Only the sung phrases of the chosen sections get a harmony, set a little apart from the lead so it sounds like a second

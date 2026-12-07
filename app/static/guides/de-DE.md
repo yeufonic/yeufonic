@@ -726,7 +726,21 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
    darüber und eine Sexte darunter in den Refrains sind ein guter Anfang.
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
    links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.
-3. Drücke **Gesangsharmonie hinzufügen**. Der neue Take erscheint in diesem, der bleibt, wie er ist.
+3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
+   (beim ersten Mal wird zuerst der Gesang getrennt), und **Gesangsharmonie hinzufügen** macht den neuen Take, in
+   diesem, der bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein **Leeren** nimmt die Harmonie weg, und
+   **Alle entfernen** nimmt sie von allen Teilen.
+
+**Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
+neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer
+Partitur im Editor (der eines Covers oder einem geschriebenen Plan) wählst du nach Teil; ist der Plan noch nicht
+geschrieben, nach Art des Teils, aus den Überschriften des Textes ([verse], [chorus] usw.), und eine Harmonie auf
+*Chorus* kommt auf jeden Refrain, den der Plan schreibt. Hat der Plan keinen Teil einer gewählten Art, oder konnte die
+Harmonie nicht hinzugefügt werden, sagt es die Karte des Takes. Ohne Partitur liegt die Harmonie auf dem ganzen Song.
+
+**Wer sie singt.** Bei einem Take mit aufgenommener Stimme lässt **Harmonie mit YuE2s eigener Stimme singen** YuE2 die
+Harmonie singen, aus seiner Wiedergabe vor der aufgenommenen Stimme, für einen anderen Sänger hinter der Hauptstimme.
+Sonst gibt es an der Stimme der Harmonie nichts zu wählen: Sie ergibt sich aus ihrer Tonhöhe.
 
 Der Gesang des Takes wird getrennt, und eine Kopie wird Note für Note auf die Harmonie umgestimmt, mit den Intervallen
 in der Tonart des Songs. Nur die gesungenen Phrasen der gewählten Teile bekommen eine Harmonie, etwas von der

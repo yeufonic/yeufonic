@@ -726,7 +726,21 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
    um bom começo.
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e uma **Panorâmica**, o seu lugar da esquerda
    para a direita. Valem em cada secção em que a voz canta; um duplo clique num controlo repõe o valor inicial.
-3. Pressione **Adicionar harmonia vocal**. O take novo aparece dentro deste, que fica como está.
+3. Num take com áudio, **Ouvir** toca uma secção com a harmonia como o novo take a terá (da primeira vez espera
+   que a voz seja separada), e **Adicionar harmonia vocal** cria o novo take, dentro deste, que fica como está. Uma
+   secção com harmonia fica marcada; o seu **Limpar** tira-lhe a harmonia, e **Limpar tudo** tira-a de todas as
+   secções.
+
+**Um take ainda por renderizar** recebe a harmonia ao ser renderizado, no mesmo take: uma nova canção ou versão, ou um
+take com o plano escrito. Escolha as vozes antes de carregar no botão principal. Com uma partitura no editor (a de uma
+versão, ou um plano escrito) escolhe por secção; com o plano ainda por escrever, por tipo de secção, a partir dos
+títulos da letra ([verse], [chorus] e assim por diante), e uma harmonia em *Chorus* vai em cada refrão que o plano
+escrever. Se o plano não tiver nenhuma secção de um tipo escolhido, ou a harmonia não puder ser adicionada, o cartão do
+take diz. Sem partitura, a harmonia fica na canção inteira.
+
+**Quem canta.** Num take cantado com uma voz gravada, marcar **Cantar a harmonia com a própria voz do YuE2** faz o YuE2
+cantar a harmonia, a partir do render anterior à voz gravada, para outro cantor atrás da voz principal. Não há mais nada
+a escolher sobre a voz da harmonia: decorre da altura.
 
 A voz do take é separada, e uma cópia é reafinada nota a nota para a harmonia, com os intervalos na tonalidade da
 música. Só as frases cantadas das secções escolhidas recebem harmonia, um pouco afastada da voz principal para soar

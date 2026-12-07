@@ -1168,6 +1168,8 @@ class AdvancedRenderSettingsMixin(BaseModel):
 
 
 class SongIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
+    # Harmony to add as it is rendered (vocalharmony.clean_pending): by section of the score, or by kind of section.
+    vocal_harmony: dict | None = None
     title: str | None = Field(None, max_length=200)
     # The take this one is kept inside (Checkpoints makes its takes that way); omitted, a take of its own.
     parent_id: str | None = Field(None, max_length=64)
@@ -1248,6 +1250,8 @@ class ReplanIn(BaseModel):
 
 
 class TakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
+    # Harmony to add as it is rendered (vocalharmony.clean_pending): by section of the score, or by kind of section.
+    vocal_harmony: dict | None = None
     source_id: str = Field(max_length=64)
     title: str | None = Field(None, max_length=200)
     # The take this one is kept inside (Checkpoints makes its takes that way); omitted, a take of its own.
@@ -1377,6 +1381,8 @@ class RenderIn(BaseModel):
     # The recorded voice the editor shows: "" for none, omitted to keep the take's own.
     voice_id: str | None = Field(None, max_length=64)
     voice_mix: dict | None = None
+    # Harmony to add as it is rendered (vocalharmony.clean_pending): {} for none, omitted to keep the take's own.
+    vocal_harmony: dict | None = None
 
 
 class WordsIn(RenderIn):
@@ -2679,6 +2685,7 @@ def list_takes(
     _attach_family(got)
     for take in got:
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
+        take["harmony_yue2"] = _harmony_yue2(take)
         est = score.estimate(take.get("abc") or "") if take.get("abc") else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
         take["context_room"] = jobs.context_room(take, planned=est)
@@ -2766,12 +2773,19 @@ def _parent_for(parent_id: str | None, space_id: str) -> str | None:
     return _mother(parent)
 
 
+def _harmony_yue2(take: dict) -> bool:
+    """Whether a take sung in a recorded voice kept its render as YuE2 sang it, so YuE2 can sing its harmony."""
+    return bool(take.get("voice_id") and take.get("audio_path")
+                and (jobs.harmony_parts(Path(take["audio_path"])) / "yue2.flac").is_file())
+
+
 @app.get("/api/takes/{take_id}")
 def get_take(take_id: str) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
     take["has_audio"] = bool(take["audio_path"] and Path(take["audio_path"]).exists())
+    take["harmony_yue2"] = _harmony_yue2(take)
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = jobs.context_room(take)
     take["stopped_early"] = not take["context_room"] and score.stopped_early(
@@ -3273,6 +3287,7 @@ async def create_take(body: TakeIn) -> dict:
             log.warning("Could not auto-align lyrics to ABC for take: %s", exc)
     _check_score(abc_to_use)
     _writable_space(body.space_id)
+    pending = _pending_harmony(body.vocal_harmony, abc_to_use)
     take_id = uuid.uuid4().hex[:12]
     seed = body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big")
     adv = _advanced_of(body)
@@ -3302,18 +3317,19 @@ async def create_take(body: TakeIn) -> dict:
         "voice_lora_clip": body.voice_lora_clip,
         **_style_lora_of(body),
         **adv,
+        "vocal_harmony": pending,
     }
     execute(
         """INSERT INTO takes(id, source_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration, status, created_at,
                              space_id, parent_id, interpretation, realaudio, normalise, identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                              style_lora, style_lora_model, style_lora_clip,
                              sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
-                             chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling)
+                             chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, vocal_harmony)
            VALUES(:id, :source_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration, 'queued', :created_at,
                   :space_id, :parent_id, :interpretation, :realaudio, :normalise, :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                   :style_lora, :style_lora_model, :style_lora_clip,
                   :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
-                  :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling)""",
+                  :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling, :vocal_harmony)""",
         record,
     )
     if record["mode"] == "full" and not record["abc"]:
@@ -3593,7 +3609,17 @@ def _new_take_record(kind: str, title: str, words: str, body: SongIn | Instrumen
         **_advanced_of(body),
         "hook_abc": None,
         "hook_section": None,
+        "vocal_harmony": _pending_harmony(getattr(body, "vocal_harmony", None), None) if kind == "song" else None,
     }
+
+
+def _pending_harmony(raw: dict | None, abc: str | None) -> str | None:
+    """Harmony asked for with a take that has no audio yet, checked and stored, to be added as it is rendered."""
+    try:
+        pending = vocalharmony.clean_pending(raw, abc)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return json.dumps(pending) if pending else None
 
 
 def _insert_new_take(record: dict) -> None:
@@ -3604,15 +3630,16 @@ def _insert_new_take(record: dict) -> None:
                              style_lora, style_lora_model, style_lora_clip,
                              sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
                              chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling,
-                             hook_abc, hook_section, trashed_from)
+                             hook_abc, hook_section, trashed_from, vocal_harmony)
            VALUES(:id, :kind, :source_id, :title, :style, :lyrics, :brief, :abc, :mode, :seed, :checkpoint,
                   :max_duration, :cap_typed, 'queued', :created_at, :auto_render, :variety, :harmony, :space_id, :parent_id, :interpretation, :feel, :realaudio,
                   :normalise, :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                   :style_lora, :style_lora_model, :style_lora_clip,
                   :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
                   :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling,
-                  :hook_abc, :hook_section, :trashed_from)""",
-        {"hook_abc": None, "hook_section": None, "voice_id": None, "voice_mix": None, "trashed_from": None, **record},
+                  :hook_abc, :hook_section, :trashed_from, :vocal_harmony)""",
+        {"hook_abc": None, "hook_section": None, "voice_id": None, "voice_mix": None, "trashed_from": None,
+         "vocal_harmony": None, **record},
     )
 
 
@@ -3885,6 +3912,7 @@ def get_playlist(
     _attach_family(items)
     for take in items:
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
+        take["harmony_yue2"] = _harmony_yue2(take)
         est = score.estimate(take.get("abc") or "") if take.get("abc") else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
         take["context_room"] = jobs.context_room(take, planned=est)
@@ -4135,6 +4163,8 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
     if not scoreless:
         _check_score(take["abc"], take["kind"])
         _vocal_moved(take["abc"], body.vocal_shift if body is not None else None, {})   # refused before anything changes
+    if body is not None and body.vocal_harmony is not None:
+        _pending_harmony(body.vocal_harmony, take["abc"])      # likewise
     take = _out_of_jam(take)
     take_id = take["id"]
     if edited is not None:
@@ -4181,6 +4211,9 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
              adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], take_id))
     if take.get("vocal_harmony_from"):     # rendered again from its score: a take like any other now
         execute("UPDATE takes SET vocal_harmony = NULL, vocal_harmony_from = NULL WHERE id = ?", (take_id,))
+    if body is not None and body.vocal_harmony is not None:      # the harmony to add as it is rendered ({}: none)
+        execute("UPDATE takes SET vocal_harmony = ?, vocal_harmony_from = NULL, vocal_harmony_note = NULL WHERE id = ?",
+                (_pending_harmony(body.vocal_harmony, take["abc"]), take_id))
     await queue_take("render", take_id)
     log.info("Queued audio render for take '%s' (%s, seed=%d)", take.get("title") or take_id, take_id, seed)
     return {"queued": True, "seed": seed, "id": take_id}
@@ -4255,7 +4288,7 @@ def _base_title(title: str) -> str:
 _REVOICE_FRESH = {"id", "title", "status", "stage", "error", "audio_path", "duration", "prompt_id", "created_at",
                   "finished_at", "elapsed", "favourite", "vocal_check", "loudness", "sound_seed", "normalised",
                   "normalised_to", "weak_dismissed", "note_dismissed", "parent_id", "take_note", "trashed_from",
-                  "vocal_harmony", "vocal_harmony_from"}
+                  "vocal_harmony", "vocal_harmony_from", "vocal_harmony_note"}
 
 
 def _as_song() -> dict:
@@ -4303,6 +4336,8 @@ class VocalHarmonyIn(BaseModel):
     sections: dict[str, list[str]] = Field(default_factory=dict)
     # Each voice's level (dB) and place left to right (-100 to 100); a voice left out starts where it usually does.
     voices: dict[str, dict[str, float]] = Field(default_factory=dict)
+    # On a take sung in a recorded voice: "yue2" has YuE2's own voice sing the harmony, from the render it kept.
+    sung_by: Literal["take", "yue2"] = "take"
 
 
 def _harmony_take(take_id: str) -> dict:
@@ -4326,9 +4361,13 @@ def _harmony_take(take_id: str) -> dict:
 def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
     spans = vocalharmony.section_spans(take.get("abc"))
     try:
-        return vocalharmony.clean_request(body.model_dump(), len(spans)), spans
+        request = vocalharmony.clean_request(body.model_dump(), len(spans))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+    if request.get("sung_by") == "yue2" and not _harmony_yue2(take):
+        raise HTTPException(400, "this take's render before its recorded voice was not kept, so YuE2's own voice "
+                                 "cannot sing the harmony")
+    return request, spans
 
 
 @app.post("/api/takes/{take_id}/vocal-harmony")
@@ -4366,20 +4405,22 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     request, _ = _harmony_request(take, body)
     if body.section not in request["sections"]:
         raise HTTPException(400, "choose a harmony voice for this section first")
-    prep = jobs.HARMONY_PREP.get(take_id)
+    sung_by = request.get("sung_by") or "take"
+    key = f"{take_id}|{sung_by}"
+    prep = jobs.HARMONY_PREP.get(key)
     if prep and prep.get("error"):
-        jobs.HARMONY_PREP.pop(take_id, None)
+        jobs.HARMONY_PREP.pop(key, None)
         raise HTTPException(500, prep["error"])
     try:
-        src = jobs.harmony_source(take)
+        src = jobs.harmony_source(take, sung_by)
     except vocalharmony.HarmonyError as exc:
         raise HTTPException(400, str(exc)) from None
     if not src["fresh"]:
         if prep is None:
-            jobs.HARMONY_PREP[take_id] = {"label": "Waiting to separate the vocal", "progress": 0.0}
-            await STEM_QUEUE.put({"kind": "harmony-prep", "id": take_id})
+            jobs.HARMONY_PREP[key] = {"label": "Waiting to separate the vocal", "progress": 0.0}
+            await STEM_QUEUE.put({"kind": "harmony-prep", "id": key})
             log.info("Queued separating the vocal of '%s' (%s) for an audition", take.get("title") or take_id, take_id)
-        prep = jobs.HARMONY_PREP.get(take_id) or {}
+        prep = jobs.HARMONY_PREP.get(key) or {}
         return JSONResponse({"preparing": True, "label": prep.get("label") or "Separating the vocal",
                              "progress": prep.get("progress") or 0.0}, status_code=202)
     info = jobs.read_flac_streaminfo(src["dry"])
@@ -4508,6 +4549,8 @@ async def new_words(take_id: str, body: WordsIn) -> dict:
         record["realaudio"] = 1 if body.realaudio else 0
     if body.normalise is not None:
         record["normalise"] = 1 if body.normalise else 0
+    if body.vocal_harmony is not None:     # harmony to add as the new take is rendered
+        record["vocal_harmony"] = _pending_harmony(body.vocal_harmony, record["abc"])
     columns = list(record)
     execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
     await queue_take("render", record["id"])
@@ -4562,6 +4605,8 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     record.update(_advanced_of(body, fallback=take))
     # The locks are on the score itself, as for a take rendered in place.
     record["abc"] = _vocal_moved(_locked_score(record["abc"], record), body.vocal_shift, record)
+    if body.vocal_harmony is not None:     # harmony to add as the new take is rendered
+        record["vocal_harmony"] = _pending_harmony(body.vocal_harmony, record["abc"])
     if body.interpretation is not None:
         record["interpretation"] = _interpretation(body.interpretation)
     if body.realaudio is not None:
