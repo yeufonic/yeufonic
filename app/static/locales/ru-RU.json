@@ -3637,5 +3637,6 @@
  "the voices' levels and places are given by voice": "уровень и положение задаются для каждого голоса",
  "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "уровень голоса гармонии должен быть от {LEVEL_MIN} до {LEVEL_MAX} дБ",
  "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "положение голоса гармонии должно быть от {PAN_MIN} (слева) до {PAN_MAX} (справа)",
- "a voice's level and place must be numbers": "уровень и положение голоса должны быть числами"
+ "a voice's level and place must be numbers": "уровень и положение голоса должны быть числами",
+ "Take the harmony off this section": "Убрать гармонию из этой части"
 }

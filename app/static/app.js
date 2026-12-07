@@ -19299,7 +19299,7 @@ function vocalHarmonyVoiceName(id) {
   return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
     fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
 }
-var VocalHarmony = { key: null, picks: {}, mix: {}, busy: false };
+var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, busy: false };
 
 function vocalHarmonyTake() {
   var take = editorTake();
@@ -19351,6 +19351,8 @@ function paintVocalHarmony(force) {
   VocalHarmony.key = key;
   var spans = scoreSectionSpans(take.abc);
   var lead = sectionLead(take.abc);
+  var named = [];
+  VocalHarmony.names = {};
   $('harmony-list').innerHTML = (spans.length ? spans : [{ was: t('Whole song'), start: 0, end: 0, whole: true }]).map(function (span, index) {
     var at = span.whole ? -1 : index;
     var picked = VocalHarmony.picks[String(at)] || [];
@@ -19359,11 +19361,18 @@ function paintVocalHarmony(force) {
       return '<button type="button" class="chip compact' + (on ? ' active' : '') + '" data-hsec="' + at + '" data-hvoice="' + voice + '"' +
         ' aria-pressed="' + on + '">' + esc(vocalHarmonyVoiceName(voice)) + '</button>';
     }).join('');
-    var when = span.whole ? '' : '<span class="struct-time">' + clock(sectionStart(span, index, lead)) + '</span>';
+    var start = span.whole ? '' : clock(sectionStart(span, index, lead));
+    var when = span.whole ? '' : '<span class="struct-time">' + start + '</span>';
     var name = span.whole ? span.was : span.was.charAt(0).toUpperCase() + span.was.slice(1);
+    VocalHarmony.names[String(at)] = name;
+    if (picked.length) { named.push(span.whole ? name : name + ' ' + start); }
+    var clear = picked.length ? '<button type="button" class="chip compact action harmony-clear" data-hclear="' + at + '" title="' +
+      esc(t('Take the harmony off this section')) + '">' + esc(t('Clear')) + '</button>' : '';
     return '<li class="struct-row struct-fixed' + (picked.length ? ' picked' : '') + '"><span class="struct-name">' + esc(name) + '</span>' +
-      when + '<span class="harmony-voices">' + chips + '</span></li>';
+      when + '<span class="harmony-voices">' + chips + '</span>' + clear + '</li>';
   }).join('');
+  // Folded, the heading still says where the harmonies are.
+  if ($('harmony-picked')) { $('harmony-picked').textContent = named.join(', '); }
   paintVocalHarmonyMix();
   var total = spans.length ? spans[spans.length - 1].end : 0;
   var short = total && take.duration && total - take.duration >= 6 && take.duration <= total * 0.95;
@@ -19380,7 +19389,15 @@ function paintVocalHarmonyMix() {
   $('harmony-mix').innerHTML = used.length ? '<div class="harmony-mix-head"><span></span><span>' + esc(t('Level')) + '</span><span>' +
     esc(t('Pan')) + '</span></div>' + used.map(function (voice) {
     var mix = vocalHarmonyMixOf(voice);
-    var name = esc(vocalHarmonyVoiceName(voice));
+    // The sections it sings in come first (each name once: three choruses read "Chorus"), so a row says which harmony
+    // it is.
+    var where = [];
+    Object.keys(VocalHarmony.picks).sort(function (x, y) { return Number(x) - Number(y); }).forEach(function (k) {
+      var section = (VocalHarmony.names || {})[k];
+      if (section && (VocalHarmony.picks[k] || []).indexOf(voice) >= 0 && where.indexOf(section) < 0) { where.push(section); }
+    });
+    var name = (where.length ? '<span class="harmony-mix-where">' + esc(where.join(', ')) + ' \u00b7 </span>' : '') +
+      esc(vocalHarmonyVoiceName(voice));
     return '<div class="harmony-mix-row" data-hmix="' + voice + '"><span class="harmony-mix-name">' + name + '</span>' +
       '<span class="harmony-mix-ctl"><input type="range" min="-18" max="0" step="1" value="' + mix.level_db + '" data-hlevel="' + voice + '"' +
       ' aria-label="' + esc(t('{name} level', { name: vocalHarmonyVoiceName(voice) })) + '">' +
@@ -19426,6 +19443,12 @@ async function makeVocalHarmony() {
 function wireVocalHarmony() {
   if (!$('harmony-list') || !$('harmony-make') || !$('harmony-mix')) { return; }
   $('harmony-list').addEventListener('click', function (event) {
+    var clear = event.target.closest('[data-hclear]');
+    if (clear) {
+      delete VocalHarmony.picks[clear.dataset.hclear];
+      paintVocalHarmony(true);
+      return;
+    }
     var chip = event.target.closest('[data-hvoice]');
     if (!chip) { return; }
     var at = chip.dataset.hsec, voice = chip.dataset.hvoice;

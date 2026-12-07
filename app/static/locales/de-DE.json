@@ -3637,5 +3637,6 @@
  "the voices' levels and places are given by voice": "Pegel und Position werden je Stimme angegeben",
  "a harmony voice's level must be between {LEVEL_MIN} and {LEVEL_MAX} dB": "der Pegel einer Harmoniestimme muss zwischen {LEVEL_MIN} und {LEVEL_MAX} dB liegen",
  "a harmony voice's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "die Position einer Harmoniestimme muss zwischen {PAN_MIN} (links) und {PAN_MAX} (rechts) liegen",
- "a voice's level and place must be numbers": "Pegel und Position einer Stimme müssen Zahlen sein"
+ "a voice's level and place must be numbers": "Pegel und Position einer Stimme müssen Zahlen sein",
+ "Take the harmony off this section": "Die Harmonie von diesem Teil entfernen"
 }
