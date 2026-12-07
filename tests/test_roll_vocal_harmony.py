@@ -86,3 +86,16 @@ def test_notes_stacked_on_the_tune_move_to_the_harmony_lane():
     assert [p for _, p, _ in out["words"]] == [60, 62, 64, 65, 67, 69, 67]      # the tune, as it was
     from app import writtenharmony
     assert [(n["start"], n["pitch"]) for n in writtenharmony.read(out["abc"]).written()] == [(4, 65), (8, 67)]
+
+
+def test_a_lane_note_written_twice_is_one_note():
+    from app import writtenharmony
+    twice = ("m.notes.push({id: 1, voice: 'Harmony', pitch: 64, startTick: 0, durationTicks: 4, lyric: ''},"
+             " {id: 2, voice: 'Harmony', pitch: 64, startTick: 0, durationTicks: 8, lyric: ''})")
+    out = roll(TUNE, twice)
+    again = json.loads(subprocess.run(["node", "-e", (
+        f"const P = require({json.dumps(str(PIANOROLL_JS))}); const m = P.parseAbc({json.dumps(out['abc'])});"
+        "console.log(JSON.stringify(m.notes.filter(n => n.voice === 'Harmony').map(n => [n.startTick, n.durationTicks, n.pitch])))")],
+        capture_output=True, text=True, check=True).stdout)
+    assert again == [[0, 8, 64]]
+    assert [(n["length"], line) for n, line in writtenharmony.lines(writtenharmony.read(out["abc"]).written())] == [(8, 0)]

@@ -279,10 +279,16 @@ def sung_changes(midi: np.ndarray) -> np.ndarray:
 def lines(notes: list[dict]) -> list[tuple[dict, int]]:
     """Each written note with the line it is sung in: the first line takes every note it can (one starting after its
     last ends, the highest of notes starting together), the next line the rest, and so on, whatever V: line of the
-    lane the note was written in (as the piano roll writes them, pianoroll.js harmonyLines)."""
+    lane the note was written in (as the piano roll writes them, pianoroll.js harmonyLines).  A note written twice
+    is sung once."""
     ends: list[int] = []
     out = []
-    for note in sorted(notes, key=lambda n: (n["start"], -n["pitch"])):
+    kept: dict[tuple[int, int], dict] = {}          # two notes at one pitch and time are one note, the longer
+    for note in notes:
+        have = kept.setdefault((note["start"], note["pitch"]), note)
+        if have is not note and note["length"] > have["length"]:
+            kept[(note["start"], note["pitch"])] = note
+    for note in sorted(kept.values(), key=lambda n: (n["start"], -n["pitch"])):
         line = 0
         while line < len(ends) and ends[line] > note["start"]:
             line += 1

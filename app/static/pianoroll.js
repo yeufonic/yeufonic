@@ -860,6 +860,17 @@
     // The Harmony lane is written as a line per stacked note (Harmony, Harmony2, ...): in the roll it is one voice.
     voices = voices.map(function (v) { return HARMONY_LINE.test(v) ? 'Harmony' : v; })
       .filter(function (v, i, all) { return all.indexOf(v) === i; });
+    // Two lane notes at the same pitch and time are one note sung (the longer kept): left as two, deleting the one on
+    // top seemed to do nothing.
+    var laneAt = {};
+    notes = notes.filter(function (n) {
+      if (n.voice !== 'Harmony') { return true; }
+      var at = n.startTick + ':' + n.pitch;
+      var have = laneAt[at];
+      if (!have) { laneAt[at] = n; return true; }
+      have.durationTicks = Math.max(have.durationTicks, n.durationTicks);
+      return false;
+    });
 
     if (voices.indexOf("Vocal") === -1) { voices.push("Vocal"); }
     if (voices.indexOf("Ins") === -1) { voices.push("Ins"); }
