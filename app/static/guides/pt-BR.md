@@ -722,7 +722,7 @@ O YuE2 canta uma só linha. **Harmonia vocal**, na página Partitura do editor d
 acrescenta vozes de harmonia às seções que escolher, cantadas pela própria voz do take:
 
 1. Escolha vozes para uma seção: **Terça acima**, **Terça abaixo**, **Sexta abaixo**, **Quinta acima**, **Oitava abaixo** ou
-   **Dobra** (a mesma linha cantada outra vez). Até três por seção; uma terça acima e uma sexta abaixo nos refrões é
+   **Dobra** (a mesma linha cantada outra vez). Até três por seção (ou quantas **Vozes de harmonia por seção** permitir nas Configurações, de uma a seis); uma terça acima e uma sexta abaixo nos refrões é
    um bom começo.
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e um **Pan**, seu lugar da esquerda para a
    direita. Valem em cada seção em que a voz canta; um clique duplo num controle o volta ao valor inicial.

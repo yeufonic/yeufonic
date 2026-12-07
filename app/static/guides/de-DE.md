@@ -722,7 +722,7 @@ YuE2 singt eine Stimme. **Gesangsharmonie** auf der Partitur-Seite des Editors, 
 fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stimme des Takes:
 
 1. Wähle Stimmen für einen Teil: **Terz darüber**, **Terz darunter**, **Sexte darunter**, **Quinte darüber**,
-   **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen). Bis zu drei pro Teil; eine Terz
+   **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen). Bis zu drei pro Teil (oder so viele, wie **Harmoniestimmen pro Teil** in den Einstellungen erlaubt, von einer bis sechs); eine Terz
    darüber und eine Sexte darunter in den Refrains sind ein guter Anfang.
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
    links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.

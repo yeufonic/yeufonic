@@ -136,6 +136,16 @@ SETTINGS_SPEC: list[dict] = [
                 "the song. Full Song renders the whole song.",
     },
     {
+        "key": "harmony.max_voices",
+        "group": "audio",
+        "label": "Harmony voices per section",
+        "type": "select",
+        "default": str(vocalharmony.DEFAULT_VOICES),
+        "options": [{"value": str(n), "label": str(n)} for n in range(1, len(vocalharmony.VOICES) + 1)],
+        "help": "The most vocal harmony voices one section can have. Each is a copy of the same lead retuned, so a "
+                "bigger stack tends to blur together, and the mix is turned down further to keep it from clipping.",
+    },
+    {
         "key": "stems.model",
         "group": "audio",
         "label": "Stem separation model",
@@ -3613,10 +3623,18 @@ def _new_take_record(kind: str, title: str, words: str, body: SongIn | Instrumen
     }
 
 
+def _harmony_limit() -> int:
+    """How many harmony voices one section may have (Settings, harmony.max_voices)."""
+    try:
+        return min(len(vocalharmony.VOICES), max(1, int(setting_value("harmony.max_voices"))))
+    except ValueError:
+        return vocalharmony.DEFAULT_VOICES
+
+
 def _pending_harmony(raw: dict | None, abc: str | None) -> str | None:
     """Harmony asked for with a take that has no audio yet, checked and stored, to be added as it is rendered."""
     try:
-        pending = vocalharmony.clean_pending(raw, abc)
+        pending = vocalharmony.clean_pending(raw, abc, _harmony_limit())
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return json.dumps(pending) if pending else None
@@ -4361,7 +4379,7 @@ def _harmony_take(take_id: str) -> dict:
 def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
     spans = vocalharmony.section_spans(take.get("abc"))
     try:
-        request = vocalharmony.clean_request(body.model_dump(), len(spans))
+        request = vocalharmony.clean_request(body.model_dump(), len(spans), _harmony_limit())
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     if request.get("sung_by") == "yue2" and not _harmony_yue2(take):

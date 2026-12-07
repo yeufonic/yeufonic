@@ -19340,7 +19340,11 @@ var VOCAL_HARMONY_MIX = {
   third_above: { level_db: -7, pan: -40 }, third_below: { level_db: -8, pan: 40 }, sixth_below: { level_db: -8, pan: 40 },
   fifth_above: { level_db: -9, pan: 25 }, octave_below: { level_db: -9, pan: 0 }, double: { level_db: -8, pan: 20 }
 };
-var VOCAL_HARMONY_MAX = 3;
+// How many voices one section may have: Settings, Audio, Takes & Stems (harmony.max_voices), 1 to 6, 3 unless changed.
+function vocalHarmonyMax() {
+  var most = parseInt(setting('harmony.max_voices', '3'), 10);
+  return most >= 1 && most <= VOCAL_HARMONY_VOICES.length ? most : 3;
+}
 function vocalHarmonyVoiceName(id) {
   return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
     fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
@@ -19758,7 +19762,7 @@ function wireVocalHarmony() {
     if (where >= 0) {
       picked.splice(where, 1);
     } else {
-      if (picked.length >= VOCAL_HARMONY_MAX) { picked.shift(); }   // the oldest choice gives way
+      while (picked.length >= vocalHarmonyMax()) { picked.shift(); }   // the oldest choices give way
       picked.push(voice);
     }
     VocalHarmony.picks[at] = picked;

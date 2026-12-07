@@ -46,16 +46,15 @@ VOICES: dict[str, dict] = {
     "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -9.0, "pan": 0},
     "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -8.0, "pan": 20},
 }
-MAX_VOICES = 3                  # per section: more of the same voice turns to mush
+# How many voices one section may have: a setting (harmony.max_voices), 3 unless changed, 1 to every voice there is.
+# Each is a retuned copy of the same lead, so a big stack blurs together and is turned down further to avoid clipping.
+DEFAULT_VOICES = 3
 LEVEL_MIN, LEVEL_MAX = -18.0, 0.0
 PAN_MIN, PAN_MAX = -100, 100
 # How each voice of a stack is set apart in time and tune from the lead, by its place in the stack: a delay (ms) and
 # a detune (cents), so two voices never land together.
-SPREAD = {
-    1: [(18, 6)],
-    2: [(18, 6), (28, -7)],
-    3: [(18, 6), (28, -7), (36, 4)],
-}
+_OFFSETS = [(18, 6), (28, -7), (36, 4), (44, -5), (24, -3), (52, 8)]
+SPREAD = {size: _OFFSETS[:size] for size in range(1, len(_OFFSETS) + 1)}
 ROOM_SECONDS, ROOM_WET = 1.4, 0.22
 HOP = 0.01                      # pitch frames, seconds
 FMIN, FMAX = 80.0, 1000.0       # the sung range the tracker looks in
@@ -70,15 +69,15 @@ class HarmonyError(RuntimeError):
 
 
 # ----------------------------------------------------------------- the request
-def _voices_of(voices) -> list[str]:
+def _voices_of(voices, limit: int = DEFAULT_VOICES) -> list[str]:
     chosen = []
     for name in voices or []:
         if name not in VOICES:
             raise ValueError(f"there is no harmony voice called {name}")
         if name not in chosen:
             chosen.append(name)
-    if len(chosen) > MAX_VOICES:
-        raise ValueError(f"a section can have up to {MAX_VOICES} harmony voices")
+    if len(chosen) > limit:
+        raise ValueError(f"a section can have up to {limit} harmony voices")
     return chosen
 
 
@@ -118,7 +117,7 @@ def _sung_by(raw: dict) -> dict:
     return {"sung_by": sung_by} if sung_by != "take" else {}
 
 
-def clean_request(raw: dict | None, sections: int) -> dict:
+def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES) -> dict:
     """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
     float, "pan": int}}}, with a level and a place for every voice used (its default where none was given), and
     "sung_by": "yue2" when asked.  Indexes are the score's sections in order (-1, the whole song, for a score without
@@ -132,7 +131,7 @@ def clean_request(raw: dict | None, sections: int) -> dict:
             raise ValueError("a section is named by its number") from None
         if not (index == -1 and sections == 0) and not 0 <= index < sections:
             raise ValueError("there is no such section in this take's score")
-        chosen = _voices_of(voices)
+        chosen = _voices_of(voices, limit)
         if chosen:
             picked[index] = chosen
     if not picked:
@@ -149,7 +148,7 @@ def kind_of(name: str) -> str:
     return re.sub(r"[\s\d]+$", "", (name or "").strip().lower())
 
 
-def clean_pending(raw: dict | None, abc: str | None) -> dict | None:
+def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES) -> dict | None:
     """Harmony asked for before a take has its audio, to be added when it is rendered: by section of the score where
     there is one ({"sections": ...}, as clean_request), or by kind of section where the plan is still to be written
     ({"kinds": {"chorus": [voice, ...]}}: every section of that kind, once the plan names them).  None for none.
@@ -161,7 +160,7 @@ def clean_pending(raw: dict | None, abc: str | None) -> dict | None:
             kind = kind_of(str(name))
             if not KIND.match(kind):
                 raise ValueError("a kind of section is named by a word, such as chorus")
-            chosen = _voices_of(voices)
+            chosen = _voices_of(voices, limit)
             if chosen:
                 kinds[kind] = chosen
         if not kinds:
@@ -170,7 +169,7 @@ def clean_pending(raw: dict | None, abc: str | None) -> dict | None:
         return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw)}
     if not any(raw.get("sections", {}).values()):
         return None
-    return clean_request(raw, len(section_spans(abc)))
+    return clean_request(raw, len(section_spans(abc)), limit)
 
 
 def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:

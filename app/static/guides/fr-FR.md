@@ -723,7 +723,7 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
 
 1. Choisissez des voix pour une section : **Tierce au-dessus**, **Tierce en dessous**, **Sixte en dessous**,
    **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois). Jusqu’à trois
-   par section ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
+   par section (ou autant que le permet **Voix d'harmonie par section** dans les Réglages, d'une à six) ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place.
 3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura

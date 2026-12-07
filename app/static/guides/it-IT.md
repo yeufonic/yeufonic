@@ -722,7 +722,7 @@ YuE2 canta una sola linea. **Armonia vocale**, nella pagina Partitura dell’edi
 aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa della take:
 
 1. Scegli le voci per una sezione: **Terza sopra**, **Terza sotto**, **Sesta sotto**, **Quinta sopra**,
-   **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo). Fino a tre per sezione; una terza sopra e una
+   **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo). Fino a tre per sezione (o quante ne consente **Voci di armonia per sezione** nelle Impostazioni, da una a sei); una terza sopra e una
    sesta sotto nei ritornelli sono un buon inizio.
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
