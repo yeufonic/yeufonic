@@ -802,11 +802,11 @@ the sections you choose, sung by the take's own voice:
    every section.
 
 **A take still to be rendered** gets its harmony as it is rendered, in the same take: a new song or cover, or a take
-with its plan written. Choose the voices before you press the main button. With a score in the editor (a cover's, or
-a written plan) you choose by section; with the plan still to be written, by kind of section, from the words' headings
-([verse], [chorus] and so on), and a harmony on *Chorus* goes on every chorus the plan writes. If the plan has none of
-a kind you chose, or the harmony could not be added, the take's card says so. With no score, the harmony is on the
-whole song.
+with its plan written. Choose the voices before you press the main button. With a score in the editor (a cover's, or a
+written plan) you choose by section of the score; with the plan still to be written, by section of the words, from
+their headings ([verse], [chorus] and so on), and a harmony on *Chorus 2* goes on the second chorus the plan writes.
+If the plan has no such section, or the harmony could not be added, the take's card says so. With no score, the
+harmony is on the whole song.
 
 **Who sings it.** On a take sung in a recorded voice, ticking **Sing the harmony in YuE2's own voice** has YuE2 sing
 the harmony, from its render before the recorded voice, for a different singer behind the lead. There is nothing else

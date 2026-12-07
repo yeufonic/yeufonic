@@ -731,12 +731,12 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
    celle-ci, qui reste telle quelle. Une section avec une harmonie est marquée ; son **Vider** lui retire l'harmonie,
    et **Tout retirer** la retire de toutes les sections.
 
-**Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise, ou
-une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition dans
-l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par section ; avec un plan encore à écrire, par type
-de section, d'après les titres des paroles ([verse], [chorus], etc.), et une harmonie sur *Chorus* va sur chaque refrain
-que le plan écrit. Si le plan n'a aucune section d'un type choisi, ou si l'harmonie n'a pas pu être ajoutée, la carte de
-la prise le dit. Sans partition, l'harmonie est sur toute la chanson.
+**Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise,
+ou une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition
+dans l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par section de la partition ; avec un plan
+encore à écrire, par section des paroles, d'après leurs titres ([verse], [chorus], etc.), et une harmonie
+sur *Chorus 2* va sur le deuxième refrain que le plan écrit. Si le plan n'a pas cette section, ou si l'harmonie n'a pas pu être
+ajoutée, la carte de la prise le dit. Sans partition, l'harmonie est sur toute la chanson.
 
 **Qui la chante.** Sur une prise chantée par une voix enregistrée, cocher **Chanter l'harmonie avec la voix propre de
 YuE2** fait chanter l'harmonie par YuE2, à partir de son rendu d'avant la voix enregistrée, pour un autre chanteur

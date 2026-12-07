@@ -19370,7 +19370,7 @@ function vocalHarmonyVoiceName(id) {
   return ({ third_above: t('Third above'), third_below: t('Third below'), sixth_below: t('Sixth below'),
     fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double') })[id] || id;
 }
-var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byKind: false, yue2: false, mode: null,
+var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
   busy: false, hearing: null, player: null, asking: 0, heard: [] };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
@@ -19395,16 +19395,24 @@ function vocalHarmonyKind(name) {
   return String(name || '').trim().toLowerCase().replace(/[\s\d]+$/, '');
 }
 
-// The kinds of section the words name ([verse], [chorus]...), in the order they first come; cues are not sections.
-function vocalHarmonyKinds(words) {
-  var kinds = [];
+// The sections the words name ([verse], [chorus]...), in order, each by its kind and its place among those of that
+// kind ("chorus 2", as the server has it: vocalharmony.numbered); cues are not sections.  A kind the words have once
+// is shown without its number.
+function vocalHarmonyParts(words) {
+  var parts = [];
+  var count = {};
   String(words || '').split('\n').forEach(function (line) {
     var head = /^\s*\[([^\]]+)\]\s*$/.exec(line);
     if (!head || /voice/i.test(head[1])) { return; }
     var kind = vocalHarmonyKind(head[1]);
-    if (/^[a-z][a-z -]{0,39}$/.test(kind) && kinds.indexOf(kind) < 0) { kinds.push(kind); }
+    if (!/^[a-z][a-z -]{0,39}$/.test(kind)) { return; }
+    count[kind] = (count[kind] || 0) + 1;
+    parts.push({ kind: kind, n: count[kind], at: kind + ' ' + count[kind] });
   });
-  return kinds;
+  parts.forEach(function (part) {
+    part.name = part.kind.charAt(0).toUpperCase() + part.kind.slice(1) + (count[part.kind] > 1 ? ' ' + part.n : '');
+  });
+  return parts;
 }
 
 // The voices picked in any row, in the list's order.
@@ -19432,26 +19440,45 @@ function vocalHarmonyTakeUp(take) {
   VocalHarmony.picks = {};
   VocalHarmony.mix = {};
   VocalHarmony.yue2 = false;
-  VocalHarmony.byKind = false;
+  VocalHarmony.byPart = false;
+  VocalHarmony.fromKinds = false;
   if (!take || !take.vocal_harmony) { return; }
   try {
     var was = JSON.parse(take.vocal_harmony);
-    VocalHarmony.byKind = Boolean(was.kinds);
-    VocalHarmony.picks = was.kinds || was.sections || {};
+    VocalHarmony.byPart = Boolean(was.parts || was.kinds);
+    // Asked for by kind (every chorus), as takes were before: put on each section of that kind when it is shown.
+    VocalHarmony.fromKinds = Boolean(was.kinds);
+    VocalHarmony.picks = was.parts || was.kinds || was.sections || {};
     VocalHarmony.mix = was.voices || {};
     VocalHarmony.yue2 = was.sung_by === 'yue2';
   } catch (err) { VocalHarmony.picks = {}; VocalHarmony.mix = {}; }
 }
 
-// Choices by kind put on the sections of a score that has come since (the plan written): every one of that kind.
+// Choices by section of the words put on the sections of a score that has come since (the plan written): the
+// plan's second chorus takes what the words' second chorus had (or, asked for by kind, every chorus).
 function vocalHarmonyOntoSections(spans) {
   var bySection = {};
+  var seen = {};
   spans.forEach(function (span, index) {
-    var voices = VocalHarmony.picks[vocalHarmonyKind(span.was)];
+    var kind = vocalHarmonyKind(span.was);
+    seen[kind] = (seen[kind] || 0) + 1;
+    var voices = VocalHarmony.picks[VocalHarmony.fromKinds ? kind : kind + ' ' + seen[kind]];
     if (voices && voices.length) { bySection[String(index)] = voices.slice(); }
   });
   VocalHarmony.picks = bySection;
-  VocalHarmony.byKind = false;
+  VocalHarmony.byPart = false;
+  VocalHarmony.fromKinds = false;
+}
+
+// Choices by kind (every chorus), as takes were asked for before, put on each section of the words of that kind.
+function vocalHarmonyOntoParts(parts) {
+  var byPart = {};
+  parts.forEach(function (part) {
+    var voices = VocalHarmony.picks[part.kind];
+    if (voices && voices.length) { byPart[part.at] = voices.slice(); }
+  });
+  VocalHarmony.picks = byPart;
+  VocalHarmony.fromKinds = false;
 }
 
 function paintVocalHarmony(force) {
@@ -19469,9 +19496,10 @@ function paintVocalHarmony(force) {
   var off = !heard && typeof noScore === 'function' && noScore();
   var abc = heard ? take.abc || '' : (off ? '' : $('abc').value);
   var spans = scoreSectionSpans(abc);
-  var byKind = !heard && !spans.length && !off;
-  var kinds = byKind ? vocalHarmonyKinds($('lyrics').value) : [];
-  var key = place.mode + '|' + (take ? take.id : 'new') + '|' + abc.length + '|' + (take && take.duration || 0) + '|' + kinds.join(',') +
+  var byPart = !heard && !spans.length && !off;
+  var parts = byPart ? vocalHarmonyParts($('lyrics').value) : [];
+  var key = place.mode + '|' + (take ? take.id : 'new') + '|' + abc.length + '|' + (take && take.duration || 0) + '|' +
+    parts.map(function (part) { return part.at; }).join(',') +
     '|' + off;
   if (key === VocalHarmony.key && !force) { return; }
   var who = place.mode + '|' + (take ? take.id : 'new');
@@ -19481,16 +19509,17 @@ function paintVocalHarmony(force) {
     VocalHarmony.heard = [];
     vocalHarmonyTakeUp(take);
   }
-  if (VocalHarmony.byKind && !byKind) { vocalHarmonyOntoSections(spans); }
+  if (VocalHarmony.byPart && !byPart) { vocalHarmonyOntoSections(spans); }
+  if (VocalHarmony.fromKinds && byPart) { vocalHarmonyOntoParts(parts); }
   VocalHarmony.key = key;
   VocalHarmony.mode = place.mode;
-  VocalHarmony.byKind = byKind;
+  VocalHarmony.byPart = byPart;
   var lead = sectionLead(abc);
   var named = [];
   VocalHarmony.names = {};
   VocalHarmony.order = [];
-  var rows = byKind
-    ? kinds.map(function (kind) { return { at: kind, name: kind.charAt(0).toUpperCase() + kind.slice(1), start: '' }; })
+  var rows = byPart
+    ? parts.map(function (part) { return { at: part.at, name: part.name, start: '' }; })
     : (spans.length ? spans : [{ was: t('Whole song'), whole: true }]).map(function (span, index) {
       return {
         at: span.whole ? '-1' : String(index),
@@ -19524,8 +19553,8 @@ function paintVocalHarmony(force) {
   if ($('vocal-harmony-hint')) {
     $('vocal-harmony-hint').textContent = heard
       ? t('Harmony voices on the sections you choose, sung by this take\'s own voice. A new take: this one stays as it is.')
-      : byKind
-        ? t('Harmony voices on every section of a kind, added as the take is rendered. Once the plan is written, you can choose them section by section.')
+      : byPart
+        ? t('Harmony voices on the sections of the words you choose, added as the take is rendered.')
         : t('Harmony voices on the sections you choose, added as the take is rendered.');
   }
   // Who sings it, on a take in a recorded voice: that voice, or YuE2's own from the render before it.
@@ -19541,7 +19570,7 @@ function paintVocalHarmony(force) {
     var total = spans.length ? spans[spans.length - 1].end : 0;
     var short = total && take.duration && total - take.duration >= 6 && take.duration <= total * 0.95;
     if (short) { note = t('This take ended {gap} s short of its score, so the later sections may not line up with the audio.', { gap: Math.round(total - take.duration) }); }
-  } else if (byKind && !kinds.length) {
+  } else if (byPart && !parts.length) {
     note = t('Head the words\' sections with [verse], [chorus] and so on to choose harmony for them, or write the plan first.');
   }
   $('harmony-note').textContent = note;
@@ -19561,7 +19590,7 @@ function vocalHarmonyWanted() {
   if (!Object.keys(picks).length) { return {}; }
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
-  var wanted = VocalHarmony.byKind ? { kinds: picks, voices: voices } : { sections: picks, voices: voices };
+  var wanted = VocalHarmony.byPart ? { parts: picks, voices: voices } : { sections: picks, voices: voices };
   if (VocalHarmony.yue2 && $('harmony-yue2-wrap') && !$('harmony-yue2-wrap').classList.contains('hidden')) { wanted.sung_by = 'yue2'; }
   return wanted;
 }
@@ -19577,7 +19606,7 @@ function paintVocalHarmonyMix() {
     // it is.
     var where = [];
     VocalHarmony.order.forEach(function (k) {
-      var section = (VocalHarmony.names || {})[k];
+      var section = String((VocalHarmony.names || {})[k] || '').replace(/\s+\d+$/, '');
       if (section && (VocalHarmony.picks[k] || []).indexOf(voice) >= 0 && where.indexOf(section) < 0) { where.push(section); }
     });
     var name = (where.length ? '<span class="harmony-mix-where">' + esc(where.join(', ')) + ' \u00b7 </span>' : '') +

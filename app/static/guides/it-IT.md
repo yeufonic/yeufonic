@@ -733,10 +733,10 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
 
 **Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
 cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura
-nell'editor (quella di una cover, o un piano scritto) scegli per sezione; con il piano ancora da scrivere, per tipo di
-sezione, dai titoli del testo ([verse], [chorus] e così via), e un'armonia su *Chorus* va su ogni ritornello che il piano
-scrive. Se il piano non ha sezioni di un tipo scelto, o l'armonia non è stata aggiunta, lo dice la scheda della take.
-Senza partitura, l'armonia è su tutta la canzone.
+nell'editor (quella di una cover, o un piano scritto) scegli per sezione della partitura; con il piano ancora da
+scrivere, per sezione del testo, dai suoi titoli ([verse], [chorus] e così via), e un'armonia su *Chorus 2* va sul
+secondo ritornello che il piano scrive. Se il piano non ha quella sezione, o l'armonia non è stata aggiunta, lo dice
+la scheda della take. Senza partitura, l'armonia è su tutta la canzone.
 
 **Chi la canta.** Su una take cantata con una voce registrata, spuntare **Canta l'armonia con la voce di YuE2** fa
 cantare l'armonia a YuE2, dal suo render prima della voce registrata, per un altro cantante dietro la voce principale.

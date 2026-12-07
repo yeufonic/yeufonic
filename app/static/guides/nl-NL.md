@@ -731,12 +731,13 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
    zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen** haalt de harmonie eraf, en **Alles wissen**
    haalt hem van elke sectie.
 
-**Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer of
-een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
-partituur in de editor (die van een cover, of een geschreven plan) kies je per sectie; met een plan dat nog geschreven
-moet worden, per soort sectie, uit de koppen van de tekst ([verse], [chorus] enzovoort), en een harmonie op *Chorus*
-komt op elk refrein dat het plan schrijft. Heeft het plan geen sectie van een gekozen soort, of kon de harmonie niet
-worden toegevoegd, dan zegt de kaart van de take dat. Zonder partituur ligt de harmonie op het hele nummer.
+**Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer
+of een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
+partituur in de editor (die van een cover, of een geschreven plan) kies je per sectie van de partituur; met een plan
+dat nog geschreven moet worden, per sectie van de tekst, uit de koppen ervan ([verse], [chorus] enzovoort), en een
+harmonie op *Chorus 2* komt op het tweede refrein dat het plan schrijft. Heeft het plan die sectie niet, of kon de
+harmonie niet worden toegevoegd, dan zegt de kaart van de take dat. Zonder partituur ligt de harmonie op het hele
+nummer.
 
 **Wie hem zingt.** Bij een take met een opgenomen stem laat **Zing de harmonie met YuE2's eigen stem** YuE2 de harmonie
 zingen, uit zijn render van vóór de opgenomen stem, voor een andere zanger achter de leadzang. Verder is er aan de stem

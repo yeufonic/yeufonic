@@ -1686,8 +1686,9 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
 
 
 async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
-    """Harmony asked for with a new take, added to it as it is rendered: the voices on the sections asked for (by kind
-    of section, they go on every section of that kind the plan wrote), from the take's own vocal.  The take as
+    """Harmony asked for with a new take, added to it as it is rendered: the voices on the sections asked for (by
+    section of the words, they go on that section as the plan wrote it: its second chorus for the words' second), from
+    the take's own vocal.  The take as
     rendered is kept as its dry.flac, so a harmony made from it later starts from that.  What could not be done as
     asked is said on the take's card; a failure keeps the take as rendered."""
     title = record.get("title") or take_id

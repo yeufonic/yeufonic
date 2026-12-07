@@ -732,10 +732,10 @@ acrescenta vozes de harmonia às seções que escolher, cantadas pela própria v
 
 **Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
 take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um
-cover, ou um plano escrito) você escolhe por seção; com o plano ainda por escrever, por tipo de seção, a partir dos
-títulos da letra ([verse], [chorus] e assim por diante), e uma harmonia em *Chorus* vai em cada refrão que o plano
-escrever. Se o plano não tiver nenhuma seção de um tipo escolhido, ou a harmonia não puder ser adicionada, o cartão da
-take avisa. Sem partitura, a harmonia fica na música inteira.
+cover, ou um plano escrito) você escolhe por seção da partitura; com o plano ainda por escrever, por seção da letra, a
+partir dos títulos dela ([verse], [chorus] e assim por diante), e uma harmonia em *Chorus 2* vai no segundo refrão que
+o plano escrever. Se o plano não tiver essa seção, ou a harmonia não puder ser adicionada, o cartão da take avisa. Sem
+partitura, a harmonia fica na música inteira.
 
 **Quem canta.** Numa take cantada com uma voz gravada, marcar **Cantar a harmonia com a própria voz do YuE2** faz o
 YuE2 cantar a harmonia, a partir do render anterior à voz gravada, para outro cantor atrás da voz principal. Não há mais

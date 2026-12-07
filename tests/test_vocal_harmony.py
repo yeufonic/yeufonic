@@ -330,11 +330,11 @@ def test_harmony_is_asked_for_by_section_or_by_kind():
 
 def test_a_new_take_carries_its_harmony_to_the_render(client):
     song = client.post("/api/songs", json={"title": "S", "style": "rock", "lyrics": "[verse]\nla la\n[chorus]\nla la",
-                                           "vocal_harmony": {"kinds": {"chorus": ["third_above"]}}}).json()
+                                           "vocal_harmony": {"parts": {"chorus 1": ["third_above"]}}}).json()
     stored = json.loads(one("SELECT vocal_harmony FROM takes WHERE id = ?", (song["id"],))["vocal_harmony"])
-    assert stored["kinds"] == {"chorus": ["third_above"]}
+    assert stored["parts"] == {"chorus 1": ["third_above"]}
     assert client.post("/api/songs", json={"title": "S", "style": "rock", "lyrics": "[verse]\nla",
-                                           "vocal_harmony": {"kinds": {"chorus": ["choir"]}}}).status_code == 400
+                                           "vocal_harmony": {"parts": {"chorus 1": ["choir"]}}}).status_code == 400
     # A planned take: Render this score says what to add ({} for none) and keeps it otherwise.
     planned = make_take(status="planned", abc=ABC)
     url = f"/api/takes/{planned['id']}/render"
@@ -374,7 +374,7 @@ def rendered(monkeypatch, tmp_path, voice=None, **fields):
 
 
 def test_harmony_asked_for_is_added_as_the_take_is_rendered(client, monkeypatch, tmp_path):
-    asked = {"kinds": {"chorus": ["third_above"], "bridge": ["double"]}, "voices": {"third_above": {"level_db": 0, "pan": -100}}}
+    asked = {"parts": {"chorus 1": ["third_above"], "bridge 1": ["double"]}, "voices": {"third_above": {"level_db": 0, "pan": -100}}}
     take, separated, tune = rendered(monkeypatch, tmp_path, vocal_harmony=json.dumps(asked))
     assert take["status"] == "done", take["error"]
     audio = vh.read_audio(Path(take["audio_path"]), RATE)
@@ -386,7 +386,7 @@ def test_harmony_asked_for_is_added_as_the_take_is_rendered(client, monkeypatch,
     assert np.sqrt(np.mean(added[int((8.0 - lead + 1.6) * RATE):int(15 * RATE), 0] ** 2)) > 0.03
     assert np.sqrt(np.mean(added[:, 1] ** 2)) < 0.01                                    # hard left, as asked
     assert json.loads(take["vocal_harmony"])["sections"] == {"1": ["third_above"]}    # what the plan made of it
-    assert "no bridge" in take["vocal_harmony_note"]
+    assert "no bridge 1" in take["vocal_harmony_note"]
     assert separated == ["dry.flac"]
     # Another harmony made from it starts from the take as rendered, not from the one with harmony.
     src = jobs.harmony_source(take)

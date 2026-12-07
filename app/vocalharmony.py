@@ -141,6 +141,8 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES) 
 
 
 KIND = re.compile(r"^[a-z][a-z -]{0,39}$")
+# A section of the words by its kind and its place among those of that kind: "chorus 2" is the words' second chorus.
+PART = re.compile(r"^([a-z][a-z -]{0,39}?) ([1-9]\d?)$")
 
 
 def kind_of(name: str) -> str:
@@ -148,12 +150,38 @@ def kind_of(name: str) -> str:
     return re.sub(r"[\s\d]+$", "", (name or "").strip().lower())
 
 
+def numbered(names: list[str]) -> list[str]:
+    """Each section named by its kind and its place among those of that kind: verse, chorus, verse, chorus are
+    "verse 1", "chorus 1", "verse 2", "chorus 2"."""
+    seen: dict[str, int] = {}
+    out = []
+    for name in names:
+        kind = kind_of(name)
+        seen[kind] = seen.get(kind, 0) + 1
+        out.append(f"{kind} {seen[kind]}")
+    return out
+
+
 def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES) -> dict | None:
     """Harmony asked for before a take has its audio, to be added when it is rendered: by section of the score where
-    there is one ({"sections": ...}, as clean_request), or by kind of section where the plan is still to be written
-    ({"kinds": {"chorus": [voice, ...]}}: every section of that kind, once the plan names them).  None for none.
+    there is one ({"sections": ...}, as clean_request), or by section of the words where the plan is still to be
+    written ({"parts": {"chorus 2": [voice, ...]}}: the plan's second chorus, once the plan names it).  A request by
+    kind ({"kinds": {"chorus": [...]}}, every chorus), as takes were asked for before, is still taken.  None for none.
     Raises ValueError."""
     raw = raw or {}
+    if raw.get("parts"):
+        parts: dict[str, list[str]] = {}
+        for name, voices in raw["parts"].items():
+            found = PART.match(re.sub(r"\s+", " ", str(name).strip().lower()))
+            if not found or not KIND.match(kind_of(found.group(1))):
+                raise ValueError("a section of the words is named by its kind and number, such as chorus 2")
+            chosen = _voices_of(voices, limit)
+            if chosen:
+                parts[f"{kind_of(found.group(1))} {int(found.group(2))}"] = chosen
+        if not parts:
+            return None
+        used = sorted({name for voices in parts.values() for name in voices}, key=list(VOICES).index)
+        return {"parts": parts, "voices": _mix_of(raw, used), **_sung_by(raw)}
     if raw.get("kinds"):
         kinds: dict[str, list[str]] = {}
         for name, voices in raw["kinds"].items():
@@ -173,20 +201,24 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
 
 
 def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
-    """A request by kind made into one by section of this score: every section of a kind asked for gets its voices.
-    (The request by section, or None when no section of the score is of any kind asked for; the kinds the score has
-    none of.)  A request by section comes back as it is."""
-    if not request.get("kinds"):
+    """A request by section of the words (or by kind) made into one by section of this score: the plan's second
+    chorus gets what the words' second chorus was given (every chorus, what "chorus" was).  (The request by section,
+    or None when the score has none of the sections asked for; those it has none of.)  A request by section comes
+    back as it is."""
+    wanted = request.get("parts") or request.get("kinds")
+    if not wanted:
         return request, []
     spans = section_spans(abc)
+    names = [name for name, _, _ in spans]
+    keys = numbered(names) if request.get("parts") else [kind_of(name) for name in names]
     sections: dict[str, list[str]] = {}
     found = set()
-    for index, (name, _, _) in enumerate(spans):
-        voices = request["kinds"].get(kind_of(name))
+    for index, key in enumerate(keys):
+        voices = wanted.get(key)
         if voices:
             sections[str(index)] = list(voices)
-            found.add(kind_of(name))
-    missing = [kind for kind in request["kinds"] if kind not in found]
+            found.add(key)
+    missing = [key for key in wanted if key not in found]
     if not sections:
         return None, missing
     used = {name for voices in sections.values() for name in voices}

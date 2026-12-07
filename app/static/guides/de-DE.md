@@ -733,9 +733,9 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
 
 **Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
 neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer
-Partitur im Editor (der eines Covers oder einem geschriebenen Plan) wählst du nach Teil; ist der Plan noch nicht
-geschrieben, nach Art des Teils, aus den Überschriften des Textes ([verse], [chorus] usw.), und eine Harmonie auf
-*Chorus* kommt auf jeden Refrain, den der Plan schreibt. Hat der Plan keinen Teil einer gewählten Art, oder konnte die
+Partitur im Editor (der eines Covers oder einem geschriebenen Plan) wählst du nach Teil der Partitur; ist der Plan
+noch nicht geschrieben, nach Teil des Textes, aus seinen Überschriften ([verse], [chorus] usw.), und eine Harmonie auf
+*Chorus 2* kommt auf den zweiten Refrain, den der Plan schreibt. Hat der Plan keinen solchen Teil, oder konnte die
 Harmonie nicht hinzugefügt werden, sagt es die Karte des Takes. Ohne Partitur liegt die Harmonie auf dem ganzen Song.
 
 **Wer sie singt.** Bei einem Take mit aufgenommener Stimme lässt **Harmonie mit YuE2s eigener Stimme singen** YuE2 die
