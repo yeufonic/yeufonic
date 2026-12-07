@@ -742,12 +742,17 @@ la scheda della take. Senza partitura, l'armonia è su tutta la canzone.
 cantare l'armonia a YuE2, dal suo render prima della voce registrata, per un altro cantante dietro la voce principale.
 Non c'è altro da scegliere sulla voce dell'armonia: dipende dalla sua altezza.
 
-La voce della take viene separata, e una copia viene riaccordata nota per nota sull’armonia, con gli intervalli nella
-tonalità del brano. Solo le frasi cantate delle sezioni scelte ricevono un’armonia, un po’ staccata dalla voce
-principale perché suoni come un secondo cantante con la stessa voce. Un’armonia segue il ritmo e le parole della voce
-principale: non può cantare un’altra linea. In una take finita molto prima della sua partitura, le ultime sezioni
-possono non combaciare con l’audio. Una take con armonia si apre con le scelte con cui è stata fatta, e un’altra
-armonia fatta da essa riparte dalla take senza armonia.
+L’armonia parte dalla voce della take: in una take cantata con una voce registrata, il canto di quella voce, così
+com’è nel mix; in ogni altra, la voce separata dalla canzone. Una copia viene riaccordata nota per nota sull’armonia,
+con gli intervalli nella tonalità del brano. Solo le frasi cantate delle sezioni scelte ricevono un’armonia, un po’
+staccata dalla voce principale perché suoni come un secondo cantante con la stessa voce. Un’armonia segue il ritmo e
+le parole della voce principale: non può cantare un’altra linea. In una take finita molto prima della sua partitura,
+le ultime sezioni possono non combaciare con l’audio. Una take con armonia si apre con le scelte con cui è stata
+fatta, e un’altra armonia fatta da essa riparte dalla take senza armonia. Dove la linea cantata non si può seguire
+(una parte a più voci, o una take ruvida), l’armonia viene omessa invece di essere riaccordata su una nota sbagliata,
+e la scheda della take dice dove. Con una voce registrata, un’armonia è pulita solo quanto il canto di quella voce:
+una voce addestrata su registrazioni chiare dà un’armonia pulita, e ogni ruvidità passa nell’armonia, dove un livello
+più basso ne nasconde quasi tutta.
 
 ### Rifinitura della produzione {#production-polish}
 

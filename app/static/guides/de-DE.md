@@ -742,12 +742,18 @@ Harmonie nicht hinzugefügt werden, sagt es die Karte des Takes. Ohne Partitur l
 Harmonie singen, aus seiner Wiedergabe vor der aufgenommenen Stimme, für einen anderen Sänger hinter der Hauptstimme.
 Sonst gibt es an der Stimme der Harmonie nichts zu wählen: Sie ergibt sich aus ihrer Tonhöhe.
 
-Der Gesang des Takes wird getrennt, und eine Kopie wird Note für Note auf die Harmonie umgestimmt, mit den Intervallen
-in der Tonart des Songs. Nur die gesungenen Phrasen der gewählten Teile bekommen eine Harmonie, etwas von der
-Hauptstimme abgesetzt, damit sie wie ein zweiter Sänger mit derselben Stimme klingt. Eine Harmonie folgt Rhythmus und
-Text der Hauptstimme: Sie kann keine andere Linie singen. Bei einem Take, der deutlich vor dem Ende seiner Partitur
-endete, können spätere Teile vom Audio abweichen. Ein Harmonie-Take öffnet mit der Auswahl, mit der er gemacht wurde,
-und eine weitere Harmonie daraus beginnt wieder beim Take ohne Harmonie.
+Die Harmonie beginnt beim Gesang des Takes: bei einem Take mit aufgenommener Stimme der Gesang, den die Stimme
+gesungen hat, so wie er im Mix liegt; bei jedem anderen der vom Song getrennte Gesang. Eine Kopie wird Note für Note
+auf die Harmonie umgestimmt, mit den Intervallen in der Tonart des Songs. Nur die gesungenen Phrasen der gewählten
+Teile bekommen eine Harmonie, etwas von der Hauptstimme abgesetzt, damit sie wie ein zweiter Sänger mit derselben
+Stimme klingt. Eine Harmonie folgt Rhythmus und Text der Hauptstimme: Sie kann keine andere Linie singen. Bei einem
+Take, der deutlich vor dem Ende seiner Partitur endete, können spätere Teile vom Audio abweichen. Ein Harmonie-Take
+öffnet mit der Auswahl, mit der er gemacht wurde, und eine weitere Harmonie daraus beginnt wieder beim Take ohne
+Harmonie. Wo sich die gesungene Linie nicht verfolgen lässt (ein geschichteter Part oder ein rauer Take), wird die
+Harmonie dort weggelassen, statt auf einen falschen Ton umgestimmt zu werden, und die Karte des Takes sagt, wo. Mit
+einer aufgenommenen Stimme ist eine Harmonie nur so sauber wie deren Gesang: Eine Stimme, die mit klaren Aufnahmen
+trainiert wurde, ergibt eine saubere Harmonie, und jede Rauheit darin geht in die Harmonie über, wo ein niedrigerer
+Pegel das meiste davon verdeckt.
 
 ### Produktionsschliff {#production-polish}
 

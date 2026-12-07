@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "уровень и положение голоса должны быть числами",
  "a section is named by its number": "часть указывается её номером",
  "a kind of section is named by a word, such as chorus": "вид части называется одним словом, например chorus",
- "Accept failed on a socket": "Не удалось принять соединение"
+ "Accept failed on a socket": "Не удалось принять соединение",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "Высоту пения не удалось отследить на {where}, поэтому там гармония не добавлена.",
+ "Vocal harmony left out in places: hover for why": "Вокальная гармония местами пропущена: наведите, чтобы узнать почему"
 }

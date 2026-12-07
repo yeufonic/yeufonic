@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "声部的音量和声像必须是数字",
  "a section is named by its number": "段落用编号指定",
  "a kind of section is named by a word, such as chorus": "段落类型用一个词表示，例如 chorus",
- "Accept failed on a socket": "接受连接失败"
+ "Accept failed on a socket": "接受连接失败",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "在 {where} 无法跟上演唱的音高，因此那里没有加和声。",
+ "Vocal harmony left out in places: hover for why": "部分位置未加人声和声：悬停查看原因"
 }

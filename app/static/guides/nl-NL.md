@@ -743,12 +743,17 @@ nummer.
 zingen, uit zijn render van vóór de opgenomen stem, voor een andere zanger achter de leadzang. Verder is er aan de stem
 van de harmonie niets te kiezen: die volgt uit de toonhoogte.
 
-De zang van de take wordt gescheiden, en een kopie wordt noot voor noot naar de harmonie gestemd, met de intervallen
-in de toonsoort van het nummer. Alleen de gezongen frasen van de gekozen delen krijgen een harmonie, iets los van de
-hoofdstem zodat het klinkt als een tweede zanger met dezelfde stem. Een harmonie volgt het ritme en de woorden van de
-hoofdstem: ze kan geen andere lijn zingen. Bij een take die ruim voor het einde van zijn partituur stopte, kunnen de
-latere delen uit de pas lopen met de audio. Een harmonietake opent met de keuzes waarmee hij is gemaakt, en een nieuwe
-harmonie daarvan begint weer bij de take zonder harmonie.
+De harmonie begint bij de zang van de take: bij een take gezongen door een opgenomen stem de zang van die stem, zoals
+die in de mix zit; bij elke andere de zang gescheiden van het nummer. Een kopie wordt noot voor noot naar de harmonie
+gestemd, met de intervallen in de toonsoort van het nummer. Alleen de gezongen frasen van de gekozen delen krijgen een
+harmonie, iets los van de hoofdstem zodat het klinkt als een tweede zanger met dezelfde stem. Een harmonie volgt het
+ritme en de woorden van de hoofdstem: ze kan geen andere lijn zingen. Bij een take die ruim voor het einde van zijn
+partituur stopte, kunnen de latere delen uit de pas lopen met de audio. Een harmonietake opent met de keuzes waarmee
+hij is gemaakt, en een nieuwe harmonie daarvan begint weer bij de take zonder harmonie. Waar de gezongen lijn niet te
+volgen is (een gestapelde partij, of een ruwe take), wordt de harmonie daar weggelaten in plaats van naar een
+verkeerde noot gestemd, en de kaart van de take zegt waar. Met een opgenomen stem is een harmonie maar zo zuiver als
+de zang van die stem: een stem getraind op heldere opnamen geeft een zuivere harmonie, en elke ruwheid erin komt in de
+harmonie terecht, waar een lager niveau het meeste verbergt.
 
 ### Productieafwerking {#production-polish}
 

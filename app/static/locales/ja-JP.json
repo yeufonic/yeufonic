@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "ボイスのレベルと定位は数値で指定してください",
  "a section is named by its number": "セクションは番号で指定します",
  "a kind of section is named by a word, such as chorus": "セクションの種類は chorus のような一語で指定します",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "{where} では歌の音程を追えなかったため、そこではハーモニーを入れていません。",
+ "Vocal harmony left out in places: hover for why": "ボーカルハーモニーを一部省略: 理由はカーソルを合わせて確認"
 }

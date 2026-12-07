@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "보이스의 레벨과 위치는 숫자여야 합니다",
  "a section is named by its number": "섹션은 번호로 지정합니다",
  "a kind of section is named by a word, such as chorus": "섹션 종류는 chorus처럼 한 단어로 지정합니다",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "{where}에서 부른 음높이를 따라갈 수 없어 그곳에는 하모니를 넣지 않았습니다.",
+ "Vocal harmony left out in places: hover for why": "보컬 하모니 일부 생략: 이유는 마우스를 올려 확인"
 }

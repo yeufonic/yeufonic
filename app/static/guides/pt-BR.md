@@ -741,12 +741,16 @@ partitura, a harmonia fica na música inteira.
 YuE2 cantar a harmonia, a partir do render anterior à voz gravada, para outro cantor atrás da voz principal. Não há mais
 nada a escolher sobre a voz da harmonia: ela decorre da altura.
 
-A voz do take é separada, e uma cópia é reafinada nota a nota para a harmonia, com os intervalos na tonalidade da
-música. Só as frases cantadas das seções escolhidas recebem harmonia, um pouco afastada da voz principal para soar
-como um segundo cantor com a mesma voz. Uma harmonia segue o ritmo e a letra da voz principal: não consegue cantar
-outra linha. Em um take que terminou bem antes da partitura, as últimas seções podem não coincidir com o áudio. Um take
-com harmonia abre com as escolhas com que foi feito, e outra harmonia feita a partir dele recomeça do take sem
-harmonia.
+A harmonia parte da voz do take: num take cantado por uma voz gravada, o canto dessa voz, como está na mixagem; em
+qualquer outro, a voz separada da música. Uma cópia é reafinada nota a nota para a harmonia, com os intervalos na
+tonalidade da música. Só as frases cantadas das seções escolhidas recebem harmonia, um pouco afastada da voz principal
+para soar como um segundo cantor com a mesma voz. Uma harmonia segue o ritmo e a letra da voz principal: não consegue
+cantar outra linha. Em um take que terminou bem antes da partitura, as últimas seções podem não coincidir com o áudio.
+Um take com harmonia abre com as escolhas com que foi feito, e outra harmonia feita a partir dele recomeça do take sem
+harmonia. Onde a linha cantada não pode ser seguida (uma parte com várias vozes, ou uma take áspera), a harmonia fica
+de fora ali em vez de ser reafinada para uma nota errada, e o cartão da take diz onde. Com uma voz gravada, uma
+harmonia só é tão limpa quanto o canto dessa voz: uma voz treinada com gravações claras dá uma harmonia limpa, e
+qualquer aspereza passa para a harmonia, onde um nível mais baixo esconde quase tudo.
 
 ### Acabamento de produção {#production-polish}
 

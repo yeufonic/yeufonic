@@ -14211,12 +14211,15 @@ function paintTakes() {
         '<span>' + t('Ran to the length cap: may not end cleanly') + '</span>' +
         '<button class="status-x" data-act="dismiss-note" data-id="' + take.id + '" title="' + t('The end is fine: dismiss') + '" aria-label="' + t('Dismiss') + '">×</button></div>';
     } else if (take.vocal_harmony_note && !take.note_dismissed) {
-      // Harmony asked for before the render that could not all be added as asked: the plan had no section of a kind
-      // asked for, the take ended short of its score, or it failed and the take kept its audio as rendered.
+      // Harmony that could not all be added as asked: the plan had no section asked for, the take ended short of its
+      // score, the sung line could not be followed in places (the harmony left out there), or it failed and the take
+      // kept its audio as rendered.
       var said = String(take.vocal_harmony_note).split('\n');
       var pill = /^No harmony was added/.test(said[said.length - 1]) ? t('No vocal harmony added: hover for why')
         : /^The plan has no/.test(said[0]) ? t('Vocal harmony not added everywhere asked: hover for why')
-          : t('Vocal harmony may be out of place: hover for why');
+          : said.every(function (line) { return /^The sung pitch could not be followed/.test(line); })
+            ? t('Vocal harmony left out in places: hover for why')
+            : t('Vocal harmony may be out of place: hover for why');
       live = '<div class="take-status weak with-x" title="' + esc(said.map(function (line) { return tr(line); }).join(' ')) + '">' +
         '<span>' + esc(pill) + '</span>' +
         '<button class="status-x" data-act="dismiss-note" data-id="' + take.id + '" title="' + t('Dismiss') + '" aria-label="' + t('Dismiss') + '">×</button></div>';
@@ -19358,8 +19361,8 @@ async function newTake(kind) {
 var VOCAL_HARMONY_VOICES = ['third_above', 'third_below', 'sixth_below', 'fifth_above', 'octave_below', 'double'];
 // Where each voice starts in the mix, as the server has it (vocalharmony.VOICES): a level in dB, a place -100..100.
 var VOCAL_HARMONY_MIX = {
-  third_above: { level_db: -7, pan: -40 }, third_below: { level_db: -8, pan: 40 }, sixth_below: { level_db: -8, pan: 40 },
-  fifth_above: { level_db: -9, pan: 25 }, octave_below: { level_db: -9, pan: 0 }, double: { level_db: -8, pan: 20 }
+  third_above: { level_db: -8, pan: -40 }, third_below: { level_db: -9, pan: 40 }, sixth_below: { level_db: -9, pan: 40 },
+  fifth_above: { level_db: -10, pan: 25 }, octave_below: { level_db: -10, pan: 0 }, double: { level_db: -9, pan: 20 }
 };
 // How many voices one section may have: Settings, Audio, Takes & Stems (harmony.max_voices), 1 to 6, 3 unless changed.
 function vocalHarmonyMax() {

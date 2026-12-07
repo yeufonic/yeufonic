@@ -742,12 +742,17 @@ Sin partitura, la armonía va en toda la canción.
 que YuE2 cante la armonía, desde su render anterior a la voz grabada, para otro cantante detrás de la voz principal. No
 hay nada más que elegir sobre la voz de la armonía: depende de su altura.
 
-La voz de la toma se separa, y una copia se reafina nota a nota a la armonía, con los intervalos en la tonalidad de la
-canción. Solo las frases cantadas de las secciones elegidas reciben armonía, algo separada de la voz principal para
-que suene como un segundo cantante con la misma voz. Una armonía sigue el ritmo y la letra de la voz principal: no puede
-cantar otra línea. En una toma que terminó bastante antes que su partitura, las últimas secciones pueden no coincidir
-con el audio. Una toma con armonía se abre con las opciones con que se hizo, y otra armonía hecha a partir de ella
-vuelve a empezar desde la toma sin armonía.
+La armonía parte de la voz de la toma: en una toma cantada con una voz grabada, la voz que cantó esa voz, tal como
+está en la mezcla; en cualquier otra, la voz separada de la canción. Una copia se reafina nota a nota a la armonía,
+con los intervalos en la tonalidad de la canción. Solo las frases cantadas de las secciones elegidas reciben armonía,
+algo separada de la voz principal para que suene como un segundo cantante con la misma voz. Una armonía sigue el ritmo
+y la letra de la voz principal: no puede cantar otra línea. En una toma que terminó bastante antes que su partitura,
+las últimas secciones pueden no coincidir con el audio. Una toma con armonía se abre con las opciones con que se hizo,
+y otra armonía hecha a partir de ella vuelve a empezar desde la toma sin armonía. Donde no se puede seguir la línea
+cantada (una parte con varias voces, o una toma áspera), la armonía se deja fuera ahí en lugar de reafinarse a una
+nota equivocada, y la tarjeta de la toma dice dónde. Con una voz grabada, una armonía solo es tan limpia como el canto
+de esa voz: una voz entrenada con grabaciones claras da una armonía limpia, y cualquier aspereza pasa a la armonía,
+donde un nivel más bajo oculta la mayor parte.
 
 ### Pulido de producción {#production-polish}
 

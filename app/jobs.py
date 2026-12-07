@@ -1726,9 +1726,12 @@ async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
         if whole and length and whole["seconds"] - length >= 6 and length <= whole["seconds"] * 0.95:
             gap = round(whole["seconds"] - length)
             notes.append(dict(note=f"This take ended {gap} s short of its score, so the harmony on later sections may be out of place."))
+        where = vocalharmony.lost_where(stats["lost"])
+        if where:
+            notes.append(dict(note=f"The sung pitch could not be followed at {where}, so the harmony was left out there."))
         execute("UPDATE takes SET vocal_harmony = ? WHERE id = ?", (json.dumps(resolved), take_id))
-        log.info("Vocal harmony added to '%s' (%s) as it was rendered: %s on %d phrases, key from the %s",
-                 title, take_id, ", ".join(stats["voices"]), stats["phrases"], stats["key"])
+        log.info("Vocal harmony added to '%s' (%s) as it was rendered: %s on %d phrases, key from the %s%s",
+                 title, take_id, ", ".join(stats["voices"]), stats["phrases"], stats["key"], vocalharmony.lost_words(stats))
     except Exception as exc:  # noqa: BLE001
         (harmony_parts(dest) / "dry.flac").unlink(missing_ok=True)
         dest.with_name(dest.stem + ".harmony" + dest.suffix).unlink(missing_ok=True)
@@ -3763,7 +3766,13 @@ HARMONY_LIVE: dict[str, dict] = {}
 # Beside a take's audio: the take as it was before harmony (dry.flac), its separated vocal (vocal.flac) and what the
 # vocal was separated from (source.json), so another harmony from the same take need not separate it again.
 HARMONY_PARTS = "harmony"
-HARMONY_STEM_MODEL = "htdemucs_2s"
+# The separator a harmony's vocal comes from where there is no cleaner one: the fine-tuned demucs, four passes.  It
+# takes longer than the single pass, a small wait beside a render; what it leaves of the instruments in the vocal is
+# retuned with it and heard as grit in the harmony, more of it the louder the harmony is.
+HARMONY_STEM_MODEL = "htdemucs_ft_2s"
+# Where a harmony's vocal came from, in its stamp: the recorded voice's own, as it was mixed into the take, needs no
+# separating at all.
+FROM_VOICE = "voice"
 
 
 def harmony_parts(audio: Path) -> Path:
@@ -3796,10 +3805,36 @@ def harmony_source(take: dict, sung_by: str = "take") -> dict:
         start, vocal, stamp = dry, parts / "vocal.flac", parts / "source.json"
     key = {"size": start.stat().st_size, "mtime": int(start.stat().st_mtime)}
     try:
-        fresh = vocal.is_file() and json.loads(stamp.read_text(encoding="utf-8")) == key
+        was = json.loads(stamp.read_text(encoding="utf-8")) if vocal.is_file() else {}
     except (OSError, ValueError):
-        fresh = False
+        was = {}
+    same = bool(was) and {k: was.get(k) for k in key} == key
+    # The recorded voice's own vocal, kept beside the take (VOICE_KEEP_PARTS): taken up in place of a separated one.
+    sung = voice_parts_folder(have) / "vocal.flac"
+    if sung_by != "yue2" and sung.is_file() and not (same and was.get("from") == FROM_VOICE):
+        with contextlib.suppress(OSError):
+            keep_voice_vocal(sung, parts, key)
+            same, was = True, {"from": FROM_VOICE}
+    # A vocal separated by an earlier, rougher separator is separated again.
+    fresh = same and was.get("from") in (FROM_VOICE, HARMONY_STEM_MODEL)
     return {"parts": parts, "dry": dry, "start": start, "vocal": vocal, "stamp": stamp, "key": key, "fresh": fresh}
+
+
+def keep_voice_vocal(sung: Path, parts: Path, key: dict, move: bool = False) -> None:
+    """The vocal a recorded voice sang, as it was mixed into the take, kept as the vocal its harmonies are made from:
+    the lead itself, with nothing of the instruments, where a separated one carries some."""
+    parts.mkdir(parents=True, exist_ok=True)
+    fresh = parts / "vocal.tmp.flac"
+    fresh.unlink(missing_ok=True)
+    if move:
+        shutil.move(str(sung), str(fresh))
+    else:
+        _link_or_copy(sung, fresh)
+    # Replaced, never written through: the vocal before may be linked into harmony takes made from it.
+    os.replace(fresh, parts / "vocal.flac")
+    stamp = parts / "source.tmp"
+    stamp.write_text(json.dumps({**key, "from": FROM_VOICE}), encoding="utf-8")
+    os.replace(stamp, parts / "source.json")
 
 
 async def separate_for_harmony(src: dict, progress) -> None:
@@ -3813,7 +3848,7 @@ async def separate_for_harmony(src: dict, progress) -> None:
         # Replaced, never written through: these files are linked into the harmony takes made before.
         shutil.move(str(separated), str(src["vocal"]))
         fresh_stamp = src["stamp"].with_suffix(".tmp")
-        fresh_stamp.write_text(json.dumps(src["key"]), encoding="utf-8")
+        fresh_stamp.write_text(json.dumps({**src["key"], "from": HARMONY_STEM_MODEL}), encoding="utf-8")
         os.replace(fresh_stamp, src["stamp"])
         src["fresh"] = True
     finally:
@@ -3923,16 +3958,21 @@ async def run_harmony_job(take_id: str) -> None:
                 log.warning("Could not normalise '%s'; it keeps its level: %s", take.get("title") or take_id, exc)
         duration = await asyncio.to_thread(audio_duration, dest)
         elapsed = time.time() - started
+        # Where the line could not be followed and the harmony was left out, the card says so.
+        where = vocalharmony.lost_where(stats["lost"])
+        lost = [dict(note=f"The sung pitch could not be followed at {where}, so the harmony was left out there.")] if where else []
         execute("UPDATE takes SET status = 'done', stage = NULL, audio_path = ?, duration = ?, finished_at = ?, elapsed = ?, "
-                "error = NULL, loudness = ?, normalised = ?, normalised_to = ? WHERE id = ?",
-                (str(playing), duration, time.time(), elapsed, level, normalised, normalised_to, take_id))
+                "error = NULL, loudness = ?, normalised = ?, normalised_to = ?, vocal_harmony_note = ?, note_dismissed = 0 "
+                "WHERE id = ?",
+                (str(playing), duration, time.time(), elapsed, level, normalised, normalised_to,
+                 "\n".join(n["note"] for n in lost) or None, take_id))
         fresh_take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
         if fresh_take:
             await asyncio.to_thread(write_take_note, fresh_take, dest)
         await asyncio.to_thread(ensure_peaks, playing)
-        log.info("Vocal harmony for '%s' (%s from %s) made in %.1fs: %s on %d phrases, key from the %s%s",
+        log.info("Vocal harmony for '%s' (%s from %s) made in %.1fs: %s on %d phrases, key from the %s%s%s",
                  take.get("title") or take_id, take_id, source["id"], elapsed, ", ".join(stats["voices"]),
-                 stats["phrases"], stats["key"], "" if fresh else ", vocal separated")
+                 stats["phrases"], stats["key"], "" if fresh else ", vocal separated", vocalharmony.lost_words(stats))
     except vocalharmony.HarmonyError as exc:
         fail_harmony(take_id, str(exc))
     finally:
@@ -4135,7 +4175,8 @@ async def _sing_in_voice(take_id: str, record: dict, dest: Path) -> None:
     execute("UPDATE takes SET stage = 'voice' WHERE id = ?", (take_id,))
     CURRENT.update({"prompt_id": None, "label": "Singing in a recorded voice", "progress": None})
     sung = dest.with_name(dest.stem + ".voice" + dest.suffix)
-    # The halves kept from an earlier singing of this take no longer match it (VOICE_KEEP_PARTS).
+    # The halves kept from an earlier singing of this take no longer match it (VOICE_KEEP_PARTS).  They are always
+    # asked for: the sung vocal is what the take's harmonies are made from, and the rest goes unless they are kept.
     parts = voice_parts_folder(dest)
     shutil.rmtree(parts, ignore_errors=True)
     try:
@@ -4152,17 +4193,26 @@ async def _sing_in_voice(take_id: str, record: dict, dest: Path) -> None:
                 "tail_gate": persona.clamp_tail_gate(voice.get("tail_gate")),
                 "rmvpe_thred": persona.clamp_rmvpe_thred(voice.get("rmvpe_thred")),
                 "f0_floor": persona.clamp_f0_floor(voice.get("f0_floor")),
-                **({"parts": str(parts)} if config.VOICE_KEEP_PARTS else {})})
+                "parts": str(parts)})
         if answer.status_code != 200 or not sung.is_file():
             raise RuntimeError((answer.json() or {}).get("error") or f"answered {answer.status_code}")
         sung.replace(dest)
         log.info("Take '%s' sung by the recorded voice %s", record.get("title") or take_id, persona.describe(voice))
-        if config.VOICE_KEEP_PARTS and (parts / "vocal.flac").is_file():
+        if (parts / "vocal.flac").is_file():
+            with contextlib.suppress(OSError):
+                keep_voice_vocal(parts / "vocal.flac", harmony_parts(dest),
+                                 {"size": dest.stat().st_size, "mtime": int(dest.stat().st_mtime)},
+                                 move=not config.VOICE_KEEP_PARTS)
+        if not config.VOICE_KEEP_PARTS:
+            shutil.rmtree(parts, ignore_errors=True)
+        elif (parts / "vocal.flac").is_file():
             log.info("Kept the sung vocal and the backing it was mixed onto in %s", parts)
-        elif config.VOICE_KEEP_PARTS:
+        else:
             log.warning("VOICE_KEEP_PARTS is set but the voice service kept nothing for '%s': it is older than the "
                         "setting (with Docker: docker compose build voice)", record.get("title") or take_id)
     except Exception as err:  # noqa: BLE001
         sung.unlink(missing_ok=True)
+        if not config.VOICE_KEEP_PARTS:
+            shutil.rmtree(parts, ignore_errors=True)
         log.warning("Could not sing '%s' in the recorded voice %s; it keeps the vocal it was rendered with: %s",
                     record.get("title") or take_id, voice["name"], err)

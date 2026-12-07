@@ -815,11 +815,16 @@ harmony is on the whole song.
 the harmony, from its render before the recorded voice, for a different singer behind the lead. There is nothing else
 to choose about the harmony's voice: it follows from its pitch.
 
-The take's vocal is separated, and a copy is retuned note by note to the harmony, with the intervals in the song's key.
-Only the sung phrases of the chosen sections get a harmony, set a little apart from the lead so it sounds like a second
-singer with the same voice. A harmony follows the lead's rhythm and words: it cannot sing a different line. On a take
-that ended well short of its score, the later sections can be out of step with the audio. A harmony take opens with
-the choices it was made with, and another harmony made from it starts again from the take without one.
+The harmony starts from the take's vocal: on a take sung in a recorded voice, the vocal the voice sang, as it is in
+the mix; on any other, the vocal separated from the song. A copy is retuned note by note to the harmony, with the
+intervals in the song's key. Only the sung phrases of the chosen sections get a harmony, set a little apart from the
+lead so it sounds like a second singer with the same voice. A harmony follows the lead's rhythm and words: it cannot
+sing a different line. On a take that ended well short of its score, the later sections can be out of step with the
+audio. A harmony take opens with the choices it was made with, and another harmony made from it starts again from the
+take without one. Where the sung line cannot be followed (a stacked part, or a rough take), the harmony is left out
+there rather than retuned to a wrong note, and the take's card says where. With a recorded voice, a harmony is only as
+clean as that voice's singing: a voice trained on clear recordings gives a clean harmony, and any roughness in it is
+carried into the harmony, where a lower level hides most of it.
 
 ### Production polish
 

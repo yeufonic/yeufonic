@@ -37,14 +37,15 @@ log = logging.getLogger("yue2.vocalharmony")
 # The harmony voices a section can have: an interval counted in the key's scale (degrees), whole octaves on top, a
 # formant move (a voice above a little brighter, one below a little darker), and where it starts in the mix: a level
 # (dB) and a place left to right (-100 to 100).  The user can move both; these place the usual pairs apart (the
-# voices above leaning one way, those below the other) and keep a lower or a thicker voice a little quieter.
+# voices above leaning one way, those below the other) and keep a lower or a thicker voice a little quieter.  The
+# levels start well under the lead (8 dB for a third above): a retuned copy's flaws show more the louder it is.
 VOICES: dict[str, dict] = {
-    "third_above": {"steps": 2, "octaves": 0, "formant": 1.04, "level_db": -7.0, "pan": -40},
-    "third_below": {"steps": -2, "octaves": 0, "formant": 0.97, "level_db": -8.0, "pan": 40},
-    "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95, "level_db": -8.0, "pan": 40},
-    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -9.0, "pan": 25},
-    "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -9.0, "pan": 0},
-    "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -8.0, "pan": 20},
+    "third_above": {"steps": 2, "octaves": 0, "formant": 1.04, "level_db": -8.0, "pan": -40},
+    "third_below": {"steps": -2, "octaves": 0, "formant": 0.97, "level_db": -9.0, "pan": 40},
+    "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95, "level_db": -9.0, "pan": 40},
+    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -10.0, "pan": 25},
+    "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -10.0, "pan": 0},
+    "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -9.0, "pan": 20},
 }
 # How many voices one section may have: a setting (harmony.max_voices), 3 unless changed, 1 to every voice there is.
 # Each is a retuned copy of the same lead, so a big stack blurs together and is turned down further to avoid clipping.
@@ -355,6 +356,94 @@ def smooth_midi(f0: np.ndarray, size: int = 9) -> np.ndarray:
         return np.nanmedian(_sliding(midi, size), axis=1)
 
 
+# A pitch frame this far off the line sung around it (the median of a quarter of a second) is not sung: a step of a
+# fifth or more that is back within an eighth of a second.  Where it is a whole octave, or another harmonic, off the
+# line, the tracker caught an overtone or an undertone and it is put back; anything else takes the pitch either side of
+# it, carried across.  Where the line is lost again and again (in a stretch of a second, a third of what is sung), the
+# vocal is not one voice the tracker can follow (a doubled or stacked part, a breathy or rough take): the harmony is
+# left out of that stretch, whole (one of a second or more, those less than LEFT_OUT_JOIN apart joined), never in bits.
+GLITCH_SEMITONES = 4.5
+GLITCH_FRAMES = 25
+HARMONICS = (2, 3, 4, 5)
+TROUBLE_FRAMES, TROUBLE_SHARE = 100, 0.3
+LEFT_OUT_LEAST, LEFT_OUT_JOIN = 100, 150        # frames
+# A gap in the held pitch this short, inside a line, is a consonant or a moment the tracker let go, not a breath: the
+# harmony carries on through it rather than dropping out (heard as a stutter when a rough vocal had several a second).
+BRIDGE_FRAMES = 15
+
+
+def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """(start, end) of each run of True."""
+    edges = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
+    return list(zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)))
+
+
+def clean_pitch(f0: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """The pitch track with the tracker's slips taken out: (f0 to retune by, where the harmony is held (the pitch, and
+    the short gaps it carries across), where it is left out, frames put back an octave or a harmonic).  See
+    GLITCH_SEMITONES and BRIDGE_FRAMES."""
+    voiced = f0 > 0
+    midi = np.full(len(f0), np.nan)
+    midi[voiced] = 69 + 12 * np.log2(f0[voiced] / 440.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        line = np.nanmedian(_sliding(midi, GLITCH_FRAMES), axis=1)
+    off = np.where(voiced & ~np.isnan(line), midi - line, 0.0)
+    odd = np.abs(off) > GLITCH_SEMITONES
+    out = f0.copy()
+    fixed = np.zeros(len(f0), bool)
+    for k in HARMONICS:
+        step = 12 * math.log2(k)
+        for sign in (1, -1):
+            hit = odd & ~fixed & (np.abs(off - sign * step) <= 1.0)
+            out[hit] = f0[hit] / k if sign > 0 else f0[hit] * k
+            fixed |= hit
+    # A slip that is no harmonic: the pitch either side of it, carried across (in semitones, a straight line).
+    slipped = odd & ~fixed
+    good = voiced & ~slipped
+    if slipped.any() and good.sum() >= 2:
+        idx = np.arange(len(f0))
+        tone = np.interp(idx[slipped], idx[good], 12 * np.log2(out[good]))
+        out[slipped] = 2.0 ** (tone / 12)
+    # Stretches where the line keeps being lost: left out whole.
+    lost = _moving_average(odd.astype(np.float32), TROUBLE_FRAMES)
+    sung = _moving_average(voiced.astype(np.float32), TROUBLE_FRAMES)
+    trouble = voiced & (lost > TROUBLE_SHARE * np.maximum(sung, 1e-6))
+    left_out = np.zeros(len(f0), bool)
+    joined: list[list[int]] = []
+    for a, b in _runs(trouble):
+        if joined and a - joined[-1][1] < LEFT_OUT_JOIN:
+            joined[-1][1] = b
+        else:
+            joined.append([a, b])
+    for a, b in joined:
+        if b - a >= LEFT_OUT_LEAST:
+            left_out[a:b] = True
+    # Short gaps inside a line held: the retuning passes them as they are (a consonant has no pitch to move), and the
+    # harmony does not drop out.
+    held = voiced.copy()
+    for a, b in _runs(~voiced):
+        if a > 0 and b < len(f0) and b - a <= BRIDGE_FRAMES:
+            held[a:b] = True
+    out[left_out] = 0.0
+    held &= ~left_out
+    return out, held, left_out, int((fixed & ~left_out).sum())
+
+
+def lost_spans(times: np.ndarray, dropped: np.ndarray, within: list[tuple[float, float]], least: float = 0.5) -> list[tuple[float, float]]:
+    """The stretches of at least `least` seconds inside `within` (the phrases a harmony was asked on) where the pitch
+    was dropped, joined across short gaps: where the harmony is silent because the line could not be followed."""
+    out: list[list[float]] = []
+    for t in times[dropped]:
+        if not any(a <= t < b for a, b in within):
+            continue
+        if out and t - out[-1][1] <= PHRASE_GAP:
+            out[-1][1] = t + HOP
+        else:
+            out.append([t, t + HOP])
+    return [(a, b) for a, b in out if b - a >= least]
+
+
 # ---------------------------------------------------------------------- the key
 def scale_of(abc: str | None, midi: np.ndarray) -> tuple[list[int], str]:
     """The pitch classes of the song's key: the score's when what is sung keeps to it, else the major scale (or its
@@ -532,13 +621,14 @@ def _moving_average(values: np.ndarray, size: int) -> np.ndarray:
     return ((cs[hi] - cs[lo]) / size).astype(np.float32)
 
 
-def mask_for(kept: list[tuple[float, float]], times: np.ndarray, f0: np.ndarray, n: int, rate: int) -> np.ndarray:
-    """1 on the held pitch of the kept phrases, 0 elsewhere, with short fades, at the sample rate."""
+def mask_for(kept: list[tuple[float, float]], times: np.ndarray, held: np.ndarray, n: int, rate: int) -> np.ndarray:
+    """1 where the kept phrases hold a pitch (`held`, per pitch frame: clean_pitch's), 0 elsewhere, with short fades,
+    at the sample rate."""
     m = np.zeros(n, np.float32)
     for a, b in kept:
         m[int(a * rate):int(b * rate)] = 1.0
-    held = np.interp(np.arange(n) / rate, times, (f0 > 0).astype(np.float32)).astype(np.float32)
-    return _moving_average(m * held, int(FADE * rate))
+    on = np.interp(np.arange(n) / rate, times, np.asarray(held, np.float32)).astype(np.float32)
+    return _moving_average(m * on, int(FADE * rate))
 
 
 def delay(y: np.ndarray, ms: float, rate: int) -> np.ndarray:
@@ -608,7 +698,9 @@ class _Sung:
         n = min(len(song), len(voc))
         self.song, self.rate, self.n = song[:n], rate, n
         self.lead = voc[:n].mean(axis=1)
-        self.times, self.f0 = pitch_track(self.lead, rate, vocal)
+        self.times, tracked = pitch_track(self.lead, rate, vocal)
+        # The tracker's slips taken out before anything is retuned to them (clean_pitch).
+        self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
         self.midi = smooth_midi(self.f0)
         self.scale, self.key_from = scale_of(abc, self.midi)
         self.spans = wanted_spans(abc, request["sections"], n / rate)
@@ -625,6 +717,7 @@ class _Sung:
         lo, hi = first * hop, min(self.n, last * hop)
         offset = first * HOP
         lead, times, f0, midi = self.lead[lo:hi], self.times[first:last] - offset, self.f0[first:last], self.midi[first:last]
+        held = self.held[first:last]
         n = hi - lo
         bus = np.zeros((n, 2), np.float32)
         used = 0
@@ -647,7 +740,7 @@ class _Sung:
             shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
             copy = retune(lead, rate, times, f0, ratio, spec["formant"])
-            copy *= mask_for(kept, times, f0, n, rate)
+            copy *= mask_for(kept, times, held, n, rate)
             bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
         return bus, used
 
@@ -680,7 +773,23 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
     say(0.85, label="Mixing")
     write_audio(dest, _guarded(sung.song + room(bus, rate), dest.name), rate, bits)
     say(1.0, label="Done")
-    return {"voices": sung.names, "phrases": used, "key": sung.key_from, "seconds": round(time.time() - started, 1)}
+    lost = lost_spans(sung.times, sung.dropped, [(a, b) for a, b, _ in sung.spans])
+    return {"voices": sung.names, "phrases": used, "key": sung.key_from, "seconds": round(time.time() - started, 1),
+            "lost": lost, "fixed": sung.fixed}
+
+
+def lost_where(lost: list[tuple[float, float]]) -> str | None:
+    """Where the harmony was left out, the line not followed there, for the take's card: "0:35, 0:40"."""
+    if not lost:
+        return None
+    marks = [f"{int(a // 60)}:{int(a % 60):02d}" for a, _ in lost[:8]]
+    return ", ".join(marks) + (", …" if len(lost) > 8 else "")
+
+
+def lost_words(stats: dict) -> str:
+    """For the log: how much of the pitch was put right, and how much left out."""
+    seconds = sum(b - a for a, b in stats.get("lost") or [])
+    return f"; pitch slips put right on {stats.get('fixed', 0)} frames, harmony left out for {seconds:.1f} s where the line was lost"
 
 
 AUDITION_BEFORE, AUDITION_AFTER = 1.0, 1.5     # seconds of the take heard around an auditioned section

@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "niveau en positie van een stem moeten getallen zijn",
  "a section is named by its number": "een deel wordt aangeduid met zijn nummer",
  "a kind of section is named by a word, such as chorus": "een soort sectie heet naar één woord, zoals chorus",
- "Accept failed on a socket": "Een verbinding aannemen is mislukt"
+ "Accept failed on a socket": "Een verbinding aannemen is mislukt",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "De gezongen toonhoogte kon bij {where} niet gevolgd worden, dus daar is de harmonie weggelaten.",
+ "Vocal harmony left out in places: hover for why": "Vocale harmonie hier en daar weggelaten: wijs aan om te zien waarom"
 }

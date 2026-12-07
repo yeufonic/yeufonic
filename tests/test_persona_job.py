@@ -178,7 +178,7 @@ def test_the_log_says_each_step_of_a_voice_training(caplog):
                      "Recorded voice 'Mine': building its index"]
 
 
-def test_the_halves_are_asked_for_only_with_the_developer_switch_and_old_ones_go(monkeypatch, tmp_path, caplog):
+def test_the_sung_vocal_is_kept_for_harmony_and_the_halves_only_with_the_developer_switch(monkeypatch, tmp_path, caplog):
     made = _voice("singparts")
     persona.model_file(made["id"]).write_bytes(b"weights")
     persona.ready(made["id"], str(persona.model_file(made["id"])))
@@ -202,14 +202,21 @@ def test_the_halves_are_asked_for_only_with_the_developer_switch_and_old_ones_go
     parts = jobs.voice_parts_folder(take)
     assert parts == tmp_path / "voice"
 
+    harmony = jobs.harmony_parts(take)
     take.write_bytes(b"as rendered")
     asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
-    assert "parts" not in asked[-1] and not parts.exists()            # off, as it is by default
+    # Off, as it is by default: the halves are asked for, the sung vocal kept as what harmonies are made from, and
+    # nothing else left beside the take.
+    assert asked[-1]["parts"] == str(parts) and not parts.exists()
+    assert (harmony / "vocal.flac").read_bytes() == b"the vocal"
+    stamp = json.loads((harmony / "source.json").read_text())
+    assert stamp == {"size": take.stat().st_size, "mtime": int(take.stat().st_mtime), "from": "voice"}
 
     monkeypatch.setattr(config, "VOICE_KEEP_PARTS", True)
     take.write_bytes(b"as rendered")
     asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
     assert asked[-1]["parts"] == str(parts) and (parts / "vocal.flac").exists()
+    assert (harmony / "vocal.flac").samefile(parts / "vocal.flac")
 
     # A voice service older than the switch ignores it: said plainly, not reported as kept.
     older["service"] = True

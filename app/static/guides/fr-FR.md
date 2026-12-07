@@ -742,12 +742,18 @@ ajoutée, la carte de la prise le dit. Sans partition, l'harmonie est sur toute 
 YuE2** fait chanter l'harmonie par YuE2, à partir de son rendu d'avant la voix enregistrée, pour un autre chanteur
 derrière la voix principale. Il n'y a rien d'autre à choisir sur la voix de l'harmonie : elle découle de sa hauteur.
 
-La voix de la prise est séparée, et une copie est réaccordée note par note sur l’harmonie, avec les intervalles dans la
-tonalité de la chanson. Seules les phrases chantées des sections choisies reçoivent une harmonie, un peu décalée de la
-voix principale pour sonner comme un second chanteur à la même voix. Une harmonie suit le rythme et les paroles de la
-voix principale : elle ne peut pas chanter une autre ligne. Sur une prise terminée bien avant la fin de sa partition,
-les dernières sections peuvent être décalées par rapport à l’audio. Une prise avec harmonie s’ouvre avec les choix qui
-l’ont faite, et une autre harmonie faite à partir d’elle repart de la prise sans harmonie.
+L’harmonie part de la voix de la prise : sur une prise chantée par une voix enregistrée, le chant de cette voix, tel
+qu’il est dans le mixage ; sur toute autre, la voix séparée de la chanson. Une copie est réaccordée note par note sur
+l’harmonie, avec les intervalles dans la tonalité de la chanson. Seules les phrases chantées des sections choisies
+reçoivent une harmonie, un peu décalée de la voix principale pour sonner comme un second chanteur à la même voix. Une
+harmonie suit le rythme et les paroles de la voix principale : elle ne peut pas chanter une autre ligne. Sur une prise
+terminée bien avant la fin de sa partition, les dernières sections peuvent être décalées par rapport à l’audio. Une
+prise avec harmonie s’ouvre avec les choix qui l’ont faite, et une autre harmonie faite à partir d’elle repart de la
+prise sans harmonie. Là où la ligne chantée ne peut pas être suivie (une partie à plusieurs voix, ou une prise
+rugueuse), l’harmonie est omise plutôt que réaccordée sur une fausse note, et la carte de la prise dit où. Avec une
+voix enregistrée, une harmonie n’est jamais plus propre que le chant de cette voix : une voix entraînée sur des
+enregistrements clairs donne une harmonie propre, et toute rugosité passe dans l’harmonie, où un niveau plus bas en
+cache l’essentiel.
 
 ### Finition de production {#production-polish}
 

@@ -87,7 +87,7 @@ def test_a_request_is_checked():
     assert vh.clean_request({"sections": {"1": ["third_above", "third_above", "sixth_below"]},
                              "voices": {"sixth_below": {"level_db": -12, "pan": 70}, "double": {"pan": 10}}}, 2) == \
         {"sections": {"1": ["third_above", "sixth_below"]},
-         "voices": {"third_above": {"level_db": -7.0, "pan": -40}, "sixth_below": {"level_db": -12.0, "pan": 70}}}
+         "voices": {"third_above": {"level_db": -8.0, "pan": -40}, "sixth_below": {"level_db": -12.0, "pan": 70}}}
     assert vh.clean_request({"sections": {"-1": ["double"]}}, 0)["sections"] == {"-1": ["double"]}
     for bad in ({"sections": {}}, {"sections": {"5": ["double"]}}, {"sections": {"0": ["choir"]}},
                 {"sections": {"0": ["double"]}, "voices": {"double": {"level_db": 6}}},
@@ -183,7 +183,7 @@ def test_harmony_is_a_new_take_inside_the_one_it_is_made_from(client):
     assert child["title"] == "Test song · vocal harmony"
     assert json.loads(child["vocal_harmony"]) == {"sections": {"1": ["third_above", "sixth_below"]},
                                                   "voices": {"third_above": {"level_db": -6.0, "pan": -55},
-                                                             "sixth_below": {"level_db": -8.0, "pan": 40}}}
+                                                             "sixth_below": {"level_db": -9.0, "pan": 40}}}
     assert jobs.STEM_QUEUE.get_nowait() == {"kind": "harmony", "id": made["id"]}
     source = one("SELECT * FROM takes WHERE id = ?", (take["id"],))
     assert source["audio_path"] == take["audio_path"] and source["vocal_harmony"] is None
@@ -232,7 +232,7 @@ def test_the_job_separates_once_and_mixes_the_harmony(client, monkeypatch):
     assert audio.exists() and first["duration"] > 15
     parts = audio.parent / "harmony"
     assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"}
-    assert separations == [(Path(take["audio_path"]).name, "htdemucs_2s")]
+    assert separations == [(Path(take["audio_path"]).name, "htdemucs_ft_2s")]
     assert (Path(take["audio_path"]).parent / "harmony" / "vocal.flac").exists()   # kept beside the source
     second = make({"0": ["double"]})
     assert second["status"] == "done" and len(separations) == 1               # the kept vocal was used
@@ -244,6 +244,65 @@ def test_the_job_separates_once_and_mixes_the_harmony(client, monkeypatch):
     assert third["status"] == "done" and len(separations) == 1
     dry = Path(third["audio_path"]).parent / "harmony" / "dry.flac"
     assert dry.read_bytes() == Path(take["audio_path"]).read_bytes()
+
+
+def test_the_trackers_slips_are_taken_out_before_anything_is_retuned():
+    hz = lambda midi: 440.0 * 2 ** ((midi - 69) / 12)
+    line = np.concatenate([np.full(100, hz(60)), np.full(100, hz(72))])         # a held note, then a real octave leap
+    f0 = line.copy()
+    f0[30:34] = hz(72)              # caught the octave above: put back
+    f0[50:53] = hz(79)              # an overtone, an octave and a fifth up: put back
+    f0[70:73] = hz(66)              # a tritone off for 30 ms: the note either side carried across
+    f0[80:86] = 0.0                 # a consonant, 60 ms: the harmony holds through it, the copy not retuned there
+    clean, held, left_out, fixed = vh.clean_pitch(f0)
+    assert np.allclose(clean[30:34], hz(60)) and np.allclose(clean[50:53], hz(60), rtol=0.01) and fixed == 7
+    assert np.allclose(clean[70:73], hz(60))
+    assert held[80:86].all() and not clean[80:86].any()
+    assert np.allclose(clean[100:], hz(72)) and not left_out.any()            # the leap itself is kept
+    gap = f0.copy()
+    gap[120:160] = 0.0                                                          # a breath, 400 ms: not carried across
+    assert not vh.clean_pitch(gap)[1][120:160].any()
+    # A stretch where the line is lost again and again: left out whole, and said, but not the clean singing beside it.
+    rough = np.full(600, hz(64))
+    rough[200:400:4] = hz(70)
+    rough[201:400:4] = hz(57)
+    clean, held, left_out, _ = vh.clean_pitch(rough)
+    assert left_out[220:380].all() and not left_out[:150].any() and not left_out[450:].any()
+    assert len(vh._runs(left_out)) == 1 and not held[left_out].any() and not clean[left_out].any()
+    times = np.arange(600) * vh.HOP
+    lost = vh.lost_spans(times, left_out, [(0.0, 6.0)])
+    assert len(lost) == 1 and 1.5 < lost[0][0] < 2.4 and 3.6 < lost[0][1] < 4.5
+    assert vh.lost_where(lost) == "0:01" or vh.lost_where(lost) == "0:02"
+    assert vh.lost_where([]) is None
+    assert vh.lost_spans(times, left_out, [(5.0, 6.0)]) == []                  # not where a harmony was asked for
+
+
+def test_where_the_line_is_lost_the_harmony_is_left_out_and_the_card_says_so(client, monkeypatch):
+    take = heard_take()
+    real = vh.pitch_track
+
+    def rough(lead, rate, vocal=None):                 # the chorus (8-16 s) sung by something no tracker can follow
+        times, f0 = real(lead, rate, vocal)
+        f0 = f0.copy()
+        wild = (times > 9.5) & (times < 12.5) & (f0 > 0)
+        f0[wild] *= np.where(np.arange(wild.sum()) % 2, 1.5, 0.7)
+        return times, f0
+    monkeypatch.setattr(vh, "pitch_track", rough)
+
+    async def separate(src, dest_dir, model, wanted, fmt, on_progress=None, work_root=None):
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dest_dir / "vocals.flac")
+        return {"stems": {"vocals": str(dest_dir / "vocals.flac")}, "model": model, "format": fmt, "seconds": 0}
+    monkeypatch.setattr(jobs, "separate_stems", separate)
+    made = client.post(f"/api/takes/{take['id']}/vocal-harmony", json={"sections": {"1": ["third_above"]}}).json()
+    jobs.STEM_QUEUE.get_nowait()
+    asyncio.run(jobs.run_harmony_job(made["id"]))
+    done = one("SELECT * FROM takes WHERE id = ?", (made["id"],))
+    assert done["status"] == "done", done["error"]
+    assert done["vocal_harmony_note"].startswith("The sung pitch could not be followed at 0:")
+    added = vh.read_audio(Path(done["audio_path"]), RATE) - vh.read_audio(Path(take["audio_path"]), RATE)
+    level = lambda a, b: np.sqrt(np.mean(added[int(a * RATE):int(b * RATE)] ** 2))
+    assert level(10.0, 12.0) < 0.2 * level(13.5, 15.5)                         # silent where the line was lost
 
 
 def test_a_failed_harmony_is_made_again_from_its_card(client):
@@ -309,10 +368,19 @@ def test_an_audition_mixes_as_the_take_would(tmp_path):
 
 
 # ------------------------------------------------------------------ harmony asked for before the render
-def test_harmony_is_asked_for_by_section_or_by_kind():
+def test_harmony_is_asked_for_by_section_of_the_score_or_of_the_words():
     assert vh.clean_pending(None, ABC) is None and vh.clean_pending({"sections": {}}, ABC) is None
+    # By section of the words: its kind and its place among those of that kind.
+    assert vh.clean_pending({"parts": {"Chorus  2": ["third_above"], "verse 1": []}}, None) == \
+        {"parts": {"chorus 2": ["third_above"]}, "voices": {"third_above": {"level_db": -8.0, "pan": -40}}}
+    for bad in ({"parts": {"chorus": ["double"]}}, {"parts": {"chorus 0": ["double"]}}, {"parts": {"chorus! 1": ["double"]}}):
+        with pytest.raises(ValueError):
+            vh.clean_pending(bad, None)
+    assert vh.numbered(["verse", "chorus", "Verse 2", "chorus", "bridge"]) == \
+        ["verse 1", "chorus 1", "verse 2", "chorus 2", "bridge 1"]
+    # By kind, as takes were asked for before, still taken.
     assert vh.clean_pending({"kinds": {"Chorus 2": ["third_above"], "verse": []}}, None) == \
-        {"kinds": {"chorus": ["third_above"]}, "voices": {"third_above": {"level_db": -7.0, "pan": -40}}}
+        {"kinds": {"chorus": ["third_above"]}, "voices": {"third_above": {"level_db": -8.0, "pan": -40}}}
     assert vh.clean_pending({"sections": {"1": ["double"]}, "sung_by": "yue2"}, ABC)["sung_by"] == "yue2"
     for bad in ({"kinds": {"chorus!": ["double"]}}, {"kinds": {"chorus": ["choir"]}},
                 {"sections": {"7": ["double"]}}, {"sections": {"0": ["double"]}, "sung_by": "someone"}):
@@ -326,6 +394,12 @@ def test_harmony_is_asked_for_by_section_or_by_kind():
     assert resolved == {"sections": {"1": ["double"], "2": ["double"]}, "voices": {"double": {"level_db": -9.0, "pan": 20}}}
     assert missing == ["middle"]
     assert vh.resolve({"kinds": {"middle": ["double"]}, "voices": {}}, two_choruses) == (None, ["middle"])
+    # By section of the words: the plan's second chorus, and only that; a third the plan did not write is said.
+    resolved, missing = vh.resolve({"parts": {"chorus 2": ["double"], "chorus 3": ["third_above"]},
+                                    "voices": {"double": {"level_db": -9.0, "pan": 20}, "third_above": {"level_db": -8.0, "pan": -40}}},
+                                   two_choruses)
+    assert resolved == {"sections": {"2": ["double"]}, "voices": {"double": {"level_db": -9.0, "pan": 20}}}
+    assert missing == ["chorus 3"]
 
 
 def test_a_new_take_carries_its_harmony_to_the_render(client):
@@ -415,6 +489,42 @@ def test_a_recorded_voice_take_can_have_its_harmony_sung_by_yue2(client, monkeyp
     assert refused.status_code == 400 and "YuE2" in refused.json()["detail"]
 
 
+def test_a_recorded_voice_take_harmonises_the_vocal_the_voice_sang_without_separating(client, monkeypatch, tmp_path):
+    async def voice(take_id, record, dest):          # the recorded voice: the same tune, quieter, its vocal kept
+        sung_again = vh.read_audio(dest, RATE) * 0.5
+        out = dest.with_name("sung.flac")
+        vh.write_audio(out, sung_again, RATE)
+        out.replace(dest)
+        kept = tmp_path / "sung-vocal.flac"
+        vh.write_audio(kept, sung_again, RATE)
+        jobs.keep_voice_vocal(kept, jobs.harmony_parts(dest), {"size": dest.stat().st_size, "mtime": int(dest.stat().st_mtime)},
+                              move=True)
+    take, separated, _ = rendered(monkeypatch, tmp_path, voice=voice, voice_id="v1",
+                                  vocal_harmony=json.dumps({"sections": {"1": ["double"]}}))
+    assert take["status"] == "done", take["error"]
+    assert separated == []                                     # the voice's own vocal, not one separated from the mix
+    src = jobs.harmony_source(take)
+    assert src["fresh"] and src["vocal"] == Path(take["audio_path"]).parent / "harmony" / "vocal.flac"
+
+
+def test_a_vocal_separated_by_the_rougher_separator_is_separated_again(client, monkeypatch, tmp_path):
+    take = heard_take()
+    src = jobs.harmony_source(take)
+    src["parts"].mkdir(parents=True, exist_ok=True)
+    shutil.copy(src["dry"], src["vocal"])
+    src["stamp"].write_text(json.dumps(src["key"]))                    # as stamps were written before
+    assert not jobs.harmony_source(take)["fresh"]
+    src["stamp"].write_text(json.dumps({**src["key"], "from": jobs.HARMONY_STEM_MODEL}))
+    assert jobs.harmony_source(take)["fresh"]
+    # The voice's own vocal kept beside the take (VOICE_KEEP_PARTS) is taken up in its place, at once.
+    kept = Path(take["audio_path"]).parent / "voice" / "vocal.flac"
+    kept.parent.mkdir()
+    shutil.copy(src["dry"], kept)
+    now = jobs.harmony_source(take)
+    assert now["fresh"] and now["vocal"].samefile(kept)
+    assert json.loads(now["stamp"].read_text())["from"] == "voice"
+
+
 def test_new_words_carry_the_harmony_asked_for(client):
     take = make_take(status="planned", abc=ABC)
     made = client.post(f"/api/takes/{take['id']}/words", json={"lyrics": "[verse]\nnew words",
@@ -427,3 +537,17 @@ def test_the_page_sends_the_harmony_with_a_take_still_to_be_rendered():
     app_js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
     assert app_js.count("vocal_harmony: vocalHarmonyWanted(),") == 2          # a new song and a new cover
     assert "if (harmony !== undefined) { data.vocal_harmony = harmony; }" in app_js   # Render this score
+
+
+def test_how_many_voices_a_section_may_have_is_a_setting(client):
+    take = make_take(status="planned", abc=ABC)
+    four = {"sections": {"0": ["third_above", "third_below", "fifth_above", "double"]}}
+    url = f"/api/takes/{take['id']}/render"
+    refused = client.post(url, json={"vocal_harmony": four})
+    assert refused.status_code == 400 and "up to 3" in refused.json()["detail"]
+    assert client.put("/api/settings", json={"key": "harmony.max_voices", "value": "6"}).status_code == 200
+    assert client.post(url, json={"vocal_harmony": four}).status_code == 200
+    assert client.put("/api/settings", json={"key": "harmony.max_voices", "value": "7"}).status_code == 400
+    # Every stack size has its own spread, each voice set apart from the others.
+    for size in range(1, len(vh.VOICES) + 1):
+        assert len(set(vh.SPREAD[size])) == size

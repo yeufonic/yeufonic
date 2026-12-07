@@ -3677,5 +3677,7 @@
  "a voice's level and place must be numbers": "o nível e a posição de uma voz devem ser números",
  "a section is named by its number": "uma seção é indicada pelo seu número",
  "a kind of section is named by a word, such as chorus": "um tipo de seção é nomeado por uma palavra, como chorus",
- "Accept failed on a socket": "Falha ao aceitar uma conexão"
+ "Accept failed on a socket": "Falha ao aceitar uma conexão",
+ "The sung pitch could not be followed at {where}, so the harmony was left out there.": "Não foi possível seguir a altura cantada em {where}, então a harmonia foi deixada de fora ali.",
+ "Vocal harmony left out in places: hover for why": "Harmonia vocal omitida em alguns trechos: passe o mouse para ver o motivo"
 }
