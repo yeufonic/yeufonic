@@ -170,8 +170,13 @@ def hear_isolated(audio, name: str, language: str, on_progress=None, check=None)
     return result
 
 
+def words_of(seg) -> list:
+    """A segment's words with their own times, [start, end, word] each: where each word of a line is sung (#91)."""
+    return [[round(float(w.start), 2), round(float(w.end), 2), w.word] for w in (getattr(seg, "words", None) or [])]
+
+
 def hear(wave: torch.Tensor, rate: int, name: str, language: str, on_progress=None, check=None, model=None) -> list[dict]:
-    """The segments Whisper wrote, as {"start", "end", "text"}.  The options are the ones the app uses on the CPU."""
+    """The segments Whisper wrote, as {"start", "end", "text", "words"}.  The options are the ones the app uses on the CPU."""
     audio = mono_16k(wave, rate)
     seconds = len(audio) / _RATE
     if ISOLATE and model is None:
@@ -186,7 +191,8 @@ def hear(wave: torch.Tensor, rate: int, name: str, language: str, on_progress=No
         for seg in segments:
             if check:
                 check()
-            out.append({"start": round(float(seg.start), 2), "end": round(float(seg.end), 2), "text": seg.text})
+            out.append({"start": round(float(seg.start), 2), "end": round(float(seg.end), 2), "text": seg.text,
+                        "words": words_of(seg)})
             if on_progress and seconds > 0:
                 on_progress(max(0.0, min(1.0, float(seg.end) / seconds)))
         return out

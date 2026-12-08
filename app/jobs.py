@@ -2430,6 +2430,20 @@ async def hear_lines(vocal: Path, on_progress=None, duration: float = 0.0, shoul
     return await asyncio.to_thread(identities.transcribe, vocal, on_progress, duration, should_stop)
 
 
+async def hear_words(vocal: Path) -> list[dict]:
+    """Whisper's segments of a separated vocal with each word's own times ({"start", "end", "text", "words": [[start,
+    end, word], ...]}), for harmony on chosen words (#91): on the engine's GPU when it can, the CPU otherwise.  An
+    engine from before words were kept gives its segments without them."""
+    if _engine_can("hear"):
+        try:
+            return await _hear_on_engine(vocal, None, None, raw=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Hearing the words of '%s' on the GPU failed, using the CPU: %s", vocal.name, exc)
+    return await asyncio.to_thread(identities.hear_words, vocal)
+
+
 def _gpu_hearing_progress(rec: dict) -> float | None:
     """How far Whisper is, from the engine's last word.  None until it starts on the audio: the model loads first, and
     saying 0% over and over would overwrite whatever the page was told about that wait."""
@@ -2438,7 +2452,9 @@ def _gpu_hearing_progress(rec: dict) -> float | None:
     return None
 
 
-async def _hear_on_engine(vocal: Path, on_progress, should_stop) -> list[identities.Segment]:
+async def _hear_on_engine(vocal: Path, on_progress, should_stop, raw: bool = False) -> list:
+    """Whisper on the engine's GPU: its segments as identities.Segment, or (`raw`) as the node wrote them, each with
+    its words' own times where the node gives them."""
     token = os.urandom(4).hex()
     started = time.time()
     name = await _upload(vocal, f"hear-{token}{vocal.suffix}")
@@ -2482,6 +2498,8 @@ async def _hear_on_engine(vocal: Path, on_progress, should_stop) -> list[identit
     if not texts:
         raise RuntimeError("the engine returned no words")
     log.info("Heard '%s' on the GPU in %.1fs", vocal.name, time.time() - started)
+    if raw:
+        return json.loads(texts[0])
     return [identities.Segment(float(s["start"]), float(s["end"]), s["text"]) for s in json.loads(texts[0])]
 
 
@@ -3978,6 +3996,51 @@ async def run_harmony_prep(key: str) -> None:
         HARMONY_PREP.pop(key, None)
     except vocalharmony.HarmonyError as exc:
         fail_harmony_prep(key, str(exc))
+
+
+# Whisper hearing a take's vocal for harmony on chosen words (#91), by take id: running, or the error it failed with.
+HARMONY_HEARING: dict[str, dict] = {}
+
+
+def _words_file(vocal: Path) -> Path:
+    return vocal.with_name(f"{vocal.stem}.words.json")
+
+
+def words_heard(vocal: Path) -> list[dict] | None:
+    """What Whisper heard in a separated vocal (hear_words), kept beside it; None until it has heard this one."""
+    try:
+        saved = json.loads(_words_file(vocal).read_text(encoding="utf-8"))
+        info = vocal.stat()
+    except (OSError, ValueError):
+        return None
+    if saved.get("stamp") != [info.st_size, info.st_mtime_ns]:
+        return None
+    return saved.get("segments")
+
+
+async def run_hear_words(take_id: str, vocal: Path) -> None:
+    """A take's vocal heard word by word and kept beside it (words_heard), for the harmony panel's words.  Kept only
+    with each word's own times: an engine that gives lines alone is asked again next time."""
+    entry = HARMONY_HEARING.setdefault(take_id, {})
+    try:
+        info = vocal.stat()
+        started = time.time()
+        segments = await hear_words(vocal)
+        log.info("Heard the words of %s for vocal harmony in %.1fs", take_id, time.time() - started)
+        if any(seg.get("words") for seg in segments):
+            file = _words_file(vocal)
+            tmp = file.with_name(file.name + ".tmp")
+            tmp.write_text(json.dumps({"stamp": [info.st_size, info.st_mtime_ns], "segments": segments}),
+                           encoding="utf-8")
+            os.replace(tmp, file)
+            HARMONY_HEARING.pop(take_id, None)
+        else:
+            log.warning("The engine gave the words of %s without their own times; they are spread over its lines "
+                        "until it is rebuilt", take_id)
+            entry.update(segments=segments, done=True)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Hearing the words of %s for vocal harmony failed: %s", take_id, exc)
+        entry["error"] = f"the words could not be heard: {exc}"
 
 
 def fail_harmony(take_id: str, message: str) -> None:

@@ -287,6 +287,17 @@ def transcribe(vocals: Path, on_progress=None, duration: float = 0.0, should_sto
         return lines_from_segments(_hear(vocals), on_progress, duration, should_stop)
 
 
+def hear_words(vocals: Path) -> list[dict]:
+    """Whisper's segments of a separated vocal with each word's own times, as the engine's node gives them
+    ({"start", "end", "text", "words": [[start, end, word], ...]}): Whisper on the CPU (on a Mac, its GPU)."""
+    global _whisper
+    if _whisper is None:
+        _whisper = _load_whisper(WHISPER_DEVICES[0])
+    return [{"start": round(float(seg.start), 2), "end": round(float(seg.end), 2), "text": seg.text,
+             "words": [[round(float(w.start), 2), round(float(w.end), 2), w.word] for w in (seg.words or [])]}
+            for seg in _hear(vocals)]
+
+
 # Where Whisper runs: on a Mac with Apple silicon, its GPU through ctranslate2's Metal backend (several times faster
 # than the CPU, the same lines and timings), with the CPU to fall back on; the CPU everywhere else, since the GPU is
 # the engine's.

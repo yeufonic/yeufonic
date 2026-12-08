@@ -1,180 +1,168 @@
-"""Harmony on chosen words (#91): the words of a score's Vocal line, and where each is sung in the take.
+"""Harmony on chosen words (#91): a take's words as its lyrics write them, at the times they are sung.
 
-A score carries its words in `w:` lines under the Vocal line, one token for each note of a bar: a syllable ("sud-"
-runs on into the next), "_" for a note that holds the syllable before, "*" for a note with none.  A word is its
-syllables together, from its first note's start to its last note's end.  It is placed on the singing as the notes of
-the piano roll's Harmony lane are (writtenharmony.lined_up): by the offset of the phrase it is sung in.
+The score cannot say where a word is sung.  A transcribed score's words were fitted to notes that a cover may sing
+elsewhere (whole lines left out, sections named one along from the singing), and a planned song's render drifts from
+its score's clock by seconds over a song.  So the take's separated vocal is heard instead: Whisper writes down what is
+sung and when, word by word (jobs.hear_words), once per vocal.  The lyrics' words are matched to what was heard, in
+order and by their letters, so a misheard word still takes the time of what was heard in its place; the lyrics' words
+it did not hear are given the time between their neighbours.  Each lyric line goes in the section it starts in.
 """
 from __future__ import annotations
 
+import difflib
 import re
 
-import numpy as np
+from . import aligner
 
-from . import writtenharmony as wh
+# Heard words this alike (difflib's ratio of their letters) or more count as the same word.
+ALIKE = 0.6
+# Words of the lyrics Whisper did not hear are spread over the gap between the heard words either side of them, when
+# that gap is no longer than this many seconds a word; past it they cannot be placed, and are left out.
+MOST_GAP_A_WORD = 2.5
 
-BAR_TOKEN = re.compile(r'"[^"]*"|([zZx])(\d*)|\[([A-Ga-g,=_^\'\d\s]+)\](\d*)(-?)|([_^=]*)([A-Ga-g])([,\']*)(\d*)(-?)'
-                       r'|(\|)|\[K:\s*([^\]]+)\]')
+
+def _letters(text: str) -> str:
+    return re.sub(r"[^\w]|_", "", (text or "").lower().replace("’", "'"))
 
 
-def _vocal_bars(text: str, score: wh.Score) -> list[tuple[list[list[tuple[int, int]]], str | None]]:
-    """Each line of the Vocal voice as its bars' notes ((start tick, length) each, a chord as one note), with the
-    w: line under it, if any."""
-    voice, bar = "Vocal", {}
-    out: list[tuple[list[list[tuple[int, int]]], str | None]] = []
-    header = True
-    for raw in text.split("\n"):
-        line = raw.strip()
-        if not line:
+def heard(segments: list[dict]) -> list[tuple[float, float, str]]:
+    """The heard words in order, (start, end, word): each segment's own words, or, from an engine that gives none,
+    its text spread over the segment by the words' lengths."""
+    out: list[tuple[float, float, str]] = []
+    for seg in segments or []:
+        words = seg.get("words")
+        if words:
+            out.extend((float(a), float(b), str(w).strip()) for a, b, w in words if str(w).strip())
             continue
-        if line.startswith("w:"):
-            if voice == "Vocal" and out and out[-1][1] is None:
-                out[-1] = (out[-1][0], line[2:])
-            continue
-        if line.startswith("%"):
-            header = False
-            continue
-        match = wh.VOICE_LINE.match(line)
-        if match:
-            voice = match.group(1)
-            bar.setdefault(voice, 0)
-            continue
-        if re.match(r"^[A-Za-z]:", line):
-            if line.startswith("K:"):
-                header = False
-            continue
-        if header:
-            continue
-        bar.setdefault(voice, 0)
-        bars: list[list[tuple[int, int]]] = [[]]
-        tick, after_rest_bar = 0, False
-        for token in BAR_TOKEN.finditer(line):
-            rest, rest_n, chord, chord_n, _, _, letter, _, dur, _, barline, _ = token.groups()
-            if rest:
-                if rest == "Z":
-                    bar[voice] += int(rest_n or 1)
-                    tick, after_rest_bar = 0, True
-                else:
-                    tick += int(rest_n or 1)
-                    after_rest_bar = False
-            elif chord is not None or letter:
-                length = int((chord_n if chord is not None else dur) or 1)
-                bars[-1].append((bar[voice] * score.ticks_per_bar + tick, length))
-                tick += length
-                after_rest_bar = False
-            elif barline:
-                if not after_rest_bar:
-                    bar[voice] += 1
-                    bars.append([])
-                tick, after_rest_bar = 0, False
-        if bars and not bars[-1]:
-            bars.pop()
-        if voice == "Vocal":
-            out.append((bars, None))
+        tokens = str(seg.get("text") or "").split()
+        total = sum(len(t) for t in tokens) or 1
+        at, span = float(seg.get("start") or 0.0), float(seg.get("end") or 0.0) - float(seg.get("start") or 0.0)
+        for token in tokens:
+            share = span * len(token) / total
+            out.append((round(at, 2), round(at + share, 2), token))
+            at += share
+    return [w for w in out if _letters(w[2])]
+
+
+def match(wanted: list[str], got: list[str]) -> list[int | None]:
+    """For each wanted word, the index of the heard word it is (or None): the order-keeping matching of the most
+    likeness, so a repeated chorus is matched to its own singing and a word heard in no line is passed over."""
+    a = [_letters(w) for w in wanted]
+    b = [_letters(w) for w in got]
+    n, m = len(a), len(b)
+    like = [[0.0] * (m + 1) for _ in range(n + 1)]
+    score = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        row, up = score[i], score[i - 1]
+        for j in range(1, m + 1):
+            x, y = a[i - 1], b[j - 1]
+            r = 1.0 if x == y else difflib.SequenceMatcher(None, x, y).ratio() if x[:1] == y[:1] or abs(len(x) - len(y)) < 3 else 0.0
+            like[i][j] = r if r >= ALIKE else 0.0
+            row[j] = max(up[j], row[j - 1], up[j - 1] + like[i][j])
+    out: list[int | None] = [None] * n
+    i, j = n, m
+    while i and j:
+        if like[i][j] and score[i][j] == score[i - 1][j - 1] + like[i][j]:
+            out[i - 1] = j - 1
+            i, j = i - 1, j - 1
+        elif score[i][j] == score[i - 1][j]:
+            i -= 1
+        else:
+            j -= 1
     return out
 
 
-def words(abc: str | None) -> list[dict]:
-    """The score's sung words in order: {section (index, as vocalharmony counts them), index (within the section),
-    text, start, end (ticks)}."""
-    text = abc or ""
-    score = wh.read(text)
-    found: list[dict] = []
-    open_word: dict | None = None
-    for bars, lyric in _vocal_bars(text, score):
-        if lyric is None:
-            open_word = None
+def timed(lyrics: str | None, segments: list[dict]) -> list[dict]:
+    """The lyrics' sung words with where each is sung: {text, line and part (the lyrics' line and section, counted over
+    the song), at, to}, seconds.  Words that cannot be placed are left out."""
+    words: list[dict] = []
+    line_no = 0
+    for part, section in enumerate(aligner.sung_sections(lyrics or "")):
+        for line in section.get("lines") or []:
+            for token in str(line).split():
+                if _letters(token):
+                    words.append({"text": token, "line": line_no, "part": part})
+            line_no += 1
+    got = heard(segments)
+    if not words or not got:
+        return []
+    found = match([w["text"] for w in words], [g[2] for g in got])
+    for word, index in zip(words, found):
+        if index is not None:
+            word["at"], word["to"] = got[index][0], got[index][1]
+    # Runs of words not heard: what was heard between the heard words either side of them that matched nothing (a
+    # word misheard as two), or else the time between those words, shared by the words' lengths.
+    i = 0
+    while i < len(words):
+        if "at" in words[i]:
+            i += 1
             continue
-        for notes, tokens in zip(bars, lyric.split("|")):
-            syllables = [t for t in re.split(r"\s+|(?<=-)(?=\S)", tokens.strip()) if t]
-            for (start, length), token in zip(notes, syllables):
-                if token == "*":
-                    continue
-                if token == "_":
-                    if found:
-                        found[-1]["end"] = max(found[-1]["end"], start + length)
-                    continue
-                piece = token.replace("~", " ")
-                if open_word is not None:
-                    open_word["text"] += piece.rstrip("-")
-                    open_word["end"] = start + length
-                else:
-                    open_word = {"section": wh.section_of(score, start), "text": piece.rstrip("-"),
-                                 "start": start, "end": start + length}
-                    found.append(open_word)
-                if not piece.endswith("-"):
-                    open_word = None
-    counts: dict[int, int] = {}
-    for word in found:
-        word["index"] = counts.get(word["section"], 0)
-        counts[word["section"]] = word["index"] + 1
-    return found
+        k = i
+        while k < len(words) and "at" not in words[k]:
+            k += 1
+        run = words[i:k]
+        first = found[i - 1] + 1 if i > 0 else 0
+        last = found[k] if k < len(words) else len(got)
+        between = got[first:last]
+        if between:
+            start, end = between[0][0], between[-1][1]
+        elif 0 < i and k < len(words):
+            start, end = words[i - 1]["to"], words[k]["at"]
+        else:
+            start = end = 0.0
+        if end > start and end - start <= MOST_GAP_A_WORD * len(run):
+            total = sum(len(_letters(w["text"])) for w in run) or 1
+            at = start
+            for w in run:
+                share = (end - start) * len(_letters(w["text"])) / total
+                w["at"], w["to"] = round(at, 2), round(at + share, 2)
+                at += share
+        i = k
+    return [w for w in words if "at" in w]
 
 
-class Placer:
-    """Where moments of the score are sung in the take: the score lined up with the singing once
-    (writtenharmony.lined_up), then any tick placed by the offset of the phrase it falls in."""
-
-    def __init__(self, abc: str | None, midi: np.ndarray, lead: float):
-        self.score = wh.read(abc)
-        self.lead = lead
-        self.sections, self.phrases = wh.lined_up(self.score, midi, lead)
-        self.changes = wh.sung_changes(midi)
-
-    def at(self, tick: int, of: int | None = None) -> float:
-        """Seconds into the take of a tick; `of` is the tick whose phrase decides (the start of the word it ends)."""
-        base = self.score.seconds(of if of is not None else tick) - self.lead
-        shift = wh.shift_at(self.score, self.sections, self.phrases, of if of is not None else tick, base)
-        return max(0.0, self.score.seconds(tick) - self.lead + shift)
-
-    def snap(self, value: float) -> float:
-        """To where the sung pitch changes, when that is close."""
-        if len(self.changes):
-            near = float(self.changes[np.argmin(np.abs(self.changes - value))])
-            if abs(near - value) <= wh.SNAP:
-                return near
-        return value
-
-    def span(self, first: int, last: int) -> tuple[float, float]:
-        """Where a run of words (its first and last tick) is sung, its edges snapped."""
-        at = self.snap(self.at(first))
-        to = self.snap(self.at(last, of=max(first, last - 1)))
-        return at, max(at, to)
+# A section's edge, as the score places it, is moved to where a section of the lyrics starts being sung, this close:
+# the score's clock is a few seconds from the singing at times, and a verse sung from just before its section's edge
+# belongs to it.
+SECTION_SNAP = 6.0
 
 
-def placed(abc: str | None, midi: np.ndarray, lead: float) -> list[dict]:
-    """words(), each with where it is sung: start and end in seconds of the take."""
-    where = Placer(abc, midi, lead)
-    return [{**word, "at": where.span(word["start"], word["end"])[0], "to": where.span(word["start"], word["end"])[1]}
-            for word in words(abc)]
+def _windows_on_lines(windows: list[tuple[int, float, float]], starts: list[float]) -> list[tuple[int, float, float]]:
+    """The sections' edges moved to the nearest of `starts` (where the lyrics' sections start being sung) within
+    SECTION_SNAP."""
+    edges = [start for _, start, _ in windows[1:]]
+    moved = []
+    for edge in edges:
+        near = min(starts, key=lambda s: abs(s - edge), default=None)
+        moved.append(near if near is not None and abs(near - edge) <= SECTION_SNAP else edge)
+    for n in range(1, len(moved)):
+        moved[n] = max(moved[n], moved[n - 1])
+    bounds = [windows[0][1]] + moved if windows else []
+    return [(index, bounds[n], bounds[n + 1] if n + 1 < len(bounds) else end)
+            for n, (index, _, end) in enumerate(windows)]
 
 
-def with_words(abc: str | None, lyrics: str | None) -> str:
-    """The score with its words: its own w: lines, or the lyrics fitted to its Vocal notes as a render fits them."""
-    text = abc or ""
-    if "\nw:" in "\n" + text or not (lyrics or "").strip():
-        return text
-    try:
-        from . import aligner
-        return aligner.align_lyrics_to_abc(text, lyrics)
-    except Exception:          # the words cannot be fitted: no words to choose from
-        return text
-
-
-def lines(abc: str | None) -> dict[str, list[list[dict]]]:
-    """The words of each section in lines, for choosing them: {section: [[{text, from, to}, ...], ...]}, from and to
-    the word's ticks.  A line ends where the singing rests for a beat or more."""
-    score = wh.read(abc)
-    beat = max(1, round(score.beat / score.seconds_per_tick))
+def lines(lyrics: str | None, segments: list[dict], windows: list[tuple[int, float, float]]) -> dict[str, list[list[dict]]]:
+    """The placed words in their lyric lines, by the harmony section each line starts in: {section: [[{text, from,
+    to}, ...], ...]}, from and to in seconds of the take.  `windows` are the sections' (index, start, end), as the
+    score places them; their edges are moved onto where the lyrics' sections start (_windows_on_lines)."""
+    words = timed(lyrics, segments)
+    starts = [w["at"] for n, w in enumerate(words) if n == 0 or words[n - 1]["part"] != w["part"]]
+    windows = _windows_on_lines(windows, starts)
     out: dict[str, list[list[dict]]] = {}
-    last: dict | None = None
-    for word in words(abc):
-        rows = out.setdefault(str(word["section"]), [])
-        starts_line = (word["text"][:1].isupper() and not re.match(r"^I\b", word["text"]) and rows
-                       and len(rows[-1]) >= 3)
-        if (not rows or last is None or last["section"] != word["section"] or word["start"] - last["end"] >= beat
-                or starts_line):
-            rows.append([])
-        rows[-1].append({"text": word["text"], "from": word["start"], "to": word["end"]})
-        last = word
+    last_line, rows, before = None, None, -1.0
+    for word in words:
+        # Each word's start names it on the page: kept apart from the one before, which Whisper can give the same.
+        if word["at"] <= before:
+            word["at"] = round(before + 0.01, 2)
+            word["to"] = max(word["to"], word["at"])
+        before = word["at"]
+        if word["line"] != last_line:
+            section = next((k for k, start, end in windows if start <= word["at"] < end), None)
+            rows = out.setdefault(str(section), []) if section is not None else None
+            if rows is not None:
+                rows.append([])
+            last_line = word["line"]
+        if rows is not None:
+            rows[-1].append({"text": word["text"], "from": word["at"], "to": word["to"]})
     return out

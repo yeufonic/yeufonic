@@ -38,7 +38,7 @@ try:            # Signalsmith Stretch (MIT): the pitch shifter.  Without it, the
 except ImportError:          # pragma: no cover - installed everywhere the app runs
     _stretch = None
 
-from . import harmonywords, score, transpose, writtenharmony
+from . import score, transpose, writtenharmony
 
 log = logging.getLogger("yue2.vocalharmony")
 
@@ -175,9 +175,9 @@ MOST_WORD_RUNS = 400
 
 
 def _words_of(raw, picked: dict[int, list[str]]) -> dict:
-    """The words each voice sings in a section, where it does not sing all of them (#91): {section: {voice: [[first
-    tick, last tick], ...]}}, the score's ticks of each run of chosen words; an empty list, none of them.  Raises
-    ValueError."""
+    """The words each voice sings in a section, where it does not sing all of them (#91): {section: {voice: [[start,
+    end], ...]}}, each run of chosen words as the seconds of the take it is sung over; an empty list, none of them.
+    Raises ValueError."""
     if not raw:
         return {}
     if not isinstance(raw, dict):
@@ -197,10 +197,11 @@ def _words_of(raw, picked: dict[int, list[str]]) -> dict:
             kept = []
             for item in ranges:
                 if (not isinstance(item, (list, tuple)) or len(item) != 2
-                        or not all(isinstance(v, int) and not isinstance(v, bool) for v in item)
+                        or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                                   for v in item)
                         or not 0 <= item[0] < item[1]):
-                    raise ValueError("each run of words is its first and last tick")
-                kept.append([item[0], item[1]])
+                    raise ValueError("each run of words is the seconds it starts and ends at")
+                kept.append([round(float(item[0]), 3), round(float(item[1]), 3)])
             runs += len(kept)
             if runs > MOST_WORD_RUNS:
                 raise ValueError("too many runs of words")
@@ -322,6 +323,27 @@ def section_lead(abc: str | None) -> float:
     tempo = float(found.group(1)) if found else 120.0
     beat = 60.0 / tempo if tempo > 0 else 0.5
     return min(0.9, max(0.3, beat * 1.5))
+
+
+def section_windows(abc: str | None, duration: float) -> list[tuple[int, float, float]]:
+    """Each of the score's sections as (index, start, end) in seconds of the take, the first from the start and the last
+    to the end (as wanted_spans places them)."""
+    spans = section_spans(abc)
+    lead = section_lead(abc)
+    return [(i, 0.0 if i == 0 else max(0.0, start - lead), end - lead if i < len(spans) - 1 else duration + 1.0)
+            for i, (_, start, end) in enumerate(spans)]
+
+
+def _snapped(changes: np.ndarray, start: float, end: float) -> tuple[float, float]:
+    """A run of chosen words' edges moved to where the sung pitch changes, when that is close."""
+    def snap(value: float) -> float:
+        if len(changes):
+            near = float(changes[np.argmin(np.abs(changes - value))])
+            if abs(near - value) <= writtenharmony.SNAP:
+                return near
+        return value
+    at, to = snap(start), snap(end)
+    return at, max(at, to)
 
 
 def wanted_spans(abc: str | None, sections: dict[str, list[str]], duration: float) -> list[tuple[float, float, list[str]]]:
@@ -1038,14 +1060,14 @@ class _Sung:
         self.word_stacks: dict[str, list[list[str]]] = {}        # the voices of the sections it has words in
         painted = {k: v for k, v in (request.get("words") or {}).items() if k in chosen}
         if painted:
-            where = harmonywords.Placer(abc, sung_midi, section_lead(abc))
+            changes = writtenharmony.sung_changes(sung_midi)
             for k, by_voice in painted.items():
                 for name, ranges in by_voice.items():
                     if name not in chosen[k]:
                         continue
                     self.word_stacks.setdefault(name, []).append(list(chosen[k]))
                     chosen[k] = [v for v in chosen[k] if v != name]
-                    self.word_spans.setdefault(name, []).extend(where.span(lo, hi) for lo, hi in ranges)
+                    self.word_spans.setdefault(name, []).extend(_snapped(changes, lo, hi) for lo, hi in ranges)
             chosen = {k: v for k, v in chosen.items() if v}
         self.spans = wanted_spans(abc, chosen, n / rate)
         self.sung = phrases(self.times, self.f0)

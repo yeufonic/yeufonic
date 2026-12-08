@@ -7,7 +7,7 @@ CTranslate2 has the process, and its libraries, to itself.
 
     python hear_worker.py <audio.npy> <model folder or name> <download root> <language>
 
-Writes "P <fraction>" as it goes and "R <json>" at the end: the segments Whisper wrote, as {"start", "end", "text"}.
+Writes "P <fraction>" as it goes and "R <json>" at the end: the segments Whisper wrote, as {"start", "end", "text", "words"}.
 """
 import json
 import sys
@@ -33,6 +33,7 @@ segments, _ = model.transcribe(audio, language=language or None, language_detect
 seconds = len(audio) / 16000
 out = []
 for seg in segments:
-    out.append({"start": round(float(seg.start), 2), "end": round(float(seg.end), 2), "text": seg.text})
+    out.append({"start": round(float(seg.start), 2), "end": round(float(seg.end), 2), "text": seg.text,
+                "words": [[round(float(w.start), 2), round(float(w.end), 2), w.word] for w in (seg.words or [])]})
     print("P", min(1.0, float(seg.end) / seconds) if seconds > 0 else 1.0, flush=True)
 print("R", json.dumps(out), flush=True)

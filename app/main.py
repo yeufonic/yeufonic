@@ -4359,8 +4359,8 @@ class VocalHarmonyIn(BaseModel):
     voices: dict[str, dict[str, float]] = Field(default_factory=dict)
     # On a take sung in a recorded voice: "yue2" has YuE2's own voice sing the harmony, from the render it kept.
     sung_by: Literal["take", "yue2"] = "take"
-    # A voice that sings only some words of a section: {section: {voice: [[first tick, last tick], ...]}} (#91).
-    words: dict[str, dict[str, list[list[int]]]] = Field(default_factory=dict)
+    # A voice that sings only some words of a section: {section: {voice: [[start, end], ...]}}, seconds (#91).
+    words: dict[str, dict[str, list[list[float]]]] = Field(default_factory=dict)
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
     # only in that lane, and the harmony take keeps it.
     abc: str | None = Field(None, max_length=200_000)
@@ -4394,12 +4394,48 @@ def _harmony_in_audio(take: dict) -> bool:
 
 
 @app.get("/api/takes/{take_id}/vocal-harmony/words")
-async def vocal_harmony_words(take_id: str) -> dict:
-    """The words of each section of a take's score, in lines, with their ticks, to choose which a harmony voice
-    sings: the score's own words, or its lyrics fitted to its notes."""
+async def vocal_harmony_words(take_id: str):
+    """The take's words in their lyric lines, by the section each line is sung in, with the seconds each word is sung
+    over, to choose which a harmony voice sings (#91).  Its vocal is separated first and then heard by Whisper, once
+    each: until then the answer is 202 with what is being done."""
     take = _harmony_take(take_id)
-    abc = await asyncio.to_thread(harmonywords.with_words, take.get("abc"), take.get("lyrics"))
-    return {"sections": harmonywords.lines(abc)}
+    try:
+        src = jobs.harmony_source(take, "take")
+    except vocalharmony.HarmonyError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if not src["fresh"]:
+        return await _harmony_prep_answer(take, f"{take_id}|take")
+    segments = jobs.words_heard(src["vocal"])
+    if segments is None:
+        state = jobs.HARMONY_HEARING.get(take_id)
+        if state and state.get("error"):
+            jobs.HARMONY_HEARING.pop(take_id, None)
+            raise HTTPException(500, state["error"])
+        if state and state.get("done"):
+            segments = jobs.HARMONY_HEARING.pop(take_id).get("segments") or []
+        else:
+            if state is None:
+                jobs.HARMONY_HEARING[take_id] = {}
+                asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"]))
+            return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
+    windows = vocalharmony.section_windows(take.get("abc"), float(take.get("duration") or 0.0))
+    return {"sections": harmonywords.lines(take.get("lyrics"), segments, windows)}
+
+
+async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:
+    """The vocal of a take separated (on the CPU lane, as a harmony's is) before it can be auditioned or heard: queued
+    the first time, and 202 with how far that has got; the error it failed with, once."""
+    prep = jobs.HARMONY_PREP.get(key)
+    if prep and prep.get("error"):
+        jobs.HARMONY_PREP.pop(key, None)
+        raise HTTPException(500, prep["error"])
+    if prep is None:
+        jobs.HARMONY_PREP[key] = {"label": "Waiting to separate the vocal", "progress": 0.0}
+        await STEM_QUEUE.put({"kind": "harmony-prep", "id": key})
+        log.info("Queued separating the vocal of '%s' (%s) for an audition", take.get("title") or take["id"], take["id"])
+    prep = jobs.HARMONY_PREP.get(key) or {}
+    return JSONResponse({"preparing": True, "label": prep.get("label") or "Separating the vocal",
+                         "progress": prep.get("progress") or 0.0}, status_code=202)
 
 
 def _harmony_score(take: dict, body: "VocalHarmonyIn") -> str | None:
@@ -4487,23 +4523,12 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     if body.section not in request["sections"] and int(body.section) not in writtenharmony.written_sections(abc):
         raise HTTPException(400, "choose a harmony voice for this section first")
     sung_by = request.get("sung_by") or "take"
-    key = f"{take_id}|{sung_by}"
-    prep = jobs.HARMONY_PREP.get(key)
-    if prep and prep.get("error"):
-        jobs.HARMONY_PREP.pop(key, None)
-        raise HTTPException(500, prep["error"])
     try:
         src = jobs.harmony_source(take, sung_by)
     except vocalharmony.HarmonyError as exc:
         raise HTTPException(400, str(exc)) from None
     if not src["fresh"]:
-        if prep is None:
-            jobs.HARMONY_PREP[key] = {"label": "Waiting to separate the vocal", "progress": 0.0}
-            await STEM_QUEUE.put({"kind": "harmony-prep", "id": key})
-            log.info("Queued separating the vocal of '%s' (%s) for an audition", take.get("title") or take_id, take_id)
-        prep = jobs.HARMONY_PREP.get(key) or {}
-        return JSONResponse({"preparing": True, "label": prep.get("label") or "Separating the vocal",
-                             "progress": prep.get("progress") or 0.0}, status_code=202)
+        return await _harmony_prep_answer(take, f"{take_id}|{sung_by}")
     info = jobs.read_flac_streaminfo(src["dry"])
     rate = info.sample_rate if info else 48000
 

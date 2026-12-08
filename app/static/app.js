@@ -19430,7 +19430,7 @@ function vocalHarmonyVoiceName(id) {
 }
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
   busy: false, hearing: null, player: null, asking: 0, heard: [], written: [], score: null,
-  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false };
+  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "" };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
    none) } for one still to be rendered, or null where there is no harmony to choose. */
@@ -19510,8 +19510,9 @@ function vocalHarmonyTakeUp(take) {
   VocalHarmony.picks = {};
   VocalHarmony.mix = {};
   VocalHarmony.lines = null;          // the take's words by section, once asked for (vocalHarmonyLoadWords)
+  VocalHarmony.wordsWait = '';
   VocalHarmony.wordsOpen = {};
-  VocalHarmony.wordsOn = {};          // {section: {voice: [the from-ticks of the words it sings]}}; none: all of them
+  VocalHarmony.wordsOn = {};          // {section: {voice: [the starts, in seconds, of the words it sings]}}; none: all of them
   VocalHarmony.wordRanges = {};       // as a take's own harmony has them, until the words are loaded
   VocalHarmony.yue2 = false;
   VocalHarmony.byPart = false;
@@ -19719,17 +19720,27 @@ function paintVocalHarmonyMix() {
 function vocalHarmonyLoadWords(take) {
   if (VocalHarmony.lines || VocalHarmony.loadingWords) { return; }
   VocalHarmony.loadingWords = true;
+  var again = false;
   api('/api/takes/' + take.id + '/vocal-harmony/words').then(function (got) {
     var current = vocalHarmonyTake();
     if (!current || current.id !== take.id) { return; }
+    // The vocal is still being separated, or heard: asked again shortly, saying which.
+    if (got.preparing) {
+      VocalHarmony.wordsWait = got.label || '';
+      again = true;
+      paintVocalHarmony(true);
+      return;
+    }
+    VocalHarmony.wordsWait = '';
     VocalHarmony.lines = got.sections || {};
-    // A take's own choice, by ticks, onto the words.
+    // A take's own choice, by the seconds each run of words is sung over, onto the words: a word whose middle is in one.
     Object.keys(VocalHarmony.wordRanges || {}).forEach(function (at) {
       var words = vocalHarmonyWordList(at);
       Object.keys(VocalHarmony.wordRanges[at]).forEach(function (voice) {
         var ranges = VocalHarmony.wordRanges[at][voice];
         (VocalHarmony.wordsOn[at] = VocalHarmony.wordsOn[at] || {})[voice] = words.filter(function (w) {
-          return ranges.some(function (r) { return r[0] <= w.from && w.to <= r[1]; });
+          var mid = (w.from + w.to) / 2;
+          return ranges.some(function (r) { return r[0] <= mid && mid <= r[1]; });
         }).map(function (w) { return w.from; });
       });
     });
@@ -19737,7 +19748,10 @@ function vocalHarmonyLoadWords(take) {
     paintVocalHarmony(true);
   }).catch(function (err) {
     $('harmony-note').textContent = tr(err.message || String(err));
-  }).then(function () { VocalHarmony.loadingWords = false; });
+  }).then(function () {
+    VocalHarmony.loadingWords = false;
+    if (again) { setTimeout(function () { var now = vocalHarmonyTake(); if (now && now.id === take.id) { vocalHarmonyLoadWords(now); } }, 1500); }
+  });
 }
 
 function vocalHarmonyWordList(at) {
@@ -19757,7 +19771,7 @@ function vocalHarmonyWordsHtml(at, picked) {
   if (!VocalHarmony.lines) {
     var take = vocalHarmonyTake();
     if (take) { vocalHarmonyLoadWords(take); }
-    return '<span class="muted">' + esc(t('Reading the words…')) + '</span>';
+    return '<span class="muted">' + esc(VocalHarmony.wordsWait ? tr(VocalHarmony.wordsWait) + '…' : t('Reading the words…')) + '</span>';
   }
   var lines = VocalHarmony.lines[at] || [];
   if (!lines.length) { return '<span class="muted">' + esc(t('This section has no words to choose from.')) + '</span>'; }
@@ -19778,7 +19792,7 @@ function vocalHarmonyWordsHtml(at, picked) {
   }).join('');
 }
 
-// The chosen words as the server takes them: {section: {voice: [[first tick, last tick], ...]}}, for each voice that
+// The chosen words as the server takes them: {section: {voice: [[start, end], ...]}} in seconds, for each voice that
 // does not sing all of its section's words.
 function vocalHarmonyWords() {
   var out = {};
