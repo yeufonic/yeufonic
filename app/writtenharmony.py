@@ -299,18 +299,13 @@ def lines(notes: list[dict]) -> list[tuple[dict, int]]:
     return out
 
 
-def place(abc: str | None, midi: np.ndarray, lead: float) -> tuple[list[dict], int]:
-    """Each written note where it is sung: {voice (0-2), start, end (s), pitch (in the singer's octave)}, and how
-    many octaves the singer is from the score.  `midi` is the sung pitch per frame (nan where nothing is sung), `lead`
-    how far a render's sections run ahead of the score's clock (vocalharmony.section_lead)."""
-    score = read(abc)
-    written = score.written()
-    if not written:
-        return [], 0
+def lined_up(score: Score, midi: np.ndarray, lead: float) -> tuple[dict[int, float], list[tuple[float, float, float]]]:
+    """How far the sung song is from the score's clock: each section's offset, and each phrase's (score start, score
+    end, offset), all in seconds on the score's clock less `lead`.  A phrase is a run of Vocal notes between rests of a
+    beat or more."""
     secs = score.seconds
     vocal = sorted(score.of("Vocal"), key=lambda n: n["start"])
     beat = score.beat
-    # Each section's offset, then each phrase's: a phrase is a run of Vocal notes between rests of a beat or more.
     sections: dict[int, float] = {}
     phrases: list[tuple[float, float, float]] = []            # (score start, score end, offset)
     by_section: dict[int, list[dict]] = {}
@@ -329,6 +324,33 @@ def place(abc: str | None, midi: np.ndarray, lead: float) -> tuple[list[dict], i
         if group:
             shift, _ = _best(group, sections[index], PHRASE_SEARCH, PHRASE_STEP, midi)
             phrases.append((group[0][0], group[-1][1], shift))
+    return sections, phrases
+
+
+def shift_at(score: Score, sections: dict[int, float], phrases: list[tuple[float, float, float]], tick: int,
+             at: float) -> float:
+    """The offset for a moment of the score (`at`, seconds on the score's clock less the lead, at `tick`): its
+    phrase's, or the nearest phrase's within a beat, or its section's (the nearest section with sung notes)."""
+    beat = score.beat
+    inside = [p for p in phrases if p[0] - beat <= at < p[1] + beat]
+    if inside:
+        return min(inside, key=lambda p: 0 if p[0] <= at < p[1] else min(abs(at - p[0]), abs(at - p[1])))[2]
+    here = section_of(score, tick)
+    return sections[min(sections, key=lambda k: abs(k - here))] if sections else 0.0
+
+
+def place(abc: str | None, midi: np.ndarray, lead: float) -> tuple[list[dict], int]:
+    """Each written note where it is sung: {voice (0-2), start, end (s), pitch (in the singer's octave)}, and how
+    many octaves the singer is from the score.  `midi` is the sung pitch per frame (nan where nothing is sung), `lead`
+    how far a render's sections run ahead of the score's clock (vocalharmony.section_lead)."""
+    score = read(abc)
+    written = score.written()
+    if not written:
+        return [], 0
+    secs = score.seconds
+    vocal = sorted(score.of("Vocal"), key=lambda n: n["start"])
+    beat = score.beat
+    sections, phrases = lined_up(score, midi, lead)
     # The singer's octave against the score's: the Vocal notes as placed.
     gaps = []
     for start, end, shift in phrases:
@@ -347,12 +369,7 @@ def place(abc: str | None, midi: np.ndarray, lead: float) -> tuple[list[dict], i
         if line >= MOST_VOICES:
             continue
         start, end = secs(note["start"]) - lead, secs(note["start"] + note["length"]) - lead
-        inside = [p for p in phrases if p[0] - beat <= start < p[1] + beat]
-        if inside:
-            shift = min(inside, key=lambda p: 0 if p[0] <= start < p[1] else min(abs(start - p[0]), abs(start - p[1])))[2]
-        else:       # a section with no sung notes: the offset of the nearest one that has some
-            here = section_of(score, note["start"])
-            shift = sections[min(sections, key=lambda k: abs(k - here))] if sections else 0.0
+        shift = shift_at(score, sections, phrases, note["start"], start)
         start, end = max(0.0, start + shift), max(0.0, end + shift)
         if len(changes):
             for which in ("start", "end"):

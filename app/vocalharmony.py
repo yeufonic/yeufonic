@@ -38,7 +38,7 @@ try:            # Signalsmith Stretch (MIT): the pitch shifter.  Without it, the
 except ImportError:          # pragma: no cover - installed everywhere the app runs
     _stretch = None
 
-from . import score, transpose, writtenharmony
+from . import harmonywords, score, transpose, writtenharmony
 
 log = logging.getLogger("yue2.vocalharmony")
 
@@ -822,6 +822,28 @@ def kept_phrases(sung: list[tuple[float, float]], spans: list[tuple[float, float
     return kept
 
 
+WORD_PAD = 0.04      # a chosen word's stretch reaches this far past its placed edges, seconds
+WORD_JOIN = 0.2      # chosen words closer than this are sung through, seconds
+
+
+def on_words(sung: list[tuple[float, float]], spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The singing inside chosen words' stretches (a little wider, and joined where they nearly meet)."""
+    joined: list[list[float]] = []
+    for a, b in sorted(spans):
+        a, b = a - WORD_PAD, b + WORD_PAD
+        if joined and a - joined[-1][1] < WORD_JOIN:
+            joined[-1][1] = max(joined[-1][1], b)
+        else:
+            joined.append([a, b])
+    out = []
+    for start, end in sung:
+        for a, b in joined:
+            lo, hi = max(start, a), min(end, b)
+            if hi > lo:
+                out.append((lo, hi))
+    return out
+
+
 def _moving_average(values: np.ndarray, size: int) -> np.ndarray:
     if size < 2:
         return values
@@ -970,12 +992,29 @@ class _Sung:
         self.written, _ = writtenharmony.place(abc, sung_midi, section_lead(abc))
         self.written_sections = writtenharmony.written_sections(abc) if self.written else set()
         chosen = {k: v for k, v in request["sections"].items() if int(k) not in self.written_sections}
+        # A voice given words in a section (#91) sings just those there, not the whole section.
+        self.word_spans: dict[str, list[tuple[float, float]]] = {}
+        self.word_stacks: dict[str, list[list[str]]] = {}        # the voices of the sections it has words in
+        painted = {k: v for k, v in (request.get("words") or {}).items() if k in chosen}
+        if painted:
+            placed = harmonywords.placed(abc, sung_midi, section_lead(abc))
+            for k, by_voice in painted.items():
+                for name, ranges in by_voice.items():
+                    if name not in chosen[k]:
+                        continue
+                    self.word_stacks.setdefault(name, []).append(list(chosen[k]))
+                    chosen[k] = [v for v in chosen[k] if v != name]
+                    for lo, hi in ranges:
+                        self.word_spans.setdefault(name, []).extend(
+                            (w["at"], w["to"]) for w in placed if w["section"] == int(k) and lo <= w["index"] <= hi)
+            chosen = {k: v for k, v in chosen.items() if v}
         self.spans = wanted_spans(abc, chosen, n / rate)
         self.sung = phrases(self.times, self.f0)
         self.sung_midi = sung_midi
         self.request = request
         # Each voice that is wanted anywhere; each section keeps its own voices.
-        self.names = sorted({name for _, _, voices in self.spans for name in voices}, key=list(VOICES).index)
+        self.names = sorted({name for _, _, voices in self.spans for name in voices} | set(self.word_spans),
+                            key=list(VOICES).index)
 
     def voices(self, first: int = 0, last: int | None = None, say=None, keep=None) -> tuple[np.ndarray, int]:
         """The harmony voices, stereo, over pitch frames first..last (all of the song by default), and the most
@@ -995,13 +1034,15 @@ class _Sung:
                 say(0.2 + 0.6 * number / max(1, len(self.names)), "Singing the harmony")
             spec = VOICES[name]
             kept = kept_phrases(self.sung, [(a, b) for a, b, voices in self.spans if name in voices])
+            kept = sorted(kept + on_words(self.sung, self.word_spans.get(name, [])))
             used = max(used, len(kept))
             kept = [(a - offset, b - offset) for a, b in kept if b > offset and a < offset + n / rate]
             if not kept:
                 continue
             # Where this voice sits in its stack decides how late and how far off tune it is; a voice in stacks of
             # different sizes takes the spread of the largest.  Its level and place are the user's.
-            stack = max((voices for _, _, voices in self.spans if name in voices), key=len)
+            stack = max([voices for _, _, voices in self.spans if name in voices] + self.word_stacks.get(name, []),
+                        key=len)
             ms, cents = SPREAD[len(stack)][stack.index(name)]
             mix = self.request.get("voices", {}).get(name) or {}
             level = float(mix.get("level_db", spec["level_db"]))
