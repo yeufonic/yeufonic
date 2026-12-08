@@ -37,9 +37,21 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## 0.0.82 (2026-12-08)
+
+- **Harmony on the words you choose.** On a take with its audio, **Words** on a section with a harmony voice opens its
+  lyrics with a row for each voice: press or drag along words to choose which ones that voice sings, so one voice can
+  carry a whole chorus while another joins only on the ends of its lines. The words are placed by listening to the
+  take's vocal, so they follow the singing rather than the score, and are written as the lyrics have them. A section
+  where nothing is sung offers no voices. [Vocal harmony in the guide](app/static/guide.md#vocal-harmony)
+- **Clearer harmony voices.** A third, and every voice below the lead, is now the retuned lead as it is, brighter and
+  with clearer words.
+- **The harmony box is wider,** with a section's voices side by side when choosing words, and a section's
+  buttons kept together on its line in every language.
+
 ## 0.0.81 (2026-12-08)
 
-- **Cleaner vocal harmony.** The harmony voices are retuned with Signalsmith Stretch, a far cleaner pitch shifter than
+- **Cleaner vocal harmony.** The harmony voices are retuned with Signalsmith Stretch, a cleaner pitch shifter than
   the one before, most of all where a voice is heard on its own, as a harmony stem. Where the sung pitch is lost for a
   moment (a consonant, a breath), a harmony now keeps its interval rather than dropping to the lead's own note.
   A voice taken up or down keeps the lead's tone, rather than sounding small and bright (or big and dark) the
