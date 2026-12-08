@@ -19430,7 +19430,7 @@ function vocalHarmonyVoiceName(id) {
 }
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
   busy: false, hearing: null, player: null, asking: 0, heard: [], written: [], score: null,
-  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "" };
+  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "", unsung: null, wordsFailed: false };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
    none) } for one still to be rendered, or null where there is no harmony to choose. */
@@ -19511,6 +19511,8 @@ function vocalHarmonyTakeUp(take) {
   VocalHarmony.mix = {};
   VocalHarmony.lines = null;          // the take's words by section, once asked for (vocalHarmonyLoadWords)
   VocalHarmony.wordsWait = '';
+  VocalHarmony.unsung = null;         // the sections where nothing is sung, with the words
+  VocalHarmony.wordsFailed = false;
   VocalHarmony.wordsOpen = {};
   VocalHarmony.wordsOn = {};          // {section: {voice: [the starts, in seconds, of the words it sings]}}; none: all of them
   VocalHarmony.wordRanges = {};       // as a take's own harmony has them, until the words are loaded
@@ -19607,12 +19609,17 @@ function paintVocalHarmony(force) {
         start: span.whole ? '' : clock(sectionStart(span, index, lead))
       };
     });
+  // Heard, the take's words (and where it is sung) are asked for as the box opens: they decide which sections offer
+  // Words, and which have nothing sung to harmonise.
+  if (heard && take && $('harmony-box').open && !VocalHarmony.lines) { vocalHarmonyLoadWords(take); }
   $('harmony-list').innerHTML = rows.map(function (row) {
     var at = row.at;
     var penned = written.indexOf(Number(at)) >= 0;
     var picked = penned ? [] : VocalHarmony.picks[at] || [];
+    var quiet = heard && !penned && !picked.length && (VocalHarmony.unsung || []).indexOf(at) >= 0;
     var chips = penned ? '<span class="harmony-written muted" title="' + esc(t('Change them in the piano roll\'s Harmony lane')) + '">' +
-      esc(t('Notes written in the piano roll')) + '</span>' : VOCAL_HARMONY_VOICES.map(function (voice) {
+      esc(t('Notes written in the piano roll')) + '</span>' : quiet ? '<span class="harmony-written muted">' + esc(t('Nothing sung here')) +
+      '</span>' : VOCAL_HARMONY_VOICES.map(function (voice) {
       var on = picked.indexOf(voice) >= 0;
       return '<button type="button" class="chip compact' + (on ? ' active' : '') + '" data-hsec="' + esc(at) + '" data-hvoice="' + voice + '"' +
         ' aria-pressed="' + on + '">' + esc(vocalHarmonyVoiceName(voice)) + '</button>';
@@ -19627,9 +19634,10 @@ function paintVocalHarmony(force) {
       esc(hearing ? t('Stop') : t('Audition')) + '</button>' : '';
     var clear = picked.length ? '<button type="button" class="chip compact action harmony-clear" data-hclear="' + esc(at) + '" title="' +
       esc(t('Take the harmony off this section')) + '">' + esc(t('Clear')) + '</button>' : '';
-    var open = heard && picked.length && VocalHarmony.wordsOpen[at];
+    var hasWords = ((VocalHarmony.lines || {})[at] || []).length > 0;
+    var open = heard && picked.length && VocalHarmony.wordsOpen[at] && hasWords;
     var some = heard && picked.length && vocalHarmonySomeWords(at);
-    var wordsButton = heard && picked.length && at !== '-1' ? '<button type="button" class="chip compact action harmony-words-toggle' +
+    var wordsButton = heard && picked.length && at !== '-1' && hasWords ? '<button type="button" class="chip compact action harmony-words-toggle' +
       (open ? ' active' : '') + (some ? ' some' : '') + '" data-hwords="' + esc(at) + '" title="' +
       esc(t('Choose the words each voice sings')) + '">' + esc(t('Words')) + '</button>' : '';
     return '<li class="struct-row struct-fixed' + (picked.length || penned ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
@@ -19664,6 +19672,8 @@ function paintVocalHarmony(force) {
   if (heard && score.held) {
     note = t('The Harmony notes in the piano roll are sung once this score\'s other changes are rendered.');
   }
+  // While the take's words are made ready (vocalHarmonyLoadWords), the note says what is being done.
+  if (heard && !note && VocalHarmony.wordsWait) { note = tr(VocalHarmony.wordsWait) + '…'; }
   $('harmony-note').textContent = note;
   paintVocalHarmonyButton();
 }
@@ -19718,7 +19728,7 @@ function paintVocalHarmonyMix() {
 /* Harmony on chosen words (#91): under a section, a row of its words for each voice chosen there, painted on or off
    by dragging along it.  A voice with none of its words changed sings the whole section, as before. */
 function vocalHarmonyLoadWords(take) {
-  if (VocalHarmony.lines || VocalHarmony.loadingWords) { return; }
+  if (VocalHarmony.lines || VocalHarmony.loadingWords || VocalHarmony.wordsFailed) { return; }
   VocalHarmony.loadingWords = true;
   var again = false;
   api('/api/takes/' + take.id + '/vocal-harmony/words').then(function (got) {
@@ -19733,6 +19743,7 @@ function vocalHarmonyLoadWords(take) {
     }
     VocalHarmony.wordsWait = '';
     VocalHarmony.lines = got.sections || {};
+    VocalHarmony.unsung = (got.unsung || []).map(String);
     // A take's own choice, by the seconds each run of words is sung over, onto the words: a word whose middle is in one.
     Object.keys(VocalHarmony.wordRanges || {}).forEach(function (at) {
       var words = vocalHarmonyWordList(at);
@@ -19747,6 +19758,8 @@ function vocalHarmonyLoadWords(take) {
     VocalHarmony.wordRanges = {};
     paintVocalHarmony(true);
   }).catch(function (err) {
+    VocalHarmony.wordsFailed = true;      // not asked again on every repaint; opening the take again asks again
+    VocalHarmony.wordsWait = '';
     $('harmony-note').textContent = tr(err.message || String(err));
   }).then(function () {
     VocalHarmony.loadingWords = false;

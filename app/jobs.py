@@ -4006,38 +4006,47 @@ def _words_file(vocal: Path) -> Path:
     return vocal.with_name(f"{vocal.stem}.words.json")
 
 
-def words_heard(vocal: Path) -> list[dict] | None:
-    """What Whisper heard in a separated vocal (hear_words), kept beside it; None until it has heard this one."""
+def words_heard(vocal: Path) -> dict | None:
+    """What was heard in a separated vocal (run_hear_words), kept beside it: {"segments": Whisper's, with each word's
+    times, "phrases": [[start, end], ...] where it sings}; None until both are there for this vocal."""
     try:
         saved = json.loads(_words_file(vocal).read_text(encoding="utf-8"))
         info = vocal.stat()
     except (OSError, ValueError):
         return None
-    if saved.get("stamp") != [info.st_size, info.st_mtime_ns]:
+    if saved.get("stamp") != [info.st_size, info.st_mtime_ns] or "phrases" not in saved:
         return None
-    return saved.get("segments")
+    return saved
 
 
-async def run_hear_words(take_id: str, vocal: Path) -> None:
-    """A take's vocal heard word by word and kept beside it (words_heard), for the harmony panel's words.  Kept only
-    with each word's own times: an engine that gives lines alone is asked again next time."""
+async def run_hear_words(take_id: str, vocal: Path, rate: int) -> None:
+    """A take's vocal heard word by word, and where it sings (its pitch followed at `rate`, the take's), kept beside it
+    (words_heard), for the harmony panel's words.  Kept only with each word's own times: an engine that gives lines
+    alone is asked again next time."""
     entry = HARMONY_HEARING.setdefault(take_id, {})
     try:
         info = vocal.stat()
-        started = time.time()
-        segments = await hear_words(vocal)
-        log.info("Heard the words of %s for vocal harmony in %.1fs", take_id, time.time() - started)
+        try:
+            had = json.loads(_words_file(vocal).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            had = {}
+        segments = had.get("segments") if had.get("stamp") == [info.st_size, info.st_mtime_ns] else None
+        if segments is None:
+            started = time.time()
+            segments = await hear_words(vocal)
+            log.info("Heard the words of %s for vocal harmony in %.1fs", take_id, time.time() - started)
+        sung = await asyncio.to_thread(vocalharmony.sung_phrases, vocal, rate)
+        saved = {"stamp": [info.st_size, info.st_mtime_ns], "segments": segments, "phrases": sung}
         if any(seg.get("words") for seg in segments):
             file = _words_file(vocal)
             tmp = file.with_name(file.name + ".tmp")
-            tmp.write_text(json.dumps({"stamp": [info.st_size, info.st_mtime_ns], "segments": segments}),
-                           encoding="utf-8")
+            tmp.write_text(json.dumps(saved), encoding="utf-8")
             os.replace(tmp, file)
             HARMONY_HEARING.pop(take_id, None)
         else:
             log.warning("The engine gave the words of %s without their own times; they are spread over its lines "
                         "until it is rebuilt", take_id)
-            entry.update(segments=segments, done=True)
+            entry.update(saved=saved, done=True)
     except Exception as exc:  # noqa: BLE001
         log.warning("Hearing the words of %s for vocal harmony failed: %s", take_id, exc)
         entry["error"] = f"the words could not be heard: {exc}"

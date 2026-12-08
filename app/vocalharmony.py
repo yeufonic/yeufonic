@@ -334,6 +334,25 @@ def section_windows(abc: str | None, duration: float) -> list[tuple[int, float, 
             for i, (_, start, end) in enumerate(spans)]
 
 
+# A section sung for less than this, seconds, has nothing to harmonise: a breath or the edge of the next section.
+SUNG_LEAST = 3.0
+
+
+def sung_phrases(vocal: Path, rate: int) -> list[list[float]]:
+    """Where a separated vocal sings, [[start, end], ...] in seconds (phrases of its followed pitch, kept as
+    pitch_track keeps it)."""
+    voc = read_audio_kept(vocal, rate)
+    times, tracked = pitch_track(voc.mean(axis=1), rate, vocal)
+    f0, _, _, _ = clean_pitch(tracked)
+    return [[round(float(a), 2), round(float(b), 2)] for a, b in phrases(times, f0)]
+
+
+def unsung_sections(windows: list[tuple[int, float, float]], sung: list[list[float]]) -> list[int]:
+    """The sections (of section_windows) sung for less than SUNG_LEAST."""
+    return [index for index, start, end in windows
+            if sum(max(0.0, min(end, b) - max(start, a)) for a, b in sung) < SUNG_LEAST]
+
+
 def _snapped(changes: np.ndarray, start: float, end: float) -> tuple[float, float]:
     """A run of chosen words' edges moved to where the sung pitch changes, when that is close."""
     def snap(value: float) -> float:

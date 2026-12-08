@@ -4396,7 +4396,7 @@ def _harmony_in_audio(take: dict) -> bool:
 @app.get("/api/takes/{take_id}/vocal-harmony/words")
 async def vocal_harmony_words(take_id: str):
     """The take's words in their lyric lines, by the section each line is sung in, with the seconds each word is sung
-    over, to choose which a harmony voice sings (#91).  Its vocal is separated first and then heard by Whisper, once
+    over, to choose which a harmony voice sings (#91); and the sections where nothing is sung (`unsung`).  Its vocal is separated first and then heard by Whisper, once
     each: until then the answer is 202 with what is being done."""
     take = _harmony_take(take_id)
     try:
@@ -4405,21 +4405,23 @@ async def vocal_harmony_words(take_id: str):
         raise HTTPException(400, str(exc)) from None
     if not src["fresh"]:
         return await _harmony_prep_answer(take, f"{take_id}|take")
-    segments = jobs.words_heard(src["vocal"])
-    if segments is None:
+    heard = jobs.words_heard(src["vocal"])
+    if heard is None:
         state = jobs.HARMONY_HEARING.get(take_id)
         if state and state.get("error"):
             jobs.HARMONY_HEARING.pop(take_id, None)
             raise HTTPException(500, state["error"])
         if state and state.get("done"):
-            segments = jobs.HARMONY_HEARING.pop(take_id).get("segments") or []
+            heard = jobs.HARMONY_HEARING.pop(take_id).get("saved") or {}
         else:
             if state is None:
+                info = jobs.read_flac_streaminfo(src["dry"])
                 jobs.HARMONY_HEARING[take_id] = {}
-                asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"]))
+                asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
             return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
     windows = vocalharmony.section_windows(take.get("abc"), float(take.get("duration") or 0.0))
-    return {"sections": harmonywords.lines(take.get("lyrics"), segments, windows)}
+    return {"sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows),
+            "unsung": vocalharmony.unsung_sections(windows, heard.get("phrases") or [])}
 
 
 async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:
