@@ -4420,7 +4420,7 @@ async def vocal_harmony_words(take_id: str):
                 asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
             return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
     windows = vocalharmony.section_windows(take.get("abc"), float(take.get("duration") or 0.0))
-    return {"sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows),
+    return {"sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases")),
             "unsung": vocalharmony.unsung_sections(windows, heard.get("phrases") or [])}
 
 
