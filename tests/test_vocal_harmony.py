@@ -115,6 +115,22 @@ def test_a_retuned_voice_keeps_the_leads_tone_and_level():
     assert not np.any(vh.keep_formants(lead, np.zeros_like(lead), RATE))
 
 
+def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
+    # The correction dulls a third and every voice taken down for nothing; a fifth up would be a chipmunk without it.
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)
+    corrected = []
+    real = vh.keep_formants
+    monkeypatch.setattr(vh, "keep_formants", lambda lead, v, rate: corrected.append(1) or real(lead, v, rate))
+    for name, kept in (("third_above", False), ("third_below", False), ("sixth_below", False),
+                       ("octave_below", False), ("double", False), ("fifth_above", True)):
+        corrected.clear()
+        request = vh.clean_request({"sections": {"1": [name]}}, 2)
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
+        assert bool(corrected) is kept, name
+
+
 def test_the_score_sections_and_where_they_are_heard():
     spans = vh.section_spans(ABC)
     assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]

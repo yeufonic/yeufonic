@@ -51,7 +51,7 @@ VOICES: dict[str, dict] = {
     "third_above": {"steps": 2, "octaves": 0, "formant": 1.04, "level_db": -8.0, "pan": -40},
     "third_below": {"steps": -2, "octaves": 0, "formant": 0.97, "level_db": -9.0, "pan": 40},
     "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95, "level_db": -9.0, "pan": 40},
-    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -10.0, "pan": 25},
+    "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -10.0, "pan": 25, "keep_tone": True},
     "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -10.0, "pan": 0},
     "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -9.0, "pan": 20},
 }
@@ -70,8 +70,8 @@ ROOM_SECONDS, ROOM_WET = 1.4, 0.0
 # The room's reflections start this late after the voice, and hold only this band: a room, not a wash of hiss.
 ROOM_PREDELAY = 0.02
 ROOM_BAND = (250.0, 4500.0)
-# Each harmony voice is cleared below this (it would muddy the lead's low end) and set this far down above the shelf,
-# so it sits behind the lead.
+# Each harmony voice is cleared below this (it would muddy the lead's low end); one whose tone is kept (keep_formants)
+# is also set this far down above the shelf.
 VOICE_LOW_CUT = 180.0
 VOICE_SHELF_HZ, VOICE_SHELF_DB = 6500.0, -3.0
 HOP = 0.01                      # pitch frames, seconds
@@ -695,14 +695,18 @@ SHIFT_CONTEXT = 0.1
 SHIFT_JOIN = 0.03
 _warned_psola = False
 
-# A retuned voice keeps the lead's tone (its formants, which the shifter moves with the pitch: a voice taken up
-# sounds small and bright, a chipmunk, the more so the higher the lead sings).  Each moment's spectral envelope is
+# A voice taken well up (a fifth: "keep_tone" in VOICES, or a written note more than KEEP_TONE_ABOVE semitones up)
+# keeps the lead's tone (its formants, which the shifter moves with the pitch: a voice taken up sounds small and
+# bright, a chipmunk, the more so the higher it goes).  Nothing else is corrected: on a third, or any voice taken
+# down, the correction cost more than it gave, dulling the words and making each one swell and fade, and a voice
+# taken down sounded no better for it.  Each moment's spectral envelope is
 # taken by cepstral smoothing (FORMANT_LIFTER seconds of quefrency, well under a sung pitch's period) and the
 # voice's is set back to the lead's, by at most FORMANT_LIMIT_DB either way.
 FORMANT_FFT, FORMANT_HOP = 2048, 256
 FORMANT_LIFTER = 0.00083
 FORMANT_LIMIT_DB = 12.0
 FORMANT_GAP = 0.25       # runs of a voice closer than this are corrected together
+KEEP_TONE_ABOVE = 4.5
 
 
 def _frames(x: np.ndarray, n: int, hop: int, window: np.ndarray) -> np.ndarray:
@@ -992,18 +996,18 @@ def _high_cut(f: np.ndarray, at: float) -> np.ndarray:
     return 1.0 / np.sqrt(1.0 + (f / at) ** 4)
 
 
-_EQ: dict[int, np.ndarray] = {}
+_EQ: dict[tuple[int, bool], np.ndarray] = {}
 
 
-def voice_eq(mono: np.ndarray, rate: int) -> np.ndarray:
-    """A harmony voice (mono) cleared of its low end and a little darker at the top (VOICE_LOW_CUT, VOICE_SHELF_*),
-    in step with the lead (the filter's delay taken out)."""
-    h = _EQ.get(rate)
+def voice_eq(mono: np.ndarray, rate: int, shelf: bool = False) -> np.ndarray:
+    """A harmony voice (mono) cleared of its low end (VOICE_LOW_CUT) and, with `shelf`, a little darker at the top
+    (VOICE_SHELF_*), in step with the lead (the filter's delay taken out)."""
+    h = _EQ.get((rate, shelf))
     if h is None:
         def gain(f):
-            shelf = 10 ** (VOICE_SHELF_DB / 20 / (1.0 + (VOICE_SHELF_HZ / f) ** 2))
-            return _low_cut(f, VOICE_LOW_CUT) * shelf
-        h = _EQ[rate] = _fir(rate, gain)
+            top = 10 ** (VOICE_SHELF_DB / 20 / (1.0 + (VOICE_SHELF_HZ / f) ** 2)) if shelf else 1.0
+            return _low_cut(f, VOICE_LOW_CUT) * top
+        h = _EQ[(rate, shelf)] = _fir(rate, gain)
     if not np.any(mono):
         return mono.astype(np.float32, copy=True)
     lag = len(h) // 2
@@ -1129,7 +1133,8 @@ class _Sung:
             where = float(mix.get("pan", spec["pan"])) / 100.0
             shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
-            sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held)
+            sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held,
+                                spec.get("keep_tone", False))
             part = pan(sound, where) * np.float32(10 ** (level / 20))
             bus += part
             if keep:
@@ -1150,7 +1155,8 @@ class _Sung:
             ms, cents = SPREAD[len(lines)][number]
             ratio = 2.0 ** ((moved[first:last] + cents / 100.0) / 12.0)
             up = float(np.mean(moved[moved != 0])) if np.any(moved) else 0.0
-            sound = self._sound(ratio, 1.04 if up > 0 else 0.96, kept, ms, first, last, lead, times, f0, held)
+            sound = self._sound(ratio, 1.04 if up > 0 else 0.96, kept, ms, first, last, lead, times, f0, held,
+                                up > KEEP_TONE_ABOVE)
             factor, under = (1.0, -1.0, 0.0)[number], (1.0 if number == 2 else 0.0)
             part = pan(sound, where * factor) * np.float32(10 ** ((level - under) / 20))
             bus += part
@@ -1159,24 +1165,24 @@ class _Sung:
         return bus, used
 
 
-    def _sound(self, ratio, formant, kept, ms, first, last, lead, times, f0, held) -> np.ndarray:
-        """One voice, before its level and pan: the lead retuned by `ratio` over its kept phrases, shaped (voice_eq)
-        and set back `ms`.  Remembered by what it is made from (SHIFTED), so an audition asked for again with another
+    def _sound(self, ratio, formant, kept, ms, first, last, lead, times, f0, held, tone=False) -> np.ndarray:
+        """One voice, before its level and pan: the lead retuned by `ratio` over its kept phrases, with the lead's tone
+        if `tone` (keep_formants), shaped (voice_eq) and set back `ms`.  Remembered by what it is made from (SHIFTED), so an audition asked for again with another
         level, pan or voice beside it does not retune it again."""
         n, rate = len(lead), self.rate
         key = None
         if self.vocal_key:
             key = (self.vocal_key, rate, first, last, hashlib.sha1(np.ascontiguousarray(ratio).tobytes()).hexdigest(),
-                   tuple(kept), formant, ms)
+                   tuple(kept), formant, ms, tone)
             with _KEPT_LOCK:
                 hit = _SHIFTED.get(key)
                 if hit is not None:
                     _SHIFTED.move_to_end(key)
                     return hit
         copy = retune(lead, rate, times, f0, ratio, formant, active=_reach(kept))
-        if _stretch is not None:       # the older shifter keeps its own formants
+        if tone and _stretch is not None:       # the older shifter keeps its own formants
             copy = keep_formants(lead, copy, rate)
-        sound = delay(voice_eq(copy * mask_for(kept, times, held, n, rate), rate), ms, rate)
+        sound = delay(voice_eq(copy * mask_for(kept, times, held, n, rate), rate, shelf=tone), ms, rate)
         if key:
             _remember(_SHIFTED, key, sound, SHIFTED_KEPT)
         return sound
