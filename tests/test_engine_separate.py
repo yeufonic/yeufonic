@@ -107,14 +107,17 @@ class Heard:
 
     def transcribe(self, audio, **options):
         self.audio, self.options = audio, options
-        return iter([type("Seg", (), {"start": a, "end": b, "text": t}) for a, b, t in self.rows]), None
+        word = lambda a, b, t: type("Word", (), {"start": a, "end": b, "word": t})   # noqa: E731
+        return iter([type("Seg", (), {"start": a, "end": b, "text": t, "words": [word(a, b, t)]})
+                     for a, b, t in self.rows]), None
 
 
 def test_the_node_hears_with_the_options_the_cpu_uses():
     model = Heard((0.0, 2.0, " one"), (2.0, 4.0, " two"))
     seen = []
     out = hearing.hear(torch.zeros(2, 44100 * 4), 44100, "large-v3-turbo", "en", on_progress=seen.append, model=model)
-    assert out == [{"start": 0.0, "end": 2.0, "text": " one"}, {"start": 2.0, "end": 4.0, "text": " two"}]
+    assert out == [{"start": 0.0, "end": 2.0, "text": " one", "words": [[0.0, 2.0, " one"]]},
+                   {"start": 2.0, "end": 4.0, "text": " two", "words": [[2.0, 4.0, " two"]]}]
     assert seen == [0.5, 1.0]
     assert model.audio.shape == (64000,) and model.audio.dtype.name == "float32", "mono, 16 kHz"
     assert model.options == {"language": "en", "language_detection_segments": 4, "vad_filter": False, "beam_size": 5, "condition_on_previous_text": False,
