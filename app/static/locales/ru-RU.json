@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Оставить мелодию в дорожке Vocal, а ноты, наложенные на неё, перенести в дорожку Гармонии, которую поёт собственный голос дубля",
  "this score has changes besides its Harmony lane: render it to hear them": "в этой партитуре есть изменения помимо дорожки Гармонии: отрендерите её, чтобы их услышать",
  "harmonies": "гармонии",
- "Each harmony voice as a stem of its own, and the vocal without them": "Каждый голос гармонии отдельным стемом, а вокал без них"
+ "Each harmony voice as a stem of its own, and the vocal without them": "Каждый голос гармонии отдельным стемом, а вокал без них",
+ "Nothing sung here": "Здесь не поют",
+ "Choose the words each voice sings": "Выберите слова, которые поёт каждый голос",
+ "Reading the words…": "Чтение слов…",
+ "This section has no words to choose from.": "В этой части нет слов для выбора.",
+ "the words could not be heard: {exc}": "не удалось расслышать слова: {exc}",
+ "Hearing the words": "Распознавание слов",
+ "the words are given by section": "слова задаются по частям",
+ "too many runs of words": "слишком много фрагментов слов",
+ "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца"
 }

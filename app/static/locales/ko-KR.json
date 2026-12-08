@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "선율은 보컬 레인에 두고, 그 위에 쌓인 음표는 테이크 자신의 목소리가 부르는 하모니 레인으로 옮깁니다",
  "this score has changes besides its Harmony lane: render it to hear them": "이 악보에는 하모니 레인 외의 변경 사항이 있습니다: 들으려면 렌더링하세요",
  "harmonies": "하모니",
- "Each harmony voice as a stem of its own, and the vocal without them": "하모니의 각 성부를 개별 스템으로, 보컬은 하모니 없이"
+ "Each harmony voice as a stem of its own, and the vocal without them": "하모니의 각 성부를 개별 스템으로, 보컬은 하모니 없이",
+ "Nothing sung here": "여기서는 노래하지 않습니다",
+ "Choose the words each voice sings": "각 보이스가 부를 단어를 고르세요",
+ "Reading the words…": "가사를 읽는 중…",
+ "This section has no words to choose from.": "이 섹션에는 고를 단어가 없습니다.",
+ "the words could not be heard: {exc}": "가사를 들을 수 없었습니다: {exc}",
+ "Hearing the words": "가사를 듣는 중",
+ "the words are given by section": "단어는 섹션별로 지정합니다",
+ "too many runs of words": "단어 구간이 너무 많습니다",
+ "each run of words is the seconds it starts and ends at": "각 단어 구간은 시작과 끝의 초로 지정합니다"
 }

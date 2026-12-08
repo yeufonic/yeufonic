@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Lascia la melodia nella traccia Vocal e sposta le note impilate su di essa nella traccia Armonia, cantata dalla voce stessa della take",
  "this score has changes besides its Harmony lane: render it to hear them": "questa partitura ha modifiche oltre alla sua traccia Armonia: renderizzala per sentirle",
  "harmonies": "armonie",
- "Each harmony voice as a stem of its own, and the vocal without them": "Ogni voce d’armonia come stem a sé, e la voce senza di esse"
+ "Each harmony voice as a stem of its own, and the vocal without them": "Ogni voce d’armonia come stem a sé, e la voce senza di esse",
+ "Nothing sung here": "Qui non si canta",
+ "Choose the words each voice sings": "Scegli le parole che canta ogni voce",
+ "Reading the words…": "Lettura del testo…",
+ "This section has no words to choose from.": "Questa sezione non ha parole da scegliere.",
+ "the words could not be heard: {exc}": "non è stato possibile ascoltare il testo: {exc}",
+ "Hearing the words": "Ascolto del testo",
+ "the words are given by section": "le parole sono indicate per sezione",
+ "too many runs of words": "troppe sequenze di parole",
+ "each run of words is the seconds it starts and ends at": "ogni sequenza di parole è data dai secondi in cui inizia e finisce"
 }

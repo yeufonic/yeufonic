@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Houd de melodie in de Vocal-baan en verplaats de noten die erop gestapeld zijn naar de Harmonie-baan, die de eigen stem van de take zingt",
  "this score has changes besides its Harmony lane: render it to hear them": "deze partituur heeft wijzigingen naast de Harmonie-baan: render haar om ze te horen",
  "harmonies": "harmonieën",
- "Each harmony voice as a stem of its own, and the vocal without them": "Elke harmoniestem als eigen stem, en de zang zonder ze"
+ "Each harmony voice as a stem of its own, and the vocal without them": "Elke harmoniestem als eigen stem, en de zang zonder ze",
+ "Nothing sung here": "Hier wordt niet gezongen",
+ "Choose the words each voice sings": "Kies de woorden die elke stem zingt",
+ "Reading the words…": "De woorden worden gelezen…",
+ "This section has no words to choose from.": "Dit deel heeft geen woorden om uit te kiezen.",
+ "the words could not be heard: {exc}": "de woorden konden niet worden gehoord: {exc}",
+ "Hearing the words": "De woorden worden beluisterd",
+ "the words are given by section": "de woorden worden per deel gegeven",
+ "too many runs of words": "te veel reeksen woorden",
+ "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt"
 }

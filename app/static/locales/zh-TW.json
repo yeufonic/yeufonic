@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "旋律留在人聲軌，疊在其上的音符移到和聲軌，由本條錄音自己的嗓音演唱",
  "this score has changes besides its Harmony lane: render it to hear them": "這份樂譜除和聲軌外還有其他改動：算繪後才能聽到",
  "harmonies": "和聲",
- "Each harmony voice as a stem of its own, and the vocal without them": "每個和聲聲部各成一個分軌，人聲分軌不含和聲"
+ "Each harmony voice as a stem of its own, and the vocal without them": "每個和聲聲部各成一個分軌，人聲分軌不含和聲",
+ "Nothing sung here": "此處無人聲",
+ "Choose the words each voice sings": "選擇每個聲部要唱的詞",
+ "Reading the words…": "正在讀取歌詞…",
+ "This section has no words to choose from.": "此段落沒有可選擇的詞。",
+ "the words could not be heard: {exc}": "無法辨識歌詞：{exc}",
+ "Hearing the words": "正在辨識歌詞",
+ "the words are given by section": "詞按段落給出",
+ "too many runs of words": "詞段過多",
+ "each run of words is the seconds it starts and ends at": "每個詞段由其開始和結束的秒數表示"
 }

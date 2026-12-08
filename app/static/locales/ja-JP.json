@@ -3693,5 +3693,14 @@
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "メロディーはボーカルレーンに残し、その上に重ねた音符をテイク自身の声が歌うハーモニーレーンへ移動します",
  "this score has changes besides its Harmony lane: render it to hear them": "このスコアにはハーモニーレーン以外の変更があります：聴くにはレンダリングしてください",
  "harmonies": "ハーモニー",
- "Each harmony voice as a stem of its own, and the vocal without them": "ハーモニーの各声部を個別のステムに、ボーカルはハーモニーなしで"
+ "Each harmony voice as a stem of its own, and the vocal without them": "ハーモニーの各声部を個別のステムに、ボーカルはハーモニーなしで",
+ "Nothing sung here": "ここでは歌われていません",
+ "Choose the words each voice sings": "各ボイスが歌う単語を選ぶ",
+ "Reading the words…": "歌詞を読み込み中…",
+ "This section has no words to choose from.": "このセクションには選べる単語がありません。",
+ "the words could not be heard: {exc}": "歌詞を聞き取れませんでした: {exc}",
+ "Hearing the words": "歌詞を聞き取り中",
+ "the words are given by section": "単語はセクションごとに指定します",
+ "too many runs of words": "単語の範囲が多すぎます",
+ "each run of words is the seconds it starts and ends at": "各単語範囲は開始と終了の秒数で指定します"
 }
