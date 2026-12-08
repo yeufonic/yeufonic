@@ -39,6 +39,9 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Cleaner vocal harmony.** The harmony voices are retuned with Signalsmith Stretch, a far cleaner pitch shifter than
+  the one before, most of all where a voice is heard on its own, as a harmony stem. Where the sung pitch is lost for a
+  moment (a consonant, a breath), a harmony now keeps its interval rather than dropping to the lead's own note.
 - **Harmony stems.** On a take with vocal harmony, **harmonies** in the Extract stems window adds each harmony voice as
   a stem of its own (each line of the piano roll's Harmony lane too), and the vocal stem is then the lead alone, so the
   stems together make the take. They play on the take's card, and come in the zip and the DAW download like any

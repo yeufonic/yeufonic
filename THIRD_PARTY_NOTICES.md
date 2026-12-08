@@ -133,6 +133,13 @@ differ, the publisher's terms apply.
 
 ## Software
 
+### Signalsmith Stretch (vocal harmony's pitch shifter)
+
+- By Signalsmith Audio. **MIT**. Source: [Signalsmith-Audio/signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch).
+  Used through its Python binding, python-stretch, also **MIT**: [gregogiudici/python-stretch](https://github.com/gregogiudici/python-stretch).
+  Installed in the app image and by the native installers.
+- Official licence: [python-stretch LICENSE](https://github.com/gregogiudici/python-stretch/blob/main/LICENSE)
+
 ### ComfyUI (the engine)
 
 - **GPL-3.0**. Source: [comfyanonymous/ComfyUI](https://github.com/comfyanonymous/ComfyUI).

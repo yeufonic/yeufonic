@@ -15,3 +15,5 @@ faster-whisper==1.2.1
 # with PyAV left to resolve itself lyric hearing failed ("open() got an unexpected keyword argument
 # 'metadata_errors'"). Held at the version the app was tested with until faster-whisper catches up.
 av==18.1.0
+# Vocal harmony's pitch shifter: Signalsmith Stretch (MIT), through its Python binding (MIT).
+python-stretch==0.3.1

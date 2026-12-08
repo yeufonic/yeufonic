@@ -30,6 +30,11 @@ from pathlib import Path
 
 import numpy as np
 
+try:            # Signalsmith Stretch (MIT): the pitch shifter.  Without it, the older PSOLA one below.
+    import python_stretch as _stretch
+except ImportError:          # pragma: no cover - installed everywhere the app runs
+    _stretch = None
+
 from . import score, transpose, writtenharmony
 
 log = logging.getLogger("yue2.vocalharmony")
@@ -549,9 +554,70 @@ def _marks(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray) -> tuple
     return np.asarray(marks, np.int64), np.asarray(periods, np.float64), np.asarray(voiced, bool)
 
 
+# Around each stretch of one interval, this much of the vocal either side is shifted with it, so the shifter has
+# settled by the time the stretch starts; the stretches are joined by crossfades this long.
+SHIFT_CONTEXT = 0.1
+SHIFT_JOIN = 0.015
+_warned_psola = False
+
+
 def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0) -> np.ndarray:
+    """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held.  Signalsmith Stretch
+    does the shifting: each stretch of one interval is shifted whole, with context either side, and the stretches are
+    crossfaded (it cannot change its shift while it streams).  Where no pitch is held (a consonant, a breath, a frame
+    the tracker lost) the interval before is kept, so a sung line never drops back to the lead's own note for a
+    moment.  `formant` only moves the formants of the older PSOLA shifter, used where Signalsmith is missing."""
+    global _warned_psola
+    if _stretch is None:
+        if not _warned_psola:
+            log.warning("Vocal harmony: python-stretch is not installed, so the harmony is retuned with the older "
+                        "PSOLA shifter, which sounds rougher")
+            _warned_psola = True
+        return _psola(x, rate, times, f0, ratio, formant)
+    n = len(x)
+    if not n or not len(ratio):
+        return np.zeros(n, np.float32)
+    have = f0[:len(ratio)] > 0
+    if not np.any(have):
+        return x.astype(np.float32, copy=True)
+    # The interval held through unvoiced frames: the last one sung, or before the first, the first.
+    idx = np.where(have, np.arange(len(ratio)), -1)
+    np.maximum.accumulate(idx, out=idx)
+    idx[idx < 0] = int(np.argmax(have))
+    semis = np.round(12 * np.log2(np.asarray(ratio, np.float64)[idx]), 2)
+    hop = rate * HOP
+    pad, join = int(SHIFT_CONTEXT * rate), int(SHIFT_JOIN * rate)
+    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
+    out = np.zeros(n + 2 * join, np.float32)
+    edges = np.flatnonzero(np.diff(semis)) + 1
+    starts = np.concatenate([[0], edges])
+    ends = np.concatenate([edges, [len(semis)]])
+    for a, b in zip(starts, ends):
+        s0 = int(round(a * hop))
+        s1 = n if b >= len(semis) else min(n, int(round(b * hop)))
+        if s1 <= s0:
+            continue
+        if semis[a] == 0:          # unshifted: the vocal as it is
+            piece = xp[s0 + pad - join:s1 + pad + join]
+        else:
+            shifter = _stretch.Signalsmith.Stretch()
+            shifter.preset(1, rate)
+            shifter.setTransposeSemitones(float(semis[a]))
+            y = np.asarray(shifter.process(xp[s0:s1 + 2 * pad][None, :]))[0]
+            piece = y[pad - join:pad + (s1 - s0) + join]
+        w = np.ones(len(piece), np.float32)
+        f = min(2 * join, len(piece) // 2)
+        if f:
+            ramp = np.linspace(0.0, 1.0, f, dtype=np.float32)
+            w[:f], w[-f:] = ramp, ramp[::-1]
+        out[s0:s0 + len(piece)] += piece * w
+    return out[join:join + n]
+
+
+def _psola(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0) -> np.ndarray:
     """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held: TD-PSOLA.  The grains
-    are resampled by `formant` to move the formants (above 1 brighter)."""
+    are resampled by `formant` to move the formants (above 1 brighter).  Rougher than Signalsmith, which `retune`
+    uses: kept for an install without it."""
     n = len(x)
     marks, periods, voiced = _marks(x, rate, times, f0)
     hop = rate * HOP

@@ -73,6 +73,16 @@ def test_a_retuned_copy_sings_the_harmony_and_keeps_the_rhythm():
         assert abs(median_note(up, start, start + 0.26) - note) < 0.35, index
 
 
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
+    voice = sung([60], seconds=1.2, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    lost = f0.copy()
+    lost[50:60] = 0.0                     # 100 ms of a held vowel the tracker lost
+    up = vh.retune(voice, RATE, times, lost, np.full(len(f0), 2.0 ** (4 / 12)))
+    assert abs(median_note(up, 0.5, 0.6) - 64) < 0.35                        # still a third above, not the lead's own
+
+
 def test_the_score_sections_and_where_they_are_heard():
     spans = vh.section_spans(ABC)
     assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]
