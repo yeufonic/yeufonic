@@ -613,6 +613,71 @@ SHIFT_CONTEXT = 0.1
 SHIFT_JOIN = 0.03
 _warned_psola = False
 
+# A retuned voice keeps the lead's tone (its formants, which the shifter moves with the pitch: a voice taken up
+# sounds small and bright, a chipmunk, the more so the higher the lead sings).  Each moment's spectral envelope is
+# taken by cepstral smoothing (FORMANT_LIFTER seconds of quefrency, well under a sung pitch's period) and the
+# voice's is set back to the lead's, by at most FORMANT_LIMIT_DB either way.
+FORMANT_FFT, FORMANT_HOP = 2048, 256
+FORMANT_LIFTER = 0.00083
+FORMANT_LIMIT_DB = 12.0
+FORMANT_GAP = 0.25       # runs of a voice closer than this are corrected together
+
+
+def _frames(x: np.ndarray, n: int, hop: int, window: np.ndarray) -> np.ndarray:
+    xp = np.concatenate([np.zeros(n, np.float32), x.astype(np.float32), np.zeros(n + hop, np.float32)])
+    count = (len(xp) - n) // hop + 1
+    return np.fft.rfft(np.lib.stride_tricks.sliding_window_view(xp, n)[::hop][:count] * window, axis=1)
+
+
+def _envelope(spectrum: np.ndarray, lifter: int) -> np.ndarray:
+    """The log spectral envelope of each frame (rows), by keeping the cepstrum's first `lifter` coefficients."""
+    n = 2 * (spectrum.shape[1] - 1)
+    cep = np.fft.irfft(np.log(np.maximum(np.abs(spectrum), 1e-7)), n=n, axis=1)
+    cep[:, lifter:n - lifter + 1] = 0.0
+    return np.fft.rfft(cep, axis=1).real
+
+
+def keep_formants(lead: np.ndarray, voice: np.ndarray, rate: int) -> np.ndarray:
+    """`voice` (a retuned copy of `lead`, mono, in step with it) with the lead's spectral envelope: its pitch, the
+    lead's tone.  Only where the voice sounds; silent stretches stay silent."""
+    if not np.any(voice):
+        return voice
+    n, hop = FORMANT_FFT, FORMANT_HOP
+    lifter = max(8, int(round(FORMANT_LIFTER * rate)))
+    limit = FORMANT_LIMIT_DB / 20.0 * math.log(10.0)
+    window = np.hanning(n).astype(np.float32)
+    out = voice.astype(np.float32, copy=True)
+    # The runs where the voice sounds, joined across short gaps, each corrected on its own.
+    on = np.flatnonzero(np.abs(voice) > 0)
+    breaks = np.flatnonzero(np.diff(on) > FORMANT_GAP * rate)
+    starts = np.concatenate([[on[0]], on[breaks + 1]])
+    ends = np.concatenate([on[breaks], [on[-1]]]) + 1
+    for a, b in zip(starts, ends):
+        lo, hi = max(0, a - n), min(len(voice), b + n)
+        L = _frames(lead[lo:hi], n, hop, window)
+        V = _frames(voice[lo:hi], n, hop, window)
+        gain = np.clip(_envelope(L, lifter) - _envelope(V, lifter), -limit, limit)
+        fixed = V * np.exp(gain)
+        # The tone moves, not the level: each frame keeps its own energy.
+        before, after = np.sum(np.abs(V) ** 2, axis=1), np.sum(np.abs(fixed) ** 2, axis=1)
+        fixed *= np.sqrt(before / np.maximum(after, 1e-20))[:, None]
+        frames = np.fft.irfft(fixed, n=n, axis=1).astype(np.float32) * window
+        # Overlap-add, in blocks of a hop, and the windows' sum taken out.
+        per = n // hop
+        blocks = np.zeros((len(frames) + per, hop), np.float32)
+        parts = frames.reshape(len(frames), per, hop)
+        for j in range(per):
+            blocks[j:j + len(frames)] += parts[:, j]
+        # The squared window summed at each sample (constant away from the ends for a Hann window at n/8 hops).
+        wsum = np.zeros((len(frames) + per, hop), np.float32)
+        wparts = np.broadcast_to((window * window).reshape(per, hop), (len(frames), per, hop))
+        for j in range(per):
+            wsum[j:j + len(frames)] += wparts[:, j]
+        y = (blocks / np.maximum(wsum, 1e-6)).reshape(-1)[n:n + (hi - lo)]
+        keep = slice(a - lo, b - lo)
+        out[a:b] = y[keep]
+    return out
+
 
 def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0,
            active: list[tuple[float, float]] | None = None) -> np.ndarray:
@@ -988,6 +1053,8 @@ class _Sung:
                     _SHIFTED.move_to_end(key)
                     return hit
         copy = retune(lead, rate, times, f0, ratio, formant, active=_reach(kept))
+        if _stretch is not None:       # the older shifter keeps its own formants
+            copy = keep_formants(lead, copy, rate)
         sound = delay(voice_eq(copy * mask_for(kept, times, held, n, rate), rate), ms, rate)
         if key:
             _remember(_SHIFTED, key, sound, SHIFTED_KEPT)

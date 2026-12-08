@@ -42,6 +42,8 @@ cannot creep back in.
 - **Cleaner vocal harmony.** The harmony voices are retuned with Signalsmith Stretch, a far cleaner pitch shifter than
   the one before, most of all where a voice is heard on its own, as a harmony stem. Where the sung pitch is lost for a
   moment (a consonant, a breath), a harmony now keeps its interval rather than dropping to the lead's own note.
+  A voice taken up or down keeps the lead's tone, rather than sounding small and bright (or big and dark) the
+  higher (or lower) it goes.
   The harmonies are dry now, like the lead, with their low end cleared and their top a little softer, so they sit
   behind the lead; any space is the mastering rack's, or the DAW's.
 - **Quicker harmony auditions.** An audition heard again with another level, pan or voice beside it reuses the

@@ -96,6 +96,25 @@ def test_only_the_spans_asked_for_are_shifted_and_a_change_of_interval_keeps_its
     assert level(middle - 0.01, middle + 0.01) > 0.8 * level(middle - 0.3, middle - 0.1)
 
 
+def test_a_retuned_voice_keeps_the_leads_tone_and_level():
+    # A voice with a fixed resonance (a formant) at 1 kHz: shifted up, the shifter moves it to 1.26 kHz; kept, it stays.
+    t = np.arange(RATE * 2) / RATE
+    tone = sum(np.sin(2 * np.pi * 220 * k * t) / (1 + ((220 * k - 1000) / 150) ** 2) for k in range(1, 20))
+    lead = (0.3 * tone / np.max(np.abs(tone))).astype(np.float32)
+    up = sum(np.sin(2 * np.pi * 277.18 * k * t) / (1 + ((277.18 * k - 1260) / 190) ** 2) for k in range(1, 16))
+    up = (0.3 * up / np.max(np.abs(up))).astype(np.float32)
+    kept = vh.keep_formants(lead, up, RATE)
+    def centre(x):                  # where the sound's weight sits: the formant, for these
+        m = np.abs(np.fft.rfft(x[RATE // 2:RATE // 2 + 8192] * np.hanning(8192)))
+        f = np.fft.rfftfreq(8192, 1 / RATE)
+        return float(np.sum(m * f) / np.sum(m))
+    assert centre(up) - centre(lead) > 150                                      # the chipmunk
+    assert abs(centre(kept) - centre(lead)) < 0.4 * (centre(up) - centre(lead))  # mostly put back
+    level = lambda x: float(np.sqrt(np.mean(x[RATE // 4:-RATE // 4] ** 2)))      # noqa: E731
+    assert abs(20 * np.log10(level(kept) / level(up))) < 0.5
+    assert not np.any(vh.keep_formants(lead, np.zeros_like(lead), RATE))
+
+
 def test_the_score_sections_and_where_they_are_heard():
     spans = vh.section_spans(ABC)
     assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]
