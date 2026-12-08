@@ -16,7 +16,7 @@ from . import aligner
 
 # Heard words this alike (difflib's ratio of their letters) or more count as the same word.
 ALIKE = 0.6
-# Words of the lyrics Whisper did not hear are spread over the gap between the heard words either side of them, when
+# Words of the lyrics Whisper heard nothing in place of are spread over the gap between the heard words either side, when
 # that gap is no longer than this many seconds a word; past it they cannot be placed, and are left out.
 MOST_GAP_A_WORD = 2.5
 
@@ -91,7 +91,7 @@ def timed(lyrics: str | None, segments: list[dict]) -> list[dict]:
         if index is not None:
             word["at"], word["to"] = got[index][0], got[index][1]
     # Runs of words not heard: what was heard between the heard words either side of them that matched nothing (a
-    # word misheard as two), or else the time between those words, shared by the words' lengths.
+    # word misheard as two, a made-up name heard as other words), or else the time between those words.
     i = 0
     while i < len(words):
         if "at" in words[i]:
@@ -104,13 +104,22 @@ def timed(lyrics: str | None, segments: list[dict]) -> list[dict]:
         first = found[i - 1] + 1 if i > 0 else 0
         last = found[k] if k < len(words) else len(got)
         between = got[first:last]
+        if len(between) >= len(run):
+            # As many stretches of what was heard as there are words, cut where the singing pauses longest: a name
+            # sung twice and heard as "you're falling", "you'll fall in" is one word over each.
+            cuts = sorted(sorted(range(1, len(between)), key=lambda n: between[n][0] - between[n - 1][1],
+                                 reverse=True)[:len(run) - 1])
+            for w, a, b in zip(run, [0] + cuts, cuts + [len(between)]):
+                w["at"], w["to"] = between[a][0], between[b - 1][1]
+            i = k
+            continue
         if between:
             start, end = between[0][0], between[-1][1]
         elif 0 < i and k < len(words):
             start, end = words[i - 1]["to"], words[k]["at"]
         else:
             start = end = 0.0
-        if end > start and end - start <= MOST_GAP_A_WORD * len(run):
+        if end > start and (between or end - start <= MOST_GAP_A_WORD * len(run)):
             total = sum(len(_letters(w["text"])) for w in run) or 1
             at = start
             for w in run:
