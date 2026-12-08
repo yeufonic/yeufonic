@@ -727,7 +727,8 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
    **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo). Fino a tre per sezione (o quante ne consente **Voci di armonia per sezione** nelle Impostazioni, da una a sei); una terza sopra e una
    sesta sotto nei ritornelli sono un buon inizio.
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
-   destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore.
+   destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore. Se ne
+   rilasci uno mentre un ascolto suona, prosegue con il nuovo mix.
 3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
    volta attende che la voce sia separata), e **Crea take con le nuove armonie** crea la nuova take, una take a sé nello
    stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie

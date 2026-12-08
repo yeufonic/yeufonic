@@ -383,6 +383,28 @@ def test_a_section_is_auditioned_once_the_vocal_is_separated(client, monkeypatch
     assert client.post(url, json={**body, "section": "5"}).status_code == 400
 
 
+def test_an_audition_heard_again_with_another_level_is_not_retuned_again(tmp_path, monkeypatch):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.zeros((len(voice), 2), np.float32), RATE)
+    monkeypatch.setattr(vh, "_SHIFTED", vh.collections.OrderedDict())
+    monkeypatch.setattr(vh, "_DECODED", vh.collections.OrderedDict())
+    shifted = []
+    real = vh.retune
+    monkeypatch.setattr(vh, "retune", lambda *a, **k: shifted.append(1) or real(*a, **k))
+    ask = lambda level: vh.clean_request(                                                  # noqa: E731
+        {"sections": {"1": ["third_above"]}, "voices": {"third_above": {"level_db": level, "pan": 0}}}, 2)
+    first, _ = vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, ask(-6), "1", RATE)
+    made = len(shifted)
+    quieter, _ = vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, ask(-12), "1", RATE)
+    assert made and len(shifted) == made                                  # the voice was remembered, not retuned
+    assert np.allclose(quieter, first * 10 ** (-6 / 20), atol=1e-4)       # and only its level moved
+    # A vocal written again is a new vocal: its voices are made afresh.
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1) * 0.9, RATE)
+    vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, ask(-12), "1", RATE)
+    assert len(shifted) > made
+
+
 def test_an_audition_mixes_as_the_take_would(tmp_path):
     voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)

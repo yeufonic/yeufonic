@@ -726,8 +726,9 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
 1. Wähle Stimmen für einen Teil: **Terz darüber**, **Terz darunter**, **Sexte darunter**, **Quinte darüber**,
    **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen). Bis zu drei pro Teil (oder so viele, wie **Harmoniestimmen pro Teil** in den Einstellungen erlaubt, von einer bis sechs); eine Terz
    darüber und eine Sexte darunter in den Refrains sind ein guter Anfang.
-2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von
-   links nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück.
+2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von links
+   nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück. Lässt
+   du einen Regler los, während ein Vorhören läuft, spielt es mit der neuen Mischung weiter.
 3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
    (beim ersten Mal wird zuerst der Gesang getrennt), und **Take mit neuen Harmonien erstellen** macht den neuen Take,
    einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein

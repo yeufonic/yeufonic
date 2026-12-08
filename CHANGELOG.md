@@ -44,6 +44,9 @@ cannot creep back in.
   moment (a consonant, a breath), a harmony now keeps its interval rather than dropping to the lead's own note.
   The harmonies are dry now, like the lead, with their low end cleared and their top a little softer, so they sit
   behind the lead; any space is the mastering rack's, or the DAW's.
+- **Quicker harmony auditions.** An audition heard again with another level, pan or voice beside it reuses the
+  voices it has already retuned, so it comes back at once, and letting go of a Level or Pan slider while an
+  audition plays carries it on with the new mix from where it had got to.
 - **Harmony stems.** On a take with vocal harmony, **harmonies** in the Extract stems window adds each harmony voice as
   a stem of its own, dry (each line of the piano roll's Harmony lane too), and the vocal stem is then the lead alone, so the
   stems together make the take. They play on the take's card, and come in the zip and the DAW download like any

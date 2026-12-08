@@ -726,8 +726,9 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
 1. Elige voces para una sección: **Tercera arriba**, **Tercera abajo**, **Sexta abajo**, **Quinta arriba**,
    **Octava abajo** o **Doblaje** (la misma línea cantada otra vez). Hasta tres por sección (o las que permita **Voces de armonía por sección** en Ajustes, de una a seis); una tercera arriba y una
    sexta abajo en los estribillos es un buen comienzo.
-2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a
-   derecha. Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor.
+2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a derecha.
+   Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor. Si sueltas uno
+   mientras suena una audición, sigue con la nueva mezcla.
 3. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
    primera vez espera a que se separe la voz), y **Crear toma con nuevas armonías** crea la toma nueva, una toma propia en el
    mismo espacio, y esta queda como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía,

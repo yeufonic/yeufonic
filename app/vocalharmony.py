@@ -20,10 +20,13 @@ numpy only: no compiled library to install, on any platform the app runs on.  Au
 """
 from __future__ import annotations
 
+import collections
+import hashlib
 import logging
 import math
 import re
 import subprocess
+import threading
 import time
 import warnings
 from pathlib import Path
@@ -296,6 +299,47 @@ def wanted_spans(abc: str | None, sections: dict[str, list[str]], duration: floa
 
 
 # ------------------------------------------------------------------- audio io
+# A voice as auditioned, before its level and pan, kept for the next audition (Sung._sound): a few sections' worth.
+SHIFTED_KEPT = 16
+_SHIFTED: "collections.OrderedDict[tuple, np.ndarray]" = collections.OrderedDict()
+# The last takes auditioned, decoded, so the next audition does not read them again.
+DECODED_KEPT = 4
+_DECODED: "collections.OrderedDict[tuple, np.ndarray]" = collections.OrderedDict()
+_KEPT_LOCK = threading.Lock()     # auditions run in threads of their own
+
+
+def _file_key(path: Path) -> tuple | None:
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return (str(path), st.st_size, st.st_mtime_ns)
+
+
+def read_audio_kept(path: Path, rate: int) -> np.ndarray:
+    """read_audio, remembered for the last few files (auditions read the same take again and again).  The array is
+    shared: copy it before changing it."""
+    key = _file_key(path)
+    key = key and (*key, rate)
+    if key:
+        with _KEPT_LOCK:
+            data = _DECODED.get(key)
+            if data is not None:
+                _DECODED.move_to_end(key)
+                return data
+    data = read_audio(path, rate)
+    if key:
+        _remember(_DECODED, key, data, DECODED_KEPT)
+    return data
+
+
+def _remember(store: collections.OrderedDict, key: tuple, value: np.ndarray, most: int) -> None:
+    with _KEPT_LOCK:
+        store[key] = value
+        while len(store) > most:
+            store.popitem(last=False)
+
+
 def read_audio(path: Path, rate: int, channels: int = 2) -> np.ndarray:
     """A file as float32 samples (n, channels) at `rate`, through ffmpeg."""
     cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-acodec", "pcm_f32le",
@@ -849,6 +893,7 @@ class _Sung:
     def __init__(self, song: np.ndarray, voc: np.ndarray, rate: int, abc: str | None, request: dict, vocal: Path | None):
         n = min(len(song), len(voc))
         self.song, self.rate, self.n = song[:n], rate, n
+        self.vocal_key = None     # set for an audition, whose voices are remembered (_sound)
         self.lead = voc[:n].mean(axis=1)
         self.times, tracked = pitch_track(self.lead, rate, vocal)
         # The tracker's slips taken out before anything is retuned to them (clean_pitch).
@@ -898,9 +943,8 @@ class _Sung:
             where = float(mix.get("pan", spec["pan"])) / 100.0
             shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
-            copy = retune(lead, rate, times, f0, ratio, spec["formant"], active=_reach(kept))
-            copy *= mask_for(kept, times, held, n, rate)
-            part = pan(delay(voice_eq(copy, rate), ms, rate), where) * np.float32(10 ** (level / 20))
+            sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held)
+            part = pan(sound, where) * np.float32(10 ** (level / 20))
             bus += part
             if keep:
                 keep(name, part)
@@ -920,15 +964,34 @@ class _Sung:
             ms, cents = SPREAD[len(lines)][number]
             ratio = 2.0 ** ((moved[first:last] + cents / 100.0) / 12.0)
             up = float(np.mean(moved[moved != 0])) if np.any(moved) else 0.0
-            copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96, active=_reach(kept))
-            copy = voice_eq(copy * mask_for(kept, times, held, n, rate), rate)
-            place = (where, -where, 0.0)[number]
-            part = pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
+            sound = self._sound(ratio, 1.04 if up > 0 else 0.96, kept, ms, first, last, lead, times, f0, held)
+            factor, under = (1.0, -1.0, 0.0)[number], (1.0 if number == 2 else 0.0)
+            part = pan(sound, where * factor) * np.float32(10 ** ((level - under) / 20))
             bus += part
             if keep:
                 keep(f"lane-{number + 1}", part)
         return bus, used
 
+
+    def _sound(self, ratio, formant, kept, ms, first, last, lead, times, f0, held) -> np.ndarray:
+        """One voice, before its level and pan: the lead retuned by `ratio` over its kept phrases, shaped (voice_eq)
+        and set back `ms`.  Remembered by what it is made from (SHIFTED), so an audition asked for again with another
+        level, pan or voice beside it does not retune it again."""
+        n, rate = len(lead), self.rate
+        key = None
+        if self.vocal_key:
+            key = (self.vocal_key, rate, first, last, hashlib.sha1(np.ascontiguousarray(ratio).tobytes()).hexdigest(),
+                   tuple(kept), formant, ms)
+            with _KEPT_LOCK:
+                hit = _SHIFTED.get(key)
+                if hit is not None:
+                    _SHIFTED.move_to_end(key)
+                    return hit
+        copy = retune(lead, rate, times, f0, ratio, formant, active=_reach(kept))
+        sound = delay(voice_eq(copy * mask_for(kept, times, held, n, rate), rate), ms, rate)
+        if key:
+            _remember(_SHIFTED, key, sound, SHIFTED_KEPT)
+        return sound
 
 def _guarded(mix: np.ndarray, what: str) -> np.ndarray:
     peak = float(np.max(np.abs(mix))) if len(mix) else 0.0
@@ -1040,11 +1103,10 @@ def lost_words(stats: dict) -> str:
 AUDITION_BEFORE, AUDITION_AFTER = 1.0, 1.5     # seconds of the take heard around an auditioned section
 
 
-def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int) -> tuple[np.ndarray, float]:
-    """One section of the take with its harmony, as `make` would mix it (the whole request is given, so each voice is
-    set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
-    song, voc = read_audio(dry, rate), read_audio(vocal, rate)
+def _audition_window(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int):
+    song, voc = read_audio_kept(dry, rate), read_audio_kept(vocal, rate)
     sung = _Sung(song, voc, rate, abc, request, vocal)
+    sung.vocal_key = _file_key(vocal)
     written = int(section) in sung.written_sections
     picked = wanted_spans(abc, {section: request["sections"].get(section) or ([WRITTEN] if written else [])}, sung.n / rate)
     if not picked or not picked[0][2]:
@@ -1052,14 +1114,27 @@ def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: st
     a, b, _ = picked[0]
     first = max(0, int((a - AUDITION_BEFORE) / HOP))
     last = int(math.ceil(min(sung.n / rate, b + AUDITION_AFTER) / HOP))
+    return sung, first, last
+
+
+def _edges(n: int, rate: int) -> np.ndarray:
+    """An audition faded in and out over its first and last 50 ms."""
+    gain = np.ones(n, np.float32)
+    edge = min(n // 2, int(0.05 * rate))
+    if edge:
+        ramp = np.linspace(0.0, 1.0, edge, dtype=np.float32)
+        gain[:edge], gain[-edge:] = ramp, ramp[::-1]
+    return gain
+
+
+def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int) -> tuple[np.ndarray, float]:
+    """One section of the take with its harmony, as `make` would mix it (the whole request is given, so each voice is
+    set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
+    sung, first, last = _audition_window(dry, vocal, abc, request, section, rate)
     bus, _ = sung.voices(first, last)
     if not np.any(bus):
         raise HarmonyError("nothing is sung in this section, so there is nothing to harmonise")
     hop = int(round(rate * HOP))
     mix = sung.song[first * hop:first * hop + len(bus)] + room(bus, rate)
-    edge = min(len(mix) // 2, int(0.05 * rate))
-    if edge:
-        ramp = np.linspace(0.0, 1.0, edge, dtype=np.float32)[:, None]
-        mix[:edge] *= ramp
-        mix[-edge:] *= ramp[::-1]
+    mix *= _edges(len(mix), rate)[:, None]
     return _guarded(mix, "an audition"), first * HOP

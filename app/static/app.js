@@ -19719,16 +19719,22 @@ function stopVocalHarmonyAudition() {
   }
 }
 
-async function auditionVocalHarmony(at) {
+// `again`: the audition playing is made afresh with the mix as it now stands (a Level or Pan slider let go), and
+// takes over from where it had got to; the one playing goes on until then.
+async function auditionVocalHarmony(at, again) {
   var take = vocalHarmonyTake();
   if (!take) { return; }
-  if (VocalHarmony.hearing === at) { stopVocalHarmonyAudition(); $('harmony-note').textContent = ''; return; }
-  stopVocalHarmonyAudition();
-  VocalHarmony.hearing = at;
+  if (again) {
+    VocalHarmony.asking += 1;          // an answer for an earlier slider position is dropped
+  } else {
+    if (VocalHarmony.hearing === at) { stopVocalHarmonyAudition(); $('harmony-note').textContent = ''; return; }
+    stopVocalHarmonyAudition();
+    VocalHarmony.hearing = at;
+    var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
+    if (button) { button.classList.add('active'); button.textContent = t('Stop'); }
+    if (!$('audio').paused) { togglePlay(State.playing); }   // one thing playing at a time
+  }
   var ticket = VocalHarmony.asking;
-  var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
-  if (button) { button.classList.add('active'); button.textContent = t('Stop'); }
-  if (!$('audio').paused) { togglePlay(State.playing); }   // one thing playing at a time
   var sections = vocalHarmonyChosen();
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
@@ -19743,10 +19749,10 @@ async function auditionVocalHarmony(at) {
     '|' + vocalHarmonySungBy() + '|' + (score.sent ? score.abc : '');
   var kept = VocalHarmony.heard.filter(function (item) { return item.memo === memo; })[0];
   if (kept) {
-    playVocalHarmonyAudition(kept.url, ticket);
+    playVocalHarmonyAudition(kept.url, ticket, again);
     return;
   }
-  $('harmony-note').textContent = t('Making the audition…');
+  if (!again) { $('harmony-note').textContent = t('Making the audition…'); }
   try {
     for (;;) {
       var response = await fetch('/api/takes/' + take.id + '/vocal-harmony/audition', {
@@ -19769,7 +19775,7 @@ async function auditionVocalHarmony(at) {
       VocalHarmony.heard.push({ memo: memo, url: url });
       while (VocalHarmony.heard.length > 12) { URL.revokeObjectURL(VocalHarmony.heard.shift().url); }
       if (ticket !== VocalHarmony.asking) { return; }
-      await playVocalHarmonyAudition(url, ticket);
+      await playVocalHarmonyAudition(url, ticket, again);
       return;
     }
   } catch (err) {
@@ -19779,8 +19785,15 @@ async function auditionVocalHarmony(at) {
   }
 }
 
-async function playVocalHarmonyAudition(url, ticket) {
+async function playVocalHarmonyAudition(url, ticket, again) {
   var player = new Audio(url);
+  var old = again ? VocalHarmony.player : null;
+  if (old) {
+    await new Promise(function (ready) { player.addEventListener('loadedmetadata', ready, { once: true }); });
+    if (ticket !== VocalHarmony.asking || VocalHarmony.player !== old) { return; }
+    player.currentTime = Math.min(old.currentTime, player.duration || old.currentTime);
+    old.pause();
+  }
   VocalHarmony.player = player;
   player.addEventListener('ended', function () { if (VocalHarmony.player === player) { stopVocalHarmonyAudition(); } });
   $('harmony-note').textContent = '';
@@ -19920,12 +19933,19 @@ function wireVocalHarmony() {
       if (pan) { pan.textContent = vocalHarmonyPanWord(mix.pan); }
     }
   });
+  // A slider let go while an audition plays: the audition follows it, from where it had got to.
+  $('harmony-mix').addEventListener('change', function (event) {
+    var input = event.target;
+    if (!(input.dataset.hlevel || input.dataset.hpan)) { return; }
+    if (VocalHarmony.hearing !== null && VocalHarmony.player) { auditionVocalHarmony(VocalHarmony.hearing, true); }
+  });
   // A double-click puts a slider back where the voice usually sits.
   $('harmony-mix').addEventListener('dblclick', function (event) {
     var input = event.target, voice = input.dataset && (input.dataset.hlevel || input.dataset.hpan);
     if (!voice) { return; }
     input.value = String(input.dataset.hlevel ? VOCAL_HARMONY_MIX[voice].level_db : VOCAL_HARMONY_MIX[voice].pan);
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   $('harmony-make').addEventListener('click', makeVocalHarmony);
   if ($('harmony-yue2')) {

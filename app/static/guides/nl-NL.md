@@ -726,8 +726,9 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
 1. Kies stemmen voor een deel: **Terts erboven**, **Terts eronder**, **Sext eronder**, **Kwint erboven**,
    **Octaaf eronder** of **Verdubbeling** (dezelfde lijn nog eens gezongen). Tot drie per deel (of zoveel als **Harmoniestemmen per sectie** in Instellingen toestaat, van één tot zes); een terts erboven en
    een sext eronder in de refreinen is een goed begin.
-2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links
-   naar rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten.
+2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links naar
+   rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten. Laat je er een
+   los terwijl een voorbeeld speelt, dan gaat het verder met de nieuwe mix.
 3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
    eerste keer wacht tot de zang is gescheiden), en **Take maken met nieuwe harmonieën** maakt de nieuwe take, een eigen
    take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
