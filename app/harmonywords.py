@@ -111,20 +111,70 @@ def words(abc: str | None) -> list[dict]:
     return found
 
 
+class Placer:
+    """Where moments of the score are sung in the take: the score lined up with the singing once
+    (writtenharmony.lined_up), then any tick placed by the offset of the phrase it falls in."""
+
+    def __init__(self, abc: str | None, midi: np.ndarray, lead: float):
+        self.score = wh.read(abc)
+        self.lead = lead
+        self.sections, self.phrases = wh.lined_up(self.score, midi, lead)
+        self.changes = wh.sung_changes(midi)
+
+    def at(self, tick: int, of: int | None = None) -> float:
+        """Seconds into the take of a tick; `of` is the tick whose phrase decides (the start of the word it ends)."""
+        base = self.score.seconds(of if of is not None else tick) - self.lead
+        shift = wh.shift_at(self.score, self.sections, self.phrases, of if of is not None else tick, base)
+        return max(0.0, self.score.seconds(tick) - self.lead + shift)
+
+    def snap(self, value: float) -> float:
+        """To where the sung pitch changes, when that is close."""
+        if len(self.changes):
+            near = float(self.changes[np.argmin(np.abs(self.changes - value))])
+            if abs(near - value) <= wh.SNAP:
+                return near
+        return value
+
+    def span(self, first: int, last: int) -> tuple[float, float]:
+        """Where a run of words (its first and last tick) is sung, its edges snapped."""
+        at = self.snap(self.at(first))
+        to = self.snap(self.at(last, of=max(first, last - 1)))
+        return at, max(at, to)
+
+
 def placed(abc: str | None, midi: np.ndarray, lead: float) -> list[dict]:
     """words(), each with where it is sung: start and end in seconds of the take."""
+    where = Placer(abc, midi, lead)
+    return [{**word, "at": where.span(word["start"], word["end"])[0], "to": where.span(word["start"], word["end"])[1]}
+            for word in words(abc)]
+
+
+def with_words(abc: str | None, lyrics: str | None) -> str:
+    """The score with its words: its own w: lines, or the lyrics fitted to its Vocal notes as a render fits them."""
+    text = abc or ""
+    if "\nw:" in "\n" + text or not (lyrics or "").strip():
+        return text
+    try:
+        from . import aligner
+        return aligner.align_lyrics_to_abc(text, lyrics)
+    except Exception:          # the words cannot be fitted: no words to choose from
+        return text
+
+
+def lines(abc: str | None) -> dict[str, list[list[dict]]]:
+    """The words of each section in lines, for choosing them: {section: [[{text, from, to}, ...], ...]}, from and to
+    the word's ticks.  A line ends where the singing rests for a beat or more."""
     score = wh.read(abc)
-    sections, phrases = wh.lined_up(score, midi, lead)
-    changes = wh.sung_changes(midi)
-    out = []
+    beat = max(1, round(score.beat / score.seconds_per_tick))
+    out: dict[str, list[list[dict]]] = {}
+    last: dict | None = None
     for word in words(abc):
-        start = score.seconds(word["start"]) - lead
-        shift = wh.shift_at(score, sections, phrases, word["start"], start)
-        at, to = max(0.0, start + shift), max(0.0, score.seconds(word["end"]) - lead + shift)
-        if len(changes):          # its edges to where the sung pitch changes, when that is close
-            near = changes[np.argmin(np.abs(changes - at))]
-            at = near if abs(near - at) <= wh.SNAP else at
-            near = changes[np.argmin(np.abs(changes - to))]
-            to = near if abs(near - to) <= wh.SNAP and near > at else to
-        out.append({**word, "at": at, "to": to})
+        rows = out.setdefault(str(word["section"]), [])
+        starts_line = (word["text"][:1].isupper() and not re.match(r"^I\b", word["text"]) and rows
+                       and len(rows[-1]) >= 3)
+        if (not rows or last is None or last["section"] != word["section"] or word["start"] - last["end"] >= beat
+                or starts_line):
+            rows.append([])
+        rows[-1].append({"text": word["text"], "from": word["start"], "to": word["end"]})
+        last = word
     return out

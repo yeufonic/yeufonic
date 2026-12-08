@@ -164,7 +164,48 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, 
         raise ValueError("choose a harmony voice for at least one section")
     used = sorted({name for voices in picked.values() for name in voices} | ({WRITTEN} if written else set()),
                   key=list(MIXED).index)
-    return {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": _mix_of(raw, used), **_sung_by(raw)}
+    out = {"sections": {str(k): v for k, v in sorted(picked.items())}, "voices": _mix_of(raw, used), **_sung_by(raw)}
+    words = _words_of(raw.get("words"), picked)
+    if words:
+        out["words"] = words
+    return out
+
+
+MOST_WORD_RUNS = 400
+
+
+def _words_of(raw, picked: dict[int, list[str]]) -> dict:
+    """The words each voice sings in a section, where it does not sing all of them (#91): {section: {voice: [[first
+    tick, last tick], ...]}}, the score's ticks of each run of chosen words; an empty list, none of them.  Raises
+    ValueError."""
+    if not raw:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("the words are given by section")
+    out: dict[str, dict[str, list[list[int]]]] = {}
+    runs = 0
+    for key, by_voice in raw.items():
+        try:
+            index = int(key)
+        except (TypeError, ValueError):
+            raise ValueError("a section is named by its number") from None
+        if index not in picked or not isinstance(by_voice, dict):
+            continue                           # words for a section or voice no longer chosen are let go
+        for name, ranges in by_voice.items():
+            if name not in picked[index] or not isinstance(ranges, list):
+                continue
+            kept = []
+            for item in ranges:
+                if (not isinstance(item, (list, tuple)) or len(item) != 2
+                        or not all(isinstance(v, int) and not isinstance(v, bool) for v in item)
+                        or not 0 <= item[0] < item[1]):
+                    raise ValueError("each run of words is its first and last tick")
+                kept.append([item[0], item[1]])
+            runs += len(kept)
+            if runs > MOST_WORD_RUNS:
+                raise ValueError("too many runs of words")
+            out.setdefault(str(index), {})[name] = sorted(kept)
+    return out
 
 
 KIND = re.compile(r"^[a-z][a-z -]{0,39}$")
@@ -997,16 +1038,14 @@ class _Sung:
         self.word_stacks: dict[str, list[list[str]]] = {}        # the voices of the sections it has words in
         painted = {k: v for k, v in (request.get("words") or {}).items() if k in chosen}
         if painted:
-            placed = harmonywords.placed(abc, sung_midi, section_lead(abc))
+            where = harmonywords.Placer(abc, sung_midi, section_lead(abc))
             for k, by_voice in painted.items():
                 for name, ranges in by_voice.items():
                     if name not in chosen[k]:
                         continue
                     self.word_stacks.setdefault(name, []).append(list(chosen[k]))
                     chosen[k] = [v for v in chosen[k] if v != name]
-                    for lo, hi in ranges:
-                        self.word_spans.setdefault(name, []).extend(
-                            (w["at"], w["to"]) for w in placed if w["section"] == int(k) and lo <= w["index"] <= hi)
+                    self.word_spans.setdefault(name, []).extend(where.span(lo, hi) for lo, hi in ranges)
             chosen = {k: v for k, v in chosen.items() if v}
         self.spans = wanted_spans(abc, chosen, n / rate)
         self.sung = phrases(self.times, self.f0)

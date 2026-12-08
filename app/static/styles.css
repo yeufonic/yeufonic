@@ -10515,6 +10515,23 @@ body.artwork-open #settings-modal { z-index: 68; }
   box-shadow: inset 3px 0 0 rgb(var(--accent-a-rgb)); }
 .harmony-list .chip.active { background: rgb(var(--accent-a-rgb) / 0.6); border-color: rgb(var(--accent-a-rgb)); color: #fff; }
 .harmony-list .harmony-hear { margin-left: auto; }
+/* Harmony on chosen words: under a section, each voice's row of words, painted by dragging; a word it sings is lit. */
+.harmony-list .harmony-words { list-style: none; display: flex; flex-direction: column; gap: 10px; padding: 8px 10px 10px 12px;
+  margin: -2px 0 6px; border-left: 3px solid rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.06); }
+.hw-voice { display: flex; flex-direction: column; gap: 4px; }
+.hw-head { display: flex; align-items: center; gap: 6px; }
+.hw-name { font-size: 0.88em; font-weight: 600; min-width: 7em; }
+.hw-words { display: flex; flex-direction: column; gap: 3px; user-select: none; touch-action: none; }
+.hw-line { display: flex; flex-wrap: wrap; gap: 3px; }
+.hw { padding: 1px 6px; border-radius: 4px; cursor: pointer; color: var(--muted); border: 1px solid transparent; }
+.hw.on { color: #fff; background: var(--hw-colour, rgb(var(--accent-a-rgb) / 0.7)); }
+.hw-voice.hv-third_above { --hw-colour: #3f7fd0; }
+.hw-voice.hv-third_below { --hw-colour: #3a9a6a; }
+.hw-voice.hv-sixth_below { --hw-colour: #8a5cc8; }
+.hw-voice.hv-fifth_above { --hw-colour: #c8743a; }
+.hw-voice.hv-octave_below { --hw-colour: #b0466a; }
+.hw-voice.hv-double { --hw-colour: #6a7a8a; }
+.harmony-list .harmony-words-toggle.some:not(.active) { box-shadow: inset 0 -2px 0 rgb(var(--accent-a-rgb)); }
 .harmony-picked { margin-left: 8px; font-size: 0.88em; color: rgb(var(--accent-a-rgb)); }
 /* Each voice in use: its level and its place left to right. */
 .harmony-mix { display: grid; grid-template-columns: minmax(8.5em, max-content) minmax(140px, 1fr) minmax(140px, 1fr); gap: 4px 18px; align-items: center; max-width: 1040px; margin: 12px 0 14px; }

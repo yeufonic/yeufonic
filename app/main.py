@@ -43,7 +43,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, composer, config, daw, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, artwork, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -4359,6 +4359,8 @@ class VocalHarmonyIn(BaseModel):
     voices: dict[str, dict[str, float]] = Field(default_factory=dict)
     # On a take sung in a recorded voice: "yue2" has YuE2's own voice sing the harmony, from the render it kept.
     sung_by: Literal["take", "yue2"] = "take"
+    # A voice that sings only some words of a section: {section: {voice: [[first tick, last tick], ...]}} (#91).
+    words: dict[str, dict[str, list[list[int]]]] = Field(default_factory=dict)
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
     # only in that lane, and the harmony take keeps it.
     abc: str | None = Field(None, max_length=200_000)
@@ -4389,6 +4391,15 @@ def _harmony_in_audio(take: dict) -> bool:
     if not take.get("vocal_harmony") or not take.get("audio_path"):
         return False
     return not (jobs.harmony_parts(Path(take["audio_path"])) / "dry.flac").is_file()
+
+
+@app.get("/api/takes/{take_id}/vocal-harmony/words")
+async def vocal_harmony_words(take_id: str) -> dict:
+    """The words of each section of a take's score, in lines, with their ticks, to choose which a harmony voice
+    sings: the score's own words, or its lyrics fitted to its notes."""
+    take = _harmony_take(take_id)
+    abc = await asyncio.to_thread(harmonywords.with_words, take.get("abc"), take.get("lyrics"))
+    return {"sections": harmonywords.lines(abc)}
 
 
 def _harmony_score(take: dict, body: "VocalHarmonyIn") -> str | None:
