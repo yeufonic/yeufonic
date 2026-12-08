@@ -727,8 +727,16 @@ for port in "$APP_PORT" "$ENGINE_PORT"; do
   fi
 done
 
-for site in https://huggingface.co https://github.com https://pypi.org; do
-  curl -s -o /dev/null -I --max-time 15 "$site" || problem "Cannot reach $site. Check the internet connection, or a firewall or proxy."
+# A mirror of PyPI, for a network where pypi.org is slow or blocked: uv's own UV_DEFAULT_INDEX (or UV_INDEX_URL), or
+# pip's PIP_INDEX_URL.  Python packages then come from it, and it is checked here in place of pypi.org.
+PYPI="${UV_DEFAULT_INDEX:-${UV_INDEX_URL:-${PIP_INDEX_URL:-}}}"
+if [ -n "$PYPI" ]; then export UV_DEFAULT_INDEX="$PYPI"; say "Python packages from $PYPI"; else PYPI=https://pypi.org; fi
+for site in https://huggingface.co https://github.com "$PYPI"; do
+  # twice, so one slow answer is not taken for a blocked site
+  curl -s -o /dev/null -I --max-time 20 "$site" || curl -s -o /dev/null -I --max-time 30 "$site" || {
+    hint=""; [ "$site" = https://pypi.org ] && hint=" Where pypi.org is blocked, a mirror of it can be set in PIP_INDEX_URL."
+    problem "Cannot reach $site. Check the internet connection, or a firewall or proxy.$hint"
+  }
 done
 
 if [ -n "$warnings" ]; then printf '%s' "$warnings" | sed 's/^/  note: /'; fi

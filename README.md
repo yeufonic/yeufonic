@@ -1095,6 +1095,7 @@ heard back to an earlier step with **Checkpoints**.
 | The app restarts, and its log says it cannot open the database | `data/` belongs to root, because Docker created it | `sudo chown -R "$(id -u):$(id -g)" data engine-state/output`, with your ids as `APP_UID` and `APP_GID` in `.env` |
 | The page says *This host name is not allowed* | you reached it by a name not in `ALLOWED_HOSTS` | add that name or address to `ALLOWED_HOSTS` in compose.yml |
 | The Harmony slider is greyed out | the engine image is older than the app and has no `yue2_harmony` node (with yue2.cpp, no harmony patch) | `docker compose up -d --build` |
+| The installer stops with *Cannot reach https://pypi.org* | Python's package site is blocked or very slow from your network | press **Retry**; if it keeps failing, set the environment variable `PIP_INDEX_URL` to a mirror of PyPI before running the installer (on Windows in *Edit the system environment variables*), and the native installers fetch Python packages from it |
 | Chinese, Japanese or Korean words show as empty boxes | the browser has no font for them: common on a Linux desktop | install the Noto CJK fonts (`fonts-noto-cjk` on Debian and Ubuntu, `google-noto-sans-cjk-fonts` on Fedora), then reload the page |
 
 ## Contributing

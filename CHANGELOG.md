@@ -37,6 +37,12 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **A mirror for Python packages.** Where pypi.org is blocked or slow, the Windows, Mac and Linux installers fetch
+  Python packages from a mirror of it set in `PIP_INDEX_URL` (or uv's `UV_DEFAULT_INDEX`), and check that address
+  in place of pypi.org. The check of each site the installer needs is tried twice before it stops.
+
 ## 0.0.82 (2026-12-08)
 
 - **Harmony on the words you choose.** On a take with its audio, **Words** on a section with a harmony voice opens its

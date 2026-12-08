@@ -786,9 +786,19 @@ foreach ($port in $ports) {
     if (Test-Port $port) { [void]$warnings.Add("Something is already using port $port (Docker Desktop, or another copy of Yeufonic or ComfyUI?). Stop it before starting Yeufonic.") }
 }
 
-foreach ($site in @('https://huggingface.co', 'https://github.com', 'https://pypi.org', 'https://download.pytorch.org')) {
-    & curl.exe -s -o NUL -I --max-time 15 $site
-    if ($LASTEXITCODE -ne 0) { [void]$problems.Add("Cannot reach $site. Check the internet connection, or a firewall or proxy.") }
+# A mirror of PyPI, for a network where pypi.org is slow or blocked: uv's own UV_DEFAULT_INDEX (or UV_INDEX_URL), or
+# pip's PIP_INDEX_URL, set in Windows' environment variables before the installer runs.  Python packages then come
+# from it, and it is checked here in place of pypi.org.
+$pypi = @($env:UV_DEFAULT_INDEX, $env:UV_INDEX_URL, $env:PIP_INDEX_URL) | Where-Object { $_ } | Select-Object -First 1
+if ($pypi) { $env:UV_DEFAULT_INDEX = $pypi; Say "Python packages from $pypi" } else { $pypi = 'https://pypi.org' }
+foreach ($site in @('https://huggingface.co', 'https://github.com', $pypi, 'https://download.pytorch.org')) {
+    # Twice, so one slow answer is not taken for a blocked site
+    & curl.exe -s -o NUL -I --max-time 20 $site
+    if ($LASTEXITCODE -ne 0) { & curl.exe -s -o NUL -I --max-time 30 $site }
+    if ($LASTEXITCODE -ne 0) {
+        $hint = if ($site -eq 'https://pypi.org') { ' Where pypi.org is blocked, a mirror of it can be set in PIP_INDEX_URL.' } else { '' }
+        [void]$problems.Add("Cannot reach $site. Check the internet connection, or a firewall or proxy.$hint")
+    }
 }
 
 foreach ($w in $warnings) { Say "  note: $w" 'Yellow' }
