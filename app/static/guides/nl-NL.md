@@ -734,6 +734,17 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
    take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
    haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
 
+**De woorden kiezen.** Bij een take met audio krijgt een deel met woorden een knop **Woorden** zodra het een stem
+heeft. Die toont de woorden van het deel in hun regels, met een rij voor elk van zijn stemmen in de kleur van die stem.
+Druk op een woord om het voor die stem aan of uit te zetten, of sleep langs een rij om hetzelfde te doen met elk woord
+dat je passeert; **Alle** en **Geen** zetten de hele rij. Een stem zingt zijn opgelichte woorden en verder niets in
+het deel, dus de ene stem kan een heel refrein dragen terwijl een andere alleen op de regeleinden meedoet. Tot je een
+rij verandert, zingt de stem het hele deel. De woorden worden gevonden door naar de take te luisteren (de eerste keer
+nadat de zang is gescheiden), dus ze volgen de zang en niet de partituur, en staan altijd zoals je songtekst ze
+schrijft. Een deel waarin niets wordt gezongen toont *Hier wordt niet gezongen* in plaats van de stemmen.
+
+![De woorden van vocale harmonie in een refrein: een terts erboven op bijna alles, een terts eronder aan het eind van elke regel](../guide-images/harmony-words.png)
+
 **Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer
 of een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
 partituur in de editor (die van een cover, of een geschreven plan) kies je per sectie van de partituur; met een plan
@@ -1001,6 +1012,8 @@ genoeg: de render van een nummer zingt nog steeds de woorden die hij krijgt.
 
 Jam is om andere takes van een nummer dat je al hebt uit te proberen, zonder de muziek te stoppen: verander de
 klank, de sfeer, het tempo of de zanger, maak een korte ronde, luister en maak de volgende.
+
+![Jam: de seed en drie rondes in Roll History, de tweede de basis waarop de volgende verder bouwt](../guide-images/jam.png)
 
 **Openen.** Druk op **Jam** in het takepaneel, of op **J** als er een take gekozen is of speelt. Die take is de
 **Seed**: hij staat bovenaan in de **Roll-geschiedenis** en begint te spelen. Open je Jam opnieuw op dezelfde take,

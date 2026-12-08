@@ -734,6 +734,17 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
    stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
    l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
 
+**Scegliere le parole.** In una take con il suo audio, una sezione con testo ha un pulsante **Testo** appena ha una
+voce. Mostra il testo della sezione nelle sue righe, con una fila per ognuna delle sue voci, nel colore di quella voce.
+Premi una parola per attivarla o disattivarla per quella voce, o trascina lungo una fila per fare lo stesso con ogni
+parola su cui passi; **Tutti** e **Nessuno** impostano l'intera fila. Una voce canta le sue parole accese e nient'altro
+nella sezione, così una voce può portare un intero ritornello mentre un'altra entra solo a fine riga. Finché non
+cambi una fila, la voce canta tutta la sezione. Le parole si trovano ascoltando la take (la prima volta, dopo aver
+separato la voce), quindi seguono il canto e non la partitura, e sono sempre scritte come nel tuo testo. Una sezione
+dove non si canta nulla mostra *Qui non si canta* al posto delle voci.
+
+![Le parole dell'armonia vocale su un ritornello: una terza sopra quasi ovunque, una terza sotto a fine riga](../guide-images/harmony-words.png)
+
 **Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
 cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura
 nell'editor (quella di una cover, o un piano scritto) scegli per sezione della partitura; con il piano ancora da
@@ -1000,6 +1011,8 @@ basta: il render di una canzone continua a cantare le parole che riceve.
 
 Jam serve a provare altre take di un brano che hai già, senza fermare la musica: cambia il suono, l’atmosfera, il
 tempo o la voce, crea una passata breve, ascolta e creane un’altra.
+
+![Jam: il seme e tre passate in Roll History, la seconda la base su cui si costruisce la successiva](../guide-images/jam.png)
 
 **Aprirlo.** Premi **Jam** nel pannello della take, oppure **J** con una take scelta o in riproduzione. Quella take è
 il **Seed**: sta in cima alla **cronologia dei Roll** e inizia a suonare. Riaprendo Jam sulla stessa take riprendi da

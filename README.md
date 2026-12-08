@@ -125,6 +125,11 @@ Mastering a take:
 
 [![Mastering a take](docs/screenshots/mastering-take.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/mastering-take.png)
 
+Vocal harmony on the words you choose: a third above on most of a chorus, a third below only on the ends of its
+lines:
+
+[![Vocal harmony on chosen words](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+
 Organising playlists and liked songs: gather favourite takes into custom collections, browse starred tracks, sort columns by clicking their headers, and jump directly to any track's space in the library:
 
 [![Playlists](docs/screenshots/playlists.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/playlists.png)
@@ -153,7 +158,8 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   it sings, as the original YuE did, for a song that moves differently from a planned one.
 - **Vocal harmony.** YuE2 sings one line. Choose harmony voices for the sections you want (a third above on the
   choruses, say, and a sixth below), set each voice's level and where it sits left to right, and hear a section before
-  you keep it. A new song or cover gets them as it is rendered; a finished take gets a new take with them. They are
+  you keep it, and on a finished take choose the very words each voice sings. A new song or cover gets them as it is
+  rendered; a finished take gets a new take with them. They are
   sung by the take's own voice, or, on a take in a recorded voice, by YuE2's. Or write the harmony note by note in
   the piano roll's Harmony lane, on just the words you want. Each harmony voice can be a stem of its own, for a
   DAW. See the guide's *Vocal harmony*.

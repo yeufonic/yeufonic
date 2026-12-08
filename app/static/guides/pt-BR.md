@@ -734,6 +734,17 @@ acrescenta vozes de harmonia às seções que escolher, cantadas pela própria v
    como está. Uma seção com harmonia fica marcada; o **Limpar** dela tira a harmonia, e **Limpar tudo** tira de
    todas as seções.
 
+**Escolher as palavras.** Num take com áudio, uma seção com letra ganha um botão **Letra** assim que tem uma voz.
+Ele mostra a letra da seção em suas linhas, com uma fileira para cada uma das vozes, na cor daquela voz. Clique numa
+palavra para ligá-la ou desligá-la naquela voz, ou arraste ao longo de uma fileira para fazer o mesmo com cada palavra
+por onde passar; **Todos** e **Nenhum** definem a fileira inteira. Uma voz canta suas palavras acesas e nada mais na
+seção, então uma voz pode levar um refrão inteiro enquanto outra entra só no fim das linhas. Até você mudar uma
+fileira, a voz canta a seção inteira. As palavras são encontradas ouvindo o take (na primeira vez, depois de separar
+a voz), então seguem o canto e não a partitura, e sempre aparecem como a sua letra as escreve. Uma seção onde nada é
+cantado mostra *Nada é cantado aqui* no lugar das vozes.
+
+![As palavras da harmonia vocal num refrão: uma terça acima em quase tudo, uma terça abaixo no fim de cada linha](../guide-images/harmony-words.png)
+
 **Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
 take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um
 cover, ou um plano escrito) você escolhe por seção da partitura; com o plano ainda por escrever, por seção da letra, a
@@ -999,6 +1010,8 @@ basta: o render de uma música continua cantando as palavras que recebe.
 
 O Jam serve para experimentar outros takes de uma música que você já tem, sem parar a música: mude o som, o clima, o
 andamento ou a voz, faça uma passagem curta, ouça e faça outra.
+
+![Jam: a semente e três passadas no Roll History, a segunda a base sobre a qual a próxima é feita](../guide-images/jam.png)
 
 **Abrir.** Clique em **Jam** no painel do take, ou aperte **J** com um take escolhido ou tocando. Esse take é o
 **Seed**: ele fica no topo do **histórico de Rolls** e começa a tocar. Abrir o Jam de novo no mesmo take volta de onde

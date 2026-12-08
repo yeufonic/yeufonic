@@ -734,6 +734,18 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
    einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
    **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen.
 
+**Die Wörter wählen.** Bei einem Take mit Audio bekommt ein Teil mit Text einen **Text**-Knopf, sobald er eine Stimme
+hat. Er zeigt den Text des Teils in seinen Zeilen, mit einer Reihe für jede seiner Stimmen in deren Farbe. Drücke ein
+Wort, um es für diese Stimme ein- oder auszuschalten, oder zieh über eine Reihe, um dasselbe mit jedem überstrichenen
+Wort zu tun; **Alle** und **Keins** setzen die ganze Reihe. Eine Stimme singt ihre leuchtenden Wörter und sonst nichts
+in dem Teil, so kann eine Stimme einen ganzen Refrain tragen, während eine andere nur an den Zeilenenden einsetzt.
+Solange du eine Reihe nicht änderst, singt die Stimme den ganzen Teil. Die Wörter werden durch Anhören des Takes
+gefunden (beim ersten Mal, nachdem sein Gesang getrennt ist), folgen also dem Gesang statt der Partitur, und stehen
+immer so da, wie dein Songtext sie schreibt. Ein Teil, in dem nichts gesungen wird, zeigt statt der Stimmen
+*Hier wird nicht gesungen*.
+
+![Die Wörter der Gesangsharmonie in einem Refrain: eine Terz darüber auf dem Großteil, eine Terz darunter am Ende jeder Zeile](../guide-images/harmony-words.png)
+
 **Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
 neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer
 Partitur im Editor (der eines Covers oder einem geschriebenen Plan) wählst du nach Teil der Partitur; ist der Plan
@@ -1002,6 +1014,8 @@ reicht nicht: Das Rendering eines Songs singt trotzdem die Wörter, die es bekom
 
 Jam ist dafür da, andere Takes eines Songs auszuprobieren, den du schon hast, ohne die Musik anzuhalten: Klang,
 Stimmung, Tempo oder Stimme ändern, einen kurzen Durchgang erzeugen, hören und gleich den nächsten.
+
+![Jam: der Seed und drei Durchgänge in der Roll History, der zweite die Basis, auf der der nächste Roll aufbaut](../guide-images/jam.png)
 
 **Öffnen.** Drücke **Jam** im Take-Bereich oder **J**, wenn ein Take gewählt ist oder spielt. Dieser Take ist der
 **Seed**: Er steht oben im **Roll-Verlauf** und beginnt zu spielen. Öffnest du Jam wieder auf demselben Take, geht es

@@ -734,6 +734,18 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
    une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
    marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections.
 
+**Choisir les mots.** Sur une prise qui a son audio, une section avec des paroles reçoit un bouton **Paroles** dès
+qu'elle a une voix. Il montre les paroles de la section dans leurs lignes, avec une rangée pour chacune de ses voix,
+de la couleur de cette voix. Appuyez sur un mot pour l'activer ou le désactiver pour cette voix, ou faites glisser le
+long d'une rangée pour faire de même avec chaque mot survolé ; **Tous** et **Aucun** règlent toute la rangée. Une voix
+chante ses mots allumés et rien d'autre dans la section : une voix peut porter tout un refrain pendant qu'une autre
+n'entre qu'en fin de ligne. Tant que vous ne changez pas une rangée, la voix chante toute la section. Les mots sont
+trouvés en écoutant la prise (la première fois, après la séparation de sa voix) : ils suivent le chant plutôt que la
+partition, et sont toujours écrits comme dans vos paroles. Une section où rien n'est chanté affiche *Rien n'est chanté
+ici* à la place des voix.
+
+![Les mots de l'harmonie vocale sur un refrain : une tierce au-dessus sur presque tout, une tierce en dessous en fin de ligne](../guide-images/harmony-words.png)
+
 **Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise,
 ou une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition
 dans l'éditeur (celle d'une reprise, ou un plan écrit), vous choisissez par section de la partition ; avec un plan
@@ -1002,6 +1014,8 @@ suffit pas : le rendu d’une chanson chante quand même les mots qu’on lui do
 
 Jam sert à essayer d’autres prises d’une chanson que vous avez déjà, sans arrêter la musique : changez son son, son
 ambiance, son tempo ou sa voix, lancez une passe courte, écoutez, et recommencez.
+
+![Jam : la graine et trois passes dans Roll History, la deuxième étant la base de la passe suivante](../guide-images/jam.png)
 
 **L’ouvrir.** Appuyez sur **Jam** dans le panneau de la prise, ou sur **J** quand une prise est choisie ou en lecture.
 Cette prise est le **Seed** : elle se place en haut de l’**historique des Rolls** et se met à jouer. Rouvrir Jam sur

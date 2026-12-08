@@ -807,6 +807,17 @@ the sections you choose, sung by the take's own voice:
    space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
    **Clear all** takes it off every section.
 
+**Choosing the words.** On a take with its audio, a section with words gets a **Words** button once it has a voice.
+It opens the section's words in their lines, with a row for each of its voices in that voice's colour. Press a word
+to turn it on or off for that voice, or drag along a row to do the same to every word you pass; **All** and **None**
+set the whole row. A voice sings its lit words and nothing else in the section, so one voice can carry a whole chorus
+while another joins only on the ends of its lines. Until you change a row, the voice sings the whole section. The
+words are found by listening to the take (the first time, after its vocal is separated), so they follow the singing
+rather than the score, and they are always written as your lyrics have them. A section where nothing is sung says
+*Nothing sung here* in place of the voices.
+
+![Vocal harmony's Words on a chorus: a third above on most of it, a third below on the end of each line](guide-images/harmony-words.png)
+
 **A take still to be rendered** gets its harmony as it is rendered, in the same take: a new song or cover, or a take
 with its plan written. Choose the voices before you press the main button. With a score in the editor (a cover's, or a
 written plan) you choose by section of the score; with the plan still to be written, by section of the words, from
@@ -1116,6 +1127,8 @@ not enough: a song's render still sings the words it is given.
 
 Jam is for trying other takes of a song you already have, without stopping the music: change its sound, its mood,
 its tempo or its singer, roll a short pass, listen, and roll again.
+
+![Jam: the Seed and three passes in Roll History, the second the Base the next roll builds on](guide-images/jam.png)
 
 **Opening it.** Press **Jam** on the take panel, or **J** with a take chosen or playing. That take is the **Seed**: it
 sits at the top of **Roll History**. Opening or closing Jam never stops what is already playing; the main player bar stays

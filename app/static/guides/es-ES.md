@@ -734,6 +734,17 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
    mismo espacio, y esta queda como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía,
    y **Quitar todo** se la quita a todas las secciones.
 
+**Elegir las palabras.** En una toma con audio, una sección con letra tiene un botón **Letra** en cuanto tiene una
+voz. Muestra la letra de la sección en sus líneas, con una fila por cada una de sus voces, del color de esa voz. Pulsa
+una palabra para activarla o desactivarla en esa voz, o arrastra por una fila para hacer lo mismo con cada palabra por
+la que pases; **Todos** y **Ninguno** ajustan la fila entera. Una voz canta sus palabras encendidas y nada más en la
+sección, así que una voz puede llevar todo un estribillo mientras otra entra solo en los finales de verso. Hasta que
+cambies una fila, la voz canta la sección entera. Las palabras se encuentran escuchando la toma (la primera vez,
+después de separar su voz), así que siguen el canto y no la partitura, y siempre aparecen como las escribe tu letra.
+Una sección donde no se canta nada dice *Aquí no se canta* en lugar de las voces.
+
+![Las palabras de la armonía vocal en un estribillo: una tercera arriba en casi todo, una tercera abajo al final de cada verso](../guide-images/harmony-words.png)
+
 **Una toma aún por renderizar** recibe su armonía al renderizarse, en la misma toma: una canción o versión nueva, o
 una toma con su plan escrito. Elige las voces antes de pulsar el botón principal. Con una partitura en el editor (la
 de una versión o un plan escrito) eliges por sección de la partitura; con el plan aún por escribir, por sección de la
@@ -1001,6 +1012,8 @@ basta: el render de una canción sigue cantando las palabras que recibe.
 
 Jam sirve para probar otras tomas de una canción que ya tienes sin parar la música: cambia su sonido, su ambiente, su
 tempo o su voz, haz una pasada corta, escúchala y haz otra.
+
+![Jam: la semilla y tres pasadas en Roll History, la segunda la base sobre la que se construye la siguiente](../guide-images/jam.png)
 
 **Abrirlo.** Pulsa **Jam** en el panel de la toma, o **J** con una toma elegida o sonando. Esa toma es la **Semilla**:
 queda arriba del **historial de Rolls** y empieza a sonar. Si vuelves a abrir Jam en la misma toma, sigues donde lo

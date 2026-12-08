@@ -93,6 +93,8 @@
     border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top;
   }
   .guide-body th { background: var(--card-2); }
+  .guide-body img { display: block; max-width: 100%; height: auto; margin: 8px 0 16px; border-radius: 8px;
+    border: 1px solid var(--line); }
   .guide-body hr { border: 0; border-top: 1px solid var(--line); margin: 34px 0; }
   .guide-body blockquote {
     margin: 14px 0; padding: 2px 14px; border-left: 3px solid var(--accent-a); color: var(--muted);
@@ -190,6 +192,11 @@
     .then(function (text) {
       var body = document.getElementById('body');
       body.innerHTML = marked.parse(text);
+      // A picture is named from where the guide's markdown is (guide-images/ beside guide.md), as GitHub reads it.
+      body.querySelectorAll('img').forEach(function (img) {
+        var src = img.getAttribute('src') || '';
+        if (!/^([a-z]+:|\/)/i.test(src)) { img.src = new URL(src, location.origin + '{{GUIDE}}').href; }
+      });
       follow(buildToc(body, document.getElementById('toc')));
       if (location.hash) {
         var target = document.getElementById(location.hash.slice(1));
