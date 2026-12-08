@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.81 (2026-12-08)
 
 - **Cleaner vocal harmony.** The harmony voices are retuned with Signalsmith Stretch, a far cleaner pitch shifter than
   the one before, most of all where a voice is heard on its own, as a harmony stem. Where the sung pitch is lost for a
@@ -51,6 +51,9 @@ cannot creep back in.
   a stem of its own, dry (each line of the piano roll's Harmony lane too), and the vocal stem is then the lead alone, so the
   stems together make the take. They play on the take's card, and come in the zip and the DAW download like any
   other stem. [Vocal harmony in the guide](app/static/guide.md#vocal-harmony)
+- **Fix: on Windows, the app's window could stay blank on a PC that also runs Yeufonic in Docker under WSL.** WSL
+  can keep hold of the app's port on IPv6 localhost after the Docker copy stops, and the window waited on it; the
+  window now opens the app's own address when that happens.
 
 ## 0.0.80 (2026-12-07)
 

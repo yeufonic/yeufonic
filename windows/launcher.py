@@ -217,6 +217,25 @@ def port_taken(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
+def page_url(port: int) -> str:
+    """Where the window opens the app.  localhost, as it always has (the page's saved layout and choices belong to
+    that address), unless something else holds the port on IPv6 localhost: the app listens on 127.0.0.1 only, and a
+    browser tries ::1 first, so it would wait on that other program for ever.  WSL does this when a Docker copy of
+    the app has run on the same port: its relay keeps [::1]:<port> after the container stops."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.settimeout(0.5)
+            taken = probe.connect_ex(("::1", port)) == 0
+    except OSError:
+        taken = False
+    if taken:
+        record(f"Something else holds localhost:{port} on IPv6 (WSL's relay for a Docker copy, perhaps): "
+            f"opening 127.0.0.1:{port} instead.")
+        return f"http://127.0.0.1:{port}"
+    return f"http://localhost:{port}"
+
+
 def tail(path: Path, lines: int = 15) -> str:
     try:
         return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
@@ -413,7 +432,7 @@ class Launcher:
     def __init__(self, cfg: dict) -> None:
         self.cfg = cfg
         self.app_port, self.engine_port = int(cfg["app_port"]), int(cfg["engine_port"])
-        self.url = f"http://localhost:{self.app_port}"
+        self.url = page_url(self.app_port)
         self.app_url = f"http://127.0.0.1:{self.app_port}/api/health"
         self.cpp = cfg.get("engine", "comfyui").strip().lower() == "yue2cpp"
         self.engine_url = f"http://127.0.0.1:{self.engine_port}/" + ("health" if self.cpp else "system_stats")
@@ -793,7 +812,7 @@ def main() -> int:
         return 0
     if answering(f"http://127.0.0.1:{app_port}/api/health"):
         # Started some other way, such as by an older launcher: just open the page.
-        webbrowser.open(f"http://localhost:{app_port}")
+        webbrowser.open(page_url(app_port))
         return 0
     ports = [(app_port, "the app"), (engine_port, "the engine")]
     if (VOICE / "venv" / "Scripts" / "python.exe").exists():
