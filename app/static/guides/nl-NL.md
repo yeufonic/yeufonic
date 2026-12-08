@@ -761,9 +761,9 @@ harmonie terecht, waar een lager niveau het meeste verbergt.
 
 **Harmoniestems.** Bij een take met een hier gemaakte harmonie heeft het venster **Stems eruit halen** **harmonieën**,
 aangevinkt: elke harmoniestem wordt een eigen stem (*harmony-third-above* enzovoort, en *harmony-lane-1* voor een lijn
-van de Harmony-baan), zo lang als het nummer en stil waar hij niet zingt, met zijn niveau, panning en ruimte. De
-zangstem is dan alleen de leadzang, gescheiden uit de take vóór zijn harmonie, zodat de stems samen de take vormen,
-klaar voor een DAW: in de zip en in de DAW-download.
+van de Harmony-baan), zo lang als het nummer en stil waar hij niet zingt, met zijn niveau en panning, droog: zonder
+galm, voor je eigen effecten. De zangstem is dan alleen de leadzang, gescheiden uit de take vóór zijn harmonie, zodat
+de stems samen de take vormen, klaar voor een DAW: in de zip en in de DAW-download.
 
 ### Productieafwerking {#production-polish}
 

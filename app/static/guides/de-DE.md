@@ -761,9 +761,10 @@ Pegel das meiste davon verdeckt.
 
 **Harmonie-Stems.** Bei einem Take mit einer hier gemachten Harmonie hat das Fenster **Stems extrahieren**
 **Harmonien**, angehakt: Jede Harmoniestimme wird ein eigener Stem (*harmony-third-above* und so weiter, und
-*harmony-lane-1* für eine Linie der Harmony-Spur), so lang wie der Song und still, wo sie nicht singt, mit ihrem
-Pegel, Panorama und Raum. Der Gesangs-Stem ist dann die Leadstimme allein, getrennt aus dem Take vor seiner Harmonie,
-sodass die Stems zusammen den Take ergeben, bereit für eine DAW: im Zip und im DAW-Download.
+*harmony-lane-1* für eine Linie der Harmony-Spur), so lang wie der Song und still, wo sie nicht singt, mit ihrem Pegel
+und Panorama, trocken: ohne Hall, für eigene Effekte. Der Gesangs-Stem ist dann die Leadstimme allein, getrennt aus
+dem Take vor seiner Harmonie, sodass die Stems zusammen den Take ergeben, bereit für eine DAW: im Zip und im
+DAW-Download.
 
 ### Produktionsschliff {#production-polish}
 

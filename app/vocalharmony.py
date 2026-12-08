@@ -61,7 +61,16 @@ PAN_MIN, PAN_MAX = -100, 100
 # a detune (cents), so two voices never land together.
 _OFFSETS = [(18, 6), (28, -7), (36, 4), (44, -5), (24, -3), (52, 8)]
 SPREAD = {size: _OFFSETS[:size] for size in range(1, len(_OFFSETS) + 1)}
-ROOM_SECONDS, ROOM_WET = 1.4, 0.22
+# None by default: the harmonies are dry, like the lead YuE2 sings, and a room is the mastering rack's or the DAW's.
+# 0.1 is as loud, in the band the room keeps, as the old unfiltered one at 0.22.
+ROOM_SECONDS, ROOM_WET = 1.4, 0.0
+# The room's reflections start this late after the voice, and hold only this band: a room, not a wash of hiss.
+ROOM_PREDELAY = 0.02
+ROOM_BAND = (250.0, 4500.0)
+# Each harmony voice is cleared below this (it would muddy the lead's low end) and set this far down above the shelf,
+# so it sits behind the lead.
+VOICE_LOW_CUT = 180.0
+VOICE_SHELF_HZ, VOICE_SHELF_DB = 6500.0, -3.0
 HOP = 0.01                      # pitch frames, seconds
 FMIN, FMAX = 80.0, 1000.0       # the sung range the tracker looks in
 PHRASE_GAP = 0.25               # a breath shorter than this does not end a phrase
@@ -557,7 +566,7 @@ def _marks(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray) -> tuple
 # Around each stretch of one interval, this much of the vocal either side is shifted with it, so the shifter has
 # settled by the time the stretch starts; the stretches are joined by crossfades this long.
 SHIFT_CONTEXT = 0.1
-SHIFT_JOIN = 0.015
+SHIFT_JOIN = 0.03
 _warned_psola = False
 
 
@@ -718,26 +727,71 @@ def pan(y: np.ndarray, where: float) -> np.ndarray:
     return np.stack([y * math.cos(a), y * math.sin(a)], axis=1)
 
 
-def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: float = ROOM_WET) -> np.ndarray:
-    """A plain room (decaying noise, a different one each side), added to the harmonies by block convolution."""
+def _fir(rate: int, gain, taps: int = 2047) -> np.ndarray:
+    """A linear-phase FIR (odd length, delay taps // 2) with the magnitude `gain(frequency in Hz)`."""
+    freqs = np.fft.rfftfreq(taps - 1, 1.0 / rate)
+    h = np.fft.irfft(gain(np.maximum(freqs, 1e-3)), taps - 1)
+    h = np.roll(h, (taps - 1) // 2)
+    h = np.append(h, 0.0) * np.hanning(taps)
+    return h
+
+
+def _convolve(signal: np.ndarray, ir: np.ndarray, block: int = 1 << 16) -> np.ndarray:
+    """`signal` (mono) convolved with `ir`, block by block in the frequency domain: as long as the signal plus the ir."""
+    nfft = 1 << int(math.ceil(math.log2(block + len(ir) - 1)))
+    spectrum = np.fft.rfft(ir, nfft)
+    tail = np.zeros(len(signal) + nfft, np.float64)
+    for start in range(0, len(signal), block):
+        piece = signal[start:start + block]
+        if not np.any(piece):
+            continue
+        tail[start:start + nfft] += np.fft.irfft(np.fft.rfft(piece, nfft) * spectrum, nfft)
+    return tail[:len(signal) + len(ir) - 1]
+
+
+def _low_cut(f: np.ndarray, at: float) -> np.ndarray:
+    return 1.0 / np.sqrt(1.0 + (at / f) ** 4)
+
+
+def _high_cut(f: np.ndarray, at: float) -> np.ndarray:
+    return 1.0 / np.sqrt(1.0 + (f / at) ** 4)
+
+
+_EQ: dict[int, np.ndarray] = {}
+
+
+def voice_eq(stereo: np.ndarray, rate: int) -> np.ndarray:
+    """A harmony voice cleared of its low end and a little darker at the top (VOICE_LOW_CUT, VOICE_SHELF_*), in step
+    with the lead (the filter's delay taken out)."""
+    h = _EQ.get(rate)
+    if h is None:
+        def gain(f):
+            shelf = 10 ** (VOICE_SHELF_DB / 20 / (1.0 + (VOICE_SHELF_HZ / f) ** 2))
+            return _low_cut(f, VOICE_LOW_CUT) * shelf
+        h = _EQ[rate] = _fir(rate, gain)
+    lag = len(h) // 2
+    out = np.empty_like(stereo)
+    for ch in range(stereo.shape[1]):
+        out[:, ch] = _convolve(stereo[:, ch], h)[lag:lag + len(stereo)]
+    return out
+
+
+def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: float | None = None) -> np.ndarray:
+    """A plain room added to the harmonies: decaying noise, a different one each side, ROOM_PREDELAY after the voice
+    and held to ROOM_BAND."""
+    wet = ROOM_WET if wet is None else wet
+    if wet <= 0:
+        return stereo.astype(np.float32, copy=True)
     rng = np.random.default_rng(7)
     length = int(seconds * rate)
     env = np.exp(-6.9 * np.arange(length) / length)
-    block = 1 << 16
-    nfft = 1 << int(math.ceil(math.log2(block + length - 1)))
+    band = _fir(rate, lambda f: _low_cut(f, ROOM_BAND[0]) * _high_cut(f, ROOM_BAND[1]), 1023)
     out = stereo.astype(np.float32).copy()
     for ch in range(stereo.shape[1]):
-        ir = rng.standard_normal(length) * env
+        ir = _convolve(rng.standard_normal(length) * env, band)[len(band) // 2:len(band) // 2 + length]
+        ir = np.concatenate([np.zeros(int(ROOM_PREDELAY * rate)), ir])
         ir /= np.sqrt(np.sum(ir ** 2))
-        spectrum = np.fft.rfft(ir, nfft)
-        tail = np.zeros(len(stereo) + nfft, np.float64)
-        signal = stereo[:, ch]
-        for start in range(0, len(signal), block):
-            piece = signal[start:start + block]
-            if not np.any(piece):
-                continue
-            tail[start:start + nfft] += np.fft.irfft(np.fft.rfft(piece, nfft) * spectrum, nfft)
-        out[:, ch] += (wet * tail[:len(signal)]).astype(np.float32)
+        out[:, ch] += (wet * _convolve(stereo[:, ch], ir)[:len(stereo)]).astype(np.float32)
     return out
 
 
@@ -825,7 +879,7 @@ class _Sung:
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
             copy = retune(lead, rate, times, f0, ratio, spec["formant"])
             copy *= mask_for(kept, times, held, n, rate)
-            part = pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
+            part = voice_eq(pan(delay(copy, ms, rate), where), rate) * np.float32(10 ** (level / 20))
             bus += part
             if keep:
                 keep(name, part)
@@ -848,7 +902,8 @@ class _Sung:
             copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96)
             copy *= mask_for(kept, times, held, n, rate)
             place = (where, -where, 0.0)[number]
-            part = pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
+            part = voice_eq(pan(delay(copy, ms, rate), place), rate) * np.float32(
+                10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
             bus += part
             if keep:
                 keep(f"lane-{number + 1}", part)
@@ -892,11 +947,11 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
 
 def stems(dry: Path, vocal: Path, played: Path, abc: str | None, request: dict, rate: int, work: Path,
           say=None) -> tuple[list[tuple[str, Path]], Path | None]:
-    """A harmony take as stems (#90): each harmony voice on its own, and the take before its harmony, so the lead
-    can be separated with none of the harmony in it.  Each is made as `make` made it (the room is added to each voice
-    alone, which sums to the room on all of them), then given the one gain that turns their mix into the take as it
-    plays (`played`: kept from clipping, and normalised if it was).  Written to `work` as 32-bit float WAVs: the
-    voices by name ("third_above", "lane-1"), in the order they are mixed, and the take before harmony as
+    """A harmony take as stems (#90): each harmony voice on its own, dry, and the take before its harmony, so the
+    lead can be separated with none of the harmony in it; where the harmonies have a room (ROOM_WET), the room of all
+    of them as one more, "room".  Each is made as `make` made it, then given the one gain that turns their mix into
+    the take as it plays (`played`: kept from clipping, and normalised if it was).  Written to `work` as 32-bit float
+    WAVs: the voices by name ("third_above", "lane-1"), in the order they are mixed, and the take before harmony as
     "before.wav", which is None where there is no harmony to take out."""
     def step(frac: float) -> None:
         if say:
@@ -915,18 +970,21 @@ def stems(dry: Path, vocal: Path, played: Path, abc: str | None, request: dict, 
     bus, _ = sung.voices(say=lambda frac, label: step(frac * 0.8), keep=keep)
     if not raw:
         return [], None
-    mix = sung.song + room(bus, rate)
+    wet = room(bus, rate)
+    mix = sung.song + wet
     take = read_audio(played, rate)
     n = min(len(take), len(mix))
     loud = float(np.sqrt(np.mean(np.square(mix[:n], dtype=np.float64))))
     gain = float(np.sqrt(np.mean(np.square(take[:n], dtype=np.float64)))) / loud if loud > 0 else 1.0
+    wet -= bus
     out: list[tuple[str, Path]] = []
-    for number, (name, path) in enumerate(raw):
-        step(0.8 + 0.15 * number / len(raw))
+    for number, (name, path) in enumerate(raw + ([("room", None)] if np.any(wet) else [])):
+        step(0.8 + 0.15 * number / (len(raw) + 1))
         part = np.zeros_like(song)
-        voice = room(np.load(path), rate) * np.float32(gain)
+        voice = (wet if path is None else np.load(path)) * np.float32(gain)
         part[:len(voice)] = voice[:len(part)]
-        path.unlink(missing_ok=True)
+        if path is not None:
+            path.unlink(missing_ok=True)
         dest = work / f"{name}.wav"
         _write_float(dest, part, rate)
         out.append((name, dest))

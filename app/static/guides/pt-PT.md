@@ -759,9 +759,9 @@ limpa, e qualquer aspereza passa para a harmonia, onde um nível mais baixo esco
 
 **Stems de harmonia.** Num take com uma harmonia feita aqui, a janela **Extrair stems** tem **harmonias**, assinalada:
 cada voz de harmonia passa a ser um stem próprio (*harmony-third-above* e assim por diante, e *harmony-lane-1* para
-uma linha da faixa Harmony), com a duração da canção inteira e em silêncio onde não canta, com o seu nível, pan e
-sala. O stem de voz é então só a voz principal, separada do take antes da harmonia, pelo que os stems juntos formam o
-take, prontos para uma DAW: no zip e na transferência para DAW.
+uma linha da faixa Harmony), com a duração da canção inteira e em silêncio onde não canta, com o seu nível e pan,
+seco: sem reverb, para os seus próprios efeitos. O stem de voz é então só a voz principal, separada do take antes da
+harmonia, pelo que os stems juntos formam o take, prontos para uma DAW: no zip e na transferência para DAW.
 
 ### Acabamento de produção {#production-polish}
 

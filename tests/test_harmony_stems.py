@@ -84,3 +84,19 @@ def test_harmonies_alone_and_a_take_without_any(client, monkeypatch):
     # A take with no harmony: the choice is not taken up, and it gets the separator's stems as ever.
     asked, _ = stems_of(client, source["id"], ["vocals", "harmonies"])
     assert asked["stems"] == ["vocals"]
+
+
+def test_a_room_on_the_harmonies_is_a_stem_of_its_own(client, monkeypatch):
+    monkeypatch.setattr(vh, "ROOM_WET", 0.1)
+    calls = []
+    monkeypatch.setattr(jobs, "separate_stems", fake_separator(calls))
+    _, take = harmony_take(client, {"0": ["third_above"]})
+    _, made = stems_of(client, take["id"], ["vocals", "harmonies"])
+    folder = Path(made["folder"])
+    assert {p.name for p in folder.iterdir()} == {"vocals.wav", "harmony-third-above.wav", "harmony-room.wav"}
+    rate = jobs.STEM_RATE
+    whole = vh.read_audio(Path(take["audio_path"]), rate)
+    parts = [vh.read_audio(p, rate) for p in sorted(folder.iterdir())]
+    n = min(len(whole), *(len(p) for p in parts))
+    rms = lambda x: float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))     # noqa: E731
+    assert rms(sum(p[:n] for p in parts) - whole[:n]) < 0.05 * rms(whole[:n])

@@ -762,9 +762,9 @@ cache l’essentiel.
 **Stems d’harmonie.** Sur une prise avec une harmonie faite ici, la fenêtre **Extraire les stems** propose
 **harmonies**, cochée : chaque voix d’harmonie devient un stem à part (*harmony-third-above* et ainsi de suite, et
 *harmony-lane-1* pour une ligne de la piste Harmony), de toute la durée de la chanson et silencieux là où elle ne
-chante pas, avec son niveau, son panoramique et sa salle. Le stem de voix est alors la voix principale seule, séparée
-de la prise avant son harmonie, si bien que les stems réunis forment la prise, prêts pour un DAW : dans le zip et dans
-le téléchargement pour DAW.
+chante pas, avec son niveau et son panoramique, à sec : sans réverbération, pour vos propres effets. Le stem de voix
+est alors la voix principale seule, séparée de la prise avant son harmonie, si bien que les stems réunis forment la
+prise, prêts pour un DAW : dans le zip et dans le téléchargement pour DAW.
 
 ### Finition de production {#production-polish}
 

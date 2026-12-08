@@ -836,9 +836,9 @@ carried into the harmony, where a lower level hides most of it.
 
 **Harmony stems.** On a take with a harmony made here, the **Extract stems** window has **harmonies**, ticked: each
 harmony voice becomes a stem of its own (*harmony-third-above* and so on, and *harmony-lane-1* for a line of the
-Harmony lane), the whole length of the song and silent where it does not sing, with its level, pan and room. The vocal
-stem is then the lead alone, separated from the take before its harmony, so the stems together make the take, ready
-for a DAW: in the zip and in the DAW download.
+Harmony lane), the whole length of the song and silent where it does not sing, with its level and pan, and dry: no
+reverb, for your own effects. The vocal stem is then the lead alone, separated from the take before its harmony, so
+the stems together make the take, ready for a DAW: in the zip and in the DAW download.
 
 ### Production polish
 
