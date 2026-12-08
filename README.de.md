@@ -44,6 +44,7 @@ Eine Weboberfläche für [YuE2](https://github.com/multimodal-art-projection/YuE
 - **Style-LoRAs:** veröffentlichte nutzen oder mit der ComfyUI-Engine eigene aus einem Ordner voller Songs trainieren.
 - **Aufgenommene Stimmen:** eine Stimme aus deinem Gesang trainieren und jeden Take darin singen lassen.
 - **Jam:** andere Takes eines fertigen Songs ausprobieren, ohne die Musik anzuhalten: Klang, Stimmung, Tempo oder Stimme ändern und kurze Durchgänge erzeugen, die Melodie und Akkorde behalten. Siehe **[Jam](app/static/guides/de-DE.md#jam)**.
+- **Gesangsharmonie:** Harmoniestimmen auf den gewählten Teilen, gesungen von der eigenen Stimme des Takes, bis hin zu den einzelnen Wörtern, die jede Stimme singt. Siehe **[Gesangsharmonie](app/static/guides/de-DE.md#vocal-harmony)**.
 - **Songtexte und Duette:** Texte aus einem Satz entwerfen oder heraushören; Zeilen für einen Mann, eine Frau oder beide.
 - **Vintage-Mastering-Rack und 3D Space:** EQ, Kompressor, Limiter in Echtzeit; Kopfhörer-Raumklang und 5.1.
 - **Stems und DAW:** jeden Take in Spuren aufteilen oder als ZIP mit Audio, Stems, MIDI und Partitur speichern.
@@ -52,6 +53,10 @@ Eine Weboberfläche für [YuE2](https://github.com/multimodal-art-projection/YuE
 - **Take-Panel und Editor:** das linke Panel zeigt, wie der gewählte Take entstand; ein großes Fenster, in drei Spalten oder als Schritte, ist der Ort, an dem Takes entstehen und sich ändern.
 - **Fünfzehn Sprachen:** die App und ihre Anleitung, maschinell übersetzt.
 - **Beispiel-LoRAs und -Songs**, mit Yeufonic gemacht: **[Beispiele](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![Gesangsharmonie auf gewählten Wörtern](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 Alles läuft auf einem Rechner, in zwei Teilen: der App und der Engine. Keine Cloud und keine Konten; ein externes LLM für Songtexte ist optional.
 

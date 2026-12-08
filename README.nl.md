@@ -44,6 +44,7 @@ Een webinterface voor [YuE2](https://github.com/multimodal-art-projection/YuE), 
 - **Stijl-LoRA's:** gebruik gepubliceerde, of train met de ComfyUI-engine je eigen uit een map met songs.
 - **Opgenomen stemmen:** train een stem op je eigen zang en laat elke take ermee zingen.
 - **Jam:** probeer andere takes van een nummer dat je al hebt, zonder de muziek te stoppen: verander klank, sfeer, tempo of zanger en maak korte rondes die de melodie en akkoorden houden. Zie **[Jam](app/static/guides/nl-NL.md#jam)**.
+- **Vocale harmonie:** harmoniestemmen op de delen die je kiest, gezongen door de eigen stem van de take, tot de woorden die elke stem zingt. Zie **[Vocale harmonie](app/static/guides/nl-NL.md#vocal-harmony)**.
 - **Teksten en duetten:** schrijf een tekst vanuit één zin of haal hem uit een opname; regels voor een man, een vrouw of beiden.
 - **Vintage masteringrack en 3D Space:** EQ, compressor en limiter in realtime; ruimtelijk geluid op koptelefoon en 5.1.
 - **Stems en DAW:** splits een take in sporen, of bewaar hem als zip met audio, stems, MIDI en partituur.
@@ -52,6 +53,10 @@ Een webinterface voor [YuE2](https://github.com/multimodal-art-projection/YuE), 
 - **Een takepaneel en een editor:** het linkerpaneel toont hoe de gekozen take gemaakt is, en een groot venster, in drie kolommen of in stappen, is waar takes gemaakt en veranderd worden.
 - **Vijftien talen:** de app en de handleiding, automatisch vertaald.
 - **Voorbeeld-LoRA's en -songs**, gemaakt met Yeufonic: **[voorbeelden](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![Vocale harmonie op gekozen woorden](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 Alles draait op één computer, in twee delen: de app en de engine. Geen cloud en geen accounts; een externe LLM voor teksten is optioneel.
 

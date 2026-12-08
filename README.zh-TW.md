@@ -44,6 +44,7 @@
 - **風格 LoRA：**使用已發布的，或用 ComfyUI 引擎從一個歌曲資料夾訓練你自己的。
 - **錄製的嗓音：**用你自己的歌聲訓練嗓音，讓任何版本都用它來唱。
 - **Jam：**不停下音樂，嘗試現有歌曲的其他版本：改變聲音、氛圍、速度或歌手，生成保留旋律與和弦的短片段。見 **[Jam](app/static/guides/zh-TW.md#jam)**。
+- **人聲和聲：**在你選擇的段落加上和聲，由作品自己的嗓音演唱，還能選擇每個聲部唱哪些詞。見 **[人聲和聲](app/static/guides/zh-TW.md#vocal-harmony)**。
 - **歌詞與對唱：**一句話起草歌詞，或從錄音中聽寫；為男聲、女聲或合唱指定歌詞行。
 - **復古母帶機架與 3D Space：**即時 EQ、壓縮器和限制器；耳機空間聲與 5.1。
 - **分軌與 DAW：**把版本拆成音軌，或存為包含音訊、分軌、MIDI 和樂譜的 zip。
@@ -52,6 +53,10 @@
 - **版本面板和編輯器：**左側面板顯示所選版本是如何做出來的；一個大視窗（三欄或分步顯示）是製作和修改版本的地方。
 - **十五種語言：**應用程式和指南均為機器翻譯。
 - 用 Yeufonic 製作的**範例 LoRA 和歌曲**：**[範例](https://yeufonic.com/examples/)**。
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![在所選詞上的人聲和聲](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 一切都在一台電腦上執行，分為兩部分：應用程式和引擎。不用雲端，也不用帳號；寫歌詞的外部 LLM 是選用的。
 

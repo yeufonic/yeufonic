@@ -44,6 +44,7 @@ Une interface web pour [YuE2](https://github.com/multimodal-art-projection/YuE),
 - **LoRA de style :** utilisez celles qui sont publiées ou, avec le moteur ComfyUI, entraînez les vôtres sur un dossier de morceaux.
 - **Voix enregistrées :** entraînez une voix sur votre propre chant et faites chanter n’importe quelle prise avec elle.
 - **Jam :** essayez d’autres prises d’une chanson que vous avez déjà, sans arrêter la musique : changez le son, l’ambiance, le tempo ou la voix et lancez des passes courtes qui gardent la mélodie et les accords. Voir **[Jam](app/static/guides/fr-FR.md#jam)**.
+- **Harmonie vocale :** des voix d’harmonie sur les sections choisies, chantées par la voix même de la prise, jusqu’aux mots que chante chaque voix. Voir **[Harmonie vocale](app/static/guides/fr-FR.md#vocal-harmony)**.
 - **Paroles et duos :** rédigez des paroles depuis une phrase ou relevez-les d’un enregistrement ; des lignes pour un homme, une femme ou les deux.
 - **Rack de mastering vintage et 3D Space :** égaliseur, compresseur et limiteur en temps réel ; spatialisation au casque et 5.1.
 - **Stems et DAW :** séparez une prise en pistes, ou enregistrez-la en zip avec audio, stems, MIDI et partition.
@@ -52,6 +53,10 @@ Une interface web pour [YuE2](https://github.com/multimodal-art-projection/YuE),
 - **Un panneau de prise et un éditeur :** le panneau de gauche montre comment la prise choisie a été faite, et une grande fenêtre, en trois colonnes ou par étapes, est l’endroit où les prises se font et se modifient.
 - **Quinze langues :** l’application et son guide, traduits automatiquement.
 - **LoRA et chansons d’exemple** faites avec Yeufonic : **[exemples](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![Harmonie vocale sur les mots choisis](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 Tout tourne sur une seule machine, en deux parties : l’application et le moteur. Pas de cloud, pas de compte ; un LLM externe pour les paroles est facultatif.
 

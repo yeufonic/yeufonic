@@ -734,15 +734,22 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
    einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
    **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen.
 
-**Die Wörter wählen.** Bei einem Take mit Audio bekommt ein Teil mit Text einen **Text**-Knopf, sobald er eine Stimme
-hat. Er zeigt den Text des Teils in seinen Zeilen, mit einer Reihe für jede seiner Stimmen in deren Farbe. Drücke ein
-Wort, um es für diese Stimme ein- oder auszuschalten, oder zieh über eine Reihe, um dasselbe mit jedem überstrichenen
-Wort zu tun; **Alle** und **Keins** setzen die ganze Reihe. Eine Stimme singt ihre leuchtenden Wörter und sonst nichts
-in dem Teil, so kann eine Stimme einen ganzen Refrain tragen, während eine andere nur an den Zeilenenden einsetzt.
-Solange du eine Reihe nicht änderst, singt die Stimme den ganzen Teil. Die Wörter werden durch Anhören des Takes
-gefunden (beim ersten Mal, nachdem sein Gesang getrennt ist), folgen also dem Gesang statt der Partitur, und stehen
-immer so da, wie dein Songtext sie schreibt. Ein Teil, in dem nichts gesungen wird, zeigt statt der Stimmen
-*Hier wird nicht gesungen*.
+**Die Wörter wählen.** Bei einem Take mit Audio kann eine Stimme nur einen Teil der Wörter eines Abschnitts singen:
+
+1. Wähle die Stimmen des Teils und drücke dann seinen **Text**-Knopf. Beim ersten Mal wird der Take angehört (nachdem
+   sein Gesang getrennt ist), um zu finden, wo jedes Wort gesungen wird; der Kasten zeigt das an, solange er wartet.
+2. Der Text des Teils erscheint in seinen Zeilen, mit einer Reihe für jede seiner Stimmen in deren Farbe. Ein
+   leuchtendes Wort singt die Stimme.
+3. Drücke ein Wort, um es für diese Stimme ein- oder auszuschalten, oder zieh über eine Reihe, um dasselbe mit jedem
+   überstrichenen Wort zu tun. **Alle** und **Keins** setzen die ganze Reihe.
+4. **Probehören** spielt den Teil mit den gewählten Wörtern, und **Take mit neuen Harmonien erstellen** macht den Take
+   damit.
+
+Solange du eine Reihe nicht änderst, singt ihre Stimme den ganzen Teil, und eine Reihe ohne leuchtendes Wort lässt die
+Stimme dort schweigen. So kann eine Stimme einen ganzen Refrain tragen, während eine andere nur an den Zeilenenden
+einsetzt. Die Wörter folgen dem Gesang statt der Partitur und stehen immer so da, wie dein Songtext sie schreibt;
+änderst du den Text, werden sie neu zugeordnet. Ein Teil, in dem nichts gesungen wird, zeigt statt der Stimmen *Hier
+wird nicht gesungen*, und einer ohne Text hat keinen **Text**-Knopf.
 
 ![Die Wörter der Gesangsharmonie in einem Refrain: eine Terz darüber auf dem Großteil, eine Terz darunter am Ende jeder Zeile](../guide-images/harmony-words.png)
 

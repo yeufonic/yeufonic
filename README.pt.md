@@ -44,6 +44,7 @@ Uma interface web para o [YuE2](https://github.com/multimodal-art-projection/YuE
 - **LoRAs de estilo:** use as publicadas ou, com o motor ComfyUI, treine as suas a partir de uma pasta de músicas.
 - **Vozes gravadas:** treine uma voz com o seu próprio canto e faça qualquer take ser cantado com ela.
 - **Jam:** experimente outros takes de uma música que você já tem, sem parar a música: mude o som, o clima, o andamento ou a voz e faça passagens curtas que mantêm a melodia e os acordes. Veja **[Jam](app/static/guides/pt-BR.md#jam)**.
+- **Harmonia vocal:** vozes de harmonia nas seções que você escolher, cantadas pela própria voz do take, até as palavras que cada voz canta. Veja **[Harmonia vocal](app/static/guides/pt-BR.md#vocal-harmony)**.
 - **Letras e duetos:** escreva uma letra a partir de uma frase ou tire-a de uma gravação; versos para um homem, uma mulher ou ambos.
 - **Rack de masterização vintage e 3D Space:** EQ, compressor e limitador em tempo real; som espacial em fones e 5.1.
 - **Stems e DAW:** separe um take em faixas, ou salve-o como zip com áudio, stems, MIDI e partitura.
@@ -52,6 +53,10 @@ Uma interface web para o [YuE2](https://github.com/multimodal-art-projection/YuE
 - **Um painel de take e um editor:** o painel à esquerda mostra como o take escolhido foi feito, e uma janela grande, em três colunas ou em passos, é onde os takes são feitos e mudados.
 - **Quinze idiomas:** o aplicativo e o guia, com tradução automática.
 - **LoRAs e músicas de exemplo** feitas com o Yeufonic: **[exemplos](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![Harmonia vocal nas palavras escolhidas](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 Tudo roda num único computador, em duas partes: o aplicativo e o motor. Sem nuvem e sem contas; um LLM externo para letras é opcional.
 

@@ -734,14 +734,22 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
    take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
    haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
 
-**De woorden kiezen.** Bij een take met audio krijgt een deel met woorden een knop **Woorden** zodra het een stem
-heeft. Die toont de woorden van het deel in hun regels, met een rij voor elk van zijn stemmen in de kleur van die stem.
-Druk op een woord om het voor die stem aan of uit te zetten, of sleep langs een rij om hetzelfde te doen met elk woord
-dat je passeert; **Alle** en **Geen** zetten de hele rij. Een stem zingt zijn opgelichte woorden en verder niets in
-het deel, dus de ene stem kan een heel refrein dragen terwijl een andere alleen op de regeleinden meedoet. Tot je een
-rij verandert, zingt de stem het hele deel. De woorden worden gevonden door naar de take te luisteren (de eerste keer
-nadat de zang is gescheiden), dus ze volgen de zang en niet de partituur, en staan altijd zoals je songtekst ze
-schrijft. Een deel waarin niets wordt gezongen toont *Hier wordt niet gezongen* in plaats van de stemmen.
+**De woorden kiezen.** Bij een take met audio kan een stem maar een deel van de woorden van een deel zingen:
+
+1. Kies de stemmen van het deel en druk dan op de knop **Woorden**. De eerste keer wordt naar de take geluisterd
+   (nadat de zang is gescheiden) om te vinden waar elk woord wordt gezongen, en het vak laat dat zien zolang het wacht.
+2. De woorden van het deel verschijnen in hun regels, met een rij voor elk van zijn stemmen in de kleur van die stem.
+   Een opgelicht woord zingt de stem.
+3. Druk op een woord om het voor die stem aan of uit te zetten, of sleep langs een rij om hetzelfde te doen met elk
+   woord dat je passeert. **Alle** en **Geen** zetten de hele rij.
+4. **Beluisteren** speelt het deel met de gekozen woorden, en **Take maken met nieuwe harmonieën** maakt de take
+   ermee.
+
+Tot je een rij verandert, zingt zijn stem het hele deel, en een rij zonder opgelicht woord laat de stem daar zwijgen.
+Zo kan de ene stem een heel refrein dragen terwijl een andere alleen op de regeleinden meedoet. De woorden volgen de
+zang en niet de partituur, en staan altijd zoals je songtekst ze schrijft; verander je de tekst, dan worden ze opnieuw
+gekoppeld. Een deel waarin niets wordt gezongen toont *Hier wordt niet gezongen* in plaats van de stemmen, en een deel
+zonder woorden heeft geen knop **Woorden**.
 
 ![De woorden van vocale harmonie in een refrein: een terts erboven op bijna alles, een terts eronder aan het eind van elke regel](../guide-images/harmony-words.png)
 

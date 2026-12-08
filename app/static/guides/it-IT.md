@@ -734,14 +734,21 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
    stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
    l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
 
-**Scegliere le parole.** In una take con il suo audio, una sezione con testo ha un pulsante **Testo** appena ha una
-voce. Mostra il testo della sezione nelle sue righe, con una fila per ognuna delle sue voci, nel colore di quella voce.
-Premi una parola per attivarla o disattivarla per quella voce, o trascina lungo una fila per fare lo stesso con ogni
-parola su cui passi; **Tutti** e **Nessuno** impostano l'intera fila. Una voce canta le sue parole accese e nient'altro
-nella sezione, così una voce può portare un intero ritornello mentre un'altra entra solo a fine riga. Finché non
-cambi una fila, la voce canta tutta la sezione. Le parole si trovano ascoltando la take (la prima volta, dopo aver
-separato la voce), quindi seguono il canto e non la partitura, e sono sempre scritte come nel tuo testo. Una sezione
-dove non si canta nulla mostra *Qui non si canta* al posto delle voci.
+**Scegliere le parole.** In una take con il suo audio, una voce può cantare solo alcune parole di una sezione:
+
+1. Scegli le voci della sezione, poi premi il suo pulsante **Testo**. La prima volta la take viene ascoltata (dopo aver
+   separato la voce) per trovare dove viene cantata ogni parola, e il riquadro lo indica mentre attende.
+2. Il testo della sezione appare nelle sue righe, con una fila per ognuna delle sue voci, nel colore di quella voce.
+   Una parola accesa è una che la voce canta.
+3. Premi una parola per attivarla o disattivarla per quella voce, o trascina lungo una fila per fare lo stesso con
+   ogni parola su cui passi. **Tutti** e **Nessuno** impostano l'intera fila.
+4. **Ascolta** riproduce la sezione con le parole scelte, e **Crea take con le nuove armonie** crea la take con esse.
+
+Finché non cambi una fila, la sua voce canta tutta la sezione, e una fila senza parole accese lascia la voce in
+silenzio lì. Così una voce può portare un intero ritornello mentre un'altra entra solo a fine riga. Le parole seguono
+il canto e non la partitura, e sono sempre scritte come nel tuo testo; se cambi il testo, vengono abbinate di nuovo.
+Una sezione dove non si canta nulla mostra *Qui non si canta* al posto delle voci, e una senza testo non ha il
+pulsante **Testo**.
 
 ![Le parole dell'armonia vocale su un ritornello: una terza sopra quasi ovunque, una terza sotto a fine riga](../guide-images/harmony-words.png)
 

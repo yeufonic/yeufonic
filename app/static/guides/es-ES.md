@@ -734,14 +734,22 @@ añade voces de armonía a las secciones que elijas, cantadas por la propia voz 
    mismo espacio, y esta queda como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía,
    y **Quitar todo** se la quita a todas las secciones.
 
-**Elegir las palabras.** En una toma con audio, una sección con letra tiene un botón **Letra** en cuanto tiene una
-voz. Muestra la letra de la sección en sus líneas, con una fila por cada una de sus voces, del color de esa voz. Pulsa
-una palabra para activarla o desactivarla en esa voz, o arrastra por una fila para hacer lo mismo con cada palabra por
-la que pases; **Todos** y **Ninguno** ajustan la fila entera. Una voz canta sus palabras encendidas y nada más en la
-sección, así que una voz puede llevar todo un estribillo mientras otra entra solo en los finales de verso. Hasta que
-cambies una fila, la voz canta la sección entera. Las palabras se encuentran escuchando la toma (la primera vez,
-después de separar su voz), así que siguen el canto y no la partitura, y siempre aparecen como las escribe tu letra.
-Una sección donde no se canta nada dice *Aquí no se canta* en lugar de las voces.
+**Elegir las palabras.** En una toma con audio, una voz puede cantar solo algunas palabras de una sección:
+
+1. Elige las voces de la sección y luego pulsa su botón **Letra**. La primera vez se escucha la toma (después de
+   separar su voz) para encontrar dónde se canta cada palabra, y el recuadro lo indica mientras espera.
+2. La letra de la sección aparece en sus líneas, con una fila por cada una de sus voces, del color de esa voz. Una
+   palabra encendida es una que la voz canta.
+3. Pulsa una palabra para activarla o desactivarla en esa voz, o arrastra por una fila para hacer lo mismo con cada
+   palabra por la que pases. **Todos** y **Ninguno** ajustan la fila entera.
+4. **Escuchar** reproduce la sección con las palabras elegidas, y **Crear toma con nuevas armonías** crea la toma con
+   ellas.
+
+Hasta que cambies una fila, su voz canta la sección entera, y una fila sin palabras encendidas deja la voz en silencio
+ahí. Así una voz puede llevar todo un estribillo mientras otra entra solo en los finales de verso. Las palabras siguen el
+canto y no la partitura, y siempre aparecen como las escribe tu letra; si cambias la letra, se vuelven a emparejar.
+Una sección donde no se canta nada dice *Aquí no se canta* en lugar de las voces, y una sin letra no tiene botón
+**Letra**.
 
 ![Las palabras de la armonía vocal en un estribillo: una tercera arriba en casi todo, una tercera abajo al final de cada verso](../guide-images/harmony-words.png)
 

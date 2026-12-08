@@ -44,6 +44,7 @@
 - **스타일 LoRA:** 공개된 것을 쓰거나, ComfyUI 엔진으로 노래 폴더에서 직접 학습합니다.
 - **녹음한 목소리:** 내 노래로 목소리를 학습하고 어떤 테이크든 그 목소리로 부르게 합니다.
 - **Jam:** 음악을 멈추지 않고 기존 곡의 다른 테이크를 시험합니다. 사운드, 분위기, 템포, 가수를 바꾸고 멜로디와 코드를 유지한 짧은 패스를 만듭니다. **[Jam](app/static/guides/ko-KR.md#jam)** 참고.
+- **보컬 하모니:** 고른 섹션에 테이크 자신의 목소리로 부르는 하모니를 더하고, 각 보이스가 부를 단어까지 고를 수 있습니다. **[보컬 하모니](app/static/guides/ko-KR.md#vocal-harmony)** 참고.
 - **가사와 듀엣:** 한 문장으로 가사 초안을 쓰거나 녹음에서 받아 적고, 남성·여성·둘 다의 줄을 지정합니다.
 - **빈티지 마스터링 랙과 3D Space:** EQ, 컴프레서, 리미터를 실시간으로. 헤드폰 공간 음향과 5.1도.
 - **스템과 DAW:** 테이크를 트랙으로 나누거나 오디오·스템·MIDI·악보를 담은 zip으로 저장합니다.
@@ -52,6 +53,10 @@
 - **테이크 패널과 편집기:** 왼쪽 패널은 고른 테이크가 어떻게 만들어졌는지 보여 주고, 세 열이나 단계로 보는 큰 창에서 테이크를 만들고 바꿉니다.
 - **15개 언어:** 앱과 안내서를 기계 번역으로.
 - Yeufonic으로 만든 **예제 LoRA와 노래**: **[예제](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![고른 단어의 보컬 하모니](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 모든 것이 한 컴퓨터에서 앱과 엔진, 두 부분으로 돌아갑니다. 클라우드도 계정도 없으며, 가사용 외부 LLM은 선택입니다.
 

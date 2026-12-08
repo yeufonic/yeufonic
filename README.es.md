@@ -44,6 +44,7 @@ Una interfaz web para [YuE2](https://github.com/multimodal-art-projection/YuE), 
 - **LoRAs de estilo:** usa las publicadas o, con el motor ComfyUI, entrena las tuyas con una carpeta de canciones.
 - **Voces grabadas:** entrena una voz con tu propio canto y haz que cualquier toma se cante con ella.
 - **Jam:** prueba otras tomas de una canción que ya tienes sin parar la música: cambia el sonido, el ambiente, el tempo o la voz y haz pasadas cortas que mantienen la melodía y los acordes. Mira **[Jam](app/static/guides/es-ES.md#jam)**.
+- **Armonía vocal:** voces de armonía en las secciones que elijas, cantadas por la propia voz de la toma, hasta las palabras que canta cada voz. Mira **[Armonía vocal](app/static/guides/es-ES.md#vocal-harmony)**.
 - **Letras y dúos:** redacta la letra desde una frase o sácala de una grabación; líneas para un hombre, una mujer o ambos.
 - **Rack de masterización vintage y 3D Space:** ecualizador, compresor y limitador en tiempo real; sonido envolvente en auriculares y 5.1.
 - **Stems y DAW:** separa cualquier toma en pistas o guárdala como un zip con audio, stems, MIDI y partitura.
@@ -52,6 +53,10 @@ Una interfaz web para [YuE2](https://github.com/multimodal-art-projection/YuE), 
 - **Un panel de toma y un editor:** el panel izquierdo muestra cómo se hizo la toma elegida, y una ventana grande, en tres columnas o por pasos, es donde se hacen y cambian las tomas.
 - **Quince idiomas:** la aplicación y su guía, con traducción automática.
 - **LoRAs y canciones de ejemplo** hechas con Yeufonic: **[ejemplos](https://yeufonic.com/examples/)**.
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![Armonía vocal en las palabras elegidas](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 Todo funciona en un solo equipo, en dos partes: la aplicación y el motor. Sin nube y sin cuentas; un LLM externo para letras es opcional.
 

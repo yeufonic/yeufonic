@@ -737,11 +737,20 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
 **Escolher as palavras.** Num take com áudio, uma secção com letra ganha um botão **Letra** assim que tem uma voz.
 Mostra a letra da secção nas suas linhas, com uma fila para cada uma das vozes, na cor dessa voz. Clique numa palavra
 para a ligar ou desligar nessa voz, ou arraste ao longo de uma fila para fazer o mesmo a cada palavra por onde passar;
-**Todos** e **Nenhum** definem a fila inteira. Uma voz canta as suas palavras acesas e nada mais na secção, pelo que
-uma voz pode levar um refrão inteiro enquanto outra entra só no fim dos versos. Até mudar uma fila, a voz canta a
-secção inteira. As palavras são encontradas a ouvir o take (da primeira vez, depois de separar a voz), por isso seguem
-o canto e não a partitura, e aparecem sempre como a sua letra as escreve. Uma secção onde nada é cantado mostra *Nada
-é cantado aqui* em vez das vozes.
+**Escolher as palavras.** Num take com áudio, uma voz pode cantar só algumas palavras de uma secção:
+
+1. Escolha as vozes da secção e clique no botão **Letra** dela. Da primeira vez, o take é ouvido (depois de separar a
+   voz) para encontrar onde cada palavra é cantada, e o quadro indica-o enquanto espera.
+2. A letra da secção aparece nas suas linhas, com uma fila para cada uma das vozes, na cor dessa voz. Uma palavra
+   acesa é uma que a voz canta.
+3. Clique numa palavra para a ligar ou desligar nessa voz, ou arraste ao longo de uma fila para fazer o mesmo a cada
+   palavra por onde passar. **Todos** e **Nenhum** definem a fila inteira.
+4. **Ouvir** toca a secção com as palavras escolhidas, e **Criar take com novas harmonias** faz o take com elas.
+
+Até mudar uma fila, a voz dela canta a secção inteira, e uma fila sem palavra acesa deixa a voz em silêncio aí. Assim
+uma voz pode levar um refrão inteiro enquanto outra entra só no fim dos versos. As palavras seguem o canto e não a
+partitura, e aparecem sempre como a sua letra as escreve; se mudar a letra, são associadas de novo. Uma secção onde
+nada é cantado mostra *Nada é cantado aqui* em vez das vozes, e uma sem letra não tem o botão **Letra**.
 
 ![As palavras da harmonia vocal num refrão: uma terceira acima em quase tudo, uma terceira abaixo no fim de cada verso](../guide-images/harmony-words.png)
 

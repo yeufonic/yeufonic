@@ -44,6 +44,7 @@
 - **スタイル LoRA:** 公開されたものを使うか、ComfyUI エンジンなら曲のフォルダから自分で学習できます。
 - **録音した声:** 自分の歌声から声を学習し、どのテイクもその声で歌わせます。
 - **Jam:** 音楽を止めずに、既存の曲の別テイクを試せます。サウンド、ムード、テンポ、歌い手を変え、メロディーとコードを保った短いパスを作ります。**[Jam](app/static/guides/ja-JP.md#jam)** を参照。
+- **ボーカルハーモニー:** 選んだセクションに、テイク自身の声で歌うハーモニーを加えます。各ボイスが歌う単語まで選べます。**[ボーカルハーモニー](app/static/guides/ja-JP.md#vocal-harmony)** を参照。
 - **歌詞とデュエット:** 一文から歌詞を下書きしたり、録音から聞き取ったり。男性・女性・両方の行を指定できます。
 - **ヴィンテージ・マスタリングラックと 3D Space:** EQ、コンプレッサー、リミッターをリアルタイムで。ヘッドホンの立体音響と 5.1 も。
 - **ステムと DAW:** テイクをトラックに分けるか、音声・ステム・MIDI・楽譜をまとめた zip で保存します。
@@ -52,6 +53,10 @@
 - **テイクパネルとエディター:** 左のパネルに選んだテイクの作り方が表示され、3 列またはステップ表示の大きなウィンドウでテイクを作り、変えます。
 - **15 の言語:** アプリとガイドを機械翻訳で。
 - Yeufonic で作った**サンプルの LoRA と曲**: **[サンプル](https://yeufonic.com/examples/)**。
+
+[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+
+[![選んだ単語のボーカルハーモニー](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
 
 すべてが1台のマシンで、アプリとエンジンの2つに分かれて動きます。クラウドもアカウントも不要で、歌詞用の外部 LLM は任意です。
 

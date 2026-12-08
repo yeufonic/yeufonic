@@ -734,15 +734,22 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
    une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
    marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections.
 
-**Choisir les mots.** Sur une prise qui a son audio, une section avec des paroles reçoit un bouton **Paroles** dès
-qu'elle a une voix. Il montre les paroles de la section dans leurs lignes, avec une rangée pour chacune de ses voix,
-de la couleur de cette voix. Appuyez sur un mot pour l'activer ou le désactiver pour cette voix, ou faites glisser le
-long d'une rangée pour faire de même avec chaque mot survolé ; **Tous** et **Aucun** règlent toute la rangée. Une voix
-chante ses mots allumés et rien d'autre dans la section : une voix peut porter tout un refrain pendant qu'une autre
-n'entre qu'en fin de ligne. Tant que vous ne changez pas une rangée, la voix chante toute la section. Les mots sont
-trouvés en écoutant la prise (la première fois, après la séparation de sa voix) : ils suivent le chant plutôt que la
-partition, et sont toujours écrits comme dans vos paroles. Une section où rien n'est chanté affiche *Rien n'est chanté
-ici* à la place des voix.
+**Choisir les mots.** Sur une prise qui a son audio, une voix peut ne chanter que certains mots d'une section :
+
+1. Choisissez les voix de la section, puis appuyez sur son bouton **Paroles**. La première fois, la prise est écoutée
+   (après la séparation de sa voix) pour trouver où chaque mot est chanté, et l'encadré l'indique pendant l'attente.
+2. Les paroles de la section s'affichent dans leurs lignes, avec une rangée pour chacune de ses voix, de la couleur de
+   cette voix. Un mot allumé est un mot que la voix chante.
+3. Appuyez sur un mot pour l'activer ou le désactiver pour cette voix, ou faites glisser le long d'une rangée pour
+   faire de même avec chaque mot survolé. **Tous** et **Aucun** règlent toute la rangée.
+4. **Écouter** joue la section avec les mots choisis, et **Créer une prise avec les nouvelles harmonies** crée la prise
+   avec eux.
+
+Tant que vous ne changez pas une rangée, sa voix chante toute la section, et une rangée sans mot allumé laisse la voix
+muette à cet endroit. Une voix peut ainsi porter tout un refrain pendant qu'une autre n'entre qu'en fin de ligne. Les
+mots suivent le chant plutôt que la partition, et sont toujours écrits comme dans vos paroles ; si vous changez les
+paroles, ils sont de nouveau associés. Une section où rien n'est chanté affiche *Rien n'est chanté ici* à la place des
+voix, et une section sans paroles n'a pas de bouton **Paroles**.
 
 ![Les mots de l'harmonie vocale sur un refrain : une tierce au-dessus sur presque tout, une tierce en dessous en fin de ligne](../guide-images/harmony-words.png)
 

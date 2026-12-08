@@ -807,14 +807,22 @@ the sections you choose, sung by the take's own voice:
    space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
    **Clear all** takes it off every section.
 
-**Choosing the words.** On a take with its audio, a section with words gets a **Words** button once it has a voice.
-It opens the section's words in their lines, with a row for each of its voices in that voice's colour. Press a word
-to turn it on or off for that voice, or drag along a row to do the same to every word you pass; **All** and **None**
-set the whole row. A voice sings its lit words and nothing else in the section, so one voice can carry a whole chorus
-while another joins only on the ends of its lines. Until you change a row, the voice sings the whole section. The
-words are found by listening to the take (the first time, after its vocal is separated), so they follow the singing
-rather than the score, and they are always written as your lyrics have them. A section where nothing is sung says
-*Nothing sung here* in place of the voices.
+**Choosing the words.** On a take with its audio, a voice can sing just some of a section's words:
+
+1. Choose the section's voices, then press its **Words** button. The first time, the take is listened to (after its
+   vocal is separated) to find where each word is sung, and the box says so while it waits.
+2. The section's lyrics appear in their lines, with a row for each of its voices in that voice's colour. A lit word is
+   one the voice sings.
+3. Press a word to turn it on or off for that voice, or drag along a row to do the same to every word you pass.
+   **All** and **None** set the whole row.
+4. **Audition** plays the section with the words you chose, and **Create take with new harmonies** makes the take
+   with them.
+
+Until you change a row, its voice sings the whole section, and a row with no word lit leaves the voice silent there.
+So one voice can carry a whole chorus while another joins only on the ends of its lines. The words follow the singing
+rather than the score, and are always written as your lyrics have them; change the lyrics and they are matched again.
+A section where nothing is sung says *Nothing sung here* in place of the voices, and one with no words has no
+**Words** button.
 
 ![Vocal harmony's Words on a chorus: a third above on most of it, a third below on the end of each line](guide-images/harmony-words.png)
 
