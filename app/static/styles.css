@@ -4189,7 +4189,7 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
 .ed-score #score-box::after { content: ''; display: block; clear: both; }
 /* Hide (wireScoreHide): the score's text is put away and the rest has the page; the harmony box sits in the middle. */
 .ed-score #score-box.abc-hidden #abc { display: none; }
-.ed-score #score-box.abc-hidden #harmony-box { max-width: 900px; margin-left: auto; margin-right: auto; }
+.ed-score #score-box.abc-hidden #harmony-box { max-width: 1100px; margin-left: auto; margin-right: auto; }
 /* Under Create take with new harmonies: plain text, not the editor's medium-weight hints. */
 #editor #harmony-make-hint { font-weight: 400; }
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); }
@@ -10508,7 +10508,7 @@ body.artwork-open #settings-modal { z-index: 68; }
    row per score section with the voices it can have as chips.  Its own block beside the float. */
 .ed-score #harmony-box { overflow: hidden; margin-top: 14px; }
 .harmony-list .struct-row { flex-wrap: wrap; padding: 6px 8px 6px 9px; }
-.harmony-list .struct-name { flex: 0 0 7.5em; }
+.harmony-list .struct-name { flex: 0 0 auto; min-width: 5.5em; }
 .harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
 /* A section with a harmony stands out: tinted, with a bar down its edge, its voices filled in, and Clear at the end. */
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);
@@ -10516,7 +10516,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-list .chip.active { background: rgb(var(--accent-a-rgb) / 0.6); border-color: rgb(var(--accent-a-rgb)); color: #fff; }
 .harmony-list .harmony-hear { margin-left: auto; }
 /* Harmony on chosen words: under a section, each voice's row of words, painted by dragging; a word it sings is lit. */
-.harmony-list .harmony-words { list-style: none; display: flex; flex-direction: column; gap: 10px; padding: 8px 10px 10px 12px;
+.harmony-list .harmony-words { list-style: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 28px; padding: 8px 10px 10px 12px;
   margin: -2px 0 6px; border-left: 3px solid rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.06); }
 .hw-voice { display: flex; flex-direction: column; gap: 4px; }
 .hw-head { display: flex; align-items: center; gap: 6px; }
