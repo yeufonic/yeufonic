@@ -757,6 +757,12 @@ harmonia fica de fora aí em vez de ser reafinada para uma nota errada, e o cart
 gravada, uma harmonia só é tão limpa quanto o canto dessa voz: uma voz treinada com gravações claras dá uma harmonia
 limpa, e qualquer aspereza passa para a harmonia, onde um nível mais baixo esconde quase tudo.
 
+**Stems de harmonia.** Num take com uma harmonia feita aqui, a janela **Extrair stems** tem **harmonias**, assinalada:
+cada voz de harmonia passa a ser um stem próprio (*harmony-third-above* e assim por diante, e *harmony-lane-1* para
+uma linha da faixa Harmony), com a duração da canção inteira e em silêncio onde não canta, com o seu nível, pan e
+sala. O stem de voz é então só a voz principal, separada do take antes da harmonia, pelo que os stems juntos formam o
+take, prontos para uma DAW: no zip e na transferência para DAW.
+
 ### Acabamento de produção {#production-polish}
 
 **Acabamento de produção** aplica o LoRA de decodificador Realaudio, de Mothersuperior. O YuE2 puro costuma soar abafado

@@ -726,9 +726,10 @@ class _Sung:
         # Each voice that is wanted anywhere; each section keeps its own voices.
         self.names = sorted({name for _, _, voices in self.spans for name in voices}, key=list(VOICES).index)
 
-    def voices(self, first: int = 0, last: int | None = None, say=None) -> tuple[np.ndarray, int]:
+    def voices(self, first: int = 0, last: int | None = None, say=None, keep=None) -> tuple[np.ndarray, int]:
         """The harmony voices, stereo, over pitch frames first..last (all of the song by default), and the most
-        phrases a voice sang in."""
+        phrases a voice sang in.  `keep(name, stereo)`, if given, is handed each voice as it goes into the mix: a
+        chosen voice by its name, a line of the Harmony lane as "lane-<n>"."""
         rate, hop = self.rate, int(round(self.rate * HOP))
         last = len(self.f0) if last is None else min(last, len(self.f0))
         lo, hi = first * hop, min(self.n, last * hop)
@@ -758,7 +759,10 @@ class _Sung:
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
             copy = retune(lead, rate, times, f0, ratio, spec["formant"])
             copy *= mask_for(kept, times, held, n, rate)
-            bus += pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
+            part = pan(delay(copy, ms, rate), where) * np.float32(10 ** (level / 20))
+            bus += part
+            if keep:
+                keep(name, part)
         # The written lines: each note sung at its written pitch, set apart like a stack of chosen voices.
         lines = sorted({note["voice"] for note in self.written})
         mix = self.request.get("voices", {}).get(WRITTEN) or {}
@@ -778,7 +782,10 @@ class _Sung:
             copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96)
             copy *= mask_for(kept, times, held, n, rate)
             place = (where, -where, 0.0)[number]
-            bus += pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
+            part = pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
+            bus += part
+            if keep:
+                keep(f"lane-{number + 1}", part)
         return bus, used
 
 
@@ -815,6 +822,61 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
     return {"voices": sung.names + ([WRITTEN] if sung.written else []), "phrases": used, "key": sung.key_from,
             "seconds": round(time.time() - started, 1),
             "lost": lost, "fixed": sung.fixed}
+
+
+def stems(dry: Path, vocal: Path, played: Path, abc: str | None, request: dict, rate: int, work: Path,
+          say=None) -> tuple[list[tuple[str, Path]], Path | None]:
+    """A harmony take as stems (#90): each harmony voice on its own, and the take before its harmony, so the lead
+    can be separated with none of the harmony in it.  Each is made as `make` made it (the room is added to each voice
+    alone, which sums to the room on all of them), then given the one gain that turns their mix into the take as it
+    plays (`played`: kept from clipping, and normalised if it was).  Written to `work` as 32-bit float WAVs: the
+    voices by name ("third_above", "lane-1"), in the order they are mixed, and the take before harmony as
+    "before.wav", which is None where there is no harmony to take out."""
+    def step(frac: float) -> None:
+        if say:
+            say(frac, "Singing the harmony")
+
+    song, voc = read_audio(dry, rate), read_audio(vocal, rate)
+    sung = _Sung(song, voc, rate, abc, request, vocal)
+    raw: list[tuple[str, Path]] = []
+
+    def keep(name: str, part: np.ndarray) -> None:
+        if np.any(part):
+            path = work / f"raw-{len(raw)}.npy"
+            np.save(path, part)
+            raw.append((name, path))
+
+    bus, _ = sung.voices(say=lambda frac, label: step(frac * 0.8), keep=keep)
+    if not raw:
+        return [], None
+    mix = sung.song + room(bus, rate)
+    take = read_audio(played, rate)
+    n = min(len(take), len(mix))
+    loud = float(np.sqrt(np.mean(np.square(mix[:n], dtype=np.float64))))
+    gain = float(np.sqrt(np.mean(np.square(take[:n], dtype=np.float64)))) / loud if loud > 0 else 1.0
+    out: list[tuple[str, Path]] = []
+    for number, (name, path) in enumerate(raw):
+        step(0.8 + 0.15 * number / len(raw))
+        part = np.zeros_like(song)
+        voice = room(np.load(path), rate) * np.float32(gain)
+        part[:len(voice)] = voice[:len(part)]
+        path.unlink(missing_ok=True)
+        dest = work / f"{name}.wav"
+        _write_float(dest, part, rate)
+        out.append((name, dest))
+    before = work / "before.wav"
+    _write_float(before, song * np.float32(gain), rate)
+    step(1.0)
+    return out, before
+
+
+def _write_float(path: Path, data: np.ndarray, rate: int) -> None:
+    """Stereo float32 samples to a 32-bit float WAV, which nothing louder than full scale is clipped in."""
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", str(data.shape[1]), "-i", "-",
+           "-c:a", "pcm_f32le", str(path)]
+    done = subprocess.run(cmd, input=np.ascontiguousarray(data, dtype=np.float32).tobytes(), capture_output=True, timeout=600)
+    if done.returncode != 0:
+        raise HarmonyError("could not write " + path.name + ": " + done.stderr.decode("utf-8", "replace")[-300:])
 
 
 def lost_where(lost: list[tuple[float, float]]) -> str | None:

@@ -37,6 +37,13 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Harmony stems.** On a take with vocal harmony, **harmonies** in the Extract stems window adds each harmony voice as
+  a stem of its own (each line of the piano roll's Harmony lane too), and the vocal stem is then the lead alone, so the
+  stems together make the take. They play on the take's card, and come in the zip and the DAW download like any
+  other stem. [Vocal harmony in the guide](app/static/guide.md#vocal-harmony)
+
 ## 0.0.80 (2026-12-07)
 
 - **Vocal harmony.** Add harmony voices to the sections you choose, sung by the take's own voice: a third or a fifth above, a third or a sixth below, an octave below, or the line doubled, each with its own level and pan. **Audition** a section first; **Create take with new harmonies** makes a new take and leaves the original as it is. A new song or cover can get its harmony as it renders, a take in a recorded voice can have YuE2's own voice sing it, and take files and AI agents (MCP) carry and add harmony too. [Vocal harmony in the guide](app/static/guide.md#vocal-harmony)

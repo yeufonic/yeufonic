@@ -2620,6 +2620,7 @@ def _attach_stem_sets(takes: list[dict]) -> None:
             by_take[item.pop("take_id")].append(item)
     for take in takes:
         take["stem_sets"] = by_take[take["id"]]
+        take["harmony_stems"] = jobs.harmony_stems_ready(take)
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -2796,6 +2797,7 @@ def get_take(take_id: str) -> dict:
         raise HTTPException(404, "no such take")
     take["has_audio"] = bool(take["audio_path"] and Path(take["audio_path"]).exists())
     take["harmony_yue2"] = _harmony_yue2(take)
+    take["harmony_stems"] = jobs.harmony_stems_ready(take)
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = jobs.context_room(take)
     take["stopped_early"] = not take["context_room"] and score.stopped_early(
@@ -7386,7 +7388,7 @@ def stems_options() -> dict:
 
 def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
     if kind == "take":
-        item = one("SELECT id, title, audio_path FROM takes WHERE id = ?", (ref_id,))
+        item = one("SELECT id, title, audio_path, status, vocal_harmony FROM takes WHERE id = ?", (ref_id,))
         if not item:
             raise HTTPException(404, "no such take")
         if not item["audio_path"] or not Path(item["audio_path"]).exists():
@@ -7408,7 +7410,12 @@ def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
     if model not in stems.MODELS:
         model = "htdemucs"
     allowed = stems.MODELS[model]["stems"]
-    wanted = [s for s in body.stems if s in allowed] or list(allowed)
+    # Its harmony voices too, each a stem (#90), for a take whose harmony was made here; alone, or beside some of
+    # the separator's.
+    harmonies = kind == "take" and jobs.HARMONY_STEMS in body.stems and jobs.harmony_stems_ready(item)
+    wanted = [s for s in body.stems if s in allowed] or ([] if harmonies else list(allowed))
+    if harmonies:
+        wanted.append(jobs.HARMONY_STEMS)
     fmt = body.format if body.format in stems.FORMATS else setting_value("stems.format")
     if fmt not in stems.FORMATS:
         fmt = "wav"

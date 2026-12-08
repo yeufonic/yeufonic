@@ -7184,11 +7184,21 @@ function paintStemChoices(preferred) {
   models.forEach(function (m) { m.stems.forEach(function (s) { if (all.indexOf(s) < 0) { all.push(s); } }); });
   // Beside the vocal it is the other half of.
   if (all.indexOf('instruments') > 1) { all.splice(all.indexOf('instruments'), 1); all.splice(1, 0, 'instruments'); }
+  // A take's harmony voices, each a stem of its own, for a take whose harmony was made here (#90); its choice is
+  // kept when the model changes.
+  var was = $('stems-list').querySelector('input[value="harmonies"]');
+  var target = State.stemsTarget || {};
+  var take = target.kind !== 'take' ? null : takeById(target.id) ||
+    (State.formTake && State.formTake.id === target.id ? State.formTake : null);
+  var harmonies = take && take.harmony_stems
+    ? '<label class="stem-choice" title="' + esc(t('Each harmony voice as a stem of its own, and the vocal without them')) + '">' +
+      '<input type="checkbox" value="harmonies"' + (!was || was.checked ? ' checked' : '') + '> ' + esc(t('harmonies')) + '</label>'
+    : '';
   $('stems-list').innerHTML = all.map(function (name) {
     var on = chosen.stems.indexOf(name) >= 0;
     return '<label class="stem-choice' + (on ? '' : ' off') + '">' +
       '<input type="checkbox" value="' + esc(name) + '"' + (on ? ' checked' : ' disabled') + '> ' + esc(name) + '</label>';
-  }).join('');
+  }).join('') + harmonies;
 }
 
 /* target: { kind: 'take' | 'source', id, title } */
@@ -7199,6 +7209,8 @@ function openStemsModal(target) {
     return;
   }
   State.stemsTarget = target;
+  var stale = $('stems-list').querySelector('input[value="harmonies"]');
+  if (stale) { stale.closest('label').remove(); }     // another take's choice
   $('stems-heading').textContent = t('Extract stems: {title}', { title: target.title });
   // Settings decide what a new run starts with; the sheet can still override.
   $('stems-dir').value = setting('stems.folder', options.default_dir || '/data/stems');

@@ -3691,5 +3691,7 @@
  "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "ピアノロールのハーモニー音符は、このスコアの他の変更がレンダリングされると歌われます。",
  "Move to Harmony": "ハーモニーへ移動",
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "メロディーはボーカルレーンに残し、その上に重ねた音符をテイク自身の声が歌うハーモニーレーンへ移動します",
- "this score has changes besides its Harmony lane: render it to hear them": "このスコアにはハーモニーレーン以外の変更があります：聴くにはレンダリングしてください"
+ "this score has changes besides its Harmony lane: render it to hear them": "このスコアにはハーモニーレーン以外の変更があります：聴くにはレンダリングしてください",
+ "harmonies": "ハーモニー",
+ "Each harmony voice as a stem of its own, and the vocal without them": "ハーモニーの各声部を個別のステムに、ボーカルはハーモニーなしで"
 }

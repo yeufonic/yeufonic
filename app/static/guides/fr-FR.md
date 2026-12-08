@@ -759,6 +759,13 @@ voix enregistrée, une harmonie n’est jamais plus propre que le chant de cette
 enregistrements clairs donne une harmonie propre, et toute rugosité passe dans l’harmonie, où un niveau plus bas en
 cache l’essentiel.
 
+**Stems d’harmonie.** Sur une prise avec une harmonie faite ici, la fenêtre **Extraire les stems** propose
+**harmonies**, cochée : chaque voix d’harmonie devient un stem à part (*harmony-third-above* et ainsi de suite, et
+*harmony-lane-1* pour une ligne de la piste Harmony), de toute la durée de la chanson et silencieux là où elle ne
+chante pas, avec son niveau, son panoramique et sa salle. Le stem de voix est alors la voix principale seule, séparée
+de la prise avant son harmonie, si bien que les stems réunis forment la prise, prêts pour un DAW : dans le zip et dans
+le téléchargement pour DAW.
+
 ### Finition de production {#production-polish}
 
 **Finition de production** applique la LoRA de décodeur Realaudio de Mothersuperior. YuE2 tel quel sonne souvent étouffé

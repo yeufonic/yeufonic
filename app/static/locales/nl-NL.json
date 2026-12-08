@@ -3691,5 +3691,7 @@
  "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "De harmonienoten in de pianorol worden gezongen zodra de andere wijzigingen van deze partituur gerenderd zijn.",
  "Move to Harmony": "Naar Harmonie verplaatsen",
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Houd de melodie in de Vocal-baan en verplaats de noten die erop gestapeld zijn naar de Harmonie-baan, die de eigen stem van de take zingt",
- "this score has changes besides its Harmony lane: render it to hear them": "deze partituur heeft wijzigingen naast de Harmonie-baan: render haar om ze te horen"
+ "this score has changes besides its Harmony lane: render it to hear them": "deze partituur heeft wijzigingen naast de Harmonie-baan: render haar om ze te horen",
+ "harmonies": "harmonieën",
+ "Each harmony voice as a stem of its own, and the vocal without them": "Elke harmoniestem als eigen stem, en de zang zonder ze"
 }

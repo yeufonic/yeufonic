@@ -758,6 +758,12 @@ nota equivocada, y la tarjeta de la toma dice dónde. Con una voz grabada, una a
 de esa voz: una voz entrenada con grabaciones claras da una armonía limpia, y cualquier aspereza pasa a la armonía,
 donde un nivel más bajo oculta la mayor parte.
 
+**Stems de armonía.** En una toma con una armonía hecha aquí, la ventana **Extraer stems** tiene **armonías**,
+marcada: cada voz de armonía pasa a ser un stem propio (*harmony-third-above* y demás, y *harmony-lane-1* para una
+línea del carril Harmony), de toda la duración de la canción y en silencio donde no canta, con su nivel, paneo y sala.
+El stem de voz es entonces solo la voz principal, separada de la toma antes de su armonía, así que los stems juntos
+forman la toma, listos para un DAW: en el zip y en la descarga para DAW.
+
 ### Pulido de producción {#production-polish}
 
 **Pulido de producción** aplica la LoRA de decodificador Realaudio de Mothersuperior. YuE2 tal cual suele sonar encajonado

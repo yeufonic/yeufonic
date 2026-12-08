@@ -3691,5 +3691,7 @@
  "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Die Harmonie-Noten der Pianorolle werden gesungen, sobald die anderen Änderungen dieser Partitur gerendert sind.",
  "Move to Harmony": "Zur Harmonie verschieben",
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Die Melodie bleibt in der Vocal-Spur; die darauf gestapelten Noten wandern in die Harmonie-Spur, die die eigene Stimme des Takes singt",
- "this score has changes besides its Harmony lane: render it to hear them": "diese Partitur hat Änderungen außerhalb ihrer Harmonie-Spur: rendere sie, um sie zu hören"
+ "this score has changes besides its Harmony lane: render it to hear them": "diese Partitur hat Änderungen außerhalb ihrer Harmonie-Spur: rendere sie, um sie zu hören",
+ "harmonies": "Harmonien",
+ "Each harmony voice as a stem of its own, and the vocal without them": "Jede Harmoniestimme als eigener Stem, und der Gesang ohne sie"
 }

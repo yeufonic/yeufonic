@@ -3691,5 +3691,7 @@
  "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Ноты гармонии с пианоролла прозвучат, когда остальные изменения этой партитуры будут отрендерены.",
  "Move to Harmony": "Перенести в Гармонию",
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Оставить мелодию в дорожке Vocal, а ноты, наложенные на неё, перенести в дорожку Гармонии, которую поёт собственный голос дубля",
- "this score has changes besides its Harmony lane: render it to hear them": "в этой партитуре есть изменения помимо дорожки Гармонии: отрендерите её, чтобы их услышать"
+ "this score has changes besides its Harmony lane: render it to hear them": "в этой партитуре есть изменения помимо дорожки Гармонии: отрендерите её, чтобы их услышать",
+ "harmonies": "гармонии",
+ "Each harmony voice as a stem of its own, and the vocal without them": "Каждый голос гармонии отдельным стемом, а вокал без них"
 }

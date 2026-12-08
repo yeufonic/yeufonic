@@ -758,6 +758,11 @@ e la scheda della take dice dove. Con una voce registrata, un’armonia è pulit
 una voce addestrata su registrazioni chiare dà un’armonia pulita, e ogni ruvidità passa nell’armonia, dove un livello
 più basso ne nasconde quasi tutta.
 
+**Stem d’armonia.** Su una take con un’armonia fatta qui, la finestra **Estrai stem** ha **armonie**, spuntata: ogni
+voce d’armonia diventa uno stem a sé (*harmony-third-above* e così via, e *harmony-lane-1* per una linea della corsia Harmony), lungo quanto il brano e muto dove non canta, con il suo livello, panorama e ambiente. Lo stem della voce è
+allora la sola voce principale, separata dalla take prima della sua armonia, così gli stem insieme formano la take,
+pronti per una DAW: nello zip e nel download per DAW.
+
 ### Rifinitura della produzione {#production-polish}
 
 **Rifinitura di produzione** applica la LoRA del decodificatore Realaudio di Mothersuperior. YuE2 così com'è suona spesso inscatolato

@@ -759,6 +759,12 @@ einer aufgenommenen Stimme ist eine Harmonie nur so sauber wie deren Gesang: Ein
 trainiert wurde, ergibt eine saubere Harmonie, und jede Rauheit darin geht in die Harmonie über, wo ein niedrigerer
 Pegel das meiste davon verdeckt.
 
+**Harmonie-Stems.** Bei einem Take mit einer hier gemachten Harmonie hat das Fenster **Stems extrahieren**
+**Harmonien**, angehakt: Jede Harmoniestimme wird ein eigener Stem (*harmony-third-above* und so weiter, und
+*harmony-lane-1* für eine Linie der Harmony-Spur), so lang wie der Song und still, wo sie nicht singt, mit ihrem
+Pegel, Panorama und Raum. Der Gesangs-Stem ist dann die Leadstimme allein, getrennt aus dem Take vor seiner Harmonie,
+sodass die Stems zusammen den Take ergeben, bereit für eine DAW: im Zip und im DAW-Download.
+
 ### Produktionsschliff {#production-polish}
 
 **Produktionsschliff** wendet die Realaudio-Decoder-LoRA von Mothersuperior an. Standard-YuE2 klingt in den Mitten oft

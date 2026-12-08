@@ -3691,5 +3691,7 @@
  "The Harmony notes in the piano roll are sung once this score's other changes are rendered.": "Les notes d'harmonie du piano roll seront chantées une fois les autres modifications de cette partition rendues.",
  "Move to Harmony": "Déplacer vers Harmonie",
  "Keep the tune in the Vocal lane and move the notes stacked on it to the Harmony lane, which the take's own voice sings": "Garder la mélodie dans la piste Vocal et déplacer les notes empilées dessus vers la piste Harmonie, chantée par la voix de la prise",
- "this score has changes besides its Harmony lane: render it to hear them": "cette partition a d'autres modifications que sa piste Harmonie : faites-en le rendu pour les entendre"
+ "this score has changes besides its Harmony lane: render it to hear them": "cette partition a d'autres modifications que sa piste Harmonie : faites-en le rendu pour les entendre",
+ "harmonies": "harmonies",
+ "Each harmony voice as a stem of its own, and the vocal without them": "Chaque voix d’harmonie en stem séparé, et la voix sans elles"
 }

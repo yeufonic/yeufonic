@@ -3521,7 +3521,11 @@ async def run_stems_job(set_id: str) -> None:
     target_type = "take" if job.get("take_id") else "source"
     target_id = job.get("take_id") or job.get("source_id") or set_id
     log.info("Starting stem separation for %s %s (model=%s, wanted=%s)", target_type, target_id, job["model"], job["wanted"])
-    await separate_stems(Path(input_path), dest, job["model"], wanted, job["fmt"], progress, work_root=config.WORK_DIR)
+    if HARMONY_STEMS in wanted:
+        wanted.remove(HARMONY_STEMS)
+        await _stems_with_harmony(job, Path(input_path), dest, wanted, progress)
+    else:
+        await separate_stems(Path(input_path), dest, job["model"], wanted, job["fmt"], progress, work_root=config.WORK_DIR)
 
     elapsed = time.time() - started
     changed = execute(
@@ -3534,6 +3538,88 @@ async def run_stems_job(set_id: str) -> None:
         return
     bump_average("stems", elapsed)
     log.info("Stem separation %s for %s %s finished in %.1fs -> %s", set_id, target_type, target_id, elapsed, dest)
+
+
+# Asked for beside a separator's stems: a harmony take's voices, each a stem of its own (#90).
+HARMONY_STEMS = "harmonies"
+# demucs writes its stems at the rate its models work at; a harmony stem is written at the same, to line up with them.
+STEM_RATE = 44100
+STEM_CODECS = {"wav": ["-c:a", "pcm_s16le"], "flac": ["-c:a", "flac", "-sample_fmt", "s16"],
+               "mp3": ["-c:a", "libmp3lame", "-b:a", "320k"]}
+
+
+def harmony_stems_ready(take: dict) -> bool:
+    """Whether a take's audio holds a vocal harmony made here, with the take before it kept (its dry.flac, a file of
+    its own: where the harmony could not be added, dry.flac is the take's own audio, linked)."""
+    if not take.get("vocal_harmony") or not take.get("audio_path") or take.get("status", "done") != "done":
+        return False
+    audio = Path(take["audio_path"])
+    dry = harmony_parts(audio) / "dry.flac"
+    try:
+        return dry.is_file() and not dry.samefile(rendered_path(audio))
+    except OSError:
+        return False
+
+
+def harmony_stem_name(name: str) -> str:
+    return "harmony-" + name.replace("_", "-")
+
+
+async def _stems_with_harmony(job: dict, audio: Path, dest: Path, wanted: list[str], progress) -> None:
+    """A harmony take's stems: the separator's, from the take before its harmony, so the vocal is the lead alone, and
+    each harmony voice beside them.  Together they make the take.  A take whose harmony cannot be taken apart again
+    (its take before harmony or its vocal gone) gets the separator's stems of the take as it plays, with a warning."""
+    take = one("SELECT * FROM takes WHERE id = ?", (job.get("take_id") or "",)) or {}
+    title = take.get("title") or job.get("take_id")
+    work = Path(tempfile.mkdtemp(prefix="harmony-stems-", dir=_work_root()))
+
+    def part(low: float, high: float):
+        def step(frac: float, stage: str) -> None:
+            progress(low + (high - low) * max(0.0, min(1.0, frac)), stage)
+        return step
+    try:
+        voiced: list[tuple[str, Path]] = []
+        before = None
+        if harmony_stems_ready(take):
+            try:
+                request = json.loads(take.get("vocal_harmony") or "{}")
+                request.setdefault("sections", {})
+                if request.get("parts") or request.get("kinds"):
+                    request, _ = vocalharmony.resolve(request, take.get("abc"))
+                src = harmony_source(take, (request or {}).get("sung_by") or "take")
+                if not src["fresh"]:
+                    await separate_for_harmony(src, part(0.0, 0.15))
+                info = read_flac_streaminfo(src["dry"])
+                rate = info.sample_rate if info else 48000
+                voiced, before = await asyncio.to_thread(
+                    vocalharmony.stems, src["dry"], src["vocal"], audio, take.get("abc"), request or {"sections": {}},
+                    rate, work, part(0.15, 0.3))
+            except (vocalharmony.HarmonyError, OSError, ValueError) as exc:
+                log.warning("Stems for '%s': its harmony could not be taken apart, so the stems are of the take as it "
+                            "plays: %s", title, exc)
+                voiced, before = [], None
+        else:
+            log.warning("Stems for '%s': harmonies were asked for, but it has no harmony made here to take apart",
+                        title)
+        if wanted:
+            await separate_stems(before or audio, dest, job["model"], wanted, job["fmt"], part(0.3, 0.95),
+                                 work_root=config.WORK_DIR)
+        dest.mkdir(parents=True, exist_ok=True)
+        for number, (name, path) in enumerate(voiced):
+            progress(0.95 + 0.05 * number / len(voiced), "Singing the harmony")
+            target = dest / f"{harmony_stem_name(name)}.{job['fmt']}"
+            done = await asyncio.to_thread(
+                subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(path), "-ar", str(STEM_RATE),
+                                 *STEM_CODECS.get(job["fmt"], STEM_CODECS["wav"]), str(target)],
+                capture_output=True, timeout=600)
+            if done.returncode != 0:
+                raise RuntimeError("could not write " + target.name + ": "
+                                   + done.stderr.decode("utf-8", "replace")[-300:])
+        if voiced:
+            log.info("Stems for '%s': the lead separated from the take before its harmony, and %d harmony stems (%s)",
+                     title, len(voiced), ", ".join(name for name, _ in voiced))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def fail_cover_lyrics(source_id: str, message: str) -> None:

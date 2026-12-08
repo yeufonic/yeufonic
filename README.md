@@ -155,7 +155,8 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   choruses, say, and a sixth below), set each voice's level and where it sits left to right, and hear a section before
   you keep it. A new song or cover gets them as it is rendered; a finished take gets a new take with them. They are
   sung by the take's own voice, or, on a take in a recorded voice, by YuE2's. Or write the harmony note by note in
-  the piano roll's Harmony lane, on just the words you want. See the guide's *Vocal harmony*.
+  the piano roll's Harmony lane, on just the words you want. Each harmony voice can be a stem of its own, for a
+  DAW. See the guide's *Vocal harmony*.
 - **Choose how adventurous the chords are.** YuE2 tends to write one four-chord loop for a whole
   song. The Harmony slider, from Familiar to Outside, pushes the planner towards chords it has not
   just used, without breaking the song's structure.
