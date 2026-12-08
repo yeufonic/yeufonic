@@ -570,12 +570,15 @@ SHIFT_JOIN = 0.03
 _warned_psola = False
 
 
-def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0) -> np.ndarray:
-    """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held.  Signalsmith Stretch
-    does the shifting: each stretch of one interval is shifted whole, with context either side, and the stretches are
-    crossfaded (it cannot change its shift while it streams).  Where no pitch is held (a consonant, a breath, a frame
-    the tracker lost) the interval before is kept, so a sung line never drops back to the lead's own note for a
-    moment.  `formant` only moves the formants of the older PSOLA shifter, used where Signalsmith is missing."""
+def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0,
+           active: list[tuple[float, float]] | None = None) -> np.ndarray:
+    """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held, over the `active` spans
+    (seconds; all of it by default) and silent elsewhere.  Signalsmith Stretch does the shifting.  It cannot change
+    its shift while it streams, so each active span is shifted once for each interval it holds, and the copies are
+    crossfaded where the interval changes (equal power, SHIFT_JOIN long).  Where no pitch is held (a consonant, a
+    breath, a frame the tracker lost) the interval before is kept, so a sung line never drops back to the lead's own
+    note for a moment.  `formant` only moves the formants of the older PSOLA shifter, used where Signalsmith is
+    missing."""
     global _warned_psola
     if _stretch is None:
         if not _warned_psola:
@@ -584,11 +587,12 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
             _warned_psola = True
         return _psola(x, rate, times, f0, ratio, formant)
     n = len(x)
+    out = np.zeros(n, np.float32)
     if not n or not len(ratio):
-        return np.zeros(n, np.float32)
+        return out
     have = f0[:len(ratio)] > 0
     if not np.any(have):
-        return x.astype(np.float32, copy=True)
+        return x.astype(np.float32, copy=True) if active is None else out
     # The interval held through unvoiced frames: the last one sung, or before the first, the first.
     idx = np.where(have, np.arange(len(ratio)), -1)
     np.maximum.accumulate(idx, out=idx)
@@ -596,31 +600,44 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
     semis = np.round(12 * np.log2(np.asarray(ratio, np.float64)[idx]), 2)
     hop = rate * HOP
     pad, join = int(SHIFT_CONTEXT * rate), int(SHIFT_JOIN * rate)
-    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
-    out = np.zeros(n + 2 * join, np.float32)
-    edges = np.flatnonzero(np.diff(semis)) + 1
-    starts = np.concatenate([[0], edges])
-    ends = np.concatenate([edges, [len(semis)]])
-    for a, b in zip(starts, ends):
-        s0 = int(round(a * hop))
-        s1 = n if b >= len(semis) else min(n, int(round(b * hop)))
+    # The spans to shift, a crossfade wider than asked either side, joined where they meet.
+    wanted = [(0.0, n / rate)] if active is None else sorted(active)
+    spans: list[list[int]] = []
+    for lo, hi in wanted:
+        s0, s1 = max(0, int(lo * rate) - join), min(n, int(math.ceil(hi * rate)) + join)
         if s1 <= s0:
             continue
-        if semis[a] == 0:          # unshifted: the vocal as it is
-            piece = xp[s0 + pad - join:s1 + pad + join]
+        if spans and s0 <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], s1)
         else:
-            shifter = _stretch.Signalsmith.Stretch()
-            shifter.preset(1, rate)
-            shifter.setTransposeSemitones(float(semis[a]))
-            y = np.asarray(shifter.process(xp[s0:s1 + 2 * pad][None, :]))[0]
-            piece = y[pad - join:pad + (s1 - s0) + join]
-        w = np.ones(len(piece), np.float32)
-        f = min(2 * join, len(piece) // 2)
-        if f:
-            ramp = np.linspace(0.0, 1.0, f, dtype=np.float32)
-            w[:f], w[-f:] = ramp, ramp[::-1]
-        out[s0:s0 + len(piece)] += piece * w
-    return out[join:join + n]
+            spans.append([s0, s1])
+    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
+    box = np.ones(2 * join, np.float32) / (2 * join) if join else None
+    for s0, s1 in spans:
+        frames = np.minimum(len(semis) - 1, (np.arange(s0, s1) / hop).astype(np.int64))
+        each = semis[frames]
+        kinds = np.unique(each)
+        mixed = np.zeros(s1 - s0, np.float32)
+        for value in kinds:
+            if value == 0:              # unshifted: the vocal as it is
+                y = x[s0:s1].astype(np.float32)
+            else:
+                shifter = _stretch.Signalsmith.Stretch()
+                shifter.preset(1, rate)
+                shifter.setTransposeSemitones(float(value))
+                y = np.asarray(shifter.process(xp[s0:s1 + 2 * pad][None, :]))[0][pad:pad + (s1 - s0)]
+            if len(kinds) == 1:
+                mixed = y
+                break
+            # Where this copy is heard: 1 on its own frames, a straight ramp across each change, and as equal-power
+            # gains (the square roots of shares that sum to 1) so a change is not a dip.
+            share = (each == value).astype(np.float32)
+            if box is not None:
+                edge = np.concatenate([np.full(join, share[0]), share, np.full(join, share[-1])])
+                share = np.convolve(edge, box, mode="same")[join:join + len(share)]
+            mixed += y * np.sqrt(np.clip(share, 0.0, 1.0))
+        out[s0:s1] = mixed
+    return out
 
 
 def _psola(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0) -> np.ndarray:
@@ -707,6 +724,11 @@ def _moving_average(values: np.ndarray, size: int) -> np.ndarray:
     return ((cs[hi] - cs[lo]) / size).astype(np.float32)
 
 
+def _reach(kept: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The spans a voice is shifted over: its kept phrases, with room for mask_for's fades either side."""
+    return [(a - 0.1, b + 0.1) for a, b in kept]
+
+
 def mask_for(kept: list[tuple[float, float]], times: np.ndarray, held: np.ndarray, n: int, rate: int) -> np.ndarray:
     """1 where the kept phrases hold a pitch (`held`, per pitch frame: clean_pitch's), 0 elsewhere, with short fades,
     at the sample rate."""
@@ -760,20 +782,19 @@ def _high_cut(f: np.ndarray, at: float) -> np.ndarray:
 _EQ: dict[int, np.ndarray] = {}
 
 
-def voice_eq(stereo: np.ndarray, rate: int) -> np.ndarray:
-    """A harmony voice cleared of its low end and a little darker at the top (VOICE_LOW_CUT, VOICE_SHELF_*), in step
-    with the lead (the filter's delay taken out)."""
+def voice_eq(mono: np.ndarray, rate: int) -> np.ndarray:
+    """A harmony voice (mono) cleared of its low end and a little darker at the top (VOICE_LOW_CUT, VOICE_SHELF_*),
+    in step with the lead (the filter's delay taken out)."""
     h = _EQ.get(rate)
     if h is None:
         def gain(f):
             shelf = 10 ** (VOICE_SHELF_DB / 20 / (1.0 + (VOICE_SHELF_HZ / f) ** 2))
             return _low_cut(f, VOICE_LOW_CUT) * shelf
         h = _EQ[rate] = _fir(rate, gain)
+    if not np.any(mono):
+        return mono.astype(np.float32, copy=True)
     lag = len(h) // 2
-    out = np.empty_like(stereo)
-    for ch in range(stereo.shape[1]):
-        out[:, ch] = _convolve(stereo[:, ch], h)[lag:lag + len(stereo)]
-    return out
+    return _convolve(mono, h)[lag:lag + len(mono)].astype(np.float32)
 
 
 def room(stereo: np.ndarray, rate: int, seconds: float = ROOM_SECONDS, wet: float | None = None) -> np.ndarray:
@@ -877,9 +898,9 @@ class _Sung:
             where = float(mix.get("pan", spec["pan"])) / 100.0
             shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
-            copy = retune(lead, rate, times, f0, ratio, spec["formant"])
+            copy = retune(lead, rate, times, f0, ratio, spec["formant"], active=_reach(kept))
             copy *= mask_for(kept, times, held, n, rate)
-            part = voice_eq(pan(delay(copy, ms, rate), where), rate) * np.float32(10 ** (level / 20))
+            part = pan(delay(voice_eq(copy, rate), ms, rate), where) * np.float32(10 ** (level / 20))
             bus += part
             if keep:
                 keep(name, part)
@@ -899,11 +920,10 @@ class _Sung:
             ms, cents = SPREAD[len(lines)][number]
             ratio = 2.0 ** ((moved[first:last] + cents / 100.0) / 12.0)
             up = float(np.mean(moved[moved != 0])) if np.any(moved) else 0.0
-            copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96)
-            copy *= mask_for(kept, times, held, n, rate)
+            copy = retune(lead, rate, times, f0, ratio, 1.04 if up > 0 else 0.96, active=_reach(kept))
+            copy = voice_eq(copy * mask_for(kept, times, held, n, rate), rate)
             place = (where, -where, 0.0)[number]
-            part = voice_eq(pan(delay(copy, ms, rate), place), rate) * np.float32(
-                10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
+            part = pan(delay(copy, ms, rate), place) * np.float32(10 ** ((level - (1.0 if number == 2 else 0.0)) / 20))
             bus += part
             if keep:
                 keep(f"lane-{number + 1}", part)

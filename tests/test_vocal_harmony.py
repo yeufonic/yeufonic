@@ -83,6 +83,19 @@ def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
     assert abs(median_note(up, 0.5, 0.6) - 64) < 0.35                        # still a third above, not the lead's own
 
 
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+def test_only_the_spans_asked_for_are_shifted_and_a_change_of_interval_keeps_its_level():
+    voice = sung([60], seconds=2.0, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    ratio = np.where(np.arange(len(f0)) < len(f0) // 2, 2.0 ** (3 / 12), 2.0 ** (4 / 12))
+    up = vh.retune(voice, RATE, times, f0, ratio, active=[(0.3, 1.7)])
+    assert not np.any(up[:int(0.2 * RATE)]) and not np.any(up[int(1.8 * RATE):])
+    assert abs(median_note(up, 0.5, 0.8) - 63) < 0.35 and abs(median_note(up, 1.2, 1.5) - 64) < 0.35
+    level = lambda a, b: float(np.sqrt(np.mean(np.square(up[int(a * RATE):int(b * RATE)]))))   # noqa: E731
+    middle = len(f0) // 2 * vh.HOP
+    assert level(middle - 0.01, middle + 0.01) > 0.8 * level(middle - 0.3, middle - 0.1)
+
+
 def test_the_score_sections_and_where_they_are_heard():
     spans = vh.section_spans(ABC)
     assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]
