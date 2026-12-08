@@ -750,7 +750,7 @@ e não a partitura, e sempre aparecem como a sua letra as escreve; se você muda
 Uma seção onde nada é cantado mostra *Nada é cantado aqui* no lugar das vozes, e uma sem letra não tem o botão
 **Letra**.
 
-![As palavras da harmonia vocal num refrão: uma terça acima em quase tudo, uma terça abaixo no fim de cada linha](../guide-images/harmony-words.png)
+![As palavras da harmonia vocal num refrão: uma terça acima em quase tudo, uma terça abaixo no fim de cada linha](../guide-images/pt-BR/harmony-words.webp)
 
 **Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
 take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um
@@ -1018,7 +1018,7 @@ basta: o render de uma música continua cantando as palavras que recebe.
 O Jam serve para experimentar outros takes de uma música que você já tem, sem parar a música: mude o som, o clima, o
 andamento ou a voz, faça uma passagem curta, ouça e faça outra.
 
-![Jam: a semente e três passadas no Roll History, a segunda a base sobre a qual a próxima é feita](../guide-images/jam.png)
+![Jam: a semente e três passadas no Roll History, a segunda a base sobre a qual a próxima é feita](../guide-images/pt-BR/jam.webp)
 
 **Abrir.** Clique em **Jam** no painel do take, ou aperte **J** com um take escolhido ou tocando. Esse take é o
 **Seed**: ele fica no topo do **histórico de Rolls** e começa a tocar. Abrir o Jam de novo no mesmo take volta de onde

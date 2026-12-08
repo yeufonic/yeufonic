@@ -751,7 +751,7 @@ canto y no la partitura, y siempre aparecen como las escribe tu letra; si cambia
 Una sección donde no se canta nada dice *Aquí no se canta* en lugar de las voces, y una sin letra no tiene botón
 **Letra**.
 
-![Las palabras de la armonía vocal en un estribillo: una tercera arriba en casi todo, una tercera abajo al final de cada verso](../guide-images/harmony-words.png)
+![Las palabras de la armonía vocal en un estribillo: una tercera arriba en casi todo, una tercera abajo al final de cada verso](../guide-images/es-ES/harmony-words.webp)
 
 **Una toma aún por renderizar** recibe su armonía al renderizarse, en la misma toma: una canción o versión nueva, o
 una toma con su plan escrito. Elige las voces antes de pulsar el botón principal. Con una partitura en el editor (la
@@ -1021,7 +1021,7 @@ basta: el render de una canción sigue cantando las palabras que recibe.
 Jam sirve para probar otras tomas de una canción que ya tienes sin parar la música: cambia su sonido, su ambiente, su
 tempo o su voz, haz una pasada corta, escúchala y haz otra.
 
-![Jam: la semilla y tres pasadas en Roll History, la segunda la base sobre la que se construye la siguiente](../guide-images/jam.png)
+![Jam: la semilla y tres pasadas en Roll History, la segunda la base sobre la que se construye la siguiente](../guide-images/es-ES/jam.webp)
 
 **Abrirlo.** Pulsa **Jam** en el panel de la toma, o **J** con una toma elegida o sonando. Esa toma es la **Semilla**:
 queda arriba del **historial de Rolls** y empieza a sonar. Si vuelves a abrir Jam en la misma toma, sigues donde lo

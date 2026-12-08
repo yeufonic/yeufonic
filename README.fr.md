@@ -54,9 +54,9 @@ Une interface web pour [YuE2](https://github.com/multimodal-art-projection/YuE),
 - **Quinze langues :** l’application et son guide, traduits automatiquement.
 - **LoRA et chansons d’exemple** faites avec Yeufonic : **[exemples](https://yeufonic.com/examples/)**.
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/fr-FR/jam.webp)](app/static/guide-images/fr-FR/jam.webp)
 
-[![Harmonie vocale sur les mots choisis](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![Harmonie vocale sur les mots choisis](app/static/guide-images/fr-FR/harmony-words.webp)](app/static/guide-images/fr-FR/harmony-words.webp)
 
 Tout tourne sur une seule machine, en deux parties : l’application et le moteur. Pas de cloud, pas de compte ; un LLM externe pour les paroles est facultatif.
 

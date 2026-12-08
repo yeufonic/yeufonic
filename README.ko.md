@@ -54,9 +54,9 @@
 - **15개 언어:** 앱과 안내서를 기계 번역으로.
 - Yeufonic으로 만든 **예제 LoRA와 노래**: **[예제](https://yeufonic.com/examples/)**.
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/ko-KR/jam.webp)](app/static/guide-images/ko-KR/jam.webp)
 
-[![고른 단어의 보컬 하모니](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![고른 단어의 보컬 하모니](app/static/guide-images/ko-KR/harmony-words.webp)](app/static/guide-images/ko-KR/harmony-words.webp)
 
 모든 것이 한 컴퓨터에서 앱과 엔진, 두 부분으로 돌아갑니다. 클라우드도 계정도 없으며, 가사용 외부 LLM은 선택입니다.
 

@@ -751,7 +751,7 @@ einsetzt. Die Wörter folgen dem Gesang statt der Partitur und stehen immer so d
 änderst du den Text, werden sie neu zugeordnet. Ein Teil, in dem nichts gesungen wird, zeigt statt der Stimmen *Hier
 wird nicht gesungen*, und einer ohne Text hat keinen **Text**-Knopf.
 
-![Die Wörter der Gesangsharmonie in einem Refrain: eine Terz darüber auf dem Großteil, eine Terz darunter am Ende jeder Zeile](../guide-images/harmony-words.png)
+![Die Wörter der Gesangsharmonie in einem Refrain: eine Terz darüber auf dem Großteil, eine Terz darunter am Ende jeder Zeile](../guide-images/de-DE/harmony-words.webp)
 
 **Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
 neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer
@@ -1022,7 +1022,7 @@ reicht nicht: Das Rendering eines Songs singt trotzdem die Wörter, die es bekom
 Jam ist dafür da, andere Takes eines Songs auszuprobieren, den du schon hast, ohne die Musik anzuhalten: Klang,
 Stimmung, Tempo oder Stimme ändern, einen kurzen Durchgang erzeugen, hören und gleich den nächsten.
 
-![Jam: der Seed und drei Durchgänge in der Roll History, der zweite die Basis, auf der der nächste Roll aufbaut](../guide-images/jam.png)
+![Jam: der Seed und drei Durchgänge in der Roll History, der zweite die Basis, auf der der nächste Roll aufbaut](../guide-images/de-DE/jam.webp)
 
 **Öffnen.** Drücke **Jam** im Take-Bereich oder **J**, wenn ein Take gewählt ist oder spielt. Dieser Take ist der
 **Seed**: Er steht oben im **Roll-Verlauf** und beginnt zu spielen. Öffnest du Jam wieder auf demselben Take, geht es

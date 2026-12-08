@@ -751,7 +751,7 @@ zang en niet de partituur, en staan altijd zoals je songtekst ze schrijft; veran
 gekoppeld. Een deel waarin niets wordt gezongen toont *Hier wordt niet gezongen* in plaats van de stemmen, en een deel
 zonder woorden heeft geen knop **Woorden**.
 
-![De woorden van vocale harmonie in een refrein: een terts erboven op bijna alles, een terts eronder aan het eind van elke regel](../guide-images/harmony-words.png)
+![De woorden van vocale harmonie in een refrein: een terts erboven op bijna alles, een terts eronder aan het eind van elke regel](../guide-images/nl-NL/harmony-words.webp)
 
 **Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer
 of een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
@@ -1021,7 +1021,7 @@ genoeg: de render van een nummer zingt nog steeds de woorden die hij krijgt.
 Jam is om andere takes van een nummer dat je al hebt uit te proberen, zonder de muziek te stoppen: verander de
 klank, de sfeer, het tempo of de zanger, maak een korte ronde, luister en maak de volgende.
 
-![Jam: de seed en drie rondes in Roll History, de tweede de basis waarop de volgende verder bouwt](../guide-images/jam.png)
+![Jam: de seed en drie rondes in Roll History, de tweede de basis waarop de volgende verder bouwt](../guide-images/nl-NL/jam.webp)
 
 **Openen.** Druk op **Jam** in het takepaneel, of op **J** als er een take gekozen is of speelt. Die take is de
 **Seed**: hij staat bovenaan in de **Roll-geschiedenis** en begint te spelen. Open je Jam opnieuw op dezelfde take,

@@ -751,7 +751,7 @@ mots suivent le chant plutôt que la partition, et sont toujours écrits comme d
 paroles, ils sont de nouveau associés. Une section où rien n'est chanté affiche *Rien n'est chanté ici* à la place des
 voix, et une section sans paroles n'a pas de bouton **Paroles**.
 
-![Les mots de l'harmonie vocale sur un refrain : une tierce au-dessus sur presque tout, une tierce en dessous en fin de ligne](../guide-images/harmony-words.png)
+![Les mots de l'harmonie vocale sur un refrain : une tierce au-dessus sur presque tout, une tierce en dessous en fin de ligne](../guide-images/fr-FR/harmony-words.webp)
 
 **Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise,
 ou une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition
@@ -1022,7 +1022,7 @@ suffit pas : le rendu d’une chanson chante quand même les mots qu’on lui do
 Jam sert à essayer d’autres prises d’une chanson que vous avez déjà, sans arrêter la musique : changez son son, son
 ambiance, son tempo ou sa voix, lancez une passe courte, écoutez, et recommencez.
 
-![Jam : la graine et trois passes dans Roll History, la deuxième étant la base de la passe suivante](../guide-images/jam.png)
+![Jam : la graine et trois passes dans Roll History, la deuxième étant la base de la passe suivante](../guide-images/fr-FR/jam.webp)
 
 **L’ouvrir.** Appuyez sur **Jam** dans le panneau de la prise, ou sur **J** quand une prise est choisie ou en lecture.
 Cette prise est le **Seed** : elle se place en haut de l’**historique des Rolls** et se met à jouer. Rouvrir Jam sur

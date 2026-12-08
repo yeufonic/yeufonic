@@ -54,9 +54,9 @@
 - **15 の言語:** アプリとガイドを機械翻訳で。
 - Yeufonic で作った**サンプルの LoRA と曲**: **[サンプル](https://yeufonic.com/examples/)**。
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/ja-JP/jam.webp)](app/static/guide-images/ja-JP/jam.webp)
 
-[![選んだ単語のボーカルハーモニー](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![選んだ単語のボーカルハーモニー](app/static/guide-images/ja-JP/harmony-words.webp)](app/static/guide-images/ja-JP/harmony-words.webp)
 
 すべてが1台のマシンで、アプリとエンジンの2つに分かれて動きます。クラウドもアカウントも不要で、歌詞用の外部 LLM は任意です。
 

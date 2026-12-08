@@ -750,7 +750,7 @@ il canto e non la partitura, e sono sempre scritte come nel tuo testo; se cambi 
 Una sezione dove non si canta nulla mostra *Qui non si canta* al posto delle voci, e una senza testo non ha il
 pulsante **Testo**.
 
-![Le parole dell'armonia vocale su un ritornello: una terza sopra quasi ovunque, una terza sotto a fine riga](../guide-images/harmony-words.png)
+![Le parole dell'armonia vocale su un ritornello: una terza sopra quasi ovunque, una terza sotto a fine riga](../guide-images/it-IT/harmony-words.webp)
 
 **Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
 cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura
@@ -1019,7 +1019,7 @@ basta: il render di una canzone continua a cantare le parole che riceve.
 Jam serve a provare altre take di un brano che hai già, senza fermare la musica: cambia il suono, l’atmosfera, il
 tempo o la voce, crea una passata breve, ascolta e creane un’altra.
 
-![Jam: il seme e tre passate in Roll History, la seconda la base su cui si costruisce la successiva](../guide-images/jam.png)
+![Jam: il seme e tre passate in Roll History, la seconda la base su cui si costruisce la successiva](../guide-images/it-IT/jam.webp)
 
 **Aprirlo.** Premi **Jam** nel pannello della take, oppure **J** con una take scelta o in riproduzione. Quella take è
 il **Seed**: sta in cima alla **cronologia dei Roll** e inizia a suonare. Riaprendo Jam sulla stessa take riprendi da

@@ -54,9 +54,9 @@ Een webinterface voor [YuE2](https://github.com/multimodal-art-projection/YuE), 
 - **Vijftien talen:** de app en de handleiding, automatisch vertaald.
 - **Voorbeeld-LoRA's en -songs**, gemaakt met Yeufonic: **[voorbeelden](https://yeufonic.com/examples/)**.
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/nl-NL/jam.webp)](app/static/guide-images/nl-NL/jam.webp)
 
-[![Vocale harmonie op gekozen woorden](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![Vocale harmonie op gekozen woorden](app/static/guide-images/nl-NL/harmony-words.webp)](app/static/guide-images/nl-NL/harmony-words.webp)
 
 Alles draait op één computer, in twee delen: de app en de engine. Geen cloud en geen accounts; een externe LLM voor teksten is optioneel.
 

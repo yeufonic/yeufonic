@@ -54,9 +54,9 @@
 - **十五种语言：**应用和指南均为机器翻译。
 - 用 Yeufonic 制作的**示例 LoRA 和歌曲**：**[示例](https://yeufonic.com/examples/)**。
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/zh-CN/jam.webp)](app/static/guide-images/zh-CN/jam.webp)
 
-[![在所选词上的人声和声](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![在所选词上的人声和声](app/static/guide-images/zh-CN/harmony-words.webp)](app/static/guide-images/zh-CN/harmony-words.webp)
 
 一切都在一台电脑上运行，分为两部分：应用和引擎。不用云端，也不用账号；写歌词的外部 LLM 是可选的。
 

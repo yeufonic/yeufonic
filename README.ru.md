@@ -54,9 +54,9 @@
 - **Пятнадцать языков:** приложение и руководство в машинном переводе.
 - **Примеры LoRA и песен**, сделанные в Yeufonic: **[примеры](https://yeufonic.com/examples/)**.
 
-[![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
+[![Jam](app/static/guide-images/ru-RU/jam.webp)](app/static/guide-images/ru-RU/jam.webp)
 
-[![Вокальная гармония на выбранных словах](docs/screenshots/harmony-words.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/harmony-words.png)
+[![Вокальная гармония на выбранных словах](app/static/guide-images/ru-RU/harmony-words.webp)](app/static/guide-images/ru-RU/harmony-words.webp)
 
 Всё работает на одном компьютере, в двух частях: приложение и движок. Без облака и учётных записей; внешняя LLM для текстов необязательна.
 
