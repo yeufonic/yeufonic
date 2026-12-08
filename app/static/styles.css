@@ -10509,12 +10509,13 @@ body.artwork-open #settings-modal { z-index: 68; }
 .ed-score #harmony-box { overflow: hidden; margin-top: 14px; }
 .harmony-list .struct-row { flex-wrap: wrap; padding: 6px 8px 6px 9px; }
 .harmony-list .struct-name { flex: 0 0 auto; min-width: 5.5em; }
-.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+/* The voices give way first (their chips wrap) so a section's buttons stay together on its line, in any language. */
+.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 0; min-width: 16em; }
+.harmony-list .harmony-acts { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
 /* A section with a harmony stands out: tinted, with a bar down its edge, its voices filled in, and Clear at the end. */
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);
   box-shadow: inset 3px 0 0 rgb(var(--accent-a-rgb)); }
 .harmony-list .chip.active { background: rgb(var(--accent-a-rgb) / 0.6); border-color: rgb(var(--accent-a-rgb)); color: #fff; }
-.harmony-list .harmony-hear { margin-left: auto; }
 /* Harmony on chosen words: under a section, each voice's row of words, painted by dragging; a word it sings is lit. */
 .harmony-list .harmony-words { list-style: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 28px; padding: 8px 10px 10px 12px;
   margin: -2px 0 6px; border-left: 3px solid rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.06); }

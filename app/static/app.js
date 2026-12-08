@@ -19641,7 +19641,8 @@ function paintVocalHarmony(force) {
       (open ? ' active' : '') + (some ? ' some' : '') + '" data-hwords="' + esc(at) + '" title="' +
       esc(t('Choose the words each voice sings')) + '">' + esc(t('Words')) + '</button>' : '';
     return '<li class="struct-row struct-fixed' + (picked.length || penned ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
-      when + '<span class="harmony-voices">' + chips + '</span>' + wordsButton + hear + clear + '</li>' +
+      when + '<span class="harmony-voices">' + chips + '</span>' +
+      (wordsButton || hear || clear ? '<span class="harmony-acts">' + wordsButton + hear + clear + '</span>' : '') + '</li>' +
       (open ? '<li class="harmony-words">' + vocalHarmonyWordsHtml(at, picked) + '</li>' : '');
   }).join('');
   // Folded, the heading still says where the harmonies are.
