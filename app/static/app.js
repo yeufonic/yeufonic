@@ -20273,18 +20273,21 @@ function wireVocalHarmony() {
 function wireAbcWidth() {
   var box = $('abc');
   if (!box || typeof ResizeObserver !== 'function') { return; }
+  // The score's column (its tools and buttons under it) is as wide as the score; a page from before it has none.
+  var column = $('score-main') || box;
   try {
     var kept = parseFloat(localStorage.getItem(ABC_WIDTH_KEY));
-    if (kept > 0.2 && kept < 0.9) { box.style.width = (kept * 100).toFixed(1) + '%'; }
+    if (kept > 0.2 && kept < 0.9) { column.style.width = (kept * 100).toFixed(1) + '%'; }
   } catch (err) { /* private mode */ }
   var timer = null;
   new ResizeObserver(function () {
     if (!box.style.width || box.style.width.slice(-1) === '%' || !box.offsetParent) { return; }   // not dragged, or hidden
+    if (column !== box) { column.style.width = box.offsetWidth + 'px'; }
     clearTimeout(timer);
     timer = setTimeout(function () {
-      var page = box.parentElement.clientWidth;
+      var page = column.parentElement.clientWidth;
       if (!page) { return; }
-      try { localStorage.setItem(ABC_WIDTH_KEY, String((box.offsetWidth / page).toFixed(3))); } catch (err) { /* private mode */ }
+      try { localStorage.setItem(ABC_WIDTH_KEY, String((column.offsetWidth / page).toFixed(3))); } catch (err) { /* private mode */ }
     }, 300);
   }).observe(box);
 }

@@ -980,7 +980,8 @@ button.primary {
 #plan-actions button:disabled { opacity: 0.45; cursor: default; filter: none; }
 /* Create take with new harmonies is shaded the same way, in the mode's colour, so it stands out from Clear all beside it. */
 #harmony-make { border: 0; color: #fff; font-weight: 600; background: linear-gradient(90deg, var(--song-a), var(--song-b)); }
-#plan-actions[data-mode="cover"] ~ #harmony-box #harmony-make { background: linear-gradient(90deg, var(--cover-a), var(--cover-b)); }
+#plan-actions[data-mode="cover"] ~ #harmony-box #harmony-make,
+#score-main:has(#plan-actions[data-mode="cover"]) ~ #harmony-box #harmony-make { background: linear-gradient(90deg, var(--cover-a), var(--cover-b)); }
 #harmony-make:hover:not(:disabled) { filter: brightness(1.08); }
 #harmony-make:disabled { opacity: 0.45; cursor: default; filter: none; }
 button.primary:hover { filter: brightness(1.08); }
@@ -4184,12 +4185,21 @@ body.ed-col-dragging { cursor: col-resize; user-select: none; }
                  height: max(200px, calc(0.75 * (min(960px, 100vh - 44px) - 169px)));
                  /* Wider or narrower by its corner (kept, wireAbcWidth); the tools beside it keep 300px. */
                  resize: horizontal; min-width: 280px; max-width: calc(100% - 300px); }
-.ed-score #score-box > .row, .ed-score #score-tools, .ed-score #plan-actions { flex-wrap: wrap; }
+/* The score with its tools and buttons under it (#score-main), the vocal harmony box beside them from the top.  The
+   column follows the score's width as its corner is dragged (wireAbcWidth). */
+.ed-score #score-main { float: left; width: calc(62% - 12px); margin-right: 24px; min-width: 280px; max-width: calc(100% - 300px); }
+.ed-score #score-main #abc { float: none; width: 100%; margin-right: 0; max-width: none;
+                             height: max(200px, calc(0.6 * (min(960px, 100vh - 44px) - 169px))); }
+.ed-score #score-main > .row { margin-top: 10px; }
+.ed-score #score-main + #harmony-box { margin-top: 0; overflow: hidden; }
+.ed-score #score-box > .row, .ed-score #score-main > .row, .ed-score #score-tools, .ed-score #plan-actions { flex-wrap: wrap; }
 .ed-score #chart { overflow: auto; }
 .ed-score #score-box::after { content: ''; display: block; clear: both; }
-/* Hide (wireScoreHide): the score's text is put away and the rest has the page; the harmony box sits in the middle. */
+/* Hide (wireScoreHide): the score's text is put away and the rest has the page. */
 .ed-score #score-box.abc-hidden #abc { display: none; }
-.ed-score #score-box.abc-hidden #harmony-box { max-width: 1100px; margin-left: auto; margin-right: auto; }
+/* Hidden, the tools and buttons keep a narrow column of their own, so the harmony box beside them starts at the top. */
+.ed-score #score-box.abc-hidden #score-main { width: 420px !important; min-width: 0; }
+
 /* Under Create take with new harmonies: plain text, not the editor's medium-weight hints. */
 #editor #harmony-make-hint { font-weight: 400; }
 .ed-foot { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); }
