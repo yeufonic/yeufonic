@@ -20169,8 +20169,10 @@ function wireVocalHarmony() {
   $('harmony-list').addEventListener('change', function (event) {
     var box = event.target.closest('[data-hsplit]');
     if (!box) { return; }
-    if (VocalHarmony.hearing === box.dataset.hsplit) { stopVocalHarmonyAudition(); }
     if (box.checked) { VocalHarmony.split[box.dataset.hsplit] = true; } else { delete VocalHarmony.split[box.dataset.hsplit]; }
+    // As the Level and Pan sliders do: an audition playing carries on from where it was, with the lead and double
+    // where they now are.
+    if (VocalHarmony.hearing !== null && VocalHarmony.player) { auditionVocalHarmony(VocalHarmony.hearing, true); }
   });
   if ($('harmony-yue2')) {
     $('harmony-yue2').addEventListener('change', function () {

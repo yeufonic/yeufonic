@@ -84,3 +84,22 @@ def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_ta
     assert page.evaluate("() => window.__made.split") == ["2"]
     assert page.evaluate("() => window.__followed") == "new-1"          # the top bar still follows it being made
     assert "Song · vocal harmony" in page.evaluate("() => $('render-status').textContent")
+
+
+def test_ticking_lead_left_double_right_while_an_audition_plays_carries_it_on(page):
+    page.evaluate(SETUP)
+    page.evaluate("""() => { window.vocalHarmonyChosen = () => ({ '1': ['double'] });
+                             window.vocalHarmonyUsed = () => ['double'];
+                             $('harmony-mix').innerHTML = '';
+                             $('harmony-list').innerHTML = '<li><button data-hhear="1">Audition</button>' +
+                               '<input type="checkbox" data-hsplit="1"></li>'; }""")
+    page.evaluate("() => auditionVocalHarmony('1')")
+    page.wait_for_function("() => VocalHarmony.player && VocalHarmony.player.currentTime > 0.8")
+    first = page.evaluate_handle("() => VocalHarmony.player")
+    page.evaluate("""() => { const box = $('harmony-list').querySelector('[data-hsplit]'); box.checked = true;
+                             box.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    page.wait_for_function("(old) => VocalHarmony.player && VocalHarmony.player !== old", arg=first)
+    assert [a.get("split") for a in page.evaluate("() => window.__asked")] == [[], ["1"]]
+    assert page.evaluate("() => VocalHarmony.player.currentTime") > 0.8                 # from where it had got to
+    assert page.evaluate("() => VocalHarmony.hearing") == "1"
+    page.evaluate("() => stopVocalHarmonyAudition()")
