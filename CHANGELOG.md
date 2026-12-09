@@ -37,6 +37,25 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## 0.0.84 (2026-12-09)
+
+- **Cleaner low harmonies.** Downward harmony voices (Third below, Sixth below, Octave below, and lower written notes)
+  no longer pick up distortion from unclamped formant warping or lose their low fundamental to the 180 Hz high-pass
+  filter. Signalsmith Stretch now shifts cleanly with a 7 kHz tonality limit so air and consonants stay crisp, wide
+  intervals (Fifth above, Sixth below, Octave below) use clamped cepstral tone shaping, downward voices keep their body
+  down to 80 Hz, and whole-phrase masking keeps unvoiced consonants clear instead of gating them out.
+- **Balanced stereo doubling with Spread.** The Double voice now shares the lead's constant-power level reference,
+  starts at −3 dB instead of −9 dB, lifts smoothly with Spread so full spread matches the lead left and right (with room
+  up to 0 dB on the slider to counter the Haas pull), keeps unvoiced consonants in both channels, and restores full
+  low-end body as it spreads away from the lead.
+- **Words after an instrumental break stay in their own section.** When Whisper misses the opening line of a section
+  after a solo or interlude, the placement fallback no longer stretches that line back onto the decaying tail of the
+  previous section, and no single word bridges a silence gap.
+- **Harmony box polish.** Toggling a voice chip during an active Audition now updates the playing audition (or stops it
+  when the last voice on that section is removed); Clear, Clear all, and unticking a voice drop saved word selections
+  and spread for that voice/section; Double with Spread now follows chosen Words instead of panning the lead for the
+  whole section; and unvoiced shift frames stay at 0 on octave-shifted voices.
+
 ## 0.0.83 (2026-12-09)
 
 - **More natural harmony voices.** A harmony voice now glides from one interval to the next as a singer would,
