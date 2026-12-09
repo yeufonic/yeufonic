@@ -576,7 +576,7 @@ def test_a_new_take_starts_where_the_pages_does_and_takes_the_settings_asked_for
     from app.db import one
     error, plain = call(client, "make_song", style="folk", lyrics="[Verse]\nla la la")
     row = one("SELECT interpretation, harmony, variety FROM takes WHERE id = ?", (plain["id"],))
-    assert not error and (row["interpretation"], row["harmony"], row["variety"]) == ("wide", 1, "normal")      # Varied, Wide
+    assert not error and (row["interpretation"], row["harmony"], row["variety"]) == ("standard", 1, "normal")      # Varied, Standard
     error, asked = call(client, "make_song", style="folk", lyrics="[Verse]\nla la la", interpretation="tight", harmony="Adventurous",
                         variety="bold", key="F#", tempo=128, follow_structure=True, voices_follow_cues=False)
     row = one("SELECT * FROM takes WHERE id = ?", (asked["id"],))
@@ -584,7 +584,7 @@ def test_a_new_take_starts_where_the_pages_does_and_takes_the_settings_asked_for
     assert (row["target_key"], row["target_bpm"], row["follow_structure"], row["voice_cues"]) == ("F#", 128, 1, 0)
     error, made = call(client, "make_instrumental", style="edm", harmony="outside", tempo=140)
     row = one("SELECT harmony, target_bpm, interpretation FROM takes WHERE id = ?", (made["id"],))
-    assert not error and (row["harmony"], row["target_bpm"], row["interpretation"]) == (4, 140, "wide")
+    assert not error and (row["harmony"], row["target_bpm"], row["interpretation"]) == (4, 140, "standard")
     error, text = call(client, "make_song", style="folk", lyrics="[Verse]\nla", harmony="jazzy")
     assert error and "familiar" in text and "outside" in text                     # the choices there are
     error, text = call(client, "make_song", style="folk", lyrics="[Verse]\nla", tempo="fast")

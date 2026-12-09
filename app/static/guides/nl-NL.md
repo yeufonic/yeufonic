@@ -342,7 +342,7 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
 ### De klank {#the-sound}
 
 - **Harmonie** (de schuif): hoe gedurfd de akkoorden zijn. Een nieuw nummer begint op **Gevarieerd**, met de interpretatie
-  op **Breed**: in onze eigen tests gaf dat paar de muzikaal interessantste versies, dus het is een goed vertrekpunt. Verschuif
+  op **Standaard**: een evenwichtig vertrekpunt, en je kunt andere interpretaties kiezen voor meer variatie. Verschuif
   een van beide naar smaak. Bestaande takes houden waarmee ze gemaakt zijn. Uit zichzelf schrijft de planner graag een lus van
   vier akkoorden en gebruikt die in elke sectie, en elk niveau trekt hem daar wat verder vandaan. De niveaus bouwen
   op elkaar voort:
@@ -1362,7 +1362,7 @@ opnieuw worden gerenderd.
 **+ Nummer**, **+ Cover** en **+ Instrumentaal** in het takepaneel, of **Nieuw nummer** naast de
 titel van de editor, beginnen opnieuw vanaf de getoonde take. Ze wissen de titel, tekst en partituur,
 en beginnen bij de standaarden: een lege stijl (met het triggerwoord van een gekozen LoRA), de gewone
-lengtegrens, Harmonie Gevarieerd, gewone planvariatie, interpretatie Breed, productieafwerking aan,
+lengtegrens, Harmonie Gevarieerd, gewone planvariatie, interpretatie Standaard, productieafwerking aan,
 normaliseren uit, en een nieuwe, niet vastgezette seed. Een gekozen LoRA en een gekozen opname blijven gekozen.
 De getoonde take laat de editor los, zodat Renderen er niet per ongeluk op kan werken.
 
@@ -1906,7 +1906,7 @@ verbind de agent daarna opnieuw (in Claude Code, `/mcp`). Verbind ook opnieuw na
 | “Toon mijn laatste takes”, “toon de takes in de ruimte EDM” | Toont takes, nieuwste eerst, met een kort id, wanneer elk is gemaakt, de lengte en de stijl |
 | “Maak een instrumentaal van een minuut in synthwave-stijl” | Plant en rendert een instrumentaal. Een lengte, een ruimte en een [stijl-LoRA](#style-loras) kunnen worden genoemd |
 | “Maak een folknummer met deze tekst” | Hetzelfde voor een nummer, vanuit de tekst die je geeft |
-| “…met avontuurlijke harmonie, strakke interpretatie, in Fis, op 100 BPM” | Elke instelling van een nieuwe take met de namen die de pagina gebruikt: [Harmonie](#harmony), [Variatie van het plan](#plan-variety), de [interpretatie](#interpretation), toonsoort en tempo vastzetten, en voor een nummer **Deze structuur precies volgen** en **Stemmen volgen de aanwijzingen**. Als niets gezegd wordt, begint een nieuwe take waar die van de pagina begint: Gevarieerd en Breed |
+| “…met avontuurlijke harmonie, strakke interpretatie, in Fis, op 100 BPM” | Elke instelling van een nieuwe take met de namen die de pagina gebruikt: [Harmonie](#harmony), [Variatie van het plan](#plan-variety), de [interpretatie](#interpretation), toonsoort en tempo vastzetten, en voor een nummer **Deze structuur precies volgen** en **Stemmen volgen de aanwijzingen**. Als niets gezegd wordt, begint een nieuwe take waar die van de pagina begint: Gevarieerd en Standaard |
 | “Schrijf een tekst over een nachttrein, in spreektoon” | De eigen **Songtekst schrijven** van de app, met zijn nummervormen, regels per sectie en tonen. De agent kan de tekst ook zelf schrijven |
 | “Maak een cover van *de opname* in jazzstijl” | Maakt een cover van een opname die al in je bibliotheek staat. Heeft een partituur nodig (transcribeer hem eerst in de app). Zonder eigen tekst gebruikt hij de woorden die in de opname gehoord zijn |
 | “Welke stemmen heb ik?”, “zing het met mijn stem Night Singer, iets dieper” | Somt je opgenomen stemmen op en maakt een nummer of cover gezongen met een ervan, of rendert een take opnieuw met een ervan, met eigen instellingen voor die take (formant, mengverhouding, gelijkenis en de rest), zoals de **instellingen** van de stem in de editor |
@@ -2039,7 +2039,7 @@ manier om de engine over te slaan: de GPU doet nog steeds één taak tegelijk, d
   als je ja zegt. Een take met een ster heeft nodig dat je het uitdrukkelijk zegt. Een verwijderde take, met zijn audio, kan niet worden teruggehaald.
 - **Ruimtes en stijl-LoRA's worden bij naam genoemd,** niet genummerd: “in de ruimte EDM”, “met de jazz-LoRA”. Een naam die nergens bij past krijgt de lijst
   van wat er is, en er wordt niets aangemaakt. Het triggerwoord van een LoRA wordt voor je aan de stijl toegevoegd, omdat een LoRA zonder weinig doet.
-- **Een nieuwe take begint waar die van de pagina begint:** Harmonie op Gevarieerd en de interpretatie Breed, tenzij je andere noemt. Op een engine
+- **Een nieuwe take begint waar die van de pagina begint:** Harmonie op Gevarieerd en de interpretatie Standaard, tenzij je andere noemt. Op een engine
   zonder de harmonienode begint hij op Vertrouwd, omdat Harmonie daar niet hoger kan.
 - **Afbeeldingen en teksten wachten op hun beurt.** Een afbeelding die op deze computer wordt getekend of beschreven wacht tot er geen nummer wordt gemaakt, en teksten
   die op deze computer worden geschreven staan in de wachtrij met de rest van het GPU-werk, dus de agent kan zeggen “wordt nog gemaakt” en later nog eens kijken.

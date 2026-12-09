@@ -342,7 +342,7 @@ tag senza righe sotto, come `[Interlude]`, è un passaggio strumentale.
 ### Il suono {#the-sound}
 
 - **Armonia** (il cursore): quanto sono audaci gli accordi. Una canzone nuova parte da **Varia**, con l'interpretazione
-  su **Ampia**: nelle nostre prove questa coppia ha dato le versioni musicalmente più interessanti, quindi è un buon punto di partenza. Sposta
+  su **Standard**: un punto di partenza equilibrato, e puoi scegliere altre interpretazioni per versioni più varie. Sposta
   l'uno o l'altra come preferisci. I take esistenti mantengono ciò con cui sono stati fatti. Da solo, il pianificatore tende a scrivere un loop di
   quattro accordi e usarlo in ogni sezione, e ogni livello lo allontana un po' di più da questo. I livelli si sommano
   l'uno all'altro:
@@ -1359,7 +1359,7 @@ renderizzate di nuovo.
 **+ Canzone**, **+ Cover** e **+ Strumentale** nel pannello del take, o **Nuova canzone** accanto al
 titolo dell'editor, ricominciano a partire dal take mostrato. Cancellano il titolo, il testo e la partitura,
 e ripartono dai valori predefiniti: uno stile vuoto (con la parola chiave di una LoRA scelta), il limite di durata
-abituale, Armonia Varia, varietà del piano normale, interpretazione Ampia, rifinitura della produzione attiva,
+abituale, Armonia Varia, varietà del piano normale, interpretazione Standard, rifinitura della produzione attiva,
 normalizzazione disattivata, e un seed nuovo non bloccato. Una LoRA scelta e una registrazione scelta restano scelte.
 Il take mostrato lascia l'editor, così Renderizza non può agire su di esso per errore.
 
@@ -1907,7 +1907,7 @@ ricollega l'agente (in Claude Code, `/mcp`). Ricollegalo anche dopo aver riavvia
 | “Elenca i miei ultimi take”, “mostra i take nello spazio EDM” | Elenca i take, i più recenti prima, con un id breve, quando è stato fatto ciascuno, la durata e lo stile |
 | “Fai uno strumentale di un minuto in stile synthwave” | Pianifica e renderizza uno strumentale. Si possono nominare una durata, uno spazio e una [LoRA di stile](#style-loras) |
 | “Fai una canzone in stile folk con questo testo” | Lo stesso per una canzone, dal testo che dai |
-| “…con armonia avventurosa, interpretazione controllata, in fa diesis, a 100 BPM” | Qualsiasi impostazione di un take nuovo con i nomi usati dalla pagina: [Armonia](#harmony), [Varietà del piano](#plan-variety), l'[interpretazione](#interpretation), blocco di tonalità e tempo, e per una canzone **Segui esattamente questa struttura** e **Le voci seguono le indicazioni**. Se non si dice nulla, un take nuovo parte da dove parte quello della pagina: Varia e Ampia |
+| “…con armonia avventurosa, interpretazione controllata, in fa diesis, a 100 BPM” | Qualsiasi impostazione di un take nuovo con i nomi usati dalla pagina: [Armonia](#harmony), [Varietà del piano](#plan-variety), l'[interpretazione](#interpretation), blocco di tonalità e tempo, e per una canzone **Segui esattamente questa struttura** e **Le voci seguono le indicazioni**. Se non si dice nulla, un take nuovo parte da dove parte quello della pagina: Varia e Standard |
 | “Scrivi un testo su un treno notturno, in tono parlato” | Il **Scrivi testo** dell'app stessa, con le sue forme di canzone, righe per sezione e toni. L'agente può anche scrivere il testo da sé |
 | “Fai una cover di *la registrazione* in stile jazz” | Fa una cover da una registrazione già nella tua libreria. Serve una partitura (trascrivila prima nell'app). Senza un testo tuo, usa le parole sentite nella registrazione |
 | “Quali voci ho?”, “cantala con la mia voce Night Singer, un po’ più profonda” | Elenca le tue voci registrate e fa una canzone o una cover cantata con una di esse, o rigenera un take con una, con impostazioni proprie per quel take (formante, miscela, somiglianza e il resto), come le **impostazioni** della voce nell’editor |
@@ -2040,7 +2040,7 @@ scorciatoia per aggirare il motore: la GPU fa comunque un lavoro alla volta, qui
   quando dici di sì. Un take con la stella richiede che tu lo dica esplicitamente. Un take eliminato, con il suo audio, non si può recuperare.
 - **Spazi e LoRA di stile si nominano,** non si numerano: “nello spazio EDM”, “con la LoRA jazz”. Un nome che non corrisponde a nulla riceve l'elenco
   di ciò che c'è, e non viene creato nulla. La parola chiave di una LoRA viene aggiunta allo stile per te, perché una LoRA fa ben poco senza.
-- **Un take nuovo parte da dove parte quello della pagina:** Armonia su Varia e interpretazione Ampia, a meno che tu non ne nomini altre. Su un motore
+- **Un take nuovo parte da dove parte quello della pagina:** Armonia su Varia e interpretazione Standard, a meno che tu non ne nomini altre. Su un motore
   senza il nodo dell'armonia parte da Familiare, perché lì l'Armonia non può salire oltre.
 - **Immagini e testi aspettano il loro turno.** Un'immagine disegnata o descritta su questo computer aspetta che non si stia facendo alcuna canzone, e i testi
   scritti su questo computer si mettono in coda con il resto del lavoro GPU, così l'agente può dire “è ancora in lavorazione” e ricontrollare più tardi.

@@ -342,7 +342,7 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
 ### Le son {#the-sound}
 
 - **Harmonie** (le curseur) : à quel point les accords sont audacieux. Une nouvelle chanson démarre sur **Variée**, avec l’interprétation
-  sur **Large** : dans nos propres essais, cette paire a donné les versions les plus intéressantes musicalement, c’est donc un bon point de départ. Réglez
+  sur **Standard** : un point de départ équilibré, et vous pouvez choisir d’autres interprétations pour des versions plus variées. Réglez
   l’un ou l’autre à votre goût. Les prises existantes gardent ce avec quoi elles ont été faites. Livré à lui-même, le planificateur tend à écrire une boucle
   de quatre accords et à l’utiliser pour chaque section, et chaque cran l’en éloigne un peu plus. Les crans s’ajoutent les uns
   aux autres :
@@ -1364,7 +1364,7 @@ enregistrement retire le fichier et ses stems ; les reprises faites à partir de
 **+ Chanson**, **+ Reprise** et **+ Instrumental** dans le panneau de prise, ou **Nouvelle chanson** à côté du
 titre de l’éditeur, recommencent à partir de la prise affichée. Ils effacent le titre, les paroles et la partition,
 et repartent des valeurs par défaut : un style vide (avec le mot déclencheur d’un LoRA choisi), la limite de durée
-habituelle, Harmonie Varié, variété du plan normale, interprétation Large, finition de production activée,
+habituelle, Harmonie Varié, variété du plan normale, interprétation Standard, finition de production activée,
 normalisation désactivée, et une nouvelle seed non retenue. Un LoRA choisi et un enregistrement choisi restent choisis.
 La prise affichée se détache de l’éditeur, pour que Rendu ne puisse pas agir sur elle par erreur.
 
@@ -1908,7 +1908,7 @@ reconnectez l’agent (dans Claude Code, `/mcp`). Reconnectez-le aussi après un
 | « Liste mes dernières prises », « montre les prises de l’espace EDM » | Liste les prises, les plus récentes d’abord, avec un id court, quand chacune a été faite, sa durée et son style |
 | « Fais un instrumental d’une minute dans un style synthwave » | Planifie et fait le rendu d’un instrumental. On peut nommer une durée, un espace et un [LoRA de style](#style-loras) |
 | « Fais une chanson dans un style folk avec ces paroles » | Pareil pour une chanson, à partir des paroles que vous donnez |
-| « …avec une harmonie audacieuse, une interprétation serrée, en fa dièse, à 100 BPM » | N’importe quel réglage d’une nouvelle prise sous les noms qu’utilise la page : [Harmonie](#harmony), [Variété du plan](#plan-variety), l’[interprétation](#interpretation), les verrouillages de tonalité et de tempo, et pour une chanson **Suivre exactement cette structure** et **Les voix suivent les repères**. Sans précision, une nouvelle prise part de là où part celle de la page : Varié et Large |
+| « …avec une harmonie audacieuse, une interprétation serrée, en fa dièse, à 100 BPM » | N’importe quel réglage d’une nouvelle prise sous les noms qu’utilise la page : [Harmonie](#harmony), [Variété du plan](#plan-variety), l’[interprétation](#interpretation), les verrouillages de tonalité et de tempo, et pour une chanson **Suivre exactement cette structure** et **Les voix suivent les repères**. Sans précision, une nouvelle prise part de là où part celle de la page : Varié et Standard |
 | « Écris des paroles sur un train de nuit, façon parlée » | Le **Écrire les paroles** de l’application, avec ses formes de chanson, ses lignes par section et ses façons. L’agent peut aussi écrire les paroles lui-même |
 | « Fais une reprise de *l’enregistrement* dans un style jazz » | Fait une reprise à partir d’un enregistrement déjà dans votre bibliothèque. Il faut une partition (transcrivez-le d’abord dans l’application). Sans paroles de votre part, il utilise les mots entendus dans l’enregistrement |
 | « Quelles voix ai-je ? », « chante-la avec ma voix Night Singer, un peu plus grave » | Liste vos voix enregistrées et fait une chanson ou une reprise chantée avec l’une d’elles, ou refait le rendu d’une prise avec l’une d’elles, avec des réglages propres à cette prise (formant, mélange, ressemblance et le reste), comme les **paramètres** de la voix dans l’éditeur |
@@ -2041,7 +2041,7 @@ raccourci autour du moteur : le GPU fait toujours une tâche à la fois, donc un
   qu’après votre accord. Une prise étoilée exige que vous le disiez explicitement. Une prise supprimée, avec son audio, ne peut pas être récupérée.
 - **Les espaces et les LoRA de style sont désignés par leur nom,** pas par un numéro : « dans l’espace EDM », « avec le LoRA jazz ». Un nom qui ne correspond à rien reçoit la liste de
   ce qui existe, et rien n’est créé. Le mot déclencheur d’un LoRA est ajouté au style pour vous, car un LoRA fait très peu sans lui.
-- **Une nouvelle prise part de là où part celle de la page :** Harmonie sur Varié et l’interprétation Large, sauf si vous en nommez d’autres. Sur un moteur
+- **Une nouvelle prise part de là où part celle de la page :** Harmonie sur Varié et l’interprétation Standard, sauf si vous en nommez d’autres. Sur un moteur
   sans le nœud d’harmonie, elle part de Familier, car l’Harmonie ne peut pas monter plus haut là.
 - **Images et paroles attendent leur tour.** Une image dessinée ou décrite sur cet ordinateur attend qu’aucune chanson ne soit en cours, et des paroles
   écrites sur cet ordinateur font la queue avec le reste du travail GPU, donc l’agent peut répondre « encore en cours » et revérifier plus tard.

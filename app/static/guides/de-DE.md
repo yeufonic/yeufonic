@@ -342,7 +342,7 @@ Tag ohne Zeilen darunter, wie `[Interlude]`, ist eine instrumentale Passage.
 ### Der Klang {#the-sound}
 
 - **Harmonie** (der Schieberegler): wie abenteuerlich die Akkorde sind. Ein neuer Song beginnt bei **Abwechslungsreich**, mit der Interpretation
-  auf **Weit**: In unseren eigenen Tests ergab dieses Paar die musikalisch interessantesten Versionen, also ist es ein guter Anfang. Verstelle
+  auf **Standard**: ein ausgewogener Anfang, und für vielfältigere Umsetzungen kannst du andere Interpretationen wählen. Verstelle
   beides nach Geschmack. Bestehende Takes behalten, womit sie gemacht wurden. Sich selbst überlassen schreibt der Planner gern eine Vier-Akkord-
   Schleife und nutzt sie für jeden Abschnitt, und jede Stufe schiebt ihn ein Stück weiter davon weg. Die Stufen bauen aufeinander
   auf:
@@ -1361,7 +1361,7 @@ erneut gerendert werden.
 **+ Song**, **+ Cover** und **+ Instrumental** im Take-Bereich, oder **Neuer Song** neben der
 Überschrift des Editors, beginnen neu ausgehend vom gezeigten Take. Sie leeren Titel, Text und Partitur
 und beginnen mit den Standards: ein leerer Stil (mit dem Triggerwort einer gewählten LoRA), die übliche Längen-
-grenze, Harmonie Abwechslungsreich, Planvielfalt normal, Interpretation Weit, Produktionsschliff an,
+grenze, Harmonie Abwechslungsreich, Planvielfalt normal, Interpretation Standard, Produktionsschliff an,
 Normalisieren aus und ein neuer Seed, der nicht festgehalten wird. Eine gewählte LoRA und eine gewählte Aufnahme bleiben gewählt.
 Der gezeigte Take löst sich vom Editor, sodass Rendern nicht versehentlich auf ihn wirken kann.
 
@@ -1906,7 +1906,7 @@ verbinde den Agenten neu (in Claude Code `/mcp`). Verbinde auch nach einem Neust
 | „Liste meine neuesten Takes“, „zeig die Takes im Bereich EDM“ | Listet Takes, neueste zuerst, mit einer kurzen ID, wann jeder gemacht wurde, seiner Länge und seinem Stil |
 | „Mach ein einminütiges Instrumental im Synthwave-Stil“ | Plant und rendert ein Instrumental. Eine Länge, ein Bereich und eine [Stil-LoRA](#style-loras) können genannt werden |
 | „Mach einen Song im Folk-Stil mit diesem Text“ | Dasselbe für einen Song, aus dem Text, den du gibst |
-| „…mit abenteuerlicher Harmonie, enger Interpretation, in Fis, mit 100 BPM“ | Jede Einstellung eines neuen Takes unter den Namen, die die Seite benutzt: [Harmonie](#harmony), [Planvielfalt](#plan-variety), die [Interpretation](#interpretation), die Fixierung von Tonart und Tempo und für einen Song **Dieser Struktur genau folgen** und **Stimmen folgen den Hinweisen**. Ungesagt beginnt ein neuer Take dort, wo der der Seite beginnt: Abwechslungsreich und Weit |
+| „…mit abenteuerlicher Harmonie, enger Interpretation, in Fis, mit 100 BPM“ | Jede Einstellung eines neuen Takes unter den Namen, die die Seite benutzt: [Harmonie](#harmony), [Planvielfalt](#plan-variety), die [Interpretation](#interpretation), die Fixierung von Tonart und Tempo und für einen Song **Dieser Struktur genau folgen** und **Stimmen folgen den Hinweisen**. Ungesagt beginnt ein neuer Take dort, wo der der Seite beginnt: Abwechslungsreich und Standard |
 | „Schreib einen Text über einen Nachtzug, gesprochen“ | Das eigene **Songtext schreiben** der App, mit seinen Songformen, Zeilen pro Abschnitt und Klangarten. Der Agent kann Texte auch selbst schreiben |
 | „Mach ein Cover von *der Aufnahme* im Jazz-Stil“ | Macht ein Cover aus einer Aufnahme, die schon in deiner Bibliothek ist. Es braucht eine Partitur (transkribiere sie zuerst in der App). Ohne eigenen Text nutzt es die in der Aufnahme gehörten Wörter |
 | „Welche Stimmen habe ich?“, „sing es mit meiner Stimme Night Singer, etwas tiefer“ | Listet deine aufgenommenen Stimmen auf und macht einen Song oder ein Cover, gesungen in einer davon, oder rendert einen Take neu in einer, mit eigenen Einstellungen für diesen Take (Formant, Mischung, Ähnlichkeit und der Rest), wie die **Einstellungen** der Stimme im Editor |
@@ -2039,7 +2039,7 @@ Abkürzung an der Engine vorbei: Die GPU macht weiterhin einen Auftrag nach dem 
   erst, nachdem du Ja gesagt hast. Ein Take mit Stern verlangt, dass du es ausdrücklich sagst. Ein gelöschter Take samt Audio kann nicht zurückgeholt werden.
 - **Bereiche und Stil-LoRAs werden benannt,** nicht nummeriert: „im Bereich EDM“, „mit der Jazz-LoRA“. Ein Name, der zu nichts passt, bekommt die Liste dessen,
   was es gibt, und nichts wird angelegt. Das Triggerwort einer LoRA wird für dich zum Stil hinzugefügt, da eine LoRA ohne es sehr wenig tut.
-- **Ein neuer Take beginnt dort, wo der der Seite beginnt:** Harmonie auf Abwechslungsreich und die Interpretation Weit, sofern du keine anderen nennst. Auf einer Engine
+- **Ein neuer Take beginnt dort, wo der der Seite beginnt:** Harmonie auf Abwechslungsreich und die Interpretation Standard, sofern du keine anderen nennst. Auf einer Engine
   ohne den Harmonie-Knoten beginnt er bei Vertraut, da Harmonie dort nicht höher gehen kann.
 - **Bilder und Texte warten, bis sie dran sind.** Ein auf diesem Computer gezeichnetes oder beschriebenes Bild wartet, bis kein Song entsteht, und Texte,
   die auf diesem Computer geschrieben werden, reihen sich mit der übrigen GPU-Arbeit ein, also meldet der Agent vielleicht „entsteht noch“ und schaut später wieder.

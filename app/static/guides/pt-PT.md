@@ -342,7 +342,7 @@ tag sem linhas embaixo, como `[Interlude]`, é uma passagem instrumental.
 ### O som {#the-sound}
 
 - **Harmonia** (o controle deslizante): o quão ousados são os acordes. Uma música nova começa em **Variada**, com a interpretação
-  em **Ampla**: nos nossos próprios testes esse par deu as versões musicalmente mais interessantes, então é um bom ponto de partida. Mova
+  em **Padrão**: um ponto de partida equilibrado, e pode escolher outras interpretações para versões mais variadas. Mova
   qualquer um dos dois como quiser. Takes existentes mantêm aquilo com que foram feitos. Por conta própria, o planeador tende a escrever um loop de
   quatro acordes e usá-lo em todas as secções, e cada nível o afasta um pouco mais disso. Os níveis se somam uns
   aos outros:
@@ -1360,7 +1360,7 @@ ser renderizados de novo.
 **+ Música**, **+ Cover** e **+ Instrumental** no painel do take, ou **Nova música** ao lado do
 título do editor, começam de novo a partir do take mostrado. Eles limpam o título, a letra e a partitura,
 e partem dos padrões: um estilo vazio (com a palavra-gatilho de um LoRA escolhido), o limite de duração
-habitual, Harmonia Variada, variedade do plano normal, interpretação Ampla, acabamento de produção ligado,
+habitual, Harmonia Variada, variedade do plano normal, interpretação Padrão, acabamento de produção ligado,
 normalização desligada, e uma seed nova não fixada. Um LoRA escolhido e uma gravação escolhida continuam escolhidos.
 O take mostrado solta o editor, para que Renderizar não possa agir sobre ele por engano.
 
@@ -1904,7 +1904,7 @@ reconecte o agente (no Claude Code, `/mcp`). Reconecte também depois de reinici
 | “Liste meus últimos takes”, “mostre os takes do espaço EDM” | Lista os takes, os mais novos primeiro, com um id curto, quando cada um foi feito, a duração e o estilo |
 | “Faça um instrumental de um minuto no estilo synthwave” | Planeja e renderiza um instrumental. Uma duração, um espaço e um [LoRA de estilo](#style-loras) podem ser nomeados |
 | “Faça uma música no estilo folk com esta letra” | O mesmo para uma música, a partir da letra que você der |
-| “…com harmonia ousada, interpretação controlada, em fá sustenido, a 100 BPM” | Qualquer ajuste de um take novo com os nomes que a página usa: [Harmonia](#harmony), [Variedade do plano](#plan-variety), a [interpretação](#interpretation), fixar tom e andamento, e para uma música **Seguir esta estrutura exatamente** e **As vozes seguem as indicações**. Se nada for dito, um take novo começa onde o da página começa: Variada e Ampla |
+| “…com harmonia ousada, interpretação controlada, em fá sustenido, a 100 BPM” | Qualquer ajuste de um take novo com os nomes que a página usa: [Harmonia](#harmony), [Variedade do plano](#plan-variety), a [interpretação](#interpretation), fixar tom e andamento, e para uma música **Seguir esta estrutura exatamente** e **As vozes seguem as indicações**. Se nada for dito, um take novo começa onde o da página começa: Variada e Padrão |
 | “Escreva uma letra sobre um comboio noturno, em tom falado” | O **Escrever letra** do próprio app, com as formas de música, linhas por secção e tons dele. O agente também pode escrever a letra por conta própria |
 | “Faça um cover de *a gravação* no estilo jazz” | Faz um cover a partir de uma gravação que já está na sua biblioteca. Precisa de uma partitura (transcreva-a antes na aplicação). Sem letra sua, usa as palavras ouvidas na gravação |
 | “Que vozes tenho?”, “canta com a minha voz Night Singer, um pouco mais grave” | Lista as suas vozes gravadas e faz uma música ou cover cantada com uma delas, ou volta a gerar um take com uma, com definições próprias para esse take (formante, mistura, semelhança e o resto), como as **definições** da voz no editor |
@@ -2037,7 +2037,7 @@ atalho para pular o motor: a GPU continua a fazer um trabalho por vez, então um
   quando você diz sim. Um take com estrela precisa que você diga explicitamente. Um take eliminado, com o áudio dele, não pode ser recuperado.
 - **Espaços e LoRAs de estilo são nomeados,** não numerados: “no espaço EDM”, “com o LoRA de jazz”. Um nome que não bate com nada recebe a lista
   do que existe, e nada é criado. A palavra-gatilho de um LoRA é acrescentada ao estilo por você, já que um LoRA faz muito pouco sem ela.
-- **Um take novo começa onde o da página começa:** Harmonia em Variada e a interpretação Ampla, a menos que você nomeie outras. Em um motor
+- **Um take novo começa onde o da página começa:** Harmonia em Variada e a interpretação Padrão, a menos que você nomeie outras. Em um motor
   sem o nó de harmonia ele começa em Familiar, já que a Harmonia não pode subir mais ali.
 - **Imagens e letras esperam a vez.** Uma imagem desenhada ou descrita neste computador espera até nenhuma música estar a ser feita, e letras
   escritas neste computador entram na fila com o resto do trabalho de GPU, então o agente pode dizer “ainda está a ser feito” e olhar de novo depois.

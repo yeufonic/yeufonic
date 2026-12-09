@@ -34,7 +34,7 @@ POLL = 2.0                               # how often it looks while waiting
 INTERPRETATIONS = ("standard", "tight", "loose", "settled", "restless", "wide")
 HARMONY = ("familiar", "varied", "colourful", "adventurous", "outside")
 VARIETY = ("calm", "normal", "lively", "bold", "quirky", "wild")
-NEW_INTERPRETATION, NEW_HARMONY = "wide", "varied"        # where a new take starts in the page
+NEW_INTERPRETATION, NEW_HARMONY = "standard", "varied"        # where a new take starts in the page
 LYRIC_SHAPES = ("verse-chorus-bridge", "verse-chorus", "intro-outro", "story", "pop-pre-chorus", "hook-first", "short", "hip-hop",
                 "double-bridge", "interlude", "full-pop")
 LYRIC_FEELS = ("natural", "regular", "spoken", "loose", "punchy", "flowing")

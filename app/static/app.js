@@ -13717,9 +13717,9 @@ async function startFresh() {
   State.capFromScore = false;
   followRecordingCap();
   if ($('variety')) { $('variety').value = 'normal'; }
-  // Varied and Wide: where a new song starts (our own testing found it a good starting point).
+  // Varied and Standard: where a new song starts.
   if ($('harmony')) { $('harmony').value = 1; paintHarmony(); }
-  $('interpretation').value = 'wide';
+  $('interpretation').value = 'standard';
   paintInterpretation();
   if ($('realaudio') && !$('realaudio').disabled) { $('realaudio').checked = true; }
   if ($('normalise')) { $('normalise').checked = false; }
