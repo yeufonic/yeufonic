@@ -67,3 +67,65 @@ def test_the_request_keeps_chosen_words_as_seconds_and_refuses_nonsense():
     for bad in ([[3.0, 2.0]], [[-1, 2]], [["a", 2]], [[1.0]], [[True, 2]]):
         with pytest.raises(ValueError):
             vh._words_of({"2": {"third_above": bad}}, picked)
+
+
+def test_missed_first_line_after_break_ignores_previous_section_tail():
+    lyrics = """[Chorus]
+Lanterns over the harbour wall
+Counting boats as the evening falls
+
+[Solo]
+
+[Chorus]
+Lanterns over the harbour wall
+Counting boats as the evening falls
+"""
+    heard = [
+        seg(spaced("lanterns over the harbour wall", 10.0)),
+        seg(spaced("counting boats as the evening falls", 13.0)),
+        # Whisper missed the opening line of the second chorus after the solo
+        seg(spaced("counting boats as the evening falls", 43.0)),
+    ]
+    # First chorus has a 0.45 s vocal tail past its last heard word (15.9 -> 16.35); solo until 40.2
+    sung = [[10.0, 16.35], [40.2, 46.5]]
+    windows = [(0, 0.0, 9.5), (1, 9.5, 20.0), (2, 20.0, 40.5), (3, 40.5, 50.0)]
+    out = hw.lines(lyrics, heard, windows, sung=sung)
+    assert len(out["1"]) == 2
+    assert len(out["3"]) == 2
+    assert [w["text"] for w in out["3"][0]] == ["Lanterns", "over", "the", "harbour", "wall"]
+    assert out["3"][0][0]["from"] == 40.2
+    assert out["3"][0][-1]["to"] <= 43.0
+    assert all(w["to"] - w["from"] < 2.0 for line in out["3"] for w in line)
+
+
+def test_missed_last_line_before_break_stays_before_the_break():
+    lyrics = """[Chorus]
+Lanterns over the harbour wall
+Counting boats as the evening falls
+
+[Solo]
+
+[Chorus]
+Lanterns over the harbour wall
+Counting boats as the evening falls
+"""
+    heard = [
+        seg(spaced("lanterns over the harbour wall", 10.0)),
+        # Whisper missed the second line of the first chorus; second chorus phrase starts 0.4 s before its first heard word
+        seg(spaced("lanterns over the harbour wall", 41.0)),
+        seg(spaced("counting boats as the evening falls", 44.0)),
+    ]
+    sung = [[10.0, 16.0], [40.6, 47.0]]
+    windows = [(0, 0.0, 9.5), (1, 9.5, 20.0), (2, 20.0, 40.8), (3, 40.8, 50.0)]
+    out = hw.lines(lyrics, heard, windows, sung=sung)
+    assert len(out["1"]) == 2
+    assert len(out["3"]) == 2
+    assert out["1"][1][0]["from"] >= 12.4 and out["1"][1][-1]["to"] <= 16.0
+
+
+def test_spread_keeps_each_word_within_one_sung_phrase():
+    run = [{"text": w, "line": 0, "part": 0} for w in ("Lanterns", "over", "harbour", "wall")]
+    hw._spread(run, [(10.0, 12.0), (18.0, 20.0)])
+    for w in run:
+        assert (10.0 <= w["at"] <= w["to"] <= 12.0) or (18.0 <= w["at"] <= w["to"] <= 20.0)
+

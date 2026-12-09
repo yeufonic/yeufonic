@@ -20,6 +20,12 @@ ALIKE = 0.6
 # Words of the lyrics Whisper heard nothing in place of are spread over the singing (or the time) between the heard words
 # either side, when that is no longer than this many seconds a word; past it they cannot be placed, and are left out.
 MOST_GAP_A_WORD = 2.5
+# A silence at least this long (seconds) separates distinct sections (e.g. an instrumental break): a missed run that
+# belongs to one lyric section is kept on the side of its own section rather than stretched across the break.
+SECTION_GAP = 4.0
+# A clipped vocal tail or lead-in of a neighbouring line shorter than this (seconds) is ignored when separate singing
+# exists for the missed line.
+TAIL_MAX = 1.0
 
 
 def _letters(text: str) -> str:
@@ -76,21 +82,72 @@ def match(wanted: list[str], got: list[str]) -> list[int | None]:
 
 
 def _spread(run: list[dict], pieces: list[tuple[float, float]]) -> None:
-    """Words given times over stretches of singing, one after another, each its share by its length."""
+    """Words given times over stretches of singing, one after another, each its share by its length and kept within
+    one stretch so no single word bridges a silence."""
+    if len(pieces) == 1:
+        a, b = pieces[0]
+        total = sum(len(_letters(w["text"])) for w in run) or 1
+        done = 0.0
+        for w in run:
+            share = (b - a) * len(_letters(w["text"])) / total
+            w["at"], w["to"] = round(a + done, 2), round(a + done + share, 2)
+            done += share
+        return
     total_time = sum(b - a for a, b in pieces)
     total = sum(len(_letters(w["text"])) for w in run) or 1
-
-    def at(offset: float) -> float:
-        for a, b in pieces:
-            if offset <= b - a:
-                return a + offset
-            offset -= b - a
-        return pieces[-1][1]
+    buckets: list[list[dict]] = [[] for _ in pieces]
     done = 0.0
     for w in run:
         share = total_time * len(_letters(w["text"])) / total
-        w["at"], w["to"] = round(at(done), 2), round(at(done + share), 2)
+        mid = done + share * 0.5
         done += share
+        acc = 0.0
+        chosen = len(pieces) - 1
+        for idx, (a, b) in enumerate(pieces):
+            acc += b - a
+            if mid <= acc:
+                chosen = idx
+                break
+        buckets[chosen].append(w)
+    for group, piece in zip(buckets, pieces):
+        if group:
+            _spread(group, [piece])
+
+
+def _cluster_for_run(items: list, run: list[dict], prev_word: dict | None, next_word: dict | None) -> list:
+    """When `run` belongs to one lyric section attached to only one neighbour and `items` straddles a long silence
+    (e.g. an instrumental break), keep the cluster on the side of `run`'s own section."""
+    if len(items) < 2 or not all(w["part"] == run[0]["part"] for w in run):
+        return items
+    same_prev = prev_word is not None and prev_word["part"] == run[0]["part"]
+    same_next = next_word is not None and next_word["part"] == run[0]["part"]
+    if same_prev == same_next:
+        return items
+    clusters = [[items[0]]]
+    for item in items[1:]:
+        if item[0] - clusters[-1][-1][1] >= SECTION_GAP:
+            clusters.append([item])
+        else:
+            clusters[-1].append(item)
+    if len(clusters) == 1:
+        return items
+    return clusters[-1] if same_next else clusters[0]
+
+
+def _singing_for_run(sung: list[list[float]] | None, lo: float, hi: float, run: list[dict],
+                     prev_word: dict | None, next_word: dict | None) -> list[tuple[float, float]]:
+    """The sung stretches between `lo` and `hi` that belong to `run`, dropping clipped decaying tails of the previous
+    phrase or early lead-ins of the next phrase when separate singing exists, and staying on `run`'s side of a long
+    instrumental break."""
+    hits = [(max(a, lo), min(b, hi), a < lo, b > hi) for a, b in (sung or []) if min(b, hi) > max(a, lo)]
+    if len(hits) > 1 and prev_word is not None and hits[0][2]:
+        if run[0]["part"] != prev_word["part"] or (run[0]["line"] != prev_word["line"] and hits[0][1] - hits[0][0] < TAIL_MAX):
+            hits = hits[1:]
+    if len(hits) > 1 and next_word is not None and hits[-1][3]:
+        if run[-1]["part"] != next_word["part"] or (run[-1]["line"] != next_word["line"] and hits[-1][1] - hits[-1][0] < TAIL_MAX):
+            hits = hits[:-1]
+    trimmed = [(a, b) for a, b, _, _ in hits]
+    return _cluster_for_run(trimmed, run, prev_word, next_word)
 
 
 def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | None = None) -> list[dict]:
@@ -124,9 +181,11 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
         while k < len(words) and "at" not in words[k]:
             k += 1
         run = words[i:k]
+        prev_word = words[i - 1] if i > 0 else None
+        next_word = words[k] if k < len(words) else None
         first = found[i - 1] + 1 if i > 0 else 0
         last = found[k] if k < len(words) else len(got)
-        between = got[first:last]
+        between = _cluster_for_run(got[first:last], run, prev_word, next_word)
         if len(between) >= len(run):
             # As many stretches of what was heard as there are words, cut where the singing pauses longest: a name
             # sung twice and heard as "you're falling", "you'll fall in" is one word over each.
@@ -136,9 +195,9 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
                 w["at"], w["to"] = between[a][0], between[b - 1][1]
             i = k
             continue
-        lo = words[i - 1]["to"] if i > 0 else 0.0
-        hi = words[k]["at"] if k < len(words) else float("inf")
-        singing = [(max(a, lo), min(b, hi)) for a, b in (sung or []) if min(b, hi) > max(a, lo)]
+        lo = prev_word["to"] if prev_word is not None else 0.0
+        hi = next_word["at"] if next_word is not None else float("inf")
+        singing = _singing_for_run(sung, lo, hi, run, prev_word, next_word)
         if between:
             pieces = [(between[0][0], between[-1][1])]
         elif singing and sum(b - a for a, b in singing) <= MOST_GAP_A_WORD * len(run):
