@@ -294,6 +294,32 @@ def test_the_lead_and_its_double_can_be_set_apart(tmp_path):
     assert np.corrcoef(chorus[:, 1], taken)[0, 1] < 0.9
 
 
+def test_the_lead_can_be_turned_down_and_its_harmonies_follow(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    band = 0.1 * np.sin(2 * np.pi * 110 * np.arange(len(voice)) / RATE).astype(np.float32)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice + band, voice + band], axis=1), RATE)
+    assert "lead_db" not in vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": 0}, 2)
+    for bad in (-7, 3.5, "loud"):
+        with pytest.raises(ValueError):
+            vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": bad}, 2)
+    made = {}
+    for lead in (0, -6):
+        request = vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": lead,
+                                    "voices": {"third_above": {"level_db": 0, "pan": 0}}}, 2)
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / f"{lead}.flac", ABC, request, RATE)
+        made[lead] = vh.read_audio(tmp_path / f"{lead}.flac", RATE)[:, 0] - band[:len(voice)]
+    lead_at = vh.section_lead(ABC)
+    loud = lambda x: float(np.sqrt(np.mean(x ** 2)))                                     # noqa: E731
+    verse = slice(RATE, int((8.0 - lead_at - 0.5) * RATE))
+    chorus = slice(int((8.0 - lead_at + 0.5) * RATE), int(15.0 * RATE))
+    # The lead alone (the verse), and the lead with its harmony (the chorus): both 6 dB down, the band as it was.
+    assert np.isclose(loud(made[-6][verse]) / loud(made[0][verse]), 10 ** (-6 / 20), rtol=0.05)
+    assert np.isclose(loud(made[-6][chorus]) / loud(made[0][chorus]), 10 ** (-6 / 20), rtol=0.05)
+    pending = vh.clean_pending({"parts": {"chorus 1": ["double"]}, "lead_db": -3}, None)
+    assert pending["lead_db"] == -3.0 and vh.resolve(pending, ABC)[0]["lead_db"] == -3.0
+
+
 # ------------------------------------------------------------------ the route and the job
 @pytest.fixture(autouse=True)
 def pause_stems_worker(monkeypatch):

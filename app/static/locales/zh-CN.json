@@ -3704,5 +3704,7 @@
  "too many runs of words": "词段过多",
  "each run of words is the seconds it starts and ends at": "每个词段由其开始和结束的秒数表示",
  "Lead left, double right": "主唱在左，叠唱在右",
- "The lead moves to the left and its double to the right in this section": "在这一段中，主唱移到左边，叠唱移到右边"
+ "The lead moves to the left and its double to the right in this section": "在这一段中，主唱移到左边，叠唱移到右边",
+ "Lead vocal": "主唱",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "主唱的电平必须在 {LEAD_MIN} 到 {LEAD_MAX} dB 之间"
 }

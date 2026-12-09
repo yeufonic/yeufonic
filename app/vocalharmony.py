@@ -122,6 +122,9 @@ SPLIT_GLIDE = 0.5
 # Each is a retuned copy of the same lead, so a big stack blurs together and is turned down further to avoid clipping.
 DEFAULT_VOICES = 3
 LEVEL_MIN, LEVEL_MAX = -18.0, 0.0
+# The lead itself, turned up or down in the harmony take (`lead_db`), its harmonies with it: the separated lead taken
+# out of the take in part, or added again.  A few dB either way; far down, what the separation missed is heard.
+LEAD_MIN, LEAD_MAX = -6.0, 3.0
 PAN_MIN, PAN_MAX = -100, 100
 # How each voice of a stack is set apart in time and tune from the lead, by its place in the stack: a delay (ms) and
 # a detune (cents), so two voices never land together.
@@ -234,7 +237,18 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, 
     split = _split_of(raw, {str(k): v for k, v in picked.items()})
     if split:
         out["split"] = split
-    return out
+    return {**out, **_lead_of(raw)}
+
+
+def _lead_of(raw: dict) -> dict:
+    """The lead's level in the harmony take, in dB: {"lead_db": ...}, or nothing where it is left as it is."""
+    try:
+        level = float(raw.get("lead_db") or 0.0)
+    except (TypeError, ValueError):
+        level = math.nan
+    if not LEAD_MIN <= level <= LEAD_MAX:
+        raise ValueError(f"the lead's level must be between {LEAD_MIN:g} and {LEAD_MAX:g} dB")
+    return {"lead_db": round(level, 1)} if level else {}
 
 
 def _split_of(raw: dict, picked: dict[str, list[str]]) -> list[str]:
@@ -324,7 +338,8 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
             return None
         used = sorted({name for voices in parts.values() for name in voices}, key=list(VOICES).index)
         split = _split_of(raw, parts)
-        return {"parts": parts, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {})}
+        return {"parts": parts, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {}),
+                **_lead_of(raw)}
     if raw.get("kinds"):
         kinds: dict[str, list[str]] = {}
         for name, voices in raw["kinds"].items():
@@ -338,7 +353,8 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
             return None
         used = sorted({name for voices in kinds.values() for name in voices}, key=list(VOICES).index)
         split = _split_of(raw, kinds)
-        return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {})}
+        return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {}),
+                **_lead_of(raw)}
     written = writtenharmony.has_written(abc)
     if not any((raw.get("sections") or {}).values()) and not written:
         return None
@@ -373,7 +389,7 @@ def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
     used = {name for voices in sections.values() for name in voices} | ({WRITTEN} if written else set())
     mix = {name: value for name, value in (request.get("voices") or {}).items() if name in used}
     return {"sections": sections, "voices": mix, **({"sung_by": request["sung_by"]} if request.get("sung_by") else {}),
-            **({"split": split} if split else {})}, missing
+            **({"split": split} if split else {}), **({"lead_db": request["lead_db"]} if request.get("lead_db") else {})}, missing
 
 
 def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
@@ -1390,10 +1406,14 @@ class _Sung:
         # Sections with the lead and its double apart: the separated lead taken out of the middle and put back on the
         # left, as loud as it was (in the middle it is in both sides, so on one side alone it is √2 of each), and a
         # new array: an audition's song is kept for the next.
+        # The lead turned up or down (lead_db): the separated lead added to the take, or taken out of it, in part.
+        self.lead_gain = np.float32(10 ** (float(request.get("lead_db") or 0.0) / 20))
+        if self.lead_gain != 1.0:
+            self.song = self.song + (self.lead_gain - np.float32(1.0)) * voc[:n]
         self.split = split_mask(abc, request, n, rate)
         if self.split is not None:
             m = self.split[:, None]
-            self.song = self.song + m * (pan(self.lead * np.float32(math.sqrt(2.0)), -1.0) - voc[:n])
+            self.song = self.song + m * self.lead_gain * (pan(self.lead * np.float32(math.sqrt(2.0)), -1.0) - voc[:n])
         self.times, tracked = pitch_track(self.lead, rate, vocal)
         # The tracker's slips taken out before anything is retuned to them (clean_pitch).
         self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
@@ -1468,7 +1488,7 @@ class _Sung:
                 ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
                 sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held,
                                     spec.get("keep_tone", False))
-            part = pan(sound, where) * np.float32(10 ** (level / 20))
+            part = pan(sound, where) * np.float32(10 ** (level / 20)) * self.lead_gain
             bus += part
             if keep:
                 keep(name, part)
@@ -1491,7 +1511,7 @@ class _Sung:
             sound = self._sound(ratio, 1.04 if up > 0 else 0.96, kept, ms, first, last, lead, times, f0, held,
                                 up > KEEP_TONE_ABOVE)
             factor, under = (1.0, -1.0, 0.0)[number], (1.0 if number == 2 else 0.0)
-            part = pan(sound, where * factor) * np.float32(10 ** ((level - under) / 20))
+            part = pan(sound, where * factor) * np.float32(10 ** ((level - under) / 20)) * self.lead_gain
             bus += part
             if keep:
                 keep(f"lane-{number + 1}", part)

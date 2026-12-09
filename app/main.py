@@ -4364,6 +4364,8 @@ class VocalHarmonyIn(BaseModel):
     words: dict[str, dict[str, list[list[float]]]] = Field(default_factory=dict)
     # The sections where the lead is moved left and its double right.
     split: list[str] = Field(default_factory=list)
+    # The lead's level in the harmony take, dB (vocalharmony.LEAD_MIN to LEAD_MAX); its harmonies follow it.
+    lead_db: float = 0.0
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
     # only in that lane, and the harmony take keeps it.
     abc: str | None = Field(None, max_length=200_000)
@@ -4505,6 +4507,8 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     asked = "; ".join([f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items()]
                       + (["notes written in the Harmony lane"] if writtenharmony.has_written(record["abc"]) else []))
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
+    if request.get("lead_db"):
+        mix += f"; lead {request['lead_db']:+g} dB"
     if request.get("split"):
         mix += "; lead left and double right in " + ", ".join(
             spans[int(k)][0] if int(k) >= 0 else "the whole song" for k in request["split"])

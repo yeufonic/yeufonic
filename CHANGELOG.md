@@ -47,6 +47,8 @@ cannot creep back in.
   a little late, the delay drifting as a tape copy's did, so it is heard as a second voice rather than blending into
   the lead. A section with a double can have **Lead left, double right**, the two set apart, the lead as loud on its
   side as it was in the middle.
+- **The lead vocal's level in a harmony take.** The harmony box has a **Lead vocal** slider, −6 to +3 dB, which turns
+  the take's own vocal down or up in the new take, its harmonies with it, so a take with a loud vocal can sit back.
 - **Create take with new harmonies goes back to the library,** as Render this score does, with the new take chosen
   while it is made, so it is plain that a take is on its way. Edit it to change its harmonies again.
 - **A harmony take no longer hears its words again.** It keeps the words and pitch already found in the vocal it

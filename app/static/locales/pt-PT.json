@@ -3704,5 +3704,7 @@
  "too many runs of words": "demasiados trechos de palavras",
  "each run of words is the seconds it starts and ends at": "cada trecho de palavras é dado pelos segundos em que começa e termina",
  "Lead left, double right": "Principal à esquerda, dobragem à direita",
- "The lead moves to the left and its double to the right in this section": "Nesta secção, a voz principal passa para a esquerda e a dobragem para a direita"
+ "The lead moves to the left and its double to the right in this section": "Nesta secção, a voz principal passa para a esquerda e a dobragem para a direita",
+ "Lead vocal": "Voz principal",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "o nível da voz principal tem de estar entre {LEAD_MIN} e {LEAD_MAX} dB"
 }

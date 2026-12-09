@@ -3704,5 +3704,7 @@
  "too many runs of words": "zu viele Wortfolgen",
  "each run of words is the seconds it starts and ends at": "jede Wortfolge besteht aus den Sekunden, an denen sie beginnt und endet",
  "Lead left, double right": "Hauptstimme links, Doppelung rechts",
- "The lead moves to the left and its double to the right in this section": "Die Hauptstimme wandert in diesem Abschnitt nach links, ihre Doppelung nach rechts"
+ "The lead moves to the left and its double to the right in this section": "Die Hauptstimme wandert in diesem Abschnitt nach links, ihre Doppelung nach rechts",
+ "Lead vocal": "Leadgesang",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "der Pegel der Hauptstimme muss zwischen {LEAD_MIN} und {LEAD_MAX} dB liegen"
 }

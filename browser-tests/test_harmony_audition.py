@@ -103,3 +103,19 @@ def test_ticking_lead_left_double_right_while_an_audition_plays_carries_it_on(pa
     assert page.evaluate("() => VocalHarmony.player.currentTime") > 0.8                 # from where it had got to
     assert page.evaluate("() => VocalHarmony.hearing") == "1"
     page.evaluate("() => stopVocalHarmonyAudition()")
+
+
+def test_the_lead_vocal_level_is_sent_and_an_audition_follows_it(page):
+    page.evaluate(SETUP)
+    page.evaluate("""() => { VocalHarmony.lead = 0; VocalHarmony.order = []; paintVocalHarmonyMix(); }""")
+    assert page.evaluate("() => Boolean($('harmony-mix').querySelector('[data-hlead]'))")
+    page.evaluate("() => auditionVocalHarmony('1')")
+    page.wait_for_function("() => VocalHarmony.player && VocalHarmony.player.currentTime > 0.8")
+    first = page.evaluate_handle("() => VocalHarmony.player")
+    page.evaluate("""() => { const s = $('harmony-mix').querySelector('[data-hlead]'); s.value = '-4';
+                             s.dispatchEvent(new Event('input', { bubbles: true }));
+                             s.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    page.wait_for_function("(old) => VocalHarmony.player && VocalHarmony.player !== old", arg=first)
+    assert [a["lead_db"] for a in page.evaluate("() => window.__asked")] == [0, -4]
+    assert page.evaluate("() => $('harmony-mix').querySelector('[data-hlead-word]').textContent") == "-4 dB"
+    page.evaluate("() => stopVocalHarmonyAudition()")
