@@ -158,7 +158,9 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   it sings, as the original YuE did, for a song that moves differently from a planned one.
 - **Vocal harmony.** YuE2 sings one line. Choose harmony voices for the sections you want (a third above on the
   choruses, say, and a sixth below), set each voice's level and where it sits left to right, and hear a section before
-  you keep it, and on a finished take choose the very words each voice sings. A new song or cover gets them as it is
+  you keep it, and on a finished take choose the very words each voice sings. *Double* is the lead double-tracked, as
+  a tape copy would be, and a section can spread the two apart, lead left and double right; the lead itself can be
+  turned down or up and moved left or right. A new song or cover gets them as it is
   rendered; a finished take gets a new take with them. They are
   sung by the take's own voice, or, on a take in a recorded voice, by YuE2's. Or write the harmony note by note in
   the piano roll's Harmony lane, on just the words you want. Each harmony voice can be a stem of its own, for a
