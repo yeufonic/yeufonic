@@ -19374,7 +19374,7 @@ var VOCAL_HARMONY_VOICES = ['third_above', 'third_below', 'sixth_below', 'fifth_
 // Where each voice starts in the mix, as the server has it (vocalharmony.VOICES): a level in dB, a place -100..100.
 var VOCAL_HARMONY_MIX = {
   third_above: { level_db: -8, pan: -40 }, third_below: { level_db: -9, pan: 40 }, sixth_below: { level_db: -9, pan: 40 },
-  fifth_above: { level_db: -10, pan: 25 }, octave_below: { level_db: -10, pan: 0 }, double: { level_db: -9, pan: 20 },
+  fifth_above: { level_db: -10, pan: 25 }, octave_below: { level_db: -10, pan: 0 }, double: { level_db: -3, pan: 20 },
   written: { level_db: -8, pan: -30 }      // the notes written in the piano roll's Harmony lane (vocalharmony.WRITTEN_MIX)
 };
 

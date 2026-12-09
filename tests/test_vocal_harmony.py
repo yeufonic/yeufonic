@@ -285,7 +285,7 @@ def test_the_lead_and_its_double_are_spread_apart_as_far_as_asked(tmp_path):
     taken = vh.read_audio(tmp_path / "vocal.flac", RATE)[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE), 0]
     made = {}
     for far in (0, 50, 100):
-        request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0, "pan": -100}},
+        request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"pan": -100}},
                                     "spread": {"1": far}}, 2)
         vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / f"{far}.flac", ABC, request, RATE)
         out = vh.read_audio(tmp_path / f"{far}.flac", RATE)
@@ -294,12 +294,14 @@ def test_the_lead_and_its_double_are_spread_apart_as_far_as_asked(tmp_path):
     verse, chorus = made[0]
     assert np.allclose(*verse, rtol=0.05) and np.allclose(*loud(chorus), rtol=0.05)  # 0%: both in the middle
     _, half = made[50]
-    assert loud(half)[0] > loud(half)[1] * 1.05                                         # 50%: the lead leans left
+    # 50%: lead leans left, double leans right (still blended across both channels)
+    assert np.corrcoef(half[:, 0], taken)[0, 1] > np.corrcoef(half[:, 1], taken)[0, 1] + 0.2
     _, apart = made[100]
     left, right = loud(apart)
     assert left > 0.05 and right > 0.05                                                  # 100%: lead left, double right
-    # The lead as loud on the left alone as it was in the middle: the same power, all in one side.
+    # The lead as loud on the left alone as it was in the middle, and the default double matches it on the right.
     assert np.isclose(left, np.sqrt(2) * verse[0], rtol=0.1)
+    assert np.isclose(right, left, rtol=0.15)
     # The double's own Pan gives way to the spread: the lead is all that is on the left.
     assert np.corrcoef(apart[:, 0], taken)[0, 1] > 0.99
     assert np.corrcoef(apart[:, 1], taken)[0, 1] < 0.9

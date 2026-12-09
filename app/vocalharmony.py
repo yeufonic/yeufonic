@@ -107,9 +107,13 @@ VOICES: dict[str, dict] = {
     "sixth_below": {"steps": 2, "octaves": -1, "formant": 0.95, "level_db": -9.0, "pan": 40},
     "fifth_above": {"steps": 4, "octaves": 0, "formant": 1.04, "level_db": -10.0, "pan": 25, "keep_tone": True},
     "octave_below": {"steps": 0, "octaves": -1, "formant": 0.94, "level_db": -10.0, "pan": 0},
-    "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -9.0, "pan": 20},
+    "double": {"steps": 0, "octaves": 0, "formant": 0.99, "level_db": -3.0, "pan": 20},
 }
 DOUBLE = "double"
+# Extra gain (dB) given to the double as it spreads away from the lead (0 at Spread 0%, +3 dB at Spread 100%): at the
+# default -3 dB level, centre ADT sits neatly under the lead while Spread 100% puts lead and double at equal power left
+# and right, and moving the Double slider up to 0 dB still gives +3 dB on the delayed side to counter the Haas pull.
+DOUBLE_SPREAD_DB = 3.0
 # The double is not retuned: it is the lead itself, set back by a delay that drifts as a tape copy's did (ADT), which
 # moves it in time and, as the delay grows and shrinks, a few cents in pitch, so it is heard as a second voice rather
 # than fusing with the lead.  ADT_MS around its middle by up to ADT_DEPTH_MS: two slow sways, a slow random wander
@@ -1260,6 +1264,15 @@ def mask_for(kept: list[tuple[float, float]], times: np.ndarray, held: np.ndarra
     return _moving_average(m * on, int(FADE * rate))
 
 
+def phrase_mask(kept: list[tuple[float, float]], n: int, rate: int) -> np.ndarray:
+    """1 inside the kept phrases, 0 elsewhere, with short fades: keeps unvoiced consonants and breaths for an unretuned
+    double so they do not stay only in the lead's channel when spread apart."""
+    m = np.zeros(n, np.float32)
+    for a, b in kept:
+        m[max(0, int(a * rate)):min(n, int(b * rate))] = 1.0
+    return _moving_average(m, int(FADE * rate))
+
+
 def delay(y: np.ndarray, ms: float, rate: int) -> np.ndarray:
     d = int(ms / 1000 * rate)
     return np.concatenate([np.zeros(d, y.dtype), y[:len(y) - d]]) if d else y
@@ -1510,18 +1523,27 @@ class _Sung:
             level = float(mix.get("level_db", spec["level_db"]))
             where = float(mix.get("pan", spec["pan"])) / 100.0
             if name == DOUBLE:
-                # The lead itself through the drifting delay (adt), not retuned; as far right as it is spread from
-                # the lead (in the middle where it is not).
-                sound = adt(voice_eq(lead * mask_for(kept, times, held, n, rate), rate), rate, offset)
+                # The lead itself through the drifting delay (adt), not retuned: masked by whole phrases so unvoiced
+                # consonants and breaths stay in both sides, blended from low-cut (when stacked in the middle) to
+                # full-range as it spreads apart, given the same √2 constant-power reference as the lead, and lifted
+                # by DOUBLE_SPREAD_DB with Spread so wide double-tracking balances left and right.
+                raw = adt(lead * phrase_mask(kept, n, rate), rate, offset)
+                eqd = voice_eq(raw, rate)
                 if self.spread is not None:
                     sings, _, apart = (curve[lo:hi] for curve in self.spread)
+                    sound = (eqd * (1.0 - apart) + raw * apart) * np.float32(math.sqrt(2.0))
                     where = where * (1.0 - sings) + np.clip(self.lead_pan * sings + apart, -1.0, 1.0)
+                    gain = np.float32(10.0) ** ((level + DOUBLE_SPREAD_DB * apart) / np.float32(20.0))
+                    part = pan(sound, where) * gain[:, None] * self.lead_gain
+                else:
+                    sound = eqd * np.float32(math.sqrt(2.0))
+                    part = pan(sound, where) * np.float32(10 ** (level / 20)) * self.lead_gain
             else:
                 shift = hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"]
                 ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
                 sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held,
                                     spec.get("keep_tone", False))
-            part = pan(sound, where) * np.float32(10 ** (level / 20)) * self.lead_gain
+                part = pan(sound, where) * np.float32(10 ** (level / 20)) * self.lead_gain
             bus += part
             if keep:
                 keep(name, part)
