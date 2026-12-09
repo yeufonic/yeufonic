@@ -19429,7 +19429,7 @@ function vocalHarmonyVoiceName(id) {
     fifth_above: t('Fifth above'), octave_below: t('Octave below'), double: t('Double'), written: t('Written notes') })[id] || id;
 }
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
-  busy: false, hearing: null, player: null, asking: 0, heard: [], written: [], score: null,
+  busy: false, hearing: null, player: null, asking: 0, abort: null, heard: [], written: [], score: null,
   lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "", unsung: null, wordsFailed: false,
   spread: {}, lead: 0, leadPan: 0 };
 
@@ -19917,7 +19917,12 @@ function vocalHarmonyHearLabel(hearing) {
 
 function stopVocalHarmonyAudition() {
   if (!VocalHarmony) { return; }
+  var active = VocalHarmony.hearing !== null || Boolean(VocalHarmony.abort);
   VocalHarmony.asking += 1;            // an answer still on its way is dropped
+  if (VocalHarmony.abort) {
+    try { VocalHarmony.abort.abort(); } catch (err) {}
+    VocalHarmony.abort = null;
+  }
   if (VocalHarmony.player) {
     VocalHarmony.player.pause();      // its address stays: the audition is kept (VocalHarmony.heard)
     VocalHarmony.player = null;
@@ -19928,6 +19933,7 @@ function stopVocalHarmonyAudition() {
     var button = $('harmony-list').querySelector('[data-hhear="' + was + '"]');
     if (button) { button.classList.remove('active'); button.innerHTML = vocalHarmonyHearLabel(false); }
   }
+  if (active && $('harmony-note')) { $('harmony-note').textContent = ''; }
 }
 
 // `again`: the audition playing is made afresh with the mix as it now stands (a Level or Pan slider let go), and
@@ -19937,8 +19943,12 @@ async function auditionVocalHarmony(at, again) {
   if (!take) { return; }
   if (again) {
     VocalHarmony.asking += 1;          // an answer for an earlier slider position is dropped
+    if (VocalHarmony.abort) {
+      try { VocalHarmony.abort.abort(); } catch (err) {}
+      VocalHarmony.abort = null;
+    }
   } else {
-    if (VocalHarmony.hearing === at) { stopVocalHarmonyAudition(); $('harmony-note').textContent = ''; return; }
+    if (VocalHarmony.hearing === at) { stopVocalHarmonyAudition(); return; }
     stopVocalHarmonyAudition();
     VocalHarmony.hearing = at;
     var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
@@ -19966,11 +19976,13 @@ async function auditionVocalHarmony(at, again) {
     return;
   }
   if (!again) { $('harmony-note').textContent = t('Making the audition…'); }
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  VocalHarmony.abort = controller;
   try {
     for (;;) {
-      var response = await fetch('/api/takes/' + take.id + '/vocal-harmony/audition', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body
-      });
+      var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body };
+      if (controller) { opts.signal = controller.signal; }
+      var response = await fetch('/api/takes/' + take.id + '/vocal-harmony/audition', opts);
       if (ticket !== VocalHarmony.asking) { return; }
       if (response.status === 202) {
         var wait = await response.json();
@@ -19992,9 +20004,11 @@ async function auditionVocalHarmony(at, again) {
       return;
     }
   } catch (err) {
-    if (ticket !== VocalHarmony.asking) { return; }
+    if (ticket !== VocalHarmony.asking || (err && err.name === 'AbortError')) { return; }
     stopVocalHarmonyAudition();
     $('harmony-note').textContent = tr(err.message || String(err));
+  } finally {
+    if (VocalHarmony.abort === controller) { VocalHarmony.abort = null; }
   }
 }
 
@@ -20002,8 +20016,11 @@ async function playVocalHarmonyAudition(url, ticket, again) {
   var player = new Audio(url);
   var old = again ? VocalHarmony.player : null;
   if (old) {
-    await new Promise(function (ready) { player.addEventListener('loadedmetadata', ready, { once: true }); });
-    if (ticket !== VocalHarmony.asking || VocalHarmony.player !== old) { return; }
+    var ready = await new Promise(function (done) {
+      player.addEventListener('loadedmetadata', function () { done(true); }, { once: true });
+      player.addEventListener('error', function () { done(false); }, { once: true });
+    });
+    if (!ready || ticket !== VocalHarmony.asking || VocalHarmony.player !== old) { return; }
     player.currentTime = Math.min(old.currentTime, player.duration || old.currentTime);
     old.pause();
   }

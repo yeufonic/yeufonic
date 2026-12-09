@@ -4534,7 +4534,7 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     if _harmony_in_audio(take):
         raise HTTPException(400, "this take's harmony is in its audio, so it cannot be heard with another: "
                                  "Create take with new harmonies renders it again with the new one")
-    request, _ = _harmony_request(take, body)
+    request, spans = _harmony_request(take, body)
     abc = _harmony_score(take, body)
     if body.section not in request["sections"] and int(body.section) not in writtenharmony.written_sections(abc):
         raise HTTPException(400, "choose a harmony voice for this section first")
@@ -4547,6 +4547,12 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
         return await _harmony_prep_answer(take, f"{take_id}|{sung_by}")
     info = jobs.read_flac_streaminfo(src["dry"])
     rate = info.sample_rate if info else 48000
+    title = take.get("title") or take_id
+    sec_i = int(body.section)
+    where = f"{spans[sec_i][0]} #{sec_i + 1}" if 0 <= sec_i < len(spans) else "whole song"
+    voices = ", ".join(request["sections"].get(body.section) or (["written"] if sec_i in writtenharmony.written_sections(abc) else []))
+    started = time.monotonic()
+    log.info("Auditioning vocal harmony for '%s' (%s), %s: %s", title, take_id, where, voices)
 
     def hear() -> bytes:
         mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate)
@@ -4560,7 +4566,10 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     try:
         audio = await asyncio.to_thread(hear)
     except vocalharmony.HarmonyError as exc:
+        log.warning("Vocal harmony audition for '%s' (%s), %s failed: %s", title, take_id, where, exc)
         raise HTTPException(400, str(exc)) from None
+    log.info("Vocal harmony audition for '%s' (%s), %s ready in %.1fs (%.1f MB)",
+             title, take_id, where, time.monotonic() - started, len(audio) / (1024 * 1024))
     return Response(audio, media_type="audio/flac", headers={"Cache-Control": "no-store"})
 
 
