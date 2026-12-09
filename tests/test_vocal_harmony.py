@@ -780,3 +780,17 @@ def test_an_agent_adds_harmony_to_a_finished_take(client):
     assert seen["harmony_made_from"] == take["id"]
     error, said = mcp_call(client, "add_vocal_harmony", take_id=take["id"], sections={"bridge": ["double"]})
     assert error and "verse 1, chorus 1" in said
+
+
+def test_the_log_says_which_shifter_harmony_uses(monkeypatch, caplog):
+    caplog.set_level("INFO", logger="yue2.vocalharmony")
+    monkeypatch.setattr(vh, "_stream", object())
+    monkeypatch.setattr(vh, "_stream_from", "/lib/libsignalsmith_stream.so")
+    vh.log_shifter()
+    assert "streaming Signalsmith shifter (/lib/libsignalsmith_stream.so)" in caplog.text
+    caplog.clear()
+    monkeypatch.setattr(vh, "_stream", None)
+    monkeypatch.setattr(vh, "_stretch", object())
+    monkeypatch.setattr(vh, "_stream_from", "")
+    vh.log_shifter()
+    assert [r.levelname for r in caplog.records] == ["WARNING"] and "python-stretch" in caplog.text

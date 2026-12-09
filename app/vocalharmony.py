@@ -43,8 +43,12 @@ except ImportError:          # pragma: no cover - installed everywhere the app r
     _stretch = None
 
 
+_stream_from = ""             # where the streaming shifter was loaded from, or why it was not, for the log
+
+
 def _load_stream():
     """Load the compiled streaming Signalsmith Stretch wrapper (libsignalsmith_stream), or None if absent."""
+    global _stream_from
     here = Path(__file__).resolve().parent / "native"
     candidates = [
         os.environ.get("SIGNALSMITH_STREAM_LIB"),
@@ -66,13 +70,27 @@ def _load_stream():
                 ctypes.POINTER(ctypes.c_float),
             ]
             lib.signalsmith_shift_curve.restype = ctypes.c_int
+            _stream_from = path
             return lib
-        except OSError:
+        except (OSError, AttributeError) as exc:
+            _stream_from = f"{path} would not load: {exc}"
             continue
     return None
 
 
 _stream = _load_stream()
+
+
+def log_shifter() -> None:
+    """Say in the log, once at start, which shifter vocal harmony uses: the streaming one, or a fallback (a warning)."""
+    if _stream is not None:
+        log.info("Vocal harmony: the streaming Signalsmith shifter (%s)", _stream_from)
+    elif _stretch is not None:
+        log.warning("Vocal harmony: the streaming shifter is missing (%s), so harmonies use python-stretch and step "
+                    "between intervals rather than gliding", _stream_from or "no library found")
+    else:
+        log.warning("Vocal harmony: neither Signalsmith shifter is installed (%s), so harmonies use the older PSOLA "
+                    "shifter, which sounds rougher", _stream_from or "no library found")
 
 from . import score, transpose, writtenharmony
 

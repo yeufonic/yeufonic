@@ -892,6 +892,7 @@ def remove_folders(folders: list[tuple[Path | None, Path]]) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     migrate()
+    vocalharmony.log_shifter()
     remove_tree(config.WORK_DIR)
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     # Songs to build a corpus from go here, so nobody has to mount a folder or know
