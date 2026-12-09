@@ -3301,7 +3301,10 @@
       var perSixteenth = 16 / (this.model.unitLength || 16);     // a tick of this score, in sixteenths
       var assignedCount = 0;
 
-      // Group vocal notes by score section
+      // Group vocal notes by score section, ignoring stray 1-3 note bleeds in instrumental sections
+      // (matches aligner.py's MIN_SUNG_NOTES = 4).
+      var MIN_SUNG_NOTES = 4;
+      for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
       var scoreSections = this.model.sections.slice().sort(function (a, b) { return a.barIndex - b.barIndex; });
       var vocalScoreSections = [];
 
@@ -3314,7 +3317,7 @@
         var secNotes = vocalNotes.filter(function (n) {
           return n.startTick >= startTick && n.startTick < endTick;
         });
-        if (secNotes.length > 0) {
+        if (secNotes.length >= MIN_SUNG_NOTES || (secNotes.length > 0 && scoreSections.length === 1)) {
           vocalScoreSections.push({
             barIndex: sSec.barIndex,
             text: sSec.text,
@@ -3334,7 +3337,7 @@
           for (var ni = 0; ni < notes.length - 1; ni++) {
             var e1 = notes[ni].startTick + notes[ni].durationTicks;
             var s2 = notes[ni + 1].startTick;
-            var gap = s2 - e1;
+            var gap = (s2 - e1) * perSixteenth;
             var b2 = Math.floor(s2 / ticksPerBar);
             if ((gap >= 5 || (b2 - lastB) >= 14) && (b2 - lastB) >= 6) {
               splits.push(ni + 1);
@@ -3371,7 +3374,9 @@
         // one follows, so the words are fitted to the whole melody at once, as the server does.
         var everyLine = [];
         for (var esi = 0; esi < lyricSections.length; esi++) { everyLine = everyLine.concat(lyricSections[esi].lines); }
-        assignedCount += fitWordsToMelody(everyLine, vocalNotes, ticksPerBar, perSixteenth);
+        var sungNotes = [];
+        for (var sni = 0; sni < vocalScoreSections.length; sni++) { sungNotes = sungNotes.concat(vocalScoreSections[sni].notes); }
+        assignedCount += fitWordsToMelody(everyLine, sungNotes.length ? sungNotes : vocalNotes, ticksPerBar, perSixteenth);
       } else if (vocalScoreSections.length > 0 && lyricSections.length > 0) {
         // Chronological alignment: assign lyric sections monotonically to vocal score sections
         var currLyricIdx = 0;
@@ -3810,7 +3815,7 @@
         out.push({ name: name, lines: section.lines.slice() });
       }
     });
-    return out;
+    return out.filter(function (s) { return tokenizeLyricLines(s.lines).length > 0; });
   }
 
   function flagLyricTokens(lines) {

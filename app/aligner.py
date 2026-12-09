@@ -443,7 +443,7 @@ def sung_sections(lyrics_text: str) -> list[dict[str, Any]]:
             out.append({"name": "", "lines": list(section["lines"])})
         else:
             out.append(section)
-    return out
+    return [s for s in out if tokenize_lyric_lines(s["lines"])]
 
 
 def _letters(text: str) -> str:
@@ -694,7 +694,8 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         for li, lsec in enumerate(lyric_sections):
             all_lines.extend(lsec["lines"])
             owners.extend([li] * len(lsec["lines"]))
-        assigned_count += assign_lyrics_to_vocal_notes(all_lines, vocal_notes, ticks_per_bar, owners)
+        sung_notes = [n for s in vocal_score_sections for n in s["notes"]]
+        assigned_count += assign_lyrics_to_vocal_notes(all_lines, sung_notes or vocal_notes, ticks_per_bar, owners)
         if has_explicit_lyric_sections:
             for si, sec_item in enumerate(vocal_score_sections):
                 for n in sec_item["notes"]:

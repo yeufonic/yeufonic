@@ -159,3 +159,63 @@ def test_sections_that_count_the_same_are_still_matched_one_to_one():
     out = in_the_roll(plan(32), words)
     assert [word for _, word in out["roll"]] == " ".join(LINES).split()
     assert [at for at, _ in out["roll"]][::6] == [0, 16, 32, 48, 64, 80]
+
+
+def test_empty_lyric_sections_and_stray_notes_do_not_shift_chorus_onto_verse():
+    """#93: [Intro]/[Outro] headings with no sung words plus 1-note transcription bleeds in % interlude/% outro
+    used to make the section counts coincide while shifted off by one, putting verse words on chorus and chorus
+    words on verse."""
+    step = 2
+    bar = "".join(f"{note}{step}" for note in "CDEFGA") + f"z{2 * step}"
+    score = (
+        HEAD.format(unit=16)
+        + '% intro\nV: Vocal\nz16|\nV: Ins\nZ1|\n'
+        + f'% verse\nV: Vocal\n"C"{bar}|"C"{bar}|\nV: Ins\nZ2|\n'
+        + f'% chorus\nV: Vocal\n"F"{bar}|"F"{bar}|\nV: Ins\nZ2|\n'
+        + '% interlude\nV: Vocal\nz12 C4|\nV: Ins\nZ1|\n'
+        + f'% verse\nV: Vocal\n"G"{bar}|"G"{bar}|\nV: Ins\nZ2|\n'
+        + '% outro\nV: Vocal\nC4 z12|\nV: Ins\nZ1|\n'
+    )
+    words = "\n".join([
+        "[Intro]", "",
+        "[Verse 1]", LINES[0], LINES[1], "",
+        "[Chorus]", LINES[2], LINES[3], "",
+        "[Instrumental]", "(Guitar solo)", "",
+        "[Verse 2]", LINES[4], LINES[5], "",
+        "[Outro]", "",
+    ])
+    assert [s["name"] for s in aligner.sung_sections(words)] == ["Verse 1", "Chorus", "Verse 2"]
+    out = in_the_roll(score, words)
+    assert out["roll"] == out["server"]
+    # Bar 0 = intro (no words); bar 1-2 = verse 1 (ticks 16..47); bar 3-4 = chorus (ticks 48..79);
+    # bar 5 = interlude stray note (no words, tick 92); bar 6-7 = verse 2 (ticks 96..127); bar 8 = outro stray note.
+    assert [w for t, w in out["roll"] if 16 <= t < 48] == " ".join(LINES[:2]).split()
+    assert [w for t, w in out["roll"] if 48 <= t < 80] == " ".join(LINES[2:4]).split()
+    assert [w for t, w in out["roll"] if 80 <= t < 96] == []
+    assert [w for t, w in out["roll"] if 96 <= t < 128] == " ".join(LINES[4:6]).split()
+    assert [w for t, w in out["roll"] if t >= 128] == []
+
+
+def test_stray_intro_note_does_not_steal_first_syllable_when_section_counts_differ():
+    """When score and lyric section counts differ (global DP path), a stray 1-note bleed in % intro
+    must still receive no words so the first word starts in % verse."""
+    step = 2
+    bar = "".join(f"{note}{step}" for note in "CDEFGA") + f"z{2 * step}"
+    score = (
+        HEAD.format(unit=16)
+        + '% intro\nV: Vocal\nC4 z12|z16|\nV: Ins\nZ2|\n'
+        + f'% verse\nV: Vocal\n"C"{bar}|"C"{bar}|"F"{bar}|"F"{bar}|\nV: Ins\nZ4|\n'
+        + f'% chorus\nV: Vocal\n"G"{bar}|"G"{bar}|\nV: Ins\nZ2|\n'
+    )
+    words = "\n".join([
+        "[Intro]", "",
+        "[Verse]", LINES[0], LINES[1],
+        "[Pre-Chorus]", LINES[2], LINES[3],
+        "[Chorus]", LINES[4], LINES[5],
+        "[Outro]", "",
+    ])
+    out = in_the_roll(score, words)
+    assert out["roll"] == out["server"]
+    assert [w for t, w in out["roll"] if t < 32] == []
+    assert out["roll"][0] == [32, LINES[0].split()[0]]
+
