@@ -4366,6 +4366,8 @@ class VocalHarmonyIn(BaseModel):
     spread: dict[str, float] = Field(default_factory=dict)
     # The lead's level in the harmony take, dB (vocalharmony.LEAD_MIN to LEAD_MAX); its harmonies follow it.
     lead_db: float = 0.0
+    # Its place, -100 (left) to 100 (right); a double is spread either side of it.
+    lead_pan: float = 0.0
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
     # only in that lane, and the harmony take keeps it.
     abc: str | None = Field(None, max_length=200_000)
@@ -4509,6 +4511,8 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
     if request.get("lead_db"):
         mix += f"; lead {request['lead_db']:+g} dB"
+    if request.get("lead_pan"):
+        mix += f"; lead pan {request['lead_pan']}"
     if request.get("spread"):
         mix += "; lead and double spread " + ", ".join(
             f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'} {v}%" for k, v in request["spread"].items())

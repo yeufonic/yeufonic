@@ -331,6 +331,30 @@ def test_the_lead_can_be_turned_down_and_its_harmonies_follow(tmp_path):
     assert pending["lead_db"] == -3.0 and vh.resolve(pending, ABC)[0]["lead_db"] == -3.0
 
 
+def test_the_lead_can_be_moved_and_a_double_is_spread_either_side_of_it(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)       # the take is its vocal alone
+    assert "lead_pan" not in vh.clean_request({"sections": {"1": ["double"]}, "lead_pan": 0}, 2)
+    for bad in (-120, 101, "left"):
+        with pytest.raises(ValueError):
+            vh.clean_request({"sections": {"1": ["double"]}, "lead_pan": bad}, 2)
+    lead = vh.section_lead(ABC)
+    loud = lambda x: np.sqrt(np.mean(x ** 2, axis=0))                                    # noqa: E731
+    verse = slice(int(1.0 * RATE), int((8.0 - lead - 0.5) * RATE))
+    chorus = slice(int((8.0 - lead + 0.5) * RATE), int(15.0 * RATE))
+    request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0}},
+                                "lead_pan": 100, "spread": {"1": 50}}, 2)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
+    out = vh.read_audio(tmp_path / "out.flac", RATE)
+    left, right = loud(out[verse])
+    assert left < 0.01 * right                                                          # hard right, everywhere
+    assert np.isclose(right, np.sqrt(2) * loud(np.stack([voice, voice], axis=1)[verse])[0], rtol=0.1)   # as loud
+    # Spread 50% about a lead hard right: the lead halfway back towards the middle, the double still hard right.
+    left, right = loud(out[chorus])
+    assert 0.2 * right < left < right
+
+
 # ------------------------------------------------------------------ the route and the job
 @pytest.fixture(autouse=True)
 def pause_stems_worker(monkeypatch):

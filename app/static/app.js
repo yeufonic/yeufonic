@@ -19431,7 +19431,7 @@ function vocalHarmonyVoiceName(id) {
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
   busy: false, hearing: null, player: null, asking: 0, heard: [], written: [], score: null,
   lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "", unsung: null, wordsFailed: false,
-  spread: {}, lead: 0 };
+  spread: {}, lead: 0, leadPan: 0 };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
    none) } for one still to be rendered, or null where there is no harmony to choose. */
@@ -19524,6 +19524,7 @@ function vocalHarmonyTakeUp(take) {
   VocalHarmony.wordRanges = {};       // as a take's own harmony has them, until the words are loaded
   VocalHarmony.spread = {};           // {section: 0-100}: how far apart the lead and its double are there
   VocalHarmony.lead = 0;              // the lead's level in the harmony take, dB
+  VocalHarmony.leadPan = 0;           // and its place, -100 (left) to 100: a double is spread either side of it
   VocalHarmony.yue2 = false;
   VocalHarmony.byPart = false;
   VocalHarmony.fromKinds = false;
@@ -19540,6 +19541,7 @@ function vocalHarmonyTakeUp(take) {
     (was.split || []).forEach(function (at) { VocalHarmony.spread[at] = 100; });     // the branch's first takes
     Object.keys(was.spread || {}).forEach(function (at) { VocalHarmony.spread[at] = Number(was.spread[at]) || 0; });
     VocalHarmony.lead = Number(was.lead_db) || 0;
+    VocalHarmony.leadPan = Number(was.lead_pan) || 0;
   } catch (err) { VocalHarmony.picks = {}; VocalHarmony.mix = {}; }
 }
 
@@ -19722,6 +19724,7 @@ function vocalHarmonyWanted() {
   var spread = vocalHarmonySpread(picks);
   if (Object.keys(spread).length) { wanted.spread = spread; }
   if (VocalHarmony.lead) { wanted.lead_db = VocalHarmony.lead; }
+  if (VocalHarmony.leadPan) { wanted.lead_pan = VocalHarmony.leadPan; }
   if (VocalHarmony.yue2 && $('harmony-yue2-wrap') && !$('harmony-yue2-wrap').classList.contains('hidden')) { wanted.sung_by = 'yue2'; }
   return wanted;
 }
@@ -19734,7 +19737,10 @@ function paintVocalHarmonyMix() {
   var lead = '<div class="harmony-mix-row harmony-mix-lead"><span class="harmony-mix-name">' + esc(t('Lead vocal')) + '</span>' +
     '<span class="harmony-mix-ctl"><input type="range" min="-6" max="3" step="0.5" value="' + VocalHarmony.lead + '" data-hlead="1"' +
     ' aria-label="' + esc(t('{name} level', { name: t('Lead vocal') })) + '"><span class="muted" data-hlead-word="1">' +
-    esc(vocalHarmonyLeadWord(VocalHarmony.lead)) + '</span></span><span></span></div>';
+    esc(vocalHarmonyLeadWord(VocalHarmony.lead)) + '</span></span>' +
+    '<span class="harmony-mix-ctl"><input type="range" min="-100" max="100" step="5" value="' + VocalHarmony.leadPan + '" data-hleadpan="1"' +
+    ' aria-label="' + esc(t('{name} pan', { name: t('Lead vocal') })) + '"><span class="muted" data-hleadpan-word="1">' +
+    esc(vocalHarmonyPanWord(VocalHarmony.leadPan)) + '</span></span></div>';
   $('harmony-mix').innerHTML = used.length ? '<div class="harmony-mix-head"><span></span><span>' + esc(t('Level')) + '</span><span>' +
     esc(t('Pan')) + '</span></div>' + lead + used.map(function (voice) {
     var mix = vocalHarmonyMixOf(voice);
@@ -19934,7 +19940,8 @@ async function auditionVocalHarmony(at, again) {
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
   var asked = { sections: sections, voices: voices, section: at, sung_by: vocalHarmonySungBy(), words: vocalHarmonyWords(),
-    spread: vocalHarmonySpread(sections), lead_db: VocalHarmony.lead };
+    spread: vocalHarmonySpread(sections), lead_db: VocalHarmony.lead,
+    lead_pan: VocalHarmony.leadPan };
   var score = vocalHarmonyScore(take);
   if (score.sent) { asked.abc = score.abc; }
   var body = JSON.stringify(asked);
@@ -19942,7 +19949,7 @@ async function auditionVocalHarmony(at, again) {
   // so the same ones always read the same; a few are kept, the oldest given up first.
   var memo = take.id + '|' + at + '|' + JSON.stringify(Object.keys(sections).sort().map(function (k) { return [k, sections[k]]; })) +
     '|' + JSON.stringify(Object.keys(voices).sort().map(function (v) { return [v, voices[v].level_db, voices[v].pan]; })) +
-    '|' + vocalHarmonySungBy() + '|' + JSON.stringify(asked.words) + '|' + JSON.stringify(asked.spread) + '|' + asked.lead_db + '|' + (score.sent ? score.abc : '');
+    '|' + vocalHarmonySungBy() + '|' + JSON.stringify(asked.words) + '|' + JSON.stringify(asked.spread) + '|' + asked.lead_db + '|' + asked.lead_pan + '|' + (score.sent ? score.abc : '');
   var kept = VocalHarmony.heard.filter(function (item) { return item.memo === memo; })[0];
   if (kept) {
     playVocalHarmonyAudition(kept.url, ticket, again);
@@ -20027,7 +20034,8 @@ async function makeVocalHarmony() {
   var voices = {};
   vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
   var asked = { sections: sections, voices: voices, sung_by: vocalHarmonySungBy(), words: vocalHarmonyWords(),
-    spread: vocalHarmonySpread(sections), lead_db: VocalHarmony.lead };
+    spread: vocalHarmonySpread(sections), lead_db: VocalHarmony.lead,
+    lead_pan: VocalHarmony.leadPan };
   var score = vocalHarmonyScore(take);
   if (score.sent) { asked.abc = score.abc; }
   VocalHarmony.busy = true;
@@ -20167,6 +20175,12 @@ function wireVocalHarmony() {
       if (said) { said.textContent = vocalHarmonyLeadWord(VocalHarmony.lead); }
       return;
     }
+    if (input.dataset.hleadpan) {
+      VocalHarmony.leadPan = Number(input.value);
+      var placed = $('harmony-mix').querySelector('[data-hleadpan-word]');
+      if (placed) { placed.textContent = vocalHarmonyPanWord(VocalHarmony.leadPan); }
+      return;
+    }
     if (!voice) { return; }
     var mix = vocalHarmonyMixOf(voice);
     if (input.dataset.hlevel) {
@@ -20182,13 +20196,13 @@ function wireVocalHarmony() {
   // A slider let go while an audition plays: the audition follows it, from where it had got to.
   $('harmony-mix').addEventListener('change', function (event) {
     var input = event.target;
-    if (!(input.dataset.hlevel || input.dataset.hpan || input.dataset.hlead)) { return; }
+    if (!(input.dataset.hlevel || input.dataset.hpan || input.dataset.hlead || input.dataset.hleadpan)) { return; }
     if (VocalHarmony.hearing !== null && VocalHarmony.player) { auditionVocalHarmony(VocalHarmony.hearing, true); }
   });
   // A double-click puts a slider back where the voice usually sits.
   $('harmony-mix').addEventListener('dblclick', function (event) {
     var input = event.target, voice = input.dataset && (input.dataset.hlevel || input.dataset.hpan);
-    if (input.dataset && input.dataset.hlead) { voice = 'lead'; }
+    if (input.dataset && (input.dataset.hlead || input.dataset.hleadpan)) { voice = 'lead'; }
     if (!voice) { return; }
     input.value = voice === 'lead' ? '0' : String(input.dataset.hlevel ? VOCAL_HARMONY_MIX[voice].level_db : VOCAL_HARMONY_MIX[voice].pan);
     input.dispatchEvent(new Event('input', { bubbles: true }));

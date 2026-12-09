@@ -3708,5 +3708,6 @@
  "Spread {value}%": "展开 {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "主唱与叠唱分开的程度：从两者都在中间，到主唱最左、叠唱最右",
  "Spread, by section": "展开（按段）",
- "the lead and its double are spread from 0 to 100%": "主唱与叠唱的展开范围是 0 到 100%"
+ "the lead and its double are spread from 0 to 100%": "主唱与叠唱的展开范围是 0 到 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "主唱的位置必须在 {PAN_MIN}（左）到 {PAN_MAX}（右）之间"
 }

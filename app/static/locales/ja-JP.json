@@ -3708,5 +3708,6 @@
  "Spread {value}%": "広がり {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "リードとダブルの離れ具合：両方中央から、リードを左端・ダブルを右端まで",
  "Spread, by section": "広がり（セクションごと）",
- "the lead and its double are spread from 0 to 100%": "リードとダブルの広がりは 0〜100% です"
+ "the lead and its double are spread from 0 to 100%": "リードとダブルの広がりは 0〜100% です",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "リードの位置は {PAN_MIN}（左）〜{PAN_MAX}（右）の範囲で指定してください"
 }

@@ -48,7 +48,8 @@ cannot creep back in.
   the lead. A section with a double has a **Spread**, from both in the middle to the lead hard left and the double
   hard right, the lead as loud as it was in the middle.
 - **The lead vocal's level in a harmony take.** The harmony box has a **Lead vocal** slider, −6 to +3 dB, which turns
-  the take's own vocal down or up in the new take, its harmonies with it, so a take with a loud vocal can sit back.
+  the take's own vocal down or up in the new take, its harmonies with it, so a take with a loud vocal can sit back,
+  and a **Pan** that moves it from the middle, a double spread either side of it.
 - **Create take with new harmonies goes back to the library,** as Render this score does, with the new take chosen
   while it is made, so it is plain that a take is on its way. Edit it to change its harmonies again.
 - **A harmony take no longer hears its words again.** It keeps the words and pitch already found in the vocal it

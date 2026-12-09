@@ -805,7 +805,7 @@ the sections you choose, sung by the take's own voice:
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They hold
    in every section the voice sings in; double-click a slider to put it back. **Lead vocal** above them turns the
    take's own vocal down (to −6 dB) or up (to +3 dB) in the new take, its harmonies with it, for a take whose vocal
-   sits too far forward. Let go of one while an audition plays
+   sits too far forward, and its **Pan** moves it from the middle; a double is spread either side of it. Let go of one while an audition plays
    and it carries on with the new mix.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
    waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in the same

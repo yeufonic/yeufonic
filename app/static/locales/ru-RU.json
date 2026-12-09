@@ -3708,5 +3708,6 @@
  "Spread {value}%": "Разнос {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Насколько разнесены ведущий вокал и его дублирование: от обоих в центре до ведущего крайне слева и дублирования крайне справа",
  "Spread, by section": "Разнос, по частям",
- "the lead and its double are spread from 0 to 100%": "ведущий вокал и дублирование разносятся от 0 до 100%"
+ "the lead and its double are spread from 0 to 100%": "ведущий вокал и дублирование разносятся от 0 до 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "положение ведущего вокала должно быть от {PAN_MIN} (слева) до {PAN_MAX} (справа)"
 }

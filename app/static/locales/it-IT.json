@@ -3708,5 +3708,6 @@
  "Spread {value}%": "Apertura {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Quanto sono distanti la voce principale e il suo raddoppio: da entrambe al centro fino alla principale tutta a sinistra e il raddoppio tutto a destra",
  "Spread, by section": "Apertura, per sezione",
- "the lead and its double are spread from 0 to 100%": "la voce principale e il suo raddoppio si aprono da 0 a 100%"
+ "the lead and its double are spread from 0 to 100%": "la voce principale e il suo raddoppio si aprono da 0 a 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "la posizione della voce principale deve essere tra {PAN_MIN} (sinistra) e {PAN_MAX} (destra)"
 }

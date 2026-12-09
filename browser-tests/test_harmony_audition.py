@@ -120,4 +120,12 @@ def test_the_lead_vocal_level_is_sent_and_an_audition_follows_it(page):
     page.wait_for_function("(old) => VocalHarmony.player && VocalHarmony.player !== old", arg=first)
     assert [a["lead_db"] for a in page.evaluate("() => window.__asked")] == [0, -4]
     assert page.evaluate("() => $('harmony-mix').querySelector('[data-hlead-word]').textContent") == "-4 dB"
+    # Its place too: sent with the next audition, which carries on.
+    second = page.evaluate_handle("() => VocalHarmony.player")
+    page.evaluate("""() => { const s = $('harmony-mix').querySelector('[data-hleadpan]'); s.value = '30';
+                             s.dispatchEvent(new Event('input', { bubbles: true }));
+                             s.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    page.wait_for_function("(old) => VocalHarmony.player && VocalHarmony.player !== old", arg=second)
+    assert page.evaluate("() => window.__asked[window.__asked.length - 1].lead_pan") == 30
+    assert page.evaluate("() => $('harmony-mix').querySelector('[data-hleadpan-word]').textContent") == "30% right"
     page.evaluate("() => stopVocalHarmonyAudition()")

@@ -3708,5 +3708,6 @@
  "Spread {value}%": "Spreiding {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Hoe ver de leadzang en de verdubbeling uit elkaar staan: van allebei in het midden tot de lead helemaal links en de verdubbeling helemaal rechts",
  "Spread, by section": "Spreiding, per deel",
- "the lead and its double are spread from 0 to 100%": "de leadzang en de verdubbeling worden van 0 tot 100% gespreid"
+ "the lead and its double are spread from 0 to 100%": "de leadzang en de verdubbeling worden van 0 tot 100% gespreid",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "de plaats van de leadzang moet tussen {PAN_MIN} (links) en {PAN_MAX} (rechts) liggen"
 }

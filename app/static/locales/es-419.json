@@ -3708,5 +3708,6 @@
  "Spread {value}%": "Apertura {value}%",
  "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Qué tan separadas están la voz principal y su doblaje: desde ambas al centro hasta la principal totalmente a la izquierda y el doblaje totalmente a la derecha",
  "Spread, by section": "Apertura, por sección",
- "the lead and its double are spread from 0 to 100%": "la voz principal y su doblaje se separan de 0 a 100%"
+ "the lead and its double are spread from 0 to 100%": "la voz principal y su doblaje se separan de 0 a 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "la posición de la voz principal debe estar entre {PAN_MIN} (izquierda) y {PAN_MAX} (derecha)"
 }

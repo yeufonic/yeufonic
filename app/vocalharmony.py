@@ -239,14 +239,22 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, 
 
 
 def _lead_of(raw: dict) -> dict:
-    """The lead's level in the harmony take, in dB: {"lead_db": ...}, or nothing where it is left as it is."""
+    """The lead's level in the harmony take, in dB, and its place, -100 (left) to 100 (right): {"lead_db": ...,
+    "lead_pan": ...}, each left out where the lead is left as it is.  Raises ValueError."""
+    try:
+        where = float(raw.get("lead_pan") or 0.0)
+    except (TypeError, ValueError):
+        where = math.nan
+    if not PAN_MIN <= where <= PAN_MAX:
+        raise ValueError(f"the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)")
+    placed = {"lead_pan": int(round(where))} if round(where) else {}
     try:
         level = float(raw.get("lead_db") or 0.0)
     except (TypeError, ValueError):
         level = math.nan
     if not LEAD_MIN <= level <= LEAD_MAX:
         raise ValueError(f"the lead's level must be between {LEAD_MIN:g} and {LEAD_MAX:g} dB")
-    return {"lead_db": round(level, 1)} if level else {}
+    return {**({"lead_db": round(level, 1)} if level else {}), **placed}
 
 
 def _spread_of(raw: dict, picked: dict[str, list[str]]) -> dict:
@@ -398,7 +406,8 @@ def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
     used = {name for voices in sections.values() for name in voices} | ({WRITTEN} if written else set())
     mix = {name: value for name, value in (request.get("voices") or {}).items() if name in used}
     return {"sections": sections, "voices": mix, **({"sung_by": request["sung_by"]} if request.get("sung_by") else {}),
-            **({"spread": spread} if spread else {}), **({"lead_db": request["lead_db"]} if request.get("lead_db") else {})}, missing
+            **({"spread": spread} if spread else {}),
+            **{key: request[key] for key in ("lead_db", "lead_pan") if request.get(key)}}, missing
 
 
 def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
@@ -1425,13 +1434,17 @@ class _Sung:
         self.lead_gain = np.float32(10 ** (float(request.get("lead_db") or 0.0) / 20))
         if self.lead_gain != 1.0:
             self.song = self.song + (self.lead_gain - np.float32(1.0)) * voc[:n]
-        # Where the lead and its double are spread apart, the separated lead taken out of the middle and put back as
-        # far left as the double goes right, as loud as it was (constant power: in the middle it is in both sides at
-        # once, √2 of each when it is in one).
+        # The lead moved (lead_pan), and where it and its double are spread apart, as far left of that as the double
+        # goes right: the separated lead taken out of the middle and put back there, as loud as it was (constant
+        # power: in the middle it is in both sides at once, √2 of each when it is in one).  Left alone elsewhere.
+        self.lead_pan = float(request.get("lead_pan") or 0) / 100.0
         self.spread = spread_curves(abc, request, n, rate)
-        if self.spread is not None and np.any(self.spread[1]):
-            _, lead_in, apart = self.spread
-            moved = pan(self.lead * np.float32(math.sqrt(2.0)), -apart) - voc[:n]
+        lead_in, apart = (self.spread[1], self.spread[2]) if self.spread is not None else (None, None)
+        if self.lead_pan:
+            lead_in = np.ones(n, np.float32)
+        if lead_in is not None and np.any(lead_in):
+            where = np.clip(self.lead_pan - (apart if apart is not None else 0.0), -1.0, 1.0)
+            moved = pan(self.lead * np.float32(math.sqrt(2.0)), where) - voc[:n]
             self.song = self.song + lead_in[:, None] * self.lead_gain * moved
         self.times, tracked = pitch_track(self.lead, rate, vocal)
         # The tracker's slips taken out before anything is retuned to them (clean_pitch).
@@ -1502,7 +1515,7 @@ class _Sung:
                 sound = adt(voice_eq(lead * mask_for(kept, times, held, n, rate), rate), rate, offset)
                 if self.spread is not None:
                     sings, _, apart = (curve[lo:hi] for curve in self.spread)
-                    where = where * (1.0 - sings) + apart
+                    where = where * (1.0 - sings) + np.clip(self.lead_pan * sings + apart, -1.0, 1.0)
             else:
                 shift = hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"]
                 ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
