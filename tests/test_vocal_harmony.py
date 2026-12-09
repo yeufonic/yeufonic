@@ -73,7 +73,7 @@ def test_a_retuned_copy_sings_the_harmony_and_keeps_the_rhythm():
         assert abs(median_note(up, start, start + 0.26) - note) < 0.35, index
 
 
-@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+@pytest.mark.skipif(vh._stream is None and vh._stretch is None, reason="Signalsmith Stretch is not installed")
 def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
     voice = sung([60], seconds=1.2, gap=0.0)
     times, f0 = vh.track_pitch(voice, RATE)
@@ -83,7 +83,7 @@ def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
     assert abs(median_note(up, 0.5, 0.6) - 64) < 0.35                        # still a third above, not the lead's own
 
 
-@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+@pytest.mark.skipif(vh._stream is None and vh._stretch is None, reason="Signalsmith Stretch is not installed")
 def test_only_the_spans_asked_for_are_shifted_and_a_change_of_interval_keeps_its_level():
     voice = sung([60], seconds=2.0, gap=0.0)
     times, f0 = vh.track_pitch(voice, RATE)
@@ -115,8 +115,10 @@ def test_a_retuned_voice_keeps_the_leads_tone_and_level():
     assert not np.any(vh.keep_formants(lead, np.zeros_like(lead), RATE))
 
 
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch fallback is not installed")
 def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
-    # The correction dulls a third and every voice taken down for nothing; a fifth up would be a chipmunk without it.
+    # On the offline python-stretch fallback, keep_formants corrects a fifth up without dulling thirds or lower voices.
+    monkeypatch.setattr(vh, "_stream", None)
     voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
     vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)
@@ -129,6 +131,36 @@ def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
         request = vh.clean_request({"sections": {"1": [name]}}, 2)
         vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
         assert bool(corrected) is kept, name
+
+
+def test_hysteresis_and_hold_notes_ignore_vibrato_and_short_ornaments():
+    # Eb major: G (55) has a minor third (+3 -> Bb) while Ab (56) has a major third (+4 -> C).
+    scale = [0, 2, 3, 5, 7, 8, 10]
+    # Vibrato on G3 grazing 55.60 stays at +3 thanks to hysteresis (deadband past the 55.50 midpoint).
+    vibrato = 55.1 + 0.50 * np.sin(2 * np.pi * 5.5 * np.arange(100) * vh.HOP)
+    assert np.all(vh.degree_shift(vibrato, scale, 2) == 3.0)
+    # A genuine 80 ms ornament up to Ab3 (56.0) inside a held G3 is absorbed by hold_notes (min_dwell=180 ms).
+    ornament = np.full(100, 55.0)
+    ornament[40:48] = 56.0
+    raw = vh.degree_shift(ornament, scale, 2)
+    assert np.any(raw == 4.0)
+    assert np.all(vh.hold_notes(raw, midi=ornament) == 3.0)
+
+
+@pytest.mark.skipif(vh._stream is None, reason="streaming Signalsmith wrapper is not built")
+def test_streaming_retune_glides_smoothly_without_stepping():
+    # Held C4 switching from +3 to +4 at 1.0 s: streaming Signalsmith glides continuously with zero untrackable clash.
+    voice = sung([60], seconds=2.0, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    ratio = np.where(np.arange(len(f0)) < 100, 2.0 ** (3 / 12), 2.0 ** (4 / 12))
+    up = vh.retune(voice, RATE, times, f0, ratio, formant=1.04, humanise=False)
+    _, uf0 = vh.track_pitch(up, RATE)
+    # Every frame across the 0.85..1.15 s transition holds a single clean pitch (no two-pitch crossfade clash).
+    window = uf0[85:115]
+    assert np.all(window > 0)
+    midi = 69 + 12 * np.log2(window / 440.0)
+    assert abs(midi[0] - 63.0) < 0.25 and abs(midi[-1] - 64.0) < 0.25
+    assert float(np.max(np.abs(np.diff(midi)))) < 0.45      # smooth glide, never an instant 1-semitone cliff
 
 
 def test_the_score_sections_and_where_they_are_heard():

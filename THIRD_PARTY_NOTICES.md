@@ -135,10 +135,14 @@ differ, the publisher's terms apply.
 
 ### Signalsmith Stretch (vocal harmony's pitch shifter)
 
-- By Signalsmith Audio. **MIT**. Source: [Signalsmith-Audio/signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch).
-  Used through its Python binding, python-stretch, also **MIT**: [gregogiudici/python-stretch](https://github.com/gregogiudici/python-stretch).
+- By Signalsmith Audio. **MIT**. Source: [Signalsmith-Audio/signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch)
+  and its header-only companion [Signalsmith-Audio/linear](https://github.com/Signalsmith-Audio/linear) (also **MIT**),
+  vendored under `app/native/third_party/signalsmith-stretch/` for streaming per-frame pitch/formant shifting, with
+  python-stretch (**MIT**: [gregogiudici/python-stretch](https://github.com/gregogiudici/python-stretch)) as fallback.
   Installed in the app image and by the native installers.
-- Official licence: [python-stretch LICENSE](https://github.com/gregogiudici/python-stretch/blob/main/LICENSE)
+- Official licences: [signalsmith-stretch LICENSE](https://github.com/Signalsmith-Audio/signalsmith-stretch/blob/main/LICENSE.txt),
+  [linear LICENSE](https://github.com/Signalsmith-Audio/linear/blob/main/LICENSE.txt),
+  [python-stretch LICENSE](https://github.com/gregogiudici/python-stretch/blob/main/LICENSE)
 
 ### ComfyUI (the engine)
 

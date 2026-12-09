@@ -8,8 +8,9 @@ so it blends.  The steps:
 * each note of the lead is moved by an interval counted in the key's own scale (a third above is three or four
   semitones, as the key has it), decided on a smoothed pitch and held over a note, then applied to the pitch as
   sung, so the lead's vibrato and slides carry into the harmony;
-* the copy is retuned by pitch-synchronous overlap-add (TD-PSOLA), which keeps the voice's character; its formants
-  can be moved a little, so a voice above sounds a touch brighter and one below a touch darker;
+* the copy is retuned by Signalsmith Stretch (streaming per-frame pitch and formant shifting when the compiled
+  wrapper is present, else python-stretch or TD-PSOLA), with smooth portamento glides and subtle pitch wander so
+  transitions sound sung rather than stepped;
 * only the sung phrases of the chosen sections keep a harmony, and only where the lead holds a pitch: consonants
   and breaths stay single;
 * each voice is set slightly apart from the lead (a few milliseconds late, a few cents off), at the level and the
@@ -21,9 +22,11 @@ numpy only: no compiled library to install, on any platform the app runs on.  Au
 from __future__ import annotations
 
 import collections
+import ctypes
 import hashlib
 import logging
 import math
+import os
 import re
 import subprocess
 import threading
@@ -33,10 +36,42 @@ from pathlib import Path
 
 import numpy as np
 
-try:            # Signalsmith Stretch (MIT): the pitch shifter.  Without it, the older PSOLA one below.
+try:            # Signalsmith Stretch (MIT): the offline Python binding (fallback when the streaming wrapper is absent).
     import python_stretch as _stretch
 except ImportError:          # pragma: no cover - installed everywhere the app runs
     _stretch = None
+
+
+def _load_stream():
+    """Load the compiled streaming Signalsmith Stretch wrapper (libsignalsmith_stream), or None if absent."""
+    here = Path(__file__).resolve().parent / "native"
+    candidates = [
+        os.environ.get("SIGNALSMITH_STREAM_LIB"),
+        "/usr/local/lib/libsignalsmith_stream.so",
+        str(here / "libsignalsmith_stream.so"),
+        str(here / "libsignalsmith_stream.dylib"),
+        str(here / "signalsmith_stream.dll"),
+    ]
+    for path in candidates:
+        if not path or not Path(path).is_file():
+            continue
+        try:
+            lib = ctypes.CDLL(path)
+            lib.signalsmith_shift_curve.argtypes = [
+                ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_float),
+                ctypes.c_int, ctypes.c_int,
+                ctypes.c_float, ctypes.c_int, ctypes.c_float, ctypes.c_long,
+                ctypes.POINTER(ctypes.c_float),
+            ]
+            lib.signalsmith_shift_curve.restype = ctypes.c_int
+            return lib
+        except OSError:
+            continue
+    return None
+
+
+_stream = _load_stream()
 
 from . import score, transpose, writtenharmony
 
@@ -615,41 +650,132 @@ def scale_of(abc: str | None, midi: np.ndarray) -> tuple[list[int], str]:
     return sorted((best + s) % 12 for s in MAJOR), "sung"
 
 
-def degree_shift(midi: np.ndarray, scale: list[int], steps: int) -> np.ndarray:
-    """Semitones from each frame's nearest scale note to the one `steps` degrees away (0 where nothing is sung)."""
+# Hysteresis (semitones) keeps vibrato and brief inflections from flipping between adjacent scale degrees (such as D and
+# Eb in Eb major, whose thirds are 3 and 4 semitones).  MIN_NOTE_FRAMES (180 ms) absorbs short vocal ornaments so the
+# harmony holds steady rather than double-jumping on a quick turn.
+DEGREE_HYSTERESIS = 0.35
+MIN_NOTE_FRAMES = 18
+
+
+def degree_shift(midi: np.ndarray, scale: list[int], steps: int, hysteresis: float = DEGREE_HYSTERESIS) -> np.ndarray:
+    """Semitones from each frame's scale note to the one `steps` degrees away (0 where nothing is sung).  Inside a
+    voiced run, a frame stays on the previous scale note until the pitch moves at least `hysteresis` semitones closer
+    to another, so vibrato near a midpoint does not flicker between a minor and a major interval."""
     out = np.zeros(len(midi))
     have = ~np.isnan(midi)
     if steps == 0 or not have.any():
         return out
-    m = midi[have]
-    base = np.round(m).astype(int)
-    best = None
-    best_dist = None
-    for d in (-2, -1, 0, 1, 2):
-        cand = base + d
-        ok = np.isin(cand % 12, scale)
-        dist = np.where(ok, np.abs(cand - m), np.inf)
-        if best is None:
-            best, best_dist = cand.copy(), dist
+    sc = list(scale)
+    shift_of: dict[int, int] = {}
+    for index, pc in enumerate(sc):
+        octave, t_index = divmod(index + steps, 7)
+        shift_of[pc] = (sc[t_index] + 12 * octave) - pc
+    prev: int | None = None
+    for i, m in enumerate(midi):
+        if np.isnan(m):
+            prev = None
+            continue
+        mf = float(m)
+        base = int(round(mf))
+        best = base
+        best_dist = math.inf
+        for d in (-2, -1, 0, 1, 2):
+            cand = base + d
+            if (cand % 12) in shift_of:
+                dist = abs(cand - mf)
+                if dist < best_dist:
+                    best_dist = dist
+                    best = cand
+        if prev is not None and abs(prev - mf) <= best_dist + hysteresis:
+            chosen = prev
         else:
-            take = dist < best_dist
-            best[take], best_dist[take] = cand[take], dist[take]
-    index = np.searchsorted(scale, best % 12)
-    octave, t_index = np.divmod(index + steps, 7)
-    target = best - best % 12 + np.asarray(scale)[t_index] + 12 * octave
-    out[have] = target - best
+            chosen = best
+            prev = best
+        out[i] = shift_of[chosen % 12]
     return out
 
 
-def hold_notes(shift: np.ndarray, size: int = 15) -> np.ndarray:
-    """The most common shift over `size` frames, so a shift does not flicker between a minor and a major interval
-    inside one note."""
-    values = np.unique(shift)
-    if len(values) < 2:
-        return shift
-    windows = _sliding(shift, size)
-    counts = np.stack([(windows == v).sum(axis=1) for v in values], axis=1)
-    return values[np.argmax(counts, axis=1)]
+def hold_notes(shift: np.ndarray, size: int = 21, midi: np.ndarray | None = None,
+               min_dwell: int = MIN_NOTE_FRAMES) -> np.ndarray:
+    """Smooth a per-frame interval sequence so a voice changes interval only on genuine note changes: ignores unvoiced
+    (0) frames when taking the local mode, absorbs brief excursions shorter than `min_dwell` frames (such as vocal
+    ornaments), and — when `midi` is given — nudges each transition onto a nearby consonant gap or the steepest lead
+    pitch movement rather than letting it fire mid-vowel."""
+    out = shift.copy()
+    nz = shift != 0
+    if not nz.any():
+        return out
+    n = len(shift)
+    phrase_gap = max(1, int(round(PHRASE_GAP / HOP)))
+    phrase = nz.copy()
+    for a, b in _runs(~nz):
+        if a > 0 and b < n and b - a <= phrase_gap:
+            phrase[a:b] = True
+    for p0, p1 in _runs(phrase):
+        seg = shift[p0:p1]
+        seg_nz = seg != 0
+        if not seg_nz.any():
+            continue
+        idx = np.where(seg_nz, np.arange(len(seg)), -1)
+        np.maximum.accumulate(idx, out=idx)
+        idx[idx < 0] = int(np.argmax(seg_nz))
+        filled = seg[idx]
+        values = np.unique(filled)
+        if len(values) >= 2:
+            win = min(size, len(filled))
+            if win >= 3:
+                windows = _sliding(filled, win)
+                counts = np.stack([(windows == v).sum(axis=1) for v in values], axis=1)
+                filled = values[np.argmax(counts, axis=1)]
+            # Absorb brief excursions shorter than min_dwell (shortest first).
+            while min_dwell > 1:
+                edges = np.flatnonzero(np.diff(filled) != 0) + 1
+                starts = np.concatenate([[0], edges])
+                ends = np.concatenate([edges, [len(filled)]])
+                if len(starts) < 2:
+                    break
+                lens = ends - starts
+                k = int(np.argmin(lens))
+                if lens[k] >= min_dwell:
+                    break
+                a, b = int(starts[k]), int(ends[k])
+                if k == 0:
+                    fill_v = filled[b]
+                elif k == len(starts) - 1:
+                    fill_v = filled[a - 1]
+                elif filled[a - 1] == filled[b]:
+                    fill_v = filled[a - 1]
+                else:
+                    fill_v = filled[a - 1] if lens[k - 1] >= lens[k + 1] else filled[b]
+                filled[a:b] = fill_v
+            # Align remaining transitions to nearby consonant gaps or steepest pitch transitions in the lead.
+            if midi is not None:
+                mseg = midi[p0:p1]
+                edges = np.flatnonzero(np.diff(filled) != 0) + 1
+                starts = list(np.concatenate([[0], edges]))
+                ends = list(np.concatenate([edges, [len(filled)]]))
+                for idx_e in range(len(edges)):
+                    c = int(edges[idx_e])
+                    lo = max(int(starts[idx_e]) + 2, c - 8)
+                    hi = min(int(ends[idx_e + 1]) - 2, c + 9)
+                    if hi <= lo:
+                        continue
+                    win_m = mseg[lo:hi]
+                    nans = np.flatnonzero(np.isnan(win_m))
+                    if len(nans):
+                        new_c = lo + int(nans[len(nans) // 2])
+                    else:
+                        dm = np.abs(np.diff(win_m))
+                        if len(dm) and np.isfinite(dm).any() and float(np.nanmax(dm)) >= 0.15:
+                            new_c = lo + int(np.nanargmax(dm)) + 1
+                        else:
+                            new_c = c
+                    if new_c > c:
+                        filled[c:new_c] = filled[c - 1]
+                    elif new_c < c:
+                        filled[new_c:c] = filled[c]
+        out[p0:p1] = np.where(seg_nz, filled, 0.0)
+    return out
 
 
 # ------------------------------------------------------------------- retuning
@@ -689,10 +815,13 @@ def _marks(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray) -> tuple
     return np.asarray(marks, np.int64), np.asarray(periods, np.float64), np.asarray(voiced, bool)
 
 
-# Around each stretch of one interval, this much of the vocal either side is shifted with it, so the shifter has
-# settled by the time the stretch starts; the stretches are joined by crossfades this long.
-SHIFT_CONTEXT = 0.1
+# Around each active span, this much of the vocal either side is shifted with it, so the shifter has settled before
+# the span starts.  SHIFT_GLIDE is the smooth portamento glide across interval changes (seconds); HUMANISE_CENTS is a
+# gentle slow pitch wander (±cents) so each harmony voice breathes independently of the lead.
+SHIFT_CONTEXT = 0.12
 SHIFT_JOIN = 0.03
+SHIFT_GLIDE = 0.055
+HUMANISE_CENTS = 4.5
 _warned_psola = False
 
 # A voice taken well up (a fifth: "keep_tone" in VOICES, or a written note more than KEEP_TONE_ABOVE semitones up)
@@ -765,19 +894,86 @@ def keep_formants(lead: np.ndarray, voice: np.ndarray, rate: int) -> np.ndarray:
     return out
 
 
+def _smooth_semis(ratio: np.ndarray, f0: np.ndarray, glide: float = SHIFT_GLIDE,
+                  humanise_cents: float = HUMANISE_CENTS) -> np.ndarray:
+    """Build a continuous per-frame semitone shift curve for streaming Signalsmith Stretch: holds intervals across
+    short consonants/dropouts, glides smoothly over `glide` seconds at intra-phrase interval changes, resets cleanly
+    mid-breath between phrases, and adds a subtle slow pitch wander (`humanise_cents`)."""
+    n = len(ratio)
+    have = f0[:n] > 0
+    if not np.any(have):
+        return np.zeros(n, np.float32)
+    raw = 12.0 * np.log2(np.asarray(ratio, np.float64))
+    phrase_gap = max(1, int(round(PHRASE_GAP / HOP)))
+    phrase = have.copy()
+    for a, b in _runs(~have):
+        if a > 0 and b < n and b - a <= phrase_gap:
+            phrase[a:b] = True
+    runs = _runs(phrase)
+    glide_frames = max(0, int(round(glide / HOP)))
+    if glide_frames >= 3:
+        kern = np.hanning(glide_frames + 2)[1:-1]
+        kern /= kern.sum()
+    else:
+        kern = None
+    semis = np.zeros(n, np.float64)
+    bounds: list[tuple[int, int, float, float]] = []
+    for a, b in runs:
+        seg_h = have[a:b]
+        idx = np.where(seg_h, np.arange(b - a), -1)
+        np.maximum.accumulate(idx, out=idx)
+        idx[idx < 0] = int(np.argmax(seg_h))
+        s = raw[a:b][idx]
+        if kern is not None and len(s) > 1:
+            pad = len(kern) // 2
+            sp = np.pad(s, (pad, len(kern) - 1 - pad), mode="edge")
+            s = np.convolve(sp, kern, mode="valid")[:len(s)]
+        semis[a:b] = s
+        bounds.append((a, b, float(s[0]), float(s[-1])))
+    if bounds:
+        semis[:bounds[0][0]] = bounds[0][2]
+        semis[bounds[-1][1]:] = bounds[-1][3]
+        for (_, b0, _, end_v), (a1, _, start_v, _) in zip(bounds, bounds[1:]):
+            mid = (b0 + a1) // 2
+            semis[b0:mid] = end_v
+            semis[mid:a1] = start_v
+    if humanise_cents > 0:
+        # Deterministic per-voice phase derived from the voice's mean interval so stacked voices wander independently.
+        seed = round(float(np.mean(raw[have])) * 100.0)
+        t = np.arange(n, dtype=np.float64) * HOP
+        ph1 = (seed * 1.6180339) % (2.0 * math.pi)
+        ph2 = (seed * 2.7182818) % (2.0 * math.pi)
+        wander = 0.6 * np.sin(2.0 * math.pi * 0.37 * t + ph1) + 0.4 * np.sin(2.0 * math.pi * 0.61 * t + ph2)
+        semis += (humanise_cents / 100.0) * wander
+    return semis.astype(np.float32)
+
+
+def _merge_spans(active: list[tuple[float, float]] | None, n: int, rate: int, margin: int) -> list[list[int]]:
+    wanted = [(0.0, n / rate)] if active is None else sorted(active)
+    spans: list[list[int]] = []
+    for lo, hi in wanted:
+        s0, s1 = max(0, int(lo * rate) - margin), min(n, int(math.ceil(hi * rate)) + margin)
+        if s1 <= s0:
+            continue
+        if spans and s0 <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], s1)
+        else:
+            spans.append([s0, s1])
+    return spans
+
+
 def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: np.ndarray, formant: float = 1.0,
-           active: list[tuple[float, float]] | None = None) -> np.ndarray:
+           active: list[tuple[float, float]] | None = None, humanise: bool = True) -> np.ndarray:
     """`x` (mono) with its pitch multiplied by `ratio` (per pitch frame) where a pitch is held, over the `active` spans
-    (seconds; all of it by default) and silent elsewhere.  Signalsmith Stretch does the shifting.  It cannot change
-    its shift while it streams, so each active span is shifted once for each interval it holds, and the copies are
-    crossfaded where the interval changes (equal power, SHIFT_JOIN long).  Where no pitch is held (a consonant, a
-    breath, a frame the tracker lost) the interval before is kept, so a sung line never drops back to the lead's own
-    note for a moment.  `formant` only moves the formants of the older PSOLA shifter, used where Signalsmith is
-    missing."""
+    (seconds; all of it by default) and silent elsewhere.
+
+    Uses the streaming Signalsmith Stretch wrapper (`_stream`) when available: shifts each active span in a single pass
+    with smooth per-frame pitch glides and native formant preservation, avoiding crossfade clashes and abrupt steps.
+    Falls back to `python-stretch` (offline per-interval crossfade) and then TD-PSOLA where the wrapper is absent."""
     global _warned_psola
-    if _stretch is None:
+    if _stream is None and _stretch is None:
         if not _warned_psola:
-            log.warning("Vocal harmony: python-stretch is not installed, so the harmony is retuned with the older "
+            log.warning("Vocal harmony: Signalsmith Stretch is not installed, so the harmony is retuned with the older "
                         "PSOLA shifter, which sounds rougher")
             _warned_psola = True
         return _psola(x, rate, times, f0, ratio, formant)
@@ -788,25 +984,49 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
     have = f0[:len(ratio)] > 0
     if not np.any(have):
         return x.astype(np.float32, copy=True) if active is None else out
-    # The interval held through unvoiced frames: the last one sung, or before the first, the first.
+    hop = rate * HOP
+    pad, join = int(SHIFT_CONTEXT * rate), int(SHIFT_JOIN * rate)
+    spans = _merge_spans(active, n, rate, join)
+    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
+
+    if _stream is not None:
+        semis = _smooth_semis(ratio, f0, humanise_cents=HUMANISE_CENTS if humanise else 0.0)
+        f0_arr = np.asarray(f0[:len(semis)], np.float32)
+        hop_samples = max(1, int(round(hop)))
+        for s0, s1 in spans:
+            seg_in = np.ascontiguousarray(xp[s0:s1 + 2 * pad], np.float32)
+            seg_len = len(seg_in)
+            n_ctrl = max(1, int(math.ceil(seg_len / hop_samples)))
+            sample_pos = (s0 - pad) + np.arange(n_ctrl, dtype=np.float64) * hop_samples
+            p_idx = np.clip(np.round(sample_pos / hop).astype(np.int64), 0, len(semis) - 1)
+            span_semis = np.ascontiguousarray(semis[p_idx], np.float32)
+            span_f0 = np.ascontiguousarray(f0_arr[p_idx], np.float32)
+            shifted = bool(np.max(np.abs(span_semis)) > 0.25)
+            comp = 1 if shifted else 0
+            seg_out = np.zeros(seg_len, np.float32)
+            rc = _stream.signalsmith_shift_curve(
+                seg_in.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), seg_len, int(rate),
+                span_semis.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                span_f0.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                n_ctrl, hop_samples, float(formant), comp, 0.0, 7,
+                seg_out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            )
+            if rc != 0:
+                raise HarmonyError(f"streaming Signalsmith Stretch failed (code {rc})")
+            y = seg_out[pad:pad + (s1 - s0)]
+            if comp:
+                in_rms = float(np.sqrt(np.mean(np.square(x[s0:s1], dtype=np.float64))))
+                out_rms = float(np.sqrt(np.mean(np.square(y, dtype=np.float64))))
+                if in_rms > 1e-5 and out_rms > 1e-5:
+                    y = y * np.float32(np.clip(in_rms / out_rms, 0.7, 1.8))
+            out[s0:s1] = y
+        return out
+
+    # Fallback: offline python-stretch (one pass per unique semitone value, equal-power crossfade).
     idx = np.where(have, np.arange(len(ratio)), -1)
     np.maximum.accumulate(idx, out=idx)
     idx[idx < 0] = int(np.argmax(have))
     semis = np.round(12 * np.log2(np.asarray(ratio, np.float64)[idx]), 2)
-    hop = rate * HOP
-    pad, join = int(SHIFT_CONTEXT * rate), int(SHIFT_JOIN * rate)
-    # The spans to shift, a crossfade wider than asked either side, joined where they meet.
-    wanted = [(0.0, n / rate)] if active is None else sorted(active)
-    spans: list[list[int]] = []
-    for lo, hi in wanted:
-        s0, s1 = max(0, int(lo * rate) - join), min(n, int(math.ceil(hi * rate)) + join)
-        if s1 <= s0:
-            continue
-        if spans and s0 <= spans[-1][1]:
-            spans[-1][1] = max(spans[-1][1], s1)
-        else:
-            spans.append([s0, s1])
-    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
     box = np.ones(2 * join, np.float32) / (2 * join) if join else None
     for s0, s1 in spans:
         frames = np.minimum(len(semis) - 1, (np.arange(s0, s1) / hop).astype(np.int64))
@@ -824,8 +1044,6 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
             if len(kinds) == 1:
                 mixed = y
                 break
-            # Where this copy is heard: 1 on its own frames, a straight ramp across each change, and as equal-power
-            # gains (the square roots of shares that sum to 1) so a change is not a dip.
             share = (each == value).astype(np.float32)
             if box is not None:
                 edge = np.concatenate([np.full(join, share[0]), share, np.full(join, share[-1])])
@@ -1131,7 +1349,7 @@ class _Sung:
             mix = self.request.get("voices", {}).get(name) or {}
             level = float(mix.get("level_db", spec["level_db"]))
             where = float(mix.get("pan", spec["pan"])) / 100.0
-            shift = hold_notes(degree_shift(midi, self.scale, spec["steps"])) + 12 * spec["octaves"]
+            shift = hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"]
             ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
             sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held,
                                 spec.get("keep_tone", False))
@@ -1180,7 +1398,7 @@ class _Sung:
                     _SHIFTED.move_to_end(key)
                     return hit
         copy = retune(lead, rate, times, f0, ratio, formant, active=_reach(kept))
-        if tone and _stretch is not None:       # the older shifter keeps its own formants
+        if tone and _stream is None and _stretch is not None:       # streaming Signalsmith & PSOLA keep formants natively
             copy = keep_formants(lead, copy, rate)
         sound = delay(voice_eq(copy * mask_for(kept, times, held, n, rate), rate, shelf=tone), ms, rate)
         if key:

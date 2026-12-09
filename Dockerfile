@@ -1,3 +1,12 @@
+FROM python:3.13-slim AS stretch-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY app/native ./native
+RUN g++ -O3 -std=c++14 -fPIC -shared native/signalsmith_stream.cpp -o /build/libsignalsmith_stream.so
+
 FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -21,6 +30,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fluidsyn
 # bsdtar (libarchive 3.7+) unpacks RAR4/RAR5 voice archives alongside built-in zipfile.
 RUN apt-get update && apt-get install -y --no-install-recommends libarchive-tools \
     && rm -rf /var/lib/apt/lists/*
+
+# Streaming Signalsmith Stretch wrapper (MIT), kept outside /app/app so the dev bind mount does not hide it.
+COPY --from=stretch-builder /build/libsignalsmith_stream.so /usr/local/lib/libsignalsmith_stream.so
 
 # VERSION changes on every release, so it must come AFTER the slow installs.
 # With it above them, a version bump invalidated both pip layers and cost three
