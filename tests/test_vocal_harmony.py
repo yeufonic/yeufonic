@@ -348,11 +348,21 @@ def test_the_job_separates_once_and_mixes_the_harmony(client, monkeypatch):
     audio = Path(first["audio_path"])
     assert audio.exists() and first["duration"] > 15
     parts = audio.parent / "harmony"
-    assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"}
+    # The vocal's pitch, followed while making it, comes too, so the new take's panel does not follow it again.
+    pitch = {p.name for p in parts.glob("vocal.pitch-*.npz")}
+    assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"} | pitch and pitch
     assert separations == [(Path(take["audio_path"]).name, "htdemucs_ft_2s")]
     assert (Path(take["audio_path"]).parent / "harmony" / "vocal.flac").exists()   # kept beside the source
+    # The words heard on the source's vocal come with the next harmony made from it, still matching its vocal.
+    kept_words = Path(take["audio_path"]).parent / "harmony" / "vocal.words.json"
+    vocal = Path(take["audio_path"]).parent / "harmony" / "vocal.flac"
+    kept_words.write_text(json.dumps({"stamp": [vocal.stat().st_size, vocal.stat().st_mtime_ns],
+                                      "segments": [{"start": 0.0, "end": 1.0, "text": "hi", "words": [[0.0, 1.0, "hi"]]}],
+                                      "phrases": [[0.0, 1.0]]}))
     second = make({"0": ["double"]})
     assert second["status"] == "done" and len(separations) == 1               # the kept vocal was used
+    second_vocal = Path(second["audio_path"]).parent / "harmony" / "vocal.flac"
+    assert jobs.words_heard(second_vocal)["segments"][0]["text"] == "hi"
     # A harmony made from a harmony take starts from the take before any harmony.
     made = client.post(f"/api/takes/{first['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
     jobs.STEM_QUEUE.get_nowait()
