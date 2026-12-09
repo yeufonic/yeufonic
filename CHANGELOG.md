@@ -43,6 +43,9 @@ cannot creep back in.
   rather than stepping between them, and holds its interval through vibrato and short ornaments in the lead, so it
   no longer has the hard-tuned sound of a pitch corrector. Each voice wanders a few cents on its own, and a voice's
   tone is kept as it is moved. The shifter is built into every install: Docker, Windows, Mac and Linux.
+- **A double that sounds like double tracking.** The Double voice is no longer a retuned copy: it is the lead itself,
+  a little late, the delay drifting as a tape copy's did, so it is heard as a second voice rather than blending into
+  the lead. A section with a double can have **Lead left, double right**, the two set apart.
 - **Create take with new harmonies goes back to the library,** as Render this score does, with the new take chosen
   while it is made, so it is plain that a take is on its way. Edit it to change its harmonies again.
 - **A harmony take no longer hears its words again.** It keeps the words and pitch already found in the vocal it

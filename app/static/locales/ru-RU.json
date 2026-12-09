@@ -3702,5 +3702,7 @@
  "Hearing the words": "Распознавание слов",
  "the words are given by section": "слова задаются по частям",
  "too many runs of words": "слишком много фрагментов слов",
- "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца"
+ "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца",
+ "Lead left, double right": "Ведущий слева, дублирование справа",
+ "The lead moves to the left and its double to the right in this section": "В этой части ведущий вокал уходит влево, а его дублирование — вправо"
 }

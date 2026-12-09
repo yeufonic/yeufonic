@@ -3702,5 +3702,7 @@
  "Hearing the words": "Ascolto del testo",
  "the words are given by section": "le parole sono indicate per sezione",
  "too many runs of words": "troppe sequenze di parole",
- "each run of words is the seconds it starts and ends at": "ogni sequenza di parole è data dai secondi in cui inizia e finisce"
+ "each run of words is the seconds it starts and ends at": "ogni sequenza di parole è data dai secondi in cui inizia e finisce",
+ "Lead left, double right": "Voce principale a sinistra, raddoppio a destra",
+ "The lead moves to the left and its double to the right in this section": "In questa sezione la voce principale va a sinistra e il suo raddoppio a destra"
 }

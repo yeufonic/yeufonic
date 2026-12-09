@@ -3702,5 +3702,7 @@
  "Hearing the words": "正在识别歌词",
  "the words are given by section": "词按段落给出",
  "too many runs of words": "词段过多",
- "each run of words is the seconds it starts and ends at": "每个词段由其开始和结束的秒数表示"
+ "each run of words is the seconds it starts and ends at": "每个词段由其开始和结束的秒数表示",
+ "Lead left, double right": "主唱在左，叠唱在右",
+ "The lead moves to the left and its double to the right in this section": "在这一段中，主唱移到左边，叠唱移到右边"
 }

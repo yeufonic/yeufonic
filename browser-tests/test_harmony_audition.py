@@ -61,12 +61,18 @@ def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_ta
       const real = window.fetch;
       window.fetch = (url, opts) => {
         if (String(url).endsWith('/api/takes/take-1/vocal-harmony') && opts && opts.method === 'POST') {
+          window.__made = JSON.parse(opts.body);
           return Promise.resolve(new Response(JSON.stringify({ id: 'new-1', title: 'Song · vocal harmony', rendered: false }),
                                               { headers: { 'Content-Type': 'application/json' } }));
         }
         return real(url, opts);
       };
       window.vocalHarmonyWords = () => ({});
+      window.vocalHarmonyChosen = () => ({ '1': ['third_above'], '2': ['double'] });
+      // The lead and its double set apart where the box is ticked, and only where the double sings.
+      $('harmony-list').innerHTML = '<li><input type="checkbox" data-hsplit="2"><input type="checkbox" data-hsplit="1"></li>';
+      $('harmony-list').querySelectorAll('[data-hsplit]').forEach((box) => { box.checked = true;
+        box.dispatchEvent(new Event('change', { bubbles: true })); });
       window.followVocalHarmony = (made) => { window.__followed = made.id; };
       $('editor-modal').classList.remove('hidden');
       document.body.classList.add('editor-open');
@@ -75,5 +81,6 @@ def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_ta
     page.evaluate("() => makeVocalHarmony()")
     page.wait_for_function("() => !editorOpen()")
     assert page.evaluate("() => Selection.formTakeId") == "new-1"
+    assert page.evaluate("() => window.__made.split") == ["2"]
     assert page.evaluate("() => window.__followed") == "new-1"          # the top bar still follows it being made
     assert "Song · vocal harmony" in page.evaluate("() => $('render-status').textContent")

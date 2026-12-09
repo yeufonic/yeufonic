@@ -3702,5 +3702,7 @@
  "Hearing the words": "De woorden worden beluisterd",
  "the words are given by section": "de woorden worden per deel gegeven",
  "too many runs of words": "te veel reeksen woorden",
- "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt"
+ "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt",
+ "Lead left, double right": "Leadzang links, verdubbeling rechts",
+ "The lead moves to the left and its double to the right in this section": "In dit deel gaat de leadzang naar links en de verdubbeling naar rechts"
 }
