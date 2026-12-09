@@ -3703,8 +3703,10 @@
  "the words are given by section": "les mots sont donnés par section",
  "too many runs of words": "trop de suites de mots",
  "each run of words is the seconds it starts and ends at": "chaque suite de mots correspond aux secondes où elle commence et finit",
- "Lead left, double right": "Voix principale à gauche, doublage à droite",
- "The lead moves to the left and its double to the right in this section": "Dans cette section, la voix principale passe à gauche et son doublage à droite",
  "Lead vocal": "Voix principale",
- "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "le niveau de la voix principale doit être compris entre {LEAD_MIN} et {LEAD_MAX} dB"
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "le niveau de la voix principale doit être compris entre {LEAD_MIN} et {LEAD_MAX} dB",
+ "Spread {value}%": "Écart {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "L'écart entre la voix principale et son doublage : des deux au centre jusqu'à la voix principale tout à gauche et le doublage tout à droite",
+ "Spread, by section": "Écart, par section",
+ "the lead and its double are spread from 0 to 100%": "l'écart entre la voix principale et son doublage va de 0 à 100%"
 }

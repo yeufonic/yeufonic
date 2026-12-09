@@ -3703,8 +3703,10 @@
  "the words are given by section": "단어는 섹션별로 지정합니다",
  "too many runs of words": "단어 구간이 너무 많습니다",
  "each run of words is the seconds it starts and ends at": "각 단어 구간은 시작과 끝의 초로 지정합니다",
- "Lead left, double right": "리드는 왼쪽, 더블은 오른쪽",
- "The lead moves to the left and its double to the right in this section": "이 섹션에서 리드는 왼쪽으로, 더블은 오른쪽으로 갑니다",
  "Lead vocal": "리드 보컬",
- "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "리드 레벨은 {LEAD_MIN}~{LEAD_MAX} dB 사이여야 합니다"
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "리드 레벨은 {LEAD_MIN}~{LEAD_MAX} dB 사이여야 합니다",
+ "Spread {value}%": "벌림 {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "리드와 더블이 얼마나 벌어지는지: 둘 다 가운데에서 리드는 왼쪽 끝, 더블은 오른쪽 끝까지",
+ "Spread, by section": "벌림, 섹션별",
+ "the lead and its double are spread from 0 to 100%": "리드와 더블의 벌림은 0~100%입니다"
 }

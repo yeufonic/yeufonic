@@ -4362,8 +4362,8 @@ class VocalHarmonyIn(BaseModel):
     sung_by: Literal["take", "yue2"] = "take"
     # A voice that sings only some words of a section: {section: {voice: [[start, end], ...]}}, seconds (#91).
     words: dict[str, dict[str, list[list[float]]]] = Field(default_factory=dict)
-    # The sections where the lead is moved left and its double right.
-    split: list[str] = Field(default_factory=list)
+    # How far apart the lead and its double are, by section, 0 (both in the middle) to 100% (hard left and right).
+    spread: dict[str, float] = Field(default_factory=dict)
     # The lead's level in the harmony take, dB (vocalharmony.LEAD_MIN to LEAD_MAX); its harmonies follow it.
     lead_db: float = 0.0
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
@@ -4509,9 +4509,9 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
     if request.get("lead_db"):
         mix += f"; lead {request['lead_db']:+g} dB"
-    if request.get("split"):
-        mix += "; lead left and double right in " + ", ".join(
-            spans[int(k)][0] if int(k) >= 0 else "the whole song" for k in request["split"])
+    if request.get("spread"):
+        mix += "; lead and double spread " + ", ".join(
+            f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'} {v}%" for k, v in request["spread"].items())
     log.info("Queued vocal harmony for '%s' (%s -> %s)%s: %s (%s)", take.get("title") or take_id, take_id,
              record["id"], ", rendered again: its harmony is in its audio" if again else "", asked, mix)
     return {"id": record["id"], "title": record["title"], "rendered": again}

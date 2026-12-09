@@ -10511,7 +10511,8 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-list .struct-name { flex: 0 0 auto; min-width: 5.5em; }
 /* The voices give way first (their chips wrap) so a section's buttons stay together on its line, in any language. */
 .harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 0; min-width: 16em; }
-.harmony-list .harmony-split { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85em; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.harmony-list .harmony-split { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85em; color: var(--muted); white-space: nowrap; }
+.harmony-list .harmony-split input[type="range"] { width: 110px; }
 .harmony-list .harmony-acts { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
 /* A section with a harmony stands out: tinted, with a bar down its edge, its voices filled in, and Clear at the end. */
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);

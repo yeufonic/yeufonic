@@ -45,8 +45,8 @@ cannot creep back in.
   tone is kept as it is moved. The shifter is built into every install: Docker, Windows, Mac and Linux.
 - **A double that sounds like double tracking.** The Double voice is no longer a retuned copy: it is the lead itself,
   a little late, the delay drifting as a tape copy's did, so it is heard as a second voice rather than blending into
-  the lead. A section with a double can have **Lead left, double right**, the two set apart, the lead as loud on its
-  side as it was in the middle.
+  the lead. A section with a double has a **Spread**, from both in the middle to the lead hard left and the double
+  hard right, the lead as loud as it was in the middle.
 - **The lead vocal's level in a harmony take.** The harmony box has a **Lead vocal** slider, −6 to +3 dB, which turns
   the take's own vocal down or up in the new take, its harmonies with it, so a take with a loud vocal can sit back.
 - **Create take with new harmonies goes back to the library,** as Render this score does, with the new take chosen

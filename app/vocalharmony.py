@@ -115,9 +115,10 @@ DOUBLE = "double"
 # than fusing with the lead.  ADT_MS around its middle by up to ADT_DEPTH_MS: two slow sways, a slow random wander
 # and a quicker one (ADT_FLUTTER of the whole), from ADT_SEED, so the same take always drifts the same way.
 ADT_MS, ADT_DEPTH_MS, ADT_FLUTTER, ADT_SEED = 30.0, 10.0, 0.5, 3
-# Where the lead and its double are set apart (a section's "split"): the lead moves left, the double right, over
-# SPLIT_GLIDE seconds at each edge of the section.
-SPLIT_GLIDE = 0.5
+# How far apart the lead and its double are in a section ("spread", 0-100%): from both in the middle to the lead hard
+# left and the double hard right, as double-tracked records often have them.  Each moves over SPREAD_GLIDE seconds
+# at the edges of the section.
+SPREAD_GLIDE = 0.5
 # How many voices one section may have: a setting (harmony.max_voices), 3 unless changed, 1 to every voice there is.
 # Each is a retuned copy of the same lead, so a big stack blurs together and is turned down further to avoid clipping.
 DEFAULT_VOICES = 3
@@ -234,10 +235,7 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, 
     words = _words_of(raw.get("words"), picked)
     if words:
         out["words"] = words
-    split = _split_of(raw, {str(k): v for k, v in picked.items()})
-    if split:
-        out["split"] = split
-    return {**out, **_lead_of(raw)}
+    return {**out, **_spread_of(raw, {str(k): v for k, v in picked.items()}), **_lead_of(raw)}
 
 
 def _lead_of(raw: dict) -> dict:
@@ -251,11 +249,26 @@ def _lead_of(raw: dict) -> dict:
     return {"lead_db": round(level, 1)} if level else {}
 
 
-def _split_of(raw: dict, picked: dict[str, list[str]]) -> list[str]:
-    """The sections (by the keys `picked` has them under) where the lead is moved left and its double right, as
-    double-tracked records often have them: only those where the double sings."""
-    split = raw.get("split") if isinstance(raw.get("split"), list) else []
-    return [key for key in picked if key in {str(k) for k in split} and DOUBLE in picked[key]]
+def _spread_of(raw: dict, picked: dict[str, list[str]]) -> dict:
+    """How far apart the lead and its double are in each section that has the double (by the keys `picked` has them
+    under), in %: {"spread": {key: 0-100}}, those at 0 (both in the middle) left out.  ("split", a list of sections
+    with them all the way apart, as the branch's first takes asked for it, is read as 100.)  Raises ValueError."""
+    asked = raw.get("spread") if isinstance(raw.get("spread"), dict) else {}
+    asked = {**{str(k): 100 for k in raw.get("split") or [] if isinstance(raw.get("split"), list)},
+             **{str(k): v for k, v in asked.items()}}
+    out = {}
+    for key, value in asked.items():
+        if key not in picked or DOUBLE not in picked[key]:
+            continue
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = math.nan
+        if not 0 <= value <= 100:
+            raise ValueError("the lead and its double are spread from 0 to 100%")
+        if value:
+            out[key] = int(round(value))
+    return {"spread": out} if out else {}
 
 
 MOST_WORD_RUNS = 400
@@ -337,9 +350,7 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
         if not parts:
             return None
         used = sorted({name for voices in parts.values() for name in voices}, key=list(VOICES).index)
-        split = _split_of(raw, parts)
-        return {"parts": parts, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {}),
-                **_lead_of(raw)}
+        return {"parts": parts, "voices": _mix_of(raw, used), **_sung_by(raw), **_spread_of(raw, parts), **_lead_of(raw)}
     if raw.get("kinds"):
         kinds: dict[str, list[str]] = {}
         for name, voices in raw["kinds"].items():
@@ -352,9 +363,7 @@ def clean_pending(raw: dict | None, abc: str | None, limit: int = DEFAULT_VOICES
         if not kinds:
             return None
         used = sorted({name for voices in kinds.values() for name in voices}, key=list(VOICES).index)
-        split = _split_of(raw, kinds)
-        return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw), **({"split": split} if split else {}),
-                **_lead_of(raw)}
+        return {"kinds": kinds, "voices": _mix_of(raw, used), **_sung_by(raw), **_spread_of(raw, kinds), **_lead_of(raw)}
     written = writtenharmony.has_written(abc)
     if not any((raw.get("sections") or {}).values()) and not written:
         return None
@@ -374,22 +383,22 @@ def resolve(request: dict, abc: str | None) -> tuple[dict | None, list[str]]:
     names = [name for name, _, _ in spans]
     keys = numbered(names) if request.get("parts") else [kind_of(name) for name in names]
     sections: dict[str, list[str]] = {}
-    split: list[str] = []
+    spread: dict[str, int] = {}
     found = set()
     for index, key in enumerate(keys):
         voices = wanted.get(key)
         if voices:
             sections[str(index)] = list(voices)
             found.add(key)
-            if key in (request.get("split") or []):
-                split.append(str(index))
+            if (request.get("spread") or {}).get(key):
+                spread[str(index)] = request["spread"][key]
     missing = [key for key in wanted if key not in found]
     if not sections and not written:
         return None, missing
     used = {name for voices in sections.values() for name in voices} | ({WRITTEN} if written else set())
     mix = {name: value for name, value in (request.get("voices") or {}).items() if name in used}
     return {"sections": sections, "voices": mix, **({"sung_by": request["sung_by"]} if request.get("sung_by") else {}),
-            **({"split": split} if split else {}), **({"lead_db": request["lead_db"]} if request.get("lead_db") else {})}, missing
+            **({"spread": spread} if spread else {}), **({"lead_db": request["lead_db"]} if request.get("lead_db") else {})}, missing
 
 
 def section_spans(abc: str | None) -> list[tuple[str, float, float]]:
@@ -1373,26 +1382,34 @@ def pitch_track(lead: np.ndarray, rate: int, vocal: Path | None = None) -> tuple
     return times, f0
 
 
-def split_mask(abc: str | None, request: dict, n: int, rate: int) -> np.ndarray | None:
-    """How far each sample is in a section with the lead and its double apart (request["split"]): 1 there, 0
-    elsewhere, gliding over SPLIT_GLIDE at each edge.  None where no section is."""
-    split = [key for key in request.get("split") or [] if DOUBLE in ((request.get("sections") or {}).get(key) or [])]
-    if not split:
+def spread_curves(abc: str | None, request: dict, n: int, rate: int):
+    """Where the double sings and how far apart it and the lead are (request["spread"]), sample by sample: (`double`,
+    1 in a section with the double; `lead`, 1 in one with the two apart at all; `apart`, 0-1, how far), each gliding
+    over SPREAD_GLIDE at the edges of a section.  None where the double sings nowhere."""
+    sections = {key: voices for key, voices in (request.get("sections") or {}).items() if DOUBLE in voices}
+    if not sections:
         return None
-    mask = np.zeros(n, np.float32)
-    half = int(SPLIT_GLIDE * rate / 2)
-    for a, b, _ in wanted_spans(abc, {key: [DOUBLE] for key in split}, n / rate):
-        lo, hi = max(0, int(a * rate) - half), min(n, int(b * rate) + half)
-        if hi <= lo:
-            continue
-        span = np.ones(hi - lo, np.float32)
-        edge = min(2 * half, (hi - lo) // 2)
-        if edge and lo > 0:
-            span[:edge] = np.linspace(0.0, 1.0, edge, dtype=np.float32)
-        if edge and hi < n:
-            span[-edge:] = np.minimum(span[-edge:], np.linspace(1.0, 0.0, edge, dtype=np.float32))
-        mask[lo:hi] = np.maximum(mask[lo:hi], span)
-    return mask
+    spread = request.get("spread") or {key: 100 for key in request.get("split") or []}     # split: the first takes
+    double, lead, apart = (np.zeros(n, np.float32) for _ in range(3))
+    half = int(SPREAD_GLIDE * rate / 2)
+    for key in sections:
+        for a, b, _ in wanted_spans(abc, {key: [DOUBLE]}, n / rate):
+            lo, hi = max(0, int(a * rate) - half), min(n, int(b * rate) + half)
+            if hi <= lo:
+                continue
+            # Linear at each edge, so a section's glide out and the next one's in add up to 1.
+            span = np.ones(hi - lo, np.float32)
+            edge = min(2 * half, (hi - lo) // 2)
+            if edge and lo > 0:
+                span[:edge] = np.linspace(0.0, 1.0, edge, dtype=np.float32)
+            if edge and hi < n:
+                span[-edge:] = np.minimum(span[-edge:], np.linspace(1.0, 0.0, edge, dtype=np.float32))
+            far = float(spread.get(key) or 0) / 100.0
+            double[lo:hi] += span
+            apart[lo:hi] += far * span
+            if far:
+                lead[lo:hi] += span
+    return np.minimum(double, 1.0), np.minimum(lead, 1.0), np.minimum(apart, 1.0)
 
 
 class _Sung:
@@ -1403,17 +1420,19 @@ class _Sung:
         self.song, self.rate, self.n = song[:n], rate, n
         self.vocal_key = None     # set for an audition, whose voices are remembered (_sound)
         self.lead = voc[:n].mean(axis=1)
-        # Sections with the lead and its double apart: the separated lead taken out of the middle and put back on the
-        # left, as loud as it was (in the middle it is in both sides, so on one side alone it is √2 of each), and a
-        # new array: an audition's song is kept for the next.
-        # The lead turned up or down (lead_db): the separated lead added to the take, or taken out of it, in part.
+        # The lead turned up or down (lead_db): the separated lead added to the take, or taken out of it, in part (a
+        # new array: an audition's song is kept for the next).
         self.lead_gain = np.float32(10 ** (float(request.get("lead_db") or 0.0) / 20))
         if self.lead_gain != 1.0:
             self.song = self.song + (self.lead_gain - np.float32(1.0)) * voc[:n]
-        self.split = split_mask(abc, request, n, rate)
-        if self.split is not None:
-            m = self.split[:, None]
-            self.song = self.song + m * self.lead_gain * (pan(self.lead * np.float32(math.sqrt(2.0)), -1.0) - voc[:n])
+        # Where the lead and its double are spread apart, the separated lead taken out of the middle and put back as
+        # far left as the double goes right, as loud as it was (constant power: in the middle it is in both sides at
+        # once, √2 of each when it is in one).
+        self.spread = spread_curves(abc, request, n, rate)
+        if self.spread is not None and np.any(self.spread[1]):
+            _, lead_in, apart = self.spread
+            moved = pan(self.lead * np.float32(math.sqrt(2.0)), -apart) - voc[:n]
+            self.song = self.song + lead_in[:, None] * self.lead_gain * moved
         self.times, tracked = pitch_track(self.lead, rate, vocal)
         # The tracker's slips taken out before anything is retuned to them (clean_pitch).
         self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
@@ -1478,11 +1497,12 @@ class _Sung:
             level = float(mix.get("level_db", spec["level_db"]))
             where = float(mix.get("pan", spec["pan"])) / 100.0
             if name == DOUBLE:
-                # The lead itself through the drifting delay (adt), not retuned; on the right where it is set apart.
+                # The lead itself through the drifting delay (adt), not retuned; as far right as it is spread from
+                # the lead (in the middle where it is not).
                 sound = adt(voice_eq(lead * mask_for(kept, times, held, n, rate), rate), rate, offset)
-                if self.split is not None:
-                    m = self.split[lo:hi]
-                    where = where * (1.0 - m) + m
+                if self.spread is not None:
+                    sings, _, apart = (curve[lo:hi] for curve in self.spread)
+                    where = where * (1.0 - sings) + apart
             else:
                 shift = hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"]
                 ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)

@@ -69,10 +69,11 @@ def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_ta
       };
       window.vocalHarmonyWords = () => ({});
       window.vocalHarmonyChosen = () => ({ '1': ['third_above'], '2': ['double'] });
-      // The lead and its double set apart where the box is ticked, and only where the double sings.
-      $('harmony-list').innerHTML = '<li><input type="checkbox" data-hsplit="2"><input type="checkbox" data-hsplit="1"></li>';
-      $('harmony-list').querySelectorAll('[data-hsplit]').forEach((box) => { box.checked = true;
-        box.dispatchEvent(new Event('change', { bubbles: true })); });
+      // The lead and its double spread as far as asked, and only where the double sings.
+      $('harmony-list').innerHTML = '<li><input type="range" min="0" max="100" data-hspread="2">' +
+        '<input type="range" min="0" max="100" data-hspread="1"></li>';
+      $('harmony-list').querySelectorAll('[data-hspread]').forEach((slider) => { slider.value = '60';
+        slider.dispatchEvent(new Event('input', { bubbles: true })); });
       window.followVocalHarmony = (made) => { window.__followed = made.id; };
       $('editor-modal').classList.remove('hidden');
       document.body.classList.add('editor-open');
@@ -81,25 +82,26 @@ def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_ta
     page.evaluate("() => makeVocalHarmony()")
     page.wait_for_function("() => !editorOpen()")
     assert page.evaluate("() => Selection.formTakeId") == "new-1"
-    assert page.evaluate("() => window.__made.split") == ["2"]
+    assert page.evaluate("() => window.__made.spread") == {"2": 60}
     assert page.evaluate("() => window.__followed") == "new-1"          # the top bar still follows it being made
     assert "Song · vocal harmony" in page.evaluate("() => $('render-status').textContent")
 
 
-def test_ticking_lead_left_double_right_while_an_audition_plays_carries_it_on(page):
+def test_moving_the_spread_while_an_audition_plays_carries_it_on(page):
     page.evaluate(SETUP)
     page.evaluate("""() => { window.vocalHarmonyChosen = () => ({ '1': ['double'] });
                              window.vocalHarmonyUsed = () => ['double'];
                              $('harmony-mix').innerHTML = '';
                              $('harmony-list').innerHTML = '<li><button data-hhear="1">Audition</button>' +
-                               '<input type="checkbox" data-hsplit="1"></li>'; }""")
+                               '<input type="range" min="0" max="100" data-hspread="1"></li>'; }""")
     page.evaluate("() => auditionVocalHarmony('1')")
     page.wait_for_function("() => VocalHarmony.player && VocalHarmony.player.currentTime > 0.8")
     first = page.evaluate_handle("() => VocalHarmony.player")
-    page.evaluate("""() => { const box = $('harmony-list').querySelector('[data-hsplit]'); box.checked = true;
-                             box.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    page.evaluate("""() => { const s = $('harmony-list').querySelector('[data-hspread]'); s.value = '40';
+                             s.dispatchEvent(new Event('input', { bubbles: true }));
+                             s.dispatchEvent(new Event('change', { bubbles: true })); }""")
     page.wait_for_function("(old) => VocalHarmony.player && VocalHarmony.player !== old", arg=first)
-    assert [a.get("split") for a in page.evaluate("() => window.__asked")] == [[], ["1"]]
+    assert [a.get("spread") for a in page.evaluate("() => window.__asked")] == [{}, {"1": 40}]
     assert page.evaluate("() => VocalHarmony.player.currentTime") > 0.8                 # from where it had got to
     assert page.evaluate("() => VocalHarmony.hearing") == "1"
     page.evaluate("() => stopVocalHarmonyAudition()")

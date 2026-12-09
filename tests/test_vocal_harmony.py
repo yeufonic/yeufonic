@@ -268,30 +268,41 @@ def test_the_double_is_the_lead_itself_set_back_by_a_drifting_delay(tmp_path, mo
     assert np.allclose(vh.adt(pulse, RATE, 0.0)[RATE * 2:], vh.adt(pulse[RATE:], RATE, 1.0)[RATE:], atol=1e-5)
 
 
-def test_the_lead_and_its_double_can_be_set_apart(tmp_path):
+def test_the_lead_and_its_double_are_spread_apart_as_far_as_asked(tmp_path):
     voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
     vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)       # the take is its vocal alone
-    # Only a section with the double can be split.
-    assert vh.clean_request({"sections": {"0": ["third_above"], "1": ["double"]}, "split": ["0", "1"]}, 2)["split"] == ["1"]
-    assert "split" not in vh.clean_request({"sections": {"0": ["double"]}}, 2)
-    request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0, "pan": -100}},
-                                "split": ["1"]}, 2)
-    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
-    out = vh.read_audio(tmp_path / "out.flac", RATE)
+    # Only a section with the double is spread; 0, both in the middle, is left out; the first takes' split is 100%.
+    ask = lambda raw: vh.clean_request({"sections": {"0": ["third_above"], "1": ["double"]}, **raw}, 2)   # noqa: E731
+    assert ask({"spread": {"0": 50, "1": 60}})["spread"] == {"1": 60}
+    assert "spread" not in ask({"spread": {"1": 0}})
+    assert ask({"split": ["1"]})["spread"] == {"1": 100}
+    for bad in (101, -5, "wide"):
+        with pytest.raises(ValueError):
+            ask({"spread": {"1": bad}})
     lead = vh.section_lead(ABC)
-    verse = out[int(1.0 * RATE):int((8.0 - lead - 0.5) * RATE)]
-    chorus = out[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE)]
     loud = lambda x: np.sqrt(np.mean(x ** 2, axis=0))                                    # noqa: E731
-    assert np.allclose(*loud(verse), rtol=0.05)                                          # in the middle before
-    left, right = loud(chorus)
-    assert left > 0.05 and right > 0.05                                                  # lead left, double right
-    # The lead as loud on the left alone as it was in the middle: the same power, all in one side.
-    assert np.isclose(left, np.sqrt(2) * loud(verse)[0], rtol=0.1)
-    # The double asked for hard left is still on the right in its split section: the lead is all that is on the left.
     taken = vh.read_audio(tmp_path / "vocal.flac", RATE)[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE), 0]
-    assert np.corrcoef(chorus[:, 0], taken)[0, 1] > 0.99
-    assert np.corrcoef(chorus[:, 1], taken)[0, 1] < 0.9
+    made = {}
+    for far in (0, 50, 100):
+        request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0, "pan": -100}},
+                                    "spread": {"1": far}}, 2)
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / f"{far}.flac", ABC, request, RATE)
+        out = vh.read_audio(tmp_path / f"{far}.flac", RATE)
+        verse = out[int(1.0 * RATE):int((8.0 - lead - 0.5) * RATE)]
+        made[far] = (loud(verse), out[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE)])
+    verse, chorus = made[0]
+    assert np.allclose(*verse, rtol=0.05) and np.allclose(*loud(chorus), rtol=0.05)  # 0%: both in the middle
+    _, half = made[50]
+    assert loud(half)[0] > loud(half)[1] * 1.05                                         # 50%: the lead leans left
+    _, apart = made[100]
+    left, right = loud(apart)
+    assert left > 0.05 and right > 0.05                                                  # 100%: lead left, double right
+    # The lead as loud on the left alone as it was in the middle: the same power, all in one side.
+    assert np.isclose(left, np.sqrt(2) * verse[0], rtol=0.1)
+    # The double's own Pan gives way to the spread: the lead is all that is on the left.
+    assert np.corrcoef(apart[:, 0], taken)[0, 1] > 0.99
+    assert np.corrcoef(apart[:, 1], taken)[0, 1] < 0.9
 
 
 def test_the_lead_can_be_turned_down_and_its_harmonies_follow(tmp_path):
@@ -621,11 +632,11 @@ def test_harmony_is_asked_for_by_section_of_the_score_or_of_the_words():
                                    two_choruses)
     assert resolved == {"sections": {"2": ["double"]}, "voices": {"double": {"level_db": -9.0, "pan": 20}}}
     assert missing == ["chorus 3"]
-    # The lead and its double set apart in the second chorus of the words: in the plan's second chorus.
+    # The lead and its double spread in the second chorus of the words: in the plan's second chorus.
     pending = vh.clean_pending({"parts": {"chorus 2": ["double"], "verse 1": ["third_above"]},
-                                "split": ["chorus 2", "verse 1"]}, None)
-    assert pending["split"] == ["chorus 2"]
-    assert vh.resolve(pending, two_choruses)[0]["split"] == ["2"]
+                                "spread": {"chorus 2": 70, "verse 1": 40}}, None)
+    assert pending["spread"] == {"chorus 2": 70}
+    assert vh.resolve(pending, two_choruses)[0]["spread"] == {"2": 70}
 
 
 def test_a_new_take_carries_its_harmony_to_the_render(client):

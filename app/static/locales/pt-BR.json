@@ -3703,8 +3703,10 @@
  "the words are given by section": "as palavras são dadas por seção",
  "too many runs of words": "trechos de palavras demais",
  "each run of words is the seconds it starts and ends at": "cada trecho de palavras é dado pelos segundos em que começa e termina",
- "Lead left, double right": "Principal à esquerda, dobra à direita",
- "The lead moves to the left and its double to the right in this section": "Nesta seção, a voz principal vai para a esquerda e a dobra para a direita",
  "Lead vocal": "Voz principal",
- "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "o nível da voz principal deve estar entre {LEAD_MIN} e {LEAD_MAX} dB"
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "o nível da voz principal deve estar entre {LEAD_MIN} e {LEAD_MAX} dB",
+ "Spread {value}%": "Abertura {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Quanto a voz principal e a dobra se afastam: das duas no centro até a principal totalmente à esquerda e a dobra totalmente à direita",
+ "Spread, by section": "Abertura, por seção",
+ "the lead and its double are spread from 0 to 100%": "a voz principal e a dobra se abrem de 0 a 100%"
 }

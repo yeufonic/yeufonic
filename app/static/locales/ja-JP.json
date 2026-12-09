@@ -3703,8 +3703,10 @@
  "the words are given by section": "単語はセクションごとに指定します",
  "too many runs of words": "単語の範囲が多すぎます",
  "each run of words is the seconds it starts and ends at": "各単語範囲は開始と終了の秒数で指定します",
- "Lead left, double right": "リードを左、ダブルを右に",
- "The lead moves to the left and its double to the right in this section": "このセクションでは、リードを左に、ダブルを右に配置します",
  "Lead vocal": "リードボーカル",
- "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "リードの音量は {LEAD_MIN}〜{LEAD_MAX} dB の範囲で指定してください"
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "リードの音量は {LEAD_MIN}〜{LEAD_MAX} dB の範囲で指定してください",
+ "Spread {value}%": "広がり {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "リードとダブルの離れ具合：両方中央から、リードを左端・ダブルを右端まで",
+ "Spread, by section": "広がり（セクションごと）",
+ "the lead and its double are spread from 0 to 100%": "リードとダブルの広がりは 0〜100% です"
 }
