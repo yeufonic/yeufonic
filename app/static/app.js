@@ -19651,7 +19651,9 @@ function paintVocalHarmony(force) {
     var split = picked.indexOf('double') >= 0 ? '<label class="harmony-split" title="' +
       esc(t('How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right')) +
       '"><input type="range" min="0" max="100" step="5" value="' + far + '" data-hspread="' + esc(at) + '">' +
-      '<span data-hspread-word="' + esc(at) + '">' + esc(t('Spread {value}%', { value: far })) + '</span></label>' : '';
+      // The widest it can say held under it unseen, so the row keeps its width as the slider moves (to 100%).
+      '<span class="harmony-split-word"><span data-hspread-word="' + esc(at) + '">' + esc(t('Spread {value}%', { value: far })) +
+      '</span><span class="harmony-split-widest" aria-hidden="true">' + esc(t('Spread {value}%', { value: 100 })) + '</span></span></label>' : '';
     VocalHarmony.names[at] = row.name;
     VocalHarmony.order.push(at);
     if (picked.length || penned) { named.push(row.start ? row.name + ' ' + row.start : row.name); }
@@ -19668,8 +19670,9 @@ function paintVocalHarmony(force) {
       (open ? ' active' : '') + (some ? ' some' : '') + '" data-hwords="' + esc(at) + '" title="' +
       esc(t('Choose the words each voice sings')) + '">' + esc(t('Words')) + '</button>' : '';
     return '<li class="struct-row struct-fixed' + (picked.length || penned ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
-      when + '<span class="harmony-voices">' + chips + split + '</span>' +
-      (wordsButton || hear || clear ? '<span class="harmony-acts">' + wordsButton + hear + clear + '</span>' : '') + '</li>' +
+      when + '<span class="harmony-voices">' + chips + '</span>' +
+      // The Spread with the section's buttons, which keep to one line: the chips wrap first.
+      (split || wordsButton || hear || clear ? '<span class="harmony-acts">' + split + wordsButton + hear + clear + '</span>' : '') + '</li>' +
       (open ? '<li class="harmony-words">' + vocalHarmonyWordsHtml(at, picked) + '</li>' : '');
   }).join('');
   // Folded, the heading still says where the harmonies are.
