@@ -10517,16 +10517,18 @@ body.artwork-open #settings-modal { z-index: 68; }
 /* Vocal harmony: in the column beside the score, under the plan's buttons (below the score it was out of sight), a
    row per score section with the voices it can have as chips.  Its own block beside the float. */
 .ed-score #harmony-box { overflow: hidden; margin-top: 14px; }
-.harmony-list .struct-row { flex-wrap: wrap; padding: 6px 8px 6px 9px; }
+.harmony-list .struct-row { flex-wrap: nowrap; padding: 6px 8px 6px 9px; }   /* the chips wrap, not the buttons */
 .harmony-list .struct-name { flex: 0 0 auto; min-width: 5.5em; }
 /* The voices give way first (their chips wrap) so a section's buttons stay together on its line, in any language. */
-.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 0; min-width: 16em; }
+/* The chips as wide as they are (wrapping when the row is short of room), and a section's Spread and buttons straight
+   after them, not at the far side of a wide box. */
+.harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 1 auto; min-width: 16em; }
 .harmony-list .harmony-split { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; font-size: 0.85em; color: var(--muted); white-space: nowrap; }
 .harmony-list .harmony-split input[type="range"] { width: 64px; }
 .harmony-list .harmony-split-word { display: inline-grid; }
 .harmony-list .harmony-split-word > span { grid-area: 1 / 1; }
 .harmony-list .harmony-split-widest { visibility: hidden; }
-.harmony-list .harmony-acts { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
+.harmony-list .harmony-acts { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; margin-left: 18px; }
 .harmony-list .harmony-hear { display: inline-grid; justify-items: center; }
 .harmony-list .harmony-hear > span { grid-area: 1 / 1; }
 .harmony-list .harmony-hear .harmony-hear-other { visibility: hidden; }
