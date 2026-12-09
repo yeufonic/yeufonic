@@ -115,18 +115,18 @@ def test_a_retuned_voice_keeps_the_leads_tone_and_level():
     assert not np.any(vh.keep_formants(lead, np.zeros_like(lead), RATE))
 
 
-@pytest.mark.skipif(vh._stretch is None, reason="python-stretch fallback is not installed")
-def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
-    # On the offline python-stretch fallback, keep_formants corrects a fifth up without dulling thirds or lower voices.
-    monkeypatch.setattr(vh, "_stream", None)
+@pytest.mark.skipif(vh._stream is None and vh._stretch is None, reason="Signalsmith Stretch is not installed")
+def test_only_wide_intervals_apply_cepstral_tone_correction(tmp_path, monkeypatch):
+    # Close thirds and double need no formant warping; wide intervals (fifth up, sixth/octave below) use clamped
+    # cepstral keep_formants instead of Signalsmith's unclamped built-in formant warp.
     voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
     vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)
     corrected = []
     real = vh.keep_formants
-    monkeypatch.setattr(vh, "keep_formants", lambda lead, v, rate: corrected.append(1) or real(lead, v, rate))
-    for name, kept in (("third_above", False), ("third_below", False), ("sixth_below", False),
-                       ("octave_below", False), ("double", False), ("fifth_above", True)):
+    monkeypatch.setattr(vh, "keep_formants", lambda lead, v, rate, **kw: corrected.append(kw) or real(lead, v, rate, **kw))
+    for name, kept in (("third_above", False), ("third_below", False), ("double", False),
+                       ("fifth_above", True), ("sixth_below", True), ("octave_below", True)):
         corrected.clear()
         request = vh.clean_request({"sections": {"1": [name]}}, 2)
         vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
