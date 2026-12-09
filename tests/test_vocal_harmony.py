@@ -286,6 +286,8 @@ def test_the_lead_and_its_double_can_be_set_apart(tmp_path):
     assert np.allclose(*loud(verse), rtol=0.05)                                          # in the middle before
     left, right = loud(chorus)
     assert left > 0.05 and right > 0.05                                                  # lead left, double right
+    # The lead as loud on the left alone as it was in the middle: the same power, all in one side.
+    assert np.isclose(left, np.sqrt(2) * loud(verse)[0], rtol=0.1)
     # The double asked for hard left is still on the right in its split section: the lead is all that is on the left.
     taken = vh.read_audio(tmp_path / "vocal.flac", RATE)[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE), 0]
     assert np.corrcoef(chorus[:, 0], taken)[0, 1] > 0.99

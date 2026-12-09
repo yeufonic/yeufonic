@@ -1388,11 +1388,12 @@ class _Sung:
         self.vocal_key = None     # set for an audition, whose voices are remembered (_sound)
         self.lead = voc[:n].mean(axis=1)
         # Sections with the lead and its double apart: the separated lead taken out of the middle and put back on the
-        # left (a new array: an audition's song is kept for the next).
+        # left, as loud as it was (in the middle it is in both sides, so on one side alone it is √2 of each), and a
+        # new array: an audition's song is kept for the next.
         self.split = split_mask(abc, request, n, rate)
         if self.split is not None:
             m = self.split[:, None]
-            self.song = self.song + m * (pan(self.lead, -1.0) - voc[:n])
+            self.song = self.song + m * (pan(self.lead * np.float32(math.sqrt(2.0)), -1.0) - voc[:n])
         self.times, tracked = pitch_track(self.lead, rate, vocal)
         # The tracker's slips taken out before anything is retuned to them (clean_pitch).
         self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
