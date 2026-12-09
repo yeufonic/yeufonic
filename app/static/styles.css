@@ -10512,7 +10512,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 /* The voices give way first (their chips wrap) so a section's buttons stay together on its line, in any language. */
 .harmony-list .harmony-voices { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 0; min-width: 16em; }
 .harmony-list .harmony-split { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85em; color: var(--muted); white-space: nowrap; }
-.harmony-list .harmony-split input[type="range"] { width: 110px; }
+.harmony-list .harmony-split input[type="range"] { width: 80px; }
 .harmony-list .harmony-acts { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
 .harmony-list .harmony-hear { display: inline-grid; justify-items: center; }
 .harmony-list .harmony-hear > span { grid-area: 1 / 1; }
