@@ -10514,6 +10514,9 @@ body.artwork-open #settings-modal { z-index: 68; }
 .harmony-list .harmony-split { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85em; color: var(--muted); white-space: nowrap; }
 .harmony-list .harmony-split input[type="range"] { width: 110px; }
 .harmony-list .harmony-acts { display: flex; gap: 4px; flex: 0 0 auto; margin-left: auto; }
+.harmony-list .harmony-hear { display: inline-grid; justify-items: center; }
+.harmony-list .harmony-hear > span { grid-area: 1 / 1; }
+.harmony-list .harmony-hear .harmony-hear-other { visibility: hidden; }
 /* A section with a harmony stands out: tinted, with a bar down its edge, its voices filled in, and Clear at the end. */
 .harmony-list .struct-row.picked { border-color: rgb(var(--accent-a-rgb) / 0.8); background: rgb(var(--accent-a-rgb) / 0.13);
   box-shadow: inset 3px 0 0 rgb(var(--accent-a-rgb)); }

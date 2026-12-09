@@ -19658,7 +19658,7 @@ function paintVocalHarmony(force) {
     var hearing = VocalHarmony.hearing === at;
     var hear = heard && (picked.length || penned) ? '<button type="button" class="chip compact action harmony-hear' + (hearing ? ' active' : '') +
       '" data-hhear="' + esc(at) + '" title="' + esc(t('Hear this section with its harmony, as the new take will have it')) + '">' +
-      esc(hearing ? t('Stop') : t('Audition')) + '</button>' : '';
+      vocalHarmonyHearLabel(hearing) + '</button>' : '';
     var clear = picked.length ? '<button type="button" class="chip compact action harmony-clear" data-hclear="' + esc(at) + '" title="' +
       esc(t('Take the harmony off this section')) + '">' + esc(t('Clear')) + '</button>' : '';
     var hasWords = ((VocalHarmony.lines || {})[at] || []).length > 0;
@@ -19905,6 +19905,13 @@ function vocalHarmonyWordsChanged(at) {
 
 /* Audition: one section with its harmony, made on the server from the choices as they stand and played here, not kept.
    The take's vocal is separated the first time (a minute or two); until then the server says how far it has got. */
+// Audition or Stop, with the other word held under it unseen, so the button (and the row's Spread beside it) keeps
+// its width as an audition starts and stops.
+function vocalHarmonyHearLabel(hearing) {
+  var say = hearing ? t('Stop') : t('Audition'), other = hearing ? t('Audition') : t('Stop');
+  return '<span>' + esc(say) + '</span><span class="harmony-hear-other" aria-hidden="true">' + esc(other) + '</span>';
+}
+
 function stopVocalHarmonyAudition() {
   if (!VocalHarmony) { return; }
   VocalHarmony.asking += 1;            // an answer still on its way is dropped
@@ -19916,7 +19923,7 @@ function stopVocalHarmonyAudition() {
   VocalHarmony.hearing = null;
   if (was !== null && $('harmony-list')) {
     var button = $('harmony-list').querySelector('[data-hhear="' + was + '"]');
-    if (button) { button.classList.remove('active'); button.textContent = t('Audition'); }
+    if (button) { button.classList.remove('active'); button.innerHTML = vocalHarmonyHearLabel(false); }
   }
 }
 
@@ -19932,7 +19939,7 @@ async function auditionVocalHarmony(at, again) {
     stopVocalHarmonyAudition();
     VocalHarmony.hearing = at;
     var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
-    if (button) { button.classList.add('active'); button.textContent = t('Stop'); }
+    if (button) { button.classList.add('active'); button.innerHTML = vocalHarmonyHearLabel(true); }
     if (!$('audio').paused) { togglePlay(State.playing); }   // one thing playing at a time
   }
   var ticket = VocalHarmony.asking;
