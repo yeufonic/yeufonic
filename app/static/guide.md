@@ -804,7 +804,8 @@ the sections you choose, sung by the take's own voice:
    and it carries on with the new mix.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
    waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in the same
-   space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
+   space, and this one stays as it is. As with **Render this score**, the editor closes and the new take is chosen in
+   the library while it is made; edit it to change its harmonies again. A section with a harmony is marked; its **Clear** takes the harmony off, and
    **Clear all** takes it off every section.
 
 **Choosing the words.** On a take with its audio, a voice can sing just some of a section's words:

@@ -53,3 +53,27 @@ def test_a_slider_let_go_while_an_audition_plays_carries_it_on_with_the_new_mix(
     assert len(page.evaluate("() => window.__asked")) == 2
     page.evaluate("() => stopVocalHarmonyAudition()")
     assert page.evaluate("() => VocalHarmony.player") is None
+
+
+def test_create_take_with_new_harmonies_goes_back_to_the_library_with_the_new_take_chosen(page):
+    page.evaluate(SETUP)
+    page.evaluate("""() => {
+      const real = window.fetch;
+      window.fetch = (url, opts) => {
+        if (String(url).endsWith('/api/takes/take-1/vocal-harmony') && opts && opts.method === 'POST') {
+          return Promise.resolve(new Response(JSON.stringify({ id: 'new-1', title: 'Song · vocal harmony', rendered: false }),
+                                              { headers: { 'Content-Type': 'application/json' } }));
+        }
+        return real(url, opts);
+      };
+      window.vocalHarmonyWords = () => ({});
+      window.followVocalHarmony = (made) => { window.__followed = made.id; };
+      $('editor-modal').classList.remove('hidden');
+      document.body.classList.add('editor-open');
+    }""")
+    assert page.evaluate("() => editorOpen()")
+    page.evaluate("() => makeVocalHarmony()")
+    page.wait_for_function("() => !editorOpen()")
+    assert page.evaluate("() => Selection.formTakeId") == "new-1"
+    assert page.evaluate("() => window.__followed") == "new-1"          # the top bar still follows it being made
+    assert "Song · vocal harmony" in page.evaluate("() => $('render-status').textContent")

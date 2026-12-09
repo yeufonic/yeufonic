@@ -43,6 +43,10 @@ cannot creep back in.
   rather than stepping between them, and holds its interval through vibrato and short ornaments in the lead, so it
   no longer has the hard-tuned sound of a pitch corrector. Each voice wanders a few cents on its own, and a voice's
   tone is kept as it is moved. The shifter is built into every install: Docker, Windows, Mac and Linux.
+- **Create take with new harmonies goes back to the library,** as Render this score does, with the new take chosen
+  while it is made, so it is plain that a take is on its way. Edit it to change its harmonies again.
+- **A harmony take no longer hears its words again.** It keeps the words and pitch already found in the vocal it
+  shares with the take it came from, so opening its harmony box starts no job on the GPU.
 - **A mirror for Python packages.** Where pypi.org is blocked or slow, the Windows, Mac and Linux installers fetch
   Python packages from a mirror of it set in `PIP_INDEX_URL` (or uv's `UV_DEFAULT_INDEX`), and check that address
   in place of pypi.org. The check of each site the installer needs is tried twice before it stops.

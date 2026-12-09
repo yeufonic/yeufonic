@@ -19987,13 +19987,18 @@ async function makeVocalHarmony() {
   paintVocalHarmonyButton();
   try {
     var made = await api('/api/takes/' + take.id + '/vocal-harmony', { method: 'POST', body: JSON.stringify(asked) });
+    // As Render this score and Write a new plan do: back to the library, with the new take chosen, so it is plain that
+    // a take is being made.  Its harmonies can be changed again by editing it.
+    if (made.id) { setSelection({ formTakeId: made.id, boxKind: 'take', boxId: made.id }); }
     loadTakes();
+    stopVocalHarmonyAudition();
     if (made.rendered) {     // its harmony was in its audio (imported so): rendered again, which the job pill follows
-      $('harmony-note').textContent = t('Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.', { title: made.title });
-      return;
+      statusLine(t('Rendering “{title}” again with this harmony: the harmony in this take is part of its audio.', { title: made.title }));
+    } else {
+      statusLine(t('Making “{title}”: it appears as a new take when it is done.', { title: made.title }));
+      followVocalHarmony(made, take.id);
     }
-    $('harmony-note').textContent = t('Making “{title}”: it appears as a new take when it is done.', { title: made.title });
-    followVocalHarmony(made, take.id);
+    closeEditor();
   } catch (err) {
     $('harmony-note').textContent = tr(err.message || String(err));
   } finally {
