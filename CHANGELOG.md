@@ -39,6 +39,10 @@ cannot creep back in.
 
 ## Unreleased
 
+- **More natural harmony voices.** A harmony voice now glides from one interval to the next as a singer would,
+  rather than stepping between them, and holds its interval through vibrato and short ornaments in the lead, so it
+  no longer has the hard-tuned sound of a pitch corrector. Each voice wanders a few cents on its own, and a voice's
+  tone is kept as it is moved. The shifter is built into every install: Docker, Windows, Mac and Linux.
 - **A mirror for Python packages.** Where pypi.org is blocked or slow, the Windows, Mac and Linux installers fetch
   Python packages from a mirror of it set in `PIP_INDEX_URL` (or uv's `UV_DEFAULT_INDEX`), and check that address
   in place of pypi.org. The check of each site the installer needs is tried twice before it stops.

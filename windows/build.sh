@@ -22,6 +22,11 @@ mkdir -p "$STAGE/studio/engine-nodes"
 # The app, less caches, branch markers and the page-test harnesses.
 tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' --exclude='.branch' --exclude='BRANCH' -cf - app | tar -C "$STAGE/studio" -xf -
 rm -f "$STAGE/studio/app/.branch" "$STAGE/studio/app/BRANCH"
+# Vocal harmony's streaming pitch shifter (app/native/signalsmith_stream.cpp), cross-compiled with MinGW, the C++
+# runtime linked in so the DLL needs nothing beside it.  Without it the app falls back to python-stretch.
+command -v x86_64-w64-mingw32-g++ >/dev/null || { echo "x86_64-w64-mingw32-g++ is needed (apt install g++-mingw-w64-x86-64)" >&2; exit 1; }
+x86_64-w64-mingw32-g++ -O3 -s -std=c++14 -shared -static -static-libgcc -static-libstdc++ \
+  "$ROOT/app/native/signalsmith_stream.cpp" -o "$STAGE/studio/app/native/signalsmith_stream.dll"
 cp "$ROOT/requirements.txt" "$STAGE/studio/"
 # The voice service, for recorded voices (setup.ps1 -Voices puts its Python and RVC beside it).
 mkdir -p "$STAGE/studio/voice"

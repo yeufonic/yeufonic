@@ -11,6 +11,12 @@
 #include <cmath>
 #include <vector>
 
+#ifdef _WIN32
+#define SIGNALSMITH_EXPORT __declspec(dllexport)
+#else
+#define SIGNALSMITH_EXPORT __attribute__((visibility("default")))
+#endif
+
 extern "C" {
 
 // Shift a mono float32 signal `input[n_samples]` using a per-frame semitone
@@ -31,7 +37,7 @@ extern "C" {
 //   output           - mono float32 output buffer, length n_samples
 //
 // Returns 0 on success, non-zero on invalid arguments.
-int signalsmith_shift_curve(
+SIGNALSMITH_EXPORT int signalsmith_shift_curve(
     const float* input,
     int n_samples,
     int sample_rate,

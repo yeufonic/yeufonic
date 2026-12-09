@@ -163,6 +163,19 @@ def test_streaming_retune_glides_smoothly_without_stepping():
     assert float(np.max(np.abs(np.diff(midi)))) < 0.45      # smooth glide, never an instant 1-semitone cliff
 
 
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+def test_a_shifter_library_that_refuses_a_span_falls_back_rather_than_losing_the_harmony(monkeypatch):
+    class Refuses:
+        @staticmethod
+        def signalsmith_shift_curve(*args):
+            return 1
+    monkeypatch.setattr(vh, "_stream", Refuses())
+    voice = sung([60], seconds=1.2, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    up = vh.retune(voice, RATE, times, f0, np.full(len(f0), 2.0 ** (4 / 12)))
+    assert abs(median_note(up, 0.4, 0.8) - 64) < 0.35
+
+
 def test_the_score_sections_and_where_they_are_heard():
     spans = vh.section_spans(ABC)
     assert [(name, round(a, 1), round(b, 1)) for name, a, b in spans] == [("verse", 0.0, 8.0), ("chorus", 8.0, 16.0)]

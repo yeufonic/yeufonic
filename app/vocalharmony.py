@@ -17,7 +17,8 @@ so it blends.  The steps:
   place left to right the user chose, and the harmonies get a little room, so they sit back as another part rather
   than a copy.
 
-numpy only: no compiled library to install, on any platform the app runs on.  Audio is read and written by ffmpeg.
+numpy, with one small compiled library for the shifter (app/native/signalsmith_stream.cpp, built into every install);
+without it, python-stretch, then the PSOLA shifter.  Audio is read and written by ffmpeg.
 """
 from __future__ import annotations
 
@@ -989,6 +990,7 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
     spans = _merge_spans(active, n, rate, join)
     xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad, np.float32)])
 
+    stream_failed = False
     if _stream is not None:
         semis = _smooth_semis(ratio, f0, humanise_cents=HUMANISE_CENTS if humanise else 0.0)
         f0_arr = np.asarray(f0[:len(semis)], np.float32)
@@ -1012,7 +1014,10 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
                 seg_out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
             )
             if rc != 0:
-                raise HarmonyError(f"streaming Signalsmith Stretch failed (code {rc})")
+                # Only bad arguments fail it: shift with python-stretch instead, rather than lose the harmony.
+                log.warning("Vocal harmony: the streaming shifter refused a span (code %s); using python-stretch", rc)
+                stream_failed = True
+                break
             y = seg_out[pad:pad + (s1 - s0)]
             if comp:
                 in_rms = float(np.sqrt(np.mean(np.square(x[s0:s1], dtype=np.float64))))
@@ -1020,7 +1025,11 @@ def retune(x: np.ndarray, rate: int, times: np.ndarray, f0: np.ndarray, ratio: n
                 if in_rms > 1e-5 and out_rms > 1e-5:
                     y = y * np.float32(np.clip(in_rms / out_rms, 0.7, 1.8))
             out[s0:s1] = y
-        return out
+        if not stream_failed:
+            return out
+        if _stretch is None:
+            return _psola(x, rate, times, f0, ratio, formant)
+        out[:] = 0.0
 
     # Fallback: offline python-stretch (one pass per unique semitone value, equal-power crossfade).
     idx = np.where(have, np.arange(len(ratio)), -1)

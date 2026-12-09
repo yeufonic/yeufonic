@@ -97,3 +97,8 @@ browser-tests/artifacts/
 HANDOVER_PLATFORM_IMPROVEMENTS.md
 HANDOVER_JAM.md
 docs/ACE_STEP_INVESTIGATION.md
+
+# Vocal harmony's pitch shifter, compiled by each installer's build script
+app/native/*.so
+app/native/*.dylib
+app/native/*.dll
