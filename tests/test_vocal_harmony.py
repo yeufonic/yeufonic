@@ -357,6 +357,30 @@ def test_the_lead_can_be_moved_and_a_double_is_spread_either_side_of_it(tmp_path
     assert 0.2 * right < left < right
 
 
+def test_spread_follows_chosen_words_for_double():
+    n = RATE * 16
+    req = vh.clean_request({
+        "sections": {"1": ["double"]},
+        "spread": {"1": 100},
+        "words": {"1": {"double": [[12.0, 14.0]]}},
+    }, 2)
+    double, lead_in, apart = vh.spread_curves(ABC, req, n, RATE)
+    # Before the chosen words (e.g. 9.0 s, still inside section 1), the lead stays centred.
+    assert float(apart[int(9.0 * RATE)]) == 0.0
+    assert float(lead_in[int(9.0 * RATE)]) == 0.0
+    # During the chosen words (13.0 s), the lead and double spread fully apart.
+    assert float(apart[int(13.0 * RATE)]) == 1.0
+    assert float(double[int(13.0 * RATE)]) == 1.0
+    # When None of the words are chosen for double, nothing spreads in that section.
+    empty = vh.clean_request({
+        "sections": {"1": ["double"]},
+        "spread": {"1": 100},
+        "words": {"1": {"double": []}},
+    }, 2)
+    _, lead_empty, apart_empty = vh.spread_curves(ABC, empty, n, RATE)
+    assert not np.any(lead_empty) and not np.any(apart_empty)
+
+
 # ------------------------------------------------------------------ the route and the job
 @pytest.fixture(autouse=True)
 def pause_stems_worker(monkeypatch):

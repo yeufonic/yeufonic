@@ -20135,9 +20135,13 @@ function wireVocalHarmony() {
     }
     var clear = event.target.closest('[data-hclear]');
     if (clear) {
-      if (VocalHarmony.hearing === clear.dataset.hclear) { stopVocalHarmonyAudition(); }
-      delete VocalHarmony.picks[clear.dataset.hclear];
-      delete VocalHarmony.spread[clear.dataset.hclear];
+      var atClear = clear.dataset.hclear;
+      if (VocalHarmony.hearing === atClear) { stopVocalHarmonyAudition(); }
+      delete VocalHarmony.picks[atClear];
+      delete VocalHarmony.spread[atClear];
+      delete VocalHarmony.wordsOn[atClear];
+      delete VocalHarmony.wordRanges[atClear];
+      delete VocalHarmony.wordsOpen[atClear];
       paintVocalHarmony(true);
       return;
     }
@@ -20148,12 +20152,24 @@ function wireVocalHarmony() {
     var where = picked.indexOf(voice);
     if (where >= 0) {
       picked.splice(where, 1);
+      delete (VocalHarmony.wordsOn[at] || {})[voice];
+      delete (VocalHarmony.wordRanges[at] || {})[voice];
+      if (voice === 'double') { delete VocalHarmony.spread[at]; }
     } else {
-      while (picked.length >= vocalHarmonyMax()) { picked.shift(); }   // the oldest choices give way
+      while (picked.length >= vocalHarmonyMax()) {
+        var dropped = picked.shift();   // the oldest choices give way
+        delete (VocalHarmony.wordsOn[at] || {})[dropped];
+        delete (VocalHarmony.wordRanges[at] || {})[dropped];
+        if (dropped === 'double') { delete VocalHarmony.spread[at]; }
+      }
       picked.push(voice);
     }
     VocalHarmony.picks[at] = picked;
+    if (!picked.length) { delete VocalHarmony.wordsOpen[at]; }
+    var wasHearing = VocalHarmony.hearing === at && Boolean(VocalHarmony.player);
+    if (VocalHarmony.hearing === at && !picked.length) { stopVocalHarmonyAudition(); }
     paintVocalHarmony(true);
+    if (wasHearing && picked.length) { auditionVocalHarmony(at, true); }
   });
   // Painting words: press on a word to turn it on or off, and drag along the row to do the same to others.
   var painting = null;
@@ -20266,6 +20282,9 @@ function wireVocalHarmony() {
       stopVocalHarmonyAudition();
       VocalHarmony.picks = {};
       VocalHarmony.spread = {};
+      VocalHarmony.wordsOn = {};
+      VocalHarmony.wordRanges = {};
+      VocalHarmony.wordsOpen = {};
       paintVocalHarmony(true);
     });
   }

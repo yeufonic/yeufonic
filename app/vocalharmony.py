@@ -1409,15 +1409,25 @@ def pitch_track(lead: np.ndarray, rate: int, vocal: Path | None = None) -> tuple
 def spread_curves(abc: str | None, request: dict, n: int, rate: int):
     """Where the double sings and how far apart it and the lead are (request["spread"]), sample by sample: (`double`,
     1 in a section with the double; `lead`, 1 in one with the two apart at all; `apart`, 0-1, how far), each gliding
-    over SPREAD_GLIDE at the edges of a section.  None where the double sings nowhere."""
+    over SPREAD_GLIDE at the edges of a section (or over its chosen words when Words limits the double).  None where
+    the double sings nowhere."""
     sections = {key: voices for key, voices in (request.get("sections") or {}).items() if DOUBLE in voices}
     if not sections:
         return None
     spread = request.get("spread") or {key: 100 for key in request.get("split") or []}     # split: the first takes
+    words = request.get("words") or {}
     double, lead, apart = (np.zeros(n, np.float32) for _ in range(3))
-    half = int(SPREAD_GLIDE * rate / 2)
+    sec_half = int(SPREAD_GLIDE * rate / 2)
+    word_half = min(sec_half, int(0.12 * rate))
     for key in sections:
-        for a, b, _ in wanted_spans(abc, {key: [DOUBLE]}, n / rate):
+        chosen_words = (words.get(key) or {}).get(DOUBLE)
+        if chosen_words is not None:
+            ranges = [(float(a), float(b)) for a, b in chosen_words]
+            half = word_half
+        else:
+            ranges = [(a, b) for a, b, _ in wanted_spans(abc, {key: [DOUBLE]}, n / rate)]
+            half = sec_half
+        for a, b in ranges:
             lo, hi = max(0, int(a * rate) - half), min(n, int(b * rate) + half)
             if hi <= lo:
                 continue
@@ -1541,7 +1551,9 @@ class _Sung:
                     sound = eqd * np.float32(math.sqrt(2.0))
                     part = pan(sound, where) * np.float32(10 ** (level / 20)) * self.lead_gain
             else:
-                shift = hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"]
+                shift = np.where(f0 > 0,
+                                 hold_notes(degree_shift(midi, self.scale, spec["steps"]), midi=midi) + 12 * spec["octaves"],
+                                 0.0)
                 ratio = 2.0 ** ((shift + cents / 100.0) / 12.0)
                 sound = self._sound(ratio, spec["formant"], kept, ms, first, last, lead, times, f0, held,
                                     spec.get("keep_tone", False), low=bool(spec.get("low")))
