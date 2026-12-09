@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.83 (2026-12-09)
 
 - **More natural harmony voices.** A harmony voice now glides from one interval to the next as a singer would,
   rather than stepping between them, and holds its interval through vibrato and short ornaments in the lead, so it
@@ -57,6 +57,10 @@ cannot creep back in.
 - **A mirror for Python packages.** Where pypi.org is blocked or slow, the Windows, Mac and Linux installers fetch
   Python packages from a mirror of it set in `PIP_INDEX_URL` (or uv's `UV_DEFAULT_INDEX`), and check that address
   in place of pypi.org. The check of each site the installer needs is tried twice before it stops.
+- **The translated READMEs, whole.** Each of the eleven is now the full English one, section for section,
+  with links into the guide in its own language, rather than a short summary.
+- **The guide's Vocal harmony section** describes the double, Spread and the Lead vocal row in every language, and no
+  longer shows a picture of an older harmony box. The README has a new screenshot of it.
 
 ## 0.0.82 (2026-12-08)
 
