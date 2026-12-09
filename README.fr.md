@@ -40,7 +40,7 @@
 > Cette page est une traduction automatique du [README en anglais](README.md). Le guide existe en français dans l’application (Menu → Guide) et ici : **[guide en français](app/static/guides/fr-FR.md)**. Les captures d’écran montrent l’application en anglais.
 
 Une interface web pour [YuE2](https://github.com/multimodal-art-projection/YuE), le modèle musical
-ouvert. Écrivez une chanson à partir d’un prompt, ou faites une reprise de votre propre enregistrement. Créez une LoRA locale entraînée sur
+ouvert. Écrivez une chanson à partir d’un prompt, ou faites une reprise de votre propre enregistrement. Créez un LoRA local entraîné sur
 un corpus de musique. Dans les deux cas, modifiez la partition, puis extrayez les stems du résultat.
 
 - **Une chanson à partir d’un prompt :** écrire un plan de partition à partir d’un style et de paroles, le modifier, en faire le rendu.
@@ -49,7 +49,7 @@ un corpus de musique. Dans les deux cas, modifiez la partition, puis extrayez le
 - **Instrumentaux :** construire la structure section par section, ou jouer la partition d’un enregistrement.
 - **Enregistrer un air :** le chanter, le fredonner ou le jouer sur un instrument, et développer quelques mesures en une chanson entière.
 - **Import MIDI pour les reprises et les instrumentaux :** édition MIDI avec piano roll et sf2.
-- **LoRA de style :** utiliser celles qui sont publiées ou, avec le moteur ComfyUI, entraîner les vôtres à partir d’un dossier de chansons.
+- **LoRA de style :** utiliser ceux qui sont publiés ou, avec le moteur ComfyUI, entraîner les vôtres à partir d’un dossier de chansons.
 - **Voix enregistrées :** entraîner une voix à partir de votre propre chant ou du chanteur d’un corpus, et faire chanter n’importe quelle prise avec elle (Docker et Windows) ; voir [Voix enregistrées](#recorded-voices).
 - **Jam :** donnez un nouveau tour à vos prises sans arrêter la musique : changez le son, l’ambiance, le tempo ou le chanteur, lancez des passes courtes qui gardent la mélodie et les accords de la chanson, et gardez celle qui vous plaît ; voir [Jam](#jam).
 - **Paroles :** les rédiger à partir d’une phrase, ou les extraire d’un enregistrement.
@@ -139,7 +139,7 @@ Organiser les playlists et les coups de cœur : rassemblez vos prises préféré
 [![Playlists](docs/screenshots/playlists.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/playlists.png)
 
 Pour entendre ce qu’il produit, il y a des chansons d’exemple dans **[examples](examples/)**, faites avec des LoRA de style
-entraînées dans l’application. Elles se jouent sur cette page, et les MP3 peuvent être téléchargés.
+entraînés dans l’application. Elles se jouent sur cette page, et les MP3 peuvent être téléchargés.
 
 <a id="what-it-does"></a>
 ## Ce qu’il fait
@@ -175,7 +175,7 @@ entraînées dans l’application. Elles se jouent sur cette page, et les MP3 pe
   utilisés juste avant, sans casser la structure de la chanson.
 - **Instrumentaux.** Un troisième mode : un style et une structure en entrée, une chanson sans chant en sortie. Construisez la
   structure section par section, donnez une durée à chaque section, ou laissez YuE2 décider. Utilisé en combinaison avec
-  la LoRA ar_lora_inst_v3abc_comfyui.safetensors de Mothersuperior. Ou choisissez un enregistrement, et sa
+  le LoRA ar_lora_inst_v3abc_comfyui.safetensors de Mothersuperior. Ou choisissez un enregistrement, et sa
   partition est jouée, sections comprises, toute mélodie chantée étant jouée par un instrument.
 - **Rédiger des paroles à partir d’une phrase.** Dites de quoi parle la chanson et choisissez une structure. Gemma 4
   écrit un premier jet dans la disposition en sections de YuE2, ou vous pouvez faire appel à un LLM externe si vous
@@ -187,18 +187,18 @@ entraînées dans l’application. Elles se jouent sur cette page, et les MP3 pe
 - **Peaufiner une prise.** Un panneau **Avancé** dans l’éditeur fixe, prise par prise, la tonalité et le tempo vers lesquels le
   plan est déplacé, les étapes de diffusion du rendu, les habitudes d’accords du planificateur, ainsi que le volume et le
   fondu du fichier fini. **Rétablir les valeurs par défaut** les remet en place.
-- **Entraîner une LoRA sur vos propres chansons.** Préparez un corpus à partir d’un dossier de chansons, d’un seul artiste,
-  d’un seul genre ou de quelques artistes proches, et entraînez une LoRA de style dessus. Elle donne le meilleur dans une
-  chanson à partir d’un prompt, où la LoRA écrit l’air. Voir « Entraîner une LoRA » plus bas.
+- **Entraîner un LoRA sur vos propres chansons.** Préparez un corpus à partir d’un dossier de chansons, d’un seul artiste,
+  d’un seul genre ou de quelques artistes proches, et entraînez un LoRA de style dessus. Il donne le meilleur dans une
+  chanson à partir d’un prompt, où le LoRA écrit l’air. Voir « Entraîner un LoRA » plus bas.
 - **Faire chanter une prise dans une voix enregistrée.** Entraînez une voix à partir d’enregistrements de quelqu’un qui chante — les vôtres, chantés dans
   l’enregistreur intégré, ou le chanteur d’un corpus — et une prise qui l’utilise est rendue comme d’habitude, puis son chant est
   séparé et rechanté dans cette voix par-dessus le reste. Facultatif : cela tourne dans son propre conteneur (voir « Voix
   enregistrées » plus bas).
-- **Écouter chaque étape de l’entraînement d’une LoRA.** Un entraînement garde un checkpoint toutes les 50 étapes.
+- **Écouter chaque étape de l’entraînement d’un LoRA.** Un entraînement garde un checkpoint toutes les 50 étapes.
   **Checkpoints** rend la même chanson une fois sur chacun d’eux, avec une seule seed, sous forme de prises nommées d’après
   leur étape. Chacun a son propre goût en mélodie et en structure, tout en gardant le style et le son
-  sur lesquels la LoRA a été entraînée.
-- **S’appuyer sur une LoRA de style.** Déposez des fichiers entraînés par d’autres dans `models/loras/` et choisissez-en un
+  sur lesquels le LoRA a été entraînée.
+- **S’appuyer sur un LoRA de style.** Déposez des fichiers entraînés par d’autres dans `models/loras/` et choisissez-en un
   dans une liste, avec des intensités séparées pour la partition et le son. Voir « LoRA de style » plus bas.
 - **Lire la partition de trois façons.** Agrandir ouvre un éditeur en grand, avec la recherche et le remplacement d’accords
   à côté, et trois vues en dessous : une grille d’accords, une vraie notation sur portée, et les paroles avec les accords de chaque
@@ -236,7 +236,7 @@ entraînées dans l’application. Elles se jouent sur cette page, et les MP3 pe
   de la chanson, que les messageries comme WhatsApp envoient et lisent comme une vidéo plutôt que comme un fichier.
 - **Enregistrer une prise pour une DAW.** Un zip contenant la prise en WAV 24 bits, ses stems, la partition en MIDI et en ABC, une
   grille d’accords avec le tempo et la tonalité, et la recette, pour continuer dans une DAW.
-- **Essayer encore, et Comparer.** Rendez à nouveau une prise avec une série de nouvelles seeds, ou à d’autres intensités du planificateur de la
+- **Essayer encore, et Comparer.** Rendez à nouveau une prise avec une série de nouvelles seeds, ou à d’autres intensités du planificateur du
   LoRA, puis jouez celles que vous cochez les unes contre les autres depuis le même point de la chanson, avec
   un volume égalisé et une écoute à l’aveugle facultative.
 - **Des prises rangées dans la prise d’où elles viennent.** Les prises que font Variations, Essayer encore et Checkpoints
@@ -279,7 +279,7 @@ entraînées dans l’application. Elles se jouent sur cette page, et les MP3 pe
 
 Jam sert à essayer d’autres prises d’une chanson que vous avez déjà, sans arrêter la musique. Ouvrez-le depuis une prise (**Jam** dans
 le panneau de prise, ou **J**), et cette prise devient le **Seed**. Jam partage le lecteur persistant du bas — ouvrir ou fermer Jam n’interrompt jamais la lecture, et un clic sur le titre qui pulse d’une passe en cours de lecture, en bas à gauche, vous ramène directement à sa page Jam depuis n’importe où dans l’application. Changez le son (genres, instruments, production et rythme,
-chacun avec sa propre intensité, ou un style enregistré ou une LoRA), l’ambiance sur un pavé de Sombre à Lumineux et de Calme à Énergique, le
+chacun avec sa propre intensité, ou un style enregistré ou un LoRA), l’ambiance sur un pavé de Sombre à Lumineux et de Calme à Énergique, le
 tempo, le chanteur (avec un bouton **Paroles** dans la ligne Chant pour retoucher les mots d’une passe, ou **Écrire les paroles** pour de nouvelles paroles), et appuyez sur **Roll**, ou sur le dé à côté pour une nouvelle seed en gardant tous les réglages. Une passe courte garde la mélodie et les accords de la chanson et les joue avec le nouveau
 son, en basculant pendant que la précédente tourne en boucle. **Plan & Roll** écrit plutôt un nouvel arrangement, pour un changement plus grand que
 le son. **Synchro** dans l’**Historique des Rolls** (activé par défaut dès qu’il y a deux pistes) bascule instantanément entre le Seed et n’importe quelle passe exactement au même point de la lecture (avec le bouton **Lire** de chaque carte, les boutons **Précédente / Suivante** du lecteur, **Maj+Gauche / Maj+Droite**, ou **0** pour le Seed, **1–9** pour **Passe #1–#9** et **Maj+0–9** pour **Passe #10–#19** — et associez-le à la boucle **A–B** du lecteur pour comparer une seule section). Cliquez sur une passe pour construire la suivante dessus, ouvrez-en une dans l’éditeur pour la retravailler en une prise à part entière, et rendez celle qui vous plaît en chanson complète dans votre espace :
@@ -291,9 +291,9 @@ Le [guide](app/static/guides/fr-FR.md#jam) donne le détail.
 <a id="style-loras"></a>
 ## LoRA de style
 
-Une LoRA est un petit fichier qui oriente YuE2 vers un son : un genre, une tradition, un style de production.
-Mettez-en une dans `models/loras/` et appuyez sur **Réanalyser**, ou utilisez **Installer**, et elle apparaît dans la liste **LoRA
-de style** des réglages de son de l’éditeur, dans les trois modes. **Télécharger** permet d’en donner une à quelqu’un
+Un LoRA est un petit fichier qui oriente YuE2 vers un son : un genre, une tradition, un style de production.
+Mettez-en un dans `models/loras/` et appuyez sur **Réanalyser**, ou utilisez **Installer**, et il apparaît dans la liste **LoRA
+de style** des réglages de son de l’éditeur, dans les trois modes. **Télécharger** permet d’en donner un à quelqu’un
 d’autre. La voici dans l’éditeur, choisie, avec ses intensités et son mot déclencheur dans le style :
 
 [![LoRA de style](docs/screenshots/style-lora.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/style-lora.png)
@@ -301,19 +301,19 @@ d’autre. La voici dans l’éditeur, choisie, avec ses intensités et son mot 
 Ce sont généralement des fichiers publiés par d’autres, par exemple sur Hugging Face, et
 le rôle de l’application est de les rendre utilisables sans savoir comment ils sont construits :
 
-- **Deux intensités, parce qu’une LoRA a deux moitiés.** *Planificateur* façonne ce qui est joué : le plan de
+- **Deux intensités, parce qu’un LoRA a deux moitiés.** *Planificateur* façonne ce qui est joué : le plan de
   partition — forme, harmonie, phrasé — puis la musique qu’un rendu écrit à partir de lui. *Son* façonne l’audio. Pour un fichier qui
   ne contient qu’une moitié, l’autre intensité est grisée, et un fichier que ce moteur ne peut pas charger est
   signalé comme tel dans la liste plutôt que d’échouer en silence dans un rendu.
 - **Le mot déclencheur est géré pour vous.** La plupart de ces fichiers font très peu si le texte du style
-  ne commence pas par le mot sur lequel ils ont été entraînés. Choisir une LoRA place son déclencheur en tête du
+  ne commence pas par le mot sur lequel ils ont été entraînés. Choisir un LoRA place son déclencheur en tête du
   Style, en changer le remplace, et Aucun le retire.
 - **Chacune dit ce qu’elle est.** La liste est groupée par éditeur, et chaque entrée porte la propre
-  description de son auteur et ses intensités suggérées, sur l’option et dans une infobulle. Une LoRA à vous
+  description de son auteur et ses intensités suggérées, sur l’option et dans une infobulle. Un LoRA à vous
   obtient la même chose avec un `.txt` à côté : en première ligne le nom, une ligne `Trigger:`, puis la
   description.
 
-Le [guide](app/static/guides/fr-FR.md#style-loras) donne le détail, avec des liens vers des LoRA tierces
+Le [guide](app/static/guides/fr-FR.md#style-loras) donne le détail, avec des liens vers des LoRA tiers
 que vous pouvez importer dans Yeufonic.
 
 <a id="recorded-voices"></a>
@@ -359,7 +359,7 @@ docker compose up --build
   Vos propres boucles s’ajoutent aux deux : un court enregistrement d’une voix qui chante seule et sans effets, de 15 à 30 secondes, placé dans le
   dossier `voice-loops` de la bibliothèque (`data/voice-loops` ici ; dans l’installation Windows, dans son dossier `data` sauf si
   `data_dir` en désigne un autre), est listé sous son nom de fichier (FLAC, WAV, MP3, M4A, OGG ou Opus).
-- **L’entraînement attend son tour sur le GPU**, comme celui d’une LoRA, et affiche sa progression dans la pastille des tâches. Paramètres →
+- **L’entraînement attend son tour sur le GPU**, comme celui d’un LoRA, et affiche sa progression dans la pastille des tâches. Paramètres →
   *Entraînement des voix* fixe la quantité de chant dont une voix apprend et le nombre de passes ; le batch suit la mémoire
   du GPU. **Télécharger la voix** enregistre une voix entraînée pour la donner à quelqu’un, et **Importer une voix…** en ajoute une, ou un modèle RVC
   venu d’ailleurs (son zip, ou ses `.pth` et `.index` choisis ensemble). Une voix importée sans son index
@@ -373,19 +373,19 @@ lui-même ; des enregistrements propres et secs donnent la voix la plus propre. 
 voix s’entraîne et chante sur le GPU du Mac.
 
 <a id="training-a-lora"></a>
-## Entraîner une LoRA
+## Entraîner un LoRA
 
 Ouvrez **Corpus** depuis le menu. L’application prépare un **corpus** : un dossier de chansons. En général, il s’agit
 d’un artiste ou d’un genre à utiliser pour entraîner votre LoRA. Pour chaque morceau, le chant est
 séparé, la tonalité, le tempo et les sections sont trouvés et les paroles rédigées. Vous l’exportez ensuite comme
-jeu d’entraînement, et entraînez une LoRA de style dessus. **Tout lancer** fait les trois l’un après l’autre, pour
-un gros corpus que vous préférez ne pas attendre. L’entraînement occupe le GPU jusqu’à la fin, et la
-LoRA apparaît dans la liste LoRA de style, avec une puce de style pour chaque chanson dont elle a appris. L’entraînement
-enregistre aussi un checkpoint toutes les 50 étapes, replié sous sa LoRA dans la liste, et le formulaire **Modifier** d’un corpus
+jeu d’entraînement, et entraînez un LoRA de style dessus. **Tout lancer** fait les trois l’un après l’autre, pour
+un gros corpus que vous préférez ne pas attendre. L’entraînement occupe le GPU jusqu’à la fin, et le
+LoRA apparaît dans la liste LoRA de style, avec une puce de style pour chaque chanson dont il a appris. L’entraînement
+enregistre aussi un checkpoint toutes les 50 étapes, replié sous son LoRA dans la liste, et le formulaire **Modifier** d’un corpus
 les liste exécution par exécution, avec leur taille, pour supprimer ceux dont vous n’avez pas besoin. Chacun donne sa propre
-lecture du style. Avec la LoRA choisie, **Checkpoints** à côté de **Supprimer le LoRA** fait ce que le
+lecture du style. Avec le LoRA choisi, **Checkpoints** à côté de **Supprimer le LoRA** fait ce que le
 panneau ferait, une fois sur chacun d’eux, avec une seule seed, pour que vous puissiez les comparer à l’oreille. Pour gagner de la
-place, **Checkpoints d’entraînement** dans les Paramètres peut les supprimer à la fin de l’entraînement. Pour partager une LoRA, appuyez sur **Télécharger** sous le sélecteur : le zip contient
+place, **Checkpoints d’entraînement** dans les Paramètres peut les supprimer à la fin de l’entraînement. Pour partager un LoRA, appuyez sur **Télécharger** sous le sélecteur : le zip contient
 ses puces, et l’autre personne l’ajoute avec **Installer**.
 
 Vos corpus, un corpus par artiste ou par genre :
@@ -396,12 +396,12 @@ Un corpus, analysé, exporté et entraîné, avec la tonalité et le tempo de ch
 
 [![Un corpus](docs/screenshots/corpus.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/corpus.png)
 
-Elle fait le plus dans une chanson à partir d’un prompt, où la LoRA écrit l’air. Elle fonctionne généralement le mieux avec Planificateur et Son jusqu’à
-environ 0,70, mais expérimentez pour trouver le bon réglage et enregistrez-le comme valeur par défaut de la LoRA. Dans une reprise, votre enregistrement fixe la mélodie, donc
+Il fait le plus dans une chanson à partir d’un prompt, où le LoRA écrit l’air. Il fonctionne généralement le mieux avec Planificateur et Son jusqu’à
+environ 0,70, mais expérimentez pour trouver le bon réglage et enregistrez-le comme valeur par défaut du LoRA. Dans une reprise, votre enregistrement fixe la mélodie, donc
 vous pouvez garder Son plus près de 0,50. Le [guide](app/static/guides/fr-FR.md#corpora-and-training-a-lora) explique
 tout pas à pas.
 
-Chaque chanson analysée de vos corpus est prête à être reprise : choisissez-la dans la liste des enregistrements, choisissez une
+Chaque chanson analysée de vos corpus est prête à être reprise : choisissez-la dans la liste des enregistrements, choisissez un
 LoRA et faites le rendu, sans transcription ni extraction de paroles à attendre. Le style se remplit avec
 celui avec lequel la chanson a été apprise. Voir
 [Reprendre une chanson d’un corpus](app/static/guides/fr-FR.md#covering-a-song-from-a-corpus).
@@ -429,7 +429,7 @@ installation existante, et le relancer est aussi la façon de changer la taille 
 - Une carte graphique NVIDIA, RTX série 30 ou plus récente, avec un pilote récent. 12 Go de mémoire vidéo sont
   recommandés, et 8 Go suffisent pour faire des chansons. Avec 6 Go ou moins, choisissez un modèle plus petit : le mode basse VRAM
   de ComfyUI, ou la taille Compact ou Low-VRAM de yue2.cpp, qui tourne sur une carte de 4 Go (voir
-  [Choisir une taille de modèle](#choosing-a-model-size)). Entraîner une LoRA peut
+  [Choisir une taille de modèle](#choosing-a-model-size)). Entraîner un LoRA peut
   demander plus de VRAM : environ 12,5 Go libres pendant la préparation des chansons, donc 16 Go est le minimum pratique
   avec le modèle BF16 recommandé. Une carte de 8 Go peut servir à l’entraînement si le modèle INT8 est
   choisi à l’installation. Les cartes graphiques AMD et Intel ne sont pas prises en charge.
@@ -456,7 +456,7 @@ L’installateur vérifie tout cela avant de télécharger quoi que ce soit.
    - Acceptez les conditions, et appuyez sur **Next** pour passer à **Setup**.
    - Choisissez le **moteur** : *ComfyUI* (par défaut) fait tout, entraînement de LoRA compris ; *yue2.cpp*
      est plus petit, pour les cartes graphiques avec moins de mémoire, et n’entraîne pas de LoRA (sa page Corpus liste les LoRA
-     installées, pour les importer, les parcourir et les supprimer).
+     installés, pour les importer, les parcourir et les supprimer).
      [Choisir un moteur](#choosing-an-engine) explique comment décider. Pour changer plus tard, relancez l’installateur
      et choisissez l’autre : votre bibliothèque, vos réglages et vos LoRA sont conservés.
    - Choisissez la **taille du modèle YuE2** : *Full quality* (par défaut, et ce que nous recommandons) ou *Low
@@ -553,12 +553,12 @@ ne sont pas retéléchargés. Supprimer ce dossier les efface.
 
 - Sous Windows ou Linux, un GPU NVIDIA avec 12 Go de VRAM ou plus est recommandé, avec 16 Go de RAM système. Une carte de 8 Go
   vaut la peine d’être essayée : ComfyUI déplace ce qui ne tient pas dans la RAM système, donc ça fonctionne quand même, même si
-  les petites cartes sont souvent des puces plus lentes et que les rendus prennent plus de temps. Entraîner une LoRA localement demande
+  les petites cartes sont souvent des puces plus lentes et que les rendus prennent plus de temps. Entraîner un LoRA localement demande
   plus : en BF16, environ 12,5 Go de VRAM libres pendant la préparation des chansons, donc 16 Go de VRAM
   et 32 Go de RAM système sont le minimum pratique (le moteur place les 11,5 Go de poids de YuE2
   et les caches du jeu de données en mémoire hôte ; sous WSL2, mettez `memory=32GB` dans `.wslconfig`). Une carte de 8 Go
   peut servir à entraîner des LoRA si vous utilisez le modèle INT8. Dans tous les cas, vous pouvez toujours utiliser
-  des LoRA entraînées ailleurs. Ces chiffres sont ceux de ComfyUI : pour une carte avec moins de mémoire,
+  des LoRA entraînés ailleurs. Ces chiffres sont ceux de ComfyUI : pour une carte avec moins de mémoire,
   c’est le moteur yue2.cpp qu’il faut choisir (voir [Choisir un moteur](#choosing-an-engine)) ; sa taille Low-VRAM
   tourne sur une carte de 4 Go, avec des chansons plus courtes (voir [Choisir une taille de modèle](#choosing-a-model-size)).
 - Docker avec le NVIDIA container toolkit, pour que les conteneurs voient le GPU.
@@ -612,8 +612,8 @@ uniques, donc lisez-les comme une comparaison entre les deux colonnes, pas comme
   CUDA 13.0, qu’utilisent l’installation Windows comme le moteur Docker. Sur un moteur compilé pour CUDA 12.8
   (`TORCH_CUDA=cu128`, pour un pilote plus ancien), il faisait les rendus environ quatre fois plus lentement que la pleine qualité lors d’un
   test précédent sur la même carte, et **À propos** le signale.
-- **Les LoRA** (l’instrumentale, le décodeur de finition de production et les LoRA de style) s’appliquent par-dessus
-  l’un ou l’autre modèle. Une LoRA de style et le décodeur de finition ont tourné sans erreur sur le modèle basse mémoire ;
+- **Les LoRA** (l’instrumental, le décodeur de finition de production et les LoRA de style) s’appliquent par-dessus
+  l’un ou l’autre modèle. Un LoRA de style et le décodeur de finition ont tourné sans erreur sur le modèle basse mémoire ;
   nous n’avons pas comparé leur son.
 
 Notre conseil : utilisez la pleine qualité si votre carte a la place, et essayez la basse mémoire si les rendus sont lents ou
@@ -682,7 +682,7 @@ Celles-ci demandent une reconstruction plutôt qu’un réglage.
 
 | Argument de construction | Par défaut | Ce qu’il fait |
 |---|---|---|
-| `WITH_TRAINER` | `1` | sur le service **engine**. Intègre l’entraîneur de LoRA ; `0` le laisse de côté, et Corpus est masqué. Voir « Entraîner une LoRA » plus haut |
+| `WITH_TRAINER` | `1` | sur le service **engine**. Intègre l’entraîneur de LoRA ; `0` le laisse de côté, et Corpus est masqué. Voir « Entraîner un LoRA » plus haut |
 | `YUE2_TRAINER_REF` | commit épinglé | quel commit de ComfyUI-YuE2-Trainer utiliser, s’il est inclus |
 | `COMFYUI_REF` | commit épinglé | à partir de quel commit de ComfyUI le moteur est construit. Voir Contributing pour savoir de combien il a dérivé |
 | `TORCH_CUDA` | `cu130` | sur le service **engine** : la version CUDA de PyTorch. `cu130` demande un pilote qui prend en charge CUDA 13.0 ; `cu128` tourne sur des pilotes plus anciens, avec le modèle basse mémoire et Gemma bien plus lents. Lu depuis `.env` (`TORCH_CUDA=cu128`), donc une mise à jour ne le change jamais |
@@ -717,7 +717,7 @@ sudo chown -R "$(id -u):$(id -g)" data engine-state/output
 ```
 
 Les modèles sont YuE2 (plans et rendus), SheetSage2 (transcription), Gemma 4 E4B (brouillons de paroles),
-la LoRA instrumentale de YuE2, ainsi que la LoRA de décodeur Realaudio et sa tête de tokenizer ; avec `--pictures`,
+le LoRA instrumental de YuE2, ainsi que le LoRA de décodeur Realaudio et sa tête de tokenizer ; avec `--pictures`,
 FLUX.2 klein 4B avec son encodeur de texte et son VAE en plus ; avec `--fibo`, FIBO 2.0 avec son module turbo,
 son encodeur de texte et son VAE (ComfyUI uniquement, CC BY-NC 4.0) ; avec `--loras`, les LoRA de style. Téléchargés plus tard, le moteur les voit aussitôt :
 pas de redémarrage.
@@ -837,7 +837,7 @@ n’importe quel navigateur et survivent à une reconstruction.
 | Normaliser à | Le volume auquel une prise normalisée est amenée : −16, −14 (par défaut) ou −11 LUFS |
 | Serveur MCP | Désactivé par défaut. Activez-le pour permettre à un agent IA sur cet ordinateur d’utiliser Yeufonic : voir [Utiliser Yeufonic depuis un agent IA](app/static/guides/fr-FR.md#using-yeufonic-from-an-ai-agent-mcp) |
 | Modèle de séparation des stems | Le modèle avec lequel une séparation commence |
-| Utiliser le GPU pour les stems et les paroles | Activé par défaut. La séparation d’un chant et l’écoute de ses mots tournent sur le GPU du moteur quand il a Demucs et Whisper, dans sa file à côté des rendus ; désactivé, ou pendant l’entraînement d’une LoRA, c’est le CPU qui s’en charge. Avec yue2.cpp, c’est toujours le CPU |
+| Utiliser le GPU pour les stems et les paroles | Activé par défaut. La séparation d’un chant et l’écoute de ses mots tournent sur le GPU du moteur quand il a Demucs et Whisper, dans sa file à côté des rendus ; désactivé, ou pendant l’entraînement d’un LoRA, c’est le CPU qui s’en charge. Avec yue2.cpp, c’est toujours le CPU |
 | Dossier d’enregistrement des stems | Où les stems sont écrits. Il doit se trouver dans le dossier des données |
 | Images des prises | Activé par défaut, là où quelque chose peut les dessiner : FLUX.2 klein, choisi à l’installation, ou un LLM externe dont le fournisseur propose un modèle d’image. **Dessinées par** choisit entre les deux (ce PC d’abord, car il ne coûte rien), **Décrites par** ce qui écrit le prompt d’image, à partir du titre, du style et des paroles de la prise, un **Style artistique** et, si vous le souhaitez, **Votre propre prompt** pour le guider (Gemma sur ce PC par défaut là où il est installé, sinon la prise elle-même sans LLM ; ou le LLM externe), et **Modèle d’image** lequel des modèles du fournisseur dessine, quand c’est lui qui dessine. **Seulement sur demande** n’en fait aucune de lui-même, et on peut toujours en faire une pour n’importe quelle prise ; **Pas d’images** là où rien ne peut dessiner, en disant comment en avoir |
 | LLM externe et paroles | Choisissez entre Gemma local sur GPU ou une API externe compatible OpenAI pour la rédaction des paroles, l’analyse des corpus et la transcription audio. Évite la charge en VRAM du GPU. Une API sans facturation activée (comme l’offre gratuite de Google Gemini) est recommandée si possible pour éviter des frais d’utilisation |
@@ -861,11 +861,11 @@ confirmé. Ce qu’il peut lister :
 - **Les copies déjà envoyées au moteur**, et les copies, chez le moteur, des jeux d’entraînement terminés. Rien que vous remarqueriez
   non plus.
 - **Le jeu d’entraînement d’un corpus.** Ses chansons réécrites en FLAC sans perte, plus lourdes que les originaux.
-  La LoRA entraînée dessus n’est pas touchée et reste dans la liste LoRA de style ; seul un nouvel entraînement de ce corpus
+  Le LoRA entraîné dessus n’est pas touchée et reste dans la liste LoRA de style ; seul un nouvel entraînement de ce corpus
   a besoin du jeu, donc vous appuyez d’abord sur **Exporter** pour le réécrire, ce qui prend quelques minutes.
 - **Les checkpoints d’entraînement d’un corpus.** Les étapes qu’un entraînement a enregistrées en chemin. Chacune est une entrée de la
   liste LoRA de style que vous pouvez choisir pour de nouvelles prises. Une fois supprimées, ces entrées disparaissent de la liste et ne
-  peuvent plus être choisies ; la LoRA finie reste et continue de fonctionner.
+  peuvent plus être choisies ; le LoRA fini reste et continue de fonctionner.
 - **Les chants séparés enregistrés en WAV.** Les chansons analysées maintenant gardent leur chant séparé en FLAC, le même
   audio dans environ moitié moins de place. Un bouton **Convertir en FLAC** fait de même pour les WAV que vous avez déjà : il
   convertit chacun, vérifie que le FLAC se décode exactement en le même audio, et seulement alors supprime le WAV
@@ -873,7 +873,7 @@ confirmé. Ce qu’il peut lister :
 - **Ce dont une voix a appris.** Le chant séparé de chaque chanson et les extraits sur lesquels une voix enregistrée s’est entraînée, gardés
   pour les écouter sur sa page. La voix n’en a pas besoin ; ses propres enregistrements ne sont pas touchés.
 
-Vos prises, vos chansons, vos enregistrements, les LoRA finies et les modèles ne sont jamais proposés à la suppression. Un corpus en cours d’entraînement, d’export ou d’analyse est affiché mais ne peut pas être
+Vos prises, vos chansons, vos enregistrements, les LoRA finis et les modèles ne sont jamais proposés à la suppression. Un corpus en cours d’entraînement, d’export ou d’analyse est affiché mais ne peut pas être
 touché avant d’avoir fini. La fenêtre permet aussi de choisir ce qui est rangé **automatiquement** : les copies
 de travail sont retirées à la fin de l’analyse de chaque chanson (activé par défaut, puisque rien ne les relit), et vous pouvez
 faire retirer le jeu d’entraînement à la fin de l’entraînement, supprimer les checkpoints à la fin de l’entraînement, et retirer ce dont une voix
@@ -1083,7 +1083,7 @@ construit, et les ports : changez-les plutôt dans son `settings.ini` (voir
 | `VOICE_URL` | `http://voice:8190` dans `compose.yml` | où répond le service de voix, pour les voix enregistrées. Il ne tourne qu’avec `COMPOSE_PROFILES=voice` dans `.env` ; tant qu’il ne répond pas, l’application masque les voix enregistrées. Voir Voix enregistrées |
 | `VOICE_WARM` | `1` (le réglage propre au service de voix) | le service de voix sépare et chante le chant d’une prise dans son propre processus, qui reste chargé entre les prises. `0` lance chacun comme un script à part, comme avant la 0.0.73 : plus lent, et rien du service de voix ne reste en mémoire entre les prises |
 | `VOICE_KEEP_PARTS` | non défini | pour les développeurs : `1` garde les deux moitiés d’une prise chantée par une voix telles qu’elles ont été mixées, le chant dans la voix et l’accompagnement dessous, dans un dossier `voice` à côté de l’audio de la prise (`vocal.flac`, `backing.flac` ; 24 bits, ensemble elles donnent la prise finie). Rechantée, les anciennes moitiés d’une prise sont remplacées, ou retirées avec le réglage désactivé. Demande un service de voix de cette version |
-| `TRAINING_ENABLED` | `1` | les corpus et l’entraînement de LoRA ; `0` les retire de l’application. L’entraînement demande aussi `WITH_TRAINER` sur le moteur. Voir Entraîner une LoRA |
+| `TRAINING_ENABLED` | `1` | les corpus et l’entraînement de LoRA ; `0` les retire de l’application. L’entraînement demande aussi `WITH_TRAINER` sur le moteur. Voir Entraîner un LoRA |
 | `DATA_DIR` | `/data` | la bibliothèque. Seulement nécessaire sans les conteneurs |
 
 <a id="training"></a>
@@ -1119,9 +1119,9 @@ réécoutée à une étape antérieure avec **Checkpoints**.
 | Le moteur tourne mais ne voit pas de GPU | le conteneur n’a pas accès au GPU | `docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu24.04 nvidia-smi` doit afficher la carte |
 | Une tâche échoue avec *the GPU ran out of memory* | un autre programme utilise le GPU, la carte est petite, ou la chanson est longue | fermez les autres travaux GPU, baissez la durée maximale, ou pour l’entraînement laissez de côté les chansons les plus longues ; voir Configuration requise |
 | Une tâche échoue avec *the engine stopped during this job* | le moteur a planté et redémarré | `docker compose logs engine` dit pourquoi |
-| **Écrire le plan de partition** est grisé dans Instrumental | la LoRA n’est pas dans `models/loras` | `sh scripts/fetch-models.sh`, puis `docker compose restart engine` (yue2.cpp la voit sans redémarrage) |
+| **Écrire le plan de partition** est grisé dans Instrumental | le LoRA n’est pas dans `models/loras` | `sh scripts/fetch-models.sh`, puis `docker compose restart engine` (yue2.cpp le voit sans redémarrage) |
 | **Écrire les paroles** est grisé | Gemma n’est pas dans `models/text_encoders` ; avec yue2.cpp, son module Gemma n’est pas installé | `sh scripts/fetch-models.sh`, puis `docker compose restart engine` ; avec yue2.cpp, `sh scripts/fetch-models.sh --cpp --gemma`, puis `docker compose up -d` |
-| **Corpus** ne liste que des LoRA, sans Nouveau corpus ni entraînement | `TRAINING_ENABLED` vaut `0`, ou le moteur a été construit avec `WITH_TRAINER=0`, ou le moteur est yue2.cpp, qui n’entraîne pas : Corpus liste alors les LoRA de style installées, pour les importer, les parcourir, les télécharger ou les supprimer | remettez les deux à `1`, reconstruisez le moteur si c’était le second ; voir « Entraîner une LoRA » plus haut. Pour entraîner, passez à ComfyUI |
+| **Corpus** ne liste que des LoRA, sans Nouveau corpus ni entraînement | `TRAINING_ENABLED` vaut `0`, ou le moteur a été construit avec `WITH_TRAINER=0`, ou le moteur est yue2.cpp, qui n’entraîne pas : Corpus liste alors les LoRA de style installés, pour les importer, les parcourir, les télécharger ou les supprimer | remettez les deux à `1`, reconstruisez le moteur si c’était le second ; voir « Entraîner un LoRA » plus haut. Pour entraîner, passez à ComfyUI |
 | L’en-tête indique que le checkpoint manque | ni `yue2_3b_bf16.safetensors` ni `yue2_3b_int8_convrot.safetensors` n’est dans `models/checkpoints` (ComfyUI ; yue2.cpp sans son modèle ne démarre pas, et son journal le dit) | `sh scripts/fetch-models.sh` (avec yue2.cpp, `--cpp`), puis `docker compose restart engine` |
 | **Rendre cette partition** et **Écrire un nouveau plan** sont grisés | aucune partition de prise n’est dans l’éditeur | appuyez sur **Partition** sur une prise de la bibliothèque, ou écrivez un plan |
 | L’application redémarre, et son journal dit qu’elle ne peut pas ouvrir la base de données | `data/` appartient à root, parce que Docker l’a créé | `sudo chown -R "$(id -u):$(id -g)" data engine-state/output`, avec vos identifiants comme `APP_UID` et `APP_GID` dans `.env` |
@@ -1142,7 +1142,7 @@ publiée.
 
 - YuE2 par HKUST M-A-P. Poids sous CC BY-NC 4.0.
 - SheetSage2 et MERT2 par la même équipe, pour la transcription.
-- [La LoRA instrumentale de YuE2](https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras), la LoRA
+- [Le LoRA instrumental de YuE2](https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras), le LoRA
   realaudio et sa tête de tokenizer, et le pack de régularisation pour l’entraînement, par Mothersuperior. CC BY-NC 4.0. Les installateurs les récupèrent
   depuis une copie inchangée, [pshields/yue2-mothersuperior-copies](https://huggingface.co/pshields/yue2-mothersuperior-copies),
   avec les dépôts de l’auteur en secours.
@@ -1150,8 +1150,8 @@ publiée.
   [la bibliothèque d’Ollama](https://ollama.com/library/gemma4)). Apache 2.0.
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) par Black Forest Labs, avec
   Qwen3 4B comme encodeur de texte, pour les images des prises, quand il est choisi. Apache 2.0.
-- Les LoRA de style proposées à l’installation, par becausereasons, storagejuju, atomtanstudio et ntc-ai, rassemblées sans modification
-  dans [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), dont le README crédite chacune.
+- Les LoRA de style proposés à l’installation, par becausereasons, storagejuju, atomtanstudio et ntc-ai, rassemblés sans modification
+  dans [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), dont le README crédite chacun.
   CC BY-NC 4.0.
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) comme moteur. GPL-3.0.
 - [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp) par ServeurpersoCom comme autre moteur, avec nos correctifs.

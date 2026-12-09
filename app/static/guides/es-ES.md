@@ -225,7 +225,7 @@ Las columnas pueden hacerse más anchas o más estrechas: arrastra la barra entr
 - **Guardar un estilo propio.** **Guardar**, junto a la lista, guarda lo que hay en el cuadro Estilo con un nombre que le
   des. La primera entrada de la lista, **Estilos guardados**, abre los que guardaste; la papelera junto a uno lo borra, y la
   búsqueda de la lista los encuentra junto con los 200. Guardar con un nombre ya usado sustituye ese estilo. La palabra disparadora de una
-  LoRA de estilo no se guarda, y se vuelve a poner para la LoRA que esté elegida cuando uses el estilo.
+  LoRA de estilo no se guarda, y se vuelve a poner para el LoRA que esté elegido cuando uses el estilo.
 - **Un tempo en el estilo es solo una pista.** El planificador suele elegir el suyo. Para fijar el tempo, usa **Fijar tempo** en
   Avanzado.
 - **Voz.** Los chips escriben una voz (femenina, masculina, dúo y un carácter) en el estilo por ti.
@@ -675,7 +675,7 @@ escucharlas juntas. Variaciones solo cambia la interpretación y conserva la sem
 tirada:
 
 - **Semillas nuevas:** una semilla nueva para cada una, todo lo demás igual.
-- **Intensidades del Planificador:** para una toma con una LoRA de estilo que tiene mitad de planificador, la misma semilla con
+- **Intensidades del Planificador:** para una toma con un LoRA de estilo que tiene mitad de planificador, la misma semilla con
   otras fuerzas de Planificador (se excluye la suya). El planificador cambia la interpretación en sí, no solo
   la voz, así que funciona como otra semilla.
 
@@ -696,7 +696,7 @@ En los menús del editor, pasar el ratón por una interpretación muestra lo que
 Marca **conservar esta semilla** para mantener la misma semilla entre renders; sin marcar, cada render tira una
 nueva.
 
-Un render usa lo que muestra el editor: su estilo, la LoRA de estilo y sus fuerzas, el límite de duración, el modo,
+Un render usa lo que muestra el editor: su estilo, el LoRA de estilo y sus fuerzas, el límite de duración, el modo,
 la interpretación y la semilla, incluso al volver a renderizar la propia partitura de una toma.
 
 ### Misma melodía, nueva letra {#same-tune-new-words}
@@ -792,7 +792,7 @@ DAW.
 
 ### Pulido de producción {#production-polish}
 
-**Pulido de producción** aplica la LoRA de decodificador Realaudio de Mothersuperior. YuE2 tal cual suele sonar encajonado
+**Pulido de producción** aplica el LoRA de decodificador Realaudio de Mothersuperior. YuE2 tal cual suele sonar encajonado
 en los medios; esto separa con más limpieza instrumentos y voces. Activado por defecto.
 
 ### Duración {#length}
@@ -906,22 +906,22 @@ de tus grabaciones, con su partitura y su letra, y no se vuelve a ejecutar nada.
 bajo las secciones de la partitura, como las coloca **Extraer la letra**, salvo que las hayas revisado en el corpus,
 en cuyo caso llegan como las dejaste. Van al cuadro de la letra, sustituyendo palabras que venían de
 otra grabación; las palabras que escribiste o editaste allí solo se sustituyen si lo dices. El cuadro Estilo toma el
-estilo con el que la canción se aprendió en el corpus, el mismo que su chip bajo una LoRA entrenada con él.
+estilo con el que la canción se aprendió en el corpus, el mismo que su chip bajo un LoRA entrenado con él.
 
 El archivo se enlaza en lugar de copiarse cuando el disco lo permite, así que no ocupa más espacio, y se queda
 si se borra el corpus. Algunas canciones están marcadas *score: melody only* o *score: first 4 min*: su
 transcripción completa falló durante el análisis, lo cual basta para el entrenamiento. Pulsa **Transcribir** para la
 partitura completa con sus acordes.
 
-**Con una LoRA.** Aquí es donde más sirven las canciones de un corpus: una canción y una LoRA hechas de la misma
+**Con un LoRA.** Aquí es donde más sirven las canciones de un corpus: una canción y un LoRA hechos de la misma
 obra, o de obras distintas.
 1. En el modo **Versión**, abre la lista de grabaciones y elige la canción en **De tus corpus**. Su
    partitura fija la melodía y los acordes, y su letra está en el cuadro.
-2. Elige una **LoRA de estilo**. La LoRA del propio corpus hace que su cantante versione su propia canción, lo más cerca del
-   original. La LoRA de otro corpus la versiona en ese otro estilo y esa otra voz.
+2. Elige un **LoRA de estilo**. El LoRA del propio corpus hace que su cantante versione su propia canción, lo más cerca del
+   original. El LoRA de otro corpus la versiona en ese otro estilo y esa otra voz.
 3. Ajusta las fuerzas como para cualquier versión: la grabación ya fija la melodía, así que mantén **Sonido**
-   cerca de **0.50**, y súbelo para más voz y sonido de la LoRA.
-4. El cuadro Estilo ya contiene el estilo propio de la canción, y elegir una LoRA pone su palabra disparadora
+   cerca de **0.50**, y súbelo para más voz y sonido del LoRA.
+4. El cuadro Estilo ya contiene el estilo propio de la canción, y elegir un LoRA pone su palabra disparadora
    delante. Eso mantiene el género y el ambiente de la canción; otro chip, o las etiquetas del filtro, la llevan
    a otra parte. El tempo y la tonalidad vienen de la partitura, diga lo que diga el estilo.
 5. Pulsa **Crear versión**. **Variaciones** la renderiza después en las otras interpretaciones, y
@@ -972,7 +972,7 @@ Cuando un instrumental ya tiene un plan, la estructura muestra las secciones de 
 
 **A partir de una grabación (opcional)** en la parte superior del editor toma una de tus grabaciones, como una versión. Su
 transcripción es la partitura, así que no hay plan que escribir, y el render toca su melodía y sus
-acordes con la LoRA instrumental.
+acordes con el LoRA instrumental.
 
 Las secciones también vienen de la partitura: una por cada sección de la partitura, con los nombres que conoce el LoRA (un *interludio* pasa a ser un puente). Un renderizado empareja cada sección de la estructura con una de la partitura, por eso el constructor se aparta ante ellas.
 
@@ -998,7 +998,7 @@ una melodía distinta a partir de la estructura con la que se escribió la toma.
 cantada, así que la melodía se da a un instrumento: donde no toca ningún instrumento, las notas cantadas
 pasan a uno, y la parte vocal se queda solo con sus acordes. El editor lo indica bajo la grabación. Para una canción
 suele ser la mejor opción: sin su voz, el transcriptor tiende a perder la
-diferencia entre estrofa y estribillo, y oye toda la canción como un solo bucle de acordes. La LoRA
+diferencia entre estrofa y estribillo, y oye toda la canción como un solo bucle de acordes. El LoRA
 la arregla como instrumental, así que espera partes propias, como guitarra de más.
 
 Elige **Sin grabación: escribir un plan de partitura** en la lista para volver a escribir un plan.
@@ -1015,7 +1015,7 @@ nuevo, una semilla nueva, o renderizar de todos modos. Una toma terminada no se 
 en una canción), hace de la
 misma partitura un instrumental, en una toma nueva: la original queda como estaba. La melodía cantada pasa
 a un instrumento, solo se envían al modelo las etiquetas de sección de la partitura en lugar de la letra, se
-usa la LoRA instrumental, y el estilo pierde las etiquetas que describen una voz («soft male vocal»).
+usa el LoRA instrumental, y el estilo pierde las etiquetas que describen una voz («soft male vocal»).
 Es la forma de conseguir «esta melodía, sin voz». Vaciar a mano la parte Vocal de la partitura de una canción no
 basta: el render de una canción sigue cantando las palabras que recibe.
 
@@ -1038,7 +1038,7 @@ dejaste. **Jam nueva** vuelve al sonido de la Semilla y elimina las pasadas.
   en una etiqueta para añadirla o quitarla, o escribe la tuya en el buscador. Arrastra las cuatro barras de un
   elemento para decir cuánto cuenta, de sutil a protagonista. **Elegir un estilo…** toma los elementos de un
   estilo guardado en el editor o de uno integrado. El selector de **LoRA de estilo** es el del editor, con sus
-  intensidades de sonido y partitura, y una LoRA entrenada con un corpus muestra las canciones que aprendió: haz clic en
+  intensidades de sonido y partitura, y un LoRA entrenado con un corpus muestra las canciones que aprendió: haz clic en
   una para tomar su sonido. Ninguno cambia el tempo: una pasada mantiene el de la Semilla.
 - **Ambiente** es el panel de Oscuro a Luminoso y de Tranquilo a Enérgico. Cuanto más lejos del centro está el punto,
   más palabras de ambiente, dinámica e interpretación añade al estilo, más cosas añade para evitar y más se ciñe el
@@ -1096,9 +1096,9 @@ Para un dúo, o un cantante para las estrofas y otro para el estribillo, pon ind
 **Las voces siguen las indicaciones**: consulta [La letra](#the-words) en «Escribir una canción a partir de un prompt». También funciona para la letra
 de una versión.
 
-## Corpus y entrenar una LoRA {#corpora-and-training-a-lora}
+## Corpus y entrenar un LoRA {#corpora-and-training-a-lora}
 
-Un **corpus** es una carpeta de canciones, preparada como conjunto de entrenamiento para una LoRA de estilo: normalmente un
+Un **corpus** es una carpeta de canciones, preparada como conjunto de entrenamiento para un LoRA de estilo: normalmente un
 artista, un género o unos cuantos artistas parecidos.
 Abre **Corpus** desde el menú. Está activado por defecto; `TRAINING_ENABLED=0` para la aplicación, o un
 motor construido con `WITH_TRAINER=0`, lo quita.
@@ -1167,7 +1167,7 @@ Un trabajo que se queda sin memoria de GPU lo dice, con qué probar: cierra otro
 baja el límite de duración, o, para entrenar, deja fuera las canciones más largas. Si el motor falla y
 se reinicia, el trabajo que estaba ejecutando se pierde, y también lo dice.
 
-### La LoRA entrenada {#the-trained-lora}
+### El LoRA entrenado {#the-trained-lora}
 
 Cuando termina el entrenamiento, el LoRA aparece en la lista **LoRA de estilo** con su palabra activadora.
 
@@ -1178,7 +1178,7 @@ Cuando termina el entrenamiento, el LoRA aparece en la lista **LoRA de estilo** 
 - **Un LoRA entrenado en otra parte con el conjunto exportado:** pulsa **Instalar un LoRA** y elige el archivo. Se añade a la lista de LoRAs de estilo con la palabra activadora de este corpus.
 
 **Borrar un corpus** quita las copias de sus canciones que hizo la aplicación, las voces separadas, las letras y
-las partituras. La carpeta que le indicaste, y cualquier LoRA hecha con él, no se tocan.
+las partituras. La carpeta que le indicaste, y cualquier LoRA hecho con él, no se tocan.
 
 ---
 
@@ -1191,19 +1191,19 @@ que tienes derecho a entrenar con esas grabaciones.
 Conviene saber dos cosas:
 
 - Los pesos de YuE2 están bajo **CC BY-NC 4.0** — uso no comercial, entrenes lo que entrenes a partir de ellos.
-- Entrenar en privado con un corpus y publicar la LoRA o lo que produce son actos distintos. El segundo
+- Entrenar en privado con un corpus y publicar el LoRA o lo que produce son actos distintos. El segundo
   es el que suele necesitar permiso: de quien tenga los derechos de las grabaciones, y para
   una voz reconocible, del cantante.
 
-Las LoRA que no entrenaste tú llevan sus propias licencias: léelas en la página de donde viene cada una
+Los LoRA que no entrenaste tú llevan sus propias licencias: léelas en la página de donde viene cada uno
 (consulta **Dónde encontrar LoRA de estilo** en LoRA de estilo).
 
 ## LoRA de estilo {#style-loras}
 
-Una LoRA es un archivo pequeño que inclina el modelo hacia un sonido. Pon una en `models/loras/` y pulsa
+Un LoRA es un archivo pequeño que inclina el modelo hacia un sonido. Pon uno en `models/loras/` y pulsa
 **Volver a buscar** bajo el selector, o usa **Instalar**, y aparece en la lista **LoRA de estilo**.
 
-Una LoRA de estilo puede tener dos mitades, y el selector muestra cuáles tiene un archivo:
+Un LoRA de estilo puede tener dos mitades, y el selector muestra cuáles tiene un archivo:
 
 - **Planificador** da forma a lo que se toca — el plan de partitura (forma, armonía, fraseo), y después la música
   que el render escribe a partir de esa partitura. Actúa en los dos pasos.
@@ -1215,12 +1215,12 @@ como tal en lugar de fallar en silencio dentro de un render.
 ### Dónde encontrar LoRA de estilo {#where-to-find-style-loras}
 
 Lo más rápido es al instalar: marca **LoRA de estilo** en la página de componentes del instalador (o, con Docker, ejecuta
-`sh scripts/fetch-models.sh --loras`; en Linux, elige las LoRA de estilo en `yeufonic setup` o ejecuta `yeufonic setup --loras`). Eso descarga 39 LoRA de estilo de sus autores, 3,8 GB en total, cada una con una
+`sh scripts/fetch-models.sh --loras`; en Linux, elige los LoRA de estilo en `yeufonic setup` o ejecuta `yeufonic setup --loras`). Eso descarga 39 LoRA de estilo de sus autores, 3,8 GB en total, cada uno con una
 descripción que da su palabra disparadora y las fuerzas sugeridas: los conjuntos de abajo, dos de atomtanstudio (dream pop
 y hip-hop old school), y dieciséis deslizadores de concepto de ntc-ai, que solo dan forma a la partitura (Sonido no hace nada,
 y no necesitan palabra disparadora). Están reunidas, sin cambios, en
 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), cuyo README da crédito a cada autor
-y enlaza la página de origen. Una LoRA que ya esté en tu carpeta con el mismo nombre se deja como está.
+y enlaza la página de origen. Un LoRA que ya esté en tu carpeta con el mismo nombre se deja como está.
 
 Hay más en Hugging Face. Estos son los conjuntos reunidos allí, cada uno en la página de su autor:
 
@@ -1229,39 +1229,39 @@ Hay más en Hugging Face. Estos son los conjuntos reunidos allí, cada uno en la
 - [Canzone italiana](https://huggingface.co/becausereasons/yue2-cnzn-canzone-italiana)
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
-- [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), una única LoRA con solo la mitad de Sonido
+- [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), un único LoRA con solo la mitad de Sonido
 
-Para añadir una, descarga su archivo `.safetensors` desde la pestaña **Files** del repositorio, ponlo en `models/loras/`
+Para añadir uno, descarga su archivo `.safetensors` desde la pestaña **Files** del repositorio, ponlo en `models/loras/`
 y pulsa **Volver a buscar**, o pulsa **Instalar** y elige el archivo. La página del repositorio da la
 palabra disparadora y las fuerzas sugeridas de cada LoRA: escríbelas en un `.txt` junto al archivo (consulta **Descripciones** más abajo) y
-el selector las muestra, y pone la palabra disparadora al principio del Estilo por ti. Una LoRA de otra parte
+el selector las muestra, y pone la palabra disparadora al principio del Estilo por ti. Un LoRA de otra parte
 puede estar guardada en un formato que este motor no sabe cargar: el selector la señala como tal, y no hace ningún daño.
 
 Cada LoRA lleva la licencia de su autor, que estos conjuntos dan como CC BY-NC 4.0: uso personal y no
-comercial, igual que los propios pesos de YuE2. Lee la licencia en la página de una LoRA antes de usarla, o de compartir lo que
+comercial, igual que los propios pesos de YuE2. Lee la licencia en la página de un LoRA antes de usarlo, o de compartir lo que
 produce.
 
 ### Equilibrar Planificador y Sonido {#balancing-planner-and-sound}
 
-- **Corpus cohesionados:** una LoRA entrenada con un solo álbum o un sonido acústico unificado (p. ej., folk rock de los años sesenta) admite fuerzas más altas, normalmente en torno a **Planificador ~0.85 / Sonido ~0.80**.
+- **Corpus cohesionados:** un LoRA entrenado con un solo álbum o un sonido acústico unificado (p. ej., folk rock de los años sesenta) admite fuerzas más altas, normalmente en torno a **Planificador ~0.85 / Sonido ~0.80**.
 - **Corpus diversos:** si el corpus de entrenamiento abarca varios géneros, estilos de producción o épocas (p. ej., folk acústico, rock y synth-pop), pesos altos de Sonido pueden causar choques acústicos. Hasta unos **Planificador 0.70 / Sonido 0.70** el audio se mantiene limpio conservando el fraseo melódico y el carácter vocal del artista.
-- **Versiones:** tu grabación fija la melodía, así que la LoRA tiene menos que moldear y la mitad de Sonido se fuerza más. Mantén Sonido cerca de **0.50**.
-- **Variedad del plan:** con una LoRA entrenada a partir de un corpus, **Tranquila** o **Normal** dan el resultado más reconocible. **Tranquila** puede entrar en bucle con una LoRA de estilo y un estilo corto, y el plan dura entonces
+- **Versiones:** tu grabación fija la melodía, así que el LoRA tiene menos que moldear y la mitad de Sonido se fuerza más. Mantén Sonido cerca de **0.50**.
+- **Variedad del plan:** con un LoRA entrenado a partir de un corpus, **Tranquila** o **Normal** dan el resultado más reconocible. **Tranquila** puede entrar en bucle con un LoRA de estilo y un estilo corto, y el plan dura entonces
   minutos con largas intros repetidas, o sin nada cantado. Describe el estilo con más detalle (género, instrumentos y sensación), o usa **Normal**. Un plan así, o uno mucho más largo que una canción, se vuelve a escribir una vez
   con una semilla nueva, y la toma falla con un consejo si el segundo sale igual.
-- **Encontrar una buena toma:** el carácter de la LoRA depende de la tirada tanto como de las fuerzas.
+- **Encontrar una buena toma:** el carácter del LoRA depende de la tirada tanto como de las fuerzas.
   Entre 0.3 y 0.6 aproximadamente, **Sonido** cambia poco la voz, así que no hace falta subirlo.
   **Planificador** cambia la interpretación en sí, no solo la voz, así que un valor que va bien a una canción
   puede ser el más flojo para otra. Trátalo como la semilla: prueba unos cuantos (por ejemplo 0.6, 0.8 y 1.0) y unas
   cuantas semillas con **Cantar de nuevo**, y quédate con la toma que te guste.
-- **Guardar intensidades:** cuando encuentres la pareja adecuada para una LoRA, pulsa **Guardar intensidades** bajo el
-  selector. Elegir esa LoRA empezará entonces en ellas, y viajan con ella cuando la compartes.
+- **Guardar intensidades:** cuando encuentres la pareja adecuada para un LoRA, pulsa **Guardar intensidades** bajo el
+  selector. Elegir ese LoRA empezará entonces en ellas, y viajan con él cuando lo compartes.
 
 ### Palabras disparadoras {#trigger-words}
 
-La mayoría de las LoRA de estilo se entrenan con descripciones que **empiezan** por una palabra disparadora, y hacen muy poco
-sin ella. La aplicación se encarga: elegir una LoRA pone su disparadora al principio del Estilo,
-cambiar a otra la sustituye, elegir Ninguna la quita, y un render la vuelve a poner si se
+La mayoría de los LoRA de estilo se entrenan con descripciones que **empiezan** por una palabra disparadora, y hacen muy poco
+sin ella. La aplicación se encarga: elegir un LoRA pone su disparadora al principio del Estilo,
+cambiar a otro la sustituye, elegir Ninguno la quita, y un render la vuelve a poner si se
 borró. Verás aparecer la palabra en el cuadro Estilo — puedes editarla o moverla.
 
 ### Descripciones {#descriptions}
@@ -1270,7 +1270,7 @@ La lista está agrupada por conjuntos. Haz clic en un título para abrirlo o ple
 dejaste abiertos, y el grupo con tu elección actual se abre siempre con él.
 
 Pasa el ratón por una entrada para leer qué es, con las palabras de su autor, y sus fuerzas sugeridas. Esas
-descripciones vienen de un archivo de texto junto a la LoRA:
+descripciones vienen de un archivo de texto junto al LoRA:
 
 ```
 CHNSN Rive Gauche
@@ -1280,12 +1280,12 @@ narrative, yé-yé, female leads, waltz meters.
 ```
 
 La primera línea le da nombre, una línea `Trigger:` se convierte en la palabra disparadora, y el resto es la
-descripción. Una LoRA tuya tiene una si escribes un `.txt` a su lado. `families.txt` en la misma
+descripción. Un LoRA tuyo tiene una si escribes un `.txt` a su lado. `families.txt` en la misma
 carpeta da a los grupos sus títulos, un `prefix = label` por línea.
 
-### LoRA entrenadas a partir de un corpus {#loras-trained-from-a-corpus}
+### LoRA entrenados a partir de un corpus {#loras-trained-from-a-corpus}
 
-Una LoRA entrenada a partir de uno de tus corpus es una LoRA de estilo corriente: aparece en esta lista con las
+Un LoRA entrenado a partir de uno de tus corpus es un LoRA de estilo corriente: aparece en esta lista con las
 demás, con su palabra disparadora al lado, y se aplican las mismas dos fuerzas.
 
 ### Probar los checkpoints {#trying-the-checkpoints}
@@ -1304,7 +1304,7 @@ Una ejecución de entrenamiento guarda un checkpoint cada 50 pasos: cada uno es 
 
 La propia acción del editor se ejecuta una vez en cada checkpoint, todas con una semilla, y cada toma lleva el nombre de su paso: *Night drive · step 250*, *Night drive · full*. Se guardan dentro de la toma abierta en el editor o, para una canción nueva, dentro de la última de ellas (ver **Tomas dentro de una toma**, en La biblioteca). El editor se cierra, así que vuelves a la biblioteca donde se están haciendo las tomas. Una canción o una instrumental escribe su plan y pasa directamente a renderizar.
 
-En una canción o un instrumental, la LoRA escribe la melodía además de dar forma al sonido, así que la misma
+En una canción o un instrumental, el LoRA escribe la melodía además de dar forma al sonido, así que la misma
 semilla no da la misma canción: cada checkpoint escribe su propia melodía y estructura. La semilla
 elige entre lo que el modelo considera probable, y cada checkpoint piensa un poco distinto desde la
 primera nota, así que los planes se separan en pocos compases. Lo que queda es el sonido. Para comparar solo el
@@ -1313,14 +1313,14 @@ sonido, carga un plan con **Partitura** y pulsa **Renderizar esta partitura** co
 Los archivos nuevos aparecen cuando el motor ha vuelto a mirar `models/loras/`, cosa que hace cuando se recargan las
 opciones.
 
-### Compartir una LoRA {#sharing-a-lora}
+### Compartir un LoRA {#sharing-a-lora}
 
-Elige una LoRA y pulsa **Descargar** bajo el selector: obtienes un zip con la LoRA y su nota.
-Para una LoRA entrenada a partir de un corpus, la nota lleva sus estilos aprendidos, así que los chips van con ella.
+Elige un LoRA y pulsa **Descargar** bajo el selector: obtienes un zip con el LoRA y su nota.
+Para un LoRA entrenado a partir de un corpus, la nota lleva sus estilos aprendidos, así que los chips van con ella.
 
 Para añadir una que te hayan enviado, pulsa **Instalar** y elige su zip, o un archivo `.safetensors`
-suelto. Va a `models/loras` bajo el título **Instaladas**, con su nombre, su palabra disparadora y sus
-chips. **Eliminar LoRA** quita la LoRA elegida, su nota y su línea de grupo; **Volver a buscar** vuelve a leer la carpeta
+suelto. Va a `models/loras` bajo el título **Instalados**, con su nombre, su palabra disparadora y sus
+chips. **Eliminar LoRA** quita el LoRA elegido, su nota y su línea de grupo; **Volver a buscar** vuelve a leer la carpeta
 después de que añadas un archivo a mano.
 
 ---
@@ -1332,7 +1332,7 @@ y guitarra y piano en algunos modelos — y ejecuta.
 
 La separación se hace en la **GPU** cuando el motor tiene Demucs, como un trabajo en la cola del motor: espera a un
 render en curso, luego va rápido, y un render en cola detrás de ella espera a su vez. Un motor construido antes de
-esto, una LoRA en entrenamiento (que ocupa la GPU), **Usar la GPU para stems y letras** en No en Configuración, o `STEMS_ON_GPU=0` la deja en la **CPU**, que es más lenta
+esto, un LoRA en entrenamiento (que ocupa la GPU), **Usar la GPU para stems y letras** en No en Configuración, o `STEMS_ON_GPU=0` la deja en la **CPU**, que es más lenta
 y nunca retrasa un render. *Ajustado* ejecuta cuatro modelos seguidos para una mejor separación y tarda unas cuatro veces
 más.
 
@@ -1361,9 +1361,9 @@ volver a renderizar.
 
 **+ Canción**, **+ Versión** e **+ Instrumental** en el panel de la toma, o **Canción nueva** junto al
 título del editor, empiezan de nuevo a partir de la toma mostrada. Borran el título, la letra y la partitura,
-y parten de los valores por defecto: un estilo vacío (con la palabra disparadora de una LoRA elegida), el límite de duración
+y parten de los valores por defecto: un estilo vacío (con la palabra disparadora de un LoRA elegido), el límite de duración
 habitual, Armonía Variada, variedad del plan normal, interpretación Amplia, pulido de producción activado,
-normalización desactivada, y una semilla nueva no fijada. Una LoRA elegida y una grabación elegida siguen elegidas.
+normalización desactivada, y una semilla nueva no fijada. Un LoRA elegido y una grabación elegida siguen elegidos.
 La toma mostrada suelta el editor, para que Renderizar no pueda actuar sobre ella por error.
 
 Las palabras que habías escrito pero no usaste no se tiran: una barra ofrece restaurarlas.
@@ -1385,7 +1385,7 @@ Las tomas viven en **espacios**: un espacio por canción, por álbum o para boce
 **Variaciones**, **Probar más** y **Checkpoints** hacen cada uno varias tomas de una canción. Se guardan
 **dentro** de la toma de la que salieron, para que el espacio liste tus canciones y no cada render de cada una.
 Checkpoints se pulsa en el editor: con una toma abierta allí, sus tomas van dentro de esa toma; para
-una canción nueva, que aún no tiene toma, la toma del último checkpoint marcado (la LoRA terminada, cuando
+una canción nueva, que aún no tiene toma, la toma del último checkpoint marcado (el LoRA terminado, cuando
 está entre ellos) contiene las demás.
 
 - **El botón Dentro** aparece entre los botoncitos de la parte superior de una tarjeta cuando su toma contiene
@@ -1564,7 +1564,7 @@ incluida la portada de una canción que vendas, necesita un acuerdo con Bria. Le
    `diffusion_models`: `fibo2_dev_int8_convrot.safetensors` (8,4 GB, la opción habitual en una tarjeta NVIDIA) o
    `fibo2_dev_bf16.safetensors` (16,5 GB, precisión completa, para un Mac).
 2. **Su complemento turbo,** de la misma página, en la carpeta `loras`:
-   `fibo_2.0_turbo_lora_avg_rank_270_bf16.safetensors` (2 GB). No es una LoRA de estilo y no se ofrece como tal.
+   `fibo_2.0_turbo_lora_avg_rank_270_bf16.safetensors` (2 GB). No es un LoRA de estilo y no se ofrece como tal.
 3. **Su codificador de texto,** si FLUX 3 no está instalado: `qwen3vl_4b_int8_convrot.safetensors` (4,9 GB) o
    `qwen3vl_4b_bf16.safetensors` (8,9 GB, para un Mac), de la misma página, en la carpeta `text_encoders`.
 4. **Deja que la app los vea, y elígelo:** reinicia Yeufonic (con Docker, `docker compose restart app`) y después pon
@@ -1772,14 +1772,14 @@ audio, y solo entonces se quita el WAV. Se ejecuta en segundo plano y se puede d
 
 Los checkpoints de entrenamiento merecen una segunda mirada antes de irse: cada uno es una entrada de la lista de LoRA de estilo que
 puedes elegir para tomas nuevas, así que quitar los checkpoints de un corpus saca esas entradas de la lista para siempre. Su
-LoRA terminada se queda y sigue funcionando. El conjunto de entrenamiento de un corpus es distinto: quitarlo deja la LoRA y sus
+LoRA terminado se queda y sigue funcionando. El conjunto de entrenamiento de un corpus es distinto: quitarlo deja el LoRA y sus
 checkpoints en la lista, y solo volver a entrenar ese corpus lo necesita.
 
-Tus tomas, canciones, LoRA terminadas y modelos nunca aparecen para quitar. Todo lo que pertenece a un corpus que se está
+Tus tomas, canciones, LoRA terminados y modelos nunca aparecen para quitar. Todo lo que pertenece a un corpus que se está
 entrenando, exportando o analizando se muestra atenuado y no se puede tocar hasta que termine.
 
 Debajo, **Ordenar automáticamente** elige lo que Yeufonic quita por ti: las copias de trabajo de cada canción
-cuando termina su análisis (activado por defecto), el conjunto de entrenamiento cuando una LoRA se ha entrenado (desactivado por defecto; el corpus
+cuando termina su análisis (activado por defecto), el conjunto de entrenamiento cuando un LoRA se ha entrenado (desactivado por defecto; el corpus
 necesita entonces otro **Exportar** antes de poder entrenar de nuevo), y los checkpoints de entrenamiento (se conservan por defecto).
 
 Las imágenes y la caché de compilación de Docker están fuera de Yeufonic y no se cubren aquí; `docker system df` las muestra.
@@ -1798,7 +1798,7 @@ dice cuál tienes. Se elige al instalar Yeufonic, no aquí:
   aplicación usa la calidad completa salvo que `YUE2_CHECKPOINT=int8` esté en `.env`.
 - **En Linux (nativo, sin Docker)**, ejecuta `yeufonic setup` de nuevo (o `yeufonic setup --int8` / `--bf16`, o `--cpp-model bf16` con yue2.cpp).
 
-Prueba el de poca memoria si los renders son muy lentos o el motor se queda sin memoria de GPU. Entrenar una LoRA funciona
+Prueba el de poca memoria si los renders son muy lentos o el motor se queda sin memoria de GPU. Entrenar un LoRA funciona
 con ambos tamaños de modelo. El ajuste **Entrenamiento con el modelo de poca memoria (int8)** elige cuál: desactivado, el entrenamiento usa
 el modelo de calidad completa; activado, usa el modelo con el que renderiza la aplicación. Empieza activado cuando solo está instalado el modelo de poca
 memoria. El README en GitHub tiene una sección, *Choosing a model size*, con lo que cabe esperar de cada uno.
@@ -1932,10 +1932,10 @@ vuelve a conectar el agente (en Claude Code, `/mcp`). Vuelve a conectar también
 | «Transcribe *la grabación*» | Transcribe una grabación a partitura, para poder hacer una versión. Deja en paz una grabación que ya tiene partitura salvo que se pida |
 | «Separa eso en voz e instrumentos» | Separa una toma terminada en sus partes (cuatro, seis, o solo voz e instrumentos) y te da un enlace a cada archivo y otro al conjunto entero en zip |
 | «Guarda la receta de esa toma», «…y la toma con ella en un zip MP3» | Da la receta de la toma (lo que la hizo, no su audio) para mostrarla, cambiarla o guardarla como archivo, con enlaces para descargarla sola o con el audio en un solo zip |
-| «Importa *Night Ferry.yeufonic.json* en Drafts y renderízalo» | Una toma nueva desde un archivo de toma, con el plan, renderizada cuando lo pidas. Dice qué LoRAs nombradas en el archivo no están instaladas, y cuándo una versión llegó como canción |
+| «Importa *Night Ferry.yeufonic.json* en Drafts y renderízalo» | Una toma nueva desde un archivo de toma, con el plan, renderizada cuando lo pidas. Dice qué LoRAs nombrados en el archivo no están instaladas, y cuándo una versión llegó como canción |
 | «Impórtala otra vez en estilo dream pop, misma partitura y semilla» | Cambia la receta antes de importarla, así solo cambia lo que nombras |
 | «¿Qué motor hizo esa toma?», «¿qué motor está funcionando?» | Dice qué motor renderizó una toma, y cuál usa ahora Yeufonic (ComfyUI o yue2.cpp) |
-| «¿Está ocupado Yeufonic?» | Dice si el motor está listo, qué se está ejecutando y con qué progreso, qué espera, y si se está entrenando una LoRA |
+| «¿Está ocupado Yeufonic?» | Dice si el motor está listo, qué se está ejecutando y con qué progreso, qué espera, y si se está entrenando un LoRA |
 | «Borra esa toma» | Muestra lo que se iría y te pregunta antes; ver más abajo |
 
 Hacer una toma lleva minutos. El agente la empieza y espera, informando del progreso, así que puedes pedir lo siguiente mientras tanto.
@@ -1970,7 +1970,7 @@ decirle a tu agente cuál quieres.
 | `list_takes` | Lista las tomas, las más recientes primero, opcionalmente solo las que coinciden con unas palabras, en un espacio nombrado, o con estrella. Muestra un id corto |
 | `get_take` | Una toma completa: cómo se hizo, su estado, cualquier error y, cuando tiene audio, un enlace que la reproduce. Puede incluir la partitura |
 | `wait_for_take` | Espera (hasta un minuto cada vez, más o menos) a una toma que se está haciendo, y dice si ha terminado |
-| `make_instrumental` | Planifica y renderiza un instrumental a partir de un estilo, con una duración, un espacio y una LoRA de estilo si los nombras, y secciones si las das |
+| `make_instrumental` | Planifica y renderiza un instrumental a partir de un estilo, con una duración, un espacio y un LoRA de estilo si los nombras, y secciones si las das |
 | `make_song` | Lo mismo para una canción, a partir de una letra |
 | `make_cover` | Una versión a partir de una grabación de la biblioteca, con su partitura y, salvo que des otras, su letra |
 | `try_more` | Varias tomas más a partir de una existente, con semillas nuevas |
@@ -1987,7 +1987,7 @@ decirle a tu agente cuál quieres.
 | `cancel_take` | Detiene una toma en cola o en curso |
 | `make_stems`, `get_stems` | Separa una toma en partes, y luego lista las partes con un enlace a cada una y al conjunto entero en zip |
 | `list_recordings`, `transcribe_recording` | Muestra las grabaciones de la biblioteca y si cada una tiene partitura; transcribe la que no la tiene |
-| `list_style_loras` | Las LoRA de estilo instaladas, con sus palabras disparadoras y las fuerzas guardadas con ellas |
+| `list_style_loras` | Los LoRA de estilo instalados, con sus palabras disparadoras y las fuerzas guardadas con ellas |
 | `list_voices` | Tus voces grabadas, si cada una está lista y sus ajustes por defecto. `make_song`, `make_cover` y `render_take` toman una por su nombre, con ajustes propios para esa toma; `get_take` dice qué voz cantó una toma |
 | `add_vocal_harmony` | Voces de armonía en las secciones nombradas de una toma terminada, como toma nueva. `make_song`, `make_cover` y `render_take` aceptan `vocal_harmony` para añadirlas al renderizar; `get_take` lista las secciones de una toma y la armonía que tiene |
 | `list_spaces`, `move_take`, `create_space` | Los espacios y lo que contiene cada uno; mueve una toma a otro; crea un espacio nuevo |
@@ -1998,7 +1998,7 @@ decirle a tu agente cuál quieres.
 | `delete_take` | Borra una toma para siempre, tras mostrártela y recibir tu visto bueno |
 | `save_take_recipe` | La receta de una toma, con enlaces para descargarla sola o con el audio en un solo zip, en el formato pedido |
 | `import_take` | Una toma nueva desde una receta, en un espacio si se nombra, lista para renderizar; dice qué LoRAs no están instaladas y cuándo una versión llegó como canción |
-| `status` | Si el motor está listo, qué se ejecuta y qué espera, y si se está entrenando una LoRA; nombra el motor en uso (ComfyUI o yue2.cpp) |
+| `status` | Si el motor está listo, qué se ejecuta y qué espera, y si se está entrenando un LoRA; nombra el motor en uso (ComfyUI o yue2.cpp) |
 
 ### Ideas para usarlo {#ideas-for-using-it}
 
@@ -2009,7 +2009,7 @@ decirle a tu agente cuál quieres.
   por lo que dijiste de ellas.
 - **Versiones sin ir haciendo clic.** «Transcribe *la maqueta*, y luego haz tres versiones: folk, synthwave y jazz.» Transcribe
   primero la grabación si no tiene partitura, y luego hace las versiones en el espacio que nombres.
-- **Trabajar con una LoRA.** «Lista mis LoRA de estilo, y luego haz un instrumental con la de jazz.» La palabra disparadora y las fuerzas guardadas se
+- **Trabajar con un LoRA.** «Lista mis LoRA de estilo, y luego haz un instrumental con el de jazz.» La palabra disparadora y las fuerzas guardadas se
   gestionan por ti, cosa fácil de hacer mal a mano.
 - **Letra del agente, o de la aplicación.** El agente puede escribir la letra por su cuenta: «Escribe una letra sobre un tren nocturno y haz una canción
   con ella en estilo folk.» Yeufonic solo ve la letra terminada. O pide la de la aplicación: «usa el autor de letras de Yeufonic, forma hip-hop,
@@ -2031,7 +2031,7 @@ decirle a tu agente cuál quieres.
 El agente no puede oír una toma, así que no puede juzgar cómo suena: tú escuchas, y él hace el trabajo pesado. Tampoco es un
 atajo para saltarse el motor: la GPU sigue haciendo un trabajo cada vez, así que un lote grande es una cola larga.
 - **Compartir una toma.** «Guarda mi toma con estrella con su receta en un zip FLAC» da un archivo que otra persona puede escuchar y rehacer:
-  pide a su agente que «importe este archivo de toma y lo renderice». O «impórtala otra vez con la LoRA de jazz, misma partitura y
+  pide a su agente que «importe este archivo de toma y lo renderice». O «impórtala otra vez con el LoRA de jazz, misma partitura y
   semilla», para oír el mismo plan de otra manera.
 
 ### Conviene saber {#things-to-know}
@@ -2041,8 +2041,8 @@ atajo para saltarse el motor: la GPU sigue haciendo un trabajo cada vez, así qu
   y pide más.
 - **Borrar pregunta dos veces.** El agente te muestra primero lo que borraría, incluida cualquier otra toma con el mismo título, y solo borra
   cuando dices que sí. Una toma con estrella necesita que lo digas explícitamente. Una toma borrada, con su audio, no se puede recuperar.
-- **Los espacios y las LoRA de estilo se nombran,** no se numeran: «en el espacio EDM», «con la LoRA de jazz». Un nombre que no coincide con nada recibe la lista de
-  lo que hay, y no se crea nada. La palabra disparadora de una LoRA se añade al estilo por ti, ya que una LoRA hace muy poco sin ella.
+- **Los espacios y los LoRA de estilo se nombran,** no se numeran: «en el espacio EDM», «con el LoRA de jazz». Un nombre que no coincide con nada recibe la lista de
+  lo que hay, y no se crea nada. La palabra disparadora de un LoRA se añade al estilo por ti, ya que un LoRA hace muy poco sin ella.
 - **Una toma nueva empieza donde empieza la de la página:** Armonía en Variada y la interpretación Amplia, salvo que nombres otras. En un motor
   sin el nodo de armonía empieza en Conocida, ya que la Armonía no puede subir más allí.
 - **Las imágenes y las letras esperan su turno.** Una imagen dibujada o descrita en este ordenador espera a que no se esté haciendo ninguna canción, y las letras
@@ -2111,17 +2111,17 @@ ejecuta en segundo plano.
 **La cabecera dice que falta el motor.** La aplicación funciona sin él y lo dice. Los renders esperan.
 Comprueba que el contenedor del motor está en marcha.
 
-**Una canción no termina.** Normalmente demasiada fuerza de planificador. Baja el Planificador de la LoRA a 0.5. El
+**Una canción no termina.** Normalmente demasiada fuerza de planificador. Baja el Planificador del LoRA a 0.5. El
 límite de duración la detendrá de todos modos.
 
-**Una LoRA parece no hacer nada.** Comprueba que la palabra disparadora está en el Estilo, y que la fuerza que
+**Un LoRA parece no hacer nada.** Comprueba que la palabra disparadora está en el Estilo, y que la fuerza que
 subiste es una que el archivo tiene de verdad — el selector atenúa la otra.
 
 **Una toma dice *Render débil*.** Salió mucho más baja de lo normal de principio a fin. Algunas tomas
 así solo son bajas; otras suenan finas o distorsionadas. Haz clic en el aviso para normalizarla, lo que
 la sube a la sonoridad habitual y la marca *Normalizada*. Si sigue sonando mal, prueba otra
-semilla, y mantén el Sonido de esa LoRA en 0.5 o menos. Pasa sobre todo en versiones a través de una LoRA de estilo
-entrenada aquí.
+semilla, y mantén el Sonido de ese LoRA en 0.5 o menos. Pasa sobre todo en versiones a través de un LoRA de estilo
+entrenado aquí.
 
 **Normalizar el volumen.** Márcalo en el editor y cada toma hecha mientras esté marcado se lleva a la
 sonoridad habitual al terminar, y se marca *Normalizada*. Una toma hecha sin él se puede normalizar

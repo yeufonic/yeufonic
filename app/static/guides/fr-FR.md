@@ -225,7 +225,7 @@ Les colonnes peuvent être élargies ou rétrécies : faites glisser la barre en
 - **Enregistrer votre propre style.** **Enregistrer**, à côté de la liste, garde le contenu de la zone Style sous un nom que vous lui
   donnez. La première entrée de la liste, **Styles enregistrés**, ouvre ceux que vous avez gardés ; la corbeille à côté en supprime un, et la
   recherche de la liste les trouve avec les 200. Enregistrer sous un nom déjà utilisé remplace ce style. Le mot déclencheur d’une
-  LoRA de style n’est pas conservé, et il est remis pour la LoRA choisie quand vous utilisez le style.
+  LoRA de style n’est pas conservé, et il est remis pour le LoRA choisi quand vous utilisez le style.
 - **Un tempo dans le style n’est qu’une indication.** Le planificateur choisit souvent le sien. Pour fixer le tempo, utilisez **Tempo imposé** dans
   Avancé.
 - **Chant.** Les puces écrivent une voix (femme, homme, duo et un caractère) dans le style pour vous.
@@ -675,7 +675,7 @@ Le bouton dé d’une carte rend **la même partition et les mêmes paroles en p
 tirage :
 
 - **Nouvelles seeds :** une seed neuve pour chacune, tout le reste gardé.
-- **Intensités du Planificateur :** pour une prise avec une LoRA de style qui a une moitié planificateur, la même seed à
+- **Intensités du Planificateur :** pour une prise avec un LoRA de style qui a une moitié planificateur, la même seed à
   d’autres forces de Planificateur (la sienne est exclue). Le planificateur change l’interprétation elle-même, pas seulement
   la voix, il agit donc comme une autre seed.
 
@@ -696,7 +696,7 @@ Dans les menus de l’éditeur, survoler une interprétation montre ce qu’elle
 Cochez **garder cette seed** pour garder la même seed d’un rendu à l’autre ; sinon chaque rendu en tire une
 nouvelle.
 
-Un rendu utilise ce que montre l’éditeur : son style, la LoRA de style et ses forces, la limite de durée, le mode,
+Un rendu utilise ce que montre l’éditeur : son style, le LoRA de style et ses forces, la limite de durée, le mode,
 l’interprétation et la seed, même quand on refait le rendu de la partition d’une prise.
 
 ### Même mélodie, nouvelles paroles {#same-tune-new-words}
@@ -794,7 +794,7 @@ prise, prêts pour un DAW : dans le zip et dans le téléchargement pour DAW.
 
 ### Finition de production {#production-polish}
 
-**Finition de production** applique la LoRA de décodeur Realaudio de Mothersuperior. YuE2 tel quel sonne souvent étouffé
+**Finition de production** applique le LoRA de décodeur Realaudio de Mothersuperior. YuE2 tel quel sonne souvent étouffé
 dans les médiums ; ceci sépare plus nettement instruments et voix. Activé par défaut.
 
 ### Durée {#length}
@@ -908,22 +908,22 @@ de vos enregistrements, avec sa partition et ses paroles, et rien n’est relanc
 sous les sections de la partition, comme les place **Extraire les paroles**, sauf si vous les avez vérifiées dans le corpus,
 auquel cas elles arrivent telles que vous les avez laissées. Elles vont dans la zone des paroles, en remplaçant des mots venus
 d’un autre enregistrement ; des mots que vous y avez saisis ou modifiés ne sont remplacés que si vous le dites. La zone Style prend le
-style avec lequel la chanson a été apprise dans le corpus, le même que sa puce sous une LoRA entraînée à partir de lui.
+style avec lequel la chanson a été apprise dans le corpus, le même que sa puce sous un LoRA entraîné à partir de lui.
 
 Le fichier est lié plutôt que copié quand le disque le permet, il ne prend donc pas plus de place, et il reste
 si le corpus est supprimé. Quelques chansons sont marquées *score: melody only* ou *score: first 4 min* : leur
 transcription complète a échoué pendant l’analyse, ce qui suffit pour l’entraînement. Appuyez sur **Transcrire** pour la
 partition complète avec ses accords.
 
-**Avec une LoRA.** C’est là que les chansons de corpus sont le plus utiles : une chanson et une LoRA tirées de la même
+**Avec un LoRA.** C’est là que les chansons de corpus sont le plus utiles : une chanson et un LoRA tirés de la même
 œuvre, ou d’œuvres différentes.
 1. En mode **Reprise**, ouvrez la liste des enregistrements et choisissez la chanson sous **De vos corpus**. Sa
    partition fixe la mélodie et les accords, et ses paroles sont dans la zone.
-2. Choisissez une **LoRA de style**. La LoRA du corpus lui-même fait reprendre au chanteur sa propre chanson, au plus près de
-   l’original. La LoRA d’un autre corpus la reprend dans cet autre style et cette autre voix.
+2. Choisissez un **LoRA de style**. Le LoRA du corpus lui-même fait reprendre au chanteur sa propre chanson, au plus près de
+   l’original. Le LoRA d’un autre corpus la reprend dans cet autre style et cette autre voix.
 3. Réglez les forces comme pour toute reprise : l’enregistrement fixe déjà la mélodie, gardez donc **Son**
-   vers **0.50**, et montez-le pour plus de la voix et du son de la LoRA.
-4. La zone Style contient déjà le style propre de la chanson, et choisir une LoRA met son mot déclencheur
+   vers **0.50**, et montez-le pour plus de la voix et du son du LoRA.
+4. La zone Style contient déjà le style propre de la chanson, et choisir un LoRA met son mot déclencheur
    devant. Cela garde le genre et l’ambiance de la chanson ; une autre puce, ou les tags du filtre, l’emmènent
    ailleurs. Le tempo et la tonalité viennent de la partition, quoi que dise le style.
 5. Appuyez sur **Créer la reprise**. **Variations** en fait ensuite le rendu dans les autres interprétations, et
@@ -974,7 +974,7 @@ Une fois qu’un instrumental a un plan, la structure liste les sections de sa p
 
 **À partir d'un enregistrement (facultatif)** en haut de l’éditeur prend l’un de vos enregistrements, comme une reprise. Sa
 transcription est la partition, il n’y a donc pas de plan à écrire, et le rendu joue sa mélodie et ses
-accords avec la LoRA instrumentale.
+accords avec le LoRA instrumental.
 
 Les sections viennent aussi de la partition : une par section de la partition, avec les noms que connaît le LoRA (un *interlude* devient un pont). Un rendu associe chaque section de la structure à une de la partition, c'est pourquoi le constructeur s'efface devant elles.
 
@@ -1000,8 +1000,8 @@ une autre mélodie à partir de la structure avec laquelle la prise a été écr
 chantée, l’air est donc confié à un instrument : partout où aucun instrument ne joue, les notes chantées
 passent à un instrument, et la partie vocale ne garde que ses accords. L’éditeur le signale sous l’enregistrement. C’est
 en général le meilleur choix pour une chanson : sans sa voix, le transcripteur tend à manquer la
-différence entre couplet et refrain, et entend toute la chanson comme une seule boucle d’accords. La LoRA
-l’arrange en instrumental, attendez-vous donc à des parties à elle, comme de la guitare en plus.
+différence entre couplet et refrain, et entend toute la chanson comme une seule boucle d’accords. Le LoRA
+l’arrange en instrumental, attendez-vous donc à des parties à lui, comme de la guitare en plus.
 
 Choisissez **Pas d'enregistrement : écrire un plan de partition** dans la liste pour revenir à l’écriture d’un plan.
 
@@ -1016,8 +1016,8 @@ plan, une nouvelle seed, ou de faire le rendu quand même. Une prise terminée n
 **Faire un instrumental**, sous la partition d’une chanson ou d’une reprise dans la page Partition de l’éditeur (à côté de **Rendre cette partition**
 pour une chanson), fait de la
 même partition un instrumental, dans une nouvelle prise : l’originale reste telle quelle. La mélodie chantée passe
-à un instrument, seuls les tags de section de la partition sont envoyés au modèle à la place des paroles, la
-LoRA instrumentale est utilisée, et le style perd les tags qui décrivent une voix (« soft male vocal »).
+à un instrument, seuls les tags de section de la partition sont envoyés au modèle à la place des paroles, le
+LoRA instrumental est utilisé, et le style perd les tags qui décrivent une voix (« soft male vocal »).
 C’est la façon d’obtenir « cet air, sans voix ». Vider à la main la partie Vocal de la partition d’une chanson ne
 suffit pas : le rendu d’une chanson chante quand même les mots qu’on lui donne.
 
@@ -1098,9 +1098,9 @@ Pour un duo, ou un chanteur pour les couplets et un autre pour le refrain, mette
 **Les voix suivent les repères** : voir [Les paroles](#the-words) dans « Écrire une chanson à partir d’un prompt ». Cela fonctionne aussi pour les
 paroles d’une reprise.
 
-## Corpus et entraînement d’une LoRA {#corpora-and-training-a-lora}
+## Corpus et entraînement d’un LoRA {#corpora-and-training-a-lora}
 
-Un **corpus** est un dossier de chansons, préparé comme jeu d’entraînement pour une LoRA de style : en général un
+Un **corpus** est un dossier de chansons, préparé comme jeu d’entraînement pour un LoRA de style : en général un
 artiste, un genre, ou quelques artistes proches.
 Ouvrez **Corpus** depuis le menu. C’est activé par défaut ; `TRAINING_ENABLED=0` pour l’application, ou un
 moteur construit avec `WITH_TRAINER=0`, le retire.
@@ -1169,7 +1169,7 @@ Une tâche à court de mémoire GPU le dit, avec quoi essayer : fermer d’autre
 baisser la limite de durée, ou, pour l’entraînement, laisser de côté les chansons les plus longues. Si le moteur plante et
 redémarre, la tâche qu’il exécutait est perdue, et elle le dit aussi.
 
-### La LoRA entraînée {#the-trained-lora}
+### Le LoRA entraîné {#the-trained-lora}
 
 Quand l'entraînement est fini, le LoRA apparaît dans la liste **LoRA de style** avec son mot déclencheur.
 
@@ -1180,7 +1180,7 @@ Quand l'entraînement est fini, le LoRA apparaît dans la liste **LoRA de style*
 - **Un LoRA entraîné ailleurs à partir du jeu exporté :** appuyez sur **Installer un LoRA** et choisissez le fichier. Il est ajouté à la liste des LoRA de style avec le mot déclencheur de ce corpus.
 
 **Supprimer un corpus** retire les copies de ses chansons faites par l’application, les voix séparées, les paroles et
-les partitions. Le dossier que vous lui avez indiqué, et toute LoRA faite à partir de lui, ne sont pas touchés.
+les partitions. Le dossier que vous lui avez indiqué, et tout LoRA fait à partir de lui, ne sont pas touchés.
 
 ---
 
@@ -1193,19 +1193,19 @@ que vous avez le droit de vous entraîner sur ces enregistrements.
 Deux faits sont bons à savoir :
 
 - Les poids de YuE2 sont sous **CC BY-NC 4.0** — usage non commercial, quoi que vous entraîniez à partir d’eux.
-- S’entraîner en privé sur un corpus et publier la LoRA ou ce qu’elle produit sont deux actes différents. Le second
+- S’entraîner en privé sur un corpus et publier le LoRA ou ce qu’il produit sont deux actes différents. Le second
   est celui qui demande généralement une autorisation : de qui détient les droits sur les enregistrements, et pour
   une voix reconnaissable, du chanteur.
 
-Les LoRA que vous n’avez pas entraînées vous-même ont leurs propres licences : lisez-les sur la page d’où vient chacune
+Les LoRA que vous n’avez pas entraînés vous-même ont leurs propres licences : lisez-les sur la page d’où vient chacun
 (voir **Où trouver des LoRA de style** dans LoRA de style).
 
 ## LoRA de style {#style-loras}
 
-Une LoRA est un petit fichier qui oriente le modèle vers un son. Placez-en une dans `models/loras/` et appuyez sur
-**Réanalyser** sous le sélecteur, ou utilisez **Installer**, et elle apparaît dans la liste **LoRA de style**.
+Un LoRA est un petit fichier qui oriente le modèle vers un son. Placez-en un dans `models/loras/` et appuyez sur
+**Réanalyser** sous le sélecteur, ou utilisez **Installer**, et il apparaît dans la liste **LoRA de style**.
 
-Une LoRA de style peut contenir deux moitiés, et le sélecteur montre lesquelles contient un fichier :
+Un LoRA de style peut contenir deux moitiés, et le sélecteur montre lesquelles contient un fichier :
 
 - **Planificateur** façonne ce qui est joué — le plan de partition (forme, harmonie, phrasé), puis la musique
   que le rendu écrit à partir de cette partition. Il agit aux deux étapes.
@@ -1217,12 +1217,12 @@ comme tel au lieu d’échouer en silence pendant un rendu.
 ### Où trouver des LoRA de style {#where-to-find-style-loras}
 
 Le plus rapide est à l’installation : cochez **LoRA de style** sur la page des composants de l’installateur (ou, avec Docker, lancez
-`sh scripts/fetch-models.sh --loras` ; sous Linux, choisissez les LoRA de style dans `yeufonic setup` ou lancez `yeufonic setup --loras`). Cela récupère 39 LoRA de style auprès de leurs auteurs, 3,8 Go en tout, chacune avec une
+`sh scripts/fetch-models.sh --loras` ; sous Linux, choisissez les LoRA de style dans `yeufonic setup` ou lancez `yeufonic setup --loras`). Cela récupère 39 LoRA de style auprès de leurs auteurs, 3,8 Go en tout, chacun avec une
 description donnant son mot déclencheur et des forces conseillées : les ensembles ci-dessous, deux d’atomtanstudio (dream pop
 et hip-hop old school), et seize curseurs de concept de ntc-ai, qui ne façonnent que la partition (Son ne fait rien,
 et ils n’ont pas besoin de mot déclencheur). Elles sont rassemblées, inchangées, dans
 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), dont le README crédite chaque auteur
-et renvoie à la page d’origine. Une LoRA déjà présente dans votre dossier sous le même nom est laissée telle quelle.
+et renvoie à la page d’origine. Un LoRA déjà présent dans votre dossier sous le même nom est laissé tel quel.
 
 Il y en a d’autres sur Hugging Face. Voici les ensembles qui y sont rassemblés, chacun sur la page de son auteur :
 
@@ -1231,39 +1231,39 @@ Il y en a d’autres sur Hugging Face. Voici les ensembles qui y sont rassemblé
 - [Canzone italiana](https://huggingface.co/becausereasons/yue2-cnzn-canzone-italiana)
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
-- [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), une seule LoRA avec uniquement une moitié Son
+- [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), un seul LoRA avec uniquement une moitié Son
 
 Pour en ajouter une, téléchargez son fichier `.safetensors` depuis l’onglet **Files** du dépôt, placez-le dans `models/loras/`
 et appuyez sur **Réanalyser**, ou appuyez sur **Installer** et choisissez le fichier. La page du dépôt donne le
 mot déclencheur et les forces conseillées de chaque LoRA : écrivez-les dans un `.txt` à côté du fichier (voir **Descriptions** plus bas) et
-le sélecteur les affiche, et met le mot déclencheur en tête du Style pour vous. Une LoRA venue d’ailleurs
-peut être enregistrée dans un format que ce moteur ne sait pas charger : le sélecteur la signale comme telle, et elle ne fait aucun mal.
+le sélecteur les affiche, et met le mot déclencheur en tête du Style pour vous. Un LoRA venu d’ailleurs
+peut être enregistré dans un format que ce moteur ne sait pas charger : le sélecteur le signale comme tel, et il ne fait aucun mal.
 
 Chaque LoRA porte la licence de son auteur, que ces ensembles donnent comme CC BY-NC 4.0 : usage personnel et non
-commercial, comme les poids de YuE2 eux-mêmes. Lisez la licence sur la page d’une LoRA avant de l’utiliser, ou de partager ce
-qu’elle produit.
+commercial, comme les poids de YuE2 eux-mêmes. Lisez la licence sur la page d’un LoRA avant de l’utiliser, ou de partager ce
+qu’il produit.
 
 ### Équilibrer Planificateur et Son {#balancing-planner-and-sound}
 
-- **Corpus homogènes :** une LoRA entraînée sur un seul album ou un son acoustique unifié (par ex. le folk rock des années 1960) supporte des forces plus élevées, en général autour de **Planificateur ~0.85 / Son ~0.80**.
+- **Corpus homogènes :** un LoRA entraîné sur un seul album ou un son acoustique unifié (par ex. le folk rock des années 1960) supporte des forces plus élevées, en général autour de **Planificateur ~0.85 / Son ~0.80**.
 - **Corpus variés :** si le corpus d’entraînement couvre plusieurs genres, styles de production ou époques (par ex. folk acoustique, rock et synth-pop), des poids de Son élevés peuvent créer des conflits acoustiques. Jusqu’à environ **Planificateur 0.70 / Son 0.70**, l’audio reste propre tout en gardant le phrasé mélodique et le caractère vocal de l’artiste.
-- **Reprises :** votre enregistrement fixe la mélodie, la LoRA a donc moins à façonner et la moitié Son est davantage sollicitée. Gardez Son vers **0.50**.
-- **Variété du plan :** avec une LoRA entraînée sur un corpus, **Calme** ou **Normal** donne le résultat le plus reconnaissable. **Calme** peut boucler avec une LoRA de style et un style court, et le plan dure alors
+- **Reprises :** votre enregistrement fixe la mélodie, le LoRA a donc moins à façonner et la moitié Son est davantage sollicitée. Gardez Son vers **0.50**.
+- **Variété du plan :** avec un LoRA entraîné sur un corpus, **Calme** ou **Normal** donne le résultat le plus reconnaissable. **Calme** peut boucler avec un LoRA de style et un style court, et le plan dure alors
   des minutes avec de longues intros répétées, ou sans rien de chanté. Décrivez le style plus en détail (genre, instruments et sensation), ou utilisez **Normal**. Un tel plan, ou un plan bien plus long qu’une chanson, est réécrit une fois
   avec une nouvelle seed, et la prise échoue avec un conseil si le second ressort pareil.
-- **Trouver une bonne prise :** le caractère de la LoRA dépend du tirage autant que des forces.
+- **Trouver une bonne prise :** le caractère du LoRA dépend du tirage autant que des forces.
   Entre environ 0.3 et 0.6, **Son** change peu la voix, inutile donc de le pousser.
   **Planificateur** change l’interprétation elle-même, pas seulement la voix, donc une valeur qui convient à une chanson
   peut être la plus faible pour une autre. Traitez-la comme la seed : essayez-en quelques-unes (disons 0.6, 0.8 et 1.0) et
   quelques seeds avec **Rechanter**, et gardez la prise qui vous plaît.
-- **Enregistrer les intensités :** quand vous trouvez la bonne paire pour une LoRA, appuyez sur **Enregistrer les intensités** sous le
-  sélecteur. Choisir cette LoRA partira alors de ces valeurs, et elles voyagent avec elle quand vous la partagez.
+- **Enregistrer les intensités :** quand vous trouvez la bonne paire pour un LoRA, appuyez sur **Enregistrer les intensités** sous le
+  sélecteur. Choisir ce LoRA partira alors de ces valeurs, et elles voyagent avec lui quand vous le partagez.
 
 ### Mots déclencheurs {#trigger-words}
 
-La plupart des LoRA de style sont entraînées sur des légendes qui **commencent** par un mot déclencheur, et font très peu
-sans lui. L’application s’en charge : choisir une LoRA met son déclencheur en tête du Style,
-passer à une autre l’échange, choisir Aucune le retire, et un rendu le remet s’il a été
+La plupart des LoRA de style sont entraînés sur des légendes qui **commencent** par un mot déclencheur, et font très peu
+sans lui. L’application s’en charge : choisir un LoRA met son déclencheur en tête du Style,
+passer à un autre l’échange, choisir Aucune le retire, et un rendu le remet s’il a été
 supprimé. Vous verrez le mot apparaître dans la zone Style — libre à vous de le modifier ou de le déplacer.
 
 ### Descriptions {#descriptions}
@@ -1272,7 +1272,7 @@ La liste est groupée par ensemble. Cliquez sur un titre pour l’ouvrir ou le r
 avez laissés ouverts, et le groupe qui contient votre choix actuel s’ouvre toujours avec lui.
 
 Survolez une entrée pour lire ce qu’elle est, dans les mots de son auteur, avec ses forces conseillées. Ces
-descriptions viennent d’un fichier texte à côté de la LoRA :
+descriptions viennent d’un fichier texte à côté du LoRA :
 
 ```
 CHNSN Rive Gauche
@@ -1282,12 +1282,12 @@ narrative, yé-yé, female leads, waltz meters.
 ```
 
 La première ligne la nomme, une ligne `Trigger:` devient le mot déclencheur, et le reste est la
-description. Une LoRA à vous en obtient une si vous écrivez un `.txt` à côté. `families.txt` dans le même
+description. Un LoRA à vous en obtient une si vous écrivez un `.txt` à côté. `families.txt` dans le même
 dossier donne leurs titres aux groupes, un `prefix = label` par ligne.
 
-### LoRA entraînées sur un corpus {#loras-trained-from-a-corpus}
+### LoRA entraînés sur un corpus {#loras-trained-from-a-corpus}
 
-Une LoRA entraînée sur l’un de vos corpus est une LoRA de style ordinaire : elle apparaît dans cette liste avec les
+Un LoRA entraîné sur l’un de vos corpus est un LoRA de style ordinaire : il apparaît dans cette liste avec les
 autres, son mot déclencheur à côté, et les mêmes deux forces s’appliquent.
 
 ### Essayer les checkpoints {#trying-the-checkpoints}
@@ -1306,7 +1306,7 @@ Un passage d'entraînement enregistre un checkpoint toutes les 50 étapes : chac
 
 L'action propre de l'éditeur s'exécute une fois sur chaque checkpoint, toutes avec une graine, et chaque prise porte le nom de son étape : *Night drive · step 250*, *Night drive · full*. Elles sont rangées dans la prise ouverte dans l'éditeur ou, pour une nouvelle chanson, dans la dernière d'entre elles (voir **Des prises dans une prise**, sous La bibliothèque). L'éditeur se ferme, vous revenez donc à la bibliothèque où les prises se font. Une chanson ou un instrumental écrit son plan et passe directement au rendu.
 
-Dans une chanson ou un instrumental, la LoRA écrit l’air en plus de façonner le son, donc la même
+Dans une chanson ou un instrumental, le LoRA écrit l’air en plus de façonner le son, donc la même
 seed ne donne pas la même chanson : chaque checkpoint écrit sa propre mélodie et sa propre structure. La seed
 choisit parmi ce que le modèle juge probable, et chaque checkpoint pense un peu différemment dès la
 première note, si bien que les plans divergent en quelques mesures. Ce qui reste, c’est le son. Pour ne comparer que le
@@ -1315,14 +1315,14 @@ son, chargez un plan avec **Partition** et appuyez sur **Rendre cette partition*
 Les nouveaux fichiers apparaissent une fois que le moteur a réexaminé `models/loras/`, ce qu’il fait quand les
 options sont rechargées.
 
-### Partager une LoRA {#sharing-a-lora}
+### Partager un LoRA {#sharing-a-lora}
 
-Choisissez une LoRA et appuyez sur **Télécharger** sous le sélecteur : vous obtenez un seul zip avec la LoRA et sa note.
-Pour une LoRA entraînée sur un corpus, la note contient ses styles appris, donc les puces viennent avec.
+Choisissez un LoRA et appuyez sur **Télécharger** sous le sélecteur : vous obtenez un seul zip avec le LoRA et sa note.
+Pour un LoRA entraîné sur un corpus, la note contient ses styles appris, donc les puces viennent avec.
 
 Pour en ajouter une qu’on vous a envoyée, appuyez sur **Installer** et choisissez son zip, ou un simple fichier `.safetensors`.
 Elle va dans `models/loras` sous le titre **Installées**, avec son nom, son mot déclencheur et ses
-puces. **Supprimer le LoRA** retire la LoRA choisie, sa note et sa ligne de groupe ; **Réanalyser** relit le dossier
+puces. **Supprimer le LoRA** retire le LoRA choisi, sa note et sa ligne de groupe ; **Réanalyser** relit le dossier
 après que vous avez ajouté un fichier à la main.
 
 ---
@@ -1334,7 +1334,7 @@ et guitare et piano sur certains modèles — et lancez.
 
 La séparation tourne sur le **GPU** quand le moteur dispose de Demucs, comme une tâche dans la file du moteur : elle attend un
 rendu en cours, puis va vite, et un rendu en file derrière elle attend à son tour. Un moteur construit avant
-cela, une LoRA en cours d’entraînement (qui occupe le GPU), **Utiliser le GPU pour les stems et les paroles** réglé sur Non dans les Paramètres, ou `STEMS_ON_GPU=0` la laisse sur le **CPU**, ce qui est plus lent
+cela, un LoRA en cours d’entraînement (qui occupe le GPU), **Utiliser le GPU pour les stems et les paroles** réglé sur Non dans les Paramètres, ou `STEMS_ON_GPU=0` la laisse sur le **CPU**, ce qui est plus lent
 et ne retarde jamais un rendu. *Affiné* fait tourner quatre modèles à la suite pour une meilleure séparation et prend environ quatre fois
 plus de temps.
 
@@ -1363,9 +1363,9 @@ enregistrement retire le fichier et ses stems ; les reprises faites à partir de
 
 **+ Chanson**, **+ Reprise** et **+ Instrumental** dans le panneau de prise, ou **Nouvelle chanson** à côté du
 titre de l’éditeur, recommencent à partir de la prise affichée. Ils effacent le titre, les paroles et la partition,
-et repartent des valeurs par défaut : un style vide (avec le mot déclencheur d’une LoRA choisie), la limite de durée
+et repartent des valeurs par défaut : un style vide (avec le mot déclencheur d’un LoRA choisi), la limite de durée
 habituelle, Harmonie Varié, variété du plan normale, interprétation Large, finition de production activée,
-normalisation désactivée, et une nouvelle seed non retenue. Une LoRA choisie et un enregistrement choisi restent choisis.
+normalisation désactivée, et une nouvelle seed non retenue. Un LoRA choisi et un enregistrement choisi restent choisis.
 La prise affichée se détache de l’éditeur, pour que Rendu ne puisse pas agir sur elle par erreur.
 
 Les mots que vous aviez saisis sans les utiliser ne sont pas jetés : une barre propose de les restaurer.
@@ -1387,8 +1387,8 @@ Les prises vivent dans des **espaces** : un espace par chanson, par album, ou po
 **Variations**, **Essayer encore** et **Checkpoints** créent chacun plusieurs prises d’une chanson. Elles sont gardées
 **dans** la prise d’où elles viennent, pour que l’espace liste vos chansons et non chaque rendu de chacune.
 Checkpoints se lance dans l’éditeur : avec une prise ouverte, ses prises vont dans cette prise ; pour
-une nouvelle chanson, qui n’a pas encore de prise, la prise du dernier checkpoint coché (la LoRA finie, quand
-elle en fait partie) contient les autres.
+une nouvelle chanson, qui n’a pas encore de prise, la prise du dernier checkpoint coché (le LoRA fini, quand
+il en fait partie) contient les autres.
 
 - **Le bouton Contenu** apparaît parmi les petits boutons en haut d’une carte dès que sa prise contient
   des prises, terminées ou en cours, et il est **allumé en orange**. Survolez-le pour lire combien sont
@@ -1773,15 +1773,15 @@ fenêtre peut **convertir les voix WAV que vous avez déjà** : chacune est conv
 audio, et seulement ensuite le WAV est retiré. Cela tourne en arrière-plan et peut être arrêté.
 
 Les checkpoints d’entraînement méritent un second regard avant de partir : chacun est une entrée de la liste des LoRA de style que vous
-pouvez choisir pour de nouvelles prises, donc retirer les checkpoints d’un corpus retire ces entrées de la liste pour de bon. Sa
-LoRA finie reste et continue de fonctionner. Le jeu d’entraînement d’un corpus est différent : le retirer laisse la LoRA et ses
+pouvez choisir pour de nouvelles prises, donc retirer les checkpoints d’un corpus retire ces entrées de la liste pour de bon. Son
+LoRA fini reste et continue de fonctionner. Le jeu d’entraînement d’un corpus est différent : le retirer laisse le LoRA et ses
 checkpoints dans la liste, et seul un nouvel entraînement de ce corpus en a besoin.
 
-Vos prises, chansons, LoRA finies et modèles ne sont jamais proposés à la suppression. Tout ce qui appartient à un corpus en cours
+Vos prises, chansons, LoRA finis et modèles ne sont jamais proposés à la suppression. Tout ce qui appartient à un corpus en cours
 d’entraînement, d’export ou d’analyse est grisé et ne peut pas être touché avant la fin.
 
 En dessous, **Ranger automatiquement** choisit ce que Yeufonic retire pour vous : les copies de travail de chaque chanson
-une fois son analyse terminée (activé par défaut), le jeu d’entraînement une fois qu’une LoRA est entraînée (désactivé par défaut ; le corpus
+une fois son analyse terminée (activé par défaut), le jeu d’entraînement une fois qu’un LoRA est entraîné (désactivé par défaut ; le corpus
 a alors besoin d’un nouvel **Export** avant de pouvoir s’entraîner à nouveau), et les checkpoints d’entraînement (gardés par défaut).
 
 Les images et le cache de construction de Docker sont hors de Yeufonic et ne sont pas couverts ici ; `docker system df` les montre.
@@ -1800,7 +1800,7 @@ dit laquelle vous avez. Elle se choisit à l’installation de Yeufonic, pas ici
   l’application utilise la pleine qualité sauf si `YUE2_CHECKPOINT=int8` est défini dans `.env`.
 - **Sous Linux (natif, sans Docker)**, relancez `yeufonic setup` (ou `yeufonic setup --int8` / `--bf16`, ou `--cpp-model bf16` avec yue2.cpp).
 
-Essayez la faible mémoire si les rendus sont très lents ou si le moteur manque de mémoire GPU. Entraîner une LoRA fonctionne
+Essayez la faible mémoire si les rendus sont très lents ou si le moteur manque de mémoire GPU. Entraîner un LoRA fonctionne
 avec les deux tailles. Le réglage **Entraînement avec le modèle à faible mémoire (int8)** choisit laquelle : désactivé, l’entraînement utilise
 le modèle pleine qualité ; activé, il utilise le modèle avec lequel l’application fait ses rendus. Il est activé au départ quand seul le modèle à faible mémoire
 est installé. Le README sur GitHub a une section, *Choosing a model size*, sur ce qu’on peut attendre de chacun.
@@ -1906,7 +1906,7 @@ reconnectez l’agent (dans Claude Code, `/mcp`). Reconnectez-le aussi après un
 | Demandez | Ce qui se passe |
 |---|---|
 | « Liste mes dernières prises », « montre les prises de l’espace EDM » | Liste les prises, les plus récentes d’abord, avec un id court, quand chacune a été faite, sa durée et son style |
-| « Fais un instrumental d’une minute dans un style synthwave » | Planifie et fait le rendu d’un instrumental. On peut nommer une durée, un espace et une [LoRA de style](#style-loras) |
+| « Fais un instrumental d’une minute dans un style synthwave » | Planifie et fait le rendu d’un instrumental. On peut nommer une durée, un espace et un [LoRA de style](#style-loras) |
 | « Fais une chanson dans un style folk avec ces paroles » | Pareil pour une chanson, à partir des paroles que vous donnez |
 | « …avec une harmonie audacieuse, une interprétation serrée, en fa dièse, à 100 BPM » | N’importe quel réglage d’une nouvelle prise sous les noms qu’utilise la page : [Harmonie](#harmony), [Variété du plan](#plan-variety), l’[interprétation](#interpretation), les verrouillages de tonalité et de tempo, et pour une chanson **Suivre exactement cette structure** et **Les voix suivent les repères**. Sans précision, une nouvelle prise part de là où part celle de la page : Varié et Large |
 | « Écris des paroles sur un train de nuit, façon parlée » | Le **Écrire les paroles** de l’application, avec ses formes de chanson, ses lignes par section et ses façons. L’agent peut aussi écrire les paroles lui-même |
@@ -1933,7 +1933,7 @@ reconnectez l’agent (dans Claude Code, `/mcp`). Reconnectez-le aussi après un
 | « Importe *Night Ferry.yeufonic.json* dans Drafts et fais-en le rendu » | Une nouvelle prise depuis un fichier de prise, avec le plan, rendue quand vous le demandez. Il dit quels LoRA nommés dans le fichier ne sont pas installés, et quand une reprise est arrivée comme chanson |
 | « Importe-la de nouveau dans un style dream pop, même partition et même graine » | Modifie la recette avant de l’importer, pour que seul ce que vous nommez change |
 | « Quel moteur a fait cette prise ? », « quel moteur tourne ? » | Dit quel moteur a fait le rendu d’une prise, et lequel Yeufonic utilise maintenant (ComfyUI ou yue2.cpp) |
-| « Yeufonic est-il occupé ? » | Dit si le moteur est prêt, ce qui tourne et avec quel avancement, ce qui attend, et si une LoRA s’entraîne |
+| « Yeufonic est-il occupé ? » | Dit si le moteur est prêt, ce qui tourne et avec quel avancement, ce qui attend, et si un LoRA s’entraîne |
 | « Supprime cette prise » | Montre ce qui partirait et vous demande d’abord ; voir plus bas |
 
 Créer une prise prend des minutes. L’agent la lance et attend, en rendant compte de l’avancement, et vous pouvez demander la suite entre-temps.
@@ -1968,7 +1968,7 @@ dire à votre agent lequel vous voulez.
 | `list_takes` | Liste les prises, les plus récentes d’abord, éventuellement seulement celles qui correspondent à des mots, dans un espace nommé, ou étoilées. Montre un id court |
 | `get_take` | Une prise en entier : comment elle a été faite, son état, une éventuelle erreur et, dès qu’elle a de l’audio, un lien qui la lit. Peut inclure la partition |
 | `wait_for_take` | Attend (jusqu’à environ une minute à la fois) une prise en cours de création, et dit si elle est terminée |
-| `make_instrumental` | Planifie et fait le rendu d’un instrumental à partir d’un style, avec une durée, un espace et une LoRA de style si vous les nommez, et des sections si vous en donnez |
+| `make_instrumental` | Planifie et fait le rendu d’un instrumental à partir d’un style, avec une durée, un espace et un LoRA de style si vous les nommez, et des sections si vous en donnez |
 | `make_song` | Pareil pour une chanson, à partir de paroles |
 | `make_cover` | Une reprise à partir d’un enregistrement de la bibliothèque, avec sa partition et, sauf si vous en donnez d’autres, ses paroles |
 | `try_more` | Plusieurs autres prises à partir d’une existante, avec de nouvelles seeds |
@@ -1985,7 +1985,7 @@ dire à votre agent lequel vous voulez.
 | `cancel_take` | Arrête une prise en file ou en cours |
 | `make_stems`, `get_stems` | Sépare une prise en parties, puis liste les parties avec un lien vers chacune et vers l’ensemble en zip |
 | `list_recordings`, `transcribe_recording` | Montre les enregistrements de la bibliothèque et si chacun a une partition ; transcrit celui qui n’en a pas |
-| `list_style_loras` | Les LoRA de style installées, avec leurs mots déclencheurs et les forces enregistrées avec elles |
+| `list_style_loras` | Les LoRA de style installés, avec leurs mots déclencheurs et les forces enregistrées avec eux |
 | `list_voices` | Vos voix enregistrées, si chacune est prête, et ses réglages par défaut. `make_song`, `make_cover` et `render_take` en prennent une par son nom, avec des réglages propres à cette prise ; `get_take` dit quelle voix a chanté une prise |
 | `add_vocal_harmony` | Des voix d'harmonie sur les sections nommées d'une prise terminée, en nouvelle prise. `make_song`, `make_cover` et `render_take` acceptent `vocal_harmony` pour les ajouter au rendu ; `get_take` donne les sections d'une prise et son harmonie |
 | `list_spaces`, `move_take`, `create_space` | Les espaces et ce que chacun contient ; déplace une prise vers un autre ; crée un nouvel espace |
@@ -1996,7 +1996,7 @@ dire à votre agent lequel vous voulez.
 | `delete_take` | Supprime une prise pour de bon, après vous l’avoir montrée et avoir reçu votre accord |
 | `save_take_recipe` | La recette d’une prise, avec des liens pour la télécharger seule ou avec l’audio dans un zip, au format demandé |
 | `import_take` | Une nouvelle prise depuis une recette, dans un espace s’il est nommé, prête au rendu ; dit quels LoRA ne sont pas installés et quand une reprise est arrivée comme chanson |
-| `status` | Si le moteur est prêt, ce qui tourne et attend, et si une LoRA s’entraîne ; nomme le moteur utilisé (ComfyUI ou yue2.cpp) |
+| `status` | Si le moteur est prêt, ce qui tourne et attend, et si un LoRA s’entraîne ; nomme le moteur utilisé (ComfyUI ou yue2.cpp) |
 
 ### Idées d’utilisation {#ideas-for-using-it}
 
@@ -2007,7 +2007,7 @@ dire à votre agent lequel vous voulez.
   par ce que vous en avez dit.
 - **Des reprises sans cliquer partout.** « Transcris *la démo*, puis fais-en trois reprises : folk, synthwave et jazz. » Il transcrit
   d’abord l’enregistrement s’il n’a pas de partition, puis fait les reprises dans l’espace que vous nommez.
-- **Travailler avec une LoRA.** « Liste mes LoRA de style, puis fais un instrumental avec celle de jazz. » Le mot déclencheur et les forces enregistrées sont
+- **Travailler avec un LoRA.** « Liste mes LoRA de style, puis fais un instrumental avec celui de jazz. » Le mot déclencheur et les forces enregistrées sont
   gérés pour vous, ce qu’il est facile de rater à la main.
 - **Des paroles de l’agent, ou de l’application.** L’agent peut écrire les paroles lui-même : « Écris des paroles sur un train de nuit et fais-en une chanson
   dans un style folk. » Yeufonic ne voit que les paroles finies. Ou demandez celles de l’application : « utilise l’auteur de paroles de Yeufonic, forme hip-hop,
@@ -2039,8 +2039,8 @@ raccourci autour du moteur : le GPU fait toujours une tâche à la fois, donc un
   et en demande davantage.
 - **La suppression demande deux fois.** L’agent vous montre d’abord ce qu’il supprimerait, y compris toute autre prise du même titre, et ne supprime
   qu’après votre accord. Une prise étoilée exige que vous le disiez explicitement. Une prise supprimée, avec son audio, ne peut pas être récupérée.
-- **Les espaces et les LoRA de style sont désignés par leur nom,** pas par un numéro : « dans l’espace EDM », « avec la LoRA jazz ». Un nom qui ne correspond à rien reçoit la liste de
-  ce qui existe, et rien n’est créé. Le mot déclencheur d’une LoRA est ajouté au style pour vous, car une LoRA fait très peu sans lui.
+- **Les espaces et les LoRA de style sont désignés par leur nom,** pas par un numéro : « dans l’espace EDM », « avec le LoRA jazz ». Un nom qui ne correspond à rien reçoit la liste de
+  ce qui existe, et rien n’est créé. Le mot déclencheur d’un LoRA est ajouté au style pour vous, car un LoRA fait très peu sans lui.
 - **Une nouvelle prise part de là où part celle de la page :** Harmonie sur Varié et l’interprétation Large, sauf si vous en nommez d’autres. Sur un moteur
   sans le nœud d’harmonie, elle part de Familier, car l’Harmonie ne peut pas monter plus haut là.
 - **Images et paroles attendent leur tour.** Une image dessinée ou décrite sur cet ordinateur attend qu’aucune chanson ne soit en cours, et des paroles
@@ -2109,17 +2109,17 @@ ou `--low-vram` (pour une carte graphique plus petite) font un changement sans l
 **L’en-tête dit que le moteur manque.** L’application tourne sans lui et le dit. Les rendus attendent.
 Vérifiez que le conteneur du moteur tourne.
 
-**Une chanson ne se termine pas.** En général trop de force de planificateur. Baissez le Planificateur de la LoRA à 0.5. La
+**Une chanson ne se termine pas.** En général trop de force de planificateur. Baissez le Planificateur du LoRA à 0.5. La
 limite de durée l’arrêtera de toute façon.
 
-**Une LoRA semble ne rien faire.** Vérifiez que le mot déclencheur est dans le Style, et que la force que vous avez
+**Un LoRA semble ne rien faire.** Vérifiez que le mot déclencheur est dans le Style, et que la force que vous avez
 montée est bien une que le fichier contient — le sélecteur grise l’autre.
 
 **Une prise indique *Rendu faible*.** Elle est sortie bien plus faible que d’habitude du début à la fin. Certaines prises
 comme ça sont seulement faibles ; d’autres sonnent maigres ou distordues. Cliquez sur l’avertissement pour la normaliser, ce qui
 la ramène au volume habituel et la marque *Normalisée*. Si elle sonne toujours mal, essayez une autre
-seed, et gardez le Son de cette LoRA à 0.5 ou moins. Cela arrive surtout dans les reprises passant par une LoRA de style
-entraînée ici.
+seed, et gardez le Son de ce LoRA à 0.5 ou moins. Cela arrive surtout dans les reprises passant par un LoRA de style
+entraîné ici.
 
 **Normaliser le volume.** Cochez-le dans l’éditeur et chaque prise faite pendant qu’il est coché est ramenée au
 volume habituel quand elle se termine, et marquée *Normalisée*. Une prise faite sans lui peut être normalisée
