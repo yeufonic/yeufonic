@@ -724,15 +724,22 @@ O YuE2 canta uma só linha. **Harmonia vocal**, na página Partitura do editor d
 acrescenta vozes de harmonia às seções que escolher, cantadas pela própria voz do take:
 
 1. Escolha vozes para uma seção: **Terça acima**, **Terça abaixo**, **Sexta abaixo**, **Quinta acima**, **Oitava abaixo** ou
-   **Dobra** (a mesma linha cantada outra vez). Até três por seção (ou quantas **Vozes de harmonia por seção** permitir nas Configurações, de uma a seis); uma terça acima e uma sexta abaixo nos refrões é
+   **Dobra** (a mesma linha cantada outra vez, como um vocal dobrado: a própria voz principal, um pouco atrasada e oscilando no tempo e na afinação como uma cópia em fita, para ser ouvida como uma segunda voz em vez de se fundir com a principal). Até três por seção (ou quantas **Vozes de harmonia por seção** permitir nas Configurações, de uma a seis); uma terça acima e uma sexta abaixo nos refrões é
    um bom começo.
 2. Cada voz escolhida tem um **Nível** em relação à voz principal e um **Pan**, seu lugar da esquerda para a direita.
    Valem em cada seção em que a voz canta; um clique duplo num controle o volta ao valor inicial. Solte um enquanto
    uma audição toca e ela continua com a nova mixagem.
-3. Numa take com áudio, **Ouvir** toca uma seção com a harmonia como a nova take terá (a primeira vez espera a voz
+3. **Voz principal**, acima das vozes, é a voz do próprio take no novo take. O **Nível** dela a abaixa (até −6 dB)
+   ou a aumenta (até +3 dB), com as harmonias junto, para um take cuja voz fica à frente demais; o **Pan** dela a tira
+   do centro.
+4. Uma seção com **Dobra** tem uma **Abertura**: o quanto a voz principal e a dobra se afastam ali. Em 0 % a dobra
+   fica com a voz principal; ao subir, a principal vai para a esquerda e a dobra para a direita, até totalmente à
+   esquerda e à direita em 100 %, como em muitos discos dos anos sessenta. Elas se abrem a partir de onde o **Pan** da
+   voz principal a coloca, então a dobra não tem Pan próprio.
+5. Numa take com áudio, **Ouvir** toca uma seção com a harmonia como a nova take terá (a primeira vez espera a voz
    ser separada), e **Criar take com novas harmonias** cria a nova take, uma take própria no mesmo espaço, e esta fica
    como está. Uma seção com harmonia fica marcada; o **Limpar** dela tira a harmonia, e **Limpar tudo** tira de
-   todas as seções.
+   todas as seções. Como em **Renderizar esta partitura**, o editor fecha e o novo take fica escolhido na biblioteca enquanto é feito; edite-o para mudar as harmonias de novo.
 
 **Escolher as palavras.** Num take com áudio, uma voz pode cantar só algumas palavras de uma seção:
 
@@ -749,8 +756,6 @@ ali. Assim uma voz pode levar um refrão inteiro enquanto outra entra só no fim
 e não a partitura, e sempre aparecem como a sua letra as escreve; se você mudar a letra, elas são associadas de novo.
 Uma seção onde nada é cantado mostra *Nada é cantado aqui* no lugar das vozes, e uma sem letra não tem o botão
 **Letra**.
-
-![As palavras da harmonia vocal num refrão: uma terça acima em quase tudo, uma terça abaixo no fim de cada linha](../guide-images/pt-BR/harmony-words.webp)
 
 **Uma take ainda a renderizar** recebe a harmonia ao ser renderizada, na mesma take: uma nova música ou cover, ou uma
 take com o plano escrito. Escolha as vozes antes de apertar o botão principal. Com uma partitura no editor (a de um

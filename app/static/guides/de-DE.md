@@ -724,15 +724,22 @@ YuE2 singt eine Stimme. **Gesangsharmonie** auf der Partitur-Seite des Editors, 
 fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stimme des Takes:
 
 1. Wähle Stimmen für einen Teil: **Terz darüber**, **Terz darunter**, **Sexte darunter**, **Quinte darüber**,
-   **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen). Bis zu drei pro Teil (oder so viele, wie **Harmoniestimmen pro Teil** in den Einstellungen erlaubt, von einer bis sechs); eine Terz
+   **Oktave darunter** oder **Doppelung** (dieselbe Zeile noch einmal gesungen, als gedoppelter Gesang: die Hauptstimme selbst, etwas später, in Zeit und Tonhöhe leicht schwankend wie eine Bandkopie, sodass sie als zweite Stimme zu hören ist, statt mit der Hauptstimme zu verschmelzen). Bis zu drei pro Teil (oder so viele, wie **Harmoniestimmen pro Teil** in den Einstellungen erlaubt, von einer bis sechs); eine Terz
    darüber und eine Sexte darunter in den Refrains sind ein guter Anfang.
 2. Jede gewählte Stimme bekommt einen **Pegel** gegenüber der Hauptstimme und ein **Panorama**, ihren Platz von links
    nach rechts. Beides gilt in jedem Teil, in dem die Stimme singt; ein Doppelklick setzt einen Regler zurück. Lässt
    du einen Regler los, während ein Vorhören läuft, spielt es mit der neuen Mischung weiter.
-3. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
+3. **Leadgesang** über den Stimmen ist der eigene Gesang des Takes im neuen Take. Sein **Pegel** macht ihn leiser (bis
+   −6 dB) oder lauter (bis +3 dB), seine Harmonien mit ihm, für einen Take, dessen Gesang zu weit vorn steht; sein
+   **Panorama** rückt ihn aus der Mitte.
+4. Ein Teil mit **Doppelung** hat eine **Spreizung**: wie weit Hauptstimme und Doppelung dort auseinander liegen. Bei 0 %
+   sitzt die Doppelung bei der Hauptstimme; steigt sie, wandert die Hauptstimme nach links und die Doppelung nach
+   rechts, bei 100 % ganz nach links und ganz nach rechts, wie auf vielen Platten der Sechzigerjahre. Sie spreizen sich
+   von dort aus, wo das **Panorama** der Hauptstimme sie hinstellt; die Doppelung hat kein eigenes Panorama.
+5. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
    (beim ersten Mal wird zuerst der Gesang getrennt), und **Take mit neuen Harmonien erstellen** macht den neuen Take,
    einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
-   **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen.
+   **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen. Wie bei **Diese Partitur rendern** schließt sich der Editor, und der neue Take ist in der Bibliothek ausgewählt, während er entsteht; bearbeite ihn, um seine Harmonien wieder zu ändern.
 
 **Die Wörter wählen.** Bei einem Take mit Audio kann eine Stimme nur einen Teil der Wörter eines Abschnitts singen:
 
@@ -750,8 +757,6 @@ Stimme dort schweigen. So kann eine Stimme einen ganzen Refrain tragen, während
 einsetzt. Die Wörter folgen dem Gesang statt der Partitur und stehen immer so da, wie dein Songtext sie schreibt;
 änderst du den Text, werden sie neu zugeordnet. Ein Teil, in dem nichts gesungen wird, zeigt statt der Stimmen *Hier
 wird nicht gesungen*, und einer ohne Text hat keinen **Text**-Knopf.
-
-![Die Wörter der Gesangsharmonie in einem Refrain: eine Terz darüber auf dem Großteil, eine Terz darunter am Ende jeder Zeile](../guide-images/de-DE/harmony-words.webp)
 
 **Ein Take, der noch gerendert wird,** bekommt seine Harmonie beim Rendern, im selben Take: ein neuer Song oder ein
 neues Cover, oder ein Take mit geschriebenem Plan. Wähle die Stimmen, bevor du den Hauptknopf drückst. Mit einer

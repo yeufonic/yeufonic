@@ -724,15 +724,22 @@ YuE2 canta una sola línea. **Armonía vocal**, en la página Partitura del edit
 añade voces de armonía a las secciones que elijas, cantadas por la propia voz de la toma:
 
 1. Elige voces para una sección: **Tercera arriba**, **Tercera abajo**, **Sexta abajo**, **Quinta arriba**,
-   **Octava abajo** o **Doblaje** (la misma línea cantada otra vez). Hasta tres por sección (o las que permita **Voces de armonía por sección** en Ajustes, de una a seis); una tercera arriba y una
+   **Octava abajo** o **Doblaje** (la misma línea cantada otra vez, como una voz doblada: la propia voz principal, un poco más tarde y oscilando en tiempo y afinación como una copia en cinta, para que se oiga como una segunda voz en lugar de fundirse con la principal). Hasta tres por sección (o las que permita **Voces de armonía por sección** en Ajustes, de una a seis); una tercera arriba y una
    sexta abajo en los estribillos es un buen comienzo.
 2. Cada voz elegida tiene un **Nivel** frente a la voz principal y un **Panorama**, su lugar de izquierda a derecha.
    Valen en cada sección donde canta esa voz; haz doble clic en un control para devolverlo a su valor. Si sueltas uno
    mientras suena una audición, sigue con la nueva mezcla.
-3. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
+3. **Voz principal**, sobre las voces, es la voz de la propia toma en la toma nueva. Su **Nivel** la baja (hasta
+   −6 dB) o la sube (hasta +3 dB), y sus armonías con ella, para una toma cuya voz queda demasiado adelante; su
+   **Panorama** la mueve del centro.
+4. Una sección con **Doblaje** tiene una **Apertura**: cuánto se separan ahí la voz principal y el doblaje. Al 0 % el
+   doblaje está con la voz principal; al subirla, la principal se va a la izquierda y el doblaje a la derecha, hasta
+   totalmente a la izquierda y a la derecha al 100 %, como en muchos discos de los sesenta. Se abren desde donde el
+   **Panorama** de la voz principal la ponga, así que el doblaje no tiene Panorama propio.
+5. En una toma con audio, **Escuchar** reproduce una sección con su armonía tal como la tendrá la toma nueva (la
    primera vez espera a que se separe la voz), y **Crear toma con nuevas armonías** crea la toma nueva, una toma propia en el
    mismo espacio, y esta queda como está. Una sección con armonía queda marcada; su **Vaciar** le quita la armonía,
-   y **Quitar todo** se la quita a todas las secciones.
+   y **Quitar todo** se la quita a todas las secciones. Como con **Renderizar esta partitura**, el editor se cierra y la toma nueva queda elegida en la biblioteca mientras se crea; edítala para cambiar sus armonías otra vez.
 
 **Elegir las palabras.** En una toma con audio, una voz puede cantar solo algunas palabras de una sección:
 
@@ -750,8 +757,6 @@ ahí. Así una voz puede llevar todo un estribillo mientras otra entra solo en l
 canto y no la partitura, y siempre aparecen como las escribe tu letra; si cambias la letra, se vuelven a emparejar.
 Una sección donde no se canta nada dice *Aquí no se canta* en lugar de las voces, y una sin letra no tiene botón
 **Letra**.
-
-![Las palabras de la armonía vocal en un estribillo: una tercera arriba en casi todo, una tercera abajo al final de cada verso](../guide-images/es-ES/harmony-words.webp)
 
 **Una toma aún por renderizar** recibe su armonía al renderizarse, en la misma toma: una canción o versión nueva, o
 una toma con su plan escrito. Elige las voces antes de pulsar el botón principal. Con una partitura en el editor (la

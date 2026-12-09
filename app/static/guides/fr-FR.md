@@ -724,15 +724,23 @@ YuE2 chante une seule ligne. **Harmonie vocale**, sur la page Partition de l’�
 terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la voix même de la prise :
 
 1. Choisissez des voix pour une section : **Tierce au-dessus**, **Tierce en dessous**, **Sixte en dessous**,
-   **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois). Jusqu’à trois
+   **Quinte au-dessus**, **Octave en dessous** ou **Doublage** (la même ligne chantée une seconde fois, comme une voix doublée : la voix principale elle-même, un peu en retard, flottant en temps et en hauteur comme une copie sur bande, pour qu’on l’entende comme une seconde voix au lieu de se fondre dans la voix principale). Jusqu’à trois
    par section (ou autant que le permet **Voix d'harmonie par section** dans les Réglages, d'une à six) ; une tierce au-dessus et une sixte en dessous sur les refrains, c’est un bon début.
 2. Chaque voix choisie a un **Niveau** par rapport à la voix principale et un **Panoramique**, sa place de gauche à
    droite. Ils valent dans chaque section où la voix chante ; un double-clic remet un curseur à sa place. Relâchez-en
    un pendant une écoute et elle continue avec le nouveau mixage.
-3. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
+3. **Voix principale**, au-dessus des voix, est la voix même de la prise dans la nouvelle prise. Son **Niveau** la
+   baisse (jusqu’à −6 dB) ou la monte (jusqu’à +3 dB), ses harmonies avec elle, pour une prise dont la voix est trop en
+   avant ; son **Panoramique** l’écarte du centre.
+4. Une section avec **Doublage** a un **Écart** : la distance entre la voix principale et le doublage à cet endroit.
+   À 0 %, le doublage est avec la voix principale ; en montant, la voix principale part à gauche et le doublage à
+   droite, jusqu’à tout à gauche et tout à droite à 100 %, comme sur bien des disques des années soixante. Ils
+   s’écartent depuis l’endroit où le **Panoramique** de la voix principale la place ; le doublage n’a donc pas de
+   Panoramique à lui.
+5. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
    (la première fois attend que la voix soit séparée), et **Créer une prise avec les nouvelles harmonies** crée la nouvelle prise,
    une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
-   marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections.
+   marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections. Comme avec **Rendre cette partition**, l’éditeur se ferme et la nouvelle prise est choisie dans la bibliothèque pendant qu’elle se fait ; modifiez-la pour changer à nouveau ses harmonies.
 
 **Choisir les mots.** Sur une prise qui a son audio, une voix peut ne chanter que certains mots d'une section :
 
@@ -750,8 +758,6 @@ muette à cet endroit. Une voix peut ainsi porter tout un refrain pendant qu'une
 mots suivent le chant plutôt que la partition, et sont toujours écrits comme dans vos paroles ; si vous changez les
 paroles, ils sont de nouveau associés. Une section où rien n'est chanté affiche *Rien n'est chanté ici* à la place des
 voix, et une section sans paroles n'a pas de bouton **Paroles**.
-
-![Les mots de l'harmonie vocale sur un refrain : une tierce au-dessus sur presque tout, une tierce en dessous en fin de ligne](../guide-images/fr-FR/harmony-words.webp)
 
 **Une prise encore à rendre** reçoit son harmonie à son rendu, dans la même prise : une nouvelle chanson ou reprise,
 ou une prise dont le plan est écrit. Choisissez les voix avant d'appuyer sur le bouton principal. Avec une partition

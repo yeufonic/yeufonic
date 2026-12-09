@@ -724,15 +724,22 @@ YuE2 canta una sola linea. **Armonia vocale**, nella pagina Partitura dell’edi
 aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa della take:
 
 1. Scegli le voci per una sezione: **Terza sopra**, **Terza sotto**, **Sesta sotto**, **Quinta sopra**,
-   **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo). Fino a tre per sezione (o quante ne consente **Voci di armonia per sezione** nelle Impostazioni, da una a sei); una terza sopra e una
+   **Ottava sotto** o **Raddoppio** (la stessa linea cantata di nuovo, come una voce raddoppiata: la voce principale stessa, un po’ in ritardo, che oscilla nel tempo e nell’intonazione come una copia su nastro, così da sentirsi come una seconda voce invece di fondersi con la principale). Fino a tre per sezione (o quante ne consente **Voci di armonia per sezione** nelle Impostazioni, da una a sei); una terza sopra e una
    sesta sotto nei ritornelli sono un buon inizio.
 2. Ogni voce scelta ha un **Livello** rispetto alla voce principale e un **Panorama**, il suo posto da sinistra a
    destra. Valgono in ogni sezione in cui la voce canta; un doppio clic riporta un cursore al suo valore. Se ne
    rilasci uno mentre un ascolto suona, prosegue con il nuovo mix.
-3. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
+3. **Voce principale**, sopra le voci, è la voce stessa della take nella nuova take. Il suo **Livello** la abbassa
+   (fino a −6 dB) o la alza (fino a +3 dB), con le sue armonie, per una take la cui voce è troppo in avanti; il suo
+   **Panorama** la sposta dal centro.
+4. Una sezione con **Raddoppio** ha un’**Apertura**: quanto sono distanti lì la voce principale e il raddoppio. A 0 %
+   il raddoppio sta con la voce principale; salendo, la principale va a sinistra e il raddoppio a destra, fino a tutto
+   a sinistra e tutto a destra al 100 %, come in molti dischi degli anni Sessanta. Si aprono da dove il **Panorama**
+   della voce principale la mette, quindi il raddoppio non ha un Panorama suo.
+5. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
    volta attende che la voce sia separata), e **Crea take con le nuove armonie** crea la nuova take, una take a sé nello
    stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
-   l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
+   l'armonia, e **Togli tutto** la toglie da tutte le sezioni. Come con **Renderizza questa partitura**, l’editor si chiude e la nuova take è scelta nella libreria mentre viene creata; modificala per cambiarne di nuovo le armonie.
 
 **Scegliere le parole.** In una take con il suo audio, una voce può cantare solo alcune parole di una sezione:
 
@@ -749,8 +756,6 @@ silenzio lì. Così una voce può portare un intero ritornello mentre un'altra e
 il canto e non la partitura, e sono sempre scritte come nel tuo testo; se cambi il testo, vengono abbinate di nuovo.
 Una sezione dove non si canta nulla mostra *Qui non si canta* al posto delle voci, e una senza testo non ha il
 pulsante **Testo**.
-
-![Le parole dell'armonia vocale su un ritornello: una terza sopra quasi ovunque, una terza sotto a fine riga](../guide-images/it-IT/harmony-words.webp)
 
 **Una take ancora da renderizzare** riceve la sua armonia durante il render, nella stessa take: una nuova canzone o
 cover, o una take con il piano scritto. Scegli le voci prima di premere il pulsante principale. Con una partitura

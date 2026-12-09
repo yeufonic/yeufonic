@@ -724,15 +724,22 @@ YuE2 zingt één lijn. **Vocale harmonie**, op de Partituurpagina van de editor 
 harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van de take:
 
 1. Kies stemmen voor een deel: **Terts erboven**, **Terts eronder**, **Sext eronder**, **Kwint erboven**,
-   **Octaaf eronder** of **Verdubbeling** (dezelfde lijn nog eens gezongen). Tot drie per deel (of zoveel als **Harmoniestemmen per sectie** in Instellingen toestaat, van één tot zes); een terts erboven en
+   **Octaaf eronder** of **Verdubbeling** (dezelfde lijn nog eens gezongen, als verdubbelde zang: de leadzang zelf, iets later en een beetje zwevend in tijd en toonhoogte zoals een bandkopie, zodat je hem als tweede stem hoort in plaats van dat hij met de lead versmelt). Tot drie per deel (of zoveel als **Harmoniestemmen per sectie** in Instellingen toestaat, van één tot zes); een terts erboven en
    een sext eronder in de refreinen is een goed begin.
 2. Elke gekozen stem krijgt een **Niveau** ten opzichte van de hoofdstem en een **Panorama**, haar plek van links naar
    rechts. Ze gelden in elk deel waarin de stem zingt; dubbelklik op een schuif om hem terug te zetten. Laat je er een
    los terwijl een voorbeeld speelt, dan gaat het verder met de nieuwe mix.
-3. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
+3. **Leadzang**, boven de stemmen, is de eigen zang van de take in de nieuwe take. Zijn **Niveau** zet hem zachter
+   (tot −6 dB) of harder (tot +3 dB), zijn harmonieën mee, voor een take waarvan de zang te ver vooraan staat; zijn
+   **Panorama** zet hem uit het midden.
+4. Een deel met **Verdubbeling** heeft een **Spreiding**: hoe ver de lead en de verdubbeling daar uit elkaar staan. Bij
+   0 % staat de verdubbeling bij de lead; hoger gaat de lead naar links en de verdubbeling naar rechts, tot helemaal
+   links en helemaal rechts bij 100 %, zoals op veel platen uit de jaren zestig. Ze spreiden vanaf waar het
+   **Panorama** van de lead hem zet; de verdubbeling heeft dus geen eigen Panorama.
+5. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
    eerste keer wacht tot de zang is gescheiden), en **Take maken met nieuwe harmonieën** maakt de nieuwe take, een eigen
    take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
-   haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
+   haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie. Net als bij **Deze partituur renderen** sluit de editor en is de nieuwe take in de bibliotheek gekozen terwijl hij wordt gemaakt; bewerk hem om zijn harmonieën weer te veranderen.
 
 **De woorden kiezen.** Bij een take met audio kan een stem maar een deel van de woorden van een deel zingen:
 
@@ -750,8 +757,6 @@ Zo kan de ene stem een heel refrein dragen terwijl een andere alleen op de regel
 zang en niet de partituur, en staan altijd zoals je songtekst ze schrijft; verander je de tekst, dan worden ze opnieuw
 gekoppeld. Een deel waarin niets wordt gezongen toont *Hier wordt niet gezongen* in plaats van de stemmen, en een deel
 zonder woorden heeft geen knop **Woorden**.
-
-![De woorden van vocale harmonie in een refrein: een terts erboven op bijna alles, een terts eronder aan het eind van elke regel](../guide-images/nl-NL/harmony-words.webp)
 
 **Een take die nog gerenderd moet worden** krijgt zijn harmonie bij het renderen, in dezelfde take: een nieuw nummer
 of een nieuwe cover, of een take met een geschreven plan. Kies de stemmen voordat je op de hoofdknop drukt. Met een
