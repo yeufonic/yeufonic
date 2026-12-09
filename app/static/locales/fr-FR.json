@@ -3702,5 +3702,12 @@
  "Hearing the words": "Écoute des paroles",
  "the words are given by section": "les mots sont donnés par section",
  "too many runs of words": "trop de suites de mots",
- "each run of words is the seconds it starts and ends at": "chaque suite de mots correspond aux secondes où elle commence et finit"
+ "each run of words is the seconds it starts and ends at": "chaque suite de mots correspond aux secondes où elle commence et finit",
+ "Lead vocal": "Voix principale",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "le niveau de la voix principale doit être compris entre {LEAD_MIN} et {LEAD_MAX} dB",
+ "Spread {value}%": "Écart {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "L'écart entre la voix principale et son doublage : des deux au centre jusqu'à la voix principale tout à gauche et le doublage tout à droite",
+ "Spread, by section": "Écart, par section",
+ "the lead and its double are spread from 0 to 100%": "l'écart entre la voix principale et son doublage va de 0 à 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "la position de la voix principale doit être comprise entre {PAN_MIN} (gauche) et {PAN_MAX} (droite)"
 }

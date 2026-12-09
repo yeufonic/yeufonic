@@ -892,6 +892,7 @@ def remove_folders(folders: list[tuple[Path | None, Path]]) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     migrate()
+    vocalharmony.log_shifter()
     remove_tree(config.WORK_DIR)
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     # Songs to build a corpus from go here, so nobody has to mount a folder or know
@@ -4361,6 +4362,12 @@ class VocalHarmonyIn(BaseModel):
     sung_by: Literal["take", "yue2"] = "take"
     # A voice that sings only some words of a section: {section: {voice: [[start, end], ...]}}, seconds (#91).
     words: dict[str, dict[str, list[list[float]]]] = Field(default_factory=dict)
+    # How far apart the lead and its double are, by section, 0 (both in the middle) to 100% (hard left and right).
+    spread: dict[str, float] = Field(default_factory=dict)
+    # The lead's level in the harmony take, dB (vocalharmony.LEAD_MIN to LEAD_MAX); its harmonies follow it.
+    lead_db: float = 0.0
+    # Its place, -100 (left) to 100 (right); a double is spread either side of it.
+    lead_pan: float = 0.0
     # The score as the editor has it, when its Harmony lane has been written there: it may differ from the take's
     # only in that lane, and the harmony take keeps it.
     abc: str | None = Field(None, max_length=200_000)
@@ -4502,6 +4509,13 @@ async def add_vocal_harmony(take_id: str, body: VocalHarmonyIn) -> dict:
     asked = "; ".join([f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'}: {', '.join(v)}" for k, v in request["sections"].items()]
                       + (["notes written in the Harmony lane"] if writtenharmony.has_written(record["abc"]) else []))
     mix = ", ".join(f"{k} {v['level_db']:g} dB pan {v['pan']}" for k, v in request["voices"].items())
+    if request.get("lead_db"):
+        mix += f"; lead {request['lead_db']:+g} dB"
+    if request.get("lead_pan"):
+        mix += f"; lead pan {request['lead_pan']}"
+    if request.get("spread"):
+        mix += "; lead and double spread " + ", ".join(
+            f"{spans[int(k)][0] if int(k) >= 0 else 'whole song'} {v}%" for k, v in request["spread"].items())
     log.info("Queued vocal harmony for '%s' (%s -> %s)%s: %s (%s)", take.get("title") or take_id, take_id,
              record["id"], ", rendered again: its harmony is in its audio" if again else "", asked, mix)
     return {"id": record["id"], "title": record["title"], "rendered": again}

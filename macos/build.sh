@@ -24,6 +24,14 @@ rm -rf "$APP_DIR" "$OUT/stage"
 mkdir -p "$CONTENTS/MacOS" "$STUDIO/engine-nodes"
 
 tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' -cf - app | tar -C "$STUDIO" -xf -
+# Vocal harmony's streaming pitch shifter (app/native/signalsmith_stream.cpp), for Apple silicon.  It needs a Mac's
+# clang; elsewhere the app is only put together to look inside, and without it falls back to python-stretch.
+if [ "$(uname -s)" = Darwin ]; then
+  clang++ -O3 -std=c++14 -arch arm64 -mmacosx-version-min=14.0 -fPIC -shared \
+    "$ROOT/app/native/signalsmith_stream.cpp" -o "$STUDIO/app/native/libsignalsmith_stream.dylib"
+else
+  echo "note: not a Mac, so the harmony shifter's library is not built" >&2
+fi
 cp "$ROOT/requirements.txt" "$STUDIO/"
 echo "$VERSION" > "$STUDIO/VERSION"
 # The commit it was built from, marked + when the working tree had changes, as windows/build.sh does.

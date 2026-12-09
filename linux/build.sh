@@ -22,6 +22,16 @@ rm -rf "$STAGE"
 mkdir -p "$STUDIO/engine-nodes" "$STUDIO/engine" "$STUDIO/voice" "$OUT"
 
 tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' -cf - app | tar -C "$STUDIO" -xf -
+# Vocal harmony's streaming pitch shifter (app/native/signalsmith_stream.cpp), built against glibc 2.28 (the oldest
+# the installer supports) in the manylinux_2_28 image, with the C++ runtime linked in.  Without it the app falls
+# back to python-stretch, so a build with no Docker (the tests' container) leaves it out and says so.
+if command -v docker >/dev/null 2>&1; then
+  docker run --rm --label com.docker.compose.project=scratch -v "$ROOT/app/native:/src:ro" -v "$STUDIO/app/native:/out" \
+    -u "$(id -u):$(id -g)" quay.io/pypa/manylinux_2_28_x86_64 \
+    g++ -O3 -s -std=c++14 -fPIC -shared -static-libgcc -static-libstdc++ /src/signalsmith_stream.cpp -o /out/libsignalsmith_stream.so
+else
+  echo "WARNING: no Docker, so the harmony shifter's library is left out: harmonies will use python-stretch" >&2
+fi
 cp "$ROOT/requirements.txt" "$STUDIO/"
 echo "$VERSION" > "$STUDIO/VERSION"
 BUILD_ID="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"

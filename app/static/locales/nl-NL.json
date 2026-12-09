@@ -3702,5 +3702,12 @@
  "Hearing the words": "De woorden worden beluisterd",
  "the words are given by section": "de woorden worden per deel gegeven",
  "too many runs of words": "te veel reeksen woorden",
- "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt"
+ "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt",
+ "Lead vocal": "Leadzang",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "het niveau van de leadzang moet tussen {LEAD_MIN} en {LEAD_MAX} dB liggen",
+ "Spread {value}%": "Spreiding {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Hoe ver de leadzang en de verdubbeling uit elkaar staan: van allebei in het midden tot de lead helemaal links en de verdubbeling helemaal rechts",
+ "Spread, by section": "Spreiding, per deel",
+ "the lead and its double are spread from 0 to 100%": "de leadzang en de verdubbeling worden van 0 tot 100% gespreid",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "de plaats van de leadzang moet tussen {PAN_MIN} (links) en {PAN_MAX} (rechts) liggen"
 }

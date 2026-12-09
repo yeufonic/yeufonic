@@ -626,6 +626,7 @@
             <button id="score-hide" class="chip action compact" aria-pressed="false" title="Hide the score's text, so the rest of the page has the room">Hide</button>
           </summary>
           <p class="hint">Chords live in the quoted symbols. Change them and the next render follows your harmony.</p>
+          <div id="score-main">
           <textarea id="abc" spellcheck="false" placeholder="Transcribe a recording, or write a score plan, to fill this in."></textarea>
           <div class="row">
             <button id="save-score" class="ghost">Save score</button>
@@ -645,6 +646,7 @@
             <button id="reroll" class="ghost">Write a new plan</button>
           </div>
           <div id="score-note" class="hint"></div>
+          </div>
           <details id="harmony-box" class="block hidden">
             <summary>Vocal harmony <span id="harmony-picked" class="harmony-picked"></span></summary>
             <p class="hint" id="vocal-harmony-hint">Harmony voices on the sections you choose, sung by this take's own voice. A new take: this one stays as it is.</p>

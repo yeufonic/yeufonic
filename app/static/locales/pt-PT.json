@@ -3702,5 +3702,12 @@
  "Hearing the words": "A ouvir a letra",
  "the words are given by section": "as palavras são dadas por secção",
  "too many runs of words": "demasiados trechos de palavras",
- "each run of words is the seconds it starts and ends at": "cada trecho de palavras é dado pelos segundos em que começa e termina"
+ "each run of words is the seconds it starts and ends at": "cada trecho de palavras é dado pelos segundos em que começa e termina",
+ "Lead vocal": "Voz principal",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "o nível da voz principal tem de estar entre {LEAD_MIN} e {LEAD_MAX} dB",
+ "Spread {value}%": "Abertura {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Quanto a voz principal e a dobragem se afastam: das duas ao centro até à principal toda à esquerda e a dobragem toda à direita",
+ "Spread, by section": "Abertura, por secção",
+ "the lead and its double are spread from 0 to 100%": "a voz principal e a dobragem abrem de 0 a 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "a posição da voz principal tem de estar entre {PAN_MIN} (esquerda) e {PAN_MAX} (direita)"
 }

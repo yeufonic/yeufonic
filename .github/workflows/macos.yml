@@ -34,6 +34,9 @@ jobs:
       - name: Build the app and the disk image
         run: bash macos/build.sh
 
+      - name: The harmony shifter's library loads
+        run: python3 -c "import ctypes; ctypes.CDLL('macos/dist/Yeufonic.app/Contents/Resources/studio/app/native/libsignalsmith_stream.dylib').signalsmith_shift_curve"
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'

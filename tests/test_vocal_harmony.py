@@ -73,7 +73,7 @@ def test_a_retuned_copy_sings_the_harmony_and_keeps_the_rhythm():
         assert abs(median_note(up, start, start + 0.26) - note) < 0.35, index
 
 
-@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+@pytest.mark.skipif(vh._stream is None and vh._stretch is None, reason="Signalsmith Stretch is not installed")
 def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
     voice = sung([60], seconds=1.2, gap=0.0)
     times, f0 = vh.track_pitch(voice, RATE)
@@ -83,7 +83,7 @@ def test_where_the_tracker_loses_the_pitch_the_harmony_keeps_its_interval():
     assert abs(median_note(up, 0.5, 0.6) - 64) < 0.35                        # still a third above, not the lead's own
 
 
-@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+@pytest.mark.skipif(vh._stream is None and vh._stretch is None, reason="Signalsmith Stretch is not installed")
 def test_only_the_spans_asked_for_are_shifted_and_a_change_of_interval_keeps_its_level():
     voice = sung([60], seconds=2.0, gap=0.0)
     times, f0 = vh.track_pitch(voice, RATE)
@@ -115,8 +115,10 @@ def test_a_retuned_voice_keeps_the_leads_tone_and_level():
     assert not np.any(vh.keep_formants(lead, np.zeros_like(lead), RATE))
 
 
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch fallback is not installed")
 def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
-    # The correction dulls a third and every voice taken down for nothing; a fifth up would be a chipmunk without it.
+    # On the offline python-stretch fallback, keep_formants corrects a fifth up without dulling thirds or lower voices.
+    monkeypatch.setattr(vh, "_stream", None)
     voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
     vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
     vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)
@@ -129,6 +131,49 @@ def test_only_a_voice_taken_well_up_keeps_the_leads_tone(tmp_path, monkeypatch):
         request = vh.clean_request({"sections": {"1": [name]}}, 2)
         vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
         assert bool(corrected) is kept, name
+
+
+def test_hysteresis_and_hold_notes_ignore_vibrato_and_short_ornaments():
+    # Eb major: G (55) has a minor third (+3 -> Bb) while Ab (56) has a major third (+4 -> C).
+    scale = [0, 2, 3, 5, 7, 8, 10]
+    # Vibrato on G3 grazing 55.60 stays at +3 thanks to hysteresis (deadband past the 55.50 midpoint).
+    vibrato = 55.1 + 0.50 * np.sin(2 * np.pi * 5.5 * np.arange(100) * vh.HOP)
+    assert np.all(vh.degree_shift(vibrato, scale, 2) == 3.0)
+    # A genuine 80 ms ornament up to Ab3 (56.0) inside a held G3 is absorbed by hold_notes (min_dwell=180 ms).
+    ornament = np.full(100, 55.0)
+    ornament[40:48] = 56.0
+    raw = vh.degree_shift(ornament, scale, 2)
+    assert np.any(raw == 4.0)
+    assert np.all(vh.hold_notes(raw, midi=ornament) == 3.0)
+
+
+@pytest.mark.skipif(vh._stream is None, reason="streaming Signalsmith wrapper is not built")
+def test_streaming_retune_glides_smoothly_without_stepping():
+    # Held C4 switching from +3 to +4 at 1.0 s: streaming Signalsmith glides continuously with zero untrackable clash.
+    voice = sung([60], seconds=2.0, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    ratio = np.where(np.arange(len(f0)) < 100, 2.0 ** (3 / 12), 2.0 ** (4 / 12))
+    up = vh.retune(voice, RATE, times, f0, ratio, formant=1.04, humanise=False)
+    _, uf0 = vh.track_pitch(up, RATE)
+    # Every frame across the 0.85..1.15 s transition holds a single clean pitch (no two-pitch crossfade clash).
+    window = uf0[85:115]
+    assert np.all(window > 0)
+    midi = 69 + 12 * np.log2(window / 440.0)
+    assert abs(midi[0] - 63.0) < 0.25 and abs(midi[-1] - 64.0) < 0.25
+    assert float(np.max(np.abs(np.diff(midi)))) < 0.45      # smooth glide, never an instant 1-semitone cliff
+
+
+@pytest.mark.skipif(vh._stretch is None, reason="python-stretch is not installed")
+def test_a_shifter_library_that_refuses_a_span_falls_back_rather_than_losing_the_harmony(monkeypatch):
+    class Refuses:
+        @staticmethod
+        def signalsmith_shift_curve(*args):
+            return 1
+    monkeypatch.setattr(vh, "_stream", Refuses())
+    voice = sung([60], seconds=1.2, gap=0.0)
+    times, f0 = vh.track_pitch(voice, RATE)
+    up = vh.retune(voice, RATE, times, f0, np.full(len(f0), 2.0 ** (4 / 12)))
+    assert abs(median_note(up, 0.4, 0.8) - 64) < 0.35
 
 
 def test_the_score_sections_and_where_they_are_heard():
@@ -201,6 +246,113 @@ def test_nothing_sung_in_the_sections_is_an_error(tmp_path):
     with pytest.raises(vh.HarmonyError):
         vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC,
                 vh.clean_request({"sections": {"0": ["double"]}}, 2), RATE)
+
+
+def test_the_double_is_the_lead_itself_set_back_by_a_drifting_delay(tmp_path, monkeypatch):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.zeros((len(voice), 2), np.float32), RATE)
+    monkeypatch.setattr(vh, "_SHIFTED", vh.collections.OrderedDict())
+    monkeypatch.setattr(vh, "retune", lambda *a, **k: pytest.fail("the double is not retuned"))
+    request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0, "pan": 0}}}, 2)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
+    assert np.sqrt(np.mean(vh.read_audio(tmp_path / "out.flac", RATE) ** 2)) > 0.02           # it is there
+    # The delay: between 20 and 40 ms over a long song, never still, and moving no faster than a tape copy's would
+    # (its pitch a fraction of a semitone off at most).
+    ms = vh.adt_ms(RATE * 600, RATE)
+    assert 20.0 <= ms.min() < 23.0 and 37.0 < ms.max() <= 40.0
+    cents = 1200 * np.log2(1 + np.abs(np.diff(ms)).max() / 1000 * RATE)
+    assert 10 < cents < 60
+    # The same moment of the song drifts the same way, whether all of it is made or a section heard.
+    pulse = np.random.default_rng(0).standard_normal(RATE * 4).astype(np.float32)
+    assert np.allclose(vh.adt(pulse, RATE, 0.0)[RATE * 2:], vh.adt(pulse[RATE:], RATE, 1.0)[RATE:], atol=1e-5)
+
+
+def test_the_lead_and_its_double_are_spread_apart_as_far_as_asked(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)       # the take is its vocal alone
+    # Only a section with the double is spread; 0, both in the middle, is left out; the first takes' split is 100%.
+    ask = lambda raw: vh.clean_request({"sections": {"0": ["third_above"], "1": ["double"]}, **raw}, 2)   # noqa: E731
+    assert ask({"spread": {"0": 50, "1": 60}})["spread"] == {"1": 60}
+    assert "spread" not in ask({"spread": {"1": 0}})
+    assert ask({"split": ["1"]})["spread"] == {"1": 100}
+    for bad in (101, -5, "wide"):
+        with pytest.raises(ValueError):
+            ask({"spread": {"1": bad}})
+    lead = vh.section_lead(ABC)
+    loud = lambda x: np.sqrt(np.mean(x ** 2, axis=0))                                    # noqa: E731
+    taken = vh.read_audio(tmp_path / "vocal.flac", RATE)[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE), 0]
+    made = {}
+    for far in (0, 50, 100):
+        request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0, "pan": -100}},
+                                    "spread": {"1": far}}, 2)
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / f"{far}.flac", ABC, request, RATE)
+        out = vh.read_audio(tmp_path / f"{far}.flac", RATE)
+        verse = out[int(1.0 * RATE):int((8.0 - lead - 0.5) * RATE)]
+        made[far] = (loud(verse), out[int((8.0 - lead + 0.5) * RATE):int(15.0 * RATE)])
+    verse, chorus = made[0]
+    assert np.allclose(*verse, rtol=0.05) and np.allclose(*loud(chorus), rtol=0.05)  # 0%: both in the middle
+    _, half = made[50]
+    assert loud(half)[0] > loud(half)[1] * 1.05                                         # 50%: the lead leans left
+    _, apart = made[100]
+    left, right = loud(apart)
+    assert left > 0.05 and right > 0.05                                                  # 100%: lead left, double right
+    # The lead as loud on the left alone as it was in the middle: the same power, all in one side.
+    assert np.isclose(left, np.sqrt(2) * verse[0], rtol=0.1)
+    # The double's own Pan gives way to the spread: the lead is all that is on the left.
+    assert np.corrcoef(apart[:, 0], taken)[0, 1] > 0.99
+    assert np.corrcoef(apart[:, 1], taken)[0, 1] < 0.9
+
+
+def test_the_lead_can_be_turned_down_and_its_harmonies_follow(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    band = 0.1 * np.sin(2 * np.pi * 110 * np.arange(len(voice)) / RATE).astype(np.float32)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice + band, voice + band], axis=1), RATE)
+    assert "lead_db" not in vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": 0}, 2)
+    for bad in (-7, 3.5, "loud"):
+        with pytest.raises(ValueError):
+            vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": bad}, 2)
+    made = {}
+    for lead in (0, -6):
+        request = vh.clean_request({"sections": {"1": ["third_above"]}, "lead_db": lead,
+                                    "voices": {"third_above": {"level_db": 0, "pan": 0}}}, 2)
+        vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / f"{lead}.flac", ABC, request, RATE)
+        made[lead] = vh.read_audio(tmp_path / f"{lead}.flac", RATE)[:, 0] - band[:len(voice)]
+    lead_at = vh.section_lead(ABC)
+    loud = lambda x: float(np.sqrt(np.mean(x ** 2)))                                     # noqa: E731
+    verse = slice(RATE, int((8.0 - lead_at - 0.5) * RATE))
+    chorus = slice(int((8.0 - lead_at + 0.5) * RATE), int(15.0 * RATE))
+    # The lead alone (the verse), and the lead with its harmony (the chorus): both 6 dB down, the band as it was.
+    assert np.isclose(loud(made[-6][verse]) / loud(made[0][verse]), 10 ** (-6 / 20), rtol=0.05)
+    assert np.isclose(loud(made[-6][chorus]) / loud(made[0][chorus]), 10 ** (-6 / 20), rtol=0.05)
+    pending = vh.clean_pending({"parts": {"chorus 1": ["double"]}, "lead_db": -3}, None)
+    assert pending["lead_db"] == -3.0 and vh.resolve(pending, ABC)[0]["lead_db"] == -3.0
+
+
+def test_the_lead_can_be_moved_and_a_double_is_spread_either_side_of_it(tmp_path):
+    voice = 0.5 * sung(NOTES * 4, seconds=0.4, gap=0.1)
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voice, voice], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.stack([voice, voice], axis=1), RATE)       # the take is its vocal alone
+    assert "lead_pan" not in vh.clean_request({"sections": {"1": ["double"]}, "lead_pan": 0}, 2)
+    for bad in (-120, 101, "left"):
+        with pytest.raises(ValueError):
+            vh.clean_request({"sections": {"1": ["double"]}, "lead_pan": bad}, 2)
+    lead = vh.section_lead(ABC)
+    loud = lambda x: np.sqrt(np.mean(x ** 2, axis=0))                                    # noqa: E731
+    verse = slice(int(1.0 * RATE), int((8.0 - lead - 0.5) * RATE))
+    chorus = slice(int((8.0 - lead + 0.5) * RATE), int(15.0 * RATE))
+    request = vh.clean_request({"sections": {"1": ["double"]}, "voices": {"double": {"level_db": 0}},
+                                "lead_pan": 100, "spread": {"1": 50}}, 2)
+    vh.make(tmp_path / "dry.flac", tmp_path / "vocal.flac", tmp_path / "out.flac", ABC, request, RATE)
+    out = vh.read_audio(tmp_path / "out.flac", RATE)
+    left, right = loud(out[verse])
+    assert left < 0.01 * right                                                          # hard right, everywhere
+    assert np.isclose(right, np.sqrt(2) * loud(np.stack([voice, voice], axis=1)[verse])[0], rtol=0.1)   # as loud
+    # Spread 50% about a lead hard right: the lead halfway back towards the middle, the double still hard right.
+    left, right = loud(out[chorus])
+    assert 0.2 * right < left < right
 
 
 # ------------------------------------------------------------------ the route and the job
@@ -303,11 +455,21 @@ def test_the_job_separates_once_and_mixes_the_harmony(client, monkeypatch):
     audio = Path(first["audio_path"])
     assert audio.exists() and first["duration"] > 15
     parts = audio.parent / "harmony"
-    assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"}
+    # The vocal's pitch, followed while making it, comes too, so the new take's panel does not follow it again.
+    pitch = {p.name for p in parts.glob("vocal.pitch-*.npz")}
+    assert {p.name for p in parts.iterdir()} == {"dry.flac", "vocal.flac", "source.json"} | pitch and pitch
     assert separations == [(Path(take["audio_path"]).name, "htdemucs_ft_2s")]
     assert (Path(take["audio_path"]).parent / "harmony" / "vocal.flac").exists()   # kept beside the source
+    # The words heard on the source's vocal come with the next harmony made from it, still matching its vocal.
+    kept_words = Path(take["audio_path"]).parent / "harmony" / "vocal.words.json"
+    vocal = Path(take["audio_path"]).parent / "harmony" / "vocal.flac"
+    kept_words.write_text(json.dumps({"stamp": [vocal.stat().st_size, vocal.stat().st_mtime_ns],
+                                      "segments": [{"start": 0.0, "end": 1.0, "text": "hi", "words": [[0.0, 1.0, "hi"]]}],
+                                      "phrases": [[0.0, 1.0]]}))
     second = make({"0": ["double"]})
     assert second["status"] == "done" and len(separations) == 1               # the kept vocal was used
+    second_vocal = Path(second["audio_path"]).parent / "harmony" / "vocal.flac"
+    assert jobs.words_heard(second_vocal)["segments"][0]["text"] == "hi"
     # A harmony made from a harmony take starts from the take before any harmony.
     made = client.post(f"/api/takes/{first['id']}/vocal-harmony", json={"sections": {"0": ["double"]}}).json()
     jobs.STEM_QUEUE.get_nowait()
@@ -494,6 +656,11 @@ def test_harmony_is_asked_for_by_section_of_the_score_or_of_the_words():
                                    two_choruses)
     assert resolved == {"sections": {"2": ["double"]}, "voices": {"double": {"level_db": -9.0, "pan": 20}}}
     assert missing == ["chorus 3"]
+    # The lead and its double spread in the second chorus of the words: in the plan's second chorus.
+    pending = vh.clean_pending({"parts": {"chorus 2": ["double"], "verse 1": ["third_above"]},
+                                "spread": {"chorus 2": 70, "verse 1": 40}}, None)
+    assert pending["spread"] == {"chorus 2": 70}
+    assert vh.resolve(pending, two_choruses)[0]["spread"] == {"2": 70}
 
 
 def test_a_new_take_carries_its_harmony_to_the_render(client):
@@ -735,3 +902,17 @@ def test_an_agent_adds_harmony_to_a_finished_take(client):
     assert seen["harmony_made_from"] == take["id"]
     error, said = mcp_call(client, "add_vocal_harmony", take_id=take["id"], sections={"bridge": ["double"]})
     assert error and "verse 1, chorus 1" in said
+
+
+def test_the_log_says_which_shifter_harmony_uses(monkeypatch, caplog):
+    caplog.set_level("INFO", logger="yue2.vocalharmony")
+    monkeypatch.setattr(vh, "_stream", object())
+    monkeypatch.setattr(vh, "_stream_from", "/lib/libsignalsmith_stream.so")
+    vh.log_shifter()
+    assert "streaming Signalsmith shifter (/lib/libsignalsmith_stream.so)" in caplog.text
+    caplog.clear()
+    monkeypatch.setattr(vh, "_stream", None)
+    monkeypatch.setattr(vh, "_stretch", object())
+    monkeypatch.setattr(vh, "_stream_from", "")
+    vh.log_shifter()
+    assert [r.levelname for r in caplog.records] == ["WARNING"] and "python-stretch" in caplog.text

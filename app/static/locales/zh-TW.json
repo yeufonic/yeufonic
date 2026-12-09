@@ -3702,5 +3702,12 @@
  "Hearing the words": "正在辨識歌詞",
  "the words are given by section": "詞按段落給出",
  "too many runs of words": "詞段過多",
- "each run of words is the seconds it starts and ends at": "每個詞段由其開始和結束的秒數表示"
+ "each run of words is the seconds it starts and ends at": "每個詞段由其開始和結束的秒數表示",
+ "Lead vocal": "主唱",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "主唱的音量必須在 {LEAD_MIN} 到 {LEAD_MAX} dB 之間",
+ "Spread {value}%": "展開 {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "主唱與疊唱分開的程度：從兩者都在中間，到主唱最左、疊唱最右",
+ "Spread, by section": "展開（按段）",
+ "the lead and its double are spread from 0 to 100%": "主唱與疊唱的展開範圍是 0 到 100%",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "主唱的位置必須在 {PAN_MIN}（左）到 {PAN_MAX}（右）之間"
 }

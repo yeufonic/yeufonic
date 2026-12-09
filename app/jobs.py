@@ -4115,6 +4115,11 @@ async def run_harmony_job(take_id: str) -> None:
         if ref_gone(take_id):
             remove_tree(dest.parent)
             return
+        # What was learnt from those vocals too (their words as heard, their pitch, which making this one may have
+        # just followed): the same audio, so the harmony panel on the new take does not hear or follow it again.
+        # Each checks its vocal's size and date, which a link keeps.
+        for kept in [*src["parts"].glob("*.words.json"), *src["parts"].glob("*.pitch-*.npz")]:
+            _link_or_copy(kept, parts / kept.name)
         level = await asyncio.to_thread(loudness, dest)
         normalised, normalised_to, playing = 0, None, dest
         if take.get("normalise"):

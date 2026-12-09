@@ -3702,5 +3702,12 @@
  "Hearing the words": "Der Text wird angehört",
  "the words are given by section": "die Wörter werden nach Teil angegeben",
  "too many runs of words": "zu viele Wortfolgen",
- "each run of words is the seconds it starts and ends at": "jede Wortfolge besteht aus den Sekunden, an denen sie beginnt und endet"
+ "each run of words is the seconds it starts and ends at": "jede Wortfolge besteht aus den Sekunden, an denen sie beginnt und endet",
+ "Lead vocal": "Leadgesang",
+ "the lead's level must be between {LEAD_MIN} and {LEAD_MAX} dB": "der Pegel der Hauptstimme muss zwischen {LEAD_MIN} und {LEAD_MAX} dB liegen",
+ "Spread {value}%": "Spreizung {value}%",
+ "How far apart the lead and its double are: from both in the middle to the lead hard left and the double hard right": "Wie weit Hauptstimme und Doppelung auseinander liegen: von beiden in der Mitte bis zur Hauptstimme ganz links und der Doppelung ganz rechts",
+ "Spread, by section": "Spreizung je Abschnitt",
+ "the lead and its double are spread from 0 to 100%": "Hauptstimme und Doppelung werden von 0 bis 100% gespreizt",
+ "the lead's place must be between {PAN_MIN} (left) and {PAN_MAX} (right)": "die Position der Hauptstimme muss zwischen {PAN_MIN} (links) und {PAN_MAX} (rechts) liegen"
 }

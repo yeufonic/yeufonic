@@ -797,14 +797,20 @@ YuE2 sings one line. **Vocal harmony**, on the editor's Score page of a song or 
 the sections you choose, sung by the take's own voice:
 
 1. Pick voices for a section: **Third above**, **Third below**, **Sixth below**, **Fifth above**, **Octave below** or
-   **Double** (the same line sung again). Up to three for each section, or from one to six with **Harmony voices per
+   **Double** (the same line sung again, as a double-tracked vocal: the lead itself, a little late and drifting in
+   time and pitch as a tape copy does, so it is heard as a second voice). Where a section has a double, its **Spread**
+   sets how far apart the two are: at 0% both are in the middle; at 100% the lead is hard left and the double hard
+   right, as on many records of the sixties. Up to three for each section, or from one to six with **Harmony voices per
    section** in Settings, under Audio, Takes & Stems; a third above and a sixth below on the choruses is a good start.
 2. Each voice you picked gets a **Level** against the lead and a **Pan**, where it sits from left to right. They hold
-   in every section the voice sings in; double-click a slider to put it back. Let go of one while an audition plays
+   in every section the voice sings in; double-click a slider to put it back. **Lead vocal** above them turns the
+   take's own vocal down (to −6 dB) or up (to +3 dB) in the new take, its harmonies with it, for a take whose vocal
+   sits too far forward, and its **Pan** moves it from the middle; a double is spread either side of it. Let go of one while an audition plays
    and it carries on with the new mix.
 3. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
    waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in the same
-   space, and this one stays as it is. A section with a harmony is marked; its **Clear** takes the harmony off, and
+   space, and this one stays as it is. As with **Render this score**, the editor closes and the new take is chosen in
+   the library while it is made; edit it to change its harmonies again. A section with a harmony is marked; its **Clear** takes the harmony off, and
    **Clear all** takes it off every section.
 
 **Choosing the words.** On a take with its audio, a voice can sing just some of a section's words:
