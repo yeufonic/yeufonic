@@ -129,3 +129,45 @@ def test_the_lead_vocal_level_is_sent_and_an_audition_follows_it(page):
     assert page.evaluate("() => window.__asked[window.__asked.length - 1].lead_pan") == 30
     assert page.evaluate("() => $('harmony-mix').querySelector('[data-hleadpan-word]').textContent") == "30% right"
     page.evaluate("() => stopVocalHarmonyAudition()")
+
+
+def test_audition_stops_when_editor_closes_or_main_transport_plays(page):
+    page.evaluate(SETUP)
+    # 1. Closing the editor stops a playing audition.
+    page.evaluate("""() => {
+      $('editor-modal').classList.remove('hidden');
+      document.body.classList.add('editor-open');
+      auditionVocalHarmony('1');
+    }""")
+    page.wait_for_function("() => VocalHarmony.player && !VocalHarmony.player.paused")
+    player1 = page.evaluate_handle("() => VocalHarmony.player")
+    page.evaluate("() => closeEditor()")
+    assert page.evaluate("(p) => p.paused", player1)
+    assert page.evaluate("() => VocalHarmony.player === null && VocalHarmony.hearing === null")
+
+    # 2. Starting playback on the main transport stops a playing audition.
+    page.evaluate("() => auditionVocalHarmony('1')")
+    page.wait_for_function("() => VocalHarmony.player && !VocalHarmony.player.paused")
+    player2 = page.evaluate_handle("() => VocalHarmony.player")
+    page.evaluate("() => $('audio').dispatchEvent(new Event('play'))")
+    assert page.evaluate("(p) => p.paused", player2)
+    assert page.evaluate("() => VocalHarmony.player === null && VocalHarmony.hearing === null")
+
+    # 3. Starting an audition pauses the main transport if it was playing.
+    page.evaluate("""() => {
+      const rate = 8000, frames = rate * 4;
+      const wav = new DataView(new ArrayBuffer(44 + frames * 2));
+      const text = (at, s) => { for (let i = 0; i < s.length; i++) { wav.setUint8(at + i, s.charCodeAt(i)); } };
+      text(0, 'RIFF'); wav.setUint32(4, 36 + frames * 2, true); text(8, 'WAVE'); text(12, 'fmt ');
+      wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true);
+      wav.setUint32(28, rate * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+      text(36, 'data'); wav.setUint32(40, frames * 2, true);
+      const url = URL.createObjectURL(new Blob([wav.buffer], { type: 'audio/wav' }));
+      $('audio').src = url;
+      return $('audio').play();
+    }""")
+    page.wait_for_function("() => !$('audio').paused")
+    page.evaluate("() => auditionVocalHarmony('1')")
+    page.wait_for_function("() => VocalHarmony.player && !VocalHarmony.player.paused")
+    assert page.evaluate("() => $('audio').paused")
+    page.evaluate("() => stopVocalHarmonyAudition()")

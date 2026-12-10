@@ -426,6 +426,108 @@ async def describe_song_style(title: str, lyrics_text: str = "", artist: str = "
     return tags
 
 
+STYLE_EXPANSION_SYSTEM = (
+    "You are an expert music producer, arranger, and audio prompt engineer for the YuE2 AI music generator. "
+    "Expand the user's style idea into one rich, vivid, comma-separated line of specific musical descriptors. "
+    "Output only the comma-separated style prompt on a single line: no titles, no explanations, no bullet points, no markdown."
+)
+
+
+def build_style_prompt(prompt: str, *, instrumental: bool = False) -> str:
+    """Build a detailed prompt asking an LLM (external or local Gemma) to expand a brief
+    style idea into a rich, specific YuE2 musical style prompt."""
+    seed = " ".join((prompt or "").split())
+    vocal_rule = (
+        "- Instrumental only: no vocals or singing. Describe the lead melodic instruments and solo phrasing instead"
+        if instrumental else
+        "- Vocal character, timbre, phrasing, delivery and harmonies (preserve any vocal gender, tone or style the seed asks for; if the seed asks for instrumental, keep it instrumental)"
+    )
+    return (
+        "Expand this musical style idea into a highly detailed, evocative style prompt for the YuE2 music generator:\n"
+        f"Seed style: {seed}\n\n"
+        "Preserve and build faithfully on every genre, era, instrument, mood, key, tempo or vocal detail in the seed, "
+        "and flesh it out with concrete musical detail across all of these dimensions:\n"
+        "- Specific subgenre, era, and regional or scene colour (avoid generic labels alone)\n"
+        "- Exact lead and backing instruments, specific timbres, tones and playing techniques "
+        "(e.g. fingerpicked acoustic guitar, Juno-106 analog synth pads, Fender Rhodes, muted trumpet, slap bass, legato strings)\n"
+        "- Rhythm section, drum feel, percussion details, bass groove and specific tempo (BPM) if none was given\n"
+        "- Harmonic colour, arrangement texture and dynamic arc (e.g. jazz seventh chords, sparse intimate verses building to anthemic chorus)\n"
+        "- Production, mix, spatial and sonic aesthetics (e.g. warm analog tape saturation, lush hall reverb, crisp modern punch, wide stereo guitars, close-mic clarity)\n"
+        "- Vivid mood, energy and atmosphere\n"
+        f"{vocal_rule}\n\n"
+        "Write 12 to 18 dense, concrete, comma-separated musical phrases on a single line (roughly 250 to 500 characters). "
+        "Output ONLY the comma-separated style prompt."
+    )
+
+
+def clean_rich_style(raw: str, max_chars: int = 800) -> str:
+    """Tidy an LLM's expanded style reply into one clean comma-separated line, preserving natural casing."""
+    text = (raw or "").replace("\r", "").strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("```")]
+    if not lines:
+        return ""
+
+    # Drop an introductory preamble line like "Here is an expanded style prompt:"
+    if len(lines) > 1 and re.match(
+        r"^(?:here(?:'s| is| are)|expanded|detailed|rich|style\s*prompt|tags?|style|output)\b.*:$",
+        lines[0],
+        re.IGNORECASE,
+    ):
+        lines = lines[1:]
+
+    bullet_re = re.compile(r"^(?:[-*•]|\d+[.)])\s+")
+    if len(lines) > 1 and all(bullet_re.match(line) for line in lines):
+        text = ", ".join(bullet_re.sub("", line).strip() for line in lines)
+    else:
+        text = lines[0]
+
+    text = text.strip().strip("\"'`")
+    text = re.sub(
+        r"^(?:expanded\s+style|style\s+prompt|musical\s+style|tags?|style|genre)\s*:\s*",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = text.replace("**", "").replace("*", "").replace("`", "").strip().strip("\"'")
+
+    seen: set[str] = set()
+    tags: list[str] = []
+    for raw_tag in text.split(","):
+        tag = " ".join(raw_tag.split()).strip(" .;")
+        key = tag.lower()
+        if tag and key not in seen:
+            seen.add(key)
+            tags.append(tag)
+
+    # Fit within max_chars on a whole-tag boundary where possible.
+    out: list[str] = []
+    length = 0
+    for tag in tags:
+        extra = len(tag) + (2 if out else 0)
+        if out and length + extra > max_chars:
+            break
+        out.append(tag)
+        length += extra
+    return ", ".join(out)[:max_chars]
+
+
+async def expand_style(prompt: str, *, instrumental: bool = False) -> str:
+    """Expand a brief style idea into a rich, detailed YuE2 style prompt using the external LLM."""
+    user_prompt = build_style_prompt(prompt, instrumental=instrumental)
+    log.info("Starting external LLM style expansion (instrumental=%s, seed='%s')", instrumental, (prompt or "")[:50])
+    messages = [
+        {"role": "system", "content": STYLE_EXPANSION_SYSTEM},
+        {"role": "user", "content": user_prompt},
+    ]
+    # Room for a thinking model's thought as well as the style line (see chat_complete).
+    reply = await chat_complete(messages, temperature=0.75, max_tokens=2048)
+    result = clean_rich_style(reply)
+    if not re.search(r"[A-Za-z]{3}", result):
+        raise RuntimeError(f"the model returned no usable style ({reply.strip()[:40]!r})")
+    log.info("Finished external LLM style expansion (%d chars): %s", len(result), result[:100])
+    return result
+
+
 # The tags a corpus draft may use: YuE2's own section names.
 SECTION_NAMES = {"intro": "Intro", "verse": "Verse", "pre-chorus": "Pre-Chorus", "prechorus": "Pre-Chorus",
                  "chorus": "Chorus", "bridge": "Bridge", "outro": "Outro"}

@@ -34,7 +34,7 @@ POLL = 2.0                               # how often it looks while waiting
 INTERPRETATIONS = ("standard", "tight", "loose", "settled", "restless", "wide")
 HARMONY = ("familiar", "varied", "colourful", "adventurous", "outside")
 VARIETY = ("calm", "normal", "lively", "bold", "quirky", "wild")
-NEW_INTERPRETATION, NEW_HARMONY = "standard", "varied"        # where a new take starts in the page
+NEW_INTERPRETATION, NEW_COVER_INTERPRETATION, NEW_HARMONY = "wide", "standard", "varied"        # where a new take starts in the page
 LYRIC_SHAPES = ("verse-chorus-bridge", "verse-chorus", "intro-outro", "story", "pop-pre-chorus", "hook-first", "short", "hip-hop",
                 "double-bridge", "interlude", "full-pop")
 LYRIC_FEELS = ("natural", "regular", "spoken", "loose", "punchy", "flowing")
@@ -43,7 +43,7 @@ _INTERPRETATION = {"interpretation": {
     "type": "string", "enum": list(INTERPRETATIONS),
     "description": "How the notes are performed: standard (YuE2's usual reading), tight (controlled, polished), loose (rougher, "
                    "spontaneous), settled (sits in a groove), restless (keeps moving, avoids repeating), wide (less obvious "
-                   f"sounds). Default {NEW_INTERPRETATION}, where a new take starts in the app."}}
+                   f"sounds). Default {NEW_INTERPRETATION} for songs and instrumentals, {NEW_COVER_INTERPRETATION} for covers."}}
 _PLANNING = {
     "harmony": {"type": "string", "enum": list(HARMONY),
                 "description": "How adventurous the chords are: familiar (often one loop), varied (avoids repeating chords, stays "
@@ -989,11 +989,13 @@ def _whole(args: dict, key: str) -> int:
         raise ApiRefused(f"{key} must be a whole number") from None
 
 
-async def _shape(api: Api, args: dict, body: dict, planning: bool = False, song: bool = False, new: bool = True) -> None:
+async def _shape(api: Api, args: dict, body: dict, planning: bool = False, song: bool = False, new: bool = True,
+                 cover: bool = False) -> None:
     """Put the settings that shape a take into a request, by the names the page shows. A new take starts where the page's
-    does (Varied, Wide; Familiar on an engine without the harmony node, which cannot go higher); anything left out of a
-    request about an existing take keeps what that take has."""
-    interpretation = _one_of(args, "interpretation", INTERPRETATIONS, NEW_INTERPRETATION if new else None)
+    does (Varied, Wide for songs and instrumentals, Standard for covers; Familiar on an engine without the harmony node,
+    which cannot go higher); anything left out of a request about an existing take keeps what that take has."""
+    default_interp = (NEW_COVER_INTERPRETATION if cover else NEW_INTERPRETATION) if new else None
+    interpretation = _one_of(args, "interpretation", INTERPRETATIONS, default_interp)
     if interpretation:
         body["interpretation"] = interpretation
     if planning:
@@ -1193,7 +1195,7 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
             if space:
                 body["space_id"] = space
             await _with_lora(api, args, body)
-            await _shape(api, args, body)
+            await _shape(api, args, body, cover=True)
             await _with_voice(api, args, body)
             asked = _harmony_asked(args.get("vocal_harmony"))
             if asked:

@@ -487,15 +487,24 @@ def _snapped(changes: np.ndarray, start: float, end: float) -> tuple[float, floa
     return at, max(at, to)
 
 
-def wanted_spans(abc: str | None, sections: dict[str, list[str]], duration: float) -> list[tuple[float, float, list[str]]]:
-    """Where in the audio each chosen section is, with its voices: the score's times moved by the lead."""
-    spans = section_spans(abc)
-    lead = section_lead(abc)
+def wanted_spans(abc: str | None, sections: dict[str, list[str]], duration: float,
+                 windows: list[tuple[int, float, float]] | None = None) -> list[tuple[float, float, list[str]]]:
+    """Where in the audio each chosen section is, with its voices: pre-snapped `windows` when given
+    (aligned to where the lyrics' sections are actually sung), else the score's times moved by the lead."""
+    by_index = {int(idx): (float(s), float(e)) for idx, s, e in windows} if windows is not None else None
+    spans = None if by_index is not None else section_spans(abc)
+    lead = 0.0 if by_index is not None else section_lead(abc)
     out = []
     for key, voices in sections.items():
         index = int(key)
         if index == -1:
             out.append((0.0, duration + 1.0, voices))
+        elif by_index is not None:
+            if index in by_index:
+                start, end = by_index[index]
+                if index == len(windows) - 1:
+                    end = max(end, duration + 1.0)
+                out.append((start, end, voices))
         elif 0 <= index < len(spans):
             _, start, end = spans[index]
             out.append((0.0 if index == 0 else max(0.0, start - lead), end - lead if index < len(spans) - 1 else duration + 1.0, voices))
@@ -1406,7 +1415,33 @@ def pitch_track(lead: np.ndarray, rate: int, vocal: Path | None = None) -> tuple
     return times, f0
 
 
-def spread_curves(abc: str | None, request: dict, n: int, rate: int):
+def _spread_edges_for_phrases(a: float, b: float, sung: list[tuple[float, float]], duration: float) -> tuple[float, float]:
+    """Extend a Double section's spread span to cover any kept phrase that starts early or runs past
+    the nominal boundary, so the stereo glide finishes in the silence before the first syllable
+    instead of ramping in mid-line."""
+    kept = kept_phrases(sung, [(a, b)])
+    if not kept:
+        return a, b
+    half_s = SPREAD_GLIDE / 2.0
+    first_start, last_end = kept[0][0], kept[-1][1]
+    if first_start < a + half_s:
+        prev_end = max((pe for _, pe in sung if pe <= first_start - 1e-6), default=None)
+        target_a = max(0.0, first_start - half_s)
+        if prev_end is not None:
+            target_a = max(prev_end, target_a)
+        a = min(a, target_a)
+    if last_end > b - half_s:
+        next_start = min((ps for ps, _ in sung if ps >= last_end + 1e-6), default=None)
+        target_b = min(duration, last_end + half_s)
+        if next_start is not None:
+            target_b = min(next_start, target_b)
+        b = max(b, target_b)
+    return a, b
+
+
+def spread_curves(abc: str | None, request: dict, n: int, rate: int, *,
+                  sung: list[tuple[float, float]] | None = None,
+                  windows: list[tuple[int, float, float]] | None = None):
     """Where the double sings and how far apart it and the lead are (request["spread"]), sample by sample: (`double`,
     1 in a section with the double; `lead`, 1 in one with the two apart at all; `apart`, 0-1, how far), each gliding
     over SPREAD_GLIDE at the edges of a section (or over its chosen words when Words limits the double).  None where
@@ -1419,13 +1454,16 @@ def spread_curves(abc: str | None, request: dict, n: int, rate: int):
     double, lead, apart = (np.zeros(n, np.float32) for _ in range(3))
     sec_half = int(SPREAD_GLIDE * rate / 2)
     word_half = min(sec_half, int(0.12 * rate))
+    duration = n / rate
     for key in sections:
         chosen_words = (words.get(key) or {}).get(DOUBLE)
         if chosen_words is not None:
             ranges = [(float(a), float(b)) for a, b in chosen_words]
             half = word_half
         else:
-            ranges = [(a, b) for a, b, _ in wanted_spans(abc, {key: [DOUBLE]}, n / rate)]
+            ranges = [(a, b) for a, b, _ in wanted_spans(abc, {key: [DOUBLE]}, duration, windows=windows)]
+            if sung:
+                ranges = [_spread_edges_for_phrases(a, b, sung, duration) for a, b in ranges]
             half = sec_half
         for a, b in ranges:
             lo, hi = max(0, int(a * rate) - half), min(n, int(b * rate) + half)
@@ -1449,11 +1487,17 @@ def spread_curves(abc: str | None, request: dict, n: int, rate: int):
 class _Sung:
     """A separated vocal, read and followed once: what every voice is made from."""
 
-    def __init__(self, song: np.ndarray, voc: np.ndarray, rate: int, abc: str | None, request: dict, vocal: Path | None):
+    def __init__(self, song: np.ndarray, voc: np.ndarray, rate: int, abc: str | None, request: dict, vocal: Path | None,
+                 windows: list[tuple[int, float, float]] | None = None):
         n = min(len(song), len(voc))
         self.song, self.rate, self.n = song[:n], rate, n
         self.vocal_key = None     # set for an audition, whose voices are remembered (_sound)
         self.lead = voc[:n].mean(axis=1)
+        self.times, tracked = pitch_track(self.lead, rate, vocal)
+        # The tracker's slips taken out before anything is retuned to them (clean_pitch).
+        self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
+        self.midi = smooth_midi(self.f0)
+        self.sung = phrases(self.times, self.f0)
         # The lead turned up or down (lead_db): the separated lead added to the take, or taken out of it, in part (a
         # new array: an audition's song is kept for the next).
         self.lead_gain = np.float32(10 ** (float(request.get("lead_db") or 0.0) / 20))
@@ -1463,7 +1507,7 @@ class _Sung:
         # goes right: the separated lead taken out of the middle and put back there, as loud as it was (constant
         # power: in the middle it is in both sides at once, √2 of each when it is in one).  Left alone elsewhere.
         self.lead_pan = float(request.get("lead_pan") or 0) / 100.0
-        self.spread = spread_curves(abc, request, n, rate)
+        self.spread = spread_curves(abc, request, n, rate, sung=self.sung, windows=windows)
         lead_in, apart = (self.spread[1], self.spread[2]) if self.spread is not None else (None, None)
         if self.lead_pan:
             lead_in = np.ones(n, np.float32)
@@ -1471,10 +1515,6 @@ class _Sung:
             where = np.clip(self.lead_pan - (apart if apart is not None else 0.0), -1.0, 1.0)
             moved = pan(self.lead * np.float32(math.sqrt(2.0)), where) - voc[:n]
             self.song = self.song + lead_in[:, None] * self.lead_gain * moved
-        self.times, tracked = pitch_track(self.lead, rate, vocal)
-        # The tracker's slips taken out before anything is retuned to them (clean_pitch).
-        self.f0, self.held, self.dropped, self.fixed = clean_pitch(tracked)
-        self.midi = smooth_midi(self.f0)
         self.scale, self.key_from = scale_of(abc, self.midi)
         # Notes written in the Harmony lane take the place of the voices chosen for their sections.
         sung_midi = np.where(self.f0 > 0, self.midi, np.nan)
@@ -1495,8 +1535,7 @@ class _Sung:
                     chosen[k] = [v for v in chosen[k] if v != name]
                     self.word_spans.setdefault(name, []).extend(_snapped(changes, lo, hi) for lo, hi in ranges)
             chosen = {k: v for k, v in chosen.items() if v}
-        self.spans = wanted_spans(abc, chosen, n / rate)
-        self.sung = phrases(self.times, self.f0)
+        self.spans = wanted_spans(abc, chosen, n / rate, windows=windows)
         self.sung_midi = sung_midi
         self.request = request
         # Each voice that is wanted anywhere; each section keeps its own voices.
@@ -1629,7 +1668,7 @@ def _guarded(mix: np.ndarray, what: str) -> np.ndarray:
 
 
 def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rate: int, bits: int = 16,
-         progress=None) -> dict:
+         progress=None, windows: list[tuple[int, float, float]] | None = None) -> dict:
     """The take `dry` with harmony voices made from its separated `vocal`, written to `dest`.  Returns what was
     done, for the log."""
     started = time.time()
@@ -1641,7 +1680,7 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
     say(0.05, label="Reading the take")
     song, voc = read_audio(dry, rate), read_audio(vocal, rate)
     say(0.15, label="Following the sung pitch")
-    sung = _Sung(song, voc, rate, abc, request, vocal)
+    sung = _Sung(song, voc, rate, abc, request, vocal, windows=windows)
     bus, used = sung.voices(say=say)
     if not (sung.names or sung.written) or not np.any(bus):
         raise HarmonyError("nothing is sung in the sections chosen, so there is nothing to harmonise")
@@ -1656,7 +1695,7 @@ def make(dry: Path, vocal: Path, dest: Path, abc: str | None, request: dict, rat
 
 
 def stems(dry: Path, vocal: Path, played: Path, abc: str | None, request: dict, rate: int, work: Path,
-          say=None) -> tuple[list[tuple[str, Path]], Path | None]:
+          say=None, windows: list[tuple[int, float, float]] | None = None) -> tuple[list[tuple[str, Path]], Path | None]:
     """A harmony take as stems (#90): each harmony voice on its own, dry, and the take before its harmony, so the
     lead can be separated with none of the harmony in it; where the harmonies have a room (ROOM_WET), the room of all
     of them as one more, "room".  Each is made as `make` made it, then given the one gain that turns their mix into
@@ -1668,7 +1707,7 @@ def stems(dry: Path, vocal: Path, played: Path, abc: str | None, request: dict, 
             say(frac, "Singing the harmony")
 
     song, voc = read_audio(dry, rate), read_audio(vocal, rate)
-    sung = _Sung(song, voc, rate, abc, request, vocal)
+    sung = _Sung(song, voc, rate, abc, request, vocal, windows=windows)
     raw: list[tuple[str, Path]] = []
 
     def keep(name: str, part: np.ndarray) -> None:
@@ -1730,15 +1769,21 @@ def lost_words(stats: dict) -> str:
 AUDITION_BEFORE, AUDITION_AFTER = 1.0, 1.5     # seconds of the take heard around an auditioned section
 
 
-def _audition_window(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int):
+def _audition_window(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int,
+                     windows: list[tuple[int, float, float]] | None = None):
     song, voc = read_audio_kept(dry, rate), read_audio_kept(vocal, rate)
-    sung = _Sung(song, voc, rate, abc, request, vocal)
+    sung = _Sung(song, voc, rate, abc, request, vocal, windows=windows)
     sung.vocal_key = _file_key(vocal)
     written = int(section) in sung.written_sections
-    picked = wanted_spans(abc, {section: request["sections"].get(section) or ([WRITTEN] if written else [])}, sung.n / rate)
+    picked = wanted_spans(abc, {section: request["sections"].get(section) or ([WRITTEN] if written else [])},
+                          sung.n / rate, windows=windows)
     if not picked or not picked[0][2]:
         raise HarmonyError("choose a harmony voice for this section first")
     a, b, _ = picked[0]
+    kept = kept_phrases(sung.sung, [(a, b)])
+    if kept:
+        a = min(a, kept[0][0])
+        b = max(b, kept[-1][1])
     first = max(0, int((a - AUDITION_BEFORE) / HOP))
     last = int(math.ceil(min(sung.n / rate, b + AUDITION_AFTER) / HOP))
     return sung, first, last
@@ -1754,10 +1799,11 @@ def _edges(n: int, rate: int) -> np.ndarray:
     return gain
 
 
-def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int) -> tuple[np.ndarray, float]:
+def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int,
+             windows: list[tuple[int, float, float]] | None = None) -> tuple[np.ndarray, float]:
     """One section of the take with its harmony, as `make` would mix it (the whole request is given, so each voice is
     set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
-    sung, first, last = _audition_window(dry, vocal, abc, request, section, rate)
+    sung, first, last = _audition_window(dry, vocal, abc, request, section, rate, windows=windows)
     bus, _ = sung.voices(first, last)
     if not np.any(bus):
         raise HarmonyError("nothing is sung in this section, so there is nothing to harmonise")

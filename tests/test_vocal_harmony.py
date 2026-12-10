@@ -942,3 +942,64 @@ def test_the_log_says_which_shifter_harmony_uses(monkeypatch, caplog):
     monkeypatch.setattr(vh, "_stream_from", "")
     vh.log_shifter()
     assert [r.levelname for r in caplog.records] == ["WARNING"] and "python-stretch" in caplog.text
+
+
+def test_replan_and_rearrange_carry_vocal_harmony_from_an_edited_take(client):
+    take = heard_take(lyrics=LYRICS, vocal_harmony=json.dumps({"sections": {"1": ["third_above"]}, "voices": MIX}))
+    # Replanning a finished take makes a new take beside it and stores the carried-over parts.
+    replanned = client.post(f"/api/takes/{take['id']}/replan", json={
+        "vocal_harmony": {"parts": {"chorus 1": ["third_above"]}, "voices": MIX, "lead_db": -1.5},
+    })
+    assert replanned.status_code == 200, replanned.text
+    new_plan = one("SELECT * FROM takes WHERE id = ?", (replanned.json()["id"],))
+    assert new_plan["id"] != take["id"]
+    assert new_plan["vocal_harmony_from"] is None
+    assert json.loads(new_plan["vocal_harmony"]) == {
+        "parts": {"chorus 1": ["third_above"]}, "voices": MIX, "lead_db": -1.5,
+    }
+
+    # Invalid harmony on replan is rejected before creating a copy.
+    bad = client.post(f"/api/takes/{take['id']}/replan", json={"vocal_harmony": {"parts": {"chorus 1": ["choir"]}}})
+    assert bad.status_code == 400
+
+    # Rearranging (Render this score) carries section harmonies onto the new rendered take.
+    rearranged = client.post(f"/api/takes/{take['id']}/rearrange", json={
+        "abc": ABC,
+        "vocal_harmony": {"sections": {"1": ["third_above", "double"]}, "spread": {"1": 60}, "voices": MIX},
+    })
+    assert rearranged.status_code == 200, rearranged.text
+    new_take = one("SELECT * FROM takes WHERE id = ?", (rearranged.json()["id"],))
+    assert new_take["id"] != take["id"]
+    stored = json.loads(new_take["vocal_harmony"])
+    assert stored["sections"] == {"1": ["third_above", "double"]}
+    assert stored["spread"] == {"1": 60}
+
+    # Clearing harmonies ({}) leaves the new take without harmonies.
+    cleared = client.post(f"/api/takes/{take['id']}/rearrange", json={"abc": ABC, "vocal_harmony": {}})
+    assert cleared.status_code == 200, cleared.text
+    assert one("SELECT vocal_harmony FROM takes WHERE id = ?", (cleared.json()["id"],))["vocal_harmony"] is None
+
+
+def test_double_spread_reaches_full_before_an_early_starting_phrase():
+    """When a section's first phrase starts earlier than the score's nominal boundary (kept whole by
+    kept_phrases), spread_curves pulls the glide earlier so stereo doubling is at 100% from the first syllable."""
+    rate = 1000
+    n = 20 * rate
+    # Section 1 nominal window starts around ~7.3s in ABC, while the singer begins that line at 6.5s.
+    windows = [(0, 0.0, 7.5), (1, 7.5, 20.0)]
+    sung = [(1.0, 4.0), (6.6, 9.6), (10.2, 13.0)]
+    req = {"sections": {"1": ["double"]}, "spread": {"1": 100}}
+    dbl, lead_in, apart = vh.spread_curves(ABC, req, n, rate, sung=sung, windows=windows)
+    # Already at 100% by the very start of the early phrase (6.6s), and 0% during the earlier phrase (4.0s).
+    assert apart[int(4.0 * rate)] == 0.0
+    assert dbl[int(6.6 * rate)] >= 0.99
+    assert lead_in[int(6.6 * rate)] >= 0.99
+    assert apart[int(6.6 * rate)] >= 0.99
+
+
+def test_wanted_spans_uses_snapped_section_windows():
+    """Snapped windows (aligned to where each lyric section is actually sung) take precedence over
+    the score's nominal clock in wanted_spans."""
+    windows = [(0, 0.0, 5.2), (1, 5.2, 12.4)]
+    spans = vh.wanted_spans(ABC, {"1": ["third_above", "double"]}, 14.0, windows=windows)
+    assert spans == [(5.2, 15.0, ["third_above", "double"])]

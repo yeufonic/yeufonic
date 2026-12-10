@@ -1446,6 +1446,7 @@ button.icon { width: 42px; padding: 8px 0; text-align: center; }
 /* The style menu and, beside it, the button that keeps the style in the box. */
 .style-pick-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .style-pick-row .style-picker { margin-top: 0; flex: 1; min-width: 0; width: auto; }
+.style-pick-row #style-write,
 .style-pick-row #style-save { flex: 0 0 auto; }
 .style-picker {
   margin-top: 8px;

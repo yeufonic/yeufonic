@@ -409,7 +409,7 @@
               <div id="source-tempo" class="status"></div>
             </div>
 
-            <div class="field">
+            <div class="field" id="style-field">
               <label>Style</label>
               <textarea id="style" class="style-box" rows="1" autocomplete="off" title="Drag the corner to show more of the style"></textarea>
               <div class="style-pick-row">
@@ -420,7 +420,18 @@
                   </button>
                   <div id="style-picker-menu" class="source-picker-menu style-picker-menu hidden" role="listbox"></div>
                 </div>
+                <button type="button" class="chip action" id="style-write" title="Expand what is in the style box into a rich musical style prompt">Write style</button>
                 <button type="button" class="chip action" id="style-save" title="Save this style to use again">Save</button>
+              </div>
+              <div id="style-write-job" class="hear-job hidden">
+                <div class="bar indeterminate"><div id="style-write-bar"></div></div>
+                <div class="hear-job-line">
+                  <span id="style-write-stage" class="muted">Writing style…</span>
+                  <span style="display:inline-flex;gap:8px;align-items:center">
+                    <span id="style-write-time" class="muted"></span>
+                    <button type="button" id="style-write-stop-btn" class="chip action compact">stop</button>
+                  </span>
+                </div>
               </div>
               <div id="lora-presets-wrap" class="hidden" style="margin-top: 8px;">
                 <div id="lora-presets-label" class="muted small" style="margin-bottom: 4px;"></div>
@@ -536,12 +547,12 @@
                 <div class="field">
                   <label for="interpretation">Interpretation</label>
                   <select id="interpretation">
-                    <option value="standard" selected>Standard</option>
+                    <option value="standard">Standard</option>
                     <option value="tight">Tight</option>
                     <option value="loose">Loose</option>
                     <option value="settled">Settled</option>
                     <option value="restless">Restless</option>
-                    <option value="wide">Wide</option>
+                    <option value="wide" selected>Wide</option>
                   </select>
                   <div id="interpretation-hint" class="hint"></div>
                 </div>
@@ -657,7 +668,7 @@
               <button id="harmony-make" class="ghost">Create take with new harmonies</button>
               <button id="harmony-clear-all" class="ghost hidden" title="Take the harmony off every section">Clear all</button>
             </div>
-            <p id="harmony-make-hint" class="hint hidden">Note: click Create take with new harmonies to create a new take that retains the original rendition with the addition of your selected harmonies. Render this score will render the song again without them.</p>
+            <p id="harmony-make-hint" class="hint">Selected harmonies are added automatically when this take is rendered. Audition and word-level picks become available once it has been rendered.</p>
             <div id="harmony-note" class="hint"></div>
           </details>
         </details>

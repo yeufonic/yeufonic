@@ -172,9 +172,10 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   structure section by section, time each section, or let YuE2 decide. Used in combination with 
   LoRA ar_lora_inst_v3abc_comfyui.safetensors by Mothersuperior. Or choose a recording, and its
   score is played, sections and all, with any sung melody played by an instrument.
-- **Draft lyrics from a sentence.** Say what the song is about and pick a structure. Gemma 4
-  writes a first draft in YuE2's section layout, or you can call an external LLM if you
-  set one up in Settings.
+- **Draft lyrics and styles with an LLM.** Say what the song is about and pick a structure for **Write lyrics**,
+  or type a short idea in the Style box and press **Write style** to expand it into a rich, detailed musical style
+  prompt (subgenre, instruments, rhythm, tempo, production, mood and vocals). Both use Gemma 4 locally or the external
+  LLM configured in Settings.
 - **Choose the interpretation.** Six ways to render the same score, from Tight to Wide, and
   **Variations** renders one take in the others, so you can compare them by ear.
 - **Choose the voice.** Chips set female, male or duet and a voice character. YuE2 has no vocal

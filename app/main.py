@@ -53,7 +53,7 @@ winaccept.install()      # Windows: a client dropping a connection must not stop
 personas = identities
 from .engine import engine_build, model_slow, stage_label, start_problem
 from .jobs import (CURRENT, CURRENT_STEMS, ENGINE, HARMONY_STEPS, INTERPRETATION_NAMES, INTERPRETATIONS, LYRICS, NO_SCORE,
-                   PLAN_VARIETY, QUEUE, STEM_QUEUE, clean_sampling, sampling_presets)
+                   PLAN_VARIETY, QUEUE, STEM_QUEUE, STYLE_DRAFTS, clean_sampling, sampling_presets)
 from .library import (audio_duration, ensure_peaks, fill_loudness, inside, kept_beside, relayout, remove_tree,
                       slugify, source_path, take_folder, vocal_path)
 
@@ -1176,6 +1176,7 @@ class AdvancedRenderSettingsMixin(BaseModel):
     cfg_scale: float | None = Field(None, ge=0.0)   # ComfyUI's node takes up to 100 and refuses more; yue2.cpp takes any
     target_meter: str | None = Field(None, pattern=r"^(4/4|2/4|3/4|6/8)?$")
     sampling: dict | None = None
+    vocal_harmony: dict | None = None
 
 
 class SongIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
@@ -1258,6 +1259,7 @@ class ReplanIn(BaseModel):
     cfg_scale: float | None = Field(None, ge=0.0)   # ComfyUI's node takes up to 100 and refuses more; yue2.cpp takes any
     target_meter: str | None = Field(None, pattern=r"^(4/4|2/4|3/4|6/8)?$")
     sampling: dict | None = None
+    vocal_harmony: dict | None = None
 
 
 class TakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
@@ -1389,6 +1391,7 @@ class RenderIn(BaseModel):
     cfg_scale: float | None = Field(None, ge=0.0)   # ComfyUI's node takes up to 100 and refuses more; yue2.cpp takes any
     target_meter: str | None = Field(None, pattern=r"^(4/4|2/4|3/4|6/8)?$")
     sampling: dict | None = None
+    vocal_harmony: dict | None = None
     # The recorded voice the editor shows: "" for none, omitted to keep the take's own.
     voice_id: str | None = Field(None, max_length=64)
     voice_mix: dict | None = None
@@ -1448,6 +1451,12 @@ class SpaceIn(BaseModel):
 class StyleIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     prompt: str = Field(min_length=1, max_length=2000)
+
+
+class StyleWriteIn(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    instrumental: bool = False
+    seed: int | None = Field(None, ge=0, le=2**32 - 1)
 
 
 class MoveIn(BaseModel):
@@ -1592,6 +1601,9 @@ def _job_title(kind: str, ref_id: str) -> str | None:
     if kind == "lyrics":
         record = LYRICS.get(ref_id)
         return ("Lyrics: " + _shorten(record["brief"], 60)) if record else None
+    if kind == "style":
+        record = STYLE_DRAFTS.get(ref_id)
+        return ("Style: " + _shorten(record["prompt"], 60)) if record else None
     if kind == "art":
         row = one("SELECT title FROM takes WHERE id = ?", (ref_id,))
         return f"Picture: {row['title']}" if row else None
@@ -1603,6 +1615,17 @@ def _job_title(kind: str, ref_id: str) -> str | None:
     else:
         row = one("SELECT title FROM takes WHERE id = ?", (ref_id,))
     return row["title"] if row else None
+
+
+def _stage_label_for(kind: str | None, stage: str | None) -> str | None:
+    if not stage:
+        return None
+    if kind == "style":
+        if stage == "CLIPLoader":
+            return "Loading the style writer"
+        if stage == "TextGenerate":
+            return "Writing style"
+    return stage_label(stage)
 
 
 def queue_view() -> list[dict]:
@@ -1620,7 +1643,7 @@ def queue_view() -> list[dict]:
             if entry["state"] == "running":
                 snap = ENGINE.snapshot(entry["prompt_id"])
                 item.update({"progress": snap.get("progress"),
-                             "label": stage_label(snap["stage"]) if snap.get("stage") else None})
+                             "label": _stage_label_for(CURRENT["kind"], snap.get("stage"))})
         elif entry["mine"] and not entry["client"].startswith(ENGINE.client_id):
             item["note"] = "sent before the app restarted"
         items.append(item)
@@ -1660,6 +1683,9 @@ def queue_view() -> list[dict]:
         elif job["kind"] == "lyrics":
             draft = LYRICS.get(job["id"])
             row = {"title": _job_title("lyrics", job["id"]), "status": draft["status"]} if draft else None
+        elif job["kind"] == "style":
+            draft = STYLE_DRAFTS.get(job["id"])
+            row = {"title": _job_title("style", job["id"]), "status": draft["status"]} if draft else None
         elif job["kind"] == "transcribe":
             row = one("SELECT title, transcribe_state AS status FROM sources WHERE id = ?", (job["id"],))
         elif job["kind"] == "art":
@@ -1883,7 +1909,7 @@ def _state_payload() -> dict:
         if CURRENT.get("label"):
             current["label"] = CURRENT["label"]
         elif current.get("stage"):
-            current["label"] = stage_label(current["stage"])
+            current["label"] = _stage_label_for(CURRENT.get("kind"), current["stage"])
         current["title"] = _job_title(CURRENT["kind"], CURRENT["id"])
     elif jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
@@ -4271,6 +4297,9 @@ async def replan_take(take_id: str, body: ReplanIn | None = None) -> dict:
         raise HTTPException(400, "this take's score is its recording's transcription, so there is no plan to write again.")
     body = body or ReplanIn()
     _check_harmony(body.harmony)
+    pending_harmony = None
+    if body.vocal_harmony is not None and take.get("kind") != "instrumental":
+        pending_harmony = _pending_harmony(body.vocal_harmony, None)
     take = _out_of_jam(take)
     take = _beside_if_heard(take)
     take_id = take["id"]
@@ -4289,6 +4318,9 @@ async def replan_take(take_id: str, body: ReplanIn | None = None) -> dict:
          adv["sampler_steps"], adv["avoid"], adv["target_key"], adv["target_bpm"], adv["max_abc_tokens"],
          adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], take_id),
     )
+    if body.vocal_harmony is not None and take.get("kind") != "instrumental":
+        execute("UPDATE takes SET vocal_harmony = ?, vocal_harmony_from = NULL, vocal_harmony_note = NULL WHERE id = ?",
+                (pending_harmony, take_id))
     await queue_take("plan", take_id)
     log.info("Queued replan for take '%s' (%s, variety=%s, harmony=%s, seed=%d)",
              take.get("title") or take_id, take_id, variety, harmony, seed)
@@ -4427,8 +4459,9 @@ async def vocal_harmony_words(take_id: str):
                 asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
             return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
     windows = vocalharmony.section_windows(take.get("abc"), float(take.get("duration") or 0.0))
+    snapped = harmonywords.snapped_windows(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases"))
     return {"sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases")),
-            "unsung": vocalharmony.unsung_sections(windows, heard.get("phrases") or [])}
+            "unsung": vocalharmony.unsung_sections(snapped, heard.get("phrases") or [])}
 
 
 async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:
@@ -4554,8 +4587,10 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     started = time.monotonic()
     log.info("Auditioning vocal harmony for '%s' (%s), %s: %s", title, take_id, where, voices)
 
+    win = jobs.harmony_windows(take, src["vocal"], abc, float(take.get("duration") or 0.0))
+
     def hear() -> bytes:
-        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate)
+        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate, windows=win)
         out = Path(tempfile.mkdtemp(prefix="audition-", dir=jobs._work_root()))
         try:
             vocalharmony.write_audio(out / "audition.flac", mix, rate)
@@ -6271,6 +6306,62 @@ async def cancel_lyrics(draft_id: str) -> dict:
     if record["status"] not in ACTIVE:
         return {"cancelled": False, "status": record["status"]}
     await jobs.cancel_lyrics(record)
+    return {"cancelled": True}
+
+
+# ------------------------------------------------------------------ write style
+@app.post("/api/style/write")
+async def write_style(body: StyleWriteIn) -> dict:
+    """Expand a brief style prompt into a rich YuE2 musical style using the configured LLM
+    (external LLM immediately, or local Gemma via the GPU queue)."""
+    if not llm.is_external_enabled():
+        if ENGINE.options_loaded and not ENGINE.options.get("lyrics"):
+            raise HTTPException(400, "Writing styles on this PC needs Gemma beside the yue2.cpp engine "
+                                     "(sh scripts/fetch-models.sh --cpp --gemma), or an external LLM set up in Settings."
+                                if ENGINE.kind != "comfyui" else
+                                f"The engine cannot write styles: it needs {config.LYRICS_MODEL} "
+                                "in models/text_encoders. Run scripts/fetch-models.sh.")
+    prompt = " ".join(body.prompt.split())
+    if not prompt:
+        raise HTTPException(400, "Type a few words about the style first.")
+    jobs.forget_old_styles()
+    record = {
+        "id": uuid.uuid4().hex[:12],
+        "status": "queued",
+        "prompt": prompt,
+        "instrumental": bool(body.instrumental),
+        "seed": body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big"),
+        "created_at": time.time(),
+        "style": None,
+        "error": None,
+        "warning": None,
+    }
+    STYLE_DRAFTS[record["id"]] = record
+    if llm.is_external_enabled():
+        jobs.start_style_external(record)
+        log.info("Started external LLM style draft (%s, seed='%s')", record["id"], prompt[:40])
+    else:
+        await QUEUE.put({"kind": "style", "id": record["id"]})
+        log.info("Queued style draft (%s, seed='%s')", record["id"], prompt[:40])
+    return record
+
+
+@app.get("/api/style/write/{draft_id}")
+def get_style_draft(draft_id: str) -> dict:
+    record = STYLE_DRAFTS.get(draft_id)
+    if not record:
+        raise HTTPException(404, "no such draft. It may have expired, or the app restarted.")
+    return record
+
+
+@app.post("/api/style/write/{draft_id}/cancel")
+async def cancel_style_draft(draft_id: str) -> dict:
+    record = STYLE_DRAFTS.get(draft_id)
+    if not record:
+        raise HTTPException(404, "no such draft")
+    if record["status"] not in ACTIVE:
+        return {"cancelled": False, "status": record["status"]}
+    await jobs.cancel_style(record)
     return {"cancelled": True}
 
 

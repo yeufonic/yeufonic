@@ -233,6 +233,16 @@ def _windows_on_lines(windows: list[tuple[int, float, float]], starts: list[floa
             for n, (index, _, end) in enumerate(windows)]
 
 
+def snapped_windows(lyrics: str | None, segments: list[dict], windows: list[tuple[int, float, float]],
+                    sung: list[list[float]] | None = None) -> list[tuple[int, float, float]]:
+    """Section windows moved onto where the lyrics' sections are actually sung (within SECTION_SNAP)."""
+    if not windows or not lyrics or not segments:
+        return windows
+    words = timed(lyrics, segments, sung)
+    starts = [w["at"] for n, w in enumerate(words) if n == 0 or words[n - 1]["part"] != w["part"]]
+    return _windows_on_lines(windows, starts) if starts else windows
+
+
 def lines(lyrics: str | None, segments: list[dict], windows: list[tuple[int, float, float]],
           sung: list[list[float]] | None = None) -> dict[str, list[list[dict]]]:
     """The placed words in their lyric lines, by the harmony section each line starts in: {section: [[{text, from,

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, config, engine_cpp, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import artwork, config, engine_cpp, harmonywords, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -61,6 +61,10 @@ PERSONA_FIELDS = IDENTITY_FIELDS
 # as it lands, so nothing is lost when the app restarts.
 LYRICS: dict[str, dict] = {}
 LYRICS_KEEP = 3600   # seconds a finished draft stays readable
+# Style drafts, by id.  Kept in memory only, like lyric drafts.
+STYLE_DRAFTS: dict[str, dict] = {}
+# External LLM style expansions run beside the GPU lane so a render never holds them up.
+_STYLE_TASKS: dict[str, asyncio.Task] = {}
 
 
 # ------------------------------------------------------------------- templates
@@ -705,6 +709,20 @@ def build_lyrics_graph(record: dict) -> dict:
     }
 
 
+def build_style_graph(record: dict) -> dict:
+    """Gemma expanding a style prompt through ComfyUI's own text nodes (or Ollama beside yue2.cpp)."""
+    prompt = llm.build_style_prompt(record["prompt"], instrumental=bool(record.get("instrumental")))
+    return {
+        "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
+        "2": {"class_type": "TextGenerate", "inputs": {
+            "clip": ["1", 0], "prompt": prompt, "max_length": 360, "thinking": False,
+            "sampling_mode": "on", "sampling_mode.temperature": 0.75, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05,
+            "sampling_mode.seed": int(record["seed"])}},
+        "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+    }
+
+
 # The pictures read what the engine has (FLUX.2 klein or not) from the engine client held here.
 artwork.engine_options = lambda: getattr(ENGINE, "options", None) or {}
 artwork.gemma_slow = lambda: getattr(ENGINE, "kind", "comfyui") == "comfyui" and bool(getattr(ENGINE, "shares_memory", False))
@@ -1124,6 +1142,55 @@ def forget_old_lyrics(now: float | None = None) -> None:
         del LYRICS[key]
 
 
+def forget_old_styles(now: float | None = None) -> None:
+    now = now or time.time()
+    for key in [k for k, r in STYLE_DRAFTS.items() if r["status"] in ("done", "failed") and now - r["created_at"] > LYRICS_KEEP]:
+        del STYLE_DRAFTS[key]
+
+
+def start_style_external(record: dict) -> asyncio.Task:
+    """Run an external LLM style expansion immediately, without waiting behind GPU jobs.
+    If the external LLM fails and local Gemma is ready, fall back to the GPU queue."""
+    ref_id = record["id"]
+
+    async def _run() -> None:
+        started = time.time()
+        record["status"] = "running"
+        log.info("Starting external LLM style expansion for draft %s (seed='%s')", ref_id, (record.get("prompt") or "")[:40])
+        try:
+            expanded = await llm.expand_style(record["prompt"], instrumental=bool(record.get("instrumental")))
+            if ref_id in CANCELLED:
+                fail("style", ref_id, "cancelled")
+                return
+            record.update({"status": "done", "style": expanded, "finished_at": time.time(), "error": None})
+            log.info("Style draft (%s) is ready. Method: external LLM (%s). Duration: %s.",
+                     ref_id, llm.get_config().get("model") or "external", took(time.time() - started))
+        except asyncio.CancelledError:
+            if record.get("status") in ("queued", "running"):
+                fail("style", ref_id, "cancelled")
+        except Exception as exc:  # noqa: BLE001
+            if ref_id in CANCELLED:
+                fail("style", ref_id, "cancelled")
+                return
+            llm.record_alert_from_exception(exc)
+            log.exception("External LLM style expansion failed for draft %s: %s", ref_id, exc)
+            if ENGINE.options_loaded and ENGINE.options.get("lyrics"):
+                warn_msg = f"External LLM failed ({exc}); writing with local Gemma instead"
+                log.warning("Falling back to local Gemma for style draft %s: %s", ref_id, warn_msg)
+                record["warning"] = warn_msg
+                record["status"] = "queued"
+                await QUEUE.put({"kind": "style", "id": ref_id})
+            else:
+                fail("style", ref_id, f"external LLM failed: {exc}")
+        finally:
+            _STYLE_TASKS.pop(ref_id, None)
+            CANCELLED.discard(ref_id)
+
+    task = asyncio.create_task(_run())
+    _STYLE_TASKS[ref_id] = task
+    return task
+
+
 def _outputs_of(job: dict, class_types: tuple[str, ...]) -> list[dict]:
     prompt = (job or {}).get("prompt") or []
     graph = prompt[2] if len(prompt) > 2 else {}
@@ -1169,6 +1236,9 @@ def fail(kind: str, ref_id: str, message: str) -> None:
     elif kind == "lyrics":
         if ref_id in LYRICS:
             LYRICS[ref_id].update({"status": "failed", "error": message})
+    elif kind == "style":
+        if ref_id in STYLE_DRAFTS:
+            STYLE_DRAFTS[ref_id].update({"status": "failed", "error": message})
     elif kind == "transcribe":
         execute("UPDATE sources SET transcribe_state = 'failed', transcribe_error = ? WHERE id = ?", (message, ref_id))
     else:
@@ -1337,6 +1407,45 @@ async def run_job(kind: str, ref_id: str) -> None:
                         "drafting with local Gemma instead", ref_id)
         log.info("Starting lyrics generation for draft %s (structure=%s)", ref_id, record.get("structure"))
         graph = build_lyrics_graph(record)
+    elif kind == "style":
+        record = STYLE_DRAFTS.get(ref_id)
+        if not record or record["status"] != "queued":
+            return   # cancelled while it waited
+        record["status"] = "running"
+        if llm.is_external_enabled() and not record.get("warning"):
+            log.info("Starting external LLM style expansion for draft %s (seed='%s')", ref_id, (record.get("prompt") or "")[:40])
+            CURRENT.clear()
+            CURRENT.update({"kind": kind, "id": ref_id, "prompt_id": None, "started": started})
+            try:
+                expanded = await llm.expand_style(record["prompt"], instrumental=bool(record.get("instrumental")))
+                if ref_id in CANCELLED:
+                    fail(kind, ref_id, "cancelled")
+                    return
+                record.update({"status": "done", "style": expanded, "finished_at": time.time(), "error": None})
+                log.info("Style draft (%s) is ready. Method: external LLM (%s). Duration: %s.",
+                         ref_id, llm.get_config().get("model") or "external", took(time.time() - started))
+                return
+            except Exception as exc:  # noqa: BLE001
+                llm.record_alert_from_exception(exc)
+                log.exception("External LLM style expansion failed for draft %s: %s", ref_id, exc)
+                if ENGINE.options_loaded and ENGINE.options.get("lyrics"):
+                    warn_msg = f"External LLM failed ({exc}); writing with local Gemma instead"
+                    log.warning("Falling back to local Gemma for style draft %s: %s", ref_id, warn_msg)
+                    record["warning"] = warn_msg
+                else:
+                    fail(kind, ref_id, f"external LLM failed: {exc}")
+                    return
+            finally:
+                CURRENT.clear()
+                CANCELLED.discard(ref_id)
+        if ref_id in CANCELLED:
+            fail(kind, ref_id, "cancelled")
+            return
+        if llm.is_session_local_only() and llm.get_config()["provider"] == "external":
+            log.warning("Style draft %s: the external LLM is paused for this session (Resume in Settings); "
+                        "writing with local Gemma instead", ref_id)
+        log.info("Starting local Gemma style expansion for draft %s (seed='%s')", ref_id, (record.get("prompt") or "")[:40])
+        graph = build_style_graph(record)
     elif kind == "transcribe":
         record = one("SELECT * FROM sources WHERE id = ?", (ref_id,))
         if not record or record["transcribe_state"] != "queued":
@@ -1437,6 +1546,23 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
                        "finished_at": time.time(), "error": None})
         log.info("Lyrics draft for '%s' (%s) is ready. Method: Local Gemma%s. Duration: %s.",
                  draft["title"] or "untitled", ref_id,
+                 " (after the external LLM failed)" if record.get("warning") else "", took(time.time() - started))
+        # Unload the local Gemma LLM (~8 GB) so VRAM returns to normal for music planning and rendering
+        with contextlib.suppress(Exception):
+            await ENGINE.free()
+        return
+
+    if kind == "style":
+        text = extract_text_output(job, "TextGenerate", "PreviewAny")
+        cleaned = llm.clean_rich_style(text or "")
+        if not re.search(r"[A-Za-z]{3}", cleaned):
+            fail(kind, ref_id, "the model returned no usable style. Try again.")
+            with contextlib.suppress(Exception):
+                await ENGINE.free()
+            return
+        record.update({"status": "done", "style": cleaned, "finished_at": time.time(), "error": None})
+        log.info("Style draft (%s) is ready (%d chars). Method: Local Gemma%s. Duration: %s.",
+                 ref_id, len(cleaned),
                  " (after the external LLM failed)" if record.get("warning") else "", took(time.time() - started))
         # Unload the local Gemma LLM (~8 GB) so VRAM returns to normal for music planning and rendering
         with contextlib.suppress(Exception):
@@ -1722,7 +1848,8 @@ async def _harmony_at_render(take_id: str, record: dict, dest: Path) -> None:
         info = read_flac_streaminfo(dry)
         rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
         made = dest.with_name(dest.stem + ".harmony" + dest.suffix)
-        stats = await asyncio.to_thread(vocalharmony.make, dry, src["vocal"], made, abc, resolved, rate, bits, step)
+        win = harmony_windows(record, src["vocal"], abc, float(record.get("duration") or 0.0))
+        stats = await asyncio.to_thread(vocalharmony.make, dry, src["vocal"], made, abc, resolved, rate, bits, step, win)
         made.replace(dest)
         # Ended well short of its score: the later sections may not be where the score puts them.
         whole = score.estimate(abc) if abc else None
@@ -3331,6 +3458,18 @@ async def cancel_lyrics(record: dict) -> None:
             await ENGINE.cancel(CURRENT["prompt_id"])
 
 
+async def cancel_style(record: dict) -> None:
+    if record["status"] == "queued":
+        record.update({"status": "failed", "error": "cancelled"})
+    elif record["status"] == "running":
+        CANCELLED.add(record["id"])
+        task = _STYLE_TASKS.get(record["id"])
+        if task and not task.done():
+            task.cancel()
+        if CURRENT.get("id") == record["id"] and CURRENT.get("prompt_id"):
+            await ENGINE.cancel(CURRENT["prompt_id"])
+
+
 async def cancel_waiting(kind: str, ref_id: str, whole_song: bool = True) -> bool:
     """Take back a job still waiting for the GPU.  The worker skips anything no longer
     'queued', so this only changes the state.  An analysis or a transcription goes back
@@ -3359,6 +3498,12 @@ async def cancel_waiting(kind: str, ref_id: str, whole_song: bool = True) -> boo
         if not record or record["status"] != "queued":
             return False
         await cancel_lyrics(record)
+        return True
+    if kind == "style":
+        record = STYLE_DRAFTS.get(ref_id)
+        if not record or record["status"] != "queued":
+            return False
+        await cancel_style(record)
         return True
     if kind == "transcribe":
         source = one("SELECT title, abc FROM sources WHERE id = ? AND transcribe_state = 'queued'", (ref_id,))
@@ -3609,9 +3754,10 @@ async def _stems_with_harmony(job: dict, audio: Path, dest: Path, wanted: list[s
                     await separate_for_harmony(src, part(0.0, 0.15))
                 info = read_flac_streaminfo(src["dry"])
                 rate = info.sample_rate if info else 48000
+                win = harmony_windows(take, src["vocal"], take.get("abc"), float(take.get("duration") or 0.0))
                 voiced, before = await asyncio.to_thread(
                     vocalharmony.stems, src["dry"], src["vocal"], audio, take.get("abc"), request or {"sections": {}},
-                    rate, work, part(0.15, 0.3))
+                    rate, work, part(0.15, 0.3), win)
             except (vocalharmony.HarmonyError, OSError, ValueError) as exc:
                 log.warning("Stems for '%s': its harmony could not be taken apart, so the stems are of the take as it "
                             "plays: %s", title, exc)
@@ -4019,6 +4165,18 @@ def words_heard(vocal: Path) -> dict | None:
     return saved
 
 
+def harmony_windows(take: dict, vocal: Path, abc: str | None, duration: float) -> list[tuple[int, float, float]] | None:
+    """Section windows snapped onto where the lyrics' sections are actually sung (using the cached
+    Whisper word times beside `vocal`), or None when words have not been heard yet."""
+    if not take.get("lyrics"):
+        return None
+    heard = words_heard(vocal)
+    if not heard:
+        return None
+    windows = vocalharmony.section_windows(abc, float(duration or take.get("duration") or 0.0))
+    return harmonywords.snapped_windows(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases"))
+
+
 async def run_hear_words(take_id: str, vocal: Path, rate: int) -> None:
     """A take's vocal heard word by word, and where it sings (its pitch followed at `rate`, the take's), kept beside it
     (words_heard), for the harmony panel's words.  Kept only with each word's own times: an engine that gives lines
@@ -4110,8 +4268,9 @@ async def run_harmony_job(take_id: str) -> None:
         info = read_flac_streaminfo(dry)
         rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
         # The vocal read from where it was separated, so the pitch kept beside it (by an audition, say) is found.
+        win = harmony_windows(take, vocal, take.get("abc"), float(source.get("duration") or take.get("duration") or 0.0))
         stats = await asyncio.to_thread(vocalharmony.make, parts / "dry.flac", vocal, dest,
-                                        take.get("abc"), request, rate, bits, report(0.6, 0.97))
+                                        take.get("abc"), request, rate, bits, report(0.6, 0.97), win)
         if ref_gone(take_id):
             remove_tree(dest.parent)
             return

@@ -37,6 +37,34 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Write style.** A **Write style** button beside **Choose a style…** and **Save** under the Style box (enabled once
+  you type a seed) expands whatever is in the style box into a detailed musical style prompt, covering subgenre and
+  era, specific instruments and playing techniques, rhythm and bass groove, tempo, harmonic colour, production
+  aesthetics, mood, and vocal delivery (or instrumental phrasing in Instrumental mode). Uses the LLM chosen in Settings
+  (external LLM immediately without waiting behind GPU jobs, or local Gemma via the GPU queue with automatic fallback),
+  while preserving any selected style LoRA trigger word.
+- **Carry vocal harmonies over when editing a take.** Editing an existing take that has vocal harmonies and clicking
+  **Render this score**, **Sing with new words**, **Write a new plan**, or **Write score plan** now carries the chosen
+  section harmonies (voices, mix levels, pan, Double spread, Lead level/pan, and YuE2 voice toggle) over to the new
+  take (word-level picks are reset for the new rendition's timing; **Clear all** leaves them off). The note below the
+  Vocal harmony panel now adapts to explain how harmonies apply on a brand new take versus an existing rendered take.
+- **Cleaner section starts for vocal harmonies and Double.** Harmony rendering, audition, and harmony stem export now
+  snap section boundaries to where each lyric section is actually sung when Whisper word times are available, and
+  Double with Spread pulls its stereo glide ahead of any early-starting phrase so doubling engages at full width from
+  the first syllable instead of arriving mid-line.
+- **One audio playing at a time.** Closing the editor now stops any playing or in-progress vocal harmony audition, and
+  starting playback on the main transport, an audition, notation preview, piano roll, or inline recording pauses every
+  other active audio source.
+- **Vocal harmony audition logging and cancellation.** Audition requests are logged with section, voices, and timing,
+  and stale in-flight audition fetches are aborted cleanly when settings change or playback stops.
+- **Cover default interpretation.** New covers now default to the **Standard** interpretation, while new songs and
+  instrumentals continue to default to **Wide**.
+- **Piano roll ABC formatting and lyric alignment (#93).** The piano roll now emits native interleaved 4-bar ABC
+  without rewriting the score on silent auto-match, and both the piano roll and lyric aligner skip empty lyric sections
+  and stray bleed notes.
+
 ## 0.0.84 (2026-12-09)
 
 - **Cleaner low harmonies.** Downward harmony voices (Third below, Sixth below, Octave below, and lower written notes)

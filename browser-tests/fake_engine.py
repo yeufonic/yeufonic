@@ -154,10 +154,19 @@ def finish(prompt_id: str, graph: dict) -> dict:
             elif upstream == "Yue2Hear":
                 text = json.dumps(HEARD)
             elif upstream == "TextGenerate":
-                # Asked for a picture's scene (artwork.describe_graph) or for lyrics (llm's draft): only the first
-                # names Hipgnosis.
+                # Asked for a picture's scene (artwork.describe_graph), a rich style expansion
+                # (llm.build_style_prompt), or lyrics: each carries its own phrasing.
                 prompt = json.dumps(graph).lower()
-                text = DESCRIPTION if "hipgnosis" in prompt else LYRICS
+                if "hipgnosis" in prompt:
+                    text = DESCRIPTION
+                elif "seed style:" in prompt:
+                    text = (
+                        "Late 80s Dark Synthwave, analog retrowave, Juno-106 shimmering synth pads, "
+                        "arpeggiated Moog bassline, punchy gated-reverb snare, nostalgic nocturnal atmosphere, "
+                        "driving 118 BPM, breathy melancholic female vocals"
+                    )
+                else:
+                    text = LYRICS
             else:
                 text = ""
             outputs[nid] = {"text": [text]}

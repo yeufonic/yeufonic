@@ -600,6 +600,7 @@ function paintOptions() {
     wb.title = writeTitle;
     if (canWrite) { wb.textContent = WRITE.id ? t('Drafting…') : t('Write lyrics'); }
   });
+  paintStyleWrite();
   var canRealaudio = State.options.realaudio !== false;
   $('realaudio').disabled = !canRealaudio;
   if (!canRealaudio) {
@@ -3025,11 +3026,9 @@ window.studioAudio = {
     audio.currentTime = Math.max(0, tick * (60 / (model.bpm || 120)) / perBeat);
     return true;
   },
-  // Called by whatever is about to play: the main player and the notation preview give way.
+  // Called by whatever is about to play: the main player, notation preview, and auditions give way.
   takeOver: function () {
-    var audio = $('audio');
-    if (audio && !audio.paused) { audio.pause(); }
-    notationStop();
+    stopOtherAudio('roll');
     paintRollStudio();
   }
 };
@@ -3056,7 +3055,7 @@ function notationInit() {
   if (holder) {
     holder.addEventListener('click', function (event) {
       if (NOTATION.synth && !NOTATION.synth.isStarted) {
-        if (window.PianoRoll && window.PianoRoll.isPlaying) { window.PianoRoll.stop(); }
+        stopOtherAudio('notation');
         studioModeOff();
       }
       if (notationSoundsReady()) {
@@ -3580,7 +3579,7 @@ function refreshTitleHint() {
   $('title').placeholder = guess ? t('Leave blank to use: {guess}', { guess: guess }) : t('Leave blank and the first lyric line is used');
 }
 
-var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), lyrics: t('Lyrics'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
+var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), lyrics: t('Lyrics'), style: t('Style'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
   identity_score: t('Corpus analysis'), identity_style: t('Corpus analysis'), persona_score: t('Corpus analysis'), persona_style: t('Corpus analysis'),
   identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), voice: t('Recorded voice') };
 
@@ -3591,10 +3590,12 @@ function jobTake(item) {
   return item && !item.outside && item.id && TAKE_JOBS.indexOf(item.kind) >= 0 ? item.id : '';
 }
 
-// A picture's title comes as "Picture: <take>", which the kind already says.
+// A picture's or style's title comes prefixed ("Picture: …", "Style: …"), which the kind already says.
 function jobTitle(item) {
   var title = (item && item.title) || '';
-  return item && item.kind === 'art' ? title.replace(/^Picture: /, '') : title;
+  if (item && item.kind === 'art') { return title.replace(/^Picture: /, ''); }
+  if (item && item.kind === 'style') { return title.replace(/^Style: /, ''); }
+  return title;
 }
 
 function jobTakeLink(item, text) {
@@ -3851,6 +3852,97 @@ function showWriteError(message) {
   }, 6000);
 }
 
+function paintStyleWriteJob(current, queue) {
+  var box = $('style-write-job');
+  if (!box) {
+    var row = $('style-save') && $('style-save').closest('.style-pick-row');
+    if (!row) { return; }
+    box = document.createElement('div');
+    box.id = 'style-write-job';
+    box.className = 'hear-job hidden';
+    box.innerHTML = '<div class="bar indeterminate"><div id="style-write-bar"></div></div>' +
+      '<div class="hear-job-line"><span id="style-write-stage" class="muted">' + t('Writing style…') + '</span>' +
+      '<span style="display:inline-flex;gap:8px;align-items:center"><span id="style-write-time" class="muted"></span>' +
+      '<button type="button" id="style-write-stop-btn" class="chip action compact">' + t('stop') + '</button></span></div>';
+    row.parentNode.insertBefore(box, row.nextSibling);
+    var stopBtn0 = $('style-write-stop-btn');
+    if (stopBtn0) { stopBtn0.addEventListener('click', stopStyleWrite); }
+  }
+
+  if (box.classList.contains('bad')) { return; }
+
+  var targetId = STYLE_WRITE.id;
+  var mine = function (item) {
+    if (!item || item.kind !== 'style') { return false; }
+    return targetId ? item.id === targetId : true;
+  };
+  var running = mine(current) ? current : null;
+  var waitingItem = !running && (queue || []).find(mine);
+  var isActive = Boolean(targetId || running || waitingItem);
+
+  box.classList.toggle('hidden', !isActive);
+  if (!isActive) { return; }
+
+  var bar = box.querySelector('.bar');
+  var barFill = $('style-write-bar');
+  var stageEl = $('style-write-stage');
+  var timeEl = $('style-write-time');
+  var stopBtn = $('style-write-stop-btn');
+  if (stopBtn) { stopBtn.style.display = ''; }
+
+  var elapsed = 0;
+  if (STYLE_WRITE.started) {
+    elapsed = Math.round((Date.now() - STYLE_WRITE.started) / 1000);
+  } else if (running && running.elapsed) {
+    elapsed = running.elapsed;
+  }
+  if (timeEl) { timeEl.textContent = elapsed ? secs(elapsed) : ''; }
+
+  if (running && running.progress && running.progress > 0) {
+    if (bar) { bar.classList.remove('indeterminate'); }
+    if (barFill) { barFill.style.width = Math.max(5, Math.round(running.progress * 100)) + '%'; }
+    var label = tr(running.label) || t('Writing style');
+    if (running.value && running.max) { label += ' \u00b7 ' + running.value + '/' + running.max; }
+    if (stageEl) { stageEl.textContent = label; }
+  } else if (waitingItem) {
+    if (bar) { bar.classList.remove('indeterminate'); }
+    if (barFill) { barFill.style.width = '0%'; }
+    if (stageEl) { stageEl.textContent = t('Queued behind another job'); }
+  } else {
+    if (bar) { bar.classList.add('indeterminate'); }
+    if (barFill) { barFill.style.width = ''; }
+    var text = (STYLE_WRITE.status === 'running' || (running && running.stage))
+      ? t('Writing style…')
+      : t('Waiting for the engine…');
+    if (stageEl) { stageEl.textContent = text; }
+  }
+}
+
+function showStyleWriteError(message) {
+  paintStyleWriteJob(State.currentJob, []);
+  var box = $('style-write-job');
+  if (!box) { return; }
+  box.classList.remove('hidden');
+  box.classList.add('bad');
+  var bar = box.querySelector('.bar');
+  if (bar) { bar.classList.remove('indeterminate'); }
+  var fill = $('style-write-bar');
+  if (fill) { fill.style.width = '100%'; }
+  var stage = $('style-write-stage');
+  if (stage) { stage.textContent = message; }
+  var time = $('style-write-time');
+  if (time) { time.textContent = ''; }
+  var stopBtn = $('style-write-stop-btn');
+  if (stopBtn) { stopBtn.style.display = 'none'; }
+  setTimeout(function () {
+    if (!STYLE_WRITE.id && box.classList.contains('bad')) {
+      box.classList.add('hidden');
+      box.classList.remove('bad');
+      if (stopBtn) { stopBtn.style.display = ''; }
+    }
+  }, 6000);
+}
+
 /* Work done in this page rather than by the server (the rack rendering a download): shown in the job card and pill
    while nothing on the server is, with its time, and gone when done.  window.pageWork(title, stage) starts it and
    answers { done }. */
@@ -3893,6 +3985,7 @@ function paintJob(current, queue, options) {
   paintTranscribeJob(current, queue);
   paintRenderJob(current, queue);
   paintWriteJob(current, queue);
+  paintStyleWriteJob(current, queue);
   var card = $('job-card');
   if (!current && !queue.length) {
     if (State.training) {
@@ -3944,7 +4037,7 @@ function paintJob(current, queue, options) {
   var head = queue[0] && queue[0].state === 'running' ? queue[0] : null;
   var mineRunning = current && head && !head.outside && head.id === current.id;
   var titles = { render: t('Rendering your song'), plan: t('Writing the score plan'), transcribe: t('Transcribing the recording'),
-    lyrics: t('Writing lyrics'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
+    lyrics: t('Writing lyrics'), style: t('Writing style'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
     identity_style: t('Analysing a corpus song'), persona_score: t('Analysing a corpus song'), persona_style: t('Analysing a corpus song'),
     identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), voice: t('Training a voice') };
   var shown = null;   // the job whose title the card shows, so a click on it can go to its take
@@ -7749,7 +7842,12 @@ function paintNoScore() {
   paintHarmony();
 }
 
+function defaultInterpretation(mode) {
+  return (mode || State.mode) === 'cover' ? 'standard' : 'wide';
+}
+
 function setMode(mode) {
+  var prevMode = State.mode;
   rememberSourceFor(State.mode, mode);
   State.newStructure = false;
   State.mode = mode;
@@ -7812,6 +7910,10 @@ function setMode(mode) {
   }
   paintStyleLoraNote();
   var ownedByTake = Boolean(takeIdInEditor());
+  if (!ownedByTake && $('interpretation') && $('interpretation').value === defaultInterpretation(prevMode)) {
+    $('interpretation').value = defaultInterpretation(mode);
+    paintInterpretation();
+  }
   if (cover) {
     claimEditorFor(null);
     $('score-badge').textContent = t('no score');
@@ -8287,8 +8389,8 @@ function editorRenderSettings() {
     var listed = had && Array.prototype.some.call($('style-lora').options, function (o) { return o.value === had; });
     if (!had || listed) { data.style_lora = ''; }
   }
-  // A take still to be rendered takes the harmony the box holds; one with its audio keeps its own.
-  var harmony = vocalHarmonyWanted();
+  // Carry the harmony box's section choices onto the rendered take (pending or derived from an existing take).
+  var harmony = vocalHarmonyWanted('score');
   if (harmony !== undefined) { data.vocal_harmony = harmony; }
   return withAdvancedSettings(data);
 }
@@ -8625,8 +8727,10 @@ async function doReroll() {
   // A new plan is a score: a take sung with no score goes back to one (the server does the same).
   if (noScore()) { $('mode').value = 'full'; paintNoScore(); }
   try {
-    // The slider and the variety menu apply to the new plan.
+    // The slider, variety menu, and section harmonies carry over to the new plan.
     var payload = withAdvancedSettings({ harmony: harmonyStep(), variety: $('variety').value });
+    var harmony = vocalHarmonyWanted('plan');
+    if (harmony !== undefined) { payload.vocal_harmony = harmony; }
     var planning = await api('/api/takes/' + id + '/replan', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -9922,6 +10026,7 @@ function syncStylePickerLabel() {
   var match = currentSavedStyle() || currentCannedStyle();
   lbl.textContent = match ? match.name : t('Choose a style…');
   paintStyleSave();
+  if (typeof paintStyleWrite === 'function') { paintStyleWrite(); }
 }
 
 /* ------------------------------------------------------------ saved styles
@@ -11781,6 +11886,7 @@ async function doWrite() {
     writeStatus(t('Waiting for the engine… The words land in the lyrics box.'));
     statusLine(t('Drafting lyrics… The words land in the lyrics box.'), 'wait');
     paintWriteJob(State.currentJob, []);
+  paintStyleWriteJob(State.currentJob, []);
     closeWrite();      // the progress is shown beside the lyrics box now
     clearTimeout(WRITE.timer);
     WRITE.timer = setTimeout(pollWrite, 1500);
@@ -11827,6 +11933,7 @@ async function pollWrite() {
     : t('Waiting for the engine… The words land in the lyrics box.');
   writeStatus(statusMsg);
   paintWriteJob(State.currentJob, []);
+  paintStyleWriteJob(State.currentJob, []);
   WRITE.timer = setTimeout(pollWrite, 2000);
 }
 
@@ -11871,6 +11978,150 @@ async function stopWrite() {
   writeStatus(t('Stopping…'));
   statusLine(t('Stopping lyrics draft…'), 'wait');
   try { await api('/api/lyrics/' + WRITE.id + '/cancel', { method: 'POST' }); } catch (err) { /* the poll reports it */ }
+}
+
+/* ------------------------------------------------ write style (LLM expansion)
+   Expands whatever is in the Style box into a detailed YuE2 style prompt using the
+   configured LLM (external LLM from Settings, or local Gemma). */
+var STYLE_WRITE = { id: null, timer: null, started: null, status: null };
+
+function ensureStyleWriteButton() {
+  var btn = $('style-write');
+  if (btn) { return btn; }
+  var saveBtn = $('style-save');
+  if (!saveBtn || !saveBtn.parentNode) { return null; }
+  btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'style-write';
+  btn.className = 'chip action';
+  btn.textContent = t('Write style');
+  btn.title = t('Expand what is in the style box into a rich musical style prompt');
+  saveBtn.parentNode.insertBefore(btn, saveBtn);
+  btn.addEventListener('click', doWriteStyle);
+  return btn;
+}
+
+function paintStyleWrite() {
+  var btn = ensureStyleWriteButton();
+  if (!btn) { return; }
+  var canWrite = State.options.lyrics_available !== false;
+  var writing = Boolean(STYLE_WRITE.id);
+  var hasText = Boolean(styleToSave());
+  btn.disabled = !canWrite || writing || !hasText;
+  btn.textContent = (canWrite && writing) ? t('Writing…') : t('Write style');
+  btn.classList.toggle('active', writing);
+  if (!canWrite) {
+    btn.title = cppEngine()
+      ? t('Gemma is not installed beside the yue2.cpp engine (scripts/fetch-models.sh --cpp --gemma). An external LLM, set up in Settings, can write styles instead.')
+      : t('The engine has no style writer. Run scripts/fetch-models.sh, then restart the engine.');
+  } else if (writing) {
+    btn.title = t('Writing style in progress… Click stop to cancel');
+  } else if (!hasText) {
+    btn.title = t('Type a few words about the style first.');
+  } else {
+    btn.title = t('Expand what is in the style box into a rich musical style prompt');
+  }
+}
+
+function setStyleWriting(on) {
+  paintStyleWrite();
+  if (!on) {
+    var box = $('style-write-job');
+    if (box && !box.classList.contains('bad')) {
+      box.classList.add('hidden');
+    }
+  }
+}
+
+async function doWriteStyle() {
+  if (STYLE_WRITE.id) { return; }
+  var seed = styleToSave();
+  if (!seed) {
+    showStyleWriteError(t('Type a few words about the style first.'));
+    if ($('style')) { $('style').focus(); }
+    return;
+  }
+  var box = $('style-write-job');
+  if (box) { box.classList.remove('bad'); }
+  try {
+    var draft = await api('/api/style/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: seed, instrumental: State.mode === 'inst' })
+    });
+    STYLE_WRITE.id = draft.id;
+    STYLE_WRITE.started = Date.now();
+    STYLE_WRITE.status = draft.status || 'queued';
+    setStyleWriting(true);
+    statusLine(t('Writing a richer style… The result lands in the style box.'), 'wait');
+    paintStyleWriteJob(State.currentJob, []);
+    clearTimeout(STYLE_WRITE.timer);
+    STYLE_WRITE.timer = setTimeout(pollStyleWrite, 800);
+  } catch (err) {
+    var msg = t('Could not start: {message}', { message: err.message });
+    statusLine(msg, 'bad');
+    showStyleWriteError(msg);
+  }
+}
+
+async function pollStyleWrite() {
+  if (!STYLE_WRITE.id) { return; }
+  var draft;
+  try {
+    draft = await api('/api/style/write/' + STYLE_WRITE.id);
+  } catch (err) {
+    STYLE_WRITE.id = null;
+    STYLE_WRITE.started = null;
+    setStyleWriting(false);
+    var errText = t('Lost the style draft: {message}', { message: err.message });
+    statusLine(errText, 'bad');
+    showStyleWriteError(errText);
+    return;
+  }
+  STYLE_WRITE.status = draft.status;
+  if (draft.status === 'done' || draft.status === 'failed') {
+    STYLE_WRITE.id = null;
+    STYLE_WRITE.started = null;
+    setStyleWriting(false);
+    if (draft.status === 'done') {
+      var box = $('style-write-job');
+      if (box) { box.classList.add('hidden'); box.classList.remove('bad'); }
+      landStyleDraft(draft);
+    } else {
+      var msg = draft.error === 'cancelled'
+        ? t('Stopped writing style.')
+        : t('Could not write the style: {error}', { error: tr(draft.error) });
+      statusLine(msg, 'bad');
+      showStyleWriteError(msg);
+    }
+    return;
+  }
+  paintStyleWriteJob(State.currentJob, []);
+  STYLE_WRITE.timer = setTimeout(pollStyleWrite, 1000);
+}
+
+function landStyleDraft(draft) {
+  if (!draft || !draft.style) { return; }
+  applyStyleText(draft.style);
+  State.formEdited = true;
+  var styleBox = $('style');
+  if (styleBox) {
+    styleBox.dispatchEvent(new Event('input'));
+  }
+  saveForm();
+  if (draft.warning) {
+    statusLine(t('Style prompt is in the box ({warning}).', { warning: tr(draft.warning) }), 'bad');
+  } else {
+    statusLine(t('Rich style prompt is in the box.'), 'good');
+  }
+}
+
+async function stopStyleWrite() {
+  if (!STYLE_WRITE.id) { return; }
+  var stageEl = $('style-write-stage');
+  if (stageEl) { stageEl.textContent = t('Stopping…'); }
+  statusLine(t('Stopping style draft…'), 'wait');
+  try { await api('/api/style/write/' + STYLE_WRITE.id + '/cancel', { method: 'POST' }); } catch (err) { /* the poll reports it */ }
 }
 
 /* ------------------------------------------------ hum to song
@@ -13717,9 +13968,9 @@ async function startFresh() {
   State.capFromScore = false;
   followRecordingCap();
   if ($('variety')) { $('variety').value = 'normal'; }
-  // Varied and Standard: where a new song starts.
+  // Varied and Wide for songs and instrumentals; Standard for covers.
   if ($('harmony')) { $('harmony').value = 1; paintHarmony(); }
-  $('interpretation').value = 'standard';
+  $('interpretation').value = defaultInterpretation();
   paintInterpretation();
   if ($('realaudio') && !$('realaudio').disabled) { $('realaudio').checked = true; }
   if ($('normalise')) { $('normalise').checked = false; }
@@ -14615,9 +14866,7 @@ function playTake(id, fallbackTake) {
   if (window.Rack && typeof window.Rack.resume === 'function') {
     window.Rack.resume();
   }
-  if (window.PianoRoll && window.PianoRoll.isPlaying) {
-    window.PianoRoll.stop();
-  }
+  stopOtherAudio('main');
   var take = State.takes.filter(function (t) { return t.id === id; })[0];
   // The take loaded in the player may belong to a space no longer on screen.
   if (!take && State.loadedTake && State.loadedTake.id === id) { take = State.loadedTake; }
@@ -16713,7 +16962,10 @@ function wireWave() {
   canvas.addEventListener('pointercancel', function () { wave.seeking = false; });
   window.addEventListener('resize', function () { drawWave(); });
   var audio = $('audio');
-  audio.addEventListener('play', startWaveLoop);
+  audio.addEventListener('play', function () {
+    stopOtherAudio('main');
+    startWaveLoop();
+  });
   audio.addEventListener('playing', startWaveLoop);
   ['playing', 'seeked', 'ratechange'].forEach(function (name) { audio.addEventListener(name, keepBeat); });
   audio.addEventListener('pause', stopWaveLoop);
@@ -17338,6 +17590,8 @@ function wire() {
   if ($('style-picker-btn')) {
     $('style-picker-btn').addEventListener('click', toggleStylePicker);
   }
+  if ($('style-write')) { $('style-write').addEventListener('click', doWriteStyle); } else { ensureStyleWriteButton(); }
+  if ($('style-write-stop-btn')) { $('style-write-stop-btn').addEventListener('click', stopStyleWrite); }
   if ($('style-save')) { $('style-save').addEventListener('click', saveCurrentStyle); }
   if ($('style-picker-menu')) {
     $('style-picker-menu').addEventListener('click', function (event) {
@@ -19298,6 +19552,7 @@ function closeEditor() {
   if (!editorOpen()) { return; }
   saveTitleIfDirty();
   notationStop();
+  stopVocalHarmonyAudition();
   if (typeof auditionStop === 'function') {
     if (AUD.playing) { auditionStop(); }
     AUD.keepOpen = false;            // the editor opens next time without the half-made voice's name box
@@ -19344,6 +19599,7 @@ function paintEditor() {
   if ($('ed-bar')) { $('ed-bar').className = 'ed-bar ' + ({ song: 'song', inst: 'inst' }[State.mode] || 'cover'); }
   if (page === 'score') { $('score-box').open = true; }
   paintWriteJob(State.currentJob, []);
+  paintStyleWriteJob(State.currentJob, []);
   paintEdTransport();
   paintVocalHarmony();
 }
@@ -19709,23 +19965,80 @@ function paintVocalHarmony(force) {
   paintVocalHarmonyButton();
 }
 
-// The harmony to send with a take still to be rendered (Create song, Create cover, Render this score): what the box
-// holds, {} for none; undefined where the box is not about such a take, so a render keeps the take's own.
-function vocalHarmonyWanted() {
+// Convert score section picks ({"1": [...]}) into named lyric parts ({"chorus 1": [...]}) for a new plan.
+function vocalHarmonyAsParts(picks, spread) {
+  if (VocalHarmony.byPart) {
+    return { parts: picks, spread: spread || {} };
+  }
+  var parts = {};
+  var partSpread = {};
+  if (picks['-1'] && picks['-1'].length) {
+    var lyricParts = vocalHarmonyParts($('lyrics') ? $('lyrics').value : '');
+    lyricParts.forEach(function (part) {
+      parts[part.at] = picks['-1'].slice();
+      if (spread && spread['-1']) { partSpread[part.at] = spread['-1']; }
+    });
+    return { parts: parts, spread: partSpread };
+  }
+  var seen = {};
+  (VocalHarmony.order || []).forEach(function (k) {
+    if (k === '-1') { return; }
+    var kind = vocalHarmonyKind((VocalHarmony.names || {})[k]);
+    if (!/^[a-z][a-z -]{0,39}$/.test(kind)) { return; }
+    seen[kind] = (seen[kind] || 0) + 1;
+    var at = kind + ' ' + seen[kind];
+    if (picks[k] && picks[k].length) { parts[at] = picks[k].slice(); }
+    if (spread && spread[k]) { partSpread[at] = spread[k]; }
+  });
+  return { parts: parts, spread: partSpread };
+}
+
+// The harmony to send with a new take, plan, or render (Create song, Create cover, Render this score, Write a new plan):
+// what the box holds (omitting word-level timestamps which belong only to an existing take's audio), {} for none;
+// undefined where vocal harmony does not apply (instrumentals, Jam passes, active jobs).
+function vocalHarmonyWanted(target) {
   var place = typeof vocalHarmonyPlace === 'function' && VocalHarmony ? vocalHarmonyPlace() : null;
-  if (!place || place.mode !== 'pending' || !$('harmony-box')) { return undefined; }
+  if (!place || !$('harmony-box')) { return undefined; }
   paintVocalHarmony();
   var picks = {};
   var chosen = vocalHarmonyChosen();
   Object.keys(chosen).forEach(function (k) {
     if (VocalHarmony.order.indexOf(k) >= 0) { picks[k] = chosen[k]; }
   });
-  if (!Object.keys(picks).length && !VocalHarmony.written.length) { return {}; }
-  var voices = {};
-  vocalHarmonyUsed().forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
-  var wanted = VocalHarmony.byPart ? { parts: picks, voices: voices } : { sections: picks, voices: voices };
+  var asScore = target === 'score';
+  var scoreless = target !== 'plan' && typeof noScore === 'function' && noScore();
+  var asPlan = target === 'plan' || (!asScore && !scoreless && State.mode === 'song' && place.mode === 'heard');
+  var hasWritten = !asPlan && !scoreless && VocalHarmony.written.length > 0;
+  if (!Object.keys(picks).length && !hasWritten) { return {}; }
   var spread = vocalHarmonySpread(picks);
-  if (Object.keys(spread).length) { wanted.spread = spread; }
+  var wanted;
+  var usedVoices;
+  if (scoreless) {
+    var limit = Math.max(1, Number(setting('harmony.max_voices')) || 3);
+    var wholeVoices = picks['-1'] ? picks['-1'].slice() : vocalHarmonyUsed().filter(function (v) { return v !== 'written'; }).slice(0, limit);
+    if (!wholeVoices.length) { return {}; }
+    var wholeSpread = {};
+    if (wholeVoices.indexOf('double') >= 0) {
+      var firstSpread = spread['-1'] || Object.keys(spread).map(function (k) { return spread[k]; }).filter(Boolean)[0];
+      if (firstSpread) { wholeSpread['-1'] = firstSpread; }
+    }
+    wanted = { sections: { '-1': wholeVoices } };
+    if (Object.keys(wholeSpread).length) { wanted.spread = wholeSpread; }
+    usedVoices = wholeVoices;
+  } else if (asPlan || VocalHarmony.byPart) {
+    var mapped = vocalHarmonyAsParts(picks, spread);
+    if (!Object.keys(mapped.parts).length) { return {}; }
+    wanted = { parts: mapped.parts };
+    if (Object.keys(mapped.spread).length) { wanted.spread = mapped.spread; }
+    usedVoices = vocalHarmonyUsed().filter(function (v) { return v !== 'written'; });
+  } else {
+    wanted = { sections: picks };
+    if (Object.keys(spread).length) { wanted.spread = spread; }
+    usedVoices = vocalHarmonyUsed();
+  }
+  var voices = {};
+  usedVoices.forEach(function (voice) { voices[voice] = vocalHarmonyMixOf(voice); });
+  wanted.voices = voices;
   if (VocalHarmony.lead) { wanted.lead_db = VocalHarmony.lead; }
   if (VocalHarmony.leadPan) { wanted.lead_pan = VocalHarmony.leadPan; }
   if (VocalHarmony.yue2 && $('harmony-yue2-wrap') && !$('harmony-yue2-wrap').classList.contains('hidden')) { wanted.sung_by = 'yue2'; }
@@ -19915,6 +20228,40 @@ function vocalHarmonyHearLabel(hearing) {
   return '<span>' + esc(say) + '</span><span class="harmony-hear-other" aria-hidden="true">' + esc(other) + '</span>';
 }
 
+/* Only one audio source active at a time across the app: main transport, vocal harmony audition,
+   recorded voice audition, ABC notation preview, piano roll, or inline modal recordings. */
+function stopOtherAudio(except) {
+  if (except !== 'main') {
+    var audio = $('audio');
+    if (audio && !audio.paused) {
+      audio.pause();
+      if (State.playing) { State.playing = null; }
+      if (State.audition) { State.audition = null; }
+      if (typeof paintTakes === 'function') { paintTakes(); }
+      if (typeof paintBulk === 'function') { paintBulk(); }
+      if (typeof paintTransport === 'function') { paintTransport(); }
+      if (typeof paintAudition === 'function') { paintAudition(); }
+    }
+  }
+  if (except !== 'harmony' && typeof stopVocalHarmonyAudition === 'function') {
+    stopVocalHarmonyAudition();
+  }
+  if (except !== 'voice' && typeof auditionStop === 'function' && typeof AUD !== 'undefined' && AUD.playing) {
+    auditionStop();
+  }
+  if (except !== 'notation' && typeof notationStop === 'function') {
+    notationStop();
+  }
+  if (except !== 'roll' && window.PianoRoll && window.PianoRoll.isPlaying) {
+    window.PianoRoll.stop();
+  }
+  if (except !== 'inline') {
+    Array.prototype.forEach.call(document.querySelectorAll('audio'), function (el) {
+      if (el.id !== 'audio' && !el.paused) { el.pause(); }
+    });
+  }
+}
+
 function stopVocalHarmonyAudition() {
   if (!VocalHarmony) { return; }
   var active = VocalHarmony.hearing !== null || Boolean(VocalHarmony.abort);
@@ -19953,7 +20300,7 @@ async function auditionVocalHarmony(at, again) {
     VocalHarmony.hearing = at;
     var button = $('harmony-list').querySelector('[data-hhear="' + at + '"]');
     if (button) { button.classList.add('active'); button.innerHTML = vocalHarmonyHearLabel(true); }
-    if (!$('audio').paused) { togglePlay(State.playing); }   // one thing playing at a time
+    stopOtherAudio('harmony');   // one thing playing at a time
   }
   var ticket = VocalHarmony.asking;
   var sections = vocalHarmonyChosen();
@@ -20027,6 +20374,7 @@ async function playVocalHarmonyAudition(url, ticket, again) {
   VocalHarmony.player = player;
   player.addEventListener('ended', function () { if (VocalHarmony.player === player) { stopVocalHarmonyAudition(); } });
   $('harmony-note').textContent = '';
+  stopOtherAudio('harmony');
   try {
     await player.play();
   } catch (err) {
@@ -20048,9 +20396,21 @@ function paintVocalHarmonyButton() {
   var button = $('harmony-make');
   if (button) { button.disabled = VocalHarmony.busy || !vocalHarmonyPicked(); }
   if ($('harmony-clear-all')) { $('harmony-clear-all').classList.toggle('hidden', !Object.keys(vocalHarmonyChosen()).length); }
-  // With harmonies chosen on a take with its audio, say which button adds them: Render this score does not.
-  if ($('harmony-make-hint')) {
-    $('harmony-make-hint').classList.toggle('hidden', VocalHarmony.mode !== 'heard' || !vocalHarmonyPicked());
+  // Explain how harmonies apply: different for a brand new/unrendered take vs editing a rendered take.
+  var hint = $('harmony-make-hint');
+  if (hint) {
+    var place = vocalHarmonyPlace();
+    var take = place && place.take;
+    var heard = Boolean(place && place.mode === 'heard');
+    var hadHarmony = Boolean(heard && take && take.vocal_harmony);
+    hint.classList.toggle('hidden', !place);
+    if (hadHarmony) {
+      hint.textContent = t('Create take with new harmonies updates the harmonies on this rendition. Render this score and Write a new plan carry these section harmonies over to the new take (word-level picks are reset for the new timing). Use Clear all to leave them off.');
+    } else if (heard) {
+      hint.textContent = t('Create take with new harmonies adds your chosen harmonies to this rendition as a new take. Render this score and Write a new plan will also carry any chosen section harmonies over to the new take.');
+    } else {
+      hint.textContent = t('Selected harmonies are added automatically when this take is rendered. Audition and word-level picks become available once it has been rendered.');
+    }
   }
 }
 
@@ -22208,6 +22568,7 @@ async function auditionDry(loop) {
 
 async function auditionStart() {
   if (!VOICES.pick) { return; }
+  stopOtherAudio('voice');
   var Context = window.AudioContext || window.webkitAudioContext;
   if (!AUD.ctx) { AUD.ctx = new Context(); }
   if (AUD.ctx.state === 'suspended') { await AUD.ctx.resume(); }
@@ -22363,6 +22724,7 @@ function wireVoices() {
   var body = $('voices-body');
   if (body) {
     body.addEventListener('play', function (event) {   // one recording heard at a time
+      stopOtherAudio('inline');
       Array.prototype.forEach.call(body.querySelectorAll('audio'), function (a) { if (a !== event.target) { a.pause(); } });
     }, true);
     body.addEventListener('click', function (event) {
