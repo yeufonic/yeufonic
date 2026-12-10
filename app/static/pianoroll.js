@@ -917,8 +917,13 @@
     var ticksPerBar = model.ticksPerBar || 16;
     var key = model.key || "C";
 
+    var keyLine = null;
     for (var h = 0; h < model.headers.length; h++) {
-      lines.push(model.headers[h]);
+      if (/^K:/.test(model.headers[h])) {
+        keyLine = model.headers[h];
+      } else {
+        lines.push(model.headers[h]);
+      }
     }
 
     if (!model.headers.some(function (x) { return /^V:\s*Vocal\b/.test(x); })) {
@@ -927,9 +932,7 @@
     if (!model.headers.some(function (x) { return /^V:\s*Ins\b/.test(x); })) {
       lines.push('V: Ins clef=treble name="Ins Melody" snm="Inst."');
     }
-    if (!model.headers.some(function (x) { return /^K:/.test(x); })) {
-      lines.push('K:' + key);
-    }
+    lines.push(keyLine || ('K:' + key));
 
     var maxBar = 3;
     for (var n = 0; n < model.notes.length; n++) {
@@ -1044,125 +1047,147 @@
       });
     }
 
+    var keyAccs = getKeyAccidentals(key);
+
     for (var intIdx = 0; intIdx < sectionIntervals.length; intIdx++) {
       var sec = sectionIntervals[intIdx];
       lines.push(sec.text);
 
-      for (var vi = 0; vi < voiceList.length; vi++) {
-        var voiceName = voiceList[vi];
-        lines.push('V: ' + voiceName);
-        var barBuffer = [];
-        var lyricBarBuffer = [];
+      // Interleave voices in 4-bar systems to match YuE2's native ABC format (with Z4| for silent non-vocal blocks).
+      var secEnd = Math.min(sec.endBar, maxBar + 1);
+      for (var sysStart = sec.startBar; sysStart < secEnd; sysStart += 4) {
+        var sysEnd = Math.min(sysStart + 4, secEnd);
+        var sysBars = sysEnd - sysStart;
 
-        for (var barNum = sec.startBar; barNum < sec.endBar && barNum <= maxBar; barNum++) {
-          var segs = (barSegments[voiceName] && barSegments[voiceName][barNum]) ? barSegments[voiceName][barNum] : [];
-          segs.sort(function (a, b) { return a.tickInBar - b.tickInBar; });
+        for (var vi = 0; vi < voiceList.length; vi++) {
+          var voiceName = voiceList[vi];
+          lines.push('V: ' + voiceName);
 
-          var barChords = model.chords.filter(function (ch) {
-            return ch.barIndex === barNum && (ch.voice === voiceName || (!ch.voice && voiceName === "Vocal"));
-          });
-          var chordMap = {};
-          for (var ci = 0; ci < barChords.length; ci++) {
-            chordMap[barChords[ci].tickInBar] = barChords[ci].name;
-          }
-
-          var curBarTick = 0;
-          var barStr = "";
-          // A sharp or flat written on a note holds for that letter to the end of the bar, so a plain note
-          // after one has to say it is natural, or it is read back a semitone out.
-          var marked = {};
-          var spell = function (pitch) {
-            var name = midiToAbcNote(pitch, key);
-            var sign = /^[_^=]/.test(name) ? name.charAt(0) : "";
-            var letter = name.replace(/^[_^=]+/, "").charAt(0).toUpperCase();
-            if (sign) {
-              marked[letter] = sign !== "=";
-            } else if (marked[letter]) {
-              name = "=" + name;
-              marked[letter] = false;
-            }
-            return name;
-          };
-
-          if (segs.length === 0) {
-            barStr += restWithChords(0, ticksPerBar, chordMap);
-          } else {
-            var byTick = {};
-            for (var segIdx = 0; segIdx < segs.length; segIdx++) {
-              var s = segs[segIdx];
-              if (!byTick[s.tickInBar]) { byTick[s.tickInBar] = []; }
-              byTick[s.tickInBar].push(s);
-            }
-            var sortedTicks = Object.keys(byTick).map(Number).sort(function (a, b) { return a - b; });
-
-            for (var ti = 0; ti < sortedTicks.length; ti++) {
-              var tVal = sortedTicks[ti];
-              var group = byTick[tVal];
-              if (tVal > curBarTick) {
-                barStr += restWithChords(curBarTick, tVal, chordMap);
-                curBarTick = tVal;
+          // Non-vocal voice completely silent across this system (no notes, no chords): write Z4| / Z2| / Z|.
+          if (voiceName !== "Vocal") {
+            var anySound = false;
+            for (var chk = sysStart; chk < sysEnd; chk++) {
+              if ((barSegments[voiceName] && barSegments[voiceName][chk] && barSegments[voiceName][chk].length > 0) ||
+                  model.chords.some(function (ch) { return ch.barIndex === chk && ch.voice === voiceName; })) {
+                anySound = true;
+                break;
               }
-              if (chordMap[curBarTick]) {
-                barStr += '"' + chordMap[curBarTick] + '"';
-              }
-              // A line of the score holds one note (or one chord) at a time: notes that start together are a
-              // chord, as long as the longest of them, and one that is still sounding when the next starts is
-              // cut there.  Laid end to end instead, the bar ran past its length and every later bar moved.
-              var nextTick = ti + 1 < sortedTicks.length ? sortedTicks[ti + 1] : ticksPerBar;
-              var longest = Math.max.apply(null, group.map(function (g) { return g.durationTicks; }));
-              var dur = Math.max(1, Math.min(longest, nextTick - tVal));
-              var dStr = dur > 1 ? String(dur) : "";
-              var tStr = group.some(function (g) { return g.tied && g.durationTicks === dur; }) ? "-" : "";
-              if (group.length === 1) {
-                var nStr = spell(group[0].pitch);
-                barStr += nStr + dStr + tStr;
-              } else {
-                group.sort(function (a, b) { return a.pitch - b.pitch; });
-                var chordPitches = group.map(function (g) { return spell(g.pitch); }).join("");
-                barStr += "[" + chordPitches + "]" + dStr + tStr;
-              }
-              curBarTick += dur;
             }
-            if (curBarTick < ticksPerBar) {
-              barStr += restWithChords(curBarTick, ticksPerBar, chordMap);
+            if (!anySound) {
+              lines.push('Z' + (sysBars > 1 ? String(sysBars) : '') + '|');
+              continue;
             }
           }
 
-          barBuffer.push(barStr);
+          var barBuffer = [];
+          var lyricBarBuffer = [];
 
-          if (voiceName === "Vocal") {
-            // One syllable to a note or a chord, as the score reads them: a harmony note stacked on the tune
-            // takes no word of its own (written per note, each one moved every later word a note along).  Of
-            // the notes that start together, a word beats a hold, and the lowest note's word is taken.
-            var barLyricTokens = [];
-            var lyricTicks = {};
-            for (var si = 0; si < segs.length; si++) {
-              var segItem = segs[si];
-              var have = lyricTicks[segItem.tickInBar];
-              var rank = function (x) { return !x ? 0 : (x.lyric === '_' ? 1 : 2); };
-              if (!have || rank(segItem) > rank(have) || (rank(segItem) === rank(have) && segItem.pitch < have.pitch)) {
-                lyricTicks[segItem.tickInBar] = segItem;
-              }
-            }
-            Object.keys(lyricTicks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (tk) {
-              barLyricTokens.push(lyricTicks[tk].lyric ? lyricTicks[tk].lyric : "*");
+          for (var barNum = sysStart; barNum < sysEnd; barNum++) {
+            var segs = (barSegments[voiceName] && barSegments[voiceName][barNum]) ? barSegments[voiceName][barNum] : [];
+            segs.sort(function (a, b) { return a.tickInBar - b.tickInBar; });
+
+            var barChords = model.chords.filter(function (ch) {
+              return ch.barIndex === barNum && (ch.voice === voiceName || (!ch.voice && voiceName === "Vocal"));
             });
-            while (barLyricTokens.length > 0 && barLyricTokens[barLyricTokens.length - 1] === "*") {
-              barLyricTokens.pop();
+            var chordMap = {};
+            for (var ci = 0; ci < barChords.length; ci++) {
+              chordMap[barChords[ci].tickInBar] = barChords[ci].name;
             }
-            lyricBarBuffer.push(barLyricTokens.join(" "));
-          }
 
-          if (barBuffer.length === 4 || barNum === sec.endBar - 1 || barNum === maxBar) {
-            lines.push(barBuffer.join(" | ") + " |");
-            barBuffer = [];
+            var curBarTick = 0;
+            var barStr = "";
+            // Track each letter's active accidental in this bar, starting from the key signature so
+            // in-key notes omit redundant sharps/flats and altered notes restore cleanly.
+            var barState = {};
+            var spell = function (pitch) {
+              var raw = midiToAbcNote(pitch, key);
+              var sign = /^[_^=]/.test(raw) ? raw.charAt(0) : "";
+              var body = sign ? raw.slice(1) : raw;
+              var letter = body.charAt(0).toUpperCase();
+              var target = sign === "^" ? 1 : (sign === "_" ? -1 : 0);
+              var active = barState[letter] !== undefined ? barState[letter] : (keyAccs[letter] || 0);
+              if (active === target) {
+                return body;
+              }
+              barState[letter] = target;
+              return (target === 1 ? "^" : (target === -1 ? "_" : "=")) + body;
+            };
+
+            if (segs.length === 0) {
+              barStr += restWithChords(0, ticksPerBar, chordMap);
+            } else {
+              var byTick = {};
+              for (var segIdx = 0; segIdx < segs.length; segIdx++) {
+                var s = segs[segIdx];
+                if (!byTick[s.tickInBar]) { byTick[s.tickInBar] = []; }
+                byTick[s.tickInBar].push(s);
+              }
+              var sortedTicks = Object.keys(byTick).map(Number).sort(function (a, b) { return a - b; });
+
+              for (var ti = 0; ti < sortedTicks.length; ti++) {
+                var tVal = sortedTicks[ti];
+                var group = byTick[tVal];
+                if (tVal > curBarTick) {
+                  barStr += restWithChords(curBarTick, tVal, chordMap);
+                  curBarTick = tVal;
+                }
+                if (chordMap[curBarTick]) {
+                  barStr += '"' + chordMap[curBarTick] + '"';
+                }
+                // A line of the score holds one note (or one chord) at a time: notes that start together are a
+                // chord, as long as the longest of them, and one that is still sounding when the next starts is
+                // cut there.  Laid end to end instead, the bar ran past its length and every later bar moved.
+                var nextTick = ti + 1 < sortedTicks.length ? sortedTicks[ti + 1] : ticksPerBar;
+                var longest = Math.max.apply(null, group.map(function (g) { return g.durationTicks; }));
+                var dur = Math.max(1, Math.min(longest, nextTick - tVal));
+                var dStr = dur > 1 ? String(dur) : "";
+                var tStr = group.some(function (g) { return g.tied && g.durationTicks === dur; }) ? "-" : "";
+                if (group.length === 1) {
+                  var nStr = spell(group[0].pitch);
+                  barStr += nStr + dStr + tStr;
+                } else {
+                  group.sort(function (a, b) { return a.pitch - b.pitch; });
+                  var chordPitches = group.map(function (g) { return spell(g.pitch); }).join("");
+                  barStr += "[" + chordPitches + "]" + dStr + tStr;
+                }
+                curBarTick += dur;
+              }
+              if (curBarTick < ticksPerBar) {
+                barStr += restWithChords(curBarTick, ticksPerBar, chordMap);
+              }
+            }
+
+            barBuffer.push(barStr);
 
             if (voiceName === "Vocal") {
-              var hasAnyLyrics = lyricBarBuffer.some(function (bTxt) { return bTxt.length > 0; });
-              if (hasAnyLyrics) {
-                lines.push("w: " + lyricBarBuffer.join(" | ") + " |");
+              // One syllable to a note or a chord, as the score reads them: a harmony note stacked on the tune
+              // takes no word of its own (written per note, each one moved every later word a note along).  Of
+              // the notes that start together, a word beats a hold, and the lowest note's word is taken.
+              var barLyricTokens = [];
+              var lyricTicks = {};
+              for (var si = 0; si < segs.length; si++) {
+                var segItem = segs[si];
+                var have = lyricTicks[segItem.tickInBar];
+                var rank = function (x) { return !x ? 0 : (x.lyric === '_' ? 1 : 2); };
+                if (!have || rank(segItem) > rank(have) || (rank(segItem) === rank(have) && segItem.pitch < have.pitch)) {
+                  lyricTicks[segItem.tickInBar] = segItem;
+                }
               }
-              lyricBarBuffer = [];
+              Object.keys(lyricTicks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (tk) {
+                barLyricTokens.push(lyricTicks[tk].lyric ? lyricTicks[tk].lyric : "*");
+              });
+              while (barLyricTokens.length > 0 && barLyricTokens[barLyricTokens.length - 1] === "*") {
+                barLyricTokens.pop();
+              }
+              lyricBarBuffer.push(barLyricTokens.join(" "));
+            }
+          }
+
+          lines.push(barBuffer.join("|") + "|");
+          if (voiceName === "Vocal") {
+            var hasAnyLyrics = lyricBarBuffer.some(function (bTxt) { return bTxt.length > 0; });
+            if (hasAnyLyrics) {
+              lines.push("w: " + lyricBarBuffer.join(" | ") + " |");
             }
           }
         }
@@ -3428,7 +3453,12 @@
         assignedCount += assignLyricsToVocalNotes(allLines, vocalNotes, ticksPerBar);
       }
 
-      this.commitEdit();
+      // Silent auto-match on open only populates the roll's view without rewriting #abc or dirtying the score.
+      if (silent) {
+        this.renderAll();
+      } else {
+        this.commitEdit();
+      }
       if (!silent && global.toast) {
         global.toast(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: assignedCount }));
       }

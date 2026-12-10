@@ -169,29 +169,36 @@ def test_piano_roll_tied_notes_across_bars():
 
 
 def test_key_accidentals_flats_and_sharps():
-    """Verify flat keys (F, Bb, Dm) and sharp keys (G, D, A) format accidentals cleanly."""
+    """Verify flat keys (F, Bb, Dm) and sharp keys (G, D, A) omit redundant key-signature accidentals
+    and spell out-of-key accidentals cleanly using flats/sharps matching the key."""
     js = """
     const inputF = `X:1\\nM:4/4\\nL:1/16\\nQ:1/4=110\\nK:F\\n% intro\\nV: Vocal\\n\"F\"z16|\"Bb\"z16|\"C\"z16|\"F\"z16|\\nV: Ins\\nz16|z16|z16|z16|\\n`;
     const modelF = parseAbc(inputF);
-    // Add Bb4 (pitch 70)
+    // Add in-key Bb4 (pitch 70) and out-of-key Eb4 (pitch 63)
     modelF.notes.push({ id: 1, voice: 'Vocal', pitch: 70, startTick: 0, durationTicks: 4 });
+    modelF.notes.push({ id: 2, voice: 'Vocal', pitch: 63, startTick: 4, durationTicks: 4 });
     const outF = serializeToAbc(modelF);
+    const pitchesF = parseAbc(outF).notes.filter(n => n.voice === 'Vocal').map(n => n.pitch);
 
     const inputG = `X:1\\nM:4/4\\nL:1/16\\nQ:1/4=110\\nK:G\\n% intro\\nV: Vocal\\n\"G\"z16|\"D\"z16|\"C\"z16|\"G\"z16|\\nV: Ins\\nz16|z16|z16|z16|\\n`;
     const modelG = parseAbc(inputG);
-    // Add F#4 (pitch 66)
-    modelG.notes.push({ id: 2, voice: 'Vocal', pitch: 66, startTick: 0, durationTicks: 4 });
+    // Add in-key F#4 (pitch 66) and out-of-key C#4 (pitch 61)
+    modelG.notes.push({ id: 3, voice: 'Vocal', pitch: 66, startTick: 0, durationTicks: 4 });
+    modelG.notes.push({ id: 4, voice: 'Vocal', pitch: 61, startTick: 4, durationTicks: 4 });
     const outG = serializeToAbc(modelG);
+    const pitchesG = parseAbc(outG).notes.filter(n => n.voice === 'Vocal').map(n => n.pitch);
 
-    console.log(JSON.stringify({ outF, outG }));
+    console.log(JSON.stringify({ outF, pitchesF, outG, pitchesG }));
     """
     data = run_node_script(js)
 
     assert score.problems(data["outF"]) == []
-    assert "_B" in data["outF"] or "_b" in data["outF"]
+    assert '"F"B4_E4' in data["outF"]
+    assert data["pitchesF"] == [70, 63]
 
     assert score.problems(data["outG"]) == []
-    assert "^F" in data["outG"] or "^f" in data["outG"]
+    assert '"G"F4^C4' in data["outG"]
+    assert data["pitchesG"] == [66, 61]
 
 
 def test_good_score_roundtrip_and_editing():
@@ -1860,3 +1867,42 @@ def test_a_plain_note_after_a_sharp_in_the_bar_is_written_natural():
     assert data["before"][:4] == [66, 65, 70, 71]
     assert data["after"] == data["before"]
     assert "^F4=F4" in data["out"] and "[^FA]4[=FA]4" in data["out"]     # the natural is said, alone and in a chord
+
+
+def test_serialize_interleaves_4bar_systems_and_silent_match_does_not_commit():
+    """serializeToAbc emits YuE2's native interleaved 4-bar V: Vocal / V: Ins systems with Z4| for silent
+    instrument blocks and K: after V: headers; silent auto-match on open must not call commitEdit."""
+    raw_abc = (
+        'X:1\nM:4/4\nL:1/16\nQ:1/4=100\n'
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        'K:D\n'
+        '% verse\n'
+        'V: Vocal\n'
+        '"D"f4e4d4A4|"D"f4e4d4A4|"G"B4A4G4F4|"A"E4D4C4D4|\n'
+        'V: Ins\n'
+        'Z4|\n'
+        'V: Vocal\n'
+        '"D"f4e4d4A4|"D"f4e4d4A4|"G"B4A4G4F4|"A"E4D4C4D4|\n'
+        'V: Ins\n'
+        'Z4|\n'
+    )
+    js = f"""
+    const m = parseAbc({json.dumps(raw_abc)});
+    const out = serializeToAbc(m);
+    let committed = 0;
+    PianoRoll.model = m;
+    PianoRoll.listeners = [() => {{ committed++; }}];
+    PianoRoll.renderAll = () => {{}};
+    PianoRoll.matchSongLyrics("[Verse]\\nWalk down the road\\nCount all the lamps", true);
+    const silentLyrics = PianoRoll.model.notes.filter(n => n.voice === 'Vocal' && n.lyric).length;
+    console.log(JSON.stringify({{ out, committed, silentLyrics }}));
+    """
+    data = run_node_script(js)
+    out = data["out"]
+    assert score.problems(out) == []
+    # K:D follows V: headers, voices interleave every 4 bars with Z4|, and no redundant ^f/^F/^C in K:D
+    assert out.index("K:D") > out.index("V: Ins clef=treble")
+    assert out.count("V: Vocal\n") == 2 and out.count("V: Ins\nZ4|\n") == 2
+    assert "^f" not in out and "^F" not in out and "^C" not in out
+    assert data["silentLyrics"] > 0 and data["committed"] == 0
