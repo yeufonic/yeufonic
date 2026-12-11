@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.86 (2026-12-11)
 
 - **Beat-tracked click track (C) and click track export.** Toggle **C** beside the main player (or press **C**) to
   hear a live woodblock click synced to the take's actual audio timing with accented downbeats, or tick **Include click
@@ -67,6 +67,8 @@ cannot creep back in.
   up to date.
 - **Jam Roll History hotkey hint.** Added an italic single-line shortcut reminder at the bottom of Roll History
   (`Hotkeys: 0 for Seed, 1-9 for passes 1-9, Shift+0-9 for passes 10-19.`), shown whenever Sync is turned on.
+- **Translated guides updated.** Synced all 14 translated guides in `app/static/guides/` with the latest features from
+  0.0.85 and 0.0.86.
 
 ## 0.0.85 (2026-12-10)
 
