@@ -1595,21 +1595,21 @@ if ($Gpu.Found) {
 # Initial component checkboxes
 $initInst = Get-InstalledFlags $InstallDir
 if ($Updating) {
-    $ChkLyrics.IsChecked   = ($initInst.LyricsComfy -or $initInst.LyricsCpp -or ([int](Get-RegValue $PrevReg 'Lyrics' 1) -eq 1))
-    $ChkPictures.IsChecked = ($initInst.Pictures -or ([int](Get-RegValue $PrevReg 'Pictures' 0) -eq 1))
-    $ChkFibo.IsChecked     = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
-    $ChkLoras.IsChecked    = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
+    $ChkLyrics.IsChecked     = ($initInst.LyricsComfy -or $initInst.LyricsCpp -or ([int](Get-RegValue $PrevReg 'Lyrics' 1) -eq 1))
+    $ChkPictures.IsChecked   = ($initInst.Pictures -or ([int](Get-RegValue $PrevReg 'Pictures' 0) -eq 1))
+    $ChkFibo.IsChecked       = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
+    $ChkLoras.IsChecked      = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
     $ChkVoices.IsChecked     = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
-    $ChkDemos.IsChecked      = $false
-    $ChkClickTrack.IsChecked = -not $initInst.ClickTrack
+    $ChkDemos.IsChecked      = ($initInst.Demos -or ([int](Get-RegValue $PrevReg 'Demos' 1) -ne 0))
+    $ChkClickTrack.IsChecked = ($initInst.ClickTrack -or ([int](Get-RegValue $PrevReg 'ClickTrack' 1) -ne 0))
 } else {
     $ChkLyrics.IsChecked     = $true
     $ChkPictures.IsChecked   = $false
     $ChkFibo.IsChecked       = $false
     $ChkLoras.IsChecked      = $false
     $ChkVoices.IsChecked     = $true
-    $ChkDemos.IsChecked      = -not (Test-Path (Join-Path $InstallDir 'data\yue2.sqlite'))
-    $ChkClickTrack.IsChecked = -not $initInst.ClickTrack
+    $ChkDemos.IsChecked      = $true
+    $ChkClickTrack.IsChecked = $true
 }
 
 $RadComfy.IsChecked = ($InitEngine -ne 'yue2cpp')

@@ -401,14 +401,14 @@ SectionEnd
 Section "Starter Pack (demo songs)" SecDemos
   AddSize 1700000
   ; No files: setup.ps1 is told whether to fetch the Starter Pack (curated demo takes, artwork, mastering
-  ; settings, cover recording, voice and style LoRAs) from media.yeufonic.com.  Ticked by default for new
-  ; installs; unticked by default for existing Yeufonic users.
+  ; settings, cover recording, voice and style LoRAs) from media.yeufonic.com.  Ticked by default; skipped
+  ; automatically when this pack_id is already installed.
 SectionEnd
 
 Section "Click track (Beat This!)" SecClickTrack
   AddSize 80000
   ; No files: setup.ps1 is told whether to fetch the Beat This! beat tracker checkpoint (MIT, 78 MB) into
-  ; data\models\beat_this\final0.ckpt.  Ticked by default when not already present; unticked when present.
+  ; data\models\beat_this\final0.ckpt.  Ticked by default; skipped automatically when already present.
 SectionEnd
 
 Section "-Setup"
@@ -481,11 +481,6 @@ Section "-Setup"
   ${EndIf}
   ${If} ${SectionIsSelected} ${SecDemos}
     StrCpy $1 "$1 -Demos"
-    ; Ticked when it is already installed: fetched again, so demo takes deleted since come back (the ones still in
-    ; the library are left as they are).
-    ${If} ${FileExists} "$INSTDIR\state\starter-pack.done"
-      StrCpy $1 "$1 -Reinstall"
-    ${EndIf}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Demos" 1
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Demos" 0
@@ -769,21 +764,29 @@ Function .onInit
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
-    ; Click track model: ticked by default if not already present, unticked if already present.
+    ; Click track model as chosen last time: kept ticked when present (skipped on download) or not opted out.
+    ReadRegDWORD $2 HKCU "Software\$R9" "ClickTrack"
     ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
-      !insertmacro UnselectSection ${SecClickTrack}
+      !insertmacro SelectSection ${SecClickTrack}
       SectionSetSize ${SecClickTrack} 0
       SectionSetText ${SecClickTrack} "Click track (installed)"
-      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing needs to be downloaded for it."
+      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing is downloaded for it. Unticking it does not remove it."
+    ${ElseIf} $2 == "0"
+      !insertmacro UnselectSection ${SecClickTrack}
     ${Else}
       !insertmacro SelectSection ${SecClickTrack}
     ${EndIf}
-    ; Starter Pack: unticked by default for existing Yeufonic users (they can tick it to opt in).
-    !insertmacro UnselectSection ${SecDemos}
+    ; Starter Pack as chosen last time: kept ticked when installed (skipped unless updated) or not opted out.
+    ReadRegDWORD $2 HKCU "Software\$R9" "Demos"
     ${If} ${FileExists} "$INSTDIR\state\starter-pack.done"
-      SectionSetSize ${SecDemos} 340000
+      !insertmacro SelectSection ${SecDemos}
+      SectionSetSize ${SecDemos} 0
       SectionSetText ${SecDemos} "Starter Pack (installed)"
-      StrCpy $DemosText "The Starter Pack is already installed on this PC. Tick it to bring back demo takes you deleted (about 340 MB to download); the ones still in your library are kept as they are."
+      StrCpy $DemosText "The Starter Pack is already installed on this PC, so nothing is downloaded unless new demo takes have been added. Unticking it does not remove it."
+    ${ElseIf} $2 == "0"
+      !insertmacro UnselectSection ${SecDemos}
+    ${Else}
+      !insertmacro SelectSection ${SecDemos}
     ${EndIf}
     ; Recorded voices as chosen last time: kept, and brought up to date, if they are here.
     ReadRegDWORD $2 HKCU "Software\$R9" "Voices"
@@ -874,14 +877,9 @@ Function .onInit
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
     ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
-      !insertmacro UnselectSection ${SecClickTrack}
       SectionSetSize ${SecClickTrack} 0
       SectionSetText ${SecClickTrack} "Click track (installed)"
-      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing needs to be downloaded for it."
-    ${EndIf}
-    ${If} ${FileExists} "$INSTDIR\data\yue2.sqlite"
-      ; An existing library kept from an earlier install: leave Starter Pack unticked by default.
-      !insertmacro UnselectSection ${SecDemos}
+      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing is downloaded for it."
     ${EndIf}
     ${If} ${FileExists} "$INSTDIR\models-kept\*.*"
     ${OrIf} ${FileExists} "$INSTDIR\data\*.*"

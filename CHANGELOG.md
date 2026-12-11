@@ -46,7 +46,7 @@ cannot creep back in.
   ambiguity against the take's ABC score `Q:` tempo when present, caches beats beside the audio (`<take>.beats.json`),
   scales with playback speed, and adds a **Click track volume** setting (20% to 200%) under **Settings → Audio, Takes &
   Stems**. The 78 MB model checkpoint is offered as an optional component in the Windows, Linux, macOS, and Docker
-  installers/updaters (ticked by default when missing, unticked when already installed, using a Hugging Face mirror
+  installers/updaters (ticked by default and skipped automatically when already installed, using a Hugging Face mirror
   first with upstream fallback), and also downloads on demand if omitted at install time.
 - **Tighter vocal harmony word tracking and audition boundaries.** Vocal harmony word alignment now trims Whisper
   decay-tail start bleed before snapping section boundaries, falls back to detected vocal phrase starts after wordless

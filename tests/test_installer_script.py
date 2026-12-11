@@ -456,10 +456,10 @@ def test_the_windows_low_vram_preset_adds_only_its_own_switch_and_can_be_taken_o
     assert "if ($Cpp) { }" in setup and "$LowVram -and $vramGB -ge 5.5" in setup
 
 
-def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked_when_missing():
-    """Beat This! (MIT, 78 MB) is offered in all installers/updaters, ticked by default when not already
-    present and unticked when present, using the Hugging Face mirror first with CPJKU fallback and
-    identical SHA-256 across every platform."""
+def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked():
+    """Beat This! (MIT, 78 MB) and Starter Pack follow the same ticked-by-default / skip-when-installed
+    behaviour as the other optional add-ons across every installer/updater, using the Hugging Face mirror
+    first with CPJKU fallback and identical SHA-256 across every platform."""
     root = Path(__file__).resolve().parent.parent
     sha = "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331"
     hf_path = "pshields/yeufonic-beat-this/resolve/main/final0.ckpt"
@@ -477,17 +477,19 @@ def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked_w
     assert sha in ps1 and "81058141" in ps1 and hf_path in ps1 and upstream in ps1
     assert "models\\beat_this" in ps1
 
-    # Windows WPF UI: ticked iff not already present
+    # Windows WPF UI: ticked by default (and stays ticked when installed, skipping download)
     assert 'x:Name="ChkClickTrack"' in ui
     assert "data\\models\\beat_this\\final0.ckpt" in ui
-    assert ui.count("$ChkClickTrack.IsChecked = -not $initInst.ClickTrack") == 2
+    assert "$ChkClickTrack.IsChecked = ($initInst.ClickTrack -or ([int](Get-RegValue $PrevReg 'ClickTrack' 1) -ne 0))" in ui
+    assert "$ChkDemos.IsChecked      = ($initInst.Demos -or ([int](Get-RegValue $PrevReg 'Demos' 1) -ne 0))" in ui
     assert "$argsList.Add('-ClickTrack')" in ui
 
-    # Windows NSIS: ticked when missing, unticked when already present
+    # Windows NSIS: ticked by default, stays ticked + size 0 when installed
     assert 'Section "Click track (Beat This!)" SecClickTrack' in nsi
     assert 'StrCpy $1 "$1 -ClickTrack"' in nsi
     assert 'data\\models\\beat_this\\final0.ckpt' in nsi
-    assert "!insertmacro UnselectSection ${SecClickTrack}" in nsi
+    assert "!insertmacro SelectSection ${SecClickTrack}" in nsi
+    assert "!insertmacro SelectSection ${SecDemos}" in nsi
 
     # Docker fetch-models.sh
     assert "CLICK_TRACK=yes" in fetch and "--no-click-track) CLICK_TRACK=no ;;" in fetch
@@ -496,6 +498,6 @@ def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked_w
     # Linux & macOS installers
     for text in (linux, macos):
         assert "--click-track) CLICK_TRACK=yes" in text and "--no-click-track) CLICK_TRACK=no" in text
-        assert "data/models/beat_this/final0.ckpt" in text
+        assert "$DATA/models/beat_this/final0.ckpt" in text
         assert sha in text and "81058141" in text and hf_path in text and upstream in text
 

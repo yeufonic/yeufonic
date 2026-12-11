@@ -587,33 +587,19 @@ fi
 [ "$VOICES" = yes ] || VOICES=no
 say "Recorded voices: $VOICES"
 
-EXISTING_INSTALL=0
-if [ -f "$INSTALL_DIR/data/yue2.sqlite" ] || [ -f "$STATE/set-up-for" ]; then
-  EXISTING_INSTALL=1
-fi
 ask_demos() {
   say ""
   say "Starter Pack (optional demo songs)"
-  say "  Curated takes in a 'Starter Pack' space with artwork, mastering settings, a cover recording, a voice and their style LoRAs (about 1.7 GB; skips any LoRA or voice already installed)."
+  say "  Curated takes in a 'Starter Pack' space with artwork, mastering settings, a cover recording, a voice and their style LoRAs (about 1.7 GB; skipped automatically when already installed)."
   say "  To install it later, quit Yeufonic and run in Terminal:"
   say "    bash $(printf '%q' "$HERE/setup.sh") --demos"
-  if [ "$EXISTING_INSTALL" -eq 1 ]; then
-    printf 'Install the Starter Pack demo songs? [y/N] '
-    local answer=""
-    read -r answer || answer=""
-    case "$answer" in [yY]*) DEMOS=yes ;; *) DEMOS=no ;; esac
-  else
-    printf 'Install the Starter Pack demo songs? [Y/n] '
-    local answer=""
-    read -r answer || answer=""
-    case "$answer" in [nN]*) DEMOS=no ;; *) DEMOS=yes ;; esac
-  fi
+  printf 'Install the Starter Pack demo songs? [Y/n] '
+  local answer=""
+  read -r answer || answer=""
+  case "$answer" in [nN]*) DEMOS=no ;; *) DEMOS=yes ;; esac
 }
 if [ -n "$DEMOS" ]; then
   [ "$CHECK_ONLY" -eq 1 ] || echo "$DEMOS" > "$STATE/demos"
-elif [ "$EXISTING_INSTALL" -eq 1 ]; then
-  # Existing Yeufonic users default to not installing the Starter Pack on updates unless they pass --demos.
-  DEMOS=no
 elif [ -f "$STATE/demos" ]; then
   DEMOS="$(cat "$STATE/demos")"
 elif [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
@@ -625,33 +611,28 @@ fi
 [ "$DEMOS" = yes ] || DEMOS=no
 say "Starter Pack: $DEMOS"
 
-# Click track (Beat This!): defaults to yes if not already present, no if already present.
-HAS_CLICK_TRACK=0
-[ -f "$INSTALL_DIR/data/models/beat_this/final0.ckpt" ] && HAS_CLICK_TRACK=1
+# Click track (Beat This!): defaults to yes (skipped automatically when already present).
 ask_click_track() {
   say ""
   say "Click track (Beat This!, optional)"
-  say "  Beat-tracked click overlay and MP3 export on the CPU (MIT, 78 MB)."
-  printf 'Download Beat This! for the click track? [Y/n] '
+  say "  Beat-tracked click overlay and MP3 export on the CPU (MIT, 78 MB; skipped automatically when already installed)."
+  printf 'Include Beat This! for the click track? [Y/n] '
   local answer=""
   read -r answer || answer=""
   case "$answer" in [nN]*) CLICK_TRACK=no ;; *) CLICK_TRACK=yes ;; esac
 }
 if [ -n "$CLICK_TRACK" ]; then
-  :
-elif [ "$HAS_CLICK_TRACK" -eq 1 ]; then
-  CLICK_TRACK=no
+  [ "$CHECK_ONLY" -eq 1 ] || echo "$CLICK_TRACK" > "$STATE/click-track"
+elif [ -f "$STATE/click-track" ]; then
+  CLICK_TRACK="$(cat "$STATE/click-track")"
 elif [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
   ask_click_track
+  echo "$CLICK_TRACK" > "$STATE/click-track"
 else
   CLICK_TRACK=yes
 fi
 [ "$CLICK_TRACK" = yes ] || CLICK_TRACK=no
-if [ "$HAS_CLICK_TRACK" -eq 1 ] && [ "$CLICK_TRACK" = no ]; then
-  say "Click track: installed"
-else
-  say "Click track: $CLICK_TRACK"
-fi
+say "Click track: $CLICK_TRACK"
 
 # The engine: ComfyUI unless yue2.cpp was chosen, now or before.
 if [ -n "$ENGINE_CHOICE" ]; then

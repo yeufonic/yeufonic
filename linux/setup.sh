@@ -1234,51 +1234,45 @@ fi
 [ "$VOICES" = yes ] || VOICES=no
 say "Recorded voices: $VOICES"
 
-# 7. Starter Pack (demo songs): defaults to yes on a fresh install, no on an existing install.
-EXISTING_INSTALL=0
-if [ -f "$INSTALL_DIR/data/yue2.sqlite" ] || [ -f "$STATE/set-up-for" ]; then
-  EXISTING_INSTALL=1
-fi
+# 7. Starter Pack (demo songs): defaults to yes (skipped when the same pack_id is already installed).
 SAVED_DEMOS=""
 [ -f "$STATE/demos" ] && SAVED_DEMOS="$(cat "$STATE/demos")"
 if [ -n "$DEMOS" ]; then
   :
-elif [ "$EXISTING_INSTALL" -eq 1 ] && [ "$RECONFIGURE" -eq 0 ]; then
-  DEMOS="no"
+elif [ -n "$SAVED_DEMOS" ] && [ "$RECONFIGURE" -eq 0 ]; then
+  DEMOS="$SAVED_DEMOS"
 elif [ "$INTERACTIVE" -eq 1 ]; then
-  def_demos="yes"
-  [ "$EXISTING_INSTALL" -eq 1 ] && def_demos="no"
+  def_demos="${SAVED_DEMOS:-yes}"
   say ""
   say "Starter Pack (optional demo songs)"
-  say "  Curated takes in a 'Starter Pack' space with artwork, mastering settings, a cover recording, a voice and their style LoRAs (about 1.7 GB; skips any LoRA or voice already installed)."
+  say "  Curated takes in a 'Starter Pack' space with artwork, mastering settings, a cover recording, a voice and their style LoRAs (about 1.7 GB; skipped automatically when already installed)."
   ask_yes_no DEMOS 'Include the Starter Pack demo songs?' "$def_demos"
 else
-  if [ "$EXISTING_INSTALL" -eq 1 ]; then DEMOS="no"; else DEMOS="yes"; fi
+  DEMOS="${SAVED_DEMOS:-yes}"
 fi
 [ "$DEMOS" = yes ] || DEMOS=no
+[ "$CHECK_ONLY" -eq 1 ] || echo "$DEMOS" > "$STATE/demos"
 say "Starter Pack: $DEMOS"
 
-# 8. Click track (Beat This!): defaults to yes if not already present, no if already present.
-HAS_CLICK_TRACK=0
-[ -f "$INSTALL_DIR/data/models/beat_this/final0.ckpt" ] && HAS_CLICK_TRACK=1
+# 8. Click track (Beat This!): defaults to yes (skipped automatically when already present).
+SAVED_CLICK_TRACK=""
+[ -f "$STATE/click-track" ] && SAVED_CLICK_TRACK="$(cat "$STATE/click-track")"
 if [ -n "$CLICK_TRACK" ]; then
   :
-elif [ "$HAS_CLICK_TRACK" -eq 1 ] && [ "$FORCE_DOWNLOADS" -eq 0 ]; then
-  CLICK_TRACK="no"
+elif [ -n "$SAVED_CLICK_TRACK" ] && [ "$RECONFIGURE" -eq 0 ]; then
+  CLICK_TRACK="$SAVED_CLICK_TRACK"
 elif [ "$INTERACTIVE" -eq 1 ]; then
+  def_click="${SAVED_CLICK_TRACK:-yes}"
   say ""
   say "Click track (Beat This!, optional)"
-  say "  Beat-tracked click overlay and MP3 export on the CPU (MIT, 78 MB)."
-  ask_yes_no CLICK_TRACK 'Download Beat This! for the click track?' "yes"
+  say "  Beat-tracked click overlay and MP3 export on the CPU (MIT, 78 MB; skipped automatically when already installed)."
+  ask_yes_no CLICK_TRACK 'Include Beat This! for the click track?' "$def_click"
 else
-  CLICK_TRACK="yes"
+  CLICK_TRACK="${SAVED_CLICK_TRACK:-yes}"
 fi
 [ "$CLICK_TRACK" = yes ] || CLICK_TRACK=no
-if [ "$HAS_CLICK_TRACK" -eq 1 ] && [ "$CLICK_TRACK" = no ]; then
-  say "Click track: installed"
-else
-  say "Click track: $CLICK_TRACK"
-fi
+[ "$CHECK_ONLY" -eq 1 ] || echo "$CLICK_TRACK" > "$STATE/click-track"
+say "Click track: $CLICK_TRACK"
 
 # Engine-dependent GPU compatibility checks (now that engine choice is known).
 if [ -n "$COMPUTE_CAP" ]; then
