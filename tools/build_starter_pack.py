@@ -358,11 +358,19 @@ def build_pack(
                 zip_members.append((v_vocal, arc_v))
                 t_files["voice_vocal"] = arc_v
 
-        h_dry = src_audio.parent / "harmony" / "dry.flac"
-        if h_dry.is_file():
-            arc_h = f"takes/{tid}/harmony/dry.flac"
-            zip_members.append((h_dry, arc_h))
-            t_files["harmony_dry"] = arc_h
+        if t.get("vocal_harmony"):
+            h_dir = src_audio.parent / "harmony"
+            for h_key, h_name in (
+                ("harmony_dry", "dry.flac"),
+                ("harmony_vocal", "vocal.flac"),
+                ("harmony_words", "vocal.words.json"),
+                ("harmony_source", "source.json"),
+            ):
+                h_file = h_dir / h_name
+                if h_file.is_file():
+                    arc_h = f"takes/{tid}/harmony/{h_name}"
+                    zip_members.append((h_file, arc_h))
+                    t_files[h_key] = arc_h
 
         art_png = art_dir / f"{tid}.png"
         if art_png.is_file():

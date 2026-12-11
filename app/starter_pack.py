@@ -335,12 +335,46 @@ def _import_take(
         ("voice_backing", "voice", "backing.flac"),
         ("voice_vocal", "voice", "vocal.flac"),
         ("harmony_dry", "harmony", "dry.flac"),
+        ("harmony_vocal", "harmony", "vocal.flac"),
+        ("harmony_words", "harmony", "vocal.words.json"),
+        ("harmony_source", "harmony", "source.json"),
     ):
         src_stem = _safe_rel(stage, files.get(stem_key))
         if src_stem and src_stem.is_file():
             dest_stem = dest_audio.parent / sub_dir / stem_name
             if not dest_stem.is_file():
                 _place_file(src_stem, dest_stem, move=move)
+
+    # Refresh harmony cache stamps to match the extracted files' mtimes on this machine so
+    # Words and Audition work immediately without re-running Demucs or Whisper.
+    h_dir = dest_audio.parent / "harmony"
+    h_dry = h_dir / "dry.flac"
+    h_vocal = h_dir / "vocal.flac"
+    if h_dry.is_file() and h_vocal.is_file():
+        h_stamp = h_dir / "source.json"
+        sep_from = "htdemucs_ft_2s"
+        if h_stamp.is_file():
+            try:
+                sep_from = json.loads(h_stamp.read_text(encoding="utf-8")).get("from") or sep_from
+            except (OSError, ValueError):
+                pass
+        try:
+            dstat = h_dry.stat()
+            h_stamp.write_text(
+                json.dumps({"size": dstat.st_size, "mtime": int(dstat.st_mtime), "from": sep_from}),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+    h_words = h_dir / "vocal.words.json"
+    if h_vocal.is_file() and h_words.is_file():
+        try:
+            saved = json.loads(h_words.read_text(encoding="utf-8"))
+            vstat = h_vocal.stat()
+            saved["stamp"] = [vstat.st_size, vstat.st_mtime_ns]
+            h_words.write_text(json.dumps(saved), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
 
     src_art = _safe_rel(stage, files.get("art"))
     if src_art and src_art.is_file():

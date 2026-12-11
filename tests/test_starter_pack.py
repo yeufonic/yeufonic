@@ -449,6 +449,12 @@ def test_starter_pack_preserves_vocal_harmony_and_dry_stem(tmp_path):
     hdir = src_data / "takes" / "first-demo-take00000001" / "harmony"
     hdir.mkdir(parents=True, exist_ok=True)
     (hdir / "dry.flac").write_bytes(b"fLaC_FAKE_DRY_LEAD_AUDIO")
+    (hdir / "vocal.flac").write_bytes(b"fLaC_FAKE_VOCAL_STEM")
+    (hdir / "source.json").write_text(json.dumps({"size": 1, "mtime": 1, "from": "htdemucs_ft_2s"}), encoding="utf-8")
+    (hdir / "vocal.words.json").write_text(
+        json.dumps({"stamp": [1, 1], "segments": [{"start": 0.5, "end": 2.0, "text": "La la", "words": [[0.5, 1.0, "La"], [1.1, 1.8, "la"]]}], "phrases": [[0.5, 2.0]]}),
+        encoding="utf-8",
+    )
 
     dist_dir = tmp_path / "dist"
     manifest = builder.build_pack(src_data, src_models, dist_dir)
@@ -471,7 +477,13 @@ def test_starter_pack_preserves_vocal_harmony_and_dry_stem(tmp_path):
     row = db.one("SELECT audio_path, vocal_harmony FROM takes WHERE id = 'take00000001'")
     assert row is not None
     assert json.loads(row["vocal_harmony"]) == vh_spec
-    dry_dest = Path(row["audio_path"]).parent / "harmony" / "dry.flac"
-    assert dry_dest.is_file()
-    assert dry_dest.read_bytes() == b"fLaC_FAKE_DRY_LEAD_AUDIO"
+    h_dest = Path(row["audio_path"]).parent / "harmony"
+    assert (h_dest / "dry.flac").read_bytes() == b"fLaC_FAKE_DRY_LEAD_AUDIO"
+    assert (h_dest / "vocal.flac").read_bytes() == b"fLaC_FAKE_VOCAL_STEM"
+    # Stamps must be refreshed so harmony_source() and words_heard() treat the cache as fresh immediately
+    from app import jobs
+    src_info = jobs.harmony_source({"audio_path": row["audio_path"]}, "take")
+    assert src_info["fresh"] is True
+    heard = jobs.words_heard(src_info["vocal"])
+    assert heard is not None and len(heard["segments"]) == 1 and heard["phrases"] == [[0.5, 2.0]]
 
