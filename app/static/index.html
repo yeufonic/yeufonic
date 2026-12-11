@@ -1533,10 +1533,12 @@
           <button type="button" data-format="wav" role="radio">WAV</button>
           <button type="button" data-format="mp3" role="radio">MP3, 320 kbps</button>
           <button type="button" data-format="mp4" role="radio" id="save-video" class="hidden" title="The song with its picture, as a video: messaging apps send it as one">Video</button>
-          <button type="button" data-format="click" role="radio" id="save-click" title="A beat-tracked click track (MP3) following this take's timing">Click track</button>
           <button type="button" data-format="daw" role="radio" id="save-daw" title="One zip for a DAW: the audio as a 24-bit WAV, its stems, the score as MIDI and ABC, a chord chart and the recipe">For a DAW</button>
         </div>
       </div>
+      <label class="check save-click" id="save-click-row" title="Include a beat-tracked click track (MP3) following this take's timing, aligned from 0:00">
+        <input type="checkbox" id="save-click"> <span>Include click track</span>
+      </label>
       <div class="hint" id="save-note"></div>
     </div>
     <button id="save-run" class="primary">Save</button>

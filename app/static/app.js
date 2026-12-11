@@ -7394,6 +7394,12 @@ function openSaveModal(take) {
     row.classList.toggle('hidden', !hasRecording);
     $('save-recording').checked = hasRecording && Boolean(last.recording);
   }
+  var clickRow = $('save-click-row');
+  if (clickRow && $('save-click')) {
+    var hasAudio = Boolean(take.has_audio);
+    clickRow.classList.toggle('hidden', !hasAudio);
+    $('save-click').checked = hasAudio && Boolean(last.click);
+  }
   pickSaveFormat(offered.indexOf(last.fmt) >= 0 ? last.fmt : null);
   pickSaveRecipe(Boolean(last.recipe));
   paintSaveAsRecording(take);
@@ -7524,26 +7530,34 @@ function saveChoice() {
     ($('save-space') && $('save-space').querySelector('button.active'));
   var recipe = Boolean($('save-recipe') && $('save-recipe').classList.contains('active'));
   var row = $('save-recording-row');
+  var clickRow = $('save-click-row');
   return { fmt: chosen ? chosen.dataset.format : null, recipe: recipe,
-           recording: Boolean(recipe && row && !row.classList.contains('hidden') && $('save-recording').checked) };
+           recording: Boolean(recipe && row && !row.classList.contains('hidden') && $('save-recording').checked),
+           click: Boolean(clickRow && !clickRow.classList.contains('hidden') && $('save-click') && $('save-click').checked) };
 }
 
 function paintSaveChoice() {
   var c = saveChoice(), note = $('save-note');
-  if ($('save-run')) { $('save-run').disabled = !c.fmt && !c.recipe; }
+  if ($('save-run')) { $('save-run').disabled = !c.fmt && !c.recipe && !c.click; }
   if ($('save-recording')) {
     $('save-recording').disabled = !c.recipe || c.fmt === 'daw';
     $('save-recording-row').classList.toggle('off', !c.recipe || c.fmt === 'daw');
   }
   if (!note) { return; }
-  note.textContent = c.recording && c.fmt && c.fmt !== 'daw' ? t('The audio, the take’s recipe and its recording, in one zip.')
+  note.textContent = c.fmt === 'daw' && c.click ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the click track, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
+    : c.fmt === 'daw' ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
+    : c.click && c.fmt && !/^space-/.test(c.fmt) && c.recording ? t('The audio, the click track, the take’s recipe and its recording, in one zip.')
+    : c.click && c.fmt && !/^space-/.test(c.fmt) && c.recipe ? t('The audio, the click track and the take’s recipe, in one zip.')
+    : c.click && c.fmt && !/^space-/.test(c.fmt) ? t('The audio and the click track, in one zip.')
+    : c.click && !c.fmt && c.recording ? t('The click track, the take’s recipe and its recording, in one zip.')
+    : c.click && !c.fmt && c.recipe ? t('The click track and the take’s recipe, in one zip.')
+    : c.click && !c.fmt ? t('A beat-tracked click track (MP3) following this take’s timing, aligned from 0:00.')
+    : c.recording && c.fmt ? t('The audio, the take’s recipe and its recording, in one zip.')
     : c.recording && !c.fmt ? t('The take’s recipe and its recording, in one zip, to import whole.')
     : c.fmt && c.recipe ? t('The audio and the take’s recipe, in one zip.')
     : c.recipe ? t('The take’s recipe: its words, score and settings, to keep, share or import. No audio.')
     : !c.fmt ? t('Choose what to save.')
     : c.fmt === 'mp4' ? t('The song with its picture, as an MP4 video that messaging apps send as a video.')
-    : c.fmt === 'click' ? t('A beat-tracked click track (MP3) following this take’s timing, aligned from 0:00.')
-    : c.fmt === 'daw' ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.fmt === 'space-hp' ? t('The take with its 3D Space, for headphones, as a WAV: rendered in this page.')
     : /^space-/.test(c.fmt) ? t('The take in 5.1, for surround speakers: rendered in this page.') : '';
 }
@@ -7564,19 +7578,20 @@ function runSave() {
   }
   var id = State.saveTakeId;
   var choice = saveChoice();
-  if (!id || (!choice.fmt && !choice.recipe)) { return; }
+  if (!id || (!choice.fmt && !choice.recipe && !choice.click)) { return; }
   var fmt = choice.fmt;
   var withRecipe = choice.recipe;
   var withRecording = choice.recording;
+  var withClick = choice.click;
   var recordingParam = withRecording ? 'recording=1' : '';
   try {
     var kept = $('save-recording-row') && !$('save-recording-row').classList.contains('hidden') ? $('save-recording').checked : undefined;
     var before = {};
     try { before = JSON.parse(localStorage.getItem(SAVE_CHOICE_KEY) || '{}') || {}; } catch (e) { before = {}; }
-    localStorage.setItem(SAVE_CHOICE_KEY, JSON.stringify({ fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept }));
+    localStorage.setItem(SAVE_CHOICE_KEY, JSON.stringify({ fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept, click: withClick }));
   } catch (err) { /* private mode */ }
   closeSaveModal();
-  if (/^space-/.test(fmt || '')) {   // 3D Space: rendered by the rack, with the recipe beside it when asked for
+  if (/^space-/.test(fmt || '')) {   // 3D Space: rendered by the rack, with the recipe or click track beside it when asked for
     var title = (State.saveTake && State.saveTake.title) || '';
     if (withRecipe) {
       var recipe = document.createElement('a');
@@ -7586,11 +7601,12 @@ function runSave() {
       recipe.click();
       recipe.remove();
     }
+    if (withClick) { prepareDownload(id, 'click', false, false, false); }
     if (fmt === 'space-hp') { window.Rack.downloadForHeadphones(id, title); } else { window.Rack.downloadSurround(fmt === 'space-ac3' ? 'ac3' : 'flac', id, title); }
     return;
   }
-  if (fmt === 'daw') { saveForDaw(id); return; }
-  if (fmt === 'click') { prepareDownload(id, fmt, withRecipe, withRecording); return; }
+  if (fmt === 'daw') { saveForDaw(id, withClick); return; }
+  if (!fmt && withClick) { prepareDownload(id, 'click', withRecipe, withRecording, false); return; }
   if (!fmt) {   // the recipe alone
     var only = document.createElement('a');
     only.href = '/api/takes/' + id + '/recipe' + (recordingParam ? '?' + recordingParam : '');
@@ -7624,7 +7640,7 @@ function runSave() {
         try {
           await window.Rack.renderAndDownload(id, fmt, withRecipe, withRecording, function (stage) {
             mastering.update(stage === 'encode' ? t('Making the {value}', { value: SAVE_NAMES[fmt] || fmt.toUpperCase() }) : t('Mastering in this page'), null);
-          });
+          }, withClick);
         } finally { mastering.done(); }
         statusLine(t('Mastered file ready to save.'), 'good');
       } catch (err) {
@@ -7633,7 +7649,7 @@ function runSave() {
       return;
     }
 
-    await prepareDownload(id, fmt, withRecipe, withRecording);
+    await prepareDownload(id, fmt, withRecipe, withRecording, withClick);
   })();
 }
 
@@ -7645,13 +7661,13 @@ function savingWork(id, stage, progress) {
   return window.pageWork(t('Saving “{title}”', { title: take.title || t('the take') }), stage, progress);
 }
 
-async function prepareDownload(id, fmt, withRecipe, withRecording) {
+async function prepareDownload(id, fmt, withRecipe, withRecording, withClick) {
   var label = t('Making the {value}', { value: SAVE_NAMES[fmt] || fmt.toUpperCase() });
   var work = savingWork(id, label, 0);
   try {
     var job = await api('/api/takes/' + id + '/prepare-download', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording) })
+      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording), click: Boolean(withClick) })
     });
     var state;
     for (;;) {
@@ -7677,9 +7693,10 @@ async function prepareDownload(id, fmt, withRecipe, withRecording) {
 /* The take for a DAW (app/daw.py): the server gathers the audio, the stems, the score, a chord chart and the recipe;
    this page adds what only it can make, the MIDI file (from the sequence the score preview plays) and, when the
    mastering rack changes the take, the audio as the rack renders it. */
-async function saveForDaw(id) {
+async function saveForDaw(id, withClick) {
   var take = takeById(id) || State.saveTake || {};
   var form = new FormData();
+  if (withClick) { form.append('click', 'true'); }
   statusLine(t('Putting the take together for a DAW…'), 'wait');
   var dawWork = savingWork(id, t('Putting it together for a DAW'), null);
   try {
@@ -18953,6 +18970,9 @@ function wire() {
     $('save-recipe').addEventListener('click', function () {
       pickSaveRecipe(!$('save-recipe').classList.contains('active'));
     });
+  }
+  if ($('save-click')) {
+    $('save-click').addEventListener('change', paintSaveChoice);
   }
   wireTakeImport();
   $('save-modal').addEventListener('click', function (event) {

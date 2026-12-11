@@ -39,9 +39,10 @@ cannot creep back in.
 
 ## Unreleased
 
-- **Beat-tracked click track (C) and click track MP3 export.** Toggle **C** beside the main player (or press **C**) to
-  hear a live woodblock click synced to the take's actual audio timing with accented downbeats, or export a 0:00-aligned
-  MP3 via **Save → Click track** for DAWs and backing-track players. Uses Beat This! (MIT) on the CPU with dynamic
+- **Beat-tracked click track (C) and click track export.** Toggle **C** beside the main player (or press **C**) to
+  hear a live woodblock click synced to the take's actual audio timing with accented downbeats, or tick **Include click
+  track** in **Save** to bundle a 0:00-aligned MP3 with your download (zipped alongside FLAC, WAV, MP3, or Video, added
+  directly into the **For a DAW** zip, or saved on its own when no format is selected). Uses Beat This! (MIT) on the CPU with dynamic
   programming postprocessing so timing stays locked without double-clicks or drift, resolves 2× / ½× metrical octave
   ambiguity against the take's ABC score `Q:` tempo when present, caches beats beside the audio (`<take>.beats.json`),
   scales with playback speed, and adds a **Click track volume** setting (20% to 200%) under **Settings → Audio, Takes &

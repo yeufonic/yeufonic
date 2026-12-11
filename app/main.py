@@ -6507,6 +6507,7 @@ class PrepareDownloadIn(BaseModel):
     format: str = Field(..., max_length=10)
     recipe: bool = False
     recording: bool = False
+    click: bool = False
 
 
 @app.post("/api/takes/{take_id}/prepare-download")
@@ -6522,6 +6523,7 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     for token, old in list(_DOWNLOADS.items()):        # ones never fetched go after an hour
         if now - old["created"] > DOWNLOAD_KEEP:
             Path(old.get("path") or "/nonexistent").unlink(missing_ok=True)
+            Path(old.get("click_path") or "/nonexistent").unlink(missing_ok=True)
             _DOWNLOADS.pop(token, None)
     token = uuid.uuid4().hex
     safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
@@ -6529,8 +6531,12 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     ext = "mp3" if fmt == CLICK_FORMAT else fmt
     out = config.WORK_DIR / f"save-{take_id}-{token[:8]}.{ext}"
     name = f"{safe} - click.mp3" if fmt == CLICK_FORMAT else f"{safe}.{fmt}"
+    want_click = bool(body.click) and fmt != CLICK_FORMAT
+    click_out = config.WORK_DIR / f"save-click-{take_id}-{token[:8]}.mp3" if want_click else None
     entry = {"take_id": take_id, "format": fmt, "state": "working", "progress": 0.0, "error": None, "created": now,
-             "path": str(out), "name": name, "recipe": body.recipe, "recording": body.recording}
+             "path": str(out), "name": name, "recipe": body.recipe, "recording": body.recording,
+             "click_path": str(click_out) if click_out else None,
+             "click_name": f"{safe} - click.mp3" if click_out else None}
     _DOWNLOADS[token] = entry
 
     def progress(fraction: float) -> None:
@@ -6538,12 +6544,28 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
 
     async def make() -> None:
         try:
-            await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress)
+            if click_out is not None:
+                await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False,
+                                        lambda f: progress(0.55 * f))
+                hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
+                try:
+                    await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_out,
+                                            title=take["title"] or "",
+                                            progress=lambda f: progress(0.55 + 0.45 * f), hint_bpm=hint)
+                except clicktrack.ClickTrackError as exc:
+                    raise HTTPException(400, str(exc)) from None
+            else:
+                await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress)
             entry.update(state="done", progress=1.0)
         except HTTPException as exc:
+            out.unlink(missing_ok=True)
+            if click_out is not None:
+                click_out.unlink(missing_ok=True)
             entry.update(state="failed", error=str(exc.detail))
         except (subprocess.SubprocessError, OSError) as exc:
             out.unlink(missing_ok=True)
+            if click_out is not None:
+                click_out.unlink(missing_ok=True)
             log.warning("Could not convert take '%s' to %s: %s", take["title"] or take_id, fmt, exc)
             entry.update(state="failed", error=f"could not convert this take to {fmt.upper()}")
 
@@ -6562,14 +6584,17 @@ def download_state(token: str) -> dict:
 
 @app.get("/api/downloads/{token}/file")
 def download_file(token: str) -> FileResponse:
-    """The prepared file, once: with the take's recipe (and recording) in a zip when they were asked for."""
+    """The prepared file, once: with the take's recipe, recording, and/or click track in a zip when asked for."""
     entry = _DOWNLOADS.get(token)
     if not entry or entry["state"] != "done" or not Path(entry["path"]).exists():
         raise HTTPException(404, "this download is not ready, or has gone")
     _DOWNLOADS.pop(token, None)
     out = Path(entry["path"])
-    if entry["recipe"]:
-        return _with_recipe(entry["take_id"], out, entry["name"], recording=entry["recording"])
+    click_path = Path(entry["click_path"]) if entry.get("click_path") and Path(entry["click_path"]).exists() else None
+    if entry["recipe"] or click_path is not None:
+        return _with_recipe(entry["take_id"], out, entry["name"], recording=entry["recording"],
+                            include_recipe=bool(entry["recipe"]),
+                            click_path=click_path, click_name=entry.get("click_name"))
     media = ("video/mp4" if entry["format"] == VIDEO_FORMAT
              else "audio/mpeg" if entry["format"] == CLICK_FORMAT
              else SAVE_FORMATS[entry["format"]][0])
@@ -6627,25 +6652,39 @@ def take_recipe(take_id: str, recording: bool = False) -> Response:
                              "Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
-def _with_recipe(take_id: str, audio: Path | None, audio_name: str, recording: bool = False) -> FileResponse:
-    """A zip of the audio about to be sent (the rendition) and the take's recipe, and with `recording` the take's
-    recording as uploaded, under recording/ (#60).  The audio file is removed once it is in.  `audio` None: the
-    recipe (and recording) alone, the zip named `audio_name`."""
-    data = _recipe_of(take_id)
+def _with_recipe(
+    take_id: str,
+    audio: Path | None,
+    audio_name: str,
+    recording: bool = False,
+    include_recipe: bool = True,
+    click_path: Path | None = None,
+    click_name: str | None = None,
+) -> FileResponse:
+    """A zip bundling the saved asset with any optional extras: the take's recipe, its uploaded recording under
+    recording/ (#60), and/or a beat-tracked click track MP3.  Temporary audio/click files are removed once zipped."""
+    data = _recipe_of(take_id) if include_recipe else None
     stem = audio_name.rsplit(".", 1)[0] if audio is not None else audio_name
-    kept = _recording_file(take_id) if recording else None
+    if stem.endswith(" - click"):
+        stem = stem[:-len(" - click")] or stem
+    kept = _recording_file(take_id) if (include_recipe and recording) else None
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     out = config.WORK_DIR / f"save-{take_id}-{uuid.uuid4().hex[:8]}.zip"
     try:
         with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as zf:
             if audio is not None:
                 zf.write(audio, audio_name)
-            zf.writestr(recipes.filename(stem), json.dumps(data, indent=2, ensure_ascii=False))
+            if click_path is not None and click_path.is_file():
+                zf.write(click_path, click_name or f"{stem} - click.mp3")
+            if data is not None:
+                zf.writestr(recipes.filename(stem), json.dumps(data, indent=2, ensure_ascii=False))
             if kept:
                 zf.write(kept[0], f"recording/{kept[1]}")
     finally:
         if audio is not None:
             audio.unlink(missing_ok=True)
+        if click_path is not None:
+            click_path.unlink(missing_ok=True)
     return FileResponse(out, media_type="application/zip", filename=f"{stem}.zip",
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
                         background=BackgroundTask(out.unlink, missing_ok=True))
@@ -6929,6 +6968,7 @@ async def export_mastered_take(
     take_id: str,
     format: str = Query("flac"),
     prepare: bool = Query(False),
+    click: bool = Query(False),
     audio_file: UploadFile = File(...)
 ):
     """Export take with exact mastering DSP rendered in browser via OfflineAudioContext,
@@ -6945,14 +6985,29 @@ async def export_mastered_take(
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     temp_wav = config.WORK_DIR / f"upload-master-{take_id}-{uuid.uuid4().hex[:8]}.wav"
     out = config.WORK_DIR / f"save-master-{take_id}-{uuid.uuid4().hex[:8]}.{fmt}"
+    click_out = config.WORK_DIR / f"save-master-click-{take_id}-{uuid.uuid4().hex[:8]}.mp3" if click else None
 
     try:
         content = await audio_file.read()
         temp_wav.write_bytes(content)
         # The upload was rendered by the rack's own chain, as a 24-bit WAV: it is only tagged and encoded here.
         _save_copy(take_id, take, temp_wav, out, fmt, deep=True)
+        if click_out is not None:
+            hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
+            try:
+                await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_out,
+                                        title=take["title"] or "", hint_bpm=hint)
+            except clicktrack.ClickTrackError as exc:
+                raise HTTPException(400, str(exc)) from None
+    except HTTPException:
+        out.unlink(missing_ok=True)
+        if click_out is not None:
+            click_out.unlink(missing_ok=True)
+        raise
     except (subprocess.SubprocessError, OSError) as exc:
         out.unlink(missing_ok=True)
+        if click_out is not None:
+            click_out.unlink(missing_ok=True)
         log.warning("Could not convert uploaded mastered audio for take '%s' to %s: %s", take["title"] or take_id, fmt, exc)
         raise HTTPException(500, f"could not convert mastered take to {fmt.upper()}") from exc
     finally:
@@ -6965,6 +7020,8 @@ async def export_mastered_take(
                 _PENDING_EXPORTS.pop(old_tok, None)
                 try:
                     Path(old_entry["path"]).unlink(missing_ok=True)
+                    if old_entry.get("click_path"):
+                        Path(old_entry["click_path"]).unlink(missing_ok=True)
                 except OSError:
                     pass
         token = uuid.uuid4().hex
@@ -6973,10 +7030,15 @@ async def export_mastered_take(
             "media": media,
             "safe": safe,
             "fmt": fmt,
+            "click_path": click_out,
+            "click_name": f"{safe} - click.mp3" if click_out else None,
             "time": now,
         }
         return {"download_url": f"/api/takes/{take_id}/download-mastered?token={token}"}
 
+    if click_out is not None:
+        return _with_recipe(take_id, out, f"{safe}.{fmt}", include_recipe=False,
+                            click_path=click_out, click_name=f"{safe} - click.mp3")
     return FileResponse(out, media_type=media, filename=f"{safe}.{fmt}",
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
                         background=BackgroundTask(out.unlink, missing_ok=True))
@@ -7027,11 +7089,12 @@ DAW_MOST_BYTES = 64 * 1024 * 1024    # a MIDI file, or a mastered WAV the rack r
 
 @app.post("/api/takes/{take_id}/daw-bundle")
 async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
-                     master_file: UploadFile | None = File(None)) -> dict:
+                     master_file: UploadFile | None = File(None),
+                     click: bool = Form(False)) -> dict:
     """One zip for a DAW (app/daw.py): the take as a 24-bit WAV, its newest finished stems, the score as ABC and as
-    the MIDI file the page wrote from it, a chord chart, and the take's recipe.  `master_file` is the take as the
-    mastering rack renders it, when the rack changes it; without it the take goes in as it is kept.  Answers where
-    to download it, as export-mastered does."""
+    the MIDI file the page wrote from it, a chord chart, the take's recipe, and optionally a beat-tracked click MP3.
+    `master_file` is the take as the mastering rack renders it, when the rack changes it; without it the take goes in
+    as it is kept.  Answers where to download it, as export-mastered does."""
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
@@ -7041,6 +7104,7 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
     tag = uuid.uuid4().hex[:8]
     wav = config.WORK_DIR / f"daw-{take_id}-{tag}.wav"
     upload = config.WORK_DIR / f"daw-in-{take_id}-{tag}.wav"
+    click_mp3 = config.WORK_DIR / f"daw-click-{take_id}-{tag}.mp3" if click else None
     out = config.WORK_DIR / f"daw-{take_id}-{tag}.zip"
     try:
         source = Path(take["audio_path"])
@@ -7052,6 +7116,13 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
             source = upload
         await asyncio.to_thread(library.tagged_copy, source, wav, "wav", ["-c:a", "pcm_s24le"], take["title"] or "",
                                 None, library.music_tags(take["abc"]), None, _end_fade_of(take))
+        if click_mp3 is not None:
+            hint = clicktrack.parse_abc_bpm(take.get("abc"))
+            try:
+                await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_mp3,
+                                        title=take["title"] or "", hint_bpm=hint)
+            except clicktrack.ClickTrackError as exc:
+                raise HTTPException(400, str(exc)) from None
         midi_bytes = None
         if midi_file is not None:
             midi_bytes = await midi_file.read()
@@ -7065,6 +7136,8 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
         def write() -> None:
             with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
                 zf.write(wav, f"{safe}.wav", compress_type=zipfile.ZIP_STORED)
+                if click_mp3 is not None and click_mp3.is_file():
+                    zf.write(click_mp3, f"{safe} - click.mp3", compress_type=zipfile.ZIP_STORED)
                 for path in stems_in:
                     zf.write(path, f"stems/{path.name}", compress_type=zipfile.ZIP_STORED)
                 if midi_bytes:
@@ -7074,6 +7147,9 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
                 zf.writestr(f"{safe} - chart.txt", daw.chart(take))
                 zf.writestr(recipes.filename(safe), json.dumps(recipe, indent=2, ensure_ascii=False))
         await asyncio.to_thread(write)
+    except HTTPException:
+        out.unlink(missing_ok=True)
+        raise
     except (subprocess.SubprocessError, OSError) as exc:
         out.unlink(missing_ok=True)
         log.warning("Could not make the DAW bundle for '%s': %s", take["title"] or take_id, exc)
@@ -7081,6 +7157,8 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
     finally:
         wav.unlink(missing_ok=True)
         upload.unlink(missing_ok=True)
+        if click_mp3 is not None:
+            click_mp3.unlink(missing_ok=True)
     token = uuid.uuid4().hex
     _PENDING_EXPORTS[token] = {"path": out, "media": "application/zip", "safe": f"{safe} - DAW", "fmt": "zip",
                                "time": time.time()}
@@ -7091,13 +7169,16 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
 def download_mastered_take(take_id: str, token: str = Query(...), recipe: bool = False,
                            recording: bool = False) -> FileResponse:
     """Serve prepared mastered export via direct HTTP GET, preserving native browser Save As prompts.  With
-    `recipe`, in a zip beside the take's recipe."""
+    `recipe` or a prepared click track, bundled in one zip."""
     entry = _PENDING_EXPORTS.pop(token, None)
     if not entry or not Path(entry["path"]).exists():
         raise HTTPException(404, "Export expired or not found")
     out_path = Path(entry["path"])
-    if recipe:
-        return _with_recipe(take_id, out_path, f"{entry['safe']}.{entry['fmt']}", recording=recording)
+    click_path = Path(entry["click_path"]) if entry.get("click_path") and Path(entry["click_path"]).exists() else None
+    if recipe or click_path is not None:
+        return _with_recipe(take_id, out_path, f"{entry['safe']}.{entry['fmt']}", recording=recording,
+                            include_recipe=bool(recipe),
+                            click_path=click_path, click_name=entry.get("click_name"))
     return FileResponse(
         out_path,
         media_type=entry["media"],

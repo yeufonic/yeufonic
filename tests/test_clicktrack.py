@@ -179,6 +179,73 @@ def test_beats_endpoint_click_save_and_volume_setting(client, tmp_path, monkeypa
     assert "Steady Beat - click.mp3" in unquote(dl.headers.get("content-disposition", ""))
     assert len(dl.content) > 1000
 
+    # POST /api/takes/{id}/prepare-download with format="mp3" and click=True bundles both into a zip
+    import io
+    import zipfile
+    prep_zip = client.post(f"/api/takes/{tid}/prepare-download", json={"format": "mp3", "click": True})
+    assert prep_zip.status_code == 200
+    token_zip = prep_zip.json()["token"]
+    for _ in range(50):
+        st = client.get(f"/api/downloads/{token_zip}").json()
+        if st["state"] != "working":
+            break
+        time.sleep(0.05)
+    assert st["state"] == "done", st
+    dl_zip = client.get(f"/api/downloads/{token_zip}/file")
+    assert dl_zip.status_code == 200
+    assert dl_zip.headers["content-type"].startswith("application/zip")
+    assert "Steady Beat.zip" in unquote(dl_zip.headers.get("content-disposition", ""))
+    with zipfile.ZipFile(io.BytesIO(dl_zip.content)) as zf:
+        names = set(zf.namelist())
+        assert "Steady Beat.mp3" in names
+        assert "Steady Beat - click.mp3" in names
+        assert zf.getinfo("Steady Beat - click.mp3").file_size > 1000
+
+    # POST /api/takes/{id}/prepare-download with format="click" and recipe=True strips " - click" from zip stem
+    prep_cr = client.post(f"/api/takes/{tid}/prepare-download", json={"format": "click", "recipe": True})
+    assert prep_cr.status_code == 200
+    token_cr = prep_cr.json()["token"]
+    for _ in range(50):
+        st = client.get(f"/api/downloads/{token_cr}").json()
+        if st["state"] != "working":
+            break
+        time.sleep(0.05)
+    assert st["state"] == "done", st
+    dl_cr = client.get(f"/api/downloads/{token_cr}/file")
+    assert dl_cr.status_code == 200
+    assert "Steady Beat.zip" in unquote(dl_cr.headers.get("content-disposition", ""))
+    with zipfile.ZipFile(io.BytesIO(dl_cr.content)) as zf:
+        names = set(zf.namelist())
+        assert "Steady Beat - click.mp3" in names
+        assert any(n.endswith(".yeufonic.json") for n in names)
+
+    # POST /api/takes/{id}/daw-bundle with click=true adds the click MP3 inside the DAW zip
+    daw_res = client.post(f"/api/takes/{tid}/daw-bundle", data={"click": "true"})
+    assert daw_res.status_code == 200
+    daw_dl = client.get(daw_res.json()["download_url"])
+    assert daw_dl.status_code == 200
+    assert daw_dl.headers["content-type"].startswith("application/zip")
+    assert "Steady Beat - DAW.zip" in unquote(daw_dl.headers.get("content-disposition", ""))
+    with zipfile.ZipFile(io.BytesIO(daw_dl.content)) as zf:
+        names = set(zf.namelist())
+        assert "Steady Beat.wav" in names
+        assert "Steady Beat - click.mp3" in names
+        assert "Steady Beat - chart.txt" in names
+
+    # POST /api/takes/{id}/export-mastered?format=mp3&prepare=1&click=1 bundles mastered MP3 + click MP3 into a zip
+    master_res = client.post(
+        f"/api/takes/{tid}/export-mastered?format=mp3&prepare=1&click=1",
+        files={"audio_file": ("master.wav", audio_path.read_bytes(), "audio/wav")},
+    )
+    assert master_res.status_code == 200
+    master_dl = client.get(master_res.json()["download_url"])
+    assert master_dl.status_code == 200
+    assert master_dl.headers["content-type"].startswith("application/zip")
+    with zipfile.ZipFile(io.BytesIO(master_dl.content)) as zf:
+        names = set(zf.namelist())
+        assert "Steady Beat.mp3" in names
+        assert "Steady Beat - click.mp3" in names
+
 
 def test_ensure_model_uses_hf_primary_and_falls_back_to_upstream(tmp_path, monkeypatch):
     import hashlib

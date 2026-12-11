@@ -1613,7 +1613,7 @@ the first time.
 - **Video**, for a take with a picture: an MP4 of the song that shows the picture its card shows (H.264 video, AAC
   audio at 192 kbps). Messaging apps such as WhatsApp send and play it as a video, where an audio file goes as a
   document.
-- **Click track:** a beat-tracked MP3 click track following the take's real timing from 0:00 (with accented downbeats), ready to drop alongside the audio in a DAW or backing-track player. Uses Beat This! on the CPU and caches detected beats beside the audio.
+- **Include click track:** a tick under the formats that adds a beat-tracked MP3 click track following the take's real timing from 0:00 (with accented downbeats). With FLAC, WAV, MP3 or Video chosen it bundles both into one zip; with **For a DAW** it puts the click track right inside the DAW zip; with no format chosen it saves the click MP3 on its own (or zipped with **Take**). Uses Beat This! on the CPU and caches detected beats beside the audio.
 - **Take**, beside them: the take's recipe, to keep, share or import. See [Take files: saving and importing](#take-files-saving-and-importing).
 - With the mastering rack on, every format has the mastered sound.
 

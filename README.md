@@ -233,7 +233,9 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
 - **Save a take for a DAW.** One zip holding the take as a 24-bit WAV, its stems, the score as MIDI and ABC, a
   chord chart with the tempo and key, and the recipe, to carry on in a DAW.
 - **Beat-tracked click track (C).** Toggle **C** beside the player (or press **C**) to hear a live woodblock click
-  following the take's real timing (downbeats accented), or export an aligned MP3 via **Save → Click track**. Runs
+  following the take's real timing (downbeats accented), or tick **Include click track** in **Save** to bundle a
+  0:00-aligned MP3 with your download (zipped alongside FLAC, WAV, MP3, or Video, added directly into the **For a DAW**
+  zip, or saved on its own when no format is selected). Runs
   on the CPU using Beat This! (MIT), resolves 2× / ½× tempo ambiguity against the score's `Q:` header when present,
   and caches beats beside the audio. Adjust its level (20%–200%) under **Settings → Audio, Takes & Stems**.
 - **Try more, and Compare.** Render a take again as a set of new seeds, or at other LoRA planner
