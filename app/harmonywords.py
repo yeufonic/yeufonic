@@ -451,11 +451,13 @@ def section_names(
     lyric_secs = aligner.sung_sections(lyrics)
     if not lyric_secs:
         return {}
-    words, _, _ = _timed_with_used(lyrics, segments, sung)
+    words, _, used = _timed_with_used(lyrics, segments, sung)
     if not words:
         return {}
     snapped = _snap_windows(windows, words, segments, sung)
+    extras = _extra_words(segments, used, words, sung)
     counts: dict[int, dict[int, int]] = {}
+    totals: dict[int, int] = {}
     last_line, cur_sec = None, None
     before = -1.0
     for word in words:
@@ -465,12 +467,27 @@ def section_names(
             cur_sec = next((k for k, start, end in snapped if start <= at < end), None)
             last_line = word["line"]
         part = word.get("part", -1)
-        if cur_sec is not None and 0 <= part < len(lyric_secs):
-            by_part = counts.setdefault(cur_sec, {})
-            by_part[part] = by_part.get(part, 0) + 1
+        if cur_sec is not None:
+            totals[cur_sec] = totals.get(cur_sec, 0) + 1
+            if 0 <= part < len(lyric_secs):
+                by_part = counts.setdefault(cur_sec, {})
+                by_part[part] = by_part.get(part, 0) + 1
+    for word in extras:
+        sec_idx = next((k for k, start, end in snapped if start <= word["at"] < end), None)
+        if sec_idx is not None:
+            totals[sec_idx] = totals.get(sec_idx, 0) + 1
+    # Only relabel when matched lyric sections map 1-to-1 onto distinct ABC sections.
+    # When a render sings faster than the score clock so two lyric sections land in one ABC window,
+    # relabelling by word count would overwrite Verse with Chorus or turn instrumental gaps into Interlude.
+    matched_parts = {p for by_part in counts.values() for p in by_part}
+    if len(counts) < len(matched_parts):
+        return {}
     out: dict[str, str] = {}
     for sec_idx, by_part in counts.items():
         best_part = max(by_part, key=lambda p: (by_part[p], -p))
+        total = totals.get(sec_idx, 0)
+        if total and by_part[best_part] / total < 0.75:
+            continue
         label = _lyric_section_label(lyric_secs[best_part].get("name") or "")
         if label:
             out[str(sec_idx)] = label

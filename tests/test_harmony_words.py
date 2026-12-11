@@ -249,3 +249,35 @@ Waiting for the break of day
     assert "5" not in names_aligned
 
 
+def test_section_names_does_not_overwrite_when_multiple_lyric_sections_share_window():
+    lyrics = """[Verse]
+Lanterns on the harbour wall
+Cold wind in the narrow hall
+
+[Chorus]
+Calling out across the bay
+Calling out across the bay
+Waiting for the break of day
+
+[Verse]
+Footsteps on the wooden pier
+Voices fading soft and clear
+
+[Chorus]
+Calling out across the bay
+Calling out across the bay
+Waiting for the break of day
+"""
+    # Render sings faster than the ABC grid, so Verse 1 + Chorus 1 land in section 0 and Verse 2 + Chorus 2 in section 2.
+    heard = [
+        seg(spaced("lanterns on the harbour wall cold wind in the narrow hall", 1.0)),
+        seg(spaced("calling out across the bay calling out across the bay waiting for the break of day", 11.0)),
+        seg(spaced("footsteps on the wooden pier voices fading soft and clear", 33.0)),
+        seg(spaced("calling out across the bay calling out across the bay waiting for the break of day", 42.0)),
+    ]
+    abc_names = ["verse", "chorus", "verse", "chorus"]
+    windows = [(0, 0.0, 23.0), (1, 23.0, 32.0), (2, 32.0, 54.0), (3, 54.0, 75.0)]
+    assert hw.section_names(lyrics, heard, windows, abc_names=abc_names, unsung=[1, 3]) == {}
+
+
+
