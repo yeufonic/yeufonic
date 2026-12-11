@@ -1782,10 +1782,21 @@ def _audition_window(dry: Path, vocal: Path, abc: str | None, request: dict, sec
     a, b, _ = picked[0]
     kept = kept_phrases(sung.sung, [(a, b)])
     if kept:
-        a = min(a, kept[0][0])
-        b = max(b, kept[-1][1])
-    first = max(0, int((a - AUDITION_BEFORE) / HOP))
-    last = int(math.ceil(min(sung.n / rate, b + AUDITION_AFTER) / HOP))
+        start_ref, end_ref = kept[0][0], kept[-1][1]
+        lead_start = max(0.0, min(a, start_ref) - AUDITION_BEFORE)
+        prev_end = max((pe for _, pe in sung.sung if pe < start_ref - 1e-6), default=None)
+        if prev_end is not None and prev_end < start_ref - 0.15:
+            lead_start = max(lead_start, min(start_ref - 0.1, prev_end + 0.1))
+        next_start = min((ps for ps, _ in sung.sung if ps > end_ref + 1e-6), default=None)
+        if next_start is not None:
+            tail_end = min(end_ref + AUDITION_AFTER, max(end_ref + 0.15, next_start - 0.1))
+        else:
+            tail_end = max(b, end_ref) + AUDITION_AFTER
+    else:
+        lead_start = max(0.0, a - AUDITION_BEFORE)
+        tail_end = b + AUDITION_AFTER
+    first = max(0, int(lead_start / HOP))
+    last = int(math.ceil(min(sung.n / rate, tail_end) / HOP))
     return sung, first, last
 
 

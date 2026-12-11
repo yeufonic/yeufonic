@@ -32,25 +32,31 @@ def _letters(text: str) -> str:
     return re.sub(r"[^\w]|_", "", (text or "").lower().replace("’", "'"))
 
 
-def heard(segments: list[dict]) -> list[tuple[float, float, str]]:
-    """The heard words in order, (start, end, word): each segment's own words, or, from an engine that gives none,
-    its text spread over the segment by the words' lengths."""
-    out: list[tuple[float, float, str]] = []
-    for seg in segments or []:
+def _heard_with_segments(segments: list[dict]) -> list[tuple[float, float, str, int]]:
+    """Like `heard()`, also tagging each word with its Whisper segment index so extra lines break cleanly at segment
+    boundaries."""
+    out: list[tuple[float, float, str, int]] = []
+    for seg_i, seg in enumerate(segments or []):
         if STOCK_PHRASES.match(str(seg.get("text") or "").strip()):
             continue                   # what Whisper writes over silence ("Thank you."), not singing
         words = seg.get("words")
         if words:
-            out.extend((float(a), float(b), str(w).strip()) for a, b, w in words if str(w).strip())
+            out.extend((float(a), float(b), str(w).strip(), seg_i) for a, b, w in words if str(w).strip())
             continue
         tokens = str(seg.get("text") or "").split()
         total = sum(len(t) for t in tokens) or 1
         at, span = float(seg.get("start") or 0.0), float(seg.get("end") or 0.0) - float(seg.get("start") or 0.0)
         for token in tokens:
             share = span * len(token) / total
-            out.append((round(at, 2), round(at + share, 2), token))
+            out.append((round(at, 2), round(at + share, 2), token, seg_i))
             at += share
     return [w for w in out if _letters(w[2])]
+
+
+def heard(segments: list[dict]) -> list[tuple[float, float, str]]:
+    """The heard words in order, (start, end, word): each segment's own words, or, from an engine that gives none,
+    its text spread over the segment by the words' lengths."""
+    return [(a, b, w) for a, b, w, _ in _heard_with_segments(segments)]
 
 
 def match(wanted: list[str], got: list[str]) -> list[int | None]:
@@ -150,11 +156,32 @@ def _singing_for_run(sung: list[list[float]] | None, lo: float, hi: float, run: 
     return _cluster_for_run(trimmed, run, prev_word, next_word)
 
 
-def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | None = None) -> list[dict]:
-    """The lyrics' sung words with where each is sung: {text, line and part (the lyrics' line and section, counted over
-    the song), at, to}, seconds.  `sung` is where the vocal sings ([start, end], ...), for words Whisper did not hear:
-    a line it missed is given the singing between the words either side of it.  Words that cannot be placed are left
-    out."""
+def _trim_word_start(at: float, to: float, sung: list[list[float]] | None) -> float:
+    """Keep a Whisper word's start out of a previous line's decaying tail or long leading silence.
+
+    Whisper often stamps the first word after a breath right at the end of the previous line.  When voiced singing
+    (`sung`) shows a real breath gap (>= 0.35 s) between an earlier phrase tail and a later phrase that carries the
+    end of the word (or >= 0.4 s of leading silence before singing starts), move `at` up to just before the real onset
+    while keeping an 80 ms consonant margin."""
+    if not sung or to <= at:
+        return at
+    overlaps = [(float(pa), float(pb)) for pa, pb in sung if float(pb) > at and float(pa) < to]
+    if not overlaps:
+        return at
+    if len(overlaps) >= 2 and overlaps[0][0] < at < overlaps[-1][0] < to:
+        prev_pb, next_pa, next_pb = overlaps[-2][1], overlaps[-1][0], overlaps[-1][1]
+        if next_pa - prev_pb >= 0.35 and next_pb - next_pa >= 0.4 and next_pb >= to - 0.1:
+            trimmed = max(prev_pb + 0.02, next_pa - 0.08)
+            return round(min(trimmed, to - 0.02), 2) if trimmed < to else at
+    if len(overlaps) == 1 and overlaps[0][0] - at >= 0.4 and overlaps[0][0] < to:
+        trimmed = max(at, overlaps[0][0] - 0.08)
+        return round(min(trimmed, to - 0.02), 2) if trimmed < to else at
+    return at
+
+
+def _timed_with_used(lyrics: str | None, segments: list[dict],
+                     sung: list[list[float]] | None = None) -> tuple[list[dict], list[tuple[float, float, str]], set[int]]:
+    """Place the lyrics' sung words onto Whisper's heard words, also returning `got` and the indices of `got` used."""
     words: list[dict] = []
     line_no = 0
     for part, section in enumerate(aligner.sung_sections(lyrics or "")):
@@ -165,11 +192,13 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
             line_no += 1
     got = heard(segments)
     if not words or not got:
-        return []
+        return [], got, set()
     found = match([w["text"] for w in words], [g[2] for g in got])
+    used: set[int] = set()
     for word, index in zip(words, found):
         if index is not None:
-            word["at"], word["to"] = got[index][0], got[index][1]
+            word["at"], word["to"] = _trim_word_start(got[index][0], got[index][1], sung), got[index][1]
+            used.add(index)
     # Runs of words not heard: what was heard between the heard words either side of them that matched nothing (a
     # word misheard as two, a made-up name heard as other words), or else the time between those words.
     i = 0
@@ -186,20 +215,22 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
         first = found[i - 1] + 1 if i > 0 else 0
         last = found[k] if k < len(words) else len(got)
         between = _cluster_for_run(got[first:last], run, prev_word, next_word)
+        if between:
+            used.update(range(first, last))
         if len(between) >= len(run):
             # As many stretches of what was heard as there are words, cut where the singing pauses longest: a name
             # sung twice and heard as "you're falling", "you'll fall in" is one word over each.
             cuts = sorted(sorted(range(1, len(between)), key=lambda n: between[n][0] - between[n - 1][1],
                                  reverse=True)[:len(run) - 1])
             for w, a, b in zip(run, [0] + cuts, cuts + [len(between)]):
-                w["at"], w["to"] = between[a][0], between[b - 1][1]
+                w["at"], w["to"] = _trim_word_start(between[a][0], between[b - 1][1], sung), between[b - 1][1]
             i = k
             continue
         lo = prev_word["to"] if prev_word is not None else 0.0
         hi = next_word["at"] if next_word is not None else float("inf")
         singing = _singing_for_run(sung, lo, hi, run, prev_word, next_word)
         if between:
-            pieces = [(between[0][0], between[-1][1])]
+            pieces = [(_trim_word_start(between[0][0], between[-1][1], sung), between[-1][1])]
         elif singing and sum(b - a for a, b in singing) <= MOST_GAP_A_WORD * len(run):
             pieces = singing           # sung, but nothing was heard there
         elif 0 < i and k < len(words) and hi - lo <= MOST_GAP_A_WORD * len(run):
@@ -209,7 +240,16 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
         if pieces and pieces[-1][1] > pieces[0][0]:
             _spread(run, pieces)
         i = k
-    return [w for w in words if "at" in w]
+    return [w for w in words if "at" in w], got, used
+
+
+def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | None = None) -> list[dict]:
+    """The lyrics' sung words with where each is sung: {text, line and part (the lyrics' line and section, counted over
+    the song), at, to}, seconds.  `sung` is where the vocal sings ([start, end], ...), for words Whisper did not hear:
+    a line it missed is given the singing between the words either side of it.  Words that cannot be placed are left
+    out."""
+    words, _, _ = _timed_with_used(lyrics, segments, sung)
+    return words
 
 
 # A section's edge, as the score places it, is moved to where a section of the lyrics starts being sung, this close:
@@ -218,14 +258,44 @@ def timed(lyrics: str | None, segments: list[dict], sung: list[list[float]] | No
 SECTION_SNAP = 6.0
 
 
-def _windows_on_lines(windows: list[tuple[int, float, float]], starts: list[float]) -> list[tuple[int, float, float]]:
+def _vocal_starts(segments: list[dict], sung: list[list[float]] | None = None) -> list[float]:
+    """Starts of sung words that open after a long wordless break (>= SECTION_GAP), such as a chorus entering after
+    an instrumental or humming bridge that the render repeated beyond the written lyrics."""
+    got = heard(segments)
+    if not got:
+        return []
+    out: list[float] = []
+    prev_end: float | None = None
+    for start, end, _ in got:
+        if prev_end is not None and start - prev_end >= SECTION_GAP:
+            at = _trim_word_start(start, end, sung)
+            if sung:
+                # Place the boundary cleanly in the silence between the earlier hum/phrase and this new phrase.
+                hit = next(((float(pa), float(pb)) for pa, pb in sung if float(pb) > at and float(pa) < end + 0.5), None)
+                if hit is not None:
+                    prev_pb = max((float(pb) for _, pb in sung if float(pb) <= hit[0]), default=None)
+                    if prev_pb is not None and prev_pb < hit[0]:
+                        at = round((prev_pb + hit[0]) / 2.0, 2)
+            out.append(at)
+        prev_end = max(prev_end, end) if prev_end is not None else end
+    return out
+
+
+def _windows_on_lines(windows: list[tuple[int, float, float]], starts: list[float],
+                      fallback: list[float] | None = None) -> list[tuple[int, float, float]]:
     """The sections' edges moved to the nearest of `starts` (where the lyrics' sections start being sung) within
-    SECTION_SNAP."""
+    SECTION_SNAP, falling back to `fallback` (wordless-break vocal onsets) when no lyric start is that close."""
     edges = [start for _, start, _ in windows[1:]]
     moved = []
     for edge in edges:
         near = min(starts, key=lambda s: abs(s - edge), default=None)
-        moved.append(near if near is not None and abs(near - edge) <= SECTION_SNAP else edge)
+        if near is not None and abs(near - edge) <= SECTION_SNAP:
+            moved.append(near)
+        elif fallback:
+            fb = min(fallback, key=lambda s: abs(s - edge), default=None)
+            moved.append(fb if fb is not None and abs(fb - edge) <= SECTION_SNAP else edge)
+        else:
+            moved.append(edge)
     for n in range(1, len(moved)):
         moved[n] = max(moved[n], moved[n - 1])
     bounds = [windows[0][1]] + moved if windows else []
@@ -233,14 +303,79 @@ def _windows_on_lines(windows: list[tuple[int, float, float]], starts: list[floa
             for n, (index, _, end) in enumerate(windows)]
 
 
+def _snap_windows(windows: list[tuple[int, float, float]], words: list[dict], segments: list[dict],
+                  sung: list[list[float]] | None = None) -> list[tuple[int, float, float]]:
+    starts = [w["at"] for n, w in enumerate(words) if n == 0 or words[n - 1]["part"] != w["part"]]
+    fallback = _vocal_starts(segments, sung)
+    return _windows_on_lines(windows, starts, fallback=fallback) if (starts or fallback) else windows
+
+
 def snapped_windows(lyrics: str | None, segments: list[dict], windows: list[tuple[int, float, float]],
                     sung: list[list[float]] | None = None) -> list[tuple[int, float, float]]:
-    """Section windows moved onto where the lyrics' sections are actually sung (within SECTION_SNAP)."""
+    """Section windows moved onto where the lyrics' sections (or vocal entries after a wordless break) are actually
+    sung (within SECTION_SNAP)."""
     if not windows or not lyrics or not segments:
         return windows
     words = timed(lyrics, segments, sung)
-    starts = [w["at"] for n, w in enumerate(words) if n == 0 or words[n - 1]["part"] != w["part"]]
-    return _windows_on_lines(windows, starts) if starts else windows
+    return _snap_windows(windows, words, segments, sung)
+
+
+def _extra_words(segments: list[dict], used: set[int], placed: list[dict],
+                 sung: list[list[float]] | None = None) -> list[dict]:
+    """Extra sung lines heard by Whisper that the render added beyond the written lyrics (such as a repeated chorus).
+
+    Only contiguous runs of >= 3 unused heard words (or >= 2 spanning >= 1.5 s) well outside any placed lyric word
+    and overlapping voiced singing are kept, split into lyric-sized lines on segment boundaries, punctuation, or pauses."""
+    got = _heard_with_segments(segments)
+    runs: list[list[tuple[float, float, str, int]]] = []
+    cur: list[tuple[float, float, str, int]] = []
+    prev_idx = -2
+    for idx, item in enumerate(got):
+        if idx in used:
+            if cur:
+                runs.append(cur)
+                cur = []
+            continue
+        if cur and (idx != prev_idx + 1 or item[0] - cur[-1][1] >= 1.0):
+            runs.append(cur)
+            cur = []
+        cur.append(item)
+        prev_idx = idx
+    if cur:
+        runs.append(cur)
+
+    matched_spans = [(w["at"], w["to"]) for w in placed]
+    out: list[dict] = []
+    next_line = -1
+    for run in runs:
+        if len(run) < 3 and not (len(run) >= 2 and run[-1][1] - run[0][0] >= 1.5):
+            continue
+        r_start, r_end = run[0][0], run[-1][1]
+        if any(a - 0.5 < r_end and b + 0.5 > r_start for a, b in matched_spans):
+            continue
+        if sung and not any(min(float(pb), r_end) > max(float(pa), r_start) for pa, pb in sung):
+            continue
+        # Split long runs into readable lines at Whisper segment boundaries, punctuation, short pauses, or 8 words.
+        line_words: list[tuple[float, float, str, int]] = []
+        for idx, (a, b, raw, seg_i) in enumerate(run):
+            a_trim = _trim_word_start(a, b, sung)
+            if line_words and (seg_i != line_words[-1][3] or a_trim - line_words[-1][1] >= 0.45 or len(line_words) >= 8):
+                for wa, wb, wt, _ in line_words:
+                    out.append({"text": wt, "line": next_line, "part": -1, "at": wa, "to": wb})
+                next_line -= 1
+                line_words = []
+            clean = raw.rstrip(",.;!?") or raw
+            line_words.append((a_trim, b, clean, seg_i))
+            if raw.endswith((",", ".", ";", "!", "?")) and idx < len(run) - 1:
+                for wa, wb, wt, _ in line_words:
+                    out.append({"text": wt, "line": next_line, "part": -1, "at": wa, "to": wb})
+                next_line -= 1
+                line_words = []
+        if line_words:
+            for wa, wb, wt, _ in line_words:
+                out.append({"text": wt, "line": next_line, "part": -1, "at": wa, "to": wb})
+            next_line -= 1
+    return out
 
 
 def lines(lyrics: str | None, segments: list[dict], windows: list[tuple[int, float, float]],
@@ -248,9 +383,25 @@ def lines(lyrics: str | None, segments: list[dict], windows: list[tuple[int, flo
     """The placed words in their lyric lines, by the harmony section each line starts in: {section: [[{text, from,
     to}, ...], ...]}, from and to in seconds of the take.  `windows` are the sections' (index, start, end), as the
     score places them; their edges are moved onto where the lyrics' sections start (_windows_on_lines)."""
-    words = timed(lyrics, segments, sung)
-    starts = [w["at"] for n, w in enumerate(words) if n == 0 or words[n - 1]["part"] != w["part"]]
-    windows = _windows_on_lines(windows, starts)
+    words, _, used = _timed_with_used(lyrics, segments, sung)
+    windows = _snap_windows(windows, words, segments, sung)
+    extras = _extra_words(segments, used, words, sung)
+    if extras:
+        # Group by line and sort lines chronologically so extra repeated sections appear where they are sung.
+        by_line: list[tuple[float, list[dict]]] = []
+        for group_src in (words, extras):
+            cur_id, cur_words = None, []
+            for w in group_src:
+                if w["line"] != cur_id:
+                    if cur_words:
+                        by_line.append((cur_words[0]["at"], cur_words))
+                    cur_id, cur_words = w["line"], [w]
+                else:
+                    cur_words.append(w)
+            if cur_words:
+                by_line.append((cur_words[0]["at"], cur_words))
+        by_line.sort(key=lambda pair: pair[0])
+        words = [w for _, grp in by_line for w in grp]
     out: dict[str, list[list[dict]]] = {}
     last_line, rows, before = None, None, -1.0
     for word in words:

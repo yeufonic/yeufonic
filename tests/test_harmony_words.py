@@ -129,3 +129,56 @@ def test_spread_keeps_each_word_within_one_sung_phrase():
     for w in run:
         assert (10.0 <= w["at"] <= w["to"] <= 12.0) or (18.0 <= w["at"] <= w["to"] <= 20.0)
 
+
+def test_snapped_windows_and_lines_handle_extra_chorus_after_humming_bridge():
+    lyrics = """[Verse]
+Lanterns over the harbour wall
+
+[Bridge]
+
+[Chorus]
+Hold on to the light
+Hold on to the light
+"""
+    heard = [
+        seg(spaced("lanterns over the harbour wall", 10.0)),
+        # After a humming bridge (20..38), the render sings the chorus twice (39.3..45 and 52..57);
+        # the first pass is slightly misheard so the single written [Chorus] matches the second pass.
+        {"start": 39.3, "end": 45.0, "text": "Cold on to the light, hold on to the light",
+         "words": [[39.3, 40.3, " Cold"], [40.3, 40.7, " on"], [40.7, 41.0, " to"], [41.0, 41.3, " the"], [41.3, 41.8, " light,"],
+                   [42.5, 43.0, " hold"], [43.0, 43.4, " on"], [43.4, 43.7, " to"], [43.7, 44.0, " the"], [44.0, 45.0, " light"]]},
+        seg(spaced("hold on to the light", 52.0)),
+        seg(spaced("hold on to the light", 55.0)),
+    ]
+    sung = [[10.0, 13.0], [21.0, 38.4], [40.2, 41.8], [42.6, 45.0], [52.0, 54.5], [55.0, 57.5]]
+    # Score places the Bridge/Chorus boundary at 41.2, inside the first line of the extra chorus
+    windows = [(0, 0.0, 20.0), (1, 20.0, 41.2), (2, 41.2, 60.0)]
+    snapped = hw.snapped_windows(lyrics, heard, windows, sung=sung)
+    # Boundary snaps cleanly into the silence between the humming bridge (38.4) and the chorus entry (40.2)
+    assert 38.4 <= snapped[1][2] <= 40.2
+    assert snapped[2][1] == snapped[1][2]
+
+    out = hw.lines(lyrics, heard, windows, sung=sung)
+    # Both passes of the chorus appear under Section 2 in chronological order
+    assert len(out["2"]) == 4
+    assert [w["text"] for w in out["2"][0]] == ["Cold", "on", "to", "the", "light"]
+    assert [w["text"] for w in out["2"][2]] == ["Hold", "on", "to", "the", "light"]
+
+
+def test_word_start_trims_previous_phrase_decay_tail():
+    lyrics = """[Chorus]
+Out past the pier
+Out past the pier
+"""
+    heard = [
+        {"start": 11.9, "end": 17.5, "text": "Out past the pier, out past the pier",
+         "words": [[11.96, 13.04, " Out"], [13.04, 13.48, " past"], [13.48, 13.76, " the"], [13.76, 14.50, " pier,"],
+                   # Whisper places line 2's "out" at 14.76 inside line 1's decaying tail (12.95..15.58)
+                   [14.76, 16.14, " out"], [16.14, 16.56, " past"], [16.56, 16.88, " the"], [16.88, 17.52, " pier"]]},
+    ]
+    sung = [[12.95, 15.58], [16.06, 17.48]]
+    placed = hw.timed(lyrics, heard, sung=sung)
+    line2_first = [w for w in placed if w["line"] == 1][0]
+    assert line2_first["at"] > 15.58
+    assert line2_first["at"] <= 16.06
+

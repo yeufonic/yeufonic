@@ -1003,3 +1003,24 @@ def test_wanted_spans_uses_snapped_section_windows():
     windows = [(0, 0.0, 5.2), (1, 5.2, 12.4)]
     spans = vh.wanted_spans(ABC, {"1": ["third_above", "double"]}, 14.0, windows=windows)
     assert spans == [(5.2, 15.0, ["third_above", "double"])]
+
+
+def test_audition_window_stops_before_next_section_singing(tmp_path):
+    """Auditioning a section keeps its tail out of the next section's singing when there is a pause between them."""
+    # Section 0 sings 1.0..4.0 s, silence 4.0..5.8 s, Section 1 sings 5.8..9.0 s
+    total = int(10.0 * RATE)
+    voc = np.zeros(total, np.float32)
+    p0 = 0.5 * sung(NOTES[:6], seconds=0.5, gap=0.0)
+    p1 = 0.5 * sung(NOTES[:6], seconds=0.5, gap=0.0)
+    voc[int(1.0 * RATE):int(1.0 * RATE) + len(p0)] = p0
+    voc[int(5.8 * RATE):int(5.8 * RATE) + len(p1)] = p1
+    vh.write_audio(tmp_path / "vocal.flac", np.stack([voc, voc], axis=1), RATE)
+    vh.write_audio(tmp_path / "dry.flac", np.zeros((total, 2), np.float32), RATE)
+    windows = [(0, 0.0, 5.0), (1, 5.0, 10.0)]
+    req = vh.clean_request({"sections": {"0": ["third_above"], "1": ["double"]}}, 2)
+
+    _, first0, last0 = vh._audition_window(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, req, "0", RATE, windows=windows)
+    assert last0 * vh.HOP < 5.8
+
+    _, first1, last1 = vh._audition_window(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, req, "1", RATE, windows=windows)
+    assert first1 * vh.HOP > 4.0
