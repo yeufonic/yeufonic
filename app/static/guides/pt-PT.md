@@ -222,6 +222,12 @@ As colunas podem ficar mais largas ou mais estreitas: arraste a barra entre duas
   Escolher um preenche a caixa Estilo com uma descrição completa, que você pode editar depois. Os chips abaixo são dez
   começos rápidos para uma música: warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B e dance pop. Veja [O que pôr na caixa Estilo](#what-to-put-in-the-style-box).
+- **Escrever estilo.** Escreva uma ideia breve na caixa Estilo e clique em **Escrever estilo**, ao lado de **Escolher um estilo…**,
+  para a expandir num prompt de estilo do YuE2 rico e detalhado, cobrindo subgénero e época, instrumentos específicos e
+  técnicas de execução, ritmo e groove de baixo, andamento, cor harmónica, carácter de produção, ambiente e interpretação
+  vocal (ou instrumentos principais em modo Instrumental). Usa o LLM escolhido nas Definições: o seu LLM externo executa de
+  imediato sem esperar atrás de uma renderização, enquanto o Gemma local entra na fila da GPU e é descarregado quando termina.
+  Qualquer palavra-gatilho de LoRA de estilo ativo é mantida no início.
 - **Guardar um estilo seu.** **Guardar**, ao lado da lista, guardada o que está na caixa Estilo com um nome que você
   der. A primeira entrada da lista, **Estilos guardados**, abre os que você guardou; a lixeira ao lado de um o exclui, e a
   busca da lista os encontra junto com os 200. Guardar com um nome já usado substitui aquele estilo. A palavra-gatilho de um
@@ -342,7 +348,8 @@ tag sem linhas embaixo, como `[Interlude]`, é uma passagem instrumental.
 ### O som {#the-sound}
 
 - **Harmonia** (o controle deslizante): o quão ousados são os acordes. Uma música nova começa em **Variada**, com a interpretação
-  em **Padrão**: um ponto de partida equilibrado, e pode escolher outras interpretações para versões mais variadas. Mova
+  em **Ampla** (e **Padrão** para covers): nos nossos próprios testes essa combinação deu as interpretações mais
+  interessantes do ponto de vista musical, pelo que é um bom ponto de partida. Mova
   qualquer um dos dois como quiser. Takes existentes mantêm aquilo com que foram feitos. Por conta própria, o planeador tende a escrever um loop de
   quatro acordes e usá-lo em todas as secções, e cada nível o afasta um pouco mais disso. Os níveis se somam uns
   aos outros:
@@ -737,16 +744,17 @@ acrescenta vozes de harmonia às secções que escolher, cantadas pela própria 
    totalmente à esquerda e à direita a 100 %, como em muitos discos dos anos sessenta. Abrem-se a partir de onde a
    **Panorâmica** da voz principal a coloca, por isso a dobragem não tem Panorâmica própria.
 5. Num take com áudio, **Ouvir** toca uma secção com a harmonia como o novo take a terá (da primeira vez espera que
-   a voz seja separada), e **Criar take com novas harmonias** cria o novo take, um take próprio no mesmo espaço, e este
-   fica como está. Uma secção com harmonia fica marcada; o seu **Limpar** tira-lhe a harmonia, e **Limpar tudo**
-   tira-a de todas as secções. Tal como com **Renderizar esta partitura**, o editor fecha-se e o novo take fica escolhido na biblioteca enquanto é feito; edite-o para voltar a mudar as harmonias.
+   a voz seja separada), ou sem harmonia quando nenhuma voz está escolhida para poder comparar com o original (ligar ou
+   desligar vozes durante a audição alterna em direto na mesma posição). **Criar take com novas harmonias** cria o novo take, um take próprio no mesmo espaço, e este
+   fica como está. **Renderizar esta partitura**, **Cantar com a letra nova** e **Escrever um plano novo** também levam as
+   harmonias de secção escolhidas para o novo take (as escolhas por palavra são repostas para o novo tempo; use
+   **Limpar tudo** para as deixar de fora). Tal como com **Renderizar esta partitura**, o editor fecha-se e o novo take fica escolhido na biblioteca enquanto é feito; edite-o para voltar a mudar as harmonias. Uma secção com harmonia fica marcada; o seu **Limpar** tira-lhe a harmonia, e **Limpar tudo**
+   tira-a de todas as secções.
 
-**Escolher as palavras.** Num take com áudio, uma secção com letra ganha um botão **Letra** assim que tem uma voz.
-Mostra a letra da secção nas suas linhas, com uma fila para cada uma das vozes, na cor dessa voz. Clique numa palavra
-para a ligar ou desligar nessa voz, ou arraste ao longo de uma fila para fazer o mesmo a cada palavra por onde passar;
 **Escolher as palavras.** Num take com áudio, uma voz pode cantar só algumas palavras de uma secção:
 
-1. Escolha as vozes da secção e clique no botão **Letra** dela. Da primeira vez, o take é ouvido (depois de separar a
+1. Clique no botão **Letra** de uma secção (antes de escolher vozes, para pré-selecionar que palavras quaisquer harmonias
+   aplicadas vão cantar, ou depois de escolher vozes para ajustar cada voz separadamente). Da primeira vez, o take é ouvido (depois de separar a
    voz) para encontrar onde cada palavra é cantada, e o quadro indica-o enquanto espera.
 2. A letra da secção aparece nas suas linhas, com uma fila para cada uma das vozes, na cor dessa voz. Uma palavra
    acesa é uma que a voz canta.
@@ -1360,7 +1368,7 @@ ser renderizados de novo.
 **+ Música**, **+ Cover** e **+ Instrumental** no painel do take, ou **Nova música** ao lado do
 título do editor, começam de novo a partir do take mostrado. Eles limpam o título, a letra e a partitura,
 e partem dos padrões: um estilo vazio (com a palavra-gatilho de um LoRA escolhido), o limite de duração
-habitual, Harmonia Variada, variedade do plano normal, interpretação Padrão, acabamento de produção ligado,
+habitual, Harmonia Variada, variedade do plano normal, interpretação Ampla (Padrão para covers), acabamento de produção ligado,
 normalização desligada, e uma seed nova não fixada. Um LoRA escolhido e uma gravação escolhida continuam escolhidos.
 O take mostrado solta o editor, para que Renderizar não possa agir sobre ele por engano.
 
@@ -1422,6 +1430,7 @@ Cada cartão nomeia as definições que deram forma ao take — Harmonia, Interp
 - **FLAC, WAV ou MP3:** o áudio. Um FLAC ou MP3 leva também o andamento e a tonalidade da partitura do take, que as DAW e os programas de DJ leem. Um FLAC ou MP3 leva também a imagem da capa e a linha do artista (do separador Texto do estúdio de arte); um WAV, o artista.
 - **Para uma DAW:** um zip com o take em WAV de 24 bits, os seus stems se houver, a partitura em MIDI e ABC, uma folha de acordes com andamento e tonalidade, e a receita. Com o rack de masterização ligado, o WAV sai masterizado.
 - **Vídeo**, para um take com imagem: um MP4 da música que mostra a imagem que o cartão mostra (vídeo H.264, áudio AAC a 192 kbps). Aplicações de mensagens como o WhatsApp enviam e reproduzem como vídeo, onde um ficheiro de áudio vai como documento.
+- **Incluir faixa de clique:** uma caixa abaixo dos formatos que adiciona uma faixa de clique em MP3 com deteção de batidas seguindo o tempo real do take desde 0:00 (com tempos fortes acentuados). Com FLAC, WAV, MP3 ou Vídeo escolhido, agrupa ambos num único zip; com **Para uma DAW** coloca a faixa de clique diretamente dentro do zip da DAW; sem nenhum formato escolhido, guarda o MP3 do clique sozinho (ou no zip com **Take**). Usa o Beat This! na CPU e guarda em cache as batidas detetadas ao lado do áudio.
 - **Take**, ao lado deles: a receita do take, para guardar, partilhar ou importar. Veja [Ficheiros de take: guardar e importar](#take-files-saving-and-importing).
 - Com o rack de masterização ligado, todos os formatos têm o som masterizado.
 
@@ -1658,7 +1667,7 @@ A barra do leitor permanece visível na parte inferior na biblioteca, playlists,
 
 **Repetir um trecho.** Prima **A–B** no início de um trecho, como um refrão, e de novo no fim: o trecho fica sombreado na forma de onda e toca em ciclo. Prima **A–B** mais uma vez para o soltar. Outro take começa sem trecho marcado.
 
-**J e A.** Com um take escolhido, **J** e **A** aparecem no canto inferior esquerdo ao lado de **?**, **M** e **V**: **J** abre o take no Jam e **A** no estúdio de arte, como as teclas. **J** acende quando o take tem passagens do Jam, **A** quando tem imagem.
+**C, J e A.** Com um take escolhido, **C**, **J** e **A** aparecem no canto inferior esquerdo ao lado de **?**, **M** e **V**: **C** liga ou desliga um clique de woodblock em direto com deteção de batidas sobre a reprodução (seguindo o tempo real das batidas do áudio na CPU, com **Volume da faixa de clique** de 20% a 200% em Definições, em Áudio, takes e stems), **J** abre o take no Jam e **A** no estúdio de arte, como as teclas. **C** acende enquanto o clique está ligado, **J** quando o take tem passagens do Jam, **A** quando tem imagem.
 
 **Fade-out no final.** Quando um take para de repente, carregue no botão de fade na ponta direita do leitor: o take faz fade-out nos últimos segundos, com a duração definida em Definições → Áudio, takes e stems (**Duração do fade-out final**). Abre-se uma pequena janela para mudar a duração, ou desmarque **Fade-out** para desligar. Cada take guarda o seu. Nada é gravado no áudio do take: ouve o fade ao tocar, e um ficheiro guardado como FLAC, WAV, MP3, vídeo ou para uma DAW tem-no.
 
@@ -1904,7 +1913,7 @@ reconecte o agente (no Claude Code, `/mcp`). Reconecte também depois de reinici
 | “Liste meus últimos takes”, “mostre os takes do espaço EDM” | Lista os takes, os mais novos primeiro, com um id curto, quando cada um foi feito, a duração e o estilo |
 | “Faça um instrumental de um minuto no estilo synthwave” | Planeja e renderiza um instrumental. Uma duração, um espaço e um [LoRA de estilo](#style-loras) podem ser nomeados |
 | “Faça uma música no estilo folk com esta letra” | O mesmo para uma música, a partir da letra que você der |
-| “…com harmonia ousada, interpretação controlada, em fá sustenido, a 100 BPM” | Qualquer ajuste de um take novo com os nomes que a página usa: [Harmonia](#harmony), [Variedade do plano](#plan-variety), a [interpretação](#interpretation), fixar tom e andamento, e para uma música **Seguir esta estrutura exatamente** e **As vozes seguem as indicações**. Se nada for dito, um take novo começa onde o da página começa: Variada e Padrão |
+| “…com harmonia ousada, interpretação controlada, em fá sustenido, a 100 BPM” | Qualquer ajuste de um take novo com os nomes que a página usa: [Harmonia](#harmony), [Variedade do plano](#plan-variety), a [interpretação](#interpretation), fixar tom e andamento, e para uma música **Seguir esta estrutura exatamente** e **As vozes seguem as indicações**. Se nada for dito, um take novo começa onde o da página começa: Variada e Ampla (Padrão para covers) |
 | “Escreva uma letra sobre um comboio noturno, em tom falado” | O **Escrever letra** do próprio app, com as formas de música, linhas por secção e tons dele. O agente também pode escrever a letra por conta própria |
 | “Faça um cover de *a gravação* no estilo jazz” | Faz um cover a partir de uma gravação que já está na sua biblioteca. Precisa de uma partitura (transcreva-a antes na aplicação). Sem letra sua, usa as palavras ouvidas na gravação |
 | “Que vozes tenho?”, “canta com a minha voz Night Singer, um pouco mais grave” | Lista as suas vozes gravadas e faz uma música ou cover cantada com uma delas, ou volta a gerar um take com uma, com definições próprias para esse take (formante, mistura, semelhança e o resto), como as **definições** da voz no editor |
@@ -2037,7 +2046,7 @@ atalho para pular o motor: a GPU continua a fazer um trabalho por vez, então um
   quando você diz sim. Um take com estrela precisa que você diga explicitamente. Um take eliminado, com o áudio dele, não pode ser recuperado.
 - **Espaços e LoRAs de estilo são nomeados,** não numerados: “no espaço EDM”, “com o LoRA de jazz”. Um nome que não bate com nada recebe a lista
   do que existe, e nada é criado. A palavra-gatilho de um LoRA é acrescentada ao estilo por você, já que um LoRA faz muito pouco sem ela.
-- **Um take novo começa onde o da página começa:** Harmonia em Variada e a interpretação Padrão, a menos que você nomeie outras. Em um motor
+- **Um take novo começa onde o da página começa:** Harmonia em Variada e a interpretação Ampla para músicas e instrumentais (Padrão para covers), a menos que você nomeie outras. Em um motor
   sem o nó de harmonia ele começa em Familiar, já que a Harmonia não pode subir mais ali.
 - **Imagens e letras esperam a vez.** Uma imagem desenhada ou descrita neste computador espera até nenhuma música estar a ser feita, e letras
   escritas neste computador entram na fila com o resto do trabalho de GPU, então o agente pode dizer “ainda está a ser feito” e olhar de novo depois.

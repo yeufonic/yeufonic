@@ -59,9 +59,12 @@ cannot creep back in.
   harmony voice is selected, so you can audition the original section dry (including toggling harmonies on/off live for
   A/B comparison) and choose which words any applied harmonies will sing before picking voices. **Clear** remains on
   sections with selected harmonies.
-- **Starter Pack vocal harmony preservation.** Starter Pack packaging and import now carry `vocal_harmony` settings and
-  the dry lead stem (`harmony/dry.flac`) so vocal harmony demo takes open with their full section/word mix editable and
-  auditionable without re-rendering.
+- **Starter Pack vocal harmony demo, instant Words/Audition, and reliable updates.** Starter Pack packaging and import
+  now carry `vocal_harmony` settings along with the dry lead stem, separated vocal, and word timings so vocal harmony
+  demo takes open with **Words** and **Audition** ready immediately without re-rendering or waiting on vocal separation.
+  Starter Pack bundle filenames now include the pack id to prevent stale CDN cache mismatches on update, and the
+  installers/updaters keep **Starter Pack** (like **Click track**) ticked by default and skip downloading when already
+  up to date.
 - **Jam Roll History hotkey hint.** Added an italic single-line shortcut reminder at the bottom of Roll History
   (`Hotkeys: 0 for Seed, 1-9 for passes 1-9, Shift+0-9 for passes 10-19.`), shown whenever Sync is turned on.
 

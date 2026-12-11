@@ -222,6 +222,12 @@ Le colonne si possono allargare o restringere: trascina la barra tra due di esse
   Sceglierne uno riempie il riquadro Stile con una descrizione completa, che puoi poi modificare. I chip qui sotto sono dieci
   avvii rapidi per una canzone: warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B e dance pop. Vedi [Cosa mettere nel riquadro Stile](#what-to-put-in-the-style-box).
+- **Scrivi stile.** Scrivi una breve idea nel riquadro Stile e premi **Scrivi stile** accanto a **Scegli uno stile…**
+  per espanderla in un prompt di stile YuE2 ricco e dettagliato che copre sottogenere ed epoca, strumenti specifici e
+  tecniche esecutive, groove ritmico e di basso, tempo, colore armonico, carattere di produzione, atmosfera e
+  interpretazione vocale (o strumenti solisti in modalità Strumentale). Usa l'LLM scelto in Impostazioni: il tuo LLM
+  esterno parte subito senza aspettare dietro un render, mentre Gemma locale si mette in coda sulla GPU e si scarica al
+  termine. La parola chiave di una LoRA di stile attiva viene mantenuta all'inizio.
 - **Salvare uno stile tuo.** **Salva**, accanto all'elenco, salva ciò che c'è nel riquadro Stile con un nome che
   scegli tu. La prima voce dell'elenco, **Stili salvati**, apre quelli che hai salvato; il cestino accanto a uno lo elimina, e la
   ricerca dell'elenco li trova insieme ai 200. Salvare con un nome già usato sostituisce quello stile. La parola chiave di una
@@ -342,7 +348,7 @@ tag senza righe sotto, come `[Interlude]`, è un passaggio strumentale.
 ### Il suono {#the-sound}
 
 - **Armonia** (il cursore): quanto sono audaci gli accordi. Una canzone nuova parte da **Varia**, con l'interpretazione
-  su **Standard**: un punto di partenza equilibrato, e puoi scegliere altre interpretazioni per versioni più varie. Sposta
+  su **Ampia** (e **Standard** per le cover): nei nostri test questa coppia ha dato le versioni musicalmente più interessanti, quindi è un buon punto di partenza. Sposta
   l'uno o l'altra come preferisci. I take esistenti mantengono ciò con cui sono stati fatti. Da solo, il pianificatore tende a scrivere un loop di
   quattro accordi e usarlo in ogni sezione, e ogni livello lo allontana un po' di più da questo. I livelli si sommano
   l'uno all'altro:
@@ -737,14 +743,21 @@ aggiunge voci d’armonia alle sezioni che scegli, cantate dalla voce stessa del
    a sinistra e tutto a destra al 100 %, come in molti dischi degli anni Sessanta. Si aprono da dove il **Panorama**
    della voce principale la mette, quindi il raddoppio non ha un Panorama suo.
 5. Su una take con audio, **Ascolta** riproduce una sezione con la sua armonia come l'avrà la nuova take (la prima
-   volta attende che la voce sia separata), e **Crea take con le nuove armonie** crea la nuova take, una take a sé nello
-   stesso spazio, e questa resta com'è. Una sezione con armonia è evidenziata; il suo **Svuota** le toglie
-   l'armonia, e **Togli tutto** la toglie da tutte le sezioni. Come con **Renderizza questa partitura**, l’editor si chiude e la nuova take è scelta nella libreria mentre viene creata; modificala per cambiarne di nuovo le armonie.
+   volta attende che la voce sia separata), oppure senza armonia quando non è scelta nessuna voce così puoi confrontare
+   con l'originale (attivare o disattivare le voci durante l'ascolto commuta dal vivo alla stessa posizione). **Crea
+   take con le nuove armonie** crea la nuova take, una take a sé nello stesso spazio, e questa resta com'è. **Renderizza
+   questa partitura**, **Canta con il nuovo testo** e **Scrivi un nuovo piano** portano con sé nella nuova take anche le
+   armonie di sezione scelte (le selezioni parola per parola vengono azzerate per il nuovo ritmo; usa **Togli tutto**
+   per lasciarle spente). Come con **Renderizza questa partitura**, l'editor si chiude e la nuova take è scelta nella
+   libreria mentre viene creata; modificala per cambiarne di nuovo le armonie. Una sezione con armonia è evidenziata; il
+   suo **Svuota** le toglie l'armonia, e **Togli tutto** la toglie da tutte le sezioni.
 
 **Scegliere le parole.** In una take con il suo audio, una voce può cantare solo alcune parole di una sezione:
 
-1. Scegli le voci della sezione, poi premi il suo pulsante **Testo**. La prima volta la take viene ascoltata (dopo aver
-   separato la voce) per trovare dove viene cantata ogni parola, e il riquadro lo indica mentre attende.
+1. Premi il pulsante **Testo** di una sezione (prima di scegliere le voci, per preselezionare quali parole canteranno
+   eventuali armonie applicate, oppure dopo aver scelto le voci per regolare ciascuna voce separatamente). La prima
+   volta la take viene ascoltata (dopo aver separato la voce) per trovare dove viene cantata ogni parola, e il riquadro
+   lo indica mentre attende.
 2. Il testo della sezione appare nelle sue righe, con una fila per ognuna delle sue voci, nel colore di quella voce.
    Una parola accesa è una che la voce canta.
 3. Premi una parola per attivarla o disattivarla per quella voce, o trascina lungo una fila per fare lo stesso con
@@ -1359,7 +1372,7 @@ renderizzate di nuovo.
 **+ Canzone**, **+ Cover** e **+ Strumentale** nel pannello del take, o **Nuova canzone** accanto al
 titolo dell'editor, ricominciano a partire dal take mostrato. Cancellano il titolo, il testo e la partitura,
 e ripartono dai valori predefiniti: uno stile vuoto (con la parola chiave di una LoRA scelta), il limite di durata
-abituale, Armonia Varia, varietà del piano normale, interpretazione Standard, rifinitura della produzione attiva,
+abituale, Armonia Varia, varietà del piano normale, interpretazione Ampia (Standard per le cover), rifinitura della produzione attiva,
 normalizzazione disattivata, e un seed nuovo non bloccato. Una LoRA scelta e una registrazione scelta restano scelte.
 Il take mostrato lascia l'editor, così Renderizza non può agire su di esso per errore.
 
@@ -1421,6 +1434,7 @@ Ogni scheda nomina le impostazioni che hanno dato forma al take — Armonia, Int
 - **FLAC, WAV o MP3:** l'audio. Un FLAC o un MP3 porta anche il tempo e la tonalità della partitura del take, che le DAW e i programmi per DJ leggono. Un FLAC o un MP3 porta anche l'immagine della copertina e la sua riga dell'artista (dalla scheda Testo dello studio artwork); un WAV, l'artista.
 - **Per una DAW:** uno zip con il take in WAV a 24 bit, i suoi stem se ci sono, la partitura in MIDI e ABC, una griglia di accordi con tempo e tonalità, e la ricetta. Con il rack di mastering attivo, il WAV è masterizzato.
 - **Video**, per un take con immagine: un MP4 della canzone che mostra l'immagine della sua scheda (video H.264, audio AAC a 192 kbps). Le app di messaggistica come WhatsApp lo inviano e riproducono come video, dove un file audio va come documento.
+- **Includi traccia click:** una spunta sotto i formati che aggiunge una traccia click MP3 rilevata sui battiti, seguendo il tempo reale del take da 0:00 (con i battiti forti accentati). Con FLAC, WAV, MP3 o Video selezionato li raccoglie entrambi in un unico zip; con **Per una DAW** inserisce la traccia click direttamente nello zip DAW; senza alcun formato scelto salva l'MP3 del click da solo (oppure nello zip con **Take**). Usa Beat This! sulla CPU e salva nella cache i battiti rilevati accanto all'audio.
 - **Take**, accanto: la ricetta della take, da conservare, condividere o importare. Vedi [File take: salvare e importare](#take-files-saving-and-importing).
 - Con il rack di mastering attivo, ogni formato ha il suono masterizzato.
 
@@ -1657,7 +1671,7 @@ La barra del lettore rimane visibile in fondo allo schermo in libreria, playlist
 
 **Ripetere una parte.** Premi **A–B** all'inizio di una parte, per esempio un ritornello, e di nuovo alla fine: la parte viene ombreggiata sulla forma d'onda e suona a ciclo. Premi **A–B** ancora una volta per lasciarla. Un altro take parte senza nessuna parte impostata.
 
-**J e A.** Scelto un take, **J** e **A** compaiono in basso a sinistra accanto a **?**, **M** e **V**: **J** apre il take in Jam e **A** nel suo studio artwork, come i tasti. **J** si accende quando il take ha passate Jam, **A** quando ha un'immagine.
+**C, J e A.** Scelto un take, **C**, **J** e **A** compaiono in basso a sinistra accanto a **?**, **M** e **V**: **C** attiva o disattiva un click woodblock dal vivo rilevato sui battiti sopra la riproduzione (seguendo il tempo reale dei battiti dell'audio sulla CPU, con **Volume della traccia click** dal 20% al 200% in Impostazioni sotto Audio, take e stem), **J** apre il take in Jam e **A** nel suo studio artwork, come i tasti. **C** è acceso mentre il click è attivo, **J** si accende quando il take ha passate Jam, **A** quando ha un'immagine.
 
 **Dissolvenza finale.** Quando un take si interrompe di colpo, premi il pulsante di dissolvenza all’estrema destra del lettore: il take sfuma sugli ultimi secondi, per la durata impostata in Impostazioni → Audio, take e stem (**Durata della dissolvenza finale**). Si apre una piccola finestra per cambiare la durata, oppure togli la spunta a **Dissolvenza** per disattivarla. Ogni take tiene la sua. Nell’audio del take non si scrive nulla: senti la dissolvenza in riproduzione, e un file salvato come FLAC, WAV, MP3, video o per una DAW la contiene.
 
@@ -1907,7 +1921,7 @@ ricollega l'agente (in Claude Code, `/mcp`). Ricollegalo anche dopo aver riavvia
 | “Elenca i miei ultimi take”, “mostra i take nello spazio EDM” | Elenca i take, i più recenti prima, con un id breve, quando è stato fatto ciascuno, la durata e lo stile |
 | “Fai uno strumentale di un minuto in stile synthwave” | Pianifica e renderizza uno strumentale. Si possono nominare una durata, uno spazio e una [LoRA di stile](#style-loras) |
 | “Fai una canzone in stile folk con questo testo” | Lo stesso per una canzone, dal testo che dai |
-| “…con armonia avventurosa, interpretazione controllata, in fa diesis, a 100 BPM” | Qualsiasi impostazione di un take nuovo con i nomi usati dalla pagina: [Armonia](#harmony), [Varietà del piano](#plan-variety), l'[interpretazione](#interpretation), blocco di tonalità e tempo, e per una canzone **Segui esattamente questa struttura** e **Le voci seguono le indicazioni**. Se non si dice nulla, un take nuovo parte da dove parte quello della pagina: Varia e Standard |
+| “…con armonia avventurosa, interpretazione controllata, in fa diesis, a 100 BPM” | Qualsiasi impostazione di un take nuovo con i nomi usati dalla pagina: [Armonia](#harmony), [Varietà del piano](#plan-variety), l'[interpretazione](#interpretation), blocco di tonalità e tempo, e per una canzone **Segui esattamente questa struttura** e **Le voci seguono le indicazioni**. Se non si dice nulla, un take nuovo parte da dove parte quello della pagina: Varia e Ampia (Standard per le cover) |
 | “Scrivi un testo su un treno notturno, in tono parlato” | Il **Scrivi testo** dell'app stessa, con le sue forme di canzone, righe per sezione e toni. L'agente può anche scrivere il testo da sé |
 | “Fai una cover di *la registrazione* in stile jazz” | Fa una cover da una registrazione già nella tua libreria. Serve una partitura (trascrivila prima nell'app). Senza un testo tuo, usa le parole sentite nella registrazione |
 | “Quali voci ho?”, “cantala con la mia voce Night Singer, un po’ più profonda” | Elenca le tue voci registrate e fa una canzone o una cover cantata con una di esse, o rigenera un take con una, con impostazioni proprie per quel take (formante, miscela, somiglianza e il resto), come le **impostazioni** della voce nell’editor |
@@ -2040,7 +2054,7 @@ scorciatoia per aggirare il motore: la GPU fa comunque un lavoro alla volta, qui
   quando dici di sì. Un take con la stella richiede che tu lo dica esplicitamente. Un take eliminato, con il suo audio, non si può recuperare.
 - **Spazi e LoRA di stile si nominano,** non si numerano: “nello spazio EDM”, “con la LoRA jazz”. Un nome che non corrisponde a nulla riceve l'elenco
   di ciò che c'è, e non viene creato nulla. La parola chiave di una LoRA viene aggiunta allo stile per te, perché una LoRA fa ben poco senza.
-- **Un take nuovo parte da dove parte quello della pagina:** Armonia su Varia e interpretazione Standard, a meno che tu non ne nomini altre. Su un motore
+- **Un take nuovo parte da dove parte quello della pagina:** Armonia su Varia e interpretazione Ampia per canzoni e strumentali (Standard per le cover), a meno che tu non ne nomini altre. Su un motore
   senza il nodo dell'armonia parte da Familiare, perché lì l'Armonia non può salire oltre.
 - **Immagini e testi aspettano il loro turno.** Un'immagine disegnata o descritta su questo computer aspetta che non si stia facendo alcuna canzone, e i testi
   scritti su questo computer si mettono in coda con il resto del lavoro GPU, così l'agente può dire “è ancora in lavorazione” e ricontrollare più tardi.

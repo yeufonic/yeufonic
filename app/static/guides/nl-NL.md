@@ -222,6 +222,12 @@ De kolommen kunnen breder of smaller: sleep de balk tussen twee kolommen (hij ve
   Een keuze vult het vak Stijl met een volledige beschrijving, die je daarna kunt bewerken. De chips eronder zijn tien
   snelle starts voor een nummer: warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B en dance pop. Zie [Wat je in het vak Stijl zet](#what-to-put-in-the-style-box).
+- **Stijl schrijven.** Typ een kort idee in het vak Stijl en druk op **Stijl schrijven** naast **Een stijl kiezen…** om
+  het uit te werken tot een rijke, gedetailleerde YuE2-stijlprompt met subgenre en tijdperk, specifieke instrumenten en
+  speeltechnieken, ritme- en basgroove, tempo, harmonische kleur, productiekarakter, sfeer en zangstijl (of
+  leadinstrumenten in de modus Instrumentaal). Hiervoor wordt de LLM gebruikt die je bij Instellingen koos: je externe
+  LLM draait meteen zonder te wachten achter een render, terwijl lokale Gemma in de wachtrij op de GPU staat en na
+  afloop weer uit het geheugen wordt gehaald. Het triggerwoord van een actieve stijl-LoRA blijft vooraan staan.
 - **Een eigen stijl bewaren.** **Opslaan**, naast de lijst, bewaart wat er in het vak Stijl staat onder een naam die je
   kiest. Het eerste item van de lijst, **Opgeslagen stijlen**, opent de stijlen die je bewaarde; het prullenbakje ernaast verwijdert er een, en de
   zoekfunctie van de lijst vindt ze samen met de 200. Bewaren onder een naam die al bestaat vervangt die stijl. Het triggerwoord van een
@@ -342,7 +348,7 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
 ### De klank {#the-sound}
 
 - **Harmonie** (de schuif): hoe gedurfd de akkoorden zijn. Een nieuw nummer begint op **Gevarieerd**, met de interpretatie
-  op **Standaard**: een evenwichtig vertrekpunt, en je kunt andere interpretaties kiezen voor meer variatie. Verschuif
+  op **Breed** (en **Standaard** voor covers): in onze eigen tests gaf die combinatie de muzikaal interessantste uitvoeringen, dus het is een goed vertrekpunt. Verschuif
   een van beide naar smaak. Bestaande takes houden waarmee ze gemaakt zijn. Uit zichzelf schrijft de planner graag een lus van
   vier akkoorden en gebruikt die in elke sectie, en elk niveau trekt hem daar wat verder vandaan. De niveaus bouwen
   op elkaar voort:
@@ -737,14 +743,21 @@ harmoniestemmen toe aan de delen die je kiest, gezongen door de eigen stem van d
    links en helemaal rechts bij 100 %, zoals op veel platen uit de jaren zestig. Ze spreiden vanaf waar het
    **Panorama** van de lead hem zet; de verdubbeling heeft dus geen eigen Panorama.
 5. Bij een take met audio speelt **Beluisteren** een sectie met zijn harmonie zoals de nieuwe take die krijgt (de
-   eerste keer wacht tot de zang is gescheiden), en **Take maken met nieuwe harmonieën** maakt de nieuwe take, een eigen
-   take in dezelfde ruimte, en deze blijft zoals hij is. Een sectie met harmonie is gemarkeerd; zijn **Wissen**
-   haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie. Net als bij **Deze partituur renderen** sluit de editor en is de nieuwe take in de bibliotheek gekozen terwijl hij wordt gemaakt; bewerk hem om zijn harmonieën weer te veranderen.
+   eerste keer wacht tot de zang is gescheiden), of zonder harmonie als er geen stemmen gekozen zijn zodat je met het
+   origineel kunt vergelijken (stemmen aan- of uitzetten tijdens het beluisteren schakelt live op dezelfde positie).
+   **Take maken met nieuwe harmonieën** maakt de nieuwe take, een eigen take in dezelfde ruimte, en deze blijft zoals
+   hij is. **Deze partituur renderen**, **Zingen met nieuwe woorden** en **Een nieuw plan schrijven** nemen de gekozen
+   sectieharmonieën ook mee naar de nieuwe take (woordselecties worden gereset voor de nieuwe timing; gebruik **Alles
+   wissen** om ze uit te laten). Net als bij **Deze partituur renderen** sluit de editor en is de nieuwe take in de
+   bibliotheek gekozen terwijl hij wordt gemaakt; bewerk hem om zijn harmonieën weer te veranderen. Een sectie met
+   harmonie is gemarkeerd; zijn **Wissen** haalt de harmonie eraf, en **Alles wissen** haalt hem van elke sectie.
 
 **De woorden kiezen.** Bij een take met audio kan een stem maar een deel van de woorden van een deel zingen:
 
-1. Kies de stemmen van het deel en druk dan op de knop **Woorden**. De eerste keer wordt naar de take geluisterd
-   (nadat de zang is gescheiden) om te vinden waar elk woord wordt gezongen, en het vak laat dat zien zolang het wacht.
+1. Druk op de knop **Woorden** van een sectie (vóór het kiezen van stemmen om vooraf te bepalen welke woorden
+   toegepaste harmonieën gaan zingen, of na het kiezen van stemmen om elke stem apart aan te passen). De eerste keer
+   wordt naar de take geluisterd (nadat de zang is gescheiden) om te vinden waar elk woord wordt gezongen, en het vak
+   laat dat zien zolang het wacht.
 2. De woorden van het deel verschijnen in hun regels, met een rij voor elk van zijn stemmen in de kleur van die stem.
    Een opgelicht woord zingt de stem.
 3. Druk op een woord om het voor die stem aan of uit te zetten, of sleep langs een rij om hetzelfde te doen met elk
@@ -1362,7 +1375,7 @@ opnieuw worden gerenderd.
 **+ Nummer**, **+ Cover** en **+ Instrumentaal** in het takepaneel, of **Nieuw nummer** naast de
 titel van de editor, beginnen opnieuw vanaf de getoonde take. Ze wissen de titel, tekst en partituur,
 en beginnen bij de standaarden: een lege stijl (met het triggerwoord van een gekozen LoRA), de gewone
-lengtegrens, Harmonie Gevarieerd, gewone planvariatie, interpretatie Standaard, productieafwerking aan,
+lengtegrens, Harmonie Gevarieerd, gewone planvariatie, interpretatie Breed (Standaard voor covers), productieafwerking aan,
 normaliseren uit, en een nieuwe, niet vastgezette seed. Een gekozen LoRA en een gekozen opname blijven gekozen.
 De getoonde take laat de editor los, zodat Renderen er niet per ongeluk op kan werken.
 
@@ -1424,6 +1437,7 @@ Elke kaart noemt de instellingen die de take vormden — Harmonie, Interpretatie
 - **FLAC, WAV of MP3:** de audio. Een FLAC of MP3 draagt ook het tempo en de toonsoort uit de partituur van de take, die DAW's en dj-programma's lezen. Een FLAC of MP3 draagt ook de afbeelding van de hoes en de artiestregel (uit het tabblad Tekst van de artworkstudio); een WAV de artiest.
 - **Voor een DAW:** één zip met de take als 24-bit WAV, de stems als die er zijn, de partituur als MIDI en ABC, een akkoordenschema met tempo en toonsoort, en het recept. Met het masteringrack aan is de WAV gemasterd.
 - **Video**, voor een take met een afbeelding: een MP4 van het nummer met de afbeelding die zijn kaart toont (H.264-video, AAC-audio op 192 kbps). Berichtenapps zoals WhatsApp sturen en spelen het als video, waar een audiobestand als document gaat.
+- **Kliktrack meesturen:** een vinkje onder de formaten dat een beat-getrackte MP3-kliktrack toevoegt die de echte timing van de take vanaf 0:00 volgt (met geaccentueerde eerste tellen). Met FLAC, WAV, MP3 of Video gekozen worden beide in één zip gebundeld; bij **Voor een DAW** komt de kliktrack direct in de DAW-zip terecht; zonder gekozen formaat wordt de klik-MP3 los opgeslagen (of samen met **Take** gezipt). Gebruikt Beat This! op de CPU en slaat gedetecteerde beats naast de audio in de cache op.
 - **Take**, ernaast: het recept van de take, om te bewaren, te delen of te importeren. Zie [Takebestanden: opslaan en importeren](#take-files-saving-and-importing).
 - Met het masteringrack aan heeft elk formaat de gemasterde klank.
 
@@ -1660,7 +1674,7 @@ De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeelli
 
 **Een stuk herhalen.** Druk op **A–B** aan het begin van een stuk, zoals een refrein, en nog eens aan het eind: het stuk wordt gearceerd in de golfvorm en speelt rond en rond. Druk nog één keer op **A–B** om het los te laten. Een andere take begint zonder ingesteld stuk.
 
-**J en A.** Zodra een take gekozen is, staan **J** en **A** linksonder naast **?**, **M** en **V**: **J** opent de take in Jam en **A** in zijn artworkstudio, zoals de toetsen. **J** licht op als de take Jam-passes heeft, **A** als hij een afbeelding heeft.
+**C, J en A.** Zodra een take gekozen is, staan **C**, **J** en **A** linksonder naast **?**, **M** en **V**: **C** zet een live beat-getrackte woodblock-klik over het afspelen aan of uit (volgt de echte beattiming van de audio op de CPU, met **Volume van kliktrack** van 20% tot 200% bij Instellingen onder Audio, takes & stems), **J** opent de take in Jam en **A** in zijn artworkstudio, zoals de toetsen. **C** licht op zolang de klik aan staat, **J** als de take Jam-passes heeft, **A** als hij een afbeelding heeft.
 
 **Het einde uitfaden.** Stopt een take abrupt, druk dan op de fadeknop helemaal rechts in de speler: de take fadet uit over zijn laatste seconden, zo lang als ingesteld bij Instellingen → Audio, takes en stems (**Lengte van de eindfade**). Er opent een klein venster om de lengte te wijzigen, of vink **Uitfaden** uit om hem uit te zetten. Elke take houdt zijn eigen. Er wordt niets in de audio van de take geschreven: je hoort de fade tijdens het afspelen, en een bestand opgeslagen als FLAC, WAV, MP3, video of voor een DAW heeft hem.
 
@@ -1906,7 +1920,7 @@ verbind de agent daarna opnieuw (in Claude Code, `/mcp`). Verbind ook opnieuw na
 | “Toon mijn laatste takes”, “toon de takes in de ruimte EDM” | Toont takes, nieuwste eerst, met een kort id, wanneer elk is gemaakt, de lengte en de stijl |
 | “Maak een instrumentaal van een minuut in synthwave-stijl” | Plant en rendert een instrumentaal. Een lengte, een ruimte en een [stijl-LoRA](#style-loras) kunnen worden genoemd |
 | “Maak een folknummer met deze tekst” | Hetzelfde voor een nummer, vanuit de tekst die je geeft |
-| “…met avontuurlijke harmonie, strakke interpretatie, in Fis, op 100 BPM” | Elke instelling van een nieuwe take met de namen die de pagina gebruikt: [Harmonie](#harmony), [Variatie van het plan](#plan-variety), de [interpretatie](#interpretation), toonsoort en tempo vastzetten, en voor een nummer **Deze structuur precies volgen** en **Stemmen volgen de aanwijzingen**. Als niets gezegd wordt, begint een nieuwe take waar die van de pagina begint: Gevarieerd en Standaard |
+| “…met avontuurlijke harmonie, strakke interpretatie, in Fis, op 100 BPM” | Elke instelling van een nieuwe take met de namen die de pagina gebruikt: [Harmonie](#harmony), [Variatie van het plan](#plan-variety), de [interpretatie](#interpretation), toonsoort en tempo vastzetten, en voor een nummer **Deze structuur precies volgen** en **Stemmen volgen de aanwijzingen**. Als niets gezegd wordt, begint een nieuwe take waar die van de pagina begint: Gevarieerd en Breed (Standaard voor covers) |
 | “Schrijf een tekst over een nachttrein, in spreektoon” | De eigen **Songtekst schrijven** van de app, met zijn nummervormen, regels per sectie en tonen. De agent kan de tekst ook zelf schrijven |
 | “Maak een cover van *de opname* in jazzstijl” | Maakt een cover van een opname die al in je bibliotheek staat. Heeft een partituur nodig (transcribeer hem eerst in de app). Zonder eigen tekst gebruikt hij de woorden die in de opname gehoord zijn |
 | “Welke stemmen heb ik?”, “zing het met mijn stem Night Singer, iets dieper” | Somt je opgenomen stemmen op en maakt een nummer of cover gezongen met een ervan, of rendert een take opnieuw met een ervan, met eigen instellingen voor die take (formant, mengverhouding, gelijkenis en de rest), zoals de **instellingen** van de stem in de editor |
@@ -2039,7 +2053,7 @@ manier om de engine over te slaan: de GPU doet nog steeds één taak tegelijk, d
   als je ja zegt. Een take met een ster heeft nodig dat je het uitdrukkelijk zegt. Een verwijderde take, met zijn audio, kan niet worden teruggehaald.
 - **Ruimtes en stijl-LoRA's worden bij naam genoemd,** niet genummerd: “in de ruimte EDM”, “met de jazz-LoRA”. Een naam die nergens bij past krijgt de lijst
   van wat er is, en er wordt niets aangemaakt. Het triggerwoord van een LoRA wordt voor je aan de stijl toegevoegd, omdat een LoRA zonder weinig doet.
-- **Een nieuwe take begint waar die van de pagina begint:** Harmonie op Gevarieerd en de interpretatie Standaard, tenzij je andere noemt. Op een engine
+- **Een nieuwe take begint waar die van de pagina begint:** Harmonie op Gevarieerd en de interpretatie Breed voor nummers en instrumentals (Standaard voor covers), tenzij je andere noemt. Op een engine
   zonder de harmonienode begint hij op Vertrouwd, omdat Harmonie daar niet hoger kan.
 - **Afbeeldingen en teksten wachten op hun beurt.** Een afbeelding die op deze computer wordt getekend of beschreven wacht tot er geen nummer wordt gemaakt, en teksten
   die op deze computer worden geschreven staan in de wachtrij met de rest van het GPU-werk, dus de agent kan zeggen “wordt nog gemaakt” en later nog eens kijken.

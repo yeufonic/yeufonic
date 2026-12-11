@@ -222,6 +222,12 @@ Les colonnes peuvent être élargies ou rétrécies : faites glisser la barre en
   En choisir un remplit la zone Style d’une description complète, que vous pouvez ensuite modifier. Les puces en dessous sont dix départs
   rapides pour une chanson : warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B et dance pop. Voir [Que mettre dans la zone Style](#what-to-put-in-the-style-box).
+- **Écrire le style.** Saisissez une brève idée dans la zone Style et appuyez sur **Écrire le style** à côté de **Choisir un style…** pour la
+  développer en un prompt de style YuE2 riche et détaillé couvrant le sous-genre et l’époque, les instruments précis et leurs techniques de jeu,
+  le groove rythmique et de basse, le tempo, la couleur harmonique, le caractère de production, l’ambiance et le phrasé vocal (ou les instruments
+  solistes en mode Instrumental). Cela utilise le LLM choisi dans Paramètres : votre LLM externe s’exécute aussitôt sans attendre derrière un
+  rendu, tandis que Gemma en local fait la queue sur le GPU et se décharge une fois terminé. Le mot déclencheur d’un LoRA de style actif est
+  conservé au début.
 - **Enregistrer votre propre style.** **Enregistrer**, à côté de la liste, garde le contenu de la zone Style sous un nom que vous lui
   donnez. La première entrée de la liste, **Styles enregistrés**, ouvre ceux que vous avez gardés ; la corbeille à côté en supprime un, et la
   recherche de la liste les trouve avec les 200. Enregistrer sous un nom déjà utilisé remplace ce style. Le mot déclencheur d’une
@@ -342,7 +348,7 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
 ### Le son {#the-sound}
 
 - **Harmonie** (le curseur) : à quel point les accords sont audacieux. Une nouvelle chanson démarre sur **Variée**, avec l’interprétation
-  sur **Standard** : un point de départ équilibré, et vous pouvez choisir d’autres interprétations pour des versions plus variées. Réglez
+  sur **Large** (et **Standard** pour les reprises) : lors de nos propres essais, cette paire a donné les versions les plus intéressantes musicalement, c’est donc un bon point de départ. Réglez
   l’un ou l’autre à votre goût. Les prises existantes gardent ce avec quoi elles ont été faites. Livré à lui-même, le planificateur tend à écrire une boucle
   de quatre accords et à l’utiliser pour chaque section, et chaque cran l’en éloigne un peu plus. Les crans s’ajoutent les uns
   aux autres :
@@ -737,15 +743,23 @@ terminée, ajoute des voix d’harmonie aux sections choisies, chantées par la 
    droite, jusqu’à tout à gauche et tout à droite à 100 %, comme sur bien des disques des années soixante. Ils
    s’écartent depuis l’endroit où le **Panoramique** de la voix principale la place ; le doublage n’a donc pas de
    Panoramique à lui.
-5. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l'aura
-   (la première fois attend que la voix soit séparée), et **Créer une prise avec les nouvelles harmonies** crée la nouvelle prise,
-   une prise à part entière dans le même espace, et celle-ci reste telle quelle. Une section avec une harmonie est
-   marquée ; son **Vider** lui retire l'harmonie, et **Tout retirer** la retire de toutes les sections. Comme avec **Rendre cette partition**, l’éditeur se ferme et la nouvelle prise est choisie dans la bibliothèque pendant qu’elle se fait ; modifiez-la pour changer à nouveau ses harmonies.
+5. Sur une prise avec son audio, **Écouter** joue une section avec son harmonie telle que la nouvelle prise l’aura
+   (la première fois attend que la voix soit séparée), ou sans harmonie quand aucune voix n’est choisie afin de comparer
+   avec l’original (activer ou désactiver des voix pendant l’écoute bascule en direct au même endroit). **Créer une prise
+   avec les nouvelles harmonies** crée la nouvelle prise, une prise à part entière dans le même espace, et celle-ci reste
+   telle quelle. **Rendre cette partition**, **Chanter avec les nouvelles paroles** et **Écrire un nouveau plan**
+   reportent aussi les harmonies de section choisies sur la nouvelle prise (les choix mot par mot sont réinitialisés
+   pour le nouveau placement ; utilisez **Tout retirer** pour les désactiver). Comme avec **Rendre cette partition**,
+   l’éditeur se ferme et la nouvelle prise est choisie dans la bibliothèque pendant qu’elle se fait ; modifiez-la pour
+   changer à nouveau ses harmonies. Une section avec une harmonie est marquée ; son **Vider** lui retire l’harmonie, et
+   **Tout retirer** la retire de toutes les sections.
 
-**Choisir les mots.** Sur une prise qui a son audio, une voix peut ne chanter que certains mots d'une section :
+**Choisir les mots.** Sur une prise qui a son audio, une voix peut ne chanter que certains mots d’une section :
 
-1. Choisissez les voix de la section, puis appuyez sur son bouton **Paroles**. La première fois, la prise est écoutée
-   (après la séparation de sa voix) pour trouver où chaque mot est chanté, et l'encadré l'indique pendant l'attente.
+1. Appuyez sur le bouton **Paroles** d’une section (soit avant de choisir des voix, pour présélectionner les mots que
+   chanteront les harmonies appliquées, soit après avoir choisi des voix pour ajuster chacune séparément). La première
+   fois, la prise est écoutée (après la séparation de sa voix) pour trouver où chaque mot est chanté, et l’encadré
+   l’indique pendant l’attente.
 2. Les paroles de la section s'affichent dans leurs lignes, avec une rangée pour chacune de ses voix, de la couleur de
    cette voix. Un mot allumé est un mot que la voix chante.
 3. Appuyez sur un mot pour l'activer ou le désactiver pour cette voix, ou faites glisser le long d'une rangée pour
@@ -1364,7 +1378,7 @@ enregistrement retire le fichier et ses stems ; les reprises faites à partir de
 **+ Chanson**, **+ Reprise** et **+ Instrumental** dans le panneau de prise, ou **Nouvelle chanson** à côté du
 titre de l’éditeur, recommencent à partir de la prise affichée. Ils effacent le titre, les paroles et la partition,
 et repartent des valeurs par défaut : un style vide (avec le mot déclencheur d’un LoRA choisi), la limite de durée
-habituelle, Harmonie Varié, variété du plan normale, interprétation Standard, finition de production activée,
+habituelle, Harmonie Variée, variété du plan normale, interprétation Large (Standard pour les reprises), finition de production activée,
 normalisation désactivée, et une nouvelle seed non retenue. Un LoRA choisi et un enregistrement choisi restent choisis.
 La prise affichée se détache de l’éditeur, pour que Rendu ne puisse pas agir sur elle par erreur.
 
@@ -1426,6 +1440,7 @@ Chaque carte nomme les réglages qui ont façonné la prise — Harmonie, Interp
 - **FLAC, WAV ou MP3 :** l'audio. Un FLAC ou un MP3 porte aussi le tempo et la tonalité de la partition de la prise, que lisent les DAW et les logiciels de DJ. Un FLAC ou un MP3 porte aussi l'image de la pochette et sa ligne d'artiste (de l'onglet Texte du studio d'illustration) ; un WAV, l'artiste.
 - **Pour une DAW :** un zip avec la prise en WAV 24 bits, ses stems s'il y en a, la partition en MIDI et ABC, une grille d'accords avec le tempo et la tonalité, et la recette. Avec le rack de mastering actif, le WAV est masterisé.
 - **Vidéo**, pour une prise avec image : un MP4 de la chanson qui montre l'image de sa carte (vidéo H.264, audio AAC à 192 kbit/s). Les messageries comme WhatsApp l'envoient et la lisent comme une vidéo, là où un fichier audio part comme document.
+- **Inclure la piste de clic :** une case sous les formats qui ajoute une piste de clic MP3 calée sur le battement, suivant le rythme réel de la prise à partir de 0:00 (avec les temps forts accentués). Avec FLAC, WAV, MP3 ou Vidéo choisi, les deux sont réunis dans un même zip ; avec **Pour une DAW**, la piste de clic va directement dans le zip DAW ; sans format choisi, le clic MP3 est enregistré seul (ou zippé avec **Prise**). Utilise Beat This! sur le CPU et met en cache les temps détectés à côté de l’audio.
 - **Prise**, à côté : la recette de la prise, à garder, partager ou importer. Voir [Fichiers de prise : enregistrer et importer](#take-files-saving-and-importing).
 - Rack de mastering activé, chaque format a le son masterisé.
 
@@ -1662,7 +1677,7 @@ La barre de lecture reste visible en bas de l’écran dans la bibliothèque, le
 
 **Boucler un passage.** Appuyez sur **A–B** au début d'un passage, un refrain par exemple, puis à sa fin : le passage est grisé sur la forme d'onde et tourne en boucle. Un nouvel appui sur **A–B** le libère. Une autre prise commence sans passage défini.
 
-**J et A.** Dès qu’une prise est choisie, **J** et **A** apparaissent en bas à gauche à côté de **?**, **M** et **V** : **J** ouvre la prise dans Jam et **A** dans son studio d’illustration, comme les touches. **J** s’allume quand la prise a des passes Jam, **A** quand elle a une image.
+**C, J et A.** Dès qu’une prise est choisie, **C**, **J** et **A** apparaissent en bas à gauche à côté de **?**, **M** et **V** : **C** active ou désactive un clic woodblock en direct calé sur le battement pendant la lecture (suivant le rythme réel de l’audio sur le CPU, avec **Volume de la piste de clic** de 20 % à 200 % dans Paramètres sous Audio, prises et stems), **J** ouvre la prise dans Jam et **A** dans son studio d’illustration, comme les touches. **C** s’allume tant que le clic est actif, **J** quand la prise a des passes Jam, **A** quand elle a une image.
 
 **Fondu de fin.** Quand une prise s’arrête net, appuyez sur le bouton de fondu tout à droite du lecteur : la prise s’estompe sur ses dernières secondes, sur la durée réglée dans Réglages → Audio, prises et stems (**Durée du fondu de fin**). Une petite fenêtre s’ouvre pour changer la durée, ou décochez **Fondu de fin** pour l’enlever. Chaque prise garde le sien. Rien n’est écrit dans l’audio de la prise : vous entendez le fondu à la lecture, et un fichier enregistré en FLAC, WAV, MP3, vidéo ou pour une STAN l’a.
 
@@ -1908,7 +1923,7 @@ reconnectez l’agent (dans Claude Code, `/mcp`). Reconnectez-le aussi après un
 | « Liste mes dernières prises », « montre les prises de l’espace EDM » | Liste les prises, les plus récentes d’abord, avec un id court, quand chacune a été faite, sa durée et son style |
 | « Fais un instrumental d’une minute dans un style synthwave » | Planifie et fait le rendu d’un instrumental. On peut nommer une durée, un espace et un [LoRA de style](#style-loras) |
 | « Fais une chanson dans un style folk avec ces paroles » | Pareil pour une chanson, à partir des paroles que vous donnez |
-| « …avec une harmonie audacieuse, une interprétation serrée, en fa dièse, à 100 BPM » | N’importe quel réglage d’une nouvelle prise sous les noms qu’utilise la page : [Harmonie](#harmony), [Variété du plan](#plan-variety), l’[interprétation](#interpretation), les verrouillages de tonalité et de tempo, et pour une chanson **Suivre exactement cette structure** et **Les voix suivent les repères**. Sans précision, une nouvelle prise part de là où part celle de la page : Varié et Standard |
+| « …avec une harmonie audacieuse, une interprétation serrée, en fa dièse, à 100 BPM » | N’importe quel réglage d’une nouvelle prise sous les noms qu’utilise la page : [Harmonie](#harmony), [Variété du plan](#plan-variety), l’[interprétation](#interpretation), les verrouillages de tonalité et de tempo, et pour une chanson **Suivre exactement cette structure** et **Les voix suivent les repères**. Sans précision, une nouvelle prise part de là où part celle de la page : Variée et Large (Standard pour les reprises) |
 | « Écris des paroles sur un train de nuit, façon parlée » | Le **Écrire les paroles** de l’application, avec ses formes de chanson, ses lignes par section et ses façons. L’agent peut aussi écrire les paroles lui-même |
 | « Fais une reprise de *l’enregistrement* dans un style jazz » | Fait une reprise à partir d’un enregistrement déjà dans votre bibliothèque. Il faut une partition (transcrivez-le d’abord dans l’application). Sans paroles de votre part, il utilise les mots entendus dans l’enregistrement |
 | « Quelles voix ai-je ? », « chante-la avec ma voix Night Singer, un peu plus grave » | Liste vos voix enregistrées et fait une chanson ou une reprise chantée avec l’une d’elles, ou refait le rendu d’une prise avec l’une d’elles, avec des réglages propres à cette prise (formant, mélange, ressemblance et le reste), comme les **paramètres** de la voix dans l’éditeur |
@@ -2041,7 +2056,7 @@ raccourci autour du moteur : le GPU fait toujours une tâche à la fois, donc un
   qu’après votre accord. Une prise étoilée exige que vous le disiez explicitement. Une prise supprimée, avec son audio, ne peut pas être récupérée.
 - **Les espaces et les LoRA de style sont désignés par leur nom,** pas par un numéro : « dans l’espace EDM », « avec le LoRA jazz ». Un nom qui ne correspond à rien reçoit la liste de
   ce qui existe, et rien n’est créé. Le mot déclencheur d’un LoRA est ajouté au style pour vous, car un LoRA fait très peu sans lui.
-- **Une nouvelle prise part de là où part celle de la page :** Harmonie sur Varié et l’interprétation Standard, sauf si vous en nommez d’autres. Sur un moteur
+- **Une nouvelle prise part de là où part celle de la page :** Harmonie sur Variée et l’interprétation Large pour les chansons et les instrumentaux (Standard pour les reprises), sauf si vous en nommez d’autres. Sur un moteur
   sans le nœud d’harmonie, elle part de Familier, car l’Harmonie ne peut pas monter plus haut là.
 - **Images et paroles attendent leur tour.** Une image dessinée ou décrite sur cet ordinateur attend qu’aucune chanson ne soit en cours, et des paroles
   écrites sur cet ordinateur font la queue avec le reste du travail GPU, donc l’agent peut répondre « encore en cours » et revérifier plus tard.

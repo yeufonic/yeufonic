@@ -222,6 +222,13 @@ Die Spalten lassen sich breiter oder schmaler machen: Zieh den Balken zwischen z
   Wählst du einen, füllt er das Stilfeld mit einer vollständigen Beschreibung, die du dann bearbeiten kannst. Die Chips darunter sind zehn schnelle
   Starts für einen Song: warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B und dance pop. Siehe [Was ins Stilfeld gehört](#what-to-put-in-the-style-box).
+- **Stil schreiben.** Tippe eine kurze Idee ins Stilfeld und drücke **Stil schreiben** neben **Einen Stil wählen…**, um
+  sie zu einem reichen, detaillierten YuE2-Stil-Prompt auszubauen, der Subgenre und Ära, konkrete Instrumente und
+  Spieltechniken, Rhythmus- und Bass-Groove, Tempo, Klangfarbe der Harmonie, Produktionscharakter, Stimmung und
+  Gesangsvortrag (oder Lead-Instrumente im Modus Instrumental) umfasst. Dabei kommt das in den Einstellungen gewählte
+  LLM zum Einsatz: Dein externes LLM läuft sofort los, ohne hinter einem Rendering zu warten, während lokales Gemma auf
+  der GPU in der Warteschlange steht und danach wieder entladen wird. Das Triggerwort einer aktiven Stil-LoRA bleibt am
+  Anfang erhalten.
 - **Einen eigenen Stil speichern.** **Speichern** neben der Liste behält, was im Stilfeld steht, unter einem Namen, den du ihm
   gibst. Der erste Eintrag der Liste, **Gespeicherte Stile**, öffnet die gespeicherten; der Papierkorb daneben löscht einen, und die
   Suche der Liste findet sie zusammen mit den 200. Unter einem schon benutzten Namen zu speichern ersetzt diesen Stil. Das Triggerwort
@@ -342,7 +349,7 @@ Tag ohne Zeilen darunter, wie `[Interlude]`, ist eine instrumentale Passage.
 ### Der Klang {#the-sound}
 
 - **Harmonie** (der Schieberegler): wie abenteuerlich die Akkorde sind. Ein neuer Song beginnt bei **Abwechslungsreich**, mit der Interpretation
-  auf **Standard**: ein ausgewogener Anfang, und für vielfältigere Umsetzungen kannst du andere Interpretationen wählen. Verstelle
+  auf **Weit** (und **Standard** für Cover): In unseren eigenen Tests lieferte dieses Paar die musikalisch interessantesten Umsetzungen, daher ist es ein guter Ausgangspunkt. Verstelle
   beides nach Geschmack. Bestehende Takes behalten, womit sie gemacht wurden. Sich selbst überlassen schreibt der Planner gern eine Vier-Akkord-
   Schleife und nutzt sie für jeden Abschnitt, und jede Stufe schiebt ihn ein Stück weiter davon weg. Die Stufen bauen aufeinander
   auf:
@@ -737,14 +744,22 @@ fügt den gewählten Teilen Harmoniestimmen hinzu, gesungen von der eigenen Stim
    rechts, bei 100 % ganz nach links und ganz nach rechts, wie auf vielen Platten der Sechzigerjahre. Sie spreizen sich
    von dort aus, wo das **Panorama** der Hauptstimme sie hinstellt; die Doppelung hat kein eigenes Panorama.
 5. Bei einem Take mit Audio spielt **Probehören** einen Teil mit seiner Harmonie, wie ihn der neue Take haben wird
-   (beim ersten Mal wird zuerst der Gesang getrennt), und **Take mit neuen Harmonien erstellen** macht den neuen Take,
-   einen eigenen Take im selben Bereich, und dieser bleibt, wie er ist. Ein Teil mit Harmonie ist markiert; sein
-   **Leeren** nimmt die Harmonie weg, und **Alle entfernen** nimmt sie von allen Teilen. Wie bei **Diese Partitur rendern** schließt sich der Editor, und der neue Take ist in der Bibliothek ausgewählt, während er entsteht; bearbeite ihn, um seine Harmonien wieder zu ändern.
+   (beim ersten Mal wird zuerst der Gesang getrennt), oder ohne Harmonie, wenn keine Stimmen gewählt sind, damit du mit
+   dem Original vergleichen kannst (das Ein- oder Ausschalten von Stimmen während des Probehörens wechselt live an
+   derselben Stelle). **Take mit neuen Harmonien erstellen** macht den neuen Take, einen eigenen Take im selben Bereich,
+   und dieser bleibt, wie er ist. **Diese Partitur rendern**, **Mit neuem Text singen** und **Einen neuen Plan schreiben**
+   übernehmen die gewählten Abschnittsharmonien ebenfalls in den neuen Take (Wort-Auswahlen werden für das neue Timing
+   zurückgesetzt; nutze **Alle entfernen**, um sie wegzulassen). Wie bei **Diese Partitur rendern** schließt sich der
+   Editor, und der neue Take ist in der Bibliothek ausgewählt, während er entsteht; bearbeite ihn, um seine Harmonien
+   wieder zu ändern. Ein Teil mit Harmonie ist markiert; sein **Leeren** nimmt die Harmonie weg, und **Alle entfernen**
+   nimmt sie von allen Teilen.
 
 **Die Wörter wählen.** Bei einem Take mit Audio kann eine Stimme nur einen Teil der Wörter eines Abschnitts singen:
 
-1. Wähle die Stimmen des Teils und drücke dann seinen **Text**-Knopf. Beim ersten Mal wird der Take angehört (nachdem
-   sein Gesang getrennt ist), um zu finden, wo jedes Wort gesungen wird; der Kasten zeigt das an, solange er wartet.
+1. Drücke den **Text**-Knopf eines Teils (entweder vor dem Wählen der Stimmen, um vorab festzulegen, welche Wörter
+   angewendete Harmonien singen sollen, oder nach dem Wählen der Stimmen, um jede Stimme einzeln anzupassen). Beim
+   ersten Mal wird der Take angehört (nachdem sein Gesang getrennt ist), um zu finden, wo jedes Wort gesungen wird; der
+   Kasten zeigt das an, solange er wartet.
 2. Der Text des Teils erscheint in seinen Zeilen, mit einer Reihe für jede seiner Stimmen in deren Farbe. Ein
    leuchtendes Wort singt die Stimme.
 3. Drücke ein Wort, um es für diese Stimme ein- oder auszuschalten, oder zieh über eine Reihe, um dasselbe mit jedem
@@ -1361,7 +1376,7 @@ erneut gerendert werden.
 **+ Song**, **+ Cover** und **+ Instrumental** im Take-Bereich, oder **Neuer Song** neben der
 Überschrift des Editors, beginnen neu ausgehend vom gezeigten Take. Sie leeren Titel, Text und Partitur
 und beginnen mit den Standards: ein leerer Stil (mit dem Triggerwort einer gewählten LoRA), die übliche Längen-
-grenze, Harmonie Abwechslungsreich, Planvielfalt normal, Interpretation Standard, Produktionsschliff an,
+grenze, Harmonie Abwechslungsreich, Planvielfalt normal, Interpretation Weit (Standard für Cover), Produktionsschliff an,
 Normalisieren aus und ein neuer Seed, der nicht festgehalten wird. Eine gewählte LoRA und eine gewählte Aufnahme bleiben gewählt.
 Der gezeigte Take löst sich vom Editor, sodass Rendern nicht versehentlich auf ihn wirken kann.
 
@@ -1423,6 +1438,7 @@ Jede Karte nennt die Einstellungen, die den Take geformt haben — Harmonie, Int
 - **FLAC, WAV oder MP3:** der Ton. Ein FLAC oder MP3 trägt außerdem Tempo und Tonart aus der Partitur des Takes, die DAWs und DJ-Programme lesen. Ein FLAC oder MP3 trägt auch das Bild des Covers und seine Künstlerzeile (aus dem Tab Text des Artwork-Studios), ein WAV den Künstler.
 - **Für eine DAW:** ein Zip mit dem Take als 24-Bit-WAV, seinen Stems, falls vorhanden, der Partitur als MIDI und ABC, einem Akkordblatt mit Tempo und Tonart und dem Rezept. Mit eingeschaltetem Mastering-Rack ist das WAV gemastert.
 - **Video**, für einen Take mit Bild: ein MP4 des Songs, das das Bild seiner Karte zeigt (H.264-Video, AAC-Ton mit 192 kbps). Messenger wie WhatsApp senden und spielen es als Video, wo eine Audiodatei als Dokument geht.
+- **Klick-Spur beifügen:** ein Häkchen unter den Formaten, das eine beat-getrackte MP3-Klick-Spur hinzufügt, die dem tatsächlichen Timing des Takes ab 0:00 folgt (mit betonten Einsen). Zusammen mit FLAC, WAV, MP3 oder Video wird beides in ein Zip gepackt; bei **Für eine DAW** landet die Klick-Spur direkt im DAW-Zip; ohne gewähltes Format wird die Klick-MP3 allein gespeichert (oder zusammen mit **Take** gezippt). Nutzt Beat This! auf der CPU und speichert erkannte Beats neben dem Audio zwischen.
 - **Take**, daneben: das Rezept des Takes, zum Aufbewahren, Teilen oder Importieren. Siehe [Take-Dateien: speichern und importieren](#take-files-saving-and-importing).
 - Mit eingeschaltetem Mastering-Rack hat jedes Format den gemasterten Klang.
 
@@ -1660,7 +1676,7 @@ Die Player-Leiste bleibt in der Bibliothek, in Playlists, im Editor und in Jam u
 
 **Einen Teil wiederholen.** Drücke **A–B** am Anfang eines Teils, etwa eines Refrains, und noch einmal an seinem Ende: Der Teil wird in der Wellenform hinterlegt und läuft in Schleife. Ein weiteres **A–B** gibt ihn wieder frei. Ein anderer Take beginnt ohne gesetzten Teil.
 
-**J und A.** Sobald ein Take gewählt ist, erscheinen **J** und **A** unten links neben **?**, **M** und **V**: **J** öffnet den Take in Jam, **A** in seinem Artwork-Studio, wie die Tasten. **J** leuchtet, wenn der Take Jam-Durchgänge hat, **A**, wenn er ein Bild hat.
+**C, J und A.** Sobald ein Take gewählt ist, erscheinen **C**, **J** und **A** unten links neben **?**, **M** und **V**: **C** schaltet einen live beat-getrackten Woodblock-Klick über der Wiedergabe ein oder aus (folgt dem tatsächlichen Beat-Timing des Audios auf der CPU, mit **Lautstärke der Klick-Spur** von 20 % bis 200 % in den Einstellungen unter Audio, Takes & Stems), **J** öffnet den Take in Jam, **A** in seinem Artwork-Studio, wie die Tasten. **C** leuchtet, solange der Klick aktiv ist, **J**, wenn der Take Jam-Durchgänge hat, **A**, wenn er ein Bild hat.
 
 **Das Ende ausblenden.** Endet ein Take abrupt, drück den Ausblenden-Knopf ganz rechts im Player: Der Take wird über seine letzten Sekunden ausgeblendet, so lang wie unter Einstellungen → Audio, Takes & Stems (**Länge der Ausblendung am Ende**) eingestellt. Ein kleines Fenster öffnet sich, um die Länge zu ändern, oder entferne das Häkchen bei **Ausblenden**, um es abzuschalten. Jeder Take behält seine eigene. Nichts wird ins Audio des Takes geschrieben: Du hörst die Ausblendung beim Abspielen, und eine als FLAC, WAV, MP3, Video oder für eine DAW gespeicherte Datei hat sie.
 
@@ -1906,7 +1922,7 @@ verbinde den Agenten neu (in Claude Code `/mcp`). Verbinde auch nach einem Neust
 | „Liste meine neuesten Takes“, „zeig die Takes im Bereich EDM“ | Listet Takes, neueste zuerst, mit einer kurzen ID, wann jeder gemacht wurde, seiner Länge und seinem Stil |
 | „Mach ein einminütiges Instrumental im Synthwave-Stil“ | Plant und rendert ein Instrumental. Eine Länge, ein Bereich und eine [Stil-LoRA](#style-loras) können genannt werden |
 | „Mach einen Song im Folk-Stil mit diesem Text“ | Dasselbe für einen Song, aus dem Text, den du gibst |
-| „…mit abenteuerlicher Harmonie, enger Interpretation, in Fis, mit 100 BPM“ | Jede Einstellung eines neuen Takes unter den Namen, die die Seite benutzt: [Harmonie](#harmony), [Planvielfalt](#plan-variety), die [Interpretation](#interpretation), die Fixierung von Tonart und Tempo und für einen Song **Dieser Struktur genau folgen** und **Stimmen folgen den Hinweisen**. Ungesagt beginnt ein neuer Take dort, wo der der Seite beginnt: Abwechslungsreich und Standard |
+| „…mit abenteuerlicher Harmonie, enger Interpretation, in Fis, mit 100 BPM“ | Jede Einstellung eines neuen Takes unter den Namen, die die Seite benutzt: [Harmonie](#harmony), [Planvielfalt](#plan-variety), die [Interpretation](#interpretation), die Fixierung von Tonart und Tempo und für einen Song **Dieser Struktur genau folgen** und **Stimmen folgen den Hinweisen**. Ungesagt beginnt ein neuer Take dort, wo der der Seite beginnt: Abwechslungsreich und Weit (Standard für Cover) |
 | „Schreib einen Text über einen Nachtzug, gesprochen“ | Das eigene **Songtext schreiben** der App, mit seinen Songformen, Zeilen pro Abschnitt und Klangarten. Der Agent kann Texte auch selbst schreiben |
 | „Mach ein Cover von *der Aufnahme* im Jazz-Stil“ | Macht ein Cover aus einer Aufnahme, die schon in deiner Bibliothek ist. Es braucht eine Partitur (transkribiere sie zuerst in der App). Ohne eigenen Text nutzt es die in der Aufnahme gehörten Wörter |
 | „Welche Stimmen habe ich?“, „sing es mit meiner Stimme Night Singer, etwas tiefer“ | Listet deine aufgenommenen Stimmen auf und macht einen Song oder ein Cover, gesungen in einer davon, oder rendert einen Take neu in einer, mit eigenen Einstellungen für diesen Take (Formant, Mischung, Ähnlichkeit und der Rest), wie die **Einstellungen** der Stimme im Editor |
@@ -2039,7 +2055,7 @@ Abkürzung an der Engine vorbei: Die GPU macht weiterhin einen Auftrag nach dem 
   erst, nachdem du Ja gesagt hast. Ein Take mit Stern verlangt, dass du es ausdrücklich sagst. Ein gelöschter Take samt Audio kann nicht zurückgeholt werden.
 - **Bereiche und Stil-LoRAs werden benannt,** nicht nummeriert: „im Bereich EDM“, „mit der Jazz-LoRA“. Ein Name, der zu nichts passt, bekommt die Liste dessen,
   was es gibt, und nichts wird angelegt. Das Triggerwort einer LoRA wird für dich zum Stil hinzugefügt, da eine LoRA ohne es sehr wenig tut.
-- **Ein neuer Take beginnt dort, wo der der Seite beginnt:** Harmonie auf Abwechslungsreich und die Interpretation Standard, sofern du keine anderen nennst. Auf einer Engine
+- **Ein neuer Take beginnt dort, wo der der Seite beginnt:** Harmonie auf Abwechslungsreich und die Interpretation Weit für Songs und Instrumentals (Standard für Cover), sofern du keine anderen nennst. Auf einer Engine
   ohne den Harmonie-Knoten beginnt er bei Vertraut, da Harmonie dort nicht höher gehen kann.
 - **Bilder und Texte warten, bis sie dran sind.** Ein auf diesem Computer gezeichnetes oder beschriebenes Bild wartet, bis kein Song entsteht, und Texte,
   die auf diesem Computer geschrieben werden, reihen sich mit der übrigen GPU-Arbeit ein, also meldet der Agent vielleicht „entsteht noch“ und schaut später wieder.

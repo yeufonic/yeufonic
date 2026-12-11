@@ -249,6 +249,12 @@ The columns can be made wider or narrower: drag the bar between two of them (it 
   Picking one fills the Style box with a full description, which you can then edit. The chips under it are ten quick
   starts for a song: warm indie rock, soulful jazz-pop, synthwave, acoustic ballad, heavy rock, modern pop,
   country, hip hop, smooth R&B and dance pop. See [What to put in the Style box](#what-to-put-in-the-style-box).
+- **Write style.** Type a brief idea in the Style box and press **Write style** beside **Choose a style…** to expand
+  it into a rich, detailed YuE2 style prompt covering subgenre and era, specific instruments and playing techniques,
+  rhythm and bass groove, tempo, harmonic color, production character, mood, and vocal delivery (or lead instruments in
+  Instrumental mode). It uses the LLM chosen in Settings: your external LLM runs right away without waiting behind a
+  render, while local Gemma queues on the GPU and unloads when finished. Any active style LoRA trigger word is kept at
+  the front.
 - **Saving a style of your own.** **Save**, beside the list, keeps what is in the Style box under a name you give
   it. The list's first entry, **Saved styles**, opens onto the ones you kept; the bin beside one deletes it, and the
   list's search finds them along with the 200. Saving under a name you have used replaces that style. A style
@@ -378,7 +384,7 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
 ### The sound {#the-sound}
 
 - **Harmony** (the slider): how adventurous the chords are. A new song starts at **Varied**, with the interpretation
-  set to **Standard**: a balanced place to start, and you can choose other interpretations for more varied renditions. Move
+  set to **Wide** (and **Standard** for covers): in our own testing that pair gave the most musically interesting renditions, so it is a good place to start. Move
   either to taste. Existing takes keep what they were made with. The planner left alone tends to write one four-chord
   loop and use it for every section, and each step pushes it a little further from that. The steps build on each
   other:
@@ -808,15 +814,20 @@ the sections you choose, sung by the take's own voice:
    with the lead; as it rises the lead moves left and the double right, to hard left and hard right at 100%, as on many
    records of the sixties. They spread from wherever the lead's **Pan** puts it, so the double has no Pan of its own.
 5. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
-   waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in
-   the same space, and this one stays as it is. As with **Render this score**, the editor closes and the new take is
+   waits while the vocal is separated), or without harmony when no voices are picked so you can compare against the
+   original (toggling voices on or off while auditioning switches live at the same position). **Create take with new
+   harmonies** makes the new take, a take of its own in
+   the same space, and this one stays as it is. **Render this score**, **Sing with new words**, and **Write a new plan**
+   also carry the chosen section harmonies over to the new take (word-level picks are reset for the new timing; use
+   **Clear all** to leave them off). As with **Render this score**, the editor closes and the new take is
    chosen in the library while it is made; edit it to change its harmonies again. A section with a harmony is marked;
    its **Clear** takes the harmony off, and **Clear all** takes it off every section.
 
 **Choosing the words.** On a take with its audio, a voice can sing just some of a section's words:
 
-1. Choose the section's voices, then press its **Words** button. The first time, the take is listened to (after its
-   vocal is separated) to find where each word is sung, and the box says so while it waits.
+1. Press a section's **Words** button (either before picking voices, to pre-select which words any applied harmonies
+   will sing, or after choosing voices to adjust each voice separately). The first time, the take is listened to (after
+   its vocal is separated) to find where each word is sung, and the box says so while it waits.
 2. The section's lyrics appear in their lines, with a row for each of its voices in that voice's color. A lit word is
    one the voice sings.
 3. Press a word to turn it on or off for that voice, or drag along a row to do the same to every word you pass.
@@ -1514,7 +1525,7 @@ be rendered again.
 **+ Song**, **+ Cover** and **+ Instrumental** on the take panel, or **New song** beside the
 editor's heading, start again from the take on show. They clear the title, the lyrics and the score,
 and start from the defaults: an empty style (with a chosen LoRA's trigger word), the usual length
-cap, Harmony Varied, plan variety normal, interpretation Standard, production polish on,
+cap, Harmony Varied, plan variety normal, interpretation Wide (Standard for covers), production polish on,
 normalizing off, and a new seed that is not held. A chosen LoRA and a chosen recording stay chosen.
 The take being shown lets go of the editor, so Render cannot act on it by mistake.
 
@@ -1587,6 +1598,7 @@ the first time.
 - **Video**, for a take with a picture: an MP4 of the song that shows the picture its card shows (H.264 video, AAC
   audio at 192 kbps). Messaging apps such as WhatsApp send and play it as a video, where an audio file goes as a
   document.
+- **Include click track:** a tick under the formats that adds a beat-tracked MP3 click track following the take's real timing from 0:00 (with accented downbeats). With FLAC, WAV, MP3 or Video chosen it bundles both into one zip; with **For a DAW** it puts the click track right inside the DAW zip; with no format chosen it saves the click MP3 on its own (or zipped with **Take**). Uses Beat This! on the CPU and caches detected beats beside the audio.
 - **Take**, beside them: the take's recipe, to keep, share or import. See [Take files: saving and importing](#take-files-saving-and-importing).
 - With the mastering rack on, every format has the mastered sound.
 
@@ -1922,7 +1934,7 @@ The player bar stays visible at the bottom of the screen across the library, pla
 
 **Loop a part.** Press **A–B** at the start of a part, such as a chorus, and again at its end: the part is shaded on the waveform and plays round and round. Press **A–B** once more to let it go. Another take starts with no part set.
 
-**J and A.** Once a take is chosen, **J** and **A** show beside **?**, **M** and **V** at the bottom left: **J** opens the take in Jam and **A** in its Artwork studio, as the keys do. **J** is lit when the take has Jam passes, **A** when it has a picture.
+**C, J and A.** Once a take is chosen, **C**, **J** and **A** show beside **?**, **M** and **V** at the bottom left: **C** toggles a live beat-tracked woodblock click over playback (following the audio's real beat timing on the CPU, with **Click track volume** from 20% to 200% in Settings under Audio, Takes & Stems), **J** opens the take in Jam and **A** in its Artwork studio, as the keys do. **C** is lit while the click is on, **J** when the take has Jam passes, **A** when it has a picture.
 
 **Fade out the end.** When a take stops abruptly, press the fade button at the far right of the player: the take fades out over its last seconds, at the length set in Settings → Audio, Takes & Stems (**End fade length**). It opens a small pop-up to change the length, or untick **Fade out** to turn it off. Each take keeps its own. Nothing is written to the take's audio: you hear the fade as it plays, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
 
@@ -2172,7 +2184,7 @@ reconnect the agent (in Claude Code, `/mcp`). Reconnect after restarting Yeufoni
 | "List my latest takes", "show the takes in the EDM space" | Lists takes, newest first, with a short id, when each was made, its length and style |
 | "Make a one-minute instrumental in a synthwave style" | Plans and renders an instrumental. A length, a space and a [style LoRA](#style-loras) can be named |
 | "Make a song in a folk style with these words" | The same for a song, from the lyrics you give |
-| "…with adventurous harmony, a tight interpretation, in F#, at 100 BPM" | Any of a new take's settings by the names the page uses: [Harmony](#harmony), [Plan variety](#plan-variety), the [interpretation](#interpretation), the key and tempo locks, and for a song **Follow this structure exactly** and **Voices follow the cues**. Left unsaid, a new take starts where the page's does: Varied and Standard |
+| "…with adventurous harmony, a tight interpretation, in F#, at 100 BPM" | Any of a new take's settings by the names the page uses: [Harmony](#harmony), [Plan variety](#plan-variety), the [interpretation](#interpretation), the key and tempo locks, and for a song **Follow this structure exactly** and **Voices follow the cues**. Left unsaid, a new take starts where the page's does: Varied and Wide (Standard for covers) |
 | "Write lyrics about a night train, in a spoken feel" | The app's own **Write lyrics**, with its song shapes, lines per section and feels. The agent can also write words itself |
 | "Make a cover of *the recording* in a jazz style" | Makes a cover from a recording already in your library. It needs a score (transcribe it in the app first). Without words of your own it uses the words heard in the recording |
 | "Which voices do I have?", "sing it in my Night Singer voice, a little deeper" | Lists your recorded voices and makes a song or cover sung in one, or renders a take again in one, with settings of its own for that take (formant, blend, likeness and the rest), as the editor's voice **Settings** do |
@@ -2305,7 +2317,7 @@ shortcut round the engine: the GPU still does one job at a time, so a large batc
   only after you say yes. A starred take needs you to say so explicitly. A deleted take, with its audio, cannot be got back.
 - **Spaces and style LoRAs are named,** not numbered: "in the EDM space", "using the jazz LoRA". A name that matches nothing gets the list of
   what there is, and nothing is created. A LoRA's trigger word is added to the style for you, since a LoRA does very little without it.
-- **A new take starts where the page's does:** Harmony at Varied and the Standard interpretation, unless you name others. On an engine
+- **A new take starts where the page's does:** Harmony at Varied and the Wide interpretation for songs and instrumentals (Standard for covers), unless you name others. On an engine
   without the harmony node it starts at Familiar, as Harmony cannot go higher there.
 - **Pictures and lyrics wait their turn.** A picture drawn or described on this computer waits until no song is being made, and lyrics
   written on this computer queue with the other GPU work, so the agent may report "still being made" and look again later.

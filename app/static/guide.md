@@ -817,7 +817,9 @@ the sections you choose, sung by the take's own voice:
    with the lead; as it rises the lead moves left and the double right, to hard left and hard right at 100%, as on many
    records of the sixties. They spread from wherever the lead's **Pan** puts it, so the double has no Pan of its own.
 5. On a take with its audio, **Audition** plays a section with its harmony as the new take will have it (the first
-   waits while the vocal is separated), and **Create take with new harmonies** makes the new take, a take of its own in
+   waits while the vocal is separated), or without harmony when no voices are picked so you can compare against the
+   original (toggling voices on or off while auditioning switches live at the same position). **Create take with new
+   harmonies** makes the new take, a take of its own in
    the same space, and this one stays as it is. **Render this score**, **Sing with new words**, and **Write a new plan**
    also carry the chosen section harmonies over to the new take (word-level picks are reset for the new timing; use
    **Clear all** to leave them off). As with **Render this score**, the editor closes and the new take is
@@ -826,8 +828,9 @@ the sections you choose, sung by the take's own voice:
 
 **Choosing the words.** On a take with its audio, a voice can sing just some of a section's words:
 
-1. Choose the section's voices, then press its **Words** button. The first time, the take is listened to (after its
-   vocal is separated) to find where each word is sung, and the box says so while it waits.
+1. Press a section's **Words** button (either before picking voices, to pre-select which words any applied harmonies
+   will sing, or after choosing voices to adjust each voice separately). The first time, the take is listened to (after
+   its vocal is separated) to find where each word is sung, and the box says so while it waits.
 2. The section's lyrics appear in their lines, with a row for each of its voices in that voice's colour. A lit word is
    one the voice sings.
 3. Press a word to turn it on or off for that voice, or drag along a row to do the same to every word you pass.
