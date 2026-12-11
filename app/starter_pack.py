@@ -98,6 +98,8 @@ TAKE_COLUMNS = (
     "hook_section",
     "cfg_scale",
     "voice_mix",
+    "vocal_harmony",
+    "vocal_harmony_note",
 )
 
 VOICE_COLUMNS = (
@@ -329,10 +331,14 @@ def _import_take(
         if not dest_peaks.is_file():
             _place_file(src_peaks, dest_peaks, move=move)
 
-    for stem_key, stem_name in (("voice_backing", "backing.flac"), ("voice_vocal", "vocal.flac")):
+    for stem_key, sub_dir, stem_name in (
+        ("voice_backing", "voice", "backing.flac"),
+        ("voice_vocal", "voice", "vocal.flac"),
+        ("harmony_dry", "harmony", "dry.flac"),
+    ):
         src_stem = _safe_rel(stage, files.get(stem_key))
         if src_stem and src_stem.is_file():
-            dest_stem = dest_audio.parent / "voice" / stem_name
+            dest_stem = dest_audio.parent / sub_dir / stem_name
             if not dest_stem.is_file():
                 _place_file(src_stem, dest_stem, move=move)
 
@@ -364,7 +370,7 @@ def _import_take(
     for col in TAKE_COLUMNS:
         if col in entry and entry[col] is not None:
             val = entry[col]
-            if col in ("fx_chain", "voice_mix", "sampling", "recording_ref") and isinstance(val, (dict, list)):
+            if col in ("fx_chain", "voice_mix", "sampling", "recording_ref", "vocal_harmony") and isinstance(val, (dict, list)):
                 val = json.dumps(val)
             row[col] = val
 

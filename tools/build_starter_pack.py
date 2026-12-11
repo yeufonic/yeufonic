@@ -98,6 +98,8 @@ TAKE_COLUMNS = (
     "hook_section",
     "cfg_scale",
     "voice_mix",
+    "vocal_harmony",
+    "vocal_harmony_note",
 )
 
 VOICE_COLUMNS = (
@@ -356,6 +358,12 @@ def build_pack(
                 zip_members.append((v_vocal, arc_v))
                 t_files["voice_vocal"] = arc_v
 
+        h_dry = src_audio.parent / "harmony" / "dry.flac"
+        if h_dry.is_file():
+            arc_h = f"takes/{tid}/harmony/dry.flac"
+            zip_members.append((h_dry, arc_h))
+            t_files["harmony_dry"] = arc_h
+
         art_png = art_dir / f"{tid}.png"
         if art_png.is_file():
             arc_art = f"art/{tid}.png"
@@ -373,7 +381,7 @@ def build_pack(
                 val = t[col]
                 if col == "normalised":
                     val = 0
-                elif col in ("fx_chain", "voice_mix", "sampling", "recording_ref") and isinstance(val, str):
+                elif col in ("fx_chain", "voice_mix", "sampling", "recording_ref", "vocal_harmony") and isinstance(val, str):
                     try:
                         val = json.loads(val)
                     except ValueError:

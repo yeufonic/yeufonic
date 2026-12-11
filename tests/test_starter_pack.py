@@ -425,3 +425,52 @@ def test_fetch_starter_pack_falls_back_to_mirror_and_sticks_to_it(tmp_path):
     payload_primary = {p for p in primary_hits if not p.endswith("/manifest.json")}
     assert len(payload_primary) == 1, f"expected sticky switch after 1st failed payload, got {payload_primary}"
     assert len(fallback_hits) >= 4
+
+
+def test_starter_pack_preserves_vocal_harmony_and_dry_stem(tmp_path):
+    """A vocal-harmony demo take keeps its vocal_harmony JSON spec and harmony/dry.flac across pack -> import."""
+    import zipfile
+    builder = _load_module("build_starter_pack_vh", "tools/build_starter_pack.py")
+
+    src_data = tmp_path / "src_data"
+    src_models = tmp_path / "src_models"
+    _populate_source_library(src_data, src_models)
+
+    # Attach vocal_harmony JSON and harmony/dry.flac to take00000001
+    vh_spec = {
+        "sections": {"0": ["third_above"], "1": ["third_above", "double"]},
+        "voices": {"third_above": {"level_db": -5.0, "pan": -60}},
+        "spread": {"1": 40},
+    }
+    con = sqlite3.connect(src_data / "yue2.sqlite")
+    con.execute("UPDATE takes SET vocal_harmony = ? WHERE id = 'take00000001'", (json.dumps(vh_spec),))
+    con.commit()
+    con.close()
+    hdir = src_data / "takes" / "first-demo-take00000001" / "harmony"
+    hdir.mkdir(parents=True, exist_ok=True)
+    (hdir / "dry.flac").write_bytes(b"fLaC_FAKE_DRY_LEAD_AUDIO")
+
+    dist_dir = tmp_path / "dist"
+    manifest = builder.build_pack(src_data, src_models, dist_dir)
+
+    # Stage into config.DATA_DIR/starter-pack and import
+    stage = config.DATA_DIR / "starter-pack"
+    stage.mkdir(parents=True, exist_ok=True)
+    for b in manifest["bundles"]:
+        with zipfile.ZipFile(dist_dir / b["path"], "r") as zf:
+            zf.extractall(stage)
+    for v in manifest["voices"]:
+        for f in v["files"]:
+            dst = stage / f["path"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes((dist_dir / f["path"]).read_bytes())
+
+    res = starter_pack.install_pending(stage)
+    assert res["takes_added"] == 2
+    row = db.one("SELECT audio_path, vocal_harmony FROM takes WHERE id = 'take00000001'")
+    assert row is not None
+    assert json.loads(row["vocal_harmony"]) == vh_spec
+    dry_dest = Path(row["audio_path"]).parent / "harmony" / "dry.flac"
+    assert dry_dest.is_file()
+    assert dry_dest.read_bytes() == b"fLaC_FAKE_DRY_LEAD_AUDIO"
+
