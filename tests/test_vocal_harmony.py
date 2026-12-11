@@ -587,6 +587,11 @@ def test_a_section_is_auditioned_once_the_vocal_is_separated(client, monkeypatch
     monkeypatch.setattr(jobs, "separate_stems", separate)
     body = {"sections": {"0": ["double"], "1": ["third_above"]}, "section": "1"}
     url = f"/api/takes/{take['id']}/vocal-harmony/audition"
+    # A dry section (no harmony chosen on it) plays immediately without waiting for vocal separation.
+    early_dry = client.post(url, json={"sections": {}, "section": "0"})
+    assert early_dry.status_code == 200 and early_dry.headers["content-type"] == "audio/flac"
+    assert len(early_dry.content) > 1000
+    assert jobs.STEM_QUEUE.empty()
     # The first asks for the vocal to be separated, once, and says so while it waits.
     first = client.post(url, json=body)
     assert first.status_code == 202 and first.json()["preparing"]
@@ -602,7 +607,11 @@ def test_a_section_is_auditioned_once_the_vocal_is_separated(client, monkeypatch
     lead = vh.section_lead(ABC)
     assert len(audio) / RATE == pytest.approx(16.0 - (8.0 - lead - vh.AUDITION_BEFORE), abs=0.1)   # the chorus to the end
     assert one("SELECT COUNT(*) AS n FROM takes")["n"] == 1                                         # nothing kept
-    # A section without a harmony is refused.
+    # A dry section (no harmony chosen on it, or no harmonies at all) can be auditioned for A/B comparison.
+    dry_heard = client.post(url, json={"sections": {}, "section": "0"})
+    assert dry_heard.status_code == 200 and dry_heard.headers["content-type"] == "audio/flac"
+    assert len(dry_heard.content) > 1000
+    # An out-of-range section is refused.
     assert client.post(url, json={**body, "section": "5"}).status_code == 400
 
 
@@ -645,8 +654,12 @@ def test_an_audition_mixes_as_the_take_would(tmp_path):
         return np.sqrt(np.mean(frames ** 2, axis=1))
     assert np.allclose(loudness(clip), loudness(whole[at:]), rtol=0.15, atol=2e-3)
     assert np.sqrt(np.mean(clip[:, 1] ** 2)) < 1e-3                                     # hard left, as asked
+    # Auditioning a section with no harmony returns the dry audio for that section; out-of-range raises.
+    dry_clip, dry_start = vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "0", RATE)
+    assert len(dry_clip) > 0 and dry_start >= 0.0
+    assert np.allclose(dry_clip, 0.0, atol=1e-5)
     with pytest.raises(vh.HarmonyError):
-        vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "0", RATE)
+        vh.audition(tmp_path / "dry.flac", tmp_path / "vocal.flac", ABC, request, "5", RATE)
 
 
 # ------------------------------------------------------------------ harmony asked for before the render

@@ -20157,17 +20157,23 @@ function paintVocalHarmony(force) {
     VocalHarmony.order.push(at);
     if (picked.length || penned) { named.push(row.start ? row.name + ' ' + row.start : row.name); }
     var hearing = VocalHarmony.hearing === at;
-    var hear = heard && (picked.length || penned) ? '<button type="button" class="chip compact action harmony-hear' + (hearing ? ' active' : '') +
-      '" data-hhear="' + esc(at) + '" title="' + esc(t('Hear this section with its harmony, as the new take will have it')) + '">' +
+    var hearTitle = picked.length || penned
+      ? t('Hear this section with its harmony, as the new take will have it')
+      : t('Hear this section without harmony, to compare with the original');
+    var hear = heard && !quiet ? '<button type="button" class="chip compact action harmony-hear' + (hearing ? ' active' : '') +
+      '" data-hhear="' + esc(at) + '" title="' + esc(hearTitle) + '">' +
       vocalHarmonyHearLabel(hearing) + '</button>' : '';
     var clear = picked.length ? '<button type="button" class="chip compact action harmony-clear" data-hclear="' + esc(at) + '" title="' +
       esc(t('Take the harmony off this section')) + '">' + esc(t('Clear')) + '</button>' : '';
     var hasWords = ((VocalHarmony.lines || {})[at] || []).length > 0;
-    var open = heard && picked.length && VocalHarmony.wordsOpen[at] && hasWords;
-    var some = heard && picked.length && vocalHarmonySomeWords(at);
-    var wordsButton = heard && picked.length && at !== '-1' && hasWords ? '<button type="button" class="chip compact action harmony-words-toggle' +
+    var open = heard && !penned && !quiet && VocalHarmony.wordsOpen[at] && hasWords;
+    var some = heard && !penned && !quiet && vocalHarmonySomeWords(at);
+    var wordsTitle = picked.length
+      ? t('Choose the words each voice sings')
+      : t('Choose the words any applied harmonies will sing');
+    var wordsButton = heard && !penned && !quiet && at !== '-1' && hasWords ? '<button type="button" class="chip compact action harmony-words-toggle' +
       (open ? ' active' : '') + (some ? ' some' : '') + '" data-hwords="' + esc(at) + '" title="' +
-      esc(t('Choose the words each voice sings')) + '">' + esc(t('Words')) + '</button>' : '';
+      esc(wordsTitle) + '">' + esc(t('Words')) + '</button>' : '';
     return '<li class="struct-row struct-fixed' + (picked.length || penned ? ' picked' : '') + '"><span class="struct-name">' + esc(row.name) + '</span>' +
       when + '<span class="harmony-voices">' + chips + '</span>' +
       // The Spread with the section's buttons, which keep to one line: the chips wrap first.
@@ -20373,12 +20379,14 @@ function vocalHarmonyWordList(at) {
   return [].concat.apply([], lines);
 }
 
-// Whether any voice in the section sings only some of its words.
+// Whether any voice (or the pre-selected word set) in the section sings only some of its words.
 function vocalHarmonySomeWords(at) {
   var on = VocalHarmony.wordsOn[at] || {};
   if (Object.keys(VocalHarmony.wordRanges[at] || {}).length) { return true; }
   var all = vocalHarmonyWordList(at).length;
-  return (VocalHarmony.picks[at] || []).some(function (voice) { return on[voice] && on[voice].length !== all; });
+  var picked = VocalHarmony.picks[at] || [];
+  if (!picked.length) { return Boolean(on._any && on._any.length !== all); }
+  return picked.some(function (voice) { return on[voice] && on[voice].length !== all; });
 }
 
 function vocalHarmonyWordsHtml(at, picked) {
@@ -20390,7 +20398,8 @@ function vocalHarmonyWordsHtml(at, picked) {
   var lines = VocalHarmony.lines[at] || [];
   if (!lines.length) { return '<span class="muted">' + esc(t('This section has no words to choose from.')) + '</span>'; }
   var on = VocalHarmony.wordsOn[at] || {};
-  return picked.map(function (voice) {
+  var list = picked.length ? picked : ['_any'];
+  return list.map(function (voice) {
     var sung = on[voice];
     var row = lines.map(function (line) {
       return '<span class="hw-line">' + line.map(function (w) {
@@ -20399,7 +20408,9 @@ function vocalHarmonyWordsHtml(at, picked) {
           esc(w.text) + '</span>';
       }).join(' ') + '</span>';
     }).join('');
-    return '<div class="hw-voice hv-' + voice + '"><div class="hw-head"><span class="hw-name">' + esc(vocalHarmonyVoiceName(voice)) + '</span>' +
+    var label = voice === '_any' ? t('Any harmony') : vocalHarmonyVoiceName(voice);
+    var cls = voice === '_any' ? 'hv-any' : 'hv-' + voice;
+    return '<div class="hw-voice ' + cls + '"><div class="hw-head"><span class="hw-name">' + esc(label) + '</span>' +
       '<button type="button" class="chip compact" data-hwall="' + esc(at) + '" data-hwvoice="' + voice + '">' + esc(t('All')) + '</button>' +
       '<button type="button" class="chip compact" data-hwnone="' + esc(at) + '" data-hwvoice="' + voice + '">' + esc(t('None')) + '</button></div>' +
       '<div class="hw-words">' + row + '</div></div>';
@@ -20459,7 +20470,7 @@ function vocalHarmonySetWord(cell, lit) {
 function vocalHarmonyWordsChanged(at) {
   var button = $('harmony-list').querySelector('[data-hwords="' + at + '"]');
   if (button) { button.classList.toggle('some', vocalHarmonySomeWords(at)); }
-  if (VocalHarmony.hearing === at && VocalHarmony.player) { auditionVocalHarmony(at, true); }
+  if (VocalHarmony.hearing === at && VocalHarmony.player && (VocalHarmony.picks[at] || []).length) { auditionVocalHarmony(at, true); }
 }
 
 /* Audition: one section with its harmony, made on the server from the choices as they stand and played here, not kept.
@@ -20557,9 +20568,12 @@ async function auditionVocalHarmony(at, again) {
   var body = JSON.stringify(asked);
   // An audition heard before with the same choices plays again at once.  The choices are written in a fixed order,
   // so the same ones always read the same; a few are kept, the oldest given up first.
-  var memo = take.id + '|' + at + '|' + JSON.stringify(Object.keys(sections).sort().map(function (k) { return [k, sections[k]]; })) +
-    '|' + JSON.stringify(Object.keys(voices).sort().map(function (v) { return [v, voices[v].level_db, voices[v].pan]; })) +
-    '|' + vocalHarmonySungBy() + '|' + JSON.stringify(asked.words) + '|' + JSON.stringify(asked.spread) + '|' + asked.lead_db + '|' + asked.lead_pan + '|' + (score.sent ? score.abc : '');
+  var isDry = !(sections[at] && sections[at].length) && VocalHarmony.written.indexOf(Number(at)) < 0;
+  var memo = isDry
+    ? take.id + '|dry|' + at + '|' + (VocalHarmony.lines ? '1' : '0') + '|' + (score.sent ? score.abc : '')
+    : take.id + '|' + at + '|' + JSON.stringify(Object.keys(sections).sort().map(function (k) { return [k, sections[k]]; })) +
+      '|' + JSON.stringify(Object.keys(voices).sort().map(function (v) { return [v, voices[v].level_db, voices[v].pan]; })) +
+      '|' + vocalHarmonySungBy() + '|' + JSON.stringify(asked.words) + '|' + JSON.stringify(asked.spread) + '|' + asked.lead_db + '|' + asked.lead_pan + '|' + (score.sent ? score.abc : '');
   var kept = VocalHarmony.heard.filter(function (item) { return item.memo === memo; })[0];
   if (kept) {
     playVocalHarmonyAudition(kept.url, ticket, again);
@@ -20783,13 +20797,17 @@ function wireVocalHarmony() {
         if (dropped === 'double') { delete VocalHarmony.spread[at]; }
       }
       picked.push(voice);
+      // Carry over any words pre-selected before harmonies were picked for this section.
+      var pre = (VocalHarmony.wordsOn[at] || {})._any;
+      var allCount = vocalHarmonyWordList(at).length;
+      if (pre && allCount && pre.length !== allCount) {
+        (VocalHarmony.wordsOn[at] = VocalHarmony.wordsOn[at] || {})[voice] = pre.slice();
+      }
     }
     VocalHarmony.picks[at] = picked;
-    if (!picked.length) { delete VocalHarmony.wordsOpen[at]; }
-    var wasHearing = VocalHarmony.hearing === at && Boolean(VocalHarmony.player);
-    if (VocalHarmony.hearing === at && !picked.length) { stopVocalHarmonyAudition(); }
+    var wasHearing = VocalHarmony.hearing === at;
     paintVocalHarmony(true);
-    if (wasHearing && picked.length) { auditionVocalHarmony(at, true); }
+    if (wasHearing) { auditionVocalHarmony(at, true); }
   });
   // Painting words: press on a word to turn it on or off, and drag along the row to do the same to others.
   var painting = null;

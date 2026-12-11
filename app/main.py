@@ -4498,12 +4498,12 @@ def _harmony_score(take: dict, body: "VocalHarmonyIn") -> str | None:
     return body.abc
 
 
-def _harmony_request(take: dict, body: "VocalHarmonyIn") -> tuple[dict, list]:
+def _harmony_request(take: dict, body: "VocalHarmonyIn", allow_empty: bool = False) -> tuple[dict, list]:
     abc = _harmony_score(take, body)
     spans = vocalharmony.section_spans(abc)
     try:
         request = vocalharmony.clean_request(body.model_dump(exclude={"abc"}), len(spans), _harmony_limit(),
-                                             writtenharmony.has_written(abc))
+                                             writtenharmony.has_written(abc), allow_empty=allow_empty)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     # Rendered again, a take in a recorded voice keeps YuE2's render as it is sung.
@@ -4576,30 +4576,37 @@ async def audition_vocal_harmony(take_id: str, body: VocalHarmonyAuditionIn):
     if _harmony_in_audio(take):
         raise HTTPException(400, "this take's harmony is in its audio, so it cannot be heard with another: "
                                  "Create take with new harmonies renders it again with the new one")
-    request, spans = _harmony_request(take, body)
+    request, spans = _harmony_request(take, body, allow_empty=True)
     abc = _harmony_score(take, body)
-    if body.section not in request["sections"] and int(body.section) not in writtenharmony.written_sections(abc):
-        raise HTTPException(400, "choose a harmony voice for this section first")
+    try:
+        sec_i = int(body.section)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "a section is named by its number") from None
+    if not (sec_i == -1 and len(spans) == 0) and not 0 <= sec_i < len(spans):
+        raise HTTPException(400, "there is no such section in this take's score")
+    has_harmony = body.section in request["sections"] or sec_i in writtenharmony.written_sections(abc)
     sung_by = request.get("sung_by") or "take"
     try:
         src = jobs.harmony_source(take, sung_by)
     except vocalharmony.HarmonyError as exc:
         raise HTTPException(400, str(exc)) from None
-    if not src["fresh"]:
+    if has_harmony and not src["fresh"]:
         return await _harmony_prep_answer(take, f"{take_id}|{sung_by}")
     info = jobs.read_flac_streaminfo(src["dry"])
     rate = info.sample_rate if info else 48000
     title = take.get("title") or take_id
-    sec_i = int(body.section)
     where = f"{spans[sec_i][0]} #{sec_i + 1}" if 0 <= sec_i < len(spans) else "whole song"
-    voices = ", ".join(request["sections"].get(body.section) or (["written"] if sec_i in writtenharmony.written_sections(abc) else []))
+    voices = ", ".join(request["sections"].get(body.section) or (["written"] if sec_i in writtenharmony.written_sections(abc) else ["dry"]))
     started = time.monotonic()
     log.info("Auditioning vocal harmony for '%s' (%s), %s: %s", title, take_id, where, voices)
 
-    win = jobs.harmony_windows(take, src["vocal"], abc, float(take.get("duration") or 0.0))
+    win = jobs.harmony_windows(take, src["vocal"], abc, float(take.get("duration") or 0.0)) if src["fresh"] else None
 
     def hear() -> bytes:
-        mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate, windows=win)
+        if has_harmony or src["fresh"]:
+            mix, _ = vocalharmony.audition(src["dry"], src["vocal"], abc, request, body.section, rate, windows=win)
+        else:
+            mix, _ = vocalharmony.audition_dry(src["dry"], abc, body.section, rate)
         out = Path(tempfile.mkdtemp(prefix="audition-", dir=jobs._work_root()))
         try:
             vocalharmony.write_audio(out / "audition.flac", mix, rate)

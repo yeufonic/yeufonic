@@ -218,12 +218,13 @@ def _sung_by(raw: dict) -> dict:
     return {"sung_by": sung_by} if sung_by != "take" else {}
 
 
-def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, written: bool = False) -> dict:
+def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, written: bool = False,
+                  allow_empty: bool = False) -> dict:
     """The sections and voices asked for, checked: {"sections": {index: [voice, ...]}, "voices": {voice: {"level_db":
     float, "pan": int}}}, with a level and a place for every voice used (its default where none was given), and
     "sung_by": "yue2" when asked.  Indexes are the score's sections in order (-1, the whole song, for a score without
-    any).  With `written` (the score's Harmony lane has notes), no section need be chosen, and the mix has a level
-    and place for the written notes too.  Raises ValueError."""
+    any).  With `written` (the score's Harmony lane has notes) or `allow_empty` (for dry section auditions), no section
+    need be chosen, and the mix has a level and place for the written notes too.  Raises ValueError."""
     raw = raw or {}
     picked: dict[int, list[str]] = {}
     for key, voices in (raw.get("sections") or {}).items():
@@ -236,7 +237,7 @@ def clean_request(raw: dict | None, sections: int, limit: int = DEFAULT_VOICES, 
         chosen = _voices_of(voices, limit)
         if chosen:
             picked[index] = chosen
-    if not picked and not written:
+    if not picked and not written and not allow_empty:
         raise ValueError("choose a harmony voice for at least one section")
     used = sorted({name for voices in picked.values() for name in voices} | ({WRITTEN} if written else set()),
                   key=list(MIXED).index)
@@ -1775,10 +1776,10 @@ def _audition_window(dry: Path, vocal: Path, abc: str | None, request: dict, sec
     sung = _Sung(song, voc, rate, abc, request, vocal, windows=windows)
     sung.vocal_key = _file_key(vocal)
     written = int(section) in sung.written_sections
-    picked = wanted_spans(abc, {section: request["sections"].get(section) or ([WRITTEN] if written else [])},
-                          sung.n / rate, windows=windows)
-    if not picked or not picked[0][2]:
-        raise HarmonyError("choose a harmony voice for this section first")
+    span_voices = request["sections"].get(section) or ([WRITTEN] if written else ["_dry"])
+    picked = wanted_spans(abc, {section: span_voices}, sung.n / rate, windows=windows)
+    if not picked:
+        raise HarmonyError("there is no such section in this take's score")
     a, b, _ = picked[0]
     kept = kept_phrases(sung.sung, [(a, b)])
     if kept:
@@ -1810,15 +1811,40 @@ def _edges(n: int, rate: int) -> np.ndarray:
     return gain
 
 
+def audition_dry(dry: Path, abc: str | None, section: str, rate: int) -> tuple[np.ndarray, float]:
+    """One section of the original take without harmony, when the vocal has not been separated yet."""
+    song = read_audio_kept(dry, rate)
+    picked = wanted_spans(abc, {section: ["_dry"]}, len(song) / rate)
+    if not picked:
+        raise HarmonyError("there is no such section in this take's score")
+    a, b, _ = picked[0]
+    hop = int(round(rate * HOP))
+    first = max(0, int(max(0.0, a - AUDITION_BEFORE) / HOP))
+    last = int(math.ceil(min(len(song) / rate, b + AUDITION_AFTER) / HOP))
+    mix = song[first * hop:min(len(song), last * hop)].copy()
+    if len(mix) == 0:
+        raise HarmonyError("nothing to play in this section")
+    mix *= _edges(len(mix), rate)[:, None]
+    return _guarded(mix, "an audition"), first * HOP
+
+
 def audition(dry: Path, vocal: Path, abc: str | None, request: dict, section: str, rate: int,
              windows: list[tuple[int, float, float]] | None = None) -> tuple[np.ndarray, float]:
     """One section of the take with its harmony, as `make` would mix it (the whole request is given, so each voice is
-    set apart as it will be), a little of the take either side: (stereo samples, where they start in seconds)."""
+    set apart as it will be), or dry without harmony when none is chosen on this section, a little of the take either
+    side: (stereo samples, where they start in seconds)."""
     sung, first, last = _audition_window(dry, vocal, abc, request, section, rate, windows=windows)
-    bus, _ = sung.voices(first, last)
-    if not np.any(bus):
-        raise HarmonyError("nothing is sung in this section, so there is nothing to harmonise")
     hop = int(round(rate * HOP))
-    mix = sung.song[first * hop:first * hop + len(bus)] + room(bus, rate)
+    has_harmony = bool(request["sections"].get(section) or int(section) in sung.written_sections)
+    if has_harmony:
+        bus, _ = sung.voices(first, last)
+        if not np.any(bus):
+            raise HarmonyError("nothing is sung in this section, so there is nothing to harmonise")
+        mix = sung.song[first * hop:first * hop + len(bus)] + room(bus, rate)
+    else:
+        raw_song = read_audio_kept(dry, rate)
+        mix = raw_song[first * hop:min(sung.n, last * hop)].copy()
+        if len(mix) == 0:
+            raise HarmonyError("nothing to play in this section")
     mix *= _edges(len(mix), rate)[:, None]
     return _guarded(mix, "an audition"), first * HOP

@@ -54,6 +54,10 @@ cannot creep back in.
   bridges or hummed sections so the next section's opening lines do not creep in, includes repeated chorus lines in the
   **Words** panel, and clamps section audition windows against adjacent sung phrases so neighbouring sections do not
   bleed into auditions.
+- **Vocal harmony dry audition and pre-pick Words.** Sung sections now show **Words** and **Audition** even before a
+  harmony voice is selected, so you can audition the original section dry (including toggling harmonies on/off live for
+  A/B comparison) and choose which words any applied harmonies will sing before picking voices. **Clear** remains on
+  sections with selected harmonies.
 - **Starter Pack vocal harmony preservation.** Starter Pack packaging and import now carry `vocal_harmony` settings and
   the dry lead stem (`harmony/dry.flac`) so vocal harmony demo takes open with their full section/word mix editable and
   auditionable without re-rendering.
