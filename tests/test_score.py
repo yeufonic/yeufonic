@@ -322,3 +322,11 @@ def test_a_failed_plan_names_the_take_that_has_a_score_for_its_words(monkeypatch
     plan_twice(other["id"])
     error = one("SELECT error FROM takes WHERE id = ?", (other["id"],))["error"]
     assert "unreadable twice" in error and "already has a score" not in error
+
+    # Instrumentals share placeholder lyrics ("[instrumental]") and must never suggest another instrumental's score.
+    make_take(status="done", kind="instrumental", title="Drift Study", lyrics="[instrumental]",
+              abc="X:1\nK:C\nV: Ins\nc4|")
+    inst = make_take(status="queued", kind="instrumental", lyrics="[instrumental]")
+    plan_twice(inst["id"])
+    inst_err = one("SELECT error FROM takes WHERE id = ?", (inst["id"],))["error"]
+    assert "unreadable twice" in inst_err and "already has a score" not in inst_err and "Drift Study" not in inst_err

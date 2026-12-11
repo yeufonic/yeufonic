@@ -1323,11 +1323,14 @@ def _plan_failure_hints(record: dict, ref_id: str) -> str:
     """What a failed plan's message adds, from a fact about the take alone: another take with these words that already
     has a score, which Sing again keeps.  (Nothing about the words themselves: neither their length nor their repeats
     told a plan that would fail from one that would not, measured on the words that prompted this.)"""
+    if record.get("kind") == "instrumental":
+        return ""
     hints = []
     words = (record.get("lyrics") or "").strip()
     if words:
         # SQLite's TRIM takes only spaces unless told, and stored words often end in a newline.
-        scored = one("SELECT title FROM takes WHERE id != ? AND TRIM(lyrics, ' ' || char(9, 10, 13)) = ? AND status = 'done' "
+        scored = one("SELECT title FROM takes WHERE id != ? AND kind != 'instrumental' "
+                     "AND TRIM(lyrics, ' ' || char(9, 10, 13)) = ? AND status = 'done' "
                      "AND COALESCE(abc, '') != '' ORDER BY created_at DESC LIMIT 1", (ref_id, words))
         if scored:
             hints.append(f"\u201c{scored['title']}\u201d already has a score for these words: Sing again on it keeps "
