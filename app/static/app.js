@@ -19929,7 +19929,7 @@ function vocalHarmonyVoiceName(id) {
 }
 var VocalHarmony = { key: null, picks: {}, mix: {}, names: {}, order: [], byPart: false, fromKinds: false, yue2: false, mode: null,
   busy: false, hearing: null, player: null, asking: 0, abort: null, heard: [], written: [], score: null,
-  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "", unsung: null, wordsFailed: false,
+  lines: null, wordsOpen: {}, wordsOn: {}, wordRanges: {}, loadingWords: false, wordsWait: "", unsung: null, sectionNames: {}, wordsFailed: false,
   spread: {}, lead: 0, leadPan: 0 };
 
 /* What the box is for just now: { mode: 'heard', take } for a take with its audio, { mode: 'pending', take (or
@@ -20017,6 +20017,7 @@ function vocalHarmonyTakeUp(take) {
   VocalHarmony.lines = null;          // the take's words by section, once asked for (vocalHarmonyLoadWords)
   VocalHarmony.wordsWait = '';
   VocalHarmony.unsung = null;         // the sections where nothing is sung, with the words
+  VocalHarmony.sectionNames = {};     // actual lyric section names by ABC section index, once words are aligned
   VocalHarmony.wordsFailed = false;
   VocalHarmony.wordsOpen = {};
   VocalHarmony.wordsOn = {};          // {section: {voice: [the starts, in seconds, of the words it sings]}}; none: all of them
@@ -20122,9 +20123,11 @@ function paintVocalHarmony(force) {
   var rows = byPart
     ? parts.map(function (part) { return { at: part.at, name: part.name, start: '' }; })
     : (spans.length ? spans : [{ was: t('Whole song'), whole: true }]).map(function (span, index) {
+      var at = span.whole ? '-1' : String(index);
+      var synced = !span.whole && (VocalHarmony.sectionNames || {})[at];
       return {
-        at: span.whole ? '-1' : String(index),
-        name: span.whole ? span.was : span.was.charAt(0).toUpperCase() + span.was.slice(1),
+        at: at,
+        name: span.whole ? span.was : (synced || (span.was.charAt(0).toUpperCase() + span.was.slice(1))),
         start: span.whole ? '' : clock(sectionStart(span, index, lead))
       };
     });
@@ -20351,6 +20354,7 @@ function vocalHarmonyLoadWords(take) {
     VocalHarmony.wordsWait = '';
     VocalHarmony.lines = got.sections || {};
     VocalHarmony.unsung = (got.unsung || []).map(String);
+    VocalHarmony.sectionNames = got.names || {};
     // A take's own choice, by the seconds each run of words is sung over, onto the words: a word whose middle is in one.
     Object.keys(VocalHarmony.wordRanges || {}).forEach(function (at) {
       var words = vocalHarmonyWordList(at);

@@ -419,3 +419,70 @@ def lines(lyrics: str | None, segments: list[dict], windows: list[tuple[int, flo
         if rows is not None:
             rows[-1].append({"text": word["text"], "from": word["at"], "to": word["to"]})
     return out
+
+
+def _lyric_section_label(raw: str) -> str:
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    from . import voices
+    canonical = voices.section_of(f"[{raw}]")
+    label = canonical or raw
+    return label[0].upper() + label[1:] if label else ""
+
+
+def section_names(
+    lyrics: str | None,
+    segments: list[dict],
+    windows: list[tuple[int, float, float]],
+    sung: list[list[float]] | None = None,
+    abc_names: list[str] | None = None,
+    unsung: list[int] | None = None,
+) -> dict[str, str]:
+    """Actual section labels by ABC section index, derived from the matched lyric section headings.
+
+    When a transcribed or planned score's `%` section markers drift or are mislabelled relative to what is actually
+    sung (such as a cover with two `% intro` sections shifting Verse/Chorus labels off by one), this maps each sung
+    section index to the lyric `[Section]` heading whose words are sung there.  If an interior unsung section still
+    carries the old ABC label that the preceding section was just relabelled to, label it `Interlude` so the
+    instrumental break does not appear as a duplicate Chorus or Verse."""
+    if not windows or not lyrics or not segments:
+        return {}
+    lyric_secs = aligner.sung_sections(lyrics)
+    if not lyric_secs:
+        return {}
+    words, _, _ = _timed_with_used(lyrics, segments, sung)
+    if not words:
+        return {}
+    snapped = _snap_windows(windows, words, segments, sung)
+    counts: dict[int, dict[int, int]] = {}
+    last_line, cur_sec = None, None
+    before = -1.0
+    for word in words:
+        at = round(before + 0.01, 2) if word["at"] <= before else word["at"]
+        before = at
+        if word["line"] != last_line:
+            cur_sec = next((k for k, start, end in snapped if start <= at < end), None)
+            last_line = word["line"]
+        part = word.get("part", -1)
+        if cur_sec is not None and 0 <= part < len(lyric_secs):
+            by_part = counts.setdefault(cur_sec, {})
+            by_part[part] = by_part.get(part, 0) + 1
+    out: dict[str, str] = {}
+    for sec_idx, by_part in counts.items():
+        best_part = max(by_part, key=lambda p: (by_part[p], -p))
+        label = _lyric_section_label(lyric_secs[best_part].get("name") or "")
+        if label:
+            out[str(sec_idx)] = label
+    if abc_names and unsung:
+        unsung_set = set(unsung)
+        non_sung_tags = {"intro", "outro", "interlude", "instrumental", "solo", "break"}
+        for pos, (sec_idx, _, _) in enumerate(windows):
+            if sec_idx in unsung_set and 0 < pos < len(windows) - 1 and str(sec_idx) not in out:
+                abc_tag = (abc_names[pos] if pos < len(abc_names) else "").strip().lower()
+                prev_idx = windows[pos - 1][0]
+                prev_new = (out.get(str(prev_idx)) or "").strip().lower()
+                prev_abc = (abc_names[pos - 1] if pos - 1 < len(abc_names) else "").strip().lower()
+                if abc_tag and abc_tag not in non_sung_tags and prev_new == abc_tag and prev_abc != prev_new:
+                    out[str(sec_idx)] = "Interlude"
+    return out

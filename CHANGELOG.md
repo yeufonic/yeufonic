@@ -49,11 +49,12 @@ cannot creep back in.
   Stems**. The 78 MB model checkpoint is offered as an optional component in the Windows, Linux, macOS, and Docker
   installers/updaters (ticked by default and skipped automatically when already installed, using a Hugging Face mirror
   first with upstream fallback), and also downloads on demand if omitted at install time.
-- **Tighter vocal harmony word tracking and audition boundaries.** Vocal harmony word alignment now trims Whisper
-  decay-tail start bleed before snapping section boundaries, falls back to detected vocal phrase starts after wordless
-  bridges or hummed sections so the next section's opening lines do not creep in, includes repeated chorus lines in the
-  **Words** panel, and clamps section audition windows against adjacent sung phrases so neighbouring sections do not
-  bleed into auditions.
+- **Tighter vocal harmony word tracking, section labels, and audition boundaries.** Vocal harmony word alignment now
+  trims Whisper decay-tail start bleed before snapping section boundaries, falls back to detected vocal phrase starts
+  after wordless bridges or hummed sections so the next section's opening lines do not creep in, syncs displayed section
+  names to the matched lyric `[Section]` headings when a cover or transcribed score's `%` markers are shifted or
+  mislabelled, includes repeated chorus lines in the **Words** panel, and clamps section audition windows against
+  adjacent sung phrases so neighbouring sections do not bleed into auditions.
 - **Vocal harmony dry audition and pre-pick Words.** Sung sections now show **Words** and **Audition** even before a
   harmony voice is selected, so you can audition the original section dry (including toggling harmonies on/off live for
   A/B comparison) and choose which words any applied harmonies will sing before picking voices. **Clear** remains on

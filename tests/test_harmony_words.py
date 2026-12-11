@@ -182,3 +182,70 @@ Out past the pier
     assert line2_first["at"] > 15.58
     assert line2_first["at"] <= 16.06
 
+
+def test_section_names_align_shifted_abc_labels_to_sung_lyrics():
+    lyrics = """[Intro]
+
+[Verse]
+Walking down the quiet road
+Carrying a heavy load
+
+[Chorus]
+Calling out across the bay
+Waiting for the break of day
+
+[Verse]
+Turning past the harbour light
+Shadow falling into night
+
+[Chorus]
+Calling out across the bay
+Waiting for the break of day
+
+[Bridge]
+Someday we will find the shore
+
+[Chorus]
+Calling out across the bay
+Waiting for the break of day
+
+[Outro]
+"""
+    heard = [
+        seg(spaced("walking down the quiet road carrying a heavy load", 21.0)),
+        seg(spaced("calling out across the bay waiting for the break of day", 40.0)),
+        seg(spaced("turning past the harbour light shadow falling into night", 67.0)),
+        seg(spaced("calling out across the bay waiting for the break of day", 86.0)),
+        seg(spaced("someday we will find the shore", 122.0)),
+        seg(spaced("calling out across the bay waiting for the break of day", 141.0)),
+    ]
+    # Transcribed ABC had two % intro sections, shifting Verse/Chorus labels off by one,
+    # plus an unsung instrumental break at section 5 labelled % chorus.
+    abc_names = ["intro", "intro", "verse", "chorus", "verse", "chorus", "bridge", "chorus", "outro"]
+    windows = [
+        (0, 0.0, 20.6),
+        (1, 20.6, 38.9),
+        (2, 38.9, 66.3),
+        (3, 66.3, 84.6),
+        (4, 84.6, 102.9),
+        (5, 102.9, 121.1),
+        (6, 121.1, 139.4),
+        (7, 139.4, 157.7),
+        (8, 157.7, 169.1),
+    ]
+    names = hw.section_names(lyrics, heard, windows, abc_names=abc_names, unsung=[0, 5, 8])
+    assert names == {
+        "1": "Verse",
+        "2": "Chorus",
+        "3": "Verse",
+        "4": "Chorus",
+        "5": "Interlude",
+        "6": "Bridge",
+        "7": "Chorus",
+    }
+    # When ABC labels already match (not shifted), an unsung Chorus stays Chorus instead of becoming Interlude
+    aligned_abc = ["intro", "verse", "chorus", "verse", "chorus", "chorus", "bridge", "chorus", "outro"]
+    names_aligned = hw.section_names(lyrics, heard, windows, abc_names=aligned_abc, unsung=[0, 5, 8])
+    assert "5" not in names_aligned
+
+

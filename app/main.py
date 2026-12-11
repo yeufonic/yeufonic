@@ -4467,10 +4467,18 @@ async def vocal_harmony_words(take_id: str):
                 jobs.HARMONY_HEARING[take_id] = {}
                 asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
             return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
+    spans = vocalharmony.section_spans(take.get("abc"))
     windows = vocalharmony.section_windows(take.get("abc"), float(take.get("duration") or 0.0))
     snapped = harmonywords.snapped_windows(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases"))
-    return {"sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases")),
-            "unsung": vocalharmony.unsung_sections(snapped, heard.get("phrases") or [])}
+    unsung = vocalharmony.unsung_sections(snapped, heard.get("phrases") or [])
+    return {
+        "sections": harmonywords.lines(take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases")),
+        "unsung": unsung,
+        "names": harmonywords.section_names(
+            take.get("lyrics"), heard.get("segments") or [], windows, heard.get("phrases"),
+            abc_names=[name for name, _, _ in spans], unsung=unsung,
+        ),
+    }
 
 
 async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:
