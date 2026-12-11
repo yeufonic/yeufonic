@@ -37,6 +37,14 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## 0.0.87 (2026-12-11)
+
+- **Vocal harmony section labels when multiple lyric sections share one window.** Keeps the score's section labels
+  intact when a render sings faster than the score clock so more than one lyric section lands inside a single score
+  window, while still syncing shifted section labels when matched lyric sections map 1-to-1 onto distinct sections.
+- **Translated READMEs updated.** Synced all 11 translated README files with the click track (**C** / **Include click
+  track**), updated player bar (**C**, **J** and **A**), and **Write style** descriptions.
+
 ## 0.0.86 (2026-12-11)
 
 - **Beat-tracked click track (C) and click track export.** Toggle **C** beside the main player (or press **C**) to
