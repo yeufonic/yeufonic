@@ -4525,6 +4525,19 @@ button.ghost.run-all { margin-left: 10px; }
   border-color: #f472b6; border-bottom-color: #be185d; color: #fbcfe8;
   box-shadow: 0 0 8px rgba(244, 114, 182, 0.45), inset 0 1px 0 rgba(255,255,255,0.18);
 }
+.click-chiclet-btn.lit {
+  background: linear-gradient(180deg, #b45309 0%, #92400e 60%, #451a03 100%);
+  border-color: #fbbf24; border-bottom-color: #d97706; color: #fef3c7;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.4), inset 0 1px 0 rgba(255,255,255,0.18);
+}
+.click-chiclet-btn.loading {
+  cursor: wait;
+  animation: click-chiclet-pulse 1.1s ease-in-out infinite;
+}
+@keyframes click-chiclet-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 10px rgba(251, 191, 36, 0.65), inset 0 1px 0 rgba(255,255,255,0.2); }
+  50% { opacity: 0.68; box-shadow: 0 0 4px rgba(251, 191, 36, 0.25), inset 0 1px 0 rgba(255,255,255,0.12); }
+}
 
 .rack-chiclet-btn {
   position: relative;
@@ -8689,7 +8702,8 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .jam-prompt-avoid:empty { display: none; }
 
 /* Roll History */
-.jam-hist-list { display: flex; flex-direction: column; gap: 10px; padding: 4px; overflow-y: auto; }
+.jam-hist-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px; overflow-y: auto; }
+.jam-hist-hint { flex-shrink: 0; margin: 0; padding: 8px 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; font-style: italic; color: var(--muted); line-height: 1.45; }
 .jam-hist-empty { padding: 18px 14px; border-radius: 12px; background: var(--block-bg); border: 1px dashed var(--block-border); text-align: center; }
 .jam-hist-card {
   position: relative; padding: 10px 12px; border-radius: 11px; background: var(--card); border: 1px solid var(--line);

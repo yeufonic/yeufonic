@@ -10,6 +10,7 @@
 #   whisper/large-v3-turbo/                              Whisper, the engine hears lyrics 1.6 GB
 #   data/models/soundfonts/sf2/github_Jnsgm2.sf2         Jnsgm2 SoundFont                33 MB
 #   data/models/soundfonts/sf2/Arachno_SoundFont...sf2   Arachno SoundFont 1.0          149 MB
+#   data/models/beat_this/final0.ckpt                    Beat This! click track (MIT)    78 MB
 #
 #   sh scripts/fetch-models.sh           the full-quality YuE2 model (recommended)
 #   sh scripts/fetch-models.sh --int8    the low-memory YuE2 model instead, 4.0 GB, for GPUs
@@ -66,6 +67,8 @@
 #                                        on next start.
 #   sh scripts/fetch-models.sh --demos --reinstall   the Starter Pack again, to bring back demo takes deleted
 #                                        or in Trash. Those still in a space, edited or not, are kept as they are.
+#   sh scripts/fetch-models.sh --no-click-track  skip downloading the Beat This! click track model (78 MB, fetched
+#                                        by default if not already present; --click-track enables it explicitly).
 #
 # One size or the other: with both in models/checkpoints the app uses the full-quality one.
 # A file that is already there is kept, and an interrupted download resumes.
@@ -85,6 +88,7 @@ LORAS=no
 VOICE=no
 DEMOS=no
 REINSTALL=no
+CLICK_TRACK=yes
 while [ $# -gt 0 ]; do
   case "$1" in
     --int8) MODEL=int8 ;;
@@ -104,6 +108,8 @@ while [ $# -gt 0 ]; do
     --voice) VOICE=yes ;;
     --demos) DEMOS=yes ;;
     --reinstall) REINSTALL=yes ;;
+    --click-track) CLICK_TRACK=yes ;;
+    --no-click-track) CLICK_TRACK=no ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
@@ -166,7 +172,7 @@ mkdir -p "$ROOT/models/whisper" "$ROOT/models/demucs" 2>/dev/null || true
 mkdir -p "$ROOT/models/voice/assets" "$ROOT/models/voice/logs" 2>/dev/null || true
 # The folders compose.yml mounts into the app.  Created here, as you, because a
 # folder Docker creates for a mount belongs to root, and the app cannot write to it.
-mkdir -p "$ROOT/data" "$ROOT/data/models/soundfonts/sf2" "$ROOT/engine-state/output" "$ROOT/engine-state/input" \
+mkdir -p "$ROOT/data" "$ROOT/data/models/soundfonts/sf2" "$ROOT/data/models/beat_this" "$ROOT/engine-state/output" "$ROOT/engine-state/input" \
   2>/dev/null || true
 # Before 0.0.53 this script did not make engine-state/input, and compose.yml mounted data/models/whisper on its own,
 # so on a new install Docker made both, as root: the app could not stage a training set in the one or fetch Whisper
@@ -560,6 +566,13 @@ fetch "https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm
 
 fetch "https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2" \
       "$SF2_DIR/Arachno_SoundFont_Version_1.0.sf2"
+
+if [ "$CLICK_TRACK" = yes ]; then
+  mkdir -p "$ROOT/data/models/beat_this" 2>/dev/null || true
+  fetch "https://huggingface.co/pshields/yeufonic-beat-this/resolve/main/final0.ckpt" \
+        "$ROOT/data/models/beat_this/final0.ckpt" \
+        "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt"
+fi
 
 if [ "$DEMOS" = yes ]; then
   STARTER_PACK_URL="${STARTER_PACK_URL:-https://media.yeufonic.com/starter-pack}"

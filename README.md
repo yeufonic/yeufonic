@@ -232,6 +232,10 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   of the song, which messaging apps such as WhatsApp send and play as a video rather than as a file.
 - **Save a take for a DAW.** One zip holding the take as a 24-bit WAV, its stems, the score as MIDI and ABC, a
   chord chart with the tempo and key, and the recipe, to carry on in a DAW.
+- **Beat-tracked click track (C).** Toggle **C** beside the player (or press **C**) to hear a live woodblock click
+  following the take's real timing (downbeats accented), or export an aligned MP3 via **Save → Click track**. Runs
+  on the CPU using Beat This! (MIT), resolves 2× / ½× tempo ambiguity against the score's `Q:` header when present,
+  and caches beats beside the audio. Adjust its level (20%–200%) under **Settings → Audio, Takes & Stems**.
 - **Try more, and Compare.** Render a take again as a set of new seeds, or at other LoRA planner
   strengths, then play the ones you tick against each other from the same point in the song, with
   matched loudness and an optional blind listen.
@@ -257,7 +261,7 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
   all of them. Tick several cards and one button clears them all. Single keys act on the chosen take:
   mastering, edit, details, normalise, Variations, Try more, star and delete.
 - **A persistent player across every view.** A real waveform you can click to seek, previous and next through
-  the library (or Roll History passes in Jam), ten second skips, repeat, A–B loop, speed and volume, and a fade-out for a take that ends abruptly (heard as it plays, written into a saved file), with keyboard shortcuts. The bottom player stays visible and uninterrupted when you open or close Jam or the editor, and clicking the playing title at the bottom left (which pulses while audio is playing) always jumps straight to the currently playing take — or re-opens its Jam page when a Jam pass is playing. **J** and **A** buttons beside it open the chosen take in Jam or the Artwork studio, lit when it has Jam passes or a picture.
+  the library (or Roll History passes in Jam), ten second skips, repeat, A–B loop, speed and volume, and a fade-out for a take that ends abruptly (heard as it plays, written into a saved file), with keyboard shortcuts. The bottom player stays visible and uninterrupted when you open or close Jam or the editor, and clicking the playing title at the bottom left (which pulses while audio is playing) always jumps straight to the currently playing take — or re-opens its Jam page when a Jam pass is playing. **C**, **J** and **A** buttons beside it toggle the beat-tracked click track or open the chosen take in Jam or the Artwork studio, lit when active or when the take has Jam passes or a picture.
 - **Playlists and Liked songs.** Group takes into custom playlists and browse your starred songs in a
   dedicated view. Sort by title, duration, or date added, click any song title to jump straight to its
   space in the library, and play tracks directly with inline art-hover controls.

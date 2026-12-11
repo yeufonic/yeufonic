@@ -454,3 +454,48 @@ def test_the_windows_low_vram_preset_adds_only_its_own_switch_and_can_be_taken_o
     assert ui.count("$argsList.Add('-NoLowVram')") == 2 and "reserve-vram" not in ui
     # A smaller card is refused by ComfyUI's need, not yue2.cpp's, and the preset lowers ComfyUI's to 6 GB.
     assert "if ($Cpp) { }" in setup and "$LowVram -and $vramGB -ge 5.5" in setup
+
+
+def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked_when_missing():
+    """Beat This! (MIT, 78 MB) is offered in all installers/updaters, ticked by default when not already
+    present and unticked when present, using the Hugging Face mirror first with CPJKU fallback and
+    identical SHA-256 across every platform."""
+    root = Path(__file__).resolve().parent.parent
+    sha = "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331"
+    hf_path = "pshields/yeufonic-beat-this/resolve/main/final0.ckpt"
+    upstream = "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt"
+
+    ps1 = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    nsi = (root / "windows" / "installer.nsi").read_text(encoding="utf-8")
+    fetch = (root / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    macos = (root / "macos" / "setup.sh").read_text(encoding="utf-8")
+
+    # Windows setup.ps1
+    assert "[switch]$ClickTrack" in ps1 and "'ClickTrack'" in ps1
+    assert sha in ps1 and "81058141" in ps1 and hf_path in ps1 and upstream in ps1
+    assert "models\\beat_this" in ps1
+
+    # Windows WPF UI: ticked iff not already present
+    assert 'x:Name="ChkClickTrack"' in ui
+    assert "data\\models\\beat_this\\final0.ckpt" in ui
+    assert ui.count("$ChkClickTrack.IsChecked = -not $initInst.ClickTrack") == 2
+    assert "$argsList.Add('-ClickTrack')" in ui
+
+    # Windows NSIS: ticked when missing, unticked when already present
+    assert 'Section "Click track (Beat This!)" SecClickTrack' in nsi
+    assert 'StrCpy $1 "$1 -ClickTrack"' in nsi
+    assert 'data\\models\\beat_this\\final0.ckpt' in nsi
+    assert "!insertmacro UnselectSection ${SecClickTrack}" in nsi
+
+    # Docker fetch-models.sh
+    assert "CLICK_TRACK=yes" in fetch and "--no-click-track) CLICK_TRACK=no ;;" in fetch
+    assert hf_path in fetch and upstream in fetch and "data/models/beat_this/final0.ckpt" in fetch
+
+    # Linux & macOS installers
+    for text in (linux, macos):
+        assert "--click-track) CLICK_TRACK=yes" in text and "--no-click-track) CLICK_TRACK=no" in text
+        assert "data/models/beat_this/final0.ckpt" in text
+        assert sha in text and "81058141" in text and hf_path in text and upstream in text
+

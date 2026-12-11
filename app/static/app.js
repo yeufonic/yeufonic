@@ -7542,6 +7542,7 @@ function paintSaveChoice() {
     : c.recipe ? t('The take’s recipe: its words, score and settings, to keep, share or import. No audio.')
     : !c.fmt ? t('Choose what to save.')
     : c.fmt === 'mp4' ? t('The song with its picture, as an MP4 video that messaging apps send as a video.')
+    : c.fmt === 'click' ? t('A beat-tracked click track (MP3) following this take’s timing, aligned from 0:00.')
     : c.fmt === 'daw' ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.fmt === 'space-hp' ? t('The take with its 3D Space, for headphones, as a WAV: rendered in this page.')
     : /^space-/.test(c.fmt) ? t('The take in 5.1, for surround speakers: rendered in this page.') : '';
@@ -7589,6 +7590,7 @@ function runSave() {
     return;
   }
   if (fmt === 'daw') { saveForDaw(id); return; }
+  if (fmt === 'click') { prepareDownload(id, fmt, withRecipe, withRecording); return; }
   if (!fmt) {   // the recipe alone
     var only = document.createElement('a');
     only.href = '/api/takes/' + id + '/recipe' + (recordingParam ? '?' + recordingParam : '');
@@ -7637,7 +7639,7 @@ function runSave() {
 
 /* A file being made to save, shown in the top bar's job pill as a render is ("Saving “Night drive” · Making the MP3 ·
    42%"): the server makes it in the background and says how far it has got, and the page fetches it once done. */
-var SAVE_NAMES = { flac: 'FLAC', wav: 'WAV', mp3: 'MP3', mp4: t('video file') };
+var SAVE_NAMES = { flac: 'FLAC', wav: 'WAV', mp3: 'MP3', mp4: t('video file'), click: t('click track') };
 function savingWork(id, stage, progress) {
   var take = takeById(id) || State.saveTake || {};
   return window.pageWork(t('Saving “{title}”', { title: take.title || t('the take') }), stage, progress);
@@ -15395,20 +15397,228 @@ function hotkeyTake() {
   return takeById(selectedTakeId()) || (State.playing ? takeById(State.playing) : null);
 }
 
-/* J and A by the player: shown once a take is chosen, lit when it has Jam passes or a picture. */
+/* Beat-tracked click over playback: toggled by the C chiclet beside the player (or hotkey C), using cached
+   beat/downbeat times from GET /api/takes/{id}/beats and a Web Audio lookahead woodblock synth. */
+var ClickTrack = {
+  enabled: false,
+  loading: {},
+  cache: {},
+  ctx: null,
+  hiBuf: null,
+  loBuf: null,
+  timer: null,
+  takeId: null,
+  nextIdx: 0,
+  lastTime: -1,
+
+  isLoading: function (takeId) {
+    if (takeId) { return Boolean(this.loading[takeId]); }
+    for (var k in this.loading) {
+      if (Object.prototype.hasOwnProperty.call(this.loading, k)) { return true; }
+    }
+    return false;
+  },
+
+  volume: function () {
+    var audio = $('audio');
+    if (audio && audio.muted) { return 0; }
+    var pct = Number(setting('audio.click_volume', '100'));
+    if (!isFinite(pct) || pct < 0) { pct = 100; }
+    var master = ($('volume') ? Number($('volume').value) : 100) / 100;
+    if (!isFinite(master) || master < 0) { master = 1; }
+    return Math.max(0, Math.min(2.5, (pct / 100) * master));
+  },
+
+  _woodblock: function (ctx, freq1, freq2, tauMs, amp) {
+    var sr = ctx.sampleRate || 48000;
+    var n = Math.max(1, Math.round(0.045 * sr));
+    var buf = ctx.createBuffer(1, n, sr);
+    var out = buf.getChannelData(0);
+    var att = Math.max(1, Math.round(0.0012 * sr));
+    var tau = tauMs / 1000;
+    for (var i = 0; i < n; i++) {
+      var tt = i / sr;
+      var env = Math.exp(-tt / tau);
+      if (i < att) { env *= i / att; }
+      var tone = 0.72 * Math.sin(2 * Math.PI * freq1 * tt) + 0.28 * Math.sin(2 * Math.PI * freq2 * tt);
+      var knock = Math.exp(-tt / 0.0015) * Math.sin(2 * Math.PI * (freq2 * 1.4) * tt);
+      out[i] = (tone * env + 0.25 * knock) * amp;
+    }
+    return buf;
+  },
+
+  ensureAudio: function () {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { return null; }
+    if (!this.ctx) {
+      this.ctx = new AC();
+      this.hiBuf = this._woodblock(this.ctx, 1600, 2550, 11, 0.85);
+      this.loBuf = this._woodblock(this.ctx, 1050, 1680, 9, 0.52);
+    }
+    if (this.ctx.state === 'suspended') { this.ctx.resume().catch(function () {}); }
+    return this.ctx;
+  },
+
+  _findNext: function (beats, now) {
+    var lo = 0, hi = beats.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (beats[mid] < now - 0.012) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  },
+
+  ensureBeats: function (takeId) {
+    var self = this;
+    if (!takeId || self.cache[takeId] || self.loading[takeId]) { return; }
+    self.loading[takeId] = true;
+    paintTakeChiclets();
+    statusLine(t('Finding beats for click track…'), 'wait');
+    var work = null;
+    var workDelay = setTimeout(function () {
+      workDelay = null;
+      if (self.loading[takeId] && typeof window.pageWork === 'function') {
+        work = window.pageWork(t('Click track'), t('Finding beats for click track…'), null, takeId);
+      }
+    }, 250);
+    function clearWork() {
+      if (workDelay) { clearTimeout(workDelay); workDelay = null; }
+      if (work) { work.done(); work = null; }
+    }
+    api('/api/takes/' + encodeURIComponent(takeId) + '/beats').then(function (data) {
+      clearWork();
+      var db = {};
+      (data && data.downbeats || []).forEach(function (d) { db[Math.round(Number(d) * 1000)] = true; });
+      self.cache[takeId] = { beats: (data && data.beats) || [], downbeats: db, bpm: (data && data.bpm) || 0 };
+      delete self.loading[takeId];
+      paintTakeChiclets();
+      if (self.enabled) {
+        statusLine(data && data.bpm ? t('Click track ready ({value} BPM).', { value: Math.round(data.bpm) }) : t('Click track ready.'), 'ok');
+        try { self.sync(true); } catch (err) { /* audio context may not be ready yet */ }
+      }
+    }, function (err) {
+      clearWork();
+      delete self.loading[takeId];
+      if (self.enabled && (State.playing === takeId || (hotkeyTake() && hotkeyTake().id === takeId))) {
+        self.enabled = false;
+        self.stopLoop();
+      }
+      paintTakeChiclets();
+      statusLine(t('Could not find beats: {message}', { message: tr((err && err.message) || String(err)) }), 'bad');
+    });
+  },
+
+  stopLoop: function () {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+  },
+
+  tick: function () {
+    var audio = $('audio');
+    if (!this.enabled || !audio || audio.paused || audio.ended || !State.playing) {
+      this.stopLoop();
+      return;
+    }
+    var id = State.playing;
+    var data = this.cache[id];
+    if (!data) {
+      this.ensureBeats(id);
+      return;
+    }
+    var ctx = this.ensureAudio();
+    if (!ctx || !data.beats.length) { return; }
+    var now = audio.currentTime || 0;
+    if (this.takeId !== id || this.lastTime < 0 || Math.abs(now - this.lastTime) > 0.25) {
+      this.takeId = id;
+      this.nextIdx = this._findNext(data.beats, now);
+    }
+    this.lastTime = now;
+    var vol = this.volume();
+    var rate = (audio.playbackRate && isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1;
+    var lookahead = 0.12 * rate;
+    while (this.nextIdx < data.beats.length && data.beats[this.nextIdx] <= now + lookahead) {
+      var bt = data.beats[this.nextIdx];
+      this.nextIdx += 1;
+      if (vol <= 0.001) { continue; }
+      var when = ctx.currentTime + Math.max(0, (bt - now) / rate);
+      var src = ctx.createBufferSource();
+      src.buffer = data.downbeats[Math.round(bt * 1000)] ? this.hiBuf : this.loBuf;
+      var gain = ctx.createGain();
+      gain.gain.value = vol;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(when);
+    }
+  },
+
+  sync: function (resetPos) {
+    var audio = $('audio');
+    if (!this.enabled || !audio || audio.paused || audio.ended || !State.playing) {
+      this.stopLoop();
+      return;
+    }
+    if (resetPos) { this.lastTime = -1; }
+    if (!this.cache[State.playing]) {
+      this.ensureBeats(State.playing);
+    }
+    this.ensureAudio();
+    this.tick();
+    if (!this.timer) {
+      var self = this;
+      this.timer = setInterval(function () { self.tick(); }, 25);
+    }
+  },
+
+  toggle: function (take) {
+    var target = take || hotkeyTake();
+    var activeId = State.playing || (target && target.id);
+    // If beats are already being analysed for this take, keep click enabled so it lights up as soon as ready.
+    if (activeId && this.loading[activeId]) {
+      this.enabled = true;
+      this.ensureAudio();
+      paintTakeChiclets();
+      return;
+    }
+    if (!this.enabled) {
+      if (!target || !target.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
+      this.enabled = true;
+      this.lastTime = -1;
+      this.ensureAudio();
+      this.ensureBeats(activeId);
+      paintTakeChiclets();
+      this.sync(true);
+    } else {
+      this.enabled = false;
+      this.stopLoop();
+      paintTakeChiclets();
+    }
+  }
+};
+
+/* J, A and C by the player: shown once a take is chosen, lit when it has Jam passes, a picture, or click track on. */
 function paintTakeChiclets() {
   var jam = $('btn-jam-take');
   var art = $('btn-art-take');
+  var clk = $('btn-click-take');
   if (!jam || !art) { return; }
   var take = hotkeyTake();
   jam.classList.toggle('hidden', !take);
   art.classList.toggle('hidden', !take);
+  if (clk) { clk.classList.toggle('hidden', !take); }
   if (!take) { return; }
   var jammed = jamPasses(take.id) > 0;
   jam.classList.toggle('lit', jammed);
   art.classList.toggle('lit', Boolean(take.art));
   jam.title = (jammed ? t('Jam: this take has passes') : t('Jam')) + ' (J)';
   art.title = (take.art ? t('Artwork studio: this take has a picture') : t('Artwork studio')) + ' (A)';
+  if (clk) {
+    var activeId = State.playing || take.id;
+    var loading = ClickTrack.isLoading(activeId);
+    clk.classList.toggle('lit', ClickTrack.enabled);
+    clk.classList.toggle('loading', loading);
+    clk.setAttribute('aria-pressed', ClickTrack.enabled ? 'true' : 'false');
+    clk.title = (loading ? t('Finding beats for click track…')
+      : ClickTrack.enabled ? t('Click track: ON') : t('Click track')) + ' (C)';
+  }
 }
 
 function takeKey(event) {
@@ -15418,10 +15628,10 @@ function takeKey(event) {
     toggleHotkeys();
     return true;
   }
-  if (key.length !== 1 || 'meivntsdja'.indexOf(key) < 0) { return false; }
+  if (key.length !== 1 || 'meivntsdjac'.indexOf(key) < 0) { return false; }
   if (key === 'v' && !event.shiftKey) { return false; }     // V alone is the visualizer; Shift+V is Variations
-  // In playlist view, ignore any take-specific hot keys apart from M for Mastering, J for Jam, and A for Artwork:
-  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a') {
+  // In playlist view, ignore any take-specific hot keys apart from M for Mastering, J for Jam, A for Artwork, and C for Click track:
+  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a' && key !== 'c') {
     return false;
   }
   var take = hotkeyTake();
@@ -15433,6 +15643,11 @@ function takeKey(event) {
   }
   var scored = take.abc && take.abc.length > 50 && take.status !== 'queued' && take.status !== 'running';
   var says = function (why) { statusLine(why, 'bad'); return true; };
+  if (key === 'c') {
+    if (event.shiftKey) { return false; }
+    ClickTrack.toggle(take);
+    return true;
+  }
   if (key === 'a') {
     if (event.shiftKey || (window.Visualizer && window.Visualizer.isOpen)) { return false; }
     if (window.ArtworkStudio) { window.ArtworkStudio.toggleForTake(take); }
@@ -16864,6 +17079,12 @@ function wireTransport() {
       if (take && window.ArtworkStudio) { window.ArtworkStudio.toggleForTake(take); }
     });
   }
+  if ($('btn-click-take')) {
+    $('btn-click-take').addEventListener('click', function () {
+      this.blur();
+      ClickTrack.toggle(hotkeyTake());
+    });
+  }
   if ($('btn-fx-rack')) {
     $('btn-fx-rack').addEventListener('click', function () {
       if (window.Rack) { window.Rack.toggle(); }
@@ -16935,12 +17156,14 @@ function wireTransport() {
       if (name === 'error' || name === 'ended' || name === 'pause') {
         State.auditionLoading = false;
       }
+      if (name === 'play' || name === 'playing') { ClickTrack.sync(true); }
+      if (name === 'pause' || name === 'ended' || name === 'error') { ClickTrack.stopLoop(); }
       updateTimes(); paintTransport(); paintAudition();
     });
   });
   audio.addEventListener('timeupdate', function () { abLoopCheck(); updateTimes(); applyEndFade(); });
-  audio.addEventListener('seeked', applyEndFade);
-  audio.addEventListener('loadedmetadata', applyEndFade);
+  audio.addEventListener('seeked', function () { applyEndFade(); ClickTrack.sync(true); });
+  audio.addEventListener('loadedmetadata', function () { applyEndFade(); ClickTrack.sync(true); });
   wireEndFade();
   audio.addEventListener('seeked', function () { ABLOOP.last = audio.currentTime || 0; });
   if ($('btn-abloop')) { $('btn-abloop').addEventListener('click', abLoopPress); }

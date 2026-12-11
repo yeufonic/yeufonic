@@ -29,6 +29,8 @@
 #                       Defaults to yes on a fresh install, and no on an existing install.
 #   ... --reinstall     with --demos: the Starter Pack again, even when it is installed, to bring back demo takes
 #                       deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
+#   ... --click-track   Beat This! neural beat tracker (MIT, 78 MB) for the click track overlay and MP3 export;
+#                       --no-click-track skips it.  Defaults to yes when not already present, no when present.
 #   ... --check-only    only the system check
 #   ... --skip-models   everything but the 18 GB of models (for testing)
 #   ... --then-open     open this app when setup has finished (the launcher passes itself)
@@ -47,6 +49,7 @@ LORAS=""
 VOICES=""
 DEMOS=""
 REINSTALL=0
+CLICK_TRACK=""
 ENGINE_CHOICE=""
 CPP_MODEL=""
 while [ $# -gt 0 ]; do
@@ -66,6 +69,8 @@ while [ $# -gt 0 ]; do
     --demos) DEMOS=yes; shift ;;
     --no-demos) DEMOS=no; shift ;;
     --reinstall) REINSTALL=1; shift ;;
+    --click-track) CLICK_TRACK=yes; shift ;;
+    --no-click-track) CLICK_TRACK=no; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
     --skip-models) SKIP_MODELS=1; shift ;;
     --then-open) THEN_OPEN="$2"; shift 2 ;;
@@ -620,6 +625,34 @@ fi
 [ "$DEMOS" = yes ] || DEMOS=no
 say "Starter Pack: $DEMOS"
 
+# Click track (Beat This!): defaults to yes if not already present, no if already present.
+HAS_CLICK_TRACK=0
+[ -f "$INSTALL_DIR/data/models/beat_this/final0.ckpt" ] && HAS_CLICK_TRACK=1
+ask_click_track() {
+  say ""
+  say "Click track (Beat This!, optional)"
+  say "  Beat-tracked click overlay and MP3 export on the CPU (MIT, 78 MB)."
+  printf 'Download Beat This! for the click track? [Y/n] '
+  local answer=""
+  read -r answer || answer=""
+  case "$answer" in [nN]*) CLICK_TRACK=no ;; *) CLICK_TRACK=yes ;; esac
+}
+if [ -n "$CLICK_TRACK" ]; then
+  :
+elif [ "$HAS_CLICK_TRACK" -eq 1 ]; then
+  CLICK_TRACK=no
+elif [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
+  ask_click_track
+else
+  CLICK_TRACK=yes
+fi
+[ "$CLICK_TRACK" = yes ] || CLICK_TRACK=no
+if [ "$HAS_CLICK_TRACK" -eq 1 ] && [ "$CLICK_TRACK" = no ]; then
+  say "Click track: installed"
+else
+  say "Click track: $CLICK_TRACK"
+fi
+
 # The engine: ComfyUI unless yue2.cpp was chosen, now or before.
 if [ -n "$ENGINE_CHOICE" ]; then
   case "$ENGINE_CHOICE" in
@@ -998,6 +1031,16 @@ if [ "$SKIP_MODELS" -eq 0 ]; then
   done <<EOF
 $(soundfont_list)
 EOF
+fi
+
+# --------------------------------------------------------------- click track
+if [ "$CLICK_TRACK" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
+  step "Click track (Beat This!)"
+  mkdir -p "$DATA/models/beat_this"
+  get_verified "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt" \
+    "$DATA/models/beat_this/final0.ckpt" 81058141 \
+    "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331" \
+    "$HF/pshields/yeufonic-beat-this/resolve/main/final0.ckpt"
 fi
 
 # ----------------------------------------------------------- recorded voices

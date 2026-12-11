@@ -839,6 +839,7 @@
           <div class="hotkey-row"><span class="hk-keys"><kbd>E</kbd></span><span class="hk-desc">Open chosen take in editor</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>J</kbd></span><span class="hk-desc">Open chosen take in Jam</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>A</kbd></span><span class="hk-desc">Artwork studio for chosen take; again to close</span></div>
+          <div class="hotkey-row"><span class="hk-keys"><kbd>C</kbd></span><span class="hk-desc">Toggle click track over playback</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>I</kbd></span><span class="hk-desc">Take details: prompt, seed, tags, with Copy</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>N</kbd></span><span class="hk-desc">Normalise take, or undo normalisation</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>T</kbd></span><span class="hk-desc">Try more takes with chosen take's score</span></div>
@@ -1532,6 +1533,7 @@
           <button type="button" data-format="wav" role="radio">WAV</button>
           <button type="button" data-format="mp3" role="radio">MP3, 320 kbps</button>
           <button type="button" data-format="mp4" role="radio" id="save-video" class="hidden" title="The song with its picture, as a video: messaging apps send it as one">Video</button>
+          <button type="button" data-format="click" role="radio" id="save-click" title="A beat-tracked click track (MP3) following this take's timing">Click track</button>
           <button type="button" data-format="daw" role="radio" id="save-daw" title="One zip for a DAW: the audio as a 24-bit WAV, its stems, the score as MIDI and ABC, a chord chart and the recipe">For a DAW</button>
         </div>
       </div>
@@ -1908,6 +1910,7 @@
     <button class="help-chiclet-btn" id="btn-hotkeys" title="Hot keys (?)" aria-label="Hot keys">
       <span class="help-chiclet-q">?</span>
     </button>
+    <button class="take-chiclet-btn click-chiclet-btn hidden" id="btn-click-take" title="Click track (C)" aria-label="Click track" aria-pressed="false">C</button>
     <button class="take-chiclet-btn jam-chiclet-btn hidden" id="btn-jam-take" title="Jam (J)" aria-label="Jam">J</button>
     <button class="take-chiclet-btn art-chiclet-btn hidden" id="btn-art-take" title="Artwork studio (A)" aria-label="Artwork studio">A</button>
     <button class="rack-chiclet-btn" id="btn-fx-rack" title="Mastering Rack (Vintage EQ, Compressor, Limiter)" aria-label="Mastering Rack">

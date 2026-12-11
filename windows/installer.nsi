@@ -104,6 +104,7 @@ Var FiboText        ; the same for FIBO 2.0
 Var LorasText       ; the same for the style LoRAs
 Var VoicesText      ; the same for recorded voices
 Var DemosText       ; the same for the Starter Pack demo songs
+Var ClickTrackText  ; the same for the Beat This! click track model
 
 ; Interactive installs launch our bespoke dark-themed WPF wizard (installer-ui.ps1) with zero
 ; NSIS window flash; silent installs (/S) skip the custom page and run the headless sections below.
@@ -404,6 +405,12 @@ Section "Starter Pack (demo songs)" SecDemos
   ; installs; unticked by default for existing Yeufonic users.
 SectionEnd
 
+Section "Click track (Beat This!)" SecClickTrack
+  AddSize 80000
+  ; No files: setup.ps1 is told whether to fetch the Beat This! beat tracker checkpoint (MIT, 78 MB) into
+  ; data\models\beat_this\final0.ckpt.  Ticked by default when not already present; unticked when present.
+SectionEnd
+
 Section "-Setup"
   ${If} ${SectionIsSelected} ${SecLyrics}
     StrCpy $1 ""
@@ -483,6 +490,12 @@ Section "-Setup"
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Demos" 0
   ${EndIf}
+  ${If} ${SectionIsSelected} ${SecClickTrack}
+    StrCpy $1 "$1 -ClickTrack"
+    WriteRegDWORD HKCU "Software\${REGNAME}" "ClickTrack" 1
+  ${Else}
+    WriteRegDWORD HKCU "Software\${REGNAME}" "ClickTrack" 0
+  ${EndIf}
   ; Remembered, so an update offers the same choice again.
   ${If} ${SectionIsSelected} ${SecLyrics}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Lyrics" 1
@@ -541,6 +554,7 @@ LangString DESC_Fibo ${LANG_ENGLISH} "Bria's FIBO 2.0 with its turbo add-on: dra
 LangString DESC_Loras ${LANG_ENGLISH} "39 style LoRAs by their authors: chanson, canzone, Bulgarian voices, qawwali, militant reggae, J-pop, dream pop, old school hip-hop and 16 concept sliders, each with its trigger word and suggested strengths. CC BY-NC 4.0, credited in the guide. Download size: 3.8 GB."
 LangString DESC_Voices ${LANG_ENGLISH} "Recorded voices: train a singer's voice from recordings, your own sung into the built-in recorder or a corpus's songs, and have a take sung in it. Runs beside the engine, on the graphics card. Download size: about 4 GB."
 LangString DESC_Demos ${LANG_ENGLISH} "Curated Starter Pack in a 'Starter Pack' space: ready-to-play and editable demo takes with artwork, mastering settings, a cover recording, a voice and their style LoRAs (skips any LoRA or voice already installed). Download size: about 1.7 GB."
+LangString DESC_ClickTrack ${LANG_ENGLISH} "Beat This! neural beat tracker (MIT) for the live click track overlay and MP3 export on the CPU. Download size: 78 MB."
 LangString DESC_Lyrics ${LANG_ENGLISH} "Gemma 4, for lyric drafts and song analysis on this PC. Leave it out if you intend to configure an external LLM. This will save an 8 GB download."
 ; The section of the item highlighted in the list (the one last clicked, or moved to with the keys), or -1.
 ; The installer keeps each item's section in its lParam.
@@ -586,6 +600,7 @@ Function .onMouseOverSection
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLoras} $LorasText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVoices} $VoicesText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDemos} $DemosText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecClickTrack} $ClickTrackText
   ${EndIf}
 FunctionEnd
 
@@ -753,6 +768,16 @@ Function .onInit
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $DemosText "$(DESC_Demos)"
+    StrCpy $ClickTrackText "$(DESC_ClickTrack)"
+    ; Click track model: ticked by default if not already present, unticked if already present.
+    ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
+      !insertmacro UnselectSection ${SecClickTrack}
+      SectionSetSize ${SecClickTrack} 0
+      SectionSetText ${SecClickTrack} "Click track (installed)"
+      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing needs to be downloaded for it."
+    ${Else}
+      !insertmacro SelectSection ${SecClickTrack}
+    ${EndIf}
     ; Starter Pack: unticked by default for existing Yeufonic users (they can tick it to opt in).
     !insertmacro UnselectSection ${SecDemos}
     ${If} ${FileExists} "$INSTDIR\state\starter-pack.done"
@@ -847,6 +872,13 @@ Function .onInit
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $DemosText "$(DESC_Demos)"
+    StrCpy $ClickTrackText "$(DESC_ClickTrack)"
+    ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
+      !insertmacro UnselectSection ${SecClickTrack}
+      SectionSetSize ${SecClickTrack} 0
+      SectionSetText ${SecClickTrack} "Click track (installed)"
+      StrCpy $ClickTrackText "The Beat This! click track model is already on this PC, so nothing needs to be downloaded for it."
+    ${EndIf}
     ${If} ${FileExists} "$INSTDIR\data\yue2.sqlite"
       ; An existing library kept from an earlier install: leave Starter Pack unticked by default.
       !insertmacro UnselectSection ${SecDemos}

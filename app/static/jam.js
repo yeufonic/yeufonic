@@ -2811,7 +2811,10 @@
         '</div>' +
         '<span class="jam-col-meta">' + metaLabel + '</span>' +
       '</div>' +
-      '<div class="jam-hist-list">' + cards + '</div>';
+      '<div class="jam-hist-list">' + cards + '</div>' +
+      (JamSync.enabled
+        ? '<p class="jam-hist-hint">' + t('Hotkeys: 0 for Seed, 1-9 for passes 1-9, Shift+0-9 for passes 10-19.') + '</p>'
+        : '');
     keptScroll();
   }
 

@@ -413,11 +413,11 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
     <Style x:Key="AddonCheck" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#f4f4f7"/>
-      <Setter Property="Margin" Value="0,0,0,7"/>
+      <Setter Property="Margin" Value="0,0,0,6"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="bd" CornerRadius="9" Background="#1a1a21" BorderBrush="#2a2a36" BorderThickness="1.2" Padding="11,8">
+            <Border x:Name="bd" CornerRadius="9" Background="#1a1a21" BorderBrush="#2a2a36" BorderThickness="1.2" Padding="11,7">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
@@ -777,7 +777,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
             </StackPanel>
           </Grid>
 
-          <!-- RIGHT COLUMN: Optional Add-ons (all 6 visible, zero scrolling) -->
+          <!-- RIGHT COLUMN: Optional Add-ons (all 7 visible, zero scrolling) -->
           <Grid Grid.Column="2">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
@@ -840,7 +840,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                 </Grid>
               </CheckBox>
 
-              <CheckBox x:Name="ChkDemos" Style="{StaticResource AddonCheck}" Margin="0">
+              <CheckBox x:Name="ChkDemos" Style="{StaticResource AddonCheck}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel>
@@ -848,6 +848,17 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                     <TextBlock Text="Ready-to-play demo takes, artwork, voice &amp; style LoRAs" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
                   </StackPanel>
                   <TextBlock x:Name="SizeDemos" Grid.Column="1" Text="1.7 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+              </CheckBox>
+
+              <CheckBox x:Name="ChkClickTrack" Style="{StaticResource AddonCheck}" Margin="0">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Click track (Beat This!)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Beat-tracked click overlay &amp; MP3 export on CPU" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SizeClickTrack" Grid.Column="1" Text="78 MB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
               </CheckBox>
             </StackPanel>
@@ -1006,6 +1017,7 @@ $ChkFibo        = Ctrl 'ChkFibo'
 $ChkLoras       = Ctrl 'ChkLoras'
 $ChkVoices      = Ctrl 'ChkVoices'
 $ChkDemos       = Ctrl 'ChkDemos'
+$ChkClickTrack  = Ctrl 'ChkClickTrack'
 $ChkLaunchNow   = Ctrl 'ChkLaunchNow'
 
 $TxtInstallDir  = Ctrl 'TxtInstallDir'
@@ -1039,7 +1051,8 @@ $script:StepMap = @(
     @{ Match = '^==\s*Whisper';                  Pct = 83; Label = 'Downloading Whisper model...' }
     @{ Match = '^==\s*Gemma';                    Pct = 88; Label = 'Downloading Gemma 4 for lyric drafts...' }
     @{ Match = '^==\s*SoundFonts';               Pct = 92; Label = 'Downloading SoundFonts...' }
-    @{ Match = '^==\s*Starter Pack';             Pct = 95; Label = 'Downloading Starter Pack demo songs...' }
+    @{ Match = '^==\s*Click track';              Pct = 94; Label = 'Downloading Beat This! click track model...' }
+    @{ Match = '^==\s*Starter Pack';             Pct = 96; Label = 'Downloading Starter Pack demo songs...' }
     @{ Match = '^==\s*Finished';                 Pct = 99; Label = 'Finishing up...' }
 )
 
@@ -1107,6 +1120,7 @@ function Get-InstalledFlags([string]$Dir) {
         Loras       = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\loras\chnsn_cabaret.safetensors')
         Voices      = Test-Path (Join-Path $Dir 'voice\venv\Scripts\python.exe')
         Demos       = Test-Path (Join-Path $Dir 'state\starter-pack.done')
+        ClickTrack  = Test-Path (Join-Path $Dir 'data\models\beat_this\final0.ckpt')
     }
 }
 
@@ -1194,8 +1208,9 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizePictures' $inst.Pictures 8.2
     Set-SizeLabel 'SizeFibo'     $inst.Fibo     15.6
     Set-SizeLabel 'SizeLoras'    $inst.Loras    3.8
-    Set-SizeLabel 'SizeVoices'   $inst.Voices   4.0
-    Set-SizeLabel 'SizeDemos'    $inst.Demos    1.7
+    Set-SizeLabel 'SizeVoices'     $inst.Voices     4.0
+    Set-SizeLabel 'SizeDemos'      $inst.Demos      1.7
+    Set-SizeLabel 'SizeClickTrack' $inst.ClickTrack 0.076
 
     Update-DownloadTotal
 }
@@ -1222,8 +1237,9 @@ function Update-DownloadTotal {
     if ($ChkPictures.IsChecked) { if (-not $inst.Pictures) { $total += 8.2 } }
     if ($ChkFibo.IsChecked)     { if (-not $inst.Fibo)     { $total += 15.6 } }
     if ($ChkLoras.IsChecked)    { if (-not $inst.Loras)    { $total += 3.8 } }
-    if ($ChkVoices.IsChecked)   { if (-not $inst.Voices)   { $total += 4.0 } }
-    if ($ChkDemos.IsChecked)    { if (-not $inst.Demos)    { $total += 1.7 } }
+    if ($ChkVoices.IsChecked)     { if (-not $inst.Voices)     { $total += 4.0 } }
+    if ($ChkDemos.IsChecked)      { if (-not $inst.Demos)      { $total += 1.7 } }
+    if ($ChkClickTrack.IsChecked) { if (-not $inst.ClickTrack) { $total += 0.076 } }
 
     $engineLabel = if ($isCpp) { 'yue2.cpp' } else { 'ComfyUI' }
     if ($total -le 0.05) {
@@ -1436,7 +1452,8 @@ function Start-Installation {
     if ($ChkFibo.IsChecked)     { $argsList.Add('-Fibo');     Set-RegDword $RegSoft 'Fibo' 1 }     else { Set-RegDword $RegSoft 'Fibo' 0 }
     if ($ChkLoras.IsChecked)    { $argsList.Add('-Loras');    Set-RegDword $RegSoft 'Loras' 1 }    else { Set-RegDword $RegSoft 'Loras' 0 }
     if ($ChkVoices.IsChecked)   { $argsList.Add('-Voices');   Set-RegDword $RegSoft 'Voices' 1 }   else { Set-RegDword $RegSoft 'Voices' 0 }
-    if ($ChkDemos.IsChecked)    { $argsList.Add('-Demos');    Set-RegDword $RegSoft 'Demos' 1 }    else { Set-RegDword $RegSoft 'Demos' 0 }
+    if ($ChkDemos.IsChecked)      { $argsList.Add('-Demos');      Set-RegDword $RegSoft 'Demos' 1 }      else { Set-RegDword $RegSoft 'Demos' 0 }
+    if ($ChkClickTrack.IsChecked) { $argsList.Add('-ClickTrack'); Set-RegDword $RegSoft 'ClickTrack' 1 } else { Set-RegDword $RegSoft 'ClickTrack' 0 }
     if ($SetupArgs) {
         foreach ($tok in ($SetupArgs -split '\s+' | Where-Object { $_ })) { $argsList.Add($tok) }
     }
@@ -1582,15 +1599,17 @@ if ($Updating) {
     $ChkPictures.IsChecked = ($initInst.Pictures -or ([int](Get-RegValue $PrevReg 'Pictures' 0) -eq 1))
     $ChkFibo.IsChecked     = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
     $ChkLoras.IsChecked    = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
-    $ChkVoices.IsChecked   = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
-    $ChkDemos.IsChecked    = $false
+    $ChkVoices.IsChecked     = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
+    $ChkDemos.IsChecked      = $false
+    $ChkClickTrack.IsChecked = -not $initInst.ClickTrack
 } else {
-    $ChkLyrics.IsChecked   = $true
-    $ChkPictures.IsChecked = $false
-    $ChkFibo.IsChecked     = $false
-    $ChkLoras.IsChecked    = $false
-    $ChkVoices.IsChecked   = $true
-    $ChkDemos.IsChecked    = -not (Test-Path (Join-Path $InstallDir 'data\yue2.sqlite'))
+    $ChkLyrics.IsChecked     = $true
+    $ChkPictures.IsChecked   = $false
+    $ChkFibo.IsChecked       = $false
+    $ChkLoras.IsChecked      = $false
+    $ChkVoices.IsChecked     = $true
+    $ChkDemos.IsChecked      = -not (Test-Path (Join-Path $InstallDir 'data\yue2.sqlite'))
+    $ChkClickTrack.IsChecked = -not $initInst.ClickTrack
 }
 
 $RadComfy.IsChecked = ($InitEngine -ne 'yue2cpp')
@@ -1631,7 +1650,7 @@ $tierChanged = {
     Update-DownloadTotal
 }
 foreach ($r in @($RadTier1, $RadTier2, $RadTier3, $RadTier4)) { $r.Add_Checked($tierChanged) }
-foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkDemos)) {
+foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkDemos, $ChkClickTrack)) {
     $c.Add_Checked({ Update-DownloadTotal })
     $c.Add_Unchecked({ Update-DownloadTotal })
 }

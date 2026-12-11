@@ -43,7 +43,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -124,6 +124,15 @@ SETTINGS_SPEC: list[dict] = [
         "options": [{"value": str(seconds), "label": f"{seconds} seconds"} for seconds in (2, 3, 5, 8, 10, 15, 20)],
         "help": "How long the fade-out is when you turn it on for a take in the player, to soften an ending that stops "
                 "abruptly. Each take's own length can be changed there.",
+    },
+    {
+        "key": "audio.click_volume",
+        "group": "audio",
+        "label": "Click track volume",
+        "type": "select",
+        "default": "100",
+        "options": [{"value": str(pct), "label": f"{pct}%"} for pct in (20, 40, 60, 80, 100, 125, 150, 175, 200)],
+        "help": "How loud the beat-tracked click plays over a take when the C button in the player is on.",
     },
     {
         "key": "jam.pass_seconds",
@@ -6395,13 +6404,22 @@ SAVE_FORMATS = {
 }
 # And as a video: the take's picture for the length of the song, to send where a video travels better than audio.
 VIDEO_FORMAT = "mp4"
+# And a beat-tracked click track (MP3) following the take's exact timing, for DAWs and backing-track players.
+CLICK_FORMAT = "click"
 
 
 def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None) -> None:
-    """The file a Save hands over: the audio in an audio format with its tags, or the video with the take's
-    picture.  `deep` is a 24-bit source (the rack's mastered render), which a WAV keeps rather than being cut
-    to 16 bits; a FLAC follows its source's depth by itself.  Raises HTTPException 409 for a video of a take
-    with no picture."""
+    """The file a Save hands over: the audio in an audio format with its tags, the video with the take's
+    picture, or a beat-tracked click track MP3.  `deep` is a 24-bit source (the rack's mastered render), which a WAV
+    keeps rather than being cut to 16 bits; a FLAC follows its source's depth by itself.  Raises HTTPException 409
+    for a video of a take with no picture."""
+    if fmt == CLICK_FORMAT:
+        try:
+            hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
+            clicktrack.write_click_mp3(src, out, title=take["title"] or "", progress=progress, hint_bpm=hint)
+        except clicktrack.ClickTrackError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return
     words = library.sung_words(take["kind"], take["lyrics"])
     if fmt == VIDEO_FORMAT:
         shown = artwork.shown_path(take_id, take["parent_id"])   # the picture its card shows
@@ -6427,8 +6445,8 @@ def _end_fade_of(take) -> float | None:
 
 
 def _save_format(format: str | None) -> str | None:
-    if format and format not in SAVE_FORMATS and format != VIDEO_FORMAT:
-        raise HTTPException(400, "the format must be flac, wav, mp3 or mp4")
+    if format and format not in SAVE_FORMATS and format not in (VIDEO_FORMAT, CLICK_FORMAT):
+        raise HTTPException(400, "the format must be flac, wav, mp3, mp4 or click")
     return format
 
 
@@ -6508,9 +6526,11 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     token = uuid.uuid4().hex
     safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
-    out = config.WORK_DIR / f"save-{take_id}-{token[:8]}.{fmt}"
+    ext = "mp3" if fmt == CLICK_FORMAT else fmt
+    out = config.WORK_DIR / f"save-{take_id}-{token[:8]}.{ext}"
+    name = f"{safe} - click.mp3" if fmt == CLICK_FORMAT else f"{safe}.{fmt}"
     entry = {"take_id": take_id, "format": fmt, "state": "working", "progress": 0.0, "error": None, "created": now,
-             "path": str(out), "name": f"{safe}.{fmt}", "recipe": body.recipe, "recording": body.recording}
+             "path": str(out), "name": name, "recipe": body.recipe, "recording": body.recording}
     _DOWNLOADS[token] = entry
 
     def progress(fraction: float) -> None:
@@ -6550,10 +6570,25 @@ def download_file(token: str) -> FileResponse:
     out = Path(entry["path"])
     if entry["recipe"]:
         return _with_recipe(entry["take_id"], out, entry["name"], recording=entry["recording"])
-    media = "video/mp4" if entry["format"] == VIDEO_FORMAT else SAVE_FORMATS[entry["format"]][0]
+    media = ("video/mp4" if entry["format"] == VIDEO_FORMAT
+             else "audio/mpeg" if entry["format"] == CLICK_FORMAT
+             else SAVE_FORMATS[entry["format"]][0])
     return FileResponse(out, media_type=media, filename=entry["name"],
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
                         background=BackgroundTask(out.unlink, missing_ok=True))
+
+
+@app.get("/api/takes/{take_id}/beats")
+async def take_beats(take_id: str) -> dict:
+    """Detected beat and downbeat times (seconds) for a take, cached beside the audio."""
+    take = one("SELECT audio_path, abc FROM takes WHERE id = ?", (take_id,))
+    if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
+        raise HTTPException(404, "no audio for this take")
+    hint = clicktrack.parse_abc_bpm(take["abc"])
+    try:
+        return await asyncio.to_thread(clicktrack.detect_beats, Path(take["audio_path"]), hint_bpm=hint)
+    except clicktrack.ClickTrackError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 # ------------------------------------------------------------------ a take's recipe (#58)

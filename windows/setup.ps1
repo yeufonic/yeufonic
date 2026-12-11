@@ -3,7 +3,7 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]] [-ClickTrack]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
@@ -25,6 +25,7 @@
 #                         settings, cover recording, voice and style LoRAs (about 1.7 GB; skips files already present)
 #   ... -Reinstall        with -Demos: the Starter Pack again, even when it is installed, to bring back demo takes
 #                         deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
+#   ... -ClickTrack       Beat This! neural beat tracker (MIT, 78 MB) for the click track overlay and MP3 export
 #   ... -CheckOnly        only the system check
 #   ... -SkipModels       everything but the 18 GB of models (for testing)
 
@@ -43,6 +44,7 @@ param(
     [switch]$Voices,
     [switch]$Demos,
     [switch]$Reinstall,
+    [switch]$ClickTrack,
     [switch]$CheckOnly,
     [switch]$SkipModels
 )
@@ -54,7 +56,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -598,6 +600,14 @@ $SoundFontFiles = @(
        Url = 'https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2'
        Sha = '9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd'; Size = 155405818 }
 )
+# Beat This! neural beat tracker (CPJKU, MIT) for the live click track overlay and MP3 export.
+# Fetched from our Hugging Face mirror first, falling back to CPJKU upstream.
+$ClickTrackFile = @{
+    Name = 'Beat This! beat tracker (click track)'; File = 'final0.ckpt'
+    Copy = "$HF/pshields/yeufonic-beat-this/resolve/main/final0.ckpt"
+    Url  = 'https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt'
+    Sha  = '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331'; Size = 81058141
+}
 
 # ------------------------------------------------------------------- helpers
 function Say([string]$text, [string]$colour = 'Gray') { Write-Host $text -ForegroundColor $colour }
@@ -1248,6 +1258,16 @@ if (-not $SkipModels) {
         Say $sf.Name 'White'
         Get-Verified $sf (Join-Path $sf2Dir $sf.File)
     }
+}
+
+# --------------------------------------------------------------- click track
+if ($ClickTrack -and -not $SkipModels) {
+    Step "Click track (Beat This!)"
+    $btDir = Join-Path $dataDir 'models\beat_this'
+    New-Item -ItemType Directory -Force -Path $btDir | Out-Null
+    Say ''
+    Say $ClickTrackFile.Name 'White'
+    Get-Verified $ClickTrackFile (Join-Path $btDir $ClickTrackFile.File)
 }
 
 # -------------------------------------------------------------- starter pack

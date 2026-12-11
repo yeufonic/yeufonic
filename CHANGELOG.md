@@ -37,6 +37,28 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Beat-tracked click track (C) and click track MP3 export.** Toggle **C** beside the main player (or press **C**) to
+  hear a live woodblock click synced to the take's actual audio timing with accented downbeats, or export a 0:00-aligned
+  MP3 via **Save → Click track** for DAWs and backing-track players. Uses Beat This! (MIT) on the CPU with dynamic
+  programming postprocessing so timing stays locked without double-clicks or drift, resolves 2× / ½× metrical octave
+  ambiguity against the take's ABC score `Q:` tempo when present, caches beats beside the audio (`<take>.beats.json`),
+  scales with playback speed, and adds a **Click track volume** setting (20% to 200%) under **Settings → Audio, Takes &
+  Stems**. The 78 MB model checkpoint is offered as an optional component in the Windows, Linux, macOS, and Docker
+  installers/updaters (ticked by default when missing, unticked when already installed, using a Hugging Face mirror
+  first with upstream fallback), and also downloads on demand if omitted at install time.
+- **Tighter vocal harmony word tracking and audition boundaries.** Vocal harmony word alignment now trims Whisper
+  decay-tail start bleed before snapping section boundaries, falls back to detected vocal phrase starts after wordless
+  bridges or hummed sections so the next section's opening lines do not creep in, includes repeated chorus lines in the
+  **Words** panel, and clamps section audition windows against adjacent sung phrases so neighbouring sections do not
+  bleed into auditions.
+- **Starter Pack vocal harmony preservation.** Starter Pack packaging and import now carry `vocal_harmony` settings and
+  the dry lead stem (`harmony/dry.flac`) so vocal harmony demo takes open with their full section/word mix editable and
+  auditionable without re-rendering.
+- **Jam Roll History hotkey hint.** Added an italic single-line shortcut reminder at the bottom of Roll History
+  (`Hotkeys: 0 for Seed, 1-9 for passes 1-9, Shift+0-9 for passes 10-19.`), shown whenever Sync is turned on.
+
 ## 0.0.85 (2026-12-10)
 
 - **Write style.** A **Write style** button beside **Choose a style…** and **Save** under the Style box (enabled once

@@ -131,6 +131,17 @@ differ, the publisher's terms apply.
   Installed in the app image; the weights are downloaded on first use.
 - Official licence: [Demucs LICENSE](https://github.com/facebookresearch/demucs/blob/main/LICENSE)
 
+### Beat This! (beat-tracked click track)
+
+- By Institute of Computational Perception, JKU Linz (CPJKU), with RoFormer attention adapted from
+  [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer). Code and weights (`final0.ckpt`): **MIT**.
+  Source: [CPJKU/beat_this](https://github.com/CPJKU/beat_this).
+  Inference code lives in `app/clicktrack.py`; the ~78 MB weights are downloaded into `data/models/beat_this/` on
+  first click-track use, fetched first from an unchanged copy at
+  [pshields/yeufonic-beat-this](https://huggingface.co/pshields/yeufonic-beat-this) with CPJKU's own host as the
+  fallback (either must match the same SHA-256 checksum).
+- Official licence: [Beat This! LICENSE](https://github.com/CPJKU/beat_this/blob/main/LICENSE)
+
 ## Software
 
 ### Signalsmith Stretch (vocal harmony's pitch shifter)
