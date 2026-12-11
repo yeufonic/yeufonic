@@ -452,6 +452,7 @@ def test_starter_pack_preserves_vocal_harmony_and_dry_stem(tmp_path):
 
     dist_dir = tmp_path / "dist"
     manifest = builder.build_pack(src_data, src_models, dist_dir)
+    assert all(manifest["pack_id"][:8] in b["path"] for b in manifest["bundles"])
 
     # Stage into config.DATA_DIR/starter-pack and import
     stage = config.DATA_DIR / "starter-pack"

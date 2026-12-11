@@ -437,10 +437,13 @@ def build_pack(
         part_size += fsize
 
     # FLAC and PNG are already compressed, so ZIP_STORED for media keeps packing fast;
-    # compress JSON/text with ZIP_DEFLATED.
+    # compress JSON/text with ZIP_DEFLATED.  Include the short pack_id in every bundle
+    # filename so CDN edge caches (Cloudflare R2) can never serve a stale zip against a
+    # newly published manifest.json.
     manifest_bundles: list[dict[str, Any]] = []
+    tag = pack_id[:8]
     for idx, part_members in enumerate(parts, start=1):
-        bundle_name = "starter-pack.zip" if len(parts) == 1 else f"starter-pack-{idx}.zip"
+        bundle_name = f"starter-pack-{tag}.zip" if len(parts) == 1 else f"starter-pack-{tag}-{idx}.zip"
         bundle_path = out_dir / bundle_name
         with zipfile.ZipFile(bundle_path, "w") as zf:
             if idx == 1:

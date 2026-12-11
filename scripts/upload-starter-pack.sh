@@ -96,7 +96,7 @@ PY
   upload_one "$rel" "public, max-age=86400" 0
 done
 
-upload_one "manifest.json" "public, max-age=300" 1
+upload_one "manifest.json" "public, max-age=60" 1
 
 # Optional: mirror the same Starter Pack directory to Hugging Face (pshields/yeufonic-starter-pack)
 # as a non-Cloudflare fallback for users behind ISP Cloudflare throttling (set UPLOAD_HF=1).
