@@ -178,9 +178,10 @@ die in der App trainiert wurden. Sie spielen auf dieser Seite, und die MP3s lass
   Struktur Abschnitt für Abschnitt auf, gib jedem Abschnitt eine Dauer oder lass YuE2 entscheiden. Wird zusammen mit
   der LoRA ar_lora_inst_v3abc_comfyui.safetensors von Mothersuperior verwendet. Oder wähle eine Aufnahme, und ihre
   Partitur wird gespielt, samt Abschnitten, wobei eine gesungene Melodie von einem Instrument gespielt wird.
-- **Songtexte aus einem Satz entwerfen.** Sag, worum es im Song geht, und wähle eine Struktur. Gemma 4
-  schreibt einen ersten Entwurf im Abschnittsaufbau von YuE2, oder du rufst ein externes LLM auf, wenn du
-  eines in den Einstellungen eingerichtet hast.
+- **Songtexte und Stile mit einem LLM entwerfen.** Sag, worum es im Song geht, und wähle eine Struktur für **Songtext schreiben**,
+  oder tippe eine kurze Idee ins Feld Stil und drücke **Stil schreiben**, um sie zu einem reichhaltigen, detaillierten musikalischen
+  Stil-Prompt auszubauen (Subgenre, Instrumente, Rhythmus, Tempo, Produktion, Stimmung und Gesang). Beide nutzen Gemma 4 lokal oder das
+  in den Einstellungen eingerichtete externe LLM.
 - **Wähle die Interpretation.** Sechs Arten, dieselbe Partitur zu rendern, von Eng bis Weit, und
   **Variationen** rendert einen Take in den anderen, damit du sie nach Gehör vergleichen kannst.
 - **Wähle die Stimme.** Chips setzen weiblich, männlich oder Duett und einen Stimmcharakter. YuE2 hat keinen Gesangs-
@@ -237,6 +238,12 @@ die in der App trainiert wurden. Sie spielen auf dieser Seite, und die MP3s lass
   des Songs zeigt und das Messenger wie WhatsApp als Video senden und abspielen statt als Datei.
 - **Einen Take für eine DAW speichern.** Ein ZIP mit dem Take als 24-Bit-WAV, seinen Stems, der Partitur als MIDI und ABC, einer
   Akkordtabelle mit Tempo und Tonart und dem Rezept, um in einer DAW weiterzumachen.
+- **Beat-getrackte Klick-Spur (C).** Schalte **C** neben dem Player um (oder drücke **C**), um einen Live-Woodblock-Klick zu hören,
+  der dem tatsächlichen Timing des Takes folgt (betonte Einsen), oder hake **Klick-Spur beifügen** unter **Speichern** an, um deinem
+  Download eine ab 0:00 ausgerichtete MP3 beizulegen (zusammen mit FLAC, WAV, MP3 oder Video gezippt, direkt in das ZIP von **Für eine DAW**
+  gepackt oder allein gespeichert, wenn kein Format gewählt ist). Läuft
+  auf der CPU mit Beat This! (MIT), löst Tempo-Mehrdeutigkeiten (2× / ½×) anhand des `Q:`-Headers der Partitur auf, sofern vorhanden,
+  und speichert erkannte Beats neben dem Audio zwischen. Stelle ihren Pegel (20 %–200 %) unter **Einstellungen → Audio, Takes & Stems** ein.
 - **Mehr versuchen und Vergleichen.** Einen Take noch einmal mit einer Reihe neuer Seeds rendern oder mit anderen Planer-Stärken
   der LoRA, dann die angehakten vom selben Punkt im Song gegeneinander abspielen, mit
   angeglichener Lautheit und optionalem Blindhören.
@@ -262,7 +269,7 @@ die in der App trainiert wurden. Sie spielen auf dieser Seite, und die MP3s lass
   in allen. Hake mehrere Karten an, und eine Schaltfläche entfernt sie alle. Einzelne Tasten wirken auf den gewählten Take:
   Mastering, Bearbeiten, Details, Normalisieren, Variationen, Mehr versuchen, Stern und Löschen.
 - **Ein Player, der in jeder Ansicht bleibt.** Eine echte Wellenform, auf die du zum Springen klickst, voriger und nächster durch
-  die Bibliothek (oder die Durchgänge im Roll-Verlauf in Jam), Sprünge um zehn Sekunden, Wiederholen, A–B-Schleife, Geschwindigkeit und Lautstärke und eine Ausblendung für einen Take, der abrupt endet (beim Abspielen zu hören, in eine gespeicherte Datei geschrieben), mit Tastenkürzeln. Der Player unten bleibt sichtbar und ununterbrochen, wenn du Jam oder den Editor öffnest oder schließt, und ein Klick auf den spielenden Titel unten links (der pulsiert, während Audio läuft) springt immer direkt zum gerade spielenden Take — oder öffnet seine Jam-Seite wieder, wenn ein Jam-Durchgang spielt. Die Schaltflächen **J** und **A** daneben öffnen den gewählten Take in Jam oder im Artwork-Studio und leuchten, wenn er Jam-Durchgänge oder ein Bild hat.
+  die Bibliothek (oder die Durchgänge im Roll-Verlauf in Jam), Sprünge um zehn Sekunden, Wiederholen, A–B-Schleife, Geschwindigkeit und Lautstärke und eine Ausblendung für einen Take, der abrupt endet (beim Abspielen zu hören, in eine gespeicherte Datei geschrieben), mit Tastenkürzeln. Der Player unten bleibt sichtbar und ununterbrochen, wenn du Jam oder den Editor öffnest oder schließt, und ein Klick auf den spielenden Titel unten links (der pulsiert, während Audio läuft) springt immer direkt zum gerade spielenden Take — oder öffnet seine Jam-Seite wieder, wenn ein Jam-Durchgang spielt. Die Schaltflächen **C**, **J** und **A** daneben schalten die beat-getrackte Klick-Spur um oder öffnen den gewählten Take in Jam oder im Artwork-Studio und leuchten, wenn sie aktiv ist oder der Take Jam-Durchgänge oder ein Bild hat.
 - **Playlists und Lieblingssongs.** Takes in eigenen Playlists gruppieren und deine Songs mit Stern in einer
   eigenen Ansicht durchsehen. Nach Titel, Dauer oder Datum des Hinzufügens sortieren, auf einen Songtitel klicken, um direkt zu seinem
   Bereich in der Bibliothek zu springen, und Titel direkt mit Steuerelementen über dem Bild abspielen.

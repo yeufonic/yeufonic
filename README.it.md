@@ -177,9 +177,10 @@ addestrate nell’app. Si ascoltano su quella pagina, e gli MP3 si possono scari
   struttura sezione per sezione, dai una durata a ogni sezione, o lascia decidere a YuE2. Si usa insieme alla
   LoRA ar_lora_inst_v3abc_comfyui.safetensors di Mothersuperior. Oppure scegli una registrazione, e la sua
   partitura viene suonata, sezioni comprese, con qualsiasi melodia cantata suonata da uno strumento.
-- **Scrivi una bozza del testo da una frase.** Di’ di cosa parla la canzone e scegli una struttura. Gemma 4
-  scrive una prima bozza nella disposizione delle sezioni di YuE2, oppure puoi usare un LLM esterno se
-  ne hai configurato uno nelle Impostazioni.
+- **Scrivi bozze di testi e stili con un LLM.** Di’ di cosa parla la canzone e scegli una struttura per **Scrivi testo**,
+  oppure scrivi una breve idea nel riquadro Stile e premi **Scrivi stile** per espanderla in un prompt di stile musicale ricco
+  e dettagliato (sottogenere, strumenti, ritmo, tempo, produzione, atmosfera e voce). Entrambi usano Gemma 4 in locale o l’LLM
+  esterno configurato nelle Impostazioni.
 - **Scegli l’interpretazione.** Sei modi di renderizzare la stessa partitura, da Serrata ad Ampia, e
   **Variazioni** renderizza un take in tutte le altre, così puoi confrontarle a orecchio.
 - **Scegli la voce.** I chip impostano femminile, maschile o duetto e un carattere vocale. YuE2 non ha un
@@ -236,6 +237,12 @@ addestrate nell’app. Si ascoltano su quella pagina, e gli MP3 si possono scari
   della canzone, e che le app di messaggistica come WhatsApp inviano e riproducono come video anziché come file.
 - **Salva un take per una DAW.** Un solo zip con il take in WAV a 24 bit, i suoi stem, la partitura in MIDI e ABC, una
   griglia degli accordi con tempo e tonalità, e la ricetta, per proseguire in una DAW.
+- **Traccia click con rilevamento del beat (C).** Attiva o disattiva **C** accanto al lettore (o premi **C**) per ascoltare un click
+  woodblock dal vivo che segue il tempo reale del take (con i battiti forti accentati), oppure spunta **Includi traccia click** in **Salva**
+  per includere nel download un MP3 allineato a 0:00 (compresso in zip insieme a FLAC, WAV, MP3 o Video, inserito direttamente nello zip
+  **Per una DAW**, o salvato da solo quando non è selezionato alcun formato). Gira
+  sulla CPU con Beat This! (MIT), risolve l’ambiguità di tempo 2× / ½× usando l’intestazione `Q:` della partitura quando presente,
+  e memorizza i battiti nella cache accanto all’audio. Regola il suo livello (20%–200%) in **Impostazioni → Audio, take e stem**.
 - **Prova ancora e Confronta.** Renderizza di nuovo un take con una serie di nuovi seed, o con altre intensità del
   pianificatore della LoRA, poi riproduci quelli che spunti uno contro l’altro dallo stesso punto della canzone, con
   volume pareggiato e un ascolto alla cieca facoltativo.
@@ -261,7 +268,7 @@ addestrate nell’app. Si ascoltano su quella pagina, e gli MP3 si possono scari
   in tutti. Spunta più schede e un solo pulsante le elimina tutte. Singoli tasti agiscono sul take scelto:
   mastering, modifica, dettagli, normalizza, Variazioni, Prova ancora, preferito ed elimina.
 - **Un lettore sempre presente in ogni vista.** Una vera forma d’onda su cui fare clic per spostarti, precedente e successivo nella
-  libreria (o tra le passate della Cronologia dei Roll in Jam), salti di dieci secondi, ripetizione, loop A–B, velocità e volume, e una dissolvenza in chiusura per un take che finisce di colpo (udibile durante l’ascolto, scritta in un file salvato), con scorciatoie da tastiera. Il lettore in basso resta visibile e senza interruzioni quando apri o chiudi Jam o l’editor, e un clic sul titolo in riproduzione in basso a sinistra (che pulsa mentre l’audio suona) porta sempre direttamente al take in riproduzione — o riapre la sua pagina Jam quando sta suonando una passata di Jam. I pulsanti **J** e **A** accanto aprono il take scelto in Jam o nello Studio artwork, e si illuminano quando ha passate di Jam o un’immagine.
+  libreria (o tra le passate della Cronologia dei Roll in Jam), salti di dieci secondi, ripetizione, loop A–B, velocità e volume, e una dissolvenza in chiusura per un take che finisce di colpo (udibile durante l’ascolto, scritta in un file salvato), con scorciatoie da tastiera. Il lettore in basso resta visibile e senza interruzioni quando apri o chiudi Jam o l’editor, e un clic sul titolo in riproduzione in basso a sinistra (che pulsa mentre l’audio suona) porta sempre direttamente al take in riproduzione — o riapre la sua pagina Jam quando sta suonando una passata di Jam. I pulsanti **C**, **J** e **A** accanto attivano o disattivano la traccia click con rilevamento del beat oppure aprono il take scelto in Jam o nello Studio artwork, e si illuminano quando il click è attivo o quando il take ha passate di Jam o un’immagine.
 - **Playlist e canzoni preferite.** Raggruppa i take in playlist personalizzate e sfoglia le tue canzoni preferite in una
   vista dedicata. Ordina per titolo, durata o data di aggiunta, fai clic sul titolo di una canzone per saltare direttamente al suo
   spazio nella libreria, e riproduci i brani direttamente con i controlli che compaiono passando sull’immagine.

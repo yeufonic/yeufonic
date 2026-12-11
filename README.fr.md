@@ -177,9 +177,10 @@ entraînés dans l’application. Elles se jouent sur cette page, et les MP3 peu
   structure section par section, donnez une durée à chaque section, ou laissez YuE2 décider. Utilisé en combinaison avec
   le LoRA ar_lora_inst_v3abc_comfyui.safetensors de Mothersuperior. Ou choisissez un enregistrement, et sa
   partition est jouée, sections comprises, toute mélodie chantée étant jouée par un instrument.
-- **Rédiger des paroles à partir d’une phrase.** Dites de quoi parle la chanson et choisissez une structure. Gemma 4
-  écrit un premier jet dans la disposition en sections de YuE2, ou vous pouvez faire appel à un LLM externe si vous
-  en avez configuré un dans les Paramètres.
+- **Rédiger des paroles et des styles avec un LLM.** Dites de quoi parle la chanson et choisissez une structure pour **Écrire les paroles**,
+  ou saisissez une brève idée dans la zone Style et appuyez sur **Écrire le style** pour la développer en un prompt de style musical riche
+  et détaillé (sous-genre, instruments, rythme, tempo, production, ambiance et chant). Les deux utilisent Gemma 4 en local ou le LLM externe
+  configuré dans les Paramètres.
 - **Choisissez l’interprétation.** Six façons de rendre la même partition, de Serrée à Large, et
   **Variations** rend une prise dans les autres, pour que vous puissiez les comparer à l’oreille.
 - **Choisissez la voix.** Des puces fixent féminin, masculin ou duo et un caractère de voix. YuE2 n’a pas de paramètre
@@ -236,6 +237,12 @@ entraînés dans l’application. Elles se jouent sur cette page, et les MP3 peu
   de la chanson, que les messageries comme WhatsApp envoient et lisent comme une vidéo plutôt que comme un fichier.
 - **Enregistrer une prise pour une DAW.** Un zip contenant la prise en WAV 24 bits, ses stems, la partition en MIDI et en ABC, une
   grille d’accords avec le tempo et la tonalité, et la recette, pour continuer dans une DAW.
+- **Piste de clic calée sur le battement (C).** Activez ou désactivez **C** à côté du lecteur (ou appuyez sur **C**) pour entendre un clic
+  woodblock en direct suivant le timing réel de la prise (temps forts accentués), ou cochez **Inclure la piste de clic** dans **Enregistrer**
+  pour joindre un MP3 aligné à 0:00 à votre téléchargement (zippé avec FLAC, WAV, MP3 ou Vidéo, ajouté directement au zip **Pour une DAW**,
+  ou enregistré seul quand aucun format n’est sélectionné). Tourne
+  sur le CPU avec Beat This! (MIT), lève l’ambiguïté de tempo 2× / ½× à l’aide de l’en-tête `Q:` de la partition lorsqu’il est présent,
+  et met en cache les temps détectés à côté de l’audio. Réglez son niveau (20 %–200 %) dans **Paramètres → Audio, prises et stems**.
 - **Essayer encore, et Comparer.** Rendez à nouveau une prise avec une série de nouvelles seeds, ou à d’autres intensités du planificateur du
   LoRA, puis jouez celles que vous cochez les unes contre les autres depuis le même point de la chanson, avec
   un volume égalisé et une écoute à l’aveugle facultative.
@@ -261,7 +268,7 @@ entraînés dans l’application. Elles se jouent sur cette page, et les MP3 peu
   dans tous. Cochez plusieurs cartes et un seul bouton les supprime toutes. Des touches uniques agissent sur la prise choisie :
   mastering, modifier, détails, normaliser, Variations, Essayer encore, favori et supprimer.
 - **Un lecteur persistant dans toutes les vues.** Une vraie forme d’onde sur laquelle vous cliquez pour vous déplacer, précédente et suivante dans
-  la bibliothèque (ou les passes de l’Historique des Rolls dans Jam), des sauts de dix secondes, la répétition, une boucle A–B, la vitesse et le volume, et un fondu de fin pour une prise qui s’arrête brusquement (entendu à la lecture, écrit dans un fichier enregistré), avec des raccourcis clavier. Le lecteur du bas reste visible et ininterrompu quand vous ouvrez ou fermez Jam ou l’éditeur, et un clic sur le titre en cours de lecture en bas à gauche (qui pulse pendant la lecture) vous amène toujours directement à la prise en cours de lecture — ou rouvre sa page Jam quand c’est une passe Jam qui joue. Les boutons **J** et **A** à côté ouvrent la prise choisie dans Jam ou dans le studio artwork, allumés quand elle a des passes Jam ou une image.
+  la bibliothèque (ou les passes de l’Historique des Rolls dans Jam), des sauts de dix secondes, la répétition, une boucle A–B, la vitesse et le volume, et un fondu de fin pour une prise qui s’arrête brusquement (entendu à la lecture, écrit dans un fichier enregistré), avec des raccourcis clavier. Le lecteur du bas reste visible et ininterrompu quand vous ouvrez ou fermez Jam ou l’éditeur, et un clic sur le titre en cours de lecture en bas à gauche (qui pulse pendant la lecture) vous amène toujours directement à la prise en cours de lecture — ou rouvre sa page Jam quand c’est une passe Jam qui joue. Les boutons **C**, **J** et **A** à côté activent ou désactivent la piste de clic calée sur le battement ou ouvrent la prise choisie dans Jam ou dans le studio artwork, allumés quand le clic est actif ou quand la prise a des passes Jam ou une image.
 - **Playlists et coups de cœur.** Regroupez des prises dans des playlists personnalisées et parcourez vos chansons favorites dans une
   vue dédiée. Triez par titre, durée ou date d’ajout, cliquez sur le titre d’une chanson pour aller directement à son
   espace dans la bibliothèque, et lisez les morceaux directement avec des commandes qui apparaissent au survol de l’image.

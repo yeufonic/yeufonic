@@ -176,9 +176,10 @@ die in de app zijn getraind. Ze spelen af op die pagina, en de MP3's zijn te dow
   structuur deel voor deel op, geef elk deel een duur, of laat YuE2 beslissen. Wordt gebruikt in combinatie met
   de LoRA ar_lora_inst_v3abc_comfyui.safetensors van Mothersuperior. Of kies een opname, en de
   partituur wordt gespeeld, met alle delen, waarbij een gezongen melodie door een instrument wordt gespeeld.
-- **Een songtekst opzetten vanuit één zin.** Zeg waar het nummer over gaat en kies een structuur. Gemma 4
-  schrijft een eerste versie in de deelindeling van YuE2, of je roept een extern LLM aan als je
-  dat in Instellingen hebt ingesteld.
+- **Songteksten en stijlen opzetten met een LLM.** Zeg waar het nummer over gaat en kies een structuur voor **Songtekst schrijven**,
+  of typ een kort idee in het vak Stijl en druk op **Stijl schrijven** om het uit te werken tot een rijke, gedetailleerde muzikale
+  stijlprompt (subgenre, instrumenten, ritme, tempo, productie, sfeer en zang). Beide gebruiken Gemma 4 lokaal of het externe LLM
+  dat je in Instellingen hebt ingesteld.
 - **Kies de interpretatie.** Zes manieren om dezelfde partituur te renderen, van Strak tot Breed, en
   **Variaties** rendert één take in de andere, zodat je ze op het gehoor kunt vergelijken.
 - **Kies de stem.** Chips stellen vrouw, man of duet in en een stemkarakter. YuE2 heeft geen zang-
@@ -235,6 +236,12 @@ die in de app zijn getraind. Ze spelen af op die pagina, en de MP3's zijn te dow
   van het nummer, die berichtenapps zoals WhatsApp als video versturen en afspelen in plaats van als bestand.
 - **Een take opslaan voor een DAW.** Eén zip met de take als 24-bit WAV, de stems, de partituur als MIDI en ABC, een
   akkoordenschema met tempo en toonsoort, en het recept, om verder te werken in een DAW.
+- **Beat-getrackte kliktrack (C).** Zet **C** naast de speler aan of uit (of druk op **C**) om een live woodblock-klik te horen
+  die de echte timing van de take volgt (eerste tellen geaccentueerd), of vink **Kliktrack meesturen** aan bij **Opslaan** om een
+  vanaf 0:00 uitgelijnde MP3 met je download mee te sturen (samen met FLAC, WAV, MP3 of Video in één zip, direct toegevoegd aan de
+  zip van **Voor een DAW**, of los opgeslagen als er geen formaat is gekozen). Draait
+  op de CPU met Beat This! (MIT), lost 2× / ½× tempo-ambiguïteit op aan de hand van de `Q:`-kop van de partituur wanneer die aanwezig is,
+  en bewaart de beats in de cache naast de audio. Pas het niveau aan (20%–200%) onder **Instellingen → Audio, takes & stems**.
 - **Meer proberen, en Vergelijken.** Render een take opnieuw als een reeks nieuwe seeds, of met andere planner-
   sterktes van de LoRA, en speel dan de aangevinkte tegen elkaar af vanaf hetzelfde punt in het nummer, met
   gelijkgetrokken luidheid en optioneel blind luisteren.
@@ -260,7 +267,7 @@ die in de app zijn getraind. Ze spelen af op die pagina, en de MP3's zijn te dow
   in allemaal. Vink meerdere kaarten aan en één knop wist ze allemaal. Losse toetsen werken op de gekozen take:
   mastering, bewerken, details, normaliseren, Variaties, Meer proberen, ster en verwijderen.
 - **Een speler die in elke weergave blijft.** Een echte golfvorm waarop je klikt om te springen, vorige en volgende door
-  de bibliotheek (of de rondes in de Roll-geschiedenis in Jam), sprongen van tien seconden, herhalen, A–B-lus, snelheid en volume, en een fade-out voor een take die abrupt eindigt (te horen tijdens het afspelen, weggeschreven in een opgeslagen bestand), met sneltoetsen. De speler onderaan blijft zichtbaar en speelt ononderbroken door als je Jam of de editor opent of sluit, en klikken op de spelende titel linksonder (die pulseert terwijl er audio speelt) springt altijd direct naar de take die op dat moment speelt — of opent de Jam-pagina weer als er een Jam-ronde speelt. De knoppen **J** en **A** ernaast openen de gekozen take in Jam of de Artworkstudio, en lichten op als hij Jam-rondes of een afbeelding heeft.
+  de bibliotheek (of de rondes in de Roll-geschiedenis in Jam), sprongen van tien seconden, herhalen, A–B-lus, snelheid en volume, en een fade-out voor een take die abrupt eindigt (te horen tijdens het afspelen, weggeschreven in een opgeslagen bestand), met sneltoetsen. De speler onderaan blijft zichtbaar en speelt ononderbroken door als je Jam of de editor opent of sluit, en klikken op de spelende titel linksonder (die pulseert terwijl er audio speelt) springt altijd direct naar de take die op dat moment speelt — of opent de Jam-pagina weer als er een Jam-ronde speelt. De knoppen **C**, **J** en **A** ernaast zetten de beat-getrackte kliktrack aan of uit of openen de gekozen take in Jam of de Artworkstudio, en lichten op wanneer de klik actief is of wanneer de take Jam-rondes of een afbeelding heeft.
 - **Afspeellijsten en favoriete nummers.** Groepeer takes in eigen afspeellijsten en blader door je nummers met een ster in een
   eigen weergave. Sorteer op titel, duur of datum van toevoegen, klik op een titel om direct naar de
   ruimte ervan in de bibliotheek te springen, en speel nummers direct af met bedieningsknoppen die over de afbeelding verschijnen.

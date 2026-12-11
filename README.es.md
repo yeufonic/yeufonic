@@ -176,9 +176,10 @@ entrenadas en la aplicación. Se reproducen en esa página, y los MP3 se pueden 
   estructura sección a sección, marca la duración de cada sección o deja que YuE2 decida. Se usa junto con
   el LoRA ar_lora_inst_v3abc_comfyui.safetensors de Mothersuperior. O elige una grabación, y su
   partitura se toca, con sus secciones, y cualquier melodía cantada la toca un instrumento.
-- **Crea letras a partir de una frase.** Di de qué trata la canción y elige una estructura. Gemma 4
-  escribe un primer borrador con la disposición de secciones de YuE2, o puedes llamar a un LLM externo si
-  has configurado uno en Configuración.
+- **Crea letras y estilos con un LLM.** Di de qué trata la canción y elige una estructura para **Escribir letra**,
+  o escribe una idea breve en el cuadro Estilo y pulsa **Escribir estilo** para ampliarla a un prompt de estilo musical
+  rico y detallado (subgénero, instrumentos, ritmo, tempo, producción, ambiente y voz). Ambos usan Gemma 4 en local o el
+  LLM externo configurado en Configuración.
 - **Elige la interpretación.** Seis formas de renderizar la misma partitura, de Ajustada a Amplia, y
   **Variaciones** renderiza una toma en las demás, para que las compares de oído.
 - **Elige la voz.** Unos chips fijan femenina, masculina o dúo y un carácter de voz. YuE2 no tiene ningún
@@ -235,6 +236,13 @@ entrenadas en la aplicación. Se reproducen en esa página, y los MP3 se pueden 
   la canción, y que las apps de mensajería como WhatsApp envían y reproducen como vídeo y no como archivo.
 - **Guarda una toma para un DAW.** Un zip con la toma en WAV de 24 bits, sus stems, la partitura en MIDI y ABC, una
   tabla de acordes con el tempo y la tonalidad, y la receta, para seguir en un DAW.
+- **Pista de clic con seguimiento de pulso (C).** Activa o desactiva **C** junto al reproductor (o pulsa **C**) para oír
+  un clic de caja china en directo siguiendo el ritmo real de la toma (con los tiempos fuertes acentuados), o marca
+  **Incluir pista de clic** en **Guardar** para incluir un MP3 alineado desde 0:00 en tu descarga (en un zip junto a
+  FLAC, WAV, MP3 o Vídeo, añadido directamente al zip de **Para un DAW**, o guardado por sí solo si no hay ningún
+  formato seleccionado). Funciona en la CPU con Beat This! (MIT), resuelve la ambigüedad de tempo 2× / ½× con la
+  cabecera `Q:` de la partitura cuando está presente y guarda los pulsos en caché junto al audio. Ajusta su nivel
+  (20%–200%) en **Configuración → Audio, tomas y stems**.
 - **Probar más, y Comparar.** Renderiza de nuevo una toma como una serie de semillas nuevas, o con otras intensidades
   del planificador del LoRA, y luego reproduce las que marques unas contra otras desde el mismo punto de la canción, con
   el volumen igualado y una escucha a ciegas opcional.
@@ -260,7 +268,7 @@ entrenadas en la aplicación. Se reproducen en esa página, y los MP3 se pueden 
   en todos. Marca varias tarjetas y un botón las quita todas. Teclas sueltas actúan sobre la toma elegida:
   masterización, editar, detalles, normalizar, Variaciones, Probar más, favorita y eliminar.
 - **Un reproductor persistente en todas las vistas.** Una forma de onda real en la que haces clic para saltar, anterior y siguiente por
-  la biblioteca (o por las pasadas del historial de Rolls en Jam), saltos de diez segundos, repetición, bucle A–B, velocidad y volumen, y un fundido de salida para una toma que termina de golpe (se oye al reproducir y se escribe en un archivo guardado), con atajos de teclado. El reproductor inferior sigue visible y sin interrupciones cuando abres o cierras Jam o el editor, y hacer clic en el título que suena abajo a la izquierda (que late mientras suena audio) siempre te lleva directamente a la toma que se está reproduciendo, o vuelve a abrir su página de Jam cuando suena una pasada de Jam. Los botones **J** y **A** a su lado abren la toma elegida en Jam o en el estudio de artwork, y se iluminan cuando tiene pasadas de Jam o una imagen.
+  la biblioteca (o por las pasadas del historial de Rolls en Jam), saltos de diez segundos, repetición, bucle A–B, velocidad y volumen, y un fundido de salida para una toma que termina de golpe (se oye al reproducir y se escribe en un archivo guardado), con atajos de teclado. El reproductor inferior sigue visible y sin interrupciones cuando abres o cierras Jam o el editor, y hacer clic en el título que suena abajo a la izquierda (que late mientras suena audio) siempre te lleva directamente a la toma que se está reproduciendo, o vuelve a abrir su página de Jam cuando suena una pasada de Jam. Los botones **C**, **J** y **A** a su lado activan o desactivan la pista de clic con seguimiento de pulso o abren la toma elegida en Jam o en el estudio de artwork, y se iluminan cuando está activa o cuando la toma tiene pasadas de Jam o una imagen.
 - **Listas y canciones que te gustan.** Agrupa tomas en listas propias y recorre tus canciones favoritas en una
   vista dedicada. Ordena por título, duración o fecha de incorporación, haz clic en el título de cualquier canción para ir directamente a su
   espacio en la biblioteca, y reproduce pistas directamente con controles que aparecen al pasar sobre la imagen.

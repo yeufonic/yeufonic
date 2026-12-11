@@ -177,9 +177,10 @@ treinados no app. Elas tocam naquela página, e os MP3 podem ser baixados.
   estrutura seção por seção, defina o tempo de cada seção ou deixe o YuE2 decidir. Usado em combinação com o
   LoRA ar_lora_inst_v3abc_comfyui.safetensors de Mothersuperior. Ou escolha uma gravação, e a
   partitura dela é tocada, com seções e tudo, com qualquer melodia cantada tocada por um instrumento.
-- **Rascunhe a letra a partir de uma frase.** Diga do que a música fala e escolha uma estrutura. O Gemma 4
-  escreve um primeiro rascunho no formato de seções do YuE2, ou você pode chamar um LLM externo, se
-  configurar um em Configurações.
+- **Rascunhe letras e estilos com um LLM.** Diga do que a música fala e escolha uma estrutura para **Escrever letra**,
+  ou digite uma ideia breve na caixa Estilo e aperte **Escrever estilo** para expandi-la em um prompt de estilo musical
+  rico e detalhado (subgênero, instrumentos, ritmo, andamento, produção, clima e vocal). Os dois usam o Gemma 4
+  localmente ou o LLM externo configurado em Configurações.
 - **Escolha a interpretação.** Seis formas de renderizar a mesma partitura, de Precisa a Ampla, e
   **Variações** renderiza um take nas outras, para você compará-las de ouvido.
 - **Escolha a voz.** Chips definem feminino, masculino ou dueto e um caráter de voz. O YuE2 não tem parâmetro
@@ -236,6 +237,13 @@ treinados no app. Elas tocam naquela página, e os MP3 podem ser baixados.
   música, que apps de mensagem como o WhatsApp enviam e tocam como vídeo, e não como arquivo.
 - **Salve um take para uma DAW.** Um zip com o take em WAV de 24 bits, os stems, a partitura em MIDI e ABC, uma
   cifra com o andamento e o tom, e a receita, para continuar numa DAW.
+- **Faixa de clique com detecção de batidas (C).** Ligue ou desligue **C** ao lado do player (ou aperte **C**) para
+  ouvir um clique de woodblock ao vivo acompanhando o tempo real do take (com tempos fortes acentuados), ou marque
+  **Incluir faixa de clique** em **Salvar** para incluir um MP3 alinhado em 0:00 no seu download (em um zip junto com
+  FLAC, WAV, MP3 ou Vídeo, adicionado diretamente ao zip de **Para uma DAW**, ou salvo sozinho quando nenhum formato
+  está selecionado). Roda na CPU usando o Beat This! (MIT), resolve ambiguidade de andamento 2× / ½× usando o cabeçalho
+  `Q:` da partitura quando presente e guarda as batidas em cache ao lado do áudio. Ajuste o nível (20%–200%) em
+  **Configurações → Áudio, takes e stems**.
 - **Tentar mais, e Comparar.** Renderize um take de novo como um conjunto de seeds novas, ou com outras intensidades
   do planejador do LoRA, depois toque os que você marcar uns contra os outros a partir do mesmo ponto da música, com
   volume igualado e uma audição às cegas opcional.
@@ -261,7 +269,7 @@ treinados no app. Elas tocam naquela página, e os MP3 podem ser baixados.
   em todos. Marque vários cartões e um botão apaga todos eles. Teclas únicas agem sobre o take escolhido:
   masterização, editar, detalhes, normalizar, Variações, Tentar mais, estrela e excluir.
 - **Um player persistente em todas as telas.** Uma forma de onda de verdade em que você clica para pular, anterior e próximo pela
-  biblioteca (ou pelas passagens do Histórico de Rolls no Jam), saltos de dez segundos, repetir, loop A–B, velocidade e volume, e um fade-out para um take que termina de forma abrupta (ouvido enquanto toca, gravado num arquivo salvo), com atalhos de teclado. O player de baixo continua visível e sem interrupção quando você abre ou fecha o Jam ou o editor, e clicar no título que está tocando, no canto inferior esquerdo (que pulsa enquanto há áudio tocando), sempre leva direto ao take que está tocando — ou reabre a página do Jam dele quando uma passagem do Jam está tocando. Os botões **J** e **A** ao lado dele abrem o take escolhido no Jam ou no estúdio de artwork, acesos quando ele tem passagens do Jam ou uma imagem.
+  biblioteca (ou pelas passagens do Histórico de Rolls no Jam), saltos de dez segundos, repetir, loop A–B, velocidade e volume, e um fade-out para um take que termina de forma abrupta (ouvido enquanto toca, gravado num arquivo salvo), com atalhos de teclado. O player de baixo continua visível e sem interrupção quando você abre ou fecha o Jam ou o editor, e clicar no título que está tocando, no canto inferior esquerdo (que pulsa enquanto há áudio tocando), sempre leva direto ao take que está tocando — ou reabre a página do Jam dele quando uma passagem do Jam está tocando. Os botões **C**, **J** e **A** ao lado dele ligam ou desligam a faixa de clique com detecção de batidas ou abrem o take escolhido no Jam ou no estúdio de artwork, acesos quando está ativa ou quando o take tem passagens do Jam ou uma imagem.
 - **Playlists e Curtidas.** Agrupe takes em playlists personalizadas e navegue pelas suas músicas com estrela numa
   tela dedicada. Ordene por título, duração ou data de inclusão, clique no título de qualquer música para ir direto ao
   espaço dela na biblioteca, e toque faixas diretamente com controles que aparecem ao passar o mouse sobre a arte.
