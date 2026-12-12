@@ -9691,6 +9691,18 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .lora-section-head { margin: 22px 0 4px; font-size: 0.95rem; }
 .lora-section-head .muted { font-weight: 400; margin-left: 4px; }
 .lora-section-hint { margin: 0 0 10px; }
+.lora-url-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.lora-url-bar input { flex: 1 1 auto; width: auto; min-width: 0; }
+.lora-url-bar button.primary, #lora-url-results button.primary {
+  width: auto; flex: 0 0 auto; margin-top: 0; padding: 9px 18px; font-size: 13.5px; white-space: nowrap;
+}
+.lora-url-head { margin: 14px 0 8px; }
+.lora-url-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lora-url-files { word-break: break-all; }
+@media (max-width: 640px) {
+  .lora-url-bar { flex-direction: column; align-items: stretch; }
+  .lora-url-bar button.primary { width: 100%; }
+}
 
 /* The end fade's pop-up, above its button at the right of the player. */
 #btn-endfade.on { color: var(--accent); }

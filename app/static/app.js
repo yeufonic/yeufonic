@@ -12283,7 +12283,7 @@ async function doExpandToSong() {
    A folder of songs (an artist, a genre, a few similar artists), prepared for
    training a style LoRA.  The folder is only read;
    the app keeps its own copies, and the review happens here, song by song. */
-var IDENTITY = { view: 'list', id: null, data: null, open: {}, timer: null, browse: null };
+var IDENTITY = { view: 'list', id: null, data: null, open: {}, timer: null, browse: null, urlPoll: null, urlData: null, urlBusy: false };
 var STEP_NAMES_ALL = [['vocals_state', 'Vocal'], ['score_state', t('Key & tempo')], ['lyrics_state', t('Lyrics')], ['style_state', t('Style')]];
 var STEP_NAMES = STEP_NAMES_ALL;
 var STEP_MARKS = { none: '', queued: '· ' + t('queued'), running: '…', done: '✓', failed: '✕' };
@@ -12303,6 +12303,14 @@ function openIdentities() {
 }
 var openPersonas = openIdentities;
 
+function clearLoraUrlPoll() {
+  if (IDENTITY.urlPoll) {
+    clearInterval(IDENTITY.urlPoll);
+    IDENTITY.urlPoll = null;
+  }
+  IDENTITY.urlBusy = false;
+}
+
 function closeIdentities() {
   var modal = getIdentityModal();
   if (modal) {
@@ -12313,6 +12321,7 @@ function closeIdentities() {
   document.body.style.overflow = '';
   clearTimeout(IDENTITY.timer);
   IDENTITY.timer = null;
+  clearLoraUrlPoll();
   loadVocalIdentities();
 }
 var closePersonas = closeIdentities;
@@ -12357,6 +12366,7 @@ function thirdPartyLorasHtml(items) {
 }
 
 function showLoraLibrary() {
+  clearLoraUrlPoll();
   IDENTITY.view = 'loras';
   IDENTITY.id = null;
   IDENTITY.lora = null;
@@ -12370,8 +12380,9 @@ function showLoraLibrary() {
   body.innerHTML =
     '<p class="identity-intro persona-intro">' + t('The style LoRAs installed. Making and training a corpus need the ComfyUI engine with its trainer; here you can import a LoRA someone shared, look through the styles it learned, and delete one.') + '</p>' +
     '<div class="row grid-toolbar">' +
-    '<button id="identity-import" class="ghost" title="' + t('Add a LoRA someone shared: the zip from their Download LoRA, or a .safetensors file') + '">' + t('Import LoRA') + '</button>' +
-    '<input id="identity-import-file" type="file" accept=".zip,.safetensors" class="hidden">' +
+    '<button id="identity-import" class="ghost" title="' + t('Add a LoRA someone shared: a zip, a .safetensors file, or an AR + NAR pair') + '">' + t('Import LoRA') + '</button>' +
+    '<button id="identity-import-url" class="ghost" title="' + t('Import a LoRA from a Hugging Face repository or direct file URL') + '">' + t('Import LoRA from URL') + '</button>' +
+    '<input id="identity-import-file" type="file" accept=".zip,.safetensors" multiple class="hidden">' +
     '<span id="identity-import-status" class="status"></span>' +
     '<input id="identity-filter" class="grid-filter" type="search" placeholder="' + esc(t('Filter LoRAs…')) + '" aria-label="' + esc(t('Filter LoRAs…')) + '"></div>' +
     (items.length
@@ -12479,6 +12490,7 @@ async function loraLibraryClick(target) {
 
 async function showIdentityList() {
   if (State.options && !trainingAvailable()) { showLoraLibrary(); return; }
+  clearLoraUrlPoll();
   IDENTITY.view = 'list';
   IDENTITY.id = null;
   clearTimeout(IDENTITY.timer);
@@ -12500,8 +12512,9 @@ async function showIdentityList() {
   body.innerHTML =
     '<p class="identity-intro persona-intro">' + t('A corpus is a folder of recordings, prepared as a training set. Point at a folder: the app separates each vocal, finds its key and tempo, and drafts its lyrics for you to check. Then export the set and train it{value}.', { value: trainingAvailable() ? ' ' + t('— here, or anywhere else') : ' ' + t('with the trainer of your choice') }) + '</p>' +
     '<div class="row grid-toolbar"><button id="identity-new" class="ghost">' + t('New corpus') + '</button>' +
-    '<button id="identity-import" class="ghost" title="' + t('Add a LoRA someone shared: the zip from their Download LoRA, or a .safetensors file') + '">' + t('Import LoRA') + '</button>' +
-    '<input id="identity-import-file" type="file" accept=".zip,.safetensors" class="hidden">' +
+    '<button id="identity-import" class="ghost" title="' + t('Add a LoRA someone shared: a zip, a .safetensors file, or an AR + NAR pair') + '">' + t('Import LoRA') + '</button>' +
+    '<button id="identity-import-url" class="ghost" title="' + t('Import a LoRA from a Hugging Face repository or direct file URL') + '">' + t('Import LoRA from URL') + '</button>' +
+    '<input id="identity-import-file" type="file" accept=".zip,.safetensors" multiple class="hidden">' +
     '<span id="identity-import-status" class="status"></span>' +
     '<input id="identity-filter" class="grid-filter" type="search" placeholder="' + esc(t('Filter corpora…')) + '" aria-label="' + esc(t('Filter corpora')) + '"></div>' +
     '<h3 class="lora-section-head">' + t('Your corpora and LoRAs') + '</h3>' +
@@ -12795,7 +12808,7 @@ function renderIdentityActions(data) {
       (data.lora ? '<button id="identity-download" class="ghost small" title="' + t('This corpus’s LoRA and its note, learned styles included, in one zip to give to someone else') + '">' + t('Download LoRA') + '</button>' : '') +
       '<button id="identity-delete" class="ghost small danger">' + t('Delete corpus') + '</button>' +
     '</div>' +
-    '<input id="identity-lora-file" type="file" accept=".safetensors" class="hidden">' +
+    '<input id="identity-lora-file" type="file" accept=".safetensors" multiple class="hidden">' +
     '<span id="identity-status" class="status"></span>' +
     (isAnalysing ? '<div class="identity-working">' + identityWorking(data) + '</div>' : '') +
     (isExporting ? '<div class="identity-working">' + identityExporting(data.exporting) + '</div>' : '') +
@@ -13216,6 +13229,7 @@ async function identityClick(event) {
   if (card) { showIdentity(card.dataset.identity || card.dataset.persona); return; }
   if (target.closest('#identity-new') || target.closest('#persona-new')) { showIdentityNew(); return; }
   if (target.closest('#identity-import')) { $('identity-import-file').click(); return; }
+  if (target.closest('#identity-import-url')) { showLoraUrlImport(); return; }
   var folder = target.closest('[data-folder]');
   if (folder) { browseFolder(folder.dataset.folder); return; }
   if (target.closest('#pn-scan')) { scanNewIdentity(); return; }
@@ -13587,35 +13601,60 @@ async function peekUpstreamLora(file) {
     if (hasComfy) { return false; }
     return keys.some(function (k) {
       return /(^|\.)(llm2vae|vae2llm|nar_mlp|nar_self_attn|ar_mlp|ar_self_attn)\./.test(k) ||
-        /(^|\.)model\.layers\.\d+\.(mlp|self_attn)\./.test(k);
+        /(^|\.)(model\.)?layers\.\d+\.(mlp|self_attn)\./.test(k);
     });
   } catch (err) {
     return false;
   }
 }
 
+function loraUploadForm(files) {
+  var form = new FormData();
+  for (var i = 0; i < files.length; i++) { form.append('file', files[i]); }
+  return form;
+}
+
+async function loraInstallProgressText(files) {
+  if (files.length === 2) {
+    return t('Merging and converting LoRA files to ComfyUI format…');
+  }
+  var converting = await peekUpstreamLora(files[0]);
+  return converting
+    ? t('Converting {name} to ComfyUI format and installing…', { name: files[0].name })
+    : t('Installing {name}…', { name: files[0].name });
+}
+
+function splitHalfNote(done) {
+  if (!done || !done.split_half) { return ''; }
+  if (done.kind === 'planner') { return t('Installed {name} (Planner half only — install its NAR file to merge).', { name: done.name }); }
+  if (done.kind === 'decoder') { return t('Installed {name} (Sound half only — install its AR file to merge).', { name: done.name }); }
+  return '';
+}
+
 async function installSharedLora(event) {
-  var picked = event.target.files && event.target.files[0];
+  var picked = Array.prototype.slice.call(event.target.files || []);
   event.target.value = '';
-  if (!picked) { return; }
+  if (!picked.length) { return; }
   var status = $('lora-install-status');
-  var converting = await peekUpstreamLora(picked);
-  status.textContent = converting
-    ? t('Converting {name} to ComfyUI format and installing…', { name: picked.name })
-    : t('Installing {name}…', { name: picked.name });
+  status.textContent = await loraInstallProgressText(picked);
   status.className = 'status';
   try {
-    var form = new FormData();
-    form.append('file', picked);
-    var done = await api('/api/loras/install', { method: 'POST', body: form });
+    var done = await api('/api/loras/install', { method: 'POST', body: loraUploadForm(picked) });
     await pollState();
     paintStyleLoras();
     $('style-lora').value = done.name;
     $('style-lora').dispatchEvent(new Event('change', { bubbles: true }));
     var extra = done.styles ? t(', with {styles} learned styles.', { styles: done.styles }) : '.';
-    status.textContent = done.converted
-      ? t('Converted to ComfyUI format and installed{value}', { value: extra })
-      : t('Installed{value}', { value: extra });
+    var half = splitHalfNote(done);
+    if (done.merged) {
+      status.textContent = t('Merged and installed as {name}{value}', { name: done.name, value: extra });
+    } else if (half) {
+      status.textContent = half;
+    } else {
+      status.textContent = done.converted
+        ? t('Converted to ComfyUI format and installed{value}', { value: extra })
+        : t('Installed{value}', { value: extra });
+    }
     status.className = 'status good';
   } catch (err) {
     status.textContent = err.message;
@@ -13623,27 +13662,235 @@ async function installSharedLora(event) {
   }
 }
 
+function loraUrlKindBadge(kind) {
+  if (kind === 'pair') { return '<span class="kind-pill kind-both">' + esc(t('AR + NAR pair')) + '</span>'; }
+  if (kind === 'zip') { return '<span class="kind-pill kind-imported">' + esc(t('Zip')) + '</span>'; }
+  return '<span class="kind-pill kind-planner">' + esc(t('Single file')) + '</span>';
+}
+
+function showLoraUrlImport() {
+  clearLoraUrlPoll();
+  IDENTITY.view = 'import-url';
+  IDENTITY.id = null;
+  IDENTITY.lora = null;
+  IDENTITY.urlData = null;
+  var heading = getIdentityHeading();
+  if (heading) { heading.textContent = t('Import LoRA from URL'); }
+  var back = getIdentityBack();
+  if (back) { back.classList.remove('hidden'); back.textContent = trainingAvailable() ? t('All corpora') : t('All LoRAs'); }
+  var body = getIdentityBody();
+  if (!body) { return; }
+  body.innerHTML =
+    '<p class="identity-intro persona-intro">' + t('Paste a Hugging Face repository link, a link to a LoRA file, or a direct .safetensors or .zip URL. Split AR and NAR files are discovered and merged automatically.') + '</p>' +
+    '<div class="lora-url-bar">' +
+      '<input id="lora-url-input" type="url" placeholder="https://huggingface.co/owner/repo" autocomplete="off" spellcheck="false" aria-label="' + esc(t('LoRA repository or file URL')) + '">' +
+      '<button id="lora-url-check" type="button" class="primary">' + t('Find LoRAs') + '</button>' +
+    '</div>' +
+    '<div id="lora-url-status" class="status"></div>' +
+    '<div id="lora-url-results"></div>';
+  var input = $('lora-url-input');
+  var check = $('lora-url-check');
+  if (check) { check.addEventListener('click', inspectLoraUrl); }
+  if (input) {
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); inspectLoraUrl(); }
+    });
+    input.focus();
+  }
+}
+
+async function inspectLoraUrl() {
+  if (IDENTITY.urlBusy) { return; }
+  var input = $('lora-url-input');
+  var status = $('lora-url-status');
+  var results = $('lora-url-results');
+  var btn = $('lora-url-check');
+  var url = (input ? input.value : '').trim();
+  if (!url) {
+    if (status) { status.textContent = t('Enter a Hugging Face repository URL, or a direct link to a .safetensors or .zip LoRA file.'); status.className = 'status bad'; }
+    return;
+  }
+  if (status) { status.textContent = t('Checking URL…'); status.className = 'status'; }
+  if (results) { results.innerHTML = ''; }
+  if (btn) { btn.disabled = true; }
+  try {
+    var data = await api('/api/loras/inspect-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url })
+    });
+    if (IDENTITY.view !== 'import-url') { return; }
+    IDENTITY.urlData = data;
+    if (status) { status.textContent = ''; status.className = 'status'; }
+    renderLoraUrlResults(data);
+  } catch (err) {
+    if (IDENTITY.view !== 'import-url') { return; }
+    if (status) { status.textContent = err.message; status.className = 'status bad'; }
+  } finally {
+    if (btn && IDENTITY.view === 'import-url') { btn.disabled = false; }
+  }
+}
+
+function renderLoraUrlResults(data) {
+  var results = $('lora-url-results');
+  if (!results) { return; }
+  var items = (data && data.items) || [];
+  var head = '';
+  if (data && (data.title || data.license)) {
+    head = '<div class="lora-url-head">' +
+      (data.title ? '<strong>' + esc(data.title) + '</strong>' : '') +
+      (data.license ? ' <span class="muted small">' + esc(data.license) + '</span>' : '') +
+    '</div>';
+  }
+  results.innerHTML = head +
+    '<div class="lora-style-rows">' +
+    items.map(function (item, index) {
+      var meta = [];
+      if (item.subpath) { meta.push(esc(item.subpath)); }
+      if (item.total_bytes > 0) { meta.push(esc(formatUpdateBytes(item.total_bytes))); }
+      if (item.trigger) { meta.push(t('trigger') + ' <code>' + esc(item.trigger) + '</code>'); }
+      var filesText = (item.files || []).map(function (f) { return f.name; }).join(' + ');
+      var btnHtml = item.installed
+        ? '<button type="button" class="ghost" disabled>' + t('Installed') + '</button>'
+        : '<button type="button" class="primary" data-url-install="' + index + '">' + t('Install') + '</button>';
+      return '<div class="lora-style-row">' +
+        '<div class="lora-style-text">' +
+          '<div class="lora-url-meta"><strong>' + esc(item.label || item.name) + '</strong> ' + loraUrlKindBadge(item.kind) + '</div>' +
+          (meta.length ? '<div class="muted small">' + meta.join(' · ') + '</div>' : '') +
+          (filesText ? '<div class="muted small lora-url-files">' + esc(filesText) + '</div>' : '') +
+        '</div>' +
+        '<div class="row">' + btnHtml + '</div>' +
+      '</div>';
+    }).join('') +
+    '</div>';
+  Array.prototype.forEach.call(results.querySelectorAll('[data-url-install]'), function (btn) {
+    btn.addEventListener('click', function () { installLoraFromUrl(Number(btn.dataset.urlInstall)); });
+  });
+}
+
+function loraUrlDoneText(made) {
+  var stylesPart = made.styles ? t(', with {styles} learned styles', { styles: made.styles }) : '';
+  var half = splitHalfNote(made);
+  if (made.merged) {
+    return t('Merged and installed as {name}{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart });
+  }
+  if (half) { return half; }
+  return made.converted
+    ? t('Converted {name} to ComfyUI format and installed{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart })
+    : t('Installed {name}{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart });
+}
+
+async function installLoraFromUrl(index) {
+  var items = (IDENTITY.urlData && IDENTITY.urlData.items) || [];
+  var item = items[index];
+  if (!item || IDENTITY.urlBusy) { return; }
+  IDENTITY.urlBusy = true;
+  var status = $('lora-url-status');
+  var checkBtn = $('lora-url-check');
+  if (checkBtn) { checkBtn.disabled = true; }
+  Array.prototype.forEach.call(document.querySelectorAll('#lora-url-results [data-url-install]'), function (b) { b.disabled = true; });
+  if (status) { status.textContent = t('Starting download…'); status.className = 'status'; }
+  try {
+    var started = await api('/api/loras/install-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        files: item.files || [],
+        note: item.note || null,
+        note_url: item.note_url || null,
+        adapter_config_url: item.adapter_config_url || null
+      })
+    });
+    if (IDENTITY.view !== 'import-url') { clearLoraUrlPoll(); return; }
+    var checking = false;
+    IDENTITY.urlPoll = setInterval(async function () {
+      if (checking) { return; }
+      checking = true;
+      try {
+        if (IDENTITY.view !== 'import-url') { clearLoraUrlPoll(); return; }
+        var job = await api('/api/loras/install-url/' + encodeURIComponent(started.token));
+        if (IDENTITY.view !== 'import-url') { clearLoraUrlPoll(); return; }
+        var s = $('lora-url-status');
+        if (job.state === 'downloading') {
+          if (s) {
+            if (job.total > 0) {
+              s.textContent = t('Downloading {done} of {total}…', { done: formatUpdateBytes(job.downloaded), total: formatUpdateBytes(job.total) });
+            } else if (job.downloaded > 0) {
+              s.textContent = t('Downloading {done}…', { done: formatUpdateBytes(job.downloaded) });
+            } else {
+              s.textContent = t('Downloading…');
+            }
+            s.className = 'status';
+          }
+        } else if (job.state === 'converting') {
+          if (s) {
+            s.textContent = item.kind === 'pair'
+              ? t('Merging and converting LoRA files to ComfyUI format…')
+              : t('Converting and installing…');
+            s.className = 'status';
+          }
+        } else if (job.state === 'done') {
+          clearLoraUrlPoll();
+          item.installed = true;
+          await pollState();
+          paintStyleLoras();
+          if ($('style-lora') && job.result && job.result.name) {
+            $('style-lora').value = job.result.name;
+            $('style-lora').dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          if (IDENTITY.view === 'import-url') {
+            renderLoraUrlResults(IDENTITY.urlData);
+            s = $('lora-url-status');
+            if (s) {
+              s.textContent = loraUrlDoneText(job.result || {});
+              s.className = 'status good';
+            }
+            if ($('lora-url-check')) { $('lora-url-check').disabled = false; }
+          }
+        } else if (job.state === 'failed') {
+          clearLoraUrlPoll();
+          if (IDENTITY.view === 'import-url') {
+            renderLoraUrlResults(IDENTITY.urlData);
+            s = $('lora-url-status');
+            if (s) { s.textContent = job.error || t('Install failed.'); s.className = 'status bad'; }
+            if ($('lora-url-check')) { $('lora-url-check').disabled = false; }
+          }
+        }
+      } catch (err) {
+        clearLoraUrlPoll();
+        if (IDENTITY.view === 'import-url') {
+          renderLoraUrlResults(IDENTITY.urlData);
+          var sErr = $('lora-url-status');
+          if (sErr) { sErr.textContent = err.message; sErr.className = 'status bad'; }
+          if ($('lora-url-check')) { $('lora-url-check').disabled = false; }
+        }
+      } finally {
+        checking = false;
+      }
+    }, 400);
+  } catch (err) {
+    clearLoraUrlPoll();
+    if (IDENTITY.view === 'import-url') {
+      renderLoraUrlResults(IDENTITY.urlData);
+      if (status) { status.textContent = err.message; status.className = 'status bad'; }
+      if (checkBtn) { checkBtn.disabled = false; }
+    }
+  }
+}
+
 async function identityChange(event) {
   var target = event.target;
   if (target.id === 'identity-import-file') {
-    var chosen = target.files && target.files[0];
+    var chosen = Array.prototype.slice.call(target.files || []);
     target.value = '';
-    if (!chosen) { return; }
+    if (!chosen.length) { return; }
     var said = $('identity-import-status');
-    var convertingImport = await peekUpstreamLora(chosen);
-    said.textContent = convertingImport
-      ? t('Converting {name} to ComfyUI format and installing…', { name: chosen.name })
-      : t('Installing {name}…', { name: chosen.name });
+    said.textContent = await loraInstallProgressText(chosen);
     said.className = 'status';
     try {
-      var data = new FormData();
-      data.append('file', chosen);
-      var made = await api('/api/loras/install', { method: 'POST', body: data });
+      var made = await api('/api/loras/install', { method: 'POST', body: loraUploadForm(chosen) });
       await pollState();
-      var stylesPart = made.styles ? t(', with {styles} learned styles', { styles: made.styles }) : '';
-      var saidText = made.converted
-        ? t('Converted {name} to ComfyUI format and installed{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart })
-        : t('Installed {name}{value}. It is in the Style LoRA list.', { name: made.name, value: stylesPart });
+      var saidText = loraUrlDoneText(made);
       if (IDENTITY.view === 'loras') { showLoraLibrary(); said = $('identity-import-status'); }   // listed with the rest
       said.textContent = saidText;
       said.className = 'status good';
@@ -13654,22 +13901,21 @@ async function identityChange(event) {
     return;
   }
   if (target.id === 'identity-lora-file') {
-    var picked = target.files && target.files[0];
+    var picked = Array.prototype.slice.call(target.files || []);
     target.value = '';
-    if (!picked) { return; }
+    if (!picked.length) { return; }
     var status = $('identity-status');
-    var convertingLora = await peekUpstreamLora(picked);
-    status.textContent = convertingLora
-      ? t('Converting {name} to ComfyUI format and installing…', { name: picked.name })
-      : t('Installing {name}…', { name: picked.name });
+    status.textContent = await loraInstallProgressText(picked);
     status.className = 'status';
     try {
-      var form = new FormData();
-      form.append('file', picked);
-      var done = await api('/api/identities/' + IDENTITY.id + '/lora', { method: 'POST', body: form });
-      status.textContent = done.converted
-        ? t('Converted {name} ({kind}) to ComfyUI format and installed. It is in the Style LoRA list.', { name: done.name, kind: done.kind })
-        : t('Installed {name} ({kind}). It is in the Style LoRA list.', { name: done.name, kind: done.kind });
+      var done = await api('/api/identities/' + IDENTITY.id + '/lora', { method: 'POST', body: loraUploadForm(picked) });
+      if (done.merged) {
+        status.textContent = t('Merged and installed {name} ({kind}). It is in the Style LoRA list.', { name: done.name, kind: done.kind });
+      } else {
+        status.textContent = done.converted
+          ? t('Converted {name} ({kind}) to ComfyUI format and installed. It is in the Style LoRA list.', { name: done.name, kind: done.kind })
+          : t('Installed {name} ({kind}). It is in the Style LoRA list.', { name: done.name, kind: done.kind });
+      }
       status.className = 'status good';
       await pollState();
       paintStyleLoras();

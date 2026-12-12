@@ -43,7 +43,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -5754,38 +5754,59 @@ def identity_song_audio(identity_id: str, song_id: str, which: str = "original")
 persona_song_audio = identity_song_audio
 
 
+async def _stage_lora_uploads(files: list[UploadFile]) -> list[tuple[Path, str]]:
+    """Save 1 or 2 uploaded LoRA files to WORK_DIR, cleaning up on any failure."""
+    if not files:
+        raise HTTPException(400, "empty upload")
+    if len(files) > 2:
+        raise HTTPException(400, "Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+    staged: list[tuple[Path, str]] = []
+    try:
+        for upload in files:
+            try:
+                _digest, tmp, size = await asyncio.to_thread(_store_upload, upload.file)
+            except TooLarge:
+                raise HTTPException(413, f"That file is larger than {config.MAX_UPLOAD_MB} MB.")
+            if not size:
+                tmp.unlink(missing_ok=True)
+                raise HTTPException(400, "empty upload")
+            staged.append((tmp, upload.filename or "lora.safetensors"))
+    except BaseException:
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
+        raise
+    return staged
+
+
 @app.post("/api/identities/{identity_id}/lora")
 async def install_identity_lora(
     identity_id: str,
-    file: UploadFile = File(...),
+    file: list[UploadFile] = File(...),
     name: str = Form("", max_length=80),
     trigger: str = Form("", max_length=40),
 ) -> dict:
-    """Take a LoRA trained from this corpus and put it where the engine will find it.
+    """Take a LoRA trained from this corpus (or a split AR + NAR pair) and put it where the engine will find it.
 
     The app prepares the training set and cannot train, so the file arrives from a
     trainer: here, in ComfyUI, or anywhere else.  It is placed in models/loras with a
     note beside it, the corpus records it, and the engine is asked to look again so
     the picker offers it at once."""
     identity = _identity(identity_id)
-    try:
-        _digest, tmp, size = await asyncio.to_thread(_store_upload, file.file)
-    except TooLarge:
-        raise HTTPException(413, f"That file is larger than {config.MAX_UPLOAD_MB} MB.")
-    if not size:
-        tmp.unlink(missing_ok=True)
-        raise HTTPException(400, "empty upload")
-    wanted = name.strip() or Path(file.filename or "lora").stem
+    staged = await _stage_lora_uploads(file)
+    wanted = name.strip() or (
+        loras._merged_stem(staged[0][1], staged[1][1]) if len(staged) == 2 else Path(staged[0][1]).stem
+    )
     try:
         result = await asyncio.to_thread(
-            loras.install, tmp, wanted, (trigger.strip() or identity["trigger_word"]), identity["name"]
+            loras.install_files, staged, wanted, (trigger.strip() or identity["trigger_word"]), identity["name"]
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except OSError as exc:
         raise HTTPException(500, f"could not write the LoRA: {exc}")
     finally:
-        tmp.unlink(missing_ok=True)
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
     execute("UPDATE identities SET lora = ? WHERE id = ?", (result["name"], identity_id))
     try:
         await ENGINE.refresh_options()
@@ -5855,28 +5876,136 @@ def lora_strengths(name: str, body: StrengthsIn) -> dict:
 
 
 @app.post("/api/loras/install")
-async def install_shared_lora(file: UploadFile = File(...)) -> dict:
-    """A LoRA from someone else: the zip Download makes, or a bare .safetensors file."""
+async def install_shared_lora(file: list[UploadFile] = File(...)) -> dict:
+    """A LoRA from someone else: a Download zip, a bare .safetensors file, or a split AR + NAR pair."""
+    staged = await _stage_lora_uploads(file)
     try:
-        _digest, tmp, size = await asyncio.to_thread(_store_upload, file.file)
-    except TooLarge:
-        raise HTTPException(413, f"That file is larger than {config.MAX_UPLOAD_MB} MB.")
-    if not size:
-        tmp.unlink(missing_ok=True)
-        raise HTTPException(400, "empty upload")
-    try:
-        result = await asyncio.to_thread(loras.install_shared, tmp, file.filename or "lora.safetensors")
+        result = await asyncio.to_thread(loras.install_shared_files, staged)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     except OSError as exc:
         raise HTTPException(500, f"could not write the LoRA: {exc}")
     finally:
-        tmp.unlink(missing_ok=True)
+        for tmp, _ in staged:
+            tmp.unlink(missing_ok=True)
     try:
         await ENGINE.refresh_options()
     except Exception as exc:  # noqa: BLE001
         log.warning("the engine's list was not re-read: %s", exc)
     return result
+
+
+_LORA_URL_JOBS: dict[str, dict] = {}
+
+
+class LoraUrlIn(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2000)
+
+
+class LoraUrlFileIn(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2000)
+    name: str | None = Field(None, max_length=200)
+    bytes: int = Field(0, ge=0)
+
+
+class LoraUrlInstallIn(BaseModel):
+    files: list[LoraUrlFileIn] = Field(..., min_length=1, max_length=2)
+    note: str | None = Field(None, max_length=20_000)
+    note_url: str | None = Field(None, max_length=2000)
+    adapter_config_url: str | None = Field(None, max_length=2000)
+
+
+@app.post("/api/loras/inspect-url")
+async def inspect_lora_url(body: LoraUrlIn) -> dict:
+    """Inspect a Hugging Face repository/file URL or direct LoRA URL for installable LoRA items."""
+    try:
+        return await lora_url.discover(body.url, root=loras.folder())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"Could not reach that URL: {exc}")
+
+
+@app.post("/api/loras/install-url")
+async def install_lora_from_url(body: LoraUrlInstallIn) -> dict:
+    """Download, convert, and (for split AR + NAR pairs) merge a LoRA from a public URL in the background."""
+    file_dicts = [{"url": f.url.strip(), "name": f.name, "bytes": f.bytes} for f in body.files]
+    try:
+        for f in file_dicts:
+            lora_url.validate_public_url(f["url"])
+            target_name = str(f.get("name") or Path(urlsplit(f["url"]).path).name or "")
+            if not target_name.lower().endswith((".safetensors", ".zip")):
+                raise ValueError("Enter a Hugging Face repository URL, or a direct link to a .safetensors or .zip LoRA file.")
+        if len(file_dicts) == 2 and any(str(f.get("name") or f["url"]).lower().endswith(".zip") for f in file_dicts):
+            raise ValueError("Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+        if body.note_url:
+            lora_url.validate_public_url(body.note_url.strip())
+        if body.adapter_config_url:
+            lora_url.validate_public_url(body.adapter_config_url.strip())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    now = time.time()
+    for old_token, old in list(_LORA_URL_JOBS.items()):
+        if now - old["created"] > DOWNLOAD_KEEP:
+            _LORA_URL_JOBS.pop(old_token, None)
+
+    token = uuid.uuid4().hex
+    entry: dict[str, Any] = {
+        "state": "downloading",
+        "file_index": 1,
+        "file_count": len(file_dicts),
+        "downloaded": 0,
+        "total": sum(f["bytes"] for f in file_dicts),
+        "result": None,
+        "error": None,
+        "created": now,
+    }
+    _LORA_URL_JOBS[token] = entry
+
+    def progress(state: str, idx: int, count: int, downloaded: int, total: int) -> None:
+        entry.update(state=state, file_index=idx, file_count=count, downloaded=downloaded, total=total)
+
+    async def run() -> None:
+        try:
+            result = await lora_url.download_and_install(
+                file_dicts,
+                note=body.note,
+                note_url=body.note_url.strip() if body.note_url else None,
+                adapter_config_url=body.adapter_config_url.strip() if body.adapter_config_url else None,
+                progress=progress,
+            )
+            try:
+                await ENGINE.refresh_options()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("the engine's list was not re-read: %s", exc)
+            entry.update(state="done", result=result)
+        except ValueError as exc:
+            entry.update(state="failed", error=str(exc))
+        except httpx.HTTPError as exc:
+            entry.update(state="failed", error=f"Could not reach that URL: {exc}")
+        except OSError as exc:
+            entry.update(state="failed", error=f"could not write the LoRA: {exc}")
+
+    asyncio.create_task(run())
+    return {"token": token}
+
+
+@app.get("/api/loras/install-url/{token}")
+def lora_url_install_state(token: str) -> dict:
+    """Progress and outcome of a background URL LoRA install."""
+    entry = _LORA_URL_JOBS.get(token)
+    if not entry:
+        raise HTTPException(404, "no such download")
+    return {
+        "state": entry["state"],
+        "file_index": entry["file_index"],
+        "file_count": entry["file_count"],
+        "downloaded": entry["downloaded"],
+        "total": entry["total"],
+        "result": entry["result"],
+        "error": entry["error"],
+    }
 
 
 def _training_run() -> dict | None:

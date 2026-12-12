@@ -54,8 +54,8 @@
  "Normalised.": "Normalized.",
  "Could not undo the normalise:": "Could not undo the normalize:",
  "Could not normalise the take:": "Could not normalize the take:",
- "Top centre": "Top center",
  "Centre": "Center",
+ "Top centre": "Top center",
  "Bottom centre": "Bottom center",
  "Turn off for full freedom without surrealist record-sleeve framing": "Turn off for full freedom without surrealist record-jacket framing",
  "Align centre": "Align center",
@@ -81,6 +81,7 @@
  "Visual layout and colour treatment across the editor, Corpora, Voices, and cards. Works alongside any theme.": "Visual layout and color treatment across the editor, Corpora, Voices, and cards. Works alongside any theme.",
  "analysing": "analyzing",
  "this song has not been analysed yet": "this song has not been analyzed yet",
+ "an instrumental has no vocal to harmonise": "an instrumental has no vocal to harmonize",
  "the lyrics have not been heard yet. Press Analyse.": "the lyrics have not been heard yet. Press Analyze.",
  "this song has not been copied in yet. Press Analyse.": "this song has not been copied in yet. Press Analyze.",
  "no song could be analysed, so there is nothing to train on": "no song could be analyzed, so there is nothing to train on",
@@ -92,7 +93,6 @@
  "Each corpus song's separated vocal was written as an uncompressed WAV. Songs analysed from now on are written as FLAC, which holds exactly the same audio in about half the room. This converts the WAVs you already have.": "Each corpus song's separated vocal was written as an uncompressed WAV. Songs analyzed from now on are written as FLAC, which holds exactly the same audio in about half the room. This converts the WAVs you already have.",
  "Colour value must be a hex string like #7b5cff": "Color value must be a hex string like #7b5cff",
  "Invalid hex colour: {value}": "Invalid hex color: {value}",
- "an instrumental has no vocal to harmonise": "an instrumental has no vocal to harmonize",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize",
  "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize"
 }

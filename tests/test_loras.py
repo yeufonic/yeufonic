@@ -354,3 +354,249 @@ def test_unusable_safetensors_lora_is_rejected_with_clear_error(client, tmp_path
 
     resp = client.post("/api/loras/install", files={"file": ("flux_style.safetensors", wrong_keys.read_bytes(), "application/octet-stream")})
     assert resp.status_code == 400 and "not a YuE2 LoRA" in resp.json()["detail"]
+
+
+# ----------------------------------------- split audio.cpp LoRAs (layers.N.* & AR+NAR)
+
+def _audiocpp_half_arrays(rng, prefix: str, r: int = 4) -> tuple[dict[str, "np.ndarray"], dict[str, "np.ndarray"]]:
+    """Build synthetic audio.cpp layer-0 tensors (``layers.0.<prefix>...``) and return (arrays, parts)."""
+    import numpy as np
+    parts = {
+        "ag": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bg": rng.standard_normal((6144, r)).astype(np.float32) * 0.05,
+        "au": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bu": rng.standard_normal((6144, r)).astype(np.float32) * 0.05,
+        "ad": rng.standard_normal((r, 6144)).astype(np.float32) * 0.05,
+        "bd": rng.standard_normal((2048, r)).astype(np.float32) * 0.05,
+        "aq": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bq": rng.standard_normal((2048, r)).astype(np.float32) * 0.05,
+        "ak": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bk": rng.standard_normal((1024, r)).astype(np.float32) * 0.05,
+        "av": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bv": rng.standard_normal((1024, r)).astype(np.float32) * 0.05,
+        "ao": rng.standard_normal((r, 2048)).astype(np.float32) * 0.05,
+        "bo": rng.standard_normal((2048, r)).astype(np.float32) * 0.05,
+    }
+    arrays = {
+        f"layers.0.{prefix}mlp.gate_proj.lora_A": parts["ag"],
+        f"layers.0.{prefix}mlp.gate_proj.lora_B": parts["bg"],
+        f"layers.0.{prefix}mlp.up_proj.lora_A": parts["au"],
+        f"layers.0.{prefix}mlp.up_proj.lora_B": parts["bu"],
+        f"layers.0.{prefix}mlp.down_proj.lora_A": parts["ad"],
+        f"layers.0.{prefix}mlp.down_proj.lora_B": parts["bd"],
+        f"layers.0.{prefix}self_attn.q_proj.lora_A": parts["aq"],
+        f"layers.0.{prefix}self_attn.q_proj.lora_B": parts["bq"],
+        f"layers.0.{prefix}self_attn.k_proj.lora_A": parts["ak"],
+        f"layers.0.{prefix}self_attn.k_proj.lora_B": parts["bk"],
+        f"layers.0.{prefix}self_attn.v_proj.lora_A": parts["av"],
+        f"layers.0.{prefix}self_attn.v_proj.lora_B": parts["bv"],
+        f"layers.0.{prefix}self_attn.o_proj.lora_A": parts["ao"],
+        f"layers.0.{prefix}self_attn.o_proj.lora_B": parts["bo"],
+    }
+    return arrays, parts
+
+
+def _assert_fused_half_matches(out_path: Path, comfy_prefix: str, parts: dict, rng, alpha_scale: float = 1.0) -> None:
+    import numpy as np
+    dh, d0 = loras._read_header(out_path)
+    x = rng.standard_normal(2048).astype(np.float32)
+    with out_path.open("rb") as fh:
+        a_gu = loras._read_f32_tensor(fh, d0, dh[f"{comfy_prefix}.model.layers.0.mlp.gate_up_proj.lora_down.weight"])
+        b_gu = loras._read_f32_tensor(fh, d0, dh[f"{comfy_prefix}.model.layers.0.mlp.gate_up_proj.lora_up.weight"])
+        a_qkv = loras._read_f32_tensor(fh, d0, dh[f"{comfy_prefix}.model.layers.0.self_attn.qkv_proj.lora_down.weight"])
+        b_qkv = loras._read_f32_tensor(fh, d0, dh[f"{comfy_prefix}.model.layers.0.self_attn.qkv_proj.lora_up.weight"])
+    want_gu = alpha_scale * np.concatenate([parts["bg"] @ (parts["ag"] @ x), parts["bu"] @ (parts["au"] @ x)])
+    got_gu = b_gu @ (a_gu @ x)
+    assert np.linalg.norm(want_gu - got_gu) / np.linalg.norm(want_gu) < 0.01
+    want_qkv = alpha_scale * np.concatenate([
+        parts["bq"] @ (parts["aq"] @ x), parts["bk"] @ (parts["ak"] @ x), parts["bv"] @ (parts["av"] @ x),
+    ])
+    got_qkv = b_qkv @ (a_qkv @ x)
+    assert np.linalg.norm(want_qkv - got_qkv) / np.linalg.norm(want_qkv) < 0.01
+
+
+def test_audiocpp_single_ar_and_nar_files_convert_individually(tmp_path):
+    import numpy as np
+    rng = np.random.default_rng(11)
+    ar_arrays, ar_parts = _audiocpp_half_arrays(rng, "")
+    nar_arrays, nar_parts = _audiocpp_half_arrays(rng, "nar_")
+    ar_src = _write_raw_safetensors(tmp_path / "solo-ar.safetensors", ar_arrays)
+    nar_src = _write_raw_safetensors(tmp_path / "solo-nar.safetensors", nar_arrays)
+
+    root_ar = tmp_path / "root_ar"
+    root_nar = tmp_path / "root_nar"
+    root_ar.mkdir()
+    root_nar.mkdir()
+
+    done_ar = loras.install_shared(ar_src, "solo-ar.safetensors", root=root_ar)
+    assert done_ar == {"name": "solo-ar.safetensors", "kind": "planner", "styles": 0, "converted": True, "split_half": True}
+    assert loras.kind_of(loras.names_in(root_ar / "solo-ar.safetensors")) == "planner"
+    _assert_fused_half_matches(root_ar / "solo-ar.safetensors", "text_encoders", ar_parts, rng)
+
+    done_nar = loras.install_shared(nar_src, "solo-nar.safetensors", root=root_nar)
+    assert done_nar == {"name": "solo-nar.safetensors", "kind": "decoder", "styles": 0, "converted": True, "split_half": True}
+    assert loras.kind_of(loras.names_in(root_nar / "solo-nar.safetensors")) == "decoder"
+    _assert_fused_half_matches(root_nar / "solo-nar.safetensors", "diffusion_model", nar_parts, rng)
+
+
+def test_split_audiocpp_pair_merges_via_multifile_api(client, tmp_path, monkeypatch):
+    import numpy as np
+    root = tmp_path / "loras"
+    root.mkdir()
+    monkeypatch.setattr(loras, "folder", lambda: root)
+    rng = np.random.default_rng(19)
+    ar_arrays, ar_parts = _audiocpp_half_arrays(rng, "")
+    nar_arrays, nar_parts = _audiocpp_half_arrays(rng, "nar_")
+    ar_src = _write_raw_safetensors(tmp_path / "arabmaqamrock-v3-ar.safetensors", ar_arrays)
+    nar_src = _write_raw_safetensors(tmp_path / "arabmaqamrock-v3-nar.safetensors", nar_arrays)
+
+    resp = client.post(
+        "/api/loras/install",
+        files=[
+            ("file", ("arabmaqamrock-v3-ar.safetensors", ar_src.read_bytes(), "application/octet-stream")),
+            ("file", ("arabmaqamrock-v3-nar.safetensors", nar_src.read_bytes(), "application/octet-stream")),
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "name": "arabmaqamrock-v3.safetensors",
+        "kind": "both",
+        "styles": 0,
+        "merged": True,
+        "converted": True,
+    }
+    merged_path = root / "arabmaqamrock-v3.safetensors"
+    assert merged_path.is_file()
+    assert loras.kind_of(loras.names_in(merged_path)) == "both"
+    assert loras.usable(loras.describe("arabmaqamrock-v3.safetensors", root))
+    assert loras.families(root)["arabmaqamrock-v3"] == loras.INSTALLED_FAMILY
+    _assert_fused_half_matches(merged_path, "text_encoders", ar_parts, rng)
+    _assert_fused_half_matches(merged_path, "diffusion_model", nar_parts, rng)
+
+
+def test_split_audiocpp_zip_merges_with_adapter_config_alpha_and_note(tmp_path):
+    import zipfile
+    import numpy as np
+    root = tmp_path / "loras"
+    root.mkdir()
+    rng = np.random.default_rng(23)
+    ar_arrays, ar_parts = _audiocpp_half_arrays(rng, "", r=4)
+    nar_arrays, nar_parts = _audiocpp_half_arrays(rng, "nar_", r=4)
+    ar_src = _write_raw_safetensors(tmp_path / "v3instr_a0.1_ar.safetensors", ar_arrays)
+    nar_src = _write_raw_safetensors(tmp_path / "v3instr_a0.1_nar.safetensors", nar_arrays)
+
+    zpath = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(zpath, "w") as zf:
+        zf.write(ar_src, "nested/v3instr_a0.1_ar.safetensors")
+        zf.write(nar_src, "nested/v3instr_a0.1_nar.safetensors")
+        zf.writestr("adapter_config.json", json.dumps({"r": 4, "lora_alpha": 8}))
+        zf.writestr("v3instr_a0.1.txt", "Arabic Blend\nTrigger: arabmaqamrock\n\nBlended LoRA.\n")
+
+    done = loras.install_shared(zpath, "bundle.zip", root=root)
+    assert done == {"name": "v3instr_a0.1.safetensors", "kind": "both", "styles": 0, "merged": True, "converted": True}
+    merged_path = root / "v3instr_a0.1.safetensors"
+    note = loras.note_for(merged_path)
+    assert note["title"] == "Arabic Blend" and note["trigger"] == "arabmaqamrock"
+    _assert_fused_half_matches(merged_path, "text_encoders", ar_parts, rng, alpha_scale=2.0)
+    _assert_fused_half_matches(merged_path, "diffusion_model", nar_parts, rng, alpha_scale=2.0)
+
+
+def test_sequential_split_uploads_merge_in_either_order_and_clean_up_sibling(tmp_path):
+    import numpy as np
+    root = tmp_path / "loras"
+    root.mkdir()
+    rng = np.random.default_rng(31)
+
+    # AR first, then NAR:
+    ar_arrays, ar_parts = _audiocpp_half_arrays(rng, "")
+    nar_arrays, nar_parts = _audiocpp_half_arrays(rng, "nar_")
+    first = loras.install_shared(_write_raw_safetensors(tmp_path / "foo-ar.safetensors", ar_arrays), "foo-ar.safetensors", root=root)
+    assert first["split_half"] is True and first["kind"] == "planner"
+    second = loras.install_shared(_write_raw_safetensors(tmp_path / "foo-nar.safetensors", nar_arrays), "foo-nar.safetensors", root=root)
+    assert second == {"name": "foo.safetensors", "kind": "both", "styles": 0, "merged": True, "merged_with": "foo-ar.safetensors", "converted": True}
+    assert (root / "foo.safetensors").is_file()
+    assert not (root / "foo-ar.safetensors").exists()
+    assert not (root / "foo-ar.txt").exists()
+    assert "foo-ar" not in loras.families(root)
+    assert loras.families(root)["foo"] == loras.INSTALLED_FAMILY
+    _assert_fused_half_matches(root / "foo.safetensors", "text_encoders", ar_parts, rng)
+    _assert_fused_half_matches(root / "foo.safetensors", "diffusion_model", nar_parts, rng)
+
+    # NAR first, then AR (preserving a custom note written on the sibling):
+    bar_nar = _write_raw_safetensors(tmp_path / "bar-nar.safetensors", nar_arrays)
+    bar_ar = _write_raw_safetensors(tmp_path / "bar-ar.safetensors", ar_arrays)
+    loras.install_shared(bar_nar, "bar-nar.safetensors", root=root)
+    (root / "bar-nar.txt").write_text("Bar Style\nTrigger: barword\n", encoding="utf-8")
+    merged = loras.install_shared(bar_ar, "bar-ar.safetensors", root=root)
+    assert merged["name"] == "bar.safetensors" and merged["merged"] is True and merged["merged_with"] == "bar-nar.safetensors"
+    assert not (root / "bar-nar.safetensors").exists()
+    assert loras.note_for(root / "bar.safetensors")["trigger"] == "barword"
+
+
+def test_corpus_install_merges_split_audiocpp_pair(client, tmp_path, monkeypatch):
+    import time
+    import numpy as np
+    from app.db import execute, one
+    root = tmp_path / "loras"
+    root.mkdir()
+    monkeypatch.setattr(loras, "folder", lambda: root)
+    execute(
+        "INSERT INTO identities(id, name, trigger_word, description, voice, folder, consent, created_at) "
+        "VALUES('c_split', 'Hijaz', 'hijaz', '', 'female', '/m', 1, ?)",
+        (time.time(),),
+    )
+    rng = np.random.default_rng(41)
+    ar_arrays, _ = _audiocpp_half_arrays(rng, "")
+    nar_arrays, _ = _audiocpp_half_arrays(rng, "nar_")
+    ar_src = _write_raw_safetensors(tmp_path / "hijaz-ar.safetensors", ar_arrays)
+    nar_src = _write_raw_safetensors(tmp_path / "hijaz-nar.safetensors", nar_arrays)
+
+    resp = client.post(
+        "/api/identities/c_split/lora",
+        files=[
+            ("file", ("hijaz-ar.safetensors", ar_src.read_bytes(), "application/octet-stream")),
+            ("file", ("hijaz-nar.safetensors", nar_src.read_bytes(), "application/octet-stream")),
+        ],
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["name"] == "hijaz.safetensors" and data["kind"] == "both"
+    assert data["merged"] is True and data["converted"] is True
+    assert one("SELECT lora FROM identities WHERE id = 'c_split'")["lora"] == "hijaz.safetensors"
+
+
+def test_split_lora_merge_error_cases_leave_folder_clean(client, tmp_path, monkeypatch):
+    import zipfile
+    import numpy as np
+    root = tmp_path / "loras"
+    root.mkdir()
+    monkeypatch.setattr(loras, "folder", lambda: root)
+    rng = np.random.default_rng(53)
+    ar_arrays, _ = _audiocpp_half_arrays(rng, "")
+    nar_arrays, _ = _audiocpp_half_arrays(rng, "nar_")
+    ar_a = _write_raw_safetensors(tmp_path / "a-ar.safetensors", ar_arrays).read_bytes()
+    ar_b = _write_raw_safetensors(tmp_path / "b-ar.safetensors", ar_arrays).read_bytes()
+    nar_a = _write_raw_safetensors(tmp_path / "a-nar.safetensors", nar_arrays).read_bytes()
+    nar_b = _write_raw_safetensors(tmp_path / "b-nar.safetensors", nar_arrays).read_bytes()
+    full_a = fake_lora(tmp_path / "full_a.safetensors", "both").read_bytes()
+    full_b = fake_lora(tmp_path / "full_b.safetensors", "both").read_bytes()
+    z_a = tmp_path / "one.zip"
+    with zipfile.ZipFile(z_a, "w") as zf:
+        zf.writestr("notes.txt", "hello")
+    wrong_dim = _write_raw_safetensors(tmp_path / "llama.safetensors", {
+        "layers.0.self_attn.q_proj.lora_A": np.zeros((4, 4096), dtype=np.float32),
+        "layers.0.self_attn.q_proj.lora_B": np.zeros((4096, 4), dtype=np.float32),
+    }).read_bytes()
+
+    bad_uploads = [
+        [("file", ("a-ar.safetensors", ar_a, "application/octet-stream")), ("file", ("b-ar.safetensors", ar_b, "application/octet-stream"))],
+        [("file", ("a-nar.safetensors", nar_a, "application/octet-stream")), ("file", ("b-nar.safetensors", nar_b, "application/octet-stream"))],
+        [("file", ("full_a.safetensors", full_a, "application/octet-stream")), ("file", ("full_b.safetensors", full_b, "application/octet-stream"))],
+        [("file", ("1.safetensors", ar_a, "application/octet-stream")), ("file", ("2.safetensors", nar_a, "application/octet-stream")), ("file", ("3.safetensors", full_a, "application/octet-stream"))],
+        [("file", ("one.zip", z_a.read_bytes(), "application/zip")), ("file", ("a-nar.safetensors", nar_a, "application/octet-stream"))],
+        [("file", ("llama.safetensors", wrong_dim, "application/octet-stream"))],
+    ]
+    for files in bad_uploads:
+        resp = client.post("/api/loras/install", files=files)
+        assert resp.status_code == 400, (files[0][1][0], resp.status_code, resp.text)
+    assert list(root.iterdir()) == [], "failed uploads leave nothing in models/loras"

@@ -1404,10 +1404,15 @@ There are more on Hugging Face. These are the sets gathered there, each on its a
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), a single LoRA with a Sound half only
 
 To add one, download its `.safetensors` file from the repository's **Files** tab, put it in `models/loras/`
-and press **Rescan**, or press **Install** and choose the file. The repository's page gives each LoRA's
-trigger word and suggested strengths: write them in a `.txt` beside the file (see **Descriptions** below) and
-the picker shows them, and puts the trigger word at the front of the Style for you. A LoRA from elsewhere
-may be saved in a layout this engine cannot load: the picker names it as such, and it does no harm.
+and press **Rescan**, or press **Install** and choose the file. Repositories published for `audio.cpp` split the
+Planner (`-ar`) and Sound (`-nar`) halves into two `.safetensors` files — select both files together in **Install**
+(or install one after the other, or upload a zip holding both) and Yeufonic converts and merges them into one LoRA
+automatically. Alternatively, open **Corpora → Import LoRA from URL**, paste the Hugging Face repository link (or
+a direct `.safetensors` or `.zip` URL), and Yeufonic automatically discovers, downloads, converts, and merges any
+split AR + NAR LoRAs for you. The repository's page gives each LoRA's trigger word and suggested strengths: write them in a `.txt`
+beside the file (see **Descriptions** below) and the picker shows them, and puts the trigger word at the front of the
+Style for you. A LoRA from elsewhere may be saved in a layout this engine cannot load: the picker names it as such,
+and it does no harm.
 
 Each LoRA carries its author's licence, which these sets give as CC BY-NC 4.0: personal and non-commercial
 use, the same as YuE2's own weights. Read the licence on a LoRA's page before using it, or sharing what it

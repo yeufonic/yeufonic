@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -84,7 +85,7 @@ _DIRECT_DECODER_SHAPES: dict[str, tuple[int, int]] = {
 }
 
 _LAYER_PROJ_RE = re.compile(
-    r"^model\.layers\.(\d+)\.(nar_mlp|ar_mlp|mlp|nar_self_attn|ar_self_attn|self_attn)\."
+    r"^(?:model\.)?layers\.(\d+)\.(nar_mlp|ar_mlp|mlp|nar_self_attn|ar_self_attn|self_attn)\."
     r"(down_proj|gate_proj|up_proj|gate_up_proj|o_proj|q_proj|k_proj|v_proj|qkv_proj)$"
 )
 
@@ -93,8 +94,51 @@ _FUSED_SLOTS: dict[str, list[tuple[str, int]]] = {
     "qkv_proj": [("q", _YUE2_HIDDEN), ("k", _YUE2_KV), ("v", _YUE2_KV)],
 }
 
+_SPLIT_SUFFIX_RE = re.compile(r"^(?P<base>.+?)[-_.\s](?P<tag>ar|nar|planner|decoder|sound)$", re.I)
+_SPLIT_PREFIX_RE = re.compile(r"^(?P<tag>ar|nar|planner|decoder|sound)[-_.\s](?P<base>.+)$", re.I)
+_TAG_TO_HALF = {
+    "ar": "planner",
+    "planner": "planner",
+    "nar": "decoder",
+    "decoder": "decoder",
+    "sound": "decoder",
+}
 
-def _parse_upstream_key(key: str) -> tuple[str, str, str | None, str, tuple[int, int]] | None:
+
+def _positive_float(value) -> float | None:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) and num > 0 else None
+
+
+def _meta_alpha(header: dict, fallback_alpha: float | None = None) -> float | None:
+    """File-level LoRA alpha from __metadata__, else fallback_alpha if positive."""
+    meta = header.get("__metadata__")
+    if isinstance(meta, dict):
+        for key in ("alpha", "lora_alpha"):
+            found = _positive_float(meta.get(key))
+            if found is not None:
+                return found
+    return _positive_float(fallback_alpha)
+
+
+def _read_adapter_config_alpha(raw_bytes: bytes) -> float | None:
+    try:
+        cfg = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(cfg, dict):
+        return None
+    for key in ("lora_alpha", "alpha"):
+        found = _positive_float(cfg.get(key))
+        if found is not None:
+            return found
+    return None
+
+
+def _parse_upstream_key(key: str, meta_branch: str | None = None) -> tuple[str, str, str | None, str, tuple[int, int]] | None:
     """Parse an upstream YuE2 LoRA tensor key into (prefix, target_module, slot, role, expected_shape)."""
     clean = key
     if clean.startswith("base_model.model."):
@@ -133,7 +177,7 @@ def _parse_upstream_key(key: str) -> tuple[str, str, str | None, str, tuple[int,
         prefix = "text_encoders"
         norm_block = block[3:]
     else:
-        prefix = "text_encoders"
+        prefix = "diffusion_model" if meta_branch == "nar" else "text_encoders"
         norm_block = block
 
     if norm_block == "mlp":
@@ -162,14 +206,14 @@ def _parse_upstream_key(key: str) -> tuple[str, str, str | None, str, tuple[int,
     return None
 
 
-def _plan_upstream_conversion(header: dict) -> dict[tuple[str, str], dict] | None:
+def _plan_upstream_conversion(header: dict, meta_branch: str | None = None) -> dict[tuple[str, str], dict] | None:
     """Validate that a safetensors header is a convertible upstream YuE2 LoRA and return its grouping plan."""
     groups: dict[tuple[str, str], dict] = {}
     tensor_keys = [k for k in header if k != "__metadata__"]
     if not tensor_keys:
         return None
     for key in tensor_keys:
-        parsed = _parse_upstream_key(key)
+        parsed = _parse_upstream_key(key, meta_branch=meta_branch)
         if not parsed:
             return None
         prefix, target, slot, role, expected = parsed
@@ -261,17 +305,22 @@ def _write_safetensors(dest: Path, tensors: dict[str, tuple[str, list[int], byte
         raise
 
 
-def convert_upstream_yue2_lora(source: Path, dest: Path) -> str | None:
-    """Convert an unprefixed/unfused upstream YuE2 LoRA to ComfyUI format.
+def _convert_upstream_to_tensors(
+    source: Path, fallback_alpha: float | None = None,
+) -> tuple[dict[str, tuple[str, list[int], bytes]], str, dict[str, str]] | None:
+    """Convert an unprefixed/unfused upstream YuE2 LoRA into in-memory ComfyUI-format tensors.
 
-    Returns the converted kind ("planner", "decoder", or "both") on success, or None if
-    source is not a convertible upstream YuE2 LoRA.
+    Returns ``(tensors, kind, metadata)`` on success, or ``None`` if ``source`` is not a
+    convertible upstream YuE2 LoRA.
     """
     header, data_start = _read_header(source)
-    plan = _plan_upstream_conversion(header)
+    raw_meta = header.get("__metadata__") if isinstance(header.get("__metadata__"), dict) else {}
+    meta_branch = str(raw_meta.get("branch") or "").strip().lower() or None
+    plan = _plan_upstream_conversion(header, meta_branch=meta_branch)
     if not plan:
         return None
 
+    file_alpha = _meta_alpha(header, fallback_alpha=fallback_alpha)
     out_tensors: dict[str, tuple[str, list[int], bytes]] = {}
     prefixes_written: set[str] = set()
 
@@ -287,6 +336,8 @@ def convert_upstream_yue2_lora(source: Path, dest: Path) -> str | None:
                 if "alpha" in entry:
                     alpha = float(_read_f32_tensor(handle, data_start, header[entry["alpha"]]).reshape(-1)[0])
                     up = up * (alpha / rank)
+                elif file_alpha is not None:
+                    up = up * (file_alpha / rank)
                 out_tensors[f"{full_base}.lora_down.weight"] = ("BF16", list(down.shape), _f32_to_bf16_bytes(down))
                 out_tensors[f"{full_base}.lora_up.weight"] = ("BF16", list(up.shape), _f32_to_bf16_bytes(up))
                 out_tensors[f"{full_base}.alpha"] = ("F32", [], struct.pack("<f", float(rank)))
@@ -308,6 +359,8 @@ def convert_upstream_yue2_lora(source: Path, dest: Path) -> str | None:
                         if "alpha" in entry:
                             alpha = float(_read_f32_tensor(handle, data_start, header[entry["alpha"]]).reshape(-1)[0])
                             up = up * (alpha / rank)
+                        elif file_alpha is not None:
+                            up = up * (file_alpha / rank)
                         downs.append(down)
                         ups.append((row_offset, slot_out, up))
                     row_offset += slot_out
@@ -323,14 +376,144 @@ def convert_upstream_yue2_lora(source: Path, dest: Path) -> str | None:
                 out_tensors[f"{full_base}.lora_up.weight"] = ("BF16", [total_out, total_rank], _f32_to_bf16_bytes(fused_up))
                 out_tensors[f"{full_base}.alpha"] = ("F32", [], struct.pack("<f", float(total_rank)))
 
-    meta = dict(header.get("__metadata__") or {}) if isinstance(header.get("__metadata__"), dict) else {}
+    meta = {str(k): str(v) for k, v in raw_meta.items()}
     meta["yeufonic_converted"] = "upstream_yue2"
-    _write_safetensors(dest, out_tensors, metadata=meta)
     has_planner = PLANNER in prefixes_written
     has_decoder = DECODER in prefixes_written
     if has_planner and has_decoder:
-        return "both"
-    return "planner" if has_planner else "decoder"
+        kind = "both"
+    else:
+        kind = "planner" if has_planner else "decoder"
+    return out_tensors, kind, meta
+
+
+def convert_upstream_yue2_lora(source: Path, dest: Path, fallback_alpha: float | None = None) -> str | None:
+    """Convert an unprefixed/unfused upstream YuE2 LoRA to ComfyUI format.
+
+    Returns the converted kind ("planner", "decoder", or "both") on success, or None if
+    source is not a convertible upstream YuE2 LoRA.
+    """
+    converted = _convert_upstream_to_tensors(source, fallback_alpha=fallback_alpha)
+    if not converted:
+        return None
+    out_tensors, kind, meta = converted
+    _write_safetensors(dest, out_tensors, metadata=meta)
+    return kind
+
+
+def _read_raw_tensors(source: Path) -> tuple[dict[str, tuple[str, list[int], bytes]], dict[str, str]]:
+    """Read raw tensor bytes and metadata from an already-ComfyUI safetensors file."""
+    header, data_start = _read_header(source)
+    tensors: dict[str, tuple[str, list[int], bytes]] = {}
+    with source.open("rb") as handle:
+        for name, info in header.items():
+            if name == "__metadata__":
+                continue
+            start, end = info["data_offsets"]
+            handle.seek(data_start + start)
+            tensors[name] = (info["dtype"], list(info["shape"]), handle.read(end - start))
+    raw_meta = header.get("__metadata__")
+    meta = {str(k): str(v) for k, v in raw_meta.items()} if isinstance(raw_meta, dict) else {}
+    return tensors, meta
+
+
+def _sanitize_stem(stem: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._") or "lora"
+
+
+def _split_half_stem(stem: str) -> tuple[str, str | None]:
+    """Strip an AR/NAR/planner/decoder/sound tag from a filename stem if present."""
+    match = _SPLIT_SUFFIX_RE.match(stem)
+    if match:
+        return match.group("base"), _TAG_TO_HALF[match.group("tag").lower()]
+    match = _SPLIT_PREFIX_RE.match(stem)
+    if match:
+        return match.group("base"), _TAG_TO_HALF[match.group("tag").lower()]
+    return stem, None
+
+
+def _merged_stem(name_a: str, name_b: str, zip_name: str | None = None) -> str:
+    """Derive a clean base stem for a merged AR + NAR LoRA pair."""
+    stem_a = Path(name_a).stem
+    stem_b = Path(name_b).stem
+    base_a, tag_a = _split_half_stem(stem_a)
+    base_b, tag_b = _split_half_stem(stem_b)
+    if (tag_a or tag_b) and base_a and base_a.lower() == base_b.lower():
+        return base_a
+    if zip_name:
+        zstem = Path(zip_name).stem
+        if zstem and zstem.lower() != "lora":
+            return zstem
+    if tag_a and base_a:
+        return base_a
+    if tag_b and base_b:
+        return base_b
+    common = os.path.commonprefix([stem_a, stem_b]).rstrip("-_. ")
+    if len(common) >= 3:
+        return common
+    return stem_a
+
+
+def _load_lora_for_merge(
+    path: Path, fallback_alpha: float | None = None,
+) -> tuple[dict[str, tuple[str, list[int], bytes]], str, dict[str, str], bool]:
+    """Validate and load a ComfyUI or upstream YuE2 LoRA into ComfyUI tensors."""
+    names = names_in(path)
+    if not names:
+        raise ValueError("that file holds no tensors")
+    kind = kind_of(names)
+    if kind != "other":
+        tensors, meta = _read_raw_tensors(path)
+        return tensors, kind, meta, False
+    converted = _convert_upstream_to_tensors(path, fallback_alpha=fallback_alpha)
+    if not converted:
+        raise ValueError("This file is not a YuE2 LoRA that Yeufonic can use (no YuE2 planner or acoustic layers were found).")
+    tensors, kind, meta = converted
+    return tensors, kind, meta, True
+
+
+def _merge_two_loras(
+    item_a: tuple[Path, float | None], item_b: tuple[Path, float | None], dest: Path,
+) -> tuple[bool, int]:
+    """Merge a planner (AR) and sound (NAR) LoRA pair into one ComfyUI-format safetensors file."""
+    tensors_a, kind_a, meta_a, conv_a = _load_lora_for_merge(item_a[0], fallback_alpha=item_a[1])
+    tensors_b, kind_b, meta_b, conv_b = _load_lora_for_merge(item_b[0], fallback_alpha=item_b[1])
+    if {kind_a, kind_b} != {"planner", "decoder"} or (set(tensors_a) & set(tensors_b)):
+        raise ValueError("To merge two LoRA files, one must be the planner (AR) half and the other the sound (NAR) half.")
+    merged = {**tensors_a, **tensors_b}
+    meta = {**meta_a, **meta_b}
+    meta["format"] = "pt"
+    meta["yeufonic_merged"] = "ar+nar"
+    if conv_a or conv_b:
+        meta["yeufonic_converted"] = "upstream_yue2"
+    _write_safetensors(dest, merged, metadata=meta)
+    return (conv_a or conv_b), len(merged)
+
+
+def _find_installed_sibling(stem: str, incoming_kind: str, root: Path) -> tuple[Path, str] | None:
+    """Look for a matching complementary AR/NAR half already installed in ``root``."""
+    if incoming_kind not in ("planner", "decoder"):
+        return None
+    base, tag_half = _split_half_stem(stem)
+    if tag_half != incoming_kind or not base:
+        return None
+    want_half = "decoder" if incoming_kind == "planner" else "planner"
+    merged_stem = _sanitize_stem(base)
+    if (root / f"{merged_stem}.safetensors").exists():
+        return None
+    for candidate in sorted(root.glob("*.safetensors")):
+        if candidate.name in RESERVED:
+            continue
+        cand_base, cand_tag = _split_half_stem(candidate.stem)
+        if cand_tag != want_half or _sanitize_stem(cand_base).lower() != merged_stem.lower():
+            continue
+        try:
+            names = names_in(candidate)
+        except (OSError, ValueError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if kind_of(names) == want_half:
+            return candidate, merged_stem
+    return None
 
 
 def kind_of(names: list[str]) -> str:
@@ -621,58 +804,205 @@ def delete_run(base: str, root: Path) -> int:
 INSTALLED_FAMILY = "Installed"
 
 
-def install_shared(source: Path, filename: str, root: Path | None = None) -> dict:
+def _record_installed_lora(target: Path, note_text: str, family: str = INSTALLED_FAMILY) -> None:
+    stem = target.stem
+    (target.parent / f"{stem}.txt").write_text(note_text, encoding="utf-8")
+    if stem.lower() not in families(target.parent):
+        with (target.parent / "families.txt").open("a", encoding="utf-8") as handle:
+            handle.write(f"\n{stem.lower()} = {family}\n")
+
+
+def _install_single_shared(
+    weights_path: Path, raw_stem: str, root: Path, note: str | None = None, fallback_alpha: float | None = None,
+) -> dict:
+    """Install one shared .safetensors file (converting and/or merging with an installed sibling if present)."""
+    names = names_in(weights_path)          # raises if it is not a safetensors file
+    if not names:
+        raise ValueError("that file holds no tensors")
+    kind = kind_of(names)
+    stem = _sanitize_stem(raw_stem)
+    target = root / f"{stem}.safetensors"
+    if target.exists():
+        raise ValueError(f"{target.name} is already in the LoRA folder")
+
+    converted = False
+    in_tensors: dict[str, tuple[str, list[int], bytes]] | None = None
+    in_meta: dict[str, str] | None = None
+    if kind == "other":
+        converted_data = _convert_upstream_to_tensors(weights_path, fallback_alpha=fallback_alpha)
+        if not converted_data:
+            raise ValueError("This file is not a YuE2 LoRA that Yeufonic can use (no YuE2 planner or acoustic layers were found).")
+        in_tensors, kind, in_meta = converted_data
+        converted = True
+
+    sibling = _find_installed_sibling(raw_stem, kind, root)
+    if sibling:
+        sibling_path, merged_stem = sibling
+        merged_target = root / f"{merged_stem}.safetensors"
+        sib_tensors, _sib_kind, sib_meta, _ = _load_lora_for_merge(sibling_path)
+        if in_tensors is None:
+            in_tensors, _, in_meta, _ = _load_lora_for_merge(weights_path, fallback_alpha=fallback_alpha)
+        if set(sib_tensors) & set(in_tensors):
+            raise ValueError("To merge two LoRA files, one must be the planner (AR) half and the other the sound (NAR) half.")
+        merged = {**sib_tensors, **in_tensors}
+        meta = {**sib_meta, **(in_meta or {})}
+        meta["format"] = "pt"
+        meta["yeufonic_merged"] = "ar+nar"
+        if converted or "yeufonic_converted" in sib_meta:
+            meta["yeufonic_converted"] = "upstream_yue2"
+        _write_safetensors(merged_target, merged, metadata=meta)
+
+        merged_note = note
+        if merged_note is None:
+            sib_note_path = sibling_path.with_suffix(".txt")
+            if sib_note_path.is_file():
+                try:
+                    sib_text = sib_note_path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    sib_text = ""
+                if sib_text.strip() and sib_text.strip() != sibling_path.stem:
+                    merged_note = sib_text
+        if merged_note is None:
+            merged_note = f"{merged_stem}\n"
+        _record_installed_lora(merged_target, merged_note)
+        remove(sibling_path.name, root)
+        log.info("merged shared LoRA %s with %s into %s (%s)", target.name, sibling_path.name, merged_target.name,
+                 "converted from upstream format" if converted else "already ComfyUI")
+        result = {
+            "name": merged_target.name,
+            "kind": "both",
+            "styles": len(note_for(merged_target).get("styles", [])),
+            "merged": True,
+            "merged_with": sibling_path.name,
+        }
+        if converted:
+            result["converted"] = True
+        return result
+
+    if converted:
+        assert in_tensors is not None
+        _write_safetensors(target, in_tensors, metadata=in_meta)
+    else:
+        shutil.copyfile(weights_path, target)
+    _record_installed_lora(target, note if note is not None else stem + "\n")
+    log.info("installed shared LoRA %s (%s%s)", target.name, kind, ", converted from upstream format" if converted else "")
+    result = {"name": target.name, "kind": kind, "styles": len(note_for(target).get("styles", []))}
+    if converted:
+        result["converted"] = True
+    if kind in ("planner", "decoder") and _split_half_stem(raw_stem)[1] == kind:
+        result["split_half"] = True
+    return result
+
+
+def install_shared(
+    source: Path,
+    filename: str,
+    root: Path | None = None,
+    *,
+    note: str | None = None,
+    fallback_alpha: float | None = None,
+) -> dict:
     """Put a LoRA someone shared where the engine looks: a bundle from Download (the
-    file and its note), or a bare safetensors file.  The note is kept as it came, so
-    the LoRA arrives with its name, trigger word and chips."""
+    file and its note), a zip holding an AR+NAR pair, or a bare safetensors file.
+    The note is kept as it came, so the LoRA arrives with its name, trigger word and chips."""
     root = root or folder()
     if not root:
         raise ValueError("the app cannot see the engine's model folder")
-    note = None
     if zipfile.is_zipfile(source):
-        with zipfile.ZipFile(source) as archive:
-            members = [m for m in archive.infolist() if not m.is_dir()]
-            weights = [m for m in members if m.filename.lower().endswith(".safetensors")]
-            if len(weights) != 1:
-                raise ValueError("that zip should hold one .safetensors file")
-            stem = Path(weights[0].filename).stem
-            texts = [m for m in members if Path(m.filename).name.lower() == f"{stem.lower()}.txt"]
-            staged = source.with_name(source.name + ".lora")
-            with archive.open(weights[0]) as src, staged.open("wb") as out:
-                shutil.copyfileobj(src, out)
-            if texts:
-                note = archive.read(texts[0]).decode("utf-8", errors="replace")
-        weights_path = staged
-    else:
-        stem = Path(filename or "lora").stem
-        weights_path = source
-    converted = False
-    try:
-        names = names_in(weights_path)          # raises if it is not a safetensors file
-        if not names:
-            raise ValueError("that file holds no tensors")
-        kind = kind_of(names)
-        stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._") or "lora"
-        target = root / f"{stem}.safetensors"
-        if target.exists():
-            raise ValueError(f"{target.name} is already in the LoRA folder")
-        if kind == "other":
-            converted_kind = convert_upstream_yue2_lora(weights_path, target)
-            if not converted_kind:
-                raise ValueError("This file is not a YuE2 LoRA that Yeufonic can use (no YuE2 planner or acoustic layers were found).")
-            kind = converted_kind
-            converted = True
-        else:
-            shutil.copyfile(weights_path, target)
-    finally:
-        if weights_path != source:
-            weights_path.unlink(missing_ok=True)
-    (root / f"{stem}.txt").write_text(note if note is not None else stem + "\n", encoding="utf-8")
-    if stem.lower() not in families(root):
-        with (root / "families.txt").open("a", encoding="utf-8") as handle:
-            handle.write(f"\n{stem.lower()} = {INSTALLED_FAMILY}\n")
-    log.info("installed shared LoRA %s (%s%s)", target.name, kind, ", converted from upstream format" if converted else "")
-    result = {"name": target.name, "kind": kind, "styles": len(note_for(target).get("styles", []))}
+        staged_files: list[Path] = []
+        try:
+            with zipfile.ZipFile(source) as archive:
+                members = [
+                    m for m in archive.infolist()
+                    if not m.is_dir()
+                    and not Path(m.filename).name.startswith("._")
+                    and "__MACOSX" not in Path(m.filename).parts
+                ]
+                weights = [m for m in members if m.filename.lower().endswith(".safetensors")]
+                configs = [m for m in members if Path(m.filename).name.lower() == "adapter_config.json"]
+                zip_alpha = _read_adapter_config_alpha(archive.read(configs[0])) if configs else fallback_alpha
+
+                if len(weights) == 1:
+                    raw_stem = Path(weights[0].filename).stem
+                    staged = source.with_name(f"{source.name}.0.lora")
+                    staged_files.append(staged)
+                    with archive.open(weights[0]) as src, staged.open("wb") as out:
+                        shutil.copyfileobj(src, out)
+                    texts = [m for m in members if Path(m.filename).name.lower() == f"{raw_stem.lower()}.txt"]
+                    zip_note = archive.read(texts[0]).decode("utf-8", errors="replace") if texts else note
+                    return _install_single_shared(staged, raw_stem, root, note=zip_note, fallback_alpha=zip_alpha)
+
+                if len(weights) == 2:
+                    for idx, member in enumerate(weights):
+                        staged = source.with_name(f"{source.name}.{idx}.lora")
+                        staged_files.append(staged)
+                        with archive.open(member) as src, staged.open("wb") as out:
+                            shutil.copyfileobj(src, out)
+                    stem = _sanitize_stem(_merged_stem(weights[0].filename, weights[1].filename, zip_name=filename))
+                    target = root / f"{stem}.safetensors"
+                    if target.exists():
+                        raise ValueError(f"{target.name} is already in the LoRA folder")
+                    txt_members = [m for m in members if m.filename.lower().endswith(".txt")]
+                    matched_txt = [m for m in txt_members if Path(m.filename).name.lower() == f"{stem.lower()}.txt"]
+                    root_txts = [m for m in txt_members if "/" not in m.filename.replace("\\", "/").strip("/")]
+                    zip_note = note
+                    if matched_txt:
+                        zip_note = archive.read(matched_txt[0]).decode("utf-8", errors="replace")
+                    elif len(root_txts) == 1:
+                        zip_note = archive.read(root_txts[0]).decode("utf-8", errors="replace")
+                    converted, _ = _merge_two_loras((staged_files[0], zip_alpha), (staged_files[1], zip_alpha), target)
+                    _record_installed_lora(target, zip_note if zip_note is not None else stem + "\n")
+                    log.info("merged and installed shared LoRA %s from zip (%s)", target.name,
+                             "converted from upstream format" if converted else "ComfyUI")
+                    result = {
+                        "name": target.name,
+                        "kind": "both",
+                        "styles": len(note_for(target).get("styles", [])),
+                        "merged": True,
+                    }
+                    if converted:
+                        result["converted"] = True
+                    return result
+
+                raise ValueError("that zip should hold one .safetensors file, or one AR and one NAR pair")
+        finally:
+            for staged in staged_files:
+                staged.unlink(missing_ok=True)
+    return _install_single_shared(source, Path(filename or "lora").stem, root, note=note, fallback_alpha=fallback_alpha)
+
+
+def install_shared_files(
+    uploads: list[tuple[Path, str]],
+    root: Path | None = None,
+    *,
+    note: str | None = None,
+    fallback_alpha: float | None = None,
+) -> dict:
+    """Install one shared LoRA (zip or .safetensors) or merge an AR + NAR .safetensors pair."""
+    if len(uploads) == 1:
+        return install_shared(uploads[0][0], uploads[0][1], root=root, note=note, fallback_alpha=fallback_alpha)
+    if len(uploads) != 2:
+        raise ValueError("Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+    root = root or folder()
+    if not root:
+        raise ValueError("the app cannot see the engine's model folder")
+    (path_a, name_a), (path_b, name_b) = uploads
+    if zipfile.is_zipfile(path_a) or zipfile.is_zipfile(path_b):
+        raise ValueError("Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+    stem = _sanitize_stem(_merged_stem(name_a, name_b))
+    target = root / f"{stem}.safetensors"
+    if target.exists():
+        raise ValueError(f"{target.name} is already in the LoRA folder")
+    converted, _ = _merge_two_loras((path_a, fallback_alpha), (path_b, fallback_alpha), target)
+    _record_installed_lora(target, note if note is not None else stem + "\n")
+    log.info("merged and installed shared LoRA %s from %s + %s (%s)", target.name, name_a, name_b,
+             "converted from upstream format" if converted else "ComfyUI")
+    result = {
+        "name": target.name,
+        "kind": "both",
+        "styles": len(note_for(target).get("styles", [])),
+        "merged": True,
+    }
     if converted:
         result["converted"] = True
     return result
@@ -711,6 +1041,32 @@ def install(source: Path, name: str, trigger: str, corpus: str, root: Path | Non
     write_note(target, trigger, corpus, title=name)
     log.info("installed %s (%s%s)", target.name, kind, ", converted from upstream format" if converted else "")
     result = {"name": target.name, "kind": kind, "trigger": trigger.lower(), "tensors": len(names)}
+    if converted:
+        result["converted"] = True
+    return result
+
+
+def install_files(uploads: list[tuple[Path, str]], name: str, trigger: str, corpus: str, root: Path | None = None) -> dict:
+    """Install one trained LoRA or merge an AR + NAR pair for a corpus."""
+    if len(uploads) == 1:
+        return install(uploads[0][0], name, trigger, corpus, root=root)
+    if len(uploads) != 2:
+        raise ValueError("Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+    root = root or folder()
+    if not root:
+        raise ValueError("the app cannot see the engine's model folder")
+    (path_a, name_a), (path_b, name_b) = uploads
+    if zipfile.is_zipfile(path_a) or zipfile.is_zipfile(path_b):
+        raise ValueError("Select one LoRA file (or zip), or one AR (planner) and one NAR (sound) .safetensors file to merge.")
+    display_name = (name or "").strip() or _merged_stem(name_a, name_b)
+    stem = re.sub(r"[^a-z0-9]+", "_", display_name.lower()).strip("_") or "lora"
+    target = root / f"{stem}.safetensors"
+    if target.exists():
+        raise ValueError(f"{target.name} is already in the LoRA folder")
+    converted, tensor_count = _merge_two_loras((path_a, None), (path_b, None), target)
+    write_note(target, trigger, corpus, title=display_name)
+    log.info("merged and installed %s (%s)", target.name, "converted from upstream format" if converted else "ComfyUI")
+    result = {"name": target.name, "kind": "both", "trigger": trigger.lower(), "tensors": tensor_count, "merged": True}
     if converted:
         result["converted"] = True
     return result
