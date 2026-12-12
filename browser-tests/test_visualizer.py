@@ -32,7 +32,10 @@ def test_each_picture_scene_starts_on_its_own_backdrop_and_b_changes_it_for_good
     page.keyboard.press("b")                                                  # a scene with its own background
     page.evaluate("() => document.getElementById('audio').pause()")
     page.reload()
-    page.wait_for_function("() => window.Visualizer")
+    # Once the page has taken up the server's scene (adoptVisualizerSettings), which would otherwise land after the
+    # scene set here and replace it.
+    page.wait_for_function("() => window.Visualizer && typeof VIS_SEEN !== 'undefined' && VIS_SEEN.mode !== undefined",
+                           timeout=15000)
     page.evaluate("() => Visualizer.setMode('artwork')")
     assert page.evaluate("() => Visualizer.artMotionName()") == "Depth"        # kept in this browser
     page.evaluate("() => Visualizer.setMode('grid')")
