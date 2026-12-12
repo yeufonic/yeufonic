@@ -135,6 +135,29 @@ SETTINGS_SPEC: list[dict] = [
         "help": "How loud the beat-tracked click plays over a take when the C button in the player is on.",
     },
     {
+        "key": "audio.click_accents",
+        "group": "audio",
+        "label": "Click track accents",
+        "type": "select",
+        "default": "off",
+        "options": [{"value": "off", "label": "Off: every click the same"},
+                    {"value": "on", "label": "On: a higher click on each bar's first beat"}],
+        "help": "Whether the click marks the first beat of each bar. Bars are found from the audio without knowing the "
+                "time signature, so they can fall in the wrong place; off, every click sounds the same. Applies to the "
+                "C button and to a saved click track.",
+    },
+    {
+        "key": "audio.click_subdivide",
+        "group": "audio",
+        "label": "Clicks per beat",
+        "type": "select",
+        "default": "1",
+        "options": [{"value": "1", "label": "One: on the beat"},
+                    {"value": "2", "label": "Two: an extra click between beats"}],
+        "help": "Two adds a click halfway between each pair of beats, for a slow song or a beat found at half speed. "
+                "Applies to the C button and to a saved click track.",
+    },
+    {
         "key": "jam.pass_seconds",
         "group": "audio",
         "label": "Length of a Jam pass",
@@ -6552,6 +6575,15 @@ VIDEO_FORMAT = "mp4"
 CLICK_FORMAT = "click"
 
 
+def _click_style() -> dict:
+    """How a saved click track sounds, from Settings: accents on the downbeats, and clicks per beat."""
+    try:
+        subdivide = max(1, min(4, int(setting_value("audio.click_subdivide") or "1")))
+    except ValueError:
+        subdivide = 1
+    return {"accents": setting_value("audio.click_accents") == "on", "subdivide": subdivide}
+
+
 def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None) -> None:
     """The file a Save hands over: the audio in an audio format with its tags, the video with the take's
     picture, or a beat-tracked click track MP3.  `deep` is a 24-bit source (the rack's mastered render), which a WAV
@@ -6560,7 +6592,7 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
     if fmt == CLICK_FORMAT:
         try:
             hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
-            clicktrack.write_click_mp3(src, out, title=take["title"] or "", progress=progress, hint_bpm=hint)
+            clicktrack.write_click_mp3(src, out, title=take["title"] or "", progress=progress, hint_bpm=hint, **_click_style())
         except clicktrack.ClickTrackError as exc:
             raise HTTPException(400, str(exc)) from None
         return
@@ -6695,7 +6727,7 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
                 try:
                     await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_out,
                                             title=take["title"] or "",
-                                            progress=lambda f: progress(0.55 + 0.45 * f), hint_bpm=hint)
+                                            progress=lambda f: progress(0.55 + 0.45 * f), hint_bpm=hint, **_click_style())
                 except clicktrack.ClickTrackError as exc:
                     raise HTTPException(400, str(exc)) from None
             else:
@@ -7140,7 +7172,7 @@ async def export_mastered_take(
             hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
             try:
                 await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_out,
-                                        title=take["title"] or "", hint_bpm=hint)
+                                        title=take["title"] or "", hint_bpm=hint, **_click_style())
             except clicktrack.ClickTrackError as exc:
                 raise HTTPException(400, str(exc)) from None
     except HTTPException:
@@ -7264,7 +7296,7 @@ async def daw_bundle(take_id: str, midi_file: UploadFile | None = File(None),
             hint = clicktrack.parse_abc_bpm(take.get("abc"))
             try:
                 await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_mp3,
-                                        title=take["title"] or "", hint_bpm=hint)
+                                        title=take["title"] or "", hint_bpm=hint, **_click_style())
             except clicktrack.ClickTrackError as exc:
                 raise HTTPException(400, str(exc)) from None
         midi_bytes = None

@@ -37,6 +37,16 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Click track: a plain click by default, accents as a choice, and two clicks per beat.** The bar's first beat is
+  found from the audio without knowing the time signature, so it could be accented in the wrong place: every click now
+  sounds the same unless **Click track accents** is turned on in Settings, under Audio, Takes & Stems. **Clicks per
+  beat** set to two adds a click halfway between each pair of beats, for a slow song or a beat found at half speed.
+  Both apply to the **C** button and to a saved click track.
+- **Arabic.** The app, its guide and the README in Modern Standard Arabic, with the page laid out right to left and
+  the player, waveforms, piano roll and score kept left to right.
+
 ## 0.0.87 (2026-12-11)
 
 - **Vocal harmony section labels when multiple lyric sections share one window.** Keeps the score's section labels

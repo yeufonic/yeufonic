@@ -696,19 +696,48 @@ def make_woodblock(sr: int, freq1: float, freq2: float, tau_ms: float, amp: floa
     return ((tone * env + 0.25 * knock) * amp).astype(np.float32)
 
 
+def expand_beats(beats: list[float] | np.ndarray, subdivide: int = 1) -> list[float]:
+    """The beats with `subdivide - 1` evenly spaced clicks added between each pair of neighbours (2 doubles them).
+    The last beat gets its extras at the spacing of the beat before it."""
+    times = [float(b) for b in beats]
+    if subdivide <= 1 or len(times) < 2:
+        return times
+    out: list[float] = []
+    for i, b in enumerate(times):
+        gap = (times[i + 1] - b) if i + 1 < len(times) else (b - times[i - 1])
+        out.append(b)
+        for k in range(1, subdivide):
+            out.append(round(b + gap * k / subdivide, 4))
+    return out
+
+
 def synth_click(beats: list[float] | np.ndarray, downbeats: list[float] | np.ndarray,
-                duration: float, sr: int = CLICK_SR) -> np.ndarray:
-    """Synthesise a mono float32 click track of exact `duration` seconds aligned from 0:00."""
+                duration: float, sr: int = CLICK_SR, accents: bool = False, subdivide: int = 1) -> np.ndarray:
+    """Synthesise a mono float32 click track of exact `duration` seconds aligned from 0:00.
+
+    Every click sounds the same unless `accents` is on, which marks the detected downbeats with a higher click.
+    The model finds downbeats without knowing the metre, so a plain click is the default.  `subdivide` adds clicks
+    between the beats (2: one between each), in the plain click's sound."""
     n_samples = max(1, int(round(duration * sr)))
     out = np.zeros(n_samples, dtype=np.float32)
     hi = make_woodblock(sr, freq1=1600.0, freq2=2550.0, tau_ms=11.0, amp=0.80)
     lo = make_woodblock(sr, freq1=1050.0, freq2=1680.0, tau_ms=9.0, amp=0.48)
-    db_set = {round(float(d), 3) for d in downbeats}
-    for t in beats:
+    plain = make_woodblock(sr, freq1=1320.0, freq2=2100.0, tau_ms=10.0, amp=0.62)
+    db_set = {round(float(d), 3) for d in downbeats} if accents else set()
+    on_beat = {round(float(b), 3) for b in beats}
+    for t in expand_beats(beats, subdivide):
         pos = int(round(float(t) * sr))
         if pos < 0 or pos >= n_samples:
             continue
-        tick = hi if round(float(t), 3) in db_set else lo
+        key = round(float(t), 3)
+        if not accents:
+            tick = plain
+        elif key in db_set:
+            tick = hi
+        else:
+            tick = lo
+        if key not in on_beat and accents:
+            tick = lo * 0.7
         end = min(n_samples, pos + len(tick))
         out[pos:end] += tick[:end - pos]
     return np.clip(out, -0.99, 0.99)
@@ -720,13 +749,16 @@ def write_click_mp3(
     title: str = "",
     progress: Callable[[float], None] | None = None,
     hint_bpm: float | None = None,
+    accents: bool = False,
+    subdivide: int = 1,
 ) -> dict[str, Any]:
     """Detect beats (using cache when fresh) and write a 192 kbps MP3 click track to `out_path`."""
     info = detect_beats(audio_path, progress=lambda f: progress(0.8 * f) if progress else None, hint_bpm=hint_bpm)
     if not info["beats"]:
         raise ClickTrackError("no steady beat was found in this take")
     duration = _probe_duration(audio_path)
-    click = synth_click(info["beats"], info["downbeats"], duration, sr=CLICK_SR)
+    click = synth_click(info["beats"], info["downbeats"], duration, sr=CLICK_SR,
+                        accents=accents, subdivide=subdivide)
     if progress:
         progress(0.88)
     cmd = [
@@ -737,7 +769,7 @@ def write_click_mp3(
     if title:
         cmd += ["-metadata", f"title={title} (Click)"]
     if info["bpm"]:
-        cmd += ["-metadata", f"TBPM={round(info['bpm'])}"]
+        cmd += ["-metadata", f"TBPM={round(info['bpm'] * max(1, subdivide))}"]
     cmd.append(str(out_path))
     raw = np.ascontiguousarray(click, dtype=np.float32).tobytes()
     proc = subprocess.run(cmd, input=raw, capture_output=True, timeout=120)

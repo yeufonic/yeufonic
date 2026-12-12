@@ -15717,9 +15717,31 @@ var ClickTrack = {
       this.ctx = new AC();
       this.hiBuf = this._woodblock(this.ctx, 1600, 2550, 11, 0.85);
       this.loBuf = this._woodblock(this.ctx, 1050, 1680, 9, 0.52);
+      this.plainBuf = this._woodblock(this.ctx, 1320, 2100, 10, 0.66);
     }
     if (this.ctx.state === 'suspended') { this.ctx.resume().catch(function () {}); }
     return this.ctx;
+  },
+
+  /* The click times for the Settings in force: the detected beats, with clicks added between them when
+     "Clicks per beat" is two (as app/clicktrack.py expand_beats does for a saved click track). */
+  ticks: function (data) {
+    var sub = Math.max(1, Math.min(4, Math.round(Number(setting('audio.click_subdivide', '1'))) || 1));
+    if (data.ticksFor === sub && data.ticks) { return data.ticks; }
+    var beats = data.beats, out = [], i, k;
+    if (sub <= 1 || beats.length < 2) {
+      out = beats.slice();
+    } else {
+      for (i = 0; i < beats.length; i++) {
+        var gap = i + 1 < beats.length ? beats[i + 1] - beats[i] : beats[i] - beats[i - 1];
+        out.push(beats[i]);
+        for (k = 1; k < sub; k++) { out.push(beats[i] + gap * k / sub); }
+      }
+    }
+    data.ticks = out;
+    data.ticksFor = sub;
+    this.lastTime = -1;   // the index points into the old list
+    return out;
   },
 
   _findNext: function (beats, now) {
@@ -15790,21 +15812,24 @@ var ClickTrack = {
     var ctx = this.ensureAudio();
     if (!ctx || !data.beats.length) { return; }
     var now = audio.currentTime || 0;
+    var ticks = this.ticks(data);
     if (this.takeId !== id || this.lastTime < 0 || Math.abs(now - this.lastTime) > 0.25) {
       this.takeId = id;
-      this.nextIdx = this._findNext(data.beats, now);
+      this.nextIdx = this._findNext(ticks, now);
     }
     this.lastTime = now;
     var vol = this.volume();
     var rate = (audio.playbackRate && isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1;
     var lookahead = 0.12 * rate;
-    while (this.nextIdx < data.beats.length && data.beats[this.nextIdx] <= now + lookahead) {
-      var bt = data.beats[this.nextIdx];
+    var accents = setting('audio.click_accents', 'off') === 'on';
+    while (this.nextIdx < ticks.length && ticks[this.nextIdx] <= now + lookahead) {
+      var bt = ticks[this.nextIdx];
       this.nextIdx += 1;
       if (vol <= 0.001) { continue; }
       var when = ctx.currentTime + Math.max(0, (bt - now) / rate);
       var src = ctx.createBufferSource();
-      src.buffer = data.downbeats[Math.round(bt * 1000)] ? this.hiBuf : this.loBuf;
+      // Plain unless accents are on: the downbeats are found without knowing the time signature.
+      src.buffer = !accents ? this.plainBuf : (data.downbeats[Math.round(bt * 1000)] ? this.hiBuf : this.loBuf);
       var gain = ctx.createGain();
       gain.gain.value = vol;
       src.connect(gain);

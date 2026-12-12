@@ -1621,7 +1621,7 @@ the first time.
 - **Video**, for a take with a picture: an MP4 of the song that shows the picture its card shows (H.264 video, AAC
   audio at 192 kbps). Messaging apps such as WhatsApp send and play it as a video, where an audio file goes as a
   document.
-- **Include click track:** a tick under the formats that adds a beat-tracked MP3 click track following the take's real timing from 0:00 (with accented downbeats). With FLAC, WAV, MP3 or Video chosen it bundles both into one zip; with **For a DAW** it puts the click track right inside the DAW zip; with no format chosen it saves the click MP3 on its own (or zipped with **Take**). Uses Beat This! on the CPU and caches detected beats beside the audio.
+- **Include click track:** a tick under the formats that adds a beat-tracked MP3 click track following the take's real timing from 0:00, sounding as the click settings below say. With FLAC, WAV, MP3 or Video chosen it bundles both into one zip; with **For a DAW** it puts the click track right inside the DAW zip; with no format chosen it saves the click MP3 on its own (or zipped with **Take**). Uses Beat This! on the CPU and caches detected beats beside the audio.
 - **Take**, beside them: the take's recipe, to keep, share or import. See [Take files: saving and importing](#take-files-saving-and-importing).
 - With the mastering rack on, every format has the mastered sound.
 
@@ -1958,6 +1958,8 @@ The player bar stays visible at the bottom of the screen across the library, pla
 **Loop a part.** Press **A–B** at the start of a part, such as a chorus, and again at its end: the part is shaded on the waveform and plays round and round. Press **A–B** once more to let it go. Another take starts with no part set.
 
 **C, J and A.** Once a take is chosen, **C**, **J** and **A** show beside **?**, **M** and **V** at the bottom left: **C** toggles a live beat-tracked woodblock click over playback (following the audio's real beat timing on the CPU, with **Click track volume** from 20% to 200% in Settings under Audio, Takes & Stems), **J** opens the take in Jam and **A** in its Artwork studio, as the keys do. **C** is lit while the click is on, **J** when the take has Jam passes, **A** when it has a picture.
+
+**How the click sounds.** Every click sounds the same. **Click track accents**, in the same Settings group, gives each bar's first beat a higher click; the bars are found without knowing the time signature, so they can fall in the wrong place. **Clicks per beat** set to two adds a click halfway between each pair of beats, for a slow song or a beat found at half speed. Both apply to a saved click track too.
 
 **Fade out the end.** When a take stops abruptly, press the fade button at the far right of the player: the take fades out over its last seconds, at the length set in Settings → Audio, Takes & Stems (**End fade length**). It opens a small pop-up to change the length, or untick **Fade out** to turn it off. Each take keeps its own. Nothing is written to the take's audio: you hear the fade as it plays, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
 

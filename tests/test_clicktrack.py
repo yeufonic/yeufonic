@@ -90,13 +90,30 @@ def test_dp_postprocess_handles_silence():
 
 def test_synth_click_exact_length_and_downbeat_accent():
     sr = 48000
-    click = clicktrack.synth_click([0.5, 1.0, 1.5, 2.0], [0.5], duration=2.5, sr=sr)
+    click = clicktrack.synth_click([0.5, 1.0, 1.5, 2.0], [0.5], duration=2.5, sr=sr, accents=True)
     assert len(click) == int(round(2.5 * sr))
     db_peak = float(np.max(np.abs(click[int(0.5 * sr):int(0.55 * sr)])))
     off_peak = float(np.max(np.abs(click[int(1.0 * sr):int(1.05 * sr)])))
     quiet_peak = float(np.max(np.abs(click[int(0.7 * sr):int(0.9 * sr)])))
     assert db_peak > off_peak > 0.2
     assert quiet_peak < 1e-5
+
+
+def test_synth_click_is_plain_by_default():
+    """The downbeats are found without the time signature, so every click sounds the same unless asked."""
+    sr = 48000
+    click = clicktrack.synth_click([0.5, 1.0, 1.5, 2.0], [0.5], duration=2.5, sr=sr)
+    first = click[int(0.5 * sr):int(0.55 * sr)]
+    second = click[int(1.0 * sr):int(1.05 * sr)]
+    assert np.allclose(first, second, atol=1e-4)
+
+
+def test_expand_beats_doubles_the_clicks():
+    assert clicktrack.expand_beats([1.0, 2.0, 3.0], 1) == [1.0, 2.0, 3.0]
+    assert clicktrack.expand_beats([1.0, 2.0, 3.0], 2) == [1.0, 1.5, 2.0, 2.5, 3.0, 3.5]
+    sr = 48000
+    click = clicktrack.synth_click([0.5, 1.0], [], duration=2.0, sr=sr, subdivide=2)
+    assert float(np.max(np.abs(click[int(0.75 * sr):int(0.8 * sr)]))) > 0.2
 
 
 def test_detect_beats_caches_and_invalidates_on_audio_change(tmp_path, monkeypatch):
