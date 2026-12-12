@@ -280,4 +280,111 @@ Waiting for the break of day
     assert hw.section_names(lyrics, heard, windows, abc_names=abc_names, unsung=[1, 3]) == {}
 
 
+def test_opening_missed_lines_ignore_distant_intro_hum_and_spurious_stopword_match():
+    lyrics = """[Verse]
+Stone sleeps so cold
+Wind through the eaves
+Shadows unfold
+Silent leaves
+
+[Chorus]
+Oh, this long night
+Deep river flows
+"""
+    heard = [
+        {"start": 1.0, "end": 1.82, "text": " Mmm", "words": [[1.0, 1.82, " Mmm"]]},
+        {"start": 33.38, "end": 36.1, "text": " Thank you.", "words": [[33.38, 34.74, " Thank"], [34.74, 36.1, " you."]]},
+        {"start": 62.54, "end": 65.46, "text": " The shadows unfold",
+         "words": [[62.54, 63.94, " The"], [63.94, 64.4, " shadows"], [64.4, 65.46, " unfold"]]},
+        {"start": 66.86, "end": 70.7, "text": " The silent leaves",
+         "words": [[66.86, 68.26, " The"], [68.26, 69.06, " silent"], [69.06, 70.7, " leaves"]]},
+        seg(spaced("oh this long night deep river flows", 71.0)),
+    ]
+    sung = [[1.33, 20.35], [37.40, 54.27], [54.60, 55.45], [55.72, 57.18], [59.01, 61.73],
+            [64.05, 65.86], [68.50, 70.53], [71.0, 75.0]]
+    windows = [(0, 0.0, 58.05), (1, 58.05, 71.0), (2, 71.0, 90.0)]
+    out = hw.lines(lyrics, heard, windows, sung=sung)
+    assert "0" not in out
+    assert len(out["1"]) == 4
+    assert [w["text"] for w in out["1"][0]] == ["Stone", "sleeps", "so", "cold"]
+    assert out["1"][0][0]["from"] == 54.6
+    assert [w["text"] for w in out["1"][1]] == ["Wind", "through", "the", "eaves"]
+    names = hw.section_names(lyrics, heard, windows, sung=sung, abc_names=["intro", "verse", "chorus"], unsung=[])
+    assert names == {"1": "Verse", "2": "Chorus"}
+
+
+def test_truncated_take_does_not_cram_unsung_sections_into_trailing_word_or_blip():
+    lyrics = """[Verse]
+Lanterns over the wall
+
+[Chorus]
+Calling out the night
+
+[Bridge]
+A single thread
+Tears the dark wide
+Words unsaid
+Nowhere to hide
+
+[Chorus]
+Calling out the night
+Deep river flows
+"""
+    heard = [
+        seg(spaced("lanterns over the wall", 55.0)),
+        seg(spaced("calling out the night", 72.0)),
+        {"start": 173.56, "end": 176.72, "text": " A single thread",
+         "words": [[173.56, 174.96, " A"], [174.96, 175.7, " single"], [175.7, 176.72, " thread"]]},
+        {"start": 178.98, "end": 179.72, "text": " Tuesday.", "words": [[178.98, 179.72, " Tuesday."]]},
+    ]
+    sung = [[55.0, 57.5], [72.0, 74.5], [173.5, 177.9], [179.6, 179.98]]
+    windows = [(0, 0.0, 54.0), (1, 54.0, 71.0), (2, 71.0, 140.0), (3, 140.0, 180.2),
+               (4, 180.2, 198.0), (5, 198.0, 216.0), (6, 216.0, 181.0)]
+    abc_names = ["intro", "verse", "chorus", "interlude", "verse", "chorus", "outro"]
+    unsung = [0, 4, 5, 6]
+    out = hw.lines(lyrics, heard, windows, sung=sung)
+    assert [[w["text"] for w in line] for line in out["3"]] == [["A", "single", "thread"]]
+    assert "4" not in out and "5" not in out and "6" not in out
+    names = hw.section_names(lyrics, heard, windows, sung=sung, abc_names=abc_names, unsung=unsung)
+    assert names == {"1": "Verse", "2": "Chorus", "3": "Bridge"}
+
+
+def test_zero_gap_fused_word_inside_line_is_kept():
+    lyrics = """[Verse]
+The motel owner waved his broom
+"""
+    heard = [{
+        "start": 27.5,
+        "end": 30.26,
+        "text": "The motel owner wavedest broom",
+        "words": [[27.5, 27.8, "The"], [27.8, 28.4, "motel"], [28.4, 29.04, "owner"],
+                  [29.04, 29.78, "wavedest"], [29.78, 30.26, "broom"]],
+    }]
+    placed = hw.timed(lyrics, heard)
+    assert [w["text"] for w in placed] == ["The", "motel", "owner", "waved", "his", "broom"]
+    assert 29.04 <= placed[3]["at"] < placed[4]["at"] < placed[5]["at"] == 29.78
+    assert placed[4]["to"] <= 29.78
+
+
+def test_section_names_ignores_minority_split_and_trailing_unsung_sections():
+    lyrics = """[Verse]
+Line one here
+Line two here
+Line three here
+
+[Bridge]
+Single bridge line
+"""
+    heard = [
+        seg(spaced("line one here", 10.0)),
+        seg(spaced("line two here line three here", 25.0)),
+        seg(spaced("single bridge line", 45.0)),
+    ]
+    windows = [(0, 0.0, 20.0), (1, 20.0, 40.0), (2, 40.0, 60.0), (3, 60.0, 80.0), (4, 80.0, 100.0)]
+    abc_names = ["intro", "verse", "interlude", "bridge", "outro"]
+    names = hw.section_names(lyrics, heard, windows, abc_names=abc_names, unsung=[3, 4])
+    assert names == {"1": "Verse", "2": "Bridge"}
+
+
+
 

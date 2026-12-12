@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import statistics
 
 from . import aligner
 from .identities import STOCK_PHRASES
@@ -20,12 +21,19 @@ ALIKE = 0.6
 # Words of the lyrics Whisper heard nothing in place of are spread over the singing (or the time) between the heard words
 # either side, when that is no longer than this many seconds a word; past it they cannot be placed, and are left out.
 MOST_GAP_A_WORD = 2.5
+# Lower duration bounds (seconds a word) so unsung sections cannot be crammed into a single clipped or misheard word.
+LEAST_GAP_A_WORD = 0.15
+LEAST_SHORT_WORD = 0.08
+# Upper voiced duration per word when trimming excess outer vocalise phrases from one side of a single-section run.
+MOST_SUNG_A_WORD = 1.8
 # A silence at least this long (seconds) separates distinct sections (e.g. an instrumental break): a missed run that
 # belongs to one lyric section is kept on the side of its own section rather than stretched across the break.
 SECTION_GAP = 4.0
+# Maximum silence (seconds) between an unmatched cluster and its sole same-section anchor before treating it as unrelated.
+ANCHOR_GAP = 2 * SECTION_GAP
 # A clipped vocal tail or lead-in of a neighbouring line shorter than this (seconds) is ignored when separate singing
 # exists for the missed line.
-TAIL_MAX = 1.0
+TAIL_MAX = 1.5
 
 
 def _letters(text: str) -> str:
@@ -120,10 +128,54 @@ def _spread(run: list[dict], pieces: list[tuple[float, float]]) -> None:
             _spread(group, [piece])
 
 
+def _drop_stranding_matches(
+    words: list[dict], got: list[tuple[float, float, str]], found: list[int | None]
+) -> list[int | None]:
+    """Drop isolated cross-line matches that strand an interior word in a zero-gap adjacency (e.g. matching 'the'
+    onto an hallucinated 'The' opening the next line)."""
+    out = list(found)
+    n = len(words)
+    for idx in range(n):
+        j = out[idx]
+        if j is None:
+            continue
+        if (idx > 0 and out[idx - 1] is not None) or (idx + 1 < n and out[idx + 1] is not None):
+            continue
+        k = next((m for m in range(idx + 1, n) if out[m] is not None), None)
+        if k is not None and k > idx + 1 and out[k] == j + 1 and words[idx]["line"] != words[k]["line"]:
+            if got[j + 1][0] - got[j][1] <= 0.1:
+                out[idx] = None
+                continue
+        p = next((m for m in range(idx - 1, -1, -1) if out[m] is not None), None)
+        if p is not None and p < idx - 1 and out[p] == j - 1 and words[p]["line"] != words[idx]["line"]:
+            if got[j][0] - got[j - 1][1] <= 0.1:
+                out[idx] = None
+                continue
+    return out
+
+
+def _has_voiced_overlap(start: float, end: float, sung: list[list[float]] | None) -> bool:
+    """Whether `[start, end]` overlaps tracked voiced singing (always True when `sung` is omitted)."""
+    if not sung:
+        return True
+    return any(min(float(pb), end) > max(float(pa), start) for pa, pb in sung)
+
+
+def _min_run_span(run: list[dict], min_word_dur: float) -> float:
+    """Minimum plausible span (seconds) for an unmatched run so short fused pairs stay valid while long unsung
+    runs cannot collapse into a blip."""
+    if len(run) >= 3:
+        return min_word_dur * len(run)
+    if len(run) == 2:
+        return LEAST_SHORT_WORD * 2
+    return 0.0
+
+
 def _cluster_for_run(items: list, run: list[dict], prev_word: dict | None, next_word: dict | None) -> list:
     """When `run` belongs to one lyric section attached to only one neighbour and `items` straddles a long silence
-    (e.g. an instrumental break), keep the cluster on the side of `run`'s own section."""
-    if len(items) < 2 or not all(w["part"] == run[0]["part"] for w in run):
+    (e.g. an instrumental break), keep the cluster on the side of `run`'s own section and drop clusters too far
+    from that anchor."""
+    if not items or not all(w["part"] == run[0]["part"] for w in run):
         return items
     same_prev = prev_word is not None and prev_word["part"] == run[0]["part"]
     same_next = next_word is not None and next_word["part"] == run[0]["part"]
@@ -135,16 +187,20 @@ def _cluster_for_run(items: list, run: list[dict], prev_word: dict | None, next_
             clusters.append([item])
         else:
             clusters[-1].append(item)
-    if len(clusters) == 1:
-        return items
-    return clusters[-1] if same_next else clusters[0]
+    chosen = clusters[-1] if same_next else clusters[0]
+    if same_next and next_word["at"] - chosen[-1][1] >= ANCHOR_GAP:
+        return []
+    if same_prev and chosen[0][0] - prev_word["to"] >= ANCHOR_GAP:
+        return []
+    return chosen
 
 
 def _singing_for_run(sung: list[list[float]] | None, lo: float, hi: float, run: list[dict],
-                     prev_word: dict | None, next_word: dict | None) -> list[tuple[float, float]]:
+                     prev_word: dict | None, next_word: dict | None,
+                     min_word_dur: float = LEAST_GAP_A_WORD) -> list[tuple[float, float]]:
     """The sung stretches between `lo` and `hi` that belong to `run`, dropping clipped decaying tails of the previous
-    phrase or early lead-ins of the next phrase when separate singing exists, and staying on `run`'s side of a long
-    instrumental break."""
+    phrase or early lead-ins of the next phrase when separate singing exists, staying on `run`'s side of a long
+    instrumental break, and trimming excess outer vocalise phrases from an unanchored side."""
     hits = [(max(a, lo), min(b, hi), a < lo, b > hi) for a, b in (sung or []) if min(b, hi) > max(a, lo)]
     if len(hits) > 1 and prev_word is not None and hits[0][2]:
         if run[0]["part"] != prev_word["part"] or (run[0]["line"] != prev_word["line"] and hits[0][1] - hits[0][0] < TAIL_MAX):
@@ -153,7 +209,22 @@ def _singing_for_run(sung: list[list[float]] | None, lo: float, hi: float, run: 
         if run[-1]["part"] != next_word["part"] or (run[-1]["line"] != next_word["line"] and hits[-1][1] - hits[-1][0] < TAIL_MAX):
             hits = hits[:-1]
     trimmed = [(a, b) for a, b, _, _ in hits]
-    return _cluster_for_run(trimmed, run, prev_word, next_word)
+    clustered = _cluster_for_run(trimmed, run, prev_word, next_word)
+    if len(clustered) > 1 and all(w["part"] == run[0]["part"] for w in run):
+        same_prev = prev_word is not None and prev_word["part"] == run[0]["part"]
+        same_next = next_word is not None and next_word["part"] == run[0]["part"]
+        if same_prev != same_next:
+            max_sung = MOST_SUNG_A_WORD * len(run)
+            min_sung = _min_run_span(run, min_word_dur)
+            total = sum(b - a for a, b in clustered)
+            while len(clustered) > 1 and total > max_sung:
+                drop = clustered[0] if same_next else clustered[-1]
+                rem = total - (drop[1] - drop[0])
+                if rem < min_sung:
+                    break
+                clustered = clustered[1:] if same_next else clustered[:-1]
+                total = rem
+    return clustered
 
 
 def _trim_word_start(at: float, to: float, sung: list[list[float]] | None) -> float:
@@ -193,12 +264,19 @@ def _timed_with_used(lyrics: str | None, segments: list[dict],
     got = heard(segments)
     if not words or not got:
         return [], got, set()
-    found = match([w["text"] for w in words], [g[2] for g in got])
+    found = _drop_stranding_matches(words, got, match([w["text"] for w in words], [g[2] for g in got]))
     used: set[int] = set()
+    matched_durs: list[float] = []
     for word, index in zip(words, found):
         if index is not None:
-            word["at"], word["to"] = _trim_word_start(got[index][0], got[index][1], sung), got[index][1]
+            at = _trim_word_start(got[index][0], got[index][1], sung)
+            to = got[index][1]
+            word["at"], word["to"] = at, to
             used.add(index)
+            if to > at:
+                matched_durs.append(to - at)
+    med_word = statistics.median(matched_durs) if len(matched_durs) >= 6 else 0.0
+    min_word_dur = max(LEAST_GAP_A_WORD, 0.35 * med_word)
     # Runs of words not heard: what was heard between the heard words either side of them that matched nothing (a
     # word misheard as two, a made-up name heard as other words), or else the time between those words.
     i = 0
@@ -214,10 +292,16 @@ def _timed_with_used(lyrics: str | None, segments: list[dict],
         next_word = words[k] if k < len(words) else None
         first = found[i - 1] + 1 if i > 0 else 0
         last = found[k] if k < len(words) else len(got)
-        between = _cluster_for_run(got[first:last], run, prev_word, next_word)
-        if between:
-            used.update(range(first, last))
+        if (prev_word is None or next_word is None) and len({w["part"] for w in run}) > 1:
+            anchor = next_word if prev_word is None else prev_word
+            run = [w for w in run if w["part"] == anchor["part"]] if anchor is not None else []
+        if not run:
+            i = k
+            continue
+        tagged_between = [(got[idx][0], got[idx][1], got[idx][2], idx) for idx in range(first, last)]
+        between = _cluster_for_run(tagged_between, run, prev_word, next_word)
         if len(between) >= len(run):
+            used.update(item[3] for item in between)
             # As many stretches of what was heard as there are words, cut where the singing pauses longest: a name
             # sung twice and heard as "you're falling", "you'll fall in" is one word over each.
             cuts = sorted(sorted(range(1, len(between)), key=lambda n: between[n][0] - between[n - 1][1],
@@ -228,17 +312,42 @@ def _timed_with_used(lyrics: str | None, segments: list[dict],
             continue
         lo = prev_word["to"] if prev_word is not None else 0.0
         hi = next_word["at"] if next_word is not None else float("inf")
-        singing = _singing_for_run(sung, lo, hi, run, prev_word, next_word)
+        singing = _singing_for_run(sung, lo, hi, run, prev_word, next_word, min_word_dur)
+        min_span = _min_run_span(run, min_word_dur)
+        max_span = MOST_GAP_A_WORD * len(run)
+        pieces: list[tuple[float, float]] = []
         if between:
-            pieces = [(_trim_word_start(between[0][0], between[-1][1], sung), between[-1][1])]
-        elif singing and sum(b - a for a, b in singing) <= MOST_GAP_A_WORD * len(run):
-            pieces = singing           # sung, but nothing was heard there
-        elif 0 < i and k < len(words) and hi - lo <= MOST_GAP_A_WORD * len(run):
-            pieces = [(lo, hi)]
-        else:
-            pieces = []
+            b_start = _trim_word_start(between[0][0], between[-1][1], sung)
+            b_end = between[-1][1]
+            b_span = b_end - b_start
+            if (len(between) * 2 >= len(run)
+                    and all(w["part"] == run[0]["part"] for w in run)
+                    and min_span <= b_span <= max_span
+                    and _has_voiced_overlap(b_start, b_end, sung)):
+                pieces = [(b_start, b_end)]
+                used.update(item[3] for item in between)
+        if not pieces:
+            detached_open = (
+                (prev_word is None and next_word is not None and run[-1]["part"] != next_word["part"])
+                or (next_word is None and prev_word is not None and run[0]["part"] != prev_word["part"])
+            )
+            sung_dur = sum(b - a for a, b in singing)
+            if not detached_open and singing and min_span <= sung_dur <= max_span:
+                pieces = singing           # sung, but nothing was heard there
+            elif 0 < i and k < len(words) and min_span <= hi - lo <= max_span:
+                pieces = [(lo, hi)]
         if pieces and pieces[-1][1] > pieces[0][0]:
             _spread(run, pieces)
+        elif (len(run) == 1 and prev_word is not None and next_word is not None
+              and prev_word["line"] == run[0]["line"] == next_word["line"]
+              and hi <= lo):
+            p_dur = prev_word["to"] - prev_word["at"]
+            n_dur = next_word["to"] - next_word["at"]
+            if max(p_dur, n_dur) >= 0.25:
+                if p_dur >= n_dur:
+                    _spread([prev_word, run[0]], [(prev_word["at"], prev_word["to"])])
+                else:
+                    _spread([run[0], next_word], [(next_word["at"], next_word["to"])])
         i = k
     return [w for w in words if "at" in w], got, used
 
@@ -458,6 +567,7 @@ def section_names(
     extras = _extra_words(segments, used, words, sung)
     counts: dict[int, dict[int, int]] = {}
     totals: dict[int, int] = {}
+    part_totals: dict[int, int] = {}
     last_line, cur_sec = None, None
     before = -1.0
     for word in words:
@@ -472,6 +582,7 @@ def section_names(
             if 0 <= part < len(lyric_secs):
                 by_part = counts.setdefault(cur_sec, {})
                 by_part[part] = by_part.get(part, 0) + 1
+                part_totals[part] = part_totals.get(part, 0) + 1
     for word in extras:
         sec_idx = next((k for k, start, end in snapped if start <= word["at"] < end), None)
         if sec_idx is not None:
@@ -488,6 +599,8 @@ def section_names(
         total = totals.get(sec_idx, 0)
         if total and by_part[best_part] / total < 0.75:
             continue
+        if part_totals.get(best_part, 0) and by_part[best_part] / part_totals[best_part] <= 0.5:
+            continue
         label = _lyric_section_label(lyric_secs[best_part].get("name") or "")
         if label:
             out[str(sec_idx)] = label
@@ -495,7 +608,8 @@ def section_names(
         unsung_set = set(unsung)
         non_sung_tags = {"intro", "outro", "interlude", "instrumental", "solo", "break"}
         for pos, (sec_idx, _, _) in enumerate(windows):
-            if sec_idx in unsung_set and 0 < pos < len(windows) - 1 and str(sec_idx) not in out:
+            if (sec_idx in unsung_set and 0 < pos < len(windows) - 1 and str(sec_idx) not in out
+                    and any(w_idx not in unsung_set for w_idx, _, _ in windows[pos + 1:])):
                 abc_tag = (abc_names[pos] if pos < len(abc_names) else "").strip().lower()
                 prev_idx = windows[pos - 1][0]
                 prev_new = (out.get(str(prev_idx)) or "").strip().lower()
