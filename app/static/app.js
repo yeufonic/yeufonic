@@ -3004,15 +3004,19 @@ window.rollAlong = function (mode) {
   var take = editorTake();
   if (!take) { return null; }
   if (mode === 'take') {
-    return take.has_audio ? { url: '/api/takes/' + encodeURIComponent(take.id) + '/audio' } : null;
+    if (!take.has_audio) { return null; }
+    var takeUrl = '/api/takes/' + encodeURIComponent(take.id) + '/audio';
+    // A render skips the empty bars a score opens with and drifts from its tempo: its own beats line the two up.
+    // Without them (no beat model), the roll still plays, at the score's tempo.
+    return rollTakeBeats(take).then(function (beats) { return { url: takeUrl, beats: beats }; });
   }
   if (mode === 'source' && take.source_id) {
     var sid = take.source_id;
     var url = '/api/sources/' + encodeURIComponent(sid) + '/audio';
-    if (ROLL_ALONG_BEATS[sid]) { return { url: url, beats: ROLL_ALONG_BEATS[sid] }; }
+    if (ROLL_ALONG_BEATS[sid]) { return { url: url, beats: ROLL_ALONG_BEATS[sid] }; }   // {beats, downbeats}
     statusLine(t('Finding the recording\u2019s beats\u2026'), 'wait');
     return api('/api/sources/' + encodeURIComponent(sid) + '/beats').then(function (data) {
-      ROLL_ALONG_BEATS[sid] = (data && data.beats) || [];
+      ROLL_ALONG_BEATS[sid] = { beats: (data && data.beats) || [], downbeats: (data && data.downbeats) || [] };
       statusLine('', '');
       return { url: url, beats: ROLL_ALONG_BEATS[sid] };
     }, function (err) {
@@ -3023,24 +3027,76 @@ window.rollAlong = function (mode) {
   return null;
 };
 
+/* Play with offers what the take has: its audio, and the recording it was made from (a cover or an instrumental of
+   one; never a song from a prompt).  A remembered choice the take cannot play shows as the roll alone, and is kept
+   for the next take that can. */
+window.paintRollAlong = paintRollAlong;
+function paintRollAlong() {
+  var sel = $('roll-along');
+  if (!sel || !window.PianoRoll) { return; }
+  var take = editorTake();
+  var can = { none: true, take: Boolean(take && take.has_audio), source: Boolean(take && take.source_id) };
+  Array.prototype.forEach.call(sel.options, function (opt) {
+    opt.hidden = opt.disabled = !can[opt.value];
+  });
+  var wanted = 'none';
+  try { wanted = localStorage.getItem('yeufonic.roll.along') || 'none'; } catch (err) { /* private mode */ }
+  var mode = can[wanted] ? wanted : 'none';
+  sel.value = mode;
+  if (window.PianoRoll.alongMode !== mode) { window.PianoRoll.alongMode = mode; window.PianoRoll._along = null; }
+}
+
+/* A take's beats and downbeats, as the click track finds them (cached beside the audio), or null when they cannot be
+   found. */
+function rollTakeBeats(take) {
+  var key = 'take:' + take.id;
+  if (ROLL_ALONG_BEATS[key]) { return Promise.resolve(ROLL_ALONG_BEATS[key]); }
+  statusLine(t('Finding the take\u2019s beats\u2026'), 'wait');
+  return api('/api/takes/' + encodeURIComponent(take.id) + '/beats').then(function (data) {
+    statusLine('', '');
+    var found = data && data.beats && data.beats.length > 1 ? { beats: data.beats, downbeats: data.downbeats || [] } : null;
+    if (found) { ROLL_ALONG_BEATS[key] = found; }
+    return found;
+  }, function () {
+    statusLine('', '');
+    return null;
+  });
+}
+
 /* Match to the take (the piano roll): the take's vocal separated and heard by Whisper once (as for vocal harmony's
    words), then each lyric word put on the note it is heard on (pianoroll.js matchToHeard). */
 window.rollMatchToTake = function (btn) {
+  if (btn && btn.disabled) { return; }
+  var label = btn ? (btn.dataset.label || (btn.dataset.label = btn.textContent)) : '';
+  var work = null;
+  // How it went goes in the work pill, which the score window shows beside its heading (the editor's status line is
+  // behind the window), and stays there a few seconds.
+  function report(outcome) {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (typeof window.pageWork !== 'function') { return; }
+    if (!work) { work = window.pageWork(t('Match to Take'), '', null, take ? take.id : ''); }
+    work.finish(t('Match to Take: {outcome}', { outcome: outcome }), outcome, 5000);
+    work = null;
+  }
   var take = editorTake();
   if (!take || !take.has_audio || !window.PianoRoll || !window.PianoRoll.matchToHeard) {
     statusLine(t('Match to the take needs a take with audio.'), 'bad');
+    report(t('needs a take with audio'));
     return;
   }
   var lyricsEl = $('lyrics-big') && $('lyrics-big').value.trim() ? $('lyrics-big') : $('lyrics');
   var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
-  if (!lyricsText) { statusLine(t('No song lyrics found in editor.'), 'bad'); return; }
-  var label = btn ? btn.textContent : '';
+  if (!lyricsText) { statusLine(t('No song lyrics found in editor.'), 'bad'); report(t('no lyrics')); return; }
   if (btn) { btn.disabled = true; btn.textContent = t('Hearing\u2026'); }
-  // Separating the vocal and hearing it can take minutes the first time: the page's work pill says what is going on.
-  var work = typeof window.pageWork === 'function' ? window.pageWork(t('Match to Take'), t('Getting ready'), null, take.id) : null;
-  function done() {
-    if (btn) { btn.disabled = false; btn.textContent = label; }
-    if (work) { work.done(); work = null; }
+  // Separating the vocal and hearing it can take minutes the first time: the work pill says what is going on.
+  work = typeof window.pageWork === 'function' ? window.pageWork(t('Match to Take'), t('Getting ready'), null, take.id) : null;
+  // The vocal notes' words, to tell whether a match moved any.
+  function wordsNow() {
+    var model = window.PianoRoll.model;
+    if (!model) { return ''; }
+    return model.notes.filter(function (n) { return n.voice === 'Vocal'; })
+      .sort(function (a, b) { return a.startTick - b.startTick; })
+      .map(function (n) { return n.lyric || ''; }).join('|');
   }
   function ask() {
     api('/api/takes/' + encodeURIComponent(take.id) + '/heard-words').then(function (data) {
@@ -3052,12 +3108,19 @@ window.rollMatchToTake = function (btn) {
         setTimeout(ask, 2000);
         return;
       }
-      done();
-      var count = window.PianoRoll.matchToHeard((data && data.words) || [], lyricsText);
-      statusLine(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count }), 'ok');
-    }, function (err) {
-      done();
+      var words = (data && data.words) || [];
+      if (work) { work.update(t('Finding the take\u2019s beats'), null); }
+      return rollTakeBeats(take).then(function (beats) {
+        var before = wordsNow();
+        var count = window.PianoRoll.matchToHeard(words, lyricsText, beats);
+        var after = wordsNow();
+        var placed = after.split('|').filter(function (s) { return s && !/-$/.test(s); }).length;
+        statusLine(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count }), 'ok');
+        report(!count ? t('no words matched') : after === before ? t('no change') : t('{count} words matched', { count: placed }));
+      });
+    }).catch(function (err) {
       statusLine(t('Could not hear the words: {message}', { message: tr((err && err.message) || String(err)) }), 'bad');
+      report(t('could not hear the words'));
     });
   }
   ask();
@@ -3326,6 +3389,7 @@ function renderLyricsView() {
 
 function paintScoreView() {
   var view = scoreView();
+  paintRollAlong();
   $('score-views').querySelector('[data-view="lyrics"]').textContent = State.mode === 'inst' ? t('Sections') : t('Lyrics');
   Array.prototype.forEach.call(document.querySelectorAll('#score-views .chip'), function (chip) {
     chip.classList.toggle('active', chip.dataset.view === view);
@@ -4204,6 +4268,18 @@ function editorJobPill() {
   return made;
 }
 
+/* The score window covers the editor's pill in turn (work started from the piano roll, Match to Take, goes on behind
+   it): it carries a copy too, beside its heading. */
+function scoreJobPill() {
+  var made = $('score-job');
+  if (made || !$('job-card')) { return made; }
+  var heading = $('score-heading');
+  if (!heading) { return null; }
+  made = jobPillCopy('score-job', 'ed-job');
+  heading.insertAdjacentElement('afterend', made);
+  return made;
+}
+
 /* Jam covers the top bar too: its copy of the pill sits in Jam's own top bar, which places it on each repaint.  It
    leaves out the one job Jam already shows, its own pass being rolled, when nothing else is waiting. */
 function jamJobPill() {
@@ -4252,7 +4328,7 @@ function jobPillCopy(id, cls, skip) {
 }
 
 function paintEditorJobPill() {
-  [editorJobPill(), $('jam-job')].forEach(function (pill) {
+  [editorJobPill(), scoreJobPill(), $('jam-job')].forEach(function (pill) {
     if (!pill) { return; }
     pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
     pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;

@@ -1384,6 +1384,8 @@
           try { localStorage.setItem('yeufonic.roll.along', self.alongMode); } catch (err) { /* private mode */ }
           if (self.isPlaying) { self.play(); }   // picks it up, or lets it go, from where the cursor is
         });
+        // The page offers only what the take has (no recording for a song from a prompt).
+        if (typeof window.paintRollAlong === 'function') { window.paintRollAlong(); }
       }
 
       // Zoom controls
@@ -2665,6 +2667,59 @@
       return this._along;
     },
 
+    /* Score time (ticks) to seconds of audio, and back.  With beats found in the audio (Beat This!, as for the click
+       track), beat by beat, the score's first beat with a note or chord on the audio's first beat: a render does not
+       play the empty bars a score may open with, and neither a render nor a recording keeps exactly to the score's
+       tempo.  Without beats, at the score's tempo, past any empty opening bars when it is for audio (skipLead). */
+    _timeMap: function (timing, skipLead) {
+      var beats = timing && !Array.isArray(timing) ? timing.beats : timing;
+      var downbeats = timing && !Array.isArray(timing) ? timing.downbeats || [] : [];
+      var ticksPerBar = this.model.ticksPerBar || 16;
+      var ticksPerBeat = Math.max(1, Math.round((this.model.unitLength || 16) / 4));
+      var secondsPerTick = (60 / (this.model.bpm || 120)) / ticksPerBeat;
+      beats = beats && beats.length > 1 ? beats : null;
+      var firstTick = Infinity;
+      for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
+      (this.model.chords || []).forEach(function (ch) { firstTick = Math.min(firstTick, ch.barIndex * ticksPerBar + ch.tickInBar); });
+      if (!isFinite(firstTick)) { firstTick = 0; }
+      if (!beats) {
+        var lead = skipLead ? Math.floor(firstTick / ticksPerBar) * ticksPerBar : 0;
+        return {
+          toAudio: function (tick) { return (tick - lead) * secondsPerTick; },
+          toTick: function (sec) { return sec / secondsPerTick + lead; }
+        };
+      }
+      // The score's first sounding beat: a short pickup (an eighth before the bar) is rounded onto the bar, as a beat
+      // tracker would hear it.  Where the audio opens on a downbeat and the score's first note is a pickup of a beat or
+      // less, the audio's first beat is that bar's first beat.
+      var beatsPerBar = Math.max(1, Math.round(ticksPerBar / ticksPerBeat));
+      var anchor = Math.round(firstTick / ticksPerBeat);
+      var nextBar = Math.ceil(firstTick / ticksPerBar) * beatsPerBar;
+      var opensOnBar = downbeats.length && Math.abs(downbeats[0] - beats[0]) < 0.05;
+      if (opensOnBar && anchor % beatsPerBar !== 0 && nextBar - firstTick / ticksPerBeat <= 1) { anchor = nextBar; }
+      var n = beats.length;
+      return {
+        toAudio: function (tick) {
+          var k = tick / ticksPerBeat - anchor;
+          if (k <= 0) { return beats[0] + k * (beats[1] - beats[0]); }
+          if (k >= n - 1) { return beats[n - 1] + (k - (n - 1)) * (beats[n - 1] - beats[n - 2]); }
+          var i = Math.floor(k);
+          return beats[i] + (k - i) * (beats[i + 1] - beats[i]);
+        },
+        toTick: function (sec) {
+          var k;
+          if (sec <= beats[0]) { k = (sec - beats[0]) / (beats[1] - beats[0]); }
+          else if (sec >= beats[n - 1]) { k = n - 1 + (sec - beats[n - 1]) / (beats[n - 1] - beats[n - 2]); }
+          else {
+            var lo = 0, hi = n - 1;
+            while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (beats[mid] <= sec) { lo = mid; } else { hi = mid; } }
+            k = lo + (sec - beats[lo]) / (beats[hi] - beats[lo]);
+          }
+          return (k + anchor) * ticksPerBeat;
+        }
+      };
+    },
+
     _startPlayback: function (ctx) {
       var ticksPerBar = this.model.ticksPerBar || 16;
       var unitLength = this.model.unitLength || 16;
@@ -2694,36 +2749,8 @@
       var along = this._alongFor(ctx);
       if (along && along.pending) { this._waitingForAlong = true; return; }   // starts again once it is known
       var alongAudio = null;
-      // Score time to audio time, and back: straight at the score's tempo, or beat by beat against a recording's
-      // own beats, its first beat on the score's first chord or note.
-      var beats = along && along.beats && along.beats.length > 1 ? along.beats : null;
-      var anchor = 0;
-      if (beats) {
-        var firstTick = Infinity;
-        for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
-        (this.model.chords || []).forEach(function (ch) { firstTick = Math.min(firstTick, ch.barIndex * ticksPerBar + ch.tickInBar); });
-        anchor = isFinite(firstTick) ? Math.floor(firstTick / ticksPerBeat) : 0;
-      }
-      function tickToAudio(tick) {
-        if (!beats) { return tick * secondsPerTick; }
-        var k = tick / ticksPerBeat - anchor, n = beats.length;
-        if (k <= 0) { return beats[0] + k * (beats[1] - beats[0]); }
-        if (k >= n - 1) { return beats[n - 1] + (k - (n - 1)) * (beats[n - 1] - beats[n - 2]); }
-        var i = Math.floor(k);
-        return beats[i] + (k - i) * (beats[i + 1] - beats[i]);
-      }
-      function audioToTick(sec) {
-        if (!beats) { return sec / secondsPerTick; }
-        var n = beats.length, k;
-        if (sec <= beats[0]) { k = (sec - beats[0]) / (beats[1] - beats[0]); }
-        else if (sec >= beats[n - 1]) { k = n - 1 + (sec - beats[n - 1]) / (beats[n - 1] - beats[n - 2]); }
-        else {
-          var lo = 0, hi = n - 1;
-          while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (beats[mid] <= sec) { lo = mid; } else { hi = mid; } }
-          k = lo + (sec - beats[lo]) / (beats[hi] - beats[lo]);
-        }
-        return (k + anchor) * ticksPerBeat;
-      }
+      var map = this._timeMap(along && along.beats, !!(along && along.url));
+      var tickToAudio = map.toAudio, audioToTick = map.toTick;
       if (along && along.url) {
         if (!this._alongAudio) { this._alongAudio = new Audio(); this._alongAudio.preload = 'auto'; }
         alongAudio = this._alongAudio;
@@ -3586,27 +3613,30 @@
     },
 
     /* Match to the take: the lyrics put on the notes they are sung on, by when Whisper heard each word in the take's
-       vocal (`heard`: [[start, end, word], ...], seconds), the score's ticks read at its tempo as the take follows it.
-       The lyric words are lined up with the heard ones in order; each one found goes on the note sung nearest its
-       time, and the words Whisper missed share out the notes between those, in order.  Notes sung to something the
-       lyrics do not have (an ad-lib, a held "oh") are left without a word. */
-    matchToHeard: function (heard, lyricsText) {
+       vocal (`heard`: [[start, end, word], ...], seconds), the score's ticks turned into the take's seconds by its own
+       beats (`beats`, as Play with the take uses them; _timeMap).  The lyric words are lined up with the heard ones in
+       order, then every syllable goes on a note, in order, the heard words as near their times as the notes allow;
+       the words Whisper missed fall between them.  Notes sung to something the lyrics do not have (an ad-lib, a held
+       "oh") are left without a word, and no word is dropped while there are notes for it. */
+    matchToHeard: function (heard, lyricsText, beats) {
       if (!this.model || !heard || !heard.length) { return 0; }
       var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });
       vocalNotes.sort(function (a, b) { return a.startTick - b.startTick; });
       if (!vocalNotes.length) { return 0; }
-      var ticksPerBeat = Math.max(1, Math.round((this.model.unitLength || 16) / 4));
-      var secondsPerTick = (60 / (this.model.bpm || 120)) / ticksPerBeat;
+      var map = this._timeMap(beats, true);   // the take's own timing, as Play with the take hears it
       function norm(s) { return String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z']/g, '').replace(/^'+|'+$/g, ''); }
 
       // The lyric words, each with its syllables as the score's word lines write them.
       var lines = [];
       sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s) { lines = lines.concat(s.lines); });
-      var tokens = tokenizeLyricLines(lines);
       var words = [];
       var cur = null;
+      var tokens = [], lineOf = [];
+      lines.forEach(function (line, li) {
+        tokenizeLyricLines([line]).forEach(function (tok) { tokens.push(tok); lineOf.push(li); });
+      });
       for (var i = 0; i < tokens.length; i++) {
-        if (!cur) { cur = { sylls: [], text: '' }; words.push(cur); }
+        if (!cur) { cur = { sylls: [], text: '', line: lineOf[i] }; words.push(cur); }
         cur.sylls.push(tokens[i]);
         cur.text += tokens[i].replace(/-$/, '');
         if (!/-$/.test(tokens[i])) { cur = null; }
@@ -3638,58 +3668,35 @@
         else { b++; }
       }
 
-      // Each word that was heard goes on the note sung nearest its time, never before the last one placed.
-      var noteTimes = vocalNotes.map(function (n) { return n.startTick * secondsPerTick; });
-      var TOLERANCE = 0.75;   // seconds: further than this from any note, a heard word is not trusted
-      var lastNote = -1;
-      words.forEach(function (w) {
-        if (w.at === undefined) { return; }
-        var best = -1, bestGap = Infinity;
-        for (var k = lastNote + 1; k < noteTimes.length; k++) {
-          var gap = Math.abs(noteTimes[k] - w.at);
-          if (gap < bestGap) { bestGap = gap; best = k; }
-          if (noteTimes[k] > w.at + TOLERANCE) { break; }
-        }
-        if (best >= 0 && bestGap <= TOLERANCE && best + w.sylls.length - 1 < noteTimes.length) {
-          w.note = best;
-          lastNote = best + w.sylls.length - 1;
-        }
+      // Every syllable on a note of its own, in order, the heard words as near their times as the notes allow: the
+      // least total distance, each word's distance capped so that one misheard word cannot pull a line out of place.
+      // Notes may be left without a word (an ad-lib); a small cost keeps a line's words together, and a larger one a
+      // word's syllables.
+      var sylls = [];
+      words.forEach(function (w, wi) {
+        w.sylls.forEach(function (s, k) { sylls.push({ text: s, at: k === 0 ? w.at : undefined, line: w.line }); });
       });
-
-      // Write them: placed words on their notes, the others shared out between, in order.
+      var noteTimes = vocalNotes.map(function (n) { return map.toAudio(n.startTick); });
+      var S = Math.min(sylls.length, vocalNotes.length), N = vocalNotes.length;
+      var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25;
+      function cost(s, n) { return sylls[s].at === undefined ? 0 : Math.min(CAP, Math.abs(noteTimes[n] - sylls[s].at)); }
+      // f[s][n]: the least cost of the first s syllables on the first n notes; took[s][n]: whether note n-1 has syllable s-1.
+      var f = new Array(S + 1), took = new Array(S + 1);
+      for (var s = 0; s <= S; s++) { f[s] = new Float64Array(N + 1).fill(Infinity); took[s] = new Uint8Array(N + 1); }
+      for (var n = 0; n <= N; n++) { f[0][n] = 0; }
+      for (s = 1; s <= S; s++) {
+        // A note skipped now lies between syllables s-1 and s: inside a word it costs more than inside a line.
+        var gap = s >= S ? 0 : /-$/.test(sylls[s - 1].text) ? WORD_GAP : sylls[s].line === sylls[s - 1].line ? GAP : 0;
+        for (n = s; n <= N; n++) {
+          var skip = f[s][n - 1] + gap;
+          var put = f[s - 1][n - 1] + cost(s - 1, n - 1);
+          if (put <= skip) { f[s][n] = put; took[s][n] = 1; } else { f[s][n] = skip; }
+        }
+      }
       for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
       var count = 0;
-      var nextFree = 0;
-      for (var wi = 0; wi < words.length; wi++) {
-        var w = words[wi];
-        if (w.note === undefined) {
-          // The next placed word, and the notes free before it.
-          var nj = wi + 1;
-          while (nj < words.length && words[nj].note === undefined) { nj++; }
-          var limit = nj < words.length ? words[nj].note : vocalNotes.length;
-          var need = 0;
-          for (var q = wi; q < nj; q++) { need += words[q].sylls.length; }
-          var room = limit - nextFree;
-          // Missed words sit just before the word that follows them, as a singer's line leads into it.
-          var startAt = room > need ? limit - need : nextFree;
-          for (q = wi; q < nj; q++) {
-            for (var si = 0; si < words[q].sylls.length; si++) {
-              if (startAt < limit && startAt < vocalNotes.length) {
-                vocalNotes[startAt].lyric = words[q].sylls[si];
-                startAt++;
-                count++;
-              }
-            }
-          }
-          nextFree = Math.max(nextFree, startAt);
-          wi = nj - 1;
-          continue;
-        }
-        for (var sj = 0; sj < w.sylls.length; sj++) {
-          vocalNotes[w.note + sj].lyric = w.sylls[sj];
-          count++;
-        }
-        nextFree = w.note + w.sylls.length;
+      for (s = S, n = N; s > 0 && n > 0; n--) {
+        if (took[s][n]) { vocalNotes[n - 1].lyric = sylls[s - 1].text; count++; s--; }
       }
       this.commitEdit();
       return count;

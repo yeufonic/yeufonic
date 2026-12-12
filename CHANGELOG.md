@@ -41,12 +41,15 @@ cannot creep back in.
 
 - **Play the take or the recording along with the piano roll.** A **Play with** choice beside **Chords** plays audio
   with the roll from the cursor: **With the take** plays the take itself, and **With the recording** plays the
-  recording a cover or instrumental was made from, following that recording's own beats so a played tempo stays in
-  step. The roll's notes, chords and click are timed against the audio, and seeking moves both.
+  recording a cover or instrumental was made from. Both follow the audio's own beats, so the roll stays in step with a
+  played tempo, and with a render that skips the empty bar a score opens with or drifts from the score's tempo. The
+  roll's notes, chords and click are timed against the audio, and seeking moves both. A song from a prompt is not
+  offered a recording.
 - **Match to Take.** A new button in the piano roll puts each lyric word on the note the take actually sings it on,
   by when Whisper hears it in the take's separated vocal. Notes sung to something the lyrics do not have, such as an
-  ad-lib, are left without a word, so the words after it no longer slide early. The first time it separates and hears
-  the vocal (shared with vocal harmony's words), with the work shown in the page's work pill.
+  ad-lib, are left without a word, so the words after it no longer slide early, and a word Whisper missed still gets a
+  note. The first time it separates and hears the vocal (shared with vocal harmony's words). The work pill, shown in
+  the score window too, follows the work and then says how it went.
 - **Words under the right notes after a transcription.** A transcription could open with a bar of rest the recording
   does not have, when the first beat it heard was taken for the last beat of a bar, so the score, the piano roll's
   words and a DAW's MIDI sat a bar behind the singing. That bar is now taken off when a recording is transcribed

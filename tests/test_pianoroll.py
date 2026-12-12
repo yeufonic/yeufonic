@@ -1910,3 +1910,59 @@ def test_serialize_interleaves_4bar_systems_and_silent_match_does_not_commit():
     assert out.count("V: Vocal\n") == 2 and out.count("V: Ins\nZ4|\n") == 2
     assert "^f" not in out and "^F" not in out and "^C" not in out
     assert data["silentLyrics"] > 0 and data["committed"] == 0
+
+
+MATCH_ABC = (
+    "X:1\nM:4/4\nL:1/4\nQ:1/4=60\n"
+    'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+    "V: Vocal\n"
+    "z4|C D E F|G A B c|d z3|\n"
+)
+
+
+def _match_to_heard(heard: list, beats) -> list:
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    PianoRoll.commitEdit = function () {{}};
+    PianoRoll.matchToHeard({json.dumps(heard)}, "[Verse]\\nRed sun over the hill\\nBlue sea", {json.dumps(beats)});
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify(v.map(n => n.lyric || '')));
+    """
+    return run_node_script(js)
+
+
+BEATS = [0.5 + k for k in range(16)]   # the take's first beat at 0.5 s, then one a second
+
+
+def test_match_to_heard_follows_the_takes_beats_past_an_empty_opening_bar():
+    """A render does not play the score's empty opening bar: with the take's beats the first note is its first beat,
+    so each heard word lands on the note sung at its time, and the ad-lib on the third note is left without a word."""
+    heard = [[0.5, 1, "Red"], [1.5, 2, "sun"], [3.5, 4, "over"], [5.5, 6, "the"], [6.5, 7, "hill"],
+             [7.5, 8, "blue"], [8.5, 9, "sea"]]
+    assert _match_to_heard(heard, BEATS) == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]
+
+
+def test_match_to_heard_never_drops_a_word_while_there_are_notes():
+    """Words Whisper did not hear still each get a note, in order, between the heard ones."""
+    lyrics = _match_to_heard([[0.5, 1, "Red"], [8.5, 9, "sea"]], BEATS)
+    assert lyrics[0] == "Red" and lyrics[-1] == "sea"
+    assert [x for x in lyrics if x] == ["Red", "sun", "o-", "ver", "the", "hill", "Blue", "sea"]
+
+
+def test_time_map_puts_a_short_pickup_before_the_audios_first_beat():
+    """A score opening with an eighth-note pickup: the beat tracker hears the bar after it first, so the take's first
+    beat is that bar's first beat, and the pickup falls just before it."""
+    abc = ("X:1\nM:4/4\nL:1/8\nQ:1/4=60\n"
+           'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+           "V: Vocal\n"
+           "z7 B,|C2 D2 E2 F2|G8|\n")
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    const timing = {{ beats: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5], downbeats: [0.5, 4.5] }};
+    const map = PianoRoll._timeMap(timing, true);
+    const tpb = PianoRoll.model.ticksPerBar;
+    console.log(JSON.stringify({{ bar2: map.toAudio(tpb), pickup: map.toAudio(tpb - tpb / 8) }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["bar2"] - 0.5) < 1e-6
+    assert abs(data["pickup"] - 0.0) < 1e-6

@@ -2852,6 +2852,10 @@ label .lora-value:disabled { opacity: 0.6; }
    and its words shorten with an ellipsis before that. */
 .ed-job { flex: 1 1 0; min-width: 90px; max-width: 340px; font-size: 13px; padding: 6px 12px; }
 .ed-job.hidden { display: none; }
+/* The score window's copy sits left, beside the heading, as the editor's does: the space that pushes the window's
+   buttons right goes after it rather than after the heading. */
+#score-job { margin-right: auto; }
+.modal-head strong:has(+ #score-job:not(.hidden)) { margin-right: 0; }
 /* Jam's copy of the job pill, beside the Seed's name: what the engine is doing outside the Jam. */
 .jam-job-slot { display: inline-flex; margin-left: 14px; min-width: 0; }
 .jam-job { min-width: 90px; max-width: 320px; font-size: 12.5px; padding: 5px 11px; }
