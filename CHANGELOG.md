@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.88 (2026-12-12)
 
 - **Play the take or the recording along with the piano roll.** A **Play with** choice beside **Chords** plays audio
   with the roll from the cursor: **With the take** plays the take itself, and **With the recording** plays the
