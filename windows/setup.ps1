@@ -553,7 +553,7 @@ $LoraFiles = @(
        Sha = '3c239cba7ba2e7068bf289468863b7f76166bbe16c90593d7a8eb0dac34e5e82'; Size = 212949529 }
     @{ Name = 'Style LoRA arabic_instrumental (description)'; Dir = 'loras'; File = 'arabic_instrumental.txt'; KeepIfPresent = $true
        Url = "$StyleLoras/arabic_instrumental.txt"
-       Sha = '64fb5ac7ddd6e3e2577578436e2a9f529e3d13e0fc287312ecb3644bb49cc135'; Size = 337 }
+       Sha = '34015ad32394f28659f43e7a4a754d0aa6617ca0b35b3cb2af2cdbe49449a18d'; Size = 382 }
     @{ Name = 'Style LoRA arabmaqamrock_v3'; Dir = 'loras'; File = 'arabmaqamrock_v3.safetensors'; KeepIfPresent = $true
        Url = "$StyleLoras/arabmaqamrock_v3.safetensors"
        Sha = '48a6dc832f20f5d4b217d13023fdcb89a5f6af1d604f199365dd0f7c106e6572'; Size = 212949529 }
