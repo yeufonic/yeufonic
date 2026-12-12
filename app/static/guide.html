@@ -100,6 +100,11 @@
     margin: 14px 0; padding: 2px 14px; border-left: 3px solid var(--accent-a); color: var(--muted);
   }
   .guide-body blockquote p { color: inherit; }
+  html[dir="rtl"] .guide-toc a.sub { padding-left: 0; padding-right: 12px; }
+  html[dir="rtl"] .guide-body th, html[dir="rtl"] .guide-body td { text-align: right; }
+  html[dir="rtl"] .guide-body blockquote { border-left: none; border-right: 3px solid var(--accent-a); }
+  html[dir="rtl"] .guide-body pre, html[dir="rtl"] .guide-body code { direction: ltr; unicode-bidi: isolate; text-align: left; }
+  html[dir="rtl"] .guide-top > span.muted { margin-left: 0 !important; margin-right: auto !important; }
   @media (max-width: 860px) {
     .guide-wrap { flex-direction: column; gap: 10px; }
     .guide-toc { position: static; width: auto; max-height: none; }

@@ -104,7 +104,7 @@ def assemble(code, folder):
     text = ''.join(out)
     if code[:2] in ('zh', 'ja'):
         text = _join_wide_lines(text)
-    if code[:2] in ('zh', 'ja', 'ko'):
+    if code[:2] in ('zh', 'ja', 'ko', 'ar'):
         text = _fix_emphasis(text)
     return text, sorted(set(missing)), problems, len(found)
 

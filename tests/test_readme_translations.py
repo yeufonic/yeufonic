@@ -42,7 +42,7 @@ def _code_blocks(text: str) -> int:
 
 
 def test_there_are_translations():
-    assert len(TRANSLATIONS) == 11
+    assert len(TRANSLATIONS) == 12
 
 
 @pytest.mark.parametrize("path", TRANSLATIONS, ids=lambda p: p.name)

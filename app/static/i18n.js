@@ -14,6 +14,7 @@
   var boot = root.YEUFONIC_LOCALE || {};
   var LOCALE = boot.code || 'en-GB';
   var STRINGS = boot.strings || {};
+  var IS_RTL = /^ar\b/i.test(LOCALE);
   var has = Object.prototype.hasOwnProperty;
 
   function fill(text, vars) {
@@ -206,9 +207,17 @@
     })(root);
   }
 
-  /* A number or a date the way the page's language writes it. */
+  /* A number or a date the way the page's language writes it, keeping Western 0-9 digits in Arabic UI. */
   function number(value, options) {
-    try { return new Intl.NumberFormat(LOCALE, options).format(value); } catch (err) { return String(value); }
+    var opts = options;
+    if (IS_RTL && (!opts || !opts.numberingSystem)) {
+      opts = {};
+      if (options) {
+        Object.keys(options).forEach(function (k) { opts[k] = options[k]; });
+      }
+      opts.numberingSystem = 'latn';
+    }
+    try { return new Intl.NumberFormat(LOCALE, opts).format(value); } catch (err) { return String(value); }
   }
 
   root.t = t;
@@ -217,6 +226,7 @@
   root.I18N = {
     locale: LOCALE,
     language: LOCALE.split('-')[0],
+    rtl: IS_RTL,
     strings: STRINGS,
     t: t,
     tn: tn,
@@ -228,7 +238,8 @@
   };
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.setAttribute('lang', LOCALE);
-    document.documentElement.setAttribute('data-script', /^(zh|ja|ko)/.test(LOCALE) ? 'cjk' : 'latin');
+    if (IS_RTL) { document.documentElement.setAttribute('dir', 'rtl'); }
+    document.documentElement.setAttribute('data-script', /^(zh|ja|ko)/.test(LOCALE) ? 'cjk' : (IS_RTL ? 'arabic' : 'latin'));
   }
   // Loaded by node (the tests do, before the scripts they run), it gives the same functions, in English.
   if (typeof module !== 'undefined' && module.exports) { module.exports = root.I18N; }

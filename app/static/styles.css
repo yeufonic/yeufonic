@@ -10595,3 +10595,182 @@ body.artwork-open #settings-modal { z-index: 68; }
 /* The cover of a take kept inside another is that take's: nothing to make or change from it. */
 .cover-popup.inherits .cover-popup-make, .cover-popup.inherits .cover-popup-studio { display: none; }
 .cover-popup.inherits .cover-popup-none { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+
+/* ============================================================== RTL (Arabic) */
+html[data-script="arabic"] body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro",
+    Arial, sans-serif;
+  line-height: 1.6;
+}
+html[data-script="arabic"] body *:not(#rack-panel, #rack-panel *) { letter-spacing: normal !important; }
+html[dir="rtl"] input[type="text"],
+html[dir="rtl"] input[type="search"],
+html[dir="rtl"] textarea { unicode-bidi: plaintext; }
+
+/* The wordmark is the Y mark followed by "eufonic": it reads left to right in every language */
+html[dir="rtl"] .wordmark { direction: ltr; }
+
+/* The take panel sits on the right: its fold chevron rides the panel's left edge, mirrored */
+html[dir="rtl"] .sheet-toggle { left: auto; right: 433px; transform: translate(50%, -50%); }
+html[dir="rtl"] .sheet-toggle svg { transform: scaleX(-1); }
+html[dir="rtl"] main.sheet-fading .sheet-toggle { transform: translate(calc(50% + 400px), -50%); }
+html[dir="rtl"] main.sheet-fading > .sheet-panel { transform: translateX(calc(100% + 22px)); }
+html[dir="rtl"] main.sheet-collapsed .sheet-toggle { left: auto; right: 33px; }
+html[dir="rtl"] main.sheet-collapsed .sheet-toggle svg { transform: none; }
+
+/* Inherently left-to-right audio, score, technical, and bidirectional hardware controls */
+html[dir="rtl"] .player,
+html[dir="rtl"] .wave,
+html[dir="rtl"] #wave,
+html[dir="rtl"] .player-mini-vis,
+html[dir="rtl"] .struct-time,
+html[dir="rtl"] #roll-view,
+html[dir="rtl"] .roll-wrap,
+html[dir="rtl"] .roll-canvas-wrap,
+html[dir="rtl"] .roll-chords-track,
+html[dir="rtl"] #roll-canvas,
+html[dir="rtl"] .roll-ruler,
+html[dir="rtl"] .roll-keys-col,
+html[dir="rtl"] #abc,
+html[dir="rtl"] #score-big,
+html[dir="rtl"] #notation-wrap,
+html[dir="rtl"] #notation-audio,
+html[dir="rtl"] #rack-panel,
+html[dir="rtl"] .rack-panel,
+html[dir="rtl"] .peq-canvas,
+html[dir="rtl"] .vu-meter-box,
+html[dir="rtl"] .rec-vu-meter-wrap,
+html[dir="rtl"] .rec-timer-digits,
+html[dir="rtl"] .rec-pitch-digits,
+html[dir="rtl"] #visualizer-canvas,
+html[dir="rtl"] .vis-step-row,
+html[dir="rtl"] .vis-step-btn,
+html[dir="rtl"] #logs-console,
+html[dir="rtl"] .logs-console,
+html[dir="rtl"] .folder-pick .here,
+html[dir="rtl"] code,
+html[dir="rtl"] pre,
+html[dir="rtl"] kbd,
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] #lora-url-input,
+html[dir="rtl"] .harmony-split input[type="range"],
+html[dir="rtl"] input[data-hspread],
+html[dir="rtl"] .harmony-mix-ctl input[type="range"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] #logs-console,
+html[dir="rtl"] .logs-console,
+html[dir="rtl"] #abc,
+html[dir="rtl"] #score-big,
+html[dir="rtl"] code,
+html[dir="rtl"] pre {
+  text-align: left;
+}
+
+/* Push-to-end margins */
+html[dir="rtl"] .picker-count,
+html[dir="rtl"] .style-picker-group .count,
+html[dir="rtl"] .score-sf2-bar,
+html[dir="rtl"] #score-count,
+html[dir="rtl"] .lora-group .count,
+html[dir="rtl"] .sheet-blk .fold-head .link,
+html[dir="rtl"] .ed-advanced-btn,
+html[dir="rtl"] .ed-picture-btn,
+html[dir="rtl"] .ed-take-tools,
+html[dir="rtl"] .ed-foot .primary,
+html[dir="rtl"] .ed-foot.foot-rerender #foot-render:not(.hidden) ~ #auto-wrap,
+html[dir="rtl"] :root[data-ui-style] .grid-filter,
+html[dir="rtl"] .jam-foot-actions,
+html[dir="rtl"] .jam-head-actions,
+html[dir="rtl"] .jam-hist-btn.danger,
+html[dir="rtl"] .tm-meta-tools,
+html[dir="rtl"] .tm-foot-actions {
+  margin-left: 0;
+  margin-right: auto;
+}
+html[dir="rtl"] .modal-head strong,
+html[dir="rtl"] .note-box .confirm-actions .status,
+html[dir="rtl"] .take-inside > header .muted,
+html[dir="rtl"] .tm-grad-stop > span,
+html[dir="rtl"] .tm-ed-title-box,
+html[dir="rtl"] .tm-jam-cname,
+html[dir="rtl"] .structure-reset {
+  margin-right: 0;
+  margin-left: auto;
+}
+html[dir="rtl"] .structure-reset { margin-right: 10px; }
+html[dir="rtl"] .info-tip { margin-left: 0; margin-right: 5px; }
+html[dir="rtl"] .harmony-picked { margin-left: 0; margin-right: 8px; }
+html[dir="rtl"] .struct-row .struct-was { margin-left: 0; margin-right: 6px; }
+html[dir="rtl"] .identity-card.busy .corpus-dot { margin-right: 0; margin-left: 7px; }
+html[dir="rtl"] .settings-group[data-group] .settings-group-title::before { margin-right: 0; margin-left: 8px; }
+
+/* Accent / tree borders and sidebars */
+html[dir="rtl"] .settings-group[data-group] { border-left: 0; border-right: 3px solid var(--group-tone); }
+html[dir="rtl"] .picker-children {
+  margin-left: 0; margin-right: 11px;
+  padding-left: 0; padding-right: 10px;
+  border-left: 0; border-right: 1.5px solid var(--tree-guide);
+}
+html[dir="rtl"] .job-pill-more {
+  border-left: 0; border-right: 1px solid var(--line);
+  padding-left: 0; padding-right: 8px;
+}
+html[dir="rtl"] .logs-source-filters {
+  margin-left: 0; margin-right: 6px;
+  border-left: 0; border-right: 1px solid rgb(var(--ink) / 0.1);
+}
+html[dir="rtl"][data-ui-style="slate"] .identity-card[data-identity],
+html[dir="rtl"][data-ui-style="slate"] .voice-card,
+html[dir="rtl"][data-ui-style="slate"] .take:not(.editing):not(.playing) {
+  border-left-width: 1px;
+  border-right: 3px solid var(--card-accent, var(--line));
+}
+html[dir="rtl"] .jam-part-chip.cat-genre,
+html[dir="rtl"] .tm-jam-chip.cat-genre { border-left: 0; border-right: 3px solid var(--cat-genre, var(--accent-a)); }
+html[dir="rtl"] .jam-part-chip.cat-inst,
+html[dir="rtl"] .tm-jam-chip.cat-inst { border-left: 0; border-right: 3px solid var(--cat-inst, var(--accent-b)); }
+html[dir="rtl"] .jam-part-chip.cat-prod,
+html[dir="rtl"] .tm-jam-chip.cat-prod { border-left: 0; border-right: 3px solid var(--cat-prod, var(--good)); }
+html[dir="rtl"] .jam-part-chip.cat-rhythm,
+html[dir="rtl"] .tm-jam-chip.cat-rhythm { border-left: 0; border-right: 3px solid var(--cat-rhythm, var(--warn)); }
+html[dir="rtl"] .harmony-list .harmony-words {
+  padding: 8px 12px 10px 10px;
+  border-left: 0; border-right: 3px solid rgb(var(--accent-a-rgb) / 0.8);
+}
+html[dir="rtl"] .tm-controls,
+html[dir="rtl"] .art-sidebar { border-right: 0; border-left: 1px solid var(--line); }
+@media (max-width: 900px) {
+  html[dir="rtl"] .art-sidebar { border-left: 0; }
+}
+
+/* Text alignment & corner controls */
+html[dir="rtl"] .hotkey-row .hk-desc,
+html[dir="rtl"] .storage-table th,
+html[dir="rtl"] .storage-table td,
+html[dir="rtl"] .playlist-table thead .th-duration,
+html[dir="rtl"] .playlist-table thead .th-added,
+html[dir="rtl"] .playlist-table thead .th-actions,
+html[dir="rtl"] .playlist-track-row .td-duration,
+html[dir="rtl"] .playlist-track-row .td-added,
+html[dir="rtl"] .playlist-track-row .td-actions,
+html[dir="rtl"] .art-val { text-align: left; }
+html[dir="rtl"] .storage-table th:first-child,
+html[dir="rtl"] .storage-table td:first-child,
+html[dir="rtl"] .playlist-table thead th,
+html[dir="rtl"] .folder-pick button { text-align: right; }
+html[dir="rtl"] .playlist-table thead .th-title { padding-left: 12px; padding-right: 14px; }
+html[dir="rtl"] .take-unfold { right: auto; left: 8px; }
+html[dir="rtl"] .take.collapsed .take-head,
+html[dir="rtl"] .take.opened .take-head { padding-right: 10px; padding-left: 26px; }
+
+/* Disclosure chevrons */
+html[dir="rtl"] details.block > summary::before {
+  margin-right: 0; margin-left: 1px;
+  transform: rotate(135deg);
+}
+html[dir="rtl"] details.block[open] > summary::before { transform: rotate(45deg); }
+html[dir="rtl"] .lora-group[aria-expanded="false"] .chev,
+html[dir="rtl"] .sheet-blk.folded .fold-arrow { transform: rotate(90deg); }
+

@@ -26,6 +26,7 @@ DEFAULT = "en-US"
 LOCALES: dict[str, str] = {
     "en-US": "English (US)",
     "en-GB": "English (UK)",
+    "ar": "العربية",
     "zh-CN": "简体中文",
     "zh-TW": "繁體中文",
     "ja-JP": "日本語",
@@ -44,12 +45,19 @@ LOCALES: dict[str, str] = {
 # A browser language with no exact match, by its language alone.  Chinese goes by script: Hong Kong
 # and Macau read Traditional, as Taiwan does.  Spanish of any country but Spain is the Latin American table;
 # Portuguese of any country but Portugal is the Brazilian.
-_BY_LANGUAGE = {"en": "en-US", "zh": "zh-CN", "de": "de-DE", "nl": "nl-NL", "fr": "fr-FR", "it": "it-IT",
+_BY_LANGUAGE = {"en": "en-US", "ar": "ar", "zh": "zh-CN", "de": "de-DE", "nl": "nl-NL", "fr": "fr-FR", "it": "it-IT",
                 "ru": "ru-RU", "es": "es-ES", "pt": "pt-BR", "ja": "ja-JP", "ko": "ko-KR"}
 _ALIASES = {"zh-hk": "zh-TW", "zh-mo": "zh-TW", "zh-hant": "zh-TW", "zh-hans": "zh-CN", "zh-sg": "zh-CN",
             "en-au": "en-GB", "en-nz": "en-GB", "en-ie": "en-GB", "en-za": "en-GB", "en-in": "en-GB"}
 
+RTL: frozenset[str] = frozenset({"ar"})
+
 _cache: dict[str, tuple[float, dict]] = {}
+
+
+def is_rtl(code: str) -> bool:
+    """Whether ``code`` uses a right-to-left script."""
+    return (code or "").split("-")[0].lower() in RTL
 
 
 def match(tag: str) -> str | None:
@@ -142,7 +150,12 @@ def localise_page(html: str, code: str, chosen: bool = False) -> str:
     app's words then sits over the app's (a French "il y a 11 j" came back as "11 years ago") and stays on
     in that tab after the setting is changed back.  Left to follow the browser, the page may still be
     translated, so a language the app has no table for can be read through the browser's."""
-    marks = f' lang="{code}" translate="no"' if chosen else f' lang="{code}"'
+    attrs = [f'lang="{code}"']
+    if is_rtl(code):
+        attrs.append('dir="rtl"')
+    if chosen:
+        attrs.append('translate="no"')
+    marks = " " + " ".join(attrs)
     html = html.replace('<html lang="en">', f'<html{marks}>', 1)
     boot = boot_script(code)
     if chosen:

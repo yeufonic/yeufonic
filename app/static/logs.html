@@ -110,6 +110,10 @@
     color: var(--text, #f4f4f7);
     user-select: text;
   }
+  html[dir="rtl"] .logs-console,
+  html[dir="rtl"] .log-line,
+  html[dir="rtl"] pre { direction: ltr; text-align: left; }
+  html[dir="rtl"] .logs-page-brand svg { transform: scaleX(-1); }
 </style>
 </head>
 <body>

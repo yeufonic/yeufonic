@@ -175,7 +175,7 @@ def test_a_translation_keeps_its_values_and_markup(code):
     assert not problems, "\n".join(problems[:20])
 
 
-PLURAL_FORMS = {"ru-RU": 4}   # one | few | many | other, as Intl.PluralRules gives them for Russian
+PLURAL_FORMS = {"ru-RU": 4, "ar": 6}   # Russian: one | few | many | other; Arabic: zero | one | two | few | many | other (Intl.PluralRules order)
 
 
 @pytest.mark.parametrize("code", TRANSLATED)

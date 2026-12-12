@@ -19962,11 +19962,17 @@ function placeColumnHandles() {
   var cols = page.querySelectorAll(':scope > .ed-col');
   var handles = page.querySelectorAll(':scope > .ed-col-handle');
   var side = editorColumnsSideBySide(cols);
+  var isRtl = document.documentElement.dir === 'rtl';
   Array.prototype.forEach.call(handles, function (handle, i) {
     if (!side) { handle.style.display = 'none'; return; }
     handle.style.display = '';
-    var left = cols[i].offsetLeft + cols[i].offsetWidth;
-    handle.style.left = (left + (cols[i + 1].offsetLeft - left) / 2) + 'px';
+    if (isRtl) {
+      var rightEdge = cols[i + 1].offsetLeft + cols[i + 1].offsetWidth;
+      handle.style.left = (rightEdge + (cols[i].offsetLeft - rightEdge) / 2) + 'px';
+    } else {
+      var left = cols[i].offsetLeft + cols[i].offsetWidth;
+      handle.style.left = (left + (cols[i + 1].offsetLeft - left) / 2) + 'px';
+    }
   });
 }
 
@@ -19987,11 +19993,13 @@ function setupEditorColumns() {
       var widths = Array.prototype.map.call(cols, function (col) { return col.offsetWidth; });
       var startX = event.clientX;
       var pair = widths[i] + widths[i + 1];
+      var isRtl = document.documentElement.dir === 'rtl';
       handle.classList.add('dragging');
       document.body.classList.add('ed-col-dragging');
       if (handle.setPointerCapture) { handle.setPointerCapture(event.pointerId); }
       function move(ev) {
-        var left = Math.max(COL_MIN, Math.min(pair - COL_MIN, widths[i] + ev.clientX - startX));
+        var dx = isRtl ? (startX - ev.clientX) : (ev.clientX - startX);
+        var left = Math.max(COL_MIN, Math.min(pair - COL_MIN, widths[i] + dx));
         var now = widths.slice();
         now[i] = left;
         now[i + 1] = pair - left;
