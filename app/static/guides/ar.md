@@ -1391,7 +1391,7 @@ LoRA ملف صغير يميل بالنموذج نحو صوت. ضع واحداً 
 
 الطريقة الأسرع عند التثبيت: حدّد **LoRAs الأساليب** في صفحة الإعداد في المثبّت (على Mac، أجب بنعم حين
 تسأل نافذة الإعداد، أو شغّل `setup.sh --loras` الخاص بها؛ على Linux، اختر LoRAs الأساليب في `yeufonic setup` أو شغّل
-`yeufonic setup --loras`؛ مع Docker، شغّل `sh scripts/fetch-models.sh --loras`). يجلب ذلك 39 LoRA أسلوب من مؤلفيها، 3.8 GB إجمالاً، لكلٍّ منها
+`yeufonic setup --loras`؛ مع Docker، شغّل `sh scripts/fetch-models.sh --loras`). يجلب ذلك 41 LoRA أسلوب من مؤلفيها، 4.2 GB إجمالاً، لكلٍّ منها
 وصف يعطي كلمة تفعيله والقوى المقترحة: المجموعات أدناه، واثنان من atomtanstudio (dream pop
 وold school hip-hop)، وستة عشر منزلق مفاهيم من ntc-ai، تشكّل النوتة فقط (الصوت لا يفعل شيئاً،
 ولا تحتاج كلمة تفعيل). وهي مجمّعة، دون تغيير، في
@@ -1406,6 +1406,7 @@ LoRA ملف صغير يميل بالنموذج نحو صوت. ضع واحداً 
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora)، LoRA واحد بنصف صوت فقط
+- [الموسيقى العربية الآلية](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) و[روك المقامات العربية](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora)، ونصفا المخطِّط والصوت فيهما، المنشوران ملفين لـ `audio.cpp`، مدموجان في ملف واحد لكلٍّ منهما
 
 لإضافة واحد، نزّل ملف `.safetensors` الخاص به من تبويب **Files** في المستودع، وضعه في `models/loras/`
 واضغط **أعد الفحص**، أو اضغط **ثبّت** واختر الملف. المستودعات المنشورة لـ `audio.cpp` تقسم

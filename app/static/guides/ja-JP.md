@@ -953,7 +953,7 @@ LoRA は、モデルをある音へ傾ける小さなファイルです。`model
 ### スタイル LoRA の入手先 {#where-to-find-style-loras}
 
 いちばん早いのはインストールのときです。インストーラーのコンポーネントページで**スタイル LoRA**にチェックを入れます（Docker なら
-`sh scripts/fetch-models.sh --loras` を実行します、Linux では `yeufonic setup` でスタイル LoRA を選ぶか `yeufonic setup --loras` を実行します）。作者から 39 個のスタイル LoRA、合計 3.8 GB がダウンロードされ、それぞれにトリガーワードと推奨の強さを示す説明が付きます。下のセット、atomtanstudio の 2 つ（dream pop
+`sh scripts/fetch-models.sh --loras` を実行します、Linux では `yeufonic setup` でスタイル LoRA を選ぶか `yeufonic setup --loras` を実行します）。作者から 41 個のスタイル LoRA、合計 4.2 GB がダウンロードされ、それぞれにトリガーワードと推奨の強さを示す説明が付きます。下のセット、atomtanstudio の 2 つ（dream pop
 と old school hip-hop）、そして楽譜だけを形作る ntc-ai の 16 個のコンセプトスライダーです（サウンドは何もせず、トリガーワードも不要です）。これらは手を加えずに
 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras) に集められていて、その README は各作者を明記し、元のページにリンクしています。同じ名前の LoRA がすでにフォルダーにあれば、そのままにします。
 
@@ -965,6 +965,7 @@ Hugging Face にはほかにもあります。そこに集められているセ�
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora)、サウンド部分だけを持つ単独の LoRA
+- [アラブのインストゥルメンタル](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) と [アラブのマカーム・ロック](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora)。`audio.cpp` 向けに 2 つのファイルで公開されたプランナーとサウンドの部分を、それぞれ 1 つのファイルにまとめています
 
 加えるには、リポジトリの **Files** タブからその `.safetensors` ファイルをダウンロードして `models/loras/` に置き、**再スキャン**を押すか、**インストール**を押してファイルを選びます。リポジトリのページには各 LoRA のトリガーワードと推奨の強さが書いてあります。ファイルの横の `.txt` に書いておけば（下の**説明**を参照）、セレクターがそれを表示し、トリガーワードをスタイルの先頭に入れてくれます。ほかから入手した LoRA は、このエンジンが読み込めない形式で保存されていることがあります。セレクターはその旨を表示し、害はありません。
 

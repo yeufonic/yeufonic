@@ -18,7 +18,7 @@
 #   ... -Flux3            FLUX 3 klein GGUFs for take pictures (yue2.cpp only, FLUX Kommunity License, about 9.0 GB)
 #   ... -Fibo             FIBO 2.0 with its turbo add-on for take pictures (ComfyUI only, CC BY-NC 4.0
 #                         non-commercial use only, about 15.6 GB)
-#   ... -Loras            39 style LoRAs by their authors, CC BY-NC 4.0, gathered on Hugging Face (about 3.8 GB)
+#   ... -Loras            41 style LoRAs by their authors, CC BY-NC 4.0, gathered on Hugging Face (about 4.2 GB)
 #   ... -Voices           recorded voices: the voice service (RVC and a BS-Roformer separator) in a Python of its own,
 #                         and its models (about 4 GB to download)
 #   ... -Demos            Starter Pack: curated demo takes in a "Starter Pack" space with artwork, mastering
@@ -548,6 +548,18 @@ $LoraFiles = @(
     @{ Name = 'Style LoRA yue2_jpop_t4 (description)'; Dir = 'loras'; File = 'yue2_jpop_t4.txt'; KeepIfPresent = $true
        Url = "$StyleLoras/yue2_jpop_t4.txt"
        Sha = 'f799ce448332f646850d3dab41c182d5819c39c2840a8f3617464574fab2f173'; Size = 231 }
+    @{ Name = 'Style LoRA arabic_instrumental'; Dir = 'loras'; File = 'arabic_instrumental.safetensors'; KeepIfPresent = $true
+       Url = "$StyleLoras/arabic_instrumental.safetensors"
+       Sha = '3c239cba7ba2e7068bf289468863b7f76166bbe16c90593d7a8eb0dac34e5e82'; Size = 212949529 }
+    @{ Name = 'Style LoRA arabic_instrumental (description)'; Dir = 'loras'; File = 'arabic_instrumental.txt'; KeepIfPresent = $true
+       Url = "$StyleLoras/arabic_instrumental.txt"
+       Sha = '64fb5ac7ddd6e3e2577578436e2a9f529e3d13e0fc287312ecb3644bb49cc135'; Size = 337 }
+    @{ Name = 'Style LoRA arabmaqamrock_v3'; Dir = 'loras'; File = 'arabmaqamrock_v3.safetensors'; KeepIfPresent = $true
+       Url = "$StyleLoras/arabmaqamrock_v3.safetensors"
+       Sha = '48a6dc832f20f5d4b217d13023fdcb89a5f6af1d604f199365dd0f7c106e6572'; Size = 212949529 }
+    @{ Name = 'Style LoRA arabmaqamrock_v3 (description)'; Dir = 'loras'; File = 'arabmaqamrock_v3.txt'; KeepIfPresent = $true
+       Url = "$StyleLoras/arabmaqamrock_v3.txt"
+       Sha = 'facab3fc4b647dc689824e8956deae9e691a065799f3dce6f08ea3870378a183'; Size = 272 }
 )
 if ($Loras) { $ModelFiles = @($ModelFiles) + $LoraFiles }
 if ($NoLyrics) { $ModelFiles = @($ModelFiles | Where-Object { -not $_.Lyrics }) }

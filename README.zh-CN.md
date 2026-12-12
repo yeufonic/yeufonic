@@ -480,9 +480,9 @@ LoRA，然后渲染，无需等待转录或歌词提取。风格会自动填入
    - 选择是否包含 **FIBO 2.0 (take pictures)**，默认不勾选：使用其 turbo 附加组件生成
      摄影风格的版本图片（仅限 ComfyUI，推荐 16 GB 显卡，CC BY-NC 4.0，
      仅限非商业使用，需下载约 15.6 GB）。
-   - 选择是否包含 **Style LoRAs**，默认不勾选：39 个由各自作者制作的风格 LoRA
+   - 选择是否包含 **Style LoRAs**，默认不勾选：41 个由各自作者制作的风格 LoRA
      （香颂、意大利歌谣、保加利亚人声、卡瓦利、激进雷鬼、J-pop、梦幻流行、老派
-     嘻哈和 16 个概念滑块），每个都带有触发词和建议强度，需下载 3.8 GB。
+     嘻哈、阿拉伯器乐、阿拉伯马卡姆摇滚和 16 个概念滑块），每个都带有触发词和建议强度，需下载 4.2 GB。
      它们采用 CC BY-NC 4.0 许可；[它们的仓库](https://huggingface.co/pshields/yue2-style-loras)
      注明了每位作者。
    - 选择是否包含 **Recorded voices**，默认勾选：用录音训练一位歌手的
@@ -668,7 +668,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --low-vram   # a 6 to 8 GB card: see Choosing a model size (with --cpp, yue2.cpp's Q5)
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # also 39 style LoRAs by their authors (3.8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build

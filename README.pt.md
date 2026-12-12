@@ -482,9 +482,9 @@ O instalador verifica tudo isso antes de baixar qualquer coisa.
    - Escolha se quer incluir **FIBO 2.0 (take pictures)**, desmarcado de início: imagens fotográficas
      dos takes com o complemento turbo dele (só ComfyUI, placa de 16 GB recomendada, CC BY-NC 4.0,
      só para uso não comercial, cerca de 15,6 GB para baixar).
-   - Escolha se quer incluir **Style LoRAs**, desmarcado de início: 39 LoRAs de estilo dos seus
+   - Escolha se quer incluir **Style LoRAs**, desmarcado de início: 41 LoRAs de estilo dos seus
      autores (chanson, canzone, vozes búlgaras, qawwali, reggae militante, J-pop, dream pop, hip-hop old
-     school e 16 concept sliders), cada um com a palavra-gatilho e as intensidades sugeridas, 3,8 GB para
+     school, instrumental árabe, rock de maqam árabe e 16 concept sliders), cada um com a palavra-gatilho e as intensidades sugeridas, 4,2 GB para
      baixar. São CC BY-NC 4.0; [o repositório deles](https://huggingface.co/pshields/yue2-style-loras)
      credita cada autor.
    - Escolha se quer incluir **Recorded voices**, marcado de início: treine a voz de um cantor a partir de
@@ -670,7 +670,7 @@ sh scripts/fetch-models.sh          # cerca de 19 GB, e cria as pastas abaixo
 # sh scripts/fetch-models.sh --low-vram   # uma placa de 6 a 8 GB: veja Escolher um tamanho de modelo (com --cpp, o Q5 do yue2.cpp)
 # sh scripts/fetch-models.sh --pictures   # também o FLUX.2 klein (8,3 GB), para desenhar as imagens dos takes aqui
 # sh scripts/fetch-models.sh --fibo       # também o FIBO 2.0 (15,6 GB, só ComfyUI, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # também 39 LoRAs de estilo dos seus autores (3,8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # também 41 LoRAs de estilo dos seus autores (4,2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # também a biblioteca de demonstração Starter Pack (1,7 GB: takes, artwork, masterização, voz e LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # o Starter Pack de novo: traz de volta takes de demonstração excluídos ou na Lixeira
 docker compose up -d --build

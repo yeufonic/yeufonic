@@ -1232,7 +1232,7 @@ als zodanig gemarkeerd in plaats van stil te falen in een render.
 ### Waar je stijl-LoRA's vindt {#where-to-find-style-loras}
 
 Het snelst is bij de installatie: vink **Stijl-LoRA's** aan op de componentenpagina van het installatieprogramma (of, met Docker, voer
-`sh scripts/fetch-models.sh --loras` uit; op Linux kies je stijl-LoRA's in `yeufonic setup` of voer je `yeufonic setup --loras` uit). Dat downloadt 39 stijl-LoRA's van hun makers, 3,8 GB in totaal, elk met een
+`sh scripts/fetch-models.sh --loras` uit; op Linux kies je stijl-LoRA's in `yeufonic setup` of voer je `yeufonic setup --loras` uit). Dat downloadt 41 stijl-LoRA's van hun makers, 4,2 GB in totaal, elk met een
 beschrijving die het triggerwoord en de voorgestelde sterktes geeft: de sets hieronder, twee van atomtanstudio (dream pop
 en oldschool hiphop), en zestien conceptschuiven van ntc-ai, die alleen de partituur vormen (Klank doet niets,
 en ze hebben geen triggerwoord nodig). Ze zijn, ongewijzigd, verzameld in
@@ -1247,6 +1247,7 @@ Er zijn er meer op Hugging Face. Dit zijn de sets die daar verzameld zijn, elk o
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), één LoRA met alleen de Klank-helft
+- [Arabische instrumentale muziek](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) en [Arabische maqamrock](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora), waarvan de Planner- en Klank-helften, voor `audio.cpp` als twee bestanden uitgebracht, elk tot één bestand zijn samengevoegd
 
 Om er een toe te voegen, download je zijn `.safetensors`-bestand van het tabblad **Files** van de repository, zet je het in `models/loras/`
 en klik je op **Opnieuw inlezen**, of klik je op **Installeren** en kies je het bestand. De pagina van de repository geeft het

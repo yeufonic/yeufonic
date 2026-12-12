@@ -481,9 +481,9 @@ Il programma di installazione controlla tutto questo prima di scaricare qualsias
    - Scegli se includere **FIBO 2.0 (take pictures)**, non spuntato all’inizio: immagini fotografiche
      dei take con il suo componente turbo (solo ComfyUI, scheda da 16 GB consigliata, CC BY-NC 4.0,
      solo uso non commerciale, circa 15,6 GB da scaricare).
-   - Scegli se includere **Style LoRAs**, non spuntato all’inizio: 39 LoRA di stile dei loro
+   - Scegli se includere **Style LoRAs**, non spuntato all’inizio: 41 LoRA di stile dei loro
      autori (chanson, canzone, voci bulgare, qawwali, militant reggae, J-pop, dream pop, hip-hop
-     old school e 16 cursori di concetto), ognuna con la sua parola chiave e le intensità consigliate, 3,8 GB da
+     old school, strumentale arabo, rock dei maqam arabi e 16 cursori di concetto), ognuna con la sua parola chiave e le intensità consigliate, 4,2 GB da
      scaricare. Sono CC BY-NC 4.0; [il loro repository](https://huggingface.co/pshields/yue2-style-loras)
      cita ogni autore.
    - Scegli se includere **Recorded voices**, spuntato all’inizio: addestra la voce di un cantante da
@@ -669,7 +669,7 @@ sh scripts/fetch-models.sh          # circa 19 GB, e crea le cartelle qui sotto
 # sh scripts/fetch-models.sh --low-vram   # una scheda da 6 a 8 GB: vedi Scegliere la dimensione del modello (con --cpp, il Q5 di yue2.cpp)
 # sh scripts/fetch-models.sh --pictures   # anche FLUX.2 klein (8,3 GB), per disegnare qui le immagini dei take
 # sh scripts/fetch-models.sh --fibo       # anche FIBO 2.0 (15,6 GB, solo ComfyUI, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # anche 39 LoRA di stile dei loro autori (3,8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # anche 41 LoRA di stile dei loro autori (4,2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # anche la libreria demo Starter Pack (1,7 GB: take, artwork, mastering, voce e LoRA)
 # sh scripts/fetch-models.sh --demos --reinstall   # di nuovo lo Starter Pack: riporta i take demo eliminati o nel Cestino
 docker compose up -d --build

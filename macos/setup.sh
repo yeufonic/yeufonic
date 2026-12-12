@@ -19,7 +19,7 @@
 #                       answer is kept for every later run.
 #   ... --fibo          FIBO 2.0 (ComfyUI only, CC BY-NC 4.0 non-commercial use only, about 28 GB full-precision
 #                       with turbo LoRA); --no-fibo none.  Asked and kept as --pictures is.
-#   ... --loras         39 style LoRAs by their authors (CC BY-NC 4.0, about 3.8 GB); --no-loras none.
+#   ... --loras         41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB); --no-loras none.
 #                       Asked and kept as --pictures is.
 #   ... --voices        recorded voices: the voice service (RVC and a BS-Roformer separator) in a Python of its
 #                       own, about 1.1 GB of models and 1.5 GB of packages; --no-voices none.  Asked and kept
@@ -327,6 +327,10 @@ sv_oldschoolhiphop.safetensors|234969032|ca176909d55998d4f78426439885ff79cc96ba4
 sv_oldschoolhiphop.txt|431|93c332bb5c5cfb6b387cb32335a4e398381804597af888d47e7b620e7ea7086a
 yue2_jpop_t4.safetensors|106474864|8cdbe15cf1968ff586d734a8ce4f8e7c823f8a8005fe1466c5aa9f442d257d57
 yue2_jpop_t4.txt|231|f799ce448332f646850d3dab41c182d5819c39c2840a8f3617464574fab2f173
+arabic_instrumental.safetensors|212949529|3c239cba7ba2e7068bf289468863b7f76166bbe16c90593d7a8eb0dac34e5e82
+arabic_instrumental.txt|337|64fb5ac7ddd6e3e2577578436e2a9f529e3d13e0fc287312ecb3644bb49cc135
+arabmaqamrock_v3.safetensors|212949529|48a6dc832f20f5d4b217d13023fdcb89a5f6af1d604f199365dd0f7c106e6572
+arabmaqamrock_v3.txt|272|facab3fc4b647dc689824e8956deae9e691a065799f3dce6f08ea3870378a183
 LIST
 }
 # dir|file|bytes|sha256|url|copy: what the voice service reads, as windows/setup.ps1 and scripts/fetch-models.sh --voice
@@ -544,7 +548,7 @@ say "FIBO 2.0 on this Mac: $FIBO"
 ask_loras() {
   say ""
   say "Style LoRAs (optional)"
-  say "  39 style LoRAs by their authors, each with a description giving its trigger word, about 3.8 GB."
+  say "  41 style LoRAs by their authors, each with a description giving its trigger word, about 4.2 GB."
   say "  Free for non-commercial use (CC BY-NC 4.0). More can be added later from Hugging Face."
   say "  To change this later, quit Yeufonic and run in Terminal:"
   say "    bash $(printf '%q' "$HERE/setup.sh") --loras"

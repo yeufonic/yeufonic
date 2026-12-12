@@ -942,7 +942,7 @@ LoRA 是一个小文件，能让模型偏向某种声音。把它放进 `models/
 ### 在哪里找到风格 LoRA {#where-to-find-style-loras}
 
 最快的办法是在安装时：在安装程序的组件页面勾选**风格 LoRA**（使用 Docker 时，运行
-`sh scripts/fetch-models.sh --loras`；在 Linux 上，可在 `yeufonic setup` 中选择风格 LoRA 或运行 `yeufonic setup --loras`）。这会从作者那里下载 39 个风格 LoRA，共 3.8 GB，每个都附有一段说明，给出它的触发词和建议强度：包括下面这些合集、atomtanstudio 的两个（dream pop
+`sh scripts/fetch-models.sh --loras`；在 Linux 上，可在 `yeufonic setup` 中选择风格 LoRA 或运行 `yeufonic setup --loras`）。这会从作者那里下载 41 个风格 LoRA，共 4.2 GB，每个都附有一段说明，给出它的触发词和建议强度：包括下面这些合集、atomtanstudio 的两个（dream pop
 和 old school hip-hop），以及 ntc-ai 的十六个概念滑块，它们只塑造乐谱（音色不起作用，也不需要触发词）。它们原封不动地收集在
 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras) 中，其 README 注明了每位作者并链接到原始页面。你的文件夹里已有同名的 LoRA 会保持原样。
 
@@ -954,6 +954,7 @@ Hugging Face 上还有更多。以下是收集在那里的合集，各自位于�
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora)，一个只有音色半部分的 LoRA
+- [阿拉伯器乐](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora)和[阿拉伯马卡姆摇滚](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora)，它们为 `audio.cpp` 以两个文件发布的规划器和音色两半，各合并成一个文件
 
 要添加其中一个，从仓库的 **Files** 标签页下载它的 `.safetensors` 文件，放进 `models/loras/`
 并点击**重新扫描**，或者点击**安装**并选择该文件。仓库页面给出了每个 LoRA 的触发词和建议强度：把它们写进文件旁边的一个 `.txt`（参见下文的**说明**），选择器就会显示它们，并替你把触发词放在风格的开头。来自别处的 LoRA

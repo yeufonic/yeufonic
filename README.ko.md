@@ -481,9 +481,9 @@ Docker도, WSL도, 관리자 권한도 필요 없습니다. 더 새로운 설치
    - 처음에는 체크되어 있지 않은 **FIBO 2.0 (take pictures)**를 포함할지 고릅니다: 터보 추가 기능을 쓴
      사진 같은 테이크 그림(ComfyUI 전용, 16 GB 카드 권장, CC BY-NC 4.0
      비상업적 사용만, 약 15.6 GB 다운로드).
-   - 처음에는 체크되어 있지 않은 **Style LoRAs**를 포함할지 고릅니다: 각 작성자의 스타일 LoRA 39개
+   - 처음에는 체크되어 있지 않은 **Style LoRAs**를 포함할지 고릅니다: 각 작성자의 스타일 LoRA 41개
      (샹송, 칸초네, 불가리아 보이스, 카왈리, 밀리턴트 레게, J-pop, 드림 팝, 올드 스쿨
-     힙합, 그리고 개념 슬라이더 16개), 각각 트리거 단어와 권장 강도가 있으며, 3.8 GB를
+     힙합, 아랍 연주곡, 아랍 마캄 록, 그리고 개념 슬라이더 16개), 각각 트리거 단어와 권장 강도가 있으며, 4.2 GB를
      내려받습니다. CC BY-NC 4.0이며, [저장소](https://huggingface.co/pshields/yue2-style-loras)에
      각 작성자가 밝혀져 있습니다.
    - 처음부터 체크된 **Recorded voices**를 포함할지 고릅니다: 내 녹음이나 코퍼스의 노래로 가수의 목소리를
@@ -669,7 +669,7 @@ sh scripts/fetch-models.sh          # 약 19 GB, 아래 폴더도 만듭니다
 # sh scripts/fetch-models.sh --low-vram   # 6~8 GB 카드: 모델 크기 고르기 참조 (--cpp와 함께면 yue2.cpp의 Q5)
 # sh scripts/fetch-models.sh --pictures   # FLUX.2 klein(8.3 GB)도, 여기서 테이크 그림을 그리기 위해
 # sh scripts/fetch-models.sh --fibo       # FIBO 2.0도 (15.6 GB, ComfyUI 전용, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # 작성자들의 스타일 LoRA 39개도 (3.8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # 작성자들의 스타일 LoRA 41개도 (4.2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # Starter Pack 데모 라이브러리도 (1.7 GB: 테이크, 아트워크, 마스터링, 목소리와 LoRA)
 # sh scripts/fetch-models.sh --demos --reinstall   # Starter Pack 다시: 지웠거나 휴지통에 있는 데모 테이크를 되살립니다
 docker compose up -d --build

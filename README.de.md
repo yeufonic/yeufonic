@@ -482,9 +482,9 @@ Das Installationsprogramm prüft all das, bevor es etwas herunterlädt.
    - Wähle, ob **FIBO 2.0 (take pictures)** dabei sein soll, anfangs nicht angehakt: fotografische
      Take-Bilder mit seinem Turbo-Zusatz (nur ComfyUI, 16-GB-Karte empfohlen, CC BY-NC 4.0,
      nur nicht kommerzielle Nutzung, etwa 15,6 GB zum Herunterladen).
-   - Wähle, ob **Style LoRAs** dabei sein sollen, anfangs nicht angehakt: 39 Style-LoRAs ihrer
+   - Wähle, ob **Style LoRAs** dabei sein sollen, anfangs nicht angehakt: 41 Style-LoRAs ihrer
      Autoren (Chanson, Canzone, bulgarische Stimmen, Qawwali, Militant Reggae, J-Pop, Dream Pop, Old-School-
-     Hip-Hop und 16 Konzeptregler), jede mit ihrem Triggerwort und empfohlenen Stärken, 3,8 GB zum
+     Hip-Hop, arabische Instrumentalmusik, arabischer Maqam-Rock und 16 Konzeptregler), jede mit ihrem Triggerwort und empfohlenen Stärken, 4,2 GB zum
      Herunterladen. Sie stehen unter CC BY-NC 4.0; [ihr Repository](https://huggingface.co/pshields/yue2-style-loras)
      nennt jeden Autor.
    - Wähle, ob **Recorded voices** dabei sein soll, anfangs angehakt: die Stimme eines Sängers aus
@@ -670,7 +670,7 @@ sh scripts/fetch-models.sh          # etwa 19 GB, legt auch die Ordner unten an
 # sh scripts/fetch-models.sh --low-vram   # eine Karte mit 6 bis 8 GB: siehe Eine Modellgröße wählen (mit --cpp das Q5 von yue2.cpp)
 # sh scripts/fetch-models.sh --pictures   # zusätzlich FLUX.2 klein (8,3 GB), um Take-Bilder hier zu zeichnen
 # sh scripts/fetch-models.sh --fibo       # zusätzlich FIBO 2.0 (15,6 GB, nur ComfyUI, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # zusätzlich 39 Style-LoRAs ihrer Autoren (3,8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # zusätzlich 41 Style-LoRAs ihrer Autoren (4,2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # zusätzlich die Demo-Bibliothek Starter Pack (1,7 GB: Takes, Artwork, Mastering, Stimme & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # das Starter Pack erneut: holt gelöschte oder im Papierkorb liegende Demo-Takes zurück
 docker compose up -d --build

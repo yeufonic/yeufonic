@@ -26,7 +26,7 @@
 #   --picture-model    local take-picture model: 4b (FLUX.2 klein 4B, default, Apache 2.0),
 #                      flux3 (FLUX 3 klein GGUF, yue2.cpp only, FLUX Kommunity License, ~9.0 GB) or
 #                      fibo2 (FIBO 2.0, ComfyUI only, CC BY-NC 4.0 non-commercial). Implies --pictures.
-#   --loras            39 style LoRAs by their authors (CC BY-NC 4.0, about 3.8 GB); --no-loras none.
+#   --loras            41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB); --no-loras none.
 #   --voices           recorded voices (RVC + BS-Roformer in Python 3.12, ~1.1 GB models + ~3 GB packages);
 #                      --no-voices none.
 #   --demos            Starter Pack (curated demo takes in a "Starter Pack" space with artwork, mastering
@@ -390,6 +390,10 @@ sv_oldschoolhiphop.safetensors|234969032|ca176909d55998d4f78426439885ff79cc96ba4
 sv_oldschoolhiphop.txt|431|93c332bb5c5cfb6b387cb32335a4e398381804597af888d47e7b620e7ea7086a
 yue2_jpop_t4.safetensors|106474864|8cdbe15cf1968ff586d734a8ce4f8e7c823f8a8005fe1466c5aa9f442d257d57
 yue2_jpop_t4.txt|231|f799ce448332f646850d3dab41c182d5819c39c2840a8f3617464574fab2f173
+arabic_instrumental.safetensors|212949529|3c239cba7ba2e7068bf289468863b7f76166bbe16c90593d7a8eb0dac34e5e82
+arabic_instrumental.txt|337|64fb5ac7ddd6e3e2577578436e2a9f529e3d13e0fc287312ecb3644bb49cc135
+arabmaqamrock_v3.safetensors|212949529|48a6dc832f20f5d4b217d13023fdcb89a5f6af1d604f199365dd0f7c106e6572
+arabmaqamrock_v3.txt|272|facab3fc4b647dc689824e8956deae9e691a065799f3dce6f08ea3870378a183
 LIST
 }
 
@@ -1207,7 +1211,7 @@ elif [ "$INTERACTIVE" -eq 1 ]; then
   def_loras="${SAVED_LORAS:-yes}"
   say ""
   say "Style LoRAs (optional)"
-  say "  39 style LoRAs by their authors (CC BY-NC 4.0, about 3.8 GB), each with a description."
+  say "  41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB), each with a description."
   ask_yes_no LORAS 'Fetch the style LoRAs?' "$def_loras"
 elif [ -n "$SAVED_LORAS" ]; then
   LORAS="$SAVED_LORAS"

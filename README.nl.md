@@ -481,9 +481,9 @@ Het installatieprogramma controleert dit allemaal voordat het iets downloadt.
    - Kies of je **FIBO 2.0 (take pictures)** meeneemt, standaard niet aangevinkt: fotografische
      take-afbeeldingen met de turbo-add-on (alleen ComfyUI, kaart van 16 GB aanbevolen, CC BY-NC 4.0,
      alleen niet-commercieel gebruik, ongeveer 15,6 GB om te downloaden).
-   - Kies of je **Style LoRAs** meeneemt, standaard niet aangevinkt: 39 stijl-LoRA's van hun
+   - Kies of je **Style LoRAs** meeneemt, standaard niet aangevinkt: 41 stijl-LoRA's van hun
      makers (chanson, canzone, Bulgaarse stemmen, qawwali, militante reggae, J-pop, dreampop, oldschool
-     hiphop en 16 conceptschuiven), elk met zijn triggerwoord en voorgestelde sterktes, 3,8 GB om te
+     hiphop, Arabische instrumentale muziek, Arabische maqamrock en 16 conceptschuiven), elk met zijn triggerwoord en voorgestelde sterktes, 4,2 GB om te
      downloaden. Ze vallen onder CC BY-NC 4.0; [hun repository](https://huggingface.co/pshields/yue2-style-loras)
      vermeldt elke maker.
    - Kies of je **Recorded voices** meeneemt, standaard aangevinkt: train de stem van een zanger op
@@ -669,7 +669,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --low-vram   # a 6 to 8 GB card: see Choosing a model size (with --cpp, yue2.cpp's Q5)
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # also 39 style LoRAs by their authors (3.8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build

@@ -145,16 +145,16 @@ def test_style_loras_are_chosen_at_install_and_never_replace_a_users_file():
     fetch = (ROOT / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
     assert 'Section /o "Style LoRAs" SecLoras' in nsi
     assert 'StrCpy $1 "$1 -Loras"' in nsi and '"Loras" 1' in nsi and 'ReadRegDWORD $2 HKCU "Software\\$R9" "Loras"' in nsi
-    assert "Download size: 3.8 GB." in nsi and "CC BY-NC 4.0" in nsi
+    assert "Download size: 4.2 GB." in nsi and "CC BY-NC 4.0" in nsi
     assert "[switch]$Loras," in setup and "if ($Loras) { $ModelFiles = @($ModelFiles) + $LoraFiles }" in setup
     assert "if ($spec.KeepIfPresent -and (Test-Path $dest)) { return }" in setup
     assert '$StyleLoras = "$HF/pshields/yue2-style-loras/resolve/main"' in setup
     windows = dict(re.findall(r"File = '([^']+)'; KeepIfPresent = \$true\n\s+Url = \"\$StyleLoras/\1\"\n\s+Sha = '([0-9a-f]{64})'", setup))
     listed = fetch.split("<<'LIST'\n", 1)[1].split("\nLIST\n", 1)[0]
     docker = dict(line.split() for line in listed.splitlines() if line.strip())
-    assert windows == docker and len(windows) == 78
+    assert windows == docker and len(windows) == 82
     loras = [name for name in windows if name.endswith(".safetensors")]
-    assert len(loras) == 39 and all(name[:-len(".safetensors")] + ".txt" in windows for name in loras)
+    assert len(loras) == 41 and all(name[:-len(".safetensors")] + ".txt" in windows for name in loras)
     assert not any(name.startswith(("samjac", "earthdrone")) for name in windows)   # no licence: never passed on
     assert '--loras) LORAS=yes ;;' in fetch and 'if [ -s "$dest" ]; then echo "have  $file"; continue; fi' in fetch
 
@@ -219,7 +219,7 @@ def test_the_sources_check_reads_every_kind_of_address():
     assert "https://github.com/yeufonic/ComfyUI-YuE2-Trainer/commit/32b1d423e9252434ca8345cefcf0b698693b672c" in found
     assert any(u.startswith("https://github.com/Comfy-Org/ComfyUI/commit/") for u in found)       # setup.ps1
     assert any(u.startswith("https://github.com/comfyanonymous/ComfyUI/commit/") for u in found)  # the Dockerfile
-    assert sum("/pshields/yue2-style-loras/" in u for u in found) == 78
+    assert sum("/pshields/yue2-style-loras/" in u for u in found) == 82
     assert any(u.endswith("acoustic_grand_piano-mp3/A4.mp3") for u in found)
     assert all(found[u].sha for u in found if u.endswith(".safetensors"))
 

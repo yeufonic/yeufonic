@@ -481,9 +481,9 @@ L’installateur vérifie tout cela avant de télécharger quoi que ce soit.
    - Choisissez d’inclure ou non **FIBO 2.0 (take pictures)**, décoché au départ : des images de prise
      photographiques avec son module turbo (ComfyUI uniquement, carte de 16 Go recommandée, CC BY-NC 4.0
      usage non commercial uniquement, environ 15,6 Go à télécharger).
-   - Choisissez d’inclure ou non **Style LoRAs**, décoché au départ : 39 LoRA de style de leurs
+   - Choisissez d’inclure ou non **Style LoRAs**, décoché au départ : 41 LoRA de style de leurs
      auteurs (chanson, canzone, voix bulgares, qawwali, reggae militant, J-pop, dream pop, hip-hop
-     old school et 16 curseurs de concept), chacune avec son mot déclencheur et ses intensités suggérées, 3,8 Go à
+     old school, instrumental arabe, rock de maqam arabe et 16 curseurs de concept), chacune avec son mot déclencheur et ses intensités suggérées, 4,2 Go à
      télécharger. Elles sont sous CC BY-NC 4.0 ; [leur dépôt](https://huggingface.co/pshields/yue2-style-loras)
      crédite chaque auteur.
    - Choisissez d’inclure ou non **Recorded voices**, coché au départ : entraîner la voix d’un chanteur à partir
@@ -669,7 +669,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --low-vram   # a 6 to 8 GB card: see Choosing a model size (with --cpp, yue2.cpp's Q5)
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # also 39 style LoRAs by their authors (3.8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build

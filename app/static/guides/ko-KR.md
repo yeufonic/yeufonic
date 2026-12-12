@@ -1183,7 +1183,7 @@ LoRA는 모델을 어떤 소리 쪽으로 기울이는 작은 파일입니다. `
 ### 스타일 LoRA를 찾는 곳 {#where-to-find-style-loras}
 
 가장 빠른 것은 설치할 때입니다. 설치 프로그램의 구성 요소 페이지에서 **스타일 LoRA**를 체크합니다(Docker라면
-`sh scripts/fetch-models.sh --loras`를 실행합니다; Linux에서는 `yeufonic setup`에서 스타일 LoRA를 선택하거나 `yeufonic setup --loras`를 실행합니다). 그러면 제작자들에게서 스타일 LoRA 39개, 모두 3.8 GB를 내려받으며, 각각에
+`sh scripts/fetch-models.sh --loras`를 실행합니다; Linux에서는 `yeufonic setup`에서 스타일 LoRA를 선택하거나 `yeufonic setup --loras`를 실행합니다). 그러면 제작자들에게서 스타일 LoRA 41개, 모두 4.2 GB를 내려받으며, 각각에
 트리거 단어와 권장 강도를 알려 주는 설명이 붙습니다. 아래의 세트들, atomtanstudio의 두 가지(dream pop
 과 old school hip-hop), 그리고 악보만 다듬는 ntc-ai의 콘셉트 슬라이더 열여섯 개입니다(사운드는 아무것도 하지 않고,
 트리거 단어도 필요 없습니다). 이것들은 손대지 않고
@@ -1198,6 +1198,7 @@ Hugging Face에는 더 있습니다. 그곳에 모인 세트를 제작자 페이
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), 사운드 절반만 있는 LoRA 하나
+- [아랍 연주곡](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora)과 [아랍 마캄 록](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora), `audio.cpp`용으로 두 파일로 공개된 플래너와 사운드 절반을 각각 한 파일로 합친 것
 
 더하려면 저장소의 **Files** 탭에서 `.safetensors` 파일을 내려받아 `models/loras/`에 넣고
 **다시 검색** 버튼을 누르거나, **설치** 버튼을 누르고 파일을 고릅니다. 저장소 페이지에는 LoRA마다

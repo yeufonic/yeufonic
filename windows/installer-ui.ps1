@@ -822,10 +822,10 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel>
-                    <TextBlock Text="Style LoRAs (39 styles)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Style LoRAs (41 styles)" FontSize="13" FontWeight="SemiBold"/>
                     <TextBlock Text="Chanson, J-pop, dream pop, hip-hop, concept sliders &amp; more" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
                   </StackPanel>
-                  <TextBlock x:Name="SizeLoras" Grid.Column="1" Text="3.8 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                  <TextBlock x:Name="SizeLoras" Grid.Column="1" Text="4.2 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
               </CheckBox>
 
@@ -1207,7 +1207,7 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizeLyrics'   $lyricsInst    $lyricsGB
     Set-SizeLabel 'SizePictures' $inst.Pictures 8.2
     Set-SizeLabel 'SizeFibo'     $inst.Fibo     15.6
-    Set-SizeLabel 'SizeLoras'    $inst.Loras    3.8
+    Set-SizeLabel 'SizeLoras'    $inst.Loras    4.2
     Set-SizeLabel 'SizeVoices'     $inst.Voices     4.0
     Set-SizeLabel 'SizeDemos'      $inst.Demos      1.7
     Set-SizeLabel 'SizeClickTrack' $inst.ClickTrack 0.076
@@ -1236,7 +1236,7 @@ function Update-DownloadTotal {
     if ($ChkLyrics.IsChecked)   { if (-not $(if ($isCpp) { $inst.LyricsCpp } else { $inst.LyricsComfy })) { $total += $(if ($isCpp) { 6.1 } else { 8.0 }) } }
     if ($ChkPictures.IsChecked) { if (-not $inst.Pictures) { $total += 8.2 } }
     if ($ChkFibo.IsChecked)     { if (-not $inst.Fibo)     { $total += 15.6 } }
-    if ($ChkLoras.IsChecked)    { if (-not $inst.Loras)    { $total += 3.8 } }
+    if ($ChkLoras.IsChecked)    { if (-not $inst.Loras)    { $total += 4.2 } }
     if ($ChkVoices.IsChecked)     { if (-not $inst.Voices)     { $total += 4.0 } }
     if ($ChkDemos.IsChecked)      { if (-not $inst.Demos)      { $total += 1.7 } }
     if ($ChkClickTrack.IsChecked) { if (-not $inst.ClickTrack) { $total += 0.076 } }

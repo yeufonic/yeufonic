@@ -62,6 +62,10 @@ cannot creep back in.
 - **Spoken lines in a cover's lyrics are put in brackets.** A heard line with no sung note in the transcribed score
   near it, such as a spoken introduction or talk in a music video, is bracketed in the lyrics, and bracketed words are
   not matched to notes. The line stays for you to delete, or to unbracket if it was sung.
+- **Two Arabic style LoRAs at install.** The **Style LoRAs** option now also fetches Arabic instrumental and Arabic
+  maqam rock, by akbargherbal (CC BY-NC 4.0), converted from their split `audio.cpp` files into one each: 41 LoRAs,
+  4.2 GB in all. An install that already has the option ticked gets the two new ones on its next update; a LoRA
+  already in the folder under the same name is left as it is.
 - **Split audio.cpp LoRAs and importing a LoRA from a URL.** LoRAs published for `audio.cpp` as separate Planner and
   Sound files are converted and merged into one when both are installed together, and **Corpora → Import LoRA from
   URL** downloads, converts and merges them from a Hugging Face repository or a direct file address.

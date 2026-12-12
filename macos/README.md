@@ -42,8 +42,8 @@ each pin to the build its workflow would publish for the sources as they are.
      only), asked and remembered the same way: full-precision BF16 weights with its turbo LoRA,
      Qwen3-VL text encoder and shared VAE (about 28 GB; 32 GB or more of memory recommended).
      `setup.sh --fibo` adds it later (`--no-fibo` turns it off).
-   - **Style LoRAs are an option too**, asked and remembered the same way: the 39 style LoRAs by their
-     authors that the Windows installer and `fetch-models.sh --loras` fetch (about 3.8 GB), each with its
+   - **Style LoRAs are an option too**, asked and remembered the same way: the 41 style LoRAs by their
+     authors that the Windows installer and `fetch-models.sh --loras` fetch (about 4.2 GB), each with its
      description. A file already in the LoRA folder is left as it is. `setup.sh --loras` fetches them later.
    - **The engine can be yue2.cpp instead** (`setup.sh --engine yue2cpp`, kept for every later run):
      yue2.cpp's server and stable-diffusion.cpp's, built for macOS 14 on Apple silicon by

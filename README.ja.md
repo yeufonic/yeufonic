@@ -482,10 +482,10 @@ Docker も WSL も管理者権限も要りません。新しいインストー�
    - **FIBO 2.0 (take pictures)** を含めるかを選びます。最初はチェックが入っていません: ターボのアドオンで
      写真のようなテイク画像を描きます（ComfyUI のみ、16 GB のカードを推奨、CC BY-NC 4.0 で
      非商用利用のみ、ダウンロードは約 15.6 GB）。
-   - **Style LoRAs** を含めるかを選びます。最初はチェックが入っていません: 作者たちによる 39 のスタイル LoRA
+   - **Style LoRAs** を含めるかを選びます。最初はチェックが入っていません: 作者たちによる 41 のスタイル LoRA
      （シャンソン、カンツォーネ、ブルガリアン・ヴォイス、カッワーリー、ミリタント・レゲエ、J-POP、ドリームポップ、オールドスクール・
-     ヒップホップ、16 のコンセプト・スライダー）で、それぞれにトリガーワードと推奨の強さが付いていて、ダウンロードは
-     3.8 GB です。ライセンスは CC BY-NC 4.0 で、[そのリポジトリ](https://huggingface.co/pshields/yue2-style-loras)に
+     ヒップホップ、アラブのインストゥルメンタル、アラブのマカーム・ロック、16 のコンセプト・スライダー）で、それぞれにトリガーワードと推奨の強さが付いていて、ダウンロードは
+     4.2 GB です。ライセンスは CC BY-NC 4.0 で、[そのリポジトリ](https://huggingface.co/pshields/yue2-style-loras)に
      各作者のクレジットがあります。
    - **Recorded voices** を含めるかを選びます。最初はチェックが入っています: 自分の録音やコーパスの曲から
      歌手の声を学習し、テイクをその声で歌わせます（[録音した声](#recorded-voices)を参照）。
@@ -670,7 +670,7 @@ sh scripts/fetch-models.sh          # 約 19 GB。下のフォルダーも作り
 # sh scripts/fetch-models.sh --low-vram   # 6〜8 GB のカード: モデルサイズの選び方を参照 (--cpp と一緒なら yue2.cpp の Q5)
 # sh scripts/fetch-models.sh --pictures   # FLUX.2 klein (8.3 GB) も。テイクの画像をここで描くため
 # sh scripts/fetch-models.sh --fibo       # FIBO 2.0 (15.6 GB、ComfyUI のみ、CC BY-NC 4.0) も
-# sh scripts/fetch-models.sh --loras      # 作者たちによる 39 のスタイル LoRA (3.8 GB、CC BY-NC 4.0) も
+# sh scripts/fetch-models.sh --loras      # 作者たちによる 41 のスタイル LoRA (4.2 GB、CC BY-NC 4.0) も
 # sh scripts/fetch-models.sh --demos      # Starter Pack のデモライブラリ (1.7 GB: テイク、アートワーク、マスタリング、声、LoRA) も
 # sh scripts/fetch-models.sh --demos --reinstall   # Starter Pack をもう一度: 削除したデモテイクやゴミ箱のものを戻します
 docker compose up -d --build

@@ -1223,7 +1223,7 @@ LoRA — это небольшой файл, который склоняет м�
 ### Где найти LoRA стиля {#where-to-find-style-loras}
 
 Быстрее всего — при установке: отметьте **LoRA стиля** на странице компонентов установщика (или, с Docker, выполните
-`sh scripts/fetch-models.sh --loras`; в Linux выберите LoRA стиля в `yeufonic setup` или выполните `yeufonic setup --loras`). Это скачает 39 LoRA стиля от их авторов, всего 3,8 ГБ, каждую с
+`sh scripts/fetch-models.sh --loras`; в Linux выберите LoRA стиля в `yeufonic setup` или выполните `yeufonic setup --loras`). Это скачает 41 LoRA стиля от их авторов, всего 4,2 ГБ, каждую с
 описанием, где указаны её слово-триггер и рекомендуемые силы: наборы ниже, две от atomtanstudio (дрим-поп
 и олдскул-хип-хоп) и шестнадцать концептуальных ползунков от ntc-ai, которые формируют только партитуру (Звук ничего не делает,
 и слово-триггер им не нужно). Они собраны без изменений в
@@ -1238,6 +1238,7 @@ LoRA — это небольшой файл, который склоняет м�
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), одна LoRA только с половиной «Звук»
+- [Арабская инструментальная музыка](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) и [арабский макам-рок](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora): их половины «Планировщик» и «Звук», опубликованные двумя файлами для `audio.cpp`, объединены в один файл каждая
 
 Чтобы добавить такую, скачайте её файл `.safetensors` с вкладки **Files** репозитория, положите в `models/loras/`
 и нажмите **Пересканировать**, или нажмите **Установить** и выберите файл. Страница репозитория указывает

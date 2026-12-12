@@ -290,7 +290,7 @@ def test_the_first_run_in_a_window_asks_and_remembers(tmp_path, answer, memory_g
 # ------------------------------------------------------------------- style LoRAs
 
 def test_the_style_loras_are_the_ones_docker_and_windows_fetch():
-    """The same 39 LoRAs and descriptions, with the same checksums, as fetch-models.sh --loras (which the Windows
+    """The same 41 LoRAs and descriptions, with the same checksums, as fetch-models.sh --loras (which the Windows
     installer's list is held to)."""
     text = SETUP.read_text(encoding="utf-8")
     block = re.search(r"style_lora_list\(\) \{\n  cat <<LIST\n(.*?)\nLIST", text, re.S).group(1)
@@ -298,7 +298,7 @@ def test_the_style_loras_are_the_ones_docker_and_windows_fetch():
     docker = (ROOT / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
     listed = re.search(r"done <<'LIST'\n(.*?)\nLIST", docker, re.S).group(1)
     assert mac == dict(line.split() for line in listed.splitlines() if line.strip())
-    assert len([n for n in mac if n.endswith(".safetensors")]) == 39
+    assert len([n for n in mac if n.endswith(".safetensors")]) == 41
 
 
 @needs_bash

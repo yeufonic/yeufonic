@@ -1229,7 +1229,7 @@ come tale invece di fallire in silenzio dentro un render.
 ### Dove trovare LoRA di stile {#where-to-find-style-loras}
 
 Il modo più rapido è all'installazione: spunta **LoRA di stile** nella pagina dei componenti dell'installer (o, con Docker, esegui
-`sh scripts/fetch-models.sh --loras`; su Linux, scegli le LoRA di stile in `yeufonic setup` o esegui `yeufonic setup --loras`). Questo scarica 39 LoRA di stile dai loro autori, 3,8 GB in tutto, ciascuna con una
+`sh scripts/fetch-models.sh --loras`; su Linux, scegli le LoRA di stile in `yeufonic setup` o esegui `yeufonic setup --loras`). Questo scarica 41 LoRA di stile dai loro autori, 4,2 GB in tutto, ciascuna con una
 descrizione che dà la sua parola chiave e le intensità suggerite: i set qui sotto, due di atomtanstudio (dream pop
 e hip-hop old school), e sedici slider concettuali di ntc-ai, che danno forma solo alla partitura (Suono non fa nulla,
 e non serve una parola chiave). Sono raccolte, senza modifiche, in
@@ -1244,6 +1244,7 @@ Su Hugging Face ce ne sono altre. Questi sono i set raccolti lì, ciascuno sulla
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), una singola LoRA con la sola metà Suono
+- [Strumentale arabo](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) e [rock dei maqam arabi](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora), le cui metà Planner e Suono, pubblicate come due file per `audio.cpp`, sono unite in un solo file ciascuna
 
 Per aggiungerne una, scarica il suo file `.safetensors` dalla scheda **Files** del repository, mettilo in `models/loras/`
 e premi **Ricarica**, oppure premi **Installa** e scegli il file. La pagina del repository dà la

@@ -97,10 +97,11 @@ differ, the publisher's terms apply.
 
 ### Style LoRAs (when chosen)
 
-- 39 style LoRAs, each its author's work, fetched only when chosen at install (or with `fetch-models.sh --loras`)
+- 41 style LoRAs, each its author's work, fetched only when chosen at install (or with `fetch-models.sh --loras`)
   from [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), where they are gathered
-  byte for byte as published (only the concept sliders' file names are shortened). Its README lists every file
-  with its source and checksum.
+  byte for byte as published (only the concept sliders' file names are shortened), apart from the two by
+  akbargherbal, whose Planner and Sound halves, published as two files for `audio.cpp`, are converted into one
+  file each in the layout the engine loads. Its README lists every file with its source and checksum.
 - By becausereasons: [chanson française](https://huggingface.co/becausereasons/yue2-chnsn-chanson-francaise),
   [canzone italiana](https://huggingface.co/becausereasons/yue2-cnzn-canzone-italiana),
   [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices),
@@ -108,7 +109,9 @@ differ, the publisher's terms apply.
   [militant reggae](https://huggingface.co/becausereasons/yue2-mltnt-militant-reggae). By storagejuju:
   [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora). By atomtanstudio: dream pop and old school
   hip-hop, from [lora-library](https://huggingface.co/atomtanstudio/lora-library). By ntc-ai: the concept sliders,
-  from [yue2-particle-sliders](https://huggingface.co/ntc-ai/yue2-particle-sliders).
+  from [yue2-particle-sliders](https://huggingface.co/ntc-ai/yue2-particle-sliders). By akbargherbal:
+  [Arabic instrumental](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) and
+  [Arabic maqam rock](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora).
 - Official licence: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), as declared on each
   author's model card. Non-commercial use only.
 

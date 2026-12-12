@@ -54,7 +54,7 @@
 #                                        kept), and yue2.cpp taken out of .env.
 #   Switching either way stops and removes the engine left behind; docker compose up -d --build then starts
 #   the other.  Without --cpp or --comfyui the engine stays as it is.  The models of the one left are kept.
-#   sh scripts/fetch-models.sh --loras      also 39 style LoRAs by their authors (CC BY-NC 4.0), 3.8 GB, with a
+#   sh scripts/fetch-models.sh --loras      also 41 style LoRAs by their authors (CC BY-NC 4.0), 4.2 GB, with a
 #                                        description each, into models/loras/. One already there is kept as
 #                                        it is. The README of pshields/yue2-style-loras credits them.
 #   sh scripts/fetch-models.sh --voice      also what recorded voices need, 1.1 GB, into models/voice/: RVC's content
@@ -544,6 +544,10 @@ sv_oldschoolhiphop.safetensors ca176909d55998d4f78426439885ff79cc96ba4daaaaea22a
 sv_oldschoolhiphop.txt 93c332bb5c5cfb6b387cb32335a4e398381804597af888d47e7b620e7ea7086a
 yue2_jpop_t4.safetensors 8cdbe15cf1968ff586d734a8ce4f8e7c823f8a8005fe1466c5aa9f442d257d57
 yue2_jpop_t4.txt f799ce448332f646850d3dab41c182d5819c39c2840a8f3617464574fab2f173
+arabic_instrumental.safetensors 3c239cba7ba2e7068bf289468863b7f76166bbe16c90593d7a8eb0dac34e5e82
+arabic_instrumental.txt 64fb5ac7ddd6e3e2577578436e2a9f529e3d13e0fc287312ecb3644bb49cc135
+arabmaqamrock_v3.safetensors 48a6dc832f20f5d4b217d13023fdcb89a5f6af1d604f199365dd0f7c106e6572
+arabmaqamrock_v3.txt facab3fc4b647dc689824e8956deae9e691a065799f3dce6f08ea3870378a183
 LIST
 fi
 

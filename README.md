@@ -472,9 +472,9 @@ The installer checks all of this before it downloads anything.
    - Choose whether to include **FIBO 2.0 (take pictures)**, unticked to begin with: photographic
      take pictures with its turbo add-on (ComfyUI only, 16 GB card recommended, CC BY-NC 4.0
      non-commercial use only, about 15.6 GB to download).
-   - Choose whether to include **Style LoRAs**, unticked to begin with: 39 style LoRAs by their
+   - Choose whether to include **Style LoRAs**, unticked to begin with: 41 style LoRAs by their
      authors (chanson, canzone, Bulgarian voices, qawwali, militant reggae, J-pop, dream pop, old school
-     hip-hop and 16 concept sliders), each with its trigger word and suggested strengths, 3.8 GB to
+     hip-hop, Arabic instrumental, Arabic maqam rock and 16 concept sliders), each with its trigger word and suggested strengths, 4.2 GB to
      download. They are CC BY-NC 4.0; [their repository](https://huggingface.co/pshields/yue2-style-loras)
      credits each author.
    - Choose whether to include **Recorded voices**, ticked to begin with: train a singer's voice from
@@ -656,7 +656,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --low-vram   # a 6 to 8 GB card: see Choosing a model size (with --cpp, yue2.cpp's Q5)
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
-# sh scripts/fetch-models.sh --loras      # also 39 style LoRAs by their authors (3.8 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build

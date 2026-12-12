@@ -1373,10 +1373,10 @@ such rather than failing quietly inside a render.
 ### Where to find style LoRAs {#where-to-find-style-loras}
 
 The quickest way is at install: tick **Style LoRAs** on the installer's Setup page (or, with Docker, run
-`sh scripts/fetch-models.sh --loras`; on Linux, choose style LoRAs in `yeufonic setup` or run `yeufonic setup --loras`). That fetches 39 style LoRAs by their authors, 3.8 GB in all, each with a
+`sh scripts/fetch-models.sh --loras`; on Linux, choose style LoRAs in `yeufonic setup` or run `yeufonic setup --loras`). That fetches 41 style LoRAs by their authors, 4.2 GB in all, each with a
 description giving its trigger word and suggested strengths: the sets below, two from atomtanstudio (dream pop
 and old school hip-hop), and sixteen concept sliders from ntc-ai, which shape the score only (Sound does nothing,
-and they need no trigger word). They are gathered, unchanged, in
+and they need no trigger word). They are gathered, unchanged (apart from the two Arabic LoRAs, merged as described below), in
 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), whose README credits each author
 and links the page it came from. A LoRA already in your folder under the same name is left as it is.
 
@@ -1388,6 +1388,7 @@ There are more on Hugging Face. These are the sets gathered there, each on its a
 - [Bulgarian voices](https://huggingface.co/becausereasons/yue2-blgr-bulgarian-voices)
 - [Qawwali, sufi and tabla](https://huggingface.co/becausereasons/yue2-qwwl-qawwali-sufi-tabla)
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), a single LoRA with a Sound half only
+- [Arabic instrumental](https://huggingface.co/akbargherbal/arabic-instrumental-yue2-lora) and [Arabic maqam rock](https://huggingface.co/akbargherbal/arabmaqamrock-yue2-lora), whose Planner and Sound halves, published as two files for `audio.cpp`, are merged into one file each
 
 To add one, download its `.safetensors` file from the repository's **Files** tab, put it in `models/loras/`
 and press **Rescan**, or press **Install** and choose the file. Repositories published for `audio.cpp` split the
