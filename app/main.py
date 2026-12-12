@@ -4504,6 +4504,42 @@ async def vocal_harmony_words(take_id: str):
     }
 
 
+@app.get("/api/takes/{take_id}/heard-words")
+async def take_heard_words(take_id: str):
+    """Every word Whisper hears in the take's vocal, with the seconds it is sung over: [[start, end, word], ...], for
+    the piano roll to put the lyrics on the notes they are sung on.  The vocal is separated and heard once, as for
+    vocal harmony's words (the same files); until then the answer is 202 with what is being done."""
+    take = _harmony_take(take_id)
+    try:
+        src = jobs.harmony_source(take, "take")
+    except vocalharmony.HarmonyError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if not src["fresh"]:
+        return await _harmony_prep_answer(take, f"{take_id}|take")
+    heard = jobs.words_heard(src["vocal"])
+    if heard is None:
+        state = jobs.HARMONY_HEARING.get(take_id)
+        if state and state.get("error"):
+            jobs.HARMONY_HEARING.pop(take_id, None)
+            raise HTTPException(500, state["error"])
+        if state and state.get("done"):
+            heard = jobs.HARMONY_HEARING.pop(take_id).get("saved") or {}
+        else:
+            if state is None:
+                info = jobs.read_flac_streaminfo(src["dry"])
+                jobs.HARMONY_HEARING[take_id] = {}
+                asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
+            return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
+    words = []
+    for seg in heard.get("segments") or []:
+        for w in seg.get("words") or []:
+            if isinstance(w, dict):
+                words.append([w.get("start"), w.get("end"), w.get("word") or w.get("text") or ""])
+            elif isinstance(w, (list, tuple)) and len(w) >= 3:
+                words.append([w[0], w[1], w[2]])
+    return {"words": [w for w in words if w[0] is not None and str(w[2]).strip()]}
+
+
 async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:
     """The vocal of a take separated (on the CPU lane, as a harmony's is) before it can be auditioned or heard: queued
     the first time, and 202 with how far that has got; the error it failed with, once."""
@@ -6777,6 +6813,21 @@ def download_file(token: str) -> FileResponse:
     return FileResponse(out, media_type=media, filename=entry["name"],
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
                         background=BackgroundTask(out.unlink, missing_ok=True))
+
+
+@app.get("/api/sources/{source_id}/beats")
+async def source_beats(source_id: str) -> dict:
+    """Detected beat and downbeat times (seconds) for a recording, cached beside it: the piano roll lines a cover's
+    score up with the recording it came from by them."""
+    source = one("SELECT stored_path, filename FROM sources WHERE id = ?", (source_id,))
+    if not source or not Path(source["stored_path"]).exists():
+        raise HTTPException(404, "no audio for this source")
+    if (source.get("filename") or "").lower().endswith((".mid", ".midi")):
+        raise HTTPException(400, "a MIDI file has no audio to find beats in")
+    try:
+        return await asyncio.to_thread(clicktrack.detect_beats, Path(source["stored_path"]))
+    except clicktrack.ClickTrackError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @app.get("/api/takes/{take_id}/beats")

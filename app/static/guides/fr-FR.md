@@ -561,6 +561,7 @@ Le long de la règle du haut, la chronologie affiche les numéros de mesure et l
 
 En bas du piano roll, une piste de paroles dédiée aligne chaque syllabe sur la mélodie vocale :
 - **Correspondance par phrases :** cliquez sur **Associer les paroles** pour répartir les paroles sur la mélodie vocale. L’alignement détecte les respirations naturelles et les silences entre les phrases mélodiques, et attribue chaque ligne de paroles à sa phrase sans déborder par-dessus les silences sur les mesures suivantes. Les mots de plusieurs syllabes se répartissent proprement sur les notes.
+- **Caler sur la prise :** place chaque mot sur la note où la prise le chante vraiment, d’après le moment où on l’entend. La première fois, la voix de la prise est séparée et ses mots sont écoutés, ce qui peut prendre quelques minutes (la pastille de travail indique l’avancement) ; ensuite c’est rapide. Les notes chantées sur quelque chose que les paroles n’ont pas, comme une improvisation, restent sans mot. Il faut une prise avec de l’audio, dans une langue que Whisper comprend.
 - **Modifier les syllabes :** cliquez sur une étiquette de paroles (ou sélectionnez une note vocale et appuyez sur <kbd>L</kbd>) pour modifier son texte. Si vous saisissez des syllabes séparées par des espaces ou des traits d’union (par exemple `Hel- lo world`), elles se répartissent automatiquement sur les notes vocales consécutives.
 - **Surlignage au survol :** survoler une étiquette de paroles met en évidence la note correspondante sur la grille, et survoler une note vocale met en évidence son étiquette en dessous.
 - **Balle karaoké :** pendant la lecture, une balle animée rebondit sur chaque note au moment où elle est chantée, et la syllabe active et la note de la grille s’illuminent en temps réel.
@@ -572,6 +573,7 @@ Appuyez sur <kbd>Space</kbd> ou cliquez sur **▶ Lire** pour lancer la lecture 
 - **Clic audible (métronome) :** la lecture comprend par défaut un clic audible, avec un clic de woodblock accentué sur le premier temps de chaque mesure et des clics plus doux sur les autres temps. Appuyez sur <kbd>C</kbd> ou <kbd>M</kbd> (ou cliquez sur **Clic** dans la barre de transport) pour activer ou couper le métronome à tout moment.
 - **Accompagnement harmonique :** la lecture synthétise de chaudes nappes d’accords polyphoniques directement à partir de la progression d’accords de la partition. Même quand les pistes vocale ou instrumentale se taisent, l’espace harmonique reste musical et chaleureux au lieu de tomber dans un silence mort. Appuyez sur <kbd>H</kbd> (ou cliquez sur **Accords** dans la barre de transport) pour activer ou couper l’accompagnement d’accords.
 - **Avancer par mesures :** appuyez sur <kbd>Flèche gauche</kbd> et <kbd>Flèche droite</kbd> pour reculer et avancer mesure par mesure, ou sur <kbd>Home</kbd> pour revenir directement au début.
+- **Lire avec :** le menu à côté de **Chords** lit de l’audio avec le piano roll à partir du curseur. **Avec la prise** lit la prise elle-même ; **Avec l’enregistrement** lit l’enregistrement dont une reprise ou un instrumental est tiré, en suivant ses propres temps pour qu’un tempo joué reste calé. Pratique pour une chanson que vous ne connaissez pas.
 
 #### Raccourcis clavier {#keyboard-shortcuts}
 
@@ -967,6 +969,8 @@ Attendez-vous à un bon brouillon plutôt qu'à une transcription. Comparé aux 
 
 **Pour une chanson de corpus, les deux versions sont gardées.** Quand les deux existent, le panneau de relecture de la chanson montre **Paroles de** avec chaque version et son nombre de mots, celle du modèle externe utilisée par défaut. Choisissez l'autre et ses mots vont dans la zone. La première fois qu'une version est choisie, ses paroles sont rédigées, ce qui marque leurs sections avec le modèle externe ; ensuite chaque version garde ses propres mots, modifications et case **vérifiées**, donc passer de l'une à l'autre est immédiat et n'appelle pas le modèle. Dans les lignes de Whisper, tout mot répété plus de huit fois de suite, comme un « la » tenu qu'il a écrit des centaines de fois, est ramené à huit.
 
+**Les lignes parlées sont entre parenthèses.** Whisper note la parole aussi volontiers que le chant : une introduction parlée ou des dialogues de clip peuvent donc se retrouver dans les paroles d’une reprise. Une ligne entendue sans aucune note chantée à proximité dans la partition transcrite est mise entre parenthèses, et les mots entre parenthèses ne sont pas placés sur des notes. Vérifiez-les : supprimez une ligne parlée, ou retirez les parenthèses d’une ligne chantée.
+
 ---
 
 ## Instrumentaux {#instrumentals}
@@ -1252,6 +1256,8 @@ et appuyez sur **Réanalyser**, ou appuyez sur **Installer** et choisissez le fi
 mot déclencheur et les forces conseillées de chaque LoRA : écrivez-les dans un `.txt` à côté du fichier (voir **Descriptions** plus bas) et
 le sélecteur les affiche, et met le mot déclencheur en tête du Style pour vous. Un LoRA venu d’ailleurs
 peut être enregistré dans un format que ce moteur ne sait pas charger : le sélecteur le signale comme tel, et il ne fait aucun mal.
+
+Les LoRA publiés pour `audio.cpp` arrivent en deux fichiers `.safetensors`, les moitiés Planner (`-ar`) et Sound (`-nar`) : choisissez-les ensemble dans **Installer** (ou l’un après l’autre, ou un zip contenant les deux) et ils sont convertis et fusionnés en un seul LoRA. **Corpus → Importer un LoRA depuis une URL** accepte le lien d’un dépôt Hugging Face, ou une adresse directe vers un `.safetensors` ou un `.zip`, et les télécharge, convertit et fusionne pour vous.
 
 Chaque LoRA porte la licence de son auteur, que ces ensembles donnent comme CC BY-NC 4.0 : usage personnel et non
 commercial, comme les poids de YuE2 eux-mêmes. Lisez la licence sur la page d’un LoRA avant de l’utiliser, ou de partager ce
@@ -1678,6 +1684,8 @@ La barre de lecture reste visible en bas de l’écran dans la bibliothèque, le
 **Boucler un passage.** Appuyez sur **A–B** au début d'un passage, un refrain par exemple, puis à sa fin : le passage est grisé sur la forme d'onde et tourne en boucle. Un nouvel appui sur **A–B** le libère. Une autre prise commence sans passage défini.
 
 **C, J et A.** Dès qu’une prise est choisie, **C**, **J** et **A** apparaissent en bas à gauche à côté de **?**, **M** et **V** : **C** active ou désactive un clic woodblock en direct calé sur le battement pendant la lecture (suivant le rythme réel de l’audio sur le CPU, avec **Volume de la piste de clic** de 20 % à 200 % dans Paramètres sous Audio, prises et stems), **J** ouvre la prise dans Jam et **A** dans son studio d’illustration, comme les touches. **C** s’allume tant que le clic est actif, **J** quand la prise a des passes Jam, **A** quand elle a une image.
+
+**Le son du clic.** Tous les clics sonnent pareil. **Accents de la piste de clic**, dans le même groupe de Réglages, donne au premier temps de chaque mesure un clic plus aigu ; les mesures sont trouvées sans connaître la signature rythmique, elles peuvent donc tomber au mauvais endroit. **Clics par temps** réglé sur deux ajoute un clic à mi-chemin entre chaque paire de temps, pour une chanson lente ou une pulsation détectée à demi-vitesse. Les deux s’appliquent aussi à une piste de clic enregistrée.
 
 **Fondu de fin.** Quand une prise s’arrête net, appuyez sur le bouton de fondu tout à droite du lecteur : la prise s’estompe sur ses dernières secondes, sur la durée réglée dans Réglages → Audio, prises et stems (**Durée du fondu de fin**). Une petite fenêtre s’ouvre pour changer la durée, ou décochez **Fondu de fin** pour l’enlever. Chaque prise garde le sien. Rien n’est écrit dans l’audio de la prise : vous entendez le fondu à la lecture, et un fichier enregistré en FLAC, WAV, MP3, vidéo ou pour une STAN l’a.
 

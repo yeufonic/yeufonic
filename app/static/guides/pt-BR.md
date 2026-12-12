@@ -562,6 +562,7 @@ Ao longo da régua de cima, a linha do tempo mostra os números de compasso e os
 
 Na parte de baixo do piano roll, uma faixa de letra própria alinha cada sílaba com a melodia vocal:
 - **Ajuste por frases:** clique em **Associar letra** para distribuir a letra sobre a melodia vocal. O alinhamento detecta as respirações naturais e as pausas entre frases melódicas, e atribui cada linha de letra à sua frase sem derramar palavras por cima das pausas nos compassos seguintes. Palavras de várias sílabas são divididas de forma limpa entre notas.
+- **Ajustar ao take:** coloca cada palavra na nota em que o take realmente a canta, pelo momento em que é ouvida. Na primeira vez, a voz do take é separada e suas palavras são ouvidas, o que pode levar alguns minutos (o indicador de trabalho mostra o andamento); depois é rápido. Notas cantadas com algo que a letra não tem, como um improviso, ficam sem palavra. Precisa de um take com áudio, num idioma que o Whisper entenda.
 - **Editar sílabas:** clique em um rótulo de letra (ou selecione uma nota vocal e pressione <kbd>L</kbd>) para editar o texto. Se você digitar sílabas separadas por espaços ou hifens (por exemplo `Hel- lo world`), elas são distribuídas automaticamente pelas notas vocais consecutivas.
 - **Destaque ao passar o mouse:** passar o mouse sobre um rótulo de letra destaca a nota correspondente na grade, e passá-lo sobre uma nota vocal destaca o rótulo dela embaixo.
 - **Bolinha de karaokê:** durante a reprodução, uma bolinha animada pula sobre cada nota enquanto é cantada, e a sílaba ativa e a nota da grade acendem em tempo real.
@@ -573,6 +574,7 @@ Pressione <kbd>Space</kbd> ou clique em **▶ Tocar** para começar a tocar do c
 - **Clique audível (metrônomo):** a reprodução inclui por padrão um clique audível, com uma batida de woodblock acentuada no primeiro tempo de cada compasso e cliques mais suaves nos demais. Pressione <kbd>C</kbd> ou <kbd>M</kbd> (ou clique em **Clique** na barra de transporte) para ligar ou desligar o metrônomo a qualquer momento.
 - **Acompanhamento harmônico de acordes:** a reprodução sintetiza pads de acordes polifônicos quentes diretamente da progressão de acordes da partitura. Mesmo quando as faixas vocal ou instrumental estão em silêncio, o espaço harmônico continua musical e quente em vez de cair num silêncio morto. Pressione <kbd>H</kbd> (ou clique em **Acordes** na barra de transporte) para ligar ou desligar o acompanhamento de acordes.
 - **Navegar por compassos:** pressione <kbd>Seta para a esquerda</kbd> e <kbd>Seta para a direita</kbd> para voltar e avançar compasso a compasso, ou <kbd>Home</kbd> para voltar direto ao começo.
+- **Tocar com:** o menu ao lado de **Chords** toca áudio junto com o piano roll a partir do cursor. **Com o take** toca o próprio take; **Com a gravação** toca a gravação de onde saiu um cover ou instrumental, seguindo as batidas dela para que um andamento tocado à mão continue no tempo. Útil para uma música que você não conhece.
 
 #### Atalhos de teclado {#keyboard-shortcuts}
 
@@ -959,6 +961,8 @@ Espere um bom rascunho, não uma transcrição. Comparado com a letra real de du
 
 **Numa música de corpus, as duas versões são guardadas.** Quando existem as duas, o painel de revisão da música mostra **Palavras de** com cada versão e o número de palavras, a do modelo externo em uso por padrão. Escolha a outra e as palavras dela vão para a caixa. Na primeira vez que uma versão é escolhida, a letra dela é rascunhada, o que marca as seções com o modelo externo; depois cada versão guarda as próprias palavras, edições e marcação **conferida**, então alternar entre elas é instantâneo e não chama o modelo. Nas linhas do próprio Whisper, qualquer palavra repetida mais de oito vezes seguidas, como um “la” sustentado que ele escreveu centenas de vezes, é cortada para oito.
 
+**Linhas faladas ficam entre parênteses.** O Whisper transcreve fala tão bem quanto canto, então uma introdução falada ou conversa de um videoclipe pode parar na letra de um cover. Uma linha ouvida sem nenhuma nota cantada por perto na partitura transcrita é colocada entre parênteses, e palavras entre parênteses não são ligadas a notas. Confira: apague uma linha que foi falada, ou tire os parênteses de uma que foi cantada.
+
 ---
 
 ## Instrumentais {#instrumentals}
@@ -1244,6 +1248,8 @@ e clique em **Ler de novo**, ou clique em **Instalar** e escolha o arquivo. A p�
 palavra-gatilho e as forças sugeridas de cada LoRA: escreva-as em um `.txt` ao lado do arquivo (veja **Descrições** abaixo) e
 o seletor as mostra, e põe a palavra-gatilho no começo do Estilo por você. Um LoRA de outro lugar
 pode estar salvo em um formato que este motor não sabe carregar: o seletor o sinaliza como tal, e ele não faz mal nenhum.
+
+LoRAs publicados para `audio.cpp` vêm em dois arquivos `.safetensors`, as metades do Planner (`-ar`) e do Sound (`-nar`): escolha os dois juntos em **Instalar** (ou um depois do outro, ou um zip com ambos) e eles são convertidos e unidos num só LoRA. **Corpus → Importar LoRA por URL** aceita o link de um repositório do Hugging Face, ou um endereço direto de um `.safetensors` ou `.zip`, e baixa, converte e une tudo para você.
 
 Cada LoRA traz a licença do autor, que esses conjuntos dão como CC BY-NC 4.0: uso pessoal e não
 comercial, como os próprios pesos do YuE2. Leia a licença na página de um LoRA antes de usá-lo, ou de compartilhar o que
@@ -1670,6 +1676,8 @@ A barra do player permanece visível na parte inferior na biblioteca, playlists,
 **Repetir um trecho.** Pressione **A–B** no início de um trecho, como um refrão, e de novo no fim: o trecho fica sombreado na forma de onda e toca em ciclo. Pressione **A–B** mais uma vez para soltá-lo. Outro take começa sem trecho marcado.
 
 **C, J e A.** Com um take escolhido, **C**, **J** e **A** aparecem no canto inferior esquerdo ao lado de **?**, **M** e **V**: **C** liga ou desliga um clique de woodblock ao vivo com detecção de batidas sobre a reprodução (seguindo o tempo real das batidas do áudio na CPU, com **Volume da faixa de clique** de 20% a 200% em Configurações, em Áudio, takes e stems), **J** abre o take no Jam e **A** no estúdio de arte, como as teclas. **C** acende enquanto o clique está ligado, **J** quando o take tem passagens do Jam, **A** quando tem imagem.
+
+**Como o clique soa.** Todo clique soa igual. **Acentos da faixa de clique**, no mesmo grupo de Configurações, dá ao primeiro tempo de cada compasso um clique mais agudo; os compassos são encontrados sem saber a fórmula de compasso, então podem cair no lugar errado. **Cliques por tempo** em dois adiciona um clique no meio entre cada par de tempos, para uma música lenta ou uma batida detectada na metade da velocidade. Os dois valem também para uma faixa de clique salva.
 
 **Fade-out no final.** Quando um take para de repente, aperte o botão de fade na ponta direita do player: o take faz fade-out nos últimos segundos, com a duração definida em Configurações → Áudio, takes e stems (**Duração do fade-out final**). Abre-se uma janelinha para mudar a duração, ou desmarque **Fade-out** para desligar. Cada take guarda o seu. Nada é gravado no áudio do take: você ouve o fade ao tocar, e um arquivo salvo como FLAC, WAV, MP3, vídeo ou para uma DAW o tem.
 

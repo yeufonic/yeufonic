@@ -562,6 +562,7 @@ A lo largo de la regla superior, la línea de tiempo muestra los números de com
 
 En la parte inferior del piano roll, una pista de letra propia alinea cada sílaba con la melodía vocal:
 - **Ajuste por frases:** haz clic en **Emparejar letra** para repartir la letra sobre la melodía vocal. La alineación detecta las respiraciones naturales y los silencios entre frases melódicas, y asigna cada línea de letra a su frase sin derramar palabras por encima de los silencios hacia los compases siguientes. Las palabras de varias sílabas se reparten limpiamente entre notas.
+- **Ajustar a la toma:** pone cada palabra en la nota en que la toma la canta de verdad, según cuándo se oye. La primera vez se separa la voz de la toma y se escuchan sus palabras, lo que puede tardar unos minutos (la píldora de trabajo muestra cuánto falta); después es rápido. Las notas cantadas con algo que la letra no tiene, como una improvisación, quedan sin palabra. Necesita una toma con audio, en un idioma que Whisper entienda.
 - **Editar sílabas:** haz clic en una etiqueta de letra (o selecciona una nota vocal y pulsa <kbd>L</kbd>) para editar su texto. Si escribes sílabas separadas por espacios o guiones (por ejemplo `Hel- lo world`), se reparten automáticamente por las notas vocales consecutivas.
 - **Resaltado al pasar el ratón:** pasar el ratón por una etiqueta de letra resalta la nota correspondiente en la cuadrícula, y pasarlo por una nota vocal resalta su etiqueta debajo.
 - **Bola de karaoke:** durante la reproducción, una bola animada salta por cada nota mientras se canta, y la sílaba activa y la nota de la cuadrícula se iluminan en tiempo real.
@@ -573,6 +574,7 @@ Pulsa <kbd>Space</kbd> o haz clic en **▶ Reproducir** para empezar a reproduci
 - **Clic audible (metrónomo):** la reproducción incluye por defecto un clic audible, con un golpe de woodblock acentuado en el primer tiempo de cada compás y clics más suaves en los demás. Pulsa <kbd>C</kbd> o <kbd>M</kbd> (o haz clic en **Clic** en la barra de transporte) para activar o desactivar el metrónomo en cualquier momento.
 - **Acompañamiento armónico de acordes:** la reproducción sintetiza cálidos colchones de acordes polifónicos directamente a partir de la progresión de acordes de la partitura. Incluso cuando las pistas vocal o instrumental callan, el espacio armónico sigue siendo musical y cálido en lugar de caer en un silencio muerto. Pulsa <kbd>H</kbd> (o haz clic en **Acordes** en la barra de transporte) para activar o desactivar el acompañamiento de acordes.
 - **Avanzar por compases:** pulsa <kbd>Flecha izquierda</kbd> y <kbd>Flecha derecha</kbd> para retroceder y avanzar compás a compás, o <kbd>Home</kbd> para volver directamente al principio.
+- **Reproducir con:** el desplegable junto a **Chords** reproduce audio junto con el piano roll desde el cursor. **Con la toma** reproduce la propia toma; **Con la grabación** reproduce la grabación de la que salió un cover o instrumental, siguiendo sus propios pulsos para que un tempo tocado a mano no se desfase. Útil con una canción que no conoces.
 
 #### Atajos de teclado {#keyboard-shortcuts}
 
@@ -962,6 +964,8 @@ Espera un buen borrador más que una transcripción. Comparado con la letra real
 
 **En una canción de corpus se guardan ambas versiones.** Cuando existen las dos, el panel de revisión de la canción muestra **Palabras de** con cada versión y su número de palabras, la del modelo externo en uso por defecto. Elige la otra y sus palabras van al cuadro. La primera vez que se elige una versión se redacta su letra, lo que marca sus secciones con el modelo externo; después cada versión guarda sus propias palabras, ediciones y casilla **revisada**, así que cambiar entre ellas es inmediato y no llama al modelo. En los versos propios de Whisper, cualquier palabra que repitió más de ocho veces seguidas, como un «la» sostenido que escribió cientos de veces, se recorta a ocho.
 
+**Las líneas habladas van entre paréntesis.** Whisper transcribe lo hablado igual que lo cantado, así que una introducción hablada o una conversación de un videoclip pueden acabar en la letra de un cover. Una línea oída sin ninguna nota cantada cerca en la partitura transcrita se pone entre paréntesis, y las palabras entre paréntesis no se asignan a notas. Revísalas: borra una línea que fue hablada, o quita los paréntesis de una que se cantó.
+
 ---
 
 ## Instrumentales {#instrumentals}
@@ -1247,6 +1251,8 @@ y pulsa **Volver a buscar**, o pulsa **Instalar** y elige el archivo. La página
 palabra disparadora y las fuerzas sugeridas de cada LoRA: escríbelas en un `.txt` junto al archivo (consulta **Descripciones** más abajo) y
 el selector las muestra, y pone la palabra disparadora al principio del Estilo por ti. Un LoRA de otra parte
 puede estar guardada en un formato que este motor no sabe cargar: el selector la señala como tal, y no hace ningún daño.
+
+Los LoRA publicados para `audio.cpp` vienen en dos archivos `.safetensors`, las mitades del Planner (`-ar`) y del Sound (`-nar`): elige ambos a la vez en **Instalar** (o uno tras otro, o un zip con los dos) y se convierten y fusionan en un solo LoRA. **Corpus → Importar LoRA desde URL** acepta el enlace de un repositorio de Hugging Face, o una dirección directa a un `.safetensors` o `.zip`, y los descarga, convierte y fusiona por ti.
 
 Cada LoRA lleva la licencia de su autor, que estos conjuntos dan como CC BY-NC 4.0: uso personal y no
 comercial, igual que los propios pesos de YuE2. Lee la licencia en la página de un LoRA antes de usarlo, o de compartir lo que
@@ -1673,6 +1679,8 @@ La barra del reproductor permanece visible en la parte inferior en la biblioteca
 **Repetir una parte.** Pulsa **A–B** al principio de una parte, como un estribillo, y otra vez al final: la parte se sombrea en la forma de onda y suena una y otra vez. Pulsa **A–B** una vez más para soltarla. Otra toma empieza sin ninguna parte marcada.
 
 **C, J y A.** Cuando eliges una toma, **C**, **J** y **A** aparecen abajo a la izquierda junto a **?**, **M** y **V**: **C** activa o desactiva un clic de caja china en directo con seguimiento de pulso sobre la reproducción (siguiendo el pulso real del audio en la CPU, con **Volumen de la pista de clic** del 20 % al 200 % en Configuración, en Audio, tomas y stems), **J** abre la toma en Jam y **A** en su estudio de arte, como las teclas. **C** se ilumina mientras el clic está activo, **J** cuando la toma tiene pasadas de Jam y **A** cuando tiene imagen.
+
+**Cómo suena el clic.** Todos los clics suenan igual. **Acentos de la pista de clic**, en el mismo grupo de Ajustes, da al primer tiempo de cada compás un clic más agudo; los compases se detectan sin conocer el compás de la canción, así que pueden caer en el lugar equivocado. **Clics por tiempo** en dos añade un clic a mitad de camino entre cada par de tiempos, para una canción lenta o un pulso detectado a media velocidad. Ambos se aplican también a una pista de clic guardada.
 
 **Fundido de salida.** Cuando una toma se corta de golpe, pulsa el botón de fundido a la derecha del reproductor: la toma se funde en sus últimos segundos, con la duración fijada en Ajustes → Audio, tomas y stems (**Duración del fundido final**). Se abre una ventanita para cambiar la duración, o desmarca **Fundido** para quitarlo. Cada toma guarda el suyo. No se escribe nada en el audio de la toma: oyes el fundido al reproducir, y un archivo guardado como FLAC, WAV, MP3, vídeo o para un DAW lo lleva.
 

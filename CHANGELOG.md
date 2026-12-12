@@ -39,6 +39,33 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Play the take or the recording along with the piano roll.** A **Play with** choice beside **Chords** plays audio
+  with the roll from the cursor: **With the take** plays the take itself, and **With the recording** plays the
+  recording a cover or instrumental was made from, following that recording's own beats so a played tempo stays in
+  step. The roll's notes, chords and click are timed against the audio, and seeking moves both.
+- **Match to Take.** A new button in the piano roll puts each lyric word on the note the take actually sings it on,
+  by when Whisper hears it in the take's separated vocal. Notes sung to something the lyrics do not have, such as an
+  ad-lib, are left without a word, so the words after it no longer slide early. The first time it separates and hears
+  the vocal (shared with vocal harmony's words), with the work shown in the page's work pill.
+- **Words under the right notes after a transcription.** A transcription could open with a bar of rest the recording
+  does not have, when the first beat it heard was taken for the last beat of a bar, so the score, the piano roll's
+  words and a DAW's MIDI sat a bar behind the singing. That bar is now taken off when a recording is transcribed
+  (transcribe again to fix an existing one).
+- **Words with a silent e before an s are one syllable.** Words such as "times" were split into two syllables, which
+  pushed every later word one note to the right, on the server and in the piano roll.
+- **Lyrics whose sections overrun the score's.** When the lyrics and the score have the same number of sections but a
+  section has more words than notes (a heard line filed under the next section), the words are fitted to the whole
+  melody, so the section before no longer ends with notes and no words.
+- **Spoken lines in a cover's lyrics are put in brackets.** A heard line with no sung note in the transcribed score
+  near it, such as a spoken introduction or talk in a music video, is bracketed in the lyrics, and bracketed words are
+  not matched to notes. The line stays for you to delete, or to unbracket if it was sung.
+- **Split audio.cpp LoRAs and importing a LoRA from a URL.** LoRAs published for `audio.cpp` as separate Planner and
+  Sound files are converted and merged into one when both are installed together, and **Corpora → Import LoRA from
+  URL** downloads, converts and merges them from a Hugging Face repository or a direct file address.
+- **Vocal harmony words.** A run of words Whisper missed can no longer be squeezed into a single clipped word, and a
+  section label is no longer written twice.
+- **A failed instrumental plan** no longer suggests singing again on another take's score.
+- **The piano roll's own Maximize button is gone.** It did the same as the one at the top of the score window.
 - **Click track: a plain click by default, accents as a choice, and two clicks per beat.** The bar's first beat is
   found from the audio without knowing the time signature, so it could be accented in the wrong place: every click now
   sounds the same unless **Click track accents** is turned on in Settings, under Audio, Takes & Stems. **Clicks per

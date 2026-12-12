@@ -627,6 +627,7 @@ Along the top ruler, the timeline displays measure numbers and section boundarie
 
 At the bottom of the piano roll, a dedicated lyrics track aligns each syllable with the vocal melody:
 - **Phrase-aware matching:** Click **Match Lyrics** to distribute lyrics across the vocal melody. The alignment detects natural musical breath pauses and rest gaps between melodic phrases, assigning each lyric line to its intended phrase without spilling words across rests into subsequent measures. Multi-syllable words split cleanly across notes.
+- **Match to Take:** puts each word on the note the take actually sings it on, by when it is heard. The first time, the take's vocal is separated and its words are heard, which can take a few minutes (the work pill shows how far it has got); after that it is quick. Notes sung to something the lyrics do not have, such as an ad-lib, are left without a word. It needs a take with audio, in a language Whisper hears.
 - **Editing syllables:** Click any lyric tag (or select a vocal note and press <kbd>L</kbd>) to edit its text. If you enter space- or hyphen-separated syllables (for instance, `Hel- lo world`), they automatically flow across consecutive vocal notes.
 - **Hover highlighting:** Hovering over a lyric tag highlights the corresponding note on the piano roll grid, and hovering a vocal note highlights its lyric tag below.
 - **Karaoke dancing ball:** During playback, an animated dancing ball arcs across each note as it is sung, and the active syllable and grid note illuminate with a real-time glow.
@@ -638,6 +639,7 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 - **Audible click track (metronome):** Playback includes an audible click track by default, with an accented woodblock click on beat 1 of each bar and softer clicks on inner beats. Press <kbd>C</kbd> or <kbd>M</kbd> (or click **Click** in the transport bar) to toggle the metronome on or off at any moment.
 - **Harmonic chord accompaniment:** Playback synthesizes warm polyphonic chord accompaniment pads directly from the score's chord progression. Even when the vocal or instrumental tracks rest, the harmonic space remains musical and warm rather than dropping out into dead silence. Press <kbd>H</kbd> (or click **Chords** in the transport bar) to toggle chord accompaniment on or off.
 - **Stepping measures:** Press <kbd>Left Arrow</kbd> and <kbd>Right Arrow</kbd> to step backward and forward bar by bar, or press <kbd>Home</kbd> to jump straight back to the beginning.
+- **Play with:** the drop-down beside **Chords** plays audio along with the roll from the cursor. **With the take** plays the take itself; **With the recording** plays the recording a cover or instrumental was made from, following that recording's own beats so a played tempo stays in step. Useful for a song you do not know.
 
 #### Keyboard shortcuts
 
@@ -1066,6 +1068,8 @@ each version keeps its own words, edits and **checked** tick, so switching betwe
 the model. Whisper's own lines have any word it repeated more than eight times in a row, such as a held "la" it wrote
 hundreds of times, cut back to eight.
 
+**Spoken lines come in brackets.** Whisper writes down speech as readily as singing, so a spoken introduction or talk in a music video can land in a cover's lyrics. A heard line with no sung note in the transcribed score near it is put in brackets, and bracketed words are not matched to notes. Check them: delete a line that was spoken, or take the brackets off one that was sung.
+
 ---
 
 ## Instrumentals
@@ -1405,7 +1409,7 @@ There are more on Hugging Face. These are the sets gathered there, each on its a
 
 To add one, download its `.safetensors` file from the repository's **Files** tab, put it in `models/loras/`
 and press **Rescan**, or press **Install** and choose the file. Repositories published for `audio.cpp` split the
-Planner (`-ar`) and Sound (`-nar`) halves into two `.safetensors` files — select both files together in **Install**
+Planner (`-ar`) and Sound (`-nar`) halves into two `.safetensors` files: select both files together in **Install**
 (or install one after the other, or upload a zip holding both) and Yeufonic converts and merges them into one LoRA
 automatically. Alternatively, open **Corpora → Import LoRA from URL**, paste the Hugging Face repository link (or
 a direct `.safetensors` or `.zip` URL), and Yeufonic automatically discovers, downloads, converts, and merges any

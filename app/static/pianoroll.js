@@ -1371,6 +1371,20 @@
       if (chordsBtn) {
         chordsBtn.addEventListener('click', function () { self.toggleChords(); });
       }
+      // Play with: the take's audio, or the recording a cover came from, plays along with the roll from the same
+      // point, so a song you do not know can be heard against its notes.  Remembered in this browser.
+      var alongSel = document.getElementById('roll-along');
+      if (alongSel) {
+        try { self.alongMode = localStorage.getItem('yeufonic.roll.along') || 'none'; } catch (err) { self.alongMode = 'none'; }
+        alongSel.value = self.alongMode;
+        if (alongSel.value !== self.alongMode) { self.alongMode = 'none'; alongSel.value = 'none'; }
+        alongSel.addEventListener('change', function () {
+          self.alongMode = alongSel.value;
+          self._along = null;
+          try { localStorage.setItem('yeufonic.roll.along', self.alongMode); } catch (err) { /* private mode */ }
+          if (self.isPlaying) { self.play(); }   // picks it up, or lets it go, from where the cursor is
+        });
+      }
 
       // Zoom controls
       var zoomIn = document.getElementById('roll-zoom-in');
@@ -1417,6 +1431,12 @@
       }
 
       // Match lyrics button
+      var matchTakeBtn = document.getElementById('roll-match-take');
+      if (matchTakeBtn) {
+        matchTakeBtn.addEventListener('click', function () {
+          if (typeof global.rollMatchToTake === 'function') { global.rollMatchToTake(matchTakeBtn); }
+        });
+      }
       var matchLyricsBtn = document.getElementById('roll-match-lyrics');
       if (matchLyricsBtn) {
         matchLyricsBtn.addEventListener('click', function () {
@@ -2623,6 +2643,28 @@
       this._startPlayback(ctx);
     },
 
+    /* What plays along (see roll-along): {url, beats} from the page, fetched once per take and mode.  The beats are a
+       recording's own, found as for the click track, so a score on one steady tempo can follow a played tempo. */
+    _alongFor: function (ctx) {
+      var mode = this.alongMode || 'none';
+      if (mode === 'none' || typeof window === 'undefined' || typeof window.rollAlong !== 'function') { return null; }
+      var key = mode + ':' + (window.rollAlongKey ? window.rollAlongKey() : '');
+      if (this._along && this._along.key === key) { return this._along; }
+      var self = this;
+      var token = this._alongToken = (this._alongToken || 0) + 1;
+      this._along = { key: key, pending: true };
+      Promise.resolve(window.rollAlong(mode)).then(function (found) {
+        if (token !== self._alongToken) { return; }
+        self._along = found && found.url ? { key: key, url: found.url, beats: found.beats || null } : { key: key, none: true };
+        if (self.isPlaying && self._waitingForAlong) { self._waitingForAlong = false; self._startPlayback(ctx); }
+      }, function () {
+        if (token !== self._alongToken) { return; }
+        self._along = { key: key, none: true };
+        if (self.isPlaying && self._waitingForAlong) { self._waitingForAlong = false; self._startPlayback(ctx); }
+      });
+      return this._along;
+    },
+
     _startPlayback: function (ctx) {
       var ticksPerBar = this.model.ticksPerBar || 16;
       var unitLength = this.model.unitLength || 16;
@@ -2648,6 +2690,50 @@
       var startTick = this.playheadTick;
       var startTime = performance.now();
       var baseAudioTime = (ctx ? ctx.currentTime : 0) + 0.05;
+
+      var along = this._alongFor(ctx);
+      if (along && along.pending) { this._waitingForAlong = true; return; }   // starts again once it is known
+      var alongAudio = null;
+      // Score time to audio time, and back: straight at the score's tempo, or beat by beat against a recording's
+      // own beats, its first beat on the score's first chord or note.
+      var beats = along && along.beats && along.beats.length > 1 ? along.beats : null;
+      var anchor = 0;
+      if (beats) {
+        var firstTick = Infinity;
+        for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
+        (this.model.chords || []).forEach(function (ch) { firstTick = Math.min(firstTick, ch.barIndex * ticksPerBar + ch.tickInBar); });
+        anchor = isFinite(firstTick) ? Math.floor(firstTick / ticksPerBeat) : 0;
+      }
+      function tickToAudio(tick) {
+        if (!beats) { return tick * secondsPerTick; }
+        var k = tick / ticksPerBeat - anchor, n = beats.length;
+        if (k <= 0) { return beats[0] + k * (beats[1] - beats[0]); }
+        if (k >= n - 1) { return beats[n - 1] + (k - (n - 1)) * (beats[n - 1] - beats[n - 2]); }
+        var i = Math.floor(k);
+        return beats[i] + (k - i) * (beats[i + 1] - beats[i]);
+      }
+      function audioToTick(sec) {
+        if (!beats) { return sec / secondsPerTick; }
+        var n = beats.length, k;
+        if (sec <= beats[0]) { k = (sec - beats[0]) / (beats[1] - beats[0]); }
+        else if (sec >= beats[n - 1]) { k = n - 1 + (sec - beats[n - 1]) / (beats[n - 1] - beats[n - 2]); }
+        else {
+          var lo = 0, hi = n - 1;
+          while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (beats[mid] <= sec) { lo = mid; } else { hi = mid; } }
+          k = lo + (sec - beats[lo]) / (beats[hi] - beats[lo]);
+        }
+        return (k + anchor) * ticksPerBeat;
+      }
+      if (along && along.url) {
+        if (!this._alongAudio) { this._alongAudio = new Audio(); this._alongAudio.preload = 'auto'; }
+        alongAudio = this._alongAudio;
+        if (alongAudio.getAttribute('src') !== along.url) { alongAudio.src = along.url; }
+        var vol = document.getElementById('volume');
+        alongAudio.volume = vol ? Math.max(0, Math.min(1, Number(vol.value) / 100)) : 1;
+      }
+      // How far after the start a tick falls, in seconds of audio.
+      function offsetOf(tick) { return alongAudio ? tickToAudio(tick) - tickToAudio(startTick) : (tick - startTick) * secondsPerTick; }
+      var playToken = this._playToken = (this._playToken || 0) + 1;
       var LOOKAHEAD_TICKS = Math.max(8, Math.ceil(0.5 / secondsPerTick));
       var scheduledUpToTick = startTick;
 
@@ -2656,7 +2742,7 @@
         for (var i = 0; i < self.model.notes.length; i++) {
           var note = self.model.notes[i];
           if (note.startTick >= fromTick && note.startTick < toTick) {
-            var noteOffsetSec = (note.startTick - startTick) * secondsPerTick;
+            var noteOffsetSec = offsetOf(note.startTick);
             var targetAudioTime = baseAudioTime + noteOffsetSec;
             if (targetAudioTime < ctx.currentTime) {
               targetAudioTime = ctx.currentTime;
@@ -2672,7 +2758,7 @@
         var startBeat = Math.ceil(fromTick / ticksPerBeat) * ticksPerBeat;
         for (var bt = startBeat; bt < toTick && bt < totalTicks; bt += ticksPerBeat) {
           var isDownbeat = (bt % ticksPerBar === 0);
-          var clickOffsetSec = (bt - startTick) * secondsPerTick;
+          var clickOffsetSec = offsetOf(bt);
           var targetAudioTime = baseAudioTime + clickOffsetSec;
           if (targetAudioTime < ctx.currentTime) {
             targetAudioTime = ctx.currentTime;
@@ -2707,7 +2793,7 @@
               ? (chords[i + 1].barIndex * ticksPerBar + chords[i + 1].tickInBar)
               : ((chord.barIndex + 1) * ticksPerBar);
             var chordDurTicks = Math.max(ticksPerBar / 4, nextTick - chordStartTick);
-            var chordOffsetSec = (chordStartTick - startTick) * secondsPerTick;
+            var chordOffsetSec = offsetOf(chordStartTick);
             var targetAudioTime = baseAudioTime + chordOffsetSec;
             if (targetAudioTime < ctx.currentTime) {
               targetAudioTime = ctx.currentTime;
@@ -2721,6 +2807,14 @@
         }
       }
 
+      function begin() {
+      if (playToken !== self._playToken || !self.isPlaying) { return; }
+      if (alongAudio && !alongAudio.paused) {
+        // It is playing: the roll starts from where it is, on the same clock from here on.
+        startTick = audioToTick(alongAudio.currentTime);
+        startTime = performance.now();
+        baseAudioTime = ctx ? ctx.currentTime : 0;
+      }
       // Schedule initial chunk
       scheduleNotes(startTick, startTick + LOOKAHEAD_TICKS);
       scheduleClicks(startTick, startTick + LOOKAHEAD_TICKS);
@@ -2733,6 +2827,9 @@
         var now = performance.now();
         var elapsedSec = (now - startTime) / 1000;
         var currentTick = startTick + (elapsedSec / secondsPerTick);
+        if (alongAudio && !alongAudio.paused && !alongAudio.ended) {
+          currentTick = audioToTick(alongAudio.currentTime);   // the cursor rides the audio's own clock
+        }
 
         if (currentTick >= totalTicks) {
           self.stop();
@@ -2753,8 +2850,23 @@
         self.playTimer = requestAnimationFrame(tickLoop);
       }
 
-      this.playTimer = requestAnimationFrame(tickLoop);
-      this.updatePlayhead(startTick);
+      self.playTimer = requestAnimationFrame(tickLoop);
+      self.updatePlayhead(startTick);
+      }
+
+      if (alongAudio) {
+        var at = Math.max(0, tickToAudio(startTick));
+        var go = function () {
+          if (playToken !== self._playToken) { return; }
+          try { alongAudio.currentTime = at; } catch (err) { /* not loaded yet */ }
+          var started = alongAudio.play();
+          if (started && started.then) { started.then(begin, begin); } else { begin(); }
+        };
+        if (alongAudio.readyState >= 1) { go(); }
+        else { alongAudio.addEventListener('loadedmetadata', go, { once: true }); alongAudio.load(); }
+      } else {
+        begin();
+      }
     },
 
     // The cursor for audio that plays elsewhere (the studio audio, which comes from the main
@@ -2787,6 +2899,9 @@
     },
 
     stop: function () {
+      this._waitingForAlong = false;
+      this._playToken = (this._playToken || 0) + 1;
+      if (this._alongAudio && !this._alongAudio.paused) { this._alongAudio.pause(); }
       this.stopFollowing();
       this.isPlaying = false;
       if (this.playTimer) {
@@ -3393,7 +3508,13 @@
         }
       }
 
-      if (vocalScoreSections.length > 0 && lyricSections.length > 0 && vocalScoreSections.length !== lyricSections.length) {
+      // The same count of sections can still be out of step: a heard line that runs across a section's end is filed
+      // under the next one, so one section has more words than its notes and the one before it is left short.  A
+      // section whose words cannot fit its notes is that sign, and the words are then fitted to the whole melody.
+      var overflow = vocalScoreSections.length === lyricSections.length && lyricSections.some(function (ls, i) {
+        return tokenizeLyricLines(ls.lines).length > vocalScoreSections[i].notes.length;
+      });
+      if (vocalScoreSections.length > 0 && lyricSections.length > 0 && (vocalScoreSections.length !== lyricSections.length || overflow)) {
         // The score's sections are the plan's or the transcriber's and the lyrics' are their headings, and they
         // rarely agree.  Sharing the lyric sections out by count puts a line in the wrong place and every later
         // one follows, so the words are fitted to the whole melody at once, as the server does.
@@ -3462,6 +3583,116 @@
       if (!silent && global.toast) {
         global.toast(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: assignedCount }));
       }
+    },
+
+    /* Match to the take: the lyrics put on the notes they are sung on, by when Whisper heard each word in the take's
+       vocal (`heard`: [[start, end, word], ...], seconds), the score's ticks read at its tempo as the take follows it.
+       The lyric words are lined up with the heard ones in order; each one found goes on the note sung nearest its
+       time, and the words Whisper missed share out the notes between those, in order.  Notes sung to something the
+       lyrics do not have (an ad-lib, a held "oh") are left without a word. */
+    matchToHeard: function (heard, lyricsText) {
+      if (!this.model || !heard || !heard.length) { return 0; }
+      var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });
+      vocalNotes.sort(function (a, b) { return a.startTick - b.startTick; });
+      if (!vocalNotes.length) { return 0; }
+      var ticksPerBeat = Math.max(1, Math.round((this.model.unitLength || 16) / 4));
+      var secondsPerTick = (60 / (this.model.bpm || 120)) / ticksPerBeat;
+      function norm(s) { return String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z']/g, '').replace(/^'+|'+$/g, ''); }
+
+      // The lyric words, each with its syllables as the score's word lines write them.
+      var lines = [];
+      sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s) { lines = lines.concat(s.lines); });
+      var tokens = tokenizeLyricLines(lines);
+      var words = [];
+      var cur = null;
+      for (var i = 0; i < tokens.length; i++) {
+        if (!cur) { cur = { sylls: [], text: '' }; words.push(cur); }
+        cur.sylls.push(tokens[i]);
+        cur.text += tokens[i].replace(/-$/, '');
+        if (!/-$/.test(tokens[i])) { cur = null; }
+      }
+      words.forEach(function (w) { w.key = norm(w.text); });
+      var said = heard.map(function (h) { return { t: Number(h[0]), key: norm(h[2]) }; }).filter(function (h) { return h.key && isFinite(h.t); });
+      if (!words.length || !said.length) { return 0; }
+
+      // Line the two up: the longest run of the same words in order (a near spelling counts).
+      function same(a, b) {
+        if (a === b) { return true; }
+        if (a.length < 4 || b.length < 4) { return false; }
+        var n = 0;
+        while (n < a.length && n < b.length && a[n] === b[n]) { n++; }
+        return n >= Math.min(a.length, b.length) - 1;
+      }
+      var W = words.length, H = said.length;
+      var dp = new Array(W + 1);
+      for (var a = 0; a <= W; a++) { dp[a] = new Int32Array(H + 1); }
+      for (a = W - 1; a >= 0; a--) {
+        for (var b = H - 1; b >= 0; b--) {
+          dp[a][b] = same(words[a].key, said[b].key) ? dp[a + 1][b + 1] + 1 : Math.max(dp[a + 1][b], dp[a][b + 1]);
+        }
+      }
+      a = 0; b = 0;
+      while (a < W && b < H) {
+        if (same(words[a].key, said[b].key)) { words[a].at = said[b].t; a++; b++; }
+        else if (dp[a + 1][b] >= dp[a][b + 1]) { a++; }
+        else { b++; }
+      }
+
+      // Each word that was heard goes on the note sung nearest its time, never before the last one placed.
+      var noteTimes = vocalNotes.map(function (n) { return n.startTick * secondsPerTick; });
+      var TOLERANCE = 0.75;   // seconds: further than this from any note, a heard word is not trusted
+      var lastNote = -1;
+      words.forEach(function (w) {
+        if (w.at === undefined) { return; }
+        var best = -1, bestGap = Infinity;
+        for (var k = lastNote + 1; k < noteTimes.length; k++) {
+          var gap = Math.abs(noteTimes[k] - w.at);
+          if (gap < bestGap) { bestGap = gap; best = k; }
+          if (noteTimes[k] > w.at + TOLERANCE) { break; }
+        }
+        if (best >= 0 && bestGap <= TOLERANCE && best + w.sylls.length - 1 < noteTimes.length) {
+          w.note = best;
+          lastNote = best + w.sylls.length - 1;
+        }
+      });
+
+      // Write them: placed words on their notes, the others shared out between, in order.
+      for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
+      var count = 0;
+      var nextFree = 0;
+      for (var wi = 0; wi < words.length; wi++) {
+        var w = words[wi];
+        if (w.note === undefined) {
+          // The next placed word, and the notes free before it.
+          var nj = wi + 1;
+          while (nj < words.length && words[nj].note === undefined) { nj++; }
+          var limit = nj < words.length ? words[nj].note : vocalNotes.length;
+          var need = 0;
+          for (var q = wi; q < nj; q++) { need += words[q].sylls.length; }
+          var room = limit - nextFree;
+          // Missed words sit just before the word that follows them, as a singer's line leads into it.
+          var startAt = room > need ? limit - need : nextFree;
+          for (q = wi; q < nj; q++) {
+            for (var si = 0; si < words[q].sylls.length; si++) {
+              if (startAt < limit && startAt < vocalNotes.length) {
+                vocalNotes[startAt].lyric = words[q].sylls[si];
+                startAt++;
+                count++;
+              }
+            }
+          }
+          nextFree = Math.max(nextFree, startAt);
+          wi = nj - 1;
+          continue;
+        }
+        for (var sj = 0; sj < w.sylls.length; sj++) {
+          vocalNotes[w.note + sj].lyric = w.sylls[sj];
+          count++;
+        }
+        nextFree = w.note + w.sylls.length;
+      }
+      this.commitEdit();
+      return count;
     },
 
     /* ------------------------------------------------ Commit Changes */
@@ -3594,6 +3825,17 @@
       else if (lastVowel.end === core.length - 1 && lowerCore.slice(-2) === 'ed') {
         var beforeE = lowerCore[core.length - 3];
         if (beforeE && beforeE !== 't' && beforeE !== 'd') {
+          indices.pop();
+        }
+      }
+      // Silent 'e' before a final s or 's (e.g. wakes, times, there's), but sounded after s, x, z, c, g, ch or sh
+      // (dances, boxes, pages, wishes) and in a consonant-le (tables); as app/aligner.py does
+      else if (lastVowel.str.toLowerCase() === 'e' && /[^aeiouy]e(s|'s|\u2019s)$/.test(lowerCore) &&
+               lastVowel.end === core.length - lowerCore.match(/(s|'s|\u2019s)$/)[0].length) {
+        var beforeS = lowerCore[lastVowel.start - 1];
+        var twoS = lowerCore.slice(Math.max(0, lastVowel.start - 2), lastVowel.start);
+        var consLe = beforeS === 'l' && lastVowel.start >= 2 && !/[aeiouy]/.test(lowerCore[lastVowel.start - 2]);
+        if ('sxzcg'.indexOf(beforeS) < 0 && twoS !== 'ch' && twoS !== 'sh' && !consLe) {
           indices.pop();
         }
       }

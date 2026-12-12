@@ -580,7 +580,9 @@ def test_syllable_splitting():
         manual: splitWordSyllables("walk-ing"),
         dont: splitWordSyllables("don't"),
         waited: splitWordSyllables("waited"),
-        walked: splitWordSyllables("walked")
+        walked: splitWordSyllables("walked"),
+        silentES: ["wakes", "times", "smiles", "there's", "lives"].map(w => splitWordSyllables(w).length),
+        soundedES: ["dances", "boxes", "pages", "wishes", "horses", "tables"].map(w => splitWordSyllables(w).length)
     }));
     """
     data = run_node_script(js)
@@ -588,6 +590,8 @@ def test_syllable_splitting():
     assert data["avenue"] == ["a-", "ve-", "nue"]
     assert data["tonight"] == ["to-", "night"]
     assert data["manual"] == ["walk-", "ing"]
+    assert data["silentES"] == [1, 1, 1, 1, 1]
+    assert data["soundedES"] == [2, 2, 2, 2, 2, 2]
     assert data["dont"] == ["don't"]
     assert data["waited"] == ["wai-", "ted"]
     assert data["walked"] == ["walked"]

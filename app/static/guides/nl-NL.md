@@ -561,6 +561,7 @@ Langs de bovenste liniaal toont de tijdlijn de maatnummers en de sectiegrenzen:
 
 Onderaan de pianorol zet een eigen tekstspoor elke lettergreep op de zangmelodie:
 - **Passen per frase:** klik op **Tekst koppelen** om de tekst over de zangmelodie te verdelen. De uitlijning herkent natuurlijke ademhalingen en rusten tussen melodische frasen, en wijst elke tekstregel toe aan zijn frase zonder woorden over rusten heen naar volgende maten te laten lopen. Woorden van meerdere lettergrepen worden netjes over noten verdeeld.
+- **Op take afstemmen:** zet elk woord op de noot waarop de take het echt zingt, naar wanneer het te horen is. De eerste keer wordt de zang van de take gescheiden en worden de woorden beluisterd, wat een paar minuten kan duren (de voortgangspil laat zien hoe ver het is); daarna gaat het snel. Noten die op iets gezongen worden dat niet in de tekst staat, zoals een ad-lib, blijven zonder woord. Het werkt met een take met audio, in een taal die Whisper verstaat.
 - **Lettergrepen bewerken:** klik op een tekstlabel (of selecteer een zangnoot en druk op <kbd>L</kbd>) om de tekst te bewerken. Als je lettergrepen typt gescheiden door spaties of streepjes (bijvoorbeeld `Hel- lo world`), worden ze automatisch over opeenvolgende zangnoten verdeeld.
 - **Markering bij aanwijzen:** de muis over een tekstlabel bewegen markeert de bijbehorende noot in het raster, en over een zangnoot bewegen markeert het label eronder.
 - **Karaokebal:** tijdens het afspelen stuitert een geanimeerde bal over elke noot terwijl die gezongen wordt, en lichten de actieve lettergreep en de rasternoot in realtime op.
@@ -572,6 +573,7 @@ Druk op <kbd>Space</kbd> of klik op **▶ Afspelen** om vanaf de cursor af te sp
 - **Hoorbare klik (metronoom):** afspelen heeft standaard een hoorbare klik, met een geaccentueerde woodblocktik op de eerste tel van elke maat en zachtere klikken op de andere. Druk op <kbd>C</kbd> of <kbd>M</kbd> (of klik op **Klik** in de transportbalk) om de metronoom op elk moment aan of uit te zetten.
 - **Harmonische akkoordbegeleiding:** afspelen synthetiseert warme, polyfone akkoordpads rechtstreeks uit de akkoordprogressie van de partituur. Ook als de zang- of instrumentale sporen zwijgen, blijft de harmonische ruimte muzikaal en warm in plaats van in dode stilte te vallen. Druk op <kbd>H</kbd> (of klik op **Akkoorden** in de transportbalk) om de akkoordbegeleiding aan of uit te zetten.
 - **Per maat navigeren:** druk op <kbd>Pijl links</kbd> en <kbd>Pijl rechts</kbd> om maat voor maat terug en vooruit te gaan, of <kbd>Home</kbd> om meteen naar het begin te gaan.
+- **Afspelen met:** de keuzelijst naast **Chords** speelt vanaf de cursor audio mee met de pianorol. **Met de take** speelt de take zelf; **Met de opname** speelt de opname waar een cover of instrumental van gemaakt is, en volgt de eigen tellen van die opname zodat een gespeeld tempo in de maat blijft. Handig bij een nummer dat je niet kent.
 
 #### Sneltoetsen {#keyboard-shortcuts}
 
@@ -964,6 +966,8 @@ Verwacht een goed concept in plaats van een transcriptie. Gemeten tegen de echte
 
 **Bij een corpusnummer worden beide versies bewaard.** Als ze allebei bestaan, toont het controlepaneel van het nummer **Woorden van** met elke versie en het aantal woorden, standaard die van het externe model in gebruik. Kies de andere en de woorden ervan gaan in het vak. De eerste keer dat een versie gekozen wordt, worden de woorden opgesteld, wat de delen met het externe model markeert; daarna houdt elke versie haar eigen woorden, bewerkingen en vinkje **gecontroleerd**, dus wisselen gaat meteen en roept het model niet aan. In de eigen regels van Whisper wordt elk woord dat het meer dan acht keer achter elkaar herhaalde, zoals een aangehouden „la” dat het honderden keren schreef, ingekort tot acht.
 
+**Gesproken regels staan tussen haakjes.** Whisper schrijft spraak net zo makkelijk op als zang, dus een gesproken intro of gepraat in een videoclip kan in de tekst van een cover belanden. Een gehoorde regel zonder gezongen noot in de buurt in de getranscribeerde partituur wordt tussen haakjes gezet, en woorden tussen haakjes worden niet aan noten gekoppeld. Controleer ze: verwijder een gesproken regel, of haal de haakjes weg bij een regel die gezongen werd.
+
 ---
 
 ## Instrumentaal {#instrumentals}
@@ -1249,6 +1253,8 @@ en klik je op **Opnieuw inlezen**, of klik je op **Installeren** en kies je het 
 triggerwoord en de voorgestelde sterktes van elke LoRA: schrijf ze in een `.txt` naast het bestand (zie **Beschrijvingen** hieronder) en
 de kiezer toont ze, en zet het triggerwoord voor je aan het begin van de Stijl. Een LoRA van elders
 kan zijn opgeslagen in een formaat dat deze engine niet kan laden: de kiezer markeert hem als zodanig, en hij kan geen kwaad.
+
+LoRA’s die voor `audio.cpp` zijn uitgebracht, komen als twee `.safetensors`-bestanden, de helften voor de Planner (`-ar`) en de Sound (`-nar`): kies ze samen bij **Installeren** (of na elkaar, of een zip met beide) en ze worden omgezet en samengevoegd tot één LoRA. **Corpora → LoRA via URL importeren** neemt een link naar een Hugging Face-repository, of een direct adres van een `.safetensors` of `.zip`, en downloadt, zet om en voegt ze voor je samen.
 
 Elke LoRA heeft de licentie van zijn maker, die deze sets opgeven als CC BY-NC 4.0: persoonlijk, niet-
 commercieel gebruik, net als de gewichten van YuE2 zelf. Lees de licentie op de pagina van een LoRA voordat je hem gebruikt, of deelt wat
@@ -1675,6 +1681,8 @@ De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeelli
 **Een stuk herhalen.** Druk op **A–B** aan het begin van een stuk, zoals een refrein, en nog eens aan het eind: het stuk wordt gearceerd in de golfvorm en speelt rond en rond. Druk nog één keer op **A–B** om het los te laten. Een andere take begint zonder ingesteld stuk.
 
 **C, J en A.** Zodra een take gekozen is, staan **C**, **J** en **A** linksonder naast **?**, **M** en **V**: **C** zet een live beat-getrackte woodblock-klik over het afspelen aan of uit (volgt de echte beattiming van de audio op de CPU, met **Volume van kliktrack** van 20% tot 200% bij Instellingen onder Audio, takes & stems), **J** opent de take in Jam en **A** in zijn artworkstudio, zoals de toetsen. **C** licht op zolang de klik aan staat, **J** als de take Jam-passes heeft, **A** als hij een afbeelding heeft.
+
+**Hoe de klik klinkt.** Elke klik klinkt hetzelfde. **Accenten in de kliktrack**, in dezelfde groep Instellingen, geeft de eerste tel van elke maat een hogere klik; de maten worden gevonden zonder de maatsoort te kennen, dus ze kunnen op de verkeerde plek vallen. **Klikken per tel** op twee voegt halverwege elk paar tellen een klik toe, voor een langzaam nummer of een beat die op halve snelheid is gevonden. Beide gelden ook voor een opgeslagen kliktrack.
 
 **Het einde uitfaden.** Stopt een take abrupt, druk dan op de fadeknop helemaal rechts in de speler: de take fadet uit over zijn laatste seconden, zo lang als ingesteld bij Instellingen → Audio, takes en stems (**Lengte van de eindfade**). Er opent een klein venster om de lengte te wijzigen, of vink **Uitfaden** uit om hem uit te zetten. Elke take houdt zijn eigen. Er wordt niets in de audio van de take geschreven: je hoort de fade tijdens het afspelen, en een bestand opgeslagen als FLAC, WAV, MP3, video of voor een DAW heeft hem.
 

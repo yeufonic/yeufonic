@@ -1687,6 +1687,8 @@ label .lora-value:disabled { opacity: 0.6; }
   padding: 2px 0 4px;
   border-bottom: 1px solid var(--line);
 }
+/* Each transport button on one line: "◀ Back" and "Forward ▶" wrapped into two-line circles */
+.roll-transport button { white-space: nowrap; }
 .roll-voices, .roll-select, .roll-snap, .roll-sound, .roll-transport, .roll-history, .roll-zoom, .roll-extra {
   display: flex;
   align-items: center;

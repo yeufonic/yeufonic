@@ -624,6 +624,7 @@ Along the top ruler, the timeline displays measure numbers and section boundarie
 
 At the bottom of the piano roll, a dedicated lyrics track aligns each syllable with the vocal melody:
 - **Phrase-aware matching:** Click **Match Lyrics** to distribute lyrics across the vocal melody. The alignment detects natural musical breath pauses and rest gaps between melodic phrases, assigning each lyric line to its intended phrase without spilling words across rests into subsequent measures. Multi-syllable words split cleanly across notes.
+- **Match to Take:** puts each word on the note the take actually sings it on, by when it is heard. The first time, the take's vocal is separated and its words are heard, which can take a few minutes (the work pill shows how far it has got); after that it is quick. Notes sung to something the lyrics do not have, such as an ad-lib, are left without a word. It needs a take with audio, in a language Whisper hears.
 - **Editing syllables:** Click any lyric tag (or select a vocal note and press <kbd>L</kbd>) to edit its text. If you enter space- or hyphen-separated syllables (for instance, `Hel- lo world`), they automatically flow across consecutive vocal notes.
 - **Hover highlighting:** Hovering over a lyric tag highlights the corresponding note on the piano roll grid, and hovering a vocal note highlights its lyric tag below.
 - **Karaoke dancing ball:** During playback, an animated dancing ball arcs across each note as it is sung, and the active syllable and grid note illuminate with a real-time glow.
@@ -635,6 +636,7 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 - **Audible click track (metronome):** Playback includes an audible click track by default, with an accented woodblock click on beat 1 of each bar and softer clicks on inner beats. Press <kbd>C</kbd> or <kbd>M</kbd> (or click **Click** in the transport bar) to toggle the metronome on or off at any moment.
 - **Harmonic chord accompaniment:** Playback synthesizes warm polyphonic chord accompaniment pads directly from the score's chord progression. Even when the vocal or instrumental tracks rest, the harmonic space remains musical and warm rather than dropping out into dead silence. Press <kbd>H</kbd> (or click **Chords** in the transport bar) to toggle chord accompaniment on or off.
 - **Stepping measures:** Press <kbd>Left Arrow</kbd> and <kbd>Right Arrow</kbd> to step backward and forward bar by bar, or press <kbd>Home</kbd> to jump straight back to the beginning.
+- **Play with:** the drop-down beside **Chords** plays audio along with the roll from the cursor. **With the take** plays the take itself; **With the recording** plays the recording a cover or instrumental was made from, following that recording's own beats so a played tempo stays in step. Useful for a song you do not know.
 
 #### Keyboard shortcuts {#keyboard-shortcuts}
 
@@ -1058,6 +1060,8 @@ each version keeps its own words, edits and **checked** tick, so switching betwe
 the model. Whisper's own lines have any word it repeated more than eight times in a row, such as a held "la" it wrote
 hundreds of times, cut back to eight.
 
+**Spoken lines come in brackets.** Whisper writes down speech as readily as singing, so a spoken introduction or talk in a music video can land in a cover's lyrics. A heard line with no sung note in the transcribed score near it is put in brackets, and bracketed words are not matched to notes. Check them: delete a line that was spoken, or take the brackets off one that was sung.
+
 ---
 
 ## Instrumentals {#instrumentals}
@@ -1386,10 +1390,15 @@ There are more on Hugging Face. These are the sets gathered there, each on its a
 - [J-pop](https://huggingface.co/storagejuju/yue2-jpop-t4-lora), a single LoRA with a Sound half only
 
 To add one, download its `.safetensors` file from the repository's **Files** tab, put it in `models/loras/`
-and press **Rescan**, or press **Install** and choose the file. The repository's page gives each LoRA's
-trigger word and suggested strengths: write them in a `.txt` beside the file (see **Descriptions** below) and
-the picker shows them, and puts the trigger word at the front of the Style for you. A LoRA from elsewhere
-may be saved in a layout this engine cannot load: the picker names it as such, and it does no harm.
+and press **Rescan**, or press **Install** and choose the file. Repositories published for `audio.cpp` split the
+Planner (`-ar`) and Sound (`-nar`) halves into two `.safetensors` files: select both files together in **Install**
+(or install one after the other, or upload a zip holding both) and Yeufonic converts and merges them into one LoRA
+automatically. Alternatively, open **Corpora → Import LoRA from URL**, paste the Hugging Face repository link (or
+a direct `.safetensors` or `.zip` URL), and Yeufonic automatically discovers, downloads, converts, and merges any
+split AR + NAR LoRAs for you. The repository's page gives each LoRA's trigger word and suggested strengths: write them in a `.txt`
+beside the file (see **Descriptions** below) and the picker shows them, and puts the trigger word at the front of the
+Style for you. A LoRA from elsewhere may be saved in a layout this engine cannot load: the picker names it as such,
+and it does no harm.
 
 Each LoRA carries its author's license, which these sets give as CC BY-NC 4.0: personal and non-commercial
 use, the same as YuE2's own weights. Read the license on a LoRA's page before using it, or sharing what it
@@ -1935,6 +1944,8 @@ The player bar stays visible at the bottom of the screen across the library, pla
 **Loop a part.** Press **A–B** at the start of a part, such as a chorus, and again at its end: the part is shaded on the waveform and plays round and round. Press **A–B** once more to let it go. Another take starts with no part set.
 
 **C, J and A.** Once a take is chosen, **C**, **J** and **A** show beside **?**, **M** and **V** at the bottom left: **C** toggles a live beat-tracked woodblock click over playback (following the audio's real beat timing on the CPU, with **Click track volume** from 20% to 200% in Settings under Audio, Takes & Stems), **J** opens the take in Jam and **A** in its Artwork studio, as the keys do. **C** is lit while the click is on, **J** when the take has Jam passes, **A** when it has a picture.
+
+**How the click sounds.** Every click sounds the same. **Click track accents**, in the same Settings group, gives each bar's first beat a higher click; the bars are found without knowing the time signature, so they can fall in the wrong place. **Clicks per beat** set to two adds a click halfway between each pair of beats, for a slow song or a beat found at half speed. Both apply to a saved click track too.
 
 **Fade out the end.** When a take stops abruptly, press the fade button at the far right of the player: the take fades out over its last seconds, at the length set in Settings → Audio, Takes & Stems (**End fade length**). It opens a small pop-up to change the length, or untick **Fade out** to turn it off. Each take keeps its own. Nothing is written to the take's audio: you hear the fade as it plays, and a file saved as FLAC, WAV, MP3, video or for a DAW has it.
 

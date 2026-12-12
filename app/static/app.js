@@ -2993,6 +2993,76 @@ function studioModeOff() {
   paintRollStudio();
 }
 
+/* What the piano roll's "Play with" plays along with it (pianoroll.js _alongFor): the take open in the editor, or the
+   recording a cover or an instrumental was made from, with that recording's beats so the score can follow its tempo. */
+var ROLL_ALONG_BEATS = {};
+window.rollAlongKey = function () {
+  var take = editorTake();
+  return take ? take.id + ':' + (take.source_id || '') : '';
+};
+window.rollAlong = function (mode) {
+  var take = editorTake();
+  if (!take) { return null; }
+  if (mode === 'take') {
+    return take.has_audio ? { url: '/api/takes/' + encodeURIComponent(take.id) + '/audio' } : null;
+  }
+  if (mode === 'source' && take.source_id) {
+    var sid = take.source_id;
+    var url = '/api/sources/' + encodeURIComponent(sid) + '/audio';
+    if (ROLL_ALONG_BEATS[sid]) { return { url: url, beats: ROLL_ALONG_BEATS[sid] }; }
+    statusLine(t('Finding the recording\u2019s beats\u2026'), 'wait');
+    return api('/api/sources/' + encodeURIComponent(sid) + '/beats').then(function (data) {
+      ROLL_ALONG_BEATS[sid] = (data && data.beats) || [];
+      statusLine('', '');
+      return { url: url, beats: ROLL_ALONG_BEATS[sid] };
+    }, function (err) {
+      statusLine(t('Could not find beats: {message}', { message: tr((err && err.message) || String(err)) }), 'bad');
+      return null;
+    });
+  }
+  return null;
+};
+
+/* Match to the take (the piano roll): the take's vocal separated and heard by Whisper once (as for vocal harmony's
+   words), then each lyric word put on the note it is heard on (pianoroll.js matchToHeard). */
+window.rollMatchToTake = function (btn) {
+  var take = editorTake();
+  if (!take || !take.has_audio || !window.PianoRoll || !window.PianoRoll.matchToHeard) {
+    statusLine(t('Match to the take needs a take with audio.'), 'bad');
+    return;
+  }
+  var lyricsEl = $('lyrics-big') && $('lyrics-big').value.trim() ? $('lyrics-big') : $('lyrics');
+  var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
+  if (!lyricsText) { statusLine(t('No song lyrics found in editor.'), 'bad'); return; }
+  var label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = t('Hearing\u2026'); }
+  // Separating the vocal and hearing it can take minutes the first time: the page's work pill says what is going on.
+  var work = typeof window.pageWork === 'function' ? window.pageWork(t('Match to Take'), t('Getting ready'), null, take.id) : null;
+  function done() {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (work) { work.done(); work = null; }
+  }
+  function ask() {
+    api('/api/takes/' + encodeURIComponent(take.id) + '/heard-words').then(function (data) {
+      if (data && data.preparing) {
+        var stage = tr(data.label || 'Hearing the words');
+        var progress = typeof data.progress === 'number' && data.progress > 0 ? data.progress : null;
+        if (work) { work.update(stage, progress); }
+        statusLine(stage + '\u2026', 'wait');
+        setTimeout(ask, 2000);
+        return;
+      }
+      done();
+      var count = window.PianoRoll.matchToHeard((data && data.words) || [], lyricsText);
+      statusLine(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count }), 'ok');
+    }, function (err) {
+      done();
+      statusLine(t('Could not hear the words: {message}', { message: tr((err && err.message) || String(err)) }), 'bad');
+    });
+  }
+  ask();
+};
+
 window.studioAudio = {
   playing: studioAudioPlaying,
   mode: function () { return STUDIO.mode; },

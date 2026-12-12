@@ -562,6 +562,7 @@ Entlang des oberen Lineals zeigt die Zeitleiste Taktnummern und Abschnittsgrenze
 
 Unten in der Pianorolle richtet eine eigene Textspur jede Silbe an der Gesangsmelodie aus:
 - **Phrasenbewusste Zuordnung:** Klicke **Text zuordnen**, um den Text über die Gesangsmelodie zu verteilen. Die Ausrichtung erkennt natürliche Atempausen und Pausenlücken zwischen melodischen Phrasen und ordnet jede Textzeile ihrer vorgesehenen Phrase zu, ohne Wörter über Pausen hinweg in nachfolgende Takte zu verschütten. Mehrsilbige Wörter teilen sich sauber auf Noten auf.
+- **An Take anpassen:** legt jedes Wort auf die Note, auf der der Take es tatsächlich singt, danach, wann es zu hören ist. Beim ersten Mal wird der Gesang des Takes getrennt und seine Wörter werden gehört, was einige Minuten dauern kann (die Fortschrittsanzeige zeigt, wie weit es ist); danach geht es schnell. Noten, die zu etwas gesungen werden, das nicht im Text steht, etwa ein Ad-lib, bleiben ohne Wort. Es braucht einen Take mit Audio, in einer Sprache, die Whisper versteht.
 - **Silben bearbeiten:** Klicke auf eine Textmarke (oder wähle eine Gesangsnote und drücke <kbd>L</kbd>), um ihren Text zu bearbeiten. Gibst du durch Leerzeichen oder Bindestriche getrennte Silben ein (zum Beispiel `Hel- lo world`), verteilen sie sich automatisch auf aufeinanderfolgende Gesangsnoten.
 - **Hervorhebung beim Überfahren:** Das Überfahren einer Textmarke hebt die zugehörige Note im Raster hervor, und das Überfahren einer Gesangsnote hebt ihre Textmarke darunter hervor.
 - **Karaoke-Ball:** Beim Abspielen hüpft ein animierter Ball über jede Note, während sie gesungen wird, und die aktive Silbe und die Rasternote leuchten in Echtzeit auf.
@@ -573,6 +574,7 @@ Drücke <kbd>Space</kbd> oder klicke **▶ Abspielen**, um ab dem Abspielcursor 
 - **Hörbarer Klick (Metronom):** Das Abspielen enthält standardmäßig einen hörbaren Klick, mit einem betonten Woodblock-Klick auf Schlag 1 jedes Takts und leiseren Klicks auf den inneren Schlägen. Drücke <kbd>C</kbd> oder <kbd>M</kbd> (oder klicke **Klick** in der Transportleiste), um das Metronom jederzeit ein- oder auszuschalten.
 - **Harmonische Akkordbegleitung:** Das Abspielen erzeugt warme mehrstimmige Akkordflächen direkt aus der Akkordfolge der Partitur. Selbst wenn Gesangs- oder Instrumentalspur pausieren, bleibt der harmonische Raum musikalisch und warm, statt in tote Stille abzufallen. Drücke <kbd>H</kbd> (oder klicke **Akkorde** in der Transportleiste), um die Akkordbegleitung ein- oder auszuschalten.
 - **Taktweise springen:** Drücke <kbd>Pfeil links</kbd> und <kbd>Pfeil rechts</kbd>, um Takt für Takt zurück und vor zu springen, oder <kbd>Home</kbd>, um direkt zum Anfang zu springen.
+- **Abspielen mit:** die Auswahl neben **Chords** spielt ab dem Cursor Audio zusammen mit der Pianorolle. **Mit dem Take** spielt den Take selbst; **Mit der Aufnahme** spielt die Aufnahme, aus der ein Cover oder Instrumental entstand, und folgt deren eigenen Beats, damit ein gespieltes Tempo im Takt bleibt. Hilfreich bei einem Song, den du nicht kennst.
 
 #### Tastenkürzel {#keyboard-shortcuts}
 
@@ -967,6 +969,8 @@ Erwarte einen guten Entwurf statt einer Abschrift. Gemessen an den echten Wörte
 
 **Bei einem Korpus-Song werden beide Versionen aufbewahrt.** Wenn beide vorhanden sind, zeigt das Prüffenster des Songs **Wörter aus** mit jeder Version und ihrer Wortzahl, standardmäßig die des externen Modells. Wähle die andere, und ihre Wörter kommen ins Feld. Beim ersten Mal, wenn eine Version gewählt wird, werden ihre Wörter entworfen, was ihre Teile mit dem externen Modell markiert; danach behält jede Version ihre eigenen Wörter, Änderungen und ihren Haken **geprüft**, sodass das Wechseln sofort geht und das Modell nicht aufruft. In den eigenen Zeilen von Whisper wird jedes Wort, das es mehr als achtmal hintereinander wiederholt hat, etwa ein gehaltenes „la“, das es hunderte Male schrieb, auf acht gekürzt.
 
+**Gesprochene Zeilen stehen in Klammern.** Whisper schreibt Sprache genauso auf wie Gesang, daher kann ein gesprochenes Intro oder Gerede in einem Musikvideo im Text eines Covers landen. Eine gehörte Zeile, in deren Nähe die transkribierte Partitur keine gesungene Note hat, wird in Klammern gesetzt, und Wörter in Klammern werden keinen Noten zugeordnet. Prüfe sie: lösche eine gesprochene Zeile, oder nimm die Klammern von einer weg, die gesungen wurde.
+
 ---
 
 ## Instrumentals {#instrumentals}
@@ -1250,6 +1254,8 @@ und drücke **Neu einlesen**, oder drücke **Installieren** und wähle die Datei
 Triggerwort und die empfohlenen Stärken jeder LoRA: Schreib sie in eine `.txt` neben die Datei (siehe **Beschreibungen** unten), und
 die Auswahl zeigt sie und setzt das Triggerwort für dich an den Anfang des Stils. Eine LoRA von anderswo
 ist womöglich in einem Format gespeichert, das diese Engine nicht laden kann: Die Auswahl benennt sie als solche, und sie richtet keinen Schaden an.
+
+Für `audio.cpp` veröffentlichte LoRAs kommen als zwei `.safetensors`-Dateien, die Hälften für den Planner (`-ar`) und den Sound (`-nar`): wähle beide zusammen unter **Installieren** (oder nacheinander, oder ein Zip mit beiden), und sie werden in ein LoRA umgewandelt und zusammengeführt. **Korpora → LoRA über URL importieren** nimmt einen Hugging-Face-Repository-Link oder eine direkte `.safetensors`- oder `.zip`-Adresse und lädt, wandelt und führt sie für dich zusammen.
 
 Jede LoRA trägt die Lizenz ihres Autors, die diese Sets als CC BY-NC 4.0 angeben: persönliche und nicht kommerzielle
 Nutzung, wie die eigenen Gewichte von YuE2. Lies die Lizenz auf der Seite einer LoRA, bevor du sie benutzt oder teilst, was sie
@@ -1677,6 +1683,8 @@ Die Player-Leiste bleibt in der Bibliothek, in Playlists, im Editor und in Jam u
 **Einen Teil wiederholen.** Drücke **A–B** am Anfang eines Teils, etwa eines Refrains, und noch einmal an seinem Ende: Der Teil wird in der Wellenform hinterlegt und läuft in Schleife. Ein weiteres **A–B** gibt ihn wieder frei. Ein anderer Take beginnt ohne gesetzten Teil.
 
 **C, J und A.** Sobald ein Take gewählt ist, erscheinen **C**, **J** und **A** unten links neben **?**, **M** und **V**: **C** schaltet einen live beat-getrackten Woodblock-Klick über der Wiedergabe ein oder aus (folgt dem tatsächlichen Beat-Timing des Audios auf der CPU, mit **Lautstärke der Klick-Spur** von 20 % bis 200 % in den Einstellungen unter Audio, Takes & Stems), **J** öffnet den Take in Jam, **A** in seinem Artwork-Studio, wie die Tasten. **C** leuchtet, solange der Klick aktiv ist, **J**, wenn der Take Jam-Durchgänge hat, **A**, wenn er ein Bild hat.
+
+**Wie der Klick klingt.** Jeder Klick klingt gleich. **Betonung im Klick-Track** in derselben Einstellungsgruppe gibt dem ersten Schlag jedes Takts einen höheren Klick; die Takte werden ohne Kenntnis der Taktart gefunden und können daher an der falschen Stelle liegen. **Klicks pro Schlag** auf zwei fügt in der Mitte zwischen zwei Schlägen einen Klick hinzu, für einen langsamen Song oder einen in halber Geschwindigkeit erkannten Beat. Beides gilt auch für einen gespeicherten Klick-Track.
 
 **Das Ende ausblenden.** Endet ein Take abrupt, drück den Ausblenden-Knopf ganz rechts im Player: Der Take wird über seine letzten Sekunden ausgeblendet, so lang wie unter Einstellungen → Audio, Takes & Stems (**Länge der Ausblendung am Ende**) eingestellt. Ein kleines Fenster öffnet sich, um die Länge zu ändern, oder entferne das Häkchen bei **Ausblenden**, um es abzuschalten. Jeder Take behält seine eigene. Nichts wird ins Audio des Takes geschrieben: Du hörst die Ausblendung beim Abspielen, und eine als FLAC, WAV, MP3, Video oder für eine DAW gespeicherte Datei hat sie.
 

@@ -561,6 +561,7 @@ Lungo il righello in alto, la linea del tempo mostra i numeri di battuta e i con
 
 Nella parte bassa del piano roll, una traccia del testo dedicata allinea ogni sillaba alla melodia vocale:
 - **Adattamento per frasi:** clicca **Abbina testo** per distribuire il testo sulla melodia vocale. L'allineamento rileva i respiri naturali e le pause tra le frasi melodiche, e assegna ogni riga di testo alla sua frase senza far scivolare parole oltre le pause nelle battute seguenti. Le parole di più sillabe vengono divise in modo pulito tra le note.
+- **Allinea alla take:** mette ogni parola sulla nota su cui la take la canta davvero, in base a quando si sente. La prima volta la voce della take viene separata e le sue parole ascoltate, il che può richiedere qualche minuto (l’indicatore di lavoro mostra a che punto è); poi è rapido. Le note cantate su qualcosa che il testo non ha, come un ad-lib, restano senza parola. Serve una take con audio, in una lingua che Whisper capisce.
 - **Modificare le sillabe:** clicca un'etichetta del testo (o seleziona una nota vocale e premi <kbd>L</kbd>) per modificarne il testo. Se scrivi sillabe separate da spazi o trattini (per esempio `Hel- lo world`), vengono distribuite automaticamente sulle note vocali consecutive.
 - **Evidenziazione al passaggio del mouse:** passare il mouse su un'etichetta del testo evidenzia la nota corrispondente nella griglia, e passarlo su una nota vocale evidenzia la sua etichetta sotto.
 - **Pallina del karaoke:** durante la riproduzione, una pallina animata salta su ogni nota mentre viene cantata, e la sillaba attiva e la nota della griglia si illuminano in tempo reale.
@@ -572,6 +573,7 @@ Premi <kbd>Space</kbd> o clicca **▶ Riproduci** per iniziare a riprodurre dal 
 - **Clic udibile (metronomo):** la riproduzione include per impostazione predefinita un clic udibile, con un colpo di woodblock accentato sul primo movimento di ogni battuta e clic più morbidi sugli altri. Premi <kbd>C</kbd> o <kbd>M</kbd> (o clicca **Clic** nella barra di trasporto) per attivare o disattivare il metronomo in qualsiasi momento.
 - **Accompagnamento armonico degli accordi:** la riproduzione sintetizza caldi pad di accordi polifonici direttamente dalla progressione di accordi della partitura. Anche quando le tracce vocale o strumentale tacciono, lo spazio armonico resta musicale e caldo invece di cadere in un silenzio morto. Premi <kbd>H</kbd> (o clicca **Accordi** nella barra di trasporto) per attivare o disattivare l'accompagnamento degli accordi.
 - **Spostarsi per battute:** premi <kbd>Freccia sinistra</kbd> e <kbd>Freccia destra</kbd> per tornare indietro e andare avanti di una battuta, o <kbd>Home</kbd> per tornare direttamente all'inizio.
+- **Riproduci con:** il menu accanto a **Chords** riproduce l’audio insieme al piano roll dal cursore. **Con la take** riproduce la take stessa; **Con la registrazione** riproduce la registrazione da cui è nata una cover o uno strumentale, seguendo i suoi battiti così che un tempo suonato resti a tempo. Utile per una canzone che non conosci.
 
 #### Scorciatoie da tastiera {#keyboard-shortcuts}
 
@@ -962,6 +964,8 @@ Aspettati una buona bozza più che una trascrizione. Confrontato con il testo ve
 
 **Per una canzone di un corpus si conservano entrambe le versioni.** Quando esistono tutte e due, il pannello di revisione della canzone mostra **Parole da** con ogni versione e il suo numero di parole, quella del modello esterno in uso per impostazione predefinita. Scegli l'altra e le sue parole vanno nel riquadro. La prima volta che si sceglie una versione, il suo testo viene abbozzato, cosa che ne segna le sezioni con il modello esterno; dopo, ogni versione tiene le proprie parole, modifiche e casella **controllato**, quindi passare dall'una all'altra è immediato e non chiama il modello. Nei versi di Whisper, ogni parola ripetuta più di otto volte di fila, come un «la» tenuto che ha scritto centinaia di volte, è ridotta a otto.
 
+**Le righe parlate sono tra parentesi.** Whisper trascrive il parlato come il cantato, quindi un’introduzione parlata o i dialoghi di un videoclip possono finire nel testo di una cover. Una riga ascoltata senza note cantate vicine nella partitura trascritta viene messa tra parentesi, e le parole tra parentesi non vengono assegnate alle note. Controllale: elimina una riga parlata, o togli le parentesi da una che era cantata.
+
 ---
 
 ## Strumentali {#instrumentals}
@@ -1246,6 +1250,8 @@ e premi **Ricarica**, oppure premi **Installa** e scegli il file. La pagina del 
 parola chiave e le intensità suggerite di ogni LoRA: scrivile in un `.txt` accanto al file (vedi **Descrizioni** più avanti) e
 il selettore le mostra, e mette la parola chiave all'inizio dello Stile per te. Una LoRA presa altrove
 può essere salvata in un formato che questo motore non sa caricare: il selettore la segnala come tale, e non fa alcun danno.
+
+I LoRA pubblicati per `audio.cpp` arrivano come due file `.safetensors`, le metà Planner (`-ar`) e Sound (`-nar`): scegli entrambi insieme in **Installa** (o uno dopo l’altro, o uno zip con tutti e due) e vengono convertiti e uniti in un solo LoRA. **Corpus → Importa LoRA da URL** accetta il link di un repository Hugging Face, o un indirizzo diretto a un `.safetensors` o `.zip`, e li scarica, converte e unisce per te.
 
 Ogni LoRA porta la licenza del suo autore, che questi set indicano come CC BY-NC 4.0: uso personale e non
 commerciale, come i pesi stessi di YuE2. Leggi la licenza sulla pagina di una LoRA prima di usarla, o di condividere ciò che
@@ -1672,6 +1678,8 @@ La barra del lettore rimane visibile in fondo allo schermo in libreria, playlist
 **Ripetere una parte.** Premi **A–B** all'inizio di una parte, per esempio un ritornello, e di nuovo alla fine: la parte viene ombreggiata sulla forma d'onda e suona a ciclo. Premi **A–B** ancora una volta per lasciarla. Un altro take parte senza nessuna parte impostata.
 
 **C, J e A.** Scelto un take, **C**, **J** e **A** compaiono in basso a sinistra accanto a **?**, **M** e **V**: **C** attiva o disattiva un click woodblock dal vivo rilevato sui battiti sopra la riproduzione (seguendo il tempo reale dei battiti dell'audio sulla CPU, con **Volume della traccia click** dal 20% al 200% in Impostazioni sotto Audio, take e stem), **J** apre il take in Jam e **A** nel suo studio artwork, come i tasti. **C** è acceso mentre il click è attivo, **J** si accende quando il take ha passate Jam, **A** quando ha un'immagine.
+
+**Come suona il click.** Ogni click suona uguale. **Accenti della traccia click**, nello stesso gruppo delle Impostazioni, dà al primo battito di ogni battuta un click più acuto; le battute vengono trovate senza conoscere il tempo in chiave, quindi possono cadere nel punto sbagliato. **Click per battito** su due aggiunge un click a metà tra ogni coppia di battiti, per una canzone lenta o un ritmo rilevato a metà velocità. Entrambi valgono anche per una traccia click salvata.
 
 **Dissolvenza finale.** Quando un take si interrompe di colpo, premi il pulsante di dissolvenza all’estrema destra del lettore: il take sfuma sugli ultimi secondi, per la durata impostata in Impostazioni → Audio, take e stem (**Durata della dissolvenza finale**). Si apre una piccola finestra per cambiare la durata, oppure togli la spunta a **Dissolvenza** per disattivarla. Ogni take tiene la sua. Nell’audio del take non si scrive nulla: senti la dissolvenza in riproduzione, e un file salvato come FLAC, WAV, MP3, video o per una DAW la contiene.
 
