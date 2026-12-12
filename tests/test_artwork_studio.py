@@ -560,7 +560,7 @@ def test_frontend_artwork_studio_modal_hotkey_and_module():
     assert '<kbd>A</kbd>' in html
 
     # app.js hotkey A, Escape order, and studio entry points
-    assert "'meivntsdja'.indexOf(key)" in app_js
+    assert "'meivntsdjac'.indexOf(key)" in app_js
     assert "window.ArtworkStudio.toggleForTake(take)" in app_js
     assert "window.ArtworkStudio.openForTake(edTake)" in app_js
     esc_settings = app_js.index("event.key === 'Escape' && !$('settings-modal').classList.contains('hidden')")

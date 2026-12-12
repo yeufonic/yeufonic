@@ -8,8 +8,8 @@ from test_artwork_studio import upload  # noqa: E402
 
 
 def test_j_and_a_follow_the_chosen_take(page, app_server):
-    order = page.evaluate("() => Array.from(document.querySelectorAll('.transport > button')).slice(0, 5).map(b => b.id)")
-    assert order == ["btn-hotkeys", "btn-jam-take", "btn-art-take", "btn-fx-rack", "btn-visualizer"]
+    order = page.evaluate("() => Array.from(document.querySelectorAll('.transport > button')).slice(0, 6).map(b => b.id)")
+    assert order == ["btn-hotkeys", "btn-click-take", "btn-jam-take", "btn-art-take", "btn-fx-rack", "btn-visualizer"]
 
     song = make_song(page, app_server)
     upload(page, app_server, song["id"], (30, 90, 160))
