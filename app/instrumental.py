@@ -397,6 +397,52 @@ def trim_added_silence(abc: str, seconds: float) -> str:
     return "\n".join(out) + ("\n" if abc.endswith("\n") else "")
 
 
+def trim_padded_pickup(abc: str) -> str:
+    """The score without the bar of rest a transcription can open with.
+
+    The transcriber starts the score at the first beat it hears.  When it takes that beat for the last beat of a bar
+    (a pickup), it fills the bar out with rests before it, so the score opens with a bar the recording does not have
+    and everything after it sits a bar later than it is heard: the piano roll's words trail the singing, and a DAW's
+    MIDI starts late.  Such a bar has no notes in any voice and a chord only after its first rest.  A first bar with
+    no chord at all is left alone: that can be a real bar of drums before the harmony comes in."""
+    lines = (abc or "").split("\n")
+    body = next((i + 1 for i, line in enumerate(lines) if line.startswith("K:")), None)
+    if body is None:
+        return abc
+    blocks = _voice_blocks(lines[body:])
+    bars: dict[str, list[str]] = {}
+    for block in blocks:
+        if isinstance(block, list):
+            bars.setdefault(block[0], []).extend(text for kind, text in _tokens(block[2]) if kind == "bar")
+    if not bars or any(len(found) < 2 for found in bars.values()):
+        return abc
+    firsts = [found[0] for found in bars.values()]
+    if any(_has_notes(bar) for bar in firsts):
+        return abc
+    if not any(re.match(r"\s*z", bar) and '"' in bar for bar in firsts):
+        return abc
+    out, cut = lines[:body], set()
+    for block in blocks:
+        if not isinstance(block, list):
+            out.append(block)
+            continue
+        if block[0] in cut:
+            out += [block[1], *block[2]]
+            continue
+        tokens = _tokens(block[2])
+        at = next((i for i, (kind, _) in enumerate(tokens) if kind == "bar"), None)
+        if at is None:
+            out += [block[1], *block[2]]
+            continue
+        cut.add(block[0])
+        kept = tokens[:at] + tokens[at + 1:]
+        if any(kind == "bar" for kind, _ in kept):
+            out += [block[1], *_lines(kept)]
+    while len(out) > body and not out[-1].strip():
+        out.pop()
+    return "\n".join(out) + ("\n" if abc.endswith("\n") else "")
+
+
 def duration_of(src: Path) -> float:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)],

@@ -418,3 +418,41 @@ def test_a_cover_rendered_as_a_song_is_a_new_song_beside_the_cover(client, monke
     assert words.status_code == 200, words.text
     assert one("SELECT kind, source_id FROM takes WHERE id = ?", (words.json()["id"],)) == {"kind": "song", "source_id": None}
     drain()
+
+
+PICKUP = """X:1
+M:4/4
+L:1/16
+Q:1/4=100
+V: Vocal
+V: Ins
+K:C
+% intro
+V: Vocal
+z12"C"z4|"C"z16|"G"z16|
+V: Ins
+Z|c4e4g4e4|d4B4G4B4|
+% verse
+V: Vocal
+"C"z4c2d2e4z4|"G"d4B4z8|
+V: Ins
+Z2|
+"""
+
+
+def test_trim_padded_pickup_takes_off_the_empty_opening_bar():
+    out = instrumental.trim_padded_pickup(PICKUP)
+    assert out != PICKUP
+    assert score.problems(out) == []
+    vocal = out.split("% intro\nV: Vocal\n")[1].splitlines()[0]
+    assert vocal.startswith('"C"z16|"G"z16|')
+    assert "\nV: Ins\nc4e4g4e4|d4B4G4B4|\n" in out
+    assert "% verse" in out and '"C"z4c2d2e4z4|' in out          # the rest of the song as it was
+    assert instrumental.trim_padded_pickup(out) == out              # only the one bar
+
+
+def test_trim_padded_pickup_leaves_a_real_opening_bar():
+    drums = PICKUP.replace('z12"C"z4|', "z16|")                     # no chord at all: maybe a bar of drums
+    assert instrumental.trim_padded_pickup(drums) == drums
+    sung = PICKUP.replace('z12"C"z4|', 'z12"C"G4|')                 # a sung pickup is music
+    assert instrumental.trim_padded_pickup(sung) == sung

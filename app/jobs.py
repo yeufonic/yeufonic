@@ -1582,6 +1582,11 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
             log.info("Transcription of '%s': took off the rest bars at the end that the added silence became",
                      record.get("title") or ref_id)
             abc = trimmed
+        opened = instrumental.trim_padded_pickup(abc)
+        if opened != abc:
+            log.warning("Transcription of '%s': took off the empty bar it opened with, which put the score a bar "
+                        "behind the recording", record.get("title") or ref_id)
+            abc = opened
         if record.get("origin") == "recording":
             sung = instrumental.tune_on_voice(abc)
             if sung != abc:
@@ -3983,6 +3988,10 @@ async def run_cover_lyrics(source_id: str) -> None:
             return
         progress(0.97, "Laying the words out")
         sections = identities.score_sections(source["abc"] or "")
+        lines, spoken = identities.mark_spoken(lines, source["abc"] or "")
+        if spoken:
+            log.warning("Lyrics for '%s': %d heard line(s) with no singing in the score under them were put in "
+                        "brackets as spoken, so they are not matched to the notes", source_title, spoken)
         text = await asyncio.to_thread(identities.tag_lyrics, lines, sections, seconds)
         execute("UPDATE sources SET lyrics = ?, lyrics_state = 'done', lyrics_stage = NULL,"
                 " lyrics_progress = 1, lyrics_method = ? WHERE id = ?", (text, method, source_id))

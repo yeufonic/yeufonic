@@ -83,3 +83,54 @@ def test_a_recording_offers_the_words_last_used_for_a_cover_of_it(client, tmp_pa
     body = client.get(f"/api/sources/{source_id}/lyrics").json()
     assert body["last_used"] == "[Verse]\nnewer words"
     assert body["lyrics"] is None                      # nothing was heard: the two are kept apart
+
+
+SPOKEN_SCORE = """X:1
+M:4/4
+L:1/8
+Q:1/4=120
+V: Vocal
+V: Ins
+K:C
+% intro
+V: Vocal
+z8|z8|z8|z8|
+V: Ins
+c2e2g2e2|c2e2g2e2|c2e2g2e2|c2e2g2e2|
+% verse
+V: Vocal
+c2d2e2z2|e2d2c2z2|c2d2e2z2|e2d2c4|
+V: Ins
+Z4|
+"""
+
+
+def test_vocal_onsets_follow_the_tempo():
+    from app import identities
+    onsets = identities.vocal_onsets(SPOKEN_SCORE)
+    assert len(onsets) == 12
+    assert onsets[0] == 8.0                       # four bars of 4/4 at 120 come before the first sung note
+    assert onsets[1] == 8.5
+
+
+def test_lines_with_no_singing_under_them_are_bracketed_as_spoken():
+    from app import identities
+    lines = [{"start": 1.0, "end": 4.0, "text": "here is a tale about a lantern"},
+             {"start": 8.0, "end": 9.8, "text": "glass bells ring"},
+             {"start": 12.0, "end": 15.5, "text": "over the harbour wall"}]
+    marked, count = identities.mark_spoken(lines, SPOKEN_SCORE)
+    assert count == 1
+    assert marked[0]["text"] == "(here is a tale about a lantern)" and marked[0]["spoken"]
+    assert [m["text"] for m in marked[1:]] == ["glass bells ring", "over the harbour wall"]
+    # A line already in brackets, a single word, or a score with no tempo are left as they are.
+    assert identities.mark_spoken([{"start": 1.0, "end": 2.0, "text": "hey"}], SPOKEN_SCORE)[1] == 0
+    assert identities.mark_spoken(lines, SPOKEN_SCORE.replace("Q:1/4=120\n", ""))[1] == 0
+
+
+def test_a_bracketed_line_is_not_matched_to_notes():
+    from app import aligner
+    lyrics = "[Intro]\n(here is a tale about a lantern)\n\n[Verse]\nglass bells ring out\nover the harbour wall\n"
+    out = aligner.align_lyrics_to_abc(SPOKEN_SCORE, lyrics, name_sections=True)
+    words = " ".join(line[2:] for line in out.splitlines() if line.startswith("w:"))
+    assert "lan" not in words and "tale" not in words
+    assert words.split()[0] == "glass"

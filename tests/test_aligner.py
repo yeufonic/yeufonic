@@ -25,6 +25,13 @@ def test_split_word_syllables_silent_e_and_suffixes():
     # Silent e before -ful
     assert aligner.split_word_syllables("careful") == ["care-", "ful"]
 
+    # Silent e before a final s or 's: one syllable, so each later word stays on its own note
+    for word in ("wakes", "times", "smiles", "there's", "there\u2019s", "lives"):
+        assert aligner.split_word_syllables(word) == [word], word
+    # ...but sounded after s, x, z, c, g, ch, sh, and in a consonant-le
+    for word in ("dances", "boxes", "pages", "wishes", "horses", "tables"):
+        assert len(aligner.split_word_syllables(word)) == 2, word
+
 
 def test_split_word_syllables_punctuation_and_hyphens():
     """Verify punctuation and pre-existing hyphens are preserved."""

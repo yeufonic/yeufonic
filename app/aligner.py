@@ -56,6 +56,15 @@ def split_word_syllables(word: str) -> list[str]:
             before_e = lower_core[-3] if len(lower_core) >= 3 else ""
             if before_e and before_e not in ("t", "d"):
                 indices.pop()
+        # Silent 'e' before a final s or 's (e.g. wakes, times, there's), but sounded after s, x, z, c, g, ch or sh
+        # (dances, boxes, pages, wishes) and in a consonant-le (tables)
+        elif last_v["str"].lower() == "e" and re.search(r"[^aeiouy]e(s|'s|\u2019s)$", lower_core) \
+                and last_v["end"] == len(core) - len(re.search(r"(s|'s|\u2019s)$", lower_core).group(0)):
+            before = lower_core[last_v["start"] - 1]
+            two = lower_core[max(0, last_v["start"] - 2):last_v["start"]]
+            cons_le = before == "l" and last_v["start"] >= 2 and not re.match(r"[aeiouy]", lower_core[last_v["start"] - 2])
+            if before not in "sxzcg" and two not in ("ch", "sh") and not cons_le:
+                indices.pop()
         # Silent 'e' before suffixes -ment, -ful, -less, -ly, -ness (e.g. movement, lovely, careful)
         else:
             suf_m = re.match(r"^([a-z]+[aeiouy][a-z]*e)(ment|ful|less|ly|ness)$", lower_core)
@@ -685,7 +694,13 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     assigned_count = 0
     bar_to_section_tag: dict[int, str] = {}
     has_explicit_lyric_sections = any(bool(s.get("name")) for s in lyric_sections)
-    if vocal_score_sections and lyric_sections and len(vocal_score_sections) != len(lyric_sections):
+    # The same count of sections can still be out of step: a heard line that runs across a section's end is filed
+    # under the next one, so one section has more words than its notes and the one before it is left short.  A
+    # section whose words cannot fit its notes is that sign, and the words are then fitted to the whole melody too.
+    overflow = len(vocal_score_sections) == len(lyric_sections) and any(
+        len(tokenize_lyric_lines(lsec["lines"])) > sum(1 for n in ssec["notes"] if not n.get("tied_from_prev"))
+        for lsec, ssec in zip(lyric_sections, vocal_score_sections))
+    if vocal_score_sections and lyric_sections and (len(vocal_score_sections) != len(lyric_sections) or overflow):
         # The score's sections were guessed from rests and the lyrics' from their headings, and
         # they rarely agree.  Sharing the lyric sections out by count puts a line in the wrong
         # place and every later one follows, so the words are fitted to the whole melody at once.

@@ -740,6 +740,74 @@ def merged_spans(bounds: list[tuple[str, float, float]]) -> list[tuple[str, floa
     return merged
 
 
+# A heard line counts as spoken when the score has no sung note from this long before it starts to this long after it
+# ends.  Sung lines are dense with notes, so the margin only has to cover the score drifting from the recording (a
+# tempo that wanders, the transcriber's first beat) without calling a line beside the singing spoken.
+SPOKEN_MARGIN = 2.0
+_ABC_EVENT = re.compile(r'"[^"]*"|![^!]*!|\[[A-Za-z]:[^\]]*\]|(?P<acc>[\^_=]*)(?P<pitch>[A-Ga-gzxZ])(?P<oct>[,\']*)'
+                        r'(?P<len>\d*(?:/+\d*)*)')
+
+
+def vocal_onsets(abc: str, voice_name: str = "Vocal") -> list[float]:
+    """When each note of the score's sung voice starts, in seconds from the score's start, at its tempo."""
+    from . import music
+    text = abc or ""
+    tempo = re.search(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+(?:\.\d+)?)", text, re.M)
+    unit = re.search(r"^L:\s*(\d+)/(\d+)", text, re.M)
+    meter = re.search(r"^M:\s*(\d+)/(\d+)", text, re.M)
+    if not tempo:
+        return []
+    beat = int(tempo.group(1)) / int(tempo.group(2))            # the beat in whole notes
+    seconds_per_whole = 60.0 / float(tempo.group(3)) / beat
+    length = int(unit.group(1)) / int(unit.group(2)) if unit else 1 / 8
+    bar = int(meter.group(1)) / int(meter.group(2)) if meter else 1.0
+    out, at, voice, started = [], 0.0, None, False
+    for raw in text.splitlines():
+        line = raw.strip()
+        v = re.match(r"^V:\s*(\S+)", line)
+        if v:
+            voice = v.group(1)
+            started = True
+            continue
+        if not started or voice != voice_name or not line or line.startswith("%") or re.match(r"^[A-Za-z]:", line):
+            continue
+        for found in _ABC_EVENT.finditer(line):
+            pitch = found.group("pitch")
+            if not pitch:
+                continue
+            if pitch == "Z":
+                at += bar * int(found.group("len") or 1)
+                continue
+            if pitch not in "zx":
+                out.append(at * seconds_per_whole)
+            at += length * music.parse_abc_length(found.group("len"))
+    return out
+
+
+def mark_spoken(lines: list[dict], abc: str) -> tuple[list[dict], int]:
+    """The heard lines, with each one the score has no singing under put in brackets, and how many.
+
+    Whisper writes down speech as readily as singing: a spoken introduction, or talk in a music video, lands in the
+    lyrics and is then matched to the sung notes, pushing every later word out of place.  The transcriber writes
+    notes only where it hears a melody, so a line with no sung note near it was most likely spoken.  Brackets keep
+    it in the lyrics for the person to judge, and the score's word matching (here and in the piano roll) passes over
+    bracketed words."""
+    onsets = vocal_onsets(abc)
+    if not onsets:
+        return lines, 0
+    out, count = [], 0
+    for line in lines:
+        text = (line.get("text") or "").strip()
+        start, end = line.get("start"), line.get("end")
+        if (text and start is not None and end is not None and not text.startswith("(")
+                and len(text.split()) >= 2
+                and not any(start - SPOKEN_MARGIN <= t <= end + SPOKEN_MARGIN for t in onsets)):
+            line = {**line, "text": f"({text})", "spoken": True}
+            count += 1
+        out.append(line)
+    return out, count
+
+
 def tag_lyrics(lines: list[dict], sections: list[tuple[str, float]], duration: float) -> str:
     """Each sung line under the section playing when it starts, by SheetSage's
     sections (see section_spans).  Without sections (or when SheetSage only marks
