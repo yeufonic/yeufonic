@@ -37,6 +37,15 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **A cover from a MIDI file follows the sections of its lyrics.** A MIDI file's sections are guessed from where the
+  singing rests, so a song sung almost without a break came in as a few long sections. The render pairs each section
+  of the lyrics with a section of the score in order, so with fewer sections it sang one section's words to another
+  section's tune. When the lyrics have headings and their sections do not match the score's, the score is now cut
+  where each section of the words starts, every part at the same bar, and each piece takes the heading's name. The
+  notes, the words under them and the length stay as they were. The same applies to a cover of a hummed recording.
+
 ## 0.0.88 (2026-12-12)
 
 - **Play the take or the recording along with the piano roll.** A **Play with** choice beside **Chords** plays audio

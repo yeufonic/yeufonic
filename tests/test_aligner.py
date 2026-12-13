@@ -292,3 +292,38 @@ def test_the_scores_own_section_names_survive_lyrics_that_are_headed_by_cues():
     lyrics = "[strings]\nOne two three four\nFive six seven eight\n[full orchestra]\nNine ten eleven twelve\nLast line of the song\n"
     names = [line[1:].strip() for line in aligner.align_lyrics_to_abc(abc, lyrics).splitlines() if line.startswith("% ")]
     assert names == ["intro", "chorus"]
+
+
+def test_a_midi_score_with_fewer_sections_than_the_words_is_cut_where_each_starts():
+    """A MIDI file's sections are guessed from its rests, and one long run of singing comes in as one section.  The
+    render pairs the words' sections with the score's in order, so the score is cut where each section of the words
+    starts, every voice at the same bar, with no note or word lost."""
+    vocal = "C4D4E4F4|G4A4G4z4|E4D4C4D4|E4E4E4z4|G4G4A4A4|G4F4E4z4|C4C4D4D4|E4D4C4z4|"
+    ins = "[CEG]16|[CEG]16|[FAc]16|[CEG]16|[CEG]16|[GBd]16|[FAc]16|[CEG]16|"
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=100\nK:C\n% verse\nV: Vocal\n" + vocal + "\nV: Ins\n" + ins + "\n"
+           "% outro\nV: Vocal\nC4z12|z16|\nV: Ins\n[CEG]16|[CEG]16|\n")
+    lyrics = ("[Verse 1]\nPaper lanterns float above\nover the quiet bay\n\n"
+              "[Chorus]\nglow on, glow on\ncarry me home\n\n[Verse 2]\nhere the tide is low\n")
+    out = aligner.align_lyrics_to_abc(abc, lyrics, name_sections=True)
+    names = [line for line in out.splitlines() if line.startswith("% ")]
+    assert names == ["% verse", "% chorus", "% verse"]
+
+    def bars(text, voice):
+        found, current = [], None
+        for line in text.splitlines():
+            raw = line.strip()
+            if raw.startswith("V:"):
+                current = raw[2:].split()[0]
+            elif raw and current == voice and not raw.startswith(("%", "w:")) and not raw[:2].endswith(":"):
+                found += [b for b in raw.split("|") if b.strip()]
+        return found
+
+    assert bars(out, "Vocal") == bars(abc, "Vocal") and bars(out, "Ins") == bars(abc, "Ins")
+    assert aligner.score_words(out) == aligner._letters(" ".join(lyrics.splitlines()[1:3] + lyrics.splitlines()[5:7]
+                                                                  + lyrics.splitlines()[9:10]))
+    # Each section's words start in it: the chorus's first word is in the chorus.
+    chorus = out.split("% chorus")[1].split("% verse")[0]
+    assert next(line for line in chorus.splitlines() if line.startswith("w:"))[2:].split()[0] == "glow"
+    # A score whose own sections are kept (not a MIDI import) is not cut.
+    assert [line for line in aligner.align_lyrics_to_abc(abc, lyrics).splitlines() if line.startswith("% ")] == \
+        ["% verse", "% outro"]

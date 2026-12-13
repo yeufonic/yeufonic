@@ -693,6 +693,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     # Assign lyric sections monotonically to vocal score sections
     assigned_count = 0
     bar_to_section_tag: dict[int, str] = {}
+    lyric_starts: dict[int, int] = {}
     has_explicit_lyric_sections = any(bool(s.get("name")) for s in lyric_sections)
     # The same count of sections can still be out of step: a heard line that runs across a section's end is filed
     # under the next one, so one section has more words than its notes and the one before it is left short.  A
@@ -712,6 +713,11 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         sung_notes = [n for s in vocal_score_sections for n in s["notes"]]
         assigned_count += assign_lyrics_to_vocal_notes(all_lines, sung_notes or vocal_notes, ticks_per_bar, owners)
         if has_explicit_lyric_sections:
+            # Where each lyric section's first word is sung: a MIDI import's score is cut there (split_score_at).
+            for n in sorted(sung_notes or vocal_notes, key=lambda n: n["start_tick"]):
+                owner = n.get("lyric_section")
+                if owner is not None and n.get("lyric") not in ("", "_") and owner not in lyric_starts:
+                    lyric_starts[owner] = n["bar"]
             for si, sec_item in enumerate(vocal_score_sections):
                 for n in sec_item["notes"]:
                     if n.get("lyric_section") is not None and n.get("lyric") not in ("", "_"):
@@ -808,4 +814,99 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         else:
             out_lines.append(l_content)
 
-    return "\n".join(out_lines) + "\n"
+    fitted = "\n".join(out_lines) + "\n"
+    if name_sections and len(lyric_starts) > 1:
+        # A guessed score whose sections do not match the lyrics' (a MIDI file's are guessed from its rests, and the
+        # words were fitted to the whole melody above): the render pairs the words' sections with the score's in
+        # order, so it sang one section's words to another's tune.  The score is cut where each section of the words
+        # starts, and each piece takes that section's name.
+        cuts, last = [], -1
+        for owner in sorted(lyric_starts):
+            bar = lyric_starts[owner]
+            if bar > last:
+                cuts.append((bar, clean_section_tag(lyric_sections[owner].get("name", ""))))
+                last = bar
+        fitted = split_score_at(fitted, cuts) or fitted
+    return fitted
+
+
+BARS_PER_LINE = 4
+
+
+def split_score_at(abc_text: str, cuts: list[tuple[int, str]]) -> str | None:
+    """The score with its sections cut at `cuts` ((bar, name), bars counted from 0) instead of where they were; the
+    sections before the first cut are kept as they are.  Every voice is cut at the same bar and keeps its notes, and
+    the Vocal voice its words.  None for a score laid out other than as a MIDI import writes one (each section's
+    voices in plain bars, the same number in each), which is left as it is."""
+    if not cuts:
+        return None
+    head: list[str] = []
+    sections: list[dict[str, Any]] = []      # {"name", "start"}: where each existing section starts, in bars
+    bars: dict[str, list[str]] = {}
+    words: list[str | None] = []             # the Vocal voice's words, bar by bar
+    order: list[str] = []
+    voice = None
+    last_vocal: list[int] = []
+    for line in abc_text.splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        if raw.startswith("%"):
+            if order and len({len(b) for b in bars.values()}) != 1:
+                return None
+            sections.append({"name": raw, "start": len(bars.get(order[0], [])) if order else 0})
+            voice = None
+            continue
+        if not sections:
+            head.append(line)
+            continue
+        if raw.startswith("V:"):
+            voice = (raw[2:].split() or [""])[0]
+            if voice not in bars:
+                if sections[-1]["start"] and order:
+                    return None              # a voice that starts late: not a layout this knows
+                bars[voice] = []
+                order.append(voice)
+            continue
+        if raw.startswith("w:"):
+            if voice != "Vocal" or not last_vocal:
+                return None
+            groups = raw[2:].split("|")
+            if groups and not groups[-1].strip():
+                groups = groups[:-1]
+            if len(groups) != len(last_vocal):
+                return None
+            for index, group in zip(last_vocal, groups):
+                words[index] = group.strip()
+            last_vocal = []
+            continue
+        if re.match(r"^[A-Za-z]:", raw) or voice is None or "::" in raw or ":|" in raw or "|:" in raw or "[|" in raw:
+            return None                      # a field in the body, repeats or endings: left as it is
+        pieces = [b for b in raw.split("|") if b.strip()]
+        start = len(bars[voice])
+        bars[voice].extend(b.strip() for b in pieces)
+        if voice == "Vocal":
+            words.extend([None] * len(pieces))
+            last_vocal = list(range(start, start + len(pieces)))
+    if "Vocal" not in bars or len({len(b) for b in bars.values()}) != 1:
+        return None
+    total = len(bars["Vocal"])
+    first = cuts[0][0]
+    starts = [(sec["start"], sec["name"]) for sec in sections if sec["start"] < first]
+    starts += [(bar, f"% {name}") for bar, name in cuts if 0 <= bar < total]
+    if not starts or starts[0][0] != 0:
+        return None
+    out = list(head)
+    for i, (start, name) in enumerate(starts):
+        end = starts[i + 1][0] if i + 1 < len(starts) else total
+        out.append(name)
+        for voice in order:
+            out.append(f"V: {voice}")
+            for at in range(start, end, BARS_PER_LINE):
+                upto = min(end, at + BARS_PER_LINE)
+                out.append("|".join(bars[voice][at:upto]) + "|")
+                if voice == "Vocal":
+                    said = [words[k] or "" for k in range(at, upto)]
+                    if any(said):
+                        out.append("w: " + " | ".join(said) + " |")
+    return "\n".join(out) + "\n"
