@@ -2680,7 +2680,14 @@
       beats = beats && beats.length > 1 ? beats : null;
       var firstTick = Infinity;
       for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
-      (this.model.chords || []).forEach(function (ch) { firstTick = Math.min(firstTick, ch.barIndex * ticksPerBar + ch.tickInBar); });
+      var firstChord = Infinity;
+      (this.model.chords || []).forEach(function (ch) { firstChord = Math.min(firstChord, ch.barIndex * ticksPerBar + ch.tickInBar); });
+      // A chord named at the start of a bar whose only notes are a pickup later in it (as a MIDI import writes its
+      // opening bar) is not played: the render opens on the pickup.  A chord over whole bars before the first note
+      // still sets the start, as it always has.
+      if (firstChord < firstTick && (!isFinite(firstTick) || Math.floor(firstChord / ticksPerBar) !== Math.floor(firstTick / ticksPerBar))) {
+        firstTick = firstChord;
+      }
       if (!isFinite(firstTick)) { firstTick = 0; }
       if (!beats) {
         var lead = skipLead ? Math.floor(firstTick / ticksPerBar) * ticksPerBar : 0;

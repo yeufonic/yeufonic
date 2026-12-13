@@ -45,6 +45,9 @@ cannot creep back in.
   section's tune. When the lyrics have headings and their sections do not match the score's, the score is now cut
   where each section of the words starts, every part at the same bar, and each piece takes the heading's name. The
   notes, the words under them and the length stay as they were. The same applies to a cover of a hummed recording.
+- **The piano roll in step with a take that opens on a pickup.** A score from a MIDI file names the chord of its first
+  bar even when only a pickup is sung there. Playing the roll with the take, and Match to Take, counted from that
+  chord, so the words ran a few beats behind the singing. They now count from the pickup.
 
 ## 0.0.88 (2026-12-12)
 

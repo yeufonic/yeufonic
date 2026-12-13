@@ -1966,3 +1966,22 @@ def test_time_map_puts_a_short_pickup_before_the_audios_first_beat():
     data = run_node_script(js)
     assert abs(data["bar2"] - 0.5) < 1e-6
     assert abs(data["pickup"] - 0.0) < 1e-6
+
+
+def test_time_map_starts_at_the_first_note_not_a_chord_over_an_empty_bar():
+    """A MIDI import names the chord of its opening bar even when only a pickup is sung in it.  The render opens on
+    the pickup, so the take's first beat is the pickup's beat, not the chord's (the words were three beats late)."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+           'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+           "V: Vocal\n"
+           '"C"z12c4|"F"A8c8|G16|\n')
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    const timing = {{ beats: [0.2, 1.0, 1.8, 2.6, 3.4, 4.2, 5.0, 5.8, 6.6], downbeats: [1.0, 4.2] }};
+    const map = PianoRoll._timeMap(timing, true);
+    const tpb = PianoRoll.model.ticksPerBar;
+    console.log(JSON.stringify({{ pickup: map.toAudio(tpb * 3 / 4), bar2: map.toAudio(tpb) }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["pickup"] - 0.2) < 1e-6
+    assert abs(data["bar2"] - 1.0) < 1e-6
