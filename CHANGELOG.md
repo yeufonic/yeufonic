@@ -39,6 +39,20 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Refine: clean render artefacts out of a take.** A page of its own, opened with **R** (a button on every card, and
+  one beside Jam in the player), that takes out the short squeaks, steady whistles, glassy shimmer, hiss, sharp S
+  sounds and harsh upper mids a neural render can leave. Each fix has its own strength (By ear), or three presets set
+  them all (Whole song). Original, Refined and Removed play in step and switch instantly, at the same loudness if
+  asked, and Removed can be lifted to hear what was taken. A spectrogram of what is playing (channel, frequency scale,
+  range, floor and colours to choose) marks where the most was taken out; drag across it to loop a stretch, which is
+  refined again as the settings change and drawn zoomed in. The whole song follows the settings a moment after they
+  stop changing. On a take with mastering, Original and Refined can be heard through its rack. A take keeps its Refine
+  settings, and its R is lit while it has them; **Keep as a new take** adds the refined sound beside it. It works on
+  the take as rendered, on the CPU, with nothing to download.
+- **A normalised take shows it on its speaker button.** The button is lit blue on the card and in the editor while the
+  take is normalised, and a click puts it back to the level it was rendered at. The *Normalised* label is gone from
+  the status line, so a card no longer takes an extra line for it.
+
 - **A cover from a MIDI file follows the sections of its lyrics.** A MIDI file's sections are guessed from where the
   singing rests, so a song sung almost without a break came in as a few long sections. The render pairs each section
   of the lyrics with a section of the score in order, so with fewer sections it sang one section's words to another

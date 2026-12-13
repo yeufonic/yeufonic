@@ -51,7 +51,7 @@ the words column takes its full height: the lyrics box (once there are words in 
 the room, and the player stays at the foot of the column.
 
 The window's top row has the take's own small buttons from its card, larger: Sing again, Variations,
-Try more, Inside, Take out, Normalise and Move, each where the card would show it. Normalise is green
+Try more, Inside, Take out, Normalise and Move, each where the card would show it. Normalise is blue
 while the take is normalised, and a click then puts it back to the level it was rendered at; Inside is
 lit while the take holds others, and closes the window to show them under the take.
 
@@ -1537,6 +1537,31 @@ a zip. They stay until you delete them.
 
 ---
 
+## Refine
+
+A neural render can leave artefacts in its sound: short squeaks and chirps, a thin whistle over the whole song, a
+glassy shimmer in the top end, a wash of hiss. **Refine** cleans them out of a take. Open it with the **R** button on
+the take's card, the **R** beside **J** in the player, or the **R** key.
+
+- **By ear:** turn on the problems you hear and set how hard each fix works. Past 100% a fix goes further than it
+  should, so you can hear what it catches. **Whole song** has three presets, Gentle, Balanced and Firm, which set the
+  By ear sliders for you to fine-tune.
+- **Original, Refined and Removed** (keys 1, 2 and 3) play in step, so switching between them is instant. Removed is
+  only what was taken out: if the voice or the drums are clear in it, the fixes are too strong. **Same loudness**
+  plays Original and Refined at the same level, and **Lift Removed** plays Removed 12 dB louder. On a take with
+  mastering, **Through the mastering** plays Original and Refined through its mastering rack.
+- **The spectrogram** shows the version you are hearing, with a strip under it marking where the most was taken out.
+  Its channel, frequency scale, range, floor and colours can be changed. Drag across it to loop a stretch: the loop
+  follows the settings as you change them, and the picture zooms in on it. **Whole song** goes back.
+- The whole song is refined again a moment after the settings stop changing. Refine works on the take as it was
+  rendered, before mastering and normalising. The take keeps its settings, and its **R** is lit while it has them.
+- **Keep as a new take** adds the refined sound as a new take beside the original and closes Refine. The original is
+  left as it is.
+
+Refine is signal processing on the CPU: nothing is downloaded, and it needs no GPU.
+
+---
+
 ## Stopping, deleting and starting again
 
 What the engine is working on shows in the top bar, beside the name: a pill with the job, its time, a line
@@ -2030,6 +2055,7 @@ bar saying why.
 | M | open the mastering rack for the take; again to close it |
 | E | open the take in the editor |
 | J | open the take in Jam |
+| R | open the take in Refine |
 | A | open the take's Artwork studio; again to close it |
 | I | the take's details: everything it was made with, in words, with **Copy** |
 | N | normalise the take, or undo it if it is normalised |
@@ -2426,14 +2452,14 @@ raised is one the file actually holds — the picker greys out the other.
 
 **A take says *Weak render*.** It came out far quieter than usual all the way through. Some takes
 like that are only quiet; others sound thin or distorted. Click the warning to normalise it, which
-brings it up to the usual loudness and marks it *Normalised*. If it still sounds wrong, try another
+brings it up to the usual loudness and lights its speaker button blue. If it still sounds wrong, try another
 seed, and keep that LoRA's Sound at 0.5 or below. It happens most in covers through a style LoRA
 trained here.
 
 **Normalise volume.** Tick it in the editor and each take made while it is ticked is brought to the
-usual loudness when it finishes, and marked *Normalised*. A take made without it can be normalised
-later with the speaker button at the top of its card. The file as rendered is kept beside it, and
-clicking *Normalised* goes back to it. How loud it is made is set in Settings, under *Normalise to*.
+usual loudness when it finishes, and its speaker button is lit blue. A take made without it can be
+normalised later with that button on its card. The file as rendered is kept beside it, and clicking the
+lit button goes back to it. How loud it is made is set in Settings, under *Normalise to*.
 Unticked, a take keeps the level it was rendered at.
 
 **An instrumental sang.** See *When an instrumental sings* above. It is a model failure; a new seed

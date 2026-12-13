@@ -94,5 +94,9 @@
  "Colour value must be a hex string like #7b5cff": "Color value must be a hex string like #7b5cff",
  "Invalid hex colour: {value}": "Invalid hex color: {value}",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize",
- "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize"
+ "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize",
+ "Refine the chosen take: clean up artefacts": "Refine the chosen take: clean up artifacts",
+ "Refine (R) — Clean up render artefacts: squeaks, whistles, shimmer and hiss": "Refine (R) — Clean up render artifacts: squeaks, whistles, shimmer and hiss",
+ "Colours": "Colors",
+ "Grey": "Gray"
 }

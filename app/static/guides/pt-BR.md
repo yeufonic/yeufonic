@@ -50,7 +50,7 @@ a coluna da letra ganha toda a altura: a caixa da letra (quando já tem palavras
 espaço, e o player fica no pé da coluna.
 
 A linha de cima da janela tem, maiores, os botõezinhos do cartão do take: Cantar de novo, Variações,
-Tentar mais, Dentro, Tirar, Normalizar e Mover, cada um onde o cartão o mostraria. Normalizar fica verde
+Tentar mais, Dentro, Tirar, Normalizar e Mover, cada um onde o cartão o mostraria. Normalizar fica azul
 enquanto o take está normalizado, e um clique então o devolve ao nível em que foi renderizado; Dentro
 acende enquanto o take contém outros, e fecha a janela para mostrá-los sob o take.
 
@@ -1361,6 +1361,32 @@ zip. Ficam até você excluí-los.
 
 ---
 
+## Refinar {#refine}
+
+Um render neural pode deixar artefatos no som: guinchos e chilreios curtos, um assobio fino sobre a música inteira, um
+brilho vítreo nos agudos, uma camada de chiado. **Refinar** os tira de um take. Abra com o botão **R** no cartão do
+take, o **R** ao lado do **J** no player, ou a tecla **R**.
+
+- **De ouvido:** ative os problemas que você ouve e ajuste quanto cada correção age. Acima de 100% uma correção vai além
+  do previsto, para você ouvir o que ela pega. **Música completa** tem três predefinições, Suave, Equilibrado e Firme,
+  que definem os controles de De ouvido para você ajustar depois.
+- **Original, Refinado e Removido** (teclas 1, 2 e 3) tocam juntos, então trocar entre eles é instantâneo. Removido é só
+  o que foi retirado: se a voz ou a bateria aparecem claras nele, as correções estão fortes demais. **Mesmo volume** toca
+  Original e Refinado no mesmo nível, e **Realçar Removido** toca Removido 12 dB mais alto. Num take com masterização,
+  **Com a masterização** toca Original e Refinado pelo rack de masterização dele.
+- **O espectrograma** mostra a versão que você está ouvindo, com uma faixa embaixo marcando onde mais foi retirado. Canal,
+  escala de frequência, faixa, piso e cores podem ser mudados. Arraste sobre ele para repetir um trecho em loop: o loop
+  segue os ajustes enquanto você os muda, e a imagem amplia nele. **Música completa** volta.
+- A música inteira é refinada de novo logo depois que os ajustes param de mudar. Refinar trabalha no take como foi
+  renderizado, antes da masterização e da normalização. O take guarda seus ajustes, e o **R** dele fica aceso enquanto
+  os tiver.
+- **Manter como novo take** adiciona o som refinado como um novo take ao lado do original e fecha o Refinar. O original
+  fica como está.
+
+Refinar é processamento de sinal na CPU: nada é baixado, e não precisa de GPU.
+
+---
+
 ## Parar, excluir e começar de novo {#stopping-deleting-and-starting-again}
 
 O que o motor está fazendo aparece na barra de cima, ao lado do nome: uma pílula com o trabalho, o tempo dele, uma linha
@@ -1744,6 +1770,7 @@ de status dizendo por quê.
 | M | abrir o rack de masterização do take; de novo para fechá-lo |
 | E | abrir o take no editor |
 | J | abrir o take no Jam |
+| R | abrir o take no Refinar |
 | A | abrir o estúdio de artwork do take; de novo para fechar |
 | I | os detalhes do take: tudo com que ele foi feito, em palavras, com **Copiar** |
 | N | normalizar o take, ou desfazer se estiver normalizado |
@@ -2132,14 +2159,14 @@ você aumentou é uma que o arquivo realmente tem — o seletor esmaece a outra.
 
 **Um take diz *Render fraco*.** Ele saiu muito mais baixo que o normal do começo ao fim. Alguns takes
 assim são só baixos; outros soam finos ou distorcidos. Clique no aviso para normalizá-lo, o que
-o leva ao volume habitual e o marca *Normalizado*. Se ainda soar mal, tente outra
+o leva ao volume habitual e acende em azul o botão de alto-falante dele. Se ainda soar mal, tente outra
 seed, e mantenha o Som desse LoRA em 0.5 ou menos. Acontece sobretudo em covers por meio de um LoRA de estilo
 treinado aqui.
 
 **Normalizar o volume.** Marque no editor e cada take feito enquanto estiver marcado é levado ao
-volume habitual ao terminar, e marcado *Normalizado*. Um take feito sem isso pode ser normalizado
+volume habitual ao terminar, e o botão de alto-falante dele acende em azul. Um take feito sem isso pode ser normalizado
 depois com o botão de alto-falante no topo do cartão dele. O arquivo como foi renderizado é guardado ao lado, e
-clicar em *Normalizado* volta a ele. O quão alto ele fica é definido em Configurações, em *Normalizar para*.
+clicar no botão aceso volta a ele. O quão alto ele fica é definido em Configurações, em *Normalizar para*.
 Desmarcado, um take mantém o nível com que foi renderizado.
 
 **Um instrumental cantou.** Veja *Quando um instrumental canta* acima. É uma falha do modelo; uma seed nova

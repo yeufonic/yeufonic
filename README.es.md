@@ -52,6 +52,7 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **LoRAs de estilo:** usa los publicados o, con el motor ComfyUI, entrena los tuyos a partir de una carpeta de canciones.
 - **Voces grabadas:** entrena una voz a partir de tu propio canto o del cantante de un corpus, y haz que cualquier toma se cante con ella (Docker y Windows); consulta [Voces grabadas](#recorded-voices).
 - **Jam:** dale otra vuelta a tus tomas sin parar la música: cambia el sonido, el ambiente, el tempo o el cantante, lanza pasadas cortas que conservan la melodía y los acordes de la canción, y quédate con la que te guste; consulta [Jam](#jam).
+- **Refinar:** quita de cualquier toma los artefactos que puede dejar un render neuronal (chirridos, silbidos, un brillo vidrioso, siseo), y compara el original, la toma refinada y lo que se quitó, con un espectrograma y bucles que siguen los ajustes mientras los cambias; consulta [Refinar](app/static/guides/es-ES.md#refine).
 - **Letras:** créalas a partir de una frase o extráelas de una grabación.
 - **Dúos:** asigna un hombre, una mujer o ambos a cualquier verso de la letra, y la melodía se escribe donde canta esa voz.
 - **Idiomas:** la aplicación y su guía de usuario en quince idiomas, traducidas automáticamente: inglés (EE. UU. y Reino Unido), chino simplificado y tradicional, japonés, coreano, alemán, neerlandés, francés, italiano, ruso, español (España y Latinoamérica) y portugués (Brasil y Portugal).

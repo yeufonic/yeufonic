@@ -52,6 +52,7 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Style-LoRAs:** veröffentlichte nutzen oder, mit der ComfyUI-Engine, eigene aus einem Ordner voller Songs trainieren.
 - **Aufgenommene Stimmen:** eine Stimme aus deinem eigenen Gesang oder dem Sänger eines Korpus trainieren und jeden Take darin singen lassen (Docker und Windows); siehe [Aufgenommene Stimmen](#recorded-voices).
 - **Jam:** gib deinen Takes eine neue Wendung, ohne die Musik anzuhalten: Klang, Stimmung, Tempo oder Stimme ändern, kurze Durchgänge erzeugen, die Melodie und Akkorde des Songs behalten, und den behalten, der dir gefällt; siehe [Jam](#jam).
+- **Verfeinern:** entferne die Artefakte, die ein neuronaler Render hinterlassen kann (Quietschen, Pfeifen, gläsernes Schimmern, Rauschen), aus jedem Take, und vergleiche Original, verfeinerten Take und das Entfernte, mit einem Spektrogramm und Schleifen, die den Einstellungen folgen, während du sie änderst; siehe [Verfeinern](app/static/guides/de-DE.md#refine).
 - **Songtexte:** aus einem Satz entwerfen oder aus einer Aufnahme heraushören.
 - **Duette:** einen Mann, eine Frau oder beide für beliebige Zeilen des Textes vorsehen; die Melodie wird dort gesetzt, wo diese Stimme singt.
 - **Sprachen:** die App und ihre Anleitung in fünfzehn Sprachen, maschinell übersetzt: Englisch (USA und UK), vereinfachtes und traditionelles Chinesisch, Japanisch, Koreanisch, Deutsch, Niederländisch, Französisch, Italienisch, Russisch, Spanisch (Spanien und Lateinamerika) und Portugiesisch (Brasilien und Portugal).

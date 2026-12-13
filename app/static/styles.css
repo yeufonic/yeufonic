@@ -10780,3 +10780,100 @@ html[dir="rtl"] details.block[open] > summary::before { transform: rotate(45deg)
 html[dir="rtl"] .lora-group[aria-expanded="false"] .chev,
 html[dir="rtl"] .sheet-blk.folded .fold-arrow { transform: rotate(90deg); }
 
+
+/* ============================================================================
+   REFINE — clean a take of render artefacts, and hear Original / Refined / Removed (spike: feature/refine)
+   ============================================================================ */
+.refine-modal { padding: 20px; }
+body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
+.refine-shell {
+  width: min(1440px, 100%); max-width: none; height: min(880px, 100%); max-height: 100%;
+  border-radius: 18px; border: 1px solid var(--line); padding: 0; background: var(--bg);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.refine-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.refine-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.refine-mark {
+  font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; font-size: 13px;
+  background: linear-gradient(90deg, var(--accent-a), var(--accent-b)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.refine-take { color: var(--text-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refine-close { background: none; border: 0; color: var(--muted); font-size: 24px; cursor: pointer; line-height: 1; }
+.refine-close:hover { color: var(--text-strong); }
+.refine-body { flex: 1; display: grid; grid-template-columns: 340px 1fr; min-height: 0; }
+.refine-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.refine-side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.refine-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+.refine-actions #refine-keep { width: 100%; }
+.refine-said:empty { display: none; }
+.refine-tabs { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
+.refine-tabs button { flex: 1; background: none; border: 0; border-radius: 7px; padding: 7px 10px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.refine-tabs button.active { background: var(--card-3); color: var(--text-strong); }
+.refine-lead { margin: 0; }
+.refine-fixes { display: flex; flex-direction: column; gap: 6px; }
+.refine-fixes.hidden, .refine-presets.hidden { display: none; }
+.refine-fix {
+  display: grid; grid-template-columns: 1fr 44px; grid-template-areas: "name val" "range range" "hint hint";
+  gap: 4px 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+}
+.refine-fix.on { border-color: rgba(var(--accent-a-rgb), 0.55); }
+.refine-fix-name { grid-area: name; text-align: left; background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.refine-fix.on .refine-fix-name { color: var(--text-strong); }
+.refine-fix-name::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--line); vertical-align: 1px; }
+.refine-fix.on .refine-fix-name::before { background: var(--accent-a); }
+.refine-fix input[type="range"] { grid-area: range; width: 100%; }
+.refine-fix-val { grid-area: val; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.refine-fix-hint { grid-area: hint; }
+.refine-presets { display: flex; flex-direction: column; gap: 8px; }
+.refine-preset {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; cursor: pointer;
+  padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit;
+}
+.refine-preset.active { border-color: var(--accent-a); background: rgba(var(--accent-a-rgb), 0.12); }
+.refine-preset-name { font-weight: 700; color: var(--text-strong); }
+.refine-main { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; min-width: 0; min-height: 0; }
+.refine-ab { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.refine-play {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; font-size: 14px;
+  background: var(--play-bg); color: var(--play-fg);
+}
+.refine-play:hover { background: var(--play-bg-hover); }
+.refine-switch { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.refine-switch button { background: var(--card); border: 0; padding: 8px 16px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.refine-switch button + button { border-left: 1px solid var(--line); }
+.refine-switch button:disabled { opacity: 0.4; cursor: default; }
+.refine-switch button.active.w-original { background: var(--card-3); color: var(--text-strong); }
+.refine-switch button.active.w-refined { background: rgba(var(--good-rgb), 0.22); color: var(--text-strong); }
+.refine-switch button.active.w-removed { background: rgba(232, 84, 72, 0.25); color: var(--text-strong); }
+.refine-time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 90px; }
+.refine-check { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.refine-spec { position: relative; flex: 1; min-height: 220px; padding-left: 40px; }
+.refine-spec canvas { width: 100%; height: 100%; display: block; border-radius: 8px; background: #050308; cursor: crosshair; }
+.refine-axis span { position: absolute; left: 0; width: 34px; text-align: right; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.refine-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.85); pointer-events: none; box-shadow: 0 0 4px rgba(0,0,0,0.6); }
+.refine-hover { position: absolute; right: 8px; top: 8px; background: rgba(0,0,0,0.6); color: #eee; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
+.refine-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.refine-marks-row { display: flex; align-items: center; gap: 0; padding-left: 0; }
+.refine-marks-label { width: 40px; flex: 0 0 40px; font-size: 10px; line-height: 1.1; }
+.refine-marks { flex: 1; height: 28px; border-radius: 6px; background: var(--card); }
+.refine-view { display: flex; flex-wrap: wrap; gap: 12px; padding-left: 40px; }
+.refine-select { display: flex; flex-direction: column; gap: 2px; }
+.refine-tip { padding-left: 40px; margin: 0; font-size: 13.5px; }
+.refine-chiclet-btn.lit {
+  background: linear-gradient(180deg, #0f766e 0%, #115e59 60%, #042f2e 100%);
+  border-color: #2dd4bf; border-bottom-color: #0d9488; color: #ccfbf1;
+}
+.refine-fix.over { border-color: rgba(var(--warn-rgb), 0.7); }
+.refine-fix.over .refine-fix-val { color: var(--warn); }
+.refine-loopbar { display: flex; align-items: center; gap: 14px; min-height: 26px; padding-left: 40px; font-size: 13px; }
+.refine-loop-what { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.refine-loop-clear { padding: 3px 10px; font-size: 12.5px; }
+.refine-sel { position: absolute; background: rgba(255, 255, 255, 0.12); border-left: 1px solid rgba(255,255,255,0.8); border-right: 1px solid rgba(255,255,255,0.8); pointer-events: none; }
+.refine-stale { font-size: 12px; font-weight: 600; color: var(--warn); border: 1px solid rgba(var(--warn-rgb), 0.6); border-radius: 999px; padding: 2px 9px; cursor: help; }
+/* Lit card icons, each its own colour: mastering green, normalised blue, Refine settings the accent. */
+.take-move.lit-level, .take-move.lit-level:hover { color: var(--info); }
+.ed-tool.on.level, .ed-tool.on.level:hover { color: var(--info); border-color: rgb(var(--info-rgb) / 0.5); background: rgb(var(--info-rgb) / 0.1); }
+.take-move.lit-refine, .take-move.lit-refine:hover { color: var(--accent-b); }

@@ -50,7 +50,7 @@ la colonne des paroles prend toute sa hauteur : la zone des paroles (dès qu’e
 l’espace, et le lecteur reste au pied de la colonne.
 
 La rangée du haut de la fenêtre reprend en plus grand les petits boutons de la carte de la prise : Chanter à nouveau, Variations,
-Essayer encore, Contenu, Sortir, Normaliser et Déplacer, chacun là où la carte le montrerait. Normaliser est vert
+Essayer encore, Contenu, Sortir, Normaliser et Déplacer, chacun là où la carte le montrerait. Normaliser est bleu
 tant que la prise est normalisée, et un clic la ramène alors au niveau de son rendu ; Contenu
 s’allume tant que la prise en contient d’autres, et ferme la fenêtre pour les montrer sous la prise.
 
@@ -1369,6 +1369,33 @@ zip. Ils restent jusqu’à ce que vous les supprimiez.
 
 ---
 
+## Affiner {#refine}
+
+Un rendu neuronal peut laisser des artefacts dans son son : de courts couinements et gazouillis, un sifflement fin sur
+toute la chanson, un scintillement vitreux dans les aigus, un voile de souffle. **Affiner** les retire d’une prise.
+Ouvrez-le avec le bouton **R** de la carte de la prise, le **R** à côté de **J** dans le lecteur, ou la touche **R**.
+
+- **À l’oreille :** activez les problèmes que vous entendez et réglez la force de chaque correction. Au-delà de 100 %,
+  une correction va plus loin que prévu, pour entendre ce qu’elle attrape. **Chanson entière** propose trois préréglages,
+  Douce, Équilibré et Ferme, qui règlent les curseurs de À l’oreille pour les ajuster ensuite.
+- **Original, Affiné et Retiré** (touches 1, 2 et 3) jouent en phase, donc passer de l’un à l’autre est instantané.
+  Retiré n’est que ce qui a été enlevé : si la voix ou la batterie y sont nettes, les corrections sont trop fortes.
+  **Même volume** joue Original et Affiné au même niveau, et **Amplifier Retiré** joue Retiré 12 dB plus fort. Sur une
+  prise avec mastering, **Avec le mastering** joue Original et Affiné à travers son rack de mastering.
+- **Le spectrogramme** montre la version que vous entendez, avec une bande dessous qui marque où le plus a été retiré.
+  Son canal, son échelle de fréquences, sa plage, son plancher et ses couleurs se règlent. Faites glisser dessus pour
+  boucler un passage : la boucle suit les réglages quand vous les changez, et l’image zoome dessus. **Chanson entière**
+  revient en arrière.
+- Toute la chanson est affinée de nouveau peu après que les réglages cessent de changer. Affiner travaille sur la prise
+  telle qu’elle a été rendue, avant le mastering et la normalisation. La prise garde ses réglages, et son **R** est
+  allumé tant qu’elle en a.
+- **Garder comme nouvelle prise** ajoute le son affiné comme nouvelle prise à côté de l’original et ferme Affiner.
+  L’original reste tel quel.
+
+Affiner est du traitement du signal sur le CPU : rien n’est téléchargé, et il n’a pas besoin de GPU.
+
+---
+
 ## Arrêter, supprimer et recommencer {#stopping-deleting-and-starting-again}
 
 Ce sur quoi travaille le moteur s’affiche dans la barre du haut, à côté du nom : une pastille avec la tâche, son temps, une ligne
@@ -1752,6 +1779,7 @@ d’état qui dit pourquoi.
 | M | ouvrir le rack de mastering de la prise ; à nouveau pour le fermer |
 | E | ouvrir la prise dans l’éditeur |
 | J | ouvrir la prise dans Jam |
+| R | ouvrir la prise dans Affiner |
 | A | ouvrir le studio artwork de la prise ; à nouveau pour le fermer |
 | I | les détails de la prise : tout ce avec quoi elle a été faite, en mots, avec **Copier** |
 | N | normaliser la prise, ou annuler si elle est normalisée |
@@ -2141,14 +2169,14 @@ montée est bien une que le fichier contient — le sélecteur grise l’autre.
 
 **Une prise indique *Rendu faible*.** Elle est sortie bien plus faible que d’habitude du début à la fin. Certaines prises
 comme ça sont seulement faibles ; d’autres sonnent maigres ou distordues. Cliquez sur l’avertissement pour la normaliser, ce qui
-la ramène au volume habituel et la marque *Normalisée*. Si elle sonne toujours mal, essayez une autre
+la ramène au volume habituel et allume son bouton haut-parleur en bleu. Si elle sonne toujours mal, essayez une autre
 seed, et gardez le Son de ce LoRA à 0.5 ou moins. Cela arrive surtout dans les reprises passant par un LoRA de style
 entraîné ici.
 
 **Normaliser le volume.** Cochez-le dans l’éditeur et chaque prise faite pendant qu’il est coché est ramenée au
-volume habituel quand elle se termine, et marquée *Normalisée*. Une prise faite sans lui peut être normalisée
+volume habituel quand elle se termine, et son bouton haut-parleur s’allume en bleu. Une prise faite sans lui peut être normalisée
 plus tard avec le bouton haut-parleur en haut de sa carte. Le fichier tel que rendu est gardé à côté, et
-cliquer sur *Normalisée* y revient. Le niveau visé se règle dans les Paramètres, sous *Normaliser à*.
+cliquer sur le bouton allumé y revient. Le niveau visé se règle dans les Paramètres, sous *Normaliser à*.
 Décoché, une prise garde le niveau de son rendu.
 
 **Un instrumental a chanté.** Voir *Quand un instrumental chante* plus haut. C’est un échec du modèle ; une nouvelle seed

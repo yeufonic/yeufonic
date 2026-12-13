@@ -1,0 +1,1060 @@
+/* ============================================================================
+   Refine: clean a take of the artefacts a neural render can leave (squeaks, whistles, a glassy shimmer, hiss), and
+   hear the take, the refined take and what was taken out against each other.  A spike (feature/refine): the server
+   does the work (app/refine.py); this page chooses the fixes, plays the three in step and draws their spectrograms.
+
+   Drag across the spectrogram to loop a stretch: the loop is refined again as the settings change (the server sends
+   the stretch's original, refined and removed sound together), played from memory in step, and drawn here, zoomed
+   in, from those same samples.  The whole song is refined with the Refine button, and kept from there.
+   ============================================================================ */
+(function () {
+  'use strict';
+
+  var FIXES = [
+    { id: 'squeaks', name: 'Squeaks and chirps', hint: 'Short, high squeals and whistles that come and go' },
+    { id: 'tones', name: 'Steady whistles', hint: 'A thin tone that hangs over the whole song' },
+    { id: 'shimmer', name: 'Glassy shimmer', hint: 'A metallic, swirling sparkle in the top end' },
+    { id: 'haze', name: 'Hiss and haze', hint: 'A wash of noise under the music, often wide in the stereo' },
+    { id: 'sibilance', name: 'Sharp S sounds', hint: 'S and SH sounds that jump out of the voice' },
+    { id: 'harsh', name: 'Harsh upper mids', hint: 'A hard, tiring edge where the voice and guitars are brightest' }
+  ];
+  var PRESETS = [
+    { id: 'light', name: 'Light', hint: 'A gentle pass for a take that is nearly there' },
+    { id: 'balanced', name: 'Balanced', hint: 'Every fix at a moderate strength: a good first try' },
+    { id: 'firm', name: 'Firm', hint: 'Every fix strongly, for a rough render. Check the Removed track' }
+  ];
+  var WHICH = ['original', 'refined', 'removed'];
+  // The words for each, asked for when the page is drawn (the locale is known then), and written out so the
+  // locale catalog finds them.
+  function words(id) {
+    return {
+      squeaks: [t('Squeaks and chirps'), t('Short, high squeals and whistles that come and go')],
+      tones: [t('Steady whistles'), t('A thin tone that hangs over the whole song')],
+      shimmer: [t('Glassy shimmer'), t('A metallic, swirling sparkle in the top end')],
+      haze: [t('Hiss and haze'), t('A wash of noise under the music, often wide in the stereo')],
+      sibilance: [t('Sharp S sounds'), t('S and SH sounds that jump out of the voice')],
+      harsh: [t('Harsh upper mids'), t('A hard, tiring edge where the voice and guitars are brightest')],
+      light: [t('Gentle'), t('A gentle pass for a take that is nearly there')],
+      balanced: [t('Balanced'), t('Every fix at a moderate strength: a good first try')],
+      firm: [t('Firm'), t('Every fix strongly, for a rough render. Check the Removed track')],
+      original: [t('Original')],
+      refined: [t('Refined')],
+      removed: [t('Removed')]
+    }[id];
+  }
+  var PALETTES = {
+    ember: [[0, 4, 3, 10], [0.22, 34, 10, 66], [0.45, 120, 28, 109], [0.66, 214, 72, 82], [0.84, 247, 170, 80], [1, 255, 244, 200]],
+    ice: [[0, 3, 6, 14], [0.3, 12, 40, 90], [0.6, 20, 140, 160], [0.85, 150, 230, 220], [1, 245, 255, 255]],
+    grey: [[0, 0, 0, 0], [1, 255, 255, 255]]
+  };
+  var MIN_LOOP = 0.25;      // seconds: a shorter drag is a click
+  var MAX_LOOP = 30;
+  var SPEC_ROWS = 512;
+  var FFT = 2048;
+
+  var R = {
+    open: false, take: null, mode: 'ear', preset: null, most: 2,
+    strengths: { squeaks: 0.6, tones: 0.5, shimmer: 0.5, haze: 0.4, sibilance: 0, harsh: 0 },
+    on: { squeaks: true, tones: true, shimmer: true, haze: true, sibilance: false, harsh: false },
+    presets: null, result: null, which: 'original', busy: false,
+    view: { channel: 'stereo', scale: 'log', range: 24000, floor: -100, palette: 'ember' },
+    match: true, lift: false, specCache: {}, ctx: null, gains: {}, media: {}, playing: false, raf: 0, lut: null,
+    // The loop: {start, end} in seconds; its sound (three stereo AudioBuffers), what is playing it, and the time on
+    // the audio clock at which it was at its start.
+    loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0,
+    // The take's mastering, heard on Original and Refined when asked (off at first: the fixes are judged on the
+    // render as it is).  `bus` carries those two to the rack or straight out; Removed never goes through it.
+    bus: null, rackOn: false, rackGraph: null, hasRack: false,
+    // Each take's settings, refine, loop and view as they were left, so going back to a take finds them again.
+    kept: {}
+  };
+
+  function esc(s) { return typeof window.esc === 'function' ? window.esc(s) : String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function el(id) { return document.getElementById(id); }
+  function clockOf(sec, fine) {
+    sec = Math.max(0, sec || 0);
+    var m = Math.floor(sec / 60), s = sec - m * 60;
+    var whole = Math.floor(s);
+    return m + ':' + (fine ? (s < 10 ? '0' : '') + s.toFixed(1) : (whole < 10 ? '0' : '') + whole);
+  }
+
+  // ------------------------------------------------------------------ the page
+  function build() {
+    var shell = el('refine-shell');
+    shell.innerHTML =
+      '<header class="refine-head">' +
+        '<div class="refine-title"><span class="refine-mark">' + esc(t('Refine')) + '</span>' +
+        '<span class="refine-take" id="refine-take-name"></span></div>' +
+        '<button type="button" class="refine-close" id="refine-close" title="' + esc(t('Close (Esc)')) + '" aria-label="' + esc(t('Close')) + '">×</button>' +
+      '</header>' +
+      '<div class="refine-body">' +
+        '<aside class="refine-side">' +
+          '<div class="refine-side-scroll">' +
+          '<div class="refine-tabs" role="tablist">' +
+            '<button type="button" data-rmode="ear">' + esc(t('By ear')) + '</button>' +
+            '<button type="button" data-rmode="song">' + esc(t('Whole song')) + '</button>' +
+          '</div>' +
+          '<p class="refine-lead muted small" id="refine-lead"></p>' +
+          '<div class="refine-fixes" id="refine-fixes"></div>' +
+          '<div class="refine-presets" id="refine-presets"></div>' +
+          '</div>' +
+          '<div class="refine-actions">' +
+            '<button type="button" class="primary" id="refine-keep">' + esc(t('Keep as a new take')) + '</button>' +
+            '<span class="refine-said muted small" id="refine-said"></span>' +
+          '</div>' +
+        '</aside>' +
+        '<section class="refine-main">' +
+          '<div class="refine-ab">' +
+            '<button type="button" class="refine-play" id="refine-play" title="' + esc(t('Play or pause (Space)')) + '">▶</button>' +
+            '<div class="refine-switch" role="radiogroup">' +
+              WHICH.map(function (w, i) {
+                return '<button type="button" data-rwhich="' + w + '" title="' + esc(t('Key {n}', { n: i + 1 })) + '">' +
+                  esc(words(w)[0]) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<span class="refine-time" id="refine-time">0:00 / 0:00</span>' +
+            '<span class="refine-stale hidden" id="refine-stale"></span>' +
+            '<label class="refine-check" title="' + esc(t('Play Original and Refined at the same loudness, so the quieter one does not sound worse just for being quieter')) + '">' +
+              '<input type="checkbox" id="refine-match" checked> ' + esc(t('Same loudness')) + '</label>' +
+            '<label class="refine-check" title="' + esc(t('Play what was taken out 12 dB louder, to hear it better')) + '">' +
+              '<input type="checkbox" id="refine-lift"> ' + esc(t('Lift Removed')) + '</label>' +
+            '<label class="refine-check hidden" id="refine-rack-box" title="' + esc(t('Hear Original and Refined through this take\'s mastering rack, as they will sound in the player. Removed is always heard as it is.')) + '">' +
+              '<input type="checkbox" id="refine-rack"> ' + esc(t('Through the mastering')) + '</label>' +
+          '</div>' +
+          '<div class="refine-loopbar" id="refine-loopbar">' +
+            '<span class="refine-loop-what" id="refine-loop-what"></span>' +
+            '<label class="refine-check hidden" id="refine-zoom-box"><input type="checkbox" id="refine-zoom" checked> ' + esc(t('Zoom to the loop')) + '</label>' +
+            '<button type="button" class="refine-loop-clear hidden" id="refine-loop-clear">' + esc(t('Whole song')) + '</button>' +
+            '<span class="refine-loop-busy muted small" id="refine-loop-busy"></span>' +
+          '</div>' +
+          '<div class="refine-spec" id="refine-spec-wrap">' +
+            '<div class="refine-axis" id="refine-axis"></div>' +
+            '<canvas id="refine-spec"></canvas>' +
+            '<div class="refine-sel hidden" id="refine-sel"></div>' +
+            '<div class="refine-playhead" id="refine-playhead"></div>' +
+            '<div class="refine-hover muted small hidden" id="refine-hover"></div>' +
+            '<div class="refine-wait muted hidden" id="refine-wait"></div>' +
+          '</div>' +
+          '<div class="refine-marks-row"><span class="refine-marks-label muted small">' + esc(t('Taken out')) + '</span>' +
+            '<canvas id="refine-marks" class="refine-marks"></canvas></div>' +
+          '<div class="refine-view">' +
+            viewSelect('channel', t('Channel'), [['stereo', t('Stereo')], ['mid', t('Mid')], ['side', t('Side')], ['left', t('Left')], ['right', t('Right')]]) +
+            viewSelect('scale', t('Frequency'), [['log', t('Logarithmic')], ['linear', t('Linear')]]) +
+            viewSelect('range', t('Up to'), [['24000', '24 kHz'], ['16000', '16 kHz'], ['12000', '12 kHz'], ['5000', '5 kHz']]) +
+            viewSelect('floor', t('Quietest'), [['-60', '−60 dB'], ['-80', '−80 dB'], ['-100', '−100 dB'], ['-120', '−120 dB']]) +
+            viewSelect('palette', t('Colours'), [['ember', t('Ember')], ['ice', t('Ice')], ['grey', t('Grey')]]) +
+          '</div>' +
+          '<p class="refine-tip muted small" id="refine-tip"></p>' +
+        '</section>' +
+      '</div>';
+    Array.prototype.forEach.call(shell.querySelectorAll('[data-rview]'), function (sel) { sel.value = String(R.view[sel.dataset.rview]); });
+    wire(shell);
+  }
+
+  function viewSelect(key, label, options) {
+    return '<label class="refine-select"><span class="muted small">' + esc(label) + '</span><select data-rview="' + key + '">' +
+      options.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
+  }
+
+  function paintSide() {
+    var ear = R.mode === 'ear';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rmode]'), function (b) {
+      b.classList.toggle('active', b.dataset.rmode === R.mode);
+    });
+    el('refine-lead').textContent = ear
+      ? t('Turn on what you hear, and set how hard each fix works. Past 100% a fix goes further than it is meant to, to hear what it takes.')
+      : t('One setting for every fix at once. It sets the sliders in By ear, to fine-tune from there.');
+    el('refine-fixes').classList.toggle('hidden', !ear);
+    el('refine-presets').classList.toggle('hidden', ear);
+    var top = Math.round(R.most * 100);
+    el('refine-fixes').innerHTML = FIXES.map(function (f) {
+      var on = R.on[f.id], v = Math.round((R.strengths[f.id] || 0) * 100);
+      return '<div class="refine-fix' + (on ? ' on' : '') + (v > 100 ? ' over' : '') + '">' +
+        '<button type="button" class="refine-fix-name" data-rfix="' + f.id + '" aria-pressed="' + on + '">' + esc(words(f.id)[0]) + '</button>' +
+        '<input type="range" min="0" max="' + top + '" step="5" value="' + v + '" data-rstrength="' + f.id + '"' + (on ? '' : ' disabled') + '>' +
+        '<span class="refine-fix-val">' + (on ? v + '%' : t('Off')) + '</span>' +
+        '<span class="refine-fix-hint muted small">' + esc(words(f.id)[1]) + '</span></div>';
+    }).join('');
+    el('refine-presets').innerHTML = PRESETS.map(function (p) {
+      return '<button type="button" class="refine-preset' + (R.preset === p.id ? ' active' : '') + '" data-rpreset="' + p.id + '">' +
+        '<span class="refine-preset-name">' + esc(words(p.id)[0]) + '</span><span class="refine-preset-hint muted small">' + esc(words(p.id)[1]) + '</span></button>';
+    }).join('');
+  }
+
+  // What is applied: the By ear settings, which a preset sets (and the sliders then fine-tune).
+  function asked() {
+    var out = {};
+    FIXES.forEach(function (f) { out[f.id] = R.on[f.id] ? R.strengths[f.id] : 0; });
+    return out;
+  }
+
+  function sameAsked(a, b) {
+    return FIXES.every(function (f) { return Math.abs((a[f.id] || 0) - (b[f.id] || 0)) < 0.004; });
+  }
+
+  // Is the whole-song result the one the settings now ask for?
+  function resultCurrent() { return Boolean(R.result) && sameAsked(R.result.strengths || {}, asked()); }
+
+  function paintAB() {
+    var have = Boolean(R.result) || Boolean(R.loop && R.bufs);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rwhich]'), function (b) {
+      var w = b.dataset.rwhich;
+      b.classList.toggle('active', w === R.which);
+      b.disabled = w !== 'original' && !have;
+      b.classList.add('w-' + w);
+    });
+    el('refine-play').textContent = R.playing ? '❚❚' : '▶';
+    el('refine-keep').disabled = R.busy;
+    // The whole song follows the sliders a moment after they stop moving; until it has caught up, Refined and
+    // Removed are the earlier settings', and the tag says so (a loop follows them at once, and has no tag).
+    var stale = Boolean(R.result) && !resultCurrent() && !R.loop;
+    var tag = el('refine-stale');
+    tag.classList.toggle('hidden', !stale);
+    tag.textContent = R.busy ? t('Updating\u2026') : t('Earlier settings');
+    tag.title = t('Refined and Removed are the whole song as refined with the settings before your last change. It is refined again a moment after you stop changing them.');
+    var tip;
+    if (R.which === 'original') { tip = t('The take as it was rendered.'); }
+    else if (R.which === 'refined') { tip = t('The take with the fixes you chose.'); }
+    else { tip = t('Only what was taken out. If you can clearly hear the voice or the drums here, the fixes are too strong.'); }
+    if (!R.loop) {
+      tip += ' ' + t('Drag across the picture to loop a stretch: it changes as you change the settings.');
+    } else if (!R.zoom && R.which !== 'original' && !resultCurrent()) {
+      tip += ' ' + t('The picture shows the whole song as last refined.');
+    }
+    el('refine-tip').textContent = tip;
+  }
+
+  function paintLoopBar() {
+    var what = el('refine-loop-what');
+    what.textContent = R.loop
+      ? t('Loop {from} to {to}', { from: clockOf(R.loop.start, true), to: clockOf(R.loop.end, true) })
+      : t('Whole song');
+    el('refine-zoom-box').classList.toggle('hidden', !R.loop);
+    el('refine-loop-clear').classList.toggle('hidden', !R.loop);
+    el('refine-zoom').checked = R.zoom;
+  }
+
+  // ------------------------------------------------------------------ audio
+  function audioUrl(which) {
+    return '/api/takes/' + encodeURIComponent(R.take.id) + '/refine/audio?which=' + which +
+      (which === 'original' ? '' : '&key=' + R.result.key);
+  }
+
+  function ensureCtx() {
+    if (R.ctx) { return R.ctx; }
+    var C = window.AudioContext || window.webkitAudioContext;
+    R.ctx = new C();
+    R.bus = R.ctx.createGain();
+    R.bus.connect(R.ctx.destination);
+    WHICH.forEach(function (w) {
+      var g = R.ctx.createGain();
+      g.gain.value = 0;
+      g.connect(w === 'removed' ? R.ctx.destination : R.bus);
+      R.gains[w] = g;
+    });
+    return R.ctx;
+  }
+
+  // Original and Refined through the take's mastering chain (built afresh, so it has the rack's settings as they
+  // are now), or straight out.  Space is left out: it is for headphones, and the take's own file never has it.
+  async function routeRack() {
+    ensureCtx();
+    R.bus.disconnect();
+    if (R.rackGraph) {
+      try { R.rackGraph.outputNode.disconnect(); } catch (e) { /* not connected */ }
+      R.rackGraph = null;
+    }
+    if (R.rackOn && window.Rack && typeof window.Rack.buildGraph === 'function') {
+      try {
+        var settings = await window.Rack.resolveSettings(R.take.id);
+        if (settings && R.rackOn) {
+          settings = JSON.parse(JSON.stringify(settings));
+          if (settings.space) { settings.space.enabled = false; }
+          var graph = window.Rack.buildGraph(R.ctx, settings);
+          if (graph.chain.toneReady) { await graph.chain.toneReady; }
+          if (R.rackOn) {
+            R.bus.disconnect();
+            R.bus.connect(graph.inputNode);
+            graph.outputNode.connect(R.ctx.destination);
+            R.rackGraph = graph;
+            return;
+          }
+        }
+      } catch (err) {
+        el('refine-tip').textContent = t('The mastering could not be set up: {message}', { message: err.message });
+      }
+    }
+    R.bus.disconnect();
+    R.bus.connect(R.ctx.destination);
+  }
+
+  // The switch is there only when the take has mastering that changes its sound.
+  async function findRack() {
+    var take = R.take, has = false;
+    try { has = Boolean(window.Rack && window.Rack.hasActiveMasteringAsync && await window.Rack.hasActiveMasteringAsync(take.id)); } catch (e) { has = false; }
+    if (take !== R.take) { return; }
+    R.hasRack = has;
+    el('refine-rack-box').classList.toggle('hidden', !has);
+    if (!has && R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
+  }
+
+  // The whole song plays from three media elements, each through its own gain; a loop, from buffers through the same.
+  function media(which) {
+    var a = R.media[which];
+    if (a) { return a; }
+    ensureCtx();
+    a = new Audio();
+    a.preload = 'auto';
+    R.ctx.createMediaElementSource(a).connect(R.gains[which]);
+    a.addEventListener('ended', function () { if (which === R.which && !R.loop) { pause(); } });
+    R.media[which] = a;
+    return a;
+  }
+
+  function loadMedia() {
+    WHICH.forEach(function (w) {
+      if (w !== 'original' && !R.result) { return; }
+      var a = media(w), url = audioUrl(w);
+      if (a.getAttribute('src') !== url) { a.src = url; }
+    });
+  }
+
+  function volume() {
+    var v = el('volume');
+    return v ? Math.max(0, Math.min(1, Number(v.value) / 100)) : 1;
+  }
+
+  function levels() { return R.loop && R.bufLevels ? R.bufLevels : (R.result && R.result.levels); }
+
+  function setGains() {
+    if (!R.ctx) { return; }
+    var lv = levels();
+    WHICH.forEach(function (w) {
+      var g = w === R.which ? volume() : 0;
+      if (g && lv && R.match && w === 'refined') { g *= Math.pow(10, Math.max(-6, Math.min(6, lv.original - lv.refined)) / 20); }
+      if (g && R.lift && w === 'removed') { g *= 4; }
+      R.gains[w].gain.setTargetAtTime(g, R.ctx.currentTime, 0.015);
+    });
+  }
+
+  // Where the take is: the loop's place, or the media's.
+  function now() {
+    if (R.loop) {
+      var len = R.loop.end - R.loop.start;
+      if (!R.playing || !R.sources.length) { return R.loop.start + (R.loopPaused || 0); }
+      return R.loop.start + ((R.ctx.currentTime - R.loopT0) % len + len) % len;
+    }
+    var a = R.media[R.which] || R.media.original;
+    return a ? a.currentTime : 0;
+  }
+
+  function stopSources() {
+    R.sources.forEach(function (s) { try { s.stop(); } catch (e) { /* already stopped */ } s.disconnect(); });
+    R.sources = [];
+  }
+
+  function startSources(phase) {
+    stopSources();
+    if (!R.bufs) { return; }
+    var len = R.bufs.original.duration;
+    phase = Math.max(0, Math.min(len - 0.001, phase || 0));
+    var when = R.ctx.currentTime + 0.02;
+    WHICH.forEach(function (w) {
+      var s = R.ctx.createBufferSource();
+      s.buffer = R.bufs[w];
+      s.loop = true;
+      s.connect(R.gains[w]);
+      s.start(when, phase);
+      R.sources.push(s);
+    });
+    R.loopT0 = when - phase;
+  }
+
+  function play() {
+    if (!R.take) { return; }
+    if (typeof window.stopOtherAudio === 'function') { window.stopOtherAudio('refine'); }
+    ensureCtx().resume();
+    setGains();
+    if (R.loop) {
+      R.playing = true;
+      if (R.bufs) { startSources(R.loopPaused || 0); }
+    } else {
+      loadMedia();
+      var at = now();
+      WHICH.forEach(function (w) {
+        var a = R.media[w];
+        if (!a || !a.getAttribute('src')) { return; }
+        try { a.currentTime = at; } catch (e) { /* not loaded yet */ }
+        a.play().catch(function () {});
+      });
+      R.playing = true;
+    }
+    paintAB();
+    tick();
+  }
+
+  function pauseMedia() { WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].pause(); } }); }
+
+  function pause() {
+    if (R.loop && R.sources.length) { R.loopPaused = now() - R.loop.start; }
+    stopSources();
+    pauseMedia();
+    R.playing = false;
+    cancelAnimationFrame(R.raf);
+    if (R.open) { paintAB(); paintHead(); }
+  }
+
+  function seek(sec) {
+    if (R.loop) {
+      var phase = Math.max(0, Math.min(R.loop.end - R.loop.start, sec - R.loop.start));
+      R.loopPaused = phase;
+      if (R.playing && R.bufs) { startSources(phase); }
+    } else {
+      loadMedia();
+      WHICH.forEach(function (w) {
+        var a = R.media[w];
+        if (a) { try { a.currentTime = sec; } catch (e) { /* not loaded yet */ } }
+      });
+    }
+    paintHead();
+  }
+
+  function choose(which) {
+    if (which !== 'original' && !R.result && !(R.loop && R.bufs)) { return; }
+    R.which = which;
+    setGains();
+    paintAB();
+    drawSpec();
+  }
+
+  function tick() {
+    cancelAnimationFrame(R.raf);
+    var step = function () {
+      if (!R.playing) { return; }
+      if (!R.loop) {
+        // The others kept to the one heard: a media element drifts a little over minutes.
+        var main = R.media[R.which] || R.media.original;
+        WHICH.forEach(function (w) {
+          var a = R.media[w];
+          if (a && a !== main && Math.abs(a.currentTime - main.currentTime) > 0.04) { a.currentTime = main.currentTime; }
+        });
+      }
+      paintHead();
+      R.raf = requestAnimationFrame(step);
+    };
+    R.raf = requestAnimationFrame(step);
+  }
+
+  function songSeconds() {
+    return R.songSeconds || (R.media.original && R.media.original.duration) || Number(R.take && R.take.duration) || 0;
+  }
+
+  // The stretch of time the picture shows.
+  function span() {
+    if (R.loop && R.zoom) { return [R.loop.start, R.loop.end]; }
+    return [0, songSeconds()];
+  }
+
+  function xOf(sec) {
+    var canvas = el('refine-spec'), s = span();
+    return canvas.offsetLeft + canvas.clientWidth * Math.max(0, Math.min(1, (sec - s[0]) / Math.max(1e-6, s[1] - s[0])));
+  }
+
+  function timeAt(clientX) {
+    var r = el('refine-spec').getBoundingClientRect(), s = span();
+    return s[0] + (s[1] - s[0]) * Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+  }
+
+  function paintHead() {
+    var pos = now();
+    el('refine-time').textContent = clockOf(pos, Boolean(R.loop)) + ' / ' + clockOf(songSeconds());
+    el('refine-playhead').style.left = xOf(pos) + 'px';
+    paintSel();
+  }
+
+  function paintSel() {
+    var sel = el('refine-sel'), canvas = el('refine-spec');
+    var range = R.dragging || (R.loop && !R.zoom ? R.loop : null);
+    if (!range) { sel.classList.add('hidden'); return; }
+    var a = xOf(Math.min(range.start, range.end)), b = xOf(Math.max(range.start, range.end));
+    sel.style.left = a + 'px';
+    sel.style.width = Math.max(1, b - a) + 'px';
+    sel.style.top = canvas.offsetTop + 'px';
+    sel.style.height = canvas.clientHeight + 'px';
+    sel.classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------ the loop
+  function setLoop(start, end) {
+    var total = songSeconds();
+    start = Math.max(0, start);
+    end = Math.min(total || end, Math.max(end, start + MIN_LOOP));
+    if (end - start > MAX_LOOP) { end = start + MAX_LOOP; }
+    var was = R.playing;
+    pause();
+    R.loop = { start: start, end: end };
+    R.loopPaused = 0;
+    R.bufs = null; R.bufLevels = null;
+    R.resume = was;
+    paintLoopBar();
+    paintAB();
+    drawSpec();
+    fetchLoop(true);
+  }
+
+  function clearLoop() {
+    if (!R.loop) { return; }
+    var at = now(), was = R.playing;
+    pause();
+    R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0;
+    if (R.which !== 'original' && !R.result) { R.which = 'original'; }
+    paintLoopBar();
+    seek(at);
+    paintAB();
+    drawSpec();
+    if (was) { play(); }
+    autoSoon(0);
+  }
+
+  var loopTimer = 0;
+  function settingsChanged() {
+    R.touched = true;          // chosen now: kept on the take when the whole song is refined with them
+    paintAB();
+    autoSoon();
+    if (!R.loop) { return; }
+    clearTimeout(loopTimer);
+    loopTimer = setTimeout(function () { fetchLoop(false); }, 180);
+  }
+
+  async function fetchLoop(fresh) {
+    if (!R.loop || !R.take) { return; }
+    var ask = ++R.loopAsk, loop = R.loop, busy = el('refine-loop-busy');
+    var timer = setTimeout(function () { busy.textContent = t('Refining the loop…'); }, 150);
+    try {
+      var res = await fetch('/api/takes/' + encodeURIComponent(R.take.id) + '/refine/loop', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ strengths: asked(), start: loop.start, end: loop.end })
+      });
+      if (!res.ok) {
+        var why = '';
+        try { why = (await res.json()).detail; } catch (e) { /* not JSON */ }
+        throw new Error(typeof why === 'string' && why ? why : t('The loop could not be refined.'));
+      }
+      var raw = new Int16Array(await res.arrayBuffer());
+      if (ask !== R.loopAsk || loop !== R.loop) { return; }
+      var rate = Number(res.headers.get('X-Rate')) || 48000;
+      var made = toBuffers(raw, rate);
+      var phase = R.playing && R.sources.length ? now() - loop.start : (R.loopPaused || 0);
+      R.bufs = made.buffers;
+      R.bufLevels = made.levels;
+      R.loopVersion++;
+      busy.textContent = '';
+      setGains();
+      if (R.playing) { startSources(phase); }
+      else if (fresh && R.resume) { R.resume = false; play(); }
+      paintAB();
+      drawSpec();
+    } catch (err) {
+      if (ask === R.loopAsk) { busy.textContent = err.message; }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Six interleaved channels (original, refined, removed; left and right) to three stereo AudioBuffers.
+  function toBuffers(raw, rate) {
+    var frames = Math.floor(raw.length / 6), ctx = ensureCtx(), out = {}, lv = {};
+    WHICH.forEach(function (w, k) {
+      var b = ctx.createBuffer(2, Math.max(1, frames), rate), sum = 0;
+      for (var c = 0; c < 2; c++) {
+        var d = b.getChannelData(c), at = k * 2 + c;
+        for (var i = 0; i < frames; i++) { var v = raw[i * 6 + at] / 32768; d[i] = v; sum += v * v; }
+      }
+      out[w] = b;
+      lv[w] = 10 * Math.log10(sum / Math.max(1, frames * 2) + 1e-12);
+    });
+    return { buffers: out, levels: lv };
+  }
+
+  // ------------------------------------------------------------------ spectrogram
+  function lut() {
+    var key = R.view.palette;
+    if (R.lut && R.lut.key === key) { return R.lut.table; }
+    var stops = PALETTES[key] || PALETTES.ember;
+    var table = new Uint8ClampedArray(256 * 3);
+    for (var i = 0; i < 256; i++) {
+      var x = i / 255, j = 1;
+      while (j < stops.length - 1 && stops[j][0] < x) { j++; }
+      var a = stops[j - 1], b = stops[j], f = (x - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      for (var c = 0; c < 3; c++) { table[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * f; }
+    }
+    R.lut = { key: key, table: table };
+    return table;
+  }
+
+  async function fetchSpec(which) {
+    var key = 'song|' + which + '|' + R.view.channel + '|' + (which === 'original' ? '' : R.result.key);
+    if (R.specCache[key]) { return R.specCache[key]; }
+    var url = '/api/takes/' + encodeURIComponent(R.take.id) + '/refine/spectrogram?which=' + which + '&channel=' + R.view.channel +
+      '&columns=1600' + (which === 'original' ? '' : '&key=' + R.result.key);
+    var res = await fetch(url);
+    if (!res.ok) { throw new Error(t('The spectrogram could not be made.')); }
+    var data = {
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      columns: Number(res.headers.get('X-Columns')), rows: Number(res.headers.get('X-Rows')),
+      seconds: Number(res.headers.get('X-Seconds')), top: Number(res.headers.get('X-Top-Hz'))
+    };
+    R.songSeconds = data.seconds;
+    R.specCache[key] = data;
+    return data;
+  }
+
+  // An in-place radix-2 FFT of FFT points (re, im).
+  var fftTables = null;
+  function fftSetup() {
+    if (fftTables) { return fftTables; }
+    var n = FFT, rev = new Uint32Array(n), bits = Math.log2(n);
+    for (var i = 0; i < n; i++) {
+      var r = 0;
+      for (var b = 0; b < bits; b++) { r = (r << 1) | ((i >> b) & 1); }
+      rev[i] = r;
+    }
+    var cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
+    for (var k = 0; k < n / 2; k++) { cos[k] = Math.cos(2 * Math.PI * k / n); sin[k] = -Math.sin(2 * Math.PI * k / n); }
+    var win = new Float64Array(n);
+    for (var w = 0; w < n; w++) { win[w] = 0.5 - 0.5 * Math.cos(2 * Math.PI * w / n); }
+    fftTables = { rev: rev, cos: cos, sin: sin, win: win };
+    return fftTables;
+  }
+
+  function fft(re, im) {
+    var n = FFT, T = fftSetup();
+    for (var x = 0; x < n; x++) {
+      var y = T.rev[x];
+      if (y > x) { var tr = re[x]; re[x] = re[y]; re[y] = tr; var ti = im[x]; im[x] = im[y]; im[y] = ti; }
+    }
+    for (var size = 2; size <= n; size <<= 1) {
+      var half = size >> 1, step = n / size;
+      for (var start = 0; start < n; start += size) {
+        for (var j = 0; j < half; j++) {
+          var c = T.cos[j * step], s = T.sin[j * step];
+          var a = start + j, bb = a + half;
+          var xr = re[bb] * c - im[bb] * s, xi = re[bb] * s + im[bb] * c;
+          re[bb] = re[a] - xr; im[bb] = im[a] - xi;
+          re[a] += xr; im[a] += xi;
+        }
+      }
+    }
+  }
+
+  // The loop's picture, made here from the samples it plays, in the server's form.
+  function loopSpec(which) {
+    var key = 'loop|' + which + '|' + R.view.channel + '|' + R.loopVersion;
+    if (R.specCache[key]) { return R.specCache[key]; }
+    var buf = R.bufs[which], L = buf.getChannelData(0), Rr = buf.getChannelData(1), n = L.length;
+    var ch = R.view.channel, parts;
+    if (ch === 'left') { parts = [L]; }
+    else if (ch === 'right') { parts = [Rr]; }
+    else if (ch === 'mid' || ch === 'side') {
+      var m = new Float32Array(n), sign = ch === 'mid' ? 1 : -1;
+      for (var i = 0; i < n; i++) { m[i] = (L[i] + sign * Rr[i]) * 0.5; }
+      parts = [m];
+    } else { parts = [L, Rr]; }
+    var columns = Math.max(64, Math.min(1200, el('refine-spec').clientWidth || 1000));
+    var hop = Math.max(1, Math.ceil(n / columns));
+    columns = Math.ceil(n / hop);
+    var win = fftSetup().win, ref = FFT / 4;                // a full-scale sine reads 0 dBFS (the window's sum / 2)
+    var bytes = new Uint8Array(SPEC_ROWS * columns), per = (FFT / 2) / SPEC_ROWS;
+    var re = new Float64Array(FFT), im = new Float64Array(FFT), best = new Float64Array(SPEC_ROWS);
+    for (var col = 0; col < columns; col++) {
+      best.fill(0);
+      var centre = col * hop + (hop >> 1);
+      for (var p = 0; p < parts.length; p++) {
+        var x = parts[p];
+        for (var k = 0; k < FFT; k++) {
+          var at = centre - FFT / 2 + k;
+          re[k] = at >= 0 && at < n ? x[at] * win[k] : 0;
+          im[k] = 0;
+        }
+        fft(re, im);
+        for (var row = 0; row < SPEC_ROWS; row++) {
+          var most = 0;
+          for (var q = 0; q < per; q++) {
+            var bin = row * per + q, mag = re[bin] * re[bin] + im[bin] * im[bin];
+            if (mag > most) { most = mag; }
+          }
+          if (most > best[row]) { best[row] = most; }
+        }
+      }
+      for (var r2 = 0; r2 < SPEC_ROWS; r2++) {
+        var db = 10 * Math.log10(best[r2] / (ref * ref) + 1e-14);
+        bytes[r2 * columns + col] = Math.max(0, Math.min(255, (db + 120) / 120 * 255));
+      }
+    }
+    var data = { bytes: bytes, columns: columns, rows: SPEC_ROWS, seconds: n / buf.sampleRate, top: buf.sampleRate / 2 };
+    R.specCache[key] = data;
+    return data;
+  }
+
+  var drawToken = 0;
+  async function drawSpec() {
+    if (!R.open) { return; }
+    var token = ++drawToken;
+    var wait = el('refine-wait');
+    var data;
+    if (R.loop && R.zoom) {
+      if (!R.bufs) { wait.textContent = t('Refining the loop…'); wait.classList.remove('hidden'); return; }
+      data = loopSpec(R.which);
+    } else {
+      var which = R.which !== 'original' && !R.result ? 'original' : R.which;
+      var timer = setTimeout(function () { wait.textContent = t('Drawing the spectrogram…'); wait.classList.remove('hidden'); }, 250);
+      try { data = await fetchSpec(which); } catch (err) {
+        clearTimeout(timer);
+        wait.textContent = err.message; wait.classList.remove('hidden');
+        return;
+      }
+      clearTimeout(timer);
+    }
+    wait.classList.add('hidden');
+    if (token !== drawToken) { return; }
+    render(data);
+  }
+
+  function render(data) {
+    var canvas = el('refine-spec');
+    var w = Math.max(200, canvas.clientWidth), h = Math.max(120, canvas.clientHeight);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var H = Math.round(h * dpr);
+    var img = new ImageData(data.columns, H);
+    var table = lut();
+    var top = Math.min(R.view.range, data.top), lo = 30, floor = R.view.floor;
+    var rowFor = new Int32Array(H);
+    for (var y = 0; y < H; y++) {
+      var frac = 1 - y / (H - 1);
+      var f = R.view.scale === 'log' ? lo * Math.pow(top / lo, frac) : top * frac;
+      rowFor[y] = Math.max(0, Math.min(data.rows - 1, Math.floor(f / data.top * data.rows)));
+    }
+    var scale = 255 / -floor;
+    for (var yy = 0; yy < H; yy++) {
+      var base = rowFor[yy] * data.columns, out = yy * data.columns * 4;
+      for (var x = 0; x < data.columns; x++) {
+        var db = data.bytes[base + x] / 255 * 120 - 120;
+        var v = db <= floor ? 0 : Math.min(255, (db - floor) * scale) | 0;
+        var o = out + x * 4;
+        img.data[o] = table[v * 3]; img.data[o + 1] = table[v * 3 + 1]; img.data[o + 2] = table[v * 3 + 2]; img.data[o + 3] = 255;
+      }
+    }
+    var off = document.createElement('canvas');
+    off.width = data.columns; off.height = H;
+    off.getContext('2d').putImageData(img, 0, 0);
+    canvas.width = Math.round(w * dpr); canvas.height = H;
+    var g = canvas.getContext('2d');
+    g.imageSmoothingEnabled = true;
+    g.drawImage(off, 0, 0, canvas.width, canvas.height);
+    R.top = top;
+    paintAxis(top, lo);
+    paintMarks();
+    paintHead();
+  }
+
+  function paintAxis(top, lo) {
+    var axis = el('refine-axis'), canvas = el('refine-spec');
+    var ticks = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000, 20000].filter(function (f) { return f <= top && f >= lo; });
+    if (R.view.scale === 'linear') { ticks = [0.25, 0.5, 0.75].map(function (k) { return Math.round(top * k / 1000) * 1000; }); }
+    axis.innerHTML = ticks.map(function (f) {
+      var frac = R.view.scale === 'log' ? Math.log(f / lo) / Math.log(top / lo) : f / top;
+      var y = canvas.offsetTop + canvas.clientHeight * (1 - frac);
+      return '<span style="top:' + y.toFixed(0) + 'px">' + (f >= 1000 ? (f / 1000) + 'k' : f) + '</span>';
+    }).join('');
+  }
+
+  function paintMarks() {
+    var c = el('refine-marks');
+    if (!c) { return; }
+    var w = Math.max(200, c.clientWidth), h = Math.max(16, c.clientHeight);
+    c.width = w; c.height = h;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, w, h);
+    var marks = R.result && R.result.marks;
+    if (marks && marks.length) {
+      // Drawn from the stretch where least was taken out to where most was: the peaks are where to listen.
+      var most = Math.max.apply(null, marks), least = Math.min.apply(null, marks);
+      var bw = w / marks.length;
+      for (var i = 0; i < marks.length; i++) {
+        var k = most > least ? (marks[i] - least) / (most - least) : 0;
+        if (k <= 0.05) { continue; }
+        g.fillStyle = 'rgba(232, 84, 72, ' + (0.25 + 0.75 * k).toFixed(2) + ')';
+        g.fillRect(i * bw, h * (1 - k), Math.max(1, bw), h * k);
+      }
+    }
+    if (R.loop) {
+      var total = songSeconds() || 1;
+      g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      g.lineWidth = 1;
+      g.strokeRect(R.loop.start / total * w + 0.5, 0.5, Math.max(2, (R.loop.end - R.loop.start) / total * w), h - 1);
+    }
+  }
+
+  // ------------------------------------------------------------------ running it
+  // The whole song, refined with what the sliders say: a moment after they stop moving, or when a take opens with
+  // none to match.  While a loop is being tried it waits (the loop is what is heard, and wants the processor),
+  // and catches up when the loop is let go.  What was heard before goes on playing until the new one is ready;
+  // settings used before come back at once, kept beside the take.
+  var autoTimer = 0;
+  function autoSoon(delay) {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(function () {
+      if (R.open && R.take && !R.loop && !R.busy && !resultCurrent()) { run(); }
+    }, delay === undefined ? 900 : delay);
+  }
+
+  async function run() {
+    if (R.busy || !R.take) { return false; }
+    var wanted = asked(), take = R.take;
+    R.busy = true;
+    paintAB();
+    var timer = setTimeout(function () { el('refine-said').textContent = t('Refining the whole song\u2026'); }, 300);
+    try {
+      var res = await api('/api/takes/' + encodeURIComponent(take.id) + '/refine', {
+        method: 'POST', body: JSON.stringify({ strengths: wanted, keep_settings: Boolean(R.touched) })
+      });
+      if (R.touched) {
+        take.refined = FIXES.some(function (f) { return wanted[f.id] > 0; }) ? JSON.stringify(wanted) : null;
+        R.changedTakes = true;
+      }
+      if (R.take !== take) { return false; }
+      var was = R.playing && !R.loop, at = now();
+      if (was) { pause(); }
+      R.result = res;
+      loadMedia();
+      if (!R.loop) { seek(at); }
+      el('refine-said').textContent = sameAsked(res.strengths || {}, asked()) ? t('The whole song is up to date') : '';
+      setGains();
+      paintAB();
+      drawSpec();
+      if (was) { play(); }
+      return true;
+    } catch (err) {
+      if (R.take === take) { el('refine-said').textContent = (typeof tr === 'function' ? tr(err.message) : err.message); }
+      return false;
+    } finally {
+      clearTimeout(timer);
+      R.busy = false;
+      if (R.open) { paintAB(); }
+      autoSoon(200);           // the sliders may have moved on while this one was made
+    }
+  }
+
+  async function keep() {
+    if (R.busy) { return; }
+    if (!resultCurrent() && !(await run())) { return; }
+    R.busy = true;
+    paintAB();
+    try {
+      var res = await api('/api/takes/' + encodeURIComponent(R.take.id) + '/refine/' + R.result.key + '/keep', { method: 'POST' });
+      if (typeof toast === 'function') { toast(t('Kept as "{title}"', { title: res.title }), 'ok'); }
+      // Done here: the new take is chosen in the library, where it plays, saves and masters like any other.
+      close();
+      if (typeof loadTakes === 'function') { await loadTakes(); }
+      if (typeof selectTake === 'function') {
+        try { selectTake(await api('/api/takes/' + encodeURIComponent(res.id))); } catch (e) { /* the list has it */ }
+      }
+    } catch (err) {
+      if (typeof toast === 'function') { toast(typeof tr === 'function' ? tr(err.message) : err.message, 'bad'); }
+    } finally {
+      R.busy = false;
+      paintAB();
+    }
+  }
+
+  // A preset sets every fix: those it uses on at its strength, the rest off (keeping their sliders for later).
+  function applyPreset(id) {
+    var values = R.presets && R.presets[id];
+    if (!values) { return; }
+    R.preset = id;
+    FIXES.forEach(function (f) {
+      var v = Number(values[f.id]) || 0;
+      R.on[f.id] = v > 0;
+      if (v > 0) { R.strengths[f.id] = v; }
+    });
+    paintSide();
+    settingsChanged();
+  }
+
+  // ------------------------------------------------------------------ wiring
+  function wire(shell) {
+    el('refine-close').addEventListener('click', close);
+    el('refine-keep').addEventListener('click', keep);
+    el('refine-play').addEventListener('click', function () { if (R.playing) { pause(); } else { play(); } });
+    el('refine-match').addEventListener('change', function () { R.match = this.checked; setGains(); });
+    el('refine-lift').addEventListener('change', function () { R.lift = this.checked; setGains(); });
+    el('refine-rack').addEventListener('change', function () { R.rackOn = this.checked; routeRack(); });
+    el('refine-zoom').addEventListener('change', function () { R.zoom = this.checked; drawSpec(); paintAB(); });
+    el('refine-loop-clear').addEventListener('click', clearLoop);
+    shell.addEventListener('click', function (event) {
+      var b = event.target.closest('[data-rmode]');
+      if (b) { R.mode = b.dataset.rmode; paintSide(); settingsChanged(); return; }
+      b = event.target.closest('[data-rfix]');
+      if (b) {
+        var id = b.dataset.rfix;
+        R.on[id] = !R.on[id];
+        if (R.on[id] && !R.strengths[id]) { R.strengths[id] = 0.5; }
+        R.preset = null;
+        paintSide();
+        settingsChanged();
+        return;
+      }
+      b = event.target.closest('[data-rpreset]');
+      if (b) { applyPreset(b.dataset.rpreset); return; }
+      b = event.target.closest('[data-rwhich]');
+      if (b && !b.disabled) { choose(b.dataset.rwhich); }
+    });
+    shell.addEventListener('input', function (event) {
+      var s = event.target.closest('[data-rstrength]');
+      if (!s) { return; }
+      R.strengths[s.dataset.rstrength] = Number(s.value) / 100;
+      R.preset = null;
+      var val = s.parentNode.querySelector('.refine-fix-val');
+      if (val) { val.textContent = s.value + '%'; }
+      s.parentNode.classList.toggle('over', Number(s.value) > 100);
+      settingsChanged();
+    });
+    shell.addEventListener('change', function (event) {
+      var s = event.target.closest('[data-rview]');
+      if (!s) { return; }
+      var key = s.dataset.rview;
+      R.view[key] = key === 'range' || key === 'floor' ? Number(s.value) : s.value;
+      drawSpec();
+    });
+    // Drag across the picture to loop a stretch; a click goes there.
+    var canvas = el('refine-spec');
+    canvas.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      canvas.setPointerCapture(event.pointerId);
+      R.dragFrom = { x: event.clientX, t: timeAt(event.clientX) };
+    });
+    canvas.addEventListener('pointermove', function (event) {
+      hover(event);
+      if (!R.dragFrom) { return; }
+      if (Math.abs(event.clientX - R.dragFrom.x) < 4 && !R.dragging) { return; }
+      R.dragging = { start: R.dragFrom.t, end: timeAt(event.clientX) };
+      paintSel();
+    });
+    canvas.addEventListener('pointerup', function (event) {
+      var from = R.dragFrom, drag = R.dragging;
+      R.dragFrom = null; R.dragging = null;
+      if (!from) { return; }
+      if (drag && Math.abs(drag.end - drag.start) >= MIN_LOOP) {
+        setLoop(Math.min(drag.start, drag.end), Math.max(drag.start, drag.end));
+      } else {
+        seek(timeAt(event.clientX));
+      }
+      paintSel();
+    });
+    canvas.addEventListener('mouseleave', function () { el('refine-hover').classList.add('hidden'); });
+    window.addEventListener('resize', function () { if (R.open) { drawSpec(); } });
+  }
+
+  function hover(event) {
+    var canvas = el('refine-spec'), r = canvas.getBoundingClientRect(), box = el('refine-hover');
+    var fy = 1 - (event.clientY - r.top) / r.height, top = R.top || 24000, lo = 30;
+    var f = R.view.scale === 'log' ? lo * Math.pow(top / lo, fy) : top * fy;
+    box.textContent = clockOf(timeAt(event.clientX), true) + ' · ' + (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
+    box.classList.remove('hidden');
+  }
+
+  function onKey(event) {
+    if (!R.open) { return; }
+    var typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName) && event.target.type !== 'range' && event.target.type !== 'checkbox';
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+    if (typing || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); if (R.playing) { pause(); } else { play(); } return; }
+    var n = ['1', '2', '3'].indexOf(event.key);
+    if (n >= 0) { event.preventDefault(); event.stopPropagation(); choose(WHICH[n]); return; }
+    // The page's own hot keys are not for the take behind this one.
+    if (event.key.length === 1) { event.stopPropagation(); }
+  }
+
+  async function openFromTake(take) {
+    var modal = el('refine-modal');
+    if (!modal || !take) { return; }
+    if (!el('refine-shell').firstChild) { build(); }
+    var fresh = !R.take || R.take.id !== take.id, back = null;
+    if (fresh) {
+      pause();
+      if (R.take) {
+        R.kept[R.take.id] = {
+          strengths: Object.assign({}, R.strengths), on: Object.assign({}, R.on), preset: R.preset, mode: R.mode, touched: R.touched,
+          result: R.result, loop: R.loop, zoom: R.zoom, which: R.which, at: now(), said: el('refine-said').textContent
+        };
+      }
+      WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].removeAttribute('src'); R.media[w].load(); } });
+      R.result = null; R.specCache = {}; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
+      R.songSeconds = 0; R.loopPaused = 0;
+      el('refine-said').textContent = '';
+      if (R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
+      back = R.kept[take.id] || null;
+      if (back) {
+        R.strengths = Object.assign({}, back.strengths); R.on = Object.assign({}, back.on);
+        R.preset = back.preset; R.mode = back.mode; R.result = back.result; R.zoom = back.zoom; R.touched = back.touched;
+        R.which = back.which === 'original' || back.result || back.loop ? back.which : 'original';
+        el('refine-said').textContent = back.said || '';
+      }
+    }
+    R.take = take;
+    R.open = true;
+    modal.classList.remove('hidden');
+    document.body.classList.add('refine-open');
+    el('refine-take-name').textContent = take.title || '';
+    if (!R.presets) {
+      try {
+        var opts = await api('/api/refine/options');
+        R.presets = opts.presets;
+        R.most = opts.most || 1;
+      } catch (err) { R.presets = {}; }
+    }
+    if (fresh && !back) {
+      // Opened afresh (or after a reload): the settings kept on the take, if any were chosen; their refine is kept
+      // beside it, so it comes back at once.
+      R.touched = false;
+      var saved = null;
+      try { saved = take.refined ? JSON.parse(take.refined) : null; } catch (err) { saved = null; }
+      if (saved) {
+        FIXES.forEach(function (f) {
+          var v = Number(saved[f.id]) || 0;
+          R.on[f.id] = v > 0;
+          if (v > 0) { R.strengths[f.id] = v; }
+        });
+        R.preset = null;
+      }
+    }
+    paintSide();
+    paintLoopBar();
+    paintAB();
+    loadMedia();
+    findRack();
+    autoSoon(0);
+    if (back && back.loop) {
+      R.loop = back.loop;
+      R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
+      paintLoopBar();
+      fetchLoop(false);
+    } else if (back && back.at) {
+      seek(back.at);
+    }
+    requestAnimationFrame(drawSpec);
+  }
+
+  function close() {
+    pause();
+    R.open = false;
+    var modal = el('refine-modal');
+    if (modal) { modal.classList.add('hidden'); }
+    document.body.classList.remove('refine-open');
+    // A take's settings kept or cleared here light its R on the card.
+    if (R.changedTakes && typeof loadTakes === 'function') { R.changedTakes = false; loadTakes(); }
+  }
+
+  document.addEventListener('keydown', onKey, true);
+  window.Refine = { openFromTake: openFromTake, close: close, get isOpen() { return R.open; } };
+})();

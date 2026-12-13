@@ -838,6 +838,7 @@
           <div class="hotkey-row"><span class="hk-keys"><kbd>Shift</kbd>+<kbd>V</kbd></span><span class="hk-desc">Variations of chosen take</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>E</kbd></span><span class="hk-desc">Open chosen take in editor</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>J</kbd></span><span class="hk-desc">Open chosen take in Jam</span></div>
+          <div class="hotkey-row"><span class="hk-keys"><kbd>R</kbd></span><span class="hk-desc">Refine the chosen take: clean up artefacts</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>A</kbd></span><span class="hk-desc">Artwork studio for chosen take; again to close</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>C</kbd></span><span class="hk-desc">Toggle click track over playback</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>I</kbd></span><span class="hk-desc">Take details: prompt, seed, tags, with Copy</span></div>
@@ -1919,6 +1920,7 @@
     </button>
     <button class="take-chiclet-btn click-chiclet-btn hidden" id="btn-click-take" title="Click track (C)" aria-label="Click track" aria-pressed="false">C</button>
     <button class="take-chiclet-btn jam-chiclet-btn hidden" id="btn-jam-take" title="Jam (J)" aria-label="Jam">J</button>
+    <button class="take-chiclet-btn refine-chiclet-btn hidden" id="btn-refine-take" title="Refine (R)" aria-label="Refine">R</button>
     <button class="take-chiclet-btn art-chiclet-btn hidden" id="btn-art-take" title="Artwork studio (A)" aria-label="Artwork studio">A</button>
     <button class="rack-chiclet-btn" id="btn-fx-rack" title="Mastering Rack (Vintage EQ, Compressor, Limiter)" aria-label="Mastering Rack">
       <span class="rack-chiclet-m">M</span>
@@ -1967,6 +1969,9 @@
   <audio id="audio" preload="metadata"></audio>
 </div>
 
+<div id="refine-modal" class="modal refine-modal hidden" role="dialog" aria-modal="true" aria-label="Refine">
+  <div class="modal-box refine-shell" id="refine-shell"></div>
+</div>
 <div id="jam-modal" class="modal jam-modal hidden" role="dialog" aria-modal="true" aria-label="Jam">
   <div class="modal-box jam-shell" id="jam-shell"></div>
 </div>
@@ -1990,6 +1995,7 @@
 <script src="/static/themes.js?v={{VERSION}}"></script>
 <script src="/static/app.js?v={{VERSION}}"></script>
 <script src="/static/jam.js?v={{VERSION}}"></script>
+<script src="/static/refine.js?v={{VERSION}}"></script>
 <script src="/static/artwork.js?v={{VERSION}}"></script>
 </body>
 </html>

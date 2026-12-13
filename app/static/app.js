@@ -14116,6 +14116,7 @@ var ICONS = {
   dice: '<path d="M12 2.8l7.8 4.5v9.4L12 21.2l-7.8-4.5V7.3z"/><path d="M4.2 7.3L12 12l7.8-4.7M12 12v9.2"/><circle cx="12" cy="7.55" r="1.05" fill="currentColor" stroke="none"/><circle cx="7.4" cy="12.9" r="1.05" fill="currentColor" stroke="none"/><circle cx="9.5" cy="16.3" r="1.05" fill="currentColor" stroke="none"/><circle cx="14.6" cy="13" r="1.05" fill="currentColor" stroke="none"/><circle cx="16.6" cy="15.4" r="1.05" fill="currentColor" stroke="none"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><circle cx="12" cy="7.9" r="0.6" fill="currentColor"/>',
   mastering: '<circle cx="12" cy="12" r="8.5"/><path d="M8 15.5V8.5l4 3.8 4-3.8v7"/>',
+  refine: '<circle cx="12" cy="12" r="8.5"/><path d="M9.3 15.8V8.2h3.4a2.3 2.3 0 0 1 0 4.6H9.3m3.2 0l2.6 3"/>',
   level: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   inside: '<rect x="3.5" y="9" width="17" height="11" rx="2"/><path d="M6 6.2h12M8.5 3.5h7"/>',
   out: '<path d="M9 4.5H6A1.5 1.5 0 0 0 4.5 6v12A1.5 1.5 0 0 0 6 19.5h3"/><path d="M10.5 12h9m0 0l-3.5-3.5m3.5 3.5L16 15.5"/>',
@@ -14900,9 +14901,6 @@ function paintTakes() {
       live = '<div class="take-status weak with-x" title="' + esc(said.map(function (line) { return tr(line); }).join(' ')) + '">' +
         '<span>' + esc(pill) + '</span>' +
         '<button class="status-x" data-act="dismiss-note" data-id="' + take.id + '" title="' + t('Dismiss') + '" aria-label="' + t('Dismiss') + '">×</button></div>';
-    } else if (take.normalised) {
-      live = '<button class="take-status normalised" data-act="unnormalise" data-id="' + take.id +
-        '" title="' + t('{normalisedTo} Click to go back to the level it was rendered at (N).', { normalisedTo: normalisedTo(take) }) + '">' + t('Normalised') + '</button>';
     }
     // While cards are folded, a take with stems says so, and the pill opens its card to them (the pill is shown
     // only on a folded card, or one it opened: styles.css).
@@ -15030,9 +15028,13 @@ function paintTakes() {
             ? '<button class="take-move" data-act="promote"' + id + ' title="' + t('Take out — Make this a take of its own, in the space’s list') + '"' +
               ' aria-label="' + t('Take out') + '">' + icon('out') + '</button>'
             : '') +
-          (status === 'done' && take.has_audio && !take.normalised && !State.normalising[take.id]
-            ? '<button class="take-move" data-act="normalise"' + id + ' title="' + t('Normalise (N) — Bring this take to the usual loudness. The file as rendered is kept') + '"' +
-              ' aria-label="' + t('Normalise') + '">' + icon('level') + '</button>'
+          // Normalise: green when the take is normalised, and a click then takes it back to its level as rendered.
+          (status === 'done' && take.has_audio && !State.normalising[take.id]
+            ? (take.normalised
+              ? '<button class="take-move lit-level" data-act="unnormalise"' + id + ' title="' + t('{normalisedTo} Click to go back to the level it was rendered at (N).', { normalisedTo: normalisedTo(take) }) + '"' +
+                ' aria-label="' + t('Normalised') + '">' + icon('level') + '</button>'
+              : '<button class="take-move" data-act="normalise"' + id + ' title="' + t('Normalise (N) — Bring this take to the usual loudness. The file as rendered is kept') + '"' +
+                ' aria-label="' + t('Normalise') + '">' + icon('level') + '</button>')
             : '') +
           (jamPasses(take.id)
             ? '<button class="take-move jammed' + (jamSeedPlaying() === take.id ? ' jam-live' : '') + '" data-act="jam"' + id + ' title="' + tn(jamPasses(take.id), 'Jam (J) — This take has {n} Jam pass. Open it in Jam', 'Jam (J) — This take has {n} Jam passes. Open it in Jam') + '" aria-label="' + t('Jam') + '">' +
@@ -15041,6 +15043,12 @@ function paintTakes() {
           '<button class="take-move' + (window.Rack && window.Rack.isOpen && window.Rack.currentTakeId === take.id ? ' active' : '') + (mastered ? ' mastered' : '') +
             '" data-act="mastering"' + id + ' title="' + t('Mastering Rack (M) — Vintage EQ, Compressor, Limiter{value}', { value: mastered ? t('. This take is mastered') : '' }) + '" aria-label="' + t('Mastering Rack') + '">' +
             icon('mastering') + '</button>' +
+          // Refine: lit when the take has Refine settings chosen for it, as Mastering is when it has mastering.
+          (status === 'done' && take.has_audio
+            ? '<button class="take-move' + (take.refined ? ' lit-refine' : '') + '" data-act="refine"' + id + ' title="' +
+              (take.refined ? t('Refine (R) — This take has Refine settings. Open them') : t('Refine (R) — Clean up render artefacts: squeaks, whistles, shimmer and hiss')) + '"' +
+              ' aria-label="' + t('Refine') + '">' + icon('refine') + '</button>'
+            : '') +
           '<button class="take-move" data-act="details"' + id + ' title="' + t('Details (I) — What this take was made with') + '" aria-label="' + t('Details') + '">' +
             icon('info') + '</button>' +
           '<button class="take-move note' + (take.take_note ? ' lit' : '') + '" data-act="note"' + id + ' title="' + esc(noteTip(take)) + '" aria-label="' + t('Note') + '">' +
@@ -15784,7 +15792,7 @@ function edTakeTools(take) {
     if (State.normalising[take.id]) {
       html += tool('normalise', 'level', t('Normalising'), t('Normalising…'), 'busy', true);
     } else if (take.normalised) {
-      html += tool('unnormalise', 'level', t('Normalised'), t('{normalisedTo} Click to go back to the level it was rendered at', { normalisedTo: normalisedTo(take) }), 'on');
+      html += tool('unnormalise', 'level', t('Normalised'), t('{normalisedTo} Click to go back to the level it was rendered at', { normalisedTo: normalisedTo(take) }), 'on level');
     } else {
       html += tool('normalise', 'level', t('Normalise'), t('Normalise — Bring this take to the usual loudness. The file as rendered is kept'));
     }
@@ -16036,9 +16044,11 @@ function paintTakeChiclets() {
   var jam = $('btn-jam-take');
   var art = $('btn-art-take');
   var clk = $('btn-click-take');
+  var ref = $('btn-refine-take');
   if (!jam || !art) { return; }
   var take = hotkeyTake();
   jam.classList.toggle('hidden', !take);
+  if (ref) { ref.classList.toggle('hidden', !take); }
   art.classList.toggle('hidden', !take);
   if (clk) { clk.classList.toggle('hidden', !take); }
   if (!take) { return; }
@@ -16065,10 +16075,10 @@ function takeKey(event) {
     toggleHotkeys();
     return true;
   }
-  if (key.length !== 1 || 'meivntsdjac'.indexOf(key) < 0) { return false; }
+  if (key.length !== 1 || 'meivntsdjacr'.indexOf(key) < 0) { return false; }
   if (key === 'v' && !event.shiftKey) { return false; }     // V alone is the visualizer; Shift+V is Variations
   // In playlist view, ignore any take-specific hot keys apart from M for Mastering, J for Jam, A for Artwork, and C for Click track:
-  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a' && key !== 'c') {
+  if (State.activeView === 'playlists' && key !== 'm' && key !== 'j' && key !== 'a' && key !== 'c' && key !== 'r') {
     return false;
   }
   var take = hotkeyTake();
@@ -16093,6 +16103,12 @@ function takeKey(event) {
   if (key === 'j') {
     if (!take.has_audio) { return says(t('This take has no sound yet.')); }
     if (window.Jam) { window.Jam.openFromTake(take); }
+    return true;
+  }
+  if (key === 'r') {
+    if (event.shiftKey) { return false; }
+    if (!take.has_audio) { return says(t('This take has no sound yet.')); }
+    if (window.Refine) { window.Refine.openFromTake(take); }
     return true;
   }
   if (key === 'm') {
@@ -17507,6 +17523,15 @@ function wireTransport() {
       if (!take) { return; }
       if (!take.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
       if (window.Jam) { window.Jam.openFromTake(take); }
+    });
+  }
+  if ($('btn-refine-take')) {
+    $('btn-refine-take').addEventListener('click', function () {
+      this.blur();
+      var take = hotkeyTake();
+      if (!take) { return; }
+      if (!take.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
+      if (window.Refine) { window.Refine.openFromTake(take); }
     });
   }
   if ($('btn-art-take')) {
@@ -19050,6 +19075,11 @@ function wire() {
         statusLine(err.message, 'bad');
       }
       loadTakes();
+    }
+    if (act === 'refine') {
+      var refineTake = takeById(id);
+      if (refineTake && window.Refine) { selectTake(refineTake); window.Refine.openFromTake(refineTake); }
+      return;
     }
     if (act === 'jam') {
       var jamTake = takeById(id);

@@ -50,7 +50,7 @@ nimmt die Textspalte ihre ganze Höhe ein: Das Textfeld (sobald Wörter darin st
 den Platz, und der Player bleibt am Fuß der Spalte.
 
 Die obere Zeile des Fensters hat die kleinen Schaltflächen des Takes von seiner Karte, größer: Erneut singen, Variationen,
-Mehr ausprobieren, Inhalt, Herausnehmen, Normalisieren und Verschieben, jede dort, wo die Karte sie zeigen würde. Normalisieren ist grün,
+Mehr ausprobieren, Inhalt, Herausnehmen, Normalisieren und Verschieben, jede dort, wo die Karte sie zeigen würde. Normalisieren ist blau,
 solange der Take normalisiert ist, und ein Klick bringt ihn dann auf den Pegel zurück, mit dem er gerendert wurde; Inhalt
 leuchtet, solange der Take andere enthält, und schließt das Fenster, um sie unter dem Take zu zeigen.
 
@@ -1367,6 +1367,33 @@ Zip herunterladen. Sie bleiben, bis du sie löschst.
 
 ---
 
+## Verfeinern {#refine}
+
+Ein neuronaler Render kann Artefakte in seinem Klang hinterlassen: kurzes Quietschen und Zirpen, ein dünnes Pfeifen über
+dem ganzen Song, ein gläsernes Schimmern in den Höhen, einen Rauschschleier. **Verfeinern** entfernt sie aus einem Take.
+Öffne es mit der Schaltfläche **R** auf der Karte des Takes, dem **R** neben **J** im Player oder der Taste **R**.
+
+- **Nach Gehör:** Schalte die Probleme ein, die du hörst, und stelle ein, wie stark jede Korrektur wirkt. Über 100 % geht
+  eine Korrektur weiter als vorgesehen, damit du hörst, was sie erfasst. **Ganzer Song** hat drei Voreinstellungen,
+  Sanft, Ausgewogen und Fest, die die Regler unter Nach Gehör setzen, zum Feinabstimmen.
+- **Original, Verfeinert und Entfernt** (Tasten 1, 2 und 3) laufen synchron, sodass das Umschalten sofort geht. Entfernt
+  ist nur das, was herausgenommen wurde: Sind Stimme oder Schlagzeug darin deutlich, sind die Korrekturen zu stark.
+  **Gleiche Lautheit** spielt Original und Verfeinert gleich laut, **Entfernt anheben** spielt Entfernt 12 dB lauter.
+  Bei einem Take mit Mastering spielt **Mit Mastering** Original und Verfeinert über sein Mastering-Rack.
+- **Das Spektrogramm** zeigt die Fassung, die du hörst, mit einem Streifen darunter, der markiert, wo am meisten
+  entfernt wurde. Kanal, Frequenzskala, Bereich, Untergrenze und Farben lassen sich ändern. Ziehe darüber, um einen
+  Abschnitt als Schleife zu spielen: Die Schleife folgt den Einstellungen, während du sie änderst, und das Bild zoomt
+  auf sie. **Ganzer Song** führt zurück.
+- Der ganze Song wird kurz nach der letzten Änderung der Einstellungen neu verfeinert. Verfeinern arbeitet mit dem Take,
+  wie er gerendert wurde, vor Mastering und Normalisieren. Der Take behält seine Einstellungen, und sein **R** leuchtet,
+  solange er welche hat.
+- **Als neuen Take behalten** legt den verfeinerten Klang als neuen Take neben das Original und schließt Verfeinern. Das
+  Original bleibt, wie es ist.
+
+Verfeinern ist Signalverarbeitung auf der CPU: Es wird nichts heruntergeladen, und es braucht keine GPU.
+
+---
+
 ## Stoppen, Löschen und neu anfangen {#stopping-deleting-and-starting-again}
 
 Woran die Engine arbeitet, zeigt sich in der oberen Leiste neben dem Namen: eine Pille mit dem Auftrag, seiner Zeit, einer Linie
@@ -1751,6 +1778,7 @@ leiste, die sagt, warum.
 | M | das Mastering-Rack für den Take öffnen; erneut, um es zu schließen |
 | E | den Take im Editor öffnen |
 | J | den Take in Jam öffnen |
+| R | den Take in Verfeinern öffnen |
 | A | das Artwork-Studio des Takes öffnen; nochmals zum Schließen |
 | I | die Details des Takes: alles, womit er gemacht wurde, in Worten, mit **Kopieren** |
 | N | den Take normalisieren oder es rückgängig machen, wenn er normalisiert ist |
@@ -2140,14 +2168,14 @@ erhöht hast, eine ist, die die Datei tatsächlich enthält — die Auswahl grau
 
 **Ein Take sagt *Schwaches Rendering*.** Er kam durchgehend viel leiser heraus als üblich. Manche Takes
 dieser Art sind nur leise; andere klingen dünn oder verzerrt. Klicke die Warnung, um ihn zu normalisieren, was
-ihn auf die übliche Lautheit bringt und als *Normalisiert* markiert. Klingt er immer noch falsch, probiere einen anderen
+ihn auf die übliche Lautheit bringt und lässt seine Lautsprecher-Schaltfläche blau leuchten. Klingt er immer noch falsch, probiere einen anderen
 Seed und halte den Klang dieser LoRA bei 0.5 oder darunter. Es passiert am häufigsten bei Covern über eine hier trainierte
 Stil-LoRA.
 
 **Lautstärke normalisieren.** Hake es im Editor an, und jeder Take, der gemacht wird, während es angehakt ist, wird bei Fertigstellung auf die
-übliche Lautheit gebracht und als *Normalisiert* markiert. Ein ohne es gemachter Take kann später
+übliche Lautheit gebracht und seine Lautsprecher-Schaltfläche leuchtet blau. Ein ohne es gemachter Take kann später
 mit der Lautsprecher-Schaltfläche oben auf seiner Karte normalisiert werden. Die Datei, wie sie gerendert wurde, bleibt daneben erhalten, und
-ein Klick auf *Normalisiert* kehrt zu ihr zurück. Wie laut er gemacht wird, legen die Einstellungen unter *Normalisieren auf* fest.
+ein Klick auf die leuchtende Schaltfläche kehrt zu ihr zurück. Wie laut er gemacht wird, legen die Einstellungen unter *Normalisieren auf* fest.
 Ohne Haken behält ein Take den Pegel, mit dem er gerendert wurde.
 
 **Ein Instrumental hat gesungen.** Siehe *Wenn ein Instrumental singt* oben. Es ist ein Fehler des Modells; ein neuer Seed

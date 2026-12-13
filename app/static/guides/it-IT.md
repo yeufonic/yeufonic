@@ -50,7 +50,7 @@ la colonna del testo prende tutta l'altezza: il riquadro del testo (quando ha gi
 spazio, e il lettore resta in fondo alla colonna.
 
 La riga in alto della finestra ha, più grandi, i pulsantini della scheda del take: Canta di nuovo, Variazioni,
-Prova ancora, Dentro, Estrai, Normalizza e Sposta, ciascuno dove lo mostrerebbe la scheda. Normalizza è verde
+Prova ancora, Dentro, Estrai, Normalizza e Sposta, ciascuno dove lo mostrerebbe la scheda. Normalizza è blu
 finché il take è normalizzato, e un clic lo riporta allora al livello con cui è stato renderizzato; Dentro
 si accende finché il take ne contiene altri, e chiude la finestra per mostrarli sotto il take.
 
@@ -1363,6 +1363,34 @@ zip. Restano finché non li elimini.
 
 ---
 
+## Rifinisci {#refine}
+
+Un render neurale può lasciare artefatti nel suono: brevi squittii e cinguettii, un fischio sottile su tutta la canzone,
+un luccichio vetroso negli acuti, un velo di fruscio. **Rifinisci** li toglie da un take. Aprilo con il pulsante **R**
+sulla scheda del take, la **R** accanto alla **J** nel lettore, o il tasto **R**.
+
+- **A orecchio:** attiva i problemi che senti e regola quanto agisce ogni correzione. Oltre il 100% una correzione va
+  più in là del previsto, così senti cosa prende. **Brano completo** ha tre preset, Delicata, Bilanciato e Salda,
+  che impostano i cursori di A orecchio da rifinire poi.
+- **Originale, Rifinito e Rimosso** (tasti 1, 2 e 3) suonano in sincronia, quindi passare dall’uno all’altro è
+  immediato. Rimosso è solo ciò che è stato tolto: se voce o batteria vi si sentono chiaramente, le correzioni sono
+  troppo forti. **Stessa intensità** riproduce Originale e Rifinito allo stesso livello, e **Alza Rimosso** riproduce
+  Rimosso 12 dB più forte. Su un take con mastering, **Con il mastering** riproduce Originale e Rifinito attraverso il
+  suo rack di mastering.
+- **Lo spettrogramma** mostra la versione che stai ascoltando, con una striscia sotto che segna dove è stato tolto di
+  più. Canale, scala delle frequenze, intervallo, soglia e colori si possono cambiare. Trascina sopra per mettere in
+  loop un tratto: il loop segue le impostazioni mentre le cambi, e l’immagine si ingrandisce su di esso. **Brano completo**
+  torna indietro.
+- Tutta la canzone viene rifinita di nuovo poco dopo che le impostazioni smettono di cambiare. Rifinisci lavora sul take
+  così come è stato renderizzato, prima del mastering e della normalizzazione. Il take conserva le sue impostazioni, e
+  la sua **R** è accesa finché ne ha.
+- **Tieni come nuovo take** aggiunge il suono rifinito come nuova take accanto all’originale e chiude Rifinisci.
+  L’originale resta com’è.
+
+Rifinisci è elaborazione del segnale sulla CPU: non si scarica nulla, e non serve una GPU.
+
+---
+
 ## Fermare, eliminare e ricominciare {#stopping-deleting-and-starting-again}
 
 Su cosa sta lavorando il motore si vede nella barra in alto, accanto al nome: una pillola con il lavoro, il suo tempo, una riga
@@ -1746,6 +1774,7 @@ di stato che dice perché.
 | M | apri il rack di mastering del take; di nuovo per chiuderlo |
 | E | apri il take nell'editor |
 | J | apri il take in Jam |
+| R | apri il take in Rifinisci |
 | A | apri lo studio artwork del take; di nuovo per chiuderlo |
 | I | i dettagli del take: tutto ciò con cui è stato fatto, a parole, con **Copia** |
 | N | normalizza il take, o annulla se è normalizzato |
@@ -2139,14 +2168,14 @@ hai alzato sia una che il file ha davvero — il selettore attenua l'altra.
 
 **Un take dice *Render debole*.** È uscito molto più basso del normale dall'inizio alla fine. Alcuni take
 così sono solo bassi; altri suonano sottili o distorti. Clicca l'avviso per normalizzarlo, il che
-lo porta al volume abituale e lo marca *Normalizzato*. Se suona ancora male, prova un altro
+lo porta al volume abituale e accende di blu il suo pulsante dell’altoparlante. Se suona ancora male, prova un altro
 seed, e tieni il Suono di quella LoRA a 0.5 o meno. Succede soprattutto con le cover attraverso una LoRA di stile
 addestrata qui.
 
 **Normalizza il volume.** Spuntalo nell'editor e ogni take fatto mentre è spuntato viene portato al
-volume abituale quando finisce, e marcato *Normalizzato*. Un take fatto senza si può normalizzare
+volume abituale quando finisce, e il suo pulsante dell’altoparlante si accende di blu. Un take fatto senza si può normalizzare
 dopo con il pulsante dell'altoparlante in cima alla sua scheda. Il file così come è stato renderizzato viene conservato accanto, e
-cliccare *Normalizzato* torna a esso. Quanto forte diventa si imposta in Impostazioni, in *Normalizza a*.
+cliccare il pulsante acceso torna a esso. Quanto forte diventa si imposta in Impostazioni, in *Normalizza a*.
 Senza spunta, un take mantiene il livello con cui è stato renderizzato.
 
 **Uno strumentale ha cantato.** Vedi *Quando uno strumentale canta* più sopra. È un difetto del modello; un seed nuovo

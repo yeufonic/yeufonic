@@ -43,7 +43,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -4366,7 +4366,7 @@ def _base_title(title: str) -> str:
     """'Night drive · Tight' -> 'Night drive', so a variation of a variation is not 'X · Tight · Loose'."""
     head, sep, tail = title.rpartition(" \u00b7 ")
     known = tail in INTERPRETATION_NAMES.values() or tail in ("new voice", "sung again", "new words", "instrumental", "new plan",
-                                                              "vocal harmony")
+                                                              "vocal harmony", "refined")
     return head if sep and (known or TRY_TAIL.fullmatch(tail)) else title
 
 
@@ -4374,7 +4374,7 @@ def _base_title(title: str) -> str:
 _REVOICE_FRESH = {"id", "title", "status", "stage", "error", "audio_path", "duration", "prompt_id", "created_at",
                   "finished_at", "elapsed", "favourite", "vocal_check", "loudness", "sound_seed", "normalised",
                   "normalised_to", "weak_dismissed", "note_dismissed", "parent_id", "take_note", "trashed_from",
-                  "vocal_harmony", "vocal_harmony_from", "vocal_harmony_note"}
+                  "vocal_harmony", "vocal_harmony_from", "vocal_harmony_note", "refined"}
 
 
 def _as_song() -> dict:
@@ -4415,6 +4415,187 @@ async def revoice(take_id: str) -> dict:
     log.info("Queued Sing again for take '%s' (%s -> %s, seed %d)", take.get("title") or take_id,
              take_id, record["id"], seed)
     return {"id": record["id"], "title": record["title"], "seed": seed}
+
+
+# ------------------------------------------------------------------ refine (spike: feature/refine)
+# A take's audio cleaned of decoder artefacts (refine.py), heard against the original and what was taken out, and
+# kept as a new take.  The results live beside the take, in refine/, by the strengths that made them.
+REFINE_LOCK = asyncio.Lock()
+REFINE_KEPT = 6
+
+
+class RefineIn(BaseModel):
+    strengths: dict[str, float] = Field(default_factory=dict)
+    # The person chose these settings (not the ones Refine opens with): kept on the take, as the rack keeps its own.
+    keep_settings: bool = False
+
+
+def _refine_take(take_id: str) -> tuple[dict, Path]:
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take or not take.get("audio_path") or not Path(take["audio_path"]).exists():
+        raise HTTPException(404, "this take has no sound to refine")
+    return take, library.rendered_path(Path(take["audio_path"]))
+
+
+def _refine_dir(take: dict) -> Path:
+    return Path(take["audio_path"]).parent / "refine"
+
+
+def _refine_key(strengths: dict[str, float]) -> str:
+    said = json.dumps({k: round(v, 2) for k, v in sorted(strengths.items())}, sort_keys=True)
+    return hashlib.sha1(said.encode()).hexdigest()[:12]
+
+
+@app.get("/api/refine/options")
+def refine_options() -> dict:
+    return {"fixes": list(refine.FIXES), "presets": refine.PRESETS, "most": refine.MOST}
+
+
+class RefineLoopIn(BaseModel):
+    strengths: dict[str, float] = Field(default_factory=dict)
+    start: float = Field(0.0, ge=0.0)
+    end: float = Field(..., gt=0.0)
+
+
+REFINE_SONGS: "collections.OrderedDict[tuple, dict]" = collections.OrderedDict()
+
+
+@app.post("/api/takes/{take_id}/refine/loop")
+async def refine_loop(take_id: str, body: RefineLoopIn) -> Response:
+    """A stretch of the take refined while the settings are being tried: raw 16-bit samples, six channels (original,
+    refined and removed, left and right), at the rate in the headers.  The take is decoded once and kept (as the
+    harmony auditions keep it), and what the fixes measure against comes from the whole song, so a loop sounds as it
+    will in the refined take."""
+    take, source = _refine_take(take_id)
+    if body.end <= body.start:
+        raise HTTPException(400, "the loop ends before it starts")
+
+    def work() -> bytes:
+        audio = vocalharmony.read_audio_kept(source, refine.RATE)
+        stat = source.stat()
+        key = (str(source), stat.st_size, stat.st_mtime_ns)
+        song = REFINE_SONGS.get(key)
+        if song is None:
+            song = REFINE_SONGS[key] = refine.measure_audio(audio)
+            while len(REFINE_SONGS) > 4:
+                REFINE_SONGS.popitem(last=False)
+        return refine.refine_loop(audio, song, body.start, body.end, body.strengths).tobytes()
+
+    data = await asyncio.to_thread(work)
+    return Response(data, media_type="application/octet-stream",
+                    headers={"X-Rate": str(refine.RATE), "X-Channels": "6", "X-Start": f"{body.start:.4f}"})
+
+
+@app.post("/api/takes/{take_id}/refine")
+async def refine_take(take_id: str, body: RefineIn) -> dict:
+    """The take refined with these strengths: made once, then kept (the last few) beside the take."""
+    take, source = _refine_take(take_id)
+    strengths = refine.clean_strengths(body.strengths)
+    key = _refine_key(strengths)
+    folder = _refine_dir(take)
+    meta = folder / f"{key}.json"
+    if not (meta.is_file() and (folder / f"{key}.flac").is_file() and (folder / f"{key}.removed.flac").is_file()):
+        async with REFINE_LOCK:
+            started = time.time()
+
+            def work() -> dict:
+                audio = refine.read(source)
+                refined, removed = refine.refine(audio, strengths)
+                folder.mkdir(parents=True, exist_ok=True)
+                refine.write(folder / f"{key}.flac", refined)
+                refine.write(folder / f"{key}.removed.flac", removed)
+                info = {"key": key, "strengths": strengths, "marks": refine.removed_marks(audio, removed),
+                        "levels": {name: refine.level_db(x) for name, x in
+                                   (("original", audio), ("refined", refined), ("removed", removed))},
+                        "seconds": round(time.time() - started, 1)}
+                meta.write_text(json.dumps(info), encoding="utf-8")
+                # The oldest results go, so a take keeps a few.
+                kept = sorted(folder.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+                for old in kept[REFINE_KEPT:]:
+                    for gone in folder.glob(old.stem + ".*"):
+                        gone.unlink(missing_ok=True)
+                return info
+
+            info = await asyncio.to_thread(work)
+            log.info("Refined '%s' (%s) in %.1fs: %s", take.get("title") or take_id, take_id, info["seconds"],
+                     ", ".join(f"{k} {v:g}" for k, v in strengths.items() if v) or "nothing asked")
+    else:
+        info = json.loads(meta.read_text(encoding="utf-8"))
+        meta.touch()
+    if body.keep_settings:
+        # A take's Refine settings, as its mastering is kept: none when every fix is off.
+        execute("UPDATE takes SET refined = ? WHERE id = ?",
+                (json.dumps(strengths) if any(strengths.values()) else None, take_id))
+    return info
+
+
+def _refine_file(take: dict, source: Path, key: str, which: str) -> Path:
+    if which == "original":
+        return source
+    if not re.fullmatch(r"[0-9a-f]{12}", key or ""):
+        raise HTTPException(400, "no such refine")
+    path = _refine_dir(take) / (f"{key}.flac" if which == "refined" else f"{key}.removed.flac")
+    if which not in ("refined", "removed") or not path.is_file():
+        raise HTTPException(404, "no such refine")
+    return path
+
+
+@app.get("/api/takes/{take_id}/refine/audio")
+def refine_audio(take_id: str, which: str = "original", key: str = "") -> FileResponse:
+    take, source = _refine_take(take_id)
+    return FileResponse(_refine_file(take, source, key, which), media_type="audio/flac")
+
+
+@app.get("/api/takes/{take_id}/refine/spectrogram")
+async def refine_spectrogram(take_id: str, which: str = "original", key: str = "", channel: str = "stereo",
+                             columns: int = 1600) -> Response:
+    """A spectrogram of the original, refined or removed audio: bytes, a row of columns for each frequency band from
+    the lowest, each 0 (-120 dBFS) to 255 (0 dBFS); its size and span in the headers."""
+    take, source = _refine_take(take_id)
+    path = _refine_file(take, source, key, which)
+    if channel not in ("stereo", "left", "right", "mid", "side"):
+        raise HTTPException(400, "no such channel")
+    picture = await asyncio.to_thread(lambda: refine.spectrogram(refine.read(path), channel, columns))
+    return Response(picture["data"], media_type="application/octet-stream", headers={
+        "X-Columns": str(picture["columns"]), "X-Rows": str(picture["rows"]),
+        "X-Seconds": f"{picture['seconds']:.3f}", "X-Top-Hz": f"{picture['top_hz']:.1f}"})
+
+
+@app.post("/api/takes/{take_id}/refine/{key}/keep")
+async def refine_keep(take_id: str, key: str) -> dict:
+    """The refined audio as a new take beside this one, with its settings, words and picture."""
+    take, source = _refine_take(take_id)
+    path = _refine_file(take, source, key, "refined")
+    record = _copy_of(take)
+    record.update(id=uuid.uuid4().hex[:12], title=f"{_base_title(take['title'])} \u00b7 refined", status="done",
+                  created_at=time.time(), finished_at=time.time(), sound_seed=take.get("sound_seed"))
+    dest = library.take_audio_path(record["id"], record["title"])
+
+    def work() -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, dest)
+        playing = dest
+        level = library.loudness(dest)
+        normalised, normalised_to = 0, None
+        if take.get("normalised"):
+            target = float(take.get("normalised_to") or library.normal_target())
+            playing, normalised, normalised_to = library.normalise(dest, target), 1, target
+        record.update(audio_path=str(playing), duration=audio_duration(dest), loudness=level, normalised=normalised,
+                      normalised_to=normalised_to)
+        columns = list(record)
+        execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
+        fresh = one("SELECT * FROM takes WHERE id = ?", (record["id"],))
+        library.write_take_note(fresh, dest)
+        ensure_peaks(playing)
+
+    await asyncio.to_thread(work)
+    try:
+        artwork.copy_picture(take.get("parent_id") or take["id"], record["id"])
+    except OSError as exc:
+        log.warning("Could not give the refined take '%s' its take's picture: %s", record["title"], exc)
+    log.info("Kept refine %s of '%s' (%s) as '%s' (%s)", key, take.get("title") or take_id, take_id, record["title"],
+             record["id"])
+    return {"id": record["id"], "title": record["title"]}
 
 
 class VocalHarmonyIn(BaseModel):

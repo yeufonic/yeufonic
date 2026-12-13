@@ -52,6 +52,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Stijl-LoRA's:** gebruik gepubliceerde, of train met de ComfyUI-engine je eigen uit een map met nummers.
 - **Opgenomen stemmen:** train een stem op je eigen zang of op de zanger van een corpus, en laat elke take daarin zingen (Docker en Windows); zie [Opgenomen stemmen](#recorded-voices).
 - **Jam:** geef je takes een nieuwe draai zonder de muziek te stoppen: verander de klank, sfeer, het tempo of de zanger, genereer korte rondes die de melodie en akkoorden van het nummer behouden, en houd de ronde die je bevalt; zie [Jam](#jam).
+- **Verfijnen:** haal de artefacten die een neurale render kan achterlaten (piepjes, fluittonen, een glazige glinstering, ruis) uit elke take, en vergelijk het origineel, de verfijnde take en wat eruit is gehaald, met een spectrogram en lussen die de instellingen volgen terwijl je ze wijzigt; zie [Verfijnen](app/static/guides/nl-NL.md#refine).
 - **Songteksten:** maak een opzet vanuit één zin, of haal ze uit een opname.
 - **Duetten:** wijs een man, een vrouw of allebei toe aan willekeurige regels van de tekst; de melodie wordt gezet waar die stem zingt.
 - **Talen:** de app en de handleiding in vijftien talen, machinaal vertaald: Engels (VS en VK), vereenvoudigd en traditioneel Chinees, Japans, Koreaans, Duits, Nederlands, Frans, Italiaans, Russisch, Spaans (Spanje en Latijns-Amerika) en Portugees (Brazilië en Portugal).

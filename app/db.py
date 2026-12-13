@@ -189,7 +189,8 @@ CREATE TABLE IF NOT EXISTS takes (
     end_fade REAL,
     vocal_harmony TEXT,
     vocal_harmony_from TEXT,
-    vocal_harmony_note TEXT
+    vocal_harmony_note TEXT,
+    refined TEXT
 );
 CREATE TABLE IF NOT EXISTS identities (
     id TEXT PRIMARY KEY,
@@ -992,6 +993,13 @@ def _trash_space() -> None:
     execute("INSERT OR IGNORE INTO spaces(id, name, created_at) VALUES(?, 'Trash', 0)", (TRASH_SPACE,))
 
 
+def _refined() -> None:
+    """A take's Refine settings, as JSON strengths, once they have been chosen (its mastering is kept in fx_chain the
+    same way).  NULL when none were, or every fix is off; a take kept from Refine starts with none."""
+    if "refined" not in _columns("takes"):
+        execute("ALTER TABLE takes ADD COLUMN refined TEXT")
+
+
 MIGRATIONS = [
     lambda: (conn().executescript(BASE_SCHEMA), _legacy_takes()),   # -> 1
     _indexes,                                                        # -> 2
@@ -1058,6 +1066,7 @@ MIGRATIONS = [
     _source_take,                                                    # -> 63
     _end_fade,                                                       # -> 64
     _vocal_harmony,                                                  # -> 65
+    _refined,                                                        # -> 66
 ]
 
 
@@ -1095,6 +1104,9 @@ def migrate() -> None:
     if "vocal_harmony_note" not in _columns("takes"):     # past 64 on a parked branch (animated artwork) first
         with transaction():
             _vocal_harmony()
+    if "refined" not in _columns("takes"):              # a parked branch may have used 66 for its own
+        with transaction():
+            _refined()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()

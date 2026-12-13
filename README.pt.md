@@ -52,6 +52,7 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **LoRAs de estilo:** use LoRAs publicados ou, com o motor ComfyUI, treine os seus a partir de uma pasta de músicas.
 - **Vozes gravadas:** treine uma voz a partir do seu próprio canto ou do cantor de um corpus, e faça qualquer take ser cantado com ela (Docker e Windows); veja [Vozes gravadas](#recorded-voices).
 - **Jam:** dê outra volta nos seus takes sem parar a música: mude o som, o clima, o andamento ou quem canta, gere passagens curtas que mantêm a melodia e os acordes da música, e fique com a que você gostar; veja [Jam](#jam).
+- **Refinar:** tire de qualquer take os artefatos que um render neural pode deixar (guinchos, assobios, um brilho vítreo, chiado), e compare o original, o take refinado e o que foi retirado, com um espectrograma e loops que seguem os ajustes enquanto você os muda; veja [Refinar](app/static/guides/pt-BR.md#refine).
 - **Letras:** rascunhe a partir de uma frase, ou extraia de uma gravação.
 - **Duetos:** indique um homem, uma mulher ou os dois para quaisquer versos da letra, e a melodia é escrita onde aquela voz canta.
 - **Idiomas:** o app e o guia do usuário em quinze idiomas, traduzidos automaticamente: inglês (EUA e Reino Unido), chinês simplificado e tradicional, japonês, coreano, alemão, holandês, francês, italiano, russo, espanhol (Espanha e América Latina) e português (Brasil e Portugal).

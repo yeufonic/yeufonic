@@ -50,7 +50,7 @@ neemt de tekstkolom de hele hoogte: het tekstvak (als het al woorden heeft) en d
 de ruimte, en de speler blijft onderaan de kolom.
 
 De bovenste rij van het venster heeft, groter, de knopjes van de takekaart: Opnieuw zingen, Variaties,
-Meer proberen, Binnenin, Eruit halen, Normaliseren en Verplaatsen, elk waar de kaart het zou tonen. Normaliseren is groen
+Meer proberen, Binnenin, Eruit halen, Normaliseren en Verplaatsen, elk waar de kaart het zou tonen. Normaliseren is blauw
 zolang de take genormaliseerd is, en een klik zet hem dan terug op het niveau waarop hij werd gerenderd; Binnenin
 licht op zolang de take andere takes bevat, en sluit het venster om ze onder de take te tonen.
 
@@ -1366,6 +1366,32 @@ zip gedownload. Ze blijven tot je ze verwijdert.
 
 ---
 
+## Verfijnen {#refine}
+
+Een neurale render kan artefacten in zijn geluid achterlaten: korte piepjes en tjilpjes, een dunne fluittoon over het
+hele nummer, een glazige glinstering in het hoog, een waas van ruis. **Verfijnen** haalt ze uit een take. Open het met
+de knop **R** op de kaart van de take, de **R** naast **J** in de speler, of de toets **R**.
+
+- **Op gehoor:** zet de problemen aan die je hoort en stel in hoe sterk elke correctie werkt. Boven 100% gaat een
+  correctie verder dan bedoeld, zodat je hoort wat ze pakt. **Heel nummer** heeft drie voorinstellingen, Zacht,
+  Gebalanceerd en Stevig, die de schuiven bij Op gehoor zetten om daar verder af te stemmen.
+- **Origineel, Verfijnd en Verwijderd** (toetsen 1, 2 en 3) spelen gelijk op, dus wisselen gaat meteen. Verwijderd is
+  alleen wat eruit is gehaald: zijn de stem of de drums daarin duidelijk, dan zijn de correcties te sterk.
+  **Zelfde luidheid** speelt Origineel en Verfijnd even luid, en **Verwijderd versterken** speelt Verwijderd 12 dB
+  luider. Bij een take met mastering speelt **Met mastering** Origineel en Verfijnd door zijn masteringrack.
+- **Het spectrogram** toont de versie die je hoort, met een strook eronder die markeert waar het meest is weggehaald.
+  Kanaal, frequentieschaal, bereik, ondergrens en kleuren zijn in te stellen. Sleep eroverheen om een stuk te herhalen:
+  de lus volgt de instellingen terwijl je ze wijzigt, en het beeld zoomt erop in. **Heel nummer** gaat terug.
+- Het hele nummer wordt opnieuw verfijnd kort nadat de instellingen niet meer veranderen. Verfijnen werkt op de take
+  zoals hij gerenderd is, vóór mastering en normaliseren. De take houdt zijn instellingen, en zijn **R** licht op
+  zolang hij ze heeft.
+- **Bewaren als nieuwe take** zet het verfijnde geluid als nieuwe take naast het origineel en sluit Verfijnen. Het
+  origineel blijft zoals het is.
+
+Verfijnen is signaalbewerking op de CPU: er wordt niets gedownload, en er is geen GPU voor nodig.
+
+---
+
 ## Stoppen, verwijderen en opnieuw beginnen {#stopping-deleting-and-starting-again}
 
 Waar de engine mee bezig is staat in de bovenbalk, naast de naam: een pil met de taak, de tijd, een lijn
@@ -1749,6 +1775,7 @@ statusbalk die zegt waarom.
 | M | het masteringrack van de take openen; nog eens om het te sluiten |
 | E | de take in de editor openen |
 | J | de take in Jam openen |
+| R | de take in Verfijnen openen |
 | A | de artworkstudio van de take openen; nogmaals om te sluiten |
 | I | de details van de take: alles waarmee hij gemaakt is, in woorden, met **Kopiëren** |
 | N | de take normaliseren, of dat ongedaan maken als hij genormaliseerd is |
@@ -2138,14 +2165,14 @@ je hoger zette er een is die het bestand echt heeft — de kiezer dimt de andere
 
 **Een take zegt *Zwakke render*.** Hij kwam van begin tot eind veel zachter uit dan normaal. Sommige takes
 als deze zijn alleen zacht; andere klinken dun of vervormd. Klik op de melding om hem te normaliseren, wat
-hem naar de gewone luidheid brengt en hem *Genormaliseerd* markeert. Als hij nog steeds slecht klinkt, probeer een andere
+hem naar de gewone luidheid brengt en zijn luidsprekerknop blauw laat oplichten. Als hij nog steeds slecht klinkt, probeer een andere
 seed, en houd de Klank van die LoRA op 0.5 of lager. Het gebeurt vooral bij covers via een stijl-LoRA
 die hier getraind is.
 
 **Volume normaliseren.** Vink het aan in de editor en elke take die gemaakt wordt terwijl het aan staat wordt bij het afronden naar de
-gewone luidheid gebracht, en gemarkeerd *Genormaliseerd*. Een take die zonder is gemaakt kan later worden genormaliseerd
+gewone luidheid gebracht, en zijn luidsprekerknop licht blauw op. Een take die zonder is gemaakt kan later worden genormaliseerd
 met de luidsprekerknop bovenaan zijn kaart. Het bestand zoals gerenderd wordt ernaast bewaard, en
-op *Genormaliseerd* klikken gaat ernaar terug. Hoe luid hij wordt stel je in Instellingen in, bij *Normaliseren naar*.
+op de verlichte knop klikken gaat ernaar terug. Hoe luid hij wordt stel je in Instellingen in, bij *Normaliseren naar*.
 Uitgevinkt houdt een take het niveau waarop hij werd gerenderd.
 
 **Een instrumentaal zong.** Zie *Als een instrumentaal zingt* hierboven. Het is een fout van het model; een nieuwe seed

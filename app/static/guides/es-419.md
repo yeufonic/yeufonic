@@ -50,7 +50,7 @@ la columna de la letra toma toda su altura: el cuadro de la letra (cuando ya tie
 el espacio, y el reproductor se queda al pie de la columna.
 
 La fila superior de la ventana tiene, más grandes, los botoncitos de la tarjeta de la toma: Cantar de nuevo, Variaciones,
-Probar más, Dentro, Sacar, Normalizar y Mover, cada uno donde lo mostraría la tarjeta. Normalizar está en verde
+Probar más, Dentro, Sacar, Normalizar y Mover, cada uno donde lo mostraría la tarjeta. Normalizar está en azul
 mientras la toma está normalizada, y un clic la devuelve entonces al nivel con que se renderizó; Dentro
 se ilumina mientras la toma contiene otras, y cierra la ventana para mostrarlas bajo la toma.
 
@@ -1364,6 +1364,32 @@ zip. Se quedan hasta que los borres.
 
 ---
 
+## Refinar {#refine}
+
+Un render neuronal puede dejar artefactos en su sonido: chirridos y gorjeos cortos, un silbido fino sobre toda la
+canción, un brillo vidrioso en los agudos, un manto de siseo. **Refinar** los quita de una toma. Ábrelo con el botón
+**R** de la tarjeta de la toma, la **R** junto a la **J** en el reproductor, o la tecla **R**.
+
+- **De oído:** activa los problemas que oyes y ajusta cuánto actúa cada corrección. Por encima del 100 % una corrección
+  va más allá de lo previsto, para que oigas lo que atrapa. **Canción completa** tiene tres preajustes, Suave,
+  Equilibrado y Firme, que fijan los controles de De oído para afinarlos después.
+- **Original, Refinado y Quitado** (teclas 1, 2 y 3) suenan a la par, así que cambiar entre ellos es instantáneo.
+  Quitado es solo lo que se quitó: si la voz o la batería se oyen claras en él, las correcciones son demasiado fuertes.
+  **Mismo volumen** reproduce Original y Refinado al mismo nivel, y **Subir Quitado** reproduce Quitado 12 dB más alto.
+  En una toma con mastering, **Con el mastering** reproduce Original y Refinado a través de su rack de mastering.
+- **El espectrograma** muestra la versión que oyes, con una franja debajo que marca dónde se quitó más. Su canal, escala
+  de frecuencias, rango, suelo y colores se pueden cambiar. Arrastra sobre él para repetir un tramo en bucle: el bucle
+  sigue los ajustes mientras los cambias, y la imagen se acerca a él. **Canción completa** vuelve atrás.
+- Toda la canción se refina de nuevo poco después de que los ajustes dejen de cambiar. Refinar trabaja sobre la toma
+  tal como se renderizó, antes del mastering y la normalización. La toma guarda sus ajustes, y su **R** se ilumina
+  mientras los tenga.
+- **Guardar como toma nueva** añade el sonido refinado como toma nueva junto a la original y cierra Refinar. La original
+  queda como está.
+
+Refinar es procesamiento de señal en la CPU: no se descarga nada, y no necesita GPU.
+
+---
+
 ## Detener, borrar y empezar de nuevo {#stopping-deleting-and-starting-again}
 
 En qué está trabajando el motor se ve en la barra superior, junto al nombre: una píldora con el trabajo, su tiempo, una línea
@@ -1747,6 +1773,7 @@ de estado que dice por qué.
 | M | abrir el rack de masterización de la toma; otra vez para cerrarlo |
 | E | abrir la toma en el editor |
 | J | abrir la toma en Jam |
+| R | abrir la toma en Refinar |
 | A | abrir el estudio de artwork de la toma; otra vez para cerrarlo |
 | I | los detalles de la toma: todo aquello con lo que se hizo, en palabras, con **Copiar** |
 | N | normalizar la toma, o deshacerlo si está normalizada |
@@ -2140,14 +2167,14 @@ subiste es una que el archivo tiene de verdad — el selector atenúa la otra.
 
 **Una toma dice *Render débil*.** Salió mucho más baja de lo normal de principio a fin. Algunas tomas
 así solo son bajas; otras suenan finas o distorsionadas. Haz clic en el aviso para normalizarla, lo que
-la sube a la sonoridad habitual y la marca *Normalizada*. Si sigue sonando mal, prueba otra
+la sube a la sonoridad habitual y enciende en azul su botón del altavoz. Si sigue sonando mal, prueba otra
 semilla, y mantén el Sonido de ese LoRA en 0.5 o menos. Pasa sobre todo en versiones a través de un LoRA de estilo
 entrenado aquí.
 
 **Normalizar el volumen.** Márcalo en el editor y cada toma hecha mientras esté marcado se lleva a la
-sonoridad habitual al terminar, y se marca *Normalizada*. Una toma hecha sin él se puede normalizar
+sonoridad habitual al terminar, y su botón del altavoz se enciende en azul. Una toma hecha sin él se puede normalizar
 después con el botón del altavoz en la parte superior de su tarjeta. El archivo tal como se renderizó se guarda a su lado, y
-hacer clic en *Normalizada* vuelve a él. Lo fuerte que se hace se fija en Configuración, en *Normalizar a*.
+hacer clic en el botón encendido vuelve a él. Lo fuerte que se hace se fija en Configuración, en *Normalizar a*.
 Sin marcar, una toma conserva el nivel con el que se renderizó.
 
 **Un instrumental cantó.** Consulta *Cuando un instrumental canta* más arriba. Es un fallo del modelo; una semilla nueva

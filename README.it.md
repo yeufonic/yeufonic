@@ -52,6 +52,7 @@ una raccolta di brani. In entrambi i casi modifica la partitura, poi estrai gli 
 - **LoRA di stile:** usa quelle pubblicate o, con il motore ComfyUI, addestra le tue da una cartella di canzoni.
 - **Voci registrate:** addestra una voce dal tuo canto o dal cantante di un corpus, e fai cantare qualsiasi take con quella voce (Docker e Windows); vedi [Voci registrate](#recorded-voices).
 - **Jam:** dai ai tuoi take un’altra piega senza fermare la musica: cambia suono, atmosfera, tempo o cantante, genera passate brevi che mantengono melodia e accordi della canzone, e tieni quella che ti piace; vedi [Jam](#jam).
+- **Rifinisci:** togli da qualsiasi take gli artefatti che un render neurale può lasciare (squittii, fischi, un luccichio vetroso, fruscio), e confronta l’originale, il take rifinito e ciò che è stato tolto, con uno spettrogramma e loop che seguono le impostazioni mentre le cambi; vedi [Rifinisci](app/static/guides/it-IT.md#refine).
 - **Testi:** scrivine una bozza a partire da una frase, o estraili da una registrazione.
 - **Duetti:** assegna un uomo, una donna o entrambi a qualsiasi riga del testo, e la melodia viene scritta dove canta quella voce.
 - **Lingue:** l’app e la sua guida in quindici lingue, tradotte automaticamente: inglese (USA e Regno Unito), cinese semplificato e tradizionale, giapponese, coreano, tedesco, olandese, francese, italiano, russo, spagnolo (Spagna e America Latina) e portoghese (Brasile e Portogallo).
