@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "生成時要避免的元素、風格、樂器或質感。預設：空。",
  "Avoid": "避免",
  "a hint, not a guarantee": "只是提示，不保證生效",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "例如：鼓、重失真、刺耳噪音、說唱人聲",
+ "e.g. drums, distorted guitars, rap vocals": "例如：鼓、破音吉他、說唱人聲",
  "The finished file": "成品檔案",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "啟用標準化時使用的綜合響度目標 (LUFS)。預設：-14.0 LUFS。",
  "Target loudness": "目標響度",

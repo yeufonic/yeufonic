@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "Elementen, stijlen, instrumenten of texturen die bij het genereren ontmoedigd moeten worden. Standaard: leeg.",
  "Avoid": "Vermijden",
  "a hint, not a guarantee": "een hint, geen garantie",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "bv. drums, zware vervorming, schelle ruis, rapzang",
+ "e.g. drums, distorted guitars, rap vocals": "bv. drums, vervormde gitaren, rapzang",
  "The finished file": "Het eindbestand",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "Doelluidheid (integrated) in LUFS die wordt gebruikt als normaliseren aan staat. Standaard: -14.0 LUFS.",
  "Target loudness": "Doelluidheid",

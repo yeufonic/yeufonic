@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "生成で避けたい要素、スタイル、楽器、質感。既定値：空。",
  "Avoid": "避ける",
  "a hint, not a guarantee": "ヒントで、保証はされません",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "例：ドラム、強いディストーション、耳障りなノイズ、ラップのボーカル",
+ "e.g. drums, distorted guitars, rap vocals": "例：ドラム、歪んだギター、ラップのボーカル",
  "The finished file": "仕上がったファイル",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "ノーマライズを有効にしたときの統合ラウドネス目標 (LUFS)。既定値：-14.0 LUFS。",
  "Target loudness": "目標ラウドネス",

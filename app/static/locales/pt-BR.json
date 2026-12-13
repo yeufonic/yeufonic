@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "Elementos, estilos, instrumentos ou texturas a desencorajar na geração. Padrão: vazio.",
  "Avoid": "Evitar",
  "a hint, not a guarantee": "uma dica, não uma garantia",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "ex. bateria, distorção pesada, ruído áspero, vocais de rap",
+ "e.g. drums, distorted guitars, rap vocals": "ex. bateria, guitarras distorcidas, vocais de rap",
  "The finished file": "O arquivo final",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "Volume integrado alvo em LUFS usado quando a normalização está ligada. Padrão: -14.0 LUFS.",
  "Target loudness": "Volume alvo",

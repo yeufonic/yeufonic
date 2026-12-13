@@ -7196,6 +7196,9 @@ function playRecording() {
     State.playRequestedAt = Date.now();
     audio.src = url;
     audio.play().catch(function (err) {
+      // Stopped or replaced while the MIDI was still being synthesised (Audition pressed again, another recording or
+      // take played): not a failure, and whoever stopped it has already set the player as it should be.
+      if (err && err.name === 'AbortError') { return; }
       console.warn("MIDI audio audition play failed:", err);
       State.auditionLoading = false;
       paintAudition();

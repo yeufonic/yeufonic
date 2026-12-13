@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "Элементы, стили, инструменты или фактуры, которых следует избегать. По умолчанию: пусто.",
  "Avoid": "Избегать",
  "a hint, not a guarantee": "подсказка, а не гарантия",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "напр. барабаны, сильный дисторшн, резкий шум, рэп-вокал",
+ "e.g. drums, distorted guitars, rap vocals": "напр. барабаны, гитары с перегрузом, рэп-вокал",
  "The finished file": "Готовый файл",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "Целевая интегральная громкость в LUFS при включённой нормализации. По умолчанию: -14.0 LUFS.",
  "Target loudness": "Целевая громкость",

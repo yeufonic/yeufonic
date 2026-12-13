@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "생성에서 피하고 싶은 요소, 스타일, 악기, 질감. 기본값: 비어 있음.",
  "Avoid": "피하기",
  "a hint, not a guarantee": "힌트일 뿐, 보장은 아님",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "예: 드럼, 강한 디스토션, 거친 노이즈, 랩 보컬",
+ "e.g. drums, distorted guitars, rap vocals": "예: 드럼, 디스토션 기타, 랩 보컬",
  "The finished file": "완성된 파일",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "노멀라이즈를 켰을 때 사용하는 통합 음량 목표(LUFS). 기본값: -14.0 LUFS.",
  "Target loudness": "목표 음량",

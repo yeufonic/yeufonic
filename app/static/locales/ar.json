@@ -408,7 +408,7 @@
  "Elements, styles, instruments, or textures to discourage in generation. Default: empty.": "عناصر أو أساليب أو آلات أو ملامس يُفضَّل تجنّبها في التوليد. الافتراضي: فارغ.",
  "Avoid": "تجنّب",
  "a hint, not a guarantee": "تلميح، لا ضمان",
- "e.g. drums, heavy distortion, harsh noise, rap vocals": "مثلاً: طبول، تشويه ثقيل، ضجيج حاد، غناء راب",
+ "e.g. drums, distorted guitars, rap vocals": "مثلاً: طبول، غيتارات مشوهة، غناء راب",
  "The finished file": "الملف النهائي",
  "Integrated loudness target in LUFS used when normalisation is enabled. Default: -14.0 LUFS.": "هدف جهارة الصوت المتكاملة بوحدة LUFS المستخدم عند تفعيل التوحيد. الافتراضي: -14.0 LUFS.",
  "Target loudness": "الجهارة المستهدفة",
