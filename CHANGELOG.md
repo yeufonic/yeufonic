@@ -37,15 +37,12 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.0.89 (2026-12-13)
 
-- **Mac: renders failed at the very end, in the audio decode,** since the quicker tiled decode: it worked out a
-  value in double precision on the GPU, which Apple's MPS cannot do. It is worked out on the CPU now, with the same
-  result.
 - **Refine: clean render artefacts out of a take.** A page of its own, opened with **R** (a button on every card, and
   one beside Jam in the player), that takes out the short squeaks, steady whistles, glassy shimmer, hiss, sharp S
-  sounds and harsh upper mids a neural render can leave. Each fix has its own strength (By ear), or three presets set
-  them all (Whole song). Original, Refined and Removed play in step and switch instantly, at the same loudness if
+  sounds and harsh upper mids a neural render can leave. Each fix has its own strength (By ear), or four presets, from
+  Gentle to Extreme, set them all (Whole song). Original, Refined and Removed play in step and switch instantly, at the same loudness if
   asked, and Removed can be lifted to hear what was taken. A spectrogram of what is playing (channel, frequency scale,
   range, floor and colours to choose) marks where the most was taken out; drag across it to loop a stretch, which is
   refined again as the settings change and drawn zoomed in. The whole song follows the settings a moment after they
@@ -55,7 +52,6 @@ cannot creep back in.
 - **A normalised take shows it on its speaker button.** The button is lit blue on the card and in the editor while the
   take is normalised, and a click puts it back to the level it was rendered at. The *Normalised* label is gone from
   the status line, so a card no longer takes an extra line for it.
-
 - **A cover from a MIDI file follows the sections of its lyrics.** A MIDI file's sections are guessed from where the
   singing rests, so a song sung almost without a break came in as a few long sections. The render pairs each section
   of the lyrics with a section of the score in order, so with fewer sections it sang one section's words to another
@@ -65,6 +61,9 @@ cannot creep back in.
 - **The piano roll in step with a take that opens on a pickup.** A score from a MIDI file names the chord of its first
   bar even when only a pickup is sung there. Playing the roll with the take, and Match to Take, counted from that
   chord, so the words ran a few beats behind the singing. They now count from the pickup.
+- **Mac: renders failed at the very end, in the audio decode,** since the quicker tiled decode: it worked out a
+  value in double precision on the GPU, which Apple's MPS cannot do. It is worked out on the CPU now, with the same
+  result.
 
 ## 0.0.88 (2026-12-12)
 
