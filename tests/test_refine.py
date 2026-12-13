@@ -91,3 +91,23 @@ def test_a_loop_comes_back_as_six_channels_of_the_stretch_asked_for(client, tmp_
     assert r.status_code == 200 and r.headers["x-channels"] == "6"
     assert len(r.content) == refine.RATE * 6 * 2
     assert client.post(f"/api/takes/{take['id']}/refine/loop", json={"start": 2.0, "end": 1.0}).status_code == 400
+
+
+def test_new_settings_refine_from_the_take_decoded_and_measured_once(client, tmp_path, monkeypatch):
+    from app import main, vocalharmony
+    take = _take_with_sound(tmp_path)
+    decoded, measured = [], []
+    read, measure = vocalharmony.read_audio, refine.measure_audio
+    monkeypatch.setattr(vocalharmony, "read_audio", lambda *a, **k: decoded.append(1) or read(*a, **k))
+    monkeypatch.setattr(refine, "measure_audio", lambda *a, **k: measured.append(1) or measure(*a, **k))
+    main.REFINE_SONGS.clear()
+    for strengths in ({"haze": 0.5}, {"haze": 0.5, "harsh": 1.0}, {"harsh": 1.0}):
+        assert client.post(f"/api/takes/{take['id']}/refine", json={"strengths": strengths}).status_code == 200
+    client.post(f"/api/takes/{take['id']}/refine/loop", json={"strengths": {"tones": 1}, "start": 0.5, "end": 1.5})
+    assert len(decoded) == 1 and len(measured) == 1
+
+
+def test_extreme_sets_every_fix_far_past_firm():
+    assert set(refine.PRESETS["extreme"]) == set(refine.FIXES)
+    assert all(refine.PRESETS["extreme"][f] > refine.PRESETS["firm"][f] for f in refine.FIXES)
+    assert all(v <= refine.MOST for v in refine.PRESETS["extreme"].values())

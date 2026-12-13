@@ -1544,7 +1544,7 @@ glassy shimmer in the top end, a wash of hiss. **Refine** cleans them out of a t
 the take's card, the **R** beside **J** in the player, or the **R** key.
 
 - **By ear:** turn on the problems you hear and set how hard each fix works. Past 100% a fix goes further than it
-  should, so you can hear what it catches. **Whole song** has three presets, Gentle, Balanced and Firm, which set the
+  should, so you can hear what it catches. **Whole song** has four presets, Gentle, Balanced, Firm and Extreme, which set the
   By ear sliders for you to fine-tune.
 - **Original, Refined and Removed** (keys 1, 2 and 3) play in step, so switching between them is instant. Removed is
   only what was taken out: if the voice or the drums are clear in it, the fixes are too strong. **Same loudness**

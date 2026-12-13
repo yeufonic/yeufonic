@@ -3893,5 +3893,7 @@
  "this take has no sound to refine": "у этого дубля нет звука для очистки",
  "the loop ends before it starts": "петля заканчивается раньше, чем начинается",
  "no such refine": "такой очистки нет",
- "no such channel": "такого канала нет"
+ "no such channel": "такого канала нет",
+ "Extreme": "Экстрим",
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Каждое исправление намного сильнее, чем «Твёрдо», для сильно повреждённого рендера. Проверьте дорожку «Убрано»"
 }

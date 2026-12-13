@@ -1373,8 +1373,7 @@ hele nummer, een glazige glinstering in het hoog, een waas van ruis. **Verfijnen
 de knop **R** op de kaart van de take, de **R** naast **J** in de speler, of de toets **R**.
 
 - **Op gehoor:** zet de problemen aan die je hoort en stel in hoe sterk elke correctie werkt. Boven 100% gaat een
-  correctie verder dan bedoeld, zodat je hoort wat ze pakt. **Heel nummer** heeft drie voorinstellingen, Zacht,
-  Gebalanceerd en Stevig, die de schuiven bij Op gehoor zetten om daar verder af te stemmen.
+  correctie verder dan bedoeld, zodat je hoort wat ze pakt. **Heel nummer** heeft vier voorinstellingen, Zacht, Gebalanceerd, Stevig en Extreem, die de schuiven bij Op gehoor zetten om daar verder af te stemmen.
 - **Origineel, Verfijnd en Verwijderd** (toetsen 1, 2 en 3) spelen gelijk op, dus wisselen gaat meteen. Verwijderd is
   alleen wat eruit is gehaald: zijn de stem of de drums daarin duidelijk, dan zijn de correcties te sterk.
   **Zelfde luidheid** speelt Origineel en Verfijnd even luid, en **Verwijderd versterken** speelt Verwijderd 12 dB

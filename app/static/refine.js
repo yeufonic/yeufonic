@@ -19,9 +19,10 @@
     { id: 'harsh', name: 'Harsh upper mids', hint: 'A hard, tiring edge where the voice and guitars are brightest' }
   ];
   var PRESETS = [
-    { id: 'light', name: 'Light', hint: 'A gentle pass for a take that is nearly there' },
+    { id: 'light', name: 'Gentle', hint: 'A gentle pass for a take that is nearly there' },
     { id: 'balanced', name: 'Balanced', hint: 'Every fix at a moderate strength: a good first try' },
-    { id: 'firm', name: 'Firm', hint: 'Every fix strongly, for a rough render. Check the Removed track' }
+    { id: 'firm', name: 'Firm', hint: 'Every fix strongly, for a rough render. Check the Removed track' },
+    { id: 'extreme', name: 'Extreme', hint: 'Every fix far past Firm, for a badly damaged render. Check the Removed track' }
   ];
   var WHICH = ['original', 'refined', 'removed'];
   // The words for each, asked for when the page is drawn (the locale is known then), and written out so the
@@ -37,6 +38,7 @@
       light: [t('Gentle'), t('A gentle pass for a take that is nearly there')],
       balanced: [t('Balanced'), t('Every fix at a moderate strength: a good first try')],
       firm: [t('Firm'), t('Every fix strongly, for a rough render. Check the Removed track')],
+      extreme: [t('Extreme'), t('Every fix far past Firm, for a badly damaged render. Check the Removed track')],
       original: [t('Original')],
       refined: [t('Refined')],
       removed: [t('Removed')]

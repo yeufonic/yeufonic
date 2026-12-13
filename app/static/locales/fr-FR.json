@@ -3893,5 +3893,7 @@
  "this take has no sound to refine": "cette prise n’a pas de son à affiner",
  "the loop ends before it starts": "la boucle se termine avant de commencer",
  "no such refine": "cet affinage n’existe pas",
- "no such channel": "ce canal n’existe pas"
+ "no such channel": "ce canal n’existe pas",
+ "Extreme": "Extrême",
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Chaque correction bien au-delà de Ferme, pour un rendu très abîmé. Vérifiez la piste Retiré"
 }

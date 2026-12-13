@@ -42,6 +42,7 @@ PRESETS = {
     "light": {"squeaks": 0.4, "tones": 0.4, "shimmer": 0.3, "haze": 0.25, "sibilance": 0.2, "harsh": 0.2},
     "balanced": {"squeaks": 0.7, "tones": 0.6, "shimmer": 0.55, "haze": 0.5, "sibilance": 0.4, "harsh": 0.35},
     "firm": {"squeaks": 1.0, "tones": 0.9, "shimmer": 0.85, "haze": 0.8, "sibilance": 0.65, "harsh": 0.6},
+    "extreme": {name: 1.75 for name in FIXES},
 }
 
 

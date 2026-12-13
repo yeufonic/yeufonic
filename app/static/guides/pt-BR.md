@@ -1368,7 +1368,7 @@ brilho vítreo nos agudos, uma camada de chiado. **Refinar** os tira de um take.
 take, o **R** ao lado do **J** no player, ou a tecla **R**.
 
 - **De ouvido:** ative os problemas que você ouve e ajuste quanto cada correção age. Acima de 100% uma correção vai além
-  do previsto, para você ouvir o que ela pega. **Música completa** tem três predefinições, Suave, Equilibrado e Firme,
+  do previsto, para você ouvir o que ela pega. **Música completa** tem quatro predefinições, Suave, Equilibrado, Firme e Extremo,
   que definem os controles de De ouvido para você ajustar depois.
 - **Original, Refinado e Removido** (teclas 1, 2 e 3) tocam juntos, então trocar entre eles é instantâneo. Removido é só
   o que foi retirado: se a voz ou a bateria aparecem claras nele, as correções estão fortes demais. **Mesmo volume** toca

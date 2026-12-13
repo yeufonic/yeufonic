@@ -1370,7 +1370,7 @@ un luccichio vetroso negli acuti, un velo di fruscio. **Rifinisci** li toglie da
 sulla scheda del take, la **R** accanto alla **J** nel lettore, o il tasto **R**.
 
 - **A orecchio:** attiva i problemi che senti e regola quanto agisce ogni correzione. Oltre il 100% una correzione va
-  più in là del previsto, così senti cosa prende. **Brano completo** ha tre preset, Delicata, Bilanciato e Salda,
+  più in là del previsto, così senti cosa prende. **Brano completo** ha quattro preset, Delicata, Bilanciato, Salda ed Estrema,
   che impostano i cursori di A orecchio da rifinire poi.
 - **Originale, Rifinito e Rimosso** (tasti 1, 2 e 3) suonano in sincronia, quindi passare dall’uno all’altro è
   immediato. Rimosso è solo ciò che è stato tolto: se voce o batteria vi si sentono chiaramente, le correzioni sono

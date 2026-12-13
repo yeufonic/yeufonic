@@ -4460,6 +4460,20 @@ class RefineLoopIn(BaseModel):
 REFINE_SONGS: "collections.OrderedDict[tuple, dict]" = collections.OrderedDict()
 
 
+def _refine_song(source: Path) -> tuple:
+    """The take decoded and what the fixes measure across it, both kept between calls: a loop and every whole-song
+    pass of the same take start from them rather than decoding and measuring the song again."""
+    audio = vocalharmony.read_audio_kept(source, refine.RATE)
+    stat = source.stat()
+    key = (str(source), stat.st_size, stat.st_mtime_ns)
+    song = REFINE_SONGS.get(key)
+    if song is None:
+        song = REFINE_SONGS[key] = refine.measure_audio(audio)
+        while len(REFINE_SONGS) > 4:
+            REFINE_SONGS.popitem(last=False)
+    return audio, song
+
+
 @app.post("/api/takes/{take_id}/refine/loop")
 async def refine_loop(take_id: str, body: RefineLoopIn) -> Response:
     """A stretch of the take refined while the settings are being tried: raw 16-bit samples, six channels (original,
@@ -4471,14 +4485,7 @@ async def refine_loop(take_id: str, body: RefineLoopIn) -> Response:
         raise HTTPException(400, "the loop ends before it starts")
 
     def work() -> bytes:
-        audio = vocalharmony.read_audio_kept(source, refine.RATE)
-        stat = source.stat()
-        key = (str(source), stat.st_size, stat.st_mtime_ns)
-        song = REFINE_SONGS.get(key)
-        if song is None:
-            song = REFINE_SONGS[key] = refine.measure_audio(audio)
-            while len(REFINE_SONGS) > 4:
-                REFINE_SONGS.popitem(last=False)
+        audio, song = _refine_song(source)
         return refine.refine_loop(audio, song, body.start, body.end, body.strengths).tobytes()
 
     data = await asyncio.to_thread(work)
@@ -4499,8 +4506,8 @@ async def refine_take(take_id: str, body: RefineIn) -> dict:
             started = time.time()
 
             def work() -> dict:
-                audio = refine.read(source)
-                refined, removed = refine.refine(audio, strengths)
+                audio, song = _refine_song(source)
+                refined, removed = refine.refine(audio, strengths, song=song)
                 folder.mkdir(parents=True, exist_ok=True)
                 refine.write(folder / f"{key}.flac", refined)
                 refine.write(folder / f"{key}.removed.flac", removed)
@@ -4555,7 +4562,9 @@ async def refine_spectrogram(take_id: str, which: str = "original", key: str = "
     path = _refine_file(take, source, key, which)
     if channel not in ("stereo", "left", "right", "mid", "side"):
         raise HTTPException(400, "no such channel")
-    picture = await asyncio.to_thread(lambda: refine.spectrogram(refine.read(path), channel, columns))
+    # The original is the kept copy (the passes use it too); a refined or removed file is read once and drawn.
+    read = (lambda: vocalharmony.read_audio_kept(path, refine.RATE)) if which == "original" else (lambda: refine.read(path))
+    picture = await asyncio.to_thread(lambda: refine.spectrogram(read(), channel, columns))
     return Response(picture["data"], media_type="application/octet-stream", headers={
         "X-Columns": str(picture["columns"]), "X-Rows": str(picture["rows"]),
         "X-Seconds": f"{picture['seconds']:.3f}", "X-Top-Hz": f"{picture['top_hz']:.1f}"})

@@ -3893,5 +3893,7 @@
  "this take has no sound to refine": "此版本沒有可精修的聲音",
  "the loop ends before it starts": "循環段在開始前就結束了",
  "no such refine": "沒有這個精修",
- "no such channel": "沒有這個聲道"
+ "no such channel": "沒有這個聲道",
+ "Extreme": "極端",
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "每項修正都遠超「適中」，用於嚴重受損的算繪。請檢查去除部分音軌"
 }

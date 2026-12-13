@@ -1376,8 +1376,7 @@ toute la chanson, un scintillement vitreux dans les aigus, un voile de souffle. 
 Ouvrez-le avec le bouton **R** de la carte de la prise, le **R** à côté de **J** dans le lecteur, ou la touche **R**.
 
 - **À l’oreille :** activez les problèmes que vous entendez et réglez la force de chaque correction. Au-delà de 100 %,
-  une correction va plus loin que prévu, pour entendre ce qu’elle attrape. **Chanson entière** propose trois préréglages,
-  Douce, Équilibré et Ferme, qui règlent les curseurs de À l’oreille pour les ajuster ensuite.
+  une correction va plus loin que prévu, pour entendre ce qu’elle attrape. **Chanson entière** propose quatre préréglages, Douce, Équilibré, Ferme et Extrême, qui règlent les curseurs de À l’oreille pour les ajuster ensuite.
 - **Original, Affiné et Retiré** (touches 1, 2 et 3) jouent en phase, donc passer de l’un à l’autre est instantané.
   Retiré n’est que ce qui a été enlevé : si la voix ou la batterie y sont nettes, les corrections sont trop fortes.
   **Même volume** joue Original et Affiné au même niveau, et **Amplifier Retiré** joue Retiré 12 dB plus fort. Sur une

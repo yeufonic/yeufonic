@@ -3893,5 +3893,7 @@
  "this take has no sound to refine": "このテイクにはリファインする音がありません",
  "the loop ends before it starts": "ループが始まる前に終わっています",
  "no such refine": "そのリファインはありません",
- "no such channel": "そのチャンネルはありません"
+ "no such channel": "そのチャンネルはありません",
+ "Extreme": "極端",
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "すべての補正を「しっかり」よりずっと強く。ひどく傷んだレンダー向け。除去分のトラックを確認してください"
 }

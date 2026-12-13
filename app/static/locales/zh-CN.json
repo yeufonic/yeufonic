@@ -3893,5 +3893,7 @@
  "this take has no sound to refine": "此版本没有可精修的声音",
  "the loop ends before it starts": "循环段在开始前就结束了",
  "no such refine": "没有这个精修",
- "no such channel": "没有这个声道"
+ "no such channel": "没有这个声道",
+ "Extreme": "极端",
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "每项修正都远超“适中”，用于严重受损的渲染。请检查去除部分音轨"
 }

@@ -1374,8 +1374,7 @@ dem ganzen Song, ein gläsernes Schimmern in den Höhen, einen Rauschschleier. *
 Öffne es mit der Schaltfläche **R** auf der Karte des Takes, dem **R** neben **J** im Player oder der Taste **R**.
 
 - **Nach Gehör:** Schalte die Probleme ein, die du hörst, und stelle ein, wie stark jede Korrektur wirkt. Über 100 % geht
-  eine Korrektur weiter als vorgesehen, damit du hörst, was sie erfasst. **Ganzer Song** hat drei Voreinstellungen,
-  Sanft, Ausgewogen und Fest, die die Regler unter Nach Gehör setzen, zum Feinabstimmen.
+  eine Korrektur weiter als vorgesehen, damit du hörst, was sie erfasst. **Ganzer Song** hat vier Voreinstellungen, Sanft, Ausgewogen, Fest und Extrem, die die Regler unter Nach Gehör setzen, zum Feinabstimmen.
 - **Original, Verfeinert und Entfernt** (Tasten 1, 2 und 3) laufen synchron, sodass das Umschalten sofort geht. Entfernt
   ist nur das, was herausgenommen wurde: Sind Stimme oder Schlagzeug darin deutlich, sind die Korrekturen zu stark.
   **Gleiche Lautheit** spielt Original und Verfeinert gleich laut, **Entfernt anheben** spielt Entfernt 12 dB lauter.

@@ -1371,8 +1371,8 @@ canción, un brillo vidrioso en los agudos, un manto de siseo. **Refinar** los q
 **R** de la tarjeta de la toma, la **R** junto a la **J** en el reproductor, o la tecla **R**.
 
 - **De oído:** activa los problemas que oyes y ajusta cuánto actúa cada corrección. Por encima del 100 % una corrección
-  va más allá de lo previsto, para que oigas lo que atrapa. **Canción completa** tiene tres preajustes, Suave,
-  Equilibrado y Firme, que fijan los controles de De oído para afinarlos después.
+  va más allá de lo previsto, para que oigas lo que atrapa. **Canción completa** tiene cuatro preajustes, Suave,
+  Equilibrado, Firme y Extremo, que fijan los controles de De oído para afinarlos después.
 - **Original, Refinado y Quitado** (teclas 1, 2 y 3) suenan a la par, así que cambiar entre ellos es instantáneo.
   Quitado es solo lo que se quitó: si la voz o la batería se oyen claras en él, las correcciones son demasiado fuertes.
   **Mismo volumen** reproduce Original y Refinado al mismo nivel, y **Subir Quitado** reproduce Quitado 12 dB más alto.

@@ -1366,7 +1366,7 @@ brilho vítreo nos agudos, uma camada de ruído de fundo. **Refinar** retira-os 
 cartão do take, o **R** ao lado do **J** no leitor, ou a tecla **R**.
 
 - **De ouvido:** ative os problemas que ouve e ajuste quanto atua cada correção. Acima de 100% uma correção vai além do
-  previsto, para ouvir o que apanha. **Música completa** tem três predefinições, Suave, Equilibrado e Firme, que definem
+  previsto, para ouvir o que apanha. **Música completa** tem quatro predefinições, Suave, Equilibrado, Firme e Extremo, que definem
   os controlos de De ouvido para afinar a seguir.
 - **Original, Refinado e Removido** (teclas 1, 2 e 3) tocam em simultâneo, por isso mudar entre eles é instantâneo.
   Removido é só o que foi retirado: se a voz ou a bateria se ouvem claramente nele, as correções estão fortes demais.
