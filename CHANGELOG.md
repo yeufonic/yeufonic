@@ -39,6 +39,9 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Mac: renders failed at the very end, in the audio decode,** since the quicker tiled decode: it worked out a
+  value in double precision on the GPU, which Apple's MPS cannot do. It is worked out on the CPU now, with the same
+  result.
 - **Refine: clean render artefacts out of a take.** A page of its own, opened with **R** (a button on every card, and
   one beside Jam in the player), that takes out the short squeaks, steady whistles, glassy shimmer, hiss, sharp S
   sounds and harsh upper mids a neural render can leave. Each fix has its own strength (By ear), or three presets set

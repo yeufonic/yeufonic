@@ -19,8 +19,10 @@ import torch
 
 
 def _feathered(mask: torch.Tensor, dim: int, feather: int) -> None:
-    """The loop `for t in range(feather): a = (t + 1) / feather; mask[t] *= a; mask[-1 - t] *= a`, in two steps."""
-    ramp = (torch.arange(1, feather + 1, dtype=torch.float64, device=mask.device) / feather).to(mask.dtype)
+    """The loop `for t in range(feather): a = (t + 1) / feather; mask[t] *= a; mask[-1 - t] *= a`, in two steps.
+
+    The ramp is worked out on the CPU and only then moved to the mask's device: Apple's MPS has no float64."""
+    ramp = (torch.arange(1, feather + 1, dtype=torch.float64) / feather).to(mask.dtype).to(mask.device)
     shape = [1] * mask.ndim
     shape[dim] = feather
     ramp = ramp.reshape(shape)

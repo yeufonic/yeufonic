@@ -85,3 +85,18 @@ def test_a_render_uses_it_when_the_engine_has_it(monkeypatch):
     assert jobs.build_render_graph(take)["15"]["class_type"] == "Yue2VAEDecodeAudioTiled"
     Engine.options = {}
     assert jobs.build_render_graph(take)["15"]["class_type"] == "VAEDecodeAudioTiled"
+
+
+def test_the_ramp_is_worked_out_in_double_precision_on_the_cpu_only(monkeypatch):
+    """Apple's MPS has no float64, so a double-precision tensor made on the mask's own device stops the decode there."""
+    made = []
+    arange = torch.arange
+
+    def watched(*args, **kwargs):
+        made.append((kwargs.get("dtype"), torch.device(kwargs.get("device") or "cpu")))
+        return arange(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "arange", watched)
+    mask = torch.ones([1, 1, 32], device="meta")
+    vae._feathered(mask, 2, 8)
+    assert made and all(device.type == "cpu" for dtype, device in made if dtype == torch.float64)
