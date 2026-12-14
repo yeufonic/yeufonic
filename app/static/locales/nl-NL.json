@@ -3895,5 +3895,10 @@
  "no such refine": "deze verfijning bestaat niet",
  "no such channel": "dit kanaal bestaat niet",
  "Extreme": "Extreem",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Elke correctie ver voorbij Stevig, voor een zwaar beschadigde render. Controleer het spoor Verwijderd"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Elke correctie ver voorbij Stevig, voor een zwaar beschadigde render. Controleer het spoor Verwijderd",
+ "Match Lyrics: {outcome}": "Tekst koppelen: {outcome}",
+ "fitted to the melody": "op de melodie verdeeld",
+ "no words heard in this recording": "in deze opname is geen tekst gehoord",
+ "no words were heard in this recording": "in deze opname zijn geen woorden gehoord",
+ "the recording's beats could not be found": "de tellen van de opname zijn niet gevonden"
 }

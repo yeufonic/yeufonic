@@ -3895,5 +3895,10 @@
  "no such refine": "такой очистки нет",
  "no such channel": "такого канала нет",
  "Extreme": "Экстрим",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Каждое исправление намного сильнее, чем «Твёрдо», для сильно повреждённого рендера. Проверьте дорожку «Убрано»"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Каждое исправление намного сильнее, чем «Твёрдо», для сильно повреждённого рендера. Проверьте дорожку «Убрано»",
+ "Match Lyrics: {outcome}": "Сопоставить текст: {outcome}",
+ "fitted to the melody": "распределён по мелодии",
+ "no words heard in this recording": "в этой записи текст не распознан",
+ "no words were heard in this recording": "в этой записи не услышано ни одного слова",
+ "the recording's beats could not be found": "не удалось найти доли записи"
 }

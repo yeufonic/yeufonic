@@ -797,9 +797,38 @@ def vocal_path(recording: Path) -> Path:
     return recording.with_name(recording.stem + ".vocals.flac")
 
 
+def words_path(recording: Path) -> Path:
+    """Every word Whisper heard in a recording's separated vocal, with its times, kept when its lyrics are heard
+    (save_heard_words): a cover's words are put on the notes they are sung on by them."""
+    return recording.with_name(recording.stem + ".vocals.words.json")
+
+
+def save_heard_words(recording: Path, words: list) -> None:
+    """The words heard in a recording's vocal ([[start, end, word], ...], seconds), stamped with the vocal they were
+    heard in, so a vocal separated again is not read with another's times."""
+    vocal = vocal_path(recording)
+    info = vocal.stat()
+    file = words_path(recording)
+    tmp = file.with_name(file.name + ".tmp")
+    tmp.write_text(json.dumps({"stamp": [info.st_size, info.st_mtime_ns], "words": words}), encoding="utf-8")
+    os.replace(tmp, file)
+
+
+def heard_words(recording: Path) -> list | None:
+    """The words kept by save_heard_words, or None when there are none for the vocal beside the recording now."""
+    try:
+        saved = json.loads(words_path(recording).read_text(encoding="utf-8"))
+        info = vocal_path(recording).stat()
+    except (OSError, ValueError):
+        return None
+    if saved.get("stamp") != [info.st_size, info.st_mtime_ns] or not isinstance(saved.get("words"), list):
+        return None
+    return saved["words"]
+
+
 def kept_beside(recording: Path) -> list[Path]:
     """What the app keeps beside a recording, to go when the recording does."""
-    return [peaks_path(recording), vocal_path(recording)]
+    return [peaks_path(recording), vocal_path(recording), words_path(recording)]
 
 
 def compute_peaks(audio: Path) -> dict:

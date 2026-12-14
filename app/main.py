@@ -3338,6 +3338,25 @@ def fit_voices(body: VoicesIn) -> dict:
             "message": voices.describe(summary)}
 
 
+def _recording_heard(source: dict) -> dict | None:
+    """What was heard in a recording when its lyrics were (library.heard_words), with its beats: for a cover's words
+    to go on the notes the recording sings them on (aligner.align_lyrics_to_abc's `heard`).  None for a recording
+    whose words were not kept, or a MIDI file."""
+    path = Path(source.get("stored_path") or "")
+    if (source.get("filename") or "").lower().endswith((".mid", ".midi")) or not path.is_file():
+        return None
+    words = library.heard_words(path)
+    if not words:
+        return None
+    try:
+        found = clicktrack.detect_beats(path)
+    except clicktrack.ClickTrackError as exc:
+        log.warning("The beats of '%s' could not be found, so its words are fitted to the melody alone: %s",
+                    source.get("title") or source.get("id"), exc)
+        return None
+    return {"words": words, "beats": found.get("beats") or [], "downbeats": found.get("downbeats") or []}
+
+
 @app.post("/api/takes")
 async def create_take(body: TakeIn) -> dict:
     source = one("SELECT * FROM sources WHERE id = ?", (body.source_id,))
@@ -3354,7 +3373,8 @@ async def create_take(body: TakeIn) -> dict:
             # its own, which name the music even when the words are out of step with it.
             guessed = ((source.get("filename") or "").lower().endswith((".mid", ".midi"))
                        or source.get("origin") == "recording")
-            abc_to_use = aligner.align_lyrics_to_abc(abc_to_use, body.lyrics, name_sections=guessed)
+            heard = await asyncio.to_thread(_recording_heard, source)
+            abc_to_use = await asyncio.to_thread(aligner.align_lyrics_to_abc, abc_to_use, body.lyrics, guessed, heard)
         except Exception as exc:
             log.warning("Could not auto-align lyrics to ABC for take: %s", exc)
     _check_score(abc_to_use)
@@ -7003,6 +7023,53 @@ def download_file(token: str) -> FileResponse:
     return FileResponse(out, media_type=media, filename=entry["name"],
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
                         background=BackgroundTask(out.unlink, missing_ok=True))
+
+
+# Recordings whose kept vocal is being heard for its words' times (source_heard_words), by id: {} while it runs, or
+# {"error": ...} once, when it failed.
+SOURCE_HEARING: dict[str, dict] = {}
+
+
+async def _hear_recording(source_id: str, path: Path) -> None:
+    try:
+        segments = await jobs.hear_words(library.vocal_path(path))
+        words = [w for seg in segments for w in identities.word_times(seg)]
+        if not words:
+            raise RuntimeError("no words were heard in this recording")
+        await asyncio.to_thread(library.save_heard_words, path, words)
+        SOURCE_HEARING.pop(source_id, None)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Hearing the words of recording %s failed: %s", source_id, exc)
+        SOURCE_HEARING[source_id] = {"error": f"the words could not be heard: {exc}"}
+
+
+@app.get("/api/sources/{source_id}/heard-words")
+async def source_heard_words(source_id: str, hear: int = 0):
+    """Every word heard in a recording's vocal with the seconds it is sung at ([[start, end, word], ...]), and the
+    recording's beats: for the piano roll to put a cover's words on the notes the recording sings them on.  Kept
+    when its lyrics are heard; for a recording heard before they were, `hear=1` hears its kept vocal again (202
+    until done).  404 when there is nothing to go by (no lyrics heard, or a MIDI file)."""
+    source = one("SELECT * FROM sources WHERE id = ?", (source_id,))
+    if not source:
+        raise HTTPException(404, "no such source")
+    path = Path(source.get("stored_path") or "")
+    found = await asyncio.to_thread(_recording_heard, source)
+    if found:
+        return found
+    if path.is_file() and await asyncio.to_thread(library.heard_words, path):
+        raise HTTPException(404, "the recording's beats could not be found")
+    state = SOURCE_HEARING.get(source_id)
+    if state is not None:
+        if state.get("error"):
+            SOURCE_HEARING.pop(source_id, None)
+            raise HTTPException(500, state["error"])
+        return JSONResponse({"preparing": True, "label": "Hearing the words"}, status_code=202)
+    if hear and path.is_file() and library.vocal_path(path).is_file() \
+            and not (source.get("filename") or "").lower().endswith((".mid", ".midi")):
+        SOURCE_HEARING[source_id] = {}
+        asyncio.create_task(_hear_recording(source_id, path))
+        return JSONResponse({"preparing": True, "label": "Hearing the words"}, status_code=202)
+    raise HTTPException(404, "no words heard in this recording")
 
 
 @app.get("/api/sources/{source_id}/beats")

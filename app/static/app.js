@@ -3126,6 +3126,54 @@ window.rollMatchToTake = function (btn) {
   ask();
 };
 
+/* Match Lyrics on a cover's score: each word on the note the recording sings it on, by when Whisper heard it there
+   (kept when the recording's lyrics were heard; heard again, once, from its kept vocal for a cover made before that),
+   with the recording's beats.  False when the score is not a recording's, so the words are fitted to the melody as
+   before; and they are, too, when the recording's words cannot be had or do not line up with the score. */
+window.rollMatchToRecording = function (btn) {
+  var take = editorTake();
+  var source = take ? null : currentSource();
+  var sid = take ? take.source_id : (source && source.id);
+  if (!sid || !window.PianoRoll || !window.PianoRoll.matchToHeard) { return false; }
+  var lyricsEl = $('lyrics-big') && $('lyrics-big').value.trim() ? $('lyrics-big') : $('lyrics');
+  var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
+  if (!lyricsText) { return false; }
+  if (btn && btn.disabled) { return true; }
+  var label = btn ? (btn.dataset.label || (btn.dataset.label = btn.textContent)) : '';
+  if (btn) { btn.disabled = true; }
+  var work = null;
+  function done(outcome) {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    if (work) { work.finish(t('Match Lyrics: {outcome}', { outcome: outcome }), outcome, 5000); work = null; }
+  }
+  function byMelody() {
+    done(t('fitted to the melody'));
+    window.PianoRoll.matchSongLyrics();
+  }
+  function ask() {
+    api('/api/sources/' + encodeURIComponent(sid) + '/heard-words?hear=1').then(function (data) {
+      if (data && data.preparing) {
+        // A cover made before the words' times were kept: its vocal is heard once, which takes a while.
+        if (!work && typeof window.pageWork === 'function') { work = window.pageWork(t('Match Lyrics'), '', null, take ? take.id : ''); }
+        if (work) { work.update(tr(data.label || 'Hearing the words'), null); }
+        if (btn) { btn.textContent = t('Hearing\u2026'); }
+        setTimeout(ask, 2000);
+        return;
+      }
+      var count = window.PianoRoll.matchToHeard((data && data.words) || [], lyricsText,
+        { beats: (data && data.beats) || [], downbeats: (data && data.downbeats) || [] }, 0.6);
+      if (count > 0) {
+        done(t('{count} words matched', { count: count }));
+        if (window.toast) { window.toast(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count })); }
+      } else {
+        byMelody();
+      }
+    }, byMelody);
+  }
+  ask();
+  return true;
+};
+
 window.studioAudio = {
   playing: studioAudioPlaying,
   mode: function () { return STUDIO.mode; },

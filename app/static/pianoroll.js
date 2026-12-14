@@ -1442,6 +1442,9 @@
       var matchLyricsBtn = document.getElementById('roll-match-lyrics');
       if (matchLyricsBtn) {
         matchLyricsBtn.addEventListener('click', function () {
+          // A cover's words go where the recording sings them, when its words were heard (app.js); otherwise, and
+          // when that cannot be done, they are fitted to the melody.
+          if (typeof global.rollMatchToRecording === 'function' && global.rollMatchToRecording(matchLyricsBtn)) { return; }
           self.matchSongLyrics();
         });
       }
@@ -3625,7 +3628,7 @@
        order, then every syllable goes on a note, in order, the heard words as near their times as the notes allow;
        the words Whisper missed fall between them.  Notes sung to something the lyrics do not have (an ad-lib, a held
        "oh") are left without a word, and no word is dropped while there are notes for it. */
-    matchToHeard: function (heard, lyricsText, beats) {
+    matchToHeard: function (heard, lyricsText, beats, far) {
       if (!this.model || !heard || !heard.length) { return 0; }
       var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });
       vocalNotes.sort(function (a, b) { return a.startTick - b.startTick; });
@@ -3700,13 +3703,21 @@
           if (put <= skip) { f[s][n] = put; took[s][n] = 1; } else { f[s][n] = skip; }
         }
       }
-      for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
-      var count = 0;
+      var placed = [];
       for (s = S, n = N; s > 0 && n > 0; n--) {
-        if (took[s][n]) { vocalNotes[n - 1].lyric = sylls[s - 1].text; count++; s--; }
+        if (took[s][n]) { placed.push([s - 1, n - 1]); s--; }
       }
+      // With `far` (seconds): words heard far from every note mean a score not in the audio's time, and nothing is
+      // changed (-1), as the server's aligner does for a cover (place_heard_words).
+      if (far) {
+        var misses = placed.filter(function (p) { return sylls[p[0]].at !== undefined; })
+          .map(function (p) { return Math.abs(noteTimes[p[1]] - sylls[p[0]].at); }).sort(function (x, y) { return x - y; });
+        if (misses.length < Math.max(3, Math.floor(words.length / 4)) || misses[Math.floor(misses.length / 2)] > far) { return -1; }
+      }
+      for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
+      placed.forEach(function (p) { vocalNotes[p[1]].lyric = sylls[p[0]].text; });
       this.commitEdit();
-      return count;
+      return placed.length;
     },
 
     /* ------------------------------------------------ Commit Changes */

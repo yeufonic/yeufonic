@@ -90,3 +90,46 @@ def test_a_failure_to_get_the_words_goes_when_another_recording_is_chosen(page, 
     page.wait_for_function("(first) => { const v = document.getElementById('source-select').value; return v && v !== first; }",
                            arg=first, timeout=30000)
     page.wait_for_selector("#lyrics-hear-job", state="hidden")
+
+
+@pytest.mark.console_allows("the server responded with a status of 404")
+def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, app_server, recording):
+    """In the piano roll, Match Lyrics on a cover's score puts each word on the note the recording sings it on, by
+    the words heard there and the recording's beats; and with none to go by, fits them to the melody as before."""
+    load_recording(page, app_server, recording)
+    page.click("#source-lyrics")
+    page.wait_for_function("() => document.getElementById('lyrics').value.includes('harbour wall')", timeout=60000)
+    page.click("#transcribe")
+    page.wait_for_function("() => /score/.test(document.getElementById('source-picker-label').textContent)", timeout=60000)
+    page.evaluate("""() => { for (const id of ['lyrics', 'lyrics-big']) {
+                               const el = document.getElementById(id); if (el) { el.value = '[Verse]\\nLights along the'; } } }""")
+    page.click('#ed-tabs [data-edtab="score"]')
+    page.click("#score-roll")
+    page.wait_for_function("() => window.PianoRoll && PianoRoll.model && "
+                           "PianoRoll.model.notes.filter(n => n.voice === 'Vocal').length >= 5", timeout=30000)
+    # The three words heard from the second note on, one a note: the melody alone starts them on the first.
+    plan = page.evaluate("""() => {
+      const beats = Array.from({length: 400}, (_, k) => 0.5 * k);
+      const map = PianoRoll._timeMap({beats: beats, downbeats: []}, true);
+      const notes = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+      const at = i => map.toAudio(notes[i].startTick);
+      return {beats: beats, heard: [[at(1), at(1) + 0.2, 'Lights'], [at(2), at(2) + 0.2, 'along'], [at(4), at(4) + 0.2, 'the']]};
+    }""")
+    sung = ("() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal')"
+            ".sort((a, b) => a.startTick - b.startTick).map(n => n.lyric || '')")
+    asked = []
+
+    def heard_words(route):
+        asked.append(route.request.url)
+        route.fulfill(json={"words": plan["heard"], "beats": plan["beats"], "downbeats": []})
+    page.route("**/heard-words**", heard_words)
+    page.click("#roll-match-lyrics")
+    page.wait_for_function(f"() => ({sung})()[1] === 'Lights'", timeout=10000)
+    assert page.evaluate(sung)[:5] == ["", "Lights", "a-", "long", "the"]
+    assert asked and "/api/sources/" in asked[0]
+    page.unroute("**/heard-words**")
+
+    # Nothing heard to go by: the melody alone, from the first note.
+    page.route("**/heard-words**", lambda route: route.fulfill(status=404, json={"detail": "no words heard in this recording"}))
+    page.click("#roll-match-lyrics")
+    page.wait_for_function(f"() => ({sung})()[0] === 'Lights'", timeout=10000)

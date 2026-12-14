@@ -1,0 +1,154 @@
+"""A cover's words go on the notes the recording sings them on (#93): the times Whisper heard each word at when the
+recording's lyrics were heard are kept, and a take's score is fitted by them, with the recording's beats, rather than
+by the melody alone, which can put a line a bar or more from where it is sung."""
+import types
+
+from app import aligner, clicktrack, identities, library
+from app.db import execute, one
+
+# Eight eighth notes a bar at 120 to the quarter: note i starts 0.25 * i seconds in.
+ABC = """X:1
+T:Timed
+M:4/4
+L:1/16
+Q:1/4=120
+V: Vocal
+V: Ins
+K:C
+% verse
+V: Vocal
+c2c2c2c2c2c2c2c2|c2c2c2c2c2c2c2c2|
+V: Ins
+[C,E,G,]16|[C,E,G,]16|
+"""
+
+WORDS = "[Verse]\nlantern over water\n"
+BEATS = {"beats": [i * 0.5 for i in range(16)], "downbeats": [i * 2.0 for i in range(4)]}
+# Heard on notes 4, 7 and 11.
+HEARD = [[1.0, 1.2, " lantern"], [1.75, 1.9, " over"], [2.75, 3.0, " water"]]
+# Long enough to render.
+SONG = ABC.replace("c2c2c2c2c2c2c2c2|c2c2c2c2c2c2c2c2|", "c2c2c2c2c2c2c2c2|c2c2c2c2c2c2c2c2|" + "z16|" * 14) \
+          .replace("[C,E,G,]16|[C,E,G,]16|", "[C,E,G,]16|" * 16)
+
+
+def note_words(abc):
+    """The vocal notes' syllables, in order, as the w: lines write them."""
+    out = []
+    for line in abc.splitlines():
+        if line.startswith("w:"):
+            for bar in line[2:].split("|")[:-1]:
+                toks = bar.split()
+                out.extend(toks + ["*"] * (8 - len(toks)))
+    return out
+
+
+def test_words_go_on_the_notes_they_are_heard_on():
+    fitted = aligner.align_lyrics_to_abc(ABC, WORDS, heard={"words": HEARD, **BEATS})
+    words = note_words(fitted)
+    assert words.index("lan-") == 4
+    assert words.index("o-") == 7
+    assert words.index("wa-") == 11
+    assert words.index("ter") == 12
+
+
+def test_without_heard_words_the_melody_alone_decides():
+    words = note_words(aligner.align_lyrics_to_abc(ABC, WORDS))
+    assert words.index("lan-") == 0
+
+
+def test_words_heard_far_from_the_notes_are_not_used():
+    """A score that is not in the recording's time (planned, or cut from another) keeps the melody's fit."""
+    late = [[s + 20.0, e + 20.0, w] for s, e, w in HEARD]
+    assert aligner.align_lyrics_to_abc(ABC, WORDS, heard={"words": late, **BEATS}) == aligner.align_lyrics_to_abc(ABC, WORDS)
+
+
+def test_no_beats_no_timed_fit():
+    assert aligner.align_lyrics_to_abc(ABC, WORDS, heard={"words": HEARD, "beats": []}) == aligner.align_lyrics_to_abc(ABC, WORDS)
+
+
+def test_the_first_beat_is_the_score_first_sound():
+    """A score opening on a bar of rest in every voice: the recording's first beat is the first bar that sounds."""
+    late = ABC.replace("V: Vocal\nc2", "V: Vocal\nz16|c2").replace("V: Ins\n[C", "V: Ins\nz16|[C")
+    words = note_words(aligner.align_lyrics_to_abc(late, WORDS, heard={"words": HEARD, **BEATS}))
+    assert words.index("lan-") == 8 + 4
+
+
+def test_lines_from_segments_keeps_each_words_times():
+    word = types.SimpleNamespace
+    segs = [types.SimpleNamespace(start=1.0, end=2.0, text=" lantern over",
+                                  words=[word(start=1.0, end=1.4, word=" lantern"), word(start=1.5, end=2.0, word=" over")]),
+            {"start": 2.5, "end": 3.0, "text": " water", "words": [[2.5, 3.0, " water"]]}]
+    kept = []
+    identities.lines_from_segments(segs[:1], words=kept)
+    assert kept == [[1.0, 1.4, " lantern"], [1.5, 2.0, " over"]]
+    assert identities.word_times(segs[1]) == [[2.5, 3.0, " water"]]
+
+
+def a_recording(tmp_path, words=True):
+    path = tmp_path / "song.wav"
+    path.write_bytes(b"RIFF" + b"\0" * 64)
+    library.vocal_path(path).write_bytes(b"fLaC" + b"\0" * 64)
+    if words:
+        library.save_heard_words(path, HEARD)
+    execute("""INSERT INTO sources(id, title, filename, stored_path, sha256, created_at, abc)
+               VALUES('rec93', 'Song', 'song.wav', ?, 'abc', 1.0, ?)""", (str(path), ABC))
+    return path
+
+
+def test_the_kept_words_go_with_their_vocal(tmp_path):
+    path = a_recording(tmp_path)
+    assert library.heard_words(path) == HEARD
+    assert library.words_path(path) in library.kept_beside(path)
+    # Separated again, the vocal is another file, and the words heard in the old one are not read with it.
+    library.vocal_path(path).write_bytes(b"fLaC" + b"\1" * 80)
+    assert library.heard_words(path) is None
+
+
+def test_a_cover_take_is_fitted_by_the_recordings_words(client, tmp_path, monkeypatch):
+    a_recording(tmp_path)
+    monkeypatch.setattr(clicktrack, "detect_beats", lambda path, *a, **k: dict(BEATS))
+    made = client.post("/api/takes", json={"source_id": "rec93", "abc": SONG, "lyrics": WORDS})
+    assert made.status_code == 200, made.text
+    words = note_words(one("SELECT abc FROM takes WHERE id = ?", (made.json()["id"],))["abc"])
+    assert words.index("lan-") == 4
+
+
+def test_the_roll_reads_a_recordings_words_and_beats(client, tmp_path, monkeypatch):
+    a_recording(tmp_path)
+    monkeypatch.setattr(clicktrack, "detect_beats", lambda path, *a, **k: dict(BEATS))
+    body = client.get("/api/sources/rec93/heard-words").json()
+    assert body["words"] == HEARD
+    assert body["beats"] == BEATS["beats"]
+
+
+def test_a_recording_heard_before_words_were_kept_is_heard_once_when_asked(client, tmp_path, monkeypatch):
+    import app.main as main
+    a_recording(tmp_path, words=False)
+    monkeypatch.setattr(clicktrack, "detect_beats", lambda path, *a, **k: dict(BEATS))
+    assert client.get("/api/sources/rec93/heard-words").status_code == 404
+
+    async def heard(vocal):
+        return [{"start": 1.0, "end": 3.0, "text": "lantern over water", "words": HEARD}]
+    monkeypatch.setattr(main.jobs, "hear_words", heard)
+    first = client.get("/api/sources/rec93/heard-words?hear=1")
+    assert first.status_code in (200, 202)
+    if first.status_code == 202:
+        first = client.get("/api/sources/rec93/heard-words?hear=1")
+    assert first.json()["words"] == HEARD
+
+
+
+def test_the_server_places_words_as_the_piano_roll_does():
+    """The same score and heard words as the piano roll's Match to Take test: the same notes get the same syllables
+    (the server holds the note left without a word, where the roll leaves it blank)."""
+    abc = ("X:1\nM:4/4\nL:1/4\nQ:1/4=60\n"
+           'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+           "V: Vocal\n"
+           "z4|C D E F|G A B c|d z3|\n")
+    heard = [[0.5, 1, "Red"], [1.5, 2, "sun"], [3.5, 4, "over"], [5.5, 6, "the"], [6.5, 7, "hill"],
+             [7.5, 8, "blue"], [8.5, 9, "sea"]]
+    fitted = aligner.align_lyrics_to_abc(abc, "[Verse]\nRed sun over the hill\nBlue sea",
+                                         heard={"words": heard, "beats": [0.5 + k for k in range(16)]})
+    w = next(l for l in fitted.splitlines() if l.startswith("w:"))
+    sung = [t for bar in w[2:].split("|")[1:-1] for t in bar.split()]
+    assert sung[:9] == ["Red", "sun", "_", "o-", "ver", "the", "hill", "Blue", "sea"]

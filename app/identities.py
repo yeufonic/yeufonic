@@ -257,7 +257,8 @@ class Stopped(Exception):
     """The analysis was stopped while Whisper was listening."""
 
 
-def transcribe(vocals: Path, on_progress=None, duration: float = 0.0, should_stop=None) -> list[dict]:
+def transcribe(vocals: Path, on_progress=None, duration: float = 0.0, should_stop=None,
+               words: list | None = None) -> list[dict]:
     """The sung lines of a separated vocal, with their times, from Whisper on the CPU (on a Mac, its GPU).
 
     Whisper hears the whole vocal.  Its voice detector is off: built for speech, it
@@ -275,7 +276,7 @@ def transcribe(vocals: Path, on_progress=None, duration: float = 0.0, should_sto
     if _whisper is None:
         _whisper = _load_whisper(WHISPER_DEVICES[0])
     try:
-        return lines_from_segments(_hear(vocals), on_progress, duration, should_stop)
+        return lines_from_segments(_hear(vocals), on_progress, duration, should_stop, words)
     except Stopped:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -284,7 +285,9 @@ def transcribe(vocals: Path, on_progress=None, duration: float = 0.0, should_sto
         # Metal is ctranslate2's experimental backend: if it fails, the CPU hears it, now and from then on.
         log.warning("Whisper on %s failed (%s); hearing it on the CPU instead", _whisper.yeufonic_device, exc)
         _whisper = _load_whisper("cpu")
-        return lines_from_segments(_hear(vocals), on_progress, duration, should_stop)
+        if words is not None:
+            words.clear()
+        return lines_from_segments(_hear(vocals), on_progress, duration, should_stop, words)
 
 
 def hear_words(vocals: Path) -> list[dict]:
@@ -343,11 +346,33 @@ class Segment(NamedTuple):
     text: str
 
 
-def lines_from_segments(segments, on_progress=None, duration: float = 0.0, should_stop=None) -> list[dict]:
+def word_times(seg) -> list[list]:
+    """A segment's words with their own times, [[start, end, word], ...], however it came: faster-whisper's Word
+    objects, or the engine node's lists or dicts.  Empty where the segment has none."""
+    out = []
+    for w in (seg.get("words") if isinstance(seg, dict) else getattr(seg, "words", None)) or []:
+        if isinstance(w, dict):
+            start, end, text = w.get("start"), w.get("end"), w.get("word") or w.get("text") or ""
+        elif isinstance(w, (list, tuple)) and len(w) >= 3:
+            start, end, text = w[0], w[1], w[2]
+        else:
+            start, end, text = getattr(w, "start", None), getattr(w, "end", None), getattr(w, "word", "")
+        if start is None or end is None or not str(text).strip():
+            continue
+        out.append([round(float(start), 2), round(float(end), 2), str(text)])
+    return out
+
+
+def lines_from_segments(segments, on_progress=None, duration: float = 0.0, should_stop=None,
+                        words: list | None = None) -> list[dict]:
     """Whisper's segments as the app's lines: split at sentence ends, its stock inventions dropped,
-    runs of one word cut.  The same whether the CPU or the engine's GPU heard them."""
+    runs of one word cut.  The same whether the CPU or the engine's GPU heard them.  With `words`, each word Whisper
+    heard is added to it with its own times (word_times), for the piano roll to put the lyrics on the notes they are
+    sung on: Whisper times them anyway, to drop what it invents over silence."""
     lines = []
     for seg in segments:
+        if words is not None:
+            words.extend(word_times(seg))
         # Checked between lines: a thread cannot be cancelled, so Stop asks it to end.
         if should_stop and should_stop():
             raise Stopped()

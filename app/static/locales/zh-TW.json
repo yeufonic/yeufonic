@@ -3895,5 +3895,10 @@
  "no such refine": "沒有這個精修",
  "no such channel": "沒有這個聲道",
  "Extreme": "極端",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "每項修正都遠超「適中」，用於嚴重受損的算繪。請檢查去除部分音軌"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "每項修正都遠超「適中」，用於嚴重受損的算繪。請檢查去除部分音軌",
+ "Match Lyrics: {outcome}": "匹配歌詞：{outcome}",
+ "fitted to the melody": "按旋律分配",
+ "no words heard in this recording": "此錄音中未聽出歌詞",
+ "no words were heard in this recording": "此錄音中沒有聽到任何詞",
+ "the recording's beats could not be found": "找不到錄音的節拍"
 }

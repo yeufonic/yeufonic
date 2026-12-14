@@ -3895,5 +3895,10 @@
  "no such refine": "cet affinage n’existe pas",
  "no such channel": "ce canal n’existe pas",
  "Extreme": "Extrême",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Chaque correction bien au-delà de Ferme, pour un rendu très abîmé. Vérifiez la piste Retiré"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Chaque correction bien au-delà de Ferme, pour un rendu très abîmé. Vérifiez la piste Retiré",
+ "Match Lyrics: {outcome}": "Associer les paroles : {outcome}",
+ "fitted to the melody": "calées sur la mélodie",
+ "no words heard in this recording": "aucune parole entendue dans cet enregistrement",
+ "no words were heard in this recording": "aucun mot n’a été entendu dans cet enregistrement",
+ "the recording's beats could not be found": "les temps de l’enregistrement sont introuvables"
 }

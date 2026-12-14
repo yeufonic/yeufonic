@@ -1942,6 +1942,28 @@ def test_match_to_heard_follows_the_takes_beats_past_an_empty_opening_bar():
     assert _match_to_heard(heard, BEATS) == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]
 
 
+def test_match_to_heard_with_a_limit_leaves_words_heard_far_from_the_notes_alone():
+    """Match Lyrics on a cover (the recording's words, app.js rollMatchToRecording): words heard far from every note
+    mean a score not in the recording's time, and nothing changes (-1); in time, the words go where they are heard."""
+    heard = [[0.5, 1, "Red"], [1.5, 2, "sun"], [3.5, 4, "over"], [5.5, 6, "the"], [6.5, 7, "hill"],
+             [7.5, 8, "blue"], [8.5, 9, "sea"]]
+    late = [[s + 30, e + 30, w] for s, e, w in heard]
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    PianoRoll.commitEdit = function () {{}};
+    const lyrics = "[Verse]\\nRed sun over the hill\\nBlue sea";
+    const words = () => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick).map(n => n.lyric || '');
+    const far = PianoRoll.matchToHeard({json.dumps(late)}, lyrics, {json.dumps(BEATS)}, 0.6);
+    const after = words();
+    const near = PianoRoll.matchToHeard({json.dumps(heard)}, lyrics, {json.dumps(BEATS)}, 0.6);
+    console.log(JSON.stringify({{ far, after, near, words: words() }}));
+    """
+    data = run_node_script(js)
+    assert data["far"] == -1 and not any(data["after"])
+    assert data["near"] == 8
+    assert data["words"] == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]
+
+
 def test_match_to_heard_never_drops_a_word_while_there_are_notes():
     """Words Whisper did not hear still each get a note, in order, between the heard ones."""
     lyrics = _match_to_heard([[0.5, 1, "Red"], [8.5, 9, "sea"]], BEATS)

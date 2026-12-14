@@ -3895,5 +3895,10 @@
  "no such refine": "questa rifinitura non esiste",
  "no such channel": "questo canale non esiste",
  "Extreme": "Estrema",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Ogni correzione ben oltre Salda, per un render molto rovinato. Controlla la traccia Rimosso"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Ogni correzione ben oltre Salda, per un render molto rovinato. Controlla la traccia Rimosso",
+ "Match Lyrics: {outcome}": "Abbina testo: {outcome}",
+ "fitted to the melody": "adattato alla melodia",
+ "no words heard in this recording": "nessuna parola sentita in questa registrazione",
+ "no words were heard in this recording": "non è stata sentita nessuna parola in questa registrazione",
+ "the recording's beats could not be found": "impossibile trovare i battiti della registrazione"
 }

@@ -3895,5 +3895,10 @@
  "no such refine": "لا توجد تنقية كهذه",
  "no such channel": "لا توجد قناة كهذه",
  "Extreme": "أقصى",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "كل إصلاح أبعد بكثير من «حازم»، لتسجيلة متضررة جداً. تحقّق من مسار المُزال"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "كل إصلاح أبعد بكثير من «حازم»، لتسجيلة متضررة جداً. تحقّق من مسار المُزال",
+ "Match Lyrics: {outcome}": "مطابقة الكلمات: {outcome}",
+ "fitted to the melody": "وُزّعت على اللحن",
+ "no words heard in this recording": "لم تُسمع كلمات في هذا التسجيل",
+ "no words were heard in this recording": "لم تُسمع أي كلمات في هذا التسجيل",
+ "the recording's beats could not be found": "تعذّر العثور على نبضات التسجيل"
 }

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, config, engine_cpp, harmonywords, identities, instrumental, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import artwork, clicktrack, config, engine_cpp, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -2548,21 +2548,30 @@ def _engine_has_whisper() -> bool:
     return (root / identities.WHISPER_MODEL / "model.bin").is_file() or any(root.glob("models--*/snapshots/*/model.bin"))
 
 
-async def hear_lines(vocal: Path, on_progress=None, duration: float = 0.0, should_stop=None, on_stage=None) -> list[dict]:
+async def hear_lines(vocal: Path, on_progress=None, duration: float = 0.0, should_stop=None, on_stage=None,
+                     words: list | None = None) -> list[dict]:
     """The sung lines of a separated vocal, with their times: Whisper on the engine's GPU when it can, as a job in the
     engine's queue, and Whisper on the CPU here otherwise or when the engine fails it.  Either way the segments
-    become lines the same way (identities.lines_from_segments)."""
+    become lines the same way (identities.lines_from_segments), and `words`, when given, gets each word's own times."""
     if _engine_can("hear"):
         try:
             if on_stage and not _engine_has_whisper():
                 on_stage("Downloading the Whisper model, first time only")
-            segments = await _hear_on_engine(vocal, on_progress, should_stop)
+            raw = await _hear_on_engine(vocal, on_progress, should_stop, raw=True)
+            if words is not None:
+                for seg in raw:
+                    words.extend(identities.word_times(seg))
+            segments = [identities.Segment(float(s["start"]), float(s["end"]), s["text"]) for s in raw]
             return identities.lines_from_segments(segments, on_progress, duration, should_stop)
         except (asyncio.CancelledError, identities.Stopped):
             raise
         except Exception as exc:  # noqa: BLE001
             log.warning("Hearing '%s' on the GPU failed, using the CPU: %s", vocal.name, exc)
-    return await asyncio.to_thread(identities.transcribe, vocal, on_progress, duration, should_stop)
+            if words is not None:
+                words.clear()
+    if words is None:
+        return await asyncio.to_thread(identities.transcribe, vocal, on_progress, duration, should_stop)
+    return await asyncio.to_thread(identities.transcribe, vocal, on_progress, duration, should_stop, words)
 
 
 async def hear_words(vocal: Path) -> list[dict]:
@@ -3810,7 +3819,7 @@ MIN_HEARD_WORDS = 8
 
 async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage=None,
                    title: str = "", should_stop=None, on_download=None,
-                   source_path: Path | None = None, artist: str | None = None) -> dict:
+                   source_path: Path | None = None, artist: str | None = None, words: list | None = None) -> dict:
     """What was heard in a separated vocal, by each method that ran, and which one is in use.
 
     Whisper always runs: it times the lines.  When Settings asks for the external LLM to
@@ -3841,7 +3850,7 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
     else:
         log.info("Lyrics for '%s': Whisper, as set in Settings", name)
 
-    lines = await hear_lines(vocal, on_progress, seconds, should_stop, on_download)
+    lines = await hear_lines(vocal, on_progress, seconds, should_stop, on_download, words)
     if get_setting("lyrics.lrclib", "on") == "on" and (source_path is not None or artist is not None):
         meta = (await asyncio.to_thread(identities.file_metadata, source_path, title)
                 if source_path is not None else {"artist": artist, "title": title, "duration": seconds or None})
@@ -3922,10 +3931,10 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
 
 async def hear(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage=None,
                title: str = "", should_stop=None, source_path: Path | None = None,
-               artist: str | None = None) -> tuple[list[dict], str]:
-    """The lines chosen by `hear_all`, and which method heard them."""
+               artist: str | None = None, words: list | None = None) -> tuple[list[dict], str]:
+    """The lines chosen by `hear_all`, and which method heard them (and in `words`, Whisper's words with their times)."""
     found = await hear_all(vocal, seconds, on_progress, on_stage, title, should_stop,
-                           source_path=source_path, artist=artist)
+                           source_path=source_path, artist=artist, words=words)
     return found["lines"], found["method"]
 
 
@@ -3979,13 +3988,22 @@ async def run_cover_lyrics(source_id: str) -> None:
     try:
         seconds = await asyncio.to_thread(instrumental.duration_of, vocal)
         progress(0.62, "Listening for words")
+        words: list = []
         lines, method = await hear(
             vocal, seconds,
             lambda frac: progress(0.62 + 0.30 * frac, "Listening for words"),
-            lambda stage: progress(0.93, stage), title=source_title, source_path=path)
+            lambda stage: progress(0.93, stage), title=source_title, source_path=path, words=words)
         if not lines:
             fail_cover_lyrics(source_id, "no words were heard in this recording")
             return
+        if words:
+            # Kept for a cover's score: each word goes on the note the recording sings it on
+            # (aligner.place_heard_words), with the recording's beats, found now so a take does not wait for them.
+            try:
+                await asyncio.to_thread(library.save_heard_words, path, words)
+                await asyncio.to_thread(clicktrack.detect_beats, path)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Lyrics for '%s': the words' times or the beats could not be kept: %s", source_title, exc)
         progress(0.97, "Laying the words out")
         sections = identities.score_sections(source["abc"] or "")
         lines, spoken = identities.mark_spoken(lines, source["abc"] or "")

@@ -5,6 +5,7 @@ synthesizes sung vocals with syllable timing and pitch accuracy.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -12,6 +13,7 @@ from . import lyrics
 from . import music
 from . import voices
 
+log = logging.getLogger("yeufonic.aligner")
 
 def split_word_syllables(word: str) -> list[str]:
     """Split an English word into hyphenated syllables for singing notes.
@@ -492,8 +494,214 @@ def score_has_words_for(abc_text: str, lyrics_text: str) -> bool:
 MIN_SUNG_NOTES = 4
 
 
-def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False) -> str:
+# Words put by when they are heard (a cover's, from the recording its score was transcribed from): how far from its
+# heard time a syllable may be charged for (one misheard word cannot pull a line out of place), and what it costs to
+# leave a note without a syllable inside a line, and inside a word.  As the piano roll's Match to Take (matchToHeard).
+HEARD_CAP = 1.5
+HEARD_LINE_GAP = 0.01
+HEARD_WORD_GAP = 0.25
+# Past this, in seconds, the heard words' middle distance from the notes they were put on says the score and the
+# audio do not keep the same time, and the timed placement is not used.
+HEARD_FAR = 0.6
+
+
+def _heard_key(word: str) -> str:
+    return re.sub(r"[^\w']|[\d_]", "", (word or "").lower().replace("\u2019", "'")).strip("'")
+
+
+def _same_word(a: str, b: str) -> bool:
+    """The same word, or a near spelling of one (Whisper's "gonna" for "going", a dropped last letter)."""
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    n = 0
+    while n < len(a) and n < len(b) and a[n] == b[n]:
+        n += 1
+    return n >= min(len(a), len(b)) - 1
+
+
+def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbeats: list[float] | None = None):
+    """A score's ticks (sixteenths) as seconds in the audio whose beats are `beats`: the score's first sounding beat
+    is the audio's first beat, as the piano roll's Play with lines them up (pianoroll.js _timeMap).  None without
+    two beats to go by."""
+    if not beats or len(beats) < 2:
+        return None
+    per_beat = 4
+    beats_per_bar = max(1, round(ticks_per_bar / per_beat))
+    anchor = round(first_tick / per_beat)
+    next_bar = -(-first_tick // ticks_per_bar) * beats_per_bar
+    opens_on_bar = bool(downbeats) and abs(downbeats[0] - beats[0]) < 0.05
+    if opens_on_bar and anchor % beats_per_bar and next_bar - first_tick / per_beat <= 1:
+        anchor = next_bar
+    n = len(beats)
+
+    def seconds(tick: float) -> float:
+        k = tick / per_beat - anchor
+        if k <= 0:
+            return beats[0] + k * (beats[1] - beats[0])
+        if k >= n - 1:
+            return beats[-1] + (k - (n - 1)) * (beats[-1] - beats[-2])
+        i = int(k)
+        return beats[i] + (k - i) * (beats[i + 1] - beats[i])
+    return seconds
+
+
+def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: list, seconds,
+                      owners: list[int] | None = None) -> int:
+    """Each syllable of `lines` on the note group it is heard sung on.  The lyric words are lined up with the heard
+    ones ([[start, end, word], ...]) in order, the longest run of the same words; then every syllable goes on a group
+    of its own, in order, the heard ones as near their heard times (`seconds` of a tick) as the notes allow, the
+    words Whisper missed between them.  Groups sung to something the lyrics do not have (an ad-lib) are held from
+    the syllable before.  The number of syllables placed; nothing is changed when too few of the words are heard,
+    or they are heard too far from the notes they would go on (HEARD_FAR)."""
+    words: list[dict[str, Any]] = []
+    for li, line in enumerate(lines):
+        word = None
+        for tok in tokenize_lyric_lines([line]):
+            if word is None:
+                word = {"sylls": [], "line": li}
+                words.append(word)
+            word["sylls"].append(tok)
+            if not tok.endswith("-"):
+                word = None
+    for w in words:
+        w["key"] = _heard_key("".join(t.rstrip("-") for t in w["sylls"]))
+    said = []
+    for h in heard or []:
+        try:
+            at, key = float(h[0]), _heard_key(str(h[2]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        if key:
+            said.append((at, key))
+    if not words or not said or not groups:
+        return 0
+    W, H = len(words), len(said)
+    # The longest run of the same words in order (dp[a][b]: from word a and heard word b on).
+    dp = [[0] * (H + 1) for _ in range(W + 1)]
+    for a in range(W - 1, -1, -1):
+        row, below = dp[a], dp[a + 1]
+        wk = words[a]["key"]
+        for b in range(H - 1, -1, -1):
+            row[b] = below[b + 1] + 1 if _same_word(wk, said[b][1]) else max(below[b], row[b + 1])
+    a = b = 0
+    while a < W and b < H:
+        if _same_word(words[a]["key"], said[b][1]):
+            words[a]["at"] = said[b][0]
+            a += 1
+            b += 1
+        elif dp[a + 1][b] >= dp[a][b + 1]:
+            a += 1
+        else:
+            b += 1
+    if not any("at" in w for w in words):
+        return 0
+    flat = []
+    for w in words:
+        for k, tok in enumerate(w["sylls"]):
+            flat.append({"tok": tok, "at": w.get("at") if k == 0 else None, "line": w["line"]})
+    times = [seconds(g["start"]) for g in groups]
+    S, N = min(len(flat), len(groups)), len(groups)
+    inf = float("inf")
+    f = [[inf] * (N + 1) for _ in range(S + 1)]
+    took = [bytearray(N + 1) for _ in range(S + 1)]
+    f[0] = [0.0] * (N + 1)
+    for s in range(1, S + 1):
+        cur = flat[s - 1]
+        # A group skipped now lies between syllables s-1 and s: dearer inside a word than inside a line.
+        if s >= S:
+            gap = 0.0
+        elif cur["tok"].endswith("-"):
+            gap = HEARD_WORD_GAP
+        else:
+            gap = HEARD_LINE_GAP if flat[s]["line"] == cur["line"] else 0.0
+        fs, fp, ts = f[s], f[s - 1], took[s]
+        at = cur["at"]
+        for n in range(s, N + 1):
+            skip = fs[n - 1] + gap
+            put = fp[n - 1] + (0.0 if at is None else min(HEARD_CAP, abs(times[n - 1] - at)))
+            if put <= skip:
+                fs[n] = put
+                ts[n] = 1
+            else:
+                fs[n] = skip
+    placed = []
+    s, n = S, N
+    while s > 0 and n > 0:
+        if took[s][n]:
+            placed.append((s - 1, n - 1))
+            s -= 1
+        n -= 1
+    # Words heard far from every note mean a score not in the audio's time (planned, or cut from another): the
+    # words are then left to the melody alone.
+    misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed if flat[si]["at"] is not None)
+    if len(misses) < max(3, len(words) // 4) or misses[len(misses) // 2] > HEARD_FAR:
+        log.warning("The words heard in the recording do not line up with this score (%d of %d words found, "
+                    "%.2fs from their notes): they are fitted to the melody alone", len(misses), len(words),
+                    misses[len(misses) // 2] if misses else 0.0)
+        return 0
+    log.info("Put %d syllables on the notes the recording sings them on (%d words heard there, %.2fs from their "
+             "notes in the middle)", len(placed), len(misses), misses[len(misses) // 2])
+    for g in groups:
+        for m in g["members"]:
+            m["lyric"] = "_"
+            m.pop("lyric_section", None)
+    for si, gi in placed:
+        first = groups[gi]["members"][0]
+        first["lyric"] = flat[si]["tok"]
+        if owners:
+            first["lyric_section"] = owners[flat[si]["line"]]
+    return len(placed)
+
+
+def _first_sound(lines: list[str], ticks_per_bar: int, unit: float, tok_re) -> float:
+    """The tick the score first sounds on, in any voice: its first note, or a chord named over whole bars before
+    it (not one at the start of the bar a pickup opens, which is not played), as the piano roll finds it."""
+    voice, bars = None, {}
+    first_note = first_chord = float("inf")
+    for line in lines:
+        raw = line.strip()
+        if not raw or raw.startswith(("%", "w:", "W:")):
+            continue
+        if raw.startswith("V:"):
+            m = re.match(r"^V:\s*(\S+)", raw)
+            voice = m.group(1) if m else voice
+            continue
+        if re.match(r"^[A-Za-z]:", raw) or voice is None:
+            continue
+        for bar_text in [b for b in raw.split("|") if b.strip()]:
+            bar = bars.get(voice, 0)
+            bars[voice] = bar + 1
+            at = 0.0
+            for tm in tok_re.finditer(bar_text):
+                tick = bar * ticks_per_bar + at
+                if tm.group(1):
+                    first_chord = min(first_chord, tick)
+                elif tm.group(2):
+                    at += _written_length(tm.group(3)) * (ticks_per_bar if tm.group(2) == "Z" else unit)
+                elif tm.group(4):
+                    if re.match(r"[A-Za-z]:", tm.group(4)):
+                        continue
+                    inner = re.search(r"[A-Ga-g][,\']*([\d/]+)", tm.group(4))
+                    first_note = min(first_note, tick)
+                    at += _written_length(tm.group(5)) * (_written_length(inner.group(1)) if inner else 1.0) * unit
+                elif tm.group(7):
+                    first_note = min(first_note, tick)
+                    at += _written_length(tm.group(8)) * unit
+    first = first_note
+    if first_chord < first_note and (first_note == float("inf") or first_chord // ticks_per_bar != first_note // ticks_per_bar):
+        first = first_chord
+    return 0.0 if first == float("inf") else first
+
+
+def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False,
+                        heard: dict[str, Any] | None = None) -> str:
     """Embed lyrics into an ABC score with accurate w: lines matched to vocal melody notes.
+
+    With `heard` ({"words": [[start, end, word], ...], "beats": [...], "downbeats": [...]}, seconds in the audio the
+    score was transcribed from), each word goes on the note it is heard sung on (place_heard_words); the words are
+    fitted to the melody alone when too few of them can be.
 
     Preserves ABC headers, chords, instrument staves, and section markers.  The sections keep the names the score
     gives them unless `name_sections` is asked for: a MIDI import, whose sections have no names of their own, takes
@@ -776,6 +984,31 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         for lsi in lyric_sections:
             all_lines.extend(lsi["lines"])
         assigned_count += assign_lyrics_to_vocal_notes(all_lines, vocal_notes, ticks_per_bar)
+
+    clock = beat_clock(_first_sound(lines, ticks_per_bar, unit, tok_re), ticks_per_bar,
+                       heard.get("beats") or [], heard.get("downbeats")) if heard and heard.get("words") else None
+    if clock:
+        timed_lines: list[str] = []
+        owners: list[int] = []
+        for li, lsec in enumerate(lyric_sections):
+            timed_lines.extend(lsec["lines"])
+            owners.extend([li] * len(lsec["lines"]))
+        if place_heard_words(_note_groups(vocal_notes), timed_lines, heard["words"], clock, owners):
+            # The sections are named from where each one's words are now sung.
+            bar_to_section_tag.clear()
+            lyric_starts.clear()
+            if has_explicit_lyric_sections:
+                for n in vocal_notes:
+                    owner = n.get("lyric_section")
+                    if owner is not None and n.get("lyric") not in ("", "_") and owner not in lyric_starts:
+                        lyric_starts[owner] = n["bar"]
+                for sec_item in vocal_score_sections:
+                    for n in sec_item["notes"]:
+                        if n.get("lyric_section") is not None and n.get("lyric") not in ("", "_"):
+                            tag = clean_section_tag(lyric_sections[n["lyric_section"]].get("name", ""),
+                                                    own_section_name(sec_item["text"]))
+                            bar_to_section_tag[sec_item["bar"]] = f"% {tag}"
+                            break
 
     # Reconstruct ABC text with w: lines
     out_lines = []

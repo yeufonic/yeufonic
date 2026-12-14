@@ -3895,5 +3895,10 @@
  "no such refine": "そのリファインはありません",
  "no such channel": "そのチャンネルはありません",
  "Extreme": "極端",
- "Every fix far past Firm, for a badly damaged render. Check the Removed track": "すべての補正を「しっかり」よりずっと強く。ひどく傷んだレンダー向け。除去分のトラックを確認してください"
+ "Every fix far past Firm, for a badly damaged render. Check the Removed track": "すべての補正を「しっかり」よりずっと強く。ひどく傷んだレンダー向け。除去分のトラックを確認してください",
+ "Match Lyrics: {outcome}": "歌詞を割り当て：{outcome}",
+ "fitted to the melody": "メロディーに合わせました",
+ "no words heard in this recording": "この録音では歌詞が聞き取れていません",
+ "no words were heard in this recording": "この録音では言葉が聞き取れませんでした",
+ "the recording's beats could not be found": "録音の拍が見つかりませんでした"
 }
