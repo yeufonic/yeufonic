@@ -5897,14 +5897,18 @@ function openUpdateModal(info) {
   var actionsEl = $('update-modal-actions');
   var version = info.latest || '';
 
-  closeBtn.onclick = function () {
-    closeUpdateModal();
-  };
+  if (closeBtn) {
+    closeBtn.onclick = function () {
+      closeUpdateModal();
+    };
+  }
 
   function renderPrompt() {
     titleEl.textContent = t('Update to Yeufonic {version}', { version: version });
-    closeBtn.textContent = t('Cancel');
-    closeBtn.onclick = closeUpdateModal;
+    if (closeBtn) {
+      closeBtn.textContent = t('Cancel');
+      closeBtn.onclick = closeUpdateModal;
+    }
 
     bodyEl.innerHTML =
       '<p class="update-modal-desc">' + t('A newer version of Yeufonic is available (<strong>v{value}</strong> → <strong>v{version}</strong>).', { value: info.current || '0.0.0', version: version }) + '</p>' +
@@ -5930,11 +5934,13 @@ function openUpdateModal(info) {
 
   function renderDownloading(dlState) {
     titleEl.textContent = t('Downloading Yeufonic {version}', { version: version });
-    closeBtn.textContent = t('Cancel');
-    closeBtn.onclick = function () {
-      api('/api/update/download/cancel', { method: 'POST' }).catch(function () {});
-      closeUpdateModal();
-    };
+    if (closeBtn) {
+      closeBtn.textContent = t('Cancel');
+      closeBtn.onclick = function () {
+        api('/api/update/download/cancel', { method: 'POST' }).catch(function () {});
+        closeUpdateModal();
+      };
+    }
 
     var progress = Math.min(100, Math.round((dlState.progress || 0) * 100));
     var bytesInfo = formatUpdateBytes(dlState.downloaded_bytes);
@@ -5972,8 +5978,10 @@ function openUpdateModal(info) {
       UPDATE_MODAL_POLL = null;
     }
     titleEl.textContent = t('Update ready to install');
-    closeBtn.textContent = '✕';
-    closeBtn.onclick = closeUpdateModal;
+    if (closeBtn) {
+      closeBtn.textContent = '✕';
+      closeBtn.onclick = closeUpdateModal;
+    }
 
     var fname = dlState.filename || ('Yeufonic-Setup-' + version + '.exe');
     bodyEl.innerHTML =
@@ -6030,8 +6038,10 @@ function openUpdateModal(info) {
       UPDATE_MODAL_POLL = null;
     }
     titleEl.textContent = t('Download failed');
-    closeBtn.textContent = '✕';
-    closeBtn.onclick = closeUpdateModal;
+    if (closeBtn) {
+      closeBtn.textContent = '✕';
+      closeBtn.onclick = closeUpdateModal;
+    }
 
     bodyEl.innerHTML =
       '<p class="update-error-text">' + t('Could not complete download:') + '</p>' +
