@@ -3287,7 +3287,17 @@ window.rollMatchToRecording = function (btn) {
   function done(outcome) {
     if (btn) { btn.disabled = false; }
     paintRollMatch();
-    if (work) { work.finish(t('Match to Recording: {outcome}', { outcome: outcome }), outcome, 5000); work = null; }
+    if (typeof window.pageWork !== 'function') { return; }
+    if (!work) { work = window.pageWork(t('Match to Recording'), '', null, take ? take.id : ''); }
+    work.finish(t('Match to Recording: {outcome}', { outcome: outcome }), outcome, 5000);
+    work = null;
+  }
+  function wordsNow() {
+    var model = window.PianoRoll.model;
+    if (!model) { return ''; }
+    return model.notes.filter(function (n) { return n.voice === 'Vocal'; })
+      .sort(function (a, b) { return a.startTick - b.startTick; })
+      .map(function (n) { return n.lyric || ''; }).join('|');
   }
   function byMelody() {
     ROLL_MATCH.mode = null;
@@ -3306,11 +3316,15 @@ window.rollMatchToRecording = function (btn) {
         return;
       }
       captureRollBeforeMatch();
+      var before = wordsNow();
       var count = window.PianoRoll.matchToHeard((data && data.words) || [], lyricsText,
         { beats: (data && data.beats) || [], downbeats: (data && data.downbeats) || [] }, 0.6);
+      var after = wordsNow();
+      var placed = after.split('|').filter(function (s) { return s && !/-$/.test(s); }).length;
       if (count > 0) {
         activateRollMatch('recording');
-        done(t('{count} words matched', { count: count }));
+        done(after === before ? t('no change') : t('{count} words matched', { count: placed }));
+        statusLine(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count }), 'ok');
         if (window.toast) { window.toast(t('Matched {assignedCount} lyric words to vocal notes', { assignedCount: count })); }
       } else {
         byMelody();

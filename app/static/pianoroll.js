@@ -3819,7 +3819,8 @@
         var conf = w.conf || 0;
         var out = DROP * w.sylls.length + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0));
         var m = w.sylls.length;
-        var winEnd = (conf > 0 && (w.end - w.at) > 0.65 * m) ? w.end : undefined;
+        var dur = conf > 0 ? (w.end - w.at) : 0;
+        var winEnd = (conf > 0 && dur > 0.35 + 0.25 * m) ? Math.max(w.at, w.end - 0.12 * (m - 1)) : undefined;
         w.sylls.forEach(function (s, idx) {
           var at, weight, we;
           if (conf > 0) {
@@ -3890,7 +3891,10 @@
           if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
           if (le && restAfter[n - 1] < 1) { pCost += 0.06; }
           if (!le && !punct && restAfter[n - 1] >= 4) { pCost += 0.35; }
-          if (jp && restBefore[n - 1] >= 2) { pCost += 0.30; }
+          if (jp) {
+            if (restBefore[n - 1] >= 4) { pCost += 0.80; }
+            else if (restBefore[n - 1] >= 2) { pCost += 0.35; }
+          }
           var put = f[s - 1][n - 1] + tCost + pCost;
           var left = whole ? whole[n] + curS.out : Infinity;
           if (put <= skip && put <= left) { f[s][n] = put; took[s][n] = 1; }

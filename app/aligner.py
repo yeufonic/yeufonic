@@ -766,7 +766,8 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         # Whisper stretches a word's start backward across a preceding silent rest inside a segment.  When a word's
         # span is unusually long for its syllables, treat [start, end] as a soft window so the onset is not pulled
         # early across a rest onto the previous phrase.
-        win_end = w["end"] if (conf > 0 and w["end"] - w["at"] > 0.65 * m) else None
+        dur = (w["end"] - w["at"]) if conf > 0 else 0.0
+        win_end = max(w["at"], w["end"] - 0.12 * (m - 1)) if (conf > 0 and dur > 0.35 + 0.25 * m) else None
         for k, tok in enumerate(w["sylls"]):
             if conf > 0:
                 if k == 0:
@@ -841,8 +842,11 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 p_cost += 0.06
             if not le and not punct and rest_a[n - 1] >= 4:
                 p_cost += 0.35
-            if jp and rest_b[n - 1] >= 2:
-                p_cost += 0.30
+            if jp:
+                if rest_b[n - 1] >= 4:
+                    p_cost += 0.80
+                elif rest_b[n - 1] >= 2:
+                    p_cost += 0.35
             put = fp[n - 1] + t_cost + p_cost
             out = fw[n] + cur["out"] if fw is not None else inf
             if put <= skip and put <= out:
