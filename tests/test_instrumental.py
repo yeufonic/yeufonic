@@ -451,6 +451,163 @@ def test_trim_padded_pickup_takes_off_the_empty_opening_bar():
     assert instrumental.trim_padded_pickup(out) == out              # only the one bar
 
 
+KARAOKE_SAMPLE = """X:1
+T:
+M:4/4
+L:1/16
+Q:1/4=100
+V: Vocal
+V: Ins
+K:Eb
+% intro
+V: Vocal
+"Eb"z16|"Ab"z16|
+V: Ins
+G4B4e4g4|a4e4c4A4|
+% verse
+V: Vocal
+"Eb"z4G2B2e4d4|"Bb"z16|
+V: Ins
+Z2|
+% chorus
+V: Vocal
+"Ab"c4e4"Eb"B4G4|"Bb"F4D4B,4z4|
+V: Ins
+Z2|
+% outro
+V: Vocal
+"Eb"z16|"Eb"z16|
+V: Ins
+Z2|
+"""
+
+
+def test_karaoke_score_modes_keep_riffs_and_thin_vocal_bars():
+    # beat_1: intro riff kept, verse gets beat-1 pitch (G4z12) and key-aware chord root (B4z12), chorus gets beat-1
+    b1 = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="beat_1")
+    assert instrumental.sings(b1) == 0
+    assert score.problems(b1, instrumental=True) == []
+    assert "G4B4e4g4|a4e4c4A4|" in b1
+    assert "G4z12|B4z12|" in b1
+    assert "c4z12|F4z12|" in b1
+    assert "E4z12|E4z12|" in b1
+
+    # chorus_lift: verse stays beat-1, chorus lifts to beat 1 + beat 3
+    cl = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="chorus_lift")
+    assert instrumental.sings(cl) == 0
+    assert score.problems(cl, instrumental=True) == []
+    assert "G4z12|B4z12|" in cl
+    assert "c4z4B4z4|F4z4B,4z4|" in cl
+    assert "E4z12|E4z12|" in cl
+
+    # half_bar: both verse and chorus get beat 1 + beat 3, outro stays beat 1
+    hb = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="half_bar")
+    assert instrumental.sings(hb) == 0
+    assert score.problems(hb, instrumental=True) == []
+    assert "G4z4e4z4|B4z4B4z4|" in hb
+    assert "c4z4B4z4|F4z4B,4z4|" in hb
+    assert "E4z12|E4z12|" in hb
+
+    # full: delegates to tune_on_instrument
+    full = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="full")
+    assert full == instrumental.tune_on_instrument(KARAOKE_SAMPLE)
+    assert instrumental.sings(full) == 0
+
+    # full_low: keeps existing Ins intro riff untouched, drops copied vocal bars by one octave
+    low = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="full_low")
+    assert instrumental.sings(low) == 0
+    assert score.problems(low, instrumental=True) == []
+    assert "G4B4e4g4|a4e4c4A4|" in low               # intro Ins riff unchanged
+    assert "z4G,2B,2E4D4|Z|" in low                  # verse vocal bar shifted down 1 octave
+    assert "C4E4B,4G,4|F,4D,4B,,4z4|" in low         # chorus vocal bar shifted down 1 octave
+    assert instrumental._shift_bar_octave_down('[M:3/4]c\'4^f4G4B,4B,,4') == '[M:3/4]c4^F4G,4B,,4B,,4'
+
+
+def test_karaoke_style_strips_vocalist_and_phrasing_tags():
+    raw = "warm piano ballad, lush strings, emotive male vocalist, conversational phrasing, breathy female vocal"
+    cleaned = instrumental.karaoke_style(raw)
+    assert "vocalist" not in cleaned.lower()
+    assert "phrasing" not in cleaned.lower()
+    assert "breathy" not in cleaned.lower()
+    assert "warm piano ballad" in cleaned and "lush strings" in cleaned
+    assert "instrumental backing track" in cleaned
+    # Idempotent if called again
+    assert instrumental.karaoke_style(cleaned) == cleaned
+
+
+def test_karaoke_cover_api_and_render_graph(client, monkeypatch):
+    engine_ready(monkeypatch)
+    a_recording(KARAOKE_SAMPLE)
+    made = client.post("/api/takes", json={
+        "source_id": "rec1",
+        "title": "Sample Karaoke",
+        "style": "warm acoustic piano, lush strings, emotive male vocalist",
+        "lyrics": "[Verse]\nHello world\n\n[Chorus]\nSing along now",
+        "abc": KARAOKE_SAMPLE,
+        "karaoke": "chorus_lift",
+        "max_duration": 900.0,
+    })
+    assert made.status_code == 200, made.text
+    tid = made.json()["id"]
+    take = one("SELECT * FROM takes WHERE id = ?", (tid,))
+    assert take["kind"] == "cover"
+    assert take["karaoke"] == "chorus_lift"
+    assert "Hello world" in take["lyrics"]
+    assert instrumental.sings(take["abc"]) > 0
+
+    graph = jobs.build_render_graph(take)
+    node = graph["11"]["inputs"]
+    assert instrumental.sings(node["abc"]) == 0
+    assert "c4z4B4z4|F4z4B,4z4|" in node["abc"]
+    assert node["lyrics"] == "[intro]\n[verse]\n[chorus]\n[outro]"
+    assert "vocalist" not in node["style"].lower()
+    assert "20" in graph and graph["20"]["inputs"]["lora_name"] == config.INSTRUMENTAL_LORA
+    assert node["max_duration"] < 120.0   # auto-capped near score estimate instead of 900s
+    drain()
+
+    # Re-rendering can switch guide mode or turn karaoke off
+    execute("UPDATE takes SET status = 'done' WHERE id = ?", (tid,))
+    r1 = client.post(f"/api/takes/{tid}/render", json={"karaoke": "half_bar"})
+    assert r1.status_code == 200, r1.text
+    assert one("SELECT karaoke FROM takes WHERE id = ?", (tid,))["karaoke"] == "half_bar"
+    drain()
+
+    execute("UPDATE takes SET status = 'done' WHERE id = ?", (tid,))
+    r2 = client.post(f"/api/takes/{tid}/render", json={"karaoke": ""})
+    assert r2.status_code == 200, r2.text
+    assert one("SELECT karaoke FROM takes WHERE id = ?", (tid,))["karaoke"] is None
+    drain()
+
+    bad = client.post("/api/takes", json={"source_id": "rec1", "abc": KARAOKE_SAMPLE, "karaoke": "bogus"})
+    assert bad.status_code == 400
+
+
+def test_karaoke_filter_separates_karaoke_from_covers_in_space_and_globally(client):
+    other = client.post("/api/spaces", json={"name": "Stage"}).json()["id"]
+    make_take(title="My Song", kind="song", space_id="default")
+    make_take(title="My Cover", kind="cover", space_id="default")
+    make_take(title="My Inst", kind="instrumental", space_id="default")
+    k1 = make_take(title="Space Karaoke", kind="cover", space_id="default")
+    execute("UPDATE takes SET karaoke = 'chorus_lift' WHERE id = ?", (k1["id"],))
+    k2 = make_take(title="Stage Karaoke", kind="cover", space_id=other)
+    execute("UPDATE takes SET karaoke = 'full' WHERE id = ?", (k2["id"],))
+    make_take(title="Stage Cover", kind="cover", space_id=other)
+
+    titles = lambda q: sorted(t["title"] for t in client.get(f"/api/takes{q}").json())
+
+    # Within a single space
+    assert titles("?space_id=default&kinds=karaoke") == ["Space Karaoke"]
+    assert titles("?space_id=default&kinds=cover") == ["My Cover"]
+    assert titles("?space_id=default&kinds=cover,karaoke") == ["My Cover", "Space Karaoke"]
+    assert titles("?space_id=default&kinds=song,karaoke") == ["My Song", "Space Karaoke"]
+
+    # Globally across all spaces
+    assert titles("?kinds=karaoke") == ["Space Karaoke", "Stage Karaoke"]
+    assert titles("?kinds=cover") == ["My Cover", "Stage Cover"]
+    assert titles("?kinds=cover,karaoke") == ["My Cover", "Space Karaoke", "Stage Cover", "Stage Karaoke"]
+    assert client.get("/api/takes?kinds=karaoke").headers["x-total-count"] == "2"
+
+
 def test_trim_padded_pickup_leaves_a_real_opening_bar():
     drums = PICKUP.replace('z12"C"z4|', "z16|")                     # no chord at all: maybe a bar of drums
     assert instrumental.trim_padded_pickup(drums) == drums

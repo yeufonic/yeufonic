@@ -8,8 +8,18 @@
 (function (window, document) {
   'use strict';
 
-  function $(id) { return document.getElementById(id); }
+  function $(id) { return document && document.getElementById ? document.getElementById(id) : null; }
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function trText(key, vars) {
+    if (window && typeof window.t === 'function') { return window.t(key, vars); }
+    var out = String(key || '');
+    if (vars) {
+      Object.keys(vars).forEach(function (k) {
+        out = out.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+      });
+    }
+    return out;
+  }
 
   // The scenes drawn over the take's breathing picture, where it has one (the Yeufonic and Artwork scenes draw it
   // themselves).
@@ -17,7 +27,7 @@
   // What can move behind a scene over the take's picture, in front of its breathing backdrop: B steps through them,
   // and each scene starts on its own (chosen by the user, 2026-11-01).
   var ART_MOTIONS = ['breath', 'rays', 'ripples', 'dust', 'depth', 'halo'];
-  var ART_MOTION_DEFAULT = { artwork: 'dust', yeufonic: 'breath', kaleidoscope: 'halo', grid: 'rays', liquid: 'ripples', bars: 'breath' };
+  var ART_MOTION_DEFAULT = { artwork: 'dust', yeufonic: 'breath', karaoke: 'breath', kaleidoscope: 'halo', grid: 'rays', liquid: 'ripples', bars: 'breath' };
 
   // How many pixels a canvas is drawn at, for each pixel of the page.  The scenes repaint every pixel every frame, so
   // the cost follows the pixel count: a Retina screen (density 2) has four times a PC monitor's pixels for the same
@@ -78,6 +88,11 @@
     activeLineIdx: -1,
     lyricsRenderedForTake: null,
     hasTimings: false,
+    hasLrcTimings: false,
+    parsedAbcModel: null,
+    beatsCache: {},
+    beatsInFlight: {},
+    abcFetched: {},
 
     // Artwork animation & dynamic motion state
     artX: 0,
@@ -364,7 +379,7 @@
           canvas.addEventListener('click', function (e) {
             if ($('vis-picture-menu')) { self.closePictureMenu(); return; }
             if (e.target === canvas) {
-              if ((self.mode === 'yeufonic' || self.mode === 'artwork') && self.seekWaveStrip(e)) { return; }
+              if ((self.mode === 'yeufonic' || self.mode === 'artwork' || self.mode === 'karaoke') && self.seekWaveStrip(e)) { return; }
               var playBtn = $('btn-play');
               if (playBtn) { playBtn.click(); }
             }
@@ -494,15 +509,20 @@
       window.addEventListener('resize', function () { if (self.lyricsAt) { self.placeLyrics(self.lyricsAt); } });
     },
 
-    // Moves the panel by an offset, held so at least most of it stays on screen.
+    // Moves the panel by an offset, clamped inside the viewport so lyrics never clip off the screen edge
+    // (including when moving from a wider monitor to a narrower one).
     placeLyrics: function (at) {
       var wrap = $('vis-lyrics-wrap');
       if (!wrap || wrap.classList.contains('hidden')) { this.lyricsAt = at; return; }
       wrap.style.transform = '';
       var home = wrap.getBoundingClientRect();
-      var keep = 60;   // pixels of the panel that stay in view
-      var x = Math.max(keep - home.right, Math.min(window.innerWidth - keep - home.left, at.x));
-      var y = Math.max(-home.top, Math.min(window.innerHeight - keep - home.top, at.y));
+      var margin = 16;
+      var minX = margin - home.left;
+      var maxX = window.innerWidth - margin - home.right;
+      var x = minX <= maxX ? clamp(at.x, minX, maxX) : 0;
+      var minY = Math.max(margin, 64) - home.top;
+      var maxY = window.innerHeight - margin - home.bottom;
+      var y = minY <= maxY ? clamp(at.y, minY, maxY) : clamp(at.y, -home.top, window.innerHeight - 60 - home.top);
       this.lyricsAt = { x: Math.round(x), y: Math.round(y) };
       wrap.style.transform = 'translate(' + this.lyricsAt.x + 'px, ' + this.lyricsAt.y + 'px)';
     },
@@ -727,7 +747,8 @@
       this.nonePainted = null;   // another scene has drawn over None's still picture
       this.saveSettings('mode');
       this.updateButtonsState();
-      this.updateArtworkDisplay();   // the Artwork scene draws the picture itself, so the sleeve steps aside
+      this.updateArtworkDisplay();   // the Artwork and Karaoke scenes draw the stage themselves, so the sleeve steps aside
+      this.updateLyricsDisplay();    // Karaoke draws its own full-stage lyrics, so the side sheet steps aside
     },
 
     cycleArtMode: function () {
@@ -761,13 +782,14 @@
       if (artBtn) {
         artBtn.textContent = t('Artwork: {value}', { value: this.artMode === 'sleeve' ? t('Sleeve') : (this.artMode === 'aura' ? t('Aura') : t('Off')) });
         artBtn.classList.toggle('active', this.artMode !== 'off');
-        artBtn.style.display = this.mode === 'artwork' ? 'none' : '';
+        artBtn.style.display = (this.mode === 'artwork' || this.mode === 'karaoke') ? 'none' : '';
       }
 
       var lyricsBtn = $('vis-btn-lyrics');
       if (lyricsBtn) {
         lyricsBtn.textContent = t('Lyrics: {value}', { value: this.showLyrics ? t('On') : t('Off') });
         lyricsBtn.classList.toggle('active', this.showLyrics);
+        lyricsBtn.style.display = this.mode === 'karaoke' ? 'none' : '';
       }
     },
 
@@ -775,7 +797,10 @@
     setTake: function (take) {
       var prevId = this.currentTake && this.currentTake.id;
       var isSame = this.currentTake && take && this.currentTake.id === take.id &&
-                   this.currentTake.lyrics === take.lyrics && this.currentTake.art === take.art;
+                   this.currentTake.lyrics === take.lyrics &&
+                   this.currentTake.abc === take.abc &&
+                   this.currentTake.duration === take.duration &&
+                   this.currentTake.art === take.art;
       this.currentTake = take || null;
       if (isSame) { return; }
       if (prevId !== (this.currentTake && this.currentTake.id)) {
@@ -790,8 +815,98 @@
 
       this.lyricsRenderedForTake = null;
       this.parseLyrics();
+      if (this.currentTake && this.currentTake.id) {
+        if (!this.currentTake.abc) {
+          this.ensureTakeDetails(this.currentTake);
+        } else if (!this.hasLrcTimings && this.parsedAbcModel) {
+          this.ensureTakeBeats(this.currentTake);
+        }
+      }
       if (this.isOpen) {
         this.updateTakeInfo();
+      }
+    },
+
+    ensureTakeDetails: function (take) {
+      if (!take || !take.id || this.abcFetched[take.id] || typeof fetch !== 'function') { return; }
+      this.abcFetched[take.id] = true;
+      var self = this;
+      var takeId = take.id;
+      fetch('/api/takes/' + encodeURIComponent(takeId))
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (full) {
+          if (!full || !self.currentTake || self.currentTake.id !== takeId) { return; }
+          var changed = false;
+          if (full.abc && !self.currentTake.abc) { self.currentTake.abc = full.abc; changed = true; }
+          if (full.lyrics && !self.currentTake.lyrics) { self.currentTake.lyrics = full.lyrics; changed = true; }
+          if (full.duration && !self.currentTake.duration) { self.currentTake.duration = full.duration; changed = true; }
+          if (changed) {
+            self.lyricsRenderedForTake = null;
+            self.parseLyrics();
+            if (!self.hasLrcTimings && self.parsedAbcModel) {
+              self.ensureTakeBeats(self.currentTake);
+            }
+            if (self.isOpen) { self.updateLyricsDisplay(); }
+          }
+        })
+        .catch(function () {});
+    },
+
+    getCachedBeats: function (takeId) {
+      if (!takeId) { return null; }
+      if (Object.prototype.hasOwnProperty.call(this.beatsCache, takeId)) {
+        return this.beatsCache[takeId];
+      }
+      if (window && window.ROLL_ALONG_BEATS && window.ROLL_ALONG_BEATS['take:' + takeId]) {
+        return window.ROLL_ALONG_BEATS['take:' + takeId];
+      }
+      return undefined;
+    },
+
+    ensureTakeBeats: function (take) {
+      if (!take || !take.id || typeof fetch !== 'function') { return; }
+      var takeId = take.id;
+      var cached = this.getCachedBeats(takeId);
+      if (cached !== undefined) {
+        if (cached) { this.remapAbcLyrics(cached); }
+        return;
+      }
+      if (this.beatsInFlight[takeId]) { return; }
+      this.beatsInFlight[takeId] = true;
+      var self = this;
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/beats')
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          var found = data && data.beats && data.beats.length > 1
+            ? {
+                beats: data.beats,
+                downbeats: data.downbeats || [],
+                anchor: typeof data.anchor === 'number' ? data.anchor : undefined,
+                anchors: Array.isArray(data.anchors) && data.anchors.length ? data.anchors : undefined
+              }
+            : null;
+          self.beatsCache[takeId] = found;
+          if (found && self.currentTake && self.currentTake.id === takeId && self.parsedAbcModel && !self.hasLrcTimings) {
+            self.remapAbcLyrics(found);
+          }
+        })
+        .catch(function () {
+          self.beatsCache[takeId] = null;
+        })
+        .finally(function () {
+          delete self.beatsInFlight[takeId];
+        });
+    },
+
+    remapAbcLyrics: function (timing) {
+      if (!this.parsedAbcModel || !this.lyricsLines || !this.lyricsLines.length) { return; }
+      var map = buildScoreTimeMap(this.parsedAbcModel, timing, true);
+      if (!map) { return; }
+      applyTimeMapToLines(this.lyricsLines, map);
+      this.activeLineIdx = -1;
+      var audio = $('audio');
+      if (this.isOpen && audio && isFinite(audio.currentTime)) {
+        this.updateLyrics(audio.currentTime);
       }
     },
 
@@ -929,7 +1044,7 @@
       var take = this.currentTake;
       var artUrl = take && take.art ? take.art : null;
 
-      if (!artUrl || this.artMode === 'off' || this.mode === 'artwork' || this.mode === 'none') {
+      if (!artUrl || this.artMode === 'off' || this.mode === 'artwork' || this.mode === 'none' || this.mode === 'karaoke') {
         wrap.classList.add('hidden');
         if (aura) {
           aura.classList.add('hidden');
@@ -987,10 +1102,12 @@
       this.lyricsLines = [];
       this.activeLineIdx = -1;
       this.hasTimings = false;
+      this.hasLrcTimings = false;
+      this.parsedAbcModel = null;
       var take = this.currentTake;
-      if (!take || !take.lyrics) { return; }
+      if (!take || (!take.lyrics && !take.abc)) { return; }
 
-      var raw = String(take.lyrics).split(/\r?\n/);
+      var raw = take.lyrics ? String(take.lyrics).split(/\r?\n/) : [];
       var lrcRegex = /^\[(\d{1,2}):(\d{2}(?:\.\d+)?)\](.*)$/;
       var outLines = [];
       var lineIdx = 0;
@@ -1006,7 +1123,8 @@
       }
 
       if (foundTimed) {
-        // Explicitly timed lyrics (karaoke mode)
+        // Explicitly timed lyrics (LRC)
+        var currentSec = '';
         for (var j = 0; j < raw.length; j++) {
           var line = raw[j].trim();
           if (!line || line.charAt(0) === '%') { continue; }
@@ -1016,11 +1134,14 @@
             var text = match[3].trim();
             var secMatch = text.match(/^\[(.*)\]$/);
             var isSec = Boolean(secMatch);
+            if (isSec) { currentSec = secMatch[1].trim(); }
+            if (!text) { continue; }
             outLines.push({
               id: lineIdx++,
               text: isSec ? secMatch[1].trim() : text,
               isSection: isSec,
-              isCue: false,
+              isCue: !isSec && /^\(.*\)$/.test(text),
+              section: isSec ? secMatch[1].trim() : currentSec,
               startTime: timeSec,
               endTime: timeSec + 4.0
             });
@@ -1028,36 +1149,50 @@
         }
         for (var k = 0; k < outLines.length; k++) {
           if (outLines[k + 1]) {
-            outLines[k].endTime = outLines[k + 1].startTime;
+            outLines[k].endTime = Math.max(outLines[k].startTime + 0.35, outLines[k + 1].startTime);
           }
         }
         this.hasTimings = outLines.length > 0;
-      } else {
-        // Clean untimed lyric sheet mode: readable presentation, no false highlighting
-        for (var n = 0; n < raw.length; n++) {
-          var plain = raw[n].trim();
-          if (!plain || plain.charAt(0) === '%') { continue; }
-          var sMatch = plain.match(/^\[(.*)\]$/);
-          if (sMatch) {
-            outLines.push({
-              id: lineIdx++,
-              text: sMatch[1].trim(),
-              isSection: true,
-              isCue: false
-            });
-          } else {
-            var isCue = /^\(.*\)$/.test(plain);
-            outLines.push({
-              id: lineIdx++,
-              text: plain,
-              isSection: false,
-              isCue: isCue
-            });
-          }
-        }
-        this.hasTimings = false;
+        this.hasLrcTimings = this.hasTimings;
+        this.lyricsLines = outLines;
+        return;
       }
 
+      // Derive timed lines from the take's ABC score (w: syllables aligned to V: Vocal notes)
+      if (take.abc) {
+        var cachedBeats = this.getCachedBeats(take.id);
+        var built = buildTimedLyricsFromAbc(take.abc, take.lyrics || '', cachedBeats || null);
+        if (built && built.lines && built.lines.length) {
+          this.parsedAbcModel = built.model;
+          this.lyricsLines = built.lines;
+          this.hasTimings = true;
+          return;
+        }
+      }
+
+      // Clean untimed lyric sheet mode: readable presentation, no false highlighting
+      for (var n = 0; n < raw.length; n++) {
+        var plain = raw[n].trim();
+        if (!plain || plain.charAt(0) === '%') { continue; }
+        var sMatch = plain.match(/^\[(.*)\]$/);
+        if (sMatch) {
+          outLines.push({
+            id: lineIdx++,
+            text: sMatch[1].trim(),
+            isSection: true,
+            isCue: false
+          });
+        } else {
+          var isCue = /^\(.*\)$/.test(plain);
+          outLines.push({
+            id: lineIdx++,
+            text: plain,
+            isSection: false,
+            isCue: isCue
+          });
+        }
+      }
+      this.hasTimings = false;
       this.lyricsLines = outLines;
     },
 
@@ -1066,7 +1201,7 @@
       var list = $('vis-lyrics-list');
       if (!wrap || !list) { return; }
 
-      if (!this.showLyrics || !this.lyricsLines.length) {
+      if (this.mode === 'karaoke' || !this.showLyrics || !this.lyricsLines.length) {
         wrap.classList.add('hidden');
         return;
       }
@@ -1248,8 +1383,8 @@
 
       ctx.restore();
 
-      // Dynamic reactive transform, 3D tilt, and wandering on Vinyl Sleeve (None shows neither)
-      if (this.mode !== 'none') { this.applyArtworkDynamics(now); }
+      // Dynamic reactive transform, 3D tilt, and wandering on Vinyl Sleeve (None and Karaoke show neither)
+      if (this.mode !== 'none' && this.mode !== 'karaoke') { this.applyArtworkDynamics(now); }
     },
 
     /* The layer a scene draws on over the picture: the canvas's own size, cleared when the scene or the size
@@ -1311,6 +1446,9 @@
           break;
         case 'bars':
           this.renderBars(ctx, w, h, now);
+          break;
+        case 'karaoke':
+          this.renderKaraoke(ctx, w, h, now);
           break;
         case 'wave':
         default:
@@ -2899,6 +3037,332 @@
       }
     },
 
+    /* Mode 9: Karaoke Stage (3-line rolling lyrics with whole-line highlight) */
+    renderKaraoke: function (ctx, w, h, now) {
+      var take = this.currentTake;
+      var art = this.loadArtScene(take);
+      var bass = this.bassEnergy || 0;
+
+      // Backdrop: dimmed breathing artwork when available, else a deep stage gradient
+      if (art) {
+        var back = this.drawArtBackdrop(ctx, w, h, now, art, take);
+        this.drawArtMotion(ctx, w, h, now, art, this.screenMiddle(w, h), back.swell, back.shift);
+        // Extra contrast scrim so lyrics stay sharp over bright artwork
+        ctx.fillStyle = 'rgba(6, 7, 14, 0.50)';
+        ctx.fillRect(0, 0, w, h);
+        this.drawArtMotionLabel(ctx, w, now);
+      } else {
+        var bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#070914');
+        bg.addColorStop(0.5, '#111026');
+        bg.addColorStop(1, '#060710');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        var ambient = ctx.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.46, Math.max(w, h) * 0.55);
+        ambient.addColorStop(0, 'rgba(123, 92, 255, ' + (0.10 + bass * 0.12).toFixed(3) + ')');
+        ambient.addColorStop(0.55, 'rgba(236, 72, 153, ' + (0.04 + bass * 0.06).toFixed(3) + ')');
+        ambient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = ambient;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Soft radial vignette for high-contrast stage focus
+      var vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.22, w * 0.5, h * 0.48, Math.max(w, h) * 0.78);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      var bandH = Math.max(14, Math.min(26, h * 0.032));
+      var stripTop = h - 2 * bandH - 62;
+      var topY = Math.max(86, h * 0.11);
+      var stageH = Math.max(180, stripTop - topY - 16);
+      var cx = w * 0.5;
+      var stageMidY = topY + stageH * 0.52;
+
+      var audio = $('audio');
+      var curTime = audio && isFinite(audio.currentTime) ? audio.currentTime : 0;
+
+      // Empty / untimed state
+      if (!this.hasTimings || !this.lyricsLines || !this.lyricsLines.length) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        var hasPlain = this.lyricsLines && this.lyricsLines.length > 0;
+        var msg = hasPlain ? trText('No synced lyric timings for this take') : trText('No lyrics for this take');
+        var sub = hasPlain ? trText('Open Piano Roll to match lyrics to the score') : '';
+        ctx.font = '600 ' + Math.round(clamp(w * 0.024, 18, 30)) + 'px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        ctx.fillText(msg, cx, stageMidY - (sub ? 16 : 0));
+        if (sub) {
+          ctx.font = '500 ' + Math.round(clamp(w * 0.015, 13, 18)) + 'px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+          ctx.fillText(sub, cx, stageMidY + 22);
+        }
+        ctx.restore();
+        this.loadWaveStrip(take);
+        this.drawWaveStrip(ctx, w, h, now);
+        return;
+      }
+
+      var state = computeKaraokeState(this.lyricsLines, curTime);
+      var slotGap = clamp(stageH * 0.255, 80, 152);
+      var baseSize = clamp(Math.min(w * 0.036, h * 0.056, slotGap * 0.42), 20, 50);
+      var maxTextW = Math.min(w * 0.82, 1120);
+      var slotYs = [stageMidY - slotGap, stageMidY, stageMidY + slotGap];
+
+      // Section / phase pill near top of stage
+      var badgeText = '';
+      if (state.phase === 'intro') {
+        badgeText = state.section || trText('Intro');
+      } else if (state.phase === 'instrumental') {
+        badgeText = state.section || trText('Instrumental');
+      } else if (state.phase === 'outro') {
+        badgeText = trText('Outro');
+      } else if (state.section) {
+        badgeText = state.section;
+      }
+
+      if (badgeText) {
+        ctx.save();
+        var pillFont = Math.round(clamp(baseSize * 0.34, 12, 16));
+        ctx.font = '700 ' + pillFont + 'px system-ui, -apple-system, sans-serif';
+        var label = String(badgeText).toUpperCase();
+        var padX = 16;
+        var pillW = ctx.measureText(label).width + padX * 2;
+        var pillH = pillFont + 14;
+        var pillY = topY + 14;
+        drawRoundedRect(ctx, cx - pillW / 2, pillY, pillW, pillH, pillH / 2);
+        ctx.fillStyle = state.phase === 'instrumental' ? 'rgba(123, 92, 255, 0.22)' : 'rgba(255, 255, 255, 0.09)';
+        ctx.fill();
+        ctx.strokeStyle = state.phase === 'instrumental' ? 'rgba(167, 139, 250, 0.45)' : 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+        ctx.fillText(label, cx, pillY + pillH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      // Instrumental break progress bar (when waiting > 5s for vocals to return)
+      if (state.phase === 'instrumental' && typeof state.breakProgress === 'number') {
+        ctx.save();
+        var bBarW = Math.min(w * 0.32, 320);
+        var bBarH = 4;
+        var bBarY = topY + 56;
+        drawRoundedRect(ctx, cx - bBarW / 2, bBarY, bBarW, bBarH, 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fill();
+        var fillW = Math.max(4, bBarW * clamp(state.breakProgress, 0, 1));
+        drawRoundedRect(ctx, cx - bBarW / 2, bBarY, fillW, bBarH, 2);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Outro title display once lyrics have faded
+      if (state.phase === 'outro' && state.fade <= 0.02) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + Math.round(baseSize * 0.95) + 'px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.82)';
+        ctx.fillText((take && take.title) || '', cx, stageMidY);
+        ctx.restore();
+        this.loadWaveStrip(take);
+        this.drawWaveStrip(ctx, w, h, now);
+        return;
+      }
+
+      // Lead-in countdown dots (4..3..2..1 in the final 4 seconds before vocal entry)
+      if (state.countdown !== null && state.countdown > 0 && state.countdown <= 4.0) {
+        ctx.save();
+        var dots = 4;
+        var remaining = Math.ceil(state.countdown);
+        var frac = state.countdown - Math.floor(state.countdown);
+        var dotSpacing = clamp(baseSize * 0.78, 22, 34);
+        var dotBaseR = clamp(baseSize * 0.16, 4.5, 7.5);
+        var leadY = slotYs[state.leadSlot || 0] - slotGap * 0.56;
+        var startDotX = cx - ((dots - 1) * dotSpacing) / 2;
+        for (var d = 0; d < dots; d++) {
+          var lit = d < remaining;
+          var isPulseDot = d === remaining - 1;
+          var r = dotBaseR * (isPulseDot ? (1 + (1 - frac) * 0.35) : 1);
+          ctx.beginPath();
+          ctx.arc(startDotX + d * dotSpacing, leadY, r, 0, Math.PI * 2);
+          if (lit) {
+            ctx.fillStyle = '#fde047';
+            ctx.shadowColor = 'rgba(253, 224, 71, 0.75)';
+            ctx.shadowBlur = isPulseDot ? 16 : 8;
+          } else {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+            ctx.shadowBlur = 0;
+          }
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw the 3 fixed lyric slots
+      var globalAlpha = typeof state.fade === 'number' ? clamp(state.fade, 0, 1) : 1;
+      for (var s = 0; s < 3; s++) {
+        var slot = state.slots[s];
+        if (!slot || !slot.line || !slot.line.text) { continue; }
+        var isAct = slot.state === 'active';
+        var isNext = slot.state === 'next';
+        var isPast = slot.state === 'past';
+        var isCue = Boolean(slot.line.isCue);
+        var glow = typeof slot.glow === 'number' ? clamp(slot.glow, 0, 1) : (isAct ? 1 : 0);
+        var slotAlpha = typeof slot.alpha === 'number' ? clamp(slot.alpha, 0, 1) : 1;
+        var effAlpha = globalAlpha * slotAlpha;
+        if (effAlpha <= 0.01) { continue; }
+
+        // Keep base layout font consistent across transitions and use sub-pixel canvas scaling so text never pops
+        var fontSize = Math.round(baseSize * (isCue ? 0.88 : 1.0));
+        var weight = (isAct || glow > 0.35) ? '800' : (isNext ? '600' : '500');
+        var italic = isCue ? 'italic ' : '';
+        var scaleFactor = isAct
+          ? (0.96 + 0.12 * glow)
+          : (isPast ? (0.94 + 0.14 * glow) : (isNext ? (0.96 + 0.12 * glow) : 0.88));
+        var sy = slotYs[s];
+
+        ctx.save();
+        ctx.globalAlpha = effAlpha;
+        ctx.translate(cx, sy);
+        ctx.scale(scaleFactor, scaleFactor);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Fit text within maxTextW (shrinking gently or wrapping cleanly to at most 2 sub-lines)
+        var fitted = fitKaraokeText(ctx, slot.line.text, maxTextW / Math.max(1, scaleFactor), fontSize, weight, italic);
+        var drawLines = fitted.lines;
+        var drawSize = fitted.fontSize;
+        var lineLeading = drawSize * 1.24;
+        var totalTextH = drawLines.length * lineLeading;
+
+        // Active line backdrop card + golden left accent bar (fades in smoothly as active arrives, dissolves as it cools)
+        var cardGlow = isAct
+          ? glow
+          : (isPast ? clamp((glow - 0.12) / 0.88, 0, 1) : (isNext ? glow * 0.85 : 0));
+        if (cardGlow > 0.01) {
+          var cardPadX = clamp(drawSize * 0.85, 22, 40);
+          var cardPadY = clamp(drawSize * 0.42, 14, 24);
+          var cardW = Math.min((w * 0.90) / scaleFactor, Math.max(fitted.maxLineW + cardPadX * 2, Math.min(w * 0.44, 420)));
+          var cardH = totalTextH + cardPadY * 2 + 8;
+          var cardX = -cardW / 2;
+          var cardY = -cardH / 2;
+
+          ctx.save();
+          ctx.globalAlpha = effAlpha * cardGlow;
+          drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.10)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.30)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Left glowing accent strip
+          drawRoundedRect(ctx, cardX + 6, cardY + 10, 4, cardH - 20, 2);
+          ctx.fillStyle = '#fde047';
+          ctx.shadowColor = 'rgba(253, 224, 71, 0.65)';
+          ctx.shadowBlur = 10;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Subtle whole-line progress bar along bottom edge of active card
+          var prog = clamp(slot.progress || 0, 0, 1);
+          var pBarW = cardW - 44;
+          var pBarX = -pBarW / 2;
+          var pBarY = cardY + cardH - 8;
+          drawRoundedRect(ctx, pBarX, pBarY, pBarW, 3.5, 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.fill();
+          if (prog > 0.005) {
+            var pGrad = ctx.createLinearGradient(pBarX, 0, pBarX + pBarW, 0);
+            pGrad.addColorStop(0, '#fde047');
+            pGrad.addColorStop(1, '#fb923c');
+            drawRoundedRect(ctx, pBarX, pBarY, Math.max(4, pBarW * prog), 3.5, 2);
+            ctx.fillStyle = pGrad;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Small "UP NEXT" tag when the upcoming line has wrapped back up to the top slot
+        if (isNext && s === 0 && state.slots[2] && (state.slots[2].state === 'active' || state.slots[2].state === 'past')) {
+          var nextFont = Math.max(10, Math.round(baseSize * 0.28));
+          ctx.font = '700 ' + nextFont + 'px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+          ctx.fillText(trText('UP NEXT'), 0, -totalTextH / 2 - nextFont * 1.15);
+        }
+
+        // Draw the text line(s)
+        ctx.font = italic + weight + ' ' + drawSize + 'px system-ui, -apple-system, sans-serif';
+        if (isAct || (isNext && glow > 0.01)) {
+          // Smoothly warm up from crisp white (248, 250, 252, nextAlpha) into luminous gold (253, 224, 71, 1.0)
+          var baseWhiteAlpha = state.phase === 'intro' || state.phase === 'instrumental' ? 0.78 : 0.92;
+          var rWarm = Math.round(248 + (253 - 248) * glow);
+          var gWarm = Math.round(250 + (224 - 250) * glow);
+          var bWarm = Math.round(252 + (71 - 252) * glow);
+          var aWarm = baseWhiteAlpha + (1.0 - baseWhiteAlpha) * glow;
+          ctx.fillStyle = 'rgba(' + rWarm + ', ' + gWarm + ', ' + bWarm + ', ' + aWarm.toFixed(3) + ')';
+          ctx.shadowColor = glow > 0.20
+            ? 'rgba(250, 204, 21, ' + (0.45 * glow).toFixed(3) + ')'
+            : 'rgba(0, 0, 0, 0.85)';
+          ctx.shadowBlur = 10 + 8 * glow;
+        } else if (isPast && glow > 0.01) {
+          // Smoothly cool down from luminous gold (253, 224, 71, 1.0) to muted slate (148, 163, 184, 0.25)
+          var rCol = Math.round(148 + (253 - 148) * glow);
+          var gCol = Math.round(163 + (224 - 163) * glow);
+          var bCol = Math.round(184 + (71 - 184) * glow);
+          var aCol = 0.25 + 0.75 * glow;
+          ctx.fillStyle = 'rgba(' + rCol + ', ' + gCol + ', ' + bCol + ', ' + aCol.toFixed(3) + ')';
+          ctx.shadowColor = glow > 0.25
+            ? 'rgba(250, 204, 21, ' + (0.45 * glow).toFixed(3) + ')'
+            : 'rgba(0, 0, 0, 0.6)';
+          ctx.shadowBlur = 6 + 12 * glow;
+        } else if (isNext) {
+          var nextAlpha = state.phase === 'intro' || state.phase === 'instrumental' ? 0.78 : 0.92;
+          ctx.fillStyle = 'rgba(248, 250, 252, ' + nextAlpha + ')';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+          ctx.shadowBlur = 10;
+        } else if (isPast) {
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+          ctx.shadowBlur = 6;
+        } else {
+          var upAlpha = state.phase === 'intro' || state.phase === 'instrumental' ? 0.48 : 0.62;
+          ctx.fillStyle = 'rgba(226, 232, 240, ' + upAlpha + ')';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+          ctx.shadowBlur = 8;
+        }
+
+        var firstLineY = -((drawLines.length - 1) * lineLeading) / 2 - (cardGlow > 0.01 ? 2 * cardGlow : 0);
+        for (var li = 0; li < drawLines.length; li++) {
+          var ly = firstLineY + li * lineLeading;
+          // Crisp dark outline behind bright text for legibility over any artwork
+          var strokeStrength = isAct ? 1 : (isNext ? 0.9 : glow);
+          if (strokeStrength > 0.1) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.lineWidth = Math.max(2.5, drawSize * 0.08);
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = 'rgba(4, 6, 12, ' + (0.72 * strokeStrength).toFixed(3) + ')';
+            ctx.strokeText(drawLines[li], 0, ly);
+            ctx.restore();
+          }
+          ctx.fillText(drawLines[li], 0, ly);
+        }
+        ctx.restore();
+      }
+
+      // Bottom seekable waveform strip
+      this.loadWaveStrip(take);
+      this.drawWaveStrip(ctx, w, h, now);
+    },
+
     /* ------------------------------------------------------------- Mini Player Backdrop */
     resizeMini: function () {
       var canvas = $('mini-vis');
@@ -3066,6 +3530,739 @@
     }
   };
 
+  /* ------------------------------------------------------------- Karaoke Lyric Timing & Paging Helpers */
+  function normalizeLyricWord(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u00C0-\u024F\u0400-\u04FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, '');
+  }
+
+  function editDistLe1(a, b) {
+    var la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) { return false; }
+    var i = 0, j = 0, diffs = 0;
+    while (i < la && j < lb) {
+      if (a.charAt(i) === b.charAt(j)) {
+        i++; j++;
+      } else {
+        diffs++;
+        if (diffs > 1) { return false; }
+        if (la > lb) { i++; }
+        else if (lb > la) { j++; }
+        else { i++; j++; }
+      }
+    }
+    return diffs + (la - i) + (lb - j) <= 1;
+  }
+
+  function wordMatchScore(a, b) {
+    if (!a || !b) { return -2; }
+    if (a === b) { return 5; }
+    if (a.length >= 3 && b.length >= 3 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) { return 3; }
+    if (a.length >= 4 && b.length >= 4 && editDistLe1(a, b)) { return 2; }
+    return -3;
+  }
+
+  function extractAbcWords(model) {
+    if (!model || !model.notes || !model.notes.length) {
+      return { words: [], vocalNotes: [] };
+    }
+    var rawVocal = model.notes.filter(function (n) { return n.voice === 'Vocal'; });
+    rawVocal.sort(function (a, b) {
+      if (a.startTick !== b.startTick) { return a.startTick - b.startTick; }
+      return (b.durationTicks || 0) - (a.durationTicks || 0);
+    });
+    // Collapse simultaneous chord notes at the same startTick into one vocal event
+    var vocalNotes = [];
+    for (var i = 0; i < rawVocal.length; i++) {
+      var rn = rawVocal[i];
+      var last = vocalNotes.length ? vocalNotes[vocalNotes.length - 1] : null;
+      if (last && last.startTick === rn.startTick) {
+        if (!last.lyric && rn.lyric) { last.lyric = rn.lyric; }
+        if ((rn.durationTicks || 0) > last.durationTicks) { last.durationTicks = rn.durationTicks; }
+      } else {
+        vocalNotes.push({
+          startTick: rn.startTick,
+          durationTicks: rn.durationTicks || 1,
+          lyric: rn.lyric || ''
+        });
+      }
+    }
+
+    var words = [];
+    var pendingHyphen = false;
+    for (var vi = 0; vi < vocalNotes.length; vi++) {
+      var note = vocalNotes[vi];
+      var tok = String(note.lyric || '').trim();
+      if (!tok) { continue; }
+      var joinsNext = /-$/.test(tok);
+      var clean = tok.replace(/^-+|-+$/g, '');
+      if (!clean) {
+        if (joinsNext) { pendingHyphen = true; }
+        continue;
+      }
+      var endTick = note.startTick + note.durationTicks;
+      if (pendingHyphen && words.length) {
+        var prev = words[words.length - 1];
+        prev.text += clean;
+        prev.norm = normalizeLyricWord(prev.text);
+        prev.endTick = Math.max(prev.endTick, endTick);
+        prev.lastNoteIdx = vi;
+      } else {
+        words.push({
+          text: clean,
+          norm: normalizeLyricWord(clean),
+          startTick: note.startTick,
+          endTick: endTick,
+          firstNoteIdx: vi,
+          lastNoteIdx: vi
+        });
+      }
+      pendingHyphen = joinsNext;
+    }
+    return { words: words, vocalNotes: vocalNotes };
+  }
+
+  function extendLineEndTick(lastNoteIdx, endTick, vocalNotes, maxTick, maxGapTicks) {
+    var curEnd = endTick;
+    for (var idx = lastNoteIdx + 1; idx < vocalNotes.length; idx++) {
+      var vn = vocalNotes[idx];
+      if (vn.lyric && String(vn.lyric).trim()) { break; }
+      if (maxTick !== null && vn.startTick >= maxTick) { break; }
+      if (vn.startTick - curEnd > maxGapTicks) { break; }
+      var nextEnd = vn.startTick + vn.durationTicks;
+      if (maxTick !== null && nextEnd > maxTick) { nextEnd = maxTick; }
+      if (nextEnd > curEnd) { curEnd = nextEnd; }
+    }
+    return curEnd;
+  }
+
+  function buildScoreTimeMap(model, timing, skipLead, opts) {
+    if (!model) { return null; }
+    var builder = (opts && opts.buildTimeMap) ||
+      (window && window.PianoRoll && typeof window.PianoRoll.buildTimeMap === 'function' ? window.PianoRoll.buildTimeMap : null) ||
+      (window && typeof window.buildTimeMap === 'function' ? window.buildTimeMap : null);
+    if (builder) {
+      return builder(model, timing, skipLead !== false);
+    }
+    // Minimal tempo-based fallback when PianoRoll is unavailable
+    var ticksPerBeat = Math.max(1, Math.round((model.unitLength || 16) / 4));
+    var secondsPerTick = (60 / (model.bpm || 120)) / ticksPerBeat;
+    var ticksPerBar = model.ticksPerBar || 16;
+    var firstTick = Infinity;
+    for (var i = 0; i < (model.notes || []).length; i++) {
+      firstTick = Math.min(firstTick, model.notes[i].startTick);
+    }
+    if (!isFinite(firstTick)) { firstTick = 0; }
+    var lead = skipLead !== false ? Math.floor(firstTick / ticksPerBar) * ticksPerBar : 0;
+    return {
+      toAudio: function (tick) { return (tick - lead) * secondsPerTick; },
+      toTick: function (sec) { return sec / secondsPerTick + lead; }
+    };
+  }
+
+  function applyTimeMapToLines(lines, map) {
+    if (!lines || !lines.length || !map) { return; }
+    var singIndices = [];
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (typeof l.startTick === 'number') {
+        l.startTime = Math.max(0, map.toAudio(l.startTick));
+        var rawEnd = typeof l.endTick === 'number' ? map.toAudio(l.endTick) : (l.startTime + 2.0);
+        l.endTime = Math.max(l.startTime + 0.35, rawEnd);
+        if (!l.isSection) { singIndices.push(i); }
+      }
+    }
+    // Prevent adjacent singable lines from overlapping
+    for (var s = 0; s < singIndices.length - 1; s++) {
+      var cur = lines[singIndices[s]];
+      var nxt = lines[singIndices[s + 1]];
+      if (cur.endTime > nxt.startTime) {
+        cur.endTime = Math.max(cur.startTime + 0.2, nxt.startTime);
+      }
+    }
+    // Keep section header timings anchored to their first sung line
+    for (var k = 0; k < lines.length; k++) {
+      if (lines[k].isSection) {
+        var nextSing = null;
+        for (var j = k + 1; j < lines.length; j++) {
+          if (!lines[j].isSection && typeof lines[j].startTime === 'number') {
+            nextSing = lines[j];
+            break;
+          }
+        }
+        if (nextSing) {
+          lines[k].startTime = Math.max(0, nextSing.startTime - 0.5);
+          lines[k].endTime = nextSing.endTime;
+        }
+      }
+    }
+  }
+
+  function formatSectionLabel(raw) {
+    var s = String(raw || '').replace(/^%+/, '').trim();
+    if (!s) { return ''; }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function groupAbcWordsIntoLines(words, vocalNotes, model) {
+    var ticksPerBar = (model && model.ticksPerBar) || 16;
+    var restBreakTicks = Math.max(2, Math.round(ticksPerBar * 0.5));
+    var secTicks = {};
+    var secList = (model && model.sections) || [];
+    for (var si = 0; si < secList.length; si++) {
+      var bIdx = secList[si].barIndex || 0;
+      secTicks[bIdx * ticksPerBar] = formatSectionLabel(secList[si].text);
+    }
+
+    var out = [];
+    var lineId = 0;
+    var curWords = [];
+    var curSection = '';
+
+    function flush() {
+      if (!curWords.length) { return; }
+      var first = curWords[0];
+      var last = curWords[curWords.length - 1];
+      out.push({
+        id: lineId++,
+        text: curWords.map(function (w) { return w.text; }).join(' '),
+        isSection: false,
+        isCue: /^\(.*\)$/.test(curWords.map(function (w) { return w.text; }).join(' ')),
+        section: curSection,
+        startTick: first.startTick,
+        endTick: last.endTick,
+        _lastNoteIdx: last.lastNoteIdx
+      });
+      curWords = [];
+    }
+
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      // Check if a section marker sits between previous word and this word
+      var prevEnd = curWords.length ? curWords[curWords.length - 1].endTick : -1;
+      for (var sj = 0; sj < secList.length; sj++) {
+        var st = (secList[sj].barIndex || 0) * ticksPerBar;
+        if (st > prevEnd && st <= w.startTick) {
+          flush();
+          var lbl = formatSectionLabel(secList[sj].text);
+          if (lbl) {
+            curSection = lbl;
+            out.push({ id: lineId++, text: lbl, isSection: true, isCue: false, section: lbl, startTick: st, endTick: st + ticksPerBar });
+          }
+        }
+      }
+      if (curWords.length) {
+        var prev = curWords[curWords.length - 1];
+        var gap = w.startTick - prev.endTick;
+        var spanBars = (w.startTick - curWords[0].startTick) / ticksPerBar;
+        if (gap >= restBreakTicks || curWords.length >= 10 || (curWords.length >= 7 && spanBars >= 2)) {
+          flush();
+        }
+      }
+      curWords.push(w);
+    }
+    flush();
+
+    var singOnly = out.filter(function (l) { return !l.isSection; });
+    for (var k = 0; k < singOnly.length; k++) {
+      var nxtStart = k + 1 < singOnly.length ? singOnly[k + 1].startTick : null;
+      singOnly[k].endTick = extendLineEndTick(singOnly[k]._lastNoteIdx, singOnly[k].endTick, vocalNotes, nxtStart, ticksPerBar);
+      delete singOnly[k]._lastNoteIdx;
+    }
+    return out;
+  }
+
+  function alignLyricsLinesToAbcWords(lyricsText, words, vocalNotes, model) {
+    var raw = String(lyricsText || '').split(/\r?\n/);
+    var entries = [];
+    var curSec = '';
+    for (var i = 0; i < raw.length; i++) {
+      var plain = raw[i].trim();
+      if (!plain || plain.charAt(0) === '%') { continue; }
+      var sm = plain.match(/^\[(.*)\]$/);
+      if (sm) {
+        curSec = sm[1].trim();
+        entries.push({ isSection: true, text: curSec, section: curSec });
+      } else {
+        var parts = plain.split(/\s+/).map(normalizeLyricWord).filter(Boolean);
+        entries.push({
+          isSection: false,
+          isCue: /^\(.*\)$/.test(plain),
+          text: plain,
+          section: curSec,
+          tokens: parts
+        });
+      }
+    }
+
+    var flat = [];
+    var lyricLineCount = 0;
+    for (var e = 0; e < entries.length; e++) {
+      if (entries[e].isSection) { continue; }
+      lyricLineCount++;
+      for (var tIdx = 0; tIdx < entries[e].tokens.length; tIdx++) {
+        flat.push({ entryIdx: e, norm: entries[e].tokens[tIdx] });
+      }
+    }
+    if (!flat.length || !words.length) { return null; }
+
+    var K = flat.length;
+    var M = words.length;
+    var cols = M + 1;
+    // Needleman-Wunsch monotonic alignment in flat typed arrays (fast even for 1000-word songs)
+    var dp = new Int32Array((K + 1) * cols);
+    var dir = new Uint8Array((K + 1) * cols); // 1 = diag, 2 = up (skip lyric), 3 = left (skip abc)
+    var GAP = -1;
+    for (var r = 1; r <= K; r++) { dp[r * cols] = r * GAP; dir[r * cols] = 2; }
+    for (var c = 1; c <= M; c++) { dp[c] = c * GAP; dir[c] = 3; }
+
+    for (var ri = 1; ri <= K; ri++) {
+      var a = flat[ri - 1].norm;
+      var rowOff = ri * cols;
+      var prevOff = (ri - 1) * cols;
+      for (var ci = 1; ci <= M; ci++) {
+        var diag = dp[prevOff + ci - 1] + wordMatchScore(a, words[ci - 1].norm);
+        var up = dp[prevOff + ci] + GAP;
+        var left = dp[rowOff + ci - 1] + GAP;
+        if (diag >= up && diag >= left) {
+          dp[rowOff + ci] = diag;
+          dir[rowOff + ci] = 1;
+        } else if (up >= left) {
+          dp[rowOff + ci] = up;
+          dir[rowOff + ci] = 2;
+        } else {
+          dp[rowOff + ci] = left;
+          dir[rowOff + ci] = 3;
+        }
+      }
+    }
+
+    // Traceback
+    var perEntry = {};
+    var ti = K, wi = M;
+    while (ti > 0 || wi > 0) {
+      var d = dir[ti * cols + wi];
+      if (d === 1 && ti > 0 && wi > 0) {
+        if (wordMatchScore(flat[ti - 1].norm, words[wi - 1].norm) > 0) {
+          var eIdx = flat[ti - 1].entryIdx;
+          if (!perEntry[eIdx]) { perEntry[eIdx] = []; }
+          perEntry[eIdx].push(wi - 1);
+        }
+        ti--; wi--;
+      } else if (d === 2 && ti > 0) {
+        ti--;
+      } else if (wi > 0) {
+        wi--;
+      } else {
+        break;
+      }
+    }
+
+    var ticksPerBar = (model && model.ticksPerBar) || 16;
+    var spans = {};
+    var matchedLines = 0;
+
+    for (var ei = 0; ei < entries.length; ei++) {
+      if (entries[ei].isSection) { continue; }
+      var hits = perEntry[ei];
+      if (!hits || !hits.length) { continue; }
+      hits.sort(function (x, y) { return x - y; });
+      var tokCount = entries[ei].tokens.length;
+      if (tokCount >= 4 && hits.length < 2) { continue; }
+      // Trim isolated edge outliers separated by > 6 bars from the next matched token in the same line
+      while (hits.length >= 3 && (words[hits[1]].startTick - words[hits[0]].startTick) > ticksPerBar * 6) {
+        hits.shift();
+      }
+      while (hits.length >= 3 && (words[hits[hits.length - 1]].startTick - words[hits[hits.length - 2]].startTick) > ticksPerBar * 6) {
+        hits.pop();
+      }
+      spans[ei] = { firstW: hits[0], lastW: hits[hits.length - 1] };
+      matchedLines++;
+    }
+
+    if (lyricLineCount > 0 && (matchedLines / lyricLineCount) < 0.45) {
+      return null;
+    }
+
+    // Recover any unmatched lyric line that sits strictly between two matched lines with leftover ABC words
+    var singEntryIndices = [];
+    for (var se = 0; se < entries.length; se++) {
+      if (!entries[se].isSection) { singEntryIndices.push(se); }
+    }
+    for (var si = 0; si < singEntryIndices.length; si++) {
+      var curE = singEntryIndices[si];
+      if (spans[curE]) { continue; }
+      var prevW = -1;
+      for (var pb = si - 1; pb >= 0; pb--) {
+        if (spans[singEntryIndices[pb]]) { prevW = spans[singEntryIndices[pb]].lastW; break; }
+      }
+      var nextW = M;
+      var runEnd = si;
+      while (runEnd + 1 < singEntryIndices.length && !spans[singEntryIndices[runEnd + 1]]) {
+        runEnd++;
+      }
+      if (runEnd + 1 < singEntryIndices.length && spans[singEntryIndices[runEnd + 1]]) {
+        nextW = spans[singEntryIndices[runEnd + 1]].firstW;
+      }
+      var availStart = prevW + 1;
+      var availEnd = nextW - 1;
+      var runLen = runEnd - si + 1;
+      if (availEnd >= availStart) {
+        var availCount = availEnd - availStart + 1;
+        for (var rk = 0; rk < runLen; rk++) {
+          var subA = availStart + Math.floor((rk * availCount) / runLen);
+          var subB = availStart + Math.max(subA - availStart, Math.floor(((rk + 1) * availCount) / runLen) - 1);
+          if (subA <= availEnd) {
+            spans[singEntryIndices[si + rk]] = { firstW: subA, lastW: Math.min(availEnd, subB) };
+          }
+        }
+      }
+      si = runEnd;
+    }
+
+    // Build ordered output with section markers and melisma-extended line endTicks
+    var out = [];
+    var idSeq = 0;
+    var pendingSection = null;
+    for (var oi = 0; oi < entries.length; oi++) {
+      var ent = entries[oi];
+      if (ent.isSection) {
+        pendingSection = ent.text;
+        continue;
+      }
+      var sp = spans[oi];
+      if (!sp) { continue; }
+      if (pendingSection) {
+        out.push({
+          id: idSeq++,
+          text: pendingSection,
+          isSection: true,
+          isCue: false,
+          section: pendingSection,
+          startTick: words[sp.firstW].startTick,
+          endTick: words[sp.lastW].endTick
+        });
+        pendingSection = null;
+      }
+      out.push({
+        id: idSeq++,
+        text: ent.text,
+        isSection: false,
+        isCue: ent.isCue,
+        section: ent.section,
+        startTick: words[sp.firstW].startTick,
+        endTick: words[sp.lastW].endTick,
+        _lastNoteIdx: words[sp.lastW].lastNoteIdx
+      });
+    }
+
+    var singOut = out.filter(function (l) { return !l.isSection; });
+    for (var sIdx = 0; sIdx < singOut.length; sIdx++) {
+      var nextStartTick = sIdx + 1 < singOut.length ? singOut[sIdx + 1].startTick : null;
+      singOut[sIdx].endTick = extendLineEndTick(
+        singOut[sIdx]._lastNoteIdx, singOut[sIdx].endTick, vocalNotes, nextStartTick, ticksPerBar
+      );
+      delete singOut[sIdx]._lastNoteIdx;
+    }
+    return out;
+  }
+
+  function buildTimedLyricsFromAbc(abcText, lyricsText, timing, opts) {
+    if (!abcText) { return null; }
+    var parser = (opts && opts.parseAbc) || (window && typeof window.parseAbc === 'function' ? window.parseAbc : null);
+    if (!parser) { return null; }
+    var model = parser(abcText);
+    var extracted = extractAbcWords(model);
+    if (!extracted.words.length) { return null; }
+
+    var lines = null;
+    if (lyricsText && String(lyricsText).trim()) {
+      lines = alignLyricsLinesToAbcWords(lyricsText, extracted.words, extracted.vocalNotes, model);
+    }
+    if (!lines || !lines.length) {
+      lines = groupAbcWordsIntoLines(extracted.words, extracted.vocalNotes, model);
+    }
+    if (!lines || !lines.length) { return null; }
+
+    var map = buildScoreTimeMap(model, timing, true, opts);
+    applyTimeMapToLines(lines, map);
+    return { model: model, lines: lines };
+  }
+
+  var KARAOKE_BREAK_GAP = 6.0;
+  var KARAOKE_ACTIVE_LINGER = 0.75;      // extra hold past endTime for held final syllables
+  var KARAOKE_BLOCK_LINGER = 0.90;       // hold at end of a verse/chorus before fading into a break or outro
+  var KARAOKE_ANTICIPATE_SEC = 0.18;     // gentle warm-up just before a line starts so beat 1 never feels late
+  var KARAOKE_FADE_IN_SEC = 0.30;        // smooth finish of the active highlight bloom after startTime
+  var KARAOKE_SWAP_IN_SEC = 0.65;        // gentle fade-in when a new upcoming line enters a replaced slot
+  var KARAOKE_FADE_SEC = 1.25;           // smooth active-to-past cool-down duration
+  var KARAOKE_BREAK_FADE_OUT = 1.50;     // dissolve duration at end of a vocal block before an instrumental break
+  var KARAOKE_BREAK_FADE_IN = 0.75;      // smooth fade-in of next block's preview lines during a break
+  var KARAOKE_OUTRO_FADE = 2.20;         // smooth fade-out at the end of the song
+  var KARAOKE_COUNTDOWN_SEC = 4.0;
+
+  function computeKaraokeState(lines, currentTime) {
+    var sing = [];
+    for (var i = 0; i < (lines || []).length; i++) {
+      var l = lines[i];
+      if (!l.isSection && typeof l.startTime === 'number' && isFinite(l.startTime)) {
+        sing.push(l);
+      }
+    }
+    if (!sing.length) {
+      return { empty: true, phase: 'empty', slots: [null, null, null], countdown: null, leadSlot: 0, section: '', fade: 1 };
+    }
+
+    var t = Math.max(0, isFinite(currentTime) ? currentTime : 0);
+
+    // Split into contiguous vocal blocks whenever an instrumental gap exceeds KARAOKE_BREAK_GAP
+    var blocks = [];
+    var bStart = 0;
+    for (var k = 1; k < sing.length; k++) {
+      if (sing[k].startTime - sing[k - 1].endTime > KARAOKE_BREAK_GAP) {
+        blocks.push({ start: bStart, end: k - 1 });
+        bStart = k;
+      }
+    }
+    blocks.push({ start: bStart, end: sing.length - 1 });
+
+    function activeBloomGlow(line) {
+      var rampStart = line.startTime - KARAOKE_ANTICIPATE_SEC;
+      var dur = Math.max(0.2, line.endTime - line.startTime);
+      var post = Math.min(KARAOKE_FADE_IN_SEC, dur * 0.45);
+      var total = KARAOKE_ANTICIPATE_SEC + post;
+      if (t <= rampStart) { return 0; }
+      if (t >= line.startTime + post) { return 1; }
+      var u = clamp((t - rampStart) / Math.max(0.05, total), 0, 1);
+      return 1 - Math.pow(1 - u, 1.8);
+    }
+
+    function previewSlots(blk, alpha) {
+      var a = alpha === undefined ? 1 : clamp(alpha, 0, 1);
+      return [
+        blk.start <= blk.end ? { line: sing[blk.start], state: 'next', progress: 0, glow: activeBloomGlow(sing[blk.start]), alpha: a } : null,
+        blk.start + 1 <= blk.end ? { line: sing[blk.start + 1], state: 'upcoming', progress: 0, glow: 0, alpha: a } : null,
+        blk.start + 2 <= blk.end ? { line: sing[blk.start + 2], state: 'upcoming', progress: 0, glow: 0, alpha: a } : null
+      ];
+    }
+
+    function lineActiveEnd(idx, blk) {
+      var l = sing[idx];
+      if (idx < blk.end) {
+        var nxtStart = sing[idx + 1].startTime;
+        return Math.min(Math.max(l.endTime, nxtStart - 0.05), l.endTime + KARAOKE_ACTIVE_LINGER);
+      }
+      return l.endTime + KARAOKE_BLOCK_LINGER;
+    }
+
+    function pastGlow(idx, blk) {
+      var endAt = lineActiveEnd(idx, blk);
+      var elapsed = Math.max(0, t - endAt);
+      if (elapsed >= KARAOKE_FADE_SEC) { return 0; }
+      return Math.pow(1 - elapsed / KARAOKE_FADE_SEC, 1.5);
+    }
+
+    // 1. Before the very first vocal block (Intro / lead-in)
+    var firstBlk = blocks[0];
+    var firstStart = sing[firstBlk.start].startTime;
+    if (t < firstStart) {
+      var untilFirst = firstStart - t;
+      return {
+        empty: false,
+        phase: untilFirst > 5.0 ? 'intro' : 'leadin',
+        slots: previewSlots(firstBlk, 1),
+        countdown: untilFirst <= KARAOKE_COUNTDOWN_SEC ? untilFirst : null,
+        leadSlot: 0,
+        section: sing[firstBlk.start].section || '',
+        fade: 1
+      };
+    }
+
+    // 2. Check each block and any instrumental gap following it
+    for (var bi = 0; bi < blocks.length; bi++) {
+      var blk = blocks[bi];
+      var blkStart = sing[blk.start].startTime;
+      var blkEnd = sing[blk.end].endTime;
+      var nextBlk = bi + 1 < blocks.length ? blocks[bi + 1] : null;
+      var nextStart = nextBlk ? sing[nextBlk.start].startTime : Infinity;
+      var breakLen = nextBlk ? Math.max(0, nextStart - blkEnd) : Infinity;
+      var blockLinger = nextBlk ? Math.min(KARAOKE_BLOCK_LINGER, Math.max(0.25, breakLen * 0.14)) : KARAOKE_BLOCK_LINGER;
+      var breakFadeOut = nextBlk ? Math.min(KARAOKE_BREAK_FADE_OUT, Math.max(0.5, breakLen - blockLinger - KARAOKE_COUNTDOWN_SEC)) : 0;
+      var blockFinishAt = blkEnd + blockLinger + breakFadeOut;
+
+      // Active inside this block (including linger tail and smooth dissolve before an instrumental break)
+      if (t >= blkStart && t < Math.min(nextStart, blockFinishAt)) {
+        var activeK = blk.start;
+        for (var idx = blk.start; idx <= blk.end; idx++) {
+          if (t >= sing[idx].startTime) {
+            activeK = idx;
+          } else {
+            break;
+          }
+        }
+        var curEndAt = activeK < blk.end ? lineActiveEnd(activeK, blk) : (blkEnd + blockLinger);
+        var inGap = t >= curEndAt;
+        var j = activeK - blk.start;
+        var slots = [null, null, null];
+        var blockFade = 1;
+
+        if (!inGap) {
+          var curL = sing[activeK];
+          // Pace the progress bar across the full active window up to fade-out so it reaches the end as the line fades
+          var dur = Math.max(0.2, curEndAt - curL.startTime);
+          var enterAlpha = j >= 2 ? clamp((t - curL.startTime) / KARAOKE_SWAP_IN_SEC, 0, 1) : 1;
+          slots[j % 3] = { line: curL, state: 'active', progress: clamp((t - curL.startTime) / dur, 0, 1), glow: activeBloomGlow(curL), alpha: 1 };
+          if (activeK + 1 <= blk.end) {
+            var nxtL = sing[activeK + 1];
+            slots[(j + 1) % 3] = { line: nxtL, state: 'next', progress: 0, glow: activeBloomGlow(nxtL), alpha: enterAlpha };
+          }
+          if (j === 0) {
+            if (activeK + 2 <= blk.end) {
+              slots[2] = { line: sing[activeK + 2], state: 'upcoming', progress: 0, glow: 0, alpha: 1 };
+            }
+          } else {
+            slots[(j + 2) % 3] = { line: sing[activeK - 1], state: 'past', progress: 1, glow: pastGlow(activeK - 1, blk), alpha: 1 };
+          }
+        } else if (activeK === blk.end && nextBlk) {
+          // End of block dissolving smoothly into an instrumental break
+          var fadeElapsed = Math.max(0, t - curEndAt);
+          var remain = breakFadeOut > 0 ? clamp(1 - fadeElapsed / breakFadeOut, 0, 1) : 0;
+          blockFade = Math.pow(remain, 1.35);
+          slots[j % 3] = { line: sing[activeK], state: 'past', progress: 1, glow: Math.pow(remain, 1.2), alpha: 1 };
+          if (j >= 1) {
+            slots[(j + 2) % 3] = { line: sing[activeK - 1], state: 'past', progress: 1, glow: 0, alpha: 1 };
+          }
+        } else {
+          // Short pause right after activeK finished (within the same block): cool down smoothly
+          var curGlow = pastGlow(activeK, blk);
+          var swapAlpha = clamp((t - curEndAt) / KARAOKE_SWAP_IN_SEC, 0, 1);
+          slots[j % 3] = { line: sing[activeK], state: 'past', progress: 1, glow: curGlow, alpha: 1 };
+          if (activeK + 1 <= blk.end) {
+            var upcomingNext = sing[activeK + 1];
+            slots[(j + 1) % 3] = { line: upcomingNext, state: 'next', progress: 0, glow: activeBloomGlow(upcomingNext), alpha: 1 };
+          }
+          if (activeK + 2 <= blk.end) {
+            slots[(j + 2) % 3] = { line: sing[activeK + 2], state: 'upcoming', progress: 0, glow: 0, alpha: j >= 1 ? swapAlpha : 1 };
+          } else if (j >= 1) {
+            slots[(j + 2) % 3] = { line: sing[activeK - 1], state: 'past', progress: 1, glow: pastGlow(activeK - 1, blk), alpha: 1 };
+          }
+        }
+        return {
+          empty: false,
+          phase: 'singing',
+          activeIndex: activeK,
+          slots: slots,
+          countdown: null,
+          leadSlot: (j + 1) % 3,
+          section: sing[activeK].section || '',
+          fade: blockFade
+        };
+      }
+
+      // Instrumental break between this block and the next block
+      if (nextBlk && t >= blockFinishAt && t < nextStart) {
+        var untilNext = nextStart - t;
+        var breakDur = Math.max(1, nextStart - blkEnd);
+        var previewIn = clamp((t - blockFinishAt) / KARAOKE_BREAK_FADE_IN, 0, 1);
+        return {
+          empty: false,
+          phase: untilNext > 5.0 ? 'instrumental' : 'leadin',
+          slots: previewSlots(nextBlk, previewIn),
+          countdown: untilNext <= KARAOKE_COUNTDOWN_SEC ? untilNext : null,
+          leadSlot: 0,
+          breakProgress: clamp((t - blkEnd) / breakDur, 0, 1),
+          section: sing[nextBlk.start].section || '',
+          fade: 1
+        };
+      }
+    }
+
+    // 3. Outro after final vocal block: smooth warm dissolve instead of abrupt cut
+    var lastBlk = blocks[blocks.length - 1];
+    var lastEnd = sing[lastBlk.end].endTime;
+    var sinceEnd = Math.max(0, t - (lastEnd + KARAOKE_BLOCK_LINGER));
+    var remainOutro = clamp(1 - sinceEnd / KARAOKE_OUTRO_FADE, 0, 1);
+    var fade = Math.pow(remainOutro, 1.35);
+    var lastJ = lastBlk.end - lastBlk.start;
+    var outroSlots = [null, null, null];
+    outroSlots[lastJ % 3] = { line: sing[lastBlk.end], state: 'past', progress: 1, glow: Math.pow(remainOutro, 1.15), alpha: 1 };
+    if (lastJ >= 1) {
+      outroSlots[(lastJ + 2) % 3] = { line: sing[lastBlk.end - 1], state: 'past', progress: 1, glow: 0, alpha: 1 };
+    }
+    return {
+      empty: false,
+      phase: 'outro',
+      slots: outroSlots,
+      countdown: null,
+      leadSlot: 0,
+      section: '',
+      fade: fade
+    };
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, w, h, rad);
+    } else {
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + w - rad, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+      ctx.lineTo(x + w, y + h - rad);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      ctx.lineTo(x + rad, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+      ctx.lineTo(x, y + rad);
+      ctx.quadraticCurveTo(x, y, x + rad, y);
+      ctx.closePath();
+    }
+  }
+
+  function fitKaraokeText(ctx, text, maxW, fontSize, weight, italic) {
+    var size = fontSize;
+    ctx.font = italic + weight + ' ' + size + 'px system-ui, -apple-system, sans-serif';
+    var w0 = ctx.measureText(text).width;
+    if (w0 <= maxW) {
+      return { lines: [text], fontSize: size, maxLineW: w0 };
+    }
+    // Try modest scale down first for single-line crispness
+    var shrunk = Math.max(18, Math.floor(size * 0.82));
+    ctx.font = italic + weight + ' ' + shrunk + 'px system-ui, -apple-system, sans-serif';
+    var w1 = ctx.measureText(text).width;
+    if (w1 <= maxW) {
+      return { lines: [text], fontSize: shrunk, maxLineW: w1 };
+    }
+    // Balance across 2 clean lines
+    var words = text.split(/\s+/);
+    if (words.length >= 2) {
+      var bestSplit = Math.ceil(words.length / 2);
+      var bestMax = Infinity;
+      for (var i = 1; i < words.length; i++) {
+        var a = words.slice(0, i).join(' ');
+        var b = words.slice(i).join(' ');
+        var m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+        if (m < bestMax) { bestMax = m; bestSplit = i; }
+      }
+      var l1 = words.slice(0, bestSplit).join(' ');
+      var l2 = words.slice(bestSplit).join(' ');
+      if (bestMax > maxW) {
+        shrunk = Math.max(15, Math.floor(shrunk * (maxW / bestMax)));
+        ctx.font = italic + weight + ' ' + shrunk + 'px system-ui, -apple-system, sans-serif';
+        bestMax = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width);
+      }
+      return { lines: [l1, l2], fontSize: shrunk, maxLineW: bestMax };
+    }
+    var fitSingle = Math.max(15, Math.floor(size * (maxW / Math.max(1, w0))));
+    ctx.font = italic + weight + ' ' + fitSingle + 'px system-ui, -apple-system, sans-serif';
+    return { lines: [text], fontSize: fitSingle, maxLineW: ctx.measureText(text).width };
+  }
+
+  Visualizer.extractAbcWords = extractAbcWords;
+  Visualizer.buildTimedLyricsFromAbc = buildTimedLyricsFromAbc;
+  Visualizer.computeKaraokeState = computeKaraokeState;
+
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -3075,13 +4272,16 @@
       .replace(/'/g, '&#39;');
   }
 
-  window.Visualizer = Visualizer;
+  if (window) { window.Visualizer = Visualizer; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Visualizer; }
 
-  // Auto-init on DOMContentLoaded or immediate
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { Visualizer.init(); });
-  } else {
-    Visualizer.init();
+  // Auto-init on DOMContentLoaded or immediate (browser only)
+  if (document && document.readyState) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { Visualizer.init(); });
+    } else {
+      Visualizer.init();
+    }
   }
 
-})(window, document);
+})(typeof window !== 'undefined' ? window : null, typeof document !== 'undefined' ? document : null);

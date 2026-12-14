@@ -137,10 +137,15 @@ function applyFilter(filter) {
   try { localStorage.setItem(FILTER_KEY, State.filter); } catch (err) { /* private mode */ }
 }
 
-/* Song, Cover and Instrumental toggles: the kinds shown, none ticked meaning every kind.  Kept across a reload, and the
-   same in every space. */
+/* Song, Cover, Instrumental and Karaoke toggles: the kinds shown, none ticked meaning every kind.  Kept across a
+   reload, and the same in every space. */
+function takeFilterKind(take) {
+  if (!take) { return ''; }
+  return take.karaoke ? 'karaoke' : (take.kind || '');
+}
+
 function applyKinds(kinds) {
-  State.kinds = ['song', 'cover', 'instrumental'].filter(function (kind) { return (kinds || []).indexOf(kind) >= 0; });
+  State.kinds = ['song', 'cover', 'instrumental', 'karaoke'].filter(function (kind) { return (kinds || []).indexOf(kind) >= 0; });
   Array.prototype.forEach.call(document.querySelectorAll('.filters [data-takekind]'), function (chip) {
     var on = State.kinds.indexOf(chip.dataset.takekind) >= 0;
     chip.classList.toggle('active', on);
@@ -617,6 +622,7 @@ function paintOptions() {
     }
   }
   paintStyleLoras();
+  if (typeof paintKaraoke === 'function') { paintKaraoke(); }
 }
 
 /* The style LoRA picker: whatever the engine can load, minus the two the app
@@ -1987,6 +1993,8 @@ function saveForm() {
     data.seed_fixed = $('seed-fixed').checked;
     data.realaudio = $('realaudio').checked;
     data.normalise = normaliseWanted();
+    data.karaoke_on = $('karaoke-on') ? $('karaoke-on').checked : false;
+    data.karaoke_mode = $('karaoke-mode') ? $('karaoke-mode').value : 'chorus_lift';
     data.source = $('source-select') ? $('source-select').value : '';
     data.style_lora = $('style-lora') ? $('style-lora').value : '';
     data.style_lora_model = $('style-lora-model') ? $('style-lora-model').value : '1';
@@ -2030,6 +2038,8 @@ function loadForm() {
   if (typeof data.realaudio === 'boolean') { $('realaudio').checked = data.realaudio; }
   else { $('realaudio').checked = true; }
   if ($('normalise')) { $('normalise').checked = data.normalise === true; }
+  if ($('karaoke-on')) { $('karaoke-on').checked = data.karaoke_on === true; }
+  if ($('karaoke-mode') && KARAOKE_LABELS[data.karaoke_mode]) { $('karaoke-mode').value = data.karaoke_mode; }
   // The list arrives from the server, so the name is held until it exists.
   if (typeof data.source === 'string') { State.wantedSource = data.source; }
   if (data.lora_trigger) { State.loraTrigger = data.lora_trigger; }
@@ -5575,6 +5585,7 @@ async function loadVocalIdentities(preferredId, preferredLora) {
   }
   PERSONAS_LIST = IDENTITIES_LIST;
   paintStyleLoras();
+  if (typeof paintKaraoke === 'function') { paintKaraoke(); }
 }
 
 var loadVocalPersonas = loadVocalIdentities;
@@ -6747,7 +6758,7 @@ function adoptVisualizerSettings() {
   if (fresh('mode') && vis.mode !== wanted.mode) {
     vis.mode = wanted.mode;
     changed = true;
-    if (vis.isOpen) { vis.updateArtworkDisplay(); }
+    if (vis.isOpen) { vis.updateArtworkDisplay(); vis.updateLyricsDisplay(); }
   }
   if (changed && vis.isOpen) {
     vis.updateButtonsState();
@@ -6991,8 +7002,9 @@ function voiceDetail(take) {
 
 function detailGroups(take) {
   var yes = function (flag) { return flag ? 'yes' : 'no'; };
-  var kind = take.kind === 'song' ? t('Song from a prompt') : (take.kind === 'instrumental' ? t('Instrumental') : t('Cover'));
+  var kind = take.kind === 'song' ? t('Song from a prompt') : (take.kind === 'instrumental' ? t('Instrumental') : (take.karaoke ? t('Karaoke') : t('Cover')));
   var made = [[t('Kind'), kind]];
+  if (take.karaoke) { made.push([t('Melody guide'), KARAOKE_LABELS[take.karaoke] || take.karaoke]); }
   if (take.created_at) { made.push([t('Made'), new Date(take.created_at * 1000).toLocaleString()]); }
   if (take.duration) { made.push([t('Length'), secs(take.duration)]); }
   if (take.max_duration) { made.push([t('Length cap'), secs(take.max_duration)]); }
@@ -8408,6 +8420,49 @@ function defaultInterpretation(mode) {
   return (mode || State.mode) === 'cover' ? 'standard' : 'wide';
 }
 
+var KARAOKE_LABELS = {
+  chorus_lift: 'Downbeat + chorus lift',
+  beat_1: '1st beat of each bar',
+  half_bar: 'Alternating beats (1 & 3)',
+  full: 'Natural (full guide melody)',
+  full_low: 'Natural (octave down)'
+};
+
+function karaokeWanted() {
+  if (State.mode !== 'cover' || !$('karaoke-on') || !$('karaoke-on').checked) { return ''; }
+  var sel = $('karaoke-mode');
+  return (sel && KARAOKE_LABELS[sel.value]) ? sel.value : 'chorus_lift';
+}
+
+function paintKaraoke() {
+  var field = $('karaoke-field');
+  if (!field) { return; }
+  var cover = State.mode === 'cover';
+  field.style.display = cover ? '' : 'none';
+  var cb = $('karaoke-on');
+  var sel = $('karaoke-mode');
+  var hint = $('karaoke-hint');
+  var canInst = State.options.instrumental !== false;
+  if (cb) {
+    cb.disabled = !canInst;
+    if (!canInst) { cb.checked = false; }
+  }
+  var on = Boolean(cover && cb && cb.checked && canInst);
+  if (sel) { sel.classList.toggle('hidden', !on); }
+  if (hint) {
+    hint.classList.toggle('hidden', !on && canInst);
+    hint.textContent = !canInst
+      ? t('Needs the instrumental adapter in models/loras. Run scripts/fetch-models.sh.')
+      : t('Renders without a lead vocal using the instrumental adapter. Lyrics and vocal notes stay intact in the piano roll.');
+  }
+  if (cover) {
+    if ($('vocal-field')) { $('vocal-field').style.display = on ? 'none' : ''; }
+    if ($('mode-field')) { $('mode-field').style.display = on ? 'none' : ''; }
+    if (typeof paintPersonaField === 'function') { paintPersonaField(); }
+    if ($('create-cover')) { $('create-cover').textContent = on ? t('Create karaoke') : t('Create cover'); }
+  }
+}
+
 function setMode(mode) {
   var prevMode = State.mode;
   rememberSourceFor(State.mode, mode);
@@ -8499,6 +8554,7 @@ function setMode(mode) {
   }
   followRecordingCap();
   if (inst) { paintInstSource(); }
+  paintKaraoke();
   // No recording on show, so no word about one's tempo.
   if (!cover && !(inst && currentSource())) { paintSourceTempo(null); }
 }
@@ -8939,8 +8995,10 @@ function editorRenderSettings() {
     realaudio: $('realaudio').checked, normalise: normaliseWanted()
   });
   // The voice the editor shows, none included: a voice chosen for a planned take is sung by its render.
+  var karaoke = karaokeWanted();
+  if (State.mode === 'cover') { data.karaoke = karaoke; }
   if ($('persona-select')) {
-    var sung = State.mode !== 'inst';      // an instrumental is never sung in a recorded voice
+    var sung = State.mode !== 'inst' && !karaoke;      // an instrumental or karaoke take is never sung in a recorded voice
     data.voice_id = sung ? VOICES.pick || '' : '';
     data.voice_mix = sung ? voiceMixWanted() || {} : {};
   }
@@ -14619,6 +14677,13 @@ function selectTake(take) {
   if (take.normalise !== undefined && $('normalise')) {
     $('normalise').checked = Boolean(take.normalise);
   }
+  if ($('karaoke-on')) {
+    $('karaoke-on').checked = Boolean(take.karaoke);
+  }
+  if ($('karaoke-mode')) {
+    $('karaoke-mode').value = (take.karaoke && KARAOKE_LABELS[take.karaoke]) ? take.karaoke : 'chorus_lift';
+  }
+  paintKaraoke();
   if (take.seed != null) {
     $('seed').value = take.seed;
     $('seed-fixed').checked = true;
@@ -14739,6 +14804,8 @@ async function startFresh() {
   State.formTake = null;
   $('title').value = '';
   setTitleSaveStatus('');
+  if ($('karaoke-on')) { $('karaoke-on').checked = false; }
+  paintKaraoke();
   if (State.mode !== 'inst') {
     $('lyrics').value = '';
     if ($('write-brief')) { $('write-brief').value = ''; }
@@ -14876,7 +14943,8 @@ function insideTakes() {
 }
 
 function passesFilters(take) {
-  if (State.kinds && State.kinds.length && State.kinds.indexOf(take.kind) < 0) { return false; }
+  var kind = take && take.karaoke ? 'karaoke' : (take && take.kind);
+  if (State.kinds && State.kinds.length && State.kinds.indexOf(kind) < 0) { return false; }
   return State.filter === 'all' || (State.filter === 'favourite' && take.favourite);
 }
 
@@ -14917,7 +14985,7 @@ function heldBy(take) {
 
 /* The kinds of take a filter shows, in words: "song or cover". */
 function kindWordsOf(kinds) {
-  var words = { song: t('song'), cover: t('cover'), instrumental: t('instrumental') };
+  var words = { song: t('song'), cover: t('cover'), instrumental: t('instrumental'), karaoke: t('karaoke') };
   return kinds.map(function (kind) { return words[kind] || kind; }).join(' ' + t('or') + ' ');
 }
 
@@ -15199,10 +15267,11 @@ function paintTakes() {
     if (take.space_id && take.space_id !== State.spaceId) { meta.push(t('In {spaceName}', { spaceName: spaceName(take.space_id) })); }
     // Found by a search, a take inside another says which: in its own panel that is plain to see.
     if (take.parent_id && State.search) { meta.push(t('Inside {value}', { value: take.parent_title || t('another take') })); }
-    var kindWord = take.kind === 'song' ? t('from a prompt') : (take.kind === 'instrumental' ? t('instrumental') : t('cover'));
+    var kindWord = take.kind === 'song' ? t('from a prompt') : (take.kind === 'instrumental' ? t('instrumental') : (take.karaoke ? t('karaoke') : t('cover')));
     meta.push(kindWord);
     // The same three things in short, for a folded card: what it is, how long, how old.
     var shortMeta = [kindWord];
+    if (take.karaoke) { meta.push(t('Guide: {label}', { label: (KARAOKE_LABELS[take.karaoke] || take.karaoke).toLowerCase() })); }
     if (take.duration) { shortMeta.push(secs(take.duration)); }
     if (take.duration) { meta.push(secs(take.duration)); }
     // The settings that shaped it come first, named, so a card can be read back
@@ -18172,20 +18241,22 @@ function coverProblem() {
 
 function coverBody(seed) {
   var source = currentSource();
+  var karaoke = karaokeWanted();
   return withAdvancedSettings(withStyleLora({
     source_id: source.id,
     title: $('title').value.trim() || guessTitle($('lyrics').value) || source.title,
     style: $('style').value,
     lyrics: $('lyrics').value,
     abc: $('abc').value,
-    mode: $('mode').value,
+    mode: karaoke ? 'full' : $('mode').value,
     seed: seed,
     interpretation: $('interpretation').value,
     max_duration: capInBox(),
     space_id: targetSpaceId(),
-    voice_id: VOICES.pick || null,
-    voice_mix: voiceMixWanted(),
-    vocal_harmony: vocalHarmonyWanted(),
+    voice_id: karaoke ? null : (VOICES.pick || null),
+    voice_mix: karaoke ? null : voiceMixWanted(),
+    vocal_harmony: karaoke ? null : vocalHarmonyWanted(),
+    karaoke: karaoke || null,
     realaudio: $('realaudio').checked, normalise: normaliseWanted()
   }));
 }
@@ -19173,6 +19244,12 @@ function wire() {
     }
   });
   $('start-fresh').addEventListener('click', startFresh);
+  if ($('karaoke-on')) {
+    $('karaoke-on').addEventListener('change', function () { paintKaraoke(); saveForm(); });
+  }
+  if ($('karaoke-mode')) {
+    $('karaoke-mode').addEventListener('change', function () { saveForm(); });
+  }
   wireCorporaBadge(corporaBadge());
   pollCorpora();
   var openBtn = $('identities-open') || $('personas-open');
@@ -22442,7 +22519,7 @@ async function openTakeInLibrary(takeId) {
     reload = true;
   }
   var hidden = function (t) {
-    return (State.filter === 'favourite' && !t.favourite) || (State.kinds.length && State.kinds.indexOf(t.kind) < 0);
+    return (State.filter === 'favourite' && !t.favourite) || (State.kinds.length && State.kinds.indexOf(takeFilterKind(t)) < 0);
   };
   if (hidden(listed) || hidden(target)) {
     applyFilter('all');
@@ -23515,8 +23592,8 @@ function paintPersonaField() {
   var host = $('persona-field');
   if (!host) { return; }
   var ready = VOICES.list.filter(function (v) { return v.state === 'ready'; });
-  // An instrumental has no vocal to sing in a voice.
-  var usable = Boolean(VOICES.service && VOICES.service.ok && ready.length) && State.mode !== 'inst';
+  // An instrumental or karaoke take has no vocal to sing in a voice.
+  var usable = Boolean(VOICES.service && VOICES.service.ok && ready.length) && State.mode !== 'inst' && !karaokeWanted();
   host.classList.toggle('hidden', !usable);
   if (!usable) {
     if (typeof AUD !== 'undefined' && AUD.playing) { auditionStop(); }

@@ -191,7 +191,8 @@ CREATE TABLE IF NOT EXISTS takes (
     vocal_harmony TEXT,
     vocal_harmony_from TEXT,
     vocal_harmony_note TEXT,
-    refined TEXT
+    refined TEXT,
+    karaoke TEXT
 );
 CREATE TABLE IF NOT EXISTS identities (
     id TEXT PRIMARY KEY,
@@ -1008,6 +1009,13 @@ def _lyrics_match() -> None:
         execute("ALTER TABLE sources ADD COLUMN lyrics_match TEXT")
 
 
+def _karaoke() -> None:
+    """Karaoke backing guide mode on a cover take (chorus_lift, beat_1, half_bar, full), or NULL
+    for a normal sung cover.  The take keeps its lyrics and aligned vocal score for the piano roll."""
+    if "karaoke" not in _columns("takes"):
+        execute("ALTER TABLE takes ADD COLUMN karaoke TEXT")
+
+
 MIGRATIONS = [
     lambda: (conn().executescript(BASE_SCHEMA), _legacy_takes()),   # -> 1
     _indexes,                                                        # -> 2
@@ -1076,6 +1084,7 @@ MIGRATIONS = [
     _vocal_harmony,                                                  # -> 65
     _refined,                                                        # -> 66
     _lyrics_match,                                                   # -> 67
+    _karaoke,                                                        # -> 68
 ]
 
 
@@ -1119,6 +1128,9 @@ def migrate() -> None:
     if "lyrics_match" not in _columns("sources"):
         with transaction():
             _lyrics_match()
+    if "karaoke" not in _columns("takes"):
+        with transaction():
+            _karaoke()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()

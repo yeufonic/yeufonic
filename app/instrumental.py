@@ -117,7 +117,10 @@ _AS_SECTION = {"interlude": "bridge", "prechorus": "pre-chorus", "pre chorus": "
 
 
 # A style tag that describes a voice: an instrumental has none.
-_VOCAL_TAG = re.compile(r"\b(vocals?|voices?|singers?|singing|choir|lyrics?)\b", re.I)
+_VOCAL_TAG = re.compile(
+    r"\b(vocals?|vocalists?|voices?|singers?|singing|choir|lyrics?|phrasing|breathy|croon\w*|falsetto|belting|a\s+cappella|spoken\s+word)\b",
+    re.I,
+)
 
 
 def without_vocal_tags(style: str | None) -> str:
@@ -239,12 +242,14 @@ def _lines(tokens: list[tuple[str, str]]) -> list[str]:
     return out
 
 
-def tune_on_instrument(abc: str) -> str:
+def tune_on_instrument(abc: str, *, octave_down: bool = False) -> str:
     """The score with its sung melody played by an instrument.  The transcriber writes
     a stretch of music as a Vocal block and then an Ins block of the same bars; in each
     bar where Ins rests and Vocal has notes, the notes move to Ins, chords left behind.
     Where Ins already plays, the sung notes give way.  Every Vocal bar ends as rests
-    under its chords, so the score keeps its length, its chords and its sections."""
+    under its chords, so the score keeps its length, its chords and its sections.  When
+    `octave_down` is set, vocal bars copied into Ins are shifted down one octave while
+    existing Ins riffs stay at their original pitch."""
     lines = (abc or "").split("\n")
     body = next((i + 1 for i, line in enumerate(lines) if line.startswith("K:")), None)
     if body is None:
@@ -267,7 +272,10 @@ def tune_on_instrument(abc: str) -> str:
             if len(sung) == len(ins):
                 for s, i in zip(sung, ins):
                     if _has_notes(tokens[s][1]) and not _has_notes(played[i][1]):
-                        played[i] = ("bar", _QUOTED.sub("", tokens[s][1]))
+                        moved = _QUOTED.sub("", tokens[s][1])
+                        if octave_down:
+                            moved = _shift_bar_octave_down(moved)
+                        played[i] = ("bar", moved)
             tokens = [(kind, _as_rests(text) if kind == "bar" else text) for kind, text in tokens]
             out += [block[1], *_lines(tokens), after[1], *_lines(played)]
             index += 2
@@ -440,6 +448,258 @@ def trim_padded_pickup(abc: str) -> str:
             out += [block[1], *_lines(kept)]
     while len(out) > body and not out[-1].strip():
         out.pop()
+    return "\n".join(out) + ("\n" if abc.endswith("\n") else "")
+
+
+# ------------------------------------------------ karaoke backing from a vocal score
+KARAOKE_MODES = ("chorus_lift", "beat_1", "half_bar", "full", "full_low")
+KARAOKE_DEFAULT = "chorus_lift"
+_KARAOKE_STYLE_CUE = "full dynamic arrangement, rich expressive chords, lush swelling choruses, instrumental backing track"
+_SHIFT_TOK = re.compile(r'("[^"]*"|\[[A-Za-z]:[^\]]*\])|([_^=]*)([A-Ga-g])([,\']*)')
+
+
+def _shift_bar_octave_down(bar: str) -> str:
+    """Drop every pitched note in an ABC bar by one octave, floored at octave 2 (,,),
+    leaving chord symbols, inline fields, rests, ties and durations untouched."""
+    def _drop(match: re.Match) -> str:
+        if match.group(1):
+            return match.group(1)
+        acc, letter, oct_str = match.group(2) or "", match.group(3), match.group(4) or ""
+        if oct_str.startswith("'"):
+            return acc + letter + oct_str[1:]
+        if letter.islower():
+            return acc + letter.upper() + oct_str
+        if len(oct_str) >= 2 and oct_str.startswith(",,"):
+            return acc + letter + oct_str
+        return acc + letter + oct_str + ","
+    return _SHIFT_TOK.sub(_drop, bar)
+
+_MAJOR_FIFTHS = {
+    "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "C#": 7,
+    "F": -1, "Bb": -2, "Eb": -3, "Ab": -4, "Db": -5, "Gb": -6, "Cb": -7,
+}
+_MINOR_FIFTHS = {
+    "Am": 0, "Em": 1, "Bm": 2, "F#m": 3, "C#m": 4, "G#m": 5, "D#m": 6, "A#m": 7,
+    "Dm": -1, "Gm": -2, "Cm": -3, "Fm": -4, "Bbm": -5, "Ebm": -6, "Abm": -7,
+}
+_SHARP_ORDER = ("F", "C", "G", "D", "A", "E", "B")
+_FLAT_ORDER = ("B", "E", "A", "D", "G", "C", "F")
+_BAR_EVENT = re.compile(r"((?:\^{1,2}|_{1,2}|=)?[A-Ga-g][,']*|z)(\d*(?:/\d*)?)")
+_METER_FIELD = re.compile(r"M:\s*(\d+)/(\d+)")
+_UNIT_FIELD = re.compile(r"L:\s*(\d+)/(\d+)")
+_INLINE_METER = re.compile(r"\[M:\s*(\d+)/(\d+)\]")
+
+
+def _key_accidentals(key_str: str) -> dict[str, int]:
+    """Semitone accidental (+1 sharp, -1 flat, 0 natural) implied by an ABC K: key."""
+    token = (key_str or "").strip().split()[0] if (key_str or "").strip() else "C"
+    token = re.sub(r"(?:maj(?:or)?|ion(?:ian)?)$", "", token, flags=re.I)
+    token = re.sub(r"(?:min(?:or)?|aeo(?:lian)?)$", "m", token, flags=re.I)
+    fifths = _MINOR_FIFTHS.get(token, _MAJOR_FIFTHS.get(token, 0))
+    acc = {letter: 0 for letter in "ABCDEFG"}
+    if fifths > 0:
+        for letter in _SHARP_ORDER[:fifths]:
+            acc[letter] = 1
+    elif fifths < 0:
+        for letter in _FLAT_ORDER[:-fifths]:
+            acc[letter] = -1
+    return acc
+
+
+def _chord_root_abc(chord: str, key_acc: dict[str, int]) -> str | None:
+    """Spell a chord symbol's root as an octave-4 ABC pitch relative to the active K: key."""
+    match = re.match(r"^([A-G])([#b]?)", (chord or "").strip())
+    if not match:
+        return None
+    letter, sym = match.group(1), match.group(2)
+    want = 1 if sym == "#" else -1 if sym == "b" else 0
+    have = key_acc.get(letter, 0)
+    if want == have:
+        return letter
+    return ("^" if want == 1 else "_" if want == -1 else "=") + letter
+
+
+def _parse_abc_dur(text: str) -> Fraction:
+    if not text:
+        return Fraction(1)
+    if "/" in text:
+        num, den = text.split("/", 1)
+        return Fraction(int(num) if num else 1, int(den) if den else 2)
+    return Fraction(int(text))
+
+
+def _fmt_abc_dur(value: Fraction) -> str:
+    if value.denominator == 1:
+        return "" if value.numerator == 1 else str(value.numerator)
+    return f"{value.numerator}/{value.denominator}"
+
+
+def _first_pitch_in(bar: str, start_u: Fraction, end_u: Fraction) -> str | None:
+    """First pitched note token whose onset falls in [start_u, end_u) of a bar."""
+    clean = _QUOTED.sub("", bar).replace("-", "")
+    pos = Fraction(0)
+    for match in _BAR_EVENT.finditer(clean):
+        tok, dstr = match.group(1), match.group(2)
+        dur = _parse_abc_dur(dstr)
+        if tok != "z" and start_u <= pos < end_u:
+            return tok
+        pos += dur
+    return None
+
+
+def karaoke_style(style: str | None) -> str:
+    """Clean a cover's style for karaoke rendering: strip vocal descriptors and cue a
+    full dynamic instrumental backing without mutating what the user saved."""
+    cleaned = without_vocal_tags(style)
+    if "instrumental backing track" in cleaned.lower():
+        return cleaned
+    return f"{cleaned}, {_KARAOKE_STYLE_CUE}" if cleaned else _KARAOKE_STYLE_CUE
+
+
+def karaoke_score(abc: str, mode: str = KARAOKE_DEFAULT) -> str:
+    """Prepare a vocal cover score for rendering a karaoke backing track with the
+    instrumental LoRA.
+
+    Modes:
+    - "full": move the full vocal melody onto Ins (same as tune_on_instrument).
+    - "full_low": move the full vocal melody onto Ins shifted down one octave.
+    - "beat_1": place one beat-1 anchor note in every empty Ins bar (first vocal pitch
+      of the bar, or chord root on silent turnaround bars).
+    - "chorus_lift": beat-1 anchors in verses/bridges/outros, and beat-1 + mid-bar
+      anchors in choruses to lift dynamics without playing the vocal melody.
+    - "half_bar": beat-1 + mid-bar anchors (beats 1 & 3 in 4/4, 1 & 2 in 2/4) across
+      all non-outro bars, dropping to beat-1 in the outro.
+
+    Existing Ins riffs (intros, interludes, solos) are always left untouched, and every
+    Vocal bar ends as rests under its chords so the render never sings.
+    """
+    if mode not in KARAOKE_MODES:
+        raise ValueError(f"unknown karaoke mode: {mode!r}")
+    if mode == "full":
+        return tune_on_instrument(abc)
+    if mode == "full_low":
+        return tune_on_instrument(abc, octave_down=True)
+
+    lines = (abc or "").split("\n")
+    body = next((i + 1 for i, line in enumerate(lines) if line.startswith("K:")), None)
+    if body is None:
+        return abc
+
+    meter = (4, 4)
+    unit = Fraction(1, 16)
+    key_acc = _key_accidentals("C")
+    for line in lines[:body]:
+        s = line.strip()
+        if s.startswith("M:"):
+            m = _METER_FIELD.match(s)
+            if m:
+                meter = (int(m.group(1)), int(m.group(2)))
+        elif s.startswith("L:"):
+            u = _UNIT_FIELD.match(s)
+            if u:
+                unit = Fraction(int(u.group(1)), int(u.group(2)))
+        elif s.startswith("K:"):
+            key_acc = _key_accidentals(s[2:])
+
+    blocks = _voice_blocks(lines[body:])
+    out = list(lines[:body])
+    section = ""
+    index = 0
+    while index < len(blocks):
+        block = blocks[index]
+        if not isinstance(block, list):
+            s = block.strip()
+            if s.startswith("%"):
+                section = s[1:].strip().lower()
+            elif s.startswith("M:"):
+                m = _METER_FIELD.match(s)
+                if m:
+                    meter = (int(m.group(1)), int(m.group(2)))
+            elif s.startswith("L:"):
+                u = _UNIT_FIELD.match(s)
+                if u:
+                    unit = Fraction(int(u.group(1)), int(u.group(2)))
+            elif s.startswith("K:"):
+                key_acc = _key_accidentals(s[2:])
+            out.append(block)
+            index += 1
+            continue
+
+        if block[0] != "Vocal":
+            out += [block[1], *block[2]]
+            index += 1
+            continue
+
+        vocal = _tokens(block[2])
+        after = blocks[index + 1] if index + 1 < len(blocks) else None
+        has_ins = isinstance(after, list) and after[0] == "Ins"
+        ins = _tokens(after[2]) if has_ins else []
+        v_bars = [k for k, (kind, _) in enumerate(vocal) if kind == "bar"]
+        i_bars = [k for k, (kind, _) in enumerate(ins) if kind == "bar"]
+
+        cur_meter = meter
+        bar_meters: dict[int, tuple[int, int]] = {}
+        for k, (kind, text) in enumerate(vocal):
+            if kind == "field":
+                m = _METER_FIELD.match(text.strip())
+                if m:
+                    cur_meter = (int(m.group(1)), int(m.group(2)))
+            else:
+                im = _INLINE_METER.search(text)
+                if im:
+                    cur_meter = (int(im.group(1)), int(im.group(2)))
+                bar_meters[k] = cur_meter
+        meter = cur_meter
+
+        double_bar = (
+            (mode == "chorus_lift" and "chorus" in section)
+            or (mode == "half_bar" and "outro" not in section)
+        )
+        if has_ins and len(v_bars) == len(i_bars):
+            for vk, ik in zip(v_bars, i_bars):
+                vbar = vocal[vk][1]
+                ibar = ins[ik][1]
+                if _has_notes(ibar):
+                    continue
+                chords = [c.strip('"') for c in _QUOTED.findall(vbar)]
+                if not _has_notes(vbar) and not chords:
+                    continue
+                bm = bar_meters[vk]
+                total = Fraction(bm[0], bm[1]) / unit
+                beat = min(total, Fraction(1, bm[1]) / unit)
+                half = total / 2
+
+                p1 = _first_pitch_in(vbar, Fraction(0), half) or _first_pitch_in(vbar, Fraction(0), total)
+                if not p1 and chords:
+                    p1 = _chord_root_abc(chords[0], key_acc)
+                if not p1:
+                    continue
+
+                if double_bar and half >= beat and (total - half) >= beat:
+                    p2 = _first_pitch_in(vbar, half, total)
+                    if not p2 and len(chords) >= 2:
+                        p2 = _chord_root_abc(chords[-1], key_acc)
+                    if not p2 and chords:
+                        p2 = _chord_root_abc(chords[0], key_acc)
+                    if not p2:
+                        p2 = p1
+                    r1 = half - beat
+                    r2 = (total - half) - beat
+                    seg1 = f"{p1}{_fmt_abc_dur(beat)}" + (f"z{_fmt_abc_dur(r1)}" if r1 > 0 else "")
+                    seg2 = f"{p2}{_fmt_abc_dur(beat)}" + (f"z{_fmt_abc_dur(r2)}" if r2 > 0 else "")
+                    ins[ik] = ("bar", seg1 + seg2)
+                else:
+                    rest = total - beat
+                    ins[ik] = ("bar", f"{p1}{_fmt_abc_dur(beat)}" + (f"z{_fmt_abc_dur(rest)}" if rest > 0 else ""))
+
+        vocal = [(kind, _as_rests(text) if kind == "bar" else text) for kind, text in vocal]
+        out += [block[1], *_lines(vocal)]
+        if has_ins:
+            out += [after[1], *_lines(ins)]
+            index += 2
+        else:
+            index += 1
+
     return "\n".join(out) + ("\n" if abc.endswith("\n") else "")
 
 

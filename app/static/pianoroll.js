@@ -2912,39 +2912,42 @@
        play the empty bars a score may open with, and neither a render nor a recording keeps exactly to the score's
        tempo.  Without beats, at the score's tempo, past any empty opening bars when it is for audio (skipLead). */
     _timeMap: function (timing, skipLead) {
+      return this.buildTimeMap(this.model, timing, skipLead);
+    },
+
+    buildTimeMap: function (model, timing, skipLead) {
       var beats = timing && !Array.isArray(timing) ? timing.beats : timing;
       var downbeats = timing && !Array.isArray(timing) ? timing.downbeats || [] : [];
-      var ticksPerBar = this.model.ticksPerBar || 16;
-      var ticksPerBeat = Math.max(1, Math.round((this.model.unitLength || 16) / 4));
-      var secondsPerTick = (60 / (this.model.bpm || 120)) / ticksPerBeat;
+      var ticksPerBar = model.ticksPerBar || 16;
+      var ticksPerBeat = Math.max(1, Math.round((model.unitLength || 16) / 4));
+      var secondsPerTick = (60 / (model.bpm || 120)) / ticksPerBeat;
       beats = beats && beats.length > 1 ? beats : null;
       var firstTick = Infinity;
-      for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
+      for (var fi = 0; fi < model.notes.length; fi++) { firstTick = Math.min(firstTick, model.notes[fi].startTick); }
       var firstChord = Infinity;
-      var selfModel = this.model;
-      (this.model.chords || []).forEach(function (ch) { firstChord = Math.min(firstChord, barStartTick(selfModel, ch.barIndex) + ch.tickInBar); });
+      (model.chords || []).forEach(function (ch) { firstChord = Math.min(firstChord, barStartTick(model, ch.barIndex) + ch.tickInBar); });
       // A chord named at the start of a bar whose only notes are a pickup later in it (as a MIDI import writes its
       // opening bar) is not played: the render opens on the pickup.  A chord over whole bars before the first note
       // still sets the start, as it always has.
-      if (firstChord < firstTick && (!isFinite(firstTick) || tickToBarInfo(this.model, firstChord).bar !== tickToBarInfo(this.model, firstTick).bar)) {
+      if (firstChord < firstTick && (!isFinite(firstTick) || tickToBarInfo(model, firstChord).bar !== tickToBarInfo(model, firstTick).bar)) {
         firstTick = firstChord;
       }
       if (!isFinite(firstTick)) { firstTick = 0; }
       if (!beats) {
-        var lead = skipLead ? tickToBarInfo(this.model, firstTick).barStart : 0;
+        var lead = skipLead ? tickToBarInfo(model, firstTick).barStart : 0;
         return {
           toAudio: function (tick) { return (tick - lead) * secondsPerTick; },
           toTick: function (sec) { return sec / secondsPerTick + lead; }
         };
       }
       // Normalize double-time or half-time beats against the score's tempo (aligner.normalize_beats).
-      if (beats && beats.length >= 4 && this.model.bpm > 0) {
+      if (beats && beats.length >= 4 && model.bpm > 0) {
         var diffs = [];
         for (var di = 0; di < beats.length - 1; di++) { diffs.push(beats[di + 1] - beats[di]); }
         diffs.sort(function (x, y) { return x - y; });
         var med = diffs[Math.floor(diffs.length / 2)];
         if (med > 0) {
-          var ratio = (60 / med) / this.model.bpm;
+          var ratio = (60 / med) / model.bpm;
           if (ratio >= 1.75 && ratio <= 2.25) {
             var phase = 0;
             if (downbeats.length) {
@@ -5059,6 +5062,7 @@
   }
 
   global.PianoRoll = PianoRoll;
+  global.buildTimeMap = PianoRoll.buildTimeMap;
   global.parseAbc = parseAbc;
   global.serializeToAbc = serializeToAbc;
   global.abcNoteToMidi = abcNoteToMidi;

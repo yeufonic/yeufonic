@@ -44,9 +44,10 @@
   --song-a: #38bdf8;
   --song-b: #7b5cff;
   --song: var(--song-a);
-  /* Green means an instrumental. */
+  /* Green means an instrumental, amber means a karaoke backing track. */
   --inst-a: #a3e635;
   --inst-b: #10b981;
+  --karaoke-a: #f59e0b;
   --good: #34d399;
   --bad: #f87171;
   --radius: 18px;
@@ -957,6 +958,9 @@ kbd {
 .check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); margin-top: 7px; }
 .check.hidden { display: none; }
 .check input { width: auto; }
+.karaoke-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.karaoke-row .check { margin-top: 0; }
+.karaoke-row select.compact { width: auto; min-width: 190px; }
 
 button.primary {
   width: 100%; margin-top: 6px; padding: 13px 18px; border: 0; border-radius: 999px;
@@ -2409,6 +2413,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .filters .kinds button[data-takekind="song"] { --kind: var(--song-a-rgb); }
 .filters .kinds button[data-takekind="cover"] { --kind: var(--accent-b-rgb); }
 .filters .kinds button[data-takekind="instrumental"] { --kind: 163 230 53; }
+.filters .kinds button[data-takekind="karaoke"] { --kind: 245 158 11; }
 .filters .kinds button.active { color: #101014; font-weight: 650; background: rgb(var(--kind)); }
 .filters .kinds button.active:hover { color: #101014; background: rgb(var(--kind) / 0.85); }
 .filters .kinds button.active .kind-dot { background: #101014; }
@@ -2418,6 +2423,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .filters .kind-dot.song { background: var(--song-a); }
 .filters .kind-dot.cover { background: var(--cover-a); }
 .filters .kind-dot.inst { background: var(--inst-a); }
+.filters .kind-dot.karaoke { background: var(--karaoke-a); }
 /* How the takes are laid out: icons, green while on, as the other text that shows state. */
 .filters .view-tools button { padding: 4px 8px; }
 .filters .view-tools button svg { width: 15px; height: 15px; }
@@ -5813,6 +5819,7 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
 .vis-lyrics-wrap {
   position: relative;
   flex: 1;
+  min-width: 0;
   max-width: 620px;
   height: 75%;
   max-height: 640px;
@@ -5825,6 +5832,7 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 24px 28px;
+  box-sizing: border-box;
 }
 .vis-lyrics-wrap.hidden { display: none !important; }
 /* The grip at the top of the lyrics: drag to move the panel, double-click to put it back.  Faint until pointed at. */
@@ -5918,28 +5926,22 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
   transition: opacity 0.3s ease, color 0.3s ease;
 }
 
-/* Timed / Karaoke mode (only applied when explicit LRC timestamps are present) */
-.vis-lyrics-wrap.vis-lyrics-timed {
-  justify-content: center;
-  background: transparent;
-  border: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-  padding: 0;
-  mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 85%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 85%, transparent 100%);
-}
+/* Timed / synced lyrics panel: keeps the same draggable floating card, grip, and close button,
+   and applies the soft scroll fade only to the inner list so the active line highlights cleanly. */
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyrics-list {
   scrollbar-width: none;
-  padding: 160px 0;
+  overflow-x: hidden;
+  padding: 120px 12px 120px 0;
+  box-sizing: border-box;
+  mask-image: linear-gradient(180deg, transparent 0%, black 14%, black 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 14%, black 86%, transparent 100%);
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyrics-list::-webkit-scrollbar {
   display: none;
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-sec {
   opacity: 0.65;
-  margin: 28px 0 10px;
+  margin: 24px 0 8px;
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-sec.current {
   opacity: 1.0;
@@ -5947,24 +5949,24 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
   text-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line {
-  font-size: 26px;
-  line-height: 1.45;
-  font-weight: 600;
-  color: #ffffff;
-  opacity: 0.3;
-  margin: 14px 0;
-  transition: opacity 0.35s ease, transform 0.35s ease, color 0.35s ease, text-shadow 0.35s ease;
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: #f8fafc;
+  opacity: 0.4;
+  margin: 10px 0;
+  overflow-wrap: break-word;
+  transition: opacity 0.35s ease, color 0.35s ease, text-shadow 0.35s ease;
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line.active {
-  font-size: 32px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 700;
   color: #ffffff;
   opacity: 1.0;
-  transform: scale(1.02);
-  text-shadow: 0 0 20px rgba(255, 255, 255, 0.7), 0 0 40px rgba(168, 85, 247, 0.45);
+  text-shadow: 0 0 16px rgba(255, 255, 255, 0.55), 0 0 32px rgba(168, 85, 247, 0.40);
 }
 .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line.past {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 .vis-bottom-hint {
@@ -6007,8 +6009,8 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
   .vis-vinyl-label { width: 80px; height: 80px; }
   .vis-lyrics-wrap { max-width: 90%; height: 50%; max-height: 380px; padding: 16px 20px; }
   .vis-lyric-line { font-size: 17px; }
-  .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line { font-size: 20px; }
-  .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line.active { font-size: 24px; }
+  .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line { font-size: 17px; }
+  .vis-lyrics-wrap.vis-lyrics-timed .vis-lyric-line.active { font-size: 19px; }
 }
 
 /* --rack-zoom is the size the rack is drawn at to be seen whole in the window (rack.js, fitToWindow):

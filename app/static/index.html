@@ -186,6 +186,7 @@
             <button data-takekind="song" title="Show songs from a prompt. Pick more than one, or none for every kind"><i class="kind-dot song"></i>Song</button>
             <button data-takekind="cover" title="Show covers of a recording. Pick more than one, or none for every kind"><i class="kind-dot cover"></i>Cover</button>
             <button data-takekind="instrumental" title="Show instrumentals. Pick more than one, or none for every kind"><i class="kind-dot inst"></i>Instrumental</button>
+            <button data-takekind="karaoke" title="Show karaoke backing tracks. Pick more than one, or none for every kind"><i class="kind-dot karaoke"></i>Karaoke</button>
           </span>
           <button class="chip star-filter" data-filter="favourite" title="Show starred takes only"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>Starred</button>
           <span class="tool-sep" aria-hidden="true"></span>
@@ -438,6 +439,23 @@
                 <div id="lora-presets" class="chips" style="margin-top: 0;"></div>
               </div>
               <div id="presets" class="chips"></div>
+            </div>
+
+            <div class="field" id="karaoke-field" style="display:none">
+              <div class="karaoke-row">
+                <label class="check" title="Render an instrumental karaoke backing track while keeping the lyrics and vocal score aligned for the piano roll">
+                  <input id="karaoke-on" type="checkbox">
+                  <span>Karaoke backing track</span>
+                </label>
+                <select id="karaoke-mode" class="compact hidden" aria-label="Karaoke melody guide" title="How much of the vocal line guides the backing">
+                  <option value="chorus_lift">Downbeat + chorus lift</option>
+                  <option value="beat_1">1st beat of each bar</option>
+                  <option value="half_bar">Alternating beats (1 &amp; 3)</option>
+                  <option value="full">Natural (full guide melody)</option>
+                  <option value="full_low">Natural (octave down)</option>
+                </select>
+              </div>
+              <div id="karaoke-hint" class="hint hidden">Renders without a lead vocal using the instrumental adapter. Lyrics and vocal notes stay intact in the piano roll.</div>
             </div>
 
             <div class="field" id="vocal-field">
@@ -1870,6 +1888,7 @@
         <button type="button" class="vis-mode-btn" data-mode="liquid">Liquid</button>
         <button type="button" class="vis-mode-btn" data-mode="swarm">Swarm</button>
         <button type="button" class="vis-mode-btn" data-mode="bars">Bars</button>
+        <button type="button" class="vis-mode-btn" data-mode="karaoke" title="Sing-along karaoke lyrics">Karaoke</button>
         <button type="button" class="vis-mode-btn" data-mode="artwork" title="The take's picture, full size">Artwork</button>
         <button type="button" class="vis-mode-btn" data-mode="none" title="The take's picture, still">None</button>
       </div>

@@ -731,6 +731,7 @@ SETTINGS_SPEC: list[dict] = [
             {"value": "liquid", "label": "Liquid Warp"},
             {"value": "swarm", "label": "Particle Swarm Nebula"},
             {"value": "bars", "label": "Hi-Fi Studio Bars"},
+            {"value": "karaoke", "label": "Karaoke (sing-along lyrics)"},
             {"value": "artwork", "label": "Artwork (the take's picture)"},
             {"value": "none", "label": "None (the take's picture, still)"},
         ],
@@ -1314,6 +1315,8 @@ class TakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     interpretation: str = "standard"
     realaudio: bool = True
     normalise: bool = False
+    # Karaoke backing guide mode (chorus_lift, beat_1, half_bar, full), or None for a normal sung cover.
+    karaoke: str | None = Field(None, max_length=32)
 
 
 class InstrumentalIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
@@ -1431,6 +1434,8 @@ class RenderIn(BaseModel):
     voice_mix: dict | None = None
     # Harmony to add as it is rendered (vocalharmony.clean_pending): {} for none, omitted to keep the take's own.
     vocal_harmony: dict | None = None
+    # Karaoke backing guide mode: "" or None to render sung again, omitted to keep the take's own.
+    karaoke: str | None = Field(None, max_length=32)
 
 
 class WordsIn(RenderIn):
@@ -2756,10 +2761,18 @@ def list_takes(
         args.extend([TRASH_SPACE, JAM_SPACE])
     if favourite:
         where.append("favourite = 1")
-    wanted = [k for k in kinds.split(",") if k in ("song", "cover", "instrumental")]
+    wanted = [k for k in kinds.split(",") if k in ("song", "cover", "instrumental", "karaoke")]
     if wanted:
-        where.append("kind IN (" + ",".join("?" * len(wanted)) + ")")
-        args.extend(wanted)
+        kind_clauses = []
+        for k in wanted:
+            if k == "cover":
+                kind_clauses.append("(kind = 'cover' AND (karaoke IS NULL OR karaoke = ''))")
+            elif k == "karaoke":
+                kind_clauses.append("(kind = 'cover' AND karaoke IS NOT NULL AND karaoke != '')")
+            else:
+                kind_clauses.append("kind = ?")
+                args.append(k)
+        where.append("(" + " OR ".join(kind_clauses) + ")")
     if inside:
         where.append("parent_id = ?")
         args.append(inside)
@@ -3378,11 +3391,28 @@ def _recording_heard(source: dict) -> dict | None:
     return {"words": words, "beats": found.get("beats") or [], "downbeats": found.get("downbeats") or []}
 
 
+def _clean_karaoke(value: str | None) -> str | None:
+    """Validate a karaoke guide mode and confirm the engine has the instrumental adapter."""
+    mode = (value or "").strip()
+    if not mode:
+        return None
+    if mode not in instrumental.KARAOKE_MODES:
+        raise HTTPException(400, f"unknown karaoke mode: {mode!r}")
+    if ENGINE.options_loaded and not ENGINE.options.get("instrumental"):
+        raise HTTPException(
+            400,
+            f"The engine cannot make karaoke backing tracks: it needs {config.INSTRUMENTAL_LORA} "
+            "in models/loras. Run scripts/fetch-models.sh.",
+        )
+    return mode
+
+
 @app.post("/api/takes")
 async def create_take(body: TakeIn) -> dict:
     source = one("SELECT * FROM sources WHERE id = ?", (body.source_id,))
     if not source:
         raise HTTPException(404, "no such source")
+    karaoke_mode = _clean_karaoke(body.karaoke)
     abc_to_use = body.abc if body.abc is not None else (source["abc"] or "")
     if body.lyrics and abc_to_use and ("V: Vocal" in abc_to_use or "V:Vocal" in abc_to_use) \
             and not aligner.score_has_words_for(abc_to_use, body.lyrics):
@@ -3400,7 +3430,7 @@ async def create_take(body: TakeIn) -> dict:
             log.warning("Could not auto-align lyrics to ABC for take: %s", exc)
     _check_score(abc_to_use)
     _writable_space(body.space_id)
-    pending = _pending_harmony(body.vocal_harmony, abc_to_use)
+    pending = None if karaoke_mode else _pending_harmony(body.vocal_harmony, abc_to_use)
     take_id = uuid.uuid4().hex[:12]
     seed = body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big")
     adv = _advanced_of(body)
@@ -3411,7 +3441,7 @@ async def create_take(body: TakeIn) -> dict:
         "style": body.style.strip() or config.DEFAULT_STYLE,
         "lyrics": body.lyrics,
         "abc": _locked_score(abc_to_use, adv),
-        "mode": body.mode if body.mode in ("full", "melody") else "full",
+        "mode": "full" if karaoke_mode else (body.mode if body.mode in ("full", "melody") else "full"),
         "seed": seed,
         "checkpoint": _checkpoint(),
         "max_duration": body.max_duration or default_cap(),
@@ -3421,28 +3451,29 @@ async def create_take(body: TakeIn) -> dict:
         "interpretation": _interpretation(body.interpretation),
         "realaudio": 1 if body.realaudio else 0,
         "normalise": 1 if body.normalise else 0,
-        "identity_id": body.identity_id or body.persona_id,
-        "persona_id": body.identity_id or body.persona_id,
-        "voice_id": body.voice_id,
-        "voice_mix": _voice_mix(body.voice_mix),
-        "voice_lora": body.voice_lora,
+        "identity_id": None if karaoke_mode else (body.identity_id or body.persona_id),
+        "persona_id": None if karaoke_mode else (body.identity_id or body.persona_id),
+        "voice_id": None if karaoke_mode else body.voice_id,
+        "voice_mix": None if karaoke_mode else _voice_mix(body.voice_mix),
+        "voice_lora": None if karaoke_mode else body.voice_lora,
         "voice_lora_strength": body.voice_lora_strength,
         "voice_lora_clip": body.voice_lora_clip,
         **_style_lora_of(body),
         **adv,
         "vocal_harmony": pending,
+        "karaoke": karaoke_mode,
     }
     execute(
         """INSERT INTO takes(id, source_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration, status, created_at,
                              space_id, parent_id, interpretation, realaudio, normalise, identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                              style_lora, style_lora_model, style_lora_clip,
                              sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
-                             chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, vocal_harmony)
+                             chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, vocal_harmony, karaoke)
            VALUES(:id, :source_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration, 'queued', :created_at,
                   :space_id, :parent_id, :interpretation, :realaudio, :normalise, :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                   :style_lora, :style_lora_model, :style_lora_clip,
                   :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
-                  :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling, :vocal_harmony)""",
+                  :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling, :vocal_harmony, :karaoke)""",
         record,
     )
     if record["mode"] == "full" and not record["abc"]:
@@ -4318,21 +4349,30 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
     locked = _vocal_moved(_locked_score(stored, adv), body.vocal_shift if body is not None else None, adv)
     if locked != stored:
         execute("UPDATE takes SET abc = ? WHERE id = ?", (locked, take_id))
+    karaoke_mode = (
+        _clean_karaoke(body.karaoke)
+        if body is not None and "karaoke" in body.model_fields_set
+        else _clean_karaoke(take.get("karaoke"))
+    )
     if body is not None and body.seed is not None:
         seed = body.seed
     elif body is not None and body.reseed:
         seed = int.from_bytes(os.urandom(4), "big")
     else:
         seed = take["seed"]
-    execute("UPDATE takes SET status = 'queued', error = NULL, stage = NULL, checkpoint = ?, interpretation = ?, realaudio = ?, normalise = ?, identity_id = ?, persona_id = ?, voice_id = ?, voice_mix = ?, voice_lora = ?, voice_lora_strength = ?, style_lora = ?, style_lora_model = ?, style_lora_clip = ?, style = ?, max_duration = ?, mode = ?, seed = ?, sound_seed = ?, vocal_check = NULL, loudness = NULL, sampler_steps = ?, avoid = ?, target_key = ?, target_bpm = ?, max_abc_tokens = ?, chord_hold_limit = ?, chord_outside_bonus = ?, chord_sections = ?, follow_structure = ?, voice_cues = ?, target_lufs = ?, fade_out_seconds = ?, cfg_scale = ?, target_meter = ?, sampling = ? WHERE id = ?",
-            (config.CHECKPOINT, interpretation, realaudio, normalise, identity_val, identity_val, sl["voice_id"], sl["voice_mix"], voice_lora, voice_lora_strength, sl["style_lora"], sl["style_lora_model"], sl["style_lora_clip"],
-             sl["style"], sl["max_duration"], sl["mode"], seed,
+    execute("UPDATE takes SET status = 'queued', error = NULL, stage = NULL, checkpoint = ?, interpretation = ?, realaudio = ?, normalise = ?, identity_id = ?, persona_id = ?, voice_id = ?, voice_mix = ?, voice_lora = ?, voice_lora_strength = ?, style_lora = ?, style_lora_model = ?, style_lora_clip = ?, style = ?, max_duration = ?, mode = ?, seed = ?, sound_seed = ?, vocal_check = NULL, loudness = NULL, sampler_steps = ?, avoid = ?, target_key = ?, target_bpm = ?, max_abc_tokens = ?, chord_hold_limit = ?, chord_outside_bonus = ?, chord_sections = ?, follow_structure = ?, voice_cues = ?, target_lufs = ?, fade_out_seconds = ?, cfg_scale = ?, target_meter = ?, sampling = ?, karaoke = ? WHERE id = ?",
+            (config.CHECKPOINT, interpretation, realaudio, normalise,
+             None if karaoke_mode else identity_val, None if karaoke_mode else identity_val,
+             None if karaoke_mode else sl["voice_id"], None if karaoke_mode else sl["voice_mix"],
+             None if karaoke_mode else voice_lora, voice_lora_strength,
+             sl["style_lora"], sl["style_lora_model"], sl["style_lora_clip"],
+             sl["style"], sl["max_duration"], "full" if karaoke_mode else sl["mode"], seed,
              take.get("sound_seed") if seed == take["seed"] else None,
              adv["sampler_steps"], adv["avoid"], adv["target_key"], adv["target_bpm"], adv["max_abc_tokens"],
-             adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], take_id))
-    if take.get("vocal_harmony_from"):     # rendered again from its score: a take like any other now
+             adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], karaoke_mode, take_id))
+    if take.get("vocal_harmony_from") or karaoke_mode:     # rendered again from its score: a take like any other now
         execute("UPDATE takes SET vocal_harmony = NULL, vocal_harmony_from = NULL WHERE id = ?", (take_id,))
-    if body is not None and body.vocal_harmony is not None:      # the harmony to add as it is rendered ({}: none)
+    if not karaoke_mode and body is not None and body.vocal_harmony is not None:      # the harmony to add as it is rendered ({}: none)
         execute("UPDATE takes SET vocal_harmony = ?, vocal_harmony_from = NULL, vocal_harmony_note = NULL WHERE id = ?",
                 (_pending_harmony(body.vocal_harmony, take["abc"]), take_id))
     await queue_take("render", take_id)
@@ -5162,6 +5202,7 @@ async def variations(take_id: str, body: VariationsIn) -> dict:
             "cfg_scale": take.get("cfg_scale"),
             "target_meter": take.get("target_meter"),
             "sampling": sampling_kept,
+            "karaoke": take.get("karaoke"),
         }
         execute(
             """INSERT INTO takes(id, kind, source_id, parent_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration,
@@ -5169,13 +5210,13 @@ async def variations(take_id: str, body: VariationsIn) -> dict:
                                  identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                                  style_lora, style_lora_model, style_lora_clip, sound_seed,
                                  sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
-                                 chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling)
+                                 chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, karaoke)
                VALUES(:id, :kind, :source_id, :parent_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration,
                       'queued', :created_at, :variety, :harmony, :space_id, :interpretation, :feel, :realaudio, :normalise,
                       :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                       :style_lora, :style_lora_model, :style_lora_clip, :sound_seed,
                       :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
-                      :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling)""",
+                      :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling, :karaoke)""",
             record,
         )
         await queue_take("render", record["id"])

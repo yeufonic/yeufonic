@@ -575,7 +575,7 @@ def voiced(take: dict) -> str:
     again before every render, since the words or the score may have changed since the plan; a
     score already as cued comes back as it is."""
     abc = take.get("abc") or ""
-    if not take.get("voice_cues") or take.get("kind") == "instrumental" or not abc.strip():
+    if not take.get("voice_cues") or take.get("kind") == "instrumental" or take.get("karaoke") or not abc.strip():
         return abc
     try:
         fitted, summary = voices.fit(abc, take.get("lyrics") or "")
@@ -661,7 +661,19 @@ def build_render_graph(take: dict) -> dict:
     # First, because it takes the text side straight from the checkpoint rather than
     # chaining.  Anything added after it chains onto it, the same order the plan
     # graph uses; added last, it silently dropped a style LoRA's planner half.
-    if take.get("kind") == "instrumental":
+    karaoke_mode = (take.get("karaoke") or "").strip()
+    if karaoke_mode in instrumental.KARAOKE_MODES and node["abc"].strip():
+        karaoke_abc = instrumental.karaoke_score(node["abc"], mode=karaoke_mode)
+        node["abc"] = karaoke_abc
+        node["lyrics"] = instrumental.structure_of(karaoke_abc)
+        node["style"] = instrumental.karaoke_style(node["style"])
+        node["mode"] = "full"
+        if not take.get("cap_typed"):
+            est = score.estimate(karaoke_abc)
+            if est and est.get("seconds"):
+                node["max_duration"] = min(node["max_duration"], max(60.0, round(est["seconds"] + 30.0)))
+        instrumental.with_lora(graph, "10", config.INSTRUMENTAL_LORA, ("11",), feel_strength(take))
+    elif take.get("kind") == "instrumental":
         node["mode"] = "full"
         instrumental.with_lora(graph, "10", config.INSTRUMENTAL_LORA, ("11",), feel_strength(take))
     if take.get("realaudio"):
@@ -1773,7 +1785,7 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
     # Whatever was kept for harmony belonged to the audio this render replaces.
     shutil.rmtree(harmony_parts(dest), ignore_errors=True)
     # A recorded voice sings the vocal again, before the level is read: what is measured and normalised is what plays.
-    if kind == "render" and record.get("voice_id") and record.get("kind") != "instrumental":   # no vocal to sing
+    if kind == "render" and record.get("voice_id") and record.get("kind") != "instrumental" and not record.get("karaoke"):   # no vocal to sing
         # The render as YuE2 sang it is kept (a second name for the file the voice replaces), so a harmony can be
         # sung in YuE2's own voice behind the recorded one.
         with contextlib.suppress(OSError):
@@ -1787,7 +1799,7 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
     # Harmony asked for before the render is added to it now, before the level is read, as the voice was.
     wanted = record.get("vocal_harmony") or writtenharmony.has_written(
         (one("SELECT abc FROM takes WHERE id = ?", (ref_id,)) or {}).get("abc"))
-    if kind == "render" and wanted and not record.get("vocal_harmony_from") and record.get("kind") != "instrumental":
+    if kind == "render" and wanted and not record.get("vocal_harmony_from") and record.get("kind") != "instrumental" and not record.get("karaoke"):
         await _harmony_at_render(ref_id, record, dest)
     else:
         execute("UPDATE takes SET vocal_harmony_note = NULL WHERE id = ?", (ref_id,))
