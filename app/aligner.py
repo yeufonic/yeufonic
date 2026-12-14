@@ -500,6 +500,10 @@ MIN_SUNG_NOTES = 4
 HEARD_CAP = 1.5
 HEARD_LINE_GAP = 0.01
 HEARD_WORD_GAP = 0.25
+# Leaving a word off the notes, a syllable at a time, which the lyrics have and the recording does not sing (a spoken
+# part cut from this recording): only where putting it on the notes would push the words heard after it away from
+# their times.  A word that was heard costs more to leave out than any distance it can be charged.
+HEARD_DROP = 0.6
 # Past this, in seconds, the heard words' middle distance from the notes they were put on says the score and the
 # audio do not keep the same time, and the timed placement is not used.
 HEARD_FAR = 0.6
@@ -552,8 +556,9 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
     """Each syllable of `lines` on the note group it is heard sung on.  The lyric words are lined up with the heard
     ones ([[start, end, word], ...]) in order, the longest run of the same words; then every syllable goes on a group
     of its own, in order, the heard ones as near their heard times (`seconds` of a tick) as the notes allow, the
-    words Whisper missed between them.  Groups sung to something the lyrics do not have (an ad-lib) are held from
-    the syllable before.  The number of syllables placed; nothing is changed when too few of the words are heard,
+    words Whisper missed between them.  A word the recording does not sing at all (a spoken part cut from it) is
+    left off where putting it on would push the heard words after it out of place (HEARD_DROP).  Groups sung to
+    something the lyrics do not have (an ad-lib) are held from the syllable before.  The number of syllables placed; nothing is changed when too few of the words are heard,
     or they are heard too far from the notes they would go on (HEARD_FAR)."""
     words: list[dict[str, Any]] = []
     for li, line in enumerate(lines):
@@ -599,13 +604,17 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         return 0
     flat = []
     for w in words:
+        first = len(flat)
+        # Left out whole or not at all: dearer when it was heard than any distance it can be charged.
+        out_cost = HEARD_DROP * len(w["sylls"]) + (HEARD_CAP if w.get("at") is not None else 0.0)
         for k, tok in enumerate(w["sylls"]):
-            flat.append({"tok": tok, "at": w.get("at") if k == 0 else None, "line": w["line"]})
+            flat.append({"tok": tok, "at": w.get("at") if k == 0 else None, "line": w["line"],
+                         "word_from": first, "out": out_cost if k == len(w["sylls"]) - 1 else None})
     times = [seconds(g["start"]) for g in groups]
-    S, N = min(len(flat), len(groups)), len(groups)
+    S, N = len(flat), len(groups)
     inf = float("inf")
     f = [[inf] * (N + 1) for _ in range(S + 1)]
-    took = [bytearray(N + 1) for _ in range(S + 1)]
+    took = [bytearray(N + 1) for _ in range(S + 1)]      # 1: on note n-1, 2: left out, 0: note n-1 skipped
     f[0] = [0.0] * (N + 1)
     for s in range(1, S + 1):
         cur = flat[s - 1]
@@ -618,21 +627,38 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             gap = HEARD_LINE_GAP if flat[s]["line"] == cur["line"] else 0.0
         fs, fp, ts = f[s], f[s - 1], took[s]
         at = cur["at"]
-        for n in range(s, N + 1):
+        # A word is left out at its last syllable, all of it at once.
+        fw = f[cur["word_from"]] if cur["out"] is not None else None
+        if fw is not None:
+            fs[0] = fw[0] + cur["out"]
+            ts[0] = 2
+        for n in range(1, N + 1):
             skip = fs[n - 1] + gap
             put = fp[n - 1] + (0.0 if at is None else min(HEARD_CAP, abs(times[n - 1] - at)))
-            if put <= skip:
+            out = fw[n] + cur["out"] if fw is not None else inf
+            if put <= skip and put <= out:
                 fs[n] = put
                 ts[n] = 1
+            elif out < skip:
+                fs[n] = out
+                ts[n] = 2
             else:
                 fs[n] = skip
     placed = []
+    dropped = 0
     s, n = S, N
-    while s > 0 and n > 0:
-        if took[s][n]:
+    while s > 0:
+        if took[s][n] == 1:
             placed.append((s - 1, n - 1))
             s -= 1
-        n -= 1
+            n -= 1
+        elif took[s][n] == 2:
+            dropped += s - flat[s - 1]["word_from"]
+            s = flat[s - 1]["word_from"]
+        elif n == 0:
+            break
+        else:
+            n -= 1
     # Words heard far from every note mean a score not in the audio's time (planned, or cut from another): the
     # words are then left to the melody alone.
     misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed if flat[si]["at"] is not None)
@@ -642,7 +668,8 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                     misses[len(misses) // 2] if misses else 0.0)
         return 0
     log.info("Put %d syllables on the notes the recording sings them on (%d words heard there, %.2fs from their "
-             "notes in the middle)", len(placed), len(misses), misses[len(misses) // 2])
+             "notes in the middle)%s", len(placed), len(misses), misses[len(misses) // 2],
+             f"; {dropped} the recording does not sing were left off" if dropped else "")
     for g in groups:
         for m in g["members"]:
             m["lyric"] = "_"

@@ -3682,30 +3682,46 @@
       // least total distance, each word's distance capped so that one misheard word cannot pull a line out of place.
       // Notes may be left without a word (an ad-lib); a small cost keeps a line's words together, and a larger one a
       // word's syllables.
+      // A word may be left off the notes, whole, where the lyrics have it and the audio does not sing it (a spoken
+      // part cut from a recording), but only where putting it on would push the heard words after it from their times:
+      // a heard word costs more to leave out than any distance it can be charged (aligner.place_heard_words).
+      var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25, DROP = 0.6;
       var sylls = [];
-      words.forEach(function (w, wi) {
-        w.sylls.forEach(function (s, k) { sylls.push({ text: s, at: k === 0 ? w.at : undefined, line: w.line }); });
+      words.forEach(function (w) {
+        var from = sylls.length;
+        var out = DROP * w.sylls.length + (w.at !== undefined ? CAP : 0);
+        w.sylls.forEach(function (s, k) {
+          sylls.push({ text: s, at: k === 0 ? w.at : undefined, line: w.line, from: from, out: k === w.sylls.length - 1 ? out : null });
+        });
       });
       var noteTimes = vocalNotes.map(function (n) { return map.toAudio(n.startTick); });
-      var S = Math.min(sylls.length, vocalNotes.length), N = vocalNotes.length;
-      var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25;
+      var S = sylls.length, N = vocalNotes.length;
       function cost(s, n) { return sylls[s].at === undefined ? 0 : Math.min(CAP, Math.abs(noteTimes[n] - sylls[s].at)); }
-      // f[s][n]: the least cost of the first s syllables on the first n notes; took[s][n]: whether note n-1 has syllable s-1.
+      // f[s][n]: the least cost of the first s syllables over the first n notes; took[s][n]: 1 when note n-1 has
+      // syllable s-1, 2 when the word ending at syllable s-1 is left out, 0 when note n-1 is passed over.
       var f = new Array(S + 1), took = new Array(S + 1);
       for (var s = 0; s <= S; s++) { f[s] = new Float64Array(N + 1).fill(Infinity); took[s] = new Uint8Array(N + 1); }
       for (var n = 0; n <= N; n++) { f[0][n] = 0; }
       for (s = 1; s <= S; s++) {
         // A note skipped now lies between syllables s-1 and s: inside a word it costs more than inside a line.
         var gap = s >= S ? 0 : /-$/.test(sylls[s - 1].text) ? WORD_GAP : sylls[s].line === sylls[s - 1].line ? GAP : 0;
-        for (n = s; n <= N; n++) {
+        var whole = sylls[s - 1].out !== null ? f[sylls[s - 1].from] : null;
+        if (whole) { f[s][0] = whole[0] + sylls[s - 1].out; took[s][0] = 2; }
+        for (n = 1; n <= N; n++) {
           var skip = f[s][n - 1] + gap;
           var put = f[s - 1][n - 1] + cost(s - 1, n - 1);
-          if (put <= skip) { f[s][n] = put; took[s][n] = 1; } else { f[s][n] = skip; }
+          var left = whole ? whole[n] + sylls[s - 1].out : Infinity;
+          if (put <= skip && put <= left) { f[s][n] = put; took[s][n] = 1; }
+          else if (left < skip) { f[s][n] = left; took[s][n] = 2; }
+          else { f[s][n] = skip; }
         }
       }
       var placed = [];
-      for (s = S, n = N; s > 0 && n > 0; n--) {
-        if (took[s][n]) { placed.push([s - 1, n - 1]); s--; }
+      for (s = S, n = N; s > 0;) {
+        if (took[s][n] === 1) { placed.push([s - 1, n - 1]); s--; n--; }
+        else if (took[s][n] === 2) { s = sylls[s - 1].from; }
+        else if (n === 0) { break; }
+        else { n--; }
       }
       // With `far` (seconds): words heard far from every note mean a score not in the audio's time, and nothing is
       // changed (-1), as the server's aligner does for a cover (place_heard_words).

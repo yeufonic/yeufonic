@@ -152,3 +152,22 @@ def test_the_server_places_words_as_the_piano_roll_does():
     w = next(l for l in fitted.splitlines() if l.startswith("w:"))
     sung = [t for bar in w[2:].split("|")[1:-1] for t in bar.split()]
     assert sung[:9] == ["Red", "sun", "_", "o-", "ver", "the", "hill", "Blue", "sea"]
+
+
+def test_words_the_recording_does_not_sing_are_left_off():
+    """Lyrics with a line this recording does not have (a spoken part cut from it): put on the notes, it pushes every
+    word heard after it a bar or more late, so it is left off and the heard words keep their notes."""
+    lyrics = "[Verse]\nred sun\nbest actress winner\nblue sea green tree\n"
+    heard = [[0.0, 0.2, "red"], [0.25, 0.45, "sun"], [0.5, 0.7, "blue"], [0.75, 0.95, "sea"],
+             [1.0, 1.2, "green"], [1.25, 1.45, "tree"]]
+    words = note_words(aligner.align_lyrics_to_abc(ABC, lyrics, heard={"words": heard, **BEATS}))
+    assert words[:6] == ["red", "sun", "blue", "sea", "green", "tree"]
+    assert not any(w.startswith(("best", "ac", "win")) for w in words)
+
+
+def test_words_the_hearing_missed_still_get_notes_where_there_is_room():
+    """A word the hearing missed, with notes free around where it is sung, is not left off."""
+    lyrics = "[Verse]\nred sun\nblue sea\n"
+    heard = [[0.0, 0.2, "red"], [1.0, 1.2, "blue"], [1.25, 1.45, "sea"]]
+    words = note_words(aligner.align_lyrics_to_abc(ABC, lyrics, heard={"words": heard, **BEATS}))
+    assert words[0] == "red" and "sun" in words[1:4] and words[4:6] == ["blue", "sea"]

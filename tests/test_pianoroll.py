@@ -1964,6 +1964,20 @@ def test_match_to_heard_with_a_limit_leaves_words_heard_far_from_the_notes_alone
     assert data["words"] == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]
 
 
+def test_match_to_heard_leaves_off_a_line_the_audio_does_not_sing():
+    """A line the lyrics have and the audio does not (a spoken part cut from a recording): left off, so the words
+    heard after it keep their notes rather than all coming a bar or more late."""
+    heard = [[0.5, 1, "Red"], [1.5, 2, "sun"], [2.5, 3, "blue"], [3.5, 4, "sea"], [4.5, 5, "green"], [5.5, 6, "tree"]]
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    PianoRoll.commitEdit = function () {{}};
+    PianoRoll.matchToHeard({json.dumps(heard)}, "[Verse]\\nRed sun\\nbest actress winner\\nblue sea green tree", {json.dumps(BEATS)}, 0.6);
+    console.log(JSON.stringify(PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick).map(n => n.lyric || '')));
+    """
+    lyrics = run_node_script(js)
+    assert lyrics[:6] == ["Red", "sun", "blue", "sea", "green", "tree"]
+
+
 def test_match_to_heard_never_drops_a_word_while_there_are_notes():
     """Words Whisper did not hear still each get a note, in order, between the heard ones."""
     lyrics = _match_to_heard([[0.5, 1, "Red"], [8.5, 9, "sea"]], BEATS)
