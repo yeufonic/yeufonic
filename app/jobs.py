@@ -3901,6 +3901,8 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
                         "llm": lrc_timed,
                         "model": "LRCLIB",
                         "lrclib": found_lrc["lyrics"],
+                        "lrclib_artist": (found_lrc.get("artist") or lookup_artist or "").strip(),
+                        "lrclib_title": (found_lrc.get("title") or lookup_title or "").strip(),
                     }
                 log.info("Lyrics for '%s': LRCLIB hit '%s - %s' matched transcript only %.0f%% -> rejected",
                          name, found_lrc.get("artist") or "?", found_lrc.get("title") or lookup_title, score * 100)
@@ -3945,10 +3947,18 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
 async def hear(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage=None,
                title: str = "", should_stop=None, source_path: Path | None = None,
                artist: str | None = None, words: list | None = None,
-               vocal_onsets: list[float] | None = None) -> tuple[list[dict], str]:
+               vocal_onsets: list[float] | None = None,
+               match: dict | None = None) -> tuple[list[dict], str]:
     """The lines chosen by `hear_all`, and which method heard them (and in `words`, Whisper's words with their times)."""
     found = await hear_all(vocal, seconds, on_progress, on_stage, title, should_stop,
                            source_path=source_path, artist=artist, words=words, vocal_onsets=vocal_onsets)
+    if match is not None and found.get("model") == "LRCLIB":
+        match.clear()
+        match.update({
+            "source": "LRCLIB",
+            "artist": found.get("lrclib_artist") or "",
+            "title": found.get("lrclib_title") or "",
+        })
     return found["lines"], found["method"]
 
 
@@ -4010,11 +4020,12 @@ async def run_cover_lyrics(source_id: str) -> None:
         onsets = identities.vocal_onsets(source_abc, beats=beats_data) if source_abc else None
         progress(0.62, "Listening for words")
         words: list = []
+        lrc_match: dict = {}
         lines, method = await hear(
             vocal, seconds,
             lambda frac: progress(0.62 + 0.30 * frac, "Listening for words"),
             lambda stage: progress(0.93, stage), title=source_title, source_path=path,
-            words=words, vocal_onsets=onsets or None)
+            words=words, vocal_onsets=onsets or None, match=lrc_match)
         if not lines:
             fail_cover_lyrics(source_id, "no words were heard in this recording")
             return
@@ -4033,8 +4044,21 @@ async def run_cover_lyrics(source_id: str) -> None:
                         "brackets as spoken, so they are not matched to the notes", source_title, spoken)
         text = await asyncio.to_thread(identities.tag_lyrics, lines, sections, seconds,
                                        beats=beats_data, abc=source_abc)
+        match_json = (
+            json.dumps(
+                {
+                    "source": lrc_match["source"],
+                    "artist": lrc_match.get("artist") or "",
+                    "title": lrc_match.get("title") or "",
+                },
+                ensure_ascii=False,
+            )
+            if lrc_match.get("source") == "LRCLIB" and (lrc_match.get("artist") or lrc_match.get("title"))
+            else None
+        )
         execute("UPDATE sources SET lyrics = ?, lyrics_state = 'done', lyrics_stage = NULL,"
-                " lyrics_progress = 1, lyrics_method = ? WHERE id = ?", (text, method, source_id))
+                " lyrics_progress = 1, lyrics_method = ?, lyrics_match = ? WHERE id = ?",
+                (text, method, match_json, source_id))
         log.info("Lyrics extraction finished for source '%s' in %.1fs (%d lines, heard by %s)",
                  source_title, time.time() - started, len(lines), method)
     finally:

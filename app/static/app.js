@@ -7658,6 +7658,37 @@ async function useHeardLyrics(text) {
   refreshTitleHint();
 }
 
+function lrclibSongLabel(match) {
+  if (!match || match.source !== 'LRCLIB') { return ''; }
+  var artist = String(match.artist || '').trim();
+  var title = String(match.title || '').trim();
+  if (artist && title) { return artist + ' - ' + title; }
+  return artist || title;
+}
+
+async function offerLrclibStyleWrite(sourceId, match) {
+  var song = lrclibSongLabel(match);
+  if (!song) { return; }
+  if (State.options.lyrics_available === false || STYLE_WRITE.id) { return; }
+  if (State.mode !== 'cover' || !editorOpen()) { return; }
+  if (!$('source-select') || $('source-select').value !== sourceId) { return; }
+  var hasStyle = Boolean(styleToSave());
+  var message = hasStyle
+    ? t('Song found on LRCLIB ({song}). Replace the style in the box with a written style?', { song: song })
+    : t('Song found on LRCLIB ({song}). Write the style?', { song: song });
+  var ok = await confirmModal({
+    title: t('Write style'),
+    message: message,
+    confirmText: t('Write style'),
+    danger: false
+  });
+  if (!ok) { return; }
+  if (STYLE_WRITE.id || State.mode !== 'cover' || !$('source-select') || $('source-select').value !== sourceId) { return; }
+  applyStyleText(song);
+  if ($('style')) { $('style').dispatchEvent(new Event('input')); }
+  doWriteStyle();
+}
+
 async function pollHear(id) {
   var state;
   try {
@@ -7685,6 +7716,9 @@ async function pollHear(id) {
       statusLine(t('Wrote down what the recording sings{value}. Read it before you plan.', { value: state.method ? t(', heard by {method}', { method: state.method }) : '' }), 'good');
     }
     loadSources();
+    if (state.match && state.match.source === 'LRCLIB') {
+      await offerLrclibStyleWrite(id, state.match);
+    }
   } else if (state.state === 'failed') {
     showHearError(state.error === 'cancelled' ? t('Stopped.') : t('Could not hear the words: {value}', { value: tr(state.error) || t('unknown') }));
   }

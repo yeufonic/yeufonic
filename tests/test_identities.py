@@ -317,6 +317,8 @@ def test_parse_stem_and_lrclib_lookup_with_transcript_verification(tmp_path, mon
     assert found["model"] == "LRCLIB"
     assert "LRCLIB" in found["method"]
     assert found["lrclib"] == studio_plain
+    assert found["lrclib_artist"] == "The Harbour Band"
+    assert found["lrclib_title"] == "Glass Orchard"
     assert len(found["lines"]) == 6
 
     # Rejects an LRCLIB hit whose words do not match what Whisper heard on the recording
@@ -330,6 +332,7 @@ def test_parse_stem_and_lrclib_lookup_with_transcript_verification(tmp_path, mon
     })
     rejected = asyncio.run(jobs.hear_all(Path("/nowhere/vocals.flac"), 180.0, title="Glass Orchard", artist="The Harbour Band"))
     assert rejected["method"] == "Whisper" and rejected["llm"] is None
+    assert rejected.get("lrclib_artist") is None
 
 
 def test_heuristic_sections_and_plain_to_sections_tag_repeated_choruses():

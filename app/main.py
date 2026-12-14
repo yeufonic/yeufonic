@@ -8295,6 +8295,11 @@ def source_lyrics_state(source_id: str) -> dict:
     last_used = one(
         "SELECT lyrics FROM takes WHERE source_id = ? AND kind = 'cover' AND TRIM(COALESCE(lyrics, '')) != ''"
         " ORDER BY created_at DESC LIMIT 1", (source_id,))
+    raw_match = source.get("lyrics_match")
+    try:
+        lyrics_match = json.loads(raw_match) if raw_match else None
+    except (TypeError, ValueError):
+        lyrics_match = None
     return {
         "state": source["lyrics_state"],
         "progress": source["lyrics_progress"],
@@ -8305,6 +8310,7 @@ def source_lyrics_state(source_id: str) -> dict:
         # Whisper, or the external LLM timed by Whisper, or Whisper with the reason
         # the LLM was not used.  None for lyrics heard before this was recorded.
         "method": source["lyrics_method"],
+        "match": lyrics_match,
     }
 
 

@@ -143,3 +143,49 @@ def test_a_recording_can_be_renamed(client, tmp_path):
     assert one("SELECT title FROM sources WHERE id = ?", (source_id,))["title"] == "The Harbour Band - Glass Orchard"
     assert client.put(f"/api/sources/{source_id}/title", json={"title": "   "}).status_code == 400
     assert client.put("/api/sources/nope/title", json={"title": "x"}).status_code == 404
+
+
+def test_lrclib_match_is_stored_and_cleared_on_whisper_retry(client, tmp_path, monkeypatch):
+    from app import clicktrack, identities, instrumental, library
+    from app.db import set_setting
+
+    source_id = a_source(client, tmp_path)
+    path = tmp_path / "song.wav"
+    library.vocal_path(path).write_bytes(b"fLaC" + b"\0" * 32)
+    monkeypatch.setattr(instrumental, "duration_of", lambda p: 40.0)
+    monkeypatch.setattr(clicktrack, "detect_beats", lambda p: None)
+    whisper_lines = [
+        {"start": 2.0, "end": 5.0, "text": "Walking down the harbour lane tonight"},
+        {"start": 6.0, "end": 9.0, "text": "Lanterns glowing softly in the rain"},
+    ]
+    monkeypatch.setattr(identities, "transcribe", lambda *a, **kw: list(whisper_lines))
+    monkeypatch.setattr(identities, "file_metadata", lambda p, title: {"artist": None, "title": "Glass Orchard", "duration": 40.0})
+    monkeypatch.setattr(identities, "fetch_lrclib", lambda artist, title, dur: {
+        "lyrics": "Walking down the harbour lane tonight\nLanterns glowing softly in the rain",
+        "synced": None,
+        "lines": list(whisper_lines),
+        "artist": "The Harbour Band",
+        "title": "Glass Orchard",
+        "duration": 40.0,
+    })
+    set_setting("lyrics.lrclib", "on")
+
+    execute("UPDATE sources SET lyrics_state = 'queued' WHERE id = ?", (source_id,))
+    asyncio.run(jobs.run_cover_lyrics(source_id))
+    body = client.get(f"/api/sources/{source_id}/lyrics").json()
+    assert body["state"] == "done"
+    assert "LRCLIB" in (body["method"] or "")
+    assert body["match"] == {
+        "source": "LRCLIB",
+        "artist": "The Harbour Band",
+        "title": "Glass Orchard",
+    }
+
+    # Re-extracting with LRCLIB off clears the stored match so stale metadata is not offered.
+    set_setting("lyrics.lrclib", "off")
+    execute("UPDATE sources SET lyrics_state = 'queued' WHERE id = ?", (source_id,))
+    asyncio.run(jobs.run_cover_lyrics(source_id))
+    body = client.get(f"/api/sources/{source_id}/lyrics").json()
+    assert body["state"] == "done"
+    assert body["method"] == "Whisper"
+    assert body["match"] is None

@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS sources (
     lyrics_error TEXT,
     duration REAL,
     lyrics_method TEXT,
+    lyrics_match TEXT,
     corpus_song_id TEXT,
     origin TEXT NOT NULL DEFAULT 'upload',
     instrument INTEGER NOT NULL DEFAULT 0,
@@ -1000,6 +1001,13 @@ def _refined() -> None:
         execute("ALTER TABLE takes ADD COLUMN refined TEXT")
 
 
+def _lyrics_match() -> None:
+    """Matched studio track metadata when lyrics came from an external lookup such as LRCLIB,
+    stored as JSON (source, artist, title).  NULL when lyrics came from Whisper or another source."""
+    if "lyrics_match" not in _columns("sources"):
+        execute("ALTER TABLE sources ADD COLUMN lyrics_match TEXT")
+
+
 MIGRATIONS = [
     lambda: (conn().executescript(BASE_SCHEMA), _legacy_takes()),   # -> 1
     _indexes,                                                        # -> 2
@@ -1067,6 +1075,7 @@ MIGRATIONS = [
     _end_fade,                                                       # -> 64
     _vocal_harmony,                                                  # -> 65
     _refined,                                                        # -> 66
+    _lyrics_match,                                                   # -> 67
 ]
 
 
@@ -1107,6 +1116,9 @@ def migrate() -> None:
     if "refined" not in _columns("takes"):              # a parked branch may have used 66 for its own
         with transaction():
             _refined()
+    if "lyrics_match" not in _columns("sources"):
+        with transaction():
+            _lyrics_match()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()
