@@ -764,7 +764,8 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         a1, b1 = pairs[idx + 1]
         da = a1 - a0 - 1
         db = b1 - b0 - 1
-        if da > 0 and db > 0 and (da == db or (da >= 2 and abs(da - db) <= 1 and db >= 0.6 * da)):
+        if (da > 0 and db > 0 and (said[b1][0] - said[b0][1]) <= max(8.0, 2.5 * da)
+                and (da == db or (da >= 2 and abs(da - db) <= 1 and db >= 0.6 * da))):
             for k in range(da):
                 h_idx = b0 + 1 + min(db - 1, int(round(k * db / da)))
                 words[a0 + 1 + k]["at"] = said[h_idx][0]
@@ -801,14 +802,16 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 "joins_prev": k > 0,
                 "word_from": first, "out": out_cost if k == m - 1 else None,
             })
-    # Gently interpolate a target time for unheard syllables between timed anchors so missed phrases space naturally.
+    # Gently interpolate a target time for unheard syllables between nearby timed anchors so missed phrases space
+    # naturally, without interpolating across long instrumental breaks (> 12s) where linear times fall in silence
+    # and pull unheard lines backward onto the tail of the previous phrase.
     known = [i for i, s in enumerate(flat) if s["at"] is not None]
     for i, s in enumerate(flat):
         if s["at"] is not None:
             continue
         bef = max((k for k in known if k < i), default=None)
         aft = min((k for k in known if k > i), default=None)
-        if bef is not None and aft is not None:
+        if bef is not None and aft is not None and (flat[aft]["at"] - flat[bef]["at"]) <= 12.0:
             s["at"] = flat[bef]["at"] + (flat[aft]["at"] - flat[bef]["at"]) * (i - bef) / (aft - bef)
             s["weight"] = 0.12
     S, N = len(flat), len(groups)

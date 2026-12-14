@@ -313,3 +313,32 @@ def test_soft_distance_cap_stops_words_jumping_across_long_rest():
     w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
     bars = [b.strip() for b in w_line[2:].split("|")[:-1]]
     assert "lan-" not in bars[0] and "lan-" in bars[-1]
+
+
+def test_sandwiched_gap_does_not_transfer_hallucinated_times_across_long_solo():
+    """Unmatched lyric words after a long instrumental break must not inherit timestamps from Whisper hallucinations
+    during the solo and spill backward onto trailing notes of the previous phrase."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e2f2g2a2|z16|z16|z16|z16|z16|c4d4z8|e4f4g4a4|\n"
+        "V: Ins\n"
+        "C16|C16|C16|C16|C16|C16|C16|C16|\n"
+    )
+    # Bar 0 (0..4s): "red sky" at 0..2s plus 4 trailing instrumental notes; bars 1-5 (4..24s): 20s solo;
+    # bar 6 (24..26s): 2 notes for "echo call"; bar 7 (28..32s): "bright sun warm day".
+    # Whisper hallucinates "thank you" at 4.5s during the solo (da == db == 2 over a 26s gap).
+    beats = [float(i) for i in range(36)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"],
+        [4.5, 5.0, "thank"], [5.1, 5.6, "you"],
+        [28.0, 28.8, "bright"], [29.0, 29.8, "sun"], [30.0, 30.8, "warm"], [31.0, 31.8, "day"],
+    ]
+    lyrics = "[Verse]\nred sky\n[Interlude]\n[Bridge]\nsoft call\n[Verse]\nbright sun warm day\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert "soft" not in bars[0] and "call" not in bars[0]
+    assert bars[6] == ["soft", "call"]

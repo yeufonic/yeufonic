@@ -4001,7 +4001,8 @@
       for (pi = 0; pi < pairs.length - 1; pi++) {
         var a0 = pairs[pi][0], b0 = pairs[pi][1], a1 = pairs[pi + 1][0], b1 = pairs[pi + 1][1];
         var da = a1 - a0 - 1, db = b1 - b0 - 1;
-        if (da > 0 && db > 0 && (da === db || (da >= 2 && Math.abs(da - db) <= 1 && db >= 0.6 * da))) {
+        if (da > 0 && db > 0 && (said[b1].t - said[b0].end) <= Math.max(8.0, 2.5 * da) &&
+            (da === db || (da >= 2 && Math.abs(da - db) <= 1 && db >= 0.6 * da))) {
           for (var k = 0; k < da; k++) {
             var hIdx = b0 + 1 + Math.min(db - 1, Math.round(k * db / da));
             words[a0 + 1 + k].at = said[hIdx].t;
@@ -4048,7 +4049,7 @@
           if (known[ki] < si) { bef = known[ki]; }
           else if (known[ki] > si && aft === -1) { aft = known[ki]; break; }
         }
-        if (bef !== -1 && aft !== -1) {
+        if (bef !== -1 && aft !== -1 && (sylls[aft].at - sylls[bef].at) <= 12.0) {
           sylls[si].at = sylls[bef].at + (sylls[aft].at - sylls[bef].at) * (si - bef) / (aft - bef);
           sylls[si].weight = 0.12;
         }

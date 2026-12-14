@@ -117,11 +117,36 @@ def test_lines_are_tagged_by_the_section_playing():
     lines = [{"start": 1, "end": 4, "text": "first verse line"}, {"start": 28, "end": 30, "text": "a chorus line"},
              {"start": 31, "end": 34, "text": "the chorus again"}, {"start": 58, "end": 59, "text": "last words"}]
     sections = [("intro", 1.0), ("verse", 2.0), ("chorus", 2.0), ("interlude", 1.0), ("outro", 0.5)]
-    # 60 s over 6.5 lengths: intro 0-9.2, verse 9.2-27.7, chorus 27.7-46.2, interlude as bridge, outro 55.4-60.
+    # 60 s over 6.5 lengths: intro 0-9.2, verse 9.2-27.7, chorus 27.7-46.2, interlude 46.2-55.4, outro 55.4-60.
     assert identities.tag_lyrics(lines, sections, 60) == (
-        "[Intro]\nfirst verse line\n\n[Verse]\n\n[Chorus]\na chorus line\nthe chorus again\n\n[Bridge]\n\n[Outro]\nlast words")
+        "[Intro]\nfirst verse line\n\n[Verse]\n\n[Chorus]\na chorus line\nthe chorus again\n\n[Interlude]\n\n[Outro]\nlast words")
     assert identities.tag_lyrics(lines, [], 60).startswith("[Verse]\nfirst verse line")
     assert identities.tag_lyrics([], sections, 60) == ""
+
+
+def test_interlude_splits_long_instrumental_breaks_and_stays_separate_from_bridge():
+    """An % interlude with a long silent stretch before late lines keeps an empty [Interlude] ahead of [Bridge],
+    and an % interlude next to % bridge stays its own [Interlude] rather than merging into [Bridge]."""
+    # 100s total: chorus 0-20s, interlude 20-70s (35s solo then late lines at 55-62s), verse 70-100s
+    lines = [
+        {"start": 2.0, "end": 18.0, "text": "chorus hook"},
+        {"start": 55.0, "end": 58.0, "text": "late refrain one"},
+        {"start": 59.0, "end": 62.0, "text": "late refrain two"},
+        {"start": 72.0, "end": 85.0, "text": "final verse line"},
+    ]
+    sections = [("chorus", 2.0), ("interlude", 5.0), ("verse", 3.0)]
+    assert identities.tag_lyrics(lines, sections, 100.0) == (
+        "[Chorus]\nchorus hook\n\n[Interlude]\n\n[Bridge]\nlate refrain one\nlate refrain two\n\n[Verse]\nfinal verse line"
+    )
+    # Adjacent interlude + bridge stay distinct: empty [Interlude] followed by sung [Bridge].
+    adj_lines = [
+        {"start": 2.0, "end": 18.0, "text": "opening verse"},
+        {"start": 42.0, "end": 55.0, "text": "sung bridge line"},
+    ]
+    adj_sections = [("verse", 2.0), ("interlude", 2.0), ("bridge", 2.0)]
+    assert identities.tag_lyrics(adj_lines, adj_sections, 60.0) == (
+        "[Verse]\nopening verse\n\n[Interlude]\n\n[Bridge]\nsung bridge line"
+    )
 
 
 def test_a_boundary_moves_to_the_pause_before_a_line_sung_on_a_pickup():

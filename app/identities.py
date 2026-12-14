@@ -775,7 +775,10 @@ def plain_to_sections(text: str) -> str:
 
 
 SECTION_TAGS = {"intro": "Intro", "verse": "Verse", "pre-chorus": "Pre-Chorus", "prechorus": "Pre-Chorus",
-                "chorus": "Chorus", "bridge": "Bridge", "outro": "Outro", "interlude": "Bridge", "solo": "Bridge"}
+                "chorus": "Chorus", "bridge": "Bridge", "outro": "Outro", "interlude": "Interlude", "solo": "Interlude"}
+# A silent stretch this long (seconds) inside a score's % interlude / % solo section gets its own empty [Interlude]
+# tag so a render plays it instrumentally instead of pulling the next section's lyrics forward over the solo.
+INTERLUDE_GAP = 12.0
 
 
 def score_sections(abc: str) -> list[tuple[str, float]]:
@@ -905,7 +908,7 @@ def merged_spans(bounds: list[tuple[str, float, float]]) -> list[tuple[str, floa
     merged: list[tuple[str, float, float]] = []
     for tag, start, end in bounds:
         if merged and merged[-1][0] == tag and tag != "Chorus":
-            merged[-1] = (tag, merged[-1][1], end)      # an interlude beside a bridge is one bridge
+            merged[-1] = (tag, merged[-1][1], end)
         else:
             merged.append((tag, start, end))
     return merged
@@ -1009,10 +1012,34 @@ def tag_lyrics(lines: list[dict], sections: list[tuple[str, float]], duration: f
             return heuristic_sections(lines)
         return "[Verse]\n" + "\n".join(l["text"] for l in lines)
     spans = merged_spans(section_spans(lines, sections, duration, beats=beats, abc=abc))
-    blocks = [(tag, [l["text"] for l in lines if start <= (l["start"] + l["end"]) / 2 < end])
-              for tag, start, end in spans]
-    # Lines past the last boundary (a rounding matter) join the last section.
-    blocks[-1][1].extend(l["text"] for l in lines if (l["start"] + l["end"]) / 2 >= spans[-1][2])
+    blocks: list[tuple[str, list[str]]] = []
+    for idx, (tag, start, end) in enumerate(spans):
+        in_span = [l for l in lines if start <= (l["start"] + l["end"]) / 2 < end]
+        # Lines past the last boundary (a rounding matter) join the last section.
+        if idx == len(spans) - 1:
+            in_span.extend(l for l in lines if (l["start"] + l["end"]) / 2 >= end)
+        if tag == "Interlude":
+            if not in_span:
+                blocks.append(("Interlude", []))
+                continue
+            # [Interlude] carries no lines: split out any long instrumental stretches (>= INTERLUDE_GAP) as empty
+            # [Interlude] blocks and put sung lines under [Bridge] so the render keeps the solo instrumental.
+            runs: list[list[dict]] = [[in_span[0]]]
+            for ln in in_span[1:]:
+                if ln["start"] - runs[-1][-1]["end"] >= INTERLUDE_GAP:
+                    runs.append([ln])
+                else:
+                    runs[-1].append(ln)
+            if runs[0][0]["start"] - start >= INTERLUDE_GAP:
+                blocks.append(("Interlude", []))
+            for r_idx, run in enumerate(runs):
+                if r_idx > 0:
+                    blocks.append(("Interlude", []))
+                blocks.append(("Bridge", [l["text"] for l in run]))
+            if end - runs[-1][-1]["end"] >= INTERLUDE_GAP:
+                blocks.append(("Interlude", []))
+        else:
+            blocks.append((tag, [l["text"] for l in in_span]))
     sung_tags = {tag for tag, sung in blocks if sung}
     if sung_tags == {"Verse"}:
         normed = [[_norm_line(l) for l in sung if _norm_line(l)] for _, sung in blocks]
