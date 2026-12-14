@@ -1153,8 +1153,16 @@
           <button id="roll-zoom-fit" class="ghost compact" title="Scroll to notes (F or 0)">Fit</button>
         </div>
         <div class="roll-extra">
-          <button id="roll-match-lyrics" class="ghost compact" title="Auto-match lyrics from song text to vocal melody notes">Match Lyrics</button>
-          <button id="roll-match-take" class="ghost compact" title="Put each word on the note the take sings it on (hears the take's vocal once)">Match to Take</button>
+          <div class="roll-match-split" id="roll-match-split">
+            <button id="roll-match-lyrics" class="ghost compact" title="Match lyrics to vocal melody notes">Match Lyrics</button>
+            <button id="roll-match-menu-btn" class="ghost compact roll-match-caret hidden" aria-haspopup="menu" aria-expanded="false" title="Choose how to match lyrics">▾</button>
+            <div id="roll-match-menu" class="roll-match-menu hidden" role="menu">
+              <button type="button" class="roll-match-opt" data-match="recording" role="menuitem">Match to Recording</button>
+              <button type="button" class="roll-match-opt" data-match="take" role="menuitem">Match to Take</button>
+              <button type="button" class="roll-match-opt" data-match="melody" role="menuitem">Match to Melody</button>
+              <button type="button" class="roll-match-opt roll-match-revert hidden" data-match="revert" role="menuitem">Restore original</button>
+            </div>
+          </div>
           <button id="roll-fill-gaps" class="ghost compact" title="Harmonize empty bars with accompaniment notes from chords">Fill Gaps</button>
           <button id="roll-compact-gaps" class="ghost compact" title="Remove silent empty bars and compact score">Compact Gaps</button>
           <button id="roll-toggle-text" class="ghost compact" title="Toggle ABC text area">Show ABC</button>

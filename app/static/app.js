@@ -3134,9 +3134,9 @@ function revertRollMatch(label) {
 /* Match to the take (the piano roll): the take's vocal separated and heard by Whisper once (as for vocal harmony's
    words), then each lyric word put on the note it is heard on (pianoroll.js matchToHeard).  Clicking again while
    active ("Matched to Take") restores the lyrics to how they were before matching. */
-window.rollMatchToTake = function (btn) {
+window.rollMatchToTake = function (btn, force) {
   if (btn && btn.disabled) { return; }
-  if (ROLL_MATCH.mode === 'take') {
+  if (!force && ROLL_MATCH.mode === 'take') {
     revertRollMatch(t('Match to Take'));
     return;
   }
@@ -3161,6 +3161,7 @@ window.rollMatchToTake = function (btn) {
   var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
   if (!lyricsText) { statusLine(t('No song lyrics found in editor.'), 'bad'); report(t('no lyrics')); return; }
   if (btn) { btn.disabled = true; btn.textContent = t('Hearing\u2026'); }
+  if ($('roll-match-menu-btn')) { $('roll-match-menu-btn').disabled = true; }
   // Separating the vocal and hearing it can take minutes the first time: the work pill says what is going on.
   work = typeof window.pageWork === 'function' ? window.pageWork(t('Match to Take'), t('Getting ready'), null, take.id) : null;
   // The vocal notes' words, to tell whether a match moved any.
@@ -3217,29 +3218,104 @@ function rollRecording() {
   return source;
 }
 
-/* Match Lyrics says where its timing comes from: the recording, when there is one to go by, or the melody;
-   and highlights whichever match button is currently active so clicking it again reverts to the original. */
+/* Match Lyrics automatically picks the best source for the current score (recording on a cover, take audio on a
+   rendered prompt/MIDI song, melody otherwise), highlights while active, and clicks again to restore how the lyrics
+   were before.  The caret menu exposes every applicable source explicitly so no capability is lost. */
+function rollPreferredMatchMode() {
+  if (rollRecording()) { return 'recording'; }
+  var take = editorTake();
+  if (take && take.has_audio) { return 'take'; }
+  return 'melody';
+}
+
+function rollMatchModeLabel(mode) {
+  if (mode === 'recording') { return t('Match to Recording'); }
+  if (mode === 'take') { return t('Match to Take'); }
+  return t('Match to Melody');
+}
+
 function paintRollMatch() {
   var btn = $('roll-match-lyrics');
+  var split = $('roll-match-split');
+  var caret = $('roll-match-menu-btn');
+  var menu = $('roll-match-menu');
+  var takeBtn = $('roll-match-take');  // defensive: legacy button on an unrestarted page
+  var hasRec = Boolean(rollRecording());
+  var take = editorTake();
+  var hasTake = Boolean(take && take.has_audio);
+  var mode = ROLL_MATCH.mode;
   if (btn && !btn.disabled) {
-    var byRecording = Boolean(rollRecording());
-    var recActive = byRecording && ROLL_MATCH.mode === 'recording';
-    btn.classList.toggle('active', recActive);
-    btn.setAttribute('aria-pressed', recActive ? 'true' : 'false');
-    if (recActive) {
-      btn.textContent = t('Matched to Recording');
-      btn.title = t('Lyrics matched to the recording. Click again to restore how they were');
+    if (takeBtn) {
+      // Legacy dual-button markup on an unrestarted page
+      var recActive = hasRec && mode === 'recording';
+      btn.classList.toggle('active', recActive);
+      btn.setAttribute('aria-pressed', recActive ? 'true' : 'false');
+      btn.textContent = recActive ? t('Matched to Recording') : (hasRec ? t('Match to Recording') : t('Match Lyrics'));
+      btn.title = recActive
+        ? t('Lyrics matched to the recording. Click again to restore how they were')
+        : (hasRec
+          ? t('Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it')
+          : t('Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything'));
     } else {
-      btn.textContent = byRecording ? t('Match to Recording') : t('Match Lyrics');
-      btn.title = byRecording
-        ? t('Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it')
-        : t('Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything');
+      var active = Boolean(mode);
+      var preferred = rollPreferredMatchMode();
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (mode === 'recording') {
+        btn.textContent = t('Matched to Recording');
+        btn.title = t('Lyrics matched to the recording. Click again to restore how they were');
+      } else if (mode === 'take') {
+        btn.textContent = t('Matched to Take');
+        btn.title = t('Lyrics matched to the take. Click again to restore how they were');
+      } else if (mode === 'melody') {
+        btn.textContent = t('Matched to Melody');
+        btn.title = t('Lyrics matched to the melody. Click again to restore how they were');
+      } else {
+        btn.textContent = t('Match Lyrics');
+        if (preferred === 'recording') {
+          btn.title = t('Match lyrics to vocal notes using the recording\u2019s timing. Click \u25be to choose another source');
+        } else if (preferred === 'take') {
+          btn.title = t('Match lyrics to vocal notes using the rendered take\u2019s timing (listens once). Click \u25be to choose another source');
+        } else {
+          btn.title = t('Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything');
+        }
+      }
     }
     btn.dataset.label = btn.textContent;
   }
-  var takeBtn = $('roll-match-take');
+  var hasChoices = hasRec || hasTake;
+  if (split) { split.classList.toggle('has-menu', hasChoices); }
+  if (caret) {
+    caret.classList.toggle('hidden', !hasChoices);
+    caret.classList.toggle('active', Boolean(mode));
+    caret.disabled = Boolean(btn && btn.disabled);
+  }
+  if (menu) {
+    var recOpt = menu.querySelector('[data-match="recording"]');
+    var takeOpt = menu.querySelector('[data-match="take"]');
+    var melOpt = menu.querySelector('[data-match="melody"]');
+    var revOpt = menu.querySelector('[data-match="revert"]');
+    if (recOpt) {
+      recOpt.classList.toggle('hidden', !hasRec);
+      recOpt.classList.toggle('active', mode === 'recording');
+      recOpt.textContent = t('Match to Recording');
+    }
+    if (takeOpt) {
+      takeOpt.classList.toggle('hidden', !hasTake);
+      takeOpt.classList.toggle('active', mode === 'take');
+      takeOpt.textContent = t('Match to Take');
+    }
+    if (melOpt) {
+      melOpt.classList.toggle('active', mode === 'melody');
+      melOpt.textContent = t('Match to Melody');
+    }
+    if (revOpt) {
+      revOpt.classList.toggle('hidden', !mode);
+      revOpt.textContent = t('Restore original');
+    }
+  }
   if (takeBtn && !takeBtn.disabled) {
-    var takeActive = ROLL_MATCH.mode === 'take';
+    var takeActive = mode === 'take';
     takeBtn.classList.toggle('active', takeActive);
     takeBtn.setAttribute('aria-pressed', takeActive ? 'true' : 'false');
     if (takeActive) {
@@ -3252,6 +3328,40 @@ function paintRollMatch() {
     takeBtn.dataset.label = takeBtn.textContent;
   }
 }
+
+window.rollMatchBy = function (mode, btn) {
+  btn = btn || $('roll-match-lyrics');
+  if (btn && btn.disabled) { return true; }
+  if (mode === 'revert') {
+    if (ROLL_MATCH.mode) { revertRollMatch(rollMatchModeLabel(ROLL_MATCH.mode)); }
+    return true;
+  }
+  if (mode === 'recording') {
+    return window.rollMatchToRecording(btn, true);
+  }
+  if (mode === 'take') {
+    window.rollMatchToTake(btn, true);
+    return true;
+  }
+  if (mode === 'melody') {
+    if (!window.PianoRoll || !window.PianoRoll.matchSongLyrics) { return false; }
+    captureRollBeforeMatch();
+    window.PianoRoll.matchSongLyrics();
+    activateRollMatch('melody');
+    return true;
+  }
+  return false;
+};
+
+window.rollMatchLyrics = function (btn) {
+  btn = btn || $('roll-match-lyrics');
+  if (btn && btn.disabled) { return true; }
+  if (ROLL_MATCH.mode) {
+    revertRollMatch(rollMatchModeLabel(ROLL_MATCH.mode));
+    return true;
+  }
+  return window.rollMatchBy(rollPreferredMatchMode(), btn);
+};
 
 /* Silently place a cover's words from already-cached recording word times on piano roll open (no background
    hearing), so a cover score with no embedded w: lines yet opens synced to the recording instead of melody-only. */
@@ -3269,7 +3379,7 @@ window.rollAutoMatchRecording = function (lyricsText) {
   return true;
 };
 
-window.rollMatchToRecording = function (btn) {
+window.rollMatchToRecording = function (btn, force) {
   var source = rollRecording();
   var take = editorTake();
   var sid = source && source.id;
@@ -3278,11 +3388,12 @@ window.rollMatchToRecording = function (btn) {
   var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
   if (!lyricsText) { return false; }
   if (btn && btn.disabled) { return true; }
-  if (ROLL_MATCH.mode === 'recording') {
+  if (!force && ROLL_MATCH.mode === 'recording') {
     revertRollMatch(t('Match to Recording'));
     return true;
   }
   if (btn) { btn.disabled = true; }
+  if ($('roll-match-menu-btn')) { $('roll-match-menu-btn').disabled = true; }
   var work = null;
   function done(outcome) {
     if (btn) { btn.disabled = false; }
@@ -3300,10 +3411,10 @@ window.rollMatchToRecording = function (btn) {
       .map(function (n) { return n.lyric || ''; }).join('|');
   }
   function byMelody() {
-    ROLL_MATCH.mode = null;
-    ROLL_MATCH.matchedAbc = null;
-    done(t('fitted to the melody'));
+    captureRollBeforeMatch();
     window.PianoRoll.matchSongLyrics();
+    activateRollMatch('melody');
+    done(t('fitted to the melody'));
   }
   function ask() {
     api('/api/sources/' + encodeURIComponent(sid) + '/heard-words?hear=1').then(function (data) {

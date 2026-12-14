@@ -107,9 +107,10 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     page.click("#score-roll")
     page.wait_for_function("() => window.PianoRoll && PianoRoll.model && "
                            "PianoRoll.model.notes.filter(n => n.voice === 'Vocal').length >= 5", timeout=30000)
-    # Named for where its timing comes from, now the recording's words have been heard.
-    assert page.locator("#roll-match-lyrics").inner_text() == "Match to Recording"
-    assert "take" in page.locator("#roll-match-take").get_attribute("title")
+    # Single Match Lyrics split control picks the recording automatically and offers other sources in its menu.
+    assert page.locator("#roll-match-lyrics").inner_text() == "Match Lyrics"
+    assert "recording" in (page.locator("#roll-match-lyrics").get_attribute("title") or "").lower()
+    assert page.locator("#roll-match-menu-btn").is_visible()
     # The three words heard from the second note on, one a note: the melody alone starts them on the first.
     plan = page.evaluate("""() => {
       const beats = Array.from({length: 400}, (_, k) => 0.5 * k);
@@ -129,13 +130,18 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     page.click("#roll-match-lyrics")
     page.wait_for_function(f"() => ({sung})()[1] === 'Lights'", timeout=10000)
     assert page.evaluate(sung)[:5] == ["", "Lights", "a-", "long", "the"]
+    assert page.locator("#roll-match-lyrics").inner_text() == "Matched to Recording"
     assert asked and "/api/sources/" in asked[0]
     page.unroute("**/heard-words**")
 
-    # Nothing heard to go by: the melody alone, from the first note.
+    # Clicking Matched to Recording restores the original placement; with nothing heard, falls back to melody.
+    page.click("#roll-match-lyrics")
+    page.wait_for_function(f"() => ({sung})()[0] === 'Lights'", timeout=10000)
+    assert page.locator("#roll-match-lyrics").inner_text() == "Match Lyrics"
     page.route("**/heard-words**", lambda route: route.fulfill(status=404, json={"detail": "no words heard in this recording"}))
     page.click("#roll-match-lyrics")
     page.wait_for_function(f"() => ({sung})()[0] === 'Lights'", timeout=10000)
+    assert page.locator("#roll-match-lyrics").inner_text() == "Matched to Melody"
 
 
 def test_the_same_recording_under_another_name_can_take_that_name(page, app_server, recording, tmp_path):

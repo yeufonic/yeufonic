@@ -1432,7 +1432,7 @@
         });
       }
 
-      // Match lyrics button
+      // Match lyrics split control (auto-picks recording/take/melody; menu allows choosing explicitly or reverting)
       var matchTakeBtn = document.getElementById('roll-match-take');
       if (matchTakeBtn) {
         matchTakeBtn.addEventListener('click', function () {
@@ -1440,12 +1440,50 @@
         });
       }
       var matchLyricsBtn = document.getElementById('roll-match-lyrics');
+      var matchMenuBtn = document.getElementById('roll-match-menu-btn');
+      var matchMenu = document.getElementById('roll-match-menu');
+      var matchSplit = document.getElementById('roll-match-split');
+      function closeMatchMenu() {
+        if (matchMenu) { matchMenu.classList.add('hidden'); }
+        if (matchMenuBtn) { matchMenuBtn.setAttribute('aria-expanded', 'false'); }
+      }
       if (matchLyricsBtn) {
         matchLyricsBtn.addEventListener('click', function () {
-          // A cover's words go where the recording sings them, when its words were heard (app.js); otherwise, and
-          // when that cannot be done, they are fitted to the melody.
+          closeMatchMenu();
+          if (typeof global.rollMatchLyrics === 'function' && global.rollMatchLyrics(matchLyricsBtn)) { return; }
           if (typeof global.rollMatchToRecording === 'function' && global.rollMatchToRecording(matchLyricsBtn)) { return; }
           self.matchSongLyrics();
+        });
+      }
+      if (matchMenuBtn && matchMenu) {
+        matchMenuBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (matchLyricsBtn && matchLyricsBtn.disabled) { return; }
+          var willOpen = matchMenu.classList.contains('hidden');
+          matchMenu.classList.toggle('hidden', !willOpen);
+          matchMenuBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        });
+        matchMenu.addEventListener('click', function (e) {
+          var opt = e.target.closest('.roll-match-opt');
+          if (!opt) { return; }
+          e.stopPropagation();
+          var mode = opt.dataset.match;
+          closeMatchMenu();
+          if (typeof global.rollMatchBy === 'function') {
+            global.rollMatchBy(mode, matchLyricsBtn);
+          } else if (mode === 'melody') {
+            self.matchSongLyrics();
+          }
+        });
+        document.addEventListener('click', function (e) {
+          if (matchMenu.classList.contains('hidden')) { return; }
+          if (matchSplit && matchSplit.contains(e.target)) { return; }
+          closeMatchMenu();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && !matchMenu.classList.contains('hidden')) {
+            closeMatchMenu();
+          }
         });
       }
 
