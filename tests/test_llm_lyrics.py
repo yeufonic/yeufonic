@@ -132,6 +132,8 @@ def test_the_setting_needs_an_external_provider(client):
     assert item["value"] == "whisper"
     assert item["requires"] == {"llm.provider": "external"}
     assert item["requires_note"]
+    # Greyed out, it shows what is used, whatever is on file.
+    assert item["unmet_shows"] == "whisper"
 
 
 def test_the_setting_takes_only_its_own_values(client):

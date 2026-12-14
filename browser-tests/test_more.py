@@ -202,3 +202,39 @@ def urllib_put(app_server, path, body):
     request = urllib.request.Request(app_server["url"] + path, data=json.dumps(body).encode(), method="PUT",
                                      headers={"Content-Type": "application/json", "Origin": app_server["url"]})
     urllib.request.urlopen(request, timeout=10).read()
+
+
+def test_a_greyed_out_lyrics_choice_shows_whisper_and_keeps_the_one_on_file(page, app_server):
+    """Lyrics from a recording, left on External LLM while the LLM is local: greyed out, it shows Whisper, which is
+    what is used, and saves nothing; with External LLM as the provider, the choice on file is back."""
+    import json
+    import urllib.request
+
+    def put(key, value):
+        req = urllib.request.Request(app_server["url"] + "/api/settings", method="PUT", data=json.dumps({"key": key, "value": value}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req).read()
+
+    def on_file():
+        return next(x for x in api(app_server, "/api/settings")["settings"] if x["key"] == "lyrics.transcriber")["value"]
+    put("lyrics.transcriber", "llm")
+    put("llm.provider", "local")
+    page.reload()
+    page.wait_for_function("() => window.State && State.options && Object.keys(State.options).length > 0")
+    open_settings(page)
+    choice = page.locator('#settings-list [data-key="lyrics.transcriber"]')
+    group = page.locator("#settings-list details.settings-group", has=page.locator('[data-key="lyrics.transcriber"]'))
+    if group.get_attribute("open") is None:
+        group.locator("summary").click()
+    assert choice.is_disabled() and choice.input_value() == "whisper"
+    assert "Whisper is used" in page.locator('#settings-list [data-needs="lyrics.transcriber"]').inner_text()
+    assert on_file() == "llm"
+    page.locator('#settings-list [data-key="llm.provider"]').select_option("external")
+    page.wait_for_function("() => !document.querySelector('#settings-list [data-key=\"lyrics.transcriber\"]').disabled")
+    assert choice.input_value() == "llm"
+    choice.select_option("whisper")
+    deadline = time.time() + 10
+    while on_file() != "whisper":
+        assert time.time() < deadline, "the choice was not saved"
+        time.sleep(0.3)
+    put("llm.provider", "local")

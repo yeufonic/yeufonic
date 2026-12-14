@@ -6244,6 +6244,18 @@ function paintSettingRequirements() {
     });
     var control = list.querySelector('[data-key="' + item.key + '"]');
     if (control) { control.disabled = !met; }
+    // A greyed-out choice that is not in effect shows the one that is (Lyrics from a recording: Whisper), only on the
+    // page: nothing is saved, since a setting is saved when it is changed, and the choice on file comes back with the
+    // requirement.
+    if (control && item.unmet_shows !== undefined) {
+      if (!met) {
+        control.dataset.unmet = '1';
+        control.value = item.unmet_shows;
+      } else if (control.dataset.unmet) {
+        delete control.dataset.unmet;
+        control.value = setting(item.key, item.default || '');
+      }
+    }
     var note = list.querySelector('[data-needs="' + item.key + '"]');
     if (note) { note.classList.toggle('hidden', met); }
   });

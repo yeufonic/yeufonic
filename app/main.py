@@ -482,6 +482,8 @@ SETTINGS_SPEC: list[dict] = [
         # otherwise, and the job ignores it, so a stale "llm" can do no harm.
         "requires": {"llm.provider": "external"},
         "requires_note": "Whisper is used until External LLM is the provider.",
+        # What the greyed-out choice shows: what is used.  The choice on file is kept, and shows again with the provider.
+        "unmet_shows": "whisper",
         "help": "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.",
     },
     {
