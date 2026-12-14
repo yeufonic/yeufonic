@@ -1116,6 +1116,36 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 continue
         filtered.append((a, b))
     pairs = filtered
+    # Drop spurious isolated single-word anchors: fuzzy 1-word matches without a contiguous neighbor
+    # on either side, or isolated islands sitting across large skipped gaps.
+    changed = True
+    while changed:
+        changed = False
+        kept = []
+        npairs = len(pairs)
+        for idx, (a, b) in enumerate(pairs):
+            exact = words[a]["key"] == said[b][2]
+            adj_prev = (idx > 0 and a - pairs[idx - 1][0] == 1 and b - pairs[idx - 1][1] == 1
+                        and words[a]["line"] == words[pairs[idx - 1][0]]["line"])
+            adj_next = (idx + 1 < npairs and pairs[idx + 1][0] - a == 1 and pairs[idx + 1][1] - b == 1
+                        and words[a]["line"] == words[pairs[idx + 1][0]]["line"])
+            near_prev = idx > 0 and (a - pairs[idx - 1][0] <= 2 and b - pairs[idx - 1][1] <= 2)
+            near_next = idx + 1 < npairs and (pairs[idx + 1][0] - a <= 2 and pairs[idx + 1][1] - b <= 2)
+            if not exact and not (adj_prev or adj_next):
+                changed = True
+                continue
+            if not near_prev and not near_next:
+                da_p = a - pairs[idx - 1][0] - 1 if idx > 0 else a
+                db_p = b - pairs[idx - 1][1] - 1 if idx > 0 else b
+                da_n = pairs[idx + 1][0] - a - 1 if idx + 1 < npairs else len(words) - 1 - a
+                db_n = pairs[idx + 1][1] - b - 1 if idx + 1 < npairs else len(said) - 1 - b
+                if (max(da_p, db_p) >= 5 and max(da_n, db_n) >= 5) or (
+                    (da_p >= 6 or da_n >= 6) and len(words[a]["key"]) <= 4
+                ):
+                    changed = True
+                    continue
+            kept.append((a, b))
+        pairs = kept
     for a, b in pairs:
         words[a]["at"] = said[b][0]
         words[a]["end"] = said[b][1]
@@ -1136,16 +1166,54 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 words[a0 + 1 + k]["conf"] = 0.75
     if not any("at" in w for w in words):
         return 0
-    flat = []
+    # Lines with zero heard words (non-paren, >= 3 words) are kept or dropped whole so unsung
+    # stretches are never shredded into random isolated words and cannot displace heard words.
+    # Multi-line skipped blocks (>= 2 consecutive unheard lines, >= 10 words) are dropped cleanly.
+    line_stats: dict[int, list] = {}
     for w in words:
+        li = w["line"]
+        st = line_stats.setdefault(li, [0, 0, False])
+        st[0] += 1
+        if w.get("conf", 0.0) > 0:
+            st[1] += 1
+        if w.get("in_paren"):
+            st[2] = True
+    unheard_lines = {li for li, (cnt, hrd, inp) in line_stats.items() if hrd == 0 and cnt >= 3 and not inp}
+    skipped_block_lines: set[int] = set()
+    run_lines: list[tuple[int, int]] = []
+    for li in sorted(line_stats):
+        cnt, hrd, inp = line_stats[li]
+        if hrd == 0 and not inp and cnt >= 2:
+            run_lines.append((li, cnt))
+        else:
+            if len(run_lines) >= 2 and sum(c for _, c in run_lines) >= 10:
+                skipped_block_lines.update(rli for rli, _ in run_lines)
+            run_lines = []
+    if len(run_lines) >= 2 and sum(c for _, c in run_lines) >= 10:
+        skipped_block_lines.update(rli for rli, _ in run_lines)
+    whole_unheard = unheard_lines | skipped_block_lines
+
+    flat = []
+    line_first_flat: dict[int, int] = {}
+    line_last_word_idx: dict[int, int] = {}
+    for wi, w in enumerate(words):
+        line_last_word_idx[w["line"]] = wi
+    for wi, w in enumerate(words):
         first = len(flat)
+        li = w["line"]
+        if li not in line_first_flat:
+            line_first_flat[li] = first
         conf = w.get("conf", 0.0)
         in_paren = bool(w.get("in_paren"))
         m = len(w["sylls"])
+        is_whole_unheard = li in whole_unheard
+        is_skipped_block = li in skipped_block_lines
         # Left out whole or not at all: parenthesized phrases are optional (placed only when heard right on free
         # vocal notes); regular heard words are dearer to drop than any distance they can be charged.
         if in_paren:
             out_cost = 0.55 * m if conf > 0 else 0.0
+        elif is_whole_unheard:
+            out_cost = None
         else:
             out_cost = HEARD_DROP * m + (HEARD_CAP if conf >= 1.0 else (0.6 if conf > 0 else 0.0))
         # Whisper stretches a word's start backward across a preceding silent rest inside a segment.  When a word's
@@ -1162,26 +1230,38 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                     weight, we = 0.35 * conf, None
             else:
                 at, weight, we = None, 0.0, None
+            if is_whole_unheard:
+                w_from = line_first_flat[li]
+                is_line_end_syll = wi == line_last_word_idx[li] and k == m - 1
+                line_sylls = len(flat) + 1 - w_from
+                s_out = (0.0 if is_skipped_block else min(1.5, 0.20 * line_sylls)) if is_line_end_syll else None
+            else:
+                w_from = first
+                s_out = out_cost if k == m - 1 else None
             flat.append({
-                "tok": tok, "at": at, "we": we, "weight": weight, "line": w["line"],
+                "tok": tok, "at": at, "we": we, "weight": weight, "line": li,
                 "in_paren": in_paren, "paren_span": w.get("paren_span"),
+                "skipped_block": is_skipped_block,
                 "line_start": w["line_start"] and k == 0,
                 "line_end": w["line_end"] and k == m - 1,
                 "punct": w["punct"] and k == m - 1,
                 "joins_prev": k > 0,
-                "word_from": first, "out": out_cost if k == m - 1 else None,
+                "word_from": w_from, "out": s_out,
             })
     # Gently interpolate a target time for unheard syllables between nearby timed anchors so missed phrases space
-    # naturally, without interpolating across long instrumental breaks (> 12s) or into optional parenthesized cues.
+    # naturally, without interpolating across long breaks (> 12s), impossible densities, or skipped/paren lines.
     known = [i for i, s in enumerate(flat) if s["at"] is not None]
     for i, s in enumerate(flat):
-        if s["at"] is not None or s["in_paren"]:
+        if s["at"] is not None or s["in_paren"] or s["skipped_block"]:
             continue
         bef = max((k for k in known if k < i), default=None)
         aft = min((k for k in known if k > i), default=None)
-        if bef is not None and aft is not None and (flat[aft]["at"] - flat[bef]["at"]) <= 12.0:
-            s["at"] = flat[bef]["at"] + (flat[aft]["at"] - flat[bef]["at"]) * (i - bef) / (aft - bef)
-            s["weight"] = 0.12
+        if bef is not None and aft is not None:
+            dt = flat[aft]["at"] - flat[bef]["at"]
+            gap_sylls = aft - bef - 1
+            if dt <= 12.0 and gap_sylls <= 24 and dt >= 0.12 * gap_sylls:
+                s["at"] = flat[bef]["at"] + dt * (i - bef) / (aft - bef)
+                s["weight"] = 0.12
     S, N = len(flat), len(groups)
     rest_b = [g["rest_before"] for g in groups]
     rest_a = [g["rest_after"] for g in groups]
@@ -1226,7 +1306,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             else:
                 dist = abs(times[n - 1] - at)
                 t_cost = wt * (dist if dist <= HEARD_CAP else HEARD_CAP + 0.05 * (dist - HEARD_CAP))
-            p_cost = 0.0
+            p_cost = 0.05 if cur["skipped_block"] else 0.0
             if ls and rest_b[n - 1] < 2 and not starts_bar[n - 1]:
                 p_cost += 0.06
             if le and rest_a[n - 1] < 1:

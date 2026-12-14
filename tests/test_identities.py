@@ -453,3 +453,51 @@ def test_lrclib_gives_another_lengths_words_without_their_times(monkeypatch):
     assert "harbour wall" in found["lyrics"]
     assert identities.fetch_lrclib("Another Band", "Glass Orchard", 248.0) is None
     assert identities.fetch_lrclib(None, "Glass Orchard", 248.0) is None
+
+
+def test_fill_omitted_lines_splices_sung_refrains_and_ignores_silence():
+    """Studio lyrics sometimes omit repeated call-and-response hooks that are sung on the recording.
+    fill_omitted_lines splices them in when both Whisper and the score's vocal onsets confirm singing,
+    while ignoring silence hallucinations and mishearings of existing studio lines."""
+    lrc = [
+        {"start": 10.0, "end": 14.0, "text": "Walking down the harbour wall tonight"},
+        {"start": 19.0, "end": 23.0, "text": "Watching all the lantern lights burn bright"},
+        {"start": 28.0, "end": 32.0, "text": "Sailing past the quiet stone pier"},
+    ]
+    whisper_words = [
+        # Intro count-off over silence (0 vocal onsets) -> must NOT be inserted
+        [1.0, 1.5, "One,"], [1.6, 2.0, "two,"], [2.1, 2.6, "three"],
+        # Line 0 (with a 1-word Whisper mishearing 'harbor' -> 'arbor')
+        [10.0, 10.5, "Walking"], [10.6, 11.0, "down"], [11.1, 11.4, "the"],
+        [11.5, 12.2, "arbor"], [12.3, 12.9, "wall"], [13.0, 13.8, "tonight"],
+        # Omitted sung refrain between line 0 and line 1 (with vocal onsets!)
+        [15.0, 15.6, "Hold"], [15.7, 16.2, "on"], [16.3, 16.9, "to"], [17.0, 17.8, "the"], [17.9, 18.5, "tide"],
+        # Trailing pickup comma word abutting line 1 -> trimmed from omitted refrain
+        [18.7, 18.9, "Oh,"],
+        # Line 1
+        [19.0, 19.6, "Watching"], [19.7, 20.1, "all"], [20.2, 20.6, "the"],
+        [20.7, 21.4, "lantern"], [21.5, 22.0, "lights"], [22.1, 22.5, "burn"], [22.6, 23.0, "bright"],
+        # Line 2
+        [28.0, 28.7, "Sailing"], [28.8, 29.3, "past"], [29.4, 29.8, "the"],
+        [29.9, 30.6, "quiet"], [30.7, 31.3, "stone"], [31.4, 32.0, "pier"],
+        # Outro Whisper hallucination over silence (0 vocal onsets) -> must NOT be inserted
+        [40.0, 41.0, "Thank"], [41.1, 42.0, "you."], [43.0, 44.0, "Thank"], [44.1, 45.0, "you."],
+    ]
+    # Vocal note onsets cover lines 0, 1, 2 AND the omitted refrain at 15.0..18.5s (not intro/outro silence).
+    vocal_onsets = [
+        10.0, 10.6, 11.1, 11.5, 12.3, 13.0,
+        15.0, 15.7, 16.3, 17.0, 17.9,
+        19.0, 19.7, 20.2, 20.7, 21.5, 22.1, 22.6,
+        28.0, 28.8, 29.4, 29.9, 30.7, 31.4,
+    ]
+    updated, added = identities.fill_omitted_lines(lrc, [], words=whisper_words, vocal_onsets=vocal_onsets)
+    assert added == ["Hold on to the tide"]
+    assert [ln["text"] for ln in updated] == [
+        "Walking down the harbour wall tonight",
+        "Hold on to the tide",
+        "Watching all the lantern lights burn bright",
+        "Sailing past the quiet stone pier",
+    ]
+    # Without vocal onsets, nothing is inserted.
+    unchanged, added_none = identities.fill_omitted_lines(lrc, [], words=whisper_words, vocal_onsets=None)
+    assert added_none == [] and len(unchanged) == 3

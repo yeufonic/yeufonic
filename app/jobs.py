@@ -3892,6 +3892,12 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
                             lrc_method = f"LRCLIB (another length's studio lyrics{note}), timed by Whisper"
                         else:
                             lrc_method = "LRCLIB, timed by Whisper"
+                    if vocal_onsets and (words or lines):
+                        lrc_timed, added = identities.fill_omitted_lines(
+                            lrc_timed, lines, words=words, vocal_onsets=vocal_onsets)
+                        if added:
+                            log.info("Lyrics for '%s': added %d sung line(s) from Whisper that LRCLIB left out: %s",
+                                     name, len(added), " / ".join(added))
                     log.info("Lyrics for '%s': LRCLIB matched transcript %.0f%% (%d lines)",
                              name, score * 100, len(lrc_timed))
                     return {

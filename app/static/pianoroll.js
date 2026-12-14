@@ -4255,6 +4255,40 @@
         filtered.push(pairs[pi]);
       }
       pairs = filtered;
+      // Drop spurious isolated single-word anchors (mirroring aligner.place_heard_words).
+      var prunedChanged = true;
+      while (prunedChanged) {
+        prunedChanged = false;
+        var keptPairs = [];
+        var np = pairs.length;
+        for (pi = 0; pi < np; pi++) {
+          var pa = pairs[pi][0], pb = pairs[pi][1];
+          var isExact = words[pa].key === said[pb].key;
+          var adjPrev = pi > 0 && (pa - pairs[pi - 1][0] === 1 && pb - pairs[pi - 1][1] === 1 &&
+            words[pa].line === words[pairs[pi - 1][0]].line);
+          var adjNext = pi + 1 < np && (pairs[pi + 1][0] - pa === 1 && pairs[pi + 1][1] - pb === 1 &&
+            words[pa].line === words[pairs[pi + 1][0]].line);
+          var nPrev = pi > 0 && (pa - pairs[pi - 1][0] <= 2 && pb - pairs[pi - 1][1] <= 2);
+          var nNext = pi + 1 < np && (pairs[pi + 1][0] - pa <= 2 && pairs[pi + 1][1] - pb <= 2);
+          if (!isExact && !(adjPrev || adjNext)) {
+            prunedChanged = true;
+            continue;
+          }
+          if (!nPrev && !nNext) {
+            var daP = pi > 0 ? (pa - pairs[pi - 1][0] - 1) : pa;
+            var dbP = pi > 0 ? (pb - pairs[pi - 1][1] - 1) : pb;
+            var daN = pi + 1 < np ? (pairs[pi + 1][0] - pa - 1) : (words.length - 1 - pa);
+            var dbN = pi + 1 < np ? (pairs[pi + 1][1] - pb - 1) : (said.length - 1 - pb);
+            if ((Math.max(daP, dbP) >= 5 && Math.max(daN, dbN) >= 5) ||
+                ((daP >= 6 || daN >= 6) && words[pa].key.length <= 4)) {
+              prunedChanged = true;
+              continue;
+            }
+          }
+          keptPairs.push(pairs[pi]);
+        }
+        pairs = keptPairs;
+      }
       for (pi = 0; pi < pairs.length; pi++) {
         words[pairs[pi][0]].at = said[pairs[pi][1]].t;
         words[pairs[pi][0]].end = said[pairs[pi][1]].end;
@@ -4276,16 +4310,60 @@
       }
       if (!words.some(function (w) { return w.at !== undefined; })) { return 0; }
 
+      // Keep or drop completely unheard lines whole; drop multi-line skipped blocks cleanly (aligner.place_heard_words).
+      var lineStats = {};
+      var lineOrder = [];
+      for (var wi = 0; wi < words.length; wi++) {
+        var wLine = words[wi].line;
+        if (!lineStats[wLine]) {
+          lineStats[wLine] = { cnt: 0, hrd: 0, inp: false };
+          lineOrder.push(wLine);
+        }
+        lineStats[wLine].cnt++;
+        if ((words[wi].conf || 0) > 0) { lineStats[wLine].hrd++; }
+        if (words[wi].inParen) { lineStats[wLine].inp = true; }
+      }
+      lineOrder.sort(function (a, b) { return a - b; });
+      var unheardLines = {};
+      var skippedBlockLines = {};
+      var runLines = [];
+      var runWords = 0;
+      for (var loi = 0; loi < lineOrder.length; loi++) {
+        var ln = lineOrder[loi];
+        var lsInfo = lineStats[ln];
+        if (lsInfo.hrd === 0 && lsInfo.cnt >= 3 && !lsInfo.inp) { unheardLines[ln] = true; }
+        if (lsInfo.hrd === 0 && !lsInfo.inp && lsInfo.cnt >= 2) {
+          runLines.push(ln);
+          runWords += lsInfo.cnt;
+        } else {
+          if (runLines.length >= 2 && runWords >= 10) {
+            for (var rli = 0; rli < runLines.length; rli++) { skippedBlockLines[runLines[rli]] = true; }
+          }
+          runLines = [];
+          runWords = 0;
+        }
+      }
+      if (runLines.length >= 2 && runWords >= 10) {
+        for (var rli2 = 0; rli2 < runLines.length; rli2++) { skippedBlockLines[runLines[rli2]] = true; }
+      }
+
       var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25, DROP = 0.9;
       var sylls = [];
-      words.forEach(function (w) {
+      var lineFirstSyll = {};
+      var lineLastWordIdx = {};
+      for (wi = 0; wi < words.length; wi++) { lineLastWordIdx[words[wi].line] = wi; }
+      words.forEach(function (w, wIdx) {
         var from = sylls.length;
+        var ln = w.line;
+        if (lineFirstSyll[ln] === undefined) { lineFirstSyll[ln] = from; }
         var conf = w.conf || 0;
         var inParen = Boolean(w.inParen);
         var m = w.sylls.length;
+        var isSkippedBlock = Boolean(skippedBlockLines[ln]);
+        var isWholeUnheard = Boolean(unheardLines[ln] || isSkippedBlock);
         var out = inParen
           ? (conf > 0 ? 0.55 * m : 0)
-          : (DROP * m + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0)));
+          : (isWholeUnheard ? null : (DROP * m + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0))));
         var dur = conf > 0 ? (w.end - w.at) : 0;
         var winEnd = (conf > 0 && dur > 0.35 + 0.25 * m) ? Math.max(w.at, w.end - 0.12 * (m - 1)) : undefined;
         w.sylls.forEach(function (s, idx) {
@@ -4296,29 +4374,43 @@
           } else {
             at = undefined; weight = 0; we = undefined;
           }
+          var sFrom = isWholeUnheard ? lineFirstSyll[ln] : from;
+          var sOut;
+          if (isWholeUnheard) {
+            var isLineEndSyll = (wIdx === lineLastWordIdx[ln] && idx === m - 1);
+            var lineSylls = sylls.length + 1 - sFrom;
+            sOut = isLineEndSyll ? (isSkippedBlock ? 0 : Math.min(1.5, 0.20 * lineSylls)) : null;
+          } else {
+            sOut = idx === m - 1 ? out : null;
+          }
           sylls.push({
-            text: s, at: at, we: we, weight: weight, line: w.line,
+            text: s, at: at, we: we, weight: weight, line: ln,
             inParen: inParen, parenSpan: w.parenSpan,
+            skippedBlock: isSkippedBlock,
             lineStart: w.lineStart && idx === 0,
             lineEnd: w.lineEnd && idx === m - 1,
             punct: w.punct && idx === m - 1,
             joinsPrev: idx > 0,
-            from: from, out: idx === m - 1 ? out : null
+            from: sFrom, out: sOut
           });
         });
       });
       var known = [];
       for (var si = 0; si < sylls.length; si++) { if (sylls[si].at !== undefined) { known.push(si); } }
       for (si = 0; si < sylls.length; si++) {
-        if (sylls[si].at !== undefined || sylls[si].inParen) { continue; }
+        if (sylls[si].at !== undefined || sylls[si].inParen || sylls[si].skippedBlock) { continue; }
         var bef = -1, aft = -1;
         for (var ki = 0; ki < known.length; ki++) {
           if (known[ki] < si) { bef = known[ki]; }
           else if (known[ki] > si && aft === -1) { aft = known[ki]; break; }
         }
-        if (bef !== -1 && aft !== -1 && (sylls[aft].at - sylls[bef].at) <= 12.0) {
-          sylls[si].at = sylls[bef].at + (sylls[aft].at - sylls[bef].at) * (si - bef) / (aft - bef);
-          sylls[si].weight = 0.12;
+        if (bef !== -1 && aft !== -1) {
+          var dtInterp = sylls[aft].at - sylls[bef].at;
+          var gapSylls = aft - bef - 1;
+          if (dtInterp <= 12.0 && gapSylls <= 24 && dtInterp >= 0.12 * gapSylls) {
+            sylls[si].at = sylls[bef].at + dtInterp * (si - bef) / (aft - bef);
+            sylls[si].weight = 0.12;
+          }
         }
       }
 
@@ -4355,7 +4447,7 @@
             }
             tCost = wtS * (dist <= CAP ? dist : CAP + 0.05 * (dist - CAP));
           }
-          var pCost = 0;
+          var pCost = curS.skippedBlock ? 0.05 : 0;
           if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
           if (le && restAfter[n - 1] < 1) { pCost += 0.06; }
           if (!le && !punct && restAfter[n - 1] >= 4) { pCost += 0.35; }

@@ -688,6 +688,116 @@ def lyrics_match_transcript(lyrics: str, transcript: str) -> float:
     return len(want & have) / len(want)
 
 
+def fill_omitted_lines(
+    lrc_lines: list[dict],
+    whisper_lines: list[dict],
+    words: list | None = None,
+    vocal_onsets: list[float] | None = None,
+) -> tuple[list[dict], list[str]]:
+    """Splice sung phrases that studio lyrics (LRCLIB) omitted, such as call-and-response hooks or
+    backing-vocal refrains, when both Whisper and the transcribed vocal score confirm singing in a
+    clean gap between studio lines.
+
+    Requires `vocal_onsets` so silence hallucinations and spoken intros over rests are never added.
+    Returns `(updated_lines, added_texts)`.
+    """
+    if not lrc_lines or not vocal_onsets:
+        return lrc_lines, []
+    from . import aligner
+    lw: list[str] = []
+    li: list[int] = []
+    for idx, line in enumerate(lrc_lines):
+        for tok in (line.get("text") or "").split():
+            k = aligner._heard_key(tok)
+            if k:
+                lw.append(k)
+                li.append(idx)
+    w_meta: list[tuple[float, float, str, str]] = []
+    for h in words or []:
+        try:
+            st, en, raw = float(h[0]), max(float(h[0]), float(h[1])), str(h[2]).strip()
+        except (TypeError, ValueError, IndexError):
+            continue
+        k = aligner._heard_key(raw)
+        if k:
+            w_meta.append((st, en, raw, k))
+    if not w_meta:
+        for seg in whisper_lines or []:
+            toks = [t.strip() for t in (seg.get("text") or "").split() if aligner._heard_key(t)]
+            if not toks:
+                continue
+            s0 = float(seg.get("start") or 0.0)
+            s1 = max(s0, float(seg.get("end") or s0))
+            span = max(0.0, s1 - s0)
+            for idx, raw in enumerate(toks):
+                st = s0 + span * idx / len(toks)
+                en = s0 + span * (idx + 1) / len(toks)
+                w_meta.append((st, en, raw, aligner._heard_key(raw)))
+    if not lw or not w_meta:
+        return lrc_lines, []
+    pairs = aligner.align_word_keys(lw, [w[3] for w in w_meta])
+    if len(pairs) < max(4, int(0.35 * len(lw))):
+        return lrc_lines, []
+
+    gaps: list[tuple[int, int, int, float, float]] = []
+    if pairs[0][0] == 0 and pairs[0][1] > 0:
+        gaps.append((-1, 0, pairs[0][1], 0.0, w_meta[pairs[0][1]][0]))
+    for i in range(len(pairs) - 1):
+        a0, b0 = pairs[i]
+        a1, b1 = pairs[i + 1]
+        if a1 - a0 == 1 and b1 - b0 > 1 and li[a0] != li[a1]:
+            gaps.append((li[a0], b0 + 1, b1, w_meta[b0][1], w_meta[b1][0]))
+    if pairs[-1][0] == len(lw) - 1 and pairs[-1][1] < len(w_meta) - 1:
+        gaps.append((li[pairs[-1][0]], pairs[-1][1] + 1, len(w_meta), w_meta[pairs[-1][1]][1], float("inf")))
+
+    by_slot: dict[int, list[dict]] = {}
+    added: list[str] = []
+    for after_line, b_lo, b_hi, prev_end, next_start in gaps:
+        cand = list(w_meta[b_lo:b_hi])
+        # A trailing 1-word pickup/interjection (e.g. "Oh,") abutting the next studio line belongs
+        # with that next line rather than the omitted phrase before it.
+        if cand and next_start < float("inf") and (next_start - cand[-1][1]) <= 0.25 and cand[-1][2].endswith(","):
+            cand.pop()
+        chunks: list[list[tuple[float, float, str, str]]] = []
+        cur: list[tuple[float, float, str, str]] = []
+        for w in cand:
+            if cur and w[0] - cur[-1][1] >= 0.8:
+                chunks.append(cur)
+                cur = []
+            cur.append(w)
+        if cur:
+            chunks.append(cur)
+        for ch in chunks:
+            if len(ch) < 3 or (ch[-1][1] - ch[0][0]) < 0.6:
+                continue
+            lo_t = max(prev_end, ch[0][0] - 0.35)
+            hi_t = min(next_start, ch[-1][1] + 0.35)
+            if hi_t <= lo_t:
+                continue
+            n_onsets = sum(1 for o in vocal_onsets if lo_t <= o <= hi_t)
+            if n_onsets >= max(3, int(len(ch) * 0.6)):
+                txt = " ".join(w[2] for w in ch).rstrip(",;:").strip()
+                if txt and txt[0].islower():
+                    txt = txt[0].upper() + txt[1:]
+                if txt:
+                    by_slot.setdefault(after_line, []).append({
+                        "start": ch[0][0],
+                        "end": ch[-1][1],
+                        "text": txt,
+                    })
+                    added.append(txt)
+    if not added:
+        return lrc_lines, []
+    out: list[dict] = []
+    if -1 in by_slot:
+        out.extend(by_slot[-1])
+    for idx, line in enumerate(lrc_lines):
+        out.append(line)
+        if idx in by_slot:
+            out.extend(by_slot[idx])
+    return out, added
+
+
 def _norm_line(line: str) -> str:
     return re.sub(r"[^\w\s]", "", (line or "").lower()).strip()
 

@@ -454,3 +454,45 @@ def test_parenthesized_echoes_land_on_transcribed_notes_while_spoken_lines_over_
     assert bars[0] == ["red", "sky", "blue", "sea"]
     assert bars[1] == []
     assert bars[2] == ["(soft", "call)"]
+
+
+def test_skipped_lines_are_not_shredded_into_random_words():
+    """When a take skips or improvises over multiple consecutive lines (with stray common words like 'you'
+    or a fuzzy match like 'that's'/'what's' occurring in the improvised stretch), place_heard_words keeps
+    the surrounding heard lines intact and leaves the skipped stretch blank instead of shredding random
+    isolated words onto those notes."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|g4a4b4c'4|c4d4e4f4|g4a4b4c'4|c4d4e4f4|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|G16|\n"
+    )
+    beats = [float(i) for i in range(24)]
+    # Bar 0 (0..4s): "red sky blue sea" (heard cleanly)
+    # Bar 1-3 (4..16s): singer improvises unrelated words that happen to contain "that's" and "you"
+    # Bar 4 (16..20s): "gold moon calm shore" (heard cleanly)
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"], [3.0, 3.8, "sea"],
+        [4.0, 4.8, "that's"], [5.0, 5.8, "random"], [6.0, 6.8, "you"], [7.0, 7.8, "moonlight"],
+        [8.0, 8.8, "silver"], [9.0, 9.8, "you"], [10.0, 10.8, "velvet"], [11.0, 11.8, "morning"],
+        [12.0, 12.8, "drifting"], [13.0, 13.8, "far"], [14.0, 14.8, "away"], [15.0, 15.8, "now"],
+        [16.0, 16.8, "gold"], [17.0, 17.8, "moon"], [18.0, 18.8, "calm"], [19.0, 19.8, "shore"],
+    ]
+    lyrics = (
+        "[Verse]\n"
+        "red sky blue sea\n"
+        "what's the lantern by the harbour wall with you\n"
+        "quiet harbour bells ring out across the lane to wake you\n"
+        "gold moon calm shore\n"
+    )
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(ln for ln in fitted.splitlines() if ln.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert bars[0] == ["red", "sky", "blue", "sea"]
+    # Skipped middle bars must NOT contain shredded stray words like "what's" or "you"
+    for b in bars[1:4]:
+        assert all(tok == "_" for tok in b), f"expected blank/held skipped bar, got {b}"
+    assert bars[4] == ["gold", "moon", "calm", "shore"]

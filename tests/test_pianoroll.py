@@ -2351,3 +2351,47 @@ def test_match_to_heard_places_parenthesized_echoes_on_notes_and_drops_spoken_re
     data = run_node_script(js)
     assert data["matched"] == 6
     assert data["words"] == ["red", "sky", "blue", "sea", "(soft", "call)"]
+
+
+def test_match_to_heard_drops_skipped_multi_line_blocks_without_shredding():
+    """JS matchToHeard mirrors Python: isolated stray words inside a multi-line skipped/improvised stretch
+    do not anchor random shredded words onto those bars."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|g4a4b4c'4|c4d4e4f4|g4a4b4c'4|c4d4e4f4|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|G16|\n"
+    )
+    beats = [float(i) for i in range(24)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"], [3.0, 3.8, "sea"],
+        [4.0, 4.8, "that's"], [5.0, 5.8, "random"], [6.0, 6.8, "you"], [7.0, 7.8, "moonlight"],
+        [8.0, 8.8, "silver"], [9.0, 9.8, "you"], [10.0, 10.8, "velvet"], [11.0, 11.8, "morning"],
+        [12.0, 12.8, "drifting"], [13.0, 13.8, "far"], [14.0, 14.8, "away"], [15.0, 15.8, "now"],
+        [16.0, 16.8, "gold"], [17.0, 17.8, "moon"], [18.0, 18.8, "calm"], [19.0, 19.8, "shore"],
+    ]
+    lyrics = (
+        "[Verse]\n"
+        "red sky blue sea\n"
+        "what's the lantern by the harbour wall with you\n"
+        "quiet harbour bells ring out across the lane to wake you\n"
+        "gold moon calm shore\n"
+    )
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const matched = PianoRoll.matchToHeard({json.dumps(heard)}, {json.dumps(lyrics)}, {{ beats: {json.dumps(beats)} }}, 0.6, true);
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{ matched, words: v.map(n => n.lyric || '') }}));
+    """
+    data = run_node_script(js)
+    assert data["matched"] == 8
+    assert data["words"][:4] == ["red", "sky", "blue", "sea"]
+    assert data["words"][4:16] == [""] * 12
+    assert data["words"][16:20] == ["gold", "moon", "calm", "shore"]
