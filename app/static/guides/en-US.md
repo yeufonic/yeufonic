@@ -623,13 +623,15 @@ Along the top ruler, the timeline displays measure numbers and section boundarie
 #### Lyrics and karaoke tracking {#lyrics-and-karaoke-tracking}
 
 At the bottom of the piano roll, a dedicated lyrics track aligns each syllable with the vocal melody:
-- **Phrase-aware matching:** Click **Match Lyrics** to distribute lyrics across the vocal melody. The alignment detects natural musical breath pauses and rest gaps between melodic phrases, assigning each lyric line to its intended phrase without spilling words across rests into subsequent measures. Multi-syllable words split cleanly across notes.
-- **Match to Recording:** on a cover, **Match Lyrics** becomes **Match to Recording** once the recording's words have been heard. It puts each word on the note the recording sings it on, by when it is heard there. This is the one to use for a cover, since its score was transcribed from that recording. Words the hearing missed go in order between the words around them. A cover whose words were heard before this was added listens to the recording's vocal once first. Where the heard words do not line up with the score, the words are fitted to the melody instead.
-- **Which to use:** for a cover, Match to Recording; for a song from a prompt, Match to Take. Each one replaces every word on the vocal notes, so the last one pressed is the one that counts, and the next render sings the words where it put them.
-- **Match to Take:** puts each word on the note the take actually sings it on, by when it is heard. The first time, the take's vocal is separated and its words are heard, which can take a few minutes (the work pill shows how far it has got); after that it is quick. Notes sung to something the lyrics do not have, such as an ad-lib, are left without a word. It needs a take with audio, in a language Whisper hears.
+- **Unified Match Lyrics control:** The split **Match Lyrics** button automatically picks the best matching source for the current score: **Match to Recording** for a cover whose recording has heard words, **Match to Take** for a rendered take from a prompt, or **Match to Melody** when no audio timing is available. Click the **▾** arrow beside the button to pick **Match to Recording**, **Match to Take**, or **Match to Melody** manually at any time.
+- **Toggle and restore:** Once applied, the button highlights and changes to **Matched to Recording**, **Matched to Take**, or **Matched to Melody**. Clicking the highlighted button again (or choosing **Restore original** from the **▾** menu) reverts the lyrics to how they were before matching.
+- **Match to Recording:** Puts each word on the note the recording sings it on, using the recording's heard word times and beat grid (including mid-song time-signature changes, empty intro bars, and long instrumental interludes). Words the hearing missed are placed cleanly between surrounding anchors, while words the recording does not sing are left off instead of shifting everything after them. A cover whose words were heard before this feature was added listens to the recording's vocal once first.
+- **Match to Take:** Puts each word on the note the rendered take actually sings it on, using the take's own beats and piecewise beat anchors across long interludes. The first time, the take's vocal is separated and heard, which can take a few minutes (the work pill shows progress); after that it is quick. Notes sung to ad-libs or skipped/improvised stretches are left blank rather than scattered with stray words. It needs a take with audio in a language Whisper hears.
+- **Match to Melody:** Phrase-aware melodic alignment that distributes lyrics across the vocal notes without using audio timing, respecting musical breath pauses and rests so lines stay in their intended phrases and multi-syllable words split cleanly across notes.
+- **Parenthesized backing vocals and echoes:** Phrases in parentheses that are sung on transcribed vocal notes appear in parentheses on the piano roll so you can see and edit them; spoken parenthesized lines over rests are left off.
 - **Editing syllables:** Click any lyric tag (or select a vocal note and press <kbd>L</kbd>) to edit its text. If you enter space- or hyphen-separated syllables (for instance, `Hel- lo world`), they automatically flow across consecutive vocal notes.
 - **Hover highlighting:** Hovering over a lyric tag highlights the corresponding note on the piano roll grid, and hovering a vocal note highlights its lyric tag below.
-- **Karaoke dancing ball:** During playback, an animated dancing ball arcs across each note as it is sung, and the active syllable and grid note illuminate with a real-time glow.
+- **Karaoke dancing ball:** During playback, an animated dancing ball arcs across each note as it is sung, and the active syllable and grid note illuminate in real time.
 
 #### Playback and harmony accompaniment {#playback-and-harmony-accompaniment}
 
@@ -638,7 +640,8 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 - **Audible click track (metronome):** Playback includes an audible click track by default, with an accented woodblock click on beat 1 of each bar and softer clicks on inner beats. Press <kbd>C</kbd> or <kbd>M</kbd> (or click **Click** in the transport bar) to toggle the metronome on or off at any moment.
 - **Harmonic chord accompaniment:** Playback synthesizes warm polyphonic chord accompaniment pads directly from the score's chord progression. Even when the vocal or instrumental tracks rest, the harmonic space remains musical and warm rather than dropping out into dead silence. Press <kbd>H</kbd> (or click **Chords** in the transport bar) to toggle chord accompaniment on or off.
 - **Stepping measures:** Press <kbd>Left Arrow</kbd> and <kbd>Right Arrow</kbd> to step backward and forward bar by bar, or press <kbd>Home</kbd> to jump straight back to the beginning.
-- **Play with:** the drop-down beside **Chords** plays audio along with the roll from the cursor. **With the take** plays the take itself; **With the recording** plays the recording a cover or instrumental was made from, following that recording's own beats so a played tempo stays in step. Useful for a song you do not know.
+- **Play with:** the drop-down beside **Chords** plays audio along with the roll from the cursor. **With the take** plays the take itself; **With the recording** plays the recording a cover or instrumental was made from, following its own beats (including empty intros, meter changes, and interludes) so a played tempo stays in step. Useful for checking timing or learning a song you do not know.
+- **Split L/R:** beside the **Play with** drop-down, toggles split stereo playback whenever playing **With the take** or **With the recording**. When enabled, the piano roll's MIDI notes, click track, and chords are panned to the left channel and the take or recording audio is panned to the right channel, making it easy to hear how the notation and lyrics line up against the singing. It can be toggled live during playback and stays centered in **Roll only** mode.
 
 #### Keyboard shortcuts {#keyboard-shortcuts}
 
@@ -1036,6 +1039,13 @@ it takes a couple of minutes where transcribing a score takes seconds.
   you're asked whether to extract them again, which is worth doing after changing the method in Settings. Choosing
   another recording takes its words in the same way, and a recording with none clears the last one's. Words you typed
   or edited stay unless you agree to replace them.
+- **Online studio lyrics (LRCLIB) and style prompt.** When **Studio lyrics lookup (LRCLIB)** is enabled in Settings,
+  Yeufonic checks the online LRCLIB database by artist, title, and duration, verifies the words against Whisper, and
+  splices in any sung refrains that LRCLIB omitted when Whisper and the vocal score both confirm them. For the best
+  lookup results, name the recording file `Artist - Song Title` (for example, `The Harbour Band - Glass Orchard.flac`)
+  or keep its artist and title tags filled in. If a song is matched on LRCLIB and a style writer (local Gemma or an
+  external LLM) is available, Yeufonic asks whether you would like to **Write style** automatically using the matched
+  artist and track name to fill the cover's Style box.
 
 Expect a good draft rather than a transcript. Measured against the real words of two songs, Whisper got **1.5% of
 words wrong** on one and **25%** on the other, where lead and backing vocals sing over each other in the last chorus.
