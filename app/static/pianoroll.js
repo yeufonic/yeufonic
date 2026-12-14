@@ -2969,11 +2969,13 @@
         }
       }
       // The score's first sounding beat: align pickup phase to the audio's first downbeat when present,
-      // matching aligner.beat_clock.
+      // matching aligner.beat_clock.  An explicit timing.anchor (solved from heard words when opening bars are
+      // empty) overrides the default first-sound anchor.
       var beatsPerBar = Math.max(1, Math.round(ticksPerBar / ticksPerBeat));
-      var anchor = Math.round(firstTick / ticksPerBeat);
+      var hasAnchorOverride = Boolean(timing && !Array.isArray(timing) && typeof timing.anchor === 'number' && isFinite(timing.anchor));
+      var anchor = hasAnchorOverride ? timing.anchor : Math.round(firstTick / ticksPerBeat);
       var nextBar = Math.ceil(firstTick / ticksPerBar) * beatsPerBar;
-      if (downbeats.length) {
+      if (!hasAnchorOverride && downbeats.length) {
         var d0 = 0, dBest = Infinity;
         for (var dbi = 0; dbi < beats.length; dbi++) {
           var dist = Math.abs(beats[dbi] - downbeats[0]);
@@ -2986,6 +2988,9 @@
       }
       var n = beats.length;
       return {
+        anchor: anchor,
+        beatsPerBar: beatsPerBar,
+        beats: beats,
         toAudio: function (tick) {
           var k = tick / ticksPerBeat - anchor;
           if (k <= 0) { return beats[0] + k * (beats[1] - beats[0]); }
@@ -4048,6 +4053,78 @@
         }
       }
       if (!pairs.length) { return 0; }
+
+      // When a score opens with one or more empty bars before its first transcribed note, recordings and renders may
+      // still play some or all of those intro bars ahead of it: pick the best bar-aligned anchor (aligner.solve_beat_anchor).
+      var hasExplicitAnchor = Boolean(beats && !Array.isArray(beats) && typeof beats.anchor === 'number' && isFinite(beats.anchor));
+      if (!hasExplicitAnchor && map.beats && map.beats.length > 1 && map.anchor >= map.beatsPerBar && pairs.length >= 3) {
+        var bpbA = map.beatsPerBar;
+        var defAnc = map.anchor;
+        var candMap = {};
+        candMap[0] = true;
+        candMap[defAnc] = true;
+        for (var stp = 0; stp <= defAnc; stp += bpbA) { candMap[stp] = true; }
+        for (var ad = defAnc - bpbA; ad > 0; ad -= bpbA) { candMap[ad] = true; }
+        var candsA = Object.keys(candMap).map(Number).sort(function (x, y) { return x - y; });
+        var matchedW = pairs.map(function (p) {
+          var sw = said[p[1]];
+          return [sw.t, Math.max(sw.t + 0.15, sw.end)];
+        });
+        var firstN = Math.min(5, vocalNotes.length);
+        var selfRoll = this;
+        function scoreAnchorCand(anc) {
+          var cm = selfRoll._timeMap({ beats: map.beats, anchor: anc }, true);
+          var gTimes = new Array(vocalNotes.length);
+          var t0 = matchedW[0][0], t1 = matchedW[matchedW.length - 1][1];
+          for (var gi = 0; gi < vocalNotes.length; gi++) {
+            var gs = cm.toAudio(vocalNotes[gi].startTick);
+            var ge = Math.max(gs + 0.15, cm.toAudio(vocalNotes[gi].startTick + vocalNotes[gi].durationTicks));
+            gTimes[gi] = [gs, ge];
+            if (gs < t0) { t0 = gs; }
+            if (ge > t1) { t1 = ge; }
+          }
+          var nb = Math.max(1, Math.floor((t1 - t0) / 0.2) + 2);
+          if (nb > 25000) { return -1e9; }
+          var gBin = new Uint8Array(nb), wBin = new Uint8Array(nb);
+          for (var gi2 = 0; gi2 < gTimes.length; gi2++) {
+            var lo = Math.max(0, Math.floor((gTimes[gi2][0] - 0.15 - t0) / 0.2));
+            var hi = Math.min(nb, Math.floor((gTimes[gi2][1] + 0.15 - t0) / 0.2) + 1);
+            for (var bi = lo; bi < hi; bi++) { gBin[bi] = 1; }
+          }
+          for (var wi = 0; wi < matchedW.length; wi++) {
+            var wlo = Math.max(0, Math.floor((matchedW[wi][0] - 0.15 - t0) / 0.2));
+            var whi = Math.min(nb, Math.floor((matchedW[wi][1] + 0.15 - t0) / 0.2) + 1);
+            for (var wbi = wlo; wbi < whi; wbi++) { wBin[wbi] = 1; }
+          }
+          var inter = 0, union = 0;
+          for (var u = 0; u < nb; u++) {
+            if (gBin[u] && wBin[u]) { inter++; }
+            if (gBin[u] || wBin[u]) { union++; }
+          }
+          var iou = union ? (inter / union) : 0;
+          var firstErr = 0;
+          for (var fi = 0; fi < firstN; fi++) {
+            var ft = gTimes[fi][0], bestD = Infinity;
+            for (var wi2 = 0; wi2 < matchedW.length; wi2++) {
+              var dd = Math.abs(ft - matchedW[wi2][0]);
+              if (dd < bestD) { bestD = dd; }
+            }
+            firstErr += bestD;
+          }
+          firstErr /= firstN;
+          return iou - 0.15 * Math.min(3.0, firstErr);
+        }
+        var defScore = scoreAnchorCand(defAnc);
+        var bestAnc = defAnc, bestScore = defScore;
+        for (var ciA = 0; ciA < candsA.length; ciA++) {
+          if (candsA[ciA] === defAnc) { continue; }
+          var scA = scoreAnchorCand(candsA[ciA]);
+          if (scA > bestScore) { bestScore = scA; bestAnc = candsA[ciA]; }
+        }
+        if (bestAnc !== defAnc && bestScore > defScore + 0.05) {
+          map = this._timeMap({ beats: map.beats, anchor: bestAnc }, true);
+        }
+      }
 
       var noteTimes = vocalNotes.map(function (n) { return map.toAudio(n.startTick); });
       var tLo = noteTimes[0] - 4.0, tHi = noteTimes[noteTimes.length - 1] + 4.0;

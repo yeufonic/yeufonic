@@ -7097,28 +7097,62 @@ async def source_heard_words(source_id: str, hear: int = 0):
 async def source_beats(source_id: str) -> dict:
     """Detected beat and downbeat times (seconds) for a recording, cached beside it: the piano roll lines a cover's
     score up with the recording it came from by them."""
-    source = one("SELECT stored_path, filename FROM sources WHERE id = ?", (source_id,))
+    source = one("SELECT stored_path, filename, abc, lyrics FROM sources WHERE id = ?", (source_id,))
     if not source or not Path(source["stored_path"]).exists():
         raise HTTPException(404, "no audio for this source")
     if (source.get("filename") or "").lower().endswith((".mid", ".midi")):
         raise HTTPException(400, "a MIDI file has no audio to find beats in")
     try:
-        return await asyncio.to_thread(clicktrack.detect_beats, Path(source["stored_path"]))
+        data = dict(await asyncio.to_thread(clicktrack.detect_beats, Path(source["stored_path"])))
     except clicktrack.ClickTrackError as exc:
         raise HTTPException(400, str(exc)) from None
+    words = library.heard_words(Path(source["stored_path"]))
+    if words and source.get("abc") and source.get("lyrics"):
+        anchor = aligner.solve_score_anchor(source["abc"], source["lyrics"], words,
+                                            data.get("beats") or [], data.get("downbeats"))
+        if anchor is not None:
+            data["anchor"] = anchor
+    return data
 
 
 @app.get("/api/takes/{take_id}/beats")
 async def take_beats(take_id: str) -> dict:
     """Detected beat and downbeat times (seconds) for a take, cached beside the audio."""
-    take = one("SELECT audio_path, abc FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT audio_path, abc, lyrics, source_id FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
     hint = clicktrack.parse_abc_bpm(take["abc"])
     try:
-        return await asyncio.to_thread(clicktrack.detect_beats, Path(take["audio_path"]), hint_bpm=hint)
+        data = dict(await asyncio.to_thread(clicktrack.detect_beats, Path(take["audio_path"]), hint_bpm=hint))
     except clicktrack.ClickTrackError as exc:
         raise HTTPException(400, str(exc)) from None
+    anchor = None
+    if take.get("abc") and take.get("lyrics"):
+        vocal = jobs.harmony_parts(Path(take["audio_path"])) / "vocal.flac"
+        heard = jobs.words_heard(vocal)
+        if heard:
+            t_words = [w for seg in (heard.get("segments") or []) for w in (seg.get("words") or [])]
+            if t_words:
+                anchor = aligner.solve_score_anchor(take["abc"], take["lyrics"], t_words,
+                                                    data.get("beats") or [], data.get("downbeats"))
+        if anchor is None and take.get("source_id"):
+            src = one("SELECT stored_path, abc, lyrics FROM sources WHERE id = ?", (take["source_id"],))
+            if src and src.get("stored_path"):
+                sp = Path(src["stored_path"])
+                s_words = library.heard_words(sp)
+                sb_file = clicktrack.beats_cache_path(sp)
+                if s_words and sb_file.is_file():
+                    try:
+                        sb = json.loads(sb_file.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        sb = None
+                    if sb and sb.get("beats"):
+                        anchor = aligner.solve_score_anchor(src.get("abc") or take["abc"],
+                                                            src.get("lyrics") or take["lyrics"],
+                                                            s_words, sb["beats"], sb.get("downbeats"))
+    if anchor is not None:
+        data["anchor"] = anchor
+    return data
 
 
 # ------------------------------------------------------------------ a take's recipe (#58)

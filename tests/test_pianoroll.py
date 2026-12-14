@@ -2204,3 +2204,52 @@ def test_split_channels_pans_midi_left_and_audio_right_only_during_along_playbac
     assert data["onNone"] == {"active": False, "midiPan": 0, "audioPan": 0}
     assert data["stopped"] == {"active": False, "midiPan": 0, "audioPan": 0}
     assert data["toggledOff"] == {"active": False, "midiPan": 0, "audioPan": 0}
+
+
+def test_time_map_anchor_override_and_match_to_heard_opening_intro():
+    """Explicit timing.anchor shifts _timeMap to the solved opening anchor, and matchToHeard automatically solves the
+    anchor when a score opens with empty bars whose intro is played in the audio."""
+    abc = (
+        "X:1\nM:2/4\nL:1/32\nQ:1/4=60\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:C\n"
+        "% intro\n"
+        "V: Vocal\n"
+        "Z3|z16|z16|z16|\n"
+        "V: Ins\n"
+        "Z3|C16|D16|E16|\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "Z4|\n"
+    )
+    beats = [float(i) for i in range(24)]
+    heard = [
+        [10.0, 10.8, "red"], [11.0, 11.8, "moon"],
+        [12.0, 12.8, "calm"], [13.0, 13.8, "sea"],
+        [14.0, 14.8, "warm"], [15.0, 15.8, "wind"],
+        [16.0, 16.8, "soft"], [17.0, 17.8, "light"],
+    ]
+    lyrics = "[Verse]\nred moon\ncalm sea\nwarm wind\nsoft light\n"
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    const tmDef = PianoRoll._timeMap({{ beats: {json.dumps(beats)} }}, true);
+    const tmAnc = PianoRoll._timeMap({{ beats: {json.dumps(beats)}, anchor: 2 }}, true);
+    const matched = PianoRoll.matchToHeard({json.dumps(heard)}, {json.dumps(lyrics)}, {{ beats: {json.dumps(beats)} }}, 0.6, true);
+    console.log(JSON.stringify({{
+      defT0: tmDef.toAudio(v[0].startTick),
+      ancT0: tmAnc.toAudio(v[0].startTick),
+      matched,
+      words: v.map(n => n.lyric || '')
+    }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["defT0"] - 6.0) < 1e-6
+    assert abs(data["ancT0"] - 10.0) < 1e-6
+    assert data["matched"] == 8
+    assert data["words"] == ["red", "moon", "calm", "sea", "warm", "wind", "soft", "light"]

@@ -3021,7 +3021,11 @@ window.rollAlong = function (mode) {
     if (ROLL_ALONG_BEATS[sid]) { return { url: url, beats: ROLL_ALONG_BEATS[sid] }; }   // {beats, downbeats}
     statusLine(t('Finding the recording\u2019s beats\u2026'), 'wait');
     return api('/api/sources/' + encodeURIComponent(sid) + '/beats').then(function (data) {
-      ROLL_ALONG_BEATS[sid] = { beats: (data && data.beats) || [], downbeats: (data && data.downbeats) || [] };
+      ROLL_ALONG_BEATS[sid] = {
+        beats: (data && data.beats) || [],
+        downbeats: (data && data.downbeats) || [],
+        anchor: (data && typeof data.anchor === 'number') ? data.anchor : undefined
+      };
       statusLine('', '');
       return { url: url, beats: ROLL_ALONG_BEATS[sid] };
     }, function (err) {
@@ -3065,7 +3069,13 @@ function rollTakeBeats(take) {
   statusLine(t('Finding the take\u2019s beats\u2026'), 'wait');
   return api('/api/takes/' + encodeURIComponent(take.id) + '/beats').then(function (data) {
     statusLine('', '');
-    var found = data && data.beats && data.beats.length > 1 ? { beats: data.beats, downbeats: data.downbeats || [] } : null;
+    var found = data && data.beats && data.beats.length > 1
+      ? {
+          beats: data.beats,
+          downbeats: data.downbeats || [],
+          anchor: typeof data.anchor === 'number' ? data.anchor : undefined
+        }
+      : null;
     if (found) { ROLL_ALONG_BEATS[key] = found; }
     return found;
   }, function () {

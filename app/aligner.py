@@ -667,8 +667,23 @@ def normalize_beats(beats: list[float], downbeats: list[float] | None = None,
     return list(beats)
 
 
+def _default_beat_anchor(first_tick: float, ticks_per_bar: int, beats: list[float],
+                         downbeats: list[float] | None = None) -> int:
+    per_beat = 4
+    beats_per_bar = max(1, round(ticks_per_bar / per_beat))
+    anchor = round(first_tick / per_beat)
+    next_bar = -(-first_tick // ticks_per_bar) * beats_per_bar
+    if downbeats and beats:
+        d0 = min(range(len(beats)), key=lambda i: abs(beats[i] - downbeats[0]))
+        if d0 < beats_per_bar and anchor % beats_per_bar != 0:
+            cand = next_bar - d0
+            if abs(cand - anchor) <= 2:
+                anchor = cand
+    return int(anchor)
+
+
 def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbeats: list[float] | None = None,
-               score_bpm: float | None = None):
+               score_bpm: float | None = None, anchor_override: float | None = None):
     """A score's ticks (sixteenths) as seconds in the audio whose beats are `beats`: the score's first sounding beat
     is lined up with the audio's beats (and its first downbeat on a pickup), as the piano roll's Play with lines them
     up (pianoroll.js _timeMap).  Double-time and half-time beat tracks are normalized to `score_bpm`.  None without
@@ -677,15 +692,9 @@ def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbe
     if not beats or len(beats) < 2:
         return None
     per_beat = 4
-    beats_per_bar = max(1, round(ticks_per_bar / per_beat))
-    anchor = round(first_tick / per_beat)
-    next_bar = -(-first_tick // ticks_per_bar) * beats_per_bar
-    if downbeats:
-        d0 = min(range(len(beats)), key=lambda i: abs(beats[i] - downbeats[0]))
-        if d0 < beats_per_bar and anchor % beats_per_bar != 0:
-            cand = next_bar - d0
-            if abs(cand - anchor) <= 2:
-                anchor = cand
+    anchor = float(anchor_override) if anchor_override is not None else float(
+        _default_beat_anchor(first_tick, ticks_per_bar, beats, downbeats)
+    )
     n = len(beats)
 
     def seconds(tick: float) -> float:
@@ -697,6 +706,190 @@ def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbe
         i = int(k)
         return beats[i] + (k - i) * (beats[i + 1] - beats[i])
     return seconds
+
+
+def solve_beat_anchor(groups: list[dict[str, Any]], lines: list[str], heard: list, first_tick: float,
+                      ticks_per_bar: int, beats: list[float], downbeats: list[float] | None = None,
+                      score_bpm: float | None = None) -> int | None:
+    """When a score opens with one or more empty bars before its first transcribed note (`first_tick >= ticks_per_bar`),
+    recordings and renders may still play some or all of those intro bars (drums, ambient pad, count-in) ahead of that
+    note.  Tests bar-aligned anchors in `[0 .. default_anchor]` against the matched heard words and returns the winning
+    beat anchor when it clearly beats `default_anchor`, or None to keep `default_anchor`."""
+    norm_beats = normalize_beats(beats, downbeats, score_bpm)
+    if not groups or not lines or not heard or len(norm_beats) < 2:
+        return None
+    beats_per_bar = max(1, round(ticks_per_bar / 4))
+    default_anchor = _default_beat_anchor(first_tick, ticks_per_bar, norm_beats, downbeats)
+    if default_anchor < beats_per_bar:
+        return None
+    wkeys: list[str] = []
+    for line in lines:
+        cur = ""
+        for tok in tokenize_lyric_lines([line]):
+            cur += tok.rstrip("-")
+            if not tok.endswith("-"):
+                k = _heard_key(cur)
+                if k:
+                    wkeys.append(k)
+                cur = ""
+        if cur:
+            k = _heard_key(cur)
+            if k:
+                wkeys.append(k)
+    said: list[tuple[float, float, str]] = []
+    for h in heard:
+        try:
+            st, en, key = float(h[0]), float(h[1]), _heard_key(str(h[2]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        if key:
+            said.append((st, max(st + 0.15, en), key))
+    if not wkeys or not said:
+        return None
+    pairs = align_word_keys(wkeys, [s[2] for s in said])
+    if len(pairs) < 3:
+        return None
+    matched_w = [(said[b][0], said[b][1]) for _, b in pairs]
+    # Candidate anchors: bar-aligned steps downward from default_anchor, plus 0..default_anchor by beats_per_bar.
+    cand_set = {0, default_anchor}
+    for step in range(0, default_anchor + 1, beats_per_bar):
+        cand_set.add(step)
+    a_down = default_anchor - beats_per_bar
+    while a_down > 0:
+        cand_set.add(a_down)
+        a_down -= beats_per_bar
+    cands = sorted(cand_set)
+    first_groups = groups[:min(5, len(groups))]
+
+    def score_cand(anc: int) -> float:
+        clk = beat_clock(first_tick, ticks_per_bar, norm_beats, downbeats, anchor_override=anc)
+        if not clk:
+            return -1e9
+        g_times = [(clk(g["start"]), max(clk(g["start"]) + 0.15, clk(g["end"]))) for g in groups]
+        t0 = min(g_times[0][0], matched_w[0][0])
+        t1 = max(g_times[-1][1], matched_w[-1][1])
+        nb = max(1, int((t1 - t0) / 0.2) + 2)
+        if nb > 25000:
+            return -1e9
+        g_bin = bytearray(nb)
+        w_bin = bytearray(nb)
+        for a, b in g_times:
+            lo = max(0, int((a - 0.15 - t0) / 0.2))
+            hi = min(nb, int((b + 0.15 - t0) / 0.2) + 1)
+            for idx in range(lo, hi):
+                g_bin[idx] = 1
+        for a, b in matched_w:
+            lo = max(0, int((a - 0.15 - t0) / 0.2))
+            hi = min(nb, int((b + 0.15 - t0) / 0.2) + 1)
+            for idx in range(lo, hi):
+                w_bin[idx] = 1
+        inter = sum(1 for x, y in zip(g_bin, w_bin) if x and y)
+        union = sum(1 for x, y in zip(g_bin, w_bin) if x or y)
+        iou = (inter / union) if union else 0.0
+        first_err = sum(
+            min(abs(clk(g["start"]) - wt) for wt, _ in matched_w) for g in first_groups
+        ) / len(first_groups)
+        return iou - 0.15 * min(3.0, first_err)
+
+    default_score = score_cand(default_anchor)
+    best_anc, best_score = default_anchor, default_score
+    for anc in cands:
+        if anc == default_anchor:
+            continue
+        sc = score_cand(anc)
+        if sc > best_score:
+            best_score = sc
+            best_anc = anc
+    if best_anc != default_anchor and best_score > default_score + 0.05:
+        log.info("Adjusted opening beat anchor from %d to %d (score %.3f vs %.3f)",
+                 default_anchor, best_anc, best_score, default_score)
+        return best_anc
+    return None
+
+
+def solve_score_anchor(abc_text: str, lyrics_text: str, heard: list, beats: list[float],
+                       downbeats: list[float] | None = None) -> int | None:
+    """Solve the opening beat anchor for an ABC score against cached heard words and beats, or None when the default
+    first-sound anchor already fits."""
+    if not abc_text or not lyrics_text or not heard or not beats or len(beats) < 2:
+        return None
+    lyric_sections = sung_sections(lyrics_text)
+    if not lyric_sections:
+        return None
+    lines = abc_text.splitlines()
+    ticks_per_bar = 16
+    for l in lines:
+        if l.startswith("M:"):
+            ticks_per_bar = max(1, round(_meter_ticks(l[2:], 16.0)))
+            break
+    unit = 16.0 / 8
+    for l in lines:
+        m = re.match(r"L:\s*(\d+)\s*/\s*(\d+)", l)
+        if m and int(m.group(2)):
+            unit = 16.0 * int(m.group(1)) / int(m.group(2))
+            break
+    tok_re = re.compile(
+        r'\"([^\"]*)\"|([zZ])([\d/]*)|\[([^\]]+)\]([\d/]*)(-?)|([_^=]*[A-Ga-g][,\']*)([\d/]*)(-?)'
+    )
+    first_tick = _first_sound(lines, ticks_per_bar, unit, tok_re)
+    if round(first_tick / 4.0) < max(1, round(ticks_per_bar / 4)):
+        return None
+    curr_voice, curr_tick, vocal_tpb = None, 0.0, float(ticks_per_bar)
+    vocal_notes: list[dict[str, Any]] = []
+    for l in lines:
+        raw = l.strip()
+        if not raw or raw.startswith(("%", "w:", "W:")):
+            continue
+        if raw.startswith("V:"):
+            vm = re.match(r"^V:\s*(\S+)", raw)
+            if vm:
+                curr_voice = vm.group(1)
+            continue
+        if re.match(r"^[A-Za-z]:", raw):
+            if raw.startswith("M:") and curr_voice in (None, "Vocal"):
+                vocal_tpb = _meter_ticks(raw[2:], vocal_tpb)
+            continue
+        if curr_voice != "Vocal":
+            continue
+        for b_str in [b.strip() for b in raw.split("|") if b.strip()]:
+            b_start = curr_tick
+            b_tpb = vocal_tpb
+            cur_t = 0.0
+            saw_z = False
+            for tm in tok_re.finditer(b_str):
+                if tm.group(1):
+                    pass
+                elif tm.group(2):
+                    if tm.group(2) == "Z":
+                        cur_t += _written_length(tm.group(3)) * b_tpb
+                        saw_z = True
+                    else:
+                        cur_t += _written_length(tm.group(3)) * unit
+                elif tm.group(4):
+                    if re.match(r"[A-Za-z]:", tm.group(4)):
+                        if tm.group(4).startswith("M:"):
+                            b_tpb = _meter_ticks(tm.group(4)[2:], b_tpb)
+                            vocal_tpb = b_tpb
+                        continue
+                    inner = re.search(r"[A-Ga-g][,\']*([\d/]+)", tm.group(4))
+                    c_dur = _written_length(tm.group(5)) * (_written_length(inner.group(1)) if inner else 1.0) * unit
+                    vocal_notes.append({"start_tick": b_start + cur_t, "dur": c_dur, "tied": tm.group(6) == "-"})
+                    cur_t += c_dur
+                elif tm.group(7):
+                    n_dur = _written_length(tm.group(8)) * unit
+                    vocal_notes.append({"start_tick": b_start + cur_t, "dur": n_dur, "tied": tm.group(9) == "-"})
+                    cur_t += n_dur
+            curr_tick = b_start + (cur_t if saw_z else b_tpb)
+    if not vocal_notes:
+        return None
+    vocal_notes.sort(key=lambda n: n["start_tick"])
+    for ni in range(1, len(vocal_notes)):
+        prev_n, curr_n = vocal_notes[ni - 1], vocal_notes[ni]
+        if prev_n.get("tied") and abs(curr_n["start_tick"] - (prev_n["start_tick"] + prev_n["dur"])) < 1e-6:
+            curr_n["tied_from_prev"] = True
+    timed_lines = [ln for sec in lyric_sections for ln in sec["lines"]]
+    return solve_beat_anchor(_note_groups(vocal_notes), timed_lines, heard, first_tick, ticks_per_bar,
+                             beats, downbeats, _score_bpm(lines))
 
 
 def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: list, seconds,
@@ -1135,7 +1328,12 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
                         vocal_notes.append(note_obj)
                         cur_t += n_dur
                 bar_to_notes[b_num] = b_notes
-                curr_tick = b_start + (cur_t if saw_z_bar else b_tpb)
+                if saw_z_bar and b_tpb > 0:
+                    z_bars = max(1, int(round(cur_t / b_tpb)))
+                    curr_bar += z_bars - 1
+                    curr_tick = b_start + cur_t
+                else:
+                    curr_tick = b_start + b_tpb
             parsed_lines.append(("music_vocal", l, line_bar_indices))
         else:
             parsed_lines.append(("music_other", l, None))
@@ -1287,16 +1485,24 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
             all_lines.extend(lsi["lines"])
         assigned_count += assign_lyrics_to_vocal_notes(all_lines, vocal_notes, ticks_per_bar)
 
-    clock = beat_clock(_first_sound(lines, ticks_per_bar, unit, tok_re), ticks_per_bar,
-                       heard.get("beats") or [], heard.get("downbeats"),
-                       _score_bpm(lines)) if heard and heard.get("words") else None
-    if clock:
-        timed_lines: list[str] = []
-        owners: list[int] = []
+    first_tick = _first_sound(lines, ticks_per_bar, unit, tok_re) if heard and heard.get("words") else 0.0
+    score_bpm_val = _score_bpm(lines) if heard and heard.get("words") else None
+    groups_for_heard = _note_groups(vocal_notes) if heard and heard.get("words") else []
+    timed_lines: list[str] = []
+    owners: list[int] = []
+    if heard and heard.get("words"):
         for li, lsec in enumerate(lyric_sections):
             timed_lines.extend(lsec["lines"])
             owners.extend([li] * len(lsec["lines"]))
-        if place_heard_words(_note_groups(vocal_notes), timed_lines, heard["words"], clock, owners, ticks_per_bar):
+    solved_anchor = solve_beat_anchor(
+        groups_for_heard, timed_lines, heard["words"], first_tick, ticks_per_bar,
+        heard.get("beats") or [], heard.get("downbeats"), score_bpm_val,
+    ) if heard and heard.get("words") else None
+    clock = beat_clock(first_tick, ticks_per_bar,
+                       heard.get("beats") or [], heard.get("downbeats"),
+                       score_bpm_val, anchor_override=solved_anchor) if heard and heard.get("words") else None
+    if clock:
+        if place_heard_words(groups_for_heard, timed_lines, heard["words"], clock, owners, ticks_per_bar):
             # The sections are named from where each one's words are now sung.
             bar_to_section_tag.clear()
             lyric_starts.clear()

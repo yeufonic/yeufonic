@@ -342,3 +342,37 @@ def test_sandwiched_gap_does_not_transfer_hallucinated_times_across_long_solo():
     bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
     assert "soft" not in bars[0] and "call" not in bars[0]
     assert bars[6] == ["soft", "call"]
+
+
+def test_opening_empty_bars_solve_anchor_when_audio_plays_intro_before_first_note():
+    """When a score opens with empty bars (e.g. ambient pad before the first transcribed note), solve_score_anchor and
+    align_lyrics_to_abc recover the true beat anchor instead of pinning the first note onto beat 0."""
+    abc = (
+        "X:1\nM:2/4\nL:1/32\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% intro\n"
+        "V: Vocal\n"
+        "Z3|z16|z16|z16|\n"
+        "V: Ins\n"
+        "Z3|C16|D16|E16|\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "Z4|\n"
+    )
+    # 60 BPM (1s/beat), M:2/4 (2 beats/bar): first transcribed note is bar 4 (beat 6), first vocal is bar 7 (beat 12).
+    # Audio plays 2 intro bars (4 beats) before bar 4 enters at beat 4 -> true anchor = 2 (bar 7 vocal at beat 10 = 10s).
+    beats = [float(i) for i in range(24)]
+    heard = [
+        [10.0, 10.8, "red"], [11.0, 11.8, "moon"],
+        [12.0, 12.8, "calm"], [13.0, 13.8, "sea"],
+        [14.0, 14.8, "warm"], [15.0, 15.8, "wind"],
+        [16.0, 16.8, "soft"], [17.0, 17.8, "light"],
+    ]
+    lyrics = "[Verse]\nred moon\ncalm sea\nwarm wind\nsoft light\n"
+    assert aligner.solve_score_anchor(abc, lyrics, heard, beats) == 2
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert bars == [["red", "moon"], ["calm", "sea"], ["warm", "wind"], ["soft", "light"]]
