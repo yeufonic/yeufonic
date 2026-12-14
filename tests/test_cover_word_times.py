@@ -425,3 +425,32 @@ def test_piecewise_anchors_recover_bar_drop_across_long_interlude():
     assert [b.strip().split() for b in w_lines[1][2:].split("|")[:-1]] == [
         ["bright", "star"], ["dark", "sky"], ["blue", "wave"], ["high", "tide"]
     ]
+
+
+def test_parenthesized_echoes_land_on_transcribed_notes_while_spoken_lines_over_rests_drop():
+    """Parenthesized phrases heard on transcribed vocal notes render in balanced parentheses; spoken parenthesized
+    lines over rests are cleanly dropped without displacing lead lyrics."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|z16|g4a4z8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|\n"
+    )
+    # Bar 0 (0..4s): lead "red sky blue sea"; bar 1 (4..8s): silent rest with spoken "(quiet voice)";
+    # bar 2 (8..10s): 2 transcribed vocal notes with sung echo "(soft call)".
+    beats = [float(i) for i in range(16)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"], [3.0, 3.8, "sea"],
+        [5.0, 5.8, "quiet"], [6.0, 6.8, "voice"],
+        [8.0, 8.8, "soft"], [9.0, 9.8, "call"],
+    ]
+    lyrics = "[Verse]\nred sky blue sea\n(quiet voice)\n(soft call)\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(ln for ln in fitted.splitlines() if ln.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert bars[0] == ["red", "sky", "blue", "sea"]
+    assert bars[1] == []
+    assert bars[2] == ["(soft", "call)"]

@@ -2317,3 +2317,37 @@ def test_time_map_piecewise_anchors_roundtrip_and_match_to_heard_post_interlude(
         "red", "moon", "calm", "sea", "warm", "wind", "soft", "light",
         "bright", "star", "dark", "sky", "blue", "wave", "high", "tide",
     ]
+
+
+def test_match_to_heard_places_parenthesized_echoes_on_notes_and_drops_spoken_rests():
+    """JS matchToHeard mirrors Python: sung parenthesized echoes appear in balanced parentheses on their notes while
+    spoken parenthesized lines over rests are cleanly dropped."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|z16|g4a4z8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|\n"
+    )
+    beats = [float(i) for i in range(16)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"], [3.0, 3.8, "sea"],
+        [5.0, 5.8, "quiet"], [6.0, 6.8, "voice"],
+        [8.0, 8.8, "soft"], [9.0, 9.8, "call"],
+    ]
+    lyrics = "[Verse]\nred sky blue sea\n(quiet voice)\n(soft call)\n"
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const matched = PianoRoll.matchToHeard({json.dumps(heard)}, {json.dumps(lyrics)}, {{ beats: {json.dumps(beats)} }}, 0.6, true);
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{ matched, words: v.map(n => n.lyric || '') }}));
+    """
+    data = run_node_script(js)
+    assert data["matched"] == 6
+    assert data["words"] == ["red", "sky", "blue", "sea", "(soft", "call)"]

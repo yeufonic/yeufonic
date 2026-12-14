@@ -3986,25 +3986,49 @@
       var perSixteenth = 16 / (this.model.unitLength || 16);
       function norm(s) { return String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z']/g, '').replace(/^'+|'+$/g, ''); }
 
-      // The lyric words, each with its syllables as the score's word lines write them.
+      // The lyric words, each with its syllables as the score's word lines write them.  Parenthesized spans are kept
+      // as optional words (inParen = true) so sung echoes with transcribed notes show in parentheses while spoken
+      // lines over rests drop cleanly (matching aligner.place_heard_words).
       var lines = [];
       sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s) { lines = lines.concat(s.lines); });
       var words = [];
       lines.forEach(function (line, li) {
-        var toks = tokenizeLyricLines([line]);
-        var cur = null;
-        for (var ti = 0; ti < toks.length; ti++) {
-          var tok = toks[ti];
-          if (!cur) { cur = { sylls: [], text: '', line: li, lineStart: ti === 0, lineEnd: false }; words.push(cur); }
-          cur.sylls.push(tok);
-          cur.text += tok.replace(/-$/, '');
-          if (!/-$/.test(tok)) { cur.lineEnd = (ti === toks.length - 1); cur = null; }
+        var lineWords = [];
+        var spanSeq = 0;
+        var segs = String(line || '').split(/(\([^)]*\))/);
+        for (var sgi = 0; sgi < segs.length; sgi++) {
+          var seg = segs[sgi];
+          if (!seg) { continue; }
+          var inParen = seg.charAt(0) === '(' && seg.charAt(seg.length - 1) === ')';
+          var body = inParen ? seg.slice(1, -1) : seg;
+          var spanId = inParen ? (li + ':' + (spanSeq++)) : null;
+          var wre = /([^\s-]+-?)/g;
+          var wm;
+          while ((wm = wre.exec(body)) !== null) {
+            var rawTok = wm[1].trim();
+            if (!rawTok || rawTok === '-') { continue; }
+            var syls = splitWordSyllables(rawTok);
+            if (!syls.length) { continue; }
+            lineWords.push({
+              sylls: syls.slice(),
+              text: syls.map(function (x) { return x.replace(/-$/, ''); }).join(''),
+              line: li,
+              inParen: inParen,
+              parenSpan: spanId,
+              lineStart: false,
+              lineEnd: false
+            });
+          }
         }
-        if (cur) { cur.lineEnd = true; }
+        if (lineWords.length) {
+          lineWords[0].lineStart = true;
+          lineWords[lineWords.length - 1].lineEnd = true;
+          for (var lwi = 0; lwi < lineWords.length; lwi++) { words.push(lineWords[lwi]); }
+        }
       });
       words.forEach(function (w) {
         w.key = norm(w.text);
-        var lastS = w.sylls[w.sylls.length - 1].replace(/-$/, '');
+        var lastS = w.sylls[w.sylls.length - 1].replace(/[-)]+$/, '');
         w.punct = /[,.;:!?]$/.test(lastS);
       });
       var said = [];
@@ -4257,8 +4281,11 @@
       words.forEach(function (w) {
         var from = sylls.length;
         var conf = w.conf || 0;
-        var out = DROP * w.sylls.length + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0));
+        var inParen = Boolean(w.inParen);
         var m = w.sylls.length;
+        var out = inParen
+          ? (conf > 0 ? 0.55 * m : 0)
+          : (DROP * m + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0)));
         var dur = conf > 0 ? (w.end - w.at) : 0;
         var winEnd = (conf > 0 && dur > 0.35 + 0.25 * m) ? Math.max(w.at, w.end - 0.12 * (m - 1)) : undefined;
         w.sylls.forEach(function (s, idx) {
@@ -4271,6 +4298,7 @@
           }
           sylls.push({
             text: s, at: at, we: we, weight: weight, line: w.line,
+            inParen: inParen, parenSpan: w.parenSpan,
             lineStart: w.lineStart && idx === 0,
             lineEnd: w.lineEnd && idx === m - 1,
             punct: w.punct && idx === m - 1,
@@ -4282,7 +4310,7 @@
       var known = [];
       for (var si = 0; si < sylls.length; si++) { if (sylls[si].at !== undefined) { known.push(si); } }
       for (si = 0; si < sylls.length; si++) {
-        if (sylls[si].at !== undefined) { continue; }
+        if (sylls[si].at !== undefined || sylls[si].inParen) { continue; }
         var bef = -1, aft = -1;
         for (var ki = 0; ki < known.length; ki++) {
           if (known[ki] < si) { bef = known[ki]; }
@@ -4352,12 +4380,31 @@
       // With `far` (seconds): words heard far from every note mean a score not in the audio's time, and nothing is
       // changed (-1), as the server's aligner does for a cover (place_heard_words).
       if (far) {
-        var misses = placed.filter(function (p) { return sylls[p[0]].weight >= 0.75; })
+        var leadWords = words.filter(function (w) { return !w.inParen; }).length || words.length;
+        var misses = placed.filter(function (p) { return sylls[p[0]].weight >= 0.75 && !sylls[p[0]].inParen; })
           .map(function (p) { return Math.abs(noteTimes[p[1]] - sylls[p[0]].at); }).sort(function (x, y) { return x - y; });
-        if (misses.length < Math.max(3, Math.floor(words.length / 4)) || misses[Math.floor(misses.length / 2)] > far) { return -1; }
+        if (misses.length < Math.max(3, Math.floor(leadWords / 4)) || misses[Math.floor(misses.length / 2)] > far) { return -1; }
       }
       for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
-      placed.forEach(function (p) { vocalNotes[p[1]].lyric = sylls[p[0]].text; });
+      var spanBounds = {};
+      placed.forEach(function (p) {
+        var sp = sylls[p[0]].parenSpan;
+        if (sp !== null && sp !== undefined) {
+          if (!spanBounds[sp]) { spanBounds[sp] = [p[0], p[0]]; }
+          else {
+            if (p[0] < spanBounds[sp][0]) { spanBounds[sp][0] = p[0]; }
+            if (p[0] > spanBounds[sp][1]) { spanBounds[sp][1] = p[0]; }
+          }
+        }
+      });
+      placed.forEach(function (p) {
+        var siP = p[0], tok = sylls[siP].text, sp = sylls[siP].parenSpan;
+        if (sp !== null && sp !== undefined) {
+          if (siP === spanBounds[sp][0]) { tok = '(' + tok; }
+          if (siP === spanBounds[sp][1]) { tok = tok + ')'; }
+        }
+        vocalNotes[p[1]].lyric = tok;
+      });
       if (silent) {
         this.renderAll();
       } else {

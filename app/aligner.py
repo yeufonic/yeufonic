@@ -1037,33 +1037,58 @@ def solve_score_anchor(abc_text: str, lyrics_text: str, heard: list, beats: list
     return int(round(anchors[0][1])) if anchors else None
 
 
+def _words_from_line_with_parens(line: str, line_idx: int) -> list[dict[str, Any]]:
+    """Split a lyric line into word dicts for timed matching, keeping parenthesized spans marked with a span id
+    (`paren_span`) so placed echoes render wrapped in balanced parentheses while spoken lines over rests drop."""
+    out: list[dict[str, Any]] = []
+    span_seq = 0
+    for seg in re.split(r"(\([^)]*\))", line or ""):
+        if not seg:
+            continue
+        in_paren = seg.startswith("(") and seg.endswith(")")
+        body = seg[1:-1] if in_paren else seg
+        span_id = (line_idx, span_seq) if in_paren else None
+        if in_paren:
+            span_seq += 1
+        for m in re.finditer(r"([^\s-]+-?)", body):
+            raw_tok = m.group(1).strip()
+            if not raw_tok or raw_tok == "-":
+                continue
+            sylls = split_word_syllables(raw_tok)
+            if not sylls:
+                continue
+            out.append({
+                "sylls": list(sylls),
+                "line": line_idx,
+                "in_paren": in_paren,
+                "paren_span": span_id,
+                "line_start": False,
+                "line_end": False,
+            })
+    if out:
+        out[0]["line_start"] = True
+        out[-1]["line_end"] = True
+    return out
+
+
 def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: list, seconds,
                       owners: list[int] | None = None, ticks_per_bar: int = 16) -> int:
     """Each syllable of `lines` on the note group it is heard sung on.  The lyric words are lined up with the heard
     ones ([[start, end, word], ...]) in order with phrase contiguity; misheard words sandwiched between matched
     anchors inherit the heard word times in that gap, multi-syllable words follow their [start, end] span, and a
-    gentle phrasing tie-breaker snaps missed words and small timing jitter to rests and barlines.  A word the
-    recording does not sing at all (a spoken part cut from it) is left off where putting it on would push the heard
-    words after it out of place (HEARD_DROP).  Groups sung to something the lyrics do not have (an ad-lib) are held
-    from the syllable before.  Returns the number of syllables placed; nothing is changed when too few of the words
-    are heard, or they are heard too far from the notes they would go on (HEARD_FAR)."""
+    gentle phrasing tie-breaker snaps missed words and small timing jitter to rests and barlines.  Parenthesized
+    backing/echo phrases are optional: placed in parentheses when heard on free transcribed notes, and cleanly left
+    off when spoken over rests.  A word the recording does not sing at all (a spoken part cut from it) is left off
+    where putting it on would push the heard words after it out of place (HEARD_DROP).  Groups sung to something the
+    lyrics do not have (an ad-lib) are held from the syllable before.  Returns the number of syllables placed; nothing
+    is changed when too few of the words are heard, or they are heard too far from the notes they would go on
+    (HEARD_FAR)."""
     words: list[dict[str, Any]] = []
     for li, line in enumerate(lines):
-        word = None
-        toks = tokenize_lyric_lines([line])
-        for ti, tok in enumerate(toks):
-            if word is None:
-                word = {"sylls": [], "line": li, "line_start": ti == 0, "line_end": False}
-                words.append(word)
-            word["sylls"].append(tok)
-            if not tok.endswith("-"):
-                word["line_end"] = (ti == len(toks) - 1)
-                word = None
-        if word is not None:
-            word["line_end"] = True
+        words.extend(_words_from_line_with_parens(line, li))
     for w in words:
         w["key"] = _heard_key("".join(t.rstrip("-") for t in w["sylls"]))
-        w["punct"] = w["sylls"][-1].rstrip("-")[-1:] in (",", ".", ";", ":", "!", "?")
+        w["punct"] = w["sylls"][-1].rstrip("-)")[-1:] in (",", ".", ";", ":", "!", "?")
     said = []
     for h in heard or []:
         try:
@@ -1115,9 +1140,14 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
     for w in words:
         first = len(flat)
         conf = w.get("conf", 0.0)
-        # Left out whole or not at all: dearer when it was heard than any distance it can be charged.
-        out_cost = HEARD_DROP * len(w["sylls"]) + (HEARD_CAP if conf >= 1.0 else (0.6 if conf > 0 else 0.0))
+        in_paren = bool(w.get("in_paren"))
         m = len(w["sylls"])
+        # Left out whole or not at all: parenthesized phrases are optional (placed only when heard right on free
+        # vocal notes); regular heard words are dearer to drop than any distance they can be charged.
+        if in_paren:
+            out_cost = 0.55 * m if conf > 0 else 0.0
+        else:
+            out_cost = HEARD_DROP * m + (HEARD_CAP if conf >= 1.0 else (0.6 if conf > 0 else 0.0))
         # Whisper stretches a word's start backward across a preceding silent rest inside a segment.  When a word's
         # span is unusually long for its syllables, treat [start, end] as a soft window so the onset is not pulled
         # early across a rest onto the previous phrase.
@@ -1134,6 +1164,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 at, weight, we = None, 0.0, None
             flat.append({
                 "tok": tok, "at": at, "we": we, "weight": weight, "line": w["line"],
+                "in_paren": in_paren, "paren_span": w.get("paren_span"),
                 "line_start": w["line_start"] and k == 0,
                 "line_end": w["line_end"] and k == m - 1,
                 "punct": w["punct"] and k == m - 1,
@@ -1141,11 +1172,10 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 "word_from": first, "out": out_cost if k == m - 1 else None,
             })
     # Gently interpolate a target time for unheard syllables between nearby timed anchors so missed phrases space
-    # naturally, without interpolating across long instrumental breaks (> 12s) where linear times fall in silence
-    # and pull unheard lines backward onto the tail of the previous phrase.
+    # naturally, without interpolating across long instrumental breaks (> 12s) or into optional parenthesized cues.
     known = [i for i, s in enumerate(flat) if s["at"] is not None]
     for i, s in enumerate(flat):
-        if s["at"] is not None:
+        if s["at"] is not None or s["in_paren"]:
             continue
         bef = max((k for k in known if k < i), default=None)
         aft = min((k for k in known if k > i), default=None)
@@ -1234,11 +1264,13 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         else:
             n -= 1
     # Words heard far from every note mean a score not in the audio's time (planned, or cut from another): the
-    # words are then left to the melody alone.
-    misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed if flat[si]["weight"] >= 0.75)
-    if len(misses) < max(3, len(words) // 4) or misses[len(misses) // 2] > HEARD_FAR:
+    # words are then left to the melody alone.  Optional parenthesized phrases are excluded from the threshold.
+    lead_words = sum(1 for w in words if not w.get("in_paren")) or len(words)
+    misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed
+                    if flat[si]["weight"] >= 0.75 and not flat[si]["in_paren"])
+    if len(misses) < max(3, lead_words // 4) or misses[len(misses) // 2] > HEARD_FAR:
         log.warning("The words heard in the recording do not line up with this score (%d of %d words found, "
-                    "%.2fs from their notes): they are fitted to the melody alone", len(misses), len(words),
+                    "%.2fs from their notes): they are fitted to the melody alone", len(misses), lead_words,
                     misses[len(misses) // 2] if misses else 0.0)
         return 0
     log.info("Put %d syllables on the notes the recording sings them on (%d words heard there, %.2fs from their "
@@ -1248,9 +1280,26 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         for m in g["members"]:
             m["lyric"] = "_"
             m.pop("lyric_section", None)
+    # Track first and last placed syllable of each parenthesized span so parentheses stay balanced.
+    span_bounds: dict[Any, list[int]] = {}
+    for si, gi in placed:
+        sp = flat[si].get("paren_span")
+        if sp is not None:
+            if sp not in span_bounds:
+                span_bounds[sp] = [si, si]
+            else:
+                span_bounds[sp][0] = min(span_bounds[sp][0], si)
+                span_bounds[sp][1] = max(span_bounds[sp][1], si)
     for si, gi in placed:
         first = groups[gi]["members"][0]
-        first["lyric"] = flat[si]["tok"]
+        tok = flat[si]["tok"]
+        sp = flat[si].get("paren_span")
+        if sp is not None:
+            if si == span_bounds[sp][0]:
+                tok = "(" + tok
+            if si == span_bounds[sp][1]:
+                tok = tok + ")"
+        first["lyric"] = tok
         if owners:
             first["lyric_section"] = owners[flat[si]["line"]]
     return len(placed)
