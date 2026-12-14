@@ -1578,6 +1578,9 @@
         }
         if (songLyrics) {
           this.matchSongLyrics(songLyrics, true);
+          if (typeof global.rollAutoMatchRecording === 'function') {
+            global.rollAutoMatchRecording(songLyrics);
+          }
         }
       }
 
@@ -2699,14 +2702,53 @@
           toTick: function (sec) { return sec / secondsPerTick + lead; }
         };
       }
-      // The score's first sounding beat: a short pickup (an eighth before the bar) is rounded onto the bar, as a beat
-      // tracker would hear it.  Where the audio opens on a downbeat and the score's first note is a pickup of a beat or
-      // less, the audio's first beat is that bar's first beat.
+      // Normalize double-time or half-time beats against the score's tempo (aligner.normalize_beats).
+      if (beats && beats.length >= 4 && this.model.bpm > 0) {
+        var diffs = [];
+        for (var di = 0; di < beats.length - 1; di++) { diffs.push(beats[di + 1] - beats[di]); }
+        diffs.sort(function (x, y) { return x - y; });
+        var med = diffs[Math.floor(diffs.length / 2)];
+        if (med > 0) {
+          var ratio = (60 / med) / this.model.bpm;
+          if (ratio >= 1.75 && ratio <= 2.25) {
+            var phase = 0;
+            if (downbeats.length) {
+              var bestD = 0, bestDist = Infinity;
+              for (var bi = 0; bi < beats.length; bi++) {
+                var dd = Math.abs(beats[bi] - downbeats[0]);
+                if (dd < bestDist) { bestDist = dd; bestD = bi; }
+              }
+              phase = bestD % 2;
+            }
+            var dec = [];
+            for (var ki = phase; ki < beats.length; ki += 2) { dec.push(beats[ki]); }
+            if (dec.length > 1) { beats = dec; }
+          } else if (ratio >= 0.44 && ratio <= 0.57) {
+            var sub = [];
+            for (var si = 0; si < beats.length - 1; si++) {
+              sub.push(beats[si], 0.5 * (beats[si] + beats[si + 1]));
+            }
+            sub.push(beats[beats.length - 1]);
+            beats = sub;
+          }
+        }
+      }
+      // The score's first sounding beat: align pickup phase to the audio's first downbeat when present,
+      // matching aligner.beat_clock.
       var beatsPerBar = Math.max(1, Math.round(ticksPerBar / ticksPerBeat));
       var anchor = Math.round(firstTick / ticksPerBeat);
       var nextBar = Math.ceil(firstTick / ticksPerBar) * beatsPerBar;
-      var opensOnBar = downbeats.length && Math.abs(downbeats[0] - beats[0]) < 0.05;
-      if (opensOnBar && anchor % beatsPerBar !== 0 && nextBar - firstTick / ticksPerBeat <= 1) { anchor = nextBar; }
+      if (downbeats.length) {
+        var d0 = 0, dBest = Infinity;
+        for (var dbi = 0; dbi < beats.length; dbi++) {
+          var dist = Math.abs(beats[dbi] - downbeats[0]);
+          if (dist < dBest) { dBest = dist; d0 = dbi; }
+        }
+        if (d0 < beatsPerBar && anchor % beatsPerBar !== 0) {
+          var cand = nextBar - d0;
+          if (Math.abs(cand - anchor) <= 2) { anchor = cand; }
+        }
+      }
       var n = beats.length;
       return {
         toAudio: function (tick) {
@@ -3624,93 +3666,214 @@
 
     /* Match to the take: the lyrics put on the notes they are sung on, by when Whisper heard each word in the take's
        vocal (`heard`: [[start, end, word], ...], seconds), the score's ticks turned into the take's seconds by its own
-       beats (`beats`, as Play with the take uses them; _timeMap).  The lyric words are lined up with the heard ones in
-       order, then every syllable goes on a note, in order, the heard words as near their times as the notes allow;
-       the words Whisper missed fall between them.  Notes sung to something the lyrics do not have (an ad-lib, a held
-       "oh") are left without a word, and no word is dropped while there are notes for it. */
-    matchToHeard: function (heard, lyricsText, beats, far) {
+       beats (`beats`, as Play with the take uses them; _timeMap).  Uses phrase-contiguous word alignment, transfers
+       times to misheard words sandwiched between matched anchors, distributes multi-syllable words across [start, end],
+       and snaps small timing jitter or missed words to rests and barlines (matching aligner.place_heard_words). */
+    matchToHeard: function (heard, lyricsText, beats, far, silent) {
       if (!this.model || !heard || !heard.length) { return 0; }
       var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });
       vocalNotes.sort(function (a, b) { return a.startTick - b.startTick; });
       if (!vocalNotes.length) { return 0; }
       var map = this._timeMap(beats, true);   // the take's own timing, as Play with the take hears it
+      var ticksPerBar = this.model.ticksPerBar || 16;
+      var perSixteenth = 16 / (this.model.unitLength || 16);
       function norm(s) { return String(s || '').toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z']/g, '').replace(/^'+|'+$/g, ''); }
 
       // The lyric words, each with its syllables as the score's word lines write them.
       var lines = [];
       sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s) { lines = lines.concat(s.lines); });
       var words = [];
-      var cur = null;
-      var tokens = [], lineOf = [];
       lines.forEach(function (line, li) {
-        tokenizeLyricLines([line]).forEach(function (tok) { tokens.push(tok); lineOf.push(li); });
+        var toks = tokenizeLyricLines([line]);
+        var cur = null;
+        for (var ti = 0; ti < toks.length; ti++) {
+          var tok = toks[ti];
+          if (!cur) { cur = { sylls: [], text: '', line: li, lineStart: ti === 0, lineEnd: false }; words.push(cur); }
+          cur.sylls.push(tok);
+          cur.text += tok.replace(/-$/, '');
+          if (!/-$/.test(tok)) { cur.lineEnd = (ti === toks.length - 1); cur = null; }
+        }
+        if (cur) { cur.lineEnd = true; }
       });
-      for (var i = 0; i < tokens.length; i++) {
-        if (!cur) { cur = { sylls: [], text: '', line: lineOf[i] }; words.push(cur); }
-        cur.sylls.push(tokens[i]);
-        cur.text += tokens[i].replace(/-$/, '');
-        if (!/-$/.test(tokens[i])) { cur = null; }
-      }
       words.forEach(function (w) { w.key = norm(w.text); });
-      var said = heard.map(function (h) { return { t: Number(h[0]), key: norm(h[2]) }; }).filter(function (h) { return h.key && isFinite(h.t); });
+      var said = [];
+      for (var hi = 0; hi < heard.length; hi++) {
+        var h = heard[hi];
+        var st = Number(h[0]), en = Number(h[1]), key = norm(h[2]);
+        if (key && isFinite(st)) { said.push({ t: st, end: isFinite(en) ? Math.max(st, en) : st, key: key }); }
+      }
       if (!words.length || !said.length) { return 0; }
 
-      // Line the two up: the longest run of the same words in order (a near spelling counts).
+      // Fuzzy word match (aligner._same_word).
       function same(a, b) {
         if (a === b) { return true; }
+        if (!a || !b) { return false; }
+        if ((/in$/.test(a) && b === a + 'g') || (/in$/.test(b) && a === b + 'g')) { return true; }
+        if (a.length < 3 || b.length < 3) { return false; }
+        if ((/y$/.test(a) && b === a.slice(0, -1) + 'ied') || (/y$/.test(b) && a === b.slice(0, -1) + 'ied')) { return true; }
         if (a.length < 4 || b.length < 4) { return false; }
         var n = 0;
         while (n < a.length && n < b.length && a[n] === b[n]) { n++; }
-        return n >= Math.min(a.length, b.length) - 1;
-      }
-      var W = words.length, H = said.length;
-      var dp = new Array(W + 1);
-      for (var a = 0; a <= W; a++) { dp[a] = new Int32Array(H + 1); }
-      for (a = W - 1; a >= 0; a--) {
-        for (var b = H - 1; b >= 0; b--) {
-          dp[a][b] = same(words[a].key, said[b].key) ? dp[a + 1][b + 1] + 1 : Math.max(dp[a + 1][b], dp[a][b + 1]);
+        if (n >= Math.min(a.length, b.length) - 1) { return true; }
+        if (Math.abs(a.length - b.length) <= 1) {
+          if (a.length === b.length) {
+            var d = 0;
+            for (var k = 0; k < a.length; k++) { if (a[k] !== b[k]) { d++; if (d > 1) { return false; } } }
+            return d === 1;
+          }
+          var sh = a.length < b.length ? a : b;
+          var lg = a.length < b.length ? b : a;
+          var i = 0, j = 0, diffs = 0;
+          while (i < sh.length && j < lg.length) {
+            if (sh[i] === lg[j]) { i++; j++; }
+            else { diffs++; j++; if (diffs > 1) { return false; } }
+          }
+          return diffs <= 1;
         }
-      }
-      a = 0; b = 0;
-      while (a < W && b < H) {
-        if (same(words[a].key, said[b].key)) { words[a].at = said[b].t; a++; b++; }
-        else if (dp[a + 1][b] >= dp[a][b + 1]) { a++; }
-        else { b++; }
+        return false;
       }
 
-      // Every syllable on a note of its own, in order, the heard words as near their times as the notes allow: the
-      // least total distance, each word's distance capped so that one misheard word cannot pull a line out of place.
-      // Notes may be left without a word (an ad-lib); a small cost keeps a line's words together, and a larger one a
-      // word's syllables.
-      // A word may be left off the notes, whole, where the lyrics have it and the audio does not sing it (a spoken
-      // part cut from a recording), but only where putting it on would push the heard words after it from their times:
-      // a heard word costs more to leave out than any distance it can be charged (aligner.place_heard_words).
-      var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25, DROP = 0.6;
+      // Phrase-contiguous monotonic word alignment (aligner.align_word_keys).
+      var W = words.length, H = said.length;
+      var NEG = -1000000000;
+      var M = new Array(W + 1), Sd = new Array(W + 1);
+      for (var a = 0; a <= W; a++) { M[a] = new Int32Array(H + 1).fill(NEG); Sd[a] = new Int32Array(H + 1); }
+      for (a = W - 1; a >= 0; a--) {
+        var wk = words[a].key, Ma = M[a], Sa = Sd[a], Ma1 = M[a + 1], Sa1 = Sd[a + 1];
+        for (var b = H - 1; b >= 0; b--) {
+          var hk = said[b].key;
+          var best = Sa1[b] >= Sa[b + 1] ? Sa1[b] : Sa[b + 1];
+          if (wk === hk || same(wk, hk)) {
+            var base = wk === hk ? 20 : 14;
+            var cont = Ma1[b + 1] > NEG / 2 ? Ma1[b + 1] + 8 : NEG;
+            var after = cont > Sa1[b + 1] ? cont : Sa1[b + 1];
+            var mv = base + after;
+            Ma[b] = mv;
+            if (mv > best) { best = mv; }
+          }
+          Sa[b] = best;
+        }
+      }
+      var pairs = [];
+      a = 0; b = 0;
+      var inRun = false;
+      while (a < W && b < H) {
+        var take = false;
+        if (M[a][b] > NEG / 2) {
+          if (inRun && M[a][b] + 8 >= Sd[a][b]) { take = true; }
+          else if (!inRun && M[a][b] === Sd[a][b]) { take = true; }
+        }
+        if (take) {
+          pairs.push([a, b]);
+          inRun = (a + 1 < W && b + 1 < H && M[a + 1][b + 1] > NEG / 2 && M[a + 1][b + 1] + 8 >= Sd[a + 1][b + 1]);
+          a++; b++;
+        } else if (Sd[a + 1][b] >= Sd[a][b + 1]) {
+          inRun = false; a++;
+        } else {
+          inRun = false; b++;
+        }
+      }
+      if (!pairs.length) { return 0; }
+
+      var noteTimes = vocalNotes.map(function (n) { return map.toAudio(n.startTick); });
+      var tLo = noteTimes[0] - 4.0, tHi = noteTimes[noteTimes.length - 1] + 4.0;
+      var filtered = [];
+      for (var pi = 0; pi < pairs.length; pi++) {
+        var stTime = said[pairs[pi][1]].t;
+        if (stTime < tLo || stTime > tHi) {
+          var nearPrev = pi > 0 && (pairs[pi][0] - pairs[pi - 1][0] <= 2 && pairs[pi][1] - pairs[pi - 1][1] <= 2);
+          var nearNext = pi + 1 < pairs.length && (pairs[pi + 1][0] - pairs[pi][0] <= 2 && pairs[pi + 1][1] - pairs[pi][1] <= 2);
+          if (!nearPrev && !nearNext) { continue; }
+        }
+        filtered.push(pairs[pi]);
+      }
+      pairs = filtered;
+      for (pi = 0; pi < pairs.length; pi++) {
+        words[pairs[pi][0]].at = said[pairs[pi][1]].t;
+        words[pairs[pi][0]].end = said[pairs[pi][1]].end;
+        words[pairs[pi][0]].conf = 1.0;
+      }
+      // Sandwiched misheard-word timing transfer (aligner.place_heard_words).
+      for (pi = 0; pi < pairs.length - 1; pi++) {
+        var a0 = pairs[pi][0], b0 = pairs[pi][1], a1 = pairs[pi + 1][0], b1 = pairs[pi + 1][1];
+        var da = a1 - a0 - 1, db = b1 - b0 - 1;
+        if (da > 0 && db > 0 && (da === db || (da >= 2 && Math.abs(da - db) <= 1 && db >= 0.7 * da))) {
+          for (var k = 0; k < da; k++) {
+            var hIdx = b0 + 1 + Math.min(db - 1, Math.round(k * db / da));
+            words[a0 + 1 + k].at = said[hIdx].t;
+            words[a0 + 1 + k].end = said[hIdx].end;
+            words[a0 + 1 + k].conf = 0.75;
+          }
+        }
+      }
+      if (!words.some(function (w) { return w.at !== undefined; })) { return 0; }
+
+      var CAP = 1.5, GAP = 0.01, WORD_GAP = 0.25, DROP = 0.9;
       var sylls = [];
       words.forEach(function (w) {
         var from = sylls.length;
-        var out = DROP * w.sylls.length + (w.at !== undefined ? CAP : 0);
-        w.sylls.forEach(function (s, k) {
-          sylls.push({ text: s, at: k === 0 ? w.at : undefined, line: w.line, from: from, out: k === w.sylls.length - 1 ? out : null });
+        var conf = w.conf || 0;
+        var out = DROP * w.sylls.length + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0));
+        var m = w.sylls.length;
+        w.sylls.forEach(function (s, idx) {
+          var at, weight;
+          if (conf > 0) {
+            if (idx === 0) { at = w.at; weight = conf; }
+            else { at = w.at + (w.end - w.at) * idx / m; weight = 0.35 * conf; }
+          } else {
+            at = undefined; weight = 0;
+          }
+          sylls.push({
+            text: s, at: at, weight: weight, line: w.line,
+            lineStart: w.lineStart && idx === 0,
+            lineEnd: w.lineEnd && idx === m - 1,
+            joinsPrev: idx > 0,
+            from: from, out: idx === m - 1 ? out : null
+          });
         });
       });
-      var noteTimes = vocalNotes.map(function (n) { return map.toAudio(n.startTick); });
+      var known = [];
+      for (var si = 0; si < sylls.length; si++) { if (sylls[si].at !== undefined) { known.push(si); } }
+      for (si = 0; si < sylls.length; si++) {
+        if (sylls[si].at !== undefined) { continue; }
+        var bef = -1, aft = -1;
+        for (var ki = 0; ki < known.length; ki++) {
+          if (known[ki] < si) { bef = known[ki]; }
+          else if (known[ki] > si && aft === -1) { aft = known[ki]; break; }
+        }
+        if (bef !== -1 && aft !== -1) {
+          sylls[si].at = sylls[bef].at + (sylls[aft].at - sylls[bef].at) * (si - bef) / (aft - bef);
+          sylls[si].weight = 0.12;
+        }
+      }
+
       var S = sylls.length, N = vocalNotes.length;
-      function cost(s, n) { return sylls[s].at === undefined ? 0 : Math.min(CAP, Math.abs(noteTimes[n] - sylls[s].at)); }
-      // f[s][n]: the least cost of the first s syllables over the first n notes; took[s][n]: 1 when note n-1 has
-      // syllable s-1, 2 when the word ending at syllable s-1 is left out, 0 when note n-1 is passed over.
+      var restBefore = new Float64Array(N), restAfter = new Float64Array(N), startsBar = new Uint8Array(N);
+      for (var ni = 0; ni < N; ni++) {
+        var vn = vocalNotes[ni];
+        restBefore[ni] = ni > 0 ? (vn.startTick - (vocalNotes[ni - 1].startTick + vocalNotes[ni - 1].durationTicks)) * perSixteenth : 99;
+        restAfter[ni] = ni + 1 < N ? (vocalNotes[ni + 1].startTick - (vn.startTick + vn.durationTicks)) * perSixteenth : 99;
+        startsBar[ni] = (vn.startTick % ticksPerBar === 0) ? 1 : 0;
+      }
+
       var f = new Array(S + 1), took = new Array(S + 1);
       for (var s = 0; s <= S; s++) { f[s] = new Float64Array(N + 1).fill(Infinity); took[s] = new Uint8Array(N + 1); }
       for (var n = 0; n <= N; n++) { f[0][n] = 0; }
       for (s = 1; s <= S; s++) {
-        // A note skipped now lies between syllables s-1 and s: inside a word it costs more than inside a line.
-        var gap = s >= S ? 0 : /-$/.test(sylls[s - 1].text) ? WORD_GAP : sylls[s].line === sylls[s - 1].line ? GAP : 0;
-        var whole = sylls[s - 1].out !== null ? f[sylls[s - 1].from] : null;
-        if (whole) { f[s][0] = whole[0] + sylls[s - 1].out; took[s][0] = 2; }
+        var curS = sylls[s - 1];
+        var gap = s >= S ? 0 : /-$/.test(curS.text) ? WORD_GAP : sylls[s].line === curS.line ? GAP : 0;
+        var whole = curS.out !== null ? f[curS.from] : null;
+        if (whole) { f[s][0] = whole[0] + curS.out; took[s][0] = 2; }
+        var atS = curS.at, wtS = curS.weight, ls = curS.lineStart, le = curS.lineEnd, jp = curS.joinsPrev;
         for (n = 1; n <= N; n++) {
           var skip = f[s][n - 1] + gap;
-          var put = f[s - 1][n - 1] + cost(s - 1, n - 1);
-          var left = whole ? whole[n] + sylls[s - 1].out : Infinity;
+          var tCost = atS === undefined ? 0 : wtS * Math.min(CAP, Math.abs(noteTimes[n - 1] - atS));
+          var pCost = 0;
+          if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
+          if (le && restAfter[n - 1] < 1) { pCost += 0.06; }
+          if (jp && restBefore[n - 1] >= 2) { pCost += 0.30; }
+          var put = f[s - 1][n - 1] + tCost + pCost;
+          var left = whole ? whole[n] + curS.out : Infinity;
           if (put <= skip && put <= left) { f[s][n] = put; took[s][n] = 1; }
           else if (left < skip) { f[s][n] = left; took[s][n] = 2; }
           else { f[s][n] = skip; }
@@ -3726,13 +3889,17 @@
       // With `far` (seconds): words heard far from every note mean a score not in the audio's time, and nothing is
       // changed (-1), as the server's aligner does for a cover (place_heard_words).
       if (far) {
-        var misses = placed.filter(function (p) { return sylls[p[0]].at !== undefined; })
+        var misses = placed.filter(function (p) { return sylls[p[0]].weight >= 0.75; })
           .map(function (p) { return Math.abs(noteTimes[p[1]] - sylls[p[0]].at); }).sort(function (x, y) { return x - y; });
         if (misses.length < Math.max(3, Math.floor(words.length / 4)) || misses[Math.floor(misses.length / 2)] > far) { return -1; }
       }
       for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
       placed.forEach(function (p) { vocalNotes[p[1]].lyric = sylls[p[0]].text; });
-      this.commitEdit();
+      if (silent) {
+        this.renderAll();
+      } else {
+        this.commitEdit();
+      }
       return placed.length;
     },
 

@@ -3159,6 +3159,22 @@ function paintRollMatch() {
   }
 }
 
+/* Silently place a cover's words from already-cached recording word times on piano roll open (no background
+   hearing), so a cover score with no embedded w: lines yet opens synced to the recording instead of melody-only. */
+window.rollAutoMatchRecording = function (lyricsText) {
+  var source = rollRecording();
+  var sid = source && source.id;
+  if (!sid || !lyricsText || !window.PianoRoll || !window.PianoRoll.matchToHeard) { return false; }
+  var expected = window.PianoRoll.model;
+  api('/api/sources/' + encodeURIComponent(sid) + '/heard-words').then(function (data) {
+    if (!window.PianoRoll || window.PianoRoll.model !== expected) { return; }
+    if (!data || !data.words || !data.words.length) { return; }
+    window.PianoRoll.matchToHeard(data.words, lyricsText,
+      { beats: data.beats || [], downbeats: data.downbeats || [] }, 0.6, true);
+  }, function () { /* not cached yet: melody-only silent match stays */ });
+  return true;
+};
+
 window.rollMatchToRecording = function (btn) {
   var source = rollRecording();
   var take = editorTake();

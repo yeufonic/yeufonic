@@ -502,8 +502,9 @@ HEARD_LINE_GAP = 0.01
 HEARD_WORD_GAP = 0.25
 # Leaving a word off the notes, a syllable at a time, which the lyrics have and the recording does not sing (a spoken
 # part cut from this recording): only where putting it on the notes would push the words heard after it away from
-# their times.  A word that was heard costs more to leave out than any distance it can be charged.
-HEARD_DROP = 0.6
+# their times.  Held high enough that a single missed note in a transcription does not drop a sung word; a word that
+# was heard costs more to leave out than any distance it can be charged.
+HEARD_DROP = 0.9
 # Past this, in seconds, the heard words' middle distance from the notes they were put on says the score and the
 # audio do not keep the same time, and the timed placement is not used.
 HEARD_FAR = 0.6
@@ -514,30 +515,152 @@ def _heard_key(word: str) -> str:
 
 
 def _same_word(a: str, b: str) -> bool:
-    """The same word, or a near spelling of one (Whisper's "gonna" for "going", a dropped last letter)."""
+    """The same word, or a near spelling of one (Whisper's "gonna" for "going", "-in'" for "-ing", a dropped or
+    swapped letter on a longer word)."""
     if a == b:
+        return True
+    if not a or not b:
+        return False
+    if (a.endswith("in") and b == a + "g") or (b.endswith("in") and a == b + "g"):
+        return True
+    if len(a) < 3 or len(b) < 3:
+        return False
+    if (a.endswith("y") and b == a[:-1] + "ied") or (b.endswith("y") and a == b[:-1] + "ied"):
         return True
     if len(a) < 4 or len(b) < 4:
         return False
     n = 0
     while n < len(a) and n < len(b) and a[n] == b[n]:
         n += 1
-    return n >= min(len(a), len(b)) - 1
+    if n >= min(len(a), len(b)) - 1:
+        return True
+    if abs(len(a) - len(b)) <= 1:
+        if len(a) == len(b):
+            return sum(x != y for x, y in zip(a, b)) == 1
+        short, long = (a, b) if len(a) < len(b) else (b, a)
+        i = j = diffs = 0
+        while i < len(short) and j < len(long):
+            if short[i] == long[j]:
+                i += 1
+                j += 1
+            else:
+                diffs += 1
+                j += 1
+                if diffs > 1:
+                    return False
+        return diffs <= 1
+    return False
 
 
-def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbeats: list[float] | None = None):
+def align_word_keys(lkeys: list[str], hkeys: list[str]) -> list[tuple[int, int]]:
+    """Monotonic word alignment rewarding exact matches and contiguous phrase runs, so repeated choruses and verses
+    lock onto their own phrases instead of letting stray common words jump across sections."""
+    W, H = len(lkeys), len(hkeys)
+    if not W or not H:
+        return []
+    NEG = -10**9
+    M = [[NEG] * (H + 1) for _ in range(W + 1)]
+    S = [[0] * (H + 1) for _ in range(W + 1)]
+    for a in range(W - 1, -1, -1):
+        wk = lkeys[a]
+        Ma, Sa, Ma1, Sa1 = M[a], S[a], M[a + 1], S[a + 1]
+        for b in range(H - 1, -1, -1):
+            hk = hkeys[b]
+            best = Sa1[b] if Sa1[b] >= Sa[b + 1] else Sa[b + 1]
+            if wk == hk or _same_word(wk, hk):
+                base = 20 if wk == hk else 14
+                cont = Ma1[b + 1] + 8 if Ma1[b + 1] > NEG // 2 else NEG
+                after = cont if cont > Sa1[b + 1] else Sa1[b + 1]
+                mv = base + after
+                Ma[b] = mv
+                if mv > best:
+                    best = mv
+            Sa[b] = best
+    pairs: list[tuple[int, int]] = []
+    a = b = 0
+    in_run = False
+    while a < W and b < H:
+        take = False
+        if M[a][b] > NEG // 2:
+            if in_run and M[a][b] + 8 >= S[a][b]:
+                take = True
+            elif not in_run and M[a][b] == S[a][b]:
+                take = True
+        if take:
+            pairs.append((a, b))
+            in_run = (a + 1 < W and b + 1 < H and M[a + 1][b + 1] > NEG // 2
+                      and M[a + 1][b + 1] + 8 >= S[a + 1][b + 1])
+            a += 1
+            b += 1
+        elif S[a + 1][b] >= S[a][b + 1]:
+            in_run = False
+            a += 1
+        else:
+            in_run = False
+            b += 1
+    return pairs
+
+
+def _score_bpm(lines: list[str]) -> float | None:
+    """The score's quarter-note tempo from its Q: header, or None."""
+    for l in lines:
+        m = re.match(r"Q:\s*(?:(\d+)\s*/\s*(\d+)\s*=\s*)?(\d+(?:\.\d+)?)", l.strip())
+        if m:
+            val = float(m.group(3))
+            if val <= 0:
+                return None
+            if m.group(1) and m.group(2) and int(m.group(2)):
+                return val * (int(m.group(1)) * 4.0 / int(m.group(2)))
+            return val
+    return None
+
+
+def normalize_beats(beats: list[float], downbeats: list[float] | None = None,
+                    score_bpm: float | None = None) -> list[float]:
+    """Scale detected beats to match the score's beat rate when the beat tracker ran at double time or half time
+    relative to the score's tempo (for example 132 BPM beats for a 66 BPM score)."""
+    if not beats or len(beats) < 4 or not score_bpm or score_bpm <= 0:
+        return list(beats or [])
+    diffs = sorted(beats[i + 1] - beats[i] for i in range(len(beats) - 1))
+    med = diffs[len(diffs) // 2]
+    if med <= 0:
+        return list(beats)
+    ratio = (60.0 / med) / score_bpm
+    if 1.75 <= ratio <= 2.25:
+        phase = 0
+        if downbeats:
+            d0 = min(range(len(beats)), key=lambda i: abs(beats[i] - downbeats[0]))
+            phase = d0 % 2
+        return list(beats[phase::2])
+    if 0.44 <= ratio <= 0.57:
+        out: list[float] = []
+        for i in range(len(beats) - 1):
+            out.append(beats[i])
+            out.append(0.5 * (beats[i] + beats[i + 1]))
+        out.append(beats[-1])
+        return out
+    return list(beats)
+
+
+def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbeats: list[float] | None = None,
+               score_bpm: float | None = None):
     """A score's ticks (sixteenths) as seconds in the audio whose beats are `beats`: the score's first sounding beat
-    is the audio's first beat, as the piano roll's Play with lines them up (pianoroll.js _timeMap).  None without
+    is lined up with the audio's beats (and its first downbeat on a pickup), as the piano roll's Play with lines them
+    up (pianoroll.js _timeMap).  Double-time and half-time beat tracks are normalized to `score_bpm`.  None without
     two beats to go by."""
+    beats = normalize_beats(beats, downbeats, score_bpm)
     if not beats or len(beats) < 2:
         return None
     per_beat = 4
     beats_per_bar = max(1, round(ticks_per_bar / per_beat))
     anchor = round(first_tick / per_beat)
     next_bar = -(-first_tick // ticks_per_bar) * beats_per_bar
-    opens_on_bar = bool(downbeats) and abs(downbeats[0] - beats[0]) < 0.05
-    if opens_on_bar and anchor % beats_per_bar and next_bar - first_tick / per_beat <= 1:
-        anchor = next_bar
+    if downbeats:
+        d0 = min(range(len(beats)), key=lambda i: abs(beats[i] - downbeats[0]))
+        if d0 < beats_per_bar and anchor % beats_per_bar != 0:
+            cand = next_bar - d0
+            if abs(cand - anchor) <= 2:
+                anchor = cand
     n = len(beats)
 
     def seconds(tick: float) -> float:
@@ -552,66 +675,114 @@ def beat_clock(first_tick: float, ticks_per_bar: int, beats: list[float], downbe
 
 
 def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: list, seconds,
-                      owners: list[int] | None = None) -> int:
+                      owners: list[int] | None = None, ticks_per_bar: int = 16) -> int:
     """Each syllable of `lines` on the note group it is heard sung on.  The lyric words are lined up with the heard
-    ones ([[start, end, word], ...]) in order, the longest run of the same words; then every syllable goes on a group
-    of its own, in order, the heard ones as near their heard times (`seconds` of a tick) as the notes allow, the
-    words Whisper missed between them.  A word the recording does not sing at all (a spoken part cut from it) is
-    left off where putting it on would push the heard words after it out of place (HEARD_DROP).  Groups sung to
-    something the lyrics do not have (an ad-lib) are held from the syllable before.  The number of syllables placed; nothing is changed when too few of the words are heard,
-    or they are heard too far from the notes they would go on (HEARD_FAR)."""
+    ones ([[start, end, word], ...]) in order with phrase contiguity; misheard words sandwiched between matched
+    anchors inherit the heard word times in that gap, multi-syllable words follow their [start, end] span, and a
+    gentle phrasing tie-breaker snaps missed words and small timing jitter to rests and barlines.  A word the
+    recording does not sing at all (a spoken part cut from it) is left off where putting it on would push the heard
+    words after it out of place (HEARD_DROP).  Groups sung to something the lyrics do not have (an ad-lib) are held
+    from the syllable before.  Returns the number of syllables placed; nothing is changed when too few of the words
+    are heard, or they are heard too far from the notes they would go on (HEARD_FAR)."""
     words: list[dict[str, Any]] = []
     for li, line in enumerate(lines):
         word = None
-        for tok in tokenize_lyric_lines([line]):
+        toks = tokenize_lyric_lines([line])
+        for ti, tok in enumerate(toks):
             if word is None:
-                word = {"sylls": [], "line": li}
+                word = {"sylls": [], "line": li, "line_start": ti == 0, "line_end": False}
                 words.append(word)
             word["sylls"].append(tok)
             if not tok.endswith("-"):
+                word["line_end"] = (ti == len(toks) - 1)
                 word = None
+        if word is not None:
+            word["line_end"] = True
     for w in words:
         w["key"] = _heard_key("".join(t.rstrip("-") for t in w["sylls"]))
     said = []
     for h in heard or []:
         try:
-            at, key = float(h[0]), _heard_key(str(h[2]))
+            st, en, key = float(h[0]), float(h[1]), _heard_key(str(h[2]))
         except (TypeError, ValueError, IndexError):
             continue
         if key:
-            said.append((at, key))
+            said.append((st, max(st, en), key))
     if not words or not said or not groups:
         return 0
-    W, H = len(words), len(said)
-    # The longest run of the same words in order (dp[a][b]: from word a and heard word b on).
-    dp = [[0] * (H + 1) for _ in range(W + 1)]
-    for a in range(W - 1, -1, -1):
-        row, below = dp[a], dp[a + 1]
-        wk = words[a]["key"]
-        for b in range(H - 1, -1, -1):
-            row[b] = below[b + 1] + 1 if _same_word(wk, said[b][1]) else max(below[b], row[b + 1])
-    a = b = 0
-    while a < W and b < H:
-        if _same_word(words[a]["key"], said[b][1]):
-            words[a]["at"] = said[b][0]
-            a += 1
-            b += 1
-        elif dp[a + 1][b] >= dp[a][b + 1]:
-            a += 1
-        else:
-            b += 1
+    pairs = align_word_keys([w["key"] for w in words], [s[2] for s in said])
+    if not pairs:
+        return 0
+    times = [seconds(g["start"]) for g in groups]
+    # Discard isolated one-word matches that fall well outside the score's vocal note span (such as a stray ad-lib
+    # or repeated outro past the end of the score).
+    t_lo, t_hi = times[0] - 4.0, times[-1] + 4.0
+    filtered = []
+    for idx, (a, b) in enumerate(pairs):
+        st = said[b][0]
+        if st < t_lo or st > t_hi:
+            near_prev = idx > 0 and (a - pairs[idx - 1][0] <= 2 and b - pairs[idx - 1][1] <= 2)
+            near_next = idx + 1 < len(pairs) and (pairs[idx + 1][0] - a <= 2 and pairs[idx + 1][1] - b <= 2)
+            if not (near_prev or near_next):
+                continue
+        filtered.append((a, b))
+    pairs = filtered
+    for a, b in pairs:
+        words[a]["at"] = said[b][0]
+        words[a]["end"] = said[b][1]
+        words[a]["conf"] = 1.0
+    # Misheard words sandwiched between two matched anchors: when the gap has the same (or nearly the same) number
+    # of heard words as lyric words, those heard words carry the real timing even when Whisper spelled them wrong.
+    for idx in range(len(pairs) - 1):
+        a0, b0 = pairs[idx]
+        a1, b1 = pairs[idx + 1]
+        da = a1 - a0 - 1
+        db = b1 - b0 - 1
+        if da > 0 and db > 0 and (da == db or (da >= 2 and abs(da - db) <= 1 and db >= 0.7 * da)):
+            for k in range(da):
+                h_idx = b0 + 1 + min(db - 1, int(round(k * db / da)))
+                words[a0 + 1 + k]["at"] = said[h_idx][0]
+                words[a0 + 1 + k]["end"] = said[h_idx][1]
+                words[a0 + 1 + k]["conf"] = 0.75
     if not any("at" in w for w in words):
         return 0
     flat = []
     for w in words:
         first = len(flat)
+        conf = w.get("conf", 0.0)
         # Left out whole or not at all: dearer when it was heard than any distance it can be charged.
-        out_cost = HEARD_DROP * len(w["sylls"]) + (HEARD_CAP if w.get("at") is not None else 0.0)
+        out_cost = HEARD_DROP * len(w["sylls"]) + (HEARD_CAP if conf >= 1.0 else (0.6 if conf > 0 else 0.0))
+        m = len(w["sylls"])
         for k, tok in enumerate(w["sylls"]):
-            flat.append({"tok": tok, "at": w.get("at") if k == 0 else None, "line": w["line"],
-                         "word_from": first, "out": out_cost if k == len(w["sylls"]) - 1 else None})
-    times = [seconds(g["start"]) for g in groups]
+            if conf > 0:
+                if k == 0:
+                    at, weight = w["at"], conf
+                else:
+                    at = w["at"] + (w["end"] - w["at"]) * k / m
+                    weight = 0.35 * conf
+            else:
+                at, weight = None, 0.0
+            flat.append({
+                "tok": tok, "at": at, "weight": weight, "line": w["line"],
+                "line_start": w["line_start"] and k == 0,
+                "line_end": w["line_end"] and k == m - 1,
+                "joins_prev": k > 0,
+                "word_from": first, "out": out_cost if k == m - 1 else None,
+            })
+    # Gently interpolate a target time for unheard syllables between timed anchors so missed phrases space naturally.
+    known = [i for i, s in enumerate(flat) if s["at"] is not None]
+    for i, s in enumerate(flat):
+        if s["at"] is not None:
+            continue
+        bef = max((k for k in known if k < i), default=None)
+        aft = min((k for k in known if k > i), default=None)
+        if bef is not None and aft is not None:
+            s["at"] = flat[bef]["at"] + (flat[aft]["at"] - flat[bef]["at"]) * (i - bef) / (aft - bef)
+            s["weight"] = 0.12
     S, N = len(flat), len(groups)
+    rest_b = [g["rest_before"] for g in groups]
+    rest_a = [g["rest_after"] for g in groups]
+    starts_bar = [g["start"] % ticks_per_bar == 0 for g in groups]
     inf = float("inf")
     f = [[inf] * (N + 1) for _ in range(S + 1)]
     took = [bytearray(N + 1) for _ in range(S + 1)]      # 1: on note n-1, 2: left out, 0: note n-1 skipped
@@ -626,7 +797,8 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         else:
             gap = HEARD_LINE_GAP if flat[s]["line"] == cur["line"] else 0.0
         fs, fp, ts = f[s], f[s - 1], took[s]
-        at = cur["at"]
+        at, wt = cur["at"], cur["weight"]
+        ls, le, jp = cur["line_start"], cur["line_end"], cur["joins_prev"]
         # A word is left out at its last syllable, all of it at once.
         fw = f[cur["word_from"]] if cur["out"] is not None else None
         if fw is not None:
@@ -634,7 +806,15 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             ts[0] = 2
         for n in range(1, N + 1):
             skip = fs[n - 1] + gap
-            put = fp[n - 1] + (0.0 if at is None else min(HEARD_CAP, abs(times[n - 1] - at)))
+            t_cost = 0.0 if at is None else wt * min(HEARD_CAP, abs(times[n - 1] - at))
+            p_cost = 0.0
+            if ls and rest_b[n - 1] < 2 and not starts_bar[n - 1]:
+                p_cost += 0.06
+            if le and rest_a[n - 1] < 1:
+                p_cost += 0.06
+            if jp and rest_b[n - 1] >= 2:
+                p_cost += 0.30
+            put = fp[n - 1] + t_cost + p_cost
             out = fw[n] + cur["out"] if fw is not None else inf
             if put <= skip and put <= out:
                 fs[n] = put
@@ -661,7 +841,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             n -= 1
     # Words heard far from every note mean a score not in the audio's time (planned, or cut from another): the
     # words are then left to the melody alone.
-    misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed if flat[si]["at"] is not None)
+    misses = sorted(abs(times[gi] - flat[si]["at"]) for si, gi in placed if flat[si]["weight"] >= 0.75)
     if len(misses) < max(3, len(words) // 4) or misses[len(misses) // 2] > HEARD_FAR:
         log.warning("The words heard in the recording do not line up with this score (%d of %d words found, "
                     "%.2fs from their notes): they are fitted to the melody alone", len(misses), len(words),
@@ -1013,14 +1193,15 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         assigned_count += assign_lyrics_to_vocal_notes(all_lines, vocal_notes, ticks_per_bar)
 
     clock = beat_clock(_first_sound(lines, ticks_per_bar, unit, tok_re), ticks_per_bar,
-                       heard.get("beats") or [], heard.get("downbeats")) if heard and heard.get("words") else None
+                       heard.get("beats") or [], heard.get("downbeats"),
+                       _score_bpm(lines)) if heard and heard.get("words") else None
     if clock:
         timed_lines: list[str] = []
         owners: list[int] = []
         for li, lsec in enumerate(lyric_sections):
             timed_lines.extend(lsec["lines"])
             owners.extend([li] * len(lsec["lines"]))
-        if place_heard_words(_note_groups(vocal_notes), timed_lines, heard["words"], clock, owners):
+        if place_heard_words(_note_groups(vocal_notes), timed_lines, heard["words"], clock, owners, ticks_per_bar):
             # The sections are named from where each one's words are now sung.
             bar_to_section_tag.clear()
             lyric_starts.clear()

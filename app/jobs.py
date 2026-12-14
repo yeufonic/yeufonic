@@ -3819,7 +3819,8 @@ MIN_HEARD_WORDS = 8
 
 async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage=None,
                    title: str = "", should_stop=None, on_download=None,
-                   source_path: Path | None = None, artist: str | None = None, words: list | None = None) -> dict:
+                   source_path: Path | None = None, artist: str | None = None, words: list | None = None,
+                   vocal_onsets: list[float] | None = None) -> dict:
     """What was heard in a separated vocal, by each method that ran, and which one is in use.
 
     Whisper always runs: it times the lines.  When Settings asks for the external LLM to
@@ -3874,12 +3875,23 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
                             l.strip() for l in found_lrc["lyrics"].splitlines()
                             if l.strip() and not l.strip().startswith("[")
                         ]
-                        lrc_timed = identities.time_lines(lines, raw_lines)
+                        unheard: list[str] | None = [] if found_lrc.get("other_length") else None
+                        lrc_timed = identities.time_lines(
+                            lines, raw_lines, unheard=unheard, words=words,
+                            duration=seconds, vocal_onsets=vocal_onsets)
+                        if unheard:
+                            log.warning("Lyrics for '%s': left out %d studio lyric line(s) this recording does not "
+                                        "have (neither heard nor backed by time or singing): %s", name,
+                                        len(unheard), " / ".join(unheard))
                         if lrc_timed is None:
                             start, end = (lines[0]["start"], lines[-1]["end"]) if lines else (0.0, seconds)
                             lrc_timed = identities.spread_lines(raw_lines, start, end if end > start else seconds)
-                        lrc_method = ("LRCLIB (another length's studio lyrics), timed by Whisper"
-                                      if found_lrc.get("other_length") else "LRCLIB, timed by Whisper")
+                        if found_lrc.get("other_length"):
+                            note = (f", {len(unheard)} unheard line{'s' if len(unheard) != 1 else ''} left out"
+                                    if unheard else "")
+                            lrc_method = f"LRCLIB (another length's studio lyrics{note}), timed by Whisper"
+                        else:
+                            lrc_method = "LRCLIB, timed by Whisper"
                     log.info("Lyrics for '%s': LRCLIB matched transcript %.0f%% (%d lines)",
                              name, score * 100, len(lrc_timed))
                     return {
@@ -3916,7 +3928,7 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
         log.warning("Lyrics for '%s': %s %s, keeping Whisper's lines", name, model, reason)
         return {**only_whisper, "method": f"Whisper ({model} {reason})"}
     whisper_words = sum(len(line["text"].split()) for line in lines)
-    timed = identities.time_lines(lines, heard)
+    timed = identities.time_lines(lines, heard, words=words, duration=seconds)
     method = f"{model}, timed by Whisper"
     if timed is None:
         # Its words are not Whisper's, so there is nothing to match the times to: spread them
@@ -3932,10 +3944,11 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
 
 async def hear(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage=None,
                title: str = "", should_stop=None, source_path: Path | None = None,
-               artist: str | None = None, words: list | None = None) -> tuple[list[dict], str]:
+               artist: str | None = None, words: list | None = None,
+               vocal_onsets: list[float] | None = None) -> tuple[list[dict], str]:
     """The lines chosen by `hear_all`, and which method heard them (and in `words`, Whisper's words with their times)."""
     found = await hear_all(vocal, seconds, on_progress, on_stage, title, should_stop,
-                           source_path=source_path, artist=artist, words=words)
+                           source_path=source_path, artist=artist, words=words, vocal_onsets=vocal_onsets)
     return found["lines"], found["method"]
 
 
@@ -3988,30 +4001,38 @@ async def run_cover_lyrics(source_id: str) -> None:
 
     try:
         seconds = await asyncio.to_thread(instrumental.duration_of, vocal)
+        source_abc = source["abc"] or ""
+        beats_data = None
+        try:
+            beats_data = await asyncio.to_thread(clicktrack.detect_beats, path)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Lyrics for '%s': the beats could not be found: %s", source_title, exc)
+        onsets = identities.vocal_onsets(source_abc, beats=beats_data) if source_abc else None
         progress(0.62, "Listening for words")
         words: list = []
         lines, method = await hear(
             vocal, seconds,
             lambda frac: progress(0.62 + 0.30 * frac, "Listening for words"),
-            lambda stage: progress(0.93, stage), title=source_title, source_path=path, words=words)
+            lambda stage: progress(0.93, stage), title=source_title, source_path=path,
+            words=words, vocal_onsets=onsets or None)
         if not lines:
             fail_cover_lyrics(source_id, "no words were heard in this recording")
             return
         if words:
             # Kept for a cover's score: each word goes on the note the recording sings it on
-            # (aligner.place_heard_words), with the recording's beats, found now so a take does not wait for them.
+            # (aligner.place_heard_words), with the recording's beats.
             try:
                 await asyncio.to_thread(library.save_heard_words, path, words)
-                await asyncio.to_thread(clicktrack.detect_beats, path)
             except Exception as exc:  # noqa: BLE001
-                log.warning("Lyrics for '%s': the words' times or the beats could not be kept: %s", source_title, exc)
+                log.warning("Lyrics for '%s': the words' times could not be kept: %s", source_title, exc)
         progress(0.97, "Laying the words out")
-        sections = identities.score_sections(source["abc"] or "")
-        lines, spoken = identities.mark_spoken(lines, source["abc"] or "")
+        sections = identities.score_sections(source_abc)
+        lines, spoken = identities.mark_spoken(lines, source_abc, beats=beats_data)
         if spoken:
             log.warning("Lyrics for '%s': %d heard line(s) with no singing in the score under them were put in "
                         "brackets as spoken, so they are not matched to the notes", source_title, spoken)
-        text = await asyncio.to_thread(identities.tag_lyrics, lines, sections, seconds)
+        text = await asyncio.to_thread(identities.tag_lyrics, lines, sections, seconds,
+                                       beats=beats_data, abc=source_abc)
         execute("UPDATE sources SET lyrics = ?, lyrics_state = 'done', lyrics_stage = NULL,"
                 " lyrics_progress = 1, lyrics_method = ? WHERE id = ?", (text, method, source_id))
         log.info("Lyrics extraction finished for source '%s' in %.1fs (%d lines, heard by %s)",

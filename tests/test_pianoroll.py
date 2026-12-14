@@ -2021,3 +2021,58 @@ def test_time_map_starts_at_the_first_note_not_a_chord_over_an_empty_bar():
     data = run_node_script(js)
     assert abs(data["pickup"] - 0.2) < 1e-6
     assert abs(data["bar2"] - 1.0) < 1e-6
+
+
+def test_time_map_normalizes_double_time_and_half_time_beats():
+    """Double-time (120 BPM beats for a 60 BPM score) and half-time (30 BPM beats) normalize to the score's tempo."""
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    const tpb = PianoRoll.model.ticksPerBar;
+    const doubleBeats = Array.from({{ length: 32 }}, (_, i) => 0.5 + i * 0.5);
+    const map2 = PianoRoll._timeMap({{ beats: doubleBeats, downbeats: [0.5, 4.5] }}, true);
+    const halfBeats = Array.from({{ length: 8 }}, (_, i) => 0.5 + i * 2.0);
+    const mapH = PianoRoll._timeMap({{ beats: halfBeats }}, true);
+    console.log(JSON.stringify({{
+      dBar1: map2.toAudio(tpb), dBar2: map2.toAudio(tpb * 2),
+      hBar1: mapH.toAudio(tpb), hBar2: mapH.toAudio(tpb * 2)
+    }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["dBar1"] - 0.5) < 1e-6 and abs(data["dBar2"] - 4.5) < 1e-6
+    assert abs(data["hBar1"] - 0.5) < 1e-6 and abs(data["hBar2"] - 4.5) < 1e-6
+
+
+def test_time_map_aligns_pickup_phase_to_first_downbeat():
+    """A 2-beat pickup in the score against a 3-beat pickup before the audio's first downbeat aligns bar 1 to downbeat 0."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+           'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+           "V: Vocal\n"
+           "z8c4d4|e4f4g4a4|\n")
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    const timing = {{ beats: [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0], downbeats: [3.0, 7.0] }};
+    const map = PianoRoll._timeMap(timing, true);
+    const tpb = PianoRoll.model.ticksPerBar;
+    console.log(JSON.stringify({{ pickup: map.toAudio(tpb / 2), bar2: map.toAudio(tpb) }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["pickup"] - 1.0) < 1e-6
+    assert abs(data["bar2"] - 3.0) < 1e-6
+
+
+def test_match_to_heard_silent_does_not_commit_edit():
+    """Silent auto-sync on load populates note lyrics without rewriting or dirtying the score."""
+    heard = [[0.5, 1, "Red"], [1.5, 2, "sun"], [3.5, 4, "over"], [5.5, 6, "the"], [6.5, 7, "hill"],
+             [7.5, 8, "blue"], [8.5, 9, "sea"]]
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    let committed = 0;
+    PianoRoll.commitEdit = function () {{ committed++; }};
+    PianoRoll.renderAll = function () {{}};
+    const count = PianoRoll.matchToHeard({json.dumps(heard)}, "[Verse]\\nRed sun over the hill\\nBlue sea", {json.dumps(BEATS)}, 0.6, true);
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{ count, committed, words: v.map(n => n.lyric || '') }}));
+    """
+    data = run_node_script(js)
+    assert data["count"] == 8 and data["committed"] == 0
+    assert data["words"] == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]

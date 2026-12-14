@@ -36,6 +36,78 @@ def test_a_line_whisper_missed_is_placed_between_its_neighbours():
     assert timed[0]["end"] < missed["start"] < timed[2]["start"]
 
 
+def test_studio_lines_this_recording_does_not_have_are_left_out():
+    """Studio lyrics of another length with a spoken part this edit cut: neither its words, time, nor vocal notes
+    are in the recording, so it is left out and the surrounding lines keep their times."""
+    heard = [{"start": 10.0, "end": 14.0, "text": "I left the porch light on for you"},
+             {"start": 14.5, "end": 18.0, "text": "Paper boat upon the river"},
+             {"start": 18.5, "end": 22.0, "text": "Counting cars along the bridge"}]
+    studio = ["I left the porch light on for you", "Paper boat upon the river",
+              "Live from the harbour, ladies and gentlemen", "Here comes the evening show",
+              "Counting cars along the bridge"]
+    gone: list[str] = []
+    timed = identities.time_lines(heard, studio, unheard=gone, duration=25.0, vocal_onsets=[10.5, 15.0, 19.0])
+    assert gone == ["Live from the harbour, ladies and gentlemen", "Here comes the evening show"]
+    assert [l["text"] for l in timed] == ["I left the porch light on for you", "Paper boat upon the river",
+                                          "Counting cars along the bridge"]
+
+
+def test_studio_lines_whisper_missed_or_misheard_are_kept():
+    """A line Whisper missed where there is time or vocal notes for it, or heard as other words, stays."""
+    gone: list[str] = []
+    assert len(identities.time_lines(WHISPER, HEARD, unheard=gone, duration=40.0)) == 3 and gone == []
+    misheard = [{"start": 10.0, "end": 14.0, "text": "I left the porch light on for you"},
+                {"start": 14.5, "end": 18.0, "text": "Copying cards a lot the fridge"},
+                {"start": 18.5, "end": 20.0, "text": "Paper boat"}]
+    gone = []
+    assert len(identities.time_lines(misheard, HEARD, unheard=gone, duration=25.0)) == 3 and gone == []
+
+
+def test_repeated_refrain_lines_are_never_dropped_when_whisper_skips_them():
+    """Whisper often drops repeated vocalise or refrains: repeated lines and lines backed by vocal notes stay."""
+    heard = [{"start": 10.0, "end": 14.0, "text": "I left the porch light on for you"},
+             {"start": 14.5, "end": 18.0, "text": "Paper boat upon the river"},
+             {"start": 18.5, "end": 22.0, "text": "La la la la harbour wind"},
+             {"start": 40.0, "end": 44.0, "text": "Counting cars along the bridge"}]
+    studio = ["I left the porch light on for you", "Paper boat upon the river",
+              "La la la la harbour wind", "La la la la harbour wind",
+              "La la la la harbour wind", "La la la la harbour wind",
+              "Counting cars along the bridge"]
+    gone: list[str] = []
+    timed = identities.time_lines(heard, studio, unheard=gone, duration=50.0)
+    assert gone == []
+    assert len(timed) == len(studio)
+
+
+def test_a_chorus_sung_again_is_matched_to_each_place():
+    """The same lines three times: each occurrence is timed where it is heard, not only the first."""
+    chorus = ["Paper boat upon the river", "Counting cars along the bridge"]
+    heard = [{"start": 10.0 + 10 * k, "end": 18.0 + 10 * k, "text": " ".join(chorus)} for k in range(3)]
+    timed = identities.time_lines(heard, chorus * 3, unheard=[], duration=45.0)
+    assert [round(l["start"]) // 10 for l in timed[::2]] == [1, 2, 3]
+
+
+def test_file_metadata_accepts_none_fallback_title():
+    meta = identities.file_metadata(None, None)
+    assert meta["artist"] is None and meta["title"] == ""
+
+
+def test_section_spans_and_vocal_onsets_follow_beats():
+    """When detected beats are provided, section spans and vocal onsets follow the recording's real beat times."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=120\n"
+           "V: Vocal\nV: Ins\nK:C\n"
+           "% intro\nV: Vocal\nz16|z16|\nV: Ins\nC16|G16|\n"
+           "% verse\nV: Vocal\nc4d4e4f4|g4a4b4c'4|\nV: Ins\nC16|G16|\n")
+    beats = {"beats": [0.5 + k * 0.5 for k in range(20)], "downbeats": [0.5 + k * 2.0 for k in range(5)]}
+    sections = identities.score_sections(abc)
+    spans = identities.section_spans([{"start": 4.5, "end": 8.0, "text": "Harbour lights"}], sections, 12.0,
+                                     beats=beats, abc=abc)
+    assert spans[0][0] == "Intro" and spans[1][0] == "Verse"
+    assert abs(spans[1][1] - 4.5) <= 0.05
+    onsets = identities.vocal_onsets(abc, beats=beats)
+    assert abs(onsets[0] - 4.5) < 0.01
+
+
 def test_words_that_are_not_this_recording_are_refused():
     """A famous song written out from memory barely matches what was sung."""
     other = ["The morning light came over the hill", "And all the day was warm and still"]

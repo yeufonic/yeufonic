@@ -123,12 +123,12 @@ def file_metadata(path: Path | None, fallback_title: str = "") -> dict:
             log.debug("probe failed on %s: %s", path, exc)
     # The name the recording came in with is read first: the stored file's name starts with a hash, so an
     # 'Artist - Title' name was never found in it, and the lookup asked for a downloaded video's whole name.
-    named_artist, named_title = parse_stem(fallback_title) if fallback_title.strip() else (None, "")
+    named_artist, named_title = parse_stem(fallback_title) if (fallback_title or "").strip() else (None, "")
     stem_artist, stem_title = parse_stem(path.stem) if path else (None, "")
     if not meta["artist"]:
         meta["artist"] = named_artist or stem_artist
     if not meta["title"]:
-        meta["title"] = named_title or fallback_title.strip() or stem_title
+        meta["title"] = named_title or (fallback_title or "").strip() or stem_title
     return meta
 
 
@@ -436,27 +436,54 @@ def spread_lines(lines: list[str], start: float, end: float) -> list[dict]:
     return out
 
 
-def time_lines(timed: list[dict], lines: list[str]) -> list[dict] | None:
-    """Give lines heard by another model the times Whisper found.
+# Studio lyrics of another version (an edit, a radio cut) can include lines the recording does not have.
+# A run of studio lines with few matched words is left out only when it is not a repeated refrain, Whisper heard
+# fewer than UNHEARD_WORDS of its length in that gap, the gap is shorter than UNHEARD_SECONDS per word (or an
+# instrumental intro before singing starts), and the transcribed score has few vocal notes there.
+UNHEARD_WORDS = 1 / 3
+UNHEARD_SECONDS = 0.22
 
-    Whisper's lines carry times; an LLM's carry none, and its timestamps are not to
-    be trusted.  So each Whisper line's time is shared across its words, the two
-    word sequences are matched, and each LLM line takes the times of its matched
-    words.  A line Whisper missed entirely, which is the error an LLM fixes, has no
-    matched words: it is placed between the lines either side of it, in order.
 
-    None when the two barely agree, so the caller keeps Whisper's own lines rather
-    than laying out words that are not this recording's."""
-    import difflib
+def time_lines(timed: list[dict], lines: list[str], unheard: list[str] | None = None,
+               words: list | None = None, duration: float = 0.0,
+               vocal_onsets: list[float] | None = None) -> list[dict] | None:
+    """Give lines from studio lyrics or another model the times Whisper found.
 
-    ww, wt = [], []
-    for line in timed:
-        tokens = [w for w in (_word(t) for t in line["text"].split()) if w]
-        span = line["end"] - line["start"]
-        for k, w in enumerate(tokens):
-            ww.append(w)
-            wt.append(line["start"] + span * (k + 0.5) / len(tokens))
-    lw, li = [], []
+    Uses Whisper's per-word timestamps (`words`: [[start, end, word], ...]) when given, otherwise splits each
+    Whisper segment's time across its words.  Matches with a phrase-contiguous full alignment so repeated choruses
+    are timed at each place they are heard.  A line Whisper missed is interpolated between its neighbours.
+
+    With `unheard` (a list filled with left-out lines), a non-refrain run of studio lines from another-length
+    version is left out when the recording has neither misheard words, enough time (`duration`), nor vocal notes
+    (`vocal_onsets`) for it.
+
+    Returns None when the two barely agree, so the caller keeps Whisper's own lines."""
+    from . import aligner
+
+    ww: list[str] = []
+    wt_start: list[float] = []
+    wt_end: list[float] = []
+    if words:
+        for h in words:
+            try:
+                st, en, tok = float(h[0]), float(h[1]), str(h[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            w = _word(tok)
+            if w:
+                ww.append(w)
+                wt_start.append(st)
+                wt_end.append(max(st, en))
+    if not ww:
+        for line in timed:
+            tokens = [w for w in (_word(t) for t in line["text"].split()) if w]
+            span = max(0.0, line["end"] - line["start"])
+            for k, w in enumerate(tokens):
+                ww.append(w)
+                wt_start.append(line["start"] + span * k / len(tokens))
+                wt_end.append(line["start"] + span * (k + 1) / len(tokens))
+    lw: list[str] = []
+    li: list[int] = []
     for i, line in enumerate(lines):
         for t in line.split():
             w = _word(t)
@@ -465,30 +492,91 @@ def time_lines(timed: list[dict], lines: list[str]) -> list[dict] | None:
                 li.append(i)
     if not ww or not lw:
         return None
-    matched = {}
-    for a, b, size in difflib.SequenceMatcher(None, ww, lw, autojunk=False).get_matching_blocks():
-        for k in range(size):
-            matched[b + k] = wt[a + k]
+    pairs = aligner.align_word_keys(lw, ww)
+    matched = {a: (wt_start[b], wt_end[b]) for a, b in pairs}
     if len(matched) < AGREEMENT_FLOOR * len(lw):
         return None
-    times: list[list[float]] = [[] for _ in lines]
-    for j, t in matched.items():
-        times[li[j]].append(t)
-    starts = [min(ts) if ts else None for ts in times]
-    ends = [max(ts) if ts else None for ts in times]
-    known = [i for i, t in enumerate(starts) if t is not None]
+    keep = [True] * len(lines)
+    if unheard is not None:
+        heard_at = {a: b for a, b in pairs}
+        size = [0] * len(lines)
+        found = [0] * len(lines)
+        for j, idx in enumerate(li):
+            size[idx] += 1
+            found[idx] += j in heard_at
+        normed = [_norm_line(l) for l in lines]
+        norm_counts: dict[str, int] = {}
+        for nl in normed:
+            if nl:
+                norm_counts[nl] = norm_counts.get(nl, 0) + 1
+        well_matched_norms = [normed[idx] for idx in range(len(lines))
+                              if size[idx] > 0 and found[idx] * 2 >= size[idx] and normed[idx]]
+
+        def is_refrain(idx: int) -> bool:
+            nl = normed[idx]
+            if not nl:
+                return False
+            if norm_counts.get(nl, 0) >= 3:
+                return True
+            return any(_similar_line(nl, wm) for wm in well_matched_norms)
+
+        weak = [size[idx] > 0 and found[idx] * 2 < size[idx] for idx in range(len(lines))]
+        audio_end = max(duration, wt_end[-1] if wt_end else 0.0, timed[-1]["end"] if timed else 0.0)
+        i = 0
+        while i < len(lines):
+            if not weak[i]:
+                i += 1
+                continue
+            k = i
+            while k + 1 < len(lines) and weak[k + 1]:
+                k += 1
+            run_words = sum(size[i:k + 1])
+            run_found = sum(found[i:k + 1])
+            if run_words > 0 and run_found < 0.35 * run_words and not any(is_refrain(m) for m in range(i, k + 1)):
+                first = next(j for j in range(len(li)) if li[j] == i)
+                last = max(j for j in range(len(li)) if li[j] == k)
+                before = max((heard_at[j] for j in heard_at if j < first), default=-1)
+                after = min((heard_at[j] for j in heard_at if j > last), default=len(ww))
+                between = after - before - 1
+                t_before = wt_end[before] if before >= 0 else 0.0
+                t_after = wt_start[after] if after < len(ww) else audio_end
+                gap = max(0.0, t_after - t_before)
+                notes_ok = True
+                notes_in_gap = 0
+                if vocal_onsets is not None:
+                    notes_in_gap = sum(1 for t in vocal_onsets if t_before - 0.25 <= t <= t_after + 0.25)
+                    notes_ok = notes_in_gap < 0.25 * run_words
+                no_time = gap < UNHEARD_SECONDS * run_words
+                empty_intro = before < 0 and vocal_onsets is not None and notes_in_gap == 0 and between == 0
+                if between < UNHEARD_WORDS * run_words and notes_ok and (no_time or empty_intro):
+                    for m in range(i, k + 1):
+                        keep[m] = False
+                        unheard.append(lines[m])
+            i = k + 1
+    starts_lists: list[list[float]] = [[] for _ in lines]
+    ends_lists: list[list[float]] = [[] for _ in lines]
+    for j, (st, en) in matched.items():
+        starts_lists[li[j]].append(st)
+        ends_lists[li[j]].append(en)
+    starts = [min(ts) if ts else None for ts in starts_lists]
+    ends = [max(ts) if ts else None for ts in ends_lists]
+    known = [i for i, t in enumerate(starts) if t is not None and keep[i]]
     for i in range(len(lines)):
-        if starts[i] is not None:
+        if starts[i] is not None or not keep[i]:
             continue
         before = max((k for k in known if k < i), default=None)
         after = min((k for k in known if k > i), default=None)
         if before is not None and after is not None:
             at = ends[before] + (starts[after] - ends[before]) * (i - before) / (after - before)
+        elif before is not None:
+            at = ends[before]
+        elif after is not None:
+            at = starts[after]
         else:
-            at = ends[before] if before is not None else starts[after]
+            at = 0.0
         starts[i] = ends[i] = at
     return [{"start": round(a, 2), "end": round(b, 2), "text": text.strip()}
-            for a, b, text in zip(starts, ends, lines)]
+            for a, b, text, kept in zip(starts, ends, lines, keep) if kept]
 
 
 LRC_LINE = re.compile(r"^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$")
@@ -751,17 +839,57 @@ def _snap(boundary: float, lines: list[dict], low: float, high: float) -> float:
     return min(max(boundary, max(best[0], lo)), min(best[1], hi))
 
 
-def section_spans(lines: list[dict], sections: list[tuple[str, float]], duration: float) -> list[tuple[str, float, float]]:
-    """SheetSage's sections as (tag, start, end) in seconds: laid over the song in
-    proportion to their length, so a tempo it got wrong by a factor does not matter,
-    then each boundary moved to the pause in the singing nearest it."""
+def _score_beat_clock(abc: str, beats_data: dict | None):
+    """Build a beat clock for `abc` from detected `beats_data` ({'beats', 'downbeats'}), or None."""
+    if not abc or not beats_data or not beats_data.get("beats"):
+        return None
+    from . import aligner
+    lines = abc.splitlines()
+    ticks_per_bar = 16
+    for l in lines:
+        if l.startswith("M:"):
+            m = re.match(r"M:\s*(\d+)/(\d+)", l)
+            if m:
+                num, den = int(m.group(1)), int(m.group(2))
+                ticks_per_bar = num * (16 // den) if den in (1, 2, 4, 8, 16) else 16
+                break
+    unit = 16.0 / 8
+    for l in lines:
+        m = re.match(r"L:\s*(\d+)\s*/\s*(\d+)", l)
+        if m and int(m.group(2)):
+            unit = 16.0 * int(m.group(1)) / int(m.group(2))
+            break
+    tok_re = re.compile(
+        r'\"([^\"]*)\"|([zZ])([\d/]*)|\[([^\]]+)\]([\d/]*)(-?)|([_^=]*[A-Ga-g][,\']*)([\d/]*)(-?)'
+    )
+    first = aligner._first_sound(lines, ticks_per_bar, unit, tok_re)
+    return aligner.beat_clock(first, ticks_per_bar, beats_data.get("beats") or [],
+                              beats_data.get("downbeats"), aligner._score_bpm(lines))
+
+
+def section_spans(lines: list[dict], sections: list[tuple[str, float]], duration: float,
+                  beats: dict | None = None, abc: str = "") -> list[tuple[str, float, float]]:
+    """SheetSage's sections as (tag, start, end) in seconds: timed by the recording's detected beats when available,
+    or laid over the song in proportion to their length otherwise, then each boundary snapped to the nearest pause in
+    the singing."""
     if not sections or not duration:
         return []
+    clock = _score_beat_clock(abc, beats) if (beats and abc) else None
     total = sum(length for _, length in sections)
-    edges, at = [0.0], 0.0
-    for _, length in sections:
-        at += duration * length / total
-        edges.append(at)
+    if clock and len(beats.get("beats") or []) >= total * 2:
+        edges = []
+        at_ticks = 0.0
+        for _, length in sections:
+            edges.append(max(0.0, clock(at_ticks)))
+            at_ticks += length * 16.0
+        edges.append(max(duration, clock(at_ticks)))
+        # Start the first section at 0.0 so spoken intros before beat 0 stay in it.
+        edges[0] = 0.0
+    else:
+        edges, at = [0.0], 0.0
+        for _, length in sections:
+            at += duration * length / total
+            edges.append(at)
     for i in range(1, len(edges) - 1):
         edges[i] = _snap(edges[i], lines, edges[i - 1], edges[i + 1])
     return [(SECTION_TAGS[name], edges[i], edges[i + 1]) for i, (name, _) in enumerate(sections)]
@@ -791,17 +919,21 @@ _ABC_EVENT = re.compile(r'"[^"]*"|![^!]*!|\[[A-Za-z]:[^\]]*\]|(?P<acc>[\^_=]*)(?
                         r'(?P<len>\d*(?:/+\d*)*)')
 
 
-def vocal_onsets(abc: str, voice_name: str = "Vocal") -> list[float]:
-    """When each note of the score's sung voice starts, in seconds from the score's start, at its tempo."""
+def vocal_onsets(abc: str, voice_name: str = "Vocal", beats: dict | None = None) -> list[float]:
+    """When each note of the score's sung voice starts, in seconds from the score's start (by the recording's beat
+    clock when `beats` is given, otherwise at the score's Q: tempo)."""
     from . import music
     text = abc or ""
+    clock = _score_beat_clock(text, beats) if beats else None
     tempo = re.search(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+(?:\.\d+)?)", text, re.M)
+    if not clock and not tempo:
+        return []
     unit = re.search(r"^L:\s*(\d+)/(\d+)", text, re.M)
     meter = re.search(r"^M:\s*(\d+)/(\d+)", text, re.M)
-    if not tempo:
-        return []
-    beat = int(tempo.group(1)) / int(tempo.group(2))            # the beat in whole notes
-    seconds_per_whole = 60.0 / float(tempo.group(3)) / beat
+    seconds_per_whole = 0.0
+    if tempo:
+        beat = int(tempo.group(1)) / int(tempo.group(2))            # the beat in whole notes
+        seconds_per_whole = 60.0 / float(tempo.group(3)) / beat
     length = int(unit.group(1)) / int(unit.group(2)) if unit else 1 / 8
     bar = int(meter.group(1)) / int(meter.group(2)) if meter else 1.0
     out, at, voice, started = [], 0.0, None, False
@@ -822,12 +954,12 @@ def vocal_onsets(abc: str, voice_name: str = "Vocal") -> list[float]:
                 at += bar * int(found.group("len") or 1)
                 continue
             if pitch not in "zx":
-                out.append(at * seconds_per_whole)
+                out.append(clock(at * 16.0) if clock else at * seconds_per_whole)
             at += length * music.parse_abc_length(found.group("len"))
     return out
 
 
-def mark_spoken(lines: list[dict], abc: str) -> tuple[list[dict], int]:
+def mark_spoken(lines: list[dict], abc: str, beats: dict | None = None) -> tuple[list[dict], int]:
     """The heard lines, with each one the score has no singing under put in brackets, and how many.
 
     Whisper writes down speech as readily as singing: a spoken introduction, or talk in a music video, lands in the
@@ -835,7 +967,7 @@ def mark_spoken(lines: list[dict], abc: str) -> tuple[list[dict], int]:
     notes only where it hears a melody, so a line with no sung note near it was most likely spoken.  Brackets keep
     it in the lyrics for the person to judge, and the score's word matching (here and in the piano roll) passes over
     bracketed words."""
-    onsets = vocal_onsets(abc)
+    onsets = vocal_onsets(abc, beats=beats)
     if not onsets:
         return lines, 0
     out, count = [], 0
@@ -851,7 +983,8 @@ def mark_spoken(lines: list[dict], abc: str) -> tuple[list[dict], int]:
     return out, count
 
 
-def tag_lyrics(lines: list[dict], sections: list[tuple[str, float]], duration: float) -> str:
+def tag_lyrics(lines: list[dict], sections: list[tuple[str, float]], duration: float,
+               beats: dict | None = None, abc: str = "") -> str:
     """Each sung line under the section playing when it starts, by SheetSage's
     sections (see section_spans).  Without sections (or when SheetSage only marks
     verses), repeated stanzas are promoted to [Chorus] via the repetition heuristic."""
@@ -862,7 +995,7 @@ def tag_lyrics(lines: list[dict], sections: list[tuple[str, float]], duration: f
         if "Chorus" in kinds:
             return heuristic_sections(lines)
         return "[Verse]\n" + "\n".join(l["text"] for l in lines)
-    spans = merged_spans(section_spans(lines, sections, duration))
+    spans = merged_spans(section_spans(lines, sections, duration, beats=beats, abc=abc))
     blocks = [(tag, [l["text"] for l in lines if start <= (l["start"] + l["end"]) / 2 < end])
               for tag, start, end in spans]
     # Lines past the last boundary (a rounding matter) join the last section.

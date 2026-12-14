@@ -171,3 +171,46 @@ def test_words_the_hearing_missed_still_get_notes_where_there_is_room():
     heard = [[0.0, 0.2, "red"], [1.0, 1.2, "blue"], [1.25, 1.45, "sea"]]
     words = note_words(aligner.align_lyrics_to_abc(ABC, lyrics, heard={"words": heard, **BEATS}))
     assert words[0] == "red" and "sun" in words[1:4] and words[4:6] == ["blue", "sea"]
+
+
+def test_double_time_and_half_time_beats_are_normalized_to_score_tempo():
+    """A beat tracker running at 2x or 0.5x the score's Q: tempo still places every word on its sung note."""
+    double_beats = [i * 0.25 for i in range(32)]   # 240 BPM beats against Q:1/4=120
+    fitted_2x = aligner.align_lyrics_to_abc(ABC, WORDS, heard={
+        "words": HEARD, "beats": double_beats, "downbeats": [i * 2.0 for i in range(4)],
+    })
+    words_2x = note_words(fitted_2x)
+    assert words_2x.index("lan-") == 4
+    assert words_2x.index("o-") == 7
+    assert words_2x.index("wa-") == 11
+
+    half_beats = [i * 1.0 for i in range(8)]       # 60 BPM beats against Q:1/4=120
+    fitted_half = aligner.align_lyrics_to_abc(ABC, WORDS, heard={"words": HEARD, "beats": half_beats})
+    words_half = note_words(fitted_half)
+    assert words_half.index("lan-") == 4
+    assert words_half.index("o-") == 7
+    assert words_half.index("wa-") == 11
+
+
+def test_misheard_words_sandwiched_between_anchors_keep_their_timing():
+    """When Whisper mishears a word between two matched anchors, the heard timestamp in that gap still guides it."""
+    lyrics = "[Verse]\nlantern silver water\n"
+    heard = [[1.0, 1.2, " lantern"], [1.75, 2.0, " shiver"], [2.75, 3.0, " water"]]
+    words = note_words(aligner.align_lyrics_to_abc(ABC, lyrics, heard={"words": heard, **BEATS}))
+    assert words.index("lan-") == 4
+    assert words.index("sil-") == 7
+    assert words.index("wa-") == 11
+
+
+def test_multi_beat_pickup_aligns_to_first_downbeat():
+    """A score opening with a 2-beat pickup against an audio with a 3-beat pickup before its first downbeat."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+           'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n'
+           "V: Vocal\n"
+           "z8c4d4|e4f4g4a4|\n")
+    beats = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    downbeats = [3.0, 7.0]
+    clock = aligner.beat_clock(8.0, 16, beats, downbeats, 60.0)
+    # Bar 1 downbeat (tick 16) lands on downbeats[0] = 3.0s; the 2-beat pickup (tick 8) lands at 1.0s.
+    assert abs(clock(16.0) - 3.0) < 1e-6
+    assert abs(clock(8.0) - 1.0) < 1e-6
