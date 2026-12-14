@@ -3895,10 +3895,14 @@
  "no such channel": "لا توجد قناة كهذه",
  "Extreme": "أقصى",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "كل إصلاح أبعد بكثير من «حازم»، لتسجيلة متضررة جداً. تحقّق من مسار المُزال",
- "Match Lyrics: {outcome}": "مطابقة الكلمات: {outcome}",
  "fitted to the melody": "وُزّعت على اللحن",
  "no words heard in this recording": "لم تُسمع كلمات في هذا التسجيل",
  "no words were heard in this recording": "لم تُسمع أي كلمات في هذا التسجيل",
  "the recording's beats could not be found": "تعذّر العثور على نبضات التسجيل",
- "Whisper is used until External LLM is the provider.": "يُستخدم Whisper إلى أن يكون LLM الخارجي هو المزوّد."
+ "Whisper is used until External LLM is the provider.": "يُستخدم Whisper إلى أن يكون LLM الخارجي هو المزوّد.",
+ "Match to Recording": "مطابقة مع التسجيل",
+ "Match to Recording: {outcome}": "مطابقة مع التسجيل: {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "يضع كل كلمة على النغمة التي يغنيها التسجيل عليها، حسب وقت سماعها فيه. الأفضل لنسخة الأداء: النوتة مكتوبة منه",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "يوزّع الكلمات على لحن الغناء حسب جمله ووقفاته، دون الاستماع إلى شيء",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "يضع كل كلمة على النغمة التي تغنيها اللقطة المُنتَجة عليها، حسب وقت سماعها فيها (يستمع إلى اللقطة مرة واحدة). الأفضل لأغنية من وصف"
 }

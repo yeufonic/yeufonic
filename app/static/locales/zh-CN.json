@@ -3895,10 +3895,14 @@
  "no such channel": "没有这个声道",
  "Extreme": "极端",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "每项修正都远超“适中”，用于严重受损的渲染。请检查去除部分音轨",
- "Match Lyrics: {outcome}": "匹配歌词：{outcome}",
  "fitted to the melody": "按旋律分配",
  "no words heard in this recording": "此录音中未听出歌词",
  "no words were heard in this recording": "此录音中没有听到任何词",
  "the recording's beats could not be found": "找不到录音的节拍",
- "Whisper is used until External LLM is the provider.": "在服务商设为“外部 LLM”之前，使用 Whisper。"
+ "Whisper is used until External LLM is the provider.": "在服务商设为“外部 LLM”之前，使用 Whisper。",
+ "Match to Recording": "按原始录音对齐",
+ "Match to Recording: {outcome}": "按原始录音对齐：{outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "把每个词放到原始录音唱它的音符上，依据它在原始录音中被听到的时间。最适合翻唱：乐谱就是从它记下的",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "按乐句和休止把歌词分配到人声旋律上，不聆听任何音频",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "把每个词放到生成的这条录音唱它的音符上，依据它被听到的时间（会聆听一次这条录音）。最适合根据描述生成的歌曲"
 }

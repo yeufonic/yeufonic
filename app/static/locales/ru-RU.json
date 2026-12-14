@@ -3895,10 +3895,14 @@
  "no such channel": "такого канала нет",
  "Extreme": "Экстрим",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Каждое исправление намного сильнее, чем «Твёрдо», для сильно повреждённого рендера. Проверьте дорожку «Убрано»",
- "Match Lyrics: {outcome}": "Сопоставить текст: {outcome}",
  "fitted to the melody": "распределён по мелодии",
  "no words heard in this recording": "в этой записи текст не распознан",
  "no words were heard in this recording": "в этой записи не услышано ни одного слова",
  "the recording's beats could not be found": "не удалось найти доли записи",
- "Whisper is used until External LLM is the provider.": "Используется Whisper, пока провайдером не выбрана «Внешняя LLM»."
+ "Whisper is used until External LLM is the provider.": "Используется Whisper, пока провайдером не выбрана «Внешняя LLM».",
+ "Match to Recording": "По записи",
+ "Match to Recording: {outcome}": "По записи: {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Ставит каждое слово на ноту, на которой его поёт запись, по тому, когда оно там слышно. Лучше всего для кавера: партитура записана с неё",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Распределяет текст по вокальной мелодии по её фразам и паузам, ничего не прослушивая",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Ставит каждое слово на ноту, на которой его поёт готовый дубль, по тому, когда оно там слышно (прослушивает дубль один раз). Лучше всего для песни по описанию"
 }

@@ -3032,6 +3032,7 @@ window.rollAlong = function (mode) {
    for the next take that can. */
 window.paintRollAlong = paintRollAlong;
 function paintRollAlong() {
+  paintRollMatch();
   var sel = $('roll-along');
   if (!sel || !window.PianoRoll) { return; }
   var take = editorTake();
@@ -3130,10 +3131,38 @@ window.rollMatchToTake = function (btn) {
    (kept when the recording's lyrics were heard; heard again, once, from its kept vocal for a cover made before that),
    with the recording's beats.  False when the score is not a recording's, so the words are fitted to the melody as
    before; and they are, too, when the recording's words cannot be had or do not line up with the score. */
-window.rollMatchToRecording = function (btn) {
+/* The recording the roll's score was transcribed from, when its words have been heard (so its vocal is kept, and
+   Match Lyrics can go by it): the editor's take's, or for a cover not made yet, the chosen recording.  Null for a
+   song from a prompt, a MIDI file, or a recording whose words were never heard. */
+function rollRecording() {
   var take = editorTake();
-  var source = take ? null : currentSource();
-  var sid = take ? take.source_id : (source && source.id);
+  var sid = take ? take.source_id : (currentSource() && currentSource().id);
+  if (!sid) { return null; }
+  var source = (State.sources || []).filter(function (s) { return s.id === sid; })[0];
+  if (!source || !source.has_lyrics || /\.midi?$/i.test(source.filename || '')) { return null; }
+  return source;
+}
+
+/* Match Lyrics says where its timing comes from: the recording, when there is one to go by, or the melody. */
+function paintRollMatch() {
+  var btn = $('roll-match-lyrics');
+  if (!btn || btn.disabled) { return; }
+  var byRecording = Boolean(rollRecording());
+  btn.textContent = byRecording ? t('Match to Recording') : t('Match Lyrics');
+  btn.dataset.label = btn.textContent;
+  btn.title = byRecording
+    ? t('Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it')
+    : t('Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything');
+  var takeBtn = $('roll-match-take');
+  if (takeBtn) {
+    takeBtn.title = t('Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt');
+  }
+}
+
+window.rollMatchToRecording = function (btn) {
+  var source = rollRecording();
+  var take = editorTake();
+  var sid = source && source.id;
   if (!sid || !window.PianoRoll || !window.PianoRoll.matchToHeard) { return false; }
   var lyricsEl = $('lyrics-big') && $('lyrics-big').value.trim() ? $('lyrics-big') : $('lyrics');
   var lyricsText = lyricsEl ? lyricsEl.value.trim() : '';
@@ -3144,7 +3173,7 @@ window.rollMatchToRecording = function (btn) {
   var work = null;
   function done(outcome) {
     if (btn) { btn.disabled = false; btn.textContent = label; }
-    if (work) { work.finish(t('Match Lyrics: {outcome}', { outcome: outcome }), outcome, 5000); work = null; }
+    if (work) { work.finish(t('Match to Recording: {outcome}', { outcome: outcome }), outcome, 5000); work = null; }
   }
   function byMelody() {
     done(t('fitted to the melody'));
@@ -3154,7 +3183,7 @@ window.rollMatchToRecording = function (btn) {
     api('/api/sources/' + encodeURIComponent(sid) + '/heard-words?hear=1').then(function (data) {
       if (data && data.preparing) {
         // A cover made before the words' times were kept: its vocal is heard once, which takes a while.
-        if (!work && typeof window.pageWork === 'function') { work = window.pageWork(t('Match Lyrics'), '', null, take ? take.id : ''); }
+        if (!work && typeof window.pageWork === 'function') { work = window.pageWork(t('Match to Recording'), '', null, take ? take.id : ''); }
         if (work) { work.update(tr(data.label || 'Hearing the words'), null); }
         if (btn) { btn.textContent = t('Hearing\u2026'); }
         setTimeout(ask, 2000);
@@ -3438,6 +3467,7 @@ function renderLyricsView() {
 function paintScoreView() {
   var view = scoreView();
   paintRollAlong();
+  paintRollMatch();
   $('score-views').querySelector('[data-view="lyrics"]').textContent = State.mode === 'inst' ? t('Sections') : t('Lyrics');
   Array.prototype.forEach.call(document.querySelectorAll('#score-views .chip'), function (chip) {
     chip.classList.toggle('active', chip.dataset.view === view);

@@ -39,7 +39,7 @@ cannot creep back in.
 
 ## Unreleased
 
-- **A cover's words go on the notes the recording sings them on.** Getting a recording's lyrics now keeps when each word is heard, and a cover take places its words by those times and the recording's beats, rather than by the melody alone, which could put a line a bar or more out. In the piano roll, **Match Lyrics** on a cover does the same (a cover whose words were heard before this listens to the recording's vocal once). A word the hearing missed goes between the words around it. Where the words cannot be matched to the score's timing, they are fitted to the melody as before.
+- **A cover's words go on the notes the recording sings them on.** Getting a recording's lyrics now keeps when each word is heard, and a cover take places its words by those times and the recording's beats, rather than by the melody alone, which could put a line a bar or more out. In the piano roll, **Match Lyrics** on such a cover is named **Match to Recording** and does the same (a cover whose words were heard before this listens to the recording's vocal once); its tooltip and Match to Take's say which suits a cover and which a song from a prompt. A word the hearing missed goes between the words around it. Where the words cannot be matched to the score's timing, they are fitted to the melody as before.
 - **Studio lyrics found for more recordings.** The LRCLIB lookup reads the artist and title from the name the recording came in with, without a video's id or notes such as "(Official HD Video)", and takes a song's words, timed by the hearing, from a version of another length.
 - **Settings:** while the LLM provider is not External LLM, the greyed-out **Lyrics from a recording** says that Whisper is used.
 

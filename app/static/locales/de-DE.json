@@ -3895,10 +3895,14 @@
  "no such channel": "diesen Kanal gibt es nicht",
  "Extreme": "Extrem",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Jede Korrektur weit über Fest hinaus, für einen stark beschädigten Render. Prüfe die Spur Entfernt",
- "Match Lyrics: {outcome}": "Text zuordnen: {outcome}",
  "fitted to the melody": "der Melodie nach verteilt",
  "no words heard in this recording": "in dieser Aufnahme wurde kein Text gehört",
  "no words were heard in this recording": "in dieser Aufnahme wurden keine Wörter gehört",
  "the recording's beats could not be found": "die Beats der Aufnahme wurden nicht gefunden",
- "Whisper is used until External LLM is the provider.": "Whisper wird verwendet, bis das externe LLM der Anbieter ist."
+ "Whisper is used until External LLM is the provider.": "Whisper wird verwendet, bis das externe LLM der Anbieter ist.",
+ "Match to Recording": "An Aufnahme anpassen",
+ "Match to Recording: {outcome}": "An Aufnahme anpassen: {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Setzt jedes Wort auf die Note, auf der die Aufnahme es singt, nach dem Zeitpunkt, an dem es dort zu hören ist. Am besten für ein Cover: Die Partitur wurde aus ihr transkribiert",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Verteilt den Text nach Phrasen und Pausen auf die Gesangsmelodie, ohne etwas anzuhören",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Setzt jedes Wort auf die Note, auf der der gerenderte Take es singt, nach dem Zeitpunkt, an dem es dort zu hören ist (hört den Take einmal an). Am besten für einen Song aus einer Beschreibung"
 }

@@ -3895,10 +3895,14 @@
  "no such channel": "그런 채널은 없습니다",
  "Extreme": "극단적으로",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "모든 보정을 단단하게보다 훨씬 강하게, 심하게 손상된 렌더용. 제거된 소리 트랙을 확인하세요",
- "Match Lyrics: {outcome}": "가사 맞추기: {outcome}",
  "fitted to the melody": "멜로디에 맞춤",
  "no words heard in this recording": "이 녹음에서 들린 가사가 없습니다",
  "no words were heard in this recording": "이 녹음에서 단어가 들리지 않았습니다",
  "the recording's beats could not be found": "녹음의 박을 찾을 수 없습니다",
- "Whisper is used until External LLM is the provider.": "제공자가 외부 LLM이 될 때까지 Whisper를 씁니다."
+ "Whisper is used until External LLM is the provider.": "제공자가 외부 LLM이 될 때까지 Whisper를 씁니다.",
+ "Match to Recording": "녹음에 맞추기",
+ "Match to Recording: {outcome}": "녹음에 맞추기: {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "각 단어를 녹음에서 그 단어를 부르는 음표에 놓습니다(녹음에서 들리는 시점 기준). 커버에 가장 좋음: 악보가 그 녹음에서 채보되었습니다",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "아무것도 듣지 않고 프레이즈와 쉼표에 따라 가사를 보컬 멜로디에 맞춥니다",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "각 단어를 렌더한 테이크에서 그 단어를 부르는 음표에 놓습니다(들리는 시점 기준, 테이크를 한 번 듣습니다). 설명으로 만든 곡에 가장 좋음"
 }

@@ -107,6 +107,9 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     page.click("#score-roll")
     page.wait_for_function("() => window.PianoRoll && PianoRoll.model && "
                            "PianoRoll.model.notes.filter(n => n.voice === 'Vocal').length >= 5", timeout=30000)
+    # Named for where its timing comes from, now the recording's words have been heard.
+    assert page.locator("#roll-match-lyrics").inner_text() == "Match to Recording"
+    assert "take" in page.locator("#roll-match-take").get_attribute("title")
     # The three words heard from the second note on, one a note: the melody alone starts them on the first.
     plan = page.evaluate("""() => {
       const beats = Array.from({length: 400}, (_, k) => 0.5 * k);

@@ -3895,10 +3895,14 @@
  "no such channel": "ce canal n’existe pas",
  "Extreme": "Extrême",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Chaque correction bien au-delà de Ferme, pour un rendu très abîmé. Vérifiez la piste Retiré",
- "Match Lyrics: {outcome}": "Associer les paroles : {outcome}",
  "fitted to the melody": "calées sur la mélodie",
  "no words heard in this recording": "aucune parole entendue dans cet enregistrement",
  "no words were heard in this recording": "aucun mot n’a été entendu dans cet enregistrement",
  "the recording's beats could not be found": "les temps de l’enregistrement sont introuvables",
- "Whisper is used until External LLM is the provider.": "Whisper est utilisé tant que le LLM externe n’est pas le fournisseur."
+ "Whisper is used until External LLM is the provider.": "Whisper est utilisé tant que le LLM externe n’est pas le fournisseur.",
+ "Match to Recording": "Caler sur l’enregistrement",
+ "Match to Recording: {outcome}": "Caler sur l’enregistrement : {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Place chaque mot sur la note où l’enregistrement le chante, d’après le moment où on l’y entend. Idéal pour une reprise : la partition en a été transcrite",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Répartit les paroles sur la mélodie chantée selon ses phrases et ses silences, sans rien écouter",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Place chaque mot sur la note où la prise générée le chante, d’après le moment où on l’y entend (écoute la prise une fois). Idéal pour une chanson faite à partir d’une description"
 }

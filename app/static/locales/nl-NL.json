@@ -3895,10 +3895,14 @@
  "no such channel": "dit kanaal bestaat niet",
  "Extreme": "Extreem",
  "Every fix far past Firm, for a badly damaged render. Check the Removed track": "Elke correctie ver voorbij Stevig, voor een zwaar beschadigde render. Controleer het spoor Verwijderd",
- "Match Lyrics: {outcome}": "Tekst koppelen: {outcome}",
  "fitted to the melody": "op de melodie verdeeld",
  "no words heard in this recording": "in deze opname is geen tekst gehoord",
  "no words were heard in this recording": "in deze opname zijn geen woorden gehoord",
  "the recording's beats could not be found": "de tellen van de opname zijn niet gevonden",
- "Whisper is used until External LLM is the provider.": "Whisper wordt gebruikt tot Externe LLM de aanbieder is."
+ "Whisper is used until External LLM is the provider.": "Whisper wordt gebruikt tot Externe LLM de aanbieder is.",
+ "Match to Recording": "Op opname afstemmen",
+ "Match to Recording: {outcome}": "Op opname afstemmen: {outcome}",
+ "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Zet elk woord op de noot waarop de opname het zingt, naar wanneer het daar te horen is. Het best voor een cover: de partituur is eruit getranscribeerd",
+ "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Verdeelt de tekst over de zangmelodie naar haar frasen en rusten, zonder iets te beluisteren",
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Zet elk woord op de noot waarop de gerenderde take het zingt, naar wanneer het daar te horen is (luistert één keer naar de take). Het best voor een nummer van een beschrijving"
 }
