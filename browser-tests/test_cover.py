@@ -136,3 +136,19 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     page.route("**/heard-words**", lambda route: route.fulfill(status=404, json={"detail": "no words heard in this recording"}))
     page.click("#roll-match-lyrics")
     page.wait_for_function(f"() => ({sung})()[0] === 'Lights'", timeout=10000)
+
+
+def test_the_same_recording_under_another_name_can_take_that_name(page, app_server, recording, tmp_path):
+    """Added again under a better name (an 'Artist - Title' one the studio lyrics lookup can find), the recording
+    already in the library is chosen, the page says under which name, and renaming it is offered."""
+    source_id = load_recording(page, app_server, recording)
+    again = tmp_path / "The Harbour Band - Glass Orchard.wav"
+    again.write_bytes(recording.read_bytes())
+    page.set_input_files("#file", str(again))
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    assert recording.stem in page.locator("#confirm-modal").inner_text()
+    page.click("#confirm-ok")
+    page.wait_for_function("(id) => (State.sources || []).some(s => s.id === id && s.title === 'The Harbour Band - Glass Orchard')",
+                           arg=source_id, timeout=10000)
+    assert page.evaluate("() => document.getElementById('source-select').value") == source_id
+    assert "Renamed" in page.locator("#render-status").inner_text()

@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "تسجيل MIDI ‏(SoundFont: {sfLabel})",
  "Playing MIDI audio ({sfLabel})": "تشغيل صوت MIDI ‏({sfLabel})",
  "Uploading {name}…": "جارٍ رفع {name}…",
- "That recording is already in the library.": "ذلك التسجيل موجود في المكتبة بالفعل.",
  "Uploaded MIDI file. Score is ready.": "رُفع ملف MIDI. النوتة جاهزة.",
  "Uploaded. Transcribe it to get a score.": "رُفع. فرّغ نوتته للحصول على نوتة.",
  "Upload failed: {message}": "فشل الرفع: {message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "مطابقة مع التسجيل: {outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "يضع كل كلمة على النغمة التي يغنيها التسجيل عليها، حسب وقت سماعها فيه. الأفضل لنسخة الأداء: النوتة مكتوبة منه",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "يوزّع الكلمات على لحن الغناء حسب جمله ووقفاته، دون الاستماع إلى شيء",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "يضع كل كلمة على النغمة التي تغنيها اللقطة المُنتَجة عليها، حسب وقت سماعها فيها (يستمع إلى اللقطة مرة واحدة). الأفضل لأغنية من وصف"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "يضع كل كلمة على النغمة التي تغنيها اللقطة المُنتَجة عليها، حسب وقت سماعها فيها (يستمع إلى اللقطة مرة واحدة). الأفضل لأغنية من وصف",
+ "That recording is already in the library, as {title}.": "هذا التسجيل موجود في المكتبة بالفعل باسم {title}.",
+ "Already in the library": "موجود في المكتبة بالفعل",
+ "This recording is already in the library as {title}. Rename it to {name}?": "هذا التسجيل موجود في المكتبة بالفعل باسم {title}. هل تريد إعادة تسميته إلى {name}؟",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "أُعيدت التسمية إلى {name}. استخرج الكلمات مرة أخرى للبحث عنها بالاسم الجديد.",
+ "Renamed to {name}.": "أُعيدت التسمية إلى {name}.",
+ "a recording needs a name": "يحتاج التسجيل إلى اسم"
 }

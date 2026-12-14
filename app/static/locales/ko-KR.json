@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "MIDI 녹음 (SoundFont: {sfLabel})",
  "Playing MIDI audio ({sfLabel})": "MIDI 오디오 재생 중 ({sfLabel})",
  "Uploading {name}…": "{name} 업로드 중…",
- "That recording is already in the library.": "그 녹음은 이미 라이브러리에 있습니다.",
  "Uploaded MIDI file. Score is ready.": "MIDI 파일을 업로드했습니다. 악보가 준비되었습니다.",
  "Uploaded. Transcribe it to get a score.": "업로드했습니다. 채보하면 악보가 생깁니다.",
  "Upload failed: {message}": "업로드 실패: {message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "녹음에 맞추기: {outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "각 단어를 녹음에서 그 단어를 부르는 음표에 놓습니다(녹음에서 들리는 시점 기준). 커버에 가장 좋음: 악보가 그 녹음에서 채보되었습니다",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "아무것도 듣지 않고 프레이즈와 쉼표에 따라 가사를 보컬 멜로디에 맞춥니다",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "각 단어를 렌더한 테이크에서 그 단어를 부르는 음표에 놓습니다(들리는 시점 기준, 테이크를 한 번 듣습니다). 설명으로 만든 곡에 가장 좋음"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "각 단어를 렌더한 테이크에서 그 단어를 부르는 음표에 놓습니다(들리는 시점 기준, 테이크를 한 번 듣습니다). 설명으로 만든 곡에 가장 좋음",
+ "That recording is already in the library, as {title}.": "그 녹음은 이미 라이브러리에 {title}(으)로 있습니다.",
+ "Already in the library": "이미 라이브러리에 있음",
+ "This recording is already in the library as {title}. Rename it to {name}?": "이 녹음은 이미 라이브러리에 {title}(으)로 있습니다. {name}(으)로 이름을 바꿀까요?",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "{name}(으)로 이름을 바꿨습니다. 새 이름으로 가사를 찾으려면 가사를 다시 추출하세요.",
+ "Renamed to {name}.": "{name}(으)로 이름을 바꿨습니다.",
+ "a recording needs a name": "녹음에는 이름이 필요합니다"
 }

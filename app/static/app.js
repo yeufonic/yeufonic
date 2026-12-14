@@ -17811,11 +17811,30 @@ async function uploadFile(file) {
     setSelection({ formTakeId: Selection.formTakeId });
     paintSource();
     var msg = source.duplicate
-      ? t('That recording is already in the library.')
+      ? t('That recording is already in the library, as {title}.', { title: source.title || '' })
       : (source.transcribe_state === 'done'
          ? t('Uploaded MIDI file. Score is ready.')
          : t('Uploaded. Transcribe it to get a score.'));
     statusLine(msg, 'good');
+    // The same recording under another name: the name it came in with may be the better one (the studio lyrics
+    // lookup goes by an 'Artist - Title' name), so renaming it is offered, never done unasked.
+    var named = (file.name || '').replace(/\.[^.]+$/, '').trim();
+    if (source.duplicate && named && named !== source.title && await confirmModal({
+      title: t('Already in the library'),
+      message: t('This recording is already in the library as {title}. Rename it to {name}?', { title: source.title || '', name: named }),
+      confirmText: t('Rename'),
+      danger: false
+    })) {
+      await api('/api/sources/' + encodeURIComponent(source.id) + '/title', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: named })
+      });
+      await loadSources();
+      $('source-select').value = source.id;
+      paintSource();
+      statusLine(source.lyrics || source.has_lyrics
+        ? t('Renamed to {name}. Extract lyrics again to look its words up by the new name.', { name: named })
+        : t('Renamed to {name}.', { name: named }), 'good');
+    }
   } catch (err) {
     statusLine(t('Upload failed: {message}', { message: err.message }), 'bad');
   }

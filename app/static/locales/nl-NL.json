@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "MIDI-opname (SoundFont: {sfLabel})",
  "Playing MIDI audio ({sfLabel})": "MIDI-audio afspelen ({sfLabel})",
  "Uploading {name}…": "{name} uploaden…",
- "That recording is already in the library.": "Die opname staat al in de bibliotheek.",
  "Uploaded MIDI file. Score is ready.": "MIDI-bestand geüpload. De partituur is gereed.",
  "Uploaded. Transcribe it to get a score.": "Geüpload. Transcribeer het om een partituur te krijgen.",
  "Upload failed: {message}": "Uploaden mislukt: {message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "Op opname afstemmen: {outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Zet elk woord op de noot waarop de opname het zingt, naar wanneer het daar te horen is. Het best voor een cover: de partituur is eruit getranscribeerd",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Verdeelt de tekst over de zangmelodie naar haar frasen en rusten, zonder iets te beluisteren",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Zet elk woord op de noot waarop de gerenderde take het zingt, naar wanneer het daar te horen is (luistert één keer naar de take). Het best voor een nummer van een beschrijving"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Zet elk woord op de noot waarop de gerenderde take het zingt, naar wanneer het daar te horen is (luistert één keer naar de take). Het best voor een nummer van een beschrijving",
+ "That recording is already in the library, as {title}.": "Die opname staat al in de bibliotheek, als {title}.",
+ "Already in the library": "Staat al in de bibliotheek",
+ "This recording is already in the library as {title}. Rename it to {name}?": "Deze opname staat al in de bibliotheek als {title}. Hernoemen naar {name}?",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "Hernoemd naar {name}. Haal de tekst opnieuw op om hem onder de nieuwe naam op te zoeken.",
+ "Renamed to {name}.": "Hernoemd naar {name}.",
+ "a recording needs a name": "een opname heeft een naam nodig"
 }

@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "Registrazione MIDI (SoundFont: {sfLabel})",
  "Playing MIDI audio ({sfLabel})": "Riproduzione dell'audio MIDI ({sfLabel})",
  "Uploading {name}…": "Caricamento di {name}…",
- "That recording is already in the library.": "Quella registrazione è già nella libreria.",
  "Uploaded MIDI file. Score is ready.": "File MIDI caricato. La partitura è pronta.",
  "Uploaded. Transcribe it to get a score.": "Caricato. Trascrivilo per avere una partitura.",
  "Upload failed: {message}": "Caricamento non riuscito: {message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "Allinea alla registrazione: {outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Mette ogni parola sulla nota su cui la registrazione la canta, in base a quando vi si sente. Ideale per una cover: lo spartito è stato trascritto da lì",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Adatta il testo alla melodia vocale secondo le sue frasi e pause, senza ascoltare nulla",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Mette ogni parola sulla nota su cui il take generato la canta, in base a quando vi si sente (ascolta il take una volta). Ideale per una canzone creata da una descrizione"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Mette ogni parola sulla nota su cui il take generato la canta, in base a quando vi si sente (ascolta il take una volta). Ideale per una canzone creata da una descrizione",
+ "That recording is already in the library, as {title}.": "Questa registrazione è già nella libreria, come {title}.",
+ "Already in the library": "Già nella libreria",
+ "This recording is already in the library as {title}. Rename it to {name}?": "Questa registrazione è già nella libreria come {title}. Rinominarla in {name}?",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "Rinominata in {name}. Estrai di nuovo il testo per cercarlo con il nuovo nome.",
+ "Renamed to {name}.": "Rinominata in {name}.",
+ "a recording needs a name": "una registrazione ha bisogno di un nome"
 }

@@ -134,3 +134,12 @@ def test_a_bracketed_line_is_not_matched_to_notes():
     words = " ".join(line[2:] for line in out.splitlines() if line.startswith("w:"))
     assert "lan" not in words and "tale" not in words
     assert words.split()[0] == "glass"
+
+
+def test_a_recording_can_be_renamed(client, tmp_path):
+    source_id = a_source(client, tmp_path)
+    r = client.put(f"/api/sources/{source_id}/title", json={"title": "  The Harbour Band - Glass Orchard "})
+    assert r.status_code == 200
+    assert one("SELECT title FROM sources WHERE id = ?", (source_id,))["title"] == "The Harbour Band - Glass Orchard"
+    assert client.put(f"/api/sources/{source_id}/title", json={"title": "   "}).status_code == 400
+    assert client.put("/api/sources/nope/title", json={"title": "x"}).status_code == 404

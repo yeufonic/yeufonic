@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "MIDI 録音（SoundFont：{sfLabel}）",
  "Playing MIDI audio ({sfLabel})": "MIDI 音声を再生中（{sfLabel}）",
  "Uploading {name}…": "{name} をアップロード中…",
- "That recording is already in the library.": "その録音はすでにライブラリにあります。",
  "Uploaded MIDI file. Score is ready.": "MIDI ファイルをアップロードしました。楽譜の準備ができました。",
  "Uploaded. Transcribe it to get a score.": "アップロードしました。採譜すると楽譜ができます。",
  "Upload failed: {message}": "アップロード失敗：{message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "録音に合わせる：{outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "各単語を、録音で歌われている音符に置きます（録音で聞こえるタイミングで）。カバーに最適：楽譜はその録音から採譜されています",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "何も聞かずに、フレーズと休符に沿って歌詞をボーカルのメロディーに割り当てます",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "各単語を、生成したテイクで歌われている音符に置きます（テイクで聞こえるタイミングで、テイクを一度聞きます）。説明から作った曲に最適"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "各単語を、生成したテイクで歌われている音符に置きます（テイクで聞こえるタイミングで、テイクを一度聞きます）。説明から作った曲に最適",
+ "That recording is already in the library, as {title}.": "その録音はすでにライブラリに {title} としてあります。",
+ "Already in the library": "すでにライブラリにあります",
+ "This recording is already in the library as {title}. Rename it to {name}?": "この録音はすでにライブラリに {title} としてあります。{name} に名前を変更しますか？",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "{name} に名前を変更しました。新しい名前で歌詞を調べるには、もう一度歌詞を抽出してください。",
+ "Renamed to {name}.": "{name} に名前を変更しました。",
+ "a recording needs a name": "録音には名前が必要です"
 }

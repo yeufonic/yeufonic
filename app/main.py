@@ -2571,6 +2571,25 @@ async def transcribe(source_id: str) -> dict:
     return {"queued": True}
 
 
+class SourceTitleIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+
+
+@app.put("/api/sources/{source_id}/title")
+def rename_source(source_id: str, body: SourceTitleIn) -> dict:
+    """A recording's name, changed: offered when the same recording is added again under another name, as the studio
+    lyrics lookup goes by its artist and title (identities.file_metadata)."""
+    source = one("SELECT id, title FROM sources WHERE id = ?", (source_id,))
+    if not source:
+        raise HTTPException(404, "no such source")
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(400, "a recording needs a name")
+    execute("UPDATE sources SET title = ? WHERE id = ?", (title, source_id))
+    log.info("Renamed recording '%s' to '%s' (%s)", source["title"], title, source_id)
+    return {"id": source_id, "title": title}
+
+
 @app.put("/api/sources/{source_id}/score")
 def save_score(source_id: str, body: ScoreIn) -> dict:
     before = one("SELECT title, abc FROM sources WHERE id = ?", (source_id,))

@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "MIDI 錄音（SoundFont：{sfLabel}）",
  "Playing MIDI audio ({sfLabel})": "正在播放 MIDI 音訊（{sfLabel}）",
  "Uploading {name}…": "正在上傳 {name}…",
- "That recording is already in the library.": "該錄音已在庫中。",
  "Uploaded MIDI file. Score is ready.": "已上傳 MIDI 檔案。樂譜已就緒。",
  "Uploaded. Transcribe it to get a score.": "已上傳。轉錄後可獲得樂譜。",
  "Upload failed: {message}": "上傳失敗：{message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "按原始錄音對齊：{outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "把每個詞放到原始錄音唱它的音符上，依據它在原始錄音中被聽到的時間。最適合翻唱：樂譜就是從它記下的",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "按樂句和休止把歌詞分配到人聲旋律上，不聆聽任何音訊",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "把每個詞放到生成的這條錄音唱它的音符上，依據它被聽到的時間（會聆聽一次這條錄音）。最適合根據描述生成的歌曲"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "把每個詞放到生成的這條錄音唱它的音符上，依據它被聽到的時間（會聆聽一次這條錄音）。最適合根據描述生成的歌曲",
+ "That recording is already in the library, as {title}.": "該錄音已在庫中，名為 {title}。",
+ "Already in the library": "已在庫中",
+ "This recording is already in the library as {title}. Rename it to {name}?": "該錄音已在庫中，名為 {title}。要重新命名為 {name} 嗎？",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "已重新命名為 {name}。請重新提取歌詞，以按新名稱查找。",
+ "Renamed to {name}.": "已重新命名為 {name}。",
+ "a recording needs a name": "錄音需要一個名稱"
 }

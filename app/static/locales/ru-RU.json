@@ -2067,7 +2067,6 @@
  "MIDI Recording (SoundFont: {sfLabel})": "MIDI-запись (SoundFont: {sfLabel})",
  "Playing MIDI audio ({sfLabel})": "Воспроизводится MIDI-аудио ({sfLabel})",
  "Uploading {name}…": "Загрузка {name}…",
- "That recording is already in the library.": "Эта запись уже есть в библиотеке.",
  "Uploaded MIDI file. Score is ready.": "MIDI-файл загружен. Партитура готова.",
  "Uploaded. Transcribe it to get a score.": "Загружено. Транскрибируйте, чтобы получить партитуру.",
  "Upload failed: {message}": "Загрузка не удалась: {message}",
@@ -3904,5 +3903,11 @@
  "Match to Recording: {outcome}": "По записи: {outcome}",
  "Put each word on the note the recording sings it on, by when it is heard there. Best for a cover: the score was transcribed from it": "Ставит каждое слово на ноту, на которой его поёт запись, по тому, когда оно там слышно. Лучше всего для кавера: партитура записана с неё",
  "Fit the lyrics to the vocal melody by its phrases and rests, without listening to anything": "Распределяет текст по вокальной мелодии по её фразам и паузам, ничего не прослушивая",
- "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Ставит каждое слово на ноту, на которой его поёт готовый дубль, по тому, когда оно там слышно (прослушивает дубль один раз). Лучше всего для песни по описанию"
+ "Put each word on the note the rendered take sings it on, by when it is heard there (listens to the take once). Best for a song from a prompt": "Ставит каждое слово на ноту, на которой его поёт готовый дубль, по тому, когда оно там слышно (прослушивает дубль один раз). Лучше всего для песни по описанию",
+ "That recording is already in the library, as {title}.": "Эта запись уже есть в библиотеке под именем {title}.",
+ "Already in the library": "Уже в библиотеке",
+ "This recording is already in the library as {title}. Rename it to {name}?": "Эта запись уже есть в библиотеке под именем {title}. Переименовать её в {name}?",
+ "Renamed to {name}. Extract lyrics again to look its words up by the new name.": "Переименовано в {name}. Извлеките текст снова, чтобы найти его по новому имени.",
+ "Renamed to {name}.": "Переименовано в {name}.",
+ "a recording needs a name": "у записи должно быть имя"
 }
