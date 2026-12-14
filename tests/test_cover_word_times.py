@@ -244,3 +244,72 @@ def test_long_whisper_span_does_not_pull_word_early_across_a_rest():
     # "bright" must land on note 3 (f2 at 1.75s, after the 8-tick rest), NOT on note 2 (e2 at 0.50s before the rest).
     assert bars[0] == ["red", "sky,", "_", "bright"]
     assert bars[1][:2] == ["sun", "shines"]
+
+
+def test_mid_song_meter_change_keeps_later_bars_on_the_beat():
+    """A 2/4 bar in the middle of a 4/4 score advances time by two beats, not four, so words after it stay locked."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|\n"
+        "V: Ins\n"
+        "C16|\n"
+        "V: Vocal\n"
+        "M:2/4\n"
+        "g4a4|\n"
+        "V: Ins\n"
+        "M:2/4\n"
+        "Z|\n"
+        "V: Vocal\n"
+        "M:4/4\n"
+        "c4d4e4f4|g4a4b4c'4|\n"
+        "V: Ins\n"
+        "M:4/4\n"
+        "Z2|\n"
+    )
+    # 60 BPM = 1s/beat: bar 1 is 0..4s, bar 2 (2/4) is 4..6s, bar 3 is 6..10s, bar 4 is 10..14s.
+    beats = [float(i) for i in range(18)]
+    heard = [
+        [0.0, 0.9, "One"], [1.0, 1.9, "two"], [2.0, 2.9, "three"], [3.0, 3.9, "four"],
+        [4.0, 4.9, "five"], [5.0, 5.9, "six"],
+        [6.0, 6.9, "north"], [7.0, 7.9, "wind"], [8.0, 8.9, "cold"], [9.0, 9.9, "rain"],
+        [10.0, 10.9, "bright"], [11.0, 11.9, "sun"], [12.0, 12.9, "warm"], [13.0, 13.9, "day"],
+    ]
+    lyrics = "[Verse]\nOne two three four\nfive six\nnorth wind cold rain\nbright sun warm day\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    bars = [b.strip().split() for ln in fitted.splitlines() if ln.startswith("w:") for b in ln[2:].split("|")[:-1]]
+    assert bars == [
+        ["One", "two", "three", "four"],
+        ["five", "six"],
+        ["north", "wind", "cold", "rain"],
+        ["bright", "sun", "warm", "day"],
+    ]
+
+
+def test_soft_distance_cap_stops_words_jumping_across_long_rest():
+    """Past HEARD_CAP, distance still increases gently so a word after a long instrumental break does not jump
+    backward onto an earlier phrase."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4d4e4f4|z16|z16|z16|z16|c4d4e4f4|\n"
+        "V: Ins\n"
+        "C16|C16|C16|C16|C16|C16|\n"
+    )
+    # Bar 1 notes at 0,1,2,3s; 4 empty bars (4..20s); bar 6 notes at 20,21,22,23s.
+    # Second phrase heard slightly late (+1.8s past bar 6 start, just over HEARD_CAP=1.5s) while first phrase has
+    # a free trailing note: "lantern" must stay on bar 6 (20s), not teleport 18s backward onto bar 1 (3s).
+    beats = [float(i) for i in range(30)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"],
+        [21.8, 22.3, "lantern"], [22.4, 22.8, "glows"], [22.9, 23.4, "soft"], [23.5, 24.0, "now"],
+    ]
+    lyrics = "[Verse]\nred sky blue\nlantern glows soft now\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
+    bars = [b.strip() for b in w_line[2:].split("|")[:-1]]
+    assert "lan-" not in bars[0] and "lan-" in bars[-1]

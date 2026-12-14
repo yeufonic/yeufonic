@@ -944,9 +944,22 @@ def vocal_onsets(abc: str, voice_name: str = "Vocal", beats: dict | None = None)
             voice = v.group(1)
             started = True
             continue
+        if started and voice == voice_name and line.startswith("M:"):
+            mm = re.match(r"^M:\s*(\d+)/(\d+)", line)
+            if mm and int(mm.group(2)):
+                bar = int(mm.group(1)) / int(mm.group(2))
+            elif re.match(r"^M:\s*C\|?$", line):
+                bar = 1.0
+            continue
         if not started or voice != voice_name or not line or line.startswith("%") or re.match(r"^[A-Za-z]:", line):
             continue
         for found in _ABC_EVENT.finditer(line):
+            tok = found.group(0)
+            if tok.startswith("[M:"):
+                mm = re.match(r"^\[M:\s*(\d+)/(\d+)\]", tok)
+                if mm and int(mm.group(2)):
+                    bar = int(mm.group(1)) / int(mm.group(2))
+                continue
             pitch = found.group("pitch")
             if not pitch:
                 continue

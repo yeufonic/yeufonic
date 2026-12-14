@@ -552,6 +552,78 @@
     return nodes;
   }
 
+  /* ---------------------------------------------------- Bar / Meter Layout Helpers */
+  function parseMeterSpec(raw, unitLength, fallback) {
+    var s = String(raw || '').trim();
+    var num = fallback ? fallback.num : 4;
+    var den = fallback ? fallback.den : 4;
+    var mm = s.match(/^(\d+)\s*\/\s*(\d+)/);
+    if (mm && parseInt(mm[2], 10) > 0) {
+      num = parseInt(mm[1], 10);
+      den = parseInt(mm[2], 10);
+    } else if (/^C\|/.test(s)) {
+      num = 2; den = 2;
+    } else if (/^C\b/.test(s)) {
+      num = 4; den = 4;
+    } else {
+      return fallback
+        ? { num: fallback.num, den: fallback.den, ticks: fallback.ticks }
+        : { num: 4, den: 4, ticks: unitLength || 16 };
+    }
+    var ticks = Math.max(1, Math.round(num * ((unitLength || 16) / den)));
+    return { num: num, den: den, ticks: ticks };
+  }
+
+  function hasVariableBars(model) {
+    if (!model || !model.barMeters) { return false; }
+    for (var k in model.barMeters) {
+      if (Object.prototype.hasOwnProperty.call(model.barMeters, k)) { return true; }
+    }
+    return false;
+  }
+
+  function barMeterAt(model, barIndex) {
+    if (model && model.barMeters && model.barMeters[barIndex]) {
+      return model.barMeters[barIndex];
+    }
+    var tpb = (model && model.ticksPerBar) || 16;
+    return { num: (model && model.meterNum) || 4, den: (model && model.meterDen) || 4, ticks: tpb };
+  }
+
+  function barLengthAt(model, barIndex) {
+    return barMeterAt(model, barIndex).ticks;
+  }
+
+  function barStartTick(model, barIndex) {
+    var tpb = (model && model.ticksPerBar) || 16;
+    if (barIndex <= 0) { return 0; }
+    if (!hasVariableBars(model)) { return barIndex * tpb; }
+    var sum = 0;
+    for (var i = 0; i < barIndex; i++) {
+      sum += barLengthAt(model, i);
+    }
+    return sum;
+  }
+
+  function tickToBarInfo(model, tick) {
+    var tpb = (model && model.ticksPerBar) || 16;
+    var safe = Math.max(0, tick || 0);
+    if (!hasVariableBars(model)) {
+      var bar = Math.floor(safe / tpb);
+      var start = bar * tpb;
+      return { bar: bar, tickInBar: safe - start, barStart: start, barLen: tpb, meter: barMeterAt(model, bar) };
+    }
+    var b = 0, acc = 0;
+    while (true) {
+      var len = barLengthAt(model, b);
+      if (safe < acc + len) {
+        return { bar: b, tickInBar: safe - acc, barStart: acc, barLen: len, meter: barMeterAt(model, b) };
+      }
+      acc += len;
+      b++;
+    }
+  }
+
   /* ---------------------------------------------------- ABC Parser */
   function parseAbc(abcText) {
     var lines = (abcText || "").split(/\r?\n/);
@@ -573,13 +645,32 @@
 
     var currentKey = "C";
     var voiceKey = {};
+    var voiceMeter = {};
+    var barMeters = {};
+    var barMeterOwner = {};
     var voiceMeasureAccidentals = {};
     var voiceTieCarry = {};
 
-    var tokenRe = /"([^"]*)"|([zZ])(\d*)|\[([A-Ga-g,=_^'\/\d\s]+)\](\d*)(-?)|([_^=]*[A-Ga-g][,']*)(\d*)(-?)|(\|)|\[K:\s*([^\]]+)\]/g;
+    var tokenRe = /"([^"]*)"|([zZ])(\d*)|\[([A-Ga-g,=_^'\/\d\s]+)\](\d*)(-?)|([_^=]*[A-Ga-g][,']*)(\d*)(-?)|(\|)|\[K:\s*([^\]]+)\]|\[M:\s*([^\]]+)\]/g;
     var nextId = 1;
     var lastMusicVoice = null;
     var lastMusicBars = null;
+
+    function recordBarMeter(barIdx, voice, meterSpec) {
+      if (!meterSpec) { return; }
+      var isDefault = meterSpec.num === meterNum && meterSpec.den === meterDen && meterSpec.ticks === ticksPerBar;
+      if (isDefault) {
+        if (voice === "Vocal" && barMeterOwner[barIdx] && barMeterOwner[barIdx] !== "Vocal") {
+          delete barMeters[barIdx];
+          barMeterOwner[barIdx] = voice;
+        }
+        return;
+      }
+      if (!barMeters[barIdx] || voice === "Vocal") {
+        barMeters[barIdx] = { num: meterSpec.num, den: meterSpec.den, ticks: meterSpec.ticks };
+        barMeterOwner[barIdx] = voice;
+      }
+    }
 
     for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       var raw = lines[lineIndex].trim();
@@ -643,17 +734,15 @@
             ticksPerBar = Math.round(meterNum * (unitLength / meterDen));
           }
         }
-        if (raw.indexOf("M:") === 0 && inHeader) {
-          var mm = raw.match(/^M:\s*(\d+)\/(\d+)/);
-          if (mm) {
-            meterNum = parseInt(mm[1], 10);
-            meterDen = parseInt(mm[2], 10);
-          } else if (/^M:\s*C\|/.test(raw)) {
-            meterNum = 2; meterDen = 2;
-          } else if (/^M:\s*C/.test(raw)) {
-            meterNum = 4; meterDen = 4;
+        if (raw.indexOf("M:") === 0) {
+          var parsedM = parseMeterSpec(raw.slice(2), unitLength, { num: meterNum, den: meterDen, ticks: ticksPerBar });
+          if (inHeader) {
+            meterNum = parsedM.num;
+            meterDen = parsedM.den;
+            ticksPerBar = parsedM.ticks;
+          } else {
+            voiceMeter[currentVoice] = parsedM;
           }
-          ticksPerBar = Math.round(meterNum * (unitLength / meterDen));
         }
         lastMusicBars = null;
         continue;
@@ -696,6 +785,9 @@
       }
 
       if (voiceBarIndex[currentVoice] === undefined) { voiceBarIndex[currentVoice] = 0; }
+      if (!voiceMeter[currentVoice]) {
+        voiceMeter[currentVoice] = { num: meterNum, den: meterDen, ticks: ticksPerBar };
+      }
       var effectiveKey = voiceKey[currentVoice] || currentKey || key || "C";
       var activeKeyAccs = getKeyAccidentals(effectiveKey);
       if (!voiceMeasureAccidentals[currentVoice]) {
@@ -722,6 +814,9 @@
           var restType = match[2];
           if (restType === "Z") {
             var count = parseInt(match[3] || "1", 10);
+            for (var zi = 0; zi < count; zi++) {
+              recordBarMeter(voiceBarIndex[currentVoice] + zi, currentVoice, voiceMeter[currentVoice]);
+            }
             voiceBarIndex[currentVoice] += count;
             tickInBar = 0;
             sawZ = true;
@@ -801,6 +896,7 @@
           if (sawZ) {
             sawZ = false;
           } else {
+            recordBarMeter(voiceBarIndex[currentVoice], currentVoice, voiceMeter[currentVoice]);
             voiceBarIndex[currentVoice] += 1;
           }
           tickInBar = 0;
@@ -812,6 +908,8 @@
           activeKeyAccs = getKeyAccidentals(currentKey);
           voiceMeasureAccidentals[currentVoice] = {};
           activeMeasureAccs = voiceMeasureAccidentals[currentVoice];
+        } else if (match[12]) {
+          voiceMeter[currentVoice] = parseMeterSpec(match[12], unitLength, voiceMeter[currentVoice]);
         }
       }
 
@@ -819,10 +917,17 @@
       lastMusicBars = { start: musicLineStartBar, end: voiceBarIndex[currentVoice] };
     }
 
+    var layoutRef = { ticksPerBar: ticksPerBar, meterNum: meterNum, meterDen: meterDen, barMeters: barMeters };
+    var barStartCache = {};
+    function startOfBar(b) {
+      if (barStartCache[b] === undefined) { barStartCache[b] = barStartTick(layoutRef, b); }
+      return barStartCache[b];
+    }
+
     rawNotes.sort(function (a, b) {
       if (a.voice !== b.voice) { return a.voice.localeCompare(b.voice); }
-      var aTick = a.barIndex * ticksPerBar + a.tickInBar;
-      var bTick = b.barIndex * ticksPerBar + b.tickInBar;
+      var aTick = startOfBar(a.barIndex) + a.tickInBar;
+      var bTick = startOfBar(b.barIndex) + b.tickInBar;
       if (aTick !== bTick) { return aTick - bTick; }
       return a.pitch - b.pitch;
     });
@@ -830,7 +935,7 @@
     var notes = [];
     for (var i = 0; i < rawNotes.length; i++) {
       var rn = rawNotes[i];
-      var absTick = rn.barIndex * ticksPerBar + rn.tickInBar;
+      var absTick = startOfBar(rn.barIndex) + rn.tickInBar;
       
       if (notes.length > 0) {
         var prev = notes[notes.length - 1];
@@ -883,6 +988,7 @@
       meterDen: meterDen,
       meter: meterNum + "/" + meterDen,
       ticksPerBar: ticksPerBar,
+      barMeters: barMeters,
       unitLength: unitLength,
       voices: voices,
       sections: sections,
@@ -937,7 +1043,7 @@
     var maxBar = 3;
     for (var n = 0; n < model.notes.length; n++) {
       var note = model.notes[n];
-      var endBar = Math.floor((note.startTick + note.durationTicks - 1) / ticksPerBar);
+      var endBar = tickToBarInfo(model, note.startTick + note.durationTicks - 1).bar;
       if (endBar > maxBar) { maxBar = endBar; }
     }
     for (var c = 0; c < model.chords.length; c++) {
@@ -1003,9 +1109,10 @@
       var curTick = curNote.startTick;
 
       while (remDur > 0) {
-        var bIndex = Math.floor(curTick / ticksPerBar);
-        var tInBar = curTick % ticksPerBar;
-        var spaceInBar = ticksPerBar - tInBar;
+        var bInfo = tickToBarInfo(model, curTick);
+        var bIndex = bInfo.bar;
+        var tInBar = bInfo.tickInBar;
+        var spaceInBar = bInfo.barLen - tInBar;
         var segDur = Math.min(remDur, spaceInBar);
         var inBar = (chordTicks[curNote.voice] && chordTicks[curNote.voice][bIndex]) || [];
         for (var cut = 0; cut < inBar.length; cut++) {
@@ -1048,20 +1155,37 @@
     }
 
     var keyAccs = getKeyAccidentals(key);
+    var defaultMeterKey = (model.meterNum || 4) + "/" + (model.meterDen || 4);
+    var voiceActiveMeter = {};
+    for (var av = 0; av < voiceList.length; av++) {
+      voiceActiveMeter[voiceList[av]] = defaultMeterKey;
+    }
 
     for (var intIdx = 0; intIdx < sectionIntervals.length; intIdx++) {
       var sec = sectionIntervals[intIdx];
       lines.push(sec.text);
 
-      // Interleave voices in 4-bar systems to match YuE2's native ABC format (with Z4| for silent non-vocal blocks).
+      // Interleave voices in up-to-4-bar systems, splitting on meter changes so each system has one meter.
       var secEnd = Math.min(sec.endBar, maxBar + 1);
-      for (var sysStart = sec.startBar; sysStart < secEnd; sysStart += 4) {
-        var sysEnd = Math.min(sysStart + 4, secEnd);
+      var sysStart = sec.startBar;
+      while (sysStart < secEnd) {
+        var firstM = barMeterAt(model, sysStart);
+        var sysMeterKey = firstM.num + "/" + firstM.den;
+        var sysEnd = sysStart + 1;
+        while (sysEnd < Math.min(sysStart + 4, secEnd)) {
+          var nextM = barMeterAt(model, sysEnd);
+          if ((nextM.num + "/" + nextM.den) !== sysMeterKey) { break; }
+          sysEnd++;
+        }
         var sysBars = sysEnd - sysStart;
 
         for (var vi = 0; vi < voiceList.length; vi++) {
           var voiceName = voiceList[vi];
           lines.push('V: ' + voiceName);
+          if (voiceActiveMeter[voiceName] !== sysMeterKey) {
+            lines.push('M:' + sysMeterKey);
+            voiceActiveMeter[voiceName] = sysMeterKey;
+          }
 
           // Non-vocal voice completely silent across this system (no notes, no chords): write Z4| / Z2| / Z|.
           if (voiceName !== "Vocal") {
@@ -1083,6 +1207,7 @@
           var lyricBarBuffer = [];
 
           for (var barNum = sysStart; barNum < sysEnd; barNum++) {
+            var curBarLen = barLengthAt(model, barNum);
             var segs = (barSegments[voiceName] && barSegments[voiceName][barNum]) ? barSegments[voiceName][barNum] : [];
             segs.sort(function (a, b) { return a.tickInBar - b.tickInBar; });
 
@@ -1114,7 +1239,7 @@
             };
 
             if (segs.length === 0) {
-              barStr += restWithChords(0, ticksPerBar, chordMap);
+              barStr += restWithChords(0, curBarLen, chordMap);
             } else {
               var byTick = {};
               for (var segIdx = 0; segIdx < segs.length; segIdx++) {
@@ -1137,7 +1262,7 @@
                 // A line of the score holds one note (or one chord) at a time: notes that start together are a
                 // chord, as long as the longest of them, and one that is still sounding when the next starts is
                 // cut there.  Laid end to end instead, the bar ran past its length and every later bar moved.
-                var nextTick = ti + 1 < sortedTicks.length ? sortedTicks[ti + 1] : ticksPerBar;
+                var nextTick = ti + 1 < sortedTicks.length ? sortedTicks[ti + 1] : curBarLen;
                 var longest = Math.max.apply(null, group.map(function (g) { return g.durationTicks; }));
                 var dur = Math.max(1, Math.min(longest, nextTick - tVal));
                 var dStr = dur > 1 ? String(dur) : "";
@@ -1152,8 +1277,8 @@
                 }
                 curBarTick += dur;
               }
-              if (curBarTick < ticksPerBar) {
-                barStr += restWithChords(curBarTick, ticksPerBar, chordMap);
+              if (curBarTick < curBarLen) {
+                barStr += restWithChords(curBarTick, curBarLen, chordMap);
               }
             }
 
@@ -1191,6 +1316,7 @@
             }
           }
         }
+        sysStart = sysEnd;
       }
     }
 
@@ -1756,9 +1882,8 @@
       var chordsEl = document.getElementById('roll-chords-track');
       if (!rulerEl || !chordsEl || !this.model) { return; }
 
-      var ticksPerBar = this.model.ticksPerBar || 16;
       var totalTicks = this.getTotalTicks();
-      var totalBars = Math.ceil(totalTicks / ticksPerBar);
+      var totalBars = tickToBarInfo(this.model, Math.max(0, totalTicks - 1)).bar + 1;
       var self = this;
 
       // Section markers
@@ -1769,9 +1894,11 @@
       }
 
       var rulerHtml = [];
+      var barAcc = 0;
       for (var b = 0; b < totalBars; b++) {
-        var left = b * ticksPerBar * self.tickWidth;
-        var width = ticksPerBar * self.tickWidth;
+        var bLen = barLengthAt(this.model, b);
+        var left = barAcc * self.tickWidth;
+        var width = bLen * self.tickWidth;
         var secName = sectionMap[b];
 
         rulerHtml.push(
@@ -1780,6 +1907,7 @@
           '<span class="roll-bar-num">' + (b + 1) + '</span>' +
           '</div>'
         );
+        barAcc += bLen;
       }
       rulerEl.style.width = (totalTicks * self.tickWidth) + 'px';
       rulerEl.innerHTML = rulerHtml.join('');
@@ -1815,16 +1943,19 @@
 
       // Chords lane
       var chordHtml = [];
+      var chordBarAcc = 0;
       for (var cb = 0; cb < totalBars; cb++) {
-        var bLeft = cb * ticksPerBar * self.tickWidth;
-        var bWidth = ticksPerBar * self.tickWidth;
+        var cbLen = barLengthAt(this.model, cb);
+        var bLeft = chordBarAcc * self.tickWidth;
+        var bWidth = cbLen * self.tickWidth;
         chordHtml.push(
           '<div class="roll-chord-slot" data-bar="' + cb + '" style="left:' + bLeft + 'px; width:' + bWidth + 'px"></div>'
         );
+        chordBarAcc += cbLen;
       }
       for (var ci = 0; ci < this.model.chords.length; ci++) {
         var ch = this.model.chords[ci];
-        var chTick = ch.barIndex * ticksPerBar + (ch.tickInBar || 0);
+        var chTick = barStartTick(this.model, ch.barIndex) + (ch.tickInBar || 0);
         var chLeft = chTick * self.tickWidth;
         chordHtml.push(
           '<span class="roll-chord-tag" data-chord-idx="' + ci + '" style="left:' + chLeft + 'px">' +
@@ -1873,19 +2004,19 @@
 
     getTotalTicks: function () {
       if (!this.model) { return 64; }
-      var ticksPerBar = this.model.ticksPerBar || 16;
-      var maxTick = 16 * 4; // at least 4 bars
+      var maxBar = 3; // at least 4 bars (0..3)
       for (var n = 0; n < this.model.notes.length; n++) {
         var end = this.model.notes[n].startTick + this.model.notes[n].durationTicks;
-        if (end > maxTick) { maxTick = end; }
+        if (end > 0) {
+          var endBar = tickToBarInfo(this.model, end - 1).bar;
+          if (endBar > maxBar) { maxBar = endBar; }
+        }
       }
       for (var c = 0; c < this.model.chords.length; c++) {
-        var chEnd = (this.model.chords[c].barIndex + 1) * ticksPerBar;
-        if (chEnd > maxTick) { maxTick = chEnd; }
+        if (this.model.chords[c].barIndex > maxBar) { maxBar = this.model.chords[c].barIndex; }
       }
       // Round up to full bar + 2 extra empty bars for breathing room
-      var bars = Math.ceil(maxTick / ticksPerBar) + 2;
-      return bars * ticksPerBar;
+      return barStartTick(this.model, maxBar + 3);
     },
 
     renderGrid: function () {
@@ -1915,25 +2046,34 @@
       }
 
       // Vertical tick / beat / bar lines
-      var beatsPerBar = (this.model && this.model.meterNum) || 4;
-      var ticksPerBeat = Math.max(1, Math.round(ticksPerBar / beatsPerBar));
-
-      for (var t = 0; t <= totalTicks; t++) {
-        var isBar = (t % ticksPerBar === 0);
-        var isBeat = (t % ticksPerBeat === 0);
-        var left = t * self.tickWidth;
-
-        if (isBar || isBeat || self.tickWidth >= 16) {
-          var barNum = Math.floor(t / ticksPerBar) + 1;
-          linesHtml.push(
-            '<div class="roll-vline ' + (isBar ? 'bar-line' : (isBeat ? 'beat-line' : 'tick-line')) + '" ' +
-            (isBar ? ('data-bar="' + barNum + '" ') : '') +
-            'style="left:' + left + 'px">' +
-            (isBar && t < totalTicks ? ('<span class="roll-bar-line-tag">' + barNum + '</span>') : '') +
-            '</div>'
-          );
+      var gridBars = tickToBarInfo(this.model, Math.max(0, totalTicks - 1)).bar + 1;
+      var gTick = 0;
+      for (var gb = 0; gb < gridBars; gb++) {
+        var bm = barMeterAt(this.model, gb);
+        var bLenG = bm.ticks;
+        var bBeats = bm.num || 4;
+        var bBeatTicks = Math.max(1, Math.round(bLenG / bBeats));
+        for (var lt = 0; lt < bLenG; lt++) {
+          var t = gTick + lt;
+          var isBar = (lt === 0);
+          var isBeat = (lt % bBeatTicks === 0);
+          if (isBar || isBeat || self.tickWidth >= 16) {
+            var left = t * self.tickWidth;
+            var barNum = gb + 1;
+            linesHtml.push(
+              '<div class="roll-vline ' + (isBar ? 'bar-line' : (isBeat ? 'beat-line' : 'tick-line')) + '" ' +
+              (isBar ? ('data-bar="' + barNum + '" ') : '') +
+              'style="left:' + left + 'px">' +
+              (isBar ? ('<span class="roll-bar-line-tag">' + barNum + '</span>') : '') +
+              '</div>'
+            );
+          }
         }
+        gTick += bLenG;
       }
+      linesHtml.push(
+        '<div class="roll-vline bar-line" data-bar="' + (gridBars + 1) + '" style="left:' + (totalTicks * self.tickWidth) + 'px"></div>'
+      );
 
       linesEl.innerHTML = linesHtml.join('');
     },
@@ -2017,15 +2157,16 @@
       var self = this;
       var html = [];
 
-      var ticksPerBar = this.model.ticksPerBar || 16;
-      var totalBars = Math.ceil(totalTicks / ticksPerBar);
+      var totalBars = tickToBarInfo(this.model, Math.max(0, totalTicks - 1)).bar + 1;
+      var lyrBarAcc = 0;
       for (var b = 0; b < totalBars; b++) {
-        var bLeft = b * ticksPerBar * self.tickWidth;
+        var bLeft = lyrBarAcc * self.tickWidth;
         html.push(
           '<div class="roll-lyric-bar-marker" style="left:' + bLeft + 'px" data-bar="' + (b + 1) + '">' +
           '<span class="roll-lyric-bar-num">' + (b + 1) + '</span>' +
           '</div>'
         );
+        lyrBarAcc += barLengthAt(this.model, b);
       }
 
       for (var vi = 0; vi < vocalNotes.length; vi++) {
@@ -2725,16 +2866,17 @@
       var firstTick = Infinity;
       for (var fi = 0; fi < this.model.notes.length; fi++) { firstTick = Math.min(firstTick, this.model.notes[fi].startTick); }
       var firstChord = Infinity;
-      (this.model.chords || []).forEach(function (ch) { firstChord = Math.min(firstChord, ch.barIndex * ticksPerBar + ch.tickInBar); });
+      var selfModel = this.model;
+      (this.model.chords || []).forEach(function (ch) { firstChord = Math.min(firstChord, barStartTick(selfModel, ch.barIndex) + ch.tickInBar); });
       // A chord named at the start of a bar whose only notes are a pickup later in it (as a MIDI import writes its
       // opening bar) is not played: the render opens on the pickup.  A chord over whole bars before the first note
       // still sets the start, as it always has.
-      if (firstChord < firstTick && (!isFinite(firstTick) || Math.floor(firstChord / ticksPerBar) !== Math.floor(firstTick / ticksPerBar))) {
+      if (firstChord < firstTick && (!isFinite(firstTick) || tickToBarInfo(this.model, firstChord).bar !== tickToBarInfo(this.model, firstTick).bar)) {
         firstTick = firstChord;
       }
       if (!isFinite(firstTick)) { firstTick = 0; }
       if (!beats) {
-        var lead = skipLead ? Math.floor(firstTick / ticksPerBar) * ticksPerBar : 0;
+        var lead = skipLead ? tickToBarInfo(this.model, firstTick).barStart : 0;
         return {
           toAudio: function (tick) { return (tick - lead) * secondsPerTick; },
           toTick: function (sec) { return sec / secondsPerTick + lead; }
@@ -2872,15 +3014,27 @@
 
       function scheduleClicks(fromTick, toTick) {
         if (!self.metronomeEnabled || !ctx) { return; }
-        var startBeat = Math.ceil(fromTick / ticksPerBeat) * ticksPerBeat;
-        for (var bt = startBeat; bt < toTick && bt < totalTicks; bt += ticksPerBeat) {
-          var isDownbeat = (bt % ticksPerBar === 0);
-          var clickOffsetSec = offsetOf(bt);
-          var targetAudioTime = baseAudioTime + clickOffsetSec;
-          if (targetAudioTime < ctx.currentTime) {
-            targetAudioTime = ctx.currentTime;
+        var startInfo = tickToBarInfo(self.model, Math.max(0, Math.floor(fromTick)));
+        var cb = startInfo.bar;
+        var bStart = startInfo.barStart;
+        while (bStart < toTick && bStart < totalTicks) {
+          var bm = barMeterAt(self.model, cb);
+          var bLenC = bm.ticks;
+          var bStep = Math.max(1, Math.round(bLenC / (bm.num || 4)));
+          for (var off = 0; off < bLenC; off += bStep) {
+            var bt = bStart + off;
+            if (bt >= fromTick && bt < toTick && bt < totalTicks) {
+              var isDownbeat = (off === 0);
+              var clickOffsetSec = offsetOf(bt);
+              var targetAudioTime = baseAudioTime + clickOffsetSec;
+              if (targetAudioTime < ctx.currentTime) {
+                targetAudioTime = ctx.currentTime;
+              }
+              playClick(isDownbeat, targetAudioTime);
+            }
           }
-          playClick(isDownbeat, targetAudioTime);
+          bStart += bLenC;
+          cb++;
         }
       }
 
@@ -2897,18 +3051,18 @@
           }
         }
         chords.sort(function (a, b) {
-          var at = a.barIndex * ticksPerBar + a.tickInBar;
-          var bt = b.barIndex * ticksPerBar + b.tickInBar;
+          var at = barStartTick(self.model, a.barIndex) + a.tickInBar;
+          var bt = barStartTick(self.model, b.barIndex) + b.tickInBar;
           return at - bt;
         });
 
         for (var i = 0; i < chords.length; i++) {
           var chord = chords[i];
-          var chordStartTick = chord.barIndex * ticksPerBar + chord.tickInBar;
+          var chordStartTick = barStartTick(self.model, chord.barIndex) + chord.tickInBar;
           if (chordStartTick >= fromTick && chordStartTick < toTick) {
             var nextTick = (i + 1 < chords.length)
-              ? (chords[i + 1].barIndex * ticksPerBar + chords[i + 1].tickInBar)
-              : ((chord.barIndex + 1) * ticksPerBar);
+              ? (barStartTick(self.model, chords[i + 1].barIndex) + chords[i + 1].tickInBar)
+              : barStartTick(self.model, chord.barIndex + 1);
             var chordDurTicks = Math.max(ticksPerBar / 4, nextTick - chordStartTick);
             var chordOffsetSec = offsetOf(chordStartTick);
             var targetAudioTime = baseAudioTime + chordOffsetSec;
@@ -3063,18 +3217,14 @@
     },
 
     stepPrev: function () {
-      var ticksPerBar = (this.model && this.model.ticksPerBar) || 16;
-      var curBar = Math.floor(this.playheadTick / ticksPerBar);
-      var inBar = this.playheadTick % ticksPerBar;
-      var targetBar = inBar > 0 ? curBar : Math.max(0, curBar - 1);
-      this.seekTick(targetBar * ticksPerBar);
+      var info = tickToBarInfo(this.model, this.playheadTick);
+      var targetBar = info.tickInBar > 0 ? info.bar : Math.max(0, info.bar - 1);
+      this.seekTick(barStartTick(this.model, targetBar));
     },
 
     stepNext: function () {
-      var ticksPerBar = (this.model && this.model.ticksPerBar) || 16;
-      var curBar = Math.floor(this.playheadTick / ticksPerBar);
-      var targetBar = curBar + 1;
-      this.seekTick(targetBar * ticksPerBar);
+      var info = tickToBarInfo(this.model, this.playheadTick);
+      this.seekTick(barStartTick(this.model, info.bar + 1));
     },
 
     rewindToStart: function () {
@@ -3111,12 +3261,12 @@
       var scrollEl = document.getElementById('roll-grid-scroll');
       if (!scrollEl) { return; }
 
-      var ticksPerBar = (this.model && this.model.ticksPerBar) || 16;
       var cur = (curTick !== undefined) ? curTick : (this.playheadTick || 0);
+      var curInfo = tickToBarInfo(this.model, cur);
       var playheadX = cur * this.tickWidth;
-      var barWidth = ticksPerBar * this.tickWidth;
-      var activeBar = Math.floor(cur / ticksPerBar);
-      var barStartPx = activeBar * barWidth;
+      var barWidth = curInfo.barLen * this.tickWidth;
+      var activeBar = curInfo.bar;
+      var barStartPx = curInfo.barStart * this.tickWidth;
 
       var viewW = scrollEl.clientWidth || 600;
       var curScroll = scrollEl.scrollLeft;
@@ -3176,9 +3326,10 @@
 
       if (timeEl) {
         var intTick = Math.max(0, Math.floor(curTick));
-        var beatsPerBar = (this.model && this.model.meterNum) || 4;
-        var barNum = Math.floor(intTick / ticksPerBar) + 1;
-        var beatNum = Math.floor((intTick % ticksPerBar) / Math.max(1, ticksPerBar / beatsPerBar)) + 1;
+        var tInfo = tickToBarInfo(this.model, intTick);
+        var beatsPerBar = (tInfo.meter && tInfo.meter.num) || 4;
+        var barNum = tInfo.bar + 1;
+        var beatNum = Math.floor(tInfo.tickInBar / Math.max(1, tInfo.barLen / beatsPerBar)) + 1;
         var totalSec = Math.floor(intTick * secondsPerTick);
         var mins = Math.floor(totalSec / 60);
         var secs = totalSec % 60;
@@ -3262,11 +3413,10 @@
     fillGapsFromChords: function (targetVoice) {
       if (!this.model) { return 0; }
       targetVoice = targetVoice || 'Ins';
-      var ticksPerBar = this.model.ticksPerBar || 16;
       var maxBar = 0;
       for (var n = 0; n < this.model.notes.length; n++) {
         var note = this.model.notes[n];
-        var endB = Math.floor((note.startTick + note.durationTicks - 1) / ticksPerBar);
+        var endB = tickToBarInfo(this.model, note.startTick + note.durationTicks - 1).bar;
         if (endB > maxBar) { maxBar = endB; }
       }
       for (var c = 0; c < this.model.chords.length; c++) {
@@ -3295,8 +3445,8 @@
         for (var ni = 0; ni < this.model.notes.length; ni++) {
           var nt = this.model.notes[ni];
           if (nt.voice !== targetVoice) { continue; }
-          var nStart = Math.floor(nt.startTick / ticksPerBar);
-          var nEnd = Math.floor((nt.startTick + nt.durationTicks - 1) / ticksPerBar);
+          var nStart = tickToBarInfo(this.model, nt.startTick).bar;
+          var nEnd = tickToBarInfo(this.model, nt.startTick + nt.durationTicks - 1).bar;
           if (b >= nStart && b <= nEnd) {
             hasNotes = true;
             break;
@@ -3318,12 +3468,14 @@
 
         barChords.sort(function (x, y) { return x.tickInBar - y.tickInBar; });
 
+        var bStartF = barStartTick(this.model, b);
+        var bEndF = bStartF + barLengthAt(this.model, b);
         for (var bci = 0; bci < barChords.length; bci++) {
           var barCh = barChords[bci];
-          var startT = b * ticksPerBar + barCh.tickInBar;
+          var startT = bStartF + barCh.tickInBar;
           var nextT = (bci + 1 < barChords.length)
-            ? (b * ticksPerBar + barChords[bci + 1].tickInBar)
-            : ((b + 1) * ticksPerBar);
+            ? (bStartF + barChords[bci + 1].tickInBar)
+            : bEndF;
           var chDur = nextT - startT;
           var pitches = chordToMidiPitches(barCh.name);
           if (pitches.length === 0) { continue; }
@@ -3386,11 +3538,10 @@
 
     compactEmptyBars: function () {
       if (!this.model) { return 0; }
-      var ticksPerBar = this.model.ticksPerBar || 16;
       var maxBar = 0;
       for (var n = 0; n < this.model.notes.length; n++) {
         var note = this.model.notes[n];
-        var endB = Math.floor((note.startTick + note.durationTicks - 1) / ticksPerBar);
+        var endB = tickToBarInfo(this.model, note.startTick + note.durationTicks - 1).bar;
         if (endB > maxBar) { maxBar = endB; }
       }
       for (var c = 0; c < this.model.chords.length; c++) {
@@ -3402,8 +3553,8 @@
         var hasAnyNote = false;
         for (var ni = 0; ni < this.model.notes.length; ni++) {
           var nt = this.model.notes[ni];
-          var nStart = Math.floor(nt.startTick / ticksPerBar);
-          var nEnd = Math.floor((nt.startTick + nt.durationTicks - 1) / ticksPerBar);
+          var nStart = tickToBarInfo(this.model, nt.startTick).bar;
+          var nEnd = tickToBarInfo(this.model, nt.startTick + nt.durationTicks - 1).bar;
           if (b >= nStart && b <= nEnd) {
             hasAnyNote = true;
             break;
@@ -3425,11 +3576,11 @@
 
       for (var ei = 0; ei < emptyBars.length; ei++) {
         var eb = emptyBars[ei];
-        var shiftTicks = ticksPerBar;
-        var barStartTick = eb * ticksPerBar;
+        var shiftTicks = barLengthAt(this.model, eb);
+        var bStartTick = barStartTick(this.model, eb);
 
         for (var nIdx = 0; nIdx < this.model.notes.length; nIdx++) {
-          if (this.model.notes[nIdx].startTick >= (barStartTick + shiftTicks)) {
+          if (this.model.notes[nIdx].startTick >= (bStartTick + shiftTicks)) {
             this.model.notes[nIdx].startTick -= shiftTicks;
           }
         }
@@ -3445,6 +3596,17 @@
           if (this.model.sections[sIdx].barIndex > eb) {
             this.model.sections[sIdx].barIndex -= 1;
           }
+        }
+
+        if (this.model.barMeters) {
+          var nextMeters = {};
+          for (var mk in this.model.barMeters) {
+            if (!Object.prototype.hasOwnProperty.call(this.model.barMeters, mk)) { continue; }
+            var mi = parseInt(mk, 10);
+            if (mi < eb) { nextMeters[mi] = this.model.barMeters[mk]; }
+            else if (mi > eb) { nextMeters[mi - 1] = this.model.barMeters[mk]; }
+          }
+          this.model.barMeters = nextMeters;
         }
       }
 
@@ -3568,8 +3730,8 @@
       for (var si = 0; si < scoreSections.length; si++) {
         var sSec = scoreSections[si];
         var nextBar = (si + 1 < scoreSections.length) ? scoreSections[si + 1].barIndex : Infinity;
-        var startTick = sSec.barIndex * ticksPerBar;
-        var endTick = nextBar * ticksPerBar;
+        var startTick = barStartTick(this.model, sSec.barIndex);
+        var endTick = isFinite(nextBar) ? barStartTick(this.model, nextBar) : Infinity;
 
         var secNotes = vocalNotes.filter(function (n) {
           return n.startTick >= startTick && n.startTick < endTick;
@@ -3590,12 +3752,12 @@
           var secItem = vocalScoreSections[vi];
           var notes = secItem.notes;
           var splits = [0];
-          var lastB = Math.floor(notes[0].startTick / ticksPerBar);
+          var lastB = tickToBarInfo(this.model, notes[0].startTick).bar;
           for (var ni = 0; ni < notes.length - 1; ni++) {
             var e1 = notes[ni].startTick + notes[ni].durationTicks;
             var s2 = notes[ni + 1].startTick;
             var gap = (s2 - e1) * perSixteenth;
-            var b2 = Math.floor(s2 / ticksPerBar);
+            var b2 = tickToBarInfo(this.model, s2).bar;
             if ((gap >= 5 || (b2 - lastB) >= 14) && (b2 - lastB) >= 6) {
               splits.push(ni + 1);
               lastB = b2;
@@ -3606,7 +3768,7 @@
             for (var sp = 0; sp < splits.length - 1; sp++) {
               var subNotes = notes.slice(splits[sp], splits[sp + 1]);
               if (subNotes.length > 0) {
-                var subBar = Math.floor(subNotes[0].startTick / ticksPerBar);
+                var subBar = tickToBarInfo(this.model, subNotes[0].startTick).bar;
                 refinedSections.push({
                   barIndex: subBar,
                   text: sp === 0 ? secItem.text : "% verse",
@@ -3639,7 +3801,7 @@
         for (var esi = 0; esi < lyricSections.length; esi++) { everyLine = everyLine.concat(lyricSections[esi].lines); }
         var sungNotes = [];
         for (var sni = 0; sni < vocalScoreSections.length; sni++) { sungNotes = sungNotes.concat(vocalScoreSections[sni].notes); }
-        assignedCount += fitWordsToMelody(everyLine, sungNotes.length ? sungNotes : vocalNotes, ticksPerBar, perSixteenth);
+        assignedCount += fitWordsToMelody(everyLine, sungNotes.length ? sungNotes : vocalNotes, ticksPerBar, perSixteenth, this.model);
       } else if (vocalScoreSections.length > 0 && lyricSections.length > 0) {
         // Chronological alignment: assign lyric sections monotonically to vocal score sections
         var currLyricIdx = 0;
@@ -3898,7 +4060,7 @@
         var vn = vocalNotes[ni];
         restBefore[ni] = ni > 0 ? (vn.startTick - (vocalNotes[ni - 1].startTick + vocalNotes[ni - 1].durationTicks)) * perSixteenth : 99;
         restAfter[ni] = ni + 1 < N ? (vocalNotes[ni + 1].startTick - (vn.startTick + vn.durationTicks)) * perSixteenth : 99;
-        startsBar[ni] = (vn.startTick % ticksPerBar === 0) ? 1 : 0;
+        startsBar[ni] = (tickToBarInfo(this.model, vn.startTick).tickInBar === 0) ? 1 : 0;
       }
 
       var f = new Array(S + 1), took = new Array(S + 1);
@@ -3923,7 +4085,7 @@
             } else {
               dist = Math.abs(nt - atS);
             }
-            tCost = wtS * Math.min(CAP, dist);
+            tCost = wtS * (dist <= CAP ? dist : CAP + 0.05 * (dist - CAP));
           }
           var pCost = 0;
           if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
@@ -4408,9 +4570,10 @@
     return out;
   }
 
-  function noteGroups(notes, per, ticksPerBar) {
+  function noteGroups(notes, per, ticksPerBar, model) {
     var groups = notes.slice().sort(function (a, b) { return a.startTick - b.startTick; }).map(function (n) {
-      return { note: n, start: n.startTick * per, end: (n.startTick + n.durationTicks) * per, startsBar: n.startTick % ticksPerBar === 0 };
+      var starts = model ? (tickToBarInfo(model, n.startTick).tickInBar === 0) : (n.startTick % ticksPerBar === 0);
+      return { note: n, start: n.startTick * per, end: (n.startTick + n.durationTicks) * per, startsBar: starts };
     });
     groups.forEach(function (g, i) {
       g.restBefore = i ? g.start - groups[i - 1].end : 99;
@@ -4493,9 +4656,9 @@
    * Every line of the words set on the melody at once, for a score whose sections are not the lyrics' sections.
    * `per` is how many sixteenths one tick of these notes is. Returns how many syllables found a note.
    */
-  function fitWordsToMelody(lines, notes, ticksPerBar, per) {
+  function fitWordsToMelody(lines, notes, ticksPerBar, per, model) {
     if (!lines || !lines.length || !notes || !notes.length) { return 0; }
-    var groups = noteGroups(notes, per || 1, ticksPerBar || 16);
+    var groups = noteGroups(notes, per || 1, ticksPerBar || 16, model);
     var tokens = flagLyricTokens(lines);
     // Words longer than the melody can carry leave no note to hold: whole lines go from the end until some can.
     var keep = lines.length;

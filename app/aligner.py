@@ -306,7 +306,12 @@ def _note_groups(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
             groups[-1]["members"].append(n)
             groups[-1]["end"] = n["start_tick"] + n["dur"]
             continue
-        groups.append({"members": [n], "start": n["start_tick"], "end": n["start_tick"] + n["dur"]})
+        groups.append({
+            "members": [n],
+            "start": n["start_tick"],
+            "end": n["start_tick"] + n["dur"],
+            "starts_bar": (n["tick_in_bar"] == 0) if "tick_in_bar" in n else None,
+        })
     for i, g in enumerate(groups):
         g["rest_before"] = g["start"] - groups[i - 1]["end"] if i else 99
         g["rest_after"] = groups[i + 1]["start"] - g["end"] if i + 1 < len(groups) else 99
@@ -337,7 +342,7 @@ def _token_cost(t: dict[str, Any], g: dict[str, Any], ticks_per_bar: int, joined
     elif t["comma"]:
         cost += 0.0 if g["rest_after"] >= 2 else 1.5
     if t["line_start"]:
-        starts_bar = g["start"] % ticks_per_bar == 0
+        starts_bar = g["starts_bar"] if g.get("starts_bar") is not None else (g["start"] % ticks_per_bar == 0)
         cost += 0.0 if (g["rest_before"] >= 2 or starts_bar) else 4.0
     elif g["rest_before"] >= 4:
         cost += 2.0
@@ -610,6 +615,17 @@ def align_word_keys(lkeys: list[str], hkeys: list[str]) -> list[tuple[int, int]]
     return pairs
 
 
+def _meter_ticks(meter_str: str, default: float = 16.0) -> float:
+    """Bar length in sixteenths for an ABC M: value (e.g. '4/4' -> 16, '2/4' -> 8, 'C|' -> 16)."""
+    s = (meter_str or "").strip()
+    m = re.match(r"(\d+)\s*/\s*(\d+)", s)
+    if m and int(m.group(2)):
+        return int(m.group(1)) * (16.0 / int(m.group(2)))
+    if s in ("C", "C|"):
+        return 16.0
+    return default
+
+
 def _score_bpm(lines: list[str]) -> float | None:
     """The score's quarter-note tempo from its Q: header, or None."""
     for l in lines:
@@ -798,7 +814,10 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
     S, N = len(flat), len(groups)
     rest_b = [g["rest_before"] for g in groups]
     rest_a = [g["rest_after"] for g in groups]
-    starts_bar = [g["start"] % ticks_per_bar == 0 for g in groups]
+    starts_bar = [
+        g["starts_bar"] if g.get("starts_bar") is not None else (g["start"] % ticks_per_bar == 0)
+        for g in groups
+    ]
     inf = float("inf")
     f = [[inf] * (N + 1) for _ in range(S + 1)]
     took = [bytearray(N + 1) for _ in range(S + 1)]      # 1: on note n-1, 2: left out, 0: note n-1 skipped
@@ -832,9 +851,10 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                     dist = nt - we
                 else:
                     dist = 0.15 * (nt - at)
-                t_cost = wt * min(HEARD_CAP, dist)
+                t_cost = wt * (dist if dist <= HEARD_CAP else HEARD_CAP + 0.05 * (dist - HEARD_CAP))
             else:
-                t_cost = wt * min(HEARD_CAP, abs(times[n - 1] - at))
+                dist = abs(times[n - 1] - at)
+                t_cost = wt * (dist if dist <= HEARD_CAP else HEARD_CAP + 0.05 * (dist - HEARD_CAP))
             p_cost = 0.0
             if ls and rest_b[n - 1] < 2 and not starts_bar[n - 1]:
                 p_cost += 0.06
@@ -898,8 +918,12 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
 def _first_sound(lines: list[str], ticks_per_bar: int, unit: float, tok_re) -> float:
     """The tick the score first sounds on, in any voice: its first note, or a chord named over whole bars before
     it (not one at the start of the bar a pickup opens, which is not played), as the piano roll finds it."""
-    voice, bars = None, {}
+    voice = None
+    voice_tick: dict[str, float] = {}
+    voice_tpb: dict[str, float] = {}
+    default_tpb = float(ticks_per_bar)
     first_note = first_chord = float("inf")
+    first_note_bar_start = first_chord_bar_start = -1.0
     for line in lines:
         raw = line.strip()
         if not raw or raw.startswith(("%", "w:", "W:")):
@@ -907,30 +931,55 @@ def _first_sound(lines: list[str], ticks_per_bar: int, unit: float, tok_re) -> f
         if raw.startswith("V:"):
             m = re.match(r"^V:\s*(\S+)", raw)
             voice = m.group(1) if m else voice
+            if voice is not None:
+                voice_tick.setdefault(voice, 0.0)
+                voice_tpb.setdefault(voice, default_tpb)
+            continue
+        if raw.startswith("M:"):
+            tpb = _meter_ticks(raw[2:], default_tpb)
+            if voice is None:
+                default_tpb = tpb
+            else:
+                voice_tpb[voice] = tpb
             continue
         if re.match(r"^[A-Za-z]:", raw) or voice is None:
             continue
         for bar_text in [b for b in raw.split("|") if b.strip()]:
-            bar = bars.get(voice, 0)
-            bars[voice] = bar + 1
+            bar_start = voice_tick[voice]
+            cur_tpb = voice_tpb[voice]
             at = 0.0
+            saw_z_bar = False
             for tm in tok_re.finditer(bar_text):
-                tick = bar * ticks_per_bar + at
+                tick = bar_start + at
                 if tm.group(1):
-                    first_chord = min(first_chord, tick)
+                    if tick < first_chord:
+                        first_chord = tick
+                        first_chord_bar_start = bar_start
                 elif tm.group(2):
-                    at += _written_length(tm.group(3)) * (ticks_per_bar if tm.group(2) == "Z" else unit)
+                    if tm.group(2) == "Z":
+                        at += _written_length(tm.group(3)) * cur_tpb
+                        saw_z_bar = True
+                    else:
+                        at += _written_length(tm.group(3)) * unit
                 elif tm.group(4):
                     if re.match(r"[A-Za-z]:", tm.group(4)):
+                        if tm.group(4).startswith("M:"):
+                            cur_tpb = _meter_ticks(tm.group(4)[2:], cur_tpb)
+                            voice_tpb[voice] = cur_tpb
                         continue
                     inner = re.search(r"[A-Ga-g][,\']*([\d/]+)", tm.group(4))
-                    first_note = min(first_note, tick)
+                    if tick < first_note:
+                        first_note = tick
+                        first_note_bar_start = bar_start
                     at += _written_length(tm.group(5)) * (_written_length(inner.group(1)) if inner else 1.0) * unit
                 elif tm.group(7):
-                    first_note = min(first_note, tick)
+                    if tick < first_note:
+                        first_note = tick
+                        first_note_bar_start = bar_start
                     at += _written_length(tm.group(8)) * unit
+            voice_tick[voice] = bar_start + (at if saw_z_bar else cur_tpb)
     first = first_note
-    if first_chord < first_note and (first_note == float("inf") or first_chord // ticks_per_bar != first_note // ticks_per_bar):
+    if first_chord < first_note and (first_note == float("inf") or first_chord_bar_start != first_note_bar_start):
         first = first_chord
     return 0.0 if first == float("inf") else first
 
@@ -958,15 +1007,13 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
 
     lines = abc_text.splitlines()
 
-    # Determine meter
+    # Determine initial header meter
     ticks_per_bar = 16
     for l in lines:
         if l.startswith("M:"):
-            m = re.match(r"M:\s*(\d+)/(\d+)", l)
-            if m:
-                num, den = int(m.group(1)), int(m.group(2))
-                ticks_per_bar = num * (16 // den) if den in (1, 2, 4, 8, 16) else 16
-                break
+            tpb_val = _meter_ticks(l[2:], 16.0)
+            ticks_per_bar = max(1, round(tpb_val))
+            break
     # Everything below counts in sixteenths: a rest of four is a beat's breath, a bar is sixteen.
     # A score says what its own lengths count in (L:1/32 for most plans, L:1/16 for most
     # transcriptions), and read as sixteenths regardless, a bar of thirty-two ran on into the
@@ -978,7 +1025,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
             unit = 16.0 * int(m.group(1)) / int(m.group(2))
             break
 
-    # Parse vocal notes and bar structure from ABC
+    # Parse vocal notes and bar structure from ABC, tracking mid-song meter changes (M:2/4, [M:3/4], ...)
     # Note regex: chord "...", rest z\d*, bracket chord [...]\d*, single note [_^=]*[A-Ga-g][,']*\d*
     tok_re = re.compile(
         r'\"([^\"]*)\"|([zZ])([\d/]*)|\[([^\]]+)\]([\d/]*)(-?)|([_^=]*[A-Ga-g][,\']*)([\d/]*)(-?)'
@@ -990,6 +1037,9 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     parsed_lines = []
     curr_voice = None
     curr_bar = 0
+    curr_tick = 0.0
+    vocal_tpb = float(ticks_per_bar)
+    bar_starts: list[float] = []
 
     # Map bar_num -> list of note objects
     bar_to_notes: dict[int, list[dict[str, Any]]] = {}
@@ -1017,6 +1067,8 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
             parsed_lines.append(("voice_header", l, curr_voice))
             continue
         if re.match(r"^[A-Za-z]:", raw):
+            if raw.startswith("M:") and curr_voice in (None, "Vocal"):
+                vocal_tpb = _meter_ticks(raw[2:], vocal_tpb)
             parsed_lines.append(("header", l, None))
             continue
 
@@ -1026,20 +1078,28 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
             line_bar_indices = []
             for b_str in bar_strs:
                 b_num = curr_bar
+                b_start = curr_tick
+                b_tpb = vocal_tpb
                 curr_bar += 1
+                bar_starts.append(b_start)
                 line_bar_indices.append(b_num)
                 b_notes = []
-                cur_t = 0
+                cur_t = 0.0
+                saw_z_bar = False
                 for tm in tok_re.finditer(b_str):
                     if tm.group(1):  # chord
                         pass
                     elif tm.group(2):  # rest
                         if tm.group(2) == "Z":      # whole bars of rest
-                            cur_t += _written_length(tm.group(3)) * ticks_per_bar
+                            cur_t += _written_length(tm.group(3)) * b_tpb
+                            saw_z_bar = True
                         else:
                             cur_t += _written_length(tm.group(3)) * unit
                     elif tm.group(4):  # chord bracket
                         if re.match(r"[A-Za-z]:", tm.group(4)):     # a field in the line, [M:2/4]: not a note
+                            if tm.group(4).startswith("M:"):
+                                b_tpb = _meter_ticks(tm.group(4)[2:], b_tpb)
+                                vocal_tpb = b_tpb
                             continue
                         inner = re.search(r"[A-Ga-g][,\']*([\d/]+)", tm.group(4))
                         c_dur = _written_length(tm.group(5)) * (_written_length(inner.group(1)) if inner else 1.0) * unit
@@ -1047,7 +1107,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
                         note_obj = {
                             "bar": b_num,
                             "tick_in_bar": cur_t,
-                            "start_tick": b_num * ticks_per_bar + cur_t,
+                            "start_tick": b_start + cur_t,
                             "dur": c_dur,
                             "tied": tied,
                             "pitch": tm.group(4),
@@ -1062,7 +1122,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
                         note_obj = {
                             "bar": b_num,
                             "tick_in_bar": cur_t,
-                            "start_tick": b_num * ticks_per_bar + cur_t,
+                            "start_tick": b_start + cur_t,
                             "dur": n_dur,
                             "tied": tied,
                             "pitch": tm.group(7),
@@ -1072,6 +1132,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
                         vocal_notes.append(note_obj)
                         cur_t += n_dur
                 bar_to_notes[b_num] = b_notes
+                curr_tick = b_start + (cur_t if saw_z_bar else b_tpb)
             parsed_lines.append(("music_vocal", l, line_bar_indices))
         else:
             parsed_lines.append(("music_other", l, None))
@@ -1083,7 +1144,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     for ni in range(1, len(vocal_notes)):
         prev_n = vocal_notes[ni - 1]
         curr_n = vocal_notes[ni]
-        if prev_n.get("tied") and curr_n["start_tick"] == (prev_n["start_tick"] + prev_n["dur"]):
+        if prev_n.get("tied") and abs(curr_n["start_tick"] - (prev_n["start_tick"] + prev_n["dur"])) < 1e-6:
             curr_n["tied_from_prev"] = True
 
     # Group vocal notes by score section
@@ -1095,9 +1156,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     vocal_score_sections = []
     for si, s_item in enumerate(score_sections):
         next_bar = score_sections[si + 1]["bar"] if si + 1 < len(score_sections) else float("inf")
-        s_start = s_item["bar"] * ticks_per_bar
-        s_end = next_bar * ticks_per_bar
-        sec_notes = [n for n in vocal_notes if s_start <= n["start_tick"] < s_end]
+        sec_notes = [n for n in vocal_notes if s_item["bar"] <= n["bar"] < next_bar]
         if len(sec_notes) >= MIN_SUNG_NOTES or (sec_notes and len(score_sections) == 1):
             vocal_score_sections.append({
                 "bar": s_item["bar"],
@@ -1111,12 +1170,12 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         for sec_item in vocal_score_sections:
             notes = sec_item["notes"]
             splits = [0]
-            last_b = notes[0]["start_tick"] // ticks_per_bar
+            last_b = notes[0]["bar"]
             for ni in range(len(notes) - 1):
                 e1 = notes[ni]["start_tick"] + notes[ni]["dur"]
                 s2 = notes[ni + 1]["start_tick"]
                 gap = s2 - e1
-                b2 = s2 // ticks_per_bar
+                b2 = notes[ni + 1]["bar"]
                 if (gap >= 5 or (b2 - last_b) >= 14) and (b2 - last_b) >= 6:
                     splits.append(ni + 1)
                     last_b = b2
@@ -1127,7 +1186,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
                     if sub_notes:
                         # The first piece is the section itself, keyed by the bar of its "%" line, so the
                         # name the lyrics give it is written there even when it opens with rests.
-                        sub_bar = sec_item["bar"] if sp == 0 else sub_notes[0]["start_tick"] // ticks_per_bar
+                        sub_bar = sec_item["bar"] if sp == 0 else sub_notes[0]["bar"]
                         refined.append({
                             "bar": sub_bar,
                             "text": sec_item["text"] if sp == 0 else "% verse",

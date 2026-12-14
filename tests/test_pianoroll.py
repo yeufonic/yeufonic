@@ -2103,3 +2103,74 @@ def test_syllabic_nt_split_and_snapshot_restore_lyrics():
     assert data["didnt"] == ["did-", "n't"]
     assert data["dont"] == ["don't"]
     assert data["restored"] == ["Old", "words", ""]
+
+
+def test_mixed_meter_parse_roundtrip_and_match_to_heard():
+    """Mid-song M:2/4 changes preserve exact bar start ticks, roundtrip losslessly through serializeToAbc, and keep
+    matchToHeard locked onto the beat after the meter change."""
+    abc = (
+        "X:1\nM:4/4\nL:1/32\nQ:1/4=60\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        '"C"c8d8e8f8|\n'
+        "V: Ins\n"
+        '"C"C32|\n'
+        "V: Vocal\n"
+        "M:2/4\n"
+        '"F"g8a8|\n'
+        "V: Ins\n"
+        "M:2/4\n"
+        "Z|\n"
+        "V: Vocal\n"
+        "M:4/4\n"
+        '"G"b8c\'8d\'8e\'8|"C"c\'8b8a8g8|\n'
+        "V: Ins\n"
+        "M:4/4\n"
+        "Z2|\n"
+    )
+    beats = [float(i) for i in range(18)]
+    heard = [
+        [0.0, 0.9, "One"], [1.0, 1.9, "two"], [2.0, 2.9, "three"], [3.0, 3.9, "four"],
+        [4.0, 4.9, "five"], [5.0, 5.9, "six"],
+        [6.0, 6.9, "north"], [7.0, 7.9, "wind"], [8.0, 8.9, "cold"], [9.0, 9.9, "rain"],
+        [10.0, 10.9, "bright"], [11.0, 11.9, "sun"], [12.0, 12.9, "warm"], [13.0, 13.9, "day"],
+    ]
+    lyrics = "[Verse]\nOne two three four\nfive six\nnorth wind cold rain\nbright sun warm day\n"
+    js = f"""
+    const m1 = parseAbc({json.dumps(abc)});
+    PianoRoll.model = m1;
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const matched = PianoRoll.matchToHeard({json.dumps(heard)}, {json.dumps(lyrics)}, {json.dumps(beats)}, 0.6, true);
+    const outAbc = serializeToAbc(m1);
+    const m2 = parseAbc(outAbc);
+    const v1 = m1.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    const v2 = m2.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{
+      barMeters1: m1.barMeters,
+      barMeters2: m2.barMeters,
+      matched,
+      ticks1: v1.map(n => n.startTick),
+      ticks2: v2.map(n => n.startTick),
+      words1: v1.map(n => n.lyric || ''),
+      words2: v2.map(n => n.lyric || ''),
+      outAbc
+    }}));
+    """
+    data = run_node_script(js)
+    # Bar 0 (4/4): 0..31, Bar 1 (2/4): 32..47, Bar 2 (4/4): 48..79, Bar 3 (4/4): 80..111
+    assert data["barMeters1"] == {"1": {"num": 2, "den": 4, "ticks": 16}}
+    assert data["barMeters2"] == data["barMeters1"]
+    assert data["ticks1"] == [0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104]
+    assert data["ticks2"] == data["ticks1"]
+    assert data["matched"] == 14
+    assert data["words1"] == [
+        "One", "two", "three", "four", "five", "six",
+        "north", "wind", "cold", "rain", "bright", "sun", "warm", "day",
+    ]
+    assert data["words2"] == data["words1"]
+    assert score.problems(data["outAbc"]) == []
+    assert score.estimate(data["outAbc"]) == score.estimate(abc)
