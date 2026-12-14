@@ -186,6 +186,7 @@
 
   /* ---------------------------------------------------- Web Audio Synth */
   var audioCtx = null;
+  var midiPanner = null;
   function getAudioContext() {
     if (typeof window === 'undefined') { return null; }
     if (!audioCtx) {
@@ -198,6 +199,19 @@
       audioCtx.resume().catch(function () {});
     }
     return audioCtx;
+  }
+
+  function getMidiOutput(ctx) {
+    if (!ctx) { return null; }
+    if (typeof ctx.createStereoPanner === 'function') {
+      if (!midiPanner || midiPanner.context !== ctx) {
+        midiPanner = ctx.createStereoPanner();
+        midiPanner.pan.value = 0;
+        midiPanner.connect(ctx.destination);
+      }
+      return midiPanner;
+    }
+    return ctx.destination;
   }
 
   var activeOscillators = [];
@@ -341,7 +355,7 @@
           gain.gain.exponentialRampToValueAtTime(0.0001, now + cachedBuf.duration);
         }
         src.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(getMidiOutput(ctx));
         src.start(now);
         src.stop(now + Math.min(cachedBuf.duration, dur + 0.1));
         activeOscillators.push(src);
@@ -371,7 +385,7 @@
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(getMidiOutput(ctx));
 
     osc.start(now);
     osc.stop(now + dur + 0.04);
@@ -403,7 +417,7 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(getMidiOutput(ctx));
 
     osc.start(now);
     osc.stop(now + dur + 0.01);
@@ -502,7 +516,7 @@
           gainNode.gain.setValueAtTime(pVol, now + dur);
           gainNode.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.12);
           src.connect(gainNode);
-          gainNode.connect(ctx.destination);
+          gainNode.connect(getMidiOutput(ctx));
           src.start(now);
           src.stop(now + Math.min(cachedBuf.duration, dur + 0.15));
           activeOscillators.push(src);
@@ -535,7 +549,7 @@
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(getMidiOutput(ctx));
 
       osc.start(now);
       osc.stop(now + dur + 0.05);
@@ -1335,6 +1349,7 @@
     selectedNoteIds: [],
     metronomeEnabled: true,
     chordsEnabled: true,
+    splitChannels: false,
     followPlayhead: true,
     isPlaying: false,
     playheadTick: 0,
@@ -1508,10 +1523,18 @@
           self.alongMode = alongSel.value;
           self._along = null;
           try { localStorage.setItem('yeufonic.roll.along', self.alongMode); } catch (err) { /* private mode */ }
+          self.updateSplitVisual();
+          self._applyStereoSplit();
           if (self.isPlaying) { self.play(); }   // picks it up, or lets it go, from where the cursor is
         });
         // The page offers only what the take has (no recording for a song from a prompt).
         if (typeof window.paintRollAlong === 'function') { window.paintRollAlong(); }
+      }
+      var splitBtn = document.getElementById('roll-split');
+      if (splitBtn) {
+        try { self.splitChannels = localStorage.getItem('yeufonic.roll.split') === '1'; } catch (err) { self.splitChannels = false; }
+        splitBtn.addEventListener('click', function () { self.toggleSplitChannels(); });
+        self.updateSplitVisual();
       }
 
       // Zoom controls
@@ -2783,6 +2806,38 @@
       return this.chordsEnabled;
     },
 
+    toggleSplitChannels: function () {
+      this.splitChannels = !this.splitChannels;
+      try { localStorage.setItem('yeufonic.roll.split', this.splitChannels ? '1' : '0'); } catch (err) { /* private mode */ }
+      this.updateSplitVisual();
+      this._applyStereoSplit();
+      if (typeof window !== 'undefined' && window.toast) {
+        window.toast(this.splitChannels
+          ? t('Split stereo: MIDI left, audio right')
+          : t('Normal stereo playback'));
+      }
+      return this.splitChannels;
+    },
+
+    updateSplitVisual: function () {
+      if (typeof document === 'undefined') { return; }
+      var btn = document.getElementById('roll-split');
+      if (!btn) { return; }
+      var withAudio = Boolean(this.alongMode && this.alongMode !== 'none');
+      btn.hidden = !withAudio;
+      btn.classList.toggle('active', Boolean(this.splitChannels && withAudio));
+      btn.setAttribute('aria-pressed', this.splitChannels && withAudio ? 'true' : 'false');
+    },
+
+    _applyStereoSplit: function () {
+      var active = Boolean(this.splitChannels && this.isPlaying && this.alongMode && this.alongMode !== 'none');
+      var mPan = active ? -1 : 0;
+      var aPan = active ? 1 : 0;
+      if (midiPanner && midiPanner.pan) { midiPanner.pan.value = mPan; }
+      if (this._alongPanner && this._alongPanner.pan) { this._alongPanner.pan.value = aPan; }
+      return { active: active, midiPan: mPan, audioPan: aPan };
+    },
+
     togglePlay: function () {
       if (typeof window !== 'undefined' && window.studioAudio && window.studioAudio.toggle()) { return; }   // studio audio is on: it plays or pauses
       if (this.isPlaying) {
@@ -2984,12 +3039,26 @@
       var map = this._timeMap(along && along.beats, !!(along && along.url));
       var tickToAudio = map.toAudio, audioToTick = map.toTick;
       if (along && along.url) {
-        if (!this._alongAudio) { this._alongAudio = new Audio(); this._alongAudio.preload = 'auto'; }
+        if (!this._alongAudio) {
+          this._alongAudio = new Audio();
+          this._alongAudio.crossOrigin = 'anonymous';
+          this._alongAudio.preload = 'auto';
+        }
         alongAudio = this._alongAudio;
+        if (ctx && !this._alongSource && typeof ctx.createMediaElementSource === 'function' && typeof ctx.createStereoPanner === 'function') {
+          try {
+            this._alongSource = ctx.createMediaElementSource(alongAudio);
+            this._alongPanner = ctx.createStereoPanner();
+            this._alongPanner.pan.value = 0;
+            this._alongSource.connect(this._alongPanner);
+            this._alongPanner.connect(ctx.destination);
+          } catch (err) { /* fall back to direct audio element output */ }
+        }
         if (alongAudio.getAttribute('src') !== along.url) { alongAudio.src = along.url; }
         var vol = document.getElementById('volume');
         alongAudio.volume = vol ? Math.max(0, Math.min(1, Number(vol.value) / 100)) : 1;
       }
+      this._applyStereoSplit();
       // How far after the start a tick falls, in seconds of audio.
       function offsetOf(tick) { return alongAudio ? tickToAudio(tick) - tickToAudio(startTick) : (tick - startTick) * secondsPerTick; }
       var playToken = this._playToken = (this._playToken || 0) + 1;
@@ -3175,6 +3244,7 @@
       if (this._alongAudio && !this._alongAudio.paused) { this._alongAudio.pause(); }
       this.stopFollowing();
       this.isPlaying = false;
+      this._applyStereoSplit();
       if (this.playTimer) {
         cancelAnimationFrame(this.playTimer);
         this.playTimer = null;

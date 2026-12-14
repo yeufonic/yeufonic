@@ -3054,6 +3054,7 @@ function paintRollAlong() {
   var mode = can[wanted] ? wanted : 'none';
   sel.value = mode;
   if (window.PianoRoll.alongMode !== mode) { window.PianoRoll.alongMode = mode; window.PianoRoll._along = null; }
+  if (typeof window.PianoRoll.updateSplitVisual === 'function') { window.PianoRoll.updateSplitVisual(); }
 }
 
 /* A take's beats and downbeats, as the click track finds them (cached beside the audio), or null when they cannot be

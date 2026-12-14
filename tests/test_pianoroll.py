@@ -2174,3 +2174,33 @@ def test_mixed_meter_parse_roundtrip_and_match_to_heard():
     assert data["words2"] == data["words1"]
     assert score.problems(data["outAbc"]) == []
     assert score.estimate(data["outAbc"]) == score.estimate(abc)
+
+
+def test_split_channels_pans_midi_left_and_audio_right_only_during_along_playback():
+    """Split L/R pans MIDI left (-1) and backing audio right (+1) only while playing along with take/recording."""
+    js = """
+    PianoRoll.splitChannels = false;
+    PianoRoll.alongMode = 'take';
+    PianoRoll.isPlaying = true;
+    const off = PianoRoll._applyStereoSplit();
+    PianoRoll.toggleSplitChannels();
+    const onTake = PianoRoll._applyStereoSplit();
+    PianoRoll.alongMode = 'source';
+    const onSource = PianoRoll._applyStereoSplit();
+    PianoRoll.alongMode = 'none';
+    const onNone = PianoRoll._applyStereoSplit();
+    PianoRoll.alongMode = 'take';
+    PianoRoll.isPlaying = false;
+    const stopped = PianoRoll._applyStereoSplit();
+    PianoRoll.toggleSplitChannels();
+    PianoRoll.isPlaying = true;
+    const toggledOff = PianoRoll._applyStereoSplit();
+    console.log(JSON.stringify({ off, onTake, onSource, onNone, stopped, toggledOff }));
+    """
+    data = run_node_script(js)
+    assert data["off"] == {"active": False, "midiPan": 0, "audioPan": 0}
+    assert data["onTake"] == {"active": True, "midiPan": -1, "audioPan": 1}
+    assert data["onSource"] == {"active": True, "midiPan": -1, "audioPan": 1}
+    assert data["onNone"] == {"active": False, "midiPan": 0, "audioPan": 0}
+    assert data["stopped"] == {"active": False, "midiPan": 0, "audioPan": 0}
+    assert data["toggledOff"] == {"active": False, "midiPan": 0, "audioPan": 0}

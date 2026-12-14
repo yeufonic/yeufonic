@@ -1754,6 +1754,7 @@ label .lora-value:disabled { opacity: 0.6; }
 }
 #roll-metronome.active,
 #roll-chords.active,
+#roll-split.active,
 #roll-follow.active,
 #roll-match-lyrics.active,
 #roll-match-menu-btn.active,
