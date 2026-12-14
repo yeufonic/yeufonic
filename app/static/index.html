@@ -1299,7 +1299,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="train-heading">Train a LoRA</strong>
-      <button id="train-close" class="ghost">Cancel</button>
     </div>
     <p id="train-about" class="hint"></p>
     <div id="train-previous" class="field hidden">
@@ -1308,7 +1307,10 @@
       <label class="check"><input type="radio" name="train-previous" value="delete"> Delete it, with its checkpoints</label>
     </div>
     <p id="train-memory" class="train-memory hidden"></p>
-    <button id="train-go" class="primary">Train</button>
+    <div class="row confirm-actions">
+      <button id="train-close" class="ghost" type="button">Cancel</button>
+      <button id="train-go" class="primary">Train</button>
+    </div>
     <div id="train-status" class="status"></div>
   </div>
 </div>
@@ -1317,7 +1319,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="expand-title">Expand to full song</strong>
-      <button id="expand-close" class="ghost">Close</button>
     </div>
     <div id="expand-motif-summary" class="muted" style="margin-bottom:12px; font-size:12.5px; padding:6px 10px; background:var(--bg-card); border-radius:4px; border:1px solid var(--border);"></div>
     <div class="hint" style="margin-bottom:10px;">YuE2 plans a whole song with your tune in it, and writes the rest around it.</div>
@@ -1350,9 +1351,9 @@
       <label for="expand-style">Style</label>
       <input type="text" id="expand-style" placeholder="The editor's style, if left empty">
     </div>
-    <div class="row" style="margin-top:16px;">
+    <div class="row confirm-actions" style="margin-top:16px;">
+      <button id="expand-cancel" class="ghost" type="button">Cancel</button>
       <button id="expand-go" class="primary">Expand to full song</button>
-      <button id="expand-cancel" class="ghost">Cancel</button>
     </div>
     <div id="expand-status" class="status"></div>
   </div>
@@ -1399,7 +1400,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="steps-heading">Checkpoints</strong>
-      <button id="steps-close" class="ghost">Cancel</button>
     </div>
     <p id="steps-hint" class="hint"></p>
     <div class="field">
@@ -1407,9 +1407,10 @@
       <input id="steps-cap" type="number" step="10" min="10" max="900">
     </div>
     <div id="steps-list" class="variations-list"></div>
-    <div class="row">
+    <div id="steps-estimate" class="muted"></div>
+    <div class="row confirm-actions">
+      <button id="steps-close" class="ghost" type="button">Cancel</button>
       <button id="steps-go" class="primary">Render</button>
-      <span id="steps-estimate" class="muted"></span>
     </div>
     <div id="steps-status" class="status"></div>
   </div>
@@ -1419,7 +1420,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="variations-heading">Variations</strong>
-      <button id="variations-close" class="ghost">Cancel</button>
     </div>
     <p class="hint">The same score and seed, rendered in other interpretations. Each is a take of its own, named after its interpretation and kept inside this one.</p>
     <div class="field">
@@ -1427,9 +1427,10 @@
       <input id="variations-cap" type="number" step="10" min="10" max="900">
     </div>
     <div id="variations-list" class="variations-list"></div>
-    <div class="row">
+    <div id="variations-estimate" class="muted"></div>
+    <div class="row confirm-actions">
+      <button id="variations-close" class="ghost" type="button">Cancel</button>
       <button id="variations-go" class="primary">Render</button>
-      <span id="variations-estimate" class="muted"></span>
     </div>
     <div id="variations-status" class="status"></div>
   </div>
@@ -1471,7 +1472,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="tries-heading">Try more</strong>
-      <button id="tries-close" class="ghost">Cancel</button>
     </div>
     <div id="tries-of" class="muted"></div>
     <p class="hint">The same score and words, rendered again as new takes, kept inside this one. Which roll suits a song is heard, not predicted, so make a few and listen.</p>
@@ -1493,9 +1493,10 @@
       <label for="tries-cap">Length cap <span class="muted">(seconds, for these takes only)</span></label>
       <input id="tries-cap" type="number" step="10" min="10" max="900">
     </div>
-    <div class="row">
+    <div id="tries-estimate" class="muted"></div>
+    <div class="row confirm-actions">
+      <button id="tries-close" class="ghost" type="button">Cancel</button>
       <button id="tries-go" class="primary">Render</button>
-      <span id="tries-estimate" class="muted"></span>
     </div>
     <div id="tries-status" class="status"></div>
   </div>
@@ -1505,7 +1506,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="stems-heading">Extract stems</strong>
-      <button id="stems-close" class="ghost">Cancel</button>
     </div>
     <div class="field">
       <label>Model</label>
@@ -1526,7 +1526,10 @@
       </div>
     </div>
     <div id="stems-note" class="hint"></div>
-    <button id="stems-run" class="primary">Extract stems</button>
+    <div class="row confirm-actions">
+      <button id="stems-close" class="ghost" type="button">Cancel</button>
+      <button id="stems-run" class="primary">Extract stems</button>
+    </div>
   </div>
 </div>
 
@@ -1534,7 +1537,6 @@
   <div class="modal-box narrow">
     <div class="modal-head">
       <strong id="save-heading">Save</strong>
-      <button id="save-close" class="ghost">Cancel</button>
     </div>
     <div class="field">
       <label>Format</label>
@@ -1555,7 +1557,10 @@
       </label>
       <div class="hint" id="save-note"></div>
     </div>
-    <button id="save-run" class="primary">Save</button>
+    <div class="row confirm-actions">
+      <button id="save-close" class="ghost" type="button">Cancel</button>
+      <button id="save-run" class="primary">Save</button>
+    </div>
   </div>
 </div>
 
