@@ -3339,7 +3339,6 @@
  "External LLM Model": "Model van de externe LLM",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "Model-ID om te bevragen (bijv. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).",
  "Lyrics from a recording": "Songtekst uit een opname",
- "Choose External LLM as the provider to use this.": "Kies Externe LLM als aanbieder om dit te gebruiken.",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "De LLM moet audio accepteren, zoals Gemini. Whisper timet nog steeds de regels, en wordt in plaats daarvan gebruikt als de LLM het niet kan horen.",
  "Studio lyrics lookup (LRCLIB)": "Studiosongteksten opzoeken (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "Bevraagt lrclib.net op songtitel, artiesttag (of bestandsnaam 'Artiest - Titel') en duur om geverifieerde studiosongteksten en tijdcodes op te halen voordat er wordt teruggevallen op Whisper.",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "op de melodie verdeeld",
  "no words heard in this recording": "in deze opname is geen tekst gehoord",
  "no words were heard in this recording": "in deze opname zijn geen woorden gehoord",
- "the recording's beats could not be found": "de tellen van de opname zijn niet gevonden"
+ "the recording's beats could not be found": "de tellen van de opname zijn niet gevonden",
+ "Whisper is used until External LLM is the provider.": "Whisper wordt gebruikt tot Externe LLM de aanbieder is."
 }

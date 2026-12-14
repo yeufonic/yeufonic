@@ -3339,7 +3339,6 @@
  "External LLM Model": "Модель внешней LLM",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "Идентификатор модели для запросов (напр. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).",
  "Lyrics from a recording": "Текст из записи",
- "Choose External LLM as the provider to use this.": "Чтобы это использовать, выберите провайдером «Внешняя LLM».",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "LLM должна принимать аудио, как Gemini. Whisper всё равно размечает строки по времени и используется вместо неё, если LLM не может распознать.",
  "Studio lyrics lookup (LRCLIB)": "Поиск студийных текстов (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "Ищет на lrclib.net по названию песни, тегу исполнителя (или имени файла «Исполнитель - Название») и длительности, чтобы получить проверенный студийный текст с таймкодами, прежде чем перейти к Whisper.",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "распределён по мелодии",
  "no words heard in this recording": "в этой записи текст не распознан",
  "no words were heard in this recording": "в этой записи не услышано ни одного слова",
- "the recording's beats could not be found": "не удалось найти доли записи"
+ "the recording's beats could not be found": "не удалось найти доли записи",
+ "Whisper is used until External LLM is the provider.": "Используется Whisper, пока провайдером не выбрана «Внешняя LLM»."
 }

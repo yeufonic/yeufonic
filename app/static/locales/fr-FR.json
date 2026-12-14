@@ -3339,7 +3339,6 @@
  "External LLM Model": "Modèle du LLM externe",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "Identifiant du modèle à interroger (ex. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).",
  "Lyrics from a recording": "Paroles à partir d'un enregistrement",
- "Choose External LLM as the provider to use this.": "Choisissez le LLM externe comme fournisseur pour utiliser ceci.",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "Le LLM doit accepter l'audio, comme Gemini. Whisper minute toujours les lignes, et est utilisé à la place si le LLM ne peut pas l'entendre.",
  "Studio lyrics lookup (LRCLIB)": "Recherche de paroles studio (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "Interroge lrclib.net par titre, tag d'artiste (ou nom de fichier 'Artiste - Titre') et durée pour récupérer des paroles studio vérifiées et minutées avant de se rabattre sur Whisper.",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "calées sur la mélodie",
  "no words heard in this recording": "aucune parole entendue dans cet enregistrement",
  "no words were heard in this recording": "aucun mot n’a été entendu dans cet enregistrement",
- "the recording's beats could not be found": "les temps de l’enregistrement sont introuvables"
+ "the recording's beats could not be found": "les temps de l’enregistrement sont introuvables",
+ "Whisper is used until External LLM is the provider.": "Whisper est utilisé tant que le LLM externe n’est pas le fournisseur."
 }

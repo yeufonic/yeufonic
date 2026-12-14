@@ -481,7 +481,7 @@ SETTINGS_SPEC: list[dict] = [
         # Only meaningful with an external provider.  The sheet greys it out
         # otherwise, and the job ignores it, so a stale "llm" can do no harm.
         "requires": {"llm.provider": "external"},
-        "requires_note": "Choose External LLM as the provider to use this.",
+        "requires_note": "Whisper is used until External LLM is the provider.",
         "help": "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.",
     },
     {

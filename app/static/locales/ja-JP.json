@@ -3339,7 +3339,6 @@
  "External LLM Model": "外部 LLM のモデル",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "問い合わせるモデルの識別子（例：gpt-4o-mini、claude-3-5-sonnet-20241022、gemini-1.5-flash、llama3.2、mistral-large）。",
  "Lyrics from a recording": "録音から歌詞を取る",
- "Choose External LLM as the provider to use this.": "これを使うにはプロバイダーに外部 LLM を選んでください。",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "LLM は Gemini のように音声を受け付ける必要があります。行のタイミングは引き続き Whisper が合わせ、LLM が聞き取れないときは Whisper を代わりに使います。",
  "Studio lyrics lookup (LRCLIB)": "スタジオ歌詞の検索 (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "曲名、アーティストタグ（または「アーティスト - タイトル」のファイル名）、長さで lrclib.net を検索し、Whisper に頼る前に確認済みのスタジオ歌詞とタイムスタンプを取得します。",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "メロディーに合わせました",
  "no words heard in this recording": "この録音では歌詞が聞き取れていません",
  "no words were heard in this recording": "この録音では言葉が聞き取れませんでした",
- "the recording's beats could not be found": "録音の拍が見つかりませんでした"
+ "the recording's beats could not be found": "録音の拍が見つかりませんでした",
+ "Whisper is used until External LLM is the provider.": "プロバイダーが外部 LLM になるまでは Whisper を使います。"
 }

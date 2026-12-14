@@ -3878,7 +3878,8 @@ async def hear_all(vocal: Path, seconds: float = 0.0, on_progress=None, on_stage
                         if lrc_timed is None:
                             start, end = (lines[0]["start"], lines[-1]["end"]) if lines else (0.0, seconds)
                             lrc_timed = identities.spread_lines(raw_lines, start, end if end > start else seconds)
-                        lrc_method = "LRCLIB, timed by Whisper"
+                        lrc_method = ("LRCLIB (another length's studio lyrics), timed by Whisper"
+                                      if found_lrc.get("other_length") else "LRCLIB, timed by Whisper")
                     log.info("Lyrics for '%s': LRCLIB matched transcript %.0f%% (%d lines)",
                              name, score * 100, len(lrc_timed))
                     return {

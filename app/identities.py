@@ -98,10 +98,12 @@ def title_from_name(name: str) -> str:
 
 
 def parse_stem(stem: str) -> tuple[str | None, str]:
-    """Extract (artist, title) from '01 Artist - Title [Official Audio]' file stems."""
+    """Extract (artist, title) from '01 Artist - Title [Official Audio]' file stems, and from a downloaded video's
+    name, 'Artist - Title (Official HD Video) [dQw4w9WgXcQ]': the bracketed id and the remaster note go too."""
     stem = re.sub(r"^\s*\d{1,3}\s*[.\-_)]?\s*", "", stem)
-    stem = re.sub(r"\[(official|lyrics?|audio|video|hd|4k)[^\]]*\]", "", stem, flags=re.I)
-    stem = re.sub(r"\((official|lyrics?|audio|video|hd|4k)[^)]*\)", "", stem, flags=re.I)
+    stem = re.sub(r"\[(?=[^\]]*\d)[A-Za-z0-9_-]{8,}\]", "", stem)
+    stem = re.sub(r"\[(official|lyrics?|audio|video|hd|4k|remaster)[^\]]*\]", "", stem, flags=re.I)
+    stem = re.sub(r"\((official|lyrics?|audio|video|hd|4k|remaster|\d{4} remaster)[^)]*\)", "", stem, flags=re.I)
     parts = re.split(r"\s+-\s+|\s+\u2013\s+|_-_", stem, maxsplit=1)
     if len(parts) == 2:
         return parts[0].strip() or None, parts[1].strip()
@@ -119,11 +121,14 @@ def file_metadata(path: Path | None, fallback_title: str = "") -> dict:
             meta["duration"] = info.get("duration") or None
         except Exception as exc:  # noqa: BLE001
             log.debug("probe failed on %s: %s", path, exc)
-    stem_artist, stem_title = parse_stem(path.stem if path else fallback_title)
+    # The name the recording came in with is read first: the stored file's name starts with a hash, so an
+    # 'Artist - Title' name was never found in it, and the lookup asked for a downloaded video's whole name.
+    named_artist, named_title = parse_stem(fallback_title) if fallback_title.strip() else (None, "")
+    stem_artist, stem_title = parse_stem(path.stem) if path else (None, "")
     if not meta["artist"]:
-        meta["artist"] = stem_artist
+        meta["artist"] = named_artist or stem_artist
     if not meta["title"]:
-        meta["title"] = fallback_title.strip() or stem_title
+        meta["title"] = named_title or fallback_title.strip() or stem_title
     return meta
 
 
@@ -508,13 +513,18 @@ def parse_lrc(synced: str, duration: float = 0.0) -> list[dict]:
     return out
 
 
+def _letters_only(text: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
 def fetch_lrclib(artist: str | None, title: str, duration: float | None = None,
                  timeout: float = 10.0, tolerance: float = 8.0) -> dict | None:
     """Query LRCLIB (lrclib.net) for verified studio lyrics by artist, title and duration.
 
     Tries an exact artist+title+duration lookup first, then falls back to search where the
     best duration match must be within `tolerance` seconds (or requires an artist match
-    when duration is unknown).
+    when duration is unknown).  Past that, the same artist and song give their words alone
+    (`other_length`, no times).
     """
     import httpx
     if not (title or "").strip():
@@ -562,6 +572,14 @@ def fetch_lrclib(artist: str | None, title: str, duration: float | None = None,
                 best = candidates[0]
                 if abs(float(best.get("duration") or 0) - duration) <= tolerance:
                     return pack(best)
+                # Another length (a video with a spoken intro, an edit): the same artist and song still give its
+                # words, but not their times, which are another recording's.  The caller times them by Whisper.
+                same = [c for c in candidates if artist and _letters_only(c.get("artistName")) == _letters_only(artist)
+                        and _same_song(c.get("trackName") or "") == _same_song(title)]
+                if same:
+                    found = pack(same[0])
+                    found.update(lines=None, synced=None, other_length=True)
+                    return found
                 return None
             return pack(candidates[0]) if artist else None
     except Exception as exc:  # noqa: BLE001

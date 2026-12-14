@@ -3339,7 +3339,6 @@
  "External LLM Model": "外部 LLM 模型",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "要调用的模型标识（例如 gpt-4o-mini、claude-3-5-sonnet-20241022、gemini-1.5-flash、llama3.2、mistral-large）。",
  "Lyrics from a recording": "从录音获取歌词",
- "Choose External LLM as the provider to use this.": "选择“外部 LLM”作为服务商以使用此功能。",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "LLM 必须能接收音频，例如 Gemini。Whisper 仍会为歌词行计时，并在 LLM 听不出来时代替它。",
  "Studio lyrics lookup (LRCLIB)": "录音室歌词查询 (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "按歌名、艺人标签（或“艺人 - 标题”文件名）和时长查询 lrclib.net，在退回 Whisper 之前获取经过核实的录音室歌词和时间戳。",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "按旋律分配",
  "no words heard in this recording": "此录音中未听出歌词",
  "no words were heard in this recording": "此录音中没有听到任何词",
- "the recording's beats could not be found": "找不到录音的节拍"
+ "the recording's beats could not be found": "找不到录音的节拍",
+ "Whisper is used until External LLM is the provider.": "在服务商设为“外部 LLM”之前，使用 Whisper。"
 }

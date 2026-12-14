@@ -377,3 +377,51 @@ def test_gemma_style_prompt_includes_metadata_and_structured_dimensions():
     artist_only = identities.gemma_style_prompt(artist="Pink Floyd")
     assert "Artist/Corpus: Pink Floyd" in artist_only
 
+
+
+def test_a_downloaded_videos_name_gives_its_artist_and_title(tmp_path):
+    """A recording brought in as 'Artist - Title (Official HD Video) [id]' is looked up by its artist and title: the
+    stored file's name starts with a hash, so the name it came in with is read, without the id or the video note."""
+    assert identities.parse_stem("The Harbour Band - Glass Orchard (Official HD Video) [aB3dE5gH7jK]") == (
+        "The Harbour Band", "Glass Orchard")
+    assert identities.parse_stem("Glass Orchard (Remastered 2015) [aB3dE5gH7jK]") == (None, "Glass Orchard")
+    assert identities.parse_stem("Glass Orchard [Live]") == (None, "Glass Orchard [Live]")
+    stored = tmp_path / "0123456789abcdef-the-harbour-band-glass-orchard.mp3"
+    meta = identities.file_metadata(stored, "The Harbour Band - Glass Orchard (Official Video) [aB3dE5gH7jK]")
+    assert (meta["artist"], meta["title"]) == ("The Harbour Band", "Glass Orchard")
+
+
+def test_lrclib_gives_another_lengths_words_without_their_times(monkeypatch):
+    """The same artist and song at another length (a video with a spoken intro, an edit): its words, not its times."""
+    import httpx
+
+    hit = {"artistName": "The Harbour Band", "trackName": "Glass Orchard", "duration": 206.0,
+           "plainLyrics": "Walking down the harbour wall\nWatching all the seagulls fall",
+           "syncedLyrics": "[00:10.00] Walking down the harbour wall\n[00:14.50] Watching all the seagulls fall"}
+    other = dict(hit, artistName="Someone Else")
+
+    class Reply:
+        def __init__(self, code, body):
+            self.status_code, self.body = code, body
+
+        def json(self):
+            return self.body
+
+    class Client:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url, params=None):
+            return Reply(404, {}) if url.endswith("/get") else Reply(200, [other, hit])
+    monkeypatch.setattr(httpx, "Client", Client)
+    found = identities.fetch_lrclib("The Harbour Band", "Glass Orchard", 248.0)
+    assert found["other_length"] and found["lines"] is None and found["synced"] is None
+    assert "harbour wall" in found["lyrics"]
+    assert identities.fetch_lrclib("Another Band", "Glass Orchard", 248.0) is None
+    assert identities.fetch_lrclib(None, "Glass Orchard", 248.0) is None

@@ -3339,7 +3339,6 @@
  "External LLM Model": "외부 LLM 모델",
  "Model identifier to query (e.g. gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).": "요청할 모델 식별자 (예: gpt-4o-mini, claude-3-5-sonnet-20241022, gemini-1.5-flash, llama3.2, mistral-large).",
  "Lyrics from a recording": "녹음에서 가사 가져오기",
- "Choose External LLM as the provider to use this.": "이 기능을 쓰려면 제공자로 외부 LLM을 고르세요.",
  "The LLM must accept audio, as Gemini does. Whisper still times the lines, and is used instead if the LLM can't hear it.": "LLM이 Gemini처럼 오디오를 받을 수 있어야 합니다. 줄 타이밍은 여전히 Whisper가 맞추며, LLM이 알아듣지 못하면 대신 Whisper를 씁니다.",
  "Studio lyrics lookup (LRCLIB)": "스튜디오 가사 조회 (LRCLIB)",
  "Queries lrclib.net by song title, artist tag (or 'Artist - Title' filename) and duration to fetch verified studio lyrics and timestamps before falling back to Whisper.": "곡 제목, 아티스트 태그(또는 '아티스트 - 제목' 파일 이름), 길이로 lrclib.net을 조회해 검증된 스튜디오 가사와 타임스탬프를 가져온 다음, 없으면 Whisper로 넘어갑니다.",
@@ -3900,5 +3899,6 @@
  "fitted to the melody": "멜로디에 맞춤",
  "no words heard in this recording": "이 녹음에서 들린 가사가 없습니다",
  "no words were heard in this recording": "이 녹음에서 단어가 들리지 않았습니다",
- "the recording's beats could not be found": "녹음의 박을 찾을 수 없습니다"
+ "the recording's beats could not be found": "녹음의 박을 찾을 수 없습니다",
+ "Whisper is used until External LLM is the provider.": "제공자가 외부 LLM이 될 때까지 Whisper를 씁니다."
 }
