@@ -38,6 +38,15 @@ def split_word_syllables(word: str) -> list[str]:
     if len(core) <= 3:
         return [word]
 
+    # Syllabic -n't contractions (isn't, didn't, doesn't, wasn't, couldn't, would't, haven't, mustn't): two syllables,
+    # while one-syllable contractions (don't, can't, won't, aren't, weren't, ain't) stay intact.
+    nt_m = re.match(r"^(.+(?:[dsvz]|ve|st|ght))(n['\u2019]t)$", core, re.IGNORECASE)
+    if nt_m:
+        head = split_word_syllables(nt_m.group(1))
+        head[0] = prefix + head[0]
+        head[-1] = head[-1] + "-"
+        return head + [nt_m.group(2) + suffix]
+
     vowels = list(re.finditer(r"[aeiouy]+", core, re.IGNORECASE))
     if len(vowels) <= 1:
         return [word]
@@ -700,6 +709,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             word["line_end"] = True
     for w in words:
         w["key"] = _heard_key("".join(t.rstrip("-") for t in w["sylls"]))
+        w["punct"] = w["sylls"][-1].rstrip("-")[-1:] in (",", ".", ";", ":", "!", "?")
     said = []
     for h in heard or []:
         try:
@@ -738,7 +748,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         a1, b1 = pairs[idx + 1]
         da = a1 - a0 - 1
         db = b1 - b0 - 1
-        if da > 0 and db > 0 and (da == db or (da >= 2 and abs(da - db) <= 1 and db >= 0.7 * da)):
+        if da > 0 and db > 0 and (da == db or (da >= 2 and abs(da - db) <= 1 and db >= 0.6 * da)):
             for k in range(da):
                 h_idx = b0 + 1 + min(db - 1, int(round(k * db / da)))
                 words[a0 + 1 + k]["at"] = said[h_idx][0]
@@ -753,19 +763,24 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         # Left out whole or not at all: dearer when it was heard than any distance it can be charged.
         out_cost = HEARD_DROP * len(w["sylls"]) + (HEARD_CAP if conf >= 1.0 else (0.6 if conf > 0 else 0.0))
         m = len(w["sylls"])
+        # Whisper stretches a word's start backward across a preceding silent rest inside a segment.  When a word's
+        # span is unusually long for its syllables, treat [start, end] as a soft window so the onset is not pulled
+        # early across a rest onto the previous phrase.
+        win_end = w["end"] if (conf > 0 and w["end"] - w["at"] > 0.65 * m) else None
         for k, tok in enumerate(w["sylls"]):
             if conf > 0:
                 if k == 0:
-                    at, weight = w["at"], conf
+                    at, weight, we = w["at"], conf, win_end
                 else:
                     at = w["at"] + (w["end"] - w["at"]) * k / m
-                    weight = 0.35 * conf
+                    weight, we = 0.35 * conf, None
             else:
-                at, weight = None, 0.0
+                at, weight, we = None, 0.0, None
             flat.append({
-                "tok": tok, "at": at, "weight": weight, "line": w["line"],
+                "tok": tok, "at": at, "we": we, "weight": weight, "line": w["line"],
                 "line_start": w["line_start"] and k == 0,
                 "line_end": w["line_end"] and k == m - 1,
+                "punct": w["punct"] and k == m - 1,
                 "joins_prev": k > 0,
                 "word_from": first, "out": out_cost if k == m - 1 else None,
             })
@@ -797,8 +812,8 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         else:
             gap = HEARD_LINE_GAP if flat[s]["line"] == cur["line"] else 0.0
         fs, fp, ts = f[s], f[s - 1], took[s]
-        at, wt = cur["at"], cur["weight"]
-        ls, le, jp = cur["line_start"], cur["line_end"], cur["joins_prev"]
+        at, we, wt = cur["at"], cur["we"], cur["weight"]
+        ls, le, punct, jp = cur["line_start"], cur["line_end"], cur["punct"], cur["joins_prev"]
         # A word is left out at its last syllable, all of it at once.
         fw = f[cur["word_from"]] if cur["out"] is not None else None
         if fw is not None:
@@ -806,12 +821,26 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
             ts[0] = 2
         for n in range(1, N + 1):
             skip = fs[n - 1] + gap
-            t_cost = 0.0 if at is None else wt * min(HEARD_CAP, abs(times[n - 1] - at))
+            if at is None:
+                t_cost = 0.0
+            elif we is not None:
+                nt = times[n - 1]
+                if nt < at:
+                    dist = at - nt
+                elif nt > we:
+                    dist = nt - we
+                else:
+                    dist = 0.15 * (nt - at)
+                t_cost = wt * min(HEARD_CAP, dist)
+            else:
+                t_cost = wt * min(HEARD_CAP, abs(times[n - 1] - at))
             p_cost = 0.0
             if ls and rest_b[n - 1] < 2 and not starts_bar[n - 1]:
                 p_cost += 0.06
             if le and rest_a[n - 1] < 1:
                 p_cost += 0.06
+            if not le and not punct and rest_a[n - 1] >= 4:
+                p_cost += 0.35
             if jp and rest_b[n - 1] >= 2:
                 p_cost += 0.30
             put = fp[n - 1] + t_cost + p_cost

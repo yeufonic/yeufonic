@@ -3695,7 +3695,11 @@
         }
         if (cur) { cur.lineEnd = true; }
       });
-      words.forEach(function (w) { w.key = norm(w.text); });
+      words.forEach(function (w) {
+        w.key = norm(w.text);
+        var lastS = w.sylls[w.sylls.length - 1].replace(/-$/, '');
+        w.punct = /[,.;:!?]$/.test(lastS);
+      });
       var said = [];
       for (var hi = 0; hi < heard.length; hi++) {
         var h = heard[hi];
@@ -3797,7 +3801,7 @@
       for (pi = 0; pi < pairs.length - 1; pi++) {
         var a0 = pairs[pi][0], b0 = pairs[pi][1], a1 = pairs[pi + 1][0], b1 = pairs[pi + 1][1];
         var da = a1 - a0 - 1, db = b1 - b0 - 1;
-        if (da > 0 && db > 0 && (da === db || (da >= 2 && Math.abs(da - db) <= 1 && db >= 0.7 * da))) {
+        if (da > 0 && db > 0 && (da === db || (da >= 2 && Math.abs(da - db) <= 1 && db >= 0.6 * da))) {
           for (var k = 0; k < da; k++) {
             var hIdx = b0 + 1 + Math.min(db - 1, Math.round(k * db / da));
             words[a0 + 1 + k].at = said[hIdx].t;
@@ -3815,18 +3819,20 @@
         var conf = w.conf || 0;
         var out = DROP * w.sylls.length + (conf >= 1.0 ? CAP : (conf > 0 ? 0.6 : 0));
         var m = w.sylls.length;
+        var winEnd = (conf > 0 && (w.end - w.at) > 0.65 * m) ? w.end : undefined;
         w.sylls.forEach(function (s, idx) {
-          var at, weight;
+          var at, weight, we;
           if (conf > 0) {
-            if (idx === 0) { at = w.at; weight = conf; }
-            else { at = w.at + (w.end - w.at) * idx / m; weight = 0.35 * conf; }
+            if (idx === 0) { at = w.at; weight = conf; we = winEnd; }
+            else { at = w.at + (w.end - w.at) * idx / m; weight = 0.35 * conf; we = undefined; }
           } else {
-            at = undefined; weight = 0;
+            at = undefined; weight = 0; we = undefined;
           }
           sylls.push({
-            text: s, at: at, weight: weight, line: w.line,
+            text: s, at: at, we: we, weight: weight, line: w.line,
             lineStart: w.lineStart && idx === 0,
             lineEnd: w.lineEnd && idx === m - 1,
+            punct: w.punct && idx === m - 1,
             joinsPrev: idx > 0,
             from: from, out: idx === m - 1 ? out : null
           });
@@ -3864,13 +3870,26 @@
         var gap = s >= S ? 0 : /-$/.test(curS.text) ? WORD_GAP : sylls[s].line === curS.line ? GAP : 0;
         var whole = curS.out !== null ? f[curS.from] : null;
         if (whole) { f[s][0] = whole[0] + curS.out; took[s][0] = 2; }
-        var atS = curS.at, wtS = curS.weight, ls = curS.lineStart, le = curS.lineEnd, jp = curS.joinsPrev;
+        var atS = curS.at, weS = curS.we, wtS = curS.weight, ls = curS.lineStart, le = curS.lineEnd, punct = curS.punct, jp = curS.joinsPrev;
         for (n = 1; n <= N; n++) {
           var skip = f[s][n - 1] + gap;
-          var tCost = atS === undefined ? 0 : wtS * Math.min(CAP, Math.abs(noteTimes[n - 1] - atS));
+          var tCost = 0;
+          if (atS !== undefined) {
+            var nt = noteTimes[n - 1];
+            var dist;
+            if (weS !== undefined) {
+              if (nt < atS) { dist = atS - nt; }
+              else if (nt > weS) { dist = nt - weS; }
+              else { dist = 0.15 * (nt - atS); }
+            } else {
+              dist = Math.abs(nt - atS);
+            }
+            tCost = wtS * Math.min(CAP, dist);
+          }
           var pCost = 0;
           if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
           if (le && restAfter[n - 1] < 1) { pCost += 0.06; }
+          if (!le && !punct && restAfter[n - 1] >= 4) { pCost += 0.35; }
           if (jp && restBefore[n - 1] >= 2) { pCost += 0.30; }
           var put = f[s - 1][n - 1] + tCost + pCost;
           var left = whole ? whole[n] + curS.out : Infinity;
@@ -3901,6 +3920,31 @@
         this.commitEdit();
       }
       return placed.length;
+    },
+
+    /* Snapshot and restore Vocal note lyrics so Match to Recording / Match to Take can toggle back to how they were. */
+    snapshotLyrics: function () {
+      if (!this.model || !this.model.notes) { return []; }
+      return this.model.notes.filter(function (n) { return n.voice === 'Vocal'; }).map(function (n) {
+        return { id: n.id, startTick: n.startTick, lyric: n.lyric || '' };
+      });
+    },
+
+    restoreLyrics: function (snap) {
+      if (!this.model || !this.model.notes || !Array.isArray(snap)) { return false; }
+      var byId = {}, byTick = {};
+      for (var i = 0; i < snap.length; i++) {
+        byId[snap[i].id] = snap[i].lyric;
+        if (byTick[snap[i].startTick] === undefined) { byTick[snap[i].startTick] = snap[i].lyric; }
+      }
+      var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });
+      for (var vi = 0; vi < vocalNotes.length; vi++) {
+        var vn = vocalNotes[vi];
+        var val = byId[vn.id] !== undefined ? byId[vn.id] : byTick[vn.startTick];
+        if (val) { vn.lyric = val; } else { delete vn.lyric; }
+      }
+      this.commitEdit();
+      return true;
     },
 
     /* ------------------------------------------------ Commit Changes */
@@ -4009,6 +4053,16 @@
     var suffix = match[3];
 
     if (core.length <= 3) { return [word]; }
+
+    // Syllabic -n't contractions (isn't, didn't, doesn't, wasn't, couldn't, haven't, mustn't): two syllables;
+    // one-syllable contractions (don't, can't, won't, aren't, weren't, ain't) stay intact.
+    var ntMatch = core.match(/^(.+(?:[dsvz]|ve|st|ght))(n['\u2019]t)$/i);
+    if (ntMatch) {
+      var ntHead = splitWordSyllables(ntMatch[1]);
+      ntHead[0] = prefix + ntHead[0];
+      ntHead[ntHead.length - 1] = ntHead[ntHead.length - 1] + '-';
+      return ntHead.concat([ntMatch[2] + suffix]);
+    }
 
     // Find vowel nuclei
     var vowels = /[aeiouy]+/gi;

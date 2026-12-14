@@ -2076,3 +2076,30 @@ def test_match_to_heard_silent_does_not_commit_edit():
     data = run_node_script(js)
     assert data["count"] == 8 and data["committed"] == 0
     assert data["words"] == ["Red", "sun", "", "o-", "ver", "the", "hill", "Blue", "sea"]
+
+
+def test_syllabic_nt_split_and_snapshot_restore_lyrics():
+    """JS syllable splitter matches Python on -n't contractions, and snapshotLyrics/restoreLyrics cleanly reverts."""
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(MATCH_ABC)});
+    PianoRoll.commitEdit = function () {{}};
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    v[0].lyric = "Old";
+    v[1].lyric = "words";
+    const snap = PianoRoll.snapshotLyrics();
+    v[0].lyric = "New";
+    v[1].lyric = "line";
+    v[2].lyric = "here";
+    PianoRoll.restoreLyrics(snap);
+    console.log(JSON.stringify({{
+      isnt: splitWordSyllables("Isn't"),
+      didnt: splitWordSyllables("didn't"),
+      dont: splitWordSyllables("don't"),
+      restored: v.slice(0, 3).map(n => n.lyric || '')
+    }}));
+    """
+    data = run_node_script(js)
+    assert data["isnt"] == ["Is-", "n't"]
+    assert data["didnt"] == ["did-", "n't"]
+    assert data["dont"] == ["don't"]
+    assert data["restored"] == ["Old", "words", ""]

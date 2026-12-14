@@ -214,3 +214,33 @@ def test_multi_beat_pickup_aligns_to_first_downbeat():
     # Bar 1 downbeat (tick 16) lands on downbeats[0] = 3.0s; the 2-beat pickup (tick 8) lands at 1.0s.
     assert abs(clock(16.0) - 3.0) < 1e-6
     assert abs(clock(8.0) - 1.0) < 1e-6
+
+
+def test_syllabic_nt_contractions_split_into_two_syllables():
+    """Syllabic -n't contractions take two notes while one-syllable contractions stay one."""
+    assert aligner.split_word_syllables("Isn't") == ["Is-", "n't"]
+    assert aligner.split_word_syllables("didn't") == ["did-", "n't"]
+    assert aligner.split_word_syllables("couldn't") == ["could-", "n't"]
+    assert aligner.split_word_syllables("don't") == ["don't"]
+    assert aligner.split_word_syllables("can't") == ["can't"]
+
+
+def test_long_whisper_span_does_not_pull_word_early_across_a_rest():
+    """When Whisper absorbs a preceding rest into a word's start timestamp, the word stays after the rest with the
+    rest of its phrase instead of jumping early onto a note before the rest."""
+    abc = ("X:1\nM:4/4\nL:1/16\nQ:1/4=120\n"
+           "V: Vocal\nV: Ins\nK:C\n"
+           "% verse\nV: Vocal\n"
+           "c2d2e2z8f2|g2a2b2z10|\n"
+           "V: Ins\n[C,E,G,]16|[C,E,G,]16|\n")
+    # Notes at: 0.0 (c2), 0.25 (d2), 0.50 (e2), [rest 0.75..1.75], 1.75 (f2), 2.00 (g2), 2.25 (a2), 2.50 (b2)
+    # Whisper stretches "bright" backward across the rest: [0.50, 2.00], right before "sun" (2.00) and "shines" (2.25)
+    lyrics = "[Verse]\nred sky, bright sun shines\n"
+    heard = [[0.0, 0.25, "red"], [0.25, 0.50, "sky,"], [0.50, 2.00, "bright"],
+             [2.00, 2.25, "sun"], [2.25, 2.50, "shines"]]
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, **BEATS})
+    w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    # "bright" must land on note 3 (f2 at 1.75s, after the 8-tick rest), NOT on note 2 (e2 at 0.50s before the rest).
+    assert bars[0] == ["red", "sky,", "_", "bright"]
+    assert bars[1][:2] == ["sun", "shines"]
