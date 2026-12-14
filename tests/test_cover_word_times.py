@@ -376,3 +376,52 @@ def test_opening_empty_bars_solve_anchor_when_audio_plays_intro_before_first_not
     w_line = next(l for l in fitted.splitlines() if l.startswith("w:"))
     bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
     assert bars == [["red", "moon"], ["calm", "sea"], ["warm", "wind"], ["soft", "light"]]
+
+
+def test_piecewise_anchors_recover_bar_drop_across_long_interlude():
+    """When a render drops bars during a long instrumental interlude (>= 16 beats), solve_score_anchors solves a
+    post-interlude anchor so later verses stay locked in time."""
+    # M:2/4 (2 beats/bar), 60 BPM (1s/beat):
+    # Island 1: 4 bars of 2 notes (8 vocal groups, beats 0..8)
+    # Interlude: 10 empty bars (20 beats, beats 8..28) -> render drops 2 bars (4 beats), so Island 2 starts at audio beat 24!
+    # Island 2: 4 bars of 2 notes (8 vocal groups, score beats 28..36 -> audio beats 24..32)
+    abc = (
+        "X:1\nM:2/4\nL:1/32\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|\n"
+        "% interlude\n"
+        "V: Vocal\n"
+        "Z10|\n"
+        "V: Ins\n"
+        "Z10|\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|\n"
+    )
+    beats = [float(i) for i in range(40)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "moon"], [2.0, 2.8, "calm"], [3.0, 3.8, "sea"],
+        [4.0, 4.8, "warm"], [5.0, 5.8, "wind"], [6.0, 6.8, "soft"], [7.0, 7.8, "light"],
+        # Island 2 arrives 4 beats early (at 24s instead of 28s) because the render dropped 2 bars in the interlude.
+        [24.0, 24.8, "bright"], [25.0, 25.8, "star"], [26.0, 26.8, "dark"], [27.0, 27.8, "sky"],
+        [28.0, 28.8, "blue"], [29.0, 29.8, "wave"], [30.0, 30.8, "high"], [31.0, 31.8, "tide"],
+    ]
+    lyrics = "[Verse]\nred moon\ncalm sea\nwarm wind\nsoft light\n[Interlude]\n[Verse]\nbright star\ndark sky\nblue wave\nhigh tide\n"
+    anchors = aligner.solve_score_anchors(abc, lyrics, heard, beats)
+    assert anchors is not None and len(anchors) >= 2
+    assert anchors[0][1] == 0.0 and anchors[-1][1] == 4.0
+    clk = aligner.beat_clock(0.0, 8, beats, anchors=anchors)
+    assert abs(clk(0.0) - 0.0) < 1e-6
+    assert abs(clk(28 * 4.0) - 24.0) < 1e-6
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_lines = [ln for ln in fitted.splitlines() if ln.startswith("w:")]
+    assert len(w_lines) == 2
+    assert [b.strip().split() for b in w_lines[1][2:].split("|")[:-1]] == [
+        ["bright", "star"], ["dark", "sky"], ["blue", "wave"], ["high", "tide"]
+    ]

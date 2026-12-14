@@ -3024,7 +3024,8 @@ window.rollAlong = function (mode) {
       ROLL_ALONG_BEATS[sid] = {
         beats: (data && data.beats) || [],
         downbeats: (data && data.downbeats) || [],
-        anchor: (data && typeof data.anchor === 'number') ? data.anchor : undefined
+        anchor: (data && typeof data.anchor === 'number') ? data.anchor : undefined,
+        anchors: (data && Array.isArray(data.anchors) && data.anchors.length) ? data.anchors : undefined
       };
       statusLine('', '');
       return { url: url, beats: ROLL_ALONG_BEATS[sid] };
@@ -3073,7 +3074,8 @@ function rollTakeBeats(take) {
       ? {
           beats: data.beats,
           downbeats: data.downbeats || [],
-          anchor: typeof data.anchor === 'number' ? data.anchor : undefined
+          anchor: typeof data.anchor === 'number' ? data.anchor : undefined,
+          anchors: Array.isArray(data.anchors) && data.anchors.length ? data.anchors : undefined
         }
       : null;
     if (found) { ROLL_ALONG_BEATS[key] = found; }
@@ -3195,7 +3197,11 @@ window.rollMatchToTake = function (btn, force) {
       }
       var words = (data && data.words) || [];
       if (work) { work.update(t('Finding the take\u2019s beats'), null); }
+      delete ROLL_ALONG_BEATS['take:' + take.id];
       return rollTakeBeats(take).then(function (beats) {
+        if (window.PianoRoll._along && window.PianoRoll._along.key && window.PianoRoll._along.key.indexOf('take:') === 0 && beats) {
+          window.PianoRoll._along.beats = beats;
+        }
         captureRollBeforeMatch();
         var before = wordsNow();
         var count = window.PianoRoll.matchToHeard(words, lyricsText, beats);

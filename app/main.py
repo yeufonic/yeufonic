@@ -7108,10 +7108,12 @@ async def source_beats(source_id: str) -> dict:
         raise HTTPException(400, str(exc)) from None
     words = library.heard_words(Path(source["stored_path"]))
     if words and source.get("abc") and source.get("lyrics"):
-        anchor = aligner.solve_score_anchor(source["abc"], source["lyrics"], words,
-                                            data.get("beats") or [], data.get("downbeats"))
-        if anchor is not None:
-            data["anchor"] = anchor
+        anchors = aligner.solve_score_anchors(source["abc"], source["lyrics"], words,
+                                              data.get("beats") or [], data.get("downbeats"))
+        if anchors:
+            data["anchor"] = int(round(anchors[0][1]))
+            if len(anchors) > 1:
+                data["anchors"] = anchors
     return data
 
 
@@ -7126,16 +7128,16 @@ async def take_beats(take_id: str) -> dict:
         data = dict(await asyncio.to_thread(clicktrack.detect_beats, Path(take["audio_path"]), hint_bpm=hint))
     except clicktrack.ClickTrackError as exc:
         raise HTTPException(400, str(exc)) from None
-    anchor = None
+    anchors = None
     if take.get("abc") and take.get("lyrics"):
         vocal = jobs.harmony_parts(Path(take["audio_path"])) / "vocal.flac"
         heard = jobs.words_heard(vocal)
         if heard:
             t_words = [w for seg in (heard.get("segments") or []) for w in (seg.get("words") or [])]
             if t_words:
-                anchor = aligner.solve_score_anchor(take["abc"], take["lyrics"], t_words,
-                                                    data.get("beats") or [], data.get("downbeats"))
-        if anchor is None and take.get("source_id"):
+                anchors = aligner.solve_score_anchors(take["abc"], take["lyrics"], t_words,
+                                                      data.get("beats") or [], data.get("downbeats"))
+        if anchors is None and take.get("source_id"):
             src = one("SELECT stored_path, abc, lyrics FROM sources WHERE id = ?", (take["source_id"],))
             if src and src.get("stored_path"):
                 sp = Path(src["stored_path"])
@@ -7147,11 +7149,13 @@ async def take_beats(take_id: str) -> dict:
                     except (OSError, ValueError):
                         sb = None
                     if sb and sb.get("beats"):
-                        anchor = aligner.solve_score_anchor(src.get("abc") or take["abc"],
-                                                            src.get("lyrics") or take["lyrics"],
-                                                            s_words, sb["beats"], sb.get("downbeats"))
-    if anchor is not None:
-        data["anchor"] = anchor
+                        anchors = aligner.solve_score_anchors(src.get("abc") or take["abc"],
+                                                              src.get("lyrics") or take["lyrics"],
+                                                              s_words, sb["beats"], sb.get("downbeats"))
+    if anchors:
+        data["anchor"] = int(round(anchors[0][1]))
+        if len(anchors) > 1:
+            data["anchors"] = anchors
     return data
 
 

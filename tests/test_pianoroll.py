@@ -2253,3 +2253,67 @@ def test_time_map_anchor_override_and_match_to_heard_opening_intro():
     assert abs(data["ancT0"] - 10.0) < 1e-6
     assert data["matched"] == 8
     assert data["words"] == ["red", "moon", "calm", "sea", "warm", "wind", "soft", "light"]
+
+
+def test_time_map_piecewise_anchors_roundtrip_and_match_to_heard_post_interlude():
+    """Piecewise timing.anchors warp smoothly across a long interlude with exact toTick(toAudio(t)) roundtrip, and
+    matchToHeard solves post-interlude anchor shifts automatically."""
+    abc = (
+        "X:1\nM:2/4\nL:1/32\nQ:1/4=60\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|\n"
+        "% interlude\n"
+        "V: Vocal\n"
+        "Z10|\n"
+        "V: Ins\n"
+        "Z10|\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c8d8|e8f8|g8a8|b8c'8|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|\n"
+    )
+    beats = [float(i) for i in range(40)]
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "moon"], [2.0, 2.8, "calm"], [3.0, 3.8, "sea"],
+        [4.0, 4.8, "warm"], [5.0, 5.8, "wind"], [6.0, 6.8, "soft"], [7.0, 7.8, "light"],
+        [24.0, 24.8, "bright"], [25.0, 25.8, "star"], [26.0, 26.8, "dark"], [27.0, 27.8, "sky"],
+        [28.0, 28.8, "blue"], [29.0, 29.8, "wave"], [30.0, 30.8, "high"], [31.0, 31.8, "tide"],
+    ]
+    lyrics = "[Verse]\nred moon\ncalm sea\nwarm wind\nsoft light\n[Interlude]\n[Verse]\nbright star\ndark sky\nblue wave\nhigh tide\n"
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const tm = PianoRoll._timeMap({{ beats: {json.dumps(beats)}, anchors: [[8, 0], [28, 4], [36, 4]] }}, true);
+    let maxRt = 0;
+    for (const tk of [0, 32, 64, 144, 224, 256, 280]) {{
+      maxRt = Math.max(maxRt, Math.abs(tm.toTick(tm.toAudio(tk)) - tk));
+    }}
+    const matched = PianoRoll.matchToHeard({json.dumps(heard)}, {json.dumps(lyrics)}, {{ beats: {json.dumps(beats)} }}, 0.6, true);
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{
+      tBefore: tm.toAudio(0),
+      tMid: tm.toAudio(144),
+      tAfter: tm.toAudio(224),
+      maxRt,
+      matched,
+      words: v.map(n => n.lyric || '')
+    }}));
+    """
+    data = run_node_script(js)
+    assert abs(data["tBefore"] - 0.0) < 1e-6
+    assert abs(data["tMid"] - 16.0) < 1e-6   # midpoint of interlude: score beat 18 -> audio beat 16
+    assert abs(data["tAfter"] - 24.0) < 1e-6  # bar 15 (score beat 28) -> audio beat 24
+    assert data["maxRt"] < 1e-9
+    assert data["matched"] == 16
+    assert data["words"] == [
+        "red", "moon", "calm", "sea", "warm", "wind", "soft", "light",
+        "bright", "star", "dark", "sky", "blue", "wave", "high", "tide",
+    ]
