@@ -53,14 +53,14 @@ un corpus de musique. Dans les deux cas, modifiez la partition, puis extrayez le
 - **Voix enregistrées :** entraîner une voix à partir de votre propre chant ou du chanteur d’un corpus, et faire chanter n’importe quelle prise avec elle (Docker et Windows) ; voir [Voix enregistrées](#recorded-voices).
 - **Jam :** donnez un nouveau tour à vos prises sans arrêter la musique : changez le son, l’ambiance, le tempo ou le chanteur, lancez des passes courtes qui gardent la mélodie et les accords de la chanson, et gardez celle qui vous plaît ; voir [Jam](#jam).
 - **Affiner :** retirez de n’importe quelle prise les artefacts qu’un rendu neuronal peut laisser (couinements, sifflements, scintillement vitreux, souffle), et comparez l’original, la prise affinée et ce qui a été retiré, avec un spectrogramme et des boucles qui suivent les réglages quand vous les changez ; voir [Affiner](app/static/guides/fr-FR.md#refine).
-- **Karaoké (expérimental) :** générez des pistes d’accompagnement de reprise sans voix principale tout en gardant les paroles et la partition alignées, filtrez-les séparément dans la bibliothèque et chantez avec le visualiseur **Karaoké** (qui fonctionne aussi sur les chansons et reprises chantées) et le panneau de paroles synchronisées ; voir [Pistes karaoké](app/static/guides/fr-FR.md#karaoke-backing-tracks-experimental).
+- **Karaoké (expérimental) :** générez des pistes d’accompagnement de reprise sans voix principale ou transformez n’importe quel stem `instruments` séparé en prise karaoké, filtrez-les séparément dans la bibliothèque, chantez avec le visualiseur **Karaoké** (avec une piste optionnelle de **Voix guide** dotée d’un fader de balance façon console de mixage au survol) et exportez des **vidéos karaoké MP4** synchronisées avec arrière-plans personnalisés, titres et comptes à rebours ; voir [Pistes karaoké](app/static/guides/fr-FR.md#karaoke-backing-tracks-experimental).
 - **Paroles :** les rédiger à partir d’une phrase, ou les extraire d’un enregistrement.
 - **Duos :** attribuer à un homme, à une femme ou aux deux n’importe quelles lignes des paroles ; la mélodie est placée là où cette voix chante.
 - **Langues :** l’application et son guide en quinze langues, traduits automatiquement : anglais (États-Unis et Royaume-Uni), chinois simplifié et traditionnel, japonais, coréen, allemand, néerlandais, français, italien, russe, espagnol (Espagne et Amérique latine) et portugais (Brésil et Portugal).
 - **Rack de mastering vintage :** une tranche de console skeuomorphe avec un EQ de style 1073, un égaliseur paramétrique à sept bandes que vous façonnez en faisant glisser ses bandes sur un graphique au-dessus du spectre en direct, un compresseur vintage, un élargisseur stéréo et un limiteur master avec chaleur à lampes, pour peaufiner et masteriser n’importe quelle prise en temps réel.
 - **Espace 3D :** un module du rack de mastering qui place une prise autour de vous au casque, à partir du mix ou stem par stem, et l’enregistre pour le casque ou en 5.1 (FLAC ou AC-3) pour des enceintes surround.
 - **Un serveur MCP (désactivé par défaut) :** laissez un agent IA comme Claude Code faire des chansons, des reprises et des instrumentaux, les chanter avec vos voix enregistrées, ajouter une harmonie vocale, les essayer autrement, jammer dessus, leur donner des images, les rassembler dans des playlists et ranger la bibliothèque, avec vos propres mots. Voir [Utiliser Yeufonic depuis un agent IA](app/static/guides/fr-FR.md#using-yeufonic-from-an-ai-agent-mcp).
-- **Stems :** séparer n’importe quelle prise en chant, batterie, basse et plus, ou en chant et piste d’accompagnement.
+- **Stems :** séparer n’importe quelle prise en chant, batterie, basse et plus, ou en chant et piste d’accompagnement, avec Demucs classique ou **RoFormer** en option (BS-RoFormer et Mel-Band RoFormer Karaoke pour conserver les chœurs), et transformer directement un stem `instruments` en prise karaoké.
 - **Pour une DAW :** enregistrer une prise en un seul zip avec son audio, ses stems, le MIDI, la partition et la grille d’accords.
 - **Une bibliothèque :** espaces, favoris, et les réglages de chaque prise conservés pour pouvoir la refaire.
 - **Un panneau de prise et un éditeur :** le panneau de gauche montre comment la prise choisie a été faite, et une grande
@@ -1173,8 +1173,8 @@ publiée.
 - [Demucs](https://github.com/facebookresearch/demucs) par Meta pour les stems. MIT.
 - [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) par le RVC Project, avec son
   encodeur de contenu, son suiveur de hauteur (RMVPE) et ses poids de base, pour les voix enregistrées. MIT.
-- [pymss](https://github.com/KitsuneX07/pymss) par KitsuneX07, fourni avec RVC, et le modèle vocal BS-Roformer
-  de viperx qu’il fait tourner, pour séparer un chant pour une voix enregistrée. MIT.
+- [pymss](https://github.com/KitsuneX07/pymss) par KitsuneX07, fourni avec RVC, ainsi que le modèle vocal BS-Roformer
+  de viperx et le modèle Mel-Band RoFormer Karaoke de aufr33/viperx pour la séparation vocale et les stems karaoké. MIT.
 - [abcjs](https://github.com/paulrosen/abcjs) par Paul Rosen et Gregory Dyke, pour la notation sur portée.
   MIT, intégré dans `app/static/` pour fonctionner hors ligne.
 

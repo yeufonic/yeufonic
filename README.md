@@ -51,14 +51,14 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Recorded voices:** train a voice from your own singing or a corpus's singer, and have any take sung in it (Docker and Windows); see [Recorded voices](#recorded-voices).
 - **Jam:** give your takes another spin without stopping the music: change the sound, mood, tempo or singer, roll short passes that keep the song's melody and chords, and keep the one you like; see [Jam](#jam).
 - **Refine:** clean the artefacts a neural render can leave (squeaks, whistles, a glassy shimmer, hiss) out of any take, and compare the original, the refined take and what was taken out, with a spectrogram and loops that follow the settings as you change them; see [Refine](app/static/guide.md#refine).
-- **Karaoke (experimental):** render cover backing tracks without a lead vocal while keeping the lyrics and score aligned, filter them separately in the library, and sing along with the **Karaoke** visualiser (which also works on normal songs and covers with vocals) and synced lyrics panel; see [Karaoke backing tracks](app/static/guide.md#karaoke-backing-tracks-experimental).
+- **Karaoke (experimental):** render cover backing tracks without a lead vocal or promote any separated `instruments` stem into a karaoke take, filter them separately in the library, sing along with the **Karaoke** visualiser (including an optional **Guide vocal** cue with a hover mixing-desk balance fader), and export synced **Karaoke MP4 videos** with custom backgrounds, titles, and countdown timers; see [Karaoke backing tracks](app/static/guide.md#karaoke-backing-tracks-experimental).
 - **Lyrics:** draft them from a sentence, or extract them from a recording.
 - **Duets:** cue a man, a woman or both for any lines of the lyrics, and the melody is set where that voice sings.
 - **Languages:** the app and its user guide in sixteen languages, machine-translated: English (US and UK), Simplified and Traditional Chinese, Japanese, Korean, German, Dutch, French, Italian, Russian, Spanish (Spain and Latin America), Portuguese (Brazil and Portugal) and Arabic.
 - **Vintage mastering rack:** a skeuomorphic channel strip with a 1073-style EQ, a seven-band parametric equalizer you shape by dragging its bands on a graph over the live spectrum, vintage compressor, stereo imager, and master limiter with tube warmth to polish and master any take in real time.
 - **3D Space:** a module of the mastering rack that places a take around you on headphones, from the mix or stem by stem, and saves it for headphones or as 5.1 (FLAC or AC-3) for surround speakers.
 - **An MCP server (off by default):** let an AI agent such as Claude Code make songs, covers and instrumentals, sing them in your recorded voices, add vocal harmony, try them other ways, jam on them, give them pictures, gather them into playlists and tidy the library, in your own words. See [Using Yeufonic from an AI agent](app/static/guide.md#using-yeufonic-from-an-ai-agent-mcp).
-- **Stems:** split any take into vocals, drums, bass and more, or into vocals and a backing track.
+- **Stems:** split any take into vocals, drums, bass and more, or into vocals and a backing track, using either classic Demucs or optional **RoFormer** (BS-RoFormer and Mel-Band RoFormer Karaoke to preserve backing vocals), and promote an `instruments` stem straight into a karaoke take.
 - **For a DAW:** save a take as one zip of its audio, stems, MIDI, score and chord chart.
 - **A library:** spaces, stars, and every take's settings kept so it can be made again.
 - **A take panel and an editor:** the left panel shows how the selected take was made, and a large
@@ -1143,7 +1143,7 @@ cut.
 - [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) by the RVC Project, with its
   content encoder, pitch tracker (RMVPE) and base weights, for recorded voices. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) by KitsuneX07, bundled with RVC, and the BS-Roformer vocal model
-  by viperx it runs, to separate a vocal for a recorded voice. MIT.
+  by viperx and Mel-Band RoFormer Karaoke model by aufr33/viperx for vocal separation and karaoke stems. MIT.
 - [abcjs](https://github.com/paulrosen/abcjs) by Paul Rosen and Gregory Dyke, for staff notation.
   MIT, vendored in `app/static/` so it works offline.
 

@@ -956,11 +956,18 @@ Auch ein Take lässt sich covern: Im Dialog **Speichern** macht **Als Aufnahme v
 
 ### Karaoke-Begleitspuren (experimentell) {#karaoke-backing-tracks-experimental}
 
-Aktiviere im Modus **Cover** das Kontrollkästchen **Karaoke-Begleitspur**, um mit dem Instrumental-Adapter eine Begleitung ohne Hauptgesang zu rendern, während Text und Gesangsnoten in der Pianorolle und im Visualizer vollständig erhalten bleiben.
+Du kannst eine Karaoke-Begleitspur auf zwei Arten erstellen:
 
-- **Karaoke-Melodieführung:** Wähle, wie stark die Gesangslinie die Begleitung führt: **Taktanfang + Refrain-Schub**, **1. Zählzeit jedes Takts**, **Wechselnde Zählzeiten (1 & 3)**, **Natürlich (volle Führungsmelodie)** oder **Natürlich (eine Oktave tiefer)**.
-- **Filtern:** Karaoke-Takes erscheinen unter dem Filter **Karaoke** in der Bibliothek (getrennt von normalen **Cover**-Takes), im aktuellen Bereich und bereichsübergreifend.
-- **Mitsing-Ansicht:** Öffne den Vollbild-Visualizer (`V`) und wähle die Szene **Karaoke**, um den synchronisierten Text zur Begleitung zu prüfen.
+- **Im Modus Cover:** Aktiviere **Karaoke-Begleitspur**, um mit dem Instrumental-Adapter eine Begleitung ohne Hauptgesang zu rendern, während Text und Gesangsnoten in der Pianorolle und im Visualizer vollständig erhalten bleiben. Mit **Karaoke-Melodieführung** wählst du, wie stark die ursprüngliche Gesangslinie die Begleitung führt:
+  - **Taktanfang + Refrain-Schub:** ein Ankerton auf Zählzeit 1 in Strophen, Bridges und Outros, mit Steigerung auf die Zählzeiten 1 und 3 in Refrains.
+  - **1. Zählzeit jedes Takts:** minimaler Anker auf Zählzeit 1 über den gesamten Track.
+  - **Wechselnde Zählzeiten (1 & 3):** gleichmäßiger Halbtakt-Puls in Strophen und Refrains, der im Outro nachlässt.
+  - **Natürlich (volle Führungsmelodie):** überträgt die komplette Gesangsmelodie auf ein Instrument (vorhandene Instrumental-Riffs bleiben unberührt).
+  - **Natürlich (eine Oktave tiefer):** versetzt die komplette Gesangsmelodie um eine Oktave nach unten in den Begleitbereich.
+- **Aus extrahierten Stems:** Trenne einen fertigen Song oder ein fertiges Cover (siehe [Stems](#stems)) und klicke dann in der fertigen Stem-Zeile auf **Als Karaoke-Take**. Dadurch wird der `instruments`-Stem zu einem eigenständigen Karaoke-Take hochgestuft, wobei Liedtext, ABC-Partitur, Coverbild, Lautheitsnormalisierung, Beat-Map und samplegenau ausgerichteter Hilfsgesang des ursprünglichen Takes übernommen werden.
+- **Filtern:** Karaoke-Takes erscheinen unter dem Filter **Karaoke** in der Bibliothek (getrennt von normalen **Song**- und **Cover**-Takes), im aktuellen Bereich und bereichsübergreifend.
+- **Mitsing-Ansicht und Hilfsgesang:** Öffne den Vollbild-Visualizer (`V`) und wähle die Szene **Karaoke**, um den synchronisierten Text zur Begleitung zu prüfen. Wenn ein Originalgesang vorhanden ist (aus einem hochgestuften Stem-Satz oder der Quellaufnahme eines Covers), erscheint oben rechts ein Umschalter für den **Hilfsgesang**, der ihn leise als Einsatzhilfe mitspielt; fahre mit dem Mauszeiger über die Schaltfläche, um einen vertikalen Mischpult-Fader zu öffnen (Standard 33 %, Doppelklick zum Zurücksetzen).
+- **Als Karaoke-Video (MP4) speichern:** Öffne bei jedem Karaoke-Take **Speichern** und wähle **Karaoke-Video**, um eine MP4-Datei mit fest eingebranntem synchronisiertem Text, optionalem Songtitel und Countdown-Timer am Ende, 1080p- oder 720p-Auflösung sowie einem Hintergrund deiner Wahl (**Hintergrundanimation**, **Take-Coverbild**, beliebige **Visualizer**-Szene oder **Keins** für reines Schwarz) zu exportieren. Ist das Mastering-Rack des Takes aktiv, nutzt das exportierte Video den gemasterten Ton.
 
 ### Den Text extrahieren {#extracting-the-lyrics}
 
@@ -1362,22 +1369,28 @@ erneut, nachdem du von Hand eine Datei hinzugefügt hast.
 
 ## Stems {#stems}
 
-Drücke **Stems** an einem Take. Wähle ein Modell, hake die gewünschten Teile an — Gesang, Schlagzeug, Bass, Sonstiges,
-und bei manchen Modellen Gitarre und Klavier — und starte.
+Drücke **Stems** an einem Take. Wähle ein Modell, hake die gewünschten Teile an (Gesang, Schlagzeug, Bass, Sonstiges,
+und bei manchen Modellen Gitarre und Klavier) und starte. Während die Trennung läuft, zeigt die Fortschrittsanzeige in der Kopfzeile
+**Trenne Stems** mit Live-Prozentwert, vergangener Zeit und einer **Stopp**-Schaltfläche.
 
-Die Trennung läuft auf der **GPU**, wenn die Engine Demucs hat, als Auftrag in der Warteschlange der Engine: Sie wartet auf ein
+**Stem-Trennungs-Engine (Einstellungen → Audio, Takes & Stems):** Wähle zwischen **Demucs (klassisch)** (dem
+standardmäßigen Multi-Stem-Separator) und **RoFormer**, das **BS-RoFormer** für sauberere Trennungen von Gesang und Instrumenten
+sowie **Mel-Band RoFormer Karaoke** nutzt, um Begleitgesang in der Instrumentalspur zu belassen und nur den
+Hauptgesang zu entfernen (plus hybride 4-Stem- und 6-Stem-Voreinstellungen, die BS-RoFormer mit Demucs kombinieren). Die RoFormer-Modellgewichte
+werden bei der ersten Nutzung einmalig heruntergeladen und verwenden den BS-RoFormer-Checkpoint der Erweiterung für aufgenommene Stimmen weiter,
+falls er bereits installiert ist.
+
+Die Trennung läuft auf der **GPU**, wenn die Engine das gewählte Modell unterstützt, als Auftrag in der Warteschlange der Engine: Sie wartet auf ein
 laufendes Rendering, geht dann schnell, und ein dahinter wartendes Rendering wartet seinerseits. Eine Engine, die vor
 dieser Funktion gebaut wurde, eine trainierende LoRA (die die GPU hält), **Die GPU für Stems und Songtexte nutzen** in den Einstellungen auf Aus oder `STEMS_ON_GPU=0` lässt sie auf der **CPU**, was langsamer ist
 und nie ein Rendering aufhält. *Feinabgestimmt* lässt vier Modelle nacheinander laufen für eine bessere Trennung und braucht etwa viermal
 so lange.
 
-Für eine Begleitspur wähle **Gesang und Instrumente**. Es teilt den Song in zwei: den Gesang und
-**Instrumente**, alles andere als ein Stem. Entferne den Haken bei **Gesang**, um nur die Instrumente zu behalten. Es ist
-dieselbe Trennung wie bei den vier Stems, wieder zusammengefügt, also dauert sie genauso lange und klingt genauso sauber.
-Die *feinabgestimmte* lässt am wenigsten von der Stimme zurück.
+Für eine Begleitspur wähle **Gesang und Instrumente** (oder **BS-RoFormer** bzw. **BS-RoFormer + Mel-Band Karaoke** unter RoFormer). Es teilt den Song in zwei: den Gesang und
+**Instrumente**, alles andere als ein Stem. Entferne den Haken bei **Gesang**, um nur die Instrumente zu behalten.
 
-Stems landen in `data/stems/<title>-<id>/`, spielen über die Chips auf der Karte und lassen sich einzeln oder als
-Zip herunterladen. Sie bleiben, bis du sie löschst.
+Stems landen in `data/stems/<title>-<id>/`, spielen über die Chips auf der Karte (wobei der Liedtext des übergeordneten Takes beim Vorhören von Stems im Karaoke-Visualizer synchron bleibt) und lassen sich einzeln oder als
+Zip herunterladen. Klicke bei jedem fertigen Stem-Satz mit einem `instruments`-Stem auf **Als Karaoke-Take**, um ihn direkt zu einem eigenständigen Karaoke-Take mit erhaltenem Text, Partitur, Coverbild, Beat-Timing und Hilfsgesang hochzustufen. Sie bleiben, bis du sie löschst.
 
 ---
 
@@ -1762,7 +1775,7 @@ Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
 - **Ein neues Bild:** Ein Klick auf die Bild-Schaltfläche oben rechts öffnet in jeder Szene ein Menü mit denselben drei Möglichkeiten wie in der Vollansicht (**Ein neues Bild machen**, **Ein neues Bild mit neuem Prompt machen** und **Den Standardhintergrund verwenden**). Es zeigt während der Erzeugung den Live-Status an, pulsiert, bis das neue Bild übernimmt, funktioniert im Vollbild und entfernt das Artwork beim Zurücksetzen auf den Standardhintergrund sofort.
 - **Textanzeige:** Drücke **Shift+L** oder klicke **Text**, um das eigenständige, scrollbare Textfeld ein- und auszublenden. Zieh es an der Leiste oben aus dem Weg; es bleibt, wo du es hinlegst, und ein Doppelklick auf die Leiste legt es zurück.
 - **Mini-Player-Band:** Während der volle Visualizer geschlossen ist, spielt ein reaktives Mini-Doppelwellen-Band in der unteren Transportleiste. Es lässt sich in **Einstellungen → Darstellung** umschalten.
-- **Karaoke-Visualizer und synchronisiertes Textfenster:** Wähle **Karaoke** in der oberen Leiste für eine 3-zeilige Mitsing-Bühne mit sanftem Ein- und Ausblenden der aktiven Zeile, einer Fortschrittslinie und einem 4-Punkte-Vorzähler im Takt der Partitur und erkannten Beats. Funktioniert sowohl bei Karaoke-Begleitspuren als auch bei normal gesungenen Songs und Covers. In allen anderen Szenen hebt das verschiebbare **Text**-Fenster die gesungene Zeile ebenfalls automatisch hervor und scrollt mit.
+- **Karaoke-Visualizer und synchronisiertes Textfenster:** Wähle **Karaoke** in der oberen Leiste für eine 3-zeilige Mitsing-Bühne mit sanftem Ein- und Ausblenden der aktiven Zeile, einer Fortschrittslinie und einem 4-Punkte-Vorzähler im Takt der Partitur und erkannten Beats. Funktioniert sowohl bei Karaoke-Begleitspuren als auch bei normal gesungenen Songs und Covers. Hat ein Take Text und eine Partitur, aber noch keine synchronisierten Zeitmarken, richtet eine direkte Schaltfläche **Text zuordnen** sie im Hintergrund aus. Ist ein Hilfsgesang vorhanden (aus einem per Stem hochgestuften Karaoke-Take, beim Vorhören eines `instruments`-Stems oder aus der Quellstimme eines Karaoke-Covers), erscheint oben rechts ein Umschalter für den **Hilfsgesang** mit einem beim Überfahren öffnenden Mischpult-Balance-Fader (Standard 33 %, Doppelklick zum Zurücksetzen), um den Originalgesang als Mitsing-Hilfe beizumischen. In allen anderen Szenen hebt das verschiebbare **Text**-Fenster die gesungene Zeile ebenfalls automatisch hervor und scrollt mit.
 
 ### Playlists und Lieblingssongs {#playlists-liked-songs}
 

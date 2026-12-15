@@ -1033,16 +1033,18 @@ A take can be covered too: in its **Save** dialog, **Use as a recording** makes 
 
 ### Karaoke backing tracks (experimental)
 
-In **Cover** mode, tick **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer.
+You can create a karaoke backing track in two ways:
 
-- **Karaoke melody guide:** choose how strongly the original vocal line guides the backing:
+- **In Cover mode:** tick **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer. Choose how strongly the original vocal line guides the backing with **Karaoke melody guide**:
   - **Downbeat + chorus lift:** one anchor note on beat 1 in verses, bridges and outros, lifting to beats 1 and 3 in choruses.
   - **1st beat of each bar:** minimal beat-1 anchor across the whole track.
   - **Alternating beats (1 & 3):** steady half-bar pulse across verses and choruses, easing back in the outro.
   - **Natural (full guide melody):** moves the full vocal melody onto an instrument (existing instrumental riffs stay untouched).
   - **Natural (octave down):** moves the full vocal melody down one octave into the accompaniment register.
-- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Cover** takes), both in the active space and across all spaces.
-- **Sing-along display:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track.
+- **From extracted stems:** separate any finished song or cover (see [Stems](#stems)), then click **Make karaoke take** on its finished stem row. This promotes the `instruments` stem into a standalone karaoke take while carrying over the original take's lyrics, ABC score, artwork, loudness normalisation, beat map, and sample-aligned guide vocal.
+- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Song** and **Cover** takes), both in the active space and across all spaces.
+- **Sing-along display and guide vocal:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track. When an original vocal exists (from a promoted stem set or a cover's source recording), a **Guide vocal** toggle appears in the top-right bar to play it quietly as a cue; hover over the button to open a vertical mixing-desk fader (defaults to 33%, double-click to reset).
+- **Save as Karaoke video (MP4):** on any karaoke take, open **Save** and choose **Karaoke video** to export an MP4 with burned-in synced lyrics, optional song title and end countdown timer, 1080p or 720p resolution, and your choice of background (**Backdrop animation**, **Take artwork**, any **Visualiser** scene, or **None** for pure black). When the take's Mastering Rack is active, the exported video uses the mastered audio.
 
 ### Extracting the lyrics
 
@@ -1543,22 +1545,28 @@ again after you add a file by hand.
 
 ## Stems
 
-Press **Stems** on any take. Choose a model, tick the parts you want — vocals, drums, bass, other,
-and guitar and piano on some models — and run.
+Press **Stems** on any take. Choose a model, tick the parts you want (vocals, drums, bass, other,
+and guitar and piano on some models) and run. While separation runs, the header progress pill shows
+**Separating** with live percentage, elapsed time, and a **Stop** button.
 
-Separation runs on the **GPU** when the engine has Demucs, as a job in the engine's queue: it waits for a
+**Stem separation engine (Settings → Audio, Takes & Stems):** choose between **Demucs (classic)** (the
+default multi-stem separator) and **RoFormer**, which uses **BS-RoFormer** for cleaner vocal/instrument
+splits and **Mel-Band RoFormer Karaoke** to keep backing vocals in the instrumental track while removing
+only the lead vocal (plus hybrid 4-stem and 6-stem presets combining BS-RoFormer with Demucs). RoFormer
+model weights download once on first use and reuse the BS-RoFormer checkpoint from the Recorded Voices
+add-on if already installed.
+
+Separation runs on the **GPU** when the engine supports the selected model, as a job in the engine's queue: it waits for a
 render that is running, then goes quickly, and a render queued behind it waits in turn. An engine built before
 this, a LoRA being trained (which holds the GPU), **Use the GPU for stems and lyrics** set to Off in Settings, or `STEMS_ON_GPU=0` leaves it on the **CPU**, which is slower
 and never holds up a render. *Fine tuned* runs four models in turn for a better split and takes about four times
 as long.
 
-For a backing track, choose **Vocals and instruments**. It splits the song in two: the vocal, and
-**instruments**, everything else as one stem. Untick **vocals** to keep only the instruments. It is
-the same separation as the four stems, added back together, so it takes as long and sounds as clean.
-The *fine tuned* one leaves the least of the voice behind.
+For a backing track, choose **Vocals and instruments** (or **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** under RoFormer). It splits the song in two: the vocal, and
+**instruments**, everything else as one stem. Untick **vocals** to keep only the instruments.
 
-Stems land in `data/stems/<title>-<id>/`, play from the chips on the card, and download singly or as
-a zip. They stay until you delete them.
+Stems land in `data/stems/<title>-<id>/`, play from the chips on the card (keeping the parent take's lyrics synced in the Karaoke visualizer when auditioning stems), and download singly or as
+a zip. On any finished stem set with an `instruments` stem, click **Make karaoke take** to promote it directly into a standalone karaoke take with its lyrics, score, artwork, beat timing, and guide vocal intact. They stay until you delete them.
 
 ---
 
@@ -2043,7 +2051,7 @@ The stage renders real-time audio visualisations synchronized with playback:
   - *Liquid Warp:* Fluid harmonic wave displacement surface.
   - *Particle Swarm:* Gravitational particle clusters that scatter on percussive hits.
   - *Hi-Fi Spectrum Bars:* Multi-band equalizer spectrum analyzer with physical floating peak decay caps.
-  - *Karaoke:* A 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced progress bar along the active line, and 4-dot vocal entry countdowns synced to the take's score and detected beats. Works on both karaoke backing tracks and normal rendered songs or covers with vocals.
+  - *Karaoke:* A 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced progress bar along the active line, and 4-dot vocal entry countdowns synced to the take's score and detected beats. Works on both karaoke backing tracks and normal rendered songs or covers with vocals. If a take has lyrics and a score without synced timings yet, an in-place **Match lyrics** button aligns them in the background. When a guide vocal exists (from a stem-promoted karaoke take, an `instruments` stem audition, or a karaoke cover's source vocal), a **Guide vocal** toggle appears in the top-right bar with a hover mixing-desk fader (defaults to 33%, double-click to reset) to blend the original vocal as a sing-along cue.
   - *Artwork:* The take's picture, large, with its title under it, over a soft copy of itself that moves with the music. A take with no picture shows the Yeufonic scene until one is made.
   - *None:* The take's picture alone, still, on a dark ground, or the Yeufonic mark where it has none. Nothing moves, for a computer that struggles with the other scenes.
 - **Behind the scenes:** the Artwork, Yeufonic, Karaoke, Mandala, Grid, Liquid and Bars scenes play over the take's picture, softly moving with the music, where the take has one. Something can move over it too, in the picture's own colours: *Breath* (the picture alone), *Light rays* turning from the middle, *Ripples* sent out on the beat, *Drifting colour*, *Depth* (more copies of the picture turning against each other) or a *Spectrum halo*. Each scene starts with its own (drifting colour behind Artwork, the halo behind Mandala, rays behind Grid, ripples behind Liquid, the picture alone behind Yeufonic, Karaoke and Bars); press **B** to step through them, and the scene keeps your choice.

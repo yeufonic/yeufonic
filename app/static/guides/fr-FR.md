@@ -956,11 +956,18 @@ Une prise peut aussi être reprise : dans sa fenêtre **Enregistrer**, **Utilise
 
 ### Pistes karaoké (expérimental) {#karaoke-backing-tracks-experimental}
 
-En mode **Reprise**, cochez **Piste karaoké** pour générer un accompagnement sans voix principale avec l’adaptateur instrumental, tout en conservant les paroles et les notes vocales intactes dans le piano roll et le visualiseur.
+Vous pouvez créer une piste karaoké de deux façons :
 
-- **Guide mélodique karaoké :** choisissez l’influence de la ligne vocale sur l’accompagnement : **Temps fort + élan au refrain**, **1er temps de chaque mesure**, **Temps alternés (1 et 3)**, **Naturel (mélodie guide complète)** ou **Naturel (une octave plus bas)**.
-- **Filtrage :** les prises karaoké apparaissent sous le filtre **Karaoké** dans la bibliothèque (séparées des reprises classiques), dans l’espace courant et dans tous les espaces.
-- **Affichage synchronisé :** ouvrez le visualiseur plein écran (`V`) et choisissez la scène **Karaoké** pour suivre les paroles sur l’accompagnement.
+- **En mode Reprise :** cochez **Piste karaoké** pour générer un accompagnement sans voix principale avec l’adaptateur instrumental, tout en conservant les paroles et les notes vocales intactes dans le piano roll et le visualiseur. Choisissez l’influence de la ligne vocale d’origine sur l’accompagnement avec **Guide mélodique karaoké** :
+  - **Temps fort + élan au refrain :** une note d’ancrage sur le temps 1 dans les couplets, ponts et outros, qui passe aux temps 1 et 3 dans les refrains.
+  - **1er temps de chaque mesure :** ancrage minimal sur le premier temps tout au long du morceau.
+  - **Temps alternés (1 et 3) :** pulsation régulière à la demi-mesure dans les couplets et refrains, qui s’allège dans l’outro.
+  - **Naturel (mélodie guide complète) :** transfère toute la mélodie vocale sur un instrument (les riffs instrumentaux existants restent intacts).
+  - **Naturel (une octave plus bas) :** transpose toute la mélodie vocale une octave plus bas dans le registre d’accompagnement.
+- **À partir de stems extraits :** séparez n’importe quelle chanson ou reprise terminée (voir [Stems](#stems)), puis cliquez sur **Créer prise karaoké** sur sa ligne de stems terminée. Cela promeut le stem `instruments` en prise karaoké autonome tout en reprenant les paroles, la partition ABC, la pochette, la normalisation de sonie, la carte des temps et la voix guide alignée à l’échantillon près de la prise d’origine.
+- **Filtrage :** les prises karaoké apparaissent sous le filtre **Karaoké** dans la bibliothèque (séparées des prises classiques **Chanson** et **Reprise**), dans l’espace courant et dans tous les espaces.
+- **Affichage synchronisé et voix guide :** ouvrez le visualiseur plein écran (`V`) et choisissez la scène **Karaoké** pour suivre les paroles sur l’accompagnement. Lorsqu’une voix d’origine existe (issue d’un jeu de stems promu ou de l’enregistrement source d’une reprise), un bouton **Voix guide** apparaît dans la barre en haut à droite pour la diffuser doucement comme repère ; survolez le bouton pour ouvrir un fader vertical façon console de mixage (33 % par défaut, double-clic pour réinitialiser).
+- **Enregistrer en Vidéo karaoké (MP4) :** sur n’importe quelle prise karaoké, ouvrez **Enregistrer** et choisissez **Vidéo karaoké** pour exporter un MP4 avec paroles synchronisées incrustées, titre de la chanson et compte à rebours de fin en option, définition 1080p ou 720p, et l’arrière-plan de votre choix (**Animation de fond**, **Pochette de la prise**, n’importe quelle scène du **Visualiseur** ou **Aucun** pour un fond noir pur). Lorsque le Rack de mastering de la prise est actif, la vidéo exportée utilise l’audio masterisé.
 
 ### Extraire les paroles {#extracting-the-lyrics}
 
@@ -1364,22 +1371,28 @@ après que vous avez ajouté un fichier à la main.
 
 ## Stems {#stems}
 
-Appuyez sur **Stems** sur n’importe quelle prise. Choisissez un modèle, cochez les parties voulues — voix, batterie, basse, autres,
-et guitare et piano sur certains modèles — et lancez.
+Appuyez sur **Stems** sur n’importe quelle prise. Choisissez un modèle, cochez les parties voulues (voix, batterie, basse, autres,
+et guitare et piano sur certains modèles) et lancez. Pendant la séparation, la pastille de progression de l’en-tête affiche
+**Séparation** avec le pourcentage en direct, le temps écoulé et un bouton **Arrêter**.
 
-La séparation tourne sur le **GPU** quand le moteur dispose de Demucs, comme une tâche dans la file du moteur : elle attend un
+**Moteur de séparation des pistes (Paramètres → Audio, prises et stems) :** choisissez entre **Demucs (classique)** (le
+séparateur multi-stems par défaut) et **RoFormer**, qui utilise **BS-RoFormer** pour des séparations voix/instruments plus propres
+et **Mel-Band RoFormer Karaoke** pour conserver les chœurs dans la piste instrumentale tout en retirant uniquement
+la voix principale (avec en plus des préréglages hybrides 4 et 6 stems combinant BS-RoFormer et Demucs). Les poids des modèles
+RoFormer se téléchargent une seule fois lors de la première utilisation et réutilisent le checkpoint BS-RoFormer du module
+Voix enregistrées s’il est déjà installé.
+
+La séparation tourne sur le **GPU** quand le moteur prend en charge le modèle sélectionné, comme une tâche dans la file du moteur : elle attend un
 rendu en cours, puis va vite, et un rendu en file derrière elle attend à son tour. Un moteur construit avant
 cela, un LoRA en cours d’entraînement (qui occupe le GPU), **Utiliser le GPU pour les stems et les paroles** réglé sur Non dans les Paramètres, ou `STEMS_ON_GPU=0` la laisse sur le **CPU**, ce qui est plus lent
 et ne retarde jamais un rendu. *Affiné* fait tourner quatre modèles à la suite pour une meilleure séparation et prend environ quatre fois
 plus de temps.
 
-Pour une piste d’accompagnement, choisissez **Voix et instruments**. Elle coupe la chanson en deux : la voix, et
-les **instruments**, tout le reste en un seul stem. Décochez **voix** pour ne garder que les instruments. C’est
-la même séparation que pour les quatre stems, réassemblée, elle prend donc autant de temps et sonne aussi propre.
-La version *affinée* laisse le moins de voix derrière elle.
+Pour une piste d’accompagnement, choisissez **Voix et instruments** (ou **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** sous RoFormer). Elle coupe la chanson en deux : la voix, et
+les **instruments**, tout le reste en un seul stem. Décochez **voix** pour ne garder que les instruments.
 
-Les stems arrivent dans `data/stems/<title>-<id>/`, se lisent depuis les puces de la carte, et se téléchargent un par un ou en
-zip. Ils restent jusqu’à ce que vous les supprimiez.
+Les stems arrivent dans `data/stems/<title>-<id>/`, se lisent depuis les puces de la carte (tout en gardant les paroles de la prise parente synchronisées dans le visualiseur Karaoké lors de l’écoute des stems), et se téléchargent un par un ou en
+zip. Sur tout jeu de stems terminé comportant un stem `instruments`, cliquez sur **Créer prise karaoké** pour le promouvoir directement en prise karaoké autonome avec ses paroles, sa partition, sa pochette, le calage des temps et la voix guide intacts. Ils restent jusqu’à ce que vous les supprimiez.
 
 ---
 
@@ -1763,7 +1776,7 @@ La scène affiche des visualisations audio en temps réel synchronisées avec la
 - **Une nouvelle image :** cliquer sur le bouton image en haut à droite, dans chaque scène, ouvre un menu proposant les trois mêmes choix que la vue complète (**Faire une nouvelle image**, **Faire une nouvelle image avec un nouveau prompt** et **Utiliser l'arrière-plan par défaut**). Il affiche l’état en direct pendant la génération, pulse jusqu’à ce que la nouvelle image prenne le relais, fonctionne en plein écran et efface immédiatement la pochette lorsqu’elle est réinitialisée à l’arrière-plan par défaut.
 - **Affichage des paroles :** appuyez sur **Shift+L** ou cliquez sur **Paroles** pour afficher ou masquer le panneau de paroles indépendant et défilant. Faites-le glisser par la barre du haut pour le déplacer ; il reste où vous le posez, et un double-clic sur la barre le remet en place.
 - **Ruban du mini-lecteur :** tant que le visualiseur plein écran est fermé, un mini-visualiseur à double onde réactif joue dans la barre de transport du bas. Il s’active ou se désactive dans **Paramètres → Apparence**.
-- **Visualiseur Karaoké et panneau de paroles synchronisées :** choisissez **Karaoké** dans la barre supérieure pour un affichage sur 3 lignes avec fondu doux d’entrée et de sortie sur la ligne active, barre de progression et décompte à 4 points calés sur la partition et les temps détectés. Fonctionne sur les pistes karaoké comme sur les chansons et reprises chantées. Dans les autres scènes, le panneau flottant **Paroles** surligne et suit aussi le chant automatiquement.
+- **Visualiseur Karaoké et panneau de paroles synchronisées :** choisissez **Karaoké** dans la barre supérieure pour un affichage sur 3 lignes avec fondu doux d’entrée et de sortie sur la ligne active, barre de progression et décompte à 4 points calés sur la partition et les temps détectés. Fonctionne sur les pistes karaoké comme sur les chansons et reprises chantées. Si une prise dispose de paroles et d’une partition sans minutage synchronisé, un bouton **Associer les paroles** sur place les aligne en arrière-plan. Lorsqu’une voix guide existe (prise karaoké promue depuis des stems, écoute d’un stem `instruments` ou voix source d’une reprise karaoké), un bouton **Voix guide** apparaît dans la barre en haut à droite avec un fader de balance façon console de mixage au survol (33 % par défaut, double-clic pour réinitialiser) afin de doser la voix d’origine comme repère pour chanter. Dans les autres scènes, le panneau flottant **Paroles** surligne et suit aussi le chant automatiquement.
 
 ### Playlists et favoris {#playlists-liked-songs}
 

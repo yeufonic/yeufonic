@@ -953,11 +953,18 @@ Ook een take kun je coveren: in het venster **Opslaan** maakt **Gebruiken als op
 
 ### Karaokebegeleiding (experimenteel) {#karaoke-backing-tracks-experimental}
 
-Vink in de modus **Cover** het vakje **Karaokebegeleiding** aan om zonder hoofdzang te renderen met de instrumentale adapter, terwijl de volledige tekst en zangnoten behouden blijven in de pianorol en visualizer.
+Je kunt op twee manieren een karaokebegeleiding maken:
 
-- **Karaoke-melodiegids:** kies hoe sterk de zanglijn de begeleiding stuurt: **Eerste tel + refreinboost**, **1e tel van elke maat**, **Afwisselende tellen (1 & 3)**, **Natuurlijk (volledige gidsmelodie)** of **Natuurlijk (octaaf lager)**.
-- **Filteren:** karaoketakes staan onder de filterknop **Karaoke** in de bibliotheek (apart van gewone covers), in de huidige ruimte en over alle ruimtes.
-- **Meezingweergave:** open de schermvullende visualizer (`V`) en kies de scène **Karaoke** om gesynchroniseerde tekst bij de begeleiding te bekijken.
+- **In de modus Cover:** vink **Karaokebegeleiding** aan om zonder hoofdzang te renderen met de instrumentale adapter, terwijl de volledige tekst en zangnoten behouden blijven in de pianorol en visualizer. Kies met **Karaoke-melodiegids** hoe sterk de oorspronkelijke zanglijn de begeleiding stuurt:
+  - **Eerste tel + refreinboost:** één ankernoot op tel 1 in coupletten, bridges en outro's, oplopend naar tel 1 en 3 in refreinen.
+  - **1e tel van elke maat:** minimaal anker op tel 1 door het hele nummer.
+  - **Afwisselende tellen (1 & 3):** gelijkmatige halve-maatpuls in coupletten en refreinen, die in het outro weer afzwakt.
+  - **Natuurlijk (volledige gidsmelodie):** verplaatst de volledige zangmelodie naar een instrument (bestaande instrumentale riffs blijven onaangeroerd).
+  - **Natuurlijk (octaaf lager):** verplaatst de volledige zangmelodie een octaaf omlaag naar het begeleidingsregister.
+- **Uit geëxtraheerde stems:** scheid een voltooid nummer of een voltooide cover (zie [Stems](#stems)) en klik daarna op **Maak karaoke-opname** in de voltooide stem-rij. Dit promoveert de `instruments`-stem tot een zelfstandige karaoketake en neemt de songtekst, ABC-partituur, hoesafbeelding, luidheidsnormalisatie, beat-map en sample-nauwkeurig uitgelijnde gidszang van de oorspronkelijke take over.
+- **Filteren:** karaoketakes staan onder de filterknop **Karaoke** in de bibliotheek (apart van gewone **Nummer**- en **Cover**-takes), in de huidige ruimte en over alle ruimtes.
+- **Meezingweergave en gidszang:** open de schermvullende visualizer (`V`) en kies de scène **Karaoke** om gesynchroniseerde tekst bij de begeleiding te bekijken. Wanneer er een oorspronkelijke zanglijn beschikbaar is (uit een gepromoveerde stem-set of de bronopname van een cover), verschijnt er rechtsboven een schakelaar **Gidszang** om die zachtjes als houvast mee te laten spelen; beweeg de muisaanwijzer over de knop om een verticale mengpaneel-fader te openen (standaard 33%, dubbelklik om te resetten).
+- **Opslaan als Karaokevideo (MP4):** open op elke karaoketake **Opslaan** en kies **Karaokevideo** om een MP4 te exporteren met ingebrande gesynchroniseerde tekst, optionele titel en afteltimer aan het einde, resolutie van 1080p of 720p en een achtergrond naar keuze (**Achtergrondanimatie**, **Hoesafbeelding van opname**, een willekeurige **Visualisator**-scène of **Geen** voor effen zwart). Wanneer het Masteringrack van de take actief is, gebruikt de geëxporteerde video het gemasterde geluid.
 
 ### De tekst eruit halen {#extracting-the-lyrics}
 
@@ -1361,22 +1368,28 @@ nadat je met de hand een bestand hebt toegevoegd.
 
 ## Stems {#stems}
 
-Klik op **Stems** bij een take. Kies een model, vink de partijen aan die je wilt — zang, drums, bas, overig,
-en gitaar en piano bij sommige modellen — en start.
+Klik op **Stems** bij een take. Kies een model, vink de partijen aan die je wilt (zang, drums, bas, overig,
+en gitaar en piano bij sommige modellen) en start. Terwijl het scheiden loopt, toont de voortgangspil in de kopbalk
+**Scheiden** met het actuele percentage, de verstreken tijd en een knop **Stop**.
 
-Het scheiden gebeurt op de **GPU** als de engine Demucs heeft, als taak in de wachtrij van de engine: het wacht op een
+**Stem-scheidingsengine (Instellingen → Audio, takes & stems):** kies tussen **Demucs (klassiek)** (de
+standaard multi-stem-scheider) en **RoFormer**, dat **BS-RoFormer** gebruikt voor schonere scheidingen van zang en instrumenten
+en **Mel-Band RoFormer Karaoke** om achtergrondzang in de instrumentale track te houden terwijl alleen de hoofdzang wordt
+verwijderd (plus hybride 4-stem- en 6-stem-presets die BS-RoFormer combineren met Demucs). De RoFormer-modelgewichten worden
+bij het eerste gebruik eenmalig gedownload en hergebruiken het BS-RoFormer-checkpoint van de uitbreiding voor opgenomen stemmen
+als dat al is geïnstalleerd.
+
+Het scheiden gebeurt op de **GPU** als de engine het gekozen model ondersteunt, als taak in de wachtrij van de engine: het wacht op een
 lopende render, gaat dan snel, en een render die erachter in de wachtrij staat wacht op zijn beurt. Een engine gebouwd van voor
 dit, een LoRA die traint (die de GPU bezet), **De GPU gebruiken voor stems en songteksten** op Nee in Instellingen, of `STEMS_ON_GPU=0` houdt het op de **CPU**, die langzamer is
 en een render nooit ophoudt. *Verfijnd* draait vier modellen achter elkaar voor een betere scheiding en duurt ongeveer vier keer
 zo lang.
 
-Voor een begeleidingstrack kies je **Zang en instrumenten**. Het splitst het nummer in tweeën: de zang, en
-de **instrumenten**, al het andere als één stem. Vink **zang** uit om alleen de instrumenten te houden. Het is
-dezelfde scheiding als de vier stems, weer bij elkaar opgeteld, dus het duurt even lang en klinkt even schoon.
-De *verfijnde* versie laat de minste zang achter.
+Voor een begeleidingstrack kies je **Zang en instrumenten** (of **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** onder RoFormer). Het splitst het nummer in tweeën: de zang, en
+de **instrumenten**, al het andere als één stem. Vink **zang** uit om alleen de instrumenten te houden.
 
-Stems gaan naar `data/stems/<title>-<id>/`, spelen af vanaf de chips op de kaart, en worden los of als
-zip gedownload. Ze blijven tot je ze verwijdert.
+Stems gaan naar `data/stems/<title>-<id>/`, spelen af vanaf de chips op de kaart (waarbij de tekst van de bovenliggende take gesynchroniseerd blijft in de Karaoke-visualizer tijdens het beluisteren van stems), en worden los of als
+zip gedownload. Klik op elke voltooide stem-set met een `instruments`-stem op **Maak karaoke-opname** om deze rechtstreeks te promoveren tot een zelfstandige karaoketake met behoud van tekst, partituur, hoesafbeelding, beat-timing en gidszang. Ze blijven tot je ze verwijdert.
 
 ---
 
@@ -1759,7 +1772,7 @@ Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchro
 - **Een nieuwe afbeelding:** klikken op de afbeeldingsknop rechtsboven opent in elke scène een menu met dezelfde drie keuzes als in de volledige weergave (**Een nieuwe afbeelding maken**, **Een nieuwe afbeelding maken met een nieuwe prompt** en **De standaardachtergrond gebruiken**). Het toont live status tijdens het genereren, pulseert tot de nieuwe afbeelding het overneemt, werkt op volledig scherm en wist de hoes direct bij het terugzetten op de standaardachtergrond.
 - **Tekst op het scherm:** druk op **Shift+L** of klik op **Tekst** om het losse, scrollbare tekstpaneel te tonen of te verbergen. Sleep het aan de balk bovenaan uit de weg; het blijft waar je het neerzet, en dubbelklikken op de balk zet het terug.
 - **Lint van de minispeler:** zolang de volledige visualizer dicht is, speelt een reactieve minivisualizer met dubbele golf in de onderste transportbalk. Zet hem aan of uit in **Instellingen → Weergave**.
-- **Karaoke-visualizer en gesynchroniseerd tekstpaneel:** kies **Karaoke** in de bovenste balk voor een 3-regelig meezingpodium met vloeiende fade-in en fade-out van de actieve regel, een voortgangsbalk en een 4-punts aftelling op basis van de partituur en gedetecteerde tellen. Werkt zowel op karaokebegeleiding als op gewone gezongen nummers en covers. In de andere scènes licht het zwevende **Tekst**-paneel de gezongen regel eveneens automatisch op en scrolt mee.
+- **Karaoke-visualizer en gesynchroniseerd tekstpaneel:** kies **Karaoke** in de bovenste balk voor een 3-regelig meezingpodium met vloeiende fade-in en fade-out van de actieve regel, een voortgangsbalk en een 4-punts aftelling op basis van de partituur en gedetecteerde tellen. Werkt zowel op karaokebegeleiding als op gewone gezongen nummers en covers. Als een take tekst en een partituur heeft maar nog geen gesynchroniseerde tijden, lijnt een directe knop **Tekst koppelen** ze op de achtergrond uit. Wanneer er een gidszang beschikbaar is (van een uit stems gepromoveerde karaoketake, bij het beluisteren van een `instruments`-stem of van de bronzang van een karaokecover), verschijnt er rechtsboven een schakelaar **Gidszang** met een mengpaneel-balansfader bij aanwijzen (standaard 33%, dubbelklik om te resetten) om de oorspronkelijke zang als meezinghouvast bij te mengen. In de andere scènes licht het zwevende **Tekst**-paneel de gezongen regel eveneens automatisch op en scrolt mee.
 
 ### Afspeellijsten en favorieten {#playlists-liked-songs}
 

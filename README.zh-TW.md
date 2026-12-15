@@ -55,14 +55,14 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **錄製的音色：**用你自己的歌聲或語料庫裡的歌手訓練一個音色，讓任何版本都用它來唱（Docker 和 Windows）；見[錄製的音色](#recorded-voices)。
 - **Jam：**不停下音樂，給你的版本換個玩法：改變聲音、情緒、速度或歌手，生成保留歌曲旋律與和弦的短片段，留下你喜歡的那一個；見 [Jam](#jam)。
 - **精修：**從任何版本中清除神經網路算繪可能留下的偽影（尖叫聲、哨音、玻璃般的閃爍、嘶聲），並用頻譜圖和隨設定即時變化的循環，比較原始、精修後的版本和被去除的部分；見[精修](app/static/guides/zh-TW.md#refine)。
-- **卡拉 OK（實驗性）：**在保留歌詞與樂譜對齊的前提下為翻唱產生無主唱伴奏，可在曲庫中單獨篩選，並搭配 **卡拉 OK** 視覺化舞台（同樣適用於帶人聲的普通歌曲與翻唱）與同步歌詞面板跟唱；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
+- **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
 - **語言：**應用程式及其使用指南提供十五種語言，均為機器翻譯：英文（美國和英國）、簡體與繁體中文、日文、韓文、德文、荷蘭文、法文、義大利文、俄文、西班牙文（西班牙與拉丁美洲）和葡萄牙文（巴西與葡萄牙）。
 - **復古母帶機架：**擬物化的通道條，包含 1073 風格的 EQ、一個七段參數等化器（在即時頻譜上方的圖表中拖動各頻段來調整）、復古壓縮器、立體聲擴展器，以及帶真空管溫暖感的母帶限制器，可即時潤飾任何版本並做母帶處理。
 - **3D 空間：**母帶機架中的一個模組，在耳機上把版本放到你周圍，可以整個混音或逐條分軌擺放，並存成耳機版本，或存成給環繞喇叭的 5.1（FLAC 或 AC-3）。
 - **MCP 伺服器（預設關閉）：**讓 Claude Code 之類的 AI 代理用你自己的話製作歌曲、翻唱和純音樂，用你錄製的音色來唱，加入人聲和聲，換別的方式嘗試，在上面 Jam，為它們配圖，整理進播放列表，以及整理資料庫。見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#using-yeufonic-from-an-ai-agent-mcp)。
-- **分軌：**把任何版本拆成人聲、鼓、貝斯等，或拆成人聲和伴奏。
+- **分軌：**把任何版本拆成人聲、鼓、貝斯等，或拆成人聲和伴奏，可使用經典 Demucs 或可選的 **RoFormer**（BS-RoFormer 與能保留和聲的 Mel-Band RoFormer Karaoke），並可將 `instruments` 分軌直接轉為卡拉 OK 版本。
 - **給 DAW 用：**把版本存成一個 zip，內含音訊、分軌、MIDI、樂譜和和弦譜。
 - **資料庫：**空間、星標，並保存每個版本的設定，以便重新製作。
 - **版本面板和編輯器：**左側面板顯示所選版本是如何製作的，而一個大視窗
@@ -1175,8 +1175,8 @@ services:
 - Meta 的 [Demucs](https://github.com/facebookresearch/demucs)，用於分軌。MIT。
 - RVC Project 的 [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)，及其
   內容編碼器、音高追蹤器（RMVPE）和基礎權重，用於錄製的音色。MIT。
-- KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，隨 RVC 一起提供，以及它所執行的、由 viperx 製作的 BS-Roformer 人聲模型，
-  用來為錄製的音色分離人聲。MIT。
+- KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，隨 RVC 一起提供，以及 viperx 製作的 BS-Roformer 人聲模型
+  和 aufr33/viperx 製作的 Mel-Band RoFormer Karaoke 模型，用來進行人聲分離與卡拉 OK 分軌。MIT。
 - Paul Rosen 和 Gregory Dyke 的 [abcjs](https://github.com/paulrosen/abcjs)，用於五線譜。
   MIT，內建於 `app/static/` 中，因此可離線使用。
 

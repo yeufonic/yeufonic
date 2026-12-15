@@ -1025,11 +1025,18 @@ A take can be covered too: in its **Save** dialog, **Use as a recording** makes 
 
 ### Karaoke backing tracks (experimental) {#karaoke-backing-tracks-experimental}
 
-In **Cover** mode, check **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer.
+You can create a karaoke backing track in two ways:
 
-- **Karaoke melody guide:** choose how strongly the original vocal line guides the backing: **Downbeat + chorus lift**, **1st beat of each bar**, **Alternating beats (1 & 3)**, **Natural (full guide melody)**, or **Natural (octave down)**.
-- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Cover** takes), both in the active space and across all spaces.
-- **Sing-along display:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track.
+- **In Cover mode:** check **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer. Choose how strongly the original vocal line guides the backing with **Karaoke melody guide**:
+  - **Downbeat + chorus lift:** one anchor note on beat 1 in verses, bridges and outros, lifting to beats 1 and 3 in choruses.
+  - **1st beat of each bar:** minimal beat-1 anchor across the whole track.
+  - **Alternating beats (1 & 3):** steady half-bar pulse across verses and choruses, easing back in the outro.
+  - **Natural (full guide melody):** moves the full vocal melody onto an instrument (existing instrumental riffs stay untouched).
+  - **Natural (octave down):** moves the full vocal melody down one octave into the accompaniment register.
+- **From extracted stems:** separate any finished song or cover (see [Stems](#stems)), then click **Make karaoke take** on its finished stem row. This promotes the `instruments` stem into a standalone karaoke take while carrying over the original take's lyrics, ABC score, artwork, loudness normalization, beat map, and sample-aligned guide vocal.
+- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Song** and **Cover** takes), both in the active space and across all spaces.
+- **Sing-along display and guide vocal:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track. When an original vocal exists (from a promoted stem set or a cover's source recording), a **Guide vocal** toggle appears in the top-right bar to play it quietly as a cue; hover over the button to open a vertical mixing-desk fader (defaults to 33%, double-click to reset).
+- **Save as Karaoke video (MP4):** on any karaoke take, open **Save** and choose **Karaoke video** to export an MP4 with burned-in synced lyrics, optional song title and end countdown timer, 1080p or 720p resolution, and your choice of background (**Backdrop animation**, **Take artwork**, any **Visualizer** scene, or **None** for pure black). When the take's Mastering Rack is active, the exported video uses the mastered audio.
 
 ### Extracting the lyrics {#extracting-the-lyrics}
 
@@ -1520,22 +1527,28 @@ again after you add a file by hand.
 
 ## Stems {#stems}
 
-Press **Stems** on any take. Choose a model, tick the parts you want — vocals, drums, bass, other,
-and guitar and piano on some models — and run.
+Press **Stems** on any take. Choose a model, check the parts you want (vocals, drums, bass, other,
+and guitar and piano on some models) and run. While separation runs, the header progress pill shows
+**Separating** with live percentage, elapsed time, and a **Stop** button.
 
-Separation runs on the **GPU** when the engine has Demucs, as a job in the engine's queue: it waits for a
+**Stem separation engine (Settings → Audio, Takes & Stems):** choose between **Demucs (classic)** (the
+default multi-stem separator) and **RoFormer**, which uses **BS-RoFormer** for cleaner vocal/instrument
+splits and **Mel-Band RoFormer Karaoke** to keep backing vocals in the instrumental track while removing
+only the lead vocal (plus hybrid 4-stem and 6-stem presets combining BS-RoFormer with Demucs). RoFormer
+model weights download once on first use and reuse the BS-RoFormer checkpoint from the Recorded Voices
+add-on if already installed.
+
+Separation runs on the **GPU** when the engine supports the selected model, as a job in the engine's queue: it waits for a
 render that is running, then goes quickly, and a render queued behind it waits in turn. An engine built before
 this, a LoRA being trained (which holds the GPU), **Use the GPU for stems and lyrics** set to Off in Settings, or `STEMS_ON_GPU=0` leaves it on the **CPU**, which is slower
 and never holds up a render. *Fine tuned* runs four models in turn for a better split and takes about four times
 as long.
 
-For a backing track, choose **Vocals and instruments**. It splits the song in two: the vocal, and
-**instruments**, everything else as one stem. Untick **vocals** to keep only the instruments. It is
-the same separation as the four stems, added back together, so it takes as long and sounds as clean.
-The *fine tuned* one leaves the least of the voice behind.
+For a backing track, choose **Vocals and instruments** (or **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** under RoFormer). It splits the song in two: the vocal, and
+**instruments**, everything else as one stem. Uncheck **vocals** to keep only the instruments.
 
-Stems land in `data/stems/<title>-<id>/`, play from the chips on the card, and download singly or as
-a zip. They stay until you delete them.
+Stems land in `data/stems/<title>-<id>/`, play from the chips on the card (keeping the parent take's lyrics synced in the Karaoke visualizer when auditioning stems), and download singly or as
+a zip. On any finished stem set with an `instruments` stem, click **Make karaoke take** to promote it directly into a standalone karaoke take with its lyrics, score, artwork, beat timing, and guide vocal intact. They stay until you delete them.
 
 ---
 
@@ -2028,7 +2041,7 @@ The stage renders real-time audio visualizations synchronized with playback:
 - **A new picture:** clicking the picture button at the top right, in every scene, opens a menu with the same three choices as full view (**Make a new picture**, **Make a new picture with a new prompt**, and **Use the default background**). It shows live status while generating, pulses until the new picture takes over, works in fullscreen, and immediately clears the artwork when reset to the default background.
 - **Lyrics Display:** Press **Shift+L** or click **Lyrics** to toggle the independent, scrollable lyrics panel. Drag it by the bar at its top to move it out of the way; it stays where you put it, and a double-click on the bar puts it back.
 - **Mini Player Ribbon:** While the full visualizer is closed, a reactive mini dual-wave visualizer ribbon plays inside the bottom transport bar. It can be toggled in **Settings → Appearance**.
-- **Karaoke visualizer and synced lyrics panel:** choose **Karaoke** in the top toolbar for a 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced active-line progress bar, and 4-dot vocal entry countdowns synced to the take's score and detected beats. It works on both karaoke backing tracks and normal rendered songs or covers with vocals. In all other visualizer scenes, the floating **Lyrics: On** side panel also highlights and scrolls with the singing automatically whenever the take has a timed score or LRC timestamps (clamped inside the window when dragged).
+- **Karaoke visualizer and synced lyrics panel:** choose **Karaoke** in the top toolbar for a 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced active-line progress bar, and 4-dot vocal entry countdowns synced to the take's score and detected beats. It works on both karaoke backing tracks and normal rendered songs or covers with vocals. If a take has lyrics and a score without synced timings yet, an in-place **Match lyrics** button aligns them in the background. When a guide vocal exists (from a stem-promoted karaoke take, an `instruments` stem audition, or a karaoke cover's source vocal), a **Guide vocal** toggle appears in the top-right bar with a hover mixing-desk balance fader (defaults to 33%, double-click to reset) to blend the original vocal as a sing-along cue. In all other visualizer scenes, the floating **Lyrics: On** side panel also highlights and scrolls with the singing automatically whenever the take has a timed score or LRC timestamps (clamped inside the window when dragged).
 
 ### Playlists & Liked Songs {#playlists-liked-songs}
 

@@ -53,14 +53,14 @@ una raccolta di brani. In entrambi i casi modifica la partitura, poi estrai gli 
 - **Voci registrate:** addestra una voce dal tuo canto o dal cantante di un corpus, e fai cantare qualsiasi take con quella voce (Docker e Windows); vedi [Voci registrate](#recorded-voices).
 - **Jam:** dai ai tuoi take un’altra piega senza fermare la musica: cambia suono, atmosfera, tempo o cantante, genera passate brevi che mantengono melodia e accordi della canzone, e tieni quella che ti piace; vedi [Jam](#jam).
 - **Rifinisci:** togli da qualsiasi take gli artefatti che un render neurale può lasciare (squittii, fischi, un luccichio vetroso, fruscio), e confronta l’originale, il take rifinito e ciò che è stato tolto, con uno spettrogramma e loop che seguono le impostazioni mentre le cambi; vedi [Rifinisci](app/static/guides/it-IT.md#refine).
-- **Karaoke (sperimentale):** genera basi di accompagnamento per cover senza voce solista mantenendo testo e partitura allineati, filtrale separatamente nella libreria e canta con il visualizzatore **Karaoke** (che funziona anche sui brani e cover con voce) e il pannello testi sincronizzato; vedi [Basi karaoke](app/static/guides/it-IT.md#karaoke-backing-tracks-experimental).
+- **Karaoke (sperimentale):** genera basi di accompagnamento per cover senza voce solista o promuovi qualsiasi stem `instruments` separato in un take karaoke, filtrale separatamente nella libreria, canta con il visualizzatore **Karaoke** (inclusa una traccia opzionale di **Voce guida** con fader di bilanciamento stile mixer al passaggio del mouse) ed esporta **video MP4 karaoke** sincronizzati con sfondi personalizzati, titoli e conti alla rovescia; vedi [Basi karaoke](app/static/guides/it-IT.md#karaoke-backing-tracks-experimental).
 - **Testi:** scrivine una bozza a partire da una frase, o estraili da una registrazione.
 - **Duetti:** assegna un uomo, una donna o entrambi a qualsiasi riga del testo, e la melodia viene scritta dove canta quella voce.
 - **Lingue:** l’app e la sua guida in quindici lingue, tradotte automaticamente: inglese (USA e Regno Unito), cinese semplificato e tradizionale, giapponese, coreano, tedesco, olandese, francese, italiano, russo, spagnolo (Spagna e America Latina) e portoghese (Brasile e Portogallo).
 - **Rack di mastering vintage:** un channel strip scheuomorfo con un EQ in stile 1073, un equalizzatore parametrico a sette bande che modelli trascinando le bande su un grafico sopra lo spettro in tempo reale, un compressore vintage, uno stereo imager e un limiter master con calore valvolare, per rifinire e masterizzare qualsiasi take in tempo reale.
 - **Spazio 3D:** un modulo del rack di mastering che colloca un take intorno a te in cuffia, dal mix o stem per stem, e lo salva per le cuffie o in 5.1 (FLAC o AC-3) per gli altoparlanti surround.
 - **Un server MCP (spento per impostazione predefinita):** lascia che un agente di IA come Claude Code crei canzoni, cover e strumentali, le faccia cantare nelle tue voci registrate, aggiunga armonie vocali, le provi in altri modi, ci faccia jam sopra, dia loro delle immagini, le raccolga in playlist e riordini la libreria, con parole tue. Vedi [Usare Yeufonic da un agente di IA](app/static/guides/it-IT.md#using-yeufonic-from-an-ai-agent-mcp).
-- **Stem:** separa qualsiasi take in voce, batteria, basso e altro, oppure in voce e una base strumentale.
+- **Stem:** separa qualsiasi take in voce, batteria, basso e altro, oppure in voce e una base strumentale, usando il classico Demucs o il **RoFormer** opzionale (BS-RoFormer e Mel-Band RoFormer Karaoke per conservare i cori), e promuovi uno stem `instruments` direttamente in un take karaoke.
 - **Per una DAW:** salva un take come un unico zip con audio, stem, MIDI, partitura e griglia degli accordi.
 - **Una libreria:** spazi, preferiti e le impostazioni di ogni take conservate, così lo si può rifare.
 - **Un pannello del take e un editor:** il pannello a sinistra mostra come è nato il take selezionato, e una grande
@@ -1173,8 +1173,8 @@ una versione.
 - [Demucs](https://github.com/facebookresearch/demucs) di Meta per gli stem. MIT.
 - [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) del RVC Project, con il suo
   encoder dei contenuti, il rilevatore di intonazione (RMVPE) e i pesi di base, per le voci registrate. MIT.
-- [pymss](https://github.com/KitsuneX07/pymss) di KitsuneX07, incluso con RVC, e il modello vocale BS-Roformer
-  di viperx che esegue, per separare una voce per una voce registrata. MIT.
+- [pymss](https://github.com/KitsuneX07/pymss) di KitsuneX07, incluso con RVC, insieme al modello vocale BS-Roformer
+  di viperx e al modello Mel-Band RoFormer Karaoke di aufr33/viperx per la separazione vocale e gli stem karaoke. MIT.
 - [abcjs](https://github.com/paulrosen/abcjs) di Paul Rosen e Gregory Dyke, per la notazione su pentagramma.
   MIT, incluso in `app/static/` così funziona offline.
 

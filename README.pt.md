@@ -53,14 +53,14 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **Vozes gravadas:** treine uma voz a partir do seu próprio canto ou do cantor de um corpus, e faça qualquer take ser cantado com ela (Docker e Windows); veja [Vozes gravadas](#recorded-voices).
 - **Jam:** dê outra volta nos seus takes sem parar a música: mude o som, o clima, o andamento ou quem canta, gere passagens curtas que mantêm a melodia e os acordes da música, e fique com a que você gostar; veja [Jam](#jam).
 - **Refinar:** tire de qualquer take os artefatos que um render neural pode deixar (guinchos, assobios, um brilho vítreo, chiado), e compare o original, o take refinado e o que foi retirado, com um espectrograma e loops que seguem os ajustes enquanto você os muda; veja [Refinar](app/static/guides/pt-BR.md#refine).
-- **Karaokê (experimental):** gere bases de acompanhamento de covers sem voz principal mantendo a letra e a partitura alinhadas, filtre-as separadamente na biblioteca e cante junto com o visualizador **Karaokê** (que também funciona em músicas e covers com voz) e o painel de letras sincronizadas; veja [Bases de karaokê](app/static/guides/pt-BR.md#karaoke-backing-tracks-experimental).
+- **Karaokê (experimental):** gere bases de acompanhamento de covers sem voz principal ou promova qualquer stem `instruments` separado a um take de karaokê, filtre-os separadamente na biblioteca, cante junto com o visualizador **Karaokê** (incluindo uma guia opcional de **Voz guia** com um fader de balanço estilo mesa de som ao passar o cursor) e exporte **vídeos MP4 de karaokê** sincronizados com fundos personalizados, títulos e contagens regressivas; veja [Bases de karaokê](app/static/guides/pt-BR.md#karaoke-backing-tracks-experimental).
 - **Letras:** rascunhe a partir de uma frase, ou extraia de uma gravação.
 - **Duetos:** indique um homem, uma mulher ou os dois para quaisquer versos da letra, e a melodia é escrita onde aquela voz canta.
 - **Idiomas:** o app e o guia do usuário em quinze idiomas, traduzidos automaticamente: inglês (EUA e Reino Unido), chinês simplificado e tradicional, japonês, coreano, alemão, holandês, francês, italiano, russo, espanhol (Espanha e América Latina) e português (Brasil e Portugal).
 - **Rack de masterização vintage:** um channel strip esqueuomórfico com um EQ no estilo 1073, um equalizador paramétrico de sete bandas que você molda arrastando as bandas num gráfico sobre o espectro ao vivo, compressor vintage, stereo imager e limitador master com calor valvulado, para polir e masterizar qualquer take em tempo real.
 - **Espaço 3D:** um módulo do rack de masterização que posiciona um take ao seu redor nos fones de ouvido, a partir da mixagem ou stem por stem, e o salva para fones ou em 5.1 (FLAC ou AC-3) para caixas surround.
 - **Um servidor MCP (desligado por padrão):** deixe um agente de IA como o Claude Code fazer músicas, covers e instrumentais, cantá-los nas suas vozes gravadas, adicionar harmonia vocal, tentá-los de outras formas, fazer jam com eles, dar imagens a eles, reuni-los em playlists e organizar a biblioteca, com as suas próprias palavras. Veja [Usar o Yeufonic a partir de um agente de IA](app/static/guides/pt-BR.md#using-yeufonic-from-an-ai-agent-mcp).
-- **Stems:** divida qualquer take em vocal, bateria, baixo e mais, ou em vocal e uma faixa de acompanhamento.
+- **Stems:** divida qualquer take em vocal, bateria, baixo e mais, ou em vocal e uma faixa de acompanhamento, usando o Demucs clássico ou o **RoFormer** opcional (BS-RoFormer e Mel-Band RoFormer Karaoke para manter os backing vocals), e promova um stem `instruments` diretamente a um take de karaokê.
 - **Para uma DAW:** salve um take como um único zip com o áudio, os stems, o MIDI, a partitura e a cifra.
 - **Uma biblioteca:** espaços, estrelas e as configurações de cada take guardadas para que ele possa ser feito de novo.
 - **Um painel do take e um editor:** o painel da esquerda mostra como o take selecionado foi feito, e uma janela
@@ -1175,7 +1175,7 @@ lançada.
 - [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) do RVC Project, com o
   codificador de conteúdo, o rastreador de afinação (RMVPE) e os pesos base dele, para as vozes gravadas. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) de KitsuneX07, incluído com o RVC, e o modelo vocal BS-Roformer
-  de viperx que ele roda, para separar um vocal para uma voz gravada. MIT.
+  de viperx junto com o modelo Mel-Band RoFormer Karaoke de aufr33/viperx para separação vocal e stems de karaokê. MIT.
 - [abcjs](https://github.com/paulrosen/abcjs) de Paul Rosen e Gregory Dyke, para a notação em pauta.
   MIT, incluído em `app/static/` para funcionar offline.
 

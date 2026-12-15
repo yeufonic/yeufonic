@@ -948,11 +948,18 @@ Um take também pode virar cover: na janela **Salvar**, **Usar como gravação**
 
 ### Bases de karaokê (experimental) {#karaoke-backing-tracks-experimental}
 
-No modo **Cover**, marque **Base de karaokê** para renderizar um acompanhamento sem voz principal usando o adaptador instrumental, mantendo a letra completa e as notas vocais intactas no piano roll e no visualizador.
+Você pode criar uma base de karaokê de duas maneiras:
 
-- **Guia melódico de karaokê:** escolha o quanto a linha vocal guia o acompanhamento: **Tempo forte + impulso no refrão**, **1.º tempo de cada compasso**, **Tempos alternados (1 e 3)**, **Natural (melodia guia completa)** ou **Natural (uma oitava abaixo)**.
-- **Filtro:** takes de karaokê aparecem no filtro **Karaokê** da biblioteca (separados dos covers normais), no espaço atual e em todos os espaços.
-- **Exibição sincronizada:** abra o visualizador em tela cheia (`V`) e escolha a cena **Karaokê** para acompanhar a letra na base.
+- **No modo Cover:** marque **Base de karaokê** para renderizar um acompanhamento sem voz principal usando o adaptador instrumental, mantendo a letra completa e as notas vocais intactas no piano roll e no visualizador. Escolha o quanto a linha vocal original guia o acompanhamento com **Guia melódico de karaokê**:
+  - **Tempo forte + impulso no refrão:** uma nota âncora no tempo 1 nos versos, pontes e outros, subindo para os tempos 1 e 3 nos refrões.
+  - **1.º tempo de cada compasso:** âncora mínima no tempo 1 ao longo de toda a faixa.
+  - **Tempos alternados (1 e 3):** pulso constante de meio compasso nos versos e refrões, aliviando no outro.
+  - **Natural (melodia guia completa):** leva toda a melodia vocal para um instrumento (os riffs instrumentais existentes permanecem intactos).
+  - **Natural (uma oitava abaixo):** desloca toda a melodia vocal uma oitava abaixo para o registro de acompanhamento.
+- **A partir de stems extraídos:** separe qualquer música ou cover finalizado (veja [Stems](#stems)) e clique em **Criar faixa karaokê** na linha de stems finalizada. Isso promove o stem `instruments` a um take de karaokê independente, levando junto a letra, a partitura ABC, a capa, a normalização de volume, o mapa de batidas e a voz guia alinhada por amostra do take original.
+- **Filtro:** takes de karaokê aparecem no filtro **Karaokê** da biblioteca (separados dos takes normais de **Música** e **Cover**), no espaço atual e em todos os espaços.
+- **Exibição sincronizada e voz guia:** abra o visualizador em tela cheia (`V`) e escolha a cena **Karaokê** para acompanhar a letra sincronizada na base. Quando existe uma voz original (de um conjunto de stems promovido ou da gravação de origem de um cover), um botão **Voz guia** aparece na barra superior direita para tocá-la baixinho como referência; passe o mouse sobre o botão para abrir um fader vertical de mesa de som (33% por padrão, clique duplo para redefinir).
+- **Salvar como Vídeo de karaokê (MP4):** em qualquer take de karaokê, abra **Salvar** e escolha **Vídeo de karaokê** para exportar um MP4 com letra sincronizada gravada na imagem, título da música e contagem regressiva final opcionais, resolução 1080p ou 720p e o fundo que você escolher (**Animação de fundo**, **Capa da faixa**, qualquer cena do **Visualizador** ou **Nenhum** para preto puro). Quando o Rack de masterização do take está ativo, o vídeo exportado usa o áudio masterizado.
 
 ### Extrair a letra {#extracting-the-lyrics}
 
@@ -1356,22 +1363,28 @@ depois que você adiciona um arquivo à mão.
 
 ## Stems {#stems}
 
-Clique em **Stems** em qualquer take. Escolha um modelo, marque as partes que quiser — voz, bateria, baixo, outros,
-e guitarra e piano em alguns modelos — e rode.
+Clique em **Stems** em qualquer take. Escolha um modelo, marque as partes que quiser (voz, bateria, baixo, outros,
+e guitarra e piano em alguns modelos) e rode. Enquanto a separação ocorre, a pílula de progresso no cabeçalho mostra
+**Separando** com porcentagem ao vivo, tempo decorrido e um botão **Parar**.
 
-A separação é feita na **GPU** quando o motor tem Demucs, como um trabalho na fila do motor: espera um
+**Motor de separação de stems (Configurações → Áudio, takes e stems):** escolha entre **Demucs (clássico)** (o
+separador multi-stem padrão) e **RoFormer**, que usa **BS-RoFormer** para separações mais limpas de voz e instrumentos
+e **Mel-Band RoFormer Karaoke** para manter backing vocals na faixa instrumental enquanto remove apenas a voz principal
+(além de predefinições híbridas de 4 e 6 stems combinando BS-RoFormer com Demucs). Os pesos dos modelos RoFormer são
+baixados uma única vez no primeiro uso e reutilizam o checkpoint do BS-RoFormer do complemento de vozes gravadas caso
+já esteja instalado.
+
+A separação é feita na **GPU** quando o motor suporta o modelo selecionado, como um trabalho na fila do motor: espera um
 render em andamento, depois vai rápido, e um render na fila atrás dela espera por sua vez. Um motor construído antes
 disso, um LoRA em treinamento (que ocupa a GPU), **Usar a GPU para stems e letras** em Não em Configurações, ou `STEMS_ON_GPU=0` a deixa na **CPU**, que é mais lenta
 e nunca atrasa um render. *Ajustado* roda quatro modelos seguidos para uma separação melhor e leva umas quatro vezes
 mais.
 
-Para uma faixa de acompanhamento, escolha **Voz e instrumentos**. Divide a música em duas: a voz, e
-os **instrumentos**, todo o resto como um único stem. Desmarque **voz** para ficar só com os instrumentos. É
-a mesma separação dos quatro stems, somados de novo, então leva o mesmo tempo e soa igualmente limpa.
-A versão *ajustada* é a que deixa menos voz para trás.
+Para uma faixa de acompanhamento, escolha **Voz e instrumentos** (ou **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** no RoFormer). Divide a música em duas: a voz, e
+os **instrumentos**, todo o resto como um único stem. Desmarque **voz** para ficar só com os instrumentos.
 
-Os stems vão para `data/stems/<title>-<id>/`, tocam pelos chips do cartão, e são baixados um a um ou em
-zip. Ficam até você excluí-los.
+Os stems vão para `data/stems/<title>-<id>/`, tocam pelos chips do cartão (mantendo a letra do take original sincronizada no visualizador Karaokê ao ouvir os stems), e são baixados um a um ou em
+zip. Em qualquer conjunto de stems finalizado que tenha um stem `instruments`, clique em **Criar faixa karaokê** para promovê-lo diretamente a um take de karaokê independente com letra, partitura, capa, sincronização de batidas e voz guia intactos. Ficam até você excluí-los.
 
 ---
 
@@ -1755,7 +1768,7 @@ O palco mostra visualizações de áudio em tempo real sincronizadas com a repro
 - **Uma imagem nova:** clicar no botão de imagem no canto superior direito, em cada cena, abre um menu com as mesmas três opções da visualização completa (**Fazer uma imagem nova**, **Fazer uma imagem nova com um prompt novo** e **Usar o fundo padrão**). Ele mostra o status ao vivo enquanto gera, pulsa até a nova imagem assumir, funciona em tela cheia e limpa a arte imediatamente ao voltar para o fundo padrão.
 - **Letra na tela:** pressione **Shift+L** ou clique em **Letra** para mostrar ou esconder o painel de letra independente e rolável. Arraste-o pela barra de cima para tirá-lo do caminho; ele fica onde você o puser, e um clique duplo na barra o devolve ao lugar.
 - **Fita do miniplayer:** enquanto o visualizador completo está fechado, um minivisualizador reativo de onda dupla toca dentro da barra de transporte de baixo. Liga e desliga em **Configurações → Aparência**.
-- **Visualizador Karaokê e painel de letras sincronizadas:** escolha **Karaokê** na barra superior para um palco de 3 linhas com fade-in e fade-out suaves na linha ativa, barra de progresso e contagem regressiva de 4 pontos sincronizada com a partitura e as batidas detectadas. Funciona tanto em bases de karaokê quanto em músicas e covers com voz. Nas outras cenas, o painel flutuante de **Letra** também destaca e acompanha o canto automaticamente.
+- **Visualizador Karaokê e painel de letras sincronizadas:** escolha **Karaokê** na barra superior para um palco de 3 linhas com fade-in e fade-out suaves na linha ativa, barra de progresso e contagem regressiva de 4 pontos sincronizada com a partitura e as batidas detectadas. Funciona tanto em bases de karaokê quanto em músicas e covers com voz. Se um take tiver letra e partitura mas ainda não tiver tempos sincronizados, um botão **Associar letra** na própria tela faz o alinhamento em segundo plano. Quando existe uma voz guia (de um take de karaokê promovido a partir de stems, ao ouvir um stem `instruments` ou da voz original de um cover karaokê), um botão **Voz guia** aparece na barra superior direita com um fader de balanço de mesa de som ao passar o mouse (33% por padrão, clique duplo para redefinir) para misturar a voz original como referência para cantar. Nas outras cenas, o painel flutuante de **Letra** também destaca e acompanha o canto automaticamente.
 
 ### Playlists e curtidas {#playlists-liked-songs}
 

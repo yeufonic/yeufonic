@@ -951,11 +951,18 @@ Anche un take può avere la sua cover: nella finestra **Salva**, **Usa come regi
 
 ### Basi karaoke (sperimentale) {#karaoke-backing-tracks-experimental}
 
-In modalità **Cover**, attiva **Base karaoke** per renderizzare un accompagnamento senza voce solista con l’adattatore strumentale, mantenendo intatti testo e note vocali nel piano roll e nel visualizzatore.
+Puoi creare una base karaoke in due modi:
 
-- **Guida melodica karaoke:** scegli quanto la linea vocale guida l’accompagnamento: **Battere + spinta nel ritornello**, **1° battito di ogni battuta**, **Battiti alternati (1 e 3)**, **Naturale (melodia guida completa)** o **Naturale (un'ottava sotto)**.
-- **Filtro:** i take karaoke compaiono sotto il filtro **Karaoke** nella libreria (separati dalle cover normali), nello spazio corrente e in tutti gli spazi.
-- **Visualizzazione sincronizzata:** apri il visualizzatore a schermo intero (`V`) e scegli la scena **Karaoke** per seguire il testo sulla base.
+- **In modalità Cover:** attiva **Base karaoke** per renderizzare un accompagnamento senza voce solista con l’adattatore strumentale, mantenendo intatti testo e note vocali nel piano roll e nel visualizzatore. Scegli quanto la linea vocale originale guida l’accompagnamento con **Guida melodica karaoke**:
+  - **Battere + spinta nel ritornello:** una nota di riferimento sul battito 1 nelle strofe, nei bridge e negli outro, che sale ai battiti 1 e 3 nei ritornelli.
+  - **1° battito di ogni battuta:** ancoraggio minimo sul battito 1 lungo tutta la traccia.
+  - **Battiti alternati (1 e 3):** pulsazione regolare a mezza battuta in strofe e ritornelli, che si alleggerisce nell’outro.
+  - **Naturale (melodia guida completa):** sposta l’intera melodia vocale su uno strumento (i riff strumentali esistenti restano invariati).
+  - **Naturale (un'ottava sotto):** abbassa l’intera melodia vocale di un’ottava nel registro dell’accompagnamento.
+- **Da stem estratti:** separa qualsiasi brano o cover completati (vedi [Stem](#stems)), poi fai clic su **Crea traccia karaoke** nella riga degli stem completata. Questo promuove lo stem `instruments` in un take karaoke autonomo, trasferendo testo, partitura ABC, copertina, normalizzazione del volume, mappa dei battiti e voce guida allineata al campione dal take originale.
+- **Filtro:** i take karaoke compaiono sotto il filtro **Karaoke** nella libreria (separati dai normali take **Canzone** e **Cover**), nello spazio corrente e in tutti gli spazi.
+- **Visualizzazione sincronizzata e voce guida:** apri il visualizzatore a schermo intero (`V`) e scegli la scena **Karaoke** per seguire il testo sincronizzato sulla base. Quando esiste una voce originale (da un set di stem promosso o dalla registrazione sorgente di una cover), nella barra in alto a destra compare il pulsante **Voce guida** per riprodurla a basso volume come riferimento; passa il puntatore sul pulsante per aprire un fader verticale in stile mixer (33% predefinito, doppio clic per reimpostare).
+- **Salva come Video karaoke (MP4):** su qualsiasi take karaoke, apri **Salva** e scegli **Video karaoke** per esportare un MP4 con testo sincronizzato impresso nel video, titolo del brano e conto alla rovescia finale opzionali, risoluzione 1080p o 720p e sfondo a scelta (**Animazione di sfondo**, **Copertina della traccia**, qualsiasi scena del **Visualizzatore** oppure **Nessuno** per nero puro). Quando il Rack di mastering del take è attivo, il video esportato usa l’audio masterizzato.
 
 ### Estrarre il testo {#extracting-the-lyrics}
 
@@ -1358,22 +1365,28 @@ dopo che hai aggiunto un file a mano.
 
 ## Stem {#stems}
 
-Premi **Stem** su qualsiasi take. Scegli un modello, spunta le parti che vuoi — voce, batteria, basso, altro,
-e chitarra e pianoforte in alcuni modelli — ed esegui.
+Premi **Stem** su qualsiasi take. Scegli un modello, spunta le parti che vuoi (voce, batteria, basso, altro,
+e chitarra e pianoforte in alcuni modelli) ed esegui. Mentre la separazione è in corso, la pillola di avanzamento nell’intestazione mostra
+**Separazione** con percentuale in tempo reale, tempo trascorso e pulsante **Ferma**.
 
-La separazione avviene sulla **GPU** quando il motore ha Demucs, come un lavoro nella coda del motore: aspetta un
+**Motore di separazione stem (Impostazioni → Audio, take e stem):** scegli tra **Demucs (classico)** (il
+separatore multi-stem predefinito) e **RoFormer**, che usa **BS-RoFormer** per separazioni più pulite tra voce e strumenti
+e **Mel-Band RoFormer Karaoke** per mantenere i cori nella traccia strumentale rimuovendo solo la voce principale
+(oltre ai preset ibridi a 4 e 6 stem che combinano BS-RoFormer con Demucs). I pesi dei modelli RoFormer
+vengono scaricati una sola volta al primo utilizzo e riutilizzano il checkpoint BS-RoFormer del componente aggiuntivo
+Voci registrate, se già installato.
+
+La separazione avviene sulla **GPU** quando il motore supporta il modello selezionato, come un lavoro nella coda del motore: aspetta un
 render in corso, poi va veloce, e un render in coda dietro di essa aspetta a sua volta. Un motore costruito prima di
 questo, una LoRA in addestramento (che occupa la GPU), **Usa la GPU per stem e testi** su No in Impostazioni, o `STEMS_ON_GPU=0` la lascia sulla **CPU**, che è più lenta
 e non ritarda mai un render. *Raffinato* esegue quattro modelli di fila per una separazione migliore e richiede circa quattro volte
 il tempo.
 
-Per una base, scegli **Voce e strumenti**. Divide la canzone in due: la voce, e
-gli **strumenti**, tutto il resto come un solo stem. Togli la spunta a **voce** per tenere solo gli strumenti. È
-la stessa separazione dei quattro stem, risommati, quindi richiede lo stesso tempo e suona altrettanto pulita.
-La versione *raffinata* è quella che lascia meno voce dietro di sé.
+Per una base, scegli **Voce e strumenti** (oppure **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** con RoFormer). Divide la canzone in due: la voce, e
+gli **strumenti**, tutto il resto come un solo stem. Togli la spunta a **voce** per tenere solo gli strumenti.
 
-Gli stem vanno in `data/stems/<title>-<id>/`, si ascoltano dai chip della scheda, e si scaricano uno per uno o in uno
-zip. Restano finché non li elimini.
+Gli stem vanno in `data/stems/<title>-<id>/`, si ascoltano dai chip della scheda (mantenendo il testo del take principale sincronizzato nel visualizzatore Karaoke durante l’ascolto degli stem), e si scaricano uno per uno o in uno
+zip. Su qualsiasi set di stem completato con uno stem `instruments`, fai clic su **Crea traccia karaoke** per promuoverlo direttamente in un take karaoke autonomo con testo, partitura, copertina, sincronizzazione dei battiti e voce guida intatti. Restano finché non li elimini.
 
 ---
 
@@ -1759,7 +1772,7 @@ Il palco mostra visualizzazioni audio in tempo reale sincronizzate con la riprod
 - **Un'immagine nuova:** cliccare il pulsante immagine in alto a destra, in ogni scena, apre un menu con le stesse tre scelte della vista intera (**Fai una nuova immagine**, **Fai una nuova immagine con un nuovo prompt** e **Usa lo sfondo predefinito**). Mostra lo stato in tempo reale durante la generazione, pulsa finché la nuova immagine subentra, funziona a schermo intero e rimuove subito la copertina quando si ripristina lo sfondo predefinito.
 - **Testo sullo schermo:** premi **Shift+L** o clicca **Testo** per mostrare o nascondere il pannello del testo indipendente e scorrevole. Trascinalo per la barra in alto per spostarlo; resta dove lo metti, e un doppio clic sulla barra lo rimette a posto.
 - **Nastro del mini-lettore:** mentre il visualizzatore completo è chiuso, un mini-visualizzatore reattivo a doppia onda suona dentro la barra di trasporto in basso. Si attiva o disattiva in **Impostazioni → Aspetto**.
-- **Visualizzatore Karaoke e pannello testi sincronizzato:** scegli **Karaoke** nella barra superiore per un palco a 3 righe con dissolvenza morbida in entrata e uscita della riga attiva, barra di avanzamento e conto alla rovescia a 4 punti sincronizzati con la partitura e i battiti rilevati. Funziona sia sulle basi karaoke sia su brani e cover con voce. Nelle altre scene, anche il pannello flottante **Testo** evidenzia e segue automaticamente il canto.
+- **Visualizzatore Karaoke e pannello testi sincronizzato:** scegli **Karaoke** nella barra superiore per un palco a 3 righe con dissolvenza morbida in entrata e uscita della riga attiva, barra di avanzamento e conto alla rovescia a 4 punti sincronizzati con la partitura e i battiti rilevati. Funziona sia sulle basi karaoke sia su brani e cover con voce. Se un take ha testo e partitura ma non ancora i tempi sincronizzati, un pulsante **Abbina testo** direttamente sul palco li allinea in background. Quando è presente una voce guida (da un take karaoke promosso dagli stem, dall’ascolto di uno stem `instruments` o dalla voce sorgente di una cover karaoke), nella barra in alto a destra compare il pulsante **Voce guida** con un fader di bilanciamento in stile mixer al passaggio del mouse (33% predefinito, doppio clic per reimpostare) per dosare la voce originale come riferimento per cantare. Nelle altre scene, anche il pannello flottante **Testo** evidenzia e segue automaticamente il canto.
 
 ### Playlist e preferiti {#playlists-liked-songs}
 

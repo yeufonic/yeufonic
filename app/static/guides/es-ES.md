@@ -951,11 +951,18 @@ También puedes versionar una toma: en su ventana **Guardar**, **Usar como graba
 
 ### Pistas de karaoke (experimental) {#karaoke-backing-tracks-experimental}
 
-En el modo **Versión**, marca **Pista de karaoke** para renderizar un acompañamiento sin voz principal con el adaptador instrumental, manteniendo intactas la letra y las notas vocales en el piano roll y el visualizador.
+Puedes crear una pista de karaoke de dos maneras:
 
-- **Guía melódica de karaoke:** elige cuánto guía la línea vocal al acompañamiento: **Tiempo fuerte + realce en el estribillo**, **1.er tiempo de cada compás**, **Tiempos alternos (1 y 3)**, **Natural (melodía guía completa)** o **Natural (una octava más grave)**.
-- **Filtro:** las pistas de karaoke aparecen bajo el filtro **Karaoke** en la biblioteca (separadas de las versiones normales), en el espacio actual y en todos los espacios.
-- **Vista para cantar:** abre el visualizador a pantalla completa (`V`) y elige la escena **Karaoke** para ver la letra sincronizada.
+- **En modo Versión:** marca **Pista de karaoke** para renderizar un acompañamiento sin voz principal con el adaptador instrumental, manteniendo intactas la letra y las notas vocales en el piano roll y el visualizador. Elige cuánto guía la línea vocal original al acompañamiento con **Guía melódica de karaoke**:
+  - **Tiempo fuerte + realce en el estribillo:** una nota de anclaje en el tiempo 1 en estrofas, puentes y outros, subiendo a los tiempos 1 y 3 en los estribillos.
+  - **1.er tiempo de cada compás:** anclaje mínimo en el tiempo 1 a lo largo de toda la pista.
+  - **Tiempos alternos (1 y 3):** pulso constante de medio compás en estrofas y estribillos, suavizándose en el outro.
+  - **Natural (melodía guía completa):** traslada toda la melodía vocal a un instrumento (los riffs instrumentales existentes permanecen intactos).
+  - **Natural (una octava más grave):** baja la melodía vocal completa una octava al registro de acompañamiento.
+- **Desde stems extraídos:** separa cualquier canción o versión terminada (consulta [Stems](#stems)) y haz clic en **Crear toma karaoke** en su fila de stems terminada. Esto promueve el stem `instruments` a una toma de karaoke independiente, conservando la letra, la partitura ABC, la portada, la normalización de sonoridad, el mapa de pulsos y la voz guía alineada a nivel de muestra de la toma original.
+- **Filtro:** las pistas de karaoke aparecen bajo el filtro **Karaoke** en la biblioteca (separadas de las tomas normales de **Canción** y **Versión**), en el espacio actual y en todos los espacios.
+- **Vista para cantar y voz guía:** abre el visualizador a pantalla completa (`V`) y elige la escena **Karaoke** para ver la letra sincronizada sobre la pista de acompañamiento. Cuando existe una voz original (de un conjunto de stems promovido o de la grabación fuente de una versión), aparece un interruptor **Voz guía** en la barra superior derecha para reproducirla suavemente como referencia; pasa el cursor sobre el botón para abrir un fader vertical tipo mesa de mezclas (33 % por defecto, doble clic para restablecer).
+- **Guardar como Vídeo de karaoke (MP4):** en cualquier toma de karaoke, abre **Guardar** y elige **Vídeo de karaoke** para exportar un MP4 con letra sincronizada incrustada, título de la canción y temporizador de cuenta atrás final opcionales, resolución 1080p o 720p y el fondo que prefieras (**Animación de fondo**, **Portada de la toma**, cualquier escena del **Visualizador** o **Ninguno** para negro puro). Cuando el Rack de masterización de la toma está activo, el vídeo exportado utiliza el audio masterizado.
 
 ### Extraer la letra {#extracting-the-lyrics}
 
@@ -1359,22 +1366,28 @@ después de que añadas un archivo a mano.
 
 ## Stems {#stems}
 
-Pulsa **Stems** en cualquier toma. Elige un modelo, marca las partes que quieras — voz, batería, bajo, otros,
-y guitarra y piano en algunos modelos — y ejecuta.
+Pulsa **Stems** en cualquier toma. Elige un modelo, marca las partes que quieras (voz, batería, bajo, otros,
+y guitarra y piano en algunos modelos) y ejecuta. Mientras la separación está en marcha, la píldora de progreso del encabezado muestra
+**Separando** con el porcentaje en directo, el tiempo transcurrido y un botón **Detener**.
 
-La separación se hace en la **GPU** cuando el motor tiene Demucs, como un trabajo en la cola del motor: espera a un
+**Motor de separación de pistas (Configuración → Audio, tomas y stems):** elige entre **Demucs (clásico)** (el
+separador multipista predeterminado) y **RoFormer**, que utiliza **BS-RoFormer** para separaciones más limpias de voz e instrumentos
+y **Mel-Band RoFormer Karaoke** para conservar los coros en la pista instrumental eliminando solo la voz principal
+(además de preajustes híbridos de 4 y 6 stems que combinan BS-RoFormer con Demucs). Los pesos de los modelos RoFormer
+se descargan una sola vez en el primer uso y reutilizan el checkpoint de BS-RoFormer del complemento de voces grabadas
+si ya está instalado.
+
+La separación se hace en la **GPU** cuando el motor admite el modelo seleccionado, como un trabajo en la cola del motor: espera a un
 render en curso, luego va rápido, y un render en cola detrás de ella espera a su vez. Un motor construido antes de
 esto, un LoRA en entrenamiento (que ocupa la GPU), **Usar la GPU para stems y letras** en No en Configuración, o `STEMS_ON_GPU=0` la deja en la **CPU**, que es más lenta
 y nunca retrasa un render. *Ajustado* ejecuta cuatro modelos seguidos para una mejor separación y tarda unas cuatro veces
 más.
 
-Para una pista de acompañamiento, elige **Voz e instrumentos**. Parte la canción en dos: la voz, y
-los **instrumentos**, todo lo demás como un solo stem. Desmarca **voz** para quedarte solo con los instrumentos. Es
-la misma separación que los cuatro stems, sumados de nuevo, así que tarda lo mismo y suena igual de limpia.
-La versión *ajustada* es la que deja menos voz atrás.
+Para una pista de acompañamiento, elige **Voz e instrumentos** (o **BS-RoFormer** / **BS-RoFormer + Mel-Band Karaoke** con RoFormer). Parte la canción en dos: la voz, y
+los **instrumentos**, todo lo demás como un solo stem. Desmarca **voz** para quedarte solo con los instrumentos.
 
-Los stems van a `data/stems/<title>-<id>/`, se reproducen desde los chips de la tarjeta, y se descargan uno a uno o en
-zip. Se quedan hasta que los borres.
+Los stems van a `data/stems/<title>-<id>/`, se reproducen desde los chips de la tarjeta (manteniendo la letra de la toma original sincronizada en el visualizador Karaoke al escuchar los stems), y se descargan uno a uno o en
+zip. En cualquier conjunto de stems terminado que incluya un stem `instruments`, haz clic en **Crear toma karaoke** para promoverlo directamente a una toma de karaoke independiente con su letra, partitura, portada, sincronización de pulsos y voz guía intactos. Se quedan hasta que los borres.
 
 ---
 
@@ -1758,7 +1771,7 @@ El escenario muestra visualizaciones de audio en tiempo real sincronizadas con l
 - **Una imagen nueva:** hacer clic en el botón de imagen arriba a la derecha, en cada escena, abre un menú con las mismas tres opciones que la vista completa (**Hacer una imagen nueva**, **Hacer una imagen nueva con un prompt nuevo** y **Usar el fondo por defecto**). Muestra el estado en directo mientras se genera, late hasta que la nueva imagen toma el relevo, funciona en pantalla completa y borra al instante la portada al restablecer el fondo por defecto.
 - **Letra en pantalla:** pulsa **Shift+L** o haz clic en **Letra** para mostrar u ocultar el panel de letra independiente y desplazable. Arrástralo por la barra de arriba para apartarlo; se queda donde lo pongas, y un doble clic en la barra lo devuelve a su sitio.
 - **Cinta del minirreproductor:** mientras el visualizador completo está cerrado, un minivisualizador reactivo de doble onda suena dentro de la barra de transporte inferior. Se activa o desactiva en **Configuración → Apariencia**.
-- **Visualizador Karaoke y panel de letras sincronizadas:** elige **Karaoke** en la barra superior para un escenario de 3 líneas con fundido suave de entrada y salida en la línea activa, barra de progreso y cuenta atrás de 4 puntos sincronizada con la partitura y los pulsos detectados. Funciona tanto en pistas de karaoke como en canciones y versiones con voz. En las demás escenas, el panel flotante de **Letra** también resalta y sigue la voz automáticamente.
+- **Visualizador Karaoke y panel de letras sincronizadas:** elige **Karaoke** en la barra superior para un escenario de 3 líneas con fundido suave de entrada y salida en la línea activa, barra de progreso y cuenta atrás de 4 puntos sincronizada con la partitura y los pulsos detectados. Funciona tanto en pistas de karaoke como en canciones y versiones con voz. Si una toma tiene letra y partitura pero aún no tiene tiempos sincronizados, un botón **Emparejar letra** en la misma vista los alinea en segundo plano. Cuando existe una voz guía (de una toma de karaoke promovida desde stems, al escuchar un stem `instruments` o de la voz original de una versión karaoke), aparece un interruptor **Voz guía** en la barra superior derecha con un fader de balance tipo mesa de mezclas al pasar el cursor (33 % por defecto, doble clic para restablecer) para mezclar la voz original como referencia al cantar. En las demás escenas, el panel flotante de **Letra** también resalta y sigue la voz automáticamente.
 
 ### Listas de reproducción y favoritas {#playlists-liked-songs}
 
