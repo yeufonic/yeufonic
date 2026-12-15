@@ -2533,7 +2533,7 @@ async def _upload(path: Path, name: str) -> str:
 
 # ------------------------------------------------------------ stems on the GPU
 # The engine's node orders its outputs like this; the app's names for them are the same.
-SEPARATE_OUTPUTS = ("vocals", "drums", "bass", "other", "guitar", "piano", "instruments")
+SEPARATE_OUTPUTS = ("vocals", "drums", "bass", "other", "guitar", "piano", "instruments", "backing_vocals")
 
 
 def gpu_wanted() -> bool:
@@ -2547,8 +2547,12 @@ def _engine_can(node: str) -> bool:
     return bool(gpu_wanted() and ENGINE.online and ENGINE.options.get(node) and CURRENT.get("kind") != "train")
 
 
-def _can_separate_on_engine() -> bool:
-    return _engine_can("separate")
+def _can_separate_on_engine(model: str | None = None) -> bool:
+    if not _engine_can("separate"):
+        return False
+    if model and stems.is_roformer_model(model):
+        return model in (ENGINE.options.get("separate_models") or [])
+    return True
 
 
 def _engine_has_whisper() -> bool:
@@ -2678,7 +2682,7 @@ async def separate_stems(src: Path, dest_dir: Path, model: str, wanted: list[str
                          on_progress=None, work_root: Path | None = None) -> dict:
     """stems.separate, on the engine's GPU when it can, as a job in the engine's own queue beside the plans and
     renders; on the CPU when it cannot, or when the engine fails it."""
-    if _can_separate_on_engine():
+    if _can_separate_on_engine(model):
         try:
             done = await _separate_on_engine(src, dest_dir, model, wanted, fmt, on_progress, work_root)
             log.info("Separated '%s' on the GPU in %.1fs (%s)", src.name, done["seconds"], model)
@@ -2715,9 +2719,10 @@ async def _separate_on_engine(src: Path, dest_dir: Path, model: str, wanted: lis
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vn", "-map_metadata", "-1",
                                                  "-c:a", "flac", str(staged)], check=True, capture_output=True, timeout=600)
         name = await _upload(staged, f"stems-{token}.flac")
+        engine_model = model if stems.is_roformer_model(model) else spec.get("demucs", model)
         graph = {"1": {"class_type": "LoadAudio", "inputs": {"audio": name}},
                  "2": {"class_type": "Yue2Separate",
-                       "inputs": {"audio": ["1", 0], "model": spec.get("demucs", model), "shifts": 1, "overlap": 0.25}}}
+                       "inputs": {"audio": ["1", 0], "model": engine_model, "shifts": 1, "overlap": 0.25}}}
         saves = {}
         for index, stem in enumerate(keep):
             node = str(3 + index)
@@ -4093,7 +4098,7 @@ async def stems_worker() -> None:
         row = one(f"SELECT title FROM {table} WHERE id = ?", (job["id"],))
         task = asyncio.create_task(run(job["id"]))
         CURRENT_STEMS.clear()
-        CURRENT_STEMS.update({"id": job["id"], "started": time.time(), "task": task,
+        CURRENT_STEMS.update({"id": job["id"], "kind": kind or "stems", "started": time.time(), "task": task,
                               "title": row["title"] if row else ""})
         try:
             try:

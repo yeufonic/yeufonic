@@ -89,7 +89,8 @@ def test_progress_is_reported_as_a_share_of_the_work(fake, monkeypatch):
 
 
 def test_the_node_lists_a_stem_for_every_output():
-    assert separate.OUTPUTS[-1] == "instruments" and len(separate.Yue2Separate.RETURN_TYPES) == len(separate.OUTPUTS)
+    assert separate.OUTPUTS[6] == "instruments" and "backing_vocals" in separate.OUTPUTS
+    assert len(separate.Yue2Separate.RETURN_TYPES) == len(separate.OUTPUTS)
     assert separate.silence(44100)["waveform"].shape[-1] == 1
 
 

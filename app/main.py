@@ -180,12 +180,25 @@ SETTINGS_SPEC: list[dict] = [
                 "bigger stack tends to blur together, and the mix is turned down further to keep it from clipping.",
     },
     {
+        "key": "stems.engine",
+        "group": "audio",
+        "label": "Stem separation engine",
+        "type": "select",
+        "default": "demucs",
+        "options": [
+            {"value": "demucs", "label": "Demucs (classic)"},
+            {"value": "roformer", "label": "RoFormer (BS-RoFormer + Mel-Band Karaoke)"},
+        ],
+        "help": "Demucs is the built-in multi-stem separator. RoFormer uses BS-RoFormer for cleaner vocals and "
+                "instruments, plus Mel-Band RoFormer Karaoke to keep backing vocals; models download once on first use.",
+    },
+    {
         "key": "stems.model",
         "group": "audio",
         "label": "Stem separation model",
         "type": "select",
         "default": "htdemucs",
-        "options": [{"value": key, "label": spec["label"]} for key, spec in stems.MODELS.items()],
+        "options": [{"value": key, "label": spec["label"], "engine": spec["engine"]} for key, spec in stems.MODELS.items()],
         "help": "The model new runs start with.",
     },
     {
@@ -1317,7 +1330,7 @@ class TakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     interpretation: str = "standard"
     realaudio: bool = True
     normalise: bool = False
-    # Karaoke backing guide mode (chorus_lift, beat_1, half_bar, full), or None for a normal sung cover.
+    # Karaoke backing guide mode (chorus_lift, beat_1, half_bar, full, full_low), or None for a normal sung cover.
     karaoke: str | None = Field(None, max_length=32)
 
 
@@ -1685,6 +1698,16 @@ def queue_view() -> list[dict]:
                 snap = ENGINE.snapshot(entry["prompt_id"])
                 item.update({"progress": snap.get("progress"),
                              "label": _stage_label_for(CURRENT["kind"], snap.get("stage"))})
+        elif entry["mine"] and entry["kind"] == "separate" and CURRENT_STEMS.get("kind") == "stems":
+            stem_view = _current_stems_view()
+            if stem_view and stem_view.get("kind") == "stems":
+                item.update({
+                    "id": stem_view["id"],
+                    "title": stem_view["title"],
+                    "take_id": stem_view.get("take_id"),
+                    "progress": stem_view.get("progress"),
+                    "note": stem_view.get("stage") or "Separating (GPU)",
+                })
         elif entry["mine"] and not entry["client"].startswith(ENGINE.client_id):
             item["note"] = "sent before the app restarted"
         items.append(item)
@@ -1910,6 +1933,57 @@ def update_reveal() -> dict:
 
 
 
+def _current_stems_view() -> dict | None:
+    """Running or queued stem separation job for the header progress pill."""
+    queued = int((one("SELECT COUNT(*) AS n FROM stem_sets WHERE status = 'queued'") or {}).get("n") or 0)
+    if CURRENT_STEMS:
+        kind = CURRENT_STEMS.get("kind") or "stems"
+        set_id = CURRENT_STEMS.get("id")
+        elapsed = round(time.time() - CURRENT_STEMS.get("started", time.time()), 1)
+        if kind == "stems" and set_id:
+            row = one(
+                "SELECT id, take_id, source_id, title, model, status, stage, progress FROM stem_sets WHERE id = ?",
+                (set_id,),
+            )
+            if row:
+                return {
+                    "id": row["id"],
+                    "kind": "stems",
+                    "title": row["title"] or CURRENT_STEMS.get("title") or "",
+                    "take_id": row["take_id"],
+                    "model": row["model"],
+                    "stage": row["stage"] or row["status"],
+                    "progress": float(row["progress"] or 0.0),
+                    "elapsed": elapsed,
+                    "queued": queued,
+                }
+        return {
+            "id": set_id,
+            "kind": kind,
+            "title": CURRENT_STEMS.get("title") or "",
+            "elapsed": elapsed,
+            "queued": queued,
+        }
+    if queued > 0:
+        row = one(
+            "SELECT id, take_id, source_id, title, model, status, stage, progress "
+            "FROM stem_sets WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1"
+        )
+        if row:
+            return {
+                "id": row["id"],
+                "kind": "stems",
+                "title": row["title"] or "",
+                "take_id": row["take_id"],
+                "model": row["model"],
+                "stage": row["stage"] or "Queued",
+                "progress": float(row["progress"] or 0.0),
+                "elapsed": 0.0,
+                "queued": max(0, queued - 1),
+            }
+    return None
+
+
 @app.get("/api/state")
 def state(options_tag: str = Query("", max_length=40), settings_tag: str = Query("", max_length=40)) -> Response:
     """Served from what the keeper last saw, so a page poll never waits on the engine.
@@ -2030,12 +2104,12 @@ def _state_payload() -> dict:
         "queue": queue_view(),
         "stems": {
             "available": stems.installed(),
-            "models": [{"id": k, "label": v["label"], "stems": v["stems"]} for k, v in stems.MODELS.items()],
+            "engine": setting_value("stems.engine"),
+            "models": [{"id": k, "label": v["label"], "stems": v["stems"], "engine": v["engine"]} for k, v in stems.MODELS.items()],
             "formats": stems.FORMATS,
+            "gpu_roformer": jobs._can_separate_on_engine("bs_roformer"),
             "avg_seconds": float(get_setting("avg_stems_seconds", "0") or 0),
-            "current": ({"id": CURRENT_STEMS.get("id"), "title": CURRENT_STEMS.get("title"),
-                         "elapsed": round(time.time() - CURRENT_STEMS.get("started", time.time()), 1)}
-                        if CURRENT_STEMS else None),
+            "current": _current_stems_view(),
         },
         "options": {
             "default_style": config.DEFAULT_STYLE,
@@ -2708,6 +2782,7 @@ def _attach_stem_sets(takes: list[dict]) -> None:
     for take in takes:
         take["stem_sets"] = by_take[take["id"]]
         take["harmony_stems"] = jobs.harmony_stems_ready(take)
+        take["has_guide_vocal"] = bool(_guide_vocal_path(take))
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -2767,10 +2842,12 @@ def list_takes(
     if wanted:
         kind_clauses = []
         for k in wanted:
-            if k == "cover":
+            if k == "song":
+                kind_clauses.append("(kind = 'song' AND (karaoke IS NULL OR karaoke = ''))")
+            elif k == "cover":
                 kind_clauses.append("(kind = 'cover' AND (karaoke IS NULL OR karaoke = ''))")
             elif k == "karaoke":
-                kind_clauses.append("(kind = 'cover' AND karaoke IS NOT NULL AND karaoke != '')")
+                kind_clauses.append("(karaoke IS NOT NULL AND karaoke != '')")
             else:
                 kind_clauses.append("kind = ?")
                 args.append(k)
@@ -2893,6 +2970,7 @@ def get_take(take_id: str) -> dict:
     take["has_audio"] = bool(take["audio_path"] and Path(take["audio_path"]).exists())
     take["harmony_yue2"] = _harmony_yue2(take)
     take["harmony_stems"] = jobs.harmony_stems_ready(take)
+    take["has_guide_vocal"] = bool(_guide_vocal_path(take))
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = jobs.context_room(take)
     take["stopped_early"] = not take["context_room"] and score.stopped_early(
@@ -4354,7 +4432,7 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
     karaoke_mode = (
         _clean_karaoke(body.karaoke)
         if body is not None and "karaoke" in body.model_fields_set
-        else _clean_karaoke(take.get("karaoke"))
+        else (_clean_karaoke(take.get("karaoke")) if take.get("karaoke") in instrumental.KARAOKE_MODES else None)
     )
     if body is not None and body.seed is not None:
         seed = body.seed
@@ -4449,7 +4527,7 @@ def _base_title(title: str) -> str:
     """'Night drive · Tight' -> 'Night drive', so a variation of a variation is not 'X · Tight · Loose'."""
     head, sep, tail = title.rpartition(" \u00b7 ")
     known = tail in INTERPRETATION_NAMES.values() or tail in ("new voice", "sung again", "new words", "instrumental", "new plan",
-                                                              "vocal harmony", "refined")
+                                                              "vocal harmony", "refined", "karaoke")
     return head if sep and (known or TRY_TAIL.fullmatch(tail)) else title
 
 
@@ -6953,6 +7031,104 @@ def _save_format(format: str | None) -> str | None:
     return format
 
 
+@app.post("/api/takes/{take_id}/karaoke-video")
+async def take_karaoke_video(
+    take_id: str,
+    request: Request,
+    fps: int = Query(30, ge=15, le=60),
+    codec: str = Query("h264"),
+) -> FileResponse:
+    """Mux a browser-rendered karaoke video stream (Annex-B H.264 or MJPEG) with the
+    take's audio (or an uploaded mastered WAV when the Mastering Rack is active) into
+    a downloadable MP4 with +faststart and metadata tags."""
+    if codec not in ("h264", "mjpeg"):
+        raise HTTPException(400, "codec must be h264 or mjpeg")
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    stored_audio = Path(take["audio_path"]) if take.get("audio_path") else None
+    if not stored_audio or not stored_audio.is_file():
+        raise HTTPException(404, "this take has no audio yet")
+
+    config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().hex[:10]
+    vid_in = config.WORK_DIR / f"karaoke-in-{token}.{codec}"
+    aud_in: Path | None = None
+    mp4_out = config.WORK_DIR / f"karaoke-out-{token}.mp4"
+    content_type = (request.headers.get("content-type") or "").lower()
+    total = 0
+    try:
+        if "multipart/form-data" in content_type:
+            form = await request.form()
+            v_part = form.get("video_file")
+            if not v_part or not hasattr(v_part, "read"):
+                raise HTTPException(400, "missing video_file")
+            with vid_in.open("wb") as fh:
+                while True:
+                    chunk = await v_part.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > 512 * 1024 * 1024:
+                        raise HTTPException(413, "uploaded video stream is too large")
+                    fh.write(chunk)
+            a_part = form.get("audio_file")
+            if a_part and hasattr(a_part, "read"):
+                aud_in = config.WORK_DIR / f"karaoke-aud-{token}.wav"
+                a_total = 0
+                with aud_in.open("wb") as afh:
+                    while True:
+                        chunk = await a_part.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        a_total += len(chunk)
+                        if a_total > 512 * 1024 * 1024:
+                            raise HTTPException(413, "uploaded audio is too large")
+                        afh.write(chunk)
+                if a_total < 64:
+                    aud_in.unlink(missing_ok=True)
+                    aud_in = None
+        else:
+            with vid_in.open("wb") as fh:
+                async for chunk in request.stream():
+                    if chunk:
+                        total += len(chunk)
+                        if total > 512 * 1024 * 1024:
+                            raise HTTPException(413, "uploaded video stream is too large")
+                        fh.write(chunk)
+        if total < 64:
+            raise HTTPException(400, "uploaded video stream is empty")
+        words = library.sung_words(take["kind"], take["lyrics"])
+        await asyncio.to_thread(
+            library.karaoke_video_mux,
+            vid_in,
+            aud_in or stored_audio,
+            mp4_out,
+            codec,
+            fps,
+            take["title"] or "",
+            words,
+            _end_fade_of(take),
+        )
+    except Exception:
+        vid_in.unlink(missing_ok=True)
+        if aud_in:
+            aud_in.unlink(missing_ok=True)
+        mp4_out.unlink(missing_ok=True)
+        raise
+
+    vid_in.unlink(missing_ok=True)
+    if aud_in:
+        aud_in.unlink(missing_ok=True)
+    safe = "".join(ch for ch in (take["title"] or "karaoke") if ch.isalnum() or ch in " -_")[:80].strip() or "karaoke"
+    return FileResponse(
+        mp4_out,
+        media_type="video/mp4",
+        filename=f"{safe} - karaoke.mp4",
+        background=BackgroundTask(mp4_out.unlink, missing_ok=True),
+    )
+
+
 @app.get("/api/takes/{take_id}/audio")
 def take_audio(
     take_id: str,
@@ -7296,6 +7472,8 @@ def _with_recipe(
 class ImportTakeIn(BaseModel):
     recipe: dict
     space_id: str = Field(DEFAULT_SPACE, max_length=64)
+    # Karaoke backing guide mode (chorus_lift, beat_1, half_bar, full, full_low), or None for a normal sung song.
+    karaoke: str | None = Field(None, max_length=32)
 
 
 class RecipeTakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
@@ -8243,15 +8421,28 @@ async def list_llm_models(body: LLMModelsIn | None = None) -> dict:
 
 
 # ----------------------------------------------------------------------- stems
+def _effective_stem_model(requested: str | None = None) -> str:
+    if requested and requested in stems.MODELS:
+        return requested
+    engine = setting_value("stems.engine")
+    configured = setting_value("stems.model")
+    if configured in stems.MODELS and stems.MODELS[configured].get("engine") == engine:
+        return configured
+    return stems.default_model_for_engine(engine)
+
+
 @app.get("/api/stems/options")
 def stems_options() -> dict:
+    engine = setting_value("stems.engine")
     return {
         "available": stems.installed(),
-        "models": [{"id": key, "label": spec["label"], "stems": spec["stems"]} for key, spec in stems.MODELS.items()],
+        "engine": engine,
+        "models": [{"id": key, "label": spec["label"], "stems": spec["stems"], "engine": spec["engine"]} for key, spec in stems.MODELS.items()],
         "formats": stems.FORMATS,
         "default_dir": setting_value("stems.folder"),
         "default_format": setting_value("stems.format"),
-        "default_model": setting_value("stems.model"),
+        "default_model": _effective_stem_model(),
+        "gpu_roformer": jobs._can_separate_on_engine("bs_roformer"),
         "threads": stems.DEFAULT_THREADS,
         "avg_seconds": float(get_setting("avg_stems_seconds", "0") or 0),
     }
@@ -8277,9 +8468,7 @@ def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
     if not stems.installed():
         raise HTTPException(503, "demucs is not installed in this container")
     # An explicit choice wins; otherwise the Settings panel decides.
-    model = body.model if body.model in stems.MODELS else setting_value("stems.model")
-    if model not in stems.MODELS:
-        model = "htdemucs"
+    model = _effective_stem_model(body.model)
     allowed = stems.MODELS[model]["stems"]
     # Its harmony voices too, each a stem (#90), for a take whose harmony was made here; alone, or beside some of
     # the separator's.
@@ -8459,6 +8648,267 @@ def stem_peaks(set_id: str, name: str) -> dict:
 @app.get("/api/stem-sets/{set_id}/{name}")
 def stem_file(set_id: str, name: str) -> FileResponse:
     return FileResponse(_stem_path(set_id, name), filename=name)
+
+
+def _guide_vocal_info(take: dict | None) -> tuple[Path, str] | None:
+    """Return (vocal_path, mode) for a karaoke take.
+    mode is 'exact' for sample-aligned stem-promoted takes (guide-vocal.flac beside the
+    take or its parent stem set's vocals stem) and 'source' when falling back to a cover's
+    extracted source vocal (<source>.vocals.flac), which is beat-synced in the browser."""
+    if not take or not take.get("karaoke"):
+        return None
+    audio = Path(take["audio_path"]) if take.get("audio_path") else None
+    if audio:
+        folder = audio.parent
+        for ext in ("flac", "wav", "mp3"):
+            cand = folder / f"guide-vocal.{ext}"
+            if cand.is_file():
+                return cand, "exact"
+    if take.get("karaoke") == "stem":
+        raw_title = (take.get("title") or "").strip()
+        while raw_title.endswith(" \u00b7 karaoke"):
+            raw_title = raw_title[: -len(" \u00b7 karaoke")]
+        base = _base_title(raw_title) if raw_title else ""
+        candidates = [c for c in dict.fromkeys((raw_title, base)) if c]
+        for cand_title in candidates:
+            sets = rows(
+                "SELECT * FROM stem_sets WHERE status = 'done' AND title = ? "
+                "AND (take_id IS NULL OR take_id != ?) ORDER BY created_at DESC LIMIT 5",
+                (cand_title, take.get("id") or ""),
+            )
+            for s in sets:
+                for f in stem_files(s):
+                    if f["name"] == "vocals":
+                        p = Path(s["folder"]) / f["file"]
+                        if p.is_file():
+                            return p, "exact"
+    if take.get("source_id"):
+        src = one("SELECT stored_path FROM sources WHERE id = ?", (take["source_id"],))
+        if src and src.get("stored_path"):
+            sp = Path(src["stored_path"])
+            for ext in ("flac", "wav", "mp3"):
+                cand = sp.with_suffix(f".vocals.{ext}")
+                if cand.is_file():
+                    return cand, "source"
+    return None
+
+
+def _guide_vocal_path(take: dict | None) -> Path | None:
+    info = _guide_vocal_info(take)
+    return info[0] if info else None
+
+
+def _build_beat_sync_pairs(take_beats: list[float], source_beats: list[float]) -> list[list[float]]:
+    """Build piecewise-linear [take_t, source_t] anchors sampled every 4 beats so a cover's
+    original source vocal stays aligned to the cover's tempo and intro offset."""
+    if len(take_beats) < 4 or len(source_beats) < 4:
+        return []
+    t_diffs = sorted(take_beats[i + 1] - take_beats[i] for i in range(len(take_beats) - 1) if take_beats[i + 1] > take_beats[i])
+    s_diffs = sorted(source_beats[i + 1] - source_beats[i] for i in range(len(source_beats) - 1) if source_beats[i + 1] > source_beats[i])
+    if not t_diffs or not s_diffs:
+        return []
+    t_med = t_diffs[len(t_diffs) // 2]
+    s_med = s_diffs[len(s_diffs) // 2]
+    ratio = s_med / t_med if t_med > 0 else 1.0
+    tb = list(take_beats)
+    sb = list(source_beats)
+    if 1.75 <= ratio <= 2.35 and len(tb) >= 8:
+        tb = tb[::2]
+    elif 0.42 <= ratio <= 0.58 and len(sb) >= 8:
+        sb = sb[::2]
+    n = min(len(tb), len(sb))
+    if n < 4:
+        return []
+    pairs: list[list[float]] = []
+    if tb[0] > 0.05:
+        pairs.append([0.0, round(max(0.0, sb[0] - tb[0]), 3)])
+    step = 4
+    for i in range(0, n, step):
+        pairs.append([round(float(tb[i]), 3), round(float(sb[i]), 3)])
+    if (n - 1) % step != 0:
+        pairs.append([round(float(tb[n - 1]), 3), round(float(sb[n - 1]), 3)])
+    return pairs
+
+
+@app.get("/api/takes/{take_id}/guide-vocal")
+def take_guide_vocal(take_id: str) -> FileResponse:
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    path = _guide_vocal_path(take)
+    if not path:
+        raise HTTPException(404, "no guide vocal for this take")
+    return FileResponse(path, filename=path.name)
+
+
+@app.get("/api/takes/{take_id}/guide-vocal/sync")
+async def take_guide_vocal_sync(take_id: str) -> dict:
+    """Return timing map for the take's guide vocal ('exact' for stem-promoted takes, or
+    bar-level [take_t, source_t] pairs for cover source vocals)."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    info = _guide_vocal_info(take)
+    if not info:
+        raise HTTPException(404, "no guide vocal for this take")
+    _path, mode = info
+    if mode == "exact" or not take.get("audio_path") or not take.get("source_id"):
+        return {"mode": "exact"}
+    src = one("SELECT stored_path, abc FROM sources WHERE id = ?", (take["source_id"],))
+    if not src or not src.get("stored_path"):
+        return {"mode": "exact"}
+    take_audio = Path(take["audio_path"])
+    src_audio = Path(src["stored_path"])
+    if not take_audio.is_file() or not src_audio.is_file():
+        return {"mode": "exact"}
+    hint = clicktrack.parse_abc_bpm(take.get("abc") or src.get("abc"))
+    try:
+        t_data = await asyncio.to_thread(clicktrack.detect_beats, take_audio, hint_bpm=hint)
+        s_data = await asyncio.to_thread(clicktrack.detect_beats, src_audio, hint_bpm=hint)
+    except clicktrack.ClickTrackError:
+        return {"mode": "exact"}
+    pairs = _build_beat_sync_pairs(t_data.get("beats") or [], s_data.get("beats") or [])
+    if len(pairs) < 2:
+        return {"mode": "exact"}
+    return {"mode": "beats", "pairs": pairs}
+
+
+@app.post("/api/stem-sets/{set_id}/karaoke")
+async def promote_stem_to_karaoke(set_id: str, space_id: str | None = None) -> dict:
+    """Promote a stem set's instruments stem into a standalone Karaoke take, keeping
+    the parent take's (or recording's) lyrics, ABC score, artwork, and beat map so
+    the Karaoke visualiser stays locked in step with the backing track."""
+    item = one("SELECT * FROM stem_sets WHERE id = ?", (set_id,))
+    if not item or not item.get("folder"):
+        raise HTTPException(404, "no such stem set")
+    if item["status"] != "done":
+        raise HTTPException(400, "this stem set is not finished yet")
+    files = stem_files(item)
+    inst = next((f for f in files if f["name"] == "instruments"), None)
+    if not inst:
+        raise HTTPException(400, "this stem set has no instruments stem")
+    inst_path = Path(item["folder"]) / inst["file"]
+    if not inst_path.is_file():
+        raise HTTPException(404, "the instruments stem file is missing")
+    vocal_entry = next((f for f in files if f["name"] == "vocals"), None)
+    vocal_path = (Path(item["folder"]) / vocal_entry["file"]) if vocal_entry else None
+    if vocal_path and not vocal_path.is_file():
+        vocal_path = None
+
+    take = one("SELECT * FROM takes WHERE id = ?", (item["take_id"],)) if item.get("take_id") else None
+    source = one("SELECT * FROM sources WHERE id = ?", (item["source_id"],)) if item.get("source_id") else None
+    if not take and not source:
+        raise HTTPException(404, "the take or recording for this stem set is missing")
+
+    new_id = uuid.uuid4().hex[:12]
+    now = time.time()
+    sidecar_sources: list[Path] = []
+    if take:
+        record = _copy_of(take)
+        record.update(
+            id=new_id,
+            title=f"{_base_title(take['title'])} \u00b7 karaoke",
+            karaoke="stem",
+            status="done",
+            created_at=now,
+            finished_at=now,
+            sound_seed=take.get("sound_seed"),
+        )
+        if take.get("audio_path"):
+            p = Path(take["audio_path"])
+            sidecar_sources.append(p)
+            raw_p = jobs.rendered_path(p)
+            if raw_p != p:
+                sidecar_sources.append(raw_p)
+    else:
+        assert source is not None
+        target_space = space_id if (space_id and one("SELECT 1 FROM spaces WHERE id = ?", (space_id,))) else DEFAULT_SPACE
+        record = {
+            "id": new_id,
+            "kind": "cover",
+            "title": f"{_base_title(source['title'])} \u00b7 karaoke",
+            "style": config.DEFAULT_STYLE,
+            "lyrics": source.get("lyrics") or "",
+            "abc": source.get("abc") or "",
+            "mode": "full",
+            "seed": 0,
+            "checkpoint": config.CHECKPOINT or "",
+            "source_id": source["id"],
+            "space_id": target_space,
+            "karaoke": "stem",
+            "status": "done",
+            "created_at": now,
+            "finished_at": now,
+        }
+        if source.get("stored_path"):
+            sidecar_sources.append(Path(source["stored_path"]))
+
+    dest = library.take_audio_path(record["id"], record["title"])
+
+    def work() -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if inst_path.suffix.lower() == ".flac":
+            shutil.copyfile(inst_path, dest)
+        else:
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-i", str(inst_path), "-c:a", "flac", str(dest)],
+                check=True,
+                capture_output=True,
+                timeout=600,
+            )
+        # Keep the matching original vocal stem beside the karaoke take as an optional guide vocal.
+        if vocal_path:
+            guide_dest = dest.parent / "guide-vocal.flac"
+            try:
+                if vocal_path.suffix.lower() == ".flac":
+                    try:
+                        os.link(vocal_path, guide_dest)
+                    except OSError:
+                        shutil.copyfile(vocal_path, guide_dest)
+                else:
+                    subprocess.run(
+                        ["ffmpeg", "-v", "error", "-y", "-i", str(vocal_path), "-c:a", "flac", str(guide_dest)],
+                        check=True,
+                        capture_output=True,
+                        timeout=600,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Could not keep guide vocal for karaoke take '%s': %s", record["title"], exc)
+        playing = dest
+        level = library.loudness(dest)
+        normalised, normalised_to = 0, None
+        if take and take.get("normalised"):
+            target = float(take.get("normalised_to") or library.normal_target())
+            playing, normalised, normalised_to = library.normalise(dest, target), 1, target
+        record.update(
+            audio_path=str(playing),
+            duration=audio_duration(dest),
+            loudness=level,
+            normalised=normalised,
+            normalised_to=normalised_to,
+        )
+        # Preserve the parent take's beat map so the Karaoke visualiser and click track
+        # stay sample-locked to the backing track.
+        for src_audio in sidecar_sources:
+            if clicktrack.copy_beats_cache(src_audio, playing):
+                if playing != dest:
+                    clicktrack.copy_beats_cache(src_audio, dest)
+                break
+        columns = list(record)
+        execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
+        fresh = one("SELECT * FROM takes WHERE id = ?", (record["id"],))
+        library.write_take_note(fresh, dest)
+        ensure_peaks(playing)
+
+    await asyncio.to_thread(work)
+    if take:
+        try:
+            artwork.copy_picture(take.get("parent_id") or take["id"], record["id"])
+        except OSError as exc:
+            log.warning("Could not give the karaoke take '%s' its take's picture: %s", record["title"], exc)
+    log.info("Promoted instruments stem of set %s (%s) to karaoke take '%s' (%s)",
+             set_id, item.get("model"), record["title"], record["id"])
+    return {"id": record["id"], "title": record["title"]}
 
 
 @app.post("/api/stem-sets/{set_id}/cancel")

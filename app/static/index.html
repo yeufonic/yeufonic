@@ -1567,7 +1567,60 @@
           <button type="button" data-format="wav" role="radio">WAV</button>
           <button type="button" data-format="mp3" role="radio">MP3, 320 kbps</button>
           <button type="button" data-format="mp4" role="radio" id="save-video" class="hidden" title="The song with its picture, as a video: messaging apps send it as one">Video</button>
+          <button type="button" data-format="karaoke-mp4" role="radio" id="save-karaoke-video" class="hidden" title="Karaoke MP4 video with synced lyrics, animated background, song title, and countdown timer">Karaoke video</button>
           <button type="button" data-format="daw" role="radio" id="save-daw" title="One zip for a DAW: the audio as a 24-bit WAV, its stems, the score as MIDI and ABC, a chord chart and the recipe">For a DAW</button>
+        </div>
+      </div>
+      <div id="save-karaoke-opts" class="save-karaoke-opts hidden">
+        <div class="grid2">
+          <div class="field">
+            <label for="save-kv-bg">Background</label>
+            <select id="save-kv-bg">
+              <option value="backdrop">Backdrop animation</option>
+              <option value="artwork" id="save-kv-bg-artwork">Take artwork</option>
+              <option value="visualizer">Visualiser</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div class="field" id="save-kv-backdrop-row">
+            <label for="save-kv-backdrop">Backdrop style</label>
+            <select id="save-kv-backdrop">
+              <option value="dust">Dust (floating specks)</option>
+              <option value="rays">Rays</option>
+              <option value="ripples">Ripples</option>
+              <option value="halo">Halo</option>
+              <option value="depth">Depth</option>
+              <option value="breath">Breath (ambient glow)</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div class="field hidden" id="save-kv-vis-row">
+            <label for="save-kv-vis">Visualiser scene</label>
+            <select id="save-kv-vis">
+              <option value="yeufonic">Yeufonic</option>
+              <option value="wave">Wave</option>
+              <option value="aurora">Aurora</option>
+              <option value="cosmic">Cosmic</option>
+              <option value="kaleidoscope">Mandala</option>
+              <option value="grid">Grid</option>
+              <option value="liquid">Liquid</option>
+              <option value="swarm">Swarm</option>
+              <option value="bars">Bars</option>
+            </select>
+          </div>
+        </div>
+        <div class="save-kv-footer">
+          <div class="field save-kv-res-field">
+            <label for="save-kv-res">Resolution</label>
+            <select id="save-kv-res">
+              <option value="1080p">1080p (1920x1080)</option>
+              <option value="720p">720p (1280x720)</option>
+            </select>
+          </div>
+          <div class="save-kv-checks">
+            <label class="check"><input type="checkbox" id="save-kv-title" checked> <span>Song title</span></label>
+            <label class="check"><input type="checkbox" id="save-kv-timer" checked> <span>Countdown timer</span></label>
+          </div>
         </div>
       </div>
       <label class="check save-click" id="save-click-row" title="Include a beat-tracked click track (MP3) following this take's timing, aligned from 0:00">
@@ -2021,6 +2074,7 @@
 <script src="/static/midiwrite.js?v={{VERSION}}"></script>
 <script src="/static/rack.js?v={{VERSION}}"></script>
 <script src="/static/visualizer.js?v={{VERSION}}"></script>
+<script src="/static/karaoke-video.js?v={{VERSION}}"></script>
 <script src="/static/recorder.js?v={{VERSION}}"></script>
 <script src="/static/themes.js?v={{VERSION}}"></script>
 <script src="/static/app.js?v={{VERSION}}"></script>

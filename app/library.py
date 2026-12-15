@@ -777,6 +777,49 @@ def video_copy(src: Path, picture: Path, dest: Path, title: str, lyrics: str | N
                 str(dest)],
                900, progress, seconds)
 
+
+def karaoke_video_mux(
+    video_in: Path,
+    audio_in: Path,
+    dest: Path,
+    codec: str,
+    fps: int,
+    title: str,
+    lyrics: str | None,
+    end_fade: float | None = None,
+) -> None:
+    """Mux a rendered karaoke video stream (raw Annex-B H.264 or MJPEG) with the take's audio
+    into a faststart MP4 with AAC audio and metadata tags."""
+    seconds = audio_duration(audio_in)
+    fade = end_fade_filter(audio_in, end_fade)
+    length = ["-t", f"{seconds:.3f}"] if seconds else []
+    tags = ["-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}"]
+    if lyrics:
+        tags += ["-metadata", f"lyrics={lyrics}"]
+    if codec == "h264":
+        v_in = ["-fflags", "+genpts", "-r", str(fps), "-f", "h264", "-i", str(video_in)]
+        v_enc = ["-c:v", "copy"]
+    else:
+        v_in = ["-framerate", str(fps), "-f", "mjpeg", "-i", str(video_in)]
+        v_enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
+    run_ffmpeg(
+        [
+            "ffmpeg", "-v", "error", "-y",
+            *v_in,
+            "-i", str(audio_in),
+            "-map", "0:v:0", "-map", "1:a:0",
+            *length,
+            *v_enc,
+            *fade,
+            "-c:a", "aac", "-b:a", "256k",
+            "-map_metadata", "-1",
+            *tags,
+            "-movflags", "+faststart",
+            str(dest),
+        ],
+        900,
+    )
+
 # The waveform the player draws.  Computed once on the server from an 8 kHz mono
 # decode, instead of the browser decoding the whole file to float PCM on every play.
 PEAK_COLUMNS = 1024

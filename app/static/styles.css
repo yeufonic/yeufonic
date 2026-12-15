@@ -942,6 +942,14 @@ kbd {
   border: 1px solid rgb(var(--ink) / 0.12); background: rgb(var(--ink) / 0.04); color: var(--text);
 }
 .stem-chip:hover { background: rgb(var(--ink) / 0.1); }
+.stem-chip.stem-karaoke {
+  border-color: rgb(var(--accent-a-rgb, 168 85 247) / 0.45);
+  background: rgb(var(--accent-a-rgb, 168 85 247) / 0.12);
+  color: var(--text);
+}
+.stem-chip.stem-karaoke:hover {
+  background: rgb(var(--accent-a-rgb, 168 85 247) / 0.22);
+}
 .stem-label { font-size: 11.5px; color: var(--muted); }
 #abc { min-height: 190px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -3221,7 +3229,31 @@ label .lora-value:disabled { opacity: 0.6; }
 .save-space .seg { flex: 1 1 auto; }
 .save-choices .save-take { flex: 0 0 auto; }
 .save-choices .save-take button { padding-left: 18px; padding-right: 18px; }
-.save-choices #save-format { flex: 1; }
+.save-choices #save-format { flex: 1; flex-wrap: wrap; }
+.save-karaoke-opts {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(var(--ink) / 0.03);
+}
+.save-karaoke-opts.hidden { display: none; }
+.save-karaoke-opts .field { margin-bottom: 8px; }
+.save-karaoke-opts .field:last-child { margin-bottom: 0; }
+.save-kv-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  margin-top: 4px;
+}
+.save-kv-res-field { flex: 0 0 auto; min-width: 130px; margin-bottom: 0 !important; }
+.save-kv-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-bottom: 6px;
+}
 #save-run:disabled { opacity: 0.5; cursor: default; }
 .import-note { font-size: 12.5px; color: var(--muted); align-self: center; }
 .import-note.bad { color: var(--bad, #f87171); }
@@ -5461,6 +5493,32 @@ main.view-playlists > .library {
   user-select: none;
 }
 .visualizer-modal.hidden { display: none !important; }
+.vis-karaoke-match-btn {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 22px);
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 9px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 224, 71, 0.50);
+  background: rgba(253, 224, 71, 0.14);
+  color: #fef9c3;
+  font: 600 14px system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.vis-karaoke-match-btn:hover:not(:disabled) {
+  background: rgba(253, 224, 71, 0.24);
+  border-color: rgba(253, 224, 71, 0.80);
+  transform: translateX(-50%) scale(1.03);
+}
+.vis-karaoke-match-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.vis-karaoke-match-btn.hidden { display: none; }
 /* The page under it is not painted while it is open: covered, it still cost the browser its compositing and its
    moving parts (the playing card, the player's waveform), as much as the visualizer itself on a weak GPU.  Hidden
    rather than removed, so its layout and scroll position are kept. */
@@ -5608,6 +5666,193 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
   background: rgba(168, 85, 247, 0.25);
   color: #e9d5ff;
   border-color: #a855f7;
+}
+/* Mixing-desk hover fader for the Karaoke guide vocal button. */
+.vis-guide-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.vis-guide-fader-pop {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  padding-top: 8px;
+  z-index: 35;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+}
+.vis-guide-wrap:hover .vis-guide-fader-pop,
+.vis-guide-wrap:focus-within .vis-guide-fader-pop,
+.vis-guide-wrap.dragging .vis-guide-fader-pop {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+.vis-guide-desk {
+  width: 68px;
+  padding: 9px 8px 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(22, 30, 48, 0.97) 0%, rgba(10, 15, 28, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.vis-guide-level-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #94a3b8;
+  line-height: 1;
+}
+.vis-guide-wrap.guide-on .vis-guide-level-val {
+  color: #e9d5ff;
+}
+.vis-guide-fader {
+  position: relative;
+  width: 48px;
+  height: 136px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.vis-guide-fader:focus-visible {
+  box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.55);
+  border-radius: 6px;
+}
+.vis-guide-rail {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+}
+.vis-guide-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.vis-guide-tick {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.45) 0,
+    rgba(148, 163, 184, 0.45) 7px,
+    transparent 7px,
+    transparent calc(100% - 7px),
+    rgba(148, 163, 184, 0.45) calc(100% - 7px),
+    rgba(148, 163, 184, 0.45) 100%
+  );
+}
+.vis-guide-tick.is-major {
+  background: linear-gradient(
+    90deg,
+    rgba(203, 213, 225, 0.65) 0,
+    rgba(203, 213, 225, 0.65) 10px,
+    transparent 10px,
+    transparent calc(100% - 10px),
+    rgba(203, 213, 225, 0.65) calc(100% - 10px),
+    rgba(203, 213, 225, 0.65) 100%
+  );
+}
+.vis-guide-tick.is-default {
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    rgba(192, 132, 252, 0.85) 0,
+    rgba(192, 132, 252, 0.85) 11px,
+    transparent 11px,
+    transparent calc(100% - 11px),
+    rgba(192, 132, 252, 0.85) calc(100% - 11px),
+    rgba(192, 132, 252, 0.85) 100%
+  );
+}
+.vis-guide-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 5px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+.vis-guide-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 33%;
+  background: linear-gradient(0deg, rgba(139, 92, 246, 0.55) 0%, rgba(192, 132, 252, 0.85) 100%);
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+.vis-guide-wrap.guide-on .vis-guide-fill {
+  opacity: 1;
+}
+.vis-guide-cap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(33% - 8px);
+  width: 30px;
+  height: 16px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(
+    180deg,
+    #475569 0%,
+    #1e293b 32%,
+    #0f172a 50%,
+    #1e293b 68%,
+    #475569 100%
+  );
+  border: 1px solid rgba(226, 232, 240, 0.35);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+}
+.vis-guide-cap::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 1.5px;
+  transform: translateY(-50%);
+  background: rgba(241, 245, 249, 0.85);
+  border-radius: 1px;
+}
+.vis-guide-wrap.guide-on .vis-guide-cap,
+.vis-guide-wrap.dragging .vis-guide-cap {
+  border-color: rgba(192, 132, 252, 0.8);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.7), 0 0 10px rgba(168, 85, 247, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.vis-guide-wrap.guide-on .vis-guide-cap::after,
+.vis-guide-wrap.dragging .vis-guide-cap::after {
+  background: #f5d0fe;
+}
+.vis-guide-fader-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #64748b;
+  line-height: 1;
 }
 /* The picture button: an icon the height of its neighbours; it pulses while a picture is being made. */
 .vis-tool-btn.vis-picture-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; align-self: stretch; }

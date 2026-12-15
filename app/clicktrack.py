@@ -73,6 +73,27 @@ def beats_cache_path(audio_path: Path) -> Path:
     return audio_path.with_suffix(".beats.json")
 
 
+def copy_beats_cache(src_audio: Path, dst_audio: Path) -> bool:
+    """Copy a cached beat map to another sample-aligned audio file (such as an instrument
+    stem promoted to a karaoke take), updating the file stamp so the cache hits."""
+    src_cache = beats_cache_path(Path(src_audio))
+    dst_audio = Path(dst_audio)
+    if not src_cache.is_file() or not dst_audio.is_file():
+        return False
+    try:
+        saved = json.loads(src_cache.read_text(encoding="utf-8"))
+        if saved.get("version") != CACHE_VERSION or not isinstance(saved.get("beats"), list):
+            return False
+        saved["stamp"] = _audio_stamp(dst_audio)
+        dst_cache = beats_cache_path(dst_audio)
+        tmp = dst_cache.with_suffix(".beats.tmp")
+        tmp.write_text(json.dumps(saved), encoding="utf-8")
+        tmp.replace(dst_cache)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _audio_stamp(audio_path: Path) -> list[int]:
     st = audio_path.stat()
     return [int(st.st_size), int(st.st_mtime_ns)]

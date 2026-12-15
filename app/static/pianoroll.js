@@ -5061,6 +5061,37 @@
     return count;
   }
 
+  /* Match lyrics onto an ABC string without disturbing any open PianoRoll instance.
+     Uses heard word timings when provided, falling back to melody alignment. */
+  PianoRoll.matchAbcHeadless = function (abcText, lyricsText, heardData) {
+    if (!abcText || !lyricsText || !String(lyricsText).trim()) { return null; }
+    var savedModel = PianoRoll.model;
+    var savedOnChange = PianoRoll.onChange;
+    try {
+      PianoRoll.onChange = null;
+      PianoRoll.model = parseAbc(abcText);
+      var vocalCount = (PianoRoll.model.notes || []).filter(function (n) { return n.voice === 'Vocal'; }).length;
+      if (!vocalCount) { return null; }
+      var matched = 0;
+      if (heardData && Array.isArray(heardData.words) && heardData.words.length) {
+        matched = PianoRoll.matchToHeard(
+          heardData.words,
+          lyricsText,
+          { beats: heardData.beats || [], downbeats: heardData.downbeats || [] },
+          0.6,
+          true
+        );
+      }
+      if (!matched) {
+        PianoRoll.matchSongLyrics(lyricsText, true);
+      }
+      return serializeToAbc(PianoRoll.model);
+    } finally {
+      PianoRoll.model = savedModel;
+      PianoRoll.onChange = savedOnChange;
+    }
+  };
+
   global.PianoRoll = PianoRoll;
   global.buildTimeMap = PianoRoll.buildTimeMap;
   global.parseAbc = parseAbc;

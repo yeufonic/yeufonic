@@ -480,6 +480,7 @@ class Engine:
                         "quick_vae": "Yue2VAEDecodeAudioTiled" in info,
                         # And this one: an engine built without Demucs leaves separation to the app's CPU.
                         "separate": "Yue2Separate" in info,
+                        "separate_models": list(combo_options(info, "Yue2Separate", "model")),
                         "hear": "Yue2Hear" in info,
                         # Lyrics are optional: without Gemma or the node, the button is greyed out.
                         "lyrics": "TextGenerate" in info and config.LYRICS_MODEL in text_models,

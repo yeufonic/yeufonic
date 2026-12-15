@@ -93,6 +93,18 @@
     beatsCache: {},
     beatsInFlight: {},
     abcFetched: {},
+    abcInFlight: {},
+    guideVocalOn: false,
+    guideVocalLevel: 0.33,
+    guideVocalOverrideUrl: null,
+    guideAudio: null,
+    guideAudioSrc: null,
+    guideWired: false,
+    guideLastSeekAt: 0,
+    guideLastRateAt: 0,
+    guideFaderDragging: false,
+    guideSyncCache: {},
+    guideSyncInFlight: {},
 
     // Artwork animation & dynamic motion state
     artX: 0,
@@ -144,6 +156,10 @@
         if (savedLyrics !== null) { this.showLyrics = savedLyrics === '1'; }
         var savedMini = localStorage.getItem('yue2.vis.mini');
         if (savedMini !== null) { this.miniEnabled = savedMini === '1'; }
+        var savedGuideLevel = parseFloat(localStorage.getItem('yue2.vis.guideLevel'));
+        if (isFinite(savedGuideLevel) && savedGuideLevel >= 0 && savedGuideLevel <= 1) {
+          this.guideVocalLevel = Math.round(savedGuideLevel * 100) / 100;
+        }
       } catch (e) { /* ignore storage errors */ }
     },
 
@@ -369,7 +385,9 @@
           modal.classList.remove('idle');
           clearTimeout(idleTimer);
           idleTimer = setTimeout(function () {
-            if (self.isOpen && !$('vis-picture-menu') && !$('picstyle-modal')) { modal.classList.add('idle'); }
+            var guideWrap = $('vis-guide-wrap');
+            var guideBusy = Boolean(self.guideFaderDragging || (guideWrap && guideWrap.matches && guideWrap.matches(':hover')));
+            if (self.isOpen && !$('vis-picture-menu') && !$('picstyle-modal') && !guideBusy) { modal.classList.add('idle'); }
           }, 3200);
         });
 
@@ -437,8 +455,11 @@
         this.resizeFull();
         this.updateTakeInfo();
         this.updateButtonsState();
+        this.updateKaraokeMatchButton();
+        this.syncGuideVocal();
         this.startFull();
       } else {
+        this.stopGuideVocal();
         this.closePictureMenu();
         var picStyle = $('picstyle-modal');
         if (picStyle && modal && modal.contains(picStyle)) {
@@ -749,6 +770,11 @@
       this.updateButtonsState();
       this.updateArtworkDisplay();   // the Artwork and Karaoke scenes draw the stage themselves, so the sleeve steps aside
       this.updateLyricsDisplay();    // Karaoke draws its own full-stage lyrics, so the side sheet steps aside
+      this.updateKaraokeMatchButton();
+      if (mode !== 'karaoke') { this.stopGuideVocal(); } else { this.syncGuideVocal(); }
+      if (mode === 'karaoke' && this.currentTake && this.currentTake.id && !this.hasTimings) {
+        this.ensureTakeDetails(this.currentTake, true);
+      }
     },
 
     cycleArtMode: function () {
@@ -791,6 +817,382 @@
         lyricsBtn.classList.toggle('active', this.showLyrics);
         lyricsBtn.style.display = this.mode === 'karaoke' ? 'none' : '';
       }
+
+      this.updateGuideVocalButton();
+    },
+
+    /* ------------------------------------------------------------- Karaoke Guide Vocal (33% prompt) */
+    activeGuideVocalUrl: function () {
+      if (this.guideVocalOverrideUrl) { return this.guideVocalOverrideUrl; }
+      var take = this.currentTake;
+      if (take && take.id && take.has_guide_vocal) {
+        return '/api/takes/' + encodeURIComponent(take.id) + '/guide-vocal';
+      }
+      return null;
+    },
+
+    setGuideVocalUrl: function (url) {
+      var next = url || null;
+      if (this.guideVocalOverrideUrl === next) { return; }
+      this.guideVocalOverrideUrl = next;
+      if (!this.activeGuideVocalUrl()) {
+        this.guideVocalOn = false;
+        this.stopGuideVocal();
+      } else if (this.guideVocalOn) {
+        this.syncGuideVocal(true);
+      }
+      this.updateGuideVocalButton();
+    },
+
+    setGuideVocalLevel: function (level, persist, autoEnable) {
+      var clamped = Math.max(0, Math.min(1, isFinite(level) ? level : 0.33));
+      clamped = Math.round(clamped * 100) / 100;
+      this.guideVocalLevel = clamped;
+      if (persist) {
+        try { localStorage.setItem('yue2.vis.guideLevel', String(clamped)); } catch (e) {}
+      }
+      if (autoEnable && clamped > 0 && !this.guideVocalOn && this.activeGuideVocalUrl()) {
+        this.guideVocalOn = true;
+        this.syncGuideVocal(true);
+      } else if (this.guideVocalOn && this.guideAudio) {
+        var main = $('audio');
+        var mainVol = (main && isFinite(main.volume)) ? main.volume : 1;
+        this.guideAudio.volume = Math.max(0, Math.min(1, mainVol * clamped));
+      }
+      this.updateGuideVocalButton();
+    },
+
+    ensureGuideVocalButton: function () {
+      var btn = $('vis-btn-guide-vocal');
+      if (btn) { return btn; }
+      var lyricsBtn = $('vis-btn-lyrics');
+      if (!lyricsBtn || !lyricsBtn.parentNode || !document) { return null; }
+
+      var wrap = document.createElement('div');
+      wrap.id = 'vis-guide-wrap';
+      wrap.className = 'vis-guide-wrap';
+
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'vis-btn-guide-vocal';
+      btn.className = 'vis-tool-btn';
+      btn.title = t('Play the original vocal as a sing-along cue (hover to adjust level)');
+      var self = this;
+      btn.addEventListener('click', function () { self.toggleGuideVocal(); });
+      wrap.appendChild(btn);
+
+      // Mixing-desk vertical fader popover shown on hover.
+      var pop = document.createElement('div');
+      pop.id = 'vis-guide-fader-pop';
+      pop.className = 'vis-guide-fader-pop';
+      pop.setAttribute('role', 'group');
+      pop.setAttribute('aria-label', t('Guide vocal level'));
+
+      var desk = document.createElement('div');
+      desk.className = 'vis-guide-desk';
+
+      var readout = document.createElement('div');
+      readout.id = 'vis-guide-level-val';
+      readout.className = 'vis-guide-level-val';
+      desk.appendChild(readout);
+
+      var fader = document.createElement('div');
+      fader.id = 'vis-guide-fader';
+      fader.className = 'vis-guide-fader';
+      fader.setAttribute('role', 'slider');
+      fader.setAttribute('tabindex', '0');
+      fader.setAttribute('aria-label', t('Guide vocal balance'));
+      fader.setAttribute('aria-valuemin', '0');
+      fader.setAttribute('aria-valuemax', '100');
+      fader.title = t('Drag to set guide vocal level (double-click to reset to 33%)');
+
+      var rail = document.createElement('div');
+      rail.className = 'vis-guide-rail';
+
+      var ticks = document.createElement('div');
+      ticks.className = 'vis-guide-ticks';
+      [0, 25, 33, 50, 75, 100].forEach(function (pct) {
+        var tick = document.createElement('span');
+        tick.className = 'vis-guide-tick' + (pct === 33 ? ' is-default' : (pct % 50 === 0 ? ' is-major' : ''));
+        tick.style.bottom = pct + '%';
+        ticks.appendChild(tick);
+      });
+      rail.appendChild(ticks);
+
+      var slot = document.createElement('div');
+      slot.className = 'vis-guide-slot';
+      var fill = document.createElement('div');
+      fill.id = 'vis-guide-fill';
+      fill.className = 'vis-guide-fill';
+      slot.appendChild(fill);
+      rail.appendChild(slot);
+
+      var cap = document.createElement('div');
+      cap.id = 'vis-guide-cap';
+      cap.className = 'vis-guide-cap';
+      rail.appendChild(cap);
+
+      fader.appendChild(rail);
+
+      var levelFromEvent = function (e) {
+        var rect = fader.getBoundingClientRect();
+        var pad = 10;
+        var span = Math.max(1, rect.height - pad * 2);
+        var y = e.clientY - rect.top - pad;
+        return 1 - Math.max(0, Math.min(1, y / span));
+      };
+      fader.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        self.guideFaderDragging = true;
+        wrap.classList.add('dragging');
+        try { fader.setPointerCapture(e.pointerId); } catch (err) {}
+        self.setGuideVocalLevel(levelFromEvent(e), false, true);
+      });
+      fader.addEventListener('pointermove', function (e) {
+        if (!self.guideFaderDragging) { return; }
+        e.preventDefault();
+        self.setGuideVocalLevel(levelFromEvent(e), false, true);
+      });
+      var finishDrag = function (e) {
+        if (!self.guideFaderDragging) { return; }
+        self.guideFaderDragging = false;
+        wrap.classList.remove('dragging');
+        try { fader.releasePointerCapture(e.pointerId); } catch (err) {}
+        self.setGuideVocalLevel(self.guideVocalLevel, true, false);
+      };
+      fader.addEventListener('pointerup', finishDrag);
+      fader.addEventListener('pointercancel', finishDrag);
+      fader.addEventListener('dblclick', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        self.setGuideVocalLevel(0.33, true, false);
+      });
+      fader.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var step = e.deltaY < 0 ? 0.05 : -0.05;
+        self.setGuideVocalLevel(self.guideVocalLevel + step, true, step > 0);
+      }, { passive: false });
+      fader.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          self.setGuideVocalLevel(self.guideVocalLevel + 0.05, true, true);
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          self.setGuideVocalLevel(self.guideVocalLevel - 0.05, true, false);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          self.setGuideVocalLevel(0, true, false);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          self.setGuideVocalLevel(1, true, true);
+        }
+      });
+
+      desk.appendChild(fader);
+
+      var foot = document.createElement('div');
+      foot.className = 'vis-guide-fader-label';
+      foot.textContent = t('Guide');
+      desk.appendChild(foot);
+
+      pop.appendChild(desk);
+      wrap.appendChild(pop);
+
+      lyricsBtn.parentNode.insertBefore(wrap, lyricsBtn);
+      return btn;
+    },
+
+    updateGuideVocalButton: function () {
+      var url = this.activeGuideVocalUrl();
+      var show = Boolean(this.mode === 'karaoke' && url);
+      var btn = $('vis-btn-guide-vocal') || (show ? this.ensureGuideVocalButton() : null);
+      if (!btn) { return; }
+      var wrap = $('vis-guide-wrap');
+      if (wrap) {
+        wrap.style.display = show ? '' : 'none';
+        wrap.classList.toggle('guide-on', Boolean(this.guideVocalOn && show));
+      } else {
+        btn.style.display = show ? '' : 'none';
+      }
+      btn.textContent = t('Guide vocal: {value}', { value: this.guideVocalOn ? t('On') : t('Off') });
+      btn.classList.toggle('active', Boolean(this.guideVocalOn && show));
+      var pct = Math.round(Math.max(0, Math.min(1, this.guideVocalLevel)) * 100);
+      var readout = $('vis-guide-level-val');
+      if (readout) { readout.textContent = pct + '%'; }
+      var fill = $('vis-guide-fill');
+      if (fill) { fill.style.height = pct + '%'; }
+      var cap = $('vis-guide-cap');
+      if (cap) { cap.style.bottom = 'calc(' + pct + '% - 8px)'; }
+      var fader = $('vis-guide-fader');
+      if (fader) { fader.setAttribute('aria-valuenow', String(pct)); }
+    },
+
+    toggleGuideVocal: function () {
+      if (!this.activeGuideVocalUrl()) { return; }
+      this.guideVocalOn = !this.guideVocalOn;
+      if (this.guideVocalOn) {
+        this.syncGuideVocal(true);
+      } else {
+        this.stopGuideVocal();
+      }
+      this.updateGuideVocalButton();
+    },
+
+    wireGuideVocalEvents: function () {
+      if (this.guideWired) { return; }
+      var audio = $('audio');
+      if (!audio) { return; }
+      this.guideWired = true;
+      var self = this;
+      var onHardSync = function () { self.syncGuideVocal(true); };
+      var onSoftSync = function () { self.syncGuideVocal(false); };
+      audio.addEventListener('play', onHardSync);
+      audio.addEventListener('pause', function () { self.stopGuideVocal(); });
+      audio.addEventListener('seeking', function () { self.stopGuideVocal(); });
+      audio.addEventListener('seeked', onHardSync);
+      audio.addEventListener('ratechange', onSoftSync);
+      audio.addEventListener('volumechange', onSoftSync);
+      audio.addEventListener('ended', function () { self.stopGuideVocal(); });
+    },
+
+    stopGuideVocal: function () {
+      if (this.guideAudio) {
+        try { this.guideAudio.pause(); } catch (e) {}
+      }
+    },
+
+    ensureGuideVocalSync: function (takeId) {
+      if (!takeId || this.guideVocalOverrideUrl || typeof fetch !== 'function') { return; }
+      if (Object.prototype.hasOwnProperty.call(this.guideSyncCache, takeId) || this.guideSyncInFlight[takeId]) { return; }
+      this.guideSyncInFlight[takeId] = true;
+      var self = this;
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/guide-vocal/sync')
+        .then(function (res) { return res.ok ? res.json() : { mode: 'exact' }; })
+        .then(function (data) {
+          self.guideSyncCache[takeId] = data || { mode: 'exact' };
+          delete self.guideSyncInFlight[takeId];
+          if (self.guideVocalOn && self.currentTake && self.currentTake.id === takeId) {
+            self.syncGuideVocal(true);
+          }
+        })
+        .catch(function () {
+          self.guideSyncCache[takeId] = { mode: 'exact' };
+          delete self.guideSyncInFlight[takeId];
+        });
+    },
+
+    mapGuideVocalTime: function (takeTime) {
+      var take = this.currentTake;
+      var sync = (!this.guideVocalOverrideUrl && take && take.id) ? this.guideSyncCache[take.id] : null;
+      if (!sync || sync.mode !== 'beats' || !Array.isArray(sync.pairs) || sync.pairs.length < 2) {
+        return { time: takeTime, rate: 1, beatMapped: false };
+      }
+      var pairs = sync.pairs;
+      if (takeTime <= pairs[0][0]) {
+        return { time: pairs[0][1] + (takeTime - pairs[0][0]), rate: 1, beatMapped: true };
+      }
+      var last = pairs[pairs.length - 1];
+      if (takeTime >= last[0]) {
+        return { time: last[1] + (takeTime - last[0]), rate: 1, beatMapped: true };
+      }
+      // Binary search for the bar segment containing takeTime.
+      var lo = 0, hi = pairs.length - 2;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (takeTime < pairs[mid][0]) { hi = mid - 1; }
+        else if (takeTime > pairs[mid + 1][0]) { lo = mid + 1; }
+        else { lo = mid; break; }
+      }
+      var a = pairs[lo], b = pairs[lo + 1];
+      var dt = b[0] - a[0];
+      var ds = b[1] - a[1];
+      if (dt <= 0.001) { return { time: a[1], rate: 1, beatMapped: true }; }
+      var rawRate = ds / dt;
+      var rate = Math.max(0.85, Math.min(1.18, isFinite(rawRate) && rawRate > 0 ? rawRate : 1));
+      var frac = (takeTime - a[0]) / dt;
+      return { time: a[1] + frac * ds, rate: rate, beatMapped: true };
+    },
+
+    syncGuideVocal: function (forceSeek) {
+      var url = this.activeGuideVocalUrl();
+      if (!this.guideVocalOn || !this.isOpen || this.mode !== 'karaoke' || !url) {
+        this.stopGuideVocal();
+        return;
+      }
+      var main = $('audio');
+      if (!main) { return; }
+      if (!this.guideVocalOverrideUrl && this.currentTake && this.currentTake.id) {
+        this.ensureGuideVocalSync(this.currentTake.id);
+      }
+      this.wireGuideVocalEvents();
+      if (!this.guideAudio) {
+        this.guideAudio = new Audio();
+        this.guideAudio.preload = 'auto';
+        try {
+          this.guideAudio.preservesPitch = true;
+          this.guideAudio.mozPreservesPitch = true;
+          this.guideAudio.webkitPreservesPitch = true;
+        } catch (e) {}
+        var selfRef = this;
+        this.guideAudio.addEventListener('loadedmetadata', function () {
+          if (selfRef.guideVocalOn) { selfRef.syncGuideVocal(true); }
+        });
+      }
+      var g = this.guideAudio;
+      if (this.guideAudioSrc !== url) {
+        this.guideAudioSrc = url;
+        g.src = url;
+        forceSeek = true;
+      }
+      var mainVol = isFinite(main.volume) ? main.volume : 1;
+      g.muted = Boolean(main.muted);
+      g.volume = Math.max(0, Math.min(1, mainVol * this.guideVocalLevel));
+      var rawNow = isFinite(main.currentTime) ? main.currentTime : 0;
+      var mapped = this.mapGuideVocalTime(rawNow);
+      var mainRate = (isFinite(main.playbackRate) && main.playbackRate > 0) ? main.playbackRate : 1;
+      var baseRate = Math.max(0.5, Math.min(2.0, mainRate * mapped.rate));
+      var target = mapped.time;
+      var outOfBounds = target < 0 || (isFinite(g.duration) && g.duration > 0 && target >= g.duration - 0.05);
+      if (outOfBounds) {
+        if (!g.paused) { g.pause(); }
+        return;
+      }
+      var nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      var err = target - (g.currentTime || 0);
+      if (forceSeek) {
+        if (g.readyState >= 1 && (!g.seeking || Math.abs(err) > 0.25)) {
+          try {
+            g.currentTime = target;
+            this.guideLastSeekAt = nowMs;
+          } catch (e) {}
+        }
+        if (Math.abs((g.playbackRate || 1) - baseRate) > 0.005) {
+          g.playbackRate = baseRate;
+          this.guideLastRateAt = nowMs;
+        }
+      } else if (!g.seeking && g.readyState >= 1) {
+        if (Math.abs(err) > 0.35 && (nowMs - this.guideLastSeekAt) > 1500) {
+          try {
+            g.currentTime = target;
+            this.guideLastSeekAt = nowMs;
+          } catch (e) {}
+        } else if ((nowMs - this.guideLastRateAt) > 180) {
+          var nudge = Math.abs(err) > 0.025 ? Math.max(-0.06, Math.min(0.06, err * 0.35)) : 0;
+          var desiredRate = Math.max(0.5, Math.min(2.0, baseRate * (1 + nudge)));
+          if (Math.abs((g.playbackRate || 1) - desiredRate) > 0.008) {
+            g.playbackRate = desiredRate;
+            this.guideLastRateAt = nowMs;
+          }
+        }
+      }
+      if (main.paused || main.ended || main.seeking) {
+        if (!g.paused) { g.pause(); }
+      } else if (g.paused && !g.seeking) {
+        g.play().catch(function () {});
+      }
     },
 
     /* ------------------------------------------------------------- Take Metadata & Synced Lyrics */
@@ -800,11 +1202,14 @@
                    this.currentTake.lyrics === take.lyrics &&
                    this.currentTake.abc === take.abc &&
                    this.currentTake.duration === take.duration &&
-                   this.currentTake.art === take.art;
+                   this.currentTake.art === take.art &&
+                   Boolean(this.currentTake.has_guide_vocal) === Boolean(take.has_guide_vocal);
       this.currentTake = take || null;
       if (isSame) { return; }
       if (prevId !== (this.currentTake && this.currentTake.id)) {
         this.closePictureMenu();
+        this.guideVocalOn = false;
+        this.stopGuideVocal();
       }
 
       if (this.currentTake && this.currentTake.id && !this.currentTake.art) {
@@ -816,40 +1221,166 @@
       this.lyricsRenderedForTake = null;
       this.parseLyrics();
       if (this.currentTake && this.currentTake.id) {
-        if (!this.currentTake.abc) {
-          this.ensureTakeDetails(this.currentTake);
+        if (!this.currentTake.abc || !this.hasTimings) {
+          this.ensureTakeDetails(this.currentTake, !this.currentTake.abc);
         } else if (!this.hasLrcTimings && this.parsedAbcModel) {
           this.ensureTakeBeats(this.currentTake);
         }
       }
       if (this.isOpen) {
         this.updateTakeInfo();
+        this.updateKaraokeMatchButton();
+        this.updateGuideVocalButton();
       }
     },
 
-    ensureTakeDetails: function (take) {
-      if (!take || !take.id || this.abcFetched[take.id] || typeof fetch !== 'function') { return; }
-      this.abcFetched[take.id] = true;
+    onScoreSaved: function (takeId, abcVal) {
+      if (!takeId) { return; }
+      delete this.abcFetched[takeId];
+      if (!this.currentTake || this.currentTake.id !== takeId) { return; }
+      this.currentTake.abc = abcVal || '';
+      if (this.currentTake.abc) { this.abcFetched[takeId] = true; }
+      this.lyricsRenderedForTake = null;
+      this.parseLyrics();
+      if (!this.hasLrcTimings && this.parsedAbcModel) {
+        this.ensureTakeBeats(this.currentTake);
+      }
+      if (this.isOpen) {
+        this.updateLyricsDisplay();
+        this.updateKaraokeMatchButton();
+      }
+    },
+
+    ensureKaraokeMatchButton: function () {
+      var btn = $('vis-karaoke-match-btn');
+      if (btn) { return btn; }
+      var modal = $('visualizer-modal');
+      if (!modal || !document) { return null; }
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'vis-karaoke-match-btn';
+      btn.className = 'vis-karaoke-match-btn hidden';
+      btn.textContent = trText('Match lyrics');
       var self = this;
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        self.matchCurrentTakeLyrics();
+      });
+      modal.appendChild(btn);
+      return btn;
+    },
+
+    updateKaraokeMatchButton: function () {
+      var btn = $('vis-karaoke-match-btn') || (this.isOpen && this.mode === 'karaoke' ? this.ensureKaraokeMatchButton() : null);
+      if (!btn) { return; }
+      var take = this.currentTake;
+      var canMatch = Boolean(
+        this.isOpen &&
+        this.mode === 'karaoke' &&
+        !this.hasTimings &&
+        take && take.id &&
+        take.lyrics && String(take.lyrics).trim() &&
+        take.abc && String(take.abc).trim() &&
+        window && window.PianoRoll && typeof window.PianoRoll.matchAbcHeadless === 'function'
+      );
+      btn.classList.toggle('hidden', !canMatch);
+      if (canMatch && !this.matchingLyrics) {
+        btn.disabled = false;
+        btn.textContent = trText('Match lyrics');
+      }
+    },
+
+    matchCurrentTakeLyrics: async function () {
+      var take = this.currentTake;
+      if (!take || !take.id || !take.abc || !take.lyrics || this.matchingLyrics) { return; }
+      if (!window || !window.PianoRoll || typeof window.PianoRoll.matchAbcHeadless !== 'function') { return; }
+      var btn = this.ensureKaraokeMatchButton();
+      this.matchingLyrics = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = trText('Matching lyrics…');
+      }
+      try {
+        var heard = null;
+        if (take.source_id && typeof fetch === 'function') {
+          try {
+            var hRes = await fetch('/api/sources/' + encodeURIComponent(take.source_id) + '/heard-words');
+            if (hRes.ok) { heard = await hRes.json(); }
+          } catch (e) { /* fall back to melody */ }
+        }
+        var updatedAbc = window.PianoRoll.matchAbcHeadless(take.abc, take.lyrics, heard);
+        if (!updatedAbc) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = trText('No vocal notes in score');
+          }
+          return;
+        }
+        if (typeof window.api === 'function') {
+          await window.api('/api/takes/' + encodeURIComponent(take.id) + '/score', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ abc: updatedAbc })
+          });
+        }
+        this.onScoreSaved(take.id, updatedAbc);
+        if (typeof window.loadTakes === 'function') { window.loadTakes(); }
+        if (window.toast) { window.toast(trText('Lyrics matched to score')); }
+      } catch (err) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = trText('Match lyrics');
+        }
+        if (window.statusLine) {
+          window.statusLine((err && err.message) || trText('Could not match lyrics'), 'bad');
+        }
+      } finally {
+        this.matchingLyrics = false;
+        this.updateKaraokeMatchButton();
+      }
+    },
+
+    ensureTakeDetails: function (take, force) {
+      if (!take || !take.id || typeof fetch !== 'function') { return; }
       var takeId = take.id;
+      if (this.abcInFlight[takeId]) { return; }
+      if (!force && this.abcFetched[takeId]) { return; }
+      this.abcInFlight[takeId] = true;
+      var self = this;
       fetch('/api/takes/' + encodeURIComponent(takeId))
         .then(function (res) { return res.ok ? res.json() : null; })
         .then(function (full) {
-          if (!full || !self.currentTake || self.currentTake.id !== takeId) { return; }
+          delete self.abcInFlight[takeId];
+          if (!full) { return; }
+          // Only cache once a real ABC score exists; a song still planning returns empty abc.
+          if (full.abc) { self.abcFetched[takeId] = true; }
+          if (!self.currentTake || self.currentTake.id !== takeId) { return; }
           var changed = false;
-          if (full.abc && !self.currentTake.abc) { self.currentTake.abc = full.abc; changed = true; }
-          if (full.lyrics && !self.currentTake.lyrics) { self.currentTake.lyrics = full.lyrics; changed = true; }
+          if (full.abc && full.abc !== self.currentTake.abc) { self.currentTake.abc = full.abc; changed = true; }
+          if (full.lyrics && full.lyrics !== self.currentTake.lyrics) { self.currentTake.lyrics = full.lyrics; changed = true; }
           if (full.duration && !self.currentTake.duration) { self.currentTake.duration = full.duration; changed = true; }
-          if (changed) {
+          if (typeof full.has_guide_vocal === 'boolean') {
+            self.currentTake.has_guide_vocal = full.has_guide_vocal;
+          }
+          if (changed || (!self.hasTimings && self.currentTake.abc)) {
             self.lyricsRenderedForTake = null;
             self.parseLyrics();
             if (!self.hasLrcTimings && self.parsedAbcModel) {
               self.ensureTakeBeats(self.currentTake);
             }
-            if (self.isOpen) { self.updateLyricsDisplay(); }
+            if (self.isOpen) {
+              self.updateLyricsDisplay();
+              self.updateKaraokeMatchButton();
+              self.updateGuideVocalButton();
+            }
+          } else if (self.isOpen) {
+            self.updateKaraokeMatchButton();
+            self.updateGuideVocalButton();
           }
         })
-        .catch(function () {});
+        .catch(function () {
+          delete self.abcInFlight[takeId];
+        });
     },
 
     getCachedBeats: function (takeId) {
@@ -1981,7 +2512,7 @@
       // one deep.
       var bar = 2 * this.barSeconds(take);
       var audio = $('audio');
-      var at = audio && isFinite(audio.currentTime) ? audio.currentTime : t;
+      var at = this._exportTime != null ? this._exportTime : (audio && isFinite(audio.currentTime) ? audio.currentTime : t);
       var breath = 0.5 + 0.5 * Math.cos(2 * Math.PI * ((at % bar) / bar));
       var loud = Math.min(1, (this.bassEnergy || 0) * 0.7 + (this.midEnergy || 0) * 0.6);
       // Taken slowly: about 1.5 a second, the 0.025 a frame it was tuned at on a 60 Hz screen, whatever the screen.
@@ -2190,8 +2721,8 @@
     },
 
     drawArtMotion: function (ctx, w, h, now, art, cover, swell, shift) {
-      var kind = this.artMotion();
-      if (kind === 'breath') { return; }
+      var kind = this._exportMotion || this.artMotion();
+      if (kind === 'breath' || kind === 'none') { return; }
       var t = now / 1000;
       var bass = this.bassEnergy || 0, mid = this.midEnergy || 0, treble = this.trebleEnergy || 0;
       var hue = ((art.hue + shift) % 360 + 360) % 360;
@@ -2267,6 +2798,22 @@
       } else if (kind === 'depth') {
         // Two more copies of the blurred picture at other sizes, turning slowly against each other: the backdrop
         // gains depth and keeps moving.
+        if (!art || !art.blur) {
+          ctx.globalCompositeOperation = 'lighter';
+          for (var dl = 0; dl < 2; dl++) {
+            var dcx = cover.cx + Math.sin(t * (0.28 + dl * 0.14) + dl * 2.1) * w * 0.18;
+            var dcy = cover.cy + Math.cos(t * (0.22 + dl * 0.11) + dl * 1.3) * h * 0.16;
+            var dr = Math.max(w, h) * (0.36 + dl * 0.14 + swell * 0.06);
+            var dc = pal[dl % pal.length];
+            var dg = ctx.createRadialGradient(dcx, dcy, 0, dcx, dcy, dr);
+            dg.addColorStop(0, 'rgba(' + dc.join(',') + ',' + (0.16 + bass * 0.12).toFixed(3) + ')');
+            dg.addColorStop(1, 'rgba(' + dc.join(',') + ',0)');
+            ctx.fillStyle = dg;
+            ctx.fillRect(0, 0, w, h);
+          }
+          ctx.restore();
+          return;
+        }
         var layers = [[1.7, 0.010, 0.22], [1.1, -0.016, 0.16]];
         ctx.globalCompositeOperation = 'screen';
         for (var l = 0; l < layers.length; l++) {
@@ -2392,6 +2939,7 @@
     },
 
     drawWaveStrip: function (ctx, w, h, now) {
+      if (this._exporting) { return; }
       var take = this.currentTake;
       var strip = this.waveStrip;
       if (!take || !strip || strip.id !== take.id || !strip.peaks) { return; }
@@ -3052,21 +3600,54 @@
         ctx.fillRect(0, 0, w, h);
         this.drawArtMotionLabel(ctx, w, now);
       } else {
-        var bg = ctx.createLinearGradient(0, 0, 0, h);
-        bg.addColorStop(0, '#070914');
-        bg.addColorStop(0.5, '#111026');
-        bg.addColorStop(1, '#060710');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
-
-        var ambient = ctx.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.46, Math.max(w, h) * 0.55);
-        ambient.addColorStop(0, 'rgba(123, 92, 255, ' + (0.10 + bass * 0.12).toFixed(3) + ')');
-        ambient.addColorStop(0.55, 'rgba(236, 72, 153, ' + (0.04 + bass * 0.06).toFixed(3) + ')');
-        ambient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = ambient;
-        ctx.fillRect(0, 0, w, h);
+        this.drawKaraokeStageBackdrop(ctx, w, h, now, bass, take, this._exportMotion || 'breath', null);
       }
 
+      var audio = $('audio');
+      var curTime = this._exportTime != null ? this._exportTime : (audio && isFinite(audio.currentTime) ? audio.currentTime : 0);
+      if (!this._exporting && this.guideVocalOn) { this.syncGuideVocal(false); }
+      this.renderKaraokeOverlay(ctx, w, h, now, curTime, take, false);
+    },
+
+    drawKaraokeStageBackdrop: function (ctx, w, h, now, bass, take, motionKind, art) {
+      if (motionKind === 'none') {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+        return;
+      }
+      var bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#070914');
+      bg.addColorStop(0.5, '#111026');
+      bg.addColorStop(1, '#060710');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      var ambient = ctx.createRadialGradient(w * 0.5, h * 0.46, 0, w * 0.5, h * 0.46, Math.max(w, h) * 0.55);
+      ambient.addColorStop(0, 'rgba(123, 92, 255, ' + (0.10 + bass * 0.12).toFixed(3) + ')');
+      ambient.addColorStop(0.55, 'rgba(236, 72, 153, ' + (0.04 + bass * 0.06).toFixed(3) + ')');
+      ambient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = ambient;
+      ctx.fillRect(0, 0, w, h);
+
+      if (motionKind && motionKind !== 'breath' && motionKind !== 'none') {
+        var synthArt = art || {
+          hue: 265,
+          blur: null,
+          palette: [[167, 139, 250], [236, 72, 153], [56, 189, 248], [253, 224, 71]]
+        };
+        var t = now / 1000;
+        var bar = 2 * this.barSeconds(take);
+        var at = this._exportTime != null ? this._exportTime : t;
+        var swell = (0.5 + 0.5 * Math.cos(2 * Math.PI * ((at % bar) / bar))) * (0.35 + bass * 0.65);
+        var shift = Math.round(Math.sin(t * 0.05) * 45);
+        var prevMotion = this._exportMotion;
+        this._exportMotion = motionKind;
+        this.drawArtMotion(ctx, w, h, now, synthArt, this.screenMiddle(w, h), swell, shift);
+        this._exportMotion = prevMotion;
+      }
+    },
+
+    renderKaraokeOverlay: function (ctx, w, h, now, curTime, take, forExport) {
       // Soft radial vignette for high-contrast stage focus
       var vig = ctx.createRadialGradient(w * 0.5, h * 0.48, Math.min(w, h) * 0.22, w * 0.5, h * 0.48, Math.max(w, h) * 0.78);
       vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
@@ -3075,14 +3656,11 @@
       ctx.fillRect(0, 0, w, h);
 
       var bandH = Math.max(14, Math.min(26, h * 0.032));
-      var stripTop = h - 2 * bandH - 62;
-      var topY = Math.max(86, h * 0.11);
+      var stripTop = forExport ? (h - Math.max(76, h * 0.115)) : (h - 2 * bandH - 62);
+      var topY = forExport ? Math.max(52, h * 0.075) : Math.max(86, h * 0.11);
       var stageH = Math.max(180, stripTop - topY - 16);
       var cx = w * 0.5;
       var stageMidY = topY + stageH * 0.52;
-
-      var audio = $('audio');
-      var curTime = audio && isFinite(audio.currentTime) ? audio.currentTime : 0;
 
       // Empty / untimed state
       if (!this.hasTimings || !this.lyricsLines || !this.lyricsLines.length) {
@@ -3090,19 +3668,24 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         var hasPlain = this.lyricsLines && this.lyricsLines.length > 0;
+        var hasScore = Boolean(take && take.abc && String(take.abc).trim());
         var msg = hasPlain ? trText('No synced lyric timings for this take') : trText('No lyrics for this take');
-        var sub = hasPlain ? trText('Open Piano Roll to match lyrics to the score') : '';
+        var sub = (hasPlain && !hasScore) ? trText('This take has no score to sync lyrics to') : '';
+        var showMatchBtn = Boolean(!forExport && hasPlain && hasScore);
         ctx.font = '600 ' + Math.round(clamp(w * 0.024, 18, 30)) + 'px system-ui, -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
-        ctx.fillText(msg, cx, stageMidY - (sub ? 16 : 0));
+        ctx.fillText(msg, cx, stageMidY - (sub || showMatchBtn ? 24 : 0));
         if (sub) {
           ctx.font = '500 ' + Math.round(clamp(w * 0.015, 13, 18)) + 'px system-ui, -apple-system, sans-serif';
           ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-          ctx.fillText(sub, cx, stageMidY + 22);
+          ctx.fillText(sub, cx, stageMidY + 18);
         }
         ctx.restore();
-        this.loadWaveStrip(take);
-        this.drawWaveStrip(ctx, w, h, now);
+        if (!forExport) {
+          this.updateKaraokeMatchButton();
+          this.loadWaveStrip(take);
+          this.drawWaveStrip(ctx, w, h, now);
+        }
         return;
       }
 
@@ -3358,9 +3941,150 @@
         ctx.restore();
       }
 
-      // Bottom seekable waveform strip
-      this.loadWaveStrip(take);
-      this.drawWaveStrip(ctx, w, h, now);
+      // Bottom seekable waveform strip (live visualizer only)
+      if (!forExport) {
+        this.loadWaveStrip(take);
+        this.drawWaveStrip(ctx, w, h, now);
+      }
+    },
+
+    /* Offline Karaoke video frame renderer (used by karaoke-video.js).
+       Draws the chosen background (backdrop / artwork / visualizer), the exact
+       Karaoke 3-line lyrics stage, and the burned-in bottom title & countdown bar. */
+    renderKaraokeExportFrame: function (ctx, w, h, frame, opts) {
+      var curTime = frame.curTime || 0;
+      var duration = Math.max(0.1, frame.duration || 0.1);
+      var now = curTime * 1000;
+      var take = this.currentTake;
+      this._exporting = true;
+      this._exportTime = curTime;
+      this.dataFreq = frame.dataFreq;
+      this.dataTime = frame.dataTime;
+      this.bassEnergy = frame.bass || 0;
+      this.midEnergy = frame.mid || 0;
+      this.trebleEnergy = frame.treble || 0;
+      this.beatDetected = Boolean(frame.beatDetected);
+      this.beatImpulse = frame.beatImpulse || 0;
+      this.lastTime = now;
+
+      var bgType = (opts && opts.bgType) || 'backdrop';
+      var backdrop = (opts && opts.backdrop) || 'dust';
+      var visMode = (opts && opts.visualizer) || 'wave';
+      var art = opts && opts.artScene ? opts.artScene : null;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (bgType === 'none') {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+      } else if (bgType === 'artwork' && art && art.ready) {
+        var back = this.drawArtBackdrop(ctx, w, h, now, art, take);
+        this._exportMotion = backdrop;
+        this.drawArtMotion(ctx, w, h, now, art, this.screenMiddle(w, h), back.swell, back.shift);
+        this._exportMotion = null;
+        ctx.fillStyle = 'rgba(6, 7, 14, 0.50)';
+        ctx.fillRect(0, 0, w, h);
+      } else if (bgType === 'visualizer') {
+        var prevMode = this.mode;
+        this.mode = visMode;
+        this._exportMotion = backdrop;
+        switch (visMode) {
+          case 'yeufonic': this.renderYeufonic(ctx, w, h, now); break;
+          case 'aurora': this.renderAurora(ctx, w, h, now); break;
+          case 'cosmic': this.renderCosmic(ctx, w, h, now); break;
+          case 'kaleidoscope': this.renderKaleidoscope(ctx, w, h, now); break;
+          case 'grid': this.renderGrid(ctx, w, h, now); break;
+          case 'liquid': this.renderLiquid(ctx, w, h, now); break;
+          case 'swarm': this.renderSwarm(ctx, w, h, now); break;
+          case 'bars': this.renderBars(ctx, w, h, now); break;
+          case 'wave':
+          default: this.renderWave(ctx, w, h, now); break;
+        }
+        this._exportMotion = null;
+        this.mode = prevMode;
+        ctx.fillStyle = 'rgba(6, 7, 14, 0.44)';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        this.drawKaraokeStageBackdrop(ctx, w, h, now, this.bassEnergy, take, backdrop, art && art.ready ? art : null);
+      }
+
+      this.renderKaraokeOverlay(ctx, w, h, now, curTime, take, true);
+      this.drawKaraokeExportFooter(ctx, w, h, curTime, duration, take, opts || {});
+
+      this._exporting = false;
+      this._exportTime = null;
+    },
+
+    drawKaraokeExportFooter: function (ctx, w, h, curTime, duration, take, opts) {
+      var showTitle = opts.showTitle !== false;
+      var showTimer = opts.showTimer !== false;
+      var frac = clamp(curTime / Math.max(0.1, duration), 0, 1);
+
+      // Subtle dark footer gradient so burned-in text stays crisp over any scene
+      if (showTitle || showTimer) {
+        var fGrad = ctx.createLinearGradient(0, h - Math.max(88, h * 0.13), 0, h);
+        fGrad.addColorStop(0, 'rgba(4, 6, 12, 0)');
+        fGrad.addColorStop(1, 'rgba(4, 6, 12, 0.72)');
+        ctx.fillStyle = fGrad;
+        ctx.fillRect(0, h - Math.max(88, h * 0.13), w, Math.max(88, h * 0.13));
+      }
+
+      // Slim song progress bar along the bottom edge
+      var barH = Math.max(4, Math.round(h * 0.0055));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(0, h - barH, w, barH);
+      if (frac > 0.001) {
+        var bGrad = ctx.createLinearGradient(0, 0, w, 0);
+        bGrad.addColorStop(0, '#a855f7');
+        bGrad.addColorStop(0.65, '#ec4899');
+        bGrad.addColorStop(1, '#fde047');
+        ctx.fillStyle = bGrad;
+        ctx.fillRect(0, h - barH, Math.max(2, w * frac), barH);
+      }
+
+      if (!showTitle && !showTimer) { return; }
+
+      var padX = Math.round(clamp(w * 0.036, 28, 64));
+      var textY = h - barH - Math.round(clamp(h * 0.036, 24, 42));
+      var titleSize = Math.round(clamp(h * 0.028, 18, 32));
+      var timerSize = Math.round(clamp(h * 0.027, 18, 30));
+
+      ctx.save();
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 10;
+
+      if (showTitle) {
+        var title = (take && take.title) || '';
+        if (title) {
+          ctx.font = '600 ' + titleSize + 'px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+          ctx.textAlign = showTimer ? 'left' : 'center';
+          var maxW = showTimer ? (w - padX * 2 - timerSize * 5.5) : (w - padX * 2);
+          var drawn = title;
+          while (drawn.length > 4 && ctx.measureText(drawn).width > maxW) {
+            drawn = drawn.slice(0, -2) + '\u2026';
+          }
+          ctx.fillText(drawn, showTimer ? padX : w * 0.5, textY);
+        }
+      }
+
+      if (showTimer) {
+        var rem = Math.max(0, Math.ceil(duration - curTime));
+        var mins = Math.floor(rem / 60);
+        var secsRem = rem % 60;
+        var label = '-' + mins + ':' + (secsRem < 10 ? '0' : '') + secsRem;
+        var nearEnd = rem <= 15 && rem > 0;
+        ctx.font = '700 ' + timerSize + 'px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = nearEnd ? '#fde047' : 'rgba(226, 232, 240, 0.86)';
+        if (nearEnd) {
+          ctx.shadowColor = 'rgba(253, 224, 71, 0.55)';
+          ctx.shadowBlur = 14;
+        }
+        ctx.fillText(label, w - padX, textY);
+      }
+      ctx.restore();
     },
 
     /* ------------------------------------------------------------- Mini Player Backdrop */
