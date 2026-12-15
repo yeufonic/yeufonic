@@ -53,7 +53,7 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **Vozes gravadas:** treine uma voz a partir do seu próprio canto ou do cantor de um corpus, e faça qualquer take ser cantado com ela (Docker e Windows); veja [Vozes gravadas](#recorded-voices).
 - **Jam:** dê outra volta nos seus takes sem parar a música: mude o som, o clima, o andamento ou quem canta, gere passagens curtas que mantêm a melodia e os acordes da música, e fique com a que você gostar; veja [Jam](#jam).
 - **Refinar:** tire de qualquer take os artefatos que um render neural pode deixar (guinchos, assobios, um brilho vítreo, chiado), e compare o original, o take refinado e o que foi retirado, com um espectrograma e loops que seguem os ajustes enquanto você os muda; veja [Refinar](app/static/guides/pt-BR.md#refine).
-- **Karaokê (experimental):** gere bases de acompanhamento de covers sem voz principal ou promova qualquer stem `instruments` separado a um take de karaokê, filtre-os separadamente na biblioteca, cante junto com o visualizador **Karaokê** (incluindo uma guia opcional de **Voz guia** com um fader de balanço estilo mesa de som ao passar o cursor) e exporte **vídeos MP4 de karaokê** sincronizados com fundos personalizados, títulos e contagens regressivas; veja [Bases de karaokê](app/static/guides/pt-BR.md#karaoke-backing-tracks-experimental).
+- **Karaokê (experimental):** gere bases de acompanhamento de covers sem voz principal ou promova qualquer stem `instruments` separado a um take de karaokê, filtre-os separadamente na biblioteca, alinhe as letras diretamente à forma de onda vocal em mais de 1.130 idiomas com **Sincronizar com o áudio** (MMS-FA + uroman), cante junto com o visualizador **Karaokê** (incluindo uma guia opcional de **Voz guia** com um fader de balanço estilo mesa de som ao passar o cursor) e exporte **vídeos MP4 de karaokê** sincronizados com fundos personalizados, títulos e contagens regressivas; veja [Bases de karaokê](app/static/guides/pt-BR.md#karaoke-backing-tracks-experimental).
 - **Letras:** rascunhe a partir de uma frase, ou extraia de uma gravação.
 - **Duetos:** indique um homem, uma mulher ou os dois para quaisquer versos da letra, e a melodia é escrita onde aquela voz canta.
 - **Idiomas:** o app e o guia do usuário em quinze idiomas, traduzidos automaticamente: inglês (EUA e Reino Unido), chinês simplificado e tradicional, japonês, coreano, alemão, holandês, francês, italiano, russo, espanhol (Espanha e América Latina) e português (Brasil e Portugal).
@@ -1176,6 +1176,9 @@ lançada.
   codificador de conteúdo, o rastreador de afinação (RMVPE) e os pesos base dele, para as vozes gravadas. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) de KitsuneX07, incluído com o RVC, e o modelo vocal BS-Roformer
   de viperx junto com o modelo Mel-Band RoFormer Karaoke de aufr33/viperx para separação vocal e stems de karaokê. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) da Meta AI (CC BY-NC 4.0) combinado com
+  [uroman](https://github.com/isi-nlp/uroman) de Ulf Hermjakob / USC ISI (Apache 2.0) para alinhamento multilíngue
+  de letras pela forma de onda.
 - [abcjs](https://github.com/paulrosen/abcjs) de Paul Rosen e Gregory Dyke, para a notação em pauta.
   MIT, incluído em `app/static/` para funcionar offline.
 

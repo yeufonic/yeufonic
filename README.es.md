@@ -53,7 +53,7 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **Voces grabadas:** entrena una voz a partir de tu propio canto o del cantante de un corpus, y haz que cualquier toma se cante con ella (Docker y Windows); consulta [Voces grabadas](#recorded-voices).
 - **Jam:** dale otra vuelta a tus tomas sin parar la música: cambia el sonido, el ambiente, el tempo o el cantante, lanza pasadas cortas que conservan la melodía y los acordes de la canción, y quédate con la que te guste; consulta [Jam](#jam).
 - **Refinar:** quita de cualquier toma los artefactos que puede dejar un render neuronal (chirridos, silbidos, un brillo vidrioso, siseo), y compara el original, la toma refinada y lo que se quitó, con un espectrograma y bucles que siguen los ajustes mientras los cambias; consulta [Refinar](app/static/guides/es-ES.md#refine).
-- **Karaoke (experimental):** genera pistas de acompañamiento para versiones sin voz principal o convierte cualquier stem `instruments` separado en una toma de karaoke, fíltralas por separado en la biblioteca, canta con el visualizador **Karaoke** (incluyendo una señal opcional de **Voz guía** con un fader de balance estilo mesa de mezclas al pasar el cursor) y exporta **vídeos MP4 de karaoke** sincronizados con fondos personalizados, títulos y cuentas atrás; consulta [Pistas de karaoke](app/static/guides/es-ES.md#karaoke-backing-tracks-experimental).
+- **Karaoke (experimental):** genera pistas de acompañamiento para versiones sin voz principal o convierte cualquier stem `instruments` separado en una toma de karaoke, fíltralas por separado en la biblioteca, alinea las letras directamente a la forma de onda vocal en más de 1.130 idiomas con **Sincronizar con el audio** (MMS-FA + uroman), canta con el visualizador **Karaoke** (incluyendo una señal opcional de **Voz guía** con un fader de balance estilo mesa de mezclas al pasar el cursor) y exporta **vídeos MP4 de karaoke** sincronizados con fondos personalizados, títulos y cuentas atrás; consulta [Pistas de karaoke](app/static/guides/es-ES.md#karaoke-backing-tracks-experimental).
 - **Letras:** créalas a partir de una frase o extráelas de una grabación.
 - **Dúos:** asigna un hombre, una mujer o ambos a cualquier verso de la letra, y la melodía se escribe donde canta esa voz.
 - **Idiomas:** la aplicación y su guía de usuario en quince idiomas, traducidas automáticamente: inglés (EE. UU. y Reino Unido), chino simplificado y tradicional, japonés, coreano, alemán, neerlandés, francés, italiano, ruso, español (España y Latinoamérica) y portugués (Brasil y Portugal).
@@ -1177,6 +1177,9 @@ prepara una versión.
   codificador de contenido, su detector de tono (RMVPE) y sus pesos base, para las voces grabadas. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) de KitsuneX07, incluido con RVC, y el modelo vocal BS-Roformer
   de viperx junto con el modelo Mel-Band RoFormer Karaoke de aufr33/viperx para separación vocal y stems de karaoke. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) de Meta AI (CC BY-NC 4.0) combinado con
+  [uroman](https://github.com/isi-nlp/uroman) de Ulf Hermjakob / USC ISI (Apache 2.0) para la alineación multilingüe
+  de letras con la forma de onda.
 - [abcjs](https://github.com/paulrosen/abcjs) de Paul Rosen y Gregory Dyke, para la notación en pentagrama.
   MIT, incluido en `app/static/` para que funcione sin conexión.
 

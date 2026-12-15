@@ -51,7 +51,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Recorded voices:** train a voice from your own singing or a corpus's singer, and have any take sung in it (Docker and Windows); see [Recorded voices](#recorded-voices).
 - **Jam:** give your takes another spin without stopping the music: change the sound, mood, tempo or singer, roll short passes that keep the song's melody and chords, and keep the one you like; see [Jam](#jam).
 - **Refine:** clean the artefacts a neural render can leave (squeaks, whistles, a glassy shimmer, hiss) out of any take, and compare the original, the refined take and what was taken out, with a spectrogram and loops that follow the settings as you change them; see [Refine](app/static/guide.md#refine).
-- **Karaoke (experimental):** render cover backing tracks without a lead vocal or promote any separated `instruments` stem into a karaoke take, filter them separately in the library, sing along with the **Karaoke** visualiser (including an optional **Guide vocal** cue with a hover mixing-desk balance fader), and export synced **Karaoke MP4 videos** with custom backgrounds, titles, and countdown timers; see [Karaoke backing tracks](app/static/guide.md#karaoke-backing-tracks-experimental).
+- **Karaoke (experimental):** render cover backing tracks without a lead vocal or promote any separated `instruments` stem into a karaoke take, filter them separately in the library, force-align lyrics directly to the vocal waveform across 1,130+ languages with **Sync to audio** (MMS-FA + uroman), sing along with the **Karaoke** visualiser (including an optional **Guide vocal** cue with a hover mixing-desk balance fader), and export synced **Karaoke MP4 videos** with custom backgrounds, titles, and countdown timers; see [Karaoke backing tracks](app/static/guide.md#karaoke-backing-tracks-experimental).
 - **Lyrics:** draft them from a sentence, or extract them from a recording.
 - **Duets:** cue a man, a woman or both for any lines of the lyrics, and the melody is set where that voice sings.
 - **Languages:** the app and its user guide in sixteen languages, machine-translated: English (US and UK), Simplified and Traditional Chinese, Japanese, Korean, German, Dutch, French, Italian, Russian, Spanish (Spain and Latin America), Portuguese (Brazil and Portugal) and Arabic.
@@ -1144,6 +1144,9 @@ cut.
   content encoder, pitch tracker (RMVPE) and base weights, for recorded voices. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) by KitsuneX07, bundled with RVC, and the BS-Roformer vocal model
   by viperx and Mel-Band RoFormer Karaoke model by aufr33/viperx for vocal separation and karaoke stems. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) by Meta AI (CC BY-NC 4.0) paired with
+  [uroman](https://github.com/isi-nlp/uroman) by Ulf Hermjakob / USC ISI (Apache 2.0) for multilingual waveform lyric
+  alignment.
 - [abcjs](https://github.com/paulrosen/abcjs) by Paul Rosen and Gregory Dyke, for staff notation.
   MIT, vendored in `app/static/` so it works offline.
 

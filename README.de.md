@@ -53,7 +53,7 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Aufgenommene Stimmen:** eine Stimme aus deinem eigenen Gesang oder dem Sänger eines Korpus trainieren und jeden Take darin singen lassen (Docker und Windows); siehe [Aufgenommene Stimmen](#recorded-voices).
 - **Jam:** gib deinen Takes eine neue Wendung, ohne die Musik anzuhalten: Klang, Stimmung, Tempo oder Stimme ändern, kurze Durchgänge erzeugen, die Melodie und Akkorde des Songs behalten, und den behalten, der dir gefällt; siehe [Jam](#jam).
 - **Verfeinern:** entferne die Artefakte, die ein neuronaler Render hinterlassen kann (Quietschen, Pfeifen, gläsernes Schimmern, Rauschen), aus jedem Take, und vergleiche Original, verfeinerten Take und das Entfernte, mit einem Spektrogramm und Schleifen, die den Einstellungen folgen, während du sie änderst; siehe [Verfeinern](app/static/guides/de-DE.md#refine).
-- **Karaoke (experimentell):** Erstelle Cover-Begleitspuren ohne Hauptgesang oder wandle jeden abgetrennten `instruments`-Stem in einen Karaoke-Take um, filtere sie getrennt in der Bibliothek, singe mit dem **Karaoke**-Visualizer (einschließlich eines optionalen **Hilfsgesang**-Cues mit Mischpult-Balance-Fader beim Überfahren) und exportiere synchronisierte **Karaoke-MP4-Videos** mit eigenen Hintergründen, Titeln und Countdown-Timern; siehe [Karaoke-Begleitspuren](app/static/guides/de-DE.md#karaoke-backing-tracks-experimental).
+- **Karaoke (experimentell):** Erstelle Cover-Begleitspuren ohne Hauptgesang oder wandle jeden abgetrennten `instruments`-Stem in einen Karaoke-Take um, filtere sie getrennt in der Bibliothek, richte Liedtexte mit **Mit Audio synchronisieren** (MMS-FA + uroman) über mehr als 1.130 Sprachen direkt an der Gesangswellenform aus, singe mit dem **Karaoke**-Visualizer (einschließlich eines optionalen **Hilfsgesang**-Cues mit Mischpult-Balance-Fader beim Überfahren) und exportiere synchronisierte **Karaoke-MP4-Videos** mit eigenen Hintergründen, Titeln und Countdown-Timern; siehe [Karaoke-Begleitspuren](app/static/guides/de-DE.md#karaoke-backing-tracks-experimental).
 - **Songtexte:** aus einem Satz entwerfen oder aus einer Aufnahme heraushören.
 - **Duette:** einen Mann, eine Frau oder beide für beliebige Zeilen des Textes vorsehen; die Melodie wird dort gesetzt, wo diese Stimme singt.
 - **Sprachen:** die App und ihre Anleitung in fünfzehn Sprachen, maschinell übersetzt: Englisch (USA und UK), vereinfachtes und traditionelles Chinesisch, Japanisch, Koreanisch, Deutsch, Niederländisch, Französisch, Italienisch, Russisch, Spanisch (Spanien und Lateinamerika) und Portugiesisch (Brasilien und Portugal).
@@ -1176,6 +1176,9 @@ erstellt wird.
   Inhalts-Encoder, Tonhöhentracker (RMVPE) und Basisgewichten, für aufgenommene Stimmen. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) von KitsuneX07, mit RVC gebündelt, sowie das BS-Roformer-Gesangsmodell
   von viperx und das Mel-Band-RoFormer-Karaoke-Modell von aufr33/viperx für Gesangstrennung und Karaoke-Stems. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) von Meta AI (CC BY-NC 4.0) kombiniert mit
+  [uroman](https://github.com/isi-nlp/uroman) von Ulf Hermjakob / USC ISI (Apache 2.0) für die mehrsprachige
+  Liedtextausrichtung an der Wellenform.
 - [abcjs](https://github.com/paulrosen/abcjs) von Paul Rosen und Gregory Dyke, für die Notenschrift.
   MIT, in `app/static/` eingebunden, damit es offline funktioniert.
 

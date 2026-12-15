@@ -145,6 +145,27 @@ differ, the publisher's terms apply.
   fallback (either must match the same SHA-256 checksum).
 - Official licence: [Beat This! LICENSE](https://github.com/CPJKU/beat_this/blob/main/LICENSE)
 
+### MMS-FA (forced lyric alignment)
+
+- By Meta AI (Massively Multilingual Speech forced alignment via `torchaudio.pipelines.MMS_FA`). Weights
+  (`model.pt`, 1.2 GB): **CC BY-NC 4.0** (non-commercial use). Source:
+  [facebookresearch/fairseq (MMS)](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) and
+  [PyTorch Audio MMS_FA](https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.MMS_FA.html).
+  Optional add-on in the installers (default selected) or downloaded after explicit confirmation on first use into
+  `models/align/hub/checkpoints/model.pt`.
+- Paired with **uroman** (Universal Romanizer, by Ulf Hermjakob / USC ISI, **Apache-2.0**,
+  [isi-nlp/uroman](https://github.com/isi-nlp/uroman)) for romanizing Chinese, Japanese Kanji, Hindi, Thai, Greek,
+  Hebrew, and other scripts prior to CTC alignment.
+
+### BS-RoFormer and Mel-Band RoFormer Karaoke (optional stem separation)
+
+- Architecture adapted from [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) and
+  [ZFTurbo/Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) (**MIT**).
+- Checkpoints: `model_bs_roformer_ep_317_sdr_12.9755.ckpt` (by viperx, **MIT**, 610 MB) and
+  `mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt` (by aufr33 and viperx, **MIT**, 871 MB).
+  Optional add-on in the installers (unticked by default) or downloaded after explicit confirmation into
+  `models/roformer/`, reusing BS-RoFormer from Recorded Voices when installed.
+
 ## Software
 
 ### Signalsmith Stretch (vocal harmony's pitch shifter)

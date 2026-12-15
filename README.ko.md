@@ -53,7 +53,7 @@
 - **녹음한 목소리:** 내 노래나 코퍼스 가수의 목소리를 학습해 어떤 테이크든 그 목소리로 부르게 합니다(Docker와 Windows). [녹음한 목소리](#recorded-voices)를 보세요.
 - **Jam:** 음악을 멈추지 않고 테이크를 새롭게 돌려 보세요. 사운드, 분위기, 템포, 가수를 바꾸고, 노래의 멜로디와 코드를 유지하는 짧은 패스를 굴려 보고, 마음에 드는 것을 남깁니다. [Jam](#jam)을 보세요.
 - **다듬기:** 신경망 렌더가 남길 수 있는 아티팩트(삑 소리, 휘파람 소리, 유리 같은 반짝임, 히스)를 어느 테이크에서든 걷어 내고, 원본, 다듬은 테이크, 걷어 낸 소리를 스펙트로그램과 설정 변경을 바로 따라가는 루프로 비교하세요. [다듬기](app/static/guides/ko-KR.md#refine)를 참고하세요.
-- **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#karaoke-backing-tracks-experimental)을 참고하세요.
+- **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **오디오에 동기화**(MMS-FA + uroman)로 1,130개 이상의 언어에서 가사를 보컬 파형에 직접 강제 정렬하고, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#karaoke-backing-tracks-experimental)을 참고하세요.
 - **가사:** 한 문장으로 초안을 쓰거나, 녹음에서 받아 적습니다.
 - **듀엣:** 가사의 어느 줄이든 남성, 여성 또는 둘 다를 지정하면, 그 목소리가 부르는 곳에 멜로디가 놓입니다.
 - **언어:** 앱과 사용자 가이드가 열다섯 개 언어로 기계 번역되어 있습니다: 영어(미국, 영국), 중국어 간체와 번체, 일본어, 한국어, 독일어, 네덜란드어, 프랑스어, 이탈리아어, 러시아어, 스페인어(스페인, 라틴 아메리카), 포르투갈어(브라질, 포르투갈).
@@ -1174,6 +1174,8 @@ services:
   콘텐츠 인코더, 피치 트래커(RMVPE), 기본 가중치와 함께. MIT.
 - RVC에 번들된 KitsuneX07의 [pymss](https://github.com/KitsuneX07/pymss), 그리고 보컬 분리 및 노래방 스템에 쓰이는
   viperx의 BS-Roformer 보컬 모델과 aufr33/viperx의 Mel-Band RoFormer Karaoke 모델. MIT.
+- 다국어 파형 가사 정렬용으로 Meta AI의 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)(CC BY-NC 4.0)와
+  Ulf Hermjakob / USC ISI의 [uroman](https://github.com/isi-nlp/uroman)(Apache 2.0) 조합.
 - 오선 악보용 Paul Rosen과 Gregory Dyke의 [abcjs](https://github.com/paulrosen/abcjs).
   MIT, 오프라인에서도 작동하도록 `app/static/`에 포함.
 

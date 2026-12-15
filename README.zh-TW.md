@@ -55,7 +55,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **錄製的音色：**用你自己的歌聲或語料庫裡的歌手訓練一個音色，讓任何版本都用它來唱（Docker 和 Windows）；見[錄製的音色](#recorded-voices)。
 - **Jam：**不停下音樂，給你的版本換個玩法：改變聲音、情緒、速度或歌手，生成保留歌曲旋律與和弦的短片段，留下你喜歡的那一個；見 [Jam](#jam)。
 - **精修：**從任何版本中清除神經網路算繪可能留下的偽影（尖叫聲、哨音、玻璃般的閃爍、嘶聲），並用頻譜圖和隨設定即時變化的循環，比較原始、精修後的版本和被去除的部分；見[精修](app/static/guides/zh-TW.md#refine)。
-- **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
+- **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，透過**同步至音訊**（MMS-FA + uroman）在 1,130 多種語言中將歌詞直接強制對齊至人聲波形，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
 - **語言：**應用程式及其使用指南提供十五種語言，均為機器翻譯：英文（美國和英國）、簡體與繁體中文、日文、韓文、德文、荷蘭文、法文、義大利文、俄文、西班牙文（西班牙與拉丁美洲）和葡萄牙文（巴西與葡萄牙）。
@@ -1177,6 +1177,8 @@ services:
   內容編碼器、音高追蹤器（RMVPE）和基礎權重，用於錄製的音色。MIT。
 - KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，隨 RVC 一起提供，以及 viperx 製作的 BS-Roformer 人聲模型
   和 aufr33/viperx 製作的 Mel-Band RoFormer Karaoke 模型，用來進行人聲分離與卡拉 OK 分軌。MIT。
+- Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配
+  Ulf Hermjakob / USC ISI 的 [uroman](https://github.com/isi-nlp/uroman)（Apache 2.0），用於多語言波形歌詞對齊。
 - Paul Rosen 和 Gregory Dyke 的 [abcjs](https://github.com/paulrosen/abcjs)，用於五線譜。
   MIT，內建於 `app/static/` 中，因此可離線使用。
 

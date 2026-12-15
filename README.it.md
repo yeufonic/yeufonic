@@ -53,7 +53,7 @@ una raccolta di brani. In entrambi i casi modifica la partitura, poi estrai gli 
 - **Voci registrate:** addestra una voce dal tuo canto o dal cantante di un corpus, e fai cantare qualsiasi take con quella voce (Docker e Windows); vedi [Voci registrate](#recorded-voices).
 - **Jam:** dai ai tuoi take un’altra piega senza fermare la musica: cambia suono, atmosfera, tempo o cantante, genera passate brevi che mantengono melodia e accordi della canzone, e tieni quella che ti piace; vedi [Jam](#jam).
 - **Rifinisci:** togli da qualsiasi take gli artefatti che un render neurale può lasciare (squittii, fischi, un luccichio vetroso, fruscio), e confronta l’originale, il take rifinito e ciò che è stato tolto, con uno spettrogramma e loop che seguono le impostazioni mentre le cambi; vedi [Rifinisci](app/static/guides/it-IT.md#refine).
-- **Karaoke (sperimentale):** genera basi di accompagnamento per cover senza voce solista o promuovi qualsiasi stem `instruments` separato in un take karaoke, filtrale separatamente nella libreria, canta con il visualizzatore **Karaoke** (inclusa una traccia opzionale di **Voce guida** con fader di bilanciamento stile mixer al passaggio del mouse) ed esporta **video MP4 karaoke** sincronizzati con sfondi personalizzati, titoli e conti alla rovescia; vedi [Basi karaoke](app/static/guides/it-IT.md#karaoke-backing-tracks-experimental).
+- **Karaoke (sperimentale):** genera basi di accompagnamento per cover senza voce solista o promuovi qualsiasi stem `instruments` separato in un take karaoke, filtrale separatamente nella libreria, allinea forzatamente i testi direttamente alla forma d’onda vocale in oltre 1.130 lingue con **Sincronizza con l’audio** (MMS-FA + uroman), canta con il visualizzatore **Karaoke** (inclusa una traccia opzionale di **Voce guida** con fader di bilanciamento stile mixer al passaggio del mouse) ed esporta **video MP4 karaoke** sincronizzati con sfondi personalizzati, titoli e conti alla rovescia; vedi [Basi karaoke](app/static/guides/it-IT.md#karaoke-backing-tracks-experimental).
 - **Testi:** scrivine una bozza a partire da una frase, o estraili da una registrazione.
 - **Duetti:** assegna un uomo, una donna o entrambi a qualsiasi riga del testo, e la melodia viene scritta dove canta quella voce.
 - **Lingue:** l’app e la sua guida in quindici lingue, tradotte automaticamente: inglese (USA e Regno Unito), cinese semplificato e tradizionale, giapponese, coreano, tedesco, olandese, francese, italiano, russo, spagnolo (Spagna e America Latina) e portoghese (Brasile e Portogallo).
@@ -1175,6 +1175,9 @@ una versione.
   encoder dei contenuti, il rilevatore di intonazione (RMVPE) e i pesi di base, per le voci registrate. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) di KitsuneX07, incluso con RVC, insieme al modello vocale BS-Roformer
   di viperx e al modello Mel-Band RoFormer Karaoke di aufr33/viperx per la separazione vocale e gli stem karaoke. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) di Meta AI (CC BY-NC 4.0) abbinato a
+  [uroman](https://github.com/isi-nlp/uroman) di Ulf Hermjakob / USC ISI (Apache 2.0) per l’allineamento multilingue
+  dei testi sulla forma d’onda.
 - [abcjs](https://github.com/paulrosen/abcjs) di Paul Rosen e Gregory Dyke, per la notazione su pentagramma.
   MIT, incluso in `app/static/` così funziona offline.
 

@@ -728,10 +728,11 @@ YuE2 只唱一条旋律。已完成的歌曲或翻唱在编辑器乐谱页上的
   - <strong>交替拍（第 1 与第 3 拍）：</strong>在主歌和副歌中保持平稳的半小节律动，并在尾声逐渐缓和。
   - <strong>自然（完整引导旋律）：</strong>将完整人声旋律移至乐器演奏（原有器乐乐句保持不变）。
   - <strong>自然（低八度）：</strong>将完整人声旋律降低一个八度，融入伴奏音区。
-- <strong>从已提取的分轨创建：</strong>对任意完成的歌曲或翻唱进行分轨分离（参见 [分轨](#stems)），然后在已完成的分轨行上点击<strong>转为卡拉OK 作品</strong>。这会将 `instruments` 分轨提升为独立的卡拉 OK 作品，同时完整保留原版本的歌词、ABC 乐谱、封面图片、响度标准化、节拍图以及采样级对齐的导唱人声。
+- <strong>从已提取的分轨创建：</strong>对任意完成的歌曲或翻唱进行分轨分离（参见 [分轨](#stems)），然后在已完成的分轨行上点击<strong>转为卡拉OK 作品</strong>。这会将 `instruments` 分轨提升为独立的卡拉 OK 作品，同时完整保留原版本的歌词、ABC 乐谱、封面图片、响度标准化、节拍图、已缓存的歌词同步以及采样级对齐的导唱人声。
 - <strong>曲库筛选：</strong>卡拉 OK 作品会显示在曲库的<strong>卡拉 OK</strong> 类型切换按钮下（与普通<strong>歌曲</strong>和<strong>翻唱</strong>版本分开），支持当前空间和跨空间筛选。
-- <strong>同步跟唱与导唱人声：</strong>打开全屏可视化（`V`）并选择<strong>卡拉 OK</strong> 场景，即可对照伴奏预览同步歌词。当存在原人声时（来自提升后的分轨组合或翻唱的源录音），右上角栏会出现<strong>导唱</strong>开关按钮，可轻声播放原唱作为提示；将鼠标悬停在按钮上可打开竖向调音台式推子（默认 33%，双击重置）。
-- <strong>保存为卡拉OK 视频（MP4）：</strong>在任意卡拉 OK 作品上打开<strong>保存</strong>并选择<strong>卡拉OK 视频</strong>，即可导出烧录同步歌词的 MP4 文件，支持可选歌曲标题和结尾倒计时、1080p 或 720p 分辨率，以及多种背景选项（<strong>背景动画</strong>、<strong>作品封面</strong>、任意<strong>可视化器</strong>场景，或纯黑的<strong>无</strong>）。当该作品启用了<strong>母带处理架</strong>时，导出的视频会使用母带处理后的音频。
+- <strong>波形歌词同步（`Sync to audio`）：</strong>在卡拉 OK 可视化工具栏、<strong>编辑</strong>页面的<strong>歌词</strong>栏，或<strong>保存为卡拉OK 视频</strong>对话框中点击<strong>同步到音频</strong>，即可将歌词直接强制对齐到人声波形（采用 Meta 的多语言 <strong>MMS-FA</strong> 模型搭配 <strong>uroman</strong>，支持 GPU 或 CPU 上 1,130+ 种语言）。对于前奏或桥段长度与源录音不同的生成式卡拉 OK 翻唱，小节级和声色度对齐会让同步歌词与<strong>导唱</strong>人声同时紧锁音乐节拍。同步运行期间，顶部进度胶囊会显示<strong>正在同步歌词</strong>、实时进度和<strong>停止</strong>按钮；如果安装时跳过了 1.2 GB 模型，Yeufonic 会在下载前先征询确认。
+- <strong>同步跟唱与导唱人声：</strong>打开全屏可视化（`V`）并选择<strong>卡拉 OK</strong> 场景，即可对照伴奏预览同步歌词。当存在原人声时（来自提升后的分轨组合或翻唱的源录音，包括通过<strong>用作录音</strong>创建的翻唱），右上角栏会出现<strong>导唱</strong>开关按钮，可轻声播放原唱作为提示；将鼠标悬停在按钮上可打开竖向调音台式推子（默认 33%，双击重置）。
+- <strong>保存为卡拉OK 视频（MP4）：</strong>在任意卡拉 OK 作品上打开<strong>保存</strong>并选择<strong>卡拉OK 视频</strong>，即可导出烧录同步歌词的 MP4 文件（已同步时使用波形对齐的时间轴，尚未同步时提供一键<strong>同步到音频</strong>提示），支持可选歌曲标题和结尾倒计时、1080p 或 720p 分辨率，以及多种背景选项（<strong>背景动画</strong>、<strong>作品封面</strong>、任意<strong>可视化器</strong>场景，或纯黑的<strong>无</strong>）。当该作品启用了<strong>母带处理架</strong>时，导出的视频会使用母带处理后的音频。
 
 ### 提取歌词 {#extracting-the-lyrics}
 
@@ -1051,7 +1052,7 @@ narrative, yé-yé, female leads, waltz meters.
 
 在任何版本上点击<strong>分轨</strong>。选择一个模型，勾选你想要的部分（人声、鼓、贝斯、其他，某些模型还有吉他和钢琴），然后运行。分离运行时，顶部进度胶囊会显示<strong>分离中</strong>、实时百分比、已用时间以及<strong>停止</strong>按钮。
 
-<strong>分轨引擎（设置 → 音频、版本和分轨）：</strong>可在默认的<strong>Demucs (经典)</strong>多轨分离器与<strong>RoFormer</strong>之间切换。<strong>RoFormer</strong>使用<strong>BS-RoFormer</strong>实现更干净的人声与伴奏分离，并提供<strong>Mel-Band RoFormer Karaoke</strong>，仅去除主唱而将和声保留在伴奏轨中（同时包含结合 BS-RoFormer 与 Demucs 的混合四轨和六轨预设）。RoFormer 模型权重仅在首次使用时下载一次；如果已安装录制音色插件，会直接复用其中的 BS-RoFormer 权重文件。
+<strong>分轨引擎（设置 → 音频、版本和分轨）：</strong>可在默认的<strong>Demucs (经典)</strong>多轨分离器与<strong>RoFormer</strong>之间切换。<strong>RoFormer</strong>使用<strong>BS-RoFormer</strong>实现更干净的人声与伴奏分离，并提供<strong>Mel-Band RoFormer Karaoke</strong>，仅去除主唱而将和声保留在伴奏轨中（同时包含结合 BS-RoFormer 与 Demucs 的混合四轨和六轨预设）。RoFormer 权重为安装程序的可选附加组件（如已安装录制音色组件，会直接复用其中的 BS-RoFormer 权重文件）；如果磁盘上尚未安装，Yeufonic 会在获取前显示下载大小并请您确认。
 
 当引擎支持所选模型时，分离在<strong>GPU</strong>上进行，作为引擎队列中的一个任务：它会等待正在进行的渲染，然后很快完成，排在它后面的渲染则依次等待。在此之前构建的引擎、正在训练的 LoRA（它占用 GPU）、设置中把<strong>用 GPU 处理分轨和歌词</strong>设为关闭，或 `STEMS_ON_GPU=0`，都会让它留在<strong>CPU</strong>上，CPU 更慢，但永远不会拖慢渲染。<em>精细</em>会连续运行四个模型以获得更好的分离，耗时大约是四倍。
 
@@ -1365,7 +1366,7 @@ Checkpoints 是在编辑器中点击的：如果那里打开着一个版本，�
   - <em>液态扭曲：</em>被和声波动扭曲的流体表面。
   - <em>粒子群：</em>受引力牵引的粒子团，随打击乐重音四散。
   - <em>高保真频谱柱：</em>带有漂浮下落峰值的多频段频谱分析器。
-  - <em>卡拉 OK：</em>三行滚动跟唱舞台，支持平滑的整行淡入淡出高亮、沿当前行推进的节奏进度条，以及与作品乐谱和检测节拍同步的 4 点入唱倒计时。不仅适用于卡拉 OK 伴奏，也同样适用于带人声的普通歌曲和翻唱。如果作品有歌词和乐谱但尚未生成同步时间轴，舞台内直接提供<strong>匹配歌词</strong>按钮，可在后台完成对齐。当存在导唱人声时（来自分轨提升的卡拉 OK 作品、试听 `instruments` 分轨，或卡拉 OK 翻唱的源人声），右上角栏会显示<strong>导唱</strong>开关及悬停展开的调音台式平衡推子（默认 33%，双击重置），方便将原人声混入作为跟唱提示。
+  - <em>卡拉 OK：</em>三行滚动跟唱舞台，支持平滑的整行淡入淡出高亮、沿当前行推进的节奏进度条以及 4 点入唱倒计时。不仅适用于卡拉 OK 伴奏，也同样适用于带人声的普通歌曲和翻唱。点击右上角栏（或<strong>编辑</strong>页面的<strong>歌词</strong>栏）中的<strong>同步到音频</strong>，即可在 1,130+ 种语言下将歌词直接强制对齐到人声波形（若尚未安装 1.2 GB 的 MMS-FA 模型，会先询问再下载）；如果作品有歌词和乐谱但尚未生成同步时间轴，舞台内直接提供<strong>匹配歌词</strong>按钮，可在后台完成对齐。当存在导唱人声时（来自分轨提升的卡拉 OK 作品、试听 `instruments` 分轨，或卡拉 OK 翻唱的源人声），右上角栏会显示<strong>导唱</strong>开关及悬停展开的调音台式平衡推子（默认 33%，双击重置），方便将原人声混入作为跟唱提示。
   - <em>封面：</em>版本的图片，放大显示，标题在下方，背后是它自身的一份模糊副本，随音乐而动。没有图片的版本会显示 Yeufonic 场景，直到生成一张图片。
   - <em>无：</em>只显示版本的图片，静止在深色背景上；没有图片时显示 Yeufonic 标志。什么都不动，适合跑不动其他场景的电脑。
 - <strong>场景背后：</strong>封面、Yeufonic、卡拉 OK、曼陀罗、网格、液态和频谱柱这几个场景，会在版本有图片时叠在那张随音乐轻轻移动的图片上播放。上面还可以有东西在动，用图片的颜色：<em>呼吸</em>（只有图片）、从中心旋转的<em>光线</em>、随节拍荡开的<em>涟漪</em>、<em>色彩漂移</em>、<em>纵深</em>（更多图片副本彼此反向旋转）或<em>频谱光晕</em>。每个场景都从自己的那个开始（封面背后是色彩漂移，曼陀罗背后是光晕，网格背后是光线，液态背后是涟漪，Yeufonic、卡拉 OK 和频谱柱背后只有图片）；按 <strong>B</strong> 可以循环切换，场景会记住你的选择。

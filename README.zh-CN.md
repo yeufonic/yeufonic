@@ -53,7 +53,7 @@
 - **录制的音色：**用你自己的歌声或某个语料库的歌手训练一个音色，让任何版本都用它来唱（Docker 和 Windows）；见[录制的音色](#recorded-voices)。
 - **Jam：**不停下音乐，让你的版本换个玩法：改变声音、氛围、速度或歌手，生成保留歌曲旋律与和弦的短片段，留下你喜欢的那一段；见 [Jam](#jam)。
 - **精修：**从任何版本中清除神经网络渲染可能留下的伪影（尖叫声、哨音、玻璃般的闪烁、嘶声），并用频谱图和随设置即时变化的循环，比较原始、精修后的版本和被去除的部分；见[精修](app/static/guides/zh-CN.md#refine)。
-- **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#karaoke-backing-tracks-experimental)。
+- **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，使用**同步到音频**（MMS-FA + uroman）在 1,130 多种语言中将歌词直接强制对齐到人声波形，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#karaoke-backing-tracks-experimental)。
 - **歌词：**用一句话起草，或从录音中提取。
 - **对唱：**为歌词的任意行指定男声、女声或两者，旋律会落在那个声音演唱的位置。
 - **语言：**应用及其用户指南提供十五种语言，均为机器翻译：英语（美国和英国）、简体中文和繁体中文、日语、韩语、德语、荷兰语、法语、意大利语、俄语、西班牙语（西班牙和拉丁美洲）以及葡萄牙语（巴西和葡萄牙）。
@@ -1173,6 +1173,8 @@ services:
   内容编码器、音高跟踪器（RMVPE）和基础权重，用于录制的音色。MIT。
 - KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，与 RVC 捆绑，以及 viperx 的 BS-Roformer 人声模型
   和 aufr33/viperx 的 Mel-Band RoFormer Karaoke 模型，用于人声分离和卡拉 OK 分轨。MIT。
+- Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配
+  Ulf Hermjakob / USC ISI 的 [uroman](https://github.com/isi-nlp/uroman)（Apache 2.0），用于多语言波形歌词对齐。
 - Paul Rosen 和 Gregory Dyke 的 [abcjs](https://github.com/paulrosen/abcjs)，用于五线谱。
   MIT，内置在 `app/static/` 中，因此可以离线使用。
 

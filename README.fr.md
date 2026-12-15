@@ -53,7 +53,7 @@ un corpus de musique. Dans les deux cas, modifiez la partition, puis extrayez le
 - **Voix enregistrées :** entraîner une voix à partir de votre propre chant ou du chanteur d’un corpus, et faire chanter n’importe quelle prise avec elle (Docker et Windows) ; voir [Voix enregistrées](#recorded-voices).
 - **Jam :** donnez un nouveau tour à vos prises sans arrêter la musique : changez le son, l’ambiance, le tempo ou le chanteur, lancez des passes courtes qui gardent la mélodie et les accords de la chanson, et gardez celle qui vous plaît ; voir [Jam](#jam).
 - **Affiner :** retirez de n’importe quelle prise les artefacts qu’un rendu neuronal peut laisser (couinements, sifflements, scintillement vitreux, souffle), et comparez l’original, la prise affinée et ce qui a été retiré, avec un spectrogramme et des boucles qui suivent les réglages quand vous les changez ; voir [Affiner](app/static/guides/fr-FR.md#refine).
-- **Karaoké (expérimental) :** générez des pistes d’accompagnement de reprise sans voix principale ou transformez n’importe quel stem `instruments` séparé en prise karaoké, filtrez-les séparément dans la bibliothèque, chantez avec le visualiseur **Karaoké** (avec une piste optionnelle de **Voix guide** dotée d’un fader de balance façon console de mixage au survol) et exportez des **vidéos karaoké MP4** synchronisées avec arrière-plans personnalisés, titres et comptes à rebours ; voir [Pistes karaoké](app/static/guides/fr-FR.md#karaoke-backing-tracks-experimental).
+- **Karaoké (expérimental) :** générez des pistes d’accompagnement de reprise sans voix principale ou transformez n’importe quel stem `instruments` séparé en prise karaoké, filtrez-les séparément dans la bibliothèque, alignez de force les paroles directement sur la forme d’onde vocale dans plus de 1 130 langues avec **Synchroniser sur l’audio** (MMS-FA + uroman), chantez avec le visualiseur **Karaoké** (avec une piste optionnelle de **Voix guide** dotée d’un fader de balance façon console de mixage au survol) et exportez des **vidéos karaoké MP4** synchronisées avec arrière-plans personnalisés, titres et comptes à rebours ; voir [Pistes karaoké](app/static/guides/fr-FR.md#karaoke-backing-tracks-experimental).
 - **Paroles :** les rédiger à partir d’une phrase, ou les extraire d’un enregistrement.
 - **Duos :** attribuer à un homme, à une femme ou aux deux n’importe quelles lignes des paroles ; la mélodie est placée là où cette voix chante.
 - **Langues :** l’application et son guide en quinze langues, traduits automatiquement : anglais (États-Unis et Royaume-Uni), chinois simplifié et traditionnel, japonais, coréen, allemand, néerlandais, français, italien, russe, espagnol (Espagne et Amérique latine) et portugais (Brésil et Portugal).
@@ -1175,6 +1175,9 @@ publiée.
   encodeur de contenu, son suiveur de hauteur (RMVPE) et ses poids de base, pour les voix enregistrées. MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) par KitsuneX07, fourni avec RVC, ainsi que le modèle vocal BS-Roformer
   de viperx et le modèle Mel-Band RoFormer Karaoke de aufr33/viperx pour la séparation vocale et les stems karaoké. MIT.
+- [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) par Meta AI (CC BY-NC 4.0) associé à
+  [uroman](https://github.com/isi-nlp/uroman) par Ulf Hermjakob / USC ISI (Apache 2.0) pour l’alignement multilingue
+  des paroles sur la forme d’onde.
 - [abcjs](https://github.com/paulrosen/abcjs) par Paul Rosen et Gregory Dyke, pour la notation sur portée.
   MIT, intégré dans `app/static/` pour fonctionner hors ligne.
 
