@@ -576,3 +576,18 @@ def test_single_line_not_torn_across_multi_beat_rest():
     w_line = next(ln for ln in fitted.splitlines() if ln.startswith("w:"))
     bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
     assert bars[1] == ["stay", "here"], f"expected 'stay here' kept together before rest, got bars={bars}"
+
+
+def test_beat_clock_aligns_downbeat_when_late_pickup_rounds_to_bar():
+    """When a score opens with a late pickup (e.g. beat 3.75, rounding to bar 2 beat 1) and the
+    beat tracker puts one beat in leading silence ahead of downbeats[0] (d0 = 1), the clock must
+    still snap bar 2 beat 1 onto downbeats[0] instead of playing one beat ahead."""
+    # Beats at 0.25, 0.75 (downbeat 0), 1.25, 1.75, 2.25, 2.75 (downbeat 1), ...
+    beats = [0.25 + 0.5 * i for i in range(16)]
+    downbeats = [0.75, 2.75, 4.75, 6.75]
+    # first_tick = 15 (beat 3.75 in 4/4 with ticks_per_bar = 16 -> rounds to beat 4 = bar 2 beat 1)
+    clock = aligner.beat_clock(15.0, 16, beats, downbeats, score_bpm=120.0)
+    assert clock is not None
+    # Bar 2 beat 1 (tick 16) must land on downbeats[0] (0.75s), not beats[0] (0.25s).
+    assert abs(clock(16.0) - 0.75) < 1e-6
+    assert abs(clock(32.0) - 2.75) < 1e-6

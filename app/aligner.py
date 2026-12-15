@@ -676,7 +676,7 @@ def _default_beat_anchor(first_tick: float, ticks_per_bar: int, beats: list[floa
     next_bar = -(-first_tick // ticks_per_bar) * beats_per_bar
     if downbeats and beats:
         d0 = min(range(len(beats)), key=lambda i: abs(beats[i] - downbeats[0]))
-        if d0 < beats_per_bar and anchor % beats_per_bar != 0:
+        if d0 < beats_per_bar and (d0 > 0 or anchor % beats_per_bar != 0):
             cand = next_bar - d0
             if abs(cand - anchor) <= 2:
                 anchor = cand

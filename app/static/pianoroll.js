@@ -2985,7 +2985,7 @@
           var dist = Math.abs(beats[dbi] - downbeats[0]);
           if (dist < dBest) { dBest = dist; d0 = dbi; }
         }
-        if (d0 < beatsPerBar && anchor % beatsPerBar !== 0) {
+        if (d0 < beatsPerBar && (d0 > 0 || anchor % beatsPerBar !== 0)) {
           var cand = nextBar - d0;
           if (Math.abs(cand - anchor) <= 2) { anchor = cand; }
         }
