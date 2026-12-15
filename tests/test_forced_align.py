@@ -457,10 +457,16 @@ def test_load_sync_invalidates_unaligned_legacy_cover_beats_cache(tmp_path):
     # Legacy +beats cache without cover_aligned flag is invalidated
     forced_align.save_sync(audio, lyrics, {"engine": "mms_fa+beats", "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
     assert forced_align.load_sync(audio, lyrics) is None
-    # Cover-aligned +beats cache loads cleanly
+    # Stale v1 +beats caches (bar-only alignment, missing or outdated cover_sync_version) are invalidated
     forced_align.save_sync(audio, lyrics, {"engine": "mms_fa+beats", "cover_aligned": True, "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
+    assert forced_align.load_sync(audio, lyrics) is None
+    forced_align.save_sync(audio, lyrics, {"engine": "mms_fa+beats", "cover_aligned": True, "cover_sync_version": 1, "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
+    assert forced_align.load_sync(audio, lyrics) is None
+    # Current beat-level cover_sync_version +beats cache loads cleanly
+    forced_align.save_sync(audio, lyrics, {"engine": "mms_fa+beats", "cover_aligned": True, "cover_sync_version": forced_align.COVER_SYNC_VERSION, "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
     loaded = forced_align.load_sync(audio, lyrics)
     assert loaded is not None and loaded["cover_aligned"] is True
+    assert loaded["cover_sync_version"] == forced_align.COVER_SYNC_VERSION
     # Normal direct mms_fa cache continues to load cleanly
     forced_align.save_sync(audio, lyrics, {"engine": "mms_fa", "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
     assert forced_align.load_sync(audio, lyrics) is not None
@@ -619,3 +625,156 @@ def test_karaoke_cover_separates_source_vocal_on_demand_for_sync_and_guide(clien
     assert inst_meta["guide_vocal_ready"] is False
     assert client.get(f"/api/takes/{inst_cover_id}/sync-lyrics").json()["can_sync"] is False
     assert client.post(f"/api/takes/{inst_cover_id}/guide-vocal/prepare").status_code == 404
+
+
+def test_cover_audio_beat_alignment_fixes_sub_bar_phase_and_mid_song_slip():
+    from app import aligner
+
+    def triad(pcs):
+        v = np.zeros(12, dtype=np.float32)
+        for p in pcs:
+            v[p] = 1.0
+        return v / np.linalg.norm(v)
+
+    # Distinct per-beat triads so sub-bar 1-beat phase offsets are unambiguous across all bars
+    beat_cycle = [
+        triad((0, 4, 7)),    # C
+        triad((2, 5, 9)),    # Dm
+        triad((4, 7, 11)),   # Em
+        triad((5, 9, 0)),    # F
+        triad((7, 11, 2)),   # G
+        triad((9, 0, 4)),    # Am
+    ]
+    bridge_chord = triad((6, 10, 1))
+    pickup_chord = triad((1, 5, 8))
+
+    src_ch = np.stack(
+        [beat_cycle[i % 6] for i in range(96)]
+        + [bridge_chord] * 32
+        + [beat_cycle[(i + 3) % 6] for i in range(32)]
+    )
+    src_bd = np.zeros((160, 6), dtype=np.float32)
+    src_bd[:32] = -0.8
+    src_bd[32:96] = 0.4
+    src_bd[96:128] = 0.7
+    src_bd[128:] = 0.2
+
+    take_beats = [0.5 * i for i in range(161)]
+    src_beats = [0.5 * i for i in range(161)]
+
+    def _sync_for(t_lines):
+        return {
+            "engine": "mms_fa",
+            "lines": [
+                {"section": "Verse", "text": t_lines[0], "start": t_lines[1], "end": t_lines[1] + 2.0,
+                 "words": [["Line", t_lines[1], t_lines[1] + 1.0], ["one", t_lines[1] + 1.0, t_lines[1] + 2.0]]},
+                {"section": "Outro", "text": t_lines[2], "start": t_lines[3], "end": t_lines[3] + 2.0,
+                 "words": [["Line", t_lines[3], t_lines[3] + 1.0], ["two", t_lines[3] + 1.0, t_lines[3] + 2.0]]},
+            ],
+            "words": [
+                [t_lines[1], t_lines[1] + 1.0, "Line"], [t_lines[1] + 1.0, t_lines[1] + 2.0, "one"],
+                [t_lines[3], t_lines[3] + 1.0, "Line"], [t_lines[3] + 1.0, t_lines[3] + 2.0, "two"],
+            ],
+        }
+
+    # (a) Identical source stays at shift 0
+    plats_same, gain_same, _ = aligner.solve_audio_beat_plateaus(src_ch, src_bd, src_ch, src_bd, beats_per_bar=4)
+    assert plats_same == [[0, 159, 0]] and gain_same <= 0.01
+
+    # (b) +1 beat pickup before beat 0 shifts the entire cover forward by +0.5s (1 beat)
+    cov_p1 = np.vstack([pickup_chord[None, :], src_ch[:-1]])
+    bd_p1 = np.vstack([src_bd[:1], src_bd[:-1]])
+    plats_p1, gain_p1, _ = aligner.solve_audio_beat_plateaus(cov_p1, bd_p1, src_ch, src_bd, beats_per_bar=4)
+    assert gain_p1 >= 4.5 and plats_p1 == [[0, 159, 1]]
+    pairs_p1 = aligner.build_beat_sync_pairs(take_beats, src_beats, plateaus=plats_p1, beats_per_bar=4, unit="beats")
+    assert all(pairs_p1[i][0] < pairs_p1[i + 1][0] and pairs_p1[i][1] < pairs_p1[i + 1][1] for i in range(len(pairs_p1) - 1))
+    assert pairs_p1[0] == [0.5, 0.0]
+    mapped_p1 = forced_align.map_sync_with_pairs(_sync_for(("Early", 20.0, "Late", 60.0)), pairs_p1)
+    assert mapped_p1["cover_sync_version"] == forced_align.COVER_SYNC_VERSION
+    assert abs(mapped_p1["lines"][0]["start"] - 20.5) < 0.05
+    assert abs(mapped_p1["lines"][1]["start"] - 60.5) < 0.05
+
+    # (c) Aligned on beats 0..79, then slips +1 beat on beats 80..159
+    cov_slip = np.vstack([src_ch[:80], pickup_chord[None, :], src_ch[80:159]])
+    bd_slip = np.vstack([src_bd[:80], src_bd[80:81], src_bd[80:159]])
+    plats_slip, gain_slip, _ = aligner.solve_audio_beat_plateaus(cov_slip, bd_slip, src_ch, src_bd, beats_per_bar=4)
+    assert gain_slip >= 4.5
+    assert plats_slip[0][2] == 0 and plats_slip[-1][2] == 1
+    assert 78 <= plats_slip[0][1] <= 82
+    pairs_slip = aligner.build_beat_sync_pairs(take_beats, src_beats, plateaus=plats_slip, beats_per_bar=4, unit="beats")
+    assert all(pairs_slip[i][0] < pairs_slip[i + 1][0] and pairs_slip[i][1] < pairs_slip[i + 1][1] for i in range(len(pairs_slip) - 1))
+    mapped_slip = forced_align.map_sync_with_pairs(_sync_for(("Early", 10.0, "Late", 60.0)), pairs_slip)
+    assert abs(mapped_slip["lines"][0]["start"] - 10.0) < 0.05
+    assert abs(mapped_slip["lines"][1]["start"] - 60.5) < 0.05
+
+    # (d) Dropping 8 beats (2 bars) at beat 80 detects [..., 0] then [..., -8]
+    cov_drop = np.vstack([src_ch[:80], src_ch[88:]])
+    bd_drop = np.vstack([src_bd[:80], src_bd[88:]])
+    plats_drop, gain_drop, _ = aligner.solve_audio_beat_plateaus(cov_drop, bd_drop, src_ch, src_bd, beats_per_bar=4)
+    assert gain_drop >= 4.5
+    assert plats_drop[0][2] == 0 and plats_drop[-1][2] == -8
+    assert 78 <= plats_drop[0][1] <= 82
+
+
+def test_solve_audio_beat_pairs_picks_correct_half_beat_parity_and_sub_bar_shift(tmp_path):
+    import wave
+    from app import aligner
+
+    def _triad_wav(path: Path, chords_pcs: list[tuple[int, ...]], beat_sec: float = 0.5, sr: int = 16000) -> Path:
+        n_per = int(round(beat_sec * sr))
+        t = np.arange(n_per, dtype=np.float64) / float(sr)
+        chunks = []
+        for pcs in chords_pcs:
+            sig = np.zeros(n_per, dtype=np.float64)
+            for pc in pcs:
+                for oct_hz in (220.0, 440.0):
+                    freq = oct_hz * (2.0 ** ((pc - 9) / 12.0))
+                    sig += np.sin(2.0 * np.pi * freq * t)
+            chunks.append(sig)
+        wav = np.concatenate(chunks)
+        wav = wav / max(1e-6, float(np.max(np.abs(wav)))) * 0.6
+        pcm = (wav * 32767.0).astype("<i2")
+        with wave.open(str(path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm.tobytes())
+        return path
+
+    # Repeating 6-beat harmonic pattern with a bridge change so beat boundaries & shifts are distinct
+    pat = [(0, 4, 7), (2, 5, 9), (4, 7, 11), (5, 9, 0), (7, 11, 2), (9, 0, 4)]
+    src_chords = [pat[i % 6] for i in range(24)] + [(6, 10, 1)] * 8 + [pat[(i + 2) % 6] for i in range(8)]
+    src_wav = _triad_wav(tmp_path / "src.wav", src_chords, beat_sec=0.5)
+    src_beats = [i * 0.5 for i in range(len(src_chords) + 1)]
+
+    # Take prepends a 0.5s (1-beat) intro chord before the same 40-beat sequence
+    take_chords = [(1, 5, 8)] + src_chords
+    take_wav = _triad_wav(tmp_path / "take.wav", take_chords, beat_sec=0.5)
+
+    # Case 1: double-time tracker starts on an off-beat eighth (0.25s), so parity 1 [0.50, 1.00, ...] is the true beat
+    offbeat_2x = [0.25 + i * 0.25 for i in range(len(take_chords) * 2)]
+    pairs = aligner.solve_audio_beat_pairs(take_wav, offbeat_2x, src_wav, src_beats, beats_per_bar=4)
+    assert len(pairs) >= 10
+    assert abs(pairs[0][0] - 0.5) < 0.05 and abs(pairs[0][1] - 0.0) < 0.05
+    mapped_off = forced_align.map_sync_with_pairs(
+        {
+            "engine": "mms_fa",
+            "lines": [{"section": "Verse", "text": "Glow", "start": 8.0, "end": 10.0, "words": [["Glow", 8.0, 10.0]]}],
+            "words": [[8.0, 10.0, "Glow"]],
+        },
+        pairs,
+    )
+    assert abs(mapped_off["lines"][0]["start"] - 8.5) < 0.05
+    cs_saved = json.loads(aligner.cover_sync_cache_path(take_wav).read_text(encoding="utf-8"))
+    assert cs_saved["version"] == 2 and cs_saved["unit"] == "beats" and cs_saved["parity"] == 1
+    assert aligner.solve_audio_beat_pairs(take_wav, offbeat_2x, src_wav, src_beats, beats_per_bar=4) == pairs
+
+    # Case 2: on-beat 2x tracker starting at 0.0s selects parity 0 and sh=+1, also mapping take_t=0.5 -> src_t=0.0
+    aligner.cover_sync_cache_path(take_wav).unlink(missing_ok=True)
+    onbeat_2x = [i * 0.25 for i in range(len(take_chords) * 2 + 1)]
+    pairs2 = aligner.solve_audio_beat_pairs(take_wav, onbeat_2x, src_wav, src_beats, beats_per_bar=4)
+    assert len(pairs2) >= 10
+    assert abs(pairs2[0][0] - 0.5) < 0.05 and abs(pairs2[0][1] - 0.0) < 0.05
+    cs_saved2 = json.loads(aligner.cover_sync_cache_path(take_wav).read_text(encoding="utf-8"))
+    assert cs_saved2["version"] == 2 and cs_saved2["unit"] == "beats" and cs_saved2["parity"] == 0
+    assert cs_saved2["plateaus"] and cs_saved2["plateaus"][0][2] == 1

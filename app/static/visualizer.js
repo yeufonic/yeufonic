@@ -1701,6 +1701,8 @@
             self.applyDirectSync(data.lines);
             if (self.syncUserStarted === takeId) {
               self.syncUserStarted = null;
+              delete self.guideSyncCache[takeId];
+              if (self.guideVocalOn) { self.syncGuideVocal(true); }
               if (window && typeof window.toast === 'function') {
                 window.toast(trText('Lyrics synced to audio'));
               }

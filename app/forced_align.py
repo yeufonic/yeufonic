@@ -30,6 +30,7 @@ from . import config
 log = logging.getLogger("yeufonic.forced_align")
 
 SYNC_VERSION = 4
+COVER_SYNC_VERSION = 2
 MODEL_URL = "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"
 MODEL_SHA256 = "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680"
 MODEL_SIZE_BYTES = 1262047414
@@ -742,6 +743,8 @@ def save_sync(audio_path: Path, lyrics_text: str, result: dict[str, Any]) -> Pat
     }
     if result.get("cover_aligned"):
         payload["cover_aligned"] = True
+    if result.get("cover_sync_version") is not None:
+        payload["cover_sync_version"] = int(result["cover_sync_version"])
     dest = sync_cache_path(audio_path)
     tmp = dest.with_suffix(".sync.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -760,8 +763,9 @@ def load_sync(audio_path: Path, lyrics_text: str | None = None) -> dict[str, Any
         return None
     if saved.get("version") != SYNC_VERSION or not isinstance(saved.get("lines"), list):
         return None
-    if str(saved.get("engine") or "").endswith("+beats") and not saved.get("cover_aligned"):
-        return None
+    if str(saved.get("engine") or "").endswith("+beats"):
+        if not saved.get("cover_aligned") or saved.get("cover_sync_version") != COVER_SYNC_VERSION:
+            return None
     if saved.get("stamp") != _audio_stamp(audio_path):
         return None
     if lyrics_text is not None and saved.get("lyrics_hash") != lyrics_digest(lyrics_text):
@@ -849,6 +853,7 @@ def map_sync_with_pairs(sync_data: dict[str, Any], pairs: list[list[float]]) -> 
         "version": SYNC_VERSION,
         "engine": f"{sync_data.get('engine') or 'mms_fa'}+beats",
         "cover_aligned": True,
+        "cover_sync_version": COVER_SYNC_VERSION,
         "lines": mapped_lines,
         "words": mapped_words,
     }

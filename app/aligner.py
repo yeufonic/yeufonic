@@ -1454,8 +1454,8 @@ def solve_chroma_anchors(
     return anchors
 
 
-# ------------------------------------------------------------------ audio-to-audio bar alignment for covers
-_COVER_SYNC_CACHE_VERSION = 1
+# ------------------------------------------------------------------ audio-to-audio beat/bar alignment for covers
+_COVER_SYNC_CACHE_VERSION = 2
 _COVER_BAND_EDGES = ((40.0, 100.0), (100.0, 250.0), (250.0, 600.0), (600.0, 1500.0), (1500.0, 3500.0), (3500.0, 7500.0))
 
 
@@ -1472,24 +1472,85 @@ def abc_beats_per_bar(abc_text: str | None) -> int:
     return 4
 
 
-def _match_beat_rates(take_beats: list[float], source_beats: list[float]) -> tuple[list[float], list[float]]:
-    """Normalize 2x / 0.5x beat-rate ratios between two beat tracks."""
+def _match_beat_rate_candidates(
+    take_beats: list[float],
+    source_beats: list[float],
+) -> list[tuple[list[float], list[float], int]]:
+    """Return candidate (take_beats, source_beats, parity) pairs handling 2x/0.5x tracker rates
+    for both even [0::2] and odd [1::2] beat phase."""
     tb = list(take_beats)
     sb = list(source_beats)
     if len(tb) < 4 or len(sb) < 4:
-        return tb, sb
+        return [(tb, sb, 0)]
     t_diffs = sorted(tb[i + 1] - tb[i] for i in range(len(tb) - 1) if tb[i + 1] > tb[i])
     s_diffs = sorted(sb[i + 1] - sb[i] for i in range(len(sb) - 1) if sb[i + 1] > sb[i])
     if not t_diffs or not s_diffs:
-        return tb, sb
+        return [(tb, sb, 0)]
     t_med = t_diffs[len(t_diffs) // 2]
     s_med = s_diffs[len(s_diffs) // 2]
     ratio = s_med / t_med if t_med > 0 else 1.0
     if 1.75 <= ratio <= 2.35 and len(tb) >= 8:
-        tb = tb[::2]
-    elif 0.42 <= ratio <= 0.58 and len(sb) >= 8:
-        sb = sb[::2]
+        return [(tb[0::2], sb, 0), (tb[1::2], sb, 1)]
+    if 0.42 <= ratio <= 0.58 and len(sb) >= 8:
+        return [(tb, sb[0::2], 0), (tb, sb[1::2], 1)]
+    return [(tb, sb, 0)]
+
+
+def _match_beat_rates(take_beats: list[float], source_beats: list[float]) -> tuple[list[float], list[float]]:
+    """Normalize 2x / 0.5x beat-rate ratios between two beat tracks."""
+    tb, sb, _parity = _match_beat_rate_candidates(take_beats, source_beats)[0]
     return tb, sb
+
+
+def _decode_audio_mono_16k(audio_path: Path) -> np.ndarray:
+    """Decode an audio file via ffmpeg to 16 kHz mono float32 samples (empty if shorter than 512 samples)."""
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(_CHROMA_SR), "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    )
+    wav = np.frombuffer(proc.stdout, dtype=np.float32)
+    return wav if len(wav) >= 512 else np.zeros(0, dtype=np.float32)
+
+
+def _extract_interval_features(
+    wav: np.ndarray,
+    intervals: list[tuple[float, float]],
+    n_fft: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute normalized 12-bin harmonic chroma and 6-band z-scored contour per [t0, t1] interval."""
+    n = len(intervals)
+    if n <= 0 or len(wav) < 512:
+        return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
+
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / _CHROMA_SR)
+    valid = (freqs >= 65.0) & (freqs <= 2100.0)
+    midi_bins = np.round(69.0 + 12.0 * np.log2(freqs[valid] / 440.0)).astype(np.int32) % 12
+    pc_masks = [midi_bins == pc for pc in range(12)]
+    band_masks = [(freqs >= lo) & (freqs < hi) for lo, hi in _COVER_BAND_EDGES]
+
+    ch = np.zeros((n, 12), dtype=np.float32)
+    bd = np.zeros((n, len(_COVER_BAND_EDGES)), dtype=np.float32)
+    n_wav = len(wav)
+    for i, (t0, t1) in enumerate(intervals):
+        s0 = max(0, int(t0 * _CHROMA_SR))
+        s1 = min(n_wav, int(t1 * _CHROMA_SR))
+        if s1 - s0 < 256:
+            continue
+        spec = np.abs(np.fft.rfft(wav[s0:s1], n=n_fft))
+        mag_v = spec[valid]
+        for pc in range(12):
+            ch[i, pc] = float(mag_v[pc_masks[pc]].sum())
+        for bi, bm in enumerate(band_masks):
+            bd[i, bi] = float(np.log1p(spec[bm].mean()))
+
+    ch = np.maximum(0.0, ch - ch.mean(axis=1, keepdims=True) * 0.7)
+    cn = np.linalg.norm(ch, axis=1, keepdims=True)
+    ch = np.where(cn > 1e-6, ch / np.maximum(cn, 1e-6), 0.0)
+
+    bd = (bd - bd.mean(axis=0, keepdims=True)) / (bd.std(axis=0, keepdims=True) + 1e-6)
+    bd = np.clip(bd, -2.5, 2.5) / 2.5
+    return ch, bd
 
 
 def _audio_bar_features(audio_path: Path, beats: list[float], beats_per_bar: int = 4) -> tuple[np.ndarray, np.ndarray]:
@@ -1499,44 +1560,19 @@ def _audio_bar_features(audio_path: Path, beats: list[float], beats_per_bar: int
     n_bars = (len(beats) - 1) // bpb
     if n_bars <= 0:
         return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
-    proc = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(_CHROMA_SR), "-f", "f32le", "-"],
-        capture_output=True,
-        check=True,
-    )
-    wav = np.frombuffer(proc.stdout, dtype=np.float32)
+    wav = _decode_audio_mono_16k(audio_path)
     if len(wav) < 512:
         return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
+    intervals = [(beats[b * bpb], beats[(b + 1) * bpb]) for b in range(n_bars)]
+    return _extract_interval_features(wav, intervals, n_fft=16384)
 
-    n_fft = 16384
-    freqs = np.fft.rfftfreq(n_fft, 1.0 / _CHROMA_SR)
-    valid = (freqs >= 65.0) & (freqs <= 2100.0)
-    midi_bins = np.round(69.0 + 12.0 * np.log2(freqs[valid] / 440.0)).astype(np.int32) % 12
-    pc_masks = [midi_bins == pc for pc in range(12)]
-    band_masks = [(freqs >= lo) & (freqs < hi) for lo, hi in _COVER_BAND_EDGES]
 
-    ch = np.zeros((n_bars, 12), dtype=np.float32)
-    bd = np.zeros((n_bars, len(_COVER_BAND_EDGES)), dtype=np.float32)
-    n_wav = len(wav)
-    for b in range(n_bars):
-        s0 = max(0, int(beats[b * bpb] * _CHROMA_SR))
-        s1 = min(n_wav, int(beats[(b + 1) * bpb] * _CHROMA_SR))
-        if s1 - s0 < 256:
-            continue
-        spec = np.abs(np.fft.rfft(wav[s0:s1], n=n_fft))
-        mag_v = spec[valid]
-        for pc in range(12):
-            ch[b, pc] = float(mag_v[pc_masks[pc]].sum())
-        for bi, bm in enumerate(band_masks):
-            bd[b, bi] = float(np.log1p(spec[bm].mean()))
-
-    ch = np.maximum(0.0, ch - ch.mean(axis=1, keepdims=True) * 0.7)
-    cn = np.linalg.norm(ch, axis=1, keepdims=True)
-    ch = np.where(cn > 1e-6, ch / np.maximum(cn, 1e-6), 0.0)
-
-    bd = (bd - bd.mean(axis=0, keepdims=True)) / (bd.std(axis=0, keepdims=True) + 1e-6)
-    bd = np.clip(bd, -2.5, 2.5) / 2.5
-    return ch, bd
+def _audio_beat_features(wav: np.ndarray, beats: list[float]) -> tuple[np.ndarray, np.ndarray]:
+    """Extract per-beat 12-bin harmonic chroma and 6-band contour from pre-decoded 16 kHz mono audio."""
+    if len(wav) < 512 or len(beats) < 2:
+        return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
+    intervals = [(beats[i], beats[i + 1]) for i in range(len(beats) - 1)]
+    return _extract_interval_features(wav, intervals, n_fft=8192)
 
 
 def solve_audio_bar_plateaus(
@@ -1611,14 +1647,103 @@ def solve_audio_bar_plateaus(
     return plateaus, best_score - const_score
 
 
+def solve_audio_beat_plateaus(
+    take_chroma: np.ndarray,
+    take_bands: np.ndarray,
+    src_chroma: np.ndarray,
+    src_bands: np.ndarray,
+    beats_per_bar: int = 4,
+    max_bar_shift: int = 16,
+    w_dyn: float = 0.15,
+    jump_pen: float = 6.0,
+) -> tuple[list[list[int]], float, float]:
+    """Find piecewise-constant beat-shift plateaus [[start_beat, end_beat, shift], ...] between
+    a cover take and its source recording via Viterbi DP, capturing both bar-level shifts and
+    sub-bar beat-phase offsets (shift = take_beat - src_beat)."""
+    n_t, n_s = len(take_chroma), len(src_chroma)
+    if n_t < 16 or n_s < 16:
+        return [[0, max(0, n_t - 1), 0]], 0.0, 0.0
+
+    bpb = max(1, int(beats_per_bar))
+    max_sh = max(1, int(max_bar_shift)) * bpb
+    shifts = list(range(-max_sh, max_sh + 1))
+    n_states = len(shifts)
+    def_k = shifts.index(0)
+
+    emit = np.full((n_t, n_states), np.nan, dtype=np.float64)
+    has_dyn = w_dyn > 0.0 and len(take_bands) == n_t and len(src_bands) == n_s
+    for k, sh in enumerate(shifts):
+        t0 = max(0, sh)
+        t1 = min(n_t, n_s + sh)
+        if t1 <= t0:
+            continue
+        s0 = t0 - sh
+        s1 = t1 - sh
+        csim = np.sum(take_chroma[t0:t1] * src_chroma[s0:s1], axis=1)
+        if has_dyn:
+            dsim = 1.0 - 0.5 * np.mean(np.abs(take_bands[t0:t1] - src_bands[s0:s1]), axis=1)
+            emit[t0:t1, k] = (1.0 - w_dyn) * csim + w_dyn * dsim
+        else:
+            emit[t0:t1, k] = csim
+
+    valid_def = emit[~np.isnan(emit[:, def_k]), def_k]
+    oob_val = min(0.55, float(np.percentile(valid_def, 25))) if len(valid_def) else 0.5
+    emit = np.where(np.isnan(emit), oob_val, emit)
+
+    sh_arr = np.asarray(shifts, dtype=np.float64)
+    emit_reg = emit - 0.0015 * np.abs(sh_arr)[None, :]
+    diff_sh = np.abs(sh_arr[:, None] - sh_arr[None, :])
+    trans = -np.where(sh_arr[:, None] == sh_arr[None, :], 0.0, jump_pen + 0.15 * diff_sh)
+
+    dp = np.full((n_t, n_states), -1e9, dtype=np.float64)
+    bp = np.zeros((n_t, n_states), dtype=np.int32)
+    for k, sh in enumerate(shifts):
+        if sh == 0:
+            init_pen = 0.0
+        elif abs(sh) < bpb:
+            init_pen = 0.8 + 0.1 * abs(sh)
+        else:
+            init_pen = 1.6 + 0.08 * abs(sh)
+        dp[0, k] = emit_reg[0, k] - init_pen
+
+    idx_range = np.arange(n_states)
+    for t in range(1, n_t):
+        scores = dp[t - 1][:, None] + trans
+        best_prev = np.argmax(scores, axis=0)
+        dp[t] = scores[best_prev, idx_range] + emit_reg[t]
+        bp[t] = best_prev
+
+    k = int(np.argmax(dp[n_t - 1]))
+    path = [0] * n_t
+    raw_sum = 0.0
+    for t in range(n_t - 1, -1, -1):
+        path[t] = shifts[k]
+        raw_sum += float(emit[t, k])
+        k = int(bp[t, k])
+
+    plateaus: list[list[int]] = []
+    for t, sh in enumerate(path):
+        if not plateaus or plateaus[-1][2] != sh:
+            plateaus.append([t, t, sh])
+        else:
+            plateaus[-1][1] = t
+
+    const_score = float(emit_reg[:, def_k].sum())
+    best_score = float(dp[n_t - 1].max())
+    mean_sim = raw_sum / max(1, n_t)
+    return plateaus, best_score - const_score, mean_sim
+
+
 def build_beat_sync_pairs(
     take_beats: list[float],
     source_beats: list[float],
     plateaus: list[list[int]] | None = None,
     beats_per_bar: int = 4,
+    *,
+    unit: str = "bars",
 ) -> list[list[float]]:
-    """Build strictly monotone piecewise-linear [take_t, source_t] bar anchors between a cover take
-    and its source recording, applying bar-shift plateaus when the cover added or dropped bars."""
+    """Build strictly monotone piecewise-linear [take_t, source_t] anchors between a cover take
+    and its source recording, applying bar or beat shift plateaus when present."""
     tb, sb = _match_beat_rates(take_beats, source_beats)
     step = max(1, int(beats_per_bar))
     if len(tb) < 4 or len(sb) < 4:
@@ -1628,12 +1753,44 @@ def build_beat_sync_pairs(
     if not has_shift:
         n = min(len(tb), len(sb))
         pairs: list[list[float]] = []
-        if tb[0] > 0.05:
-            pairs.append([0.0, round(max(0.0, sb[0] - tb[0]), 3)])
+        if tb[0] > 0.05 and sb[0] > tb[0] + 1e-3:
+            pairs.append([0.0, round(sb[0] - tb[0], 3)])
         for i in range(0, n, step):
             pairs.append([round(float(tb[i]), 3), round(float(sb[i]), 3)])
         if (n - 1) % step != 0:
             pairs.append([round(float(tb[n - 1]), 3), round(float(sb[n - 1]), 3)])
+        return pairs
+
+    if unit == "beats":
+        pairs = []
+        last_ti = -1
+        last_si = -1
+        last_t = -1.0
+        last_s = -1.0
+        for idx_p, (b0, b1, sh) in enumerate(plateaus or []):
+            end_idx = int(b1)
+            if idx_p == len(plateaus) - 1:
+                end_idx = min(len(tb) - 1, max(end_idx, len(tb) - 1))
+            else:
+                end_idx = min(len(tb) - 1, end_idx)
+            sh_i = int(sh)
+            t_lo = max(0, int(b0), sh_i, last_ti + 1, last_si + 1 + sh_i)
+            t_hi = min(len(tb) - 1, end_idx, len(sb) - 1 + sh_i)
+            if t_lo > t_hi:
+                continue
+            indices = list(range(t_lo, t_hi + 1, step))
+            if indices[-1] != t_hi:
+                indices.append(t_hi)
+            for ti in indices:
+                si = ti - sh_i
+                t_val = round(float(tb[ti]), 3)
+                s_val = round(float(sb[si]), 3)
+                if pairs and (t_val <= last_t + 1e-4 or s_val <= last_s + 1e-4):
+                    continue
+                pairs.append([t_val, s_val])
+                last_ti, last_si, last_t, last_s = ti, si, t_val, s_val
+        if len(pairs) < 2:
+            return build_beat_sync_pairs(tb, sb, plateaus=None, beats_per_bar=step)
         return pairs
 
     bar_shift: dict[int, int] = {}
@@ -1668,16 +1825,17 @@ def solve_audio_beat_pairs(
     src_beats: list[float],
     beats_per_bar: int = 4,
 ) -> list[list[float]]:
-    """Align a cover take's bars to its source recording via harmonic chroma + band-energy Viterbi
+    """Align a cover take's beats to its source recording via harmonic chroma + band-energy Viterbi
     and return strictly monotone [take_t, source_t] pairs (cached beside the take audio)."""
     take_audio = Path(take_audio)
     src_audio = Path(src_audio)
     bpb = max(1, int(beats_per_bar))
-    tb, sb = _match_beat_rates(take_beats, src_beats)
-    if len(tb) < 4 or len(sb) < 4:
+    cands = _match_beat_rate_candidates(take_beats, src_beats)
+    best_tb, best_sb, best_parity = cands[0]
+    if len(best_tb) < 4 or len(best_sb) < 4:
         return []
     if not take_audio.is_file() or not src_audio.is_file():
-        return build_beat_sync_pairs(tb, sb, plateaus=None, beats_per_bar=bpb)
+        return build_beat_sync_pairs(best_tb, best_sb, plateaus=None, beats_per_bar=bpb, unit="beats")
 
     try:
         tst = take_audio.stat()
@@ -1685,7 +1843,7 @@ def solve_audio_beat_pairs(
         t_stamp = [int(tst.st_size), int(tst.st_mtime_ns)]
         s_stamp = [int(sst.st_size), int(sst.st_mtime_ns)]
     except OSError:
-        return build_beat_sync_pairs(tb, sb, plateaus=None, beats_per_bar=bpb)
+        return build_beat_sync_pairs(best_tb, best_sb, plateaus=None, beats_per_bar=bpb, unit="beats")
 
     cache_path = cover_sync_cache_path(take_audio)
     if cache_path.is_file():
@@ -1706,28 +1864,51 @@ def solve_audio_beat_pairs(
             pass
 
     plateaus: list[list[int]] | None = None
-    if len(tb) >= 8 * bpb and len(sb) >= 8 * bpb:
+    if any(len(ctb) >= 24 and len(csb) >= 24 for ctb, csb, _ in cands):
         try:
-            tc, tbd = _audio_bar_features(take_audio, tb, bpb)
-            sc, sbd = _audio_bar_features(src_audio, sb, bpb)
-            if len(tc) >= 8 and len(sc) >= 8:
-                cand_plats, gain = solve_audio_bar_plateaus(tc, tbd, sc, sbd)
-                shifted_bars = sum((b1 - b0 + 1) for b0, b1, sh in cand_plats if sh != 0)
-                if shifted_bars > 0 and gain >= 3.0 and (gain / shifted_bars) >= 0.06:
-                    plateaus = cand_plats
-                    log.info(
-                        "Cover bar alignment adjusted '%s' vs '%s' (gain=+%.2f, %.3f/bar, plateaus=%s)",
-                        take_audio.name, src_audio.name, gain, gain / shifted_bars, plateaus,
-                    )
+            tw = _decode_audio_mono_16k(take_audio)
+            sw = _decode_audio_mono_16k(src_audio)
+            if len(tw) >= 512 and len(sw) >= 512:
+                best: tuple[float, list[float], list[float], int, list[list[int]], float, float] | None = None
+                take_cache: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
+                src_cache: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
+                for ctb, csb, parity in cands:
+                    if len(ctb) < 24 or len(csb) < 24:
+                        continue
+                    t_key = (id(ctb), len(ctb))
+                    s_key = (id(csb), len(csb))
+                    if t_key not in take_cache:
+                        take_cache[t_key] = _audio_beat_features(tw, ctb)
+                    if s_key not in src_cache:
+                        src_cache[s_key] = _audio_beat_features(sw, csb)
+                    tc, tbd = take_cache[t_key]
+                    sc, sbd = src_cache[s_key]
+                    if len(tc) < 16 or len(sc) < 16:
+                        continue
+                    cand_plats, gain, mean_sim = solve_audio_beat_plateaus(tc, tbd, sc, sbd, beats_per_bar=bpb)
+                    rank = mean_sim + (0.005 if parity == 0 else 0.0)
+                    if best is None or rank > best[0]:
+                        best = (rank, ctb, csb, parity, cand_plats, gain, mean_sim)
+                if best is not None:
+                    _, best_tb, best_sb, best_parity, cand_plats, gain, _mean_sim = best
+                    shifted_beats = sum((b1 - b0 + 1) for b0, b1, sh in cand_plats if sh != 0)
+                    if shifted_beats > 0 and gain >= 4.5 and (gain / shifted_beats) >= 0.035:
+                        plateaus = cand_plats
+                        log.info(
+                            "Cover beat alignment adjusted '%s' vs '%s' (parity=%d, gain=+%.2f, %.3f/beat, plateaus=%s)",
+                            take_audio.name, src_audio.name, best_parity, gain, gain / shifted_beats, plateaus,
+                        )
         except Exception as exc:  # noqa: BLE001
-            log.debug("Cover bar alignment fell back to 1-to-1 beats for %s: %s", take_audio.name, exc)
+            log.debug("Cover beat alignment fell back to 1-to-1 beats for %s: %s", take_audio.name, exc)
 
-    pairs = build_beat_sync_pairs(tb, sb, plateaus=plateaus, beats_per_bar=bpb)
+    pairs = build_beat_sync_pairs(best_tb, best_sb, plateaus=plateaus, beats_per_bar=bpb, unit="beats")
     try:
         tmp = cache_path.with_suffix(".cover-sync.tmp")
         tmp.write_text(
             json.dumps({
                 "version": _COVER_SYNC_CACHE_VERSION,
+                "unit": "beats",
+                "parity": best_parity,
                 "take_stamp": t_stamp,
                 "src_stamp": s_stamp,
                 "src_name": src_audio.name,
