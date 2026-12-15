@@ -244,6 +244,7 @@
       lyricsLines: vis.lyricsLines,
       hasTimings: vis.hasTimings,
       hasLrcTimings: vis.hasLrcTimings,
+      hasDirectSync: vis.hasDirectSync,
       parsedAbcModel: vis.parsedAbcModel,
       dataFreq: vis.dataFreq,
       dataTime: vis.dataTime,
@@ -334,15 +335,19 @@
         var beatsPromise = fetch('/api/takes/' + encodeURIComponent(take.id) + '/beats')
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; });
+        var syncPromise = fetch('/api/takes/' + encodeURIComponent(take.id) + '/sync-lyrics')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
         var artPromise = (bgType === 'artwork' || bgType === 'backdrop') && take.art
           ? loadExportArt(take.art)
           : Promise.resolve(null);
 
-        var results = await Promise.all([audioBufPromise, beatsPromise, artPromise, detailsPromise]);
+        var results = await Promise.all([audioBufPromise, beatsPromise, artPromise, detailsPromise, syncPromise]);
         var audioBufRaw = results[0];
         var beatsData = results[1];
         var artScene = results[2];
         var fullTake = results[3];
+        var syncData = results[4];
         var exportTake = fullTake
           ? Object.assign({}, take, {
               abc: fullTake.abc || take.abc || '',
@@ -357,7 +362,10 @@
         var decoded = await audioCtx.decodeAudioData(audioBufRaw);
         var analyser = createAudioAnalyser(decoded);
 
-        // 2. Seed Visualizer with this take's lyrics + beats (without touching live playback)
+        // 2. Seed Visualizer with this take's lyrics, direct waveform sync, and beats (without touching live playback)
+        if (syncData && syncData.has && Array.isArray(syncData.lines) && syncData.lines.length && vis.syncCache) {
+          vis.syncCache[take.id] = syncData;
+        }
         if (beatsData && Array.isArray(beatsData.beats) && beatsData.beats.length && vis.beatsCache) {
           vis.beatsCache[take.id] = beatsData;
         }

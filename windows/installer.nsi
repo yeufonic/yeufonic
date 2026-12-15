@@ -105,6 +105,8 @@ Var LorasText       ; the same for the style LoRAs
 Var VoicesText      ; the same for recorded voices
 Var DemosText       ; the same for the Starter Pack demo songs
 Var ClickTrackText  ; the same for the Beat This! click track model
+Var LyricSyncText   ; the same for the MMS-FA forced lyric aligner
+Var RoformerText    ; the same for the optional RoFormer stem models
 
 ; Interactive installs launch our bespoke dark-themed WPF wizard (installer-ui.ps1) with zero
 ; NSIS window flash; silent installs (/S) skip the custom page and run the headless sections below.
@@ -411,6 +413,18 @@ Section "Click track (Beat This!)" SecClickTrack
   ; data\models\beat_this\final0.ckpt.  Ticked by default; skipped automatically when already present.
 SectionEnd
 
+Section "Lyric sync (MMS-FA)" SecLyricSync
+  AddSize 1233000
+  ; No files: setup.ps1 is told whether to fetch the MMS-FA forced lyric alignment checkpoint (1.2 GB) into
+  ; engine\ComfyUI\models\align\hub\checkpoints\model.pt.  Ticked by default; skipped automatically when present.
+SectionEnd
+
+Section /o "RoFormer stems (clean + karaoke)" SecRoformer
+  AddSize 1516000
+  ; No files: setup.ps1 is told whether to fetch the optional BS-RoFormer and Mel-Band Karaoke checkpoints (1.5 GB)
+  ; into engine\ComfyUI\models\roformer\.  Unticked by default (Demucs remains the default stem engine).
+SectionEnd
+
 Section "-Setup"
   ${If} ${SectionIsSelected} ${SecLyrics}
     StrCpy $1 ""
@@ -491,6 +505,18 @@ Section "-Setup"
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "ClickTrack" 0
   ${EndIf}
+  ${If} ${SectionIsSelected} ${SecLyricSync}
+    StrCpy $1 "$1 -LyricSync"
+    WriteRegDWORD HKCU "Software\${REGNAME}" "LyricSync" 1
+  ${Else}
+    WriteRegDWORD HKCU "Software\${REGNAME}" "LyricSync" 0
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${SecRoformer}
+    StrCpy $1 "$1 -Roformer"
+    WriteRegDWORD HKCU "Software\${REGNAME}" "Roformer" 1
+  ${Else}
+    WriteRegDWORD HKCU "Software\${REGNAME}" "Roformer" 0
+  ${EndIf}
   ; Remembered, so an update offers the same choice again.
   ${If} ${SectionIsSelected} ${SecLyrics}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Lyrics" 1
@@ -550,6 +576,8 @@ LangString DESC_Loras ${LANG_ENGLISH} "41 style LoRAs by their authors: chanson,
 LangString DESC_Voices ${LANG_ENGLISH} "Recorded voices: train a singer's voice from recordings, your own sung into the built-in recorder or a corpus's songs, and have a take sung in it. Runs beside the engine, on the graphics card. Download size: about 4 GB."
 LangString DESC_Demos ${LANG_ENGLISH} "Curated Starter Pack in a 'Starter Pack' space: ready-to-play and editable demo takes with artwork, mastering settings, a cover recording, a voice and their style LoRAs (skips any LoRA or voice already installed). Download size: about 1.7 GB."
 LangString DESC_ClickTrack ${LANG_ENGLISH} "Beat This! neural beat tracker (MIT) for the live click track overlay and MP3 export on the CPU. Download size: 78 MB."
+LangString DESC_LyricSync ${LANG_ENGLISH} "MMS-FA multilingual forced lyric aligner for waveform-accurate karaoke and Piano Roll lyric sync. Download size: 1.2 GB."
+LangString DESC_Roformer ${LANG_ENGLISH} "Optional BS-RoFormer and Mel-Band RoFormer Karaoke stem separation models (switch engine in Settings -> Audio). Download size: 1.5 GB (871 MB if Recorded voices is installed)."
 LangString DESC_Lyrics ${LANG_ENGLISH} "Gemma 4, for lyric drafts and song analysis on this PC. Leave it out if you intend to configure an external LLM. This will save an 8 GB download."
 ; The section of the item highlighted in the list (the one last clicked, or moved to with the keys), or -1.
 ; The installer keeps each item's section in its lParam.
@@ -596,6 +624,8 @@ Function .onMouseOverSection
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVoices} $VoicesText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDemos} $DemosText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecClickTrack} $ClickTrackText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecLyricSync} $LyricSyncText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecRoformer} $RoformerText
   ${EndIf}
 FunctionEnd
 
@@ -764,6 +794,33 @@ Function .onInit
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
+    StrCpy $LyricSyncText "$(DESC_LyricSync)"
+    StrCpy $RoformerText "$(DESC_Roformer)"
+    ; RoFormer stem models as chosen last time: kept unticked unless installed or previously chosen.
+    ReadRegDWORD $2 HKCU "Software\$R9" "Roformer"
+    ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\roformer\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+      !insertmacro SelectSection ${SecRoformer}
+      SectionSetSize ${SecRoformer} 0
+      SectionSetText ${SecRoformer} "RoFormer stems (installed)"
+      StrCpy $RoformerText "The RoFormer stem models are already on this PC, so nothing is downloaded for them. Unticking it does not remove them."
+    ${ElseIf} $2 == "1"
+      !insertmacro SelectSection ${SecRoformer}
+    ${Else}
+      !insertmacro UnselectSection ${SecRoformer}
+    ${EndIf}
+    ; Lyric sync model as chosen last time: kept ticked when present (skipped on download) or not opted out.
+    ReadRegDWORD $2 HKCU "Software\$R9" "LyricSync"
+    ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\align\hub\checkpoints\model.pt"
+    ${OrIf} ${FileExists} "$INSTDIR\data\models\align\hub\checkpoints\model.pt"
+      !insertmacro SelectSection ${SecLyricSync}
+      SectionSetSize ${SecLyricSync} 0
+      SectionSetText ${SecLyricSync} "Lyric sync (installed)"
+      StrCpy $LyricSyncText "The MMS-FA lyric sync model is already on this PC, so nothing is downloaded for it. Unticking it does not remove it."
+    ${ElseIf} $2 == "0"
+      !insertmacro UnselectSection ${SecLyricSync}
+    ${Else}
+      !insertmacro SelectSection ${SecLyricSync}
+    ${EndIf}
     ; Click track model as chosen last time: kept ticked when present (skipped on download) or not opted out.
     ReadRegDWORD $2 HKCU "Software\$R9" "ClickTrack"
     ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
@@ -876,6 +933,19 @@ Function .onInit
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
+    StrCpy $LyricSyncText "$(DESC_LyricSync)"
+    StrCpy $RoformerText "$(DESC_Roformer)"
+    ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\roformer\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+      SectionSetSize ${SecRoformer} 0
+      SectionSetText ${SecRoformer} "RoFormer stems (installed)"
+      StrCpy $RoformerText "The RoFormer stem models are already on this PC, so nothing is downloaded for them."
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\align\hub\checkpoints\model.pt"
+    ${OrIf} ${FileExists} "$INSTDIR\data\models\align\hub\checkpoints\model.pt"
+      SectionSetSize ${SecLyricSync} 0
+      SectionSetText ${SecLyricSync} "Lyric sync (installed)"
+      StrCpy $LyricSyncText "The MMS-FA lyric sync model is already on this PC, so nothing is downloaded for it."
+    ${EndIf}
     ${If} ${FileExists} "$INSTDIR\data\models\beat_this\final0.ckpt"
       SectionSetSize ${SecClickTrack} 0
       SectionSetText ${SecClickTrack} "Click track (installed)"

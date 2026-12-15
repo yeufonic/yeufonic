@@ -591,3 +591,61 @@ def test_beat_clock_aligns_downbeat_when_late_pickup_rounds_to_bar():
     # Bar 2 beat 1 (tick 16) must land on downbeats[0] (0.75s), not beats[0] (0.25s).
     assert abs(clock(16.0) - 0.75) < 1e-6
     assert abs(clock(32.0) - 2.75) < 1e-6
+
+
+def test_abc_bar_chromas_respects_key_signature_and_chords():
+    abc = (
+        "X:1\nM:4/4\nL:1/8\nQ:1/4=120\n"
+        "V: Vocal\nV: Ins\nK:Eb\n"
+        "V: Vocal\n\"Eb\"e4 B4 | \"Fm\"c4 A4 |\n"
+        "V: Ins\nZ2|\n"
+    )
+    chroma, first_tick, tpb, bpm = aligner._abc_bar_chromas(abc)
+    assert tpb == 16 and bpm == 120.0 and first_tick == 0.0
+    assert chroma.shape == (2, 12)
+    # Bar 0 in K:Eb has Eb (3), G (7), Bb (10)
+    assert chroma[0, 3] > 0.3 and chroma[0, 10] > 0.3 and chroma[0, 4] == 0.0
+    # Bar 1 in K:Eb ("Fm" + c + A->Ab) has F (5), Ab (8), C (0)
+    assert chroma[1, 5] > 0.2 and chroma[1, 8] > 0.3 and chroma[1, 0] > 0.3
+
+
+def test_chroma_bar_viterbi_detects_dropped_bars_and_ignores_short_aligned_tail():
+    import numpy as np
+
+    def triad(pcs):
+        v = np.zeros(12, dtype=np.float32)
+        for p in pcs:
+            v[p] = 1.0
+        return v / np.linalg.norm(v)
+
+    C, G, Am, F, Gb = triad((0, 4, 7)), triad((7, 11, 2)), triad((9, 0, 4)), triad((5, 9, 0)), triad((6, 10, 1))
+    loop4 = [C, G, Am, F]
+    # 40-bar score: 16 bars C-G-Am-F, 4 bars Gb hold (bars 16..19), 20 bars C-G-Am-F (bars 20..39)
+    score = np.stack(loop4 * 4 + [Gb] * 4 + loop4 * 5)
+
+    # Case 1: aligned audio that simply ends 4 bars early (36 bars) must NOT shift onto a periodic loop
+    aligned_short = score[:36]
+    p_al, g_al = aligner.solve_bar_shift_plateaus(score, aligned_short, def_shift=0)
+    assert len(p_al) == 1 and p_al[0][2] == 0 and g_al <= 1e-6
+
+    # Case 2: audio drops 2 bars of the Gb hold (only 2 bars of Gb, then 20 bars C-G-Am-F -> 38 bars)
+    dropped = np.stack(loop4 * 4 + [Gb] * 2 + loop4 * 5)
+    p_dr, g_dr = aligner.solve_bar_shift_plateaus(score, dropped, def_shift=0)
+    shifted_bars = sum((b1 - b0 + 1) for b0, b1, sh in p_dr if sh != 0)
+    assert g_dr >= 3.0 and (g_dr / shifted_bars) >= 0.08
+    assert len(p_dr) == 2
+    assert p_dr[0][2] == 0 and p_dr[1][2] == 2
+    assert 18 <= p_dr[1][0] <= 20
+
+    anchors = aligner._plateaus_to_anchors(p_dr, def_shift=0, def_anc=0, d0=0, beats_per_bar=4)
+    assert anchors is not None and len(anchors) == 2
+    assert anchors[0][1] == 0.0 and anchors[1][1] == 8.0
+    # Monotone audio beat check: ka0 = b0 - a0 < ka1 = b1 - a1
+    assert (anchors[0][0] - anchors[0][1]) < (anchors[1][0] - anchors[1][1])
+
+    # Case 3: periodic 4-bar loop followed by a late 4-bar drop must hold def_shift=0 across the opening loop
+    # instead of shifting bar 0 by +4 bars.
+    long_loop = np.stack(loop4 * 10 + [Gb] * 4 + loop4 * 6)  # 60 bars; Gb at bars 40..43
+    late_drop = np.stack(loop4 * 9 + [Gb] * 4 + loop4 * 6)   # 56 bars; Gb at bars 36..39 (4 bars earlier)
+    p_ld, _ = aligner.solve_bar_shift_plateaus(long_loop, late_drop, def_shift=0)
+    assert p_ld[0][0] == 0 and p_ld[0][2] == 0 and p_ld[0][1] >= 30

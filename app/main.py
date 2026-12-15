@@ -45,7 +45,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, clicktrack, composer, config, daw, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -190,7 +190,7 @@ SETTINGS_SPEC: list[dict] = [
             {"value": "roformer", "label": "RoFormer (BS-RoFormer + Mel-Band Karaoke)"},
         ],
         "help": "Demucs is the built-in multi-stem separator. RoFormer uses BS-RoFormer for cleaner vocals and "
-                "instruments, plus Mel-Band RoFormer Karaoke to keep backing vocals; models download once on first use.",
+                "instruments, plus Mel-Band RoFormer Karaoke to keep backing vocals (asks before downloading weights).",
     },
     {
         "key": "stems.model",
@@ -1524,6 +1524,7 @@ class StemsIn(BaseModel):
     stems: list[str] = []
     format: str | None = None
     save_dir: str | None = Field(None, max_length=1000)
+    download_ok: bool = False
 
 
 class SettingIn(BaseModel):
@@ -1707,6 +1708,16 @@ def queue_view() -> list[dict]:
                     "take_id": stem_view.get("take_id"),
                     "progress": stem_view.get("progress"),
                     "note": stem_view.get("stage") or "Separating (GPU)",
+                })
+        elif entry["mine"] and entry["kind"] == "align":
+            sync_view = _current_sync_view()
+            if sync_view:
+                item.update({
+                    "id": sync_view["take_id"],
+                    "title": sync_view["title"],
+                    "take_id": sync_view["take_id"],
+                    "progress": sync_view.get("progress"),
+                    "note": sync_view.get("stage") or "Aligning lyrics to vocal",
                 })
         elif entry["mine"] and not entry["client"].startswith(ENGINE.client_id):
             item["note"] = "sent before the app restarted"
@@ -1984,6 +1995,20 @@ def _current_stems_view() -> dict | None:
     return None
 
 
+def _current_sync_view() -> dict | None:
+    """Running forced lyric-alignment job for the header progress pill."""
+    for take_id, st in list(jobs.CURRENT_SYNC.items()):
+        if st and not st.get("done"):
+            return {
+                "take_id": take_id,
+                "title": st.get("title") or take_id,
+                "stage": st.get("stage") or "Aligning lyrics to vocal",
+                "progress": float(st.get("progress") or 0.0),
+                "elapsed": round(time.time() - float(st.get("started_at") or time.time()), 1),
+            }
+    return None
+
+
 @app.get("/api/state")
 def state(options_tag: str = Query("", max_length=40), settings_tag: str = Query("", max_length=40)) -> Response:
     """Served from what the keeper last saw, so a page poll never waits on the engine.
@@ -2111,6 +2136,7 @@ def _state_payload() -> dict:
             "avg_seconds": float(get_setting("avg_stems_seconds", "0") or 0),
             "current": _current_stems_view(),
         },
+        "sync_current": _current_sync_view(),
         "options": {
             "default_style": config.DEFAULT_STYLE,
             "avg_render_seconds": float(get_setting("avg_render_seconds", "0") or 0),
@@ -2558,6 +2584,8 @@ async def source_from_take(take_id: str) -> dict:
         os.link(playing, dest)
     except OSError:
         await asyncio.to_thread(shutil.copyfile, playing, dest)
+    clicktrack.copy_beats_cache(playing, dest)
+    forced_align.copy_sync_cache(playing, dest)
     abc = "" if take.get("mode") == NO_SCORE else (take.get("abc") or "")
     # A song's or a cover's words; an instrumental keeps only section tags where a song keeps its lyrics.
     words = (take.get("lyrics") or "").strip() if take.get("kind") != "instrumental" else ""
@@ -4874,10 +4902,16 @@ async def vocal_harmony_words(take_id: str):
 
 @app.get("/api/takes/{take_id}/heard-words")
 async def take_heard_words(take_id: str):
-    """Every word Whisper hears in the take's vocal, with the seconds it is sung over: [[start, end, word], ...], for
-    the piano roll to put the lyrics on the notes they are sung on.  The vocal is separated and heard once, as for
-    vocal harmony's words (the same files); until then the answer is 202 with what is being done."""
+    """Every word heard or force-aligned in the take's vocal, with the seconds it is sung over:
+    [[start, end, word], ...], for the piano roll to put the lyrics on the notes they are sung on."""
     take = _harmony_take(take_id)
+    # Prefer waveform-accurate forced-aligned words when .sync.json already exists for this take & lyrics.
+    if take.get("audio_path") and take.get("lyrics"):
+        synced = forced_align.load_sync(Path(take["audio_path"]), take.get("lyrics"))
+        if synced:
+            fwords = forced_align.sync_to_heard_words(synced)
+            if fwords:
+                return {"words": fwords, "source": "forced_align"}
     try:
         src = jobs.harmony_source(take, "take")
     except vocalharmony.HarmonyError as exc:
@@ -7365,14 +7399,29 @@ async def take_beats(take_id: str) -> dict:
     except clicktrack.ClickTrackError as exc:
         raise HTTPException(400, str(exc)) from None
     anchors = None
-    if take.get("abc") and take.get("lyrics"):
-        vocal = jobs.harmony_parts(Path(take["audio_path"])) / "vocal.flac"
-        heard = jobs.words_heard(vocal)
-        if heard:
-            t_words = [w for seg in (heard.get("segments") or []) for w in (seg.get("words") or [])]
-            if t_words:
-                anchors = aligner.solve_score_anchors(take["abc"], take["lyrics"], t_words,
+    if take.get("abc"):
+        anchors = await asyncio.to_thread(
+            aligner.solve_chroma_anchors,
+            Path(take["audio_path"]),
+            take["abc"],
+            data.get("beats") or [],
+            data.get("downbeats"),
+        )
+    if anchors is None and take.get("abc") and take.get("lyrics"):
+        synced = forced_align.load_sync(Path(take["audio_path"]), take["lyrics"])
+        if synced:
+            f_words = forced_align.sync_to_heard_words(synced)
+            if f_words:
+                anchors = aligner.solve_score_anchors(take["abc"], take["lyrics"], f_words,
                                                       data.get("beats") or [], data.get("downbeats"))
+        if anchors is None:
+            vocal = jobs.harmony_parts(Path(take["audio_path"])) / "vocal.flac"
+            heard = jobs.words_heard(vocal)
+            if heard:
+                t_words = [w for seg in (heard.get("segments") or []) for w in (seg.get("words") or [])]
+                if t_words:
+                    anchors = aligner.solve_score_anchors(take["abc"], take["lyrics"], t_words,
+                                                          data.get("beats") or [], data.get("downbeats"))
         if anchors is None and take.get("source_id"):
             src = one("SELECT stored_path, abc, lyrics FROM sources WHERE id = ?", (take["source_id"],))
             if src and src.get("stored_path"):
@@ -8434,10 +8483,23 @@ def _effective_stem_model(requested: str | None = None) -> str:
 @app.get("/api/stems/options")
 def stems_options() -> dict:
     engine = setting_value("stems.engine")
+    model_rows = []
+    for key, spec in stems.MODELS.items():
+        missing = stems.missing_roformer_checkpoints(key)
+        missing_mb = sum(m["size_mb"] for m in missing)
+        model_rows.append({
+            "id": key,
+            "label": spec["label"],
+            "stems": spec["stems"],
+            "engine": spec["engine"],
+            "missing_mb": missing_mb,
+            "missing_label": stems.format_download_size(missing_mb) if missing_mb else "",
+            "missing_models": [m["label"] for m in missing],
+        })
     return {
         "available": stems.installed(),
         "engine": engine,
-        "models": [{"id": key, "label": spec["label"], "stems": spec["stems"], "engine": spec["engine"]} for key, spec in stems.MODELS.items()],
+        "models": model_rows,
         "formats": stems.FORMATS,
         "default_dir": setting_value("stems.folder"),
         "default_format": setting_value("stems.format"),
@@ -8448,7 +8510,25 @@ def stems_options() -> dict:
     }
 
 
-def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
+def _roformer_download_needed(model: str, wanted: list[str]) -> dict | None:
+    if not any(s != jobs.HARMONY_STEMS for s in wanted):
+        return None
+    missing = stems.missing_roformer_checkpoints(model)
+    if not missing:
+        return None
+    total_mb = sum(m["size_mb"] for m in missing)
+    size_label = stems.format_download_size(total_mb)
+    names = " + ".join(m["label"] for m in missing)
+    return {
+        "detail": f"This preset requires downloading {names} ({size_label}, one-time download).",
+        "needs_download": True,
+        "models": missing,
+        "size_mb": total_mb,
+        "size_label": size_label,
+    }
+
+
+def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict | JSONResponse:
     if kind == "take":
         item = one("SELECT id, title, audio_path, status, vocal_harmony FROM takes WHERE id = ?", (ref_id,))
         if not item:
@@ -8476,6 +8556,10 @@ def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
     wanted = [s for s in body.stems if s in allowed] or ([] if harmonies else list(allowed))
     if harmonies:
         wanted.append(jobs.HARMONY_STEMS)
+    if not body.download_ok:
+        gate = _roformer_download_needed(model, wanted)
+        if gate:
+            return JSONResponse(gate, status_code=409)
     fmt = body.format if body.format in stems.FORMATS else setting_value("stems.format")
     if fmt not in stems.FORMATS:
         fmt = "wav"
@@ -8495,16 +8579,20 @@ def queue_stems(kind: str, ref_id: str, body: StemsIn) -> dict:
 
 
 @app.post("/api/takes/{take_id}/stems")
-async def take_stems(take_id: str, body: StemsIn) -> dict:
+async def take_stems(take_id: str, body: StemsIn):
     result = queue_stems("take", take_id, body)
+    if isinstance(result, JSONResponse):
+        return result
     await STEM_QUEUE.put({"id": result["id"]})
     log.info("Queued stem separation for take %s (%s, model=%s, wanted=%s)", take_id, result["id"], body.model, body.stems or "all")
     return result
 
 
 @app.post("/api/sources/{source_id}/stems")
-async def source_stems(source_id: str, body: StemsIn) -> dict:
+async def source_stems(source_id: str, body: StemsIn):
     result = queue_stems("source", source_id, body)
+    if isinstance(result, JSONResponse):
+        return result
     await STEM_QUEUE.put({"id": result["id"]})
     log.info("Queued stem separation for source %s (%s, model=%s, wanted=%s)", source_id, result["id"], body.model, body.stems or "all")
     return result
@@ -8650,13 +8738,20 @@ def stem_file(set_id: str, name: str) -> FileResponse:
     return FileResponse(_stem_path(set_id, name), filename=name)
 
 
-def _guide_vocal_info(take: dict | None) -> tuple[Path, str] | None:
+def _guide_vocal_info(take: dict | None, _seen: set[str] | None = None) -> tuple[Path, str] | None:
     """Return (vocal_path, mode) for a karaoke take.
     mode is 'exact' for sample-aligned stem-promoted takes (guide-vocal.flac beside the
     take or its parent stem set's vocals stem) and 'source' when falling back to a cover's
-    extracted source vocal (<source>.vocals.flac), which is beat-synced in the browser."""
+    extracted source vocal (<source>.vocals.flac or a source created via Use as a recording),
+    which is beat-synced in the browser."""
     if not take or not take.get("karaoke"):
         return None
+    seen = set(_seen) if _seen else set()
+    tid = take.get("id") or ""
+    if tid in seen:
+        return None
+    if tid:
+        seen.add(tid)
     audio = Path(take["audio_path"]) if take.get("audio_path") else None
     if audio:
         folder = audio.parent
@@ -8674,7 +8769,7 @@ def _guide_vocal_info(take: dict | None) -> tuple[Path, str] | None:
             sets = rows(
                 "SELECT * FROM stem_sets WHERE status = 'done' AND title = ? "
                 "AND (take_id IS NULL OR take_id != ?) ORDER BY created_at DESC LIMIT 5",
-                (cand_title, take.get("id") or ""),
+                (cand_title, tid),
             )
             for s in sets:
                 for f in stem_files(s):
@@ -8683,13 +8778,24 @@ def _guide_vocal_info(take: dict | None) -> tuple[Path, str] | None:
                         if p.is_file():
                             return p, "exact"
     if take.get("source_id"):
-        src = one("SELECT stored_path FROM sources WHERE id = ?", (take["source_id"],))
+        src = one("SELECT stored_path, take_id FROM sources WHERE id = ?", (take["source_id"],))
         if src and src.get("stored_path"):
             sp = Path(src["stored_path"])
             for ext in ("flac", "wav", "mp3"):
                 cand = sp.with_suffix(f".vocals.{ext}")
                 if cand.is_file():
                     return cand, "source"
+        if src and src.get("take_id") and src["take_id"] not in seen:
+            parent_take = one("SELECT * FROM takes WHERE id = ?", (src["take_id"],))
+            if parent_take:
+                if parent_take.get("karaoke"):
+                    pinfo = _guide_vocal_info(parent_take, seen)
+                    if pinfo:
+                        return pinfo[0], "source"
+                else:
+                    pvoc = _find_existing_take_vocal(parent_take)
+                    if pvoc:
+                        return pvoc, "source"
     return None
 
 
@@ -8701,33 +8807,7 @@ def _guide_vocal_path(take: dict | None) -> Path | None:
 def _build_beat_sync_pairs(take_beats: list[float], source_beats: list[float]) -> list[list[float]]:
     """Build piecewise-linear [take_t, source_t] anchors sampled every 4 beats so a cover's
     original source vocal stays aligned to the cover's tempo and intro offset."""
-    if len(take_beats) < 4 or len(source_beats) < 4:
-        return []
-    t_diffs = sorted(take_beats[i + 1] - take_beats[i] for i in range(len(take_beats) - 1) if take_beats[i + 1] > take_beats[i])
-    s_diffs = sorted(source_beats[i + 1] - source_beats[i] for i in range(len(source_beats) - 1) if source_beats[i + 1] > source_beats[i])
-    if not t_diffs or not s_diffs:
-        return []
-    t_med = t_diffs[len(t_diffs) // 2]
-    s_med = s_diffs[len(s_diffs) // 2]
-    ratio = s_med / t_med if t_med > 0 else 1.0
-    tb = list(take_beats)
-    sb = list(source_beats)
-    if 1.75 <= ratio <= 2.35 and len(tb) >= 8:
-        tb = tb[::2]
-    elif 0.42 <= ratio <= 0.58 and len(sb) >= 8:
-        sb = sb[::2]
-    n = min(len(tb), len(sb))
-    if n < 4:
-        return []
-    pairs: list[list[float]] = []
-    if tb[0] > 0.05:
-        pairs.append([0.0, round(max(0.0, sb[0] - tb[0]), 3)])
-    step = 4
-    for i in range(0, n, step):
-        pairs.append([round(float(tb[i]), 3), round(float(sb[i]), 3)])
-    if (n - 1) % step != 0:
-        pairs.append([round(float(tb[n - 1]), 3), round(float(sb[n - 1]), 3)])
-    return pairs
+    return aligner.build_beat_sync_pairs(take_beats, source_beats)
 
 
 @app.get("/api/takes/{take_id}/guide-vocal")
@@ -8762,15 +8842,280 @@ async def take_guide_vocal_sync(take_id: str) -> dict:
     if not take_audio.is_file() or not src_audio.is_file():
         return {"mode": "exact"}
     hint = clicktrack.parse_abc_bpm(take.get("abc") or src.get("abc"))
+    bpb = aligner.abc_beats_per_bar(take.get("abc") or src.get("abc"))
     try:
         t_data = await asyncio.to_thread(clicktrack.detect_beats, take_audio, hint_bpm=hint)
         s_data = await asyncio.to_thread(clicktrack.detect_beats, src_audio, hint_bpm=hint)
     except clicktrack.ClickTrackError:
         return {"mode": "exact"}
-    pairs = _build_beat_sync_pairs(t_data.get("beats") or [], s_data.get("beats") or [])
+    pairs = await asyncio.to_thread(
+        aligner.solve_audio_beat_pairs,
+        take_audio,
+        t_data.get("beats") or [],
+        src_audio,
+        s_data.get("beats") or [],
+        bpb,
+    )
     if len(pairs) < 2:
         return {"mode": "exact"}
     return {"mode": "beats", "pairs": pairs}
+
+
+def _find_existing_take_vocal(take: dict) -> Path | None:
+    """Return an existing separated vocal stem for a sung take (harmony/vocal.flac or any done stem set)."""
+    if take.get("audio_path"):
+        try:
+            src = jobs.harmony_source(take, "take")
+            if src["fresh"] and src["vocal"].is_file():
+                return src["vocal"]
+        except vocalharmony.HarmonyError:
+            pass
+    sets = rows(
+        "SELECT * FROM stem_sets WHERE status = 'done' AND take_id = ? ORDER BY created_at DESC LIMIT 5",
+        (take["id"],),
+    )
+    for s in sets:
+        for f in stem_files(s):
+            if f["name"] == "vocals":
+                p = Path(s["folder"]) / f["file"]
+                if p.is_file():
+                    return p
+    return None
+
+
+def _can_sync_take(take: dict) -> bool:
+    if not take or not take.get("audio_path") or not Path(take["audio_path"]).is_file():
+        return False
+    if not forced_align.parse_lyric_lines(take.get("lyrics") or ""):
+        return False
+    if take.get("karaoke"):
+        return bool(_guide_vocal_info(take))
+    return take.get("kind") != "instrumental"
+
+
+async def _run_take_sync_job(take_id: str) -> None:
+    state = jobs.CURRENT_SYNC.get(take_id)
+    if not state:
+        return
+    stop_event: threading.Event = state["stop_event"]
+
+    def on_progress(frac: float, stage: str = "Aligning lyrics to vocal") -> None:
+        state["progress"] = max(0.0, min(1.0, float(frac)))
+        state["stage"] = stage
+
+    try:
+        take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+        if not take or not take.get("audio_path"):
+            raise forced_align.ForcedAlignError("No audio for this take")
+        take_audio = Path(take["audio_path"])
+        lyrics_text = take.get("lyrics") or ""
+        if not forced_align.parse_lyric_lines(lyrics_text):
+            raise forced_align.ForcedAlignError("No lyrics to align")
+
+        if take.get("karaoke"):
+            info = _guide_vocal_info(take)
+            if not info:
+                raise forced_align.ForcedAlignError("No original vocal available for this karaoke take")
+            vocal_path, mode = info
+            if mode == "exact":
+                result = await jobs.align_lyrics(vocal_path, lyrics_text, on_progress=on_progress, stop_event=stop_event)
+            else:
+                src = one("SELECT stored_path, abc, take_id FROM sources WHERE id = ?", (take["source_id"],))
+                if not src or not src.get("stored_path"):
+                    raise forced_align.ForcedAlignError("Source recording is missing")
+                src_audio = Path(src["stored_path"])
+                src_sync = forced_align.load_sync(src_audio, lyrics_text)
+                if not src_sync and src.get("take_id"):
+                    pt = one("SELECT audio_path FROM takes WHERE id = ?", (src["take_id"],))
+                    if pt and pt.get("audio_path"):
+                        src_sync = forced_align.load_sync(Path(pt["audio_path"]), lyrics_text)
+                if not src_sync:
+                    src_sync = await jobs.align_lyrics(vocal_path, lyrics_text, on_progress=on_progress, stop_event=stop_event)
+                    forced_align.save_sync(src_audio, lyrics_text, src_sync)
+                on_progress(0.95, "Mapping lyric timing to cover beats")
+                hint = clicktrack.parse_abc_bpm(take.get("abc") or src.get("abc"))
+                bpb = aligner.abc_beats_per_bar(take.get("abc") or src.get("abc"))
+                t_data = await asyncio.to_thread(clicktrack.detect_beats, take_audio, hint_bpm=hint)
+                s_data = await asyncio.to_thread(clicktrack.detect_beats, src_audio, hint_bpm=hint)
+                pairs = await asyncio.to_thread(
+                    aligner.solve_audio_beat_pairs,
+                    take_audio,
+                    t_data.get("beats") or [],
+                    src_audio,
+                    s_data.get("beats") or [],
+                    bpb,
+                )
+                result = forced_align.map_sync_with_pairs(src_sync, pairs)
+        else:
+            vocal_path = _find_existing_take_vocal(take)
+            if vocal_path is None:
+                on_progress(0.05, "Separating vocal for alignment")
+                src = jobs.harmony_source(take, "take")
+                await jobs.separate_for_harmony(
+                    src,
+                    lambda p, stage="Separating vocal": on_progress(0.05 + 0.35 * max(0.0, min(1.0, float(p))), stage),
+                )
+                vocal_path = src["vocal"]
+                if stop_event.is_set():
+                    raise forced_align.ForcedAlignError("Cancelled")
+                result = await jobs.align_lyrics(
+                    vocal_path,
+                    lyrics_text,
+                    on_progress=lambda p, stage="Aligning lyrics to vocal": on_progress(0.40 + 0.58 * float(p), stage),
+                    stop_event=stop_event,
+                )
+            else:
+                result = await jobs.align_lyrics(vocal_path, lyrics_text, on_progress=on_progress, stop_event=stop_event)
+
+        if stop_event.is_set():
+            raise forced_align.ForcedAlignError("Cancelled")
+        forced_align.save_sync(take_audio, lyrics_text, result)
+        state["progress"] = 1.0
+        state["stage"] = "Synced"
+        state["result"] = result
+        state["done"] = True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Forced lyric alignment failed for take %s: %s", take_id, exc)
+        state["error"] = str(exc)
+        state["done"] = True
+
+
+def _sync_needs_model_download(take: dict) -> bool:
+    """True if syncing this take requires downloading the 1.2 GB MMS_FA model first."""
+    if forced_align.model_downloaded():
+        return False
+    if take.get("karaoke"):
+        info = _guide_vocal_info(take)
+        if info and info[1] != "exact" and take.get("source_id"):
+            lyrics_text = take.get("lyrics") or ""
+            src = one("SELECT stored_path, take_id FROM sources WHERE id = ?", (take["source_id"],))
+            if src and src.get("stored_path"):
+                if forced_align.load_sync(Path(src["stored_path"]), lyrics_text):
+                    return False
+                if src.get("take_id"):
+                    pt = one("SELECT audio_path FROM takes WHERE id = ?", (src["take_id"],))
+                    if pt and pt.get("audio_path") and forced_align.load_sync(Path(pt["audio_path"]), lyrics_text):
+                        return False
+    return True
+
+
+@app.get("/api/takes/{take_id}/sync-lyrics")
+def get_take_sync_lyrics(take_id: str) -> dict:
+    """Return cached waveform-aligned lyrics (.sync.json) for a take, plus live job status if running."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    audio = Path(take["audio_path"]) if take.get("audio_path") else None
+    lyrics_text = take.get("lyrics") or ""
+    can_sync = _can_sync_take(take)
+    model_ready = not _sync_needs_model_download(take)
+
+    state = jobs.CURRENT_SYNC.get(take_id)
+    if state and not state.get("done"):
+        return {
+            "has": False,
+            "running": True,
+            "can_sync": can_sync,
+            "model_ready": model_ready,
+            "model_size": forced_align.MODEL_SIZE_LABEL,
+            "stage": state.get("stage") or "Aligning lyrics to vocal",
+            "progress": state.get("progress") or 0.0,
+        }
+    if state and state.get("done"):
+        err = state.get("error")
+        jobs.CURRENT_SYNC.pop(take_id, None)
+        if err:
+            return {
+                "has": False,
+                "running": False,
+                "can_sync": can_sync,
+                "model_ready": model_ready,
+                "model_size": forced_align.MODEL_SIZE_LABEL,
+                "error": err,
+            }
+
+    if audio and audio.is_file():
+        saved = forced_align.load_sync(audio, lyrics_text)
+        if saved:
+            return {
+                "has": True,
+                "running": False,
+                "can_sync": can_sync,
+                "model_ready": model_ready,
+                "model_size": forced_align.MODEL_SIZE_LABEL,
+                "engine": saved.get("engine") or "mms_fa",
+                "lines": saved.get("lines") or [],
+            }
+    return {
+        "has": False,
+        "running": False,
+        "can_sync": can_sync,
+        "model_ready": model_ready,
+        "model_size": forced_align.MODEL_SIZE_LABEL,
+    }
+
+
+@app.post("/api/takes/{take_id}/sync-lyrics")
+async def start_take_sync_lyrics(take_id: str, force: int = 0, download_ok: int = 0):
+    """Force-align the take's lyrics directly to its vocal waveform using MMS_FA."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    if not _can_sync_take(take):
+        raise HTTPException(400, "this take needs audio, lyrics, and an available vocal to sync")
+    audio = Path(take["audio_path"])
+    lyrics_text = take.get("lyrics") or ""
+
+    if not force:
+        saved = forced_align.load_sync(audio, lyrics_text)
+        if saved:
+            return {
+                "has": True,
+                "running": False,
+                "engine": saved.get("engine") or "mms_fa",
+                "lines": saved.get("lines") or [],
+            }
+
+    state = jobs.CURRENT_SYNC.get(take_id)
+    if state and not state.get("done"):
+        return JSONResponse(
+            {"has": False, "running": True, "stage": state.get("stage") or "Aligning lyrics to vocal", "progress": state.get("progress") or 0.0},
+            status_code=202,
+        )
+
+    if _sync_needs_model_download(take) and not download_ok:
+        return JSONResponse(
+            {
+                "detail": f"Lyric sync requires a one-time {forced_align.MODEL_SIZE_LABEL} model download.",
+                "needs_download": True,
+                "size_bytes": forced_align.MODEL_SIZE_BYTES,
+                "size_label": forced_align.MODEL_SIZE_LABEL,
+            },
+            status_code=409,
+        )
+
+    jobs.CURRENT_SYNC[take_id] = {
+        "take_id": take_id,
+        "title": take.get("title") or take_id,
+        "stage": "Starting alignment",
+        "progress": 0.02,
+        "started_at": time.time(),
+        "done": False,
+        "error": None,
+        "result": None,
+        "stop_event": threading.Event(),
+    }
+    asyncio.create_task(_run_take_sync_job(take_id))
+    return JSONResponse({"has": False, "running": True, "stage": "Starting alignment", "progress": 0.02}, status_code=202)
+
+
+@app.post("/api/takes/{take_id}/sync-lyrics/cancel")
+def cancel_take_sync_lyrics(take_id: str) -> dict:
+    state = jobs.CURRENT_SYNC.get(take_id)
+    if state and not state.get("done"):
+        state["stop_event"].set()
+        return {"cancelled": True}
+    return {"cancelled": False}
 
 
 @app.post("/api/stem-sets/{set_id}/karaoke")
@@ -8887,12 +9232,17 @@ async def promote_stem_to_karaoke(set_id: str, space_id: str | None = None) -> d
             normalised=normalised,
             normalised_to=normalised_to,
         )
-        # Preserve the parent take's beat map so the Karaoke visualiser and click track
-        # stay sample-locked to the backing track.
+        # Preserve the parent take's beat map and forced-aligned lyric sync so the Karaoke visualiser
+        # and click track stay sample-locked to the backing track.
         for src_audio in sidecar_sources:
             if clicktrack.copy_beats_cache(src_audio, playing):
                 if playing != dest:
                     clicktrack.copy_beats_cache(src_audio, dest)
+                break
+        for src_audio in sidecar_sources:
+            if forced_align.copy_sync_cache(src_audio, playing):
+                if playing != dest:
+                    forced_align.copy_sync_cache(src_audio, dest)
                 break
         columns = list(record)
         execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)

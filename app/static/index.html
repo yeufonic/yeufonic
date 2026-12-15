@@ -412,7 +412,7 @@
 
             <div class="field" id="style-field">
               <label>Style</label>
-              <textarea id="style" class="style-box" rows="1" autocomplete="off" title="Drag the corner to show more of the style"></textarea>
+              <textarea id="style" class="style-box" rows="1" autocomplete="off" title="Drag the corner to show more of the style" placeholder="Hint: enter a brief description of your style or the name of an artist + song then click &quot;Write style&quot; to generate a detailed prompt"></textarea>
               <div class="style-pick-row">
                 <div class="source-picker style-picker" id="style-picker">
                   <button type="button" class="source-picker-btn style-picker-btn" id="style-picker-btn" aria-haspopup="listbox" aria-expanded="false" title="Choose a style: one you saved, or a canned one">
@@ -486,6 +486,7 @@
               <div class="label-row">
                 <label for="lyrics">Lyrics</label>
                 <span class="label-actions">
+                  <button type="button" id="lyrics-sync-audio" class="chip action compact hidden" title="Align lyrics directly to the vocal waveform for accurate karaoke timing">Sync to audio</button>
                   <button id="lyrics-write" class="chip action compact" title="Draft lyrics from a short description">Write lyrics</button>
                   <button id="lyrics-expand" class="chip action compact" title="Open a full size editor">Expand</button>
                 </span>
@@ -1621,6 +1622,10 @@
             <label class="check"><input type="checkbox" id="save-kv-title" checked> <span>Song title</span></label>
             <label class="check"><input type="checkbox" id="save-kv-timer" checked> <span>Countdown timer</span></label>
           </div>
+        </div>
+        <div id="save-kv-sync-cue" class="save-kv-sync-cue hidden">
+          <span id="save-kv-sync-text" class="hint"></span>
+          <button type="button" id="save-kv-sync-btn" class="chip action compact">Sync to audio</button>
         </div>
       </div>
       <label class="check save-click" id="save-click-row" title="Include a beat-tracked click track (MP3) following this take's timing, aligned from 0:00">

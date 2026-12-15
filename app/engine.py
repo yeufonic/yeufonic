@@ -164,6 +164,7 @@ JOB_KINDS = [
     ("SheetSage2AudioToABC", "transcribe"),
     ("Yue2Separate", "separate"),
     ("Yue2Hear", "hear"),
+    ("Yue2Align", "align"),
     ("TextGenerate", "text"),
 ]
 APP_CLIENT_PREFIX = "yeufonic-"
@@ -482,6 +483,7 @@ class Engine:
                         "separate": "Yue2Separate" in info,
                         "separate_models": list(combo_options(info, "Yue2Separate", "model")),
                         "hear": "Yue2Hear" in info,
+                        "align": "Yue2Align" in info,
                         # Lyrics are optional: without Gemma or the node, the button is greyed out.
                         "lyrics": "TextGenerate" in info and config.LYRICS_MODEL in text_models,
                         "instrumental": config.INSTRUMENTAL_LORA in loras,

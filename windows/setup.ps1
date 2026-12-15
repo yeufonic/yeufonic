@@ -3,7 +3,7 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]] [-ClickTrack]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]] [-ClickTrack] [-LyricSync] [-Roformer]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
@@ -26,6 +26,8 @@
 #   ... -Reinstall        with -Demos: the Starter Pack again, even when it is installed, to bring back demo takes
 #                         deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
 #   ... -ClickTrack       Beat This! neural beat tracker (MIT, 78 MB) for the click track overlay and MP3 export
+#   ... -LyricSync        MMS-FA forced lyric aligner (1.2 GB) for waveform-accurate karaoke and Piano Roll lyric sync
+#   ... -Roformer         RoFormer stem separation models (BS-RoFormer + Mel-Band Karaoke, 1.5 GB)
 #   ... -CheckOnly        only the system check
 #   ... -SkipModels       everything but the 18 GB of models (for testing)
 
@@ -45,6 +47,8 @@ param(
     [switch]$Demos,
     [switch]$Reinstall,
     [switch]$ClickTrack,
+    [switch]$LyricSync,
+    [switch]$Roformer,
     [switch]$CheckOnly,
     [switch]$SkipModels
 )
@@ -56,7 +60,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'LyricSync', 'Roformer', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -620,6 +624,23 @@ $ClickTrackFile = @{
     Url  = 'https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt'
     Sha  = '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331'; Size = 81058141
 }
+# MMS-FA multilingual forced lyric aligner (Meta, CC BY-NC 4.0) for Sync to audio in Karaoke and Piano Roll.
+$LyricSyncFile = @{
+    Name = 'MMS-FA forced lyric aligner (lyric sync)'; File = 'model.pt'
+    Url  = 'https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt'
+    Sha  = '20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680'; Size = 1262047414
+}
+# Optional RoFormer stem separation checkpoints (BS-RoFormer + Mel-Band RoFormer Karaoke, MIT).
+$RoformerFiles = @(
+    @{ Name = 'BS-RoFormer vocal separator'; File = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt'
+       Copy = 'https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt'
+       Url  = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt'
+       Sha  = '5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa'; Size = 639331213 }
+    @{ Name = 'Mel-Band RoFormer Karaoke'; File = 'mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt'
+       Copy = "$HF/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+       Url  = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt'
+       Sha  = '1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813'; Size = 913096801 }
+)
 
 # ------------------------------------------------------------------- helpers
 function Say([string]$text, [string]$colour = 'Gray') { Write-Host $text -ForegroundColor $colour }
@@ -785,6 +806,14 @@ $needBytes = 16e9   # the engine, the app, Whisper and demucs, and room to unpac
 foreach ($m in $ModelFiles) { if (-not (Test-Path (Join-Path (Join-Path $Models $m.Dir) $m.File))) { $needBytes += $m.Size } }
 if ($Cpp -and -not $NoLyrics -and -not (Test-Path (Join-Path $Models 'ollama\manifests'))) { $needBytes += 6.2e9 + 1.7e9 }
 if ($Demos -and ($Reinstall -or -not (IsDone 'starter-pack'))) { $needBytes += 1.8e9 }
+if ($LyricSync -and -not (Test-Path (Join-Path $Models 'align\hub\checkpoints\model.pt'))) { $needBytes += $LyricSyncFile.Size }
+if ($Roformer) {
+    foreach ($rf in $RoformerFiles) {
+        $inRof = Test-Path (Join-Path $Models "roformer\$($rf.File)")
+        $inVoice = ($rf.File -eq 'model_bs_roformer_ep_317_sdr_12.9755.ckpt') -and ($Voices -or (Test-Path (Join-Path $Models "voice\assets\pymss\vocal\vocal_extraction\$($rf.File)")))
+        if (-not $inRof -and -not $inVoice) { $needBytes += $rf.Size }
+    }
+}
 if ($SkipModels) { $needBytes = 12e9 }
 $drive = (Get-Item $InstallDir).PSDrive
 $freeGB = [math]::Round($drive.Free / 1e9, 1)
@@ -998,6 +1027,11 @@ if (-not (IsDone 'engine-whisper') -or ($whisperThere -contains $false)) {
     Invoke-Checked 'Whisper for the engine' $py @('-s', '-m', 'pip', 'install', '--no-warn-script-location', '--no-warn-conflicts', '--no-deps', 'faster-whisper==1.2.1')
     Invoke-Checked "Whisper's GPU libraries" $py @('-s', '-m', 'pip', 'install', '--no-warn-script-location', '--no-warn-conflicts', 'ctranslate2>=4.5,<5', 'tokenizers', 'nvidia-cublas-cu12', 'nvidia-cudnn-cu12')
     Done 'engine-whisper'
+}
+# Universal romanizer for GPU CTC forced lyric alignment (Yue2Align) across CJK and non-Latin scripts.
+if (-not (IsDone 'engine-uroman') -or -not (Test-Path (Join-Path $sitePackages 'uroman'))) {
+    Invoke-Checked 'Romanizer for lyric sync' $py @('-s', '-m', 'pip', 'install', '--no-warn-script-location', 'uroman==1.3.1.1')
+    Done 'engine-uroman'
 }
 # Our own node, carried by the installer.
 $harmony = Join-Path $nodes 'yue2_harmony'
@@ -1280,6 +1314,33 @@ if ($ClickTrack -and -not $SkipModels) {
     Say ''
     Say $ClickTrackFile.Name 'White'
     Get-Verified $ClickTrackFile (Join-Path $btDir $ClickTrackFile.File)
+}
+
+# ---------------------------------------------------------------- lyric sync
+if ($LyricSync -and -not $SkipModels) {
+    Step "Lyric sync (MMS-FA)"
+    $alignDir = Join-Path $Models 'align\hub\checkpoints'
+    New-Item -ItemType Directory -Force -Path $alignDir | Out-Null
+    Say ''
+    Say $LyricSyncFile.Name 'White'
+    Get-Verified $LyricSyncFile (Join-Path $alignDir $LyricSyncFile.File)
+}
+
+# ------------------------------------------------------------ roformer stems
+if ($Roformer -and -not $SkipModels) {
+    Step "RoFormer stem models"
+    $rofDir = Join-Path $Models 'roformer'
+    New-Item -ItemType Directory -Force -Path $rofDir | Out-Null
+    foreach ($rf in $RoformerFiles) {
+        $voiceCopy = Join-Path $Models "voice\assets\pymss\vocal\vocal_extraction\$($rf.File)"
+        if ($rf.File -eq 'model_bs_roformer_ep_317_sdr_12.9755.ckpt' -and (Test-Path $voiceCopy)) {
+            Say "$($rf.Name): already present in Recorded voices" 'Green'
+            continue
+        }
+        Say ''
+        Say $rf.Name 'White'
+        Get-Verified $rf (Join-Path $rofDir $rf.File)
+    }
 }
 
 # -------------------------------------------------------------- starter pack

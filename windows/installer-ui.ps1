@@ -413,11 +413,11 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
     <Style x:Key="AddonCheck" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Foreground" Value="#f4f4f7"/>
-      <Setter Property="Margin" Value="0,0,0,6"/>
+      <Setter Property="Margin" Value="0,0,0,5"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="bd" CornerRadius="9" Background="#1a1a21" BorderBrush="#2a2a36" BorderThickness="1.2" Padding="11,7">
+            <Border x:Name="bd" CornerRadius="9" Background="#1a1a21" BorderBrush="#2a2a36" BorderThickness="1.2" Padding="11,5.5">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto"/>
@@ -777,14 +777,15 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
             </StackPanel>
           </Grid>
 
-          <!-- RIGHT COLUMN: Optional Add-ons (all 7 visible, zero scrolling) -->
+          <!-- RIGHT COLUMN: Optional Add-ons -->
           <Grid Grid.Column="2">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <TextBlock Grid.Row="0" Text="OPTIONAL ADD-ONS" FontSize="11" FontWeight="Bold" Foreground="#7b5cff" Margin="2,0,0,7"/>
-            <StackPanel Grid.Row="1">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
               <CheckBox x:Name="ChkLyrics" Style="{StaticResource AddonCheck}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -851,7 +852,7 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                 </Grid>
               </CheckBox>
 
-              <CheckBox x:Name="ChkClickTrack" Style="{StaticResource AddonCheck}" Margin="0">
+              <CheckBox x:Name="ChkClickTrack" Style="{StaticResource AddonCheck}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel>
@@ -861,7 +862,30 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                   <TextBlock x:Name="SizeClickTrack" Grid.Column="1" Text="78 MB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
               </CheckBox>
+
+              <CheckBox x:Name="ChkLyricSync" Style="{StaticResource AddonCheck}">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Lyric sync (MMS-FA)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Waveform lyric alignment for karaoke &amp; Piano Roll sync" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SizeLyricSync" Grid.Column="1" Text="1.2 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+              </CheckBox>
+
+              <CheckBox x:Name="ChkRoformer" Style="{StaticResource AddonCheck}" Margin="0">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="RoFormer stems (clean + karaoke)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="BS-RoFormer &amp; Mel-Band Karaoke weights (switch in Settings)" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SizeRoformer" Grid.Column="1" Text="1.5 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+              </CheckBox>
             </StackPanel>
+            </ScrollViewer>
           </Grid>
         </Grid>
 
@@ -1018,6 +1042,8 @@ $ChkLoras       = Ctrl 'ChkLoras'
 $ChkVoices      = Ctrl 'ChkVoices'
 $ChkDemos       = Ctrl 'ChkDemos'
 $ChkClickTrack  = Ctrl 'ChkClickTrack'
+$ChkLyricSync   = Ctrl 'ChkLyricSync'
+$ChkRoformer    = Ctrl 'ChkRoformer'
 $ChkLaunchNow   = Ctrl 'ChkLaunchNow'
 
 $TxtInstallDir  = Ctrl 'TxtInstallDir'
@@ -1052,7 +1078,9 @@ $script:StepMap = @(
     @{ Match = '^==\s*Gemma';                    Pct = 88; Label = 'Downloading Gemma 4 for lyric drafts...' }
     @{ Match = '^==\s*SoundFonts';               Pct = 92; Label = 'Downloading SoundFonts...' }
     @{ Match = '^==\s*Click track';              Pct = 94; Label = 'Downloading Beat This! click track model...' }
-    @{ Match = '^==\s*Starter Pack';             Pct = 96; Label = 'Downloading Starter Pack demo songs...' }
+    @{ Match = '^==\s*Lyric sync';               Pct = 95; Label = 'Downloading MMS-FA lyric sync model...' }
+    @{ Match = '^==\s*RoFormer stem';            Pct = 96; Label = 'Downloading RoFormer stem models...' }
+    @{ Match = '^==\s*Starter Pack';             Pct = 97; Label = 'Downloading Starter Pack demo songs...' }
     @{ Match = '^==\s*Finished';                 Pct = 99; Label = 'Finishing up...' }
 )
 
@@ -1121,6 +1149,9 @@ function Get-InstalledFlags([string]$Dir) {
         Voices      = Test-Path (Join-Path $Dir 'voice\venv\Scripts\python.exe')
         Demos       = Test-Path (Join-Path $Dir 'state\starter-pack.done')
         ClickTrack  = Test-Path (Join-Path $Dir 'data\models\beat_this\final0.ckpt')
+        LyricSync   = (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\align\hub\checkpoints\model.pt')) -or (Test-Path (Join-Path $Dir 'data\models\align\hub\checkpoints\model.pt'))
+        RoformerBs  = (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\roformer\model_bs_roformer_ep_317_sdr_12.9755.ckpt')) -or (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\voice\assets\pymss\vocal\vocal_extraction\model_bs_roformer_ep_317_sdr_12.9755.ckpt')) -or (Test-Path (Join-Path $Dir 'data\models\roformer\model_bs_roformer_ep_317_sdr_12.9755.ckpt'))
+        RoformerMel = (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\roformer\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt')) -or (Test-Path (Join-Path $Dir 'data\models\roformer\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt'))
     }
 }
 
@@ -1211,6 +1242,10 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizeVoices'     $inst.Voices     4.0
     Set-SizeLabel 'SizeDemos'      $inst.Demos      1.7
     Set-SizeLabel 'SizeClickTrack' $inst.ClickTrack 0.076
+    Set-SizeLabel 'SizeLyricSync'  $inst.LyricSync  1.2
+    $rofInst = ($inst.RoformerBs -and $inst.RoformerMel)
+    $rofGB   = if ($inst.RoformerBs -or $ChkVoices.IsChecked) { 0.87 } else { 1.48 }
+    Set-SizeLabel 'SizeRoformer'   $rofInst $rofGB
 
     Update-DownloadTotal
 }
@@ -1240,6 +1275,12 @@ function Update-DownloadTotal {
     if ($ChkVoices.IsChecked)     { if (-not $inst.Voices)     { $total += 4.0 } }
     if ($ChkDemos.IsChecked)      { if (-not $inst.Demos)      { $total += 1.7 } }
     if ($ChkClickTrack.IsChecked) { if (-not $inst.ClickTrack) { $total += 0.076 } }
+    if ($ChkLyricSync.IsChecked)  { if (-not $inst.LyricSync)  { $total += 1.2 } }
+    if ($ChkRoformer.IsChecked)   {
+        if (-not $inst.RoformerBs -and -not $ChkVoices.IsChecked) { $total += 0.61 }
+        if (-not $inst.RoformerMel) { $total += 0.87 }
+    }
+    Set-SizeLabel 'SizeRoformer' ($inst.RoformerBs -and $inst.RoformerMel) $(if ($inst.RoformerBs -or $ChkVoices.IsChecked) { 0.87 } else { 1.48 })
 
     $engineLabel = if ($isCpp) { 'yue2.cpp' } else { 'ComfyUI' }
     if ($total -le 0.05) {
@@ -1454,6 +1495,8 @@ function Start-Installation {
     if ($ChkVoices.IsChecked)   { $argsList.Add('-Voices');   Set-RegDword $RegSoft 'Voices' 1 }   else { Set-RegDword $RegSoft 'Voices' 0 }
     if ($ChkDemos.IsChecked)      { $argsList.Add('-Demos');      Set-RegDword $RegSoft 'Demos' 1 }      else { Set-RegDword $RegSoft 'Demos' 0 }
     if ($ChkClickTrack.IsChecked) { $argsList.Add('-ClickTrack'); Set-RegDword $RegSoft 'ClickTrack' 1 } else { Set-RegDword $RegSoft 'ClickTrack' 0 }
+    if ($ChkLyricSync.IsChecked)  { $argsList.Add('-LyricSync');  Set-RegDword $RegSoft 'LyricSync' 1 }  else { Set-RegDword $RegSoft 'LyricSync' 0 }
+    if ($ChkRoformer.IsChecked)   { $argsList.Add('-Roformer');   Set-RegDword $RegSoft 'Roformer' 1 }   else { Set-RegDword $RegSoft 'Roformer' 0 }
     if ($SetupArgs) {
         foreach ($tok in ($SetupArgs -split '\s+' | Where-Object { $_ })) { $argsList.Add($tok) }
     }
@@ -1602,6 +1645,8 @@ if ($Updating) {
     $ChkVoices.IsChecked     = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
     $ChkDemos.IsChecked      = ($initInst.Demos -or ([int](Get-RegValue $PrevReg 'Demos' 1) -ne 0))
     $ChkClickTrack.IsChecked = ($initInst.ClickTrack -or ([int](Get-RegValue $PrevReg 'ClickTrack' 1) -ne 0))
+    $ChkLyricSync.IsChecked  = ($initInst.LyricSync -or ([int](Get-RegValue $PrevReg 'LyricSync' 1) -ne 0))
+    $ChkRoformer.IsChecked   = (($initInst.RoformerBs -and $initInst.RoformerMel) -or ([int](Get-RegValue $PrevReg 'Roformer' 0) -eq 1))
 } else {
     $ChkLyrics.IsChecked     = $true
     $ChkPictures.IsChecked   = $false
@@ -1610,6 +1655,8 @@ if ($Updating) {
     $ChkVoices.IsChecked     = $true
     $ChkDemos.IsChecked      = $true
     $ChkClickTrack.IsChecked = $true
+    $ChkLyricSync.IsChecked  = $true
+    $ChkRoformer.IsChecked   = $false
 }
 
 $RadComfy.IsChecked = ($InitEngine -ne 'yue2cpp')
@@ -1650,7 +1697,7 @@ $tierChanged = {
     Update-DownloadTotal
 }
 foreach ($r in @($RadTier1, $RadTier2, $RadTier3, $RadTier4)) { $r.Add_Checked($tierChanged) }
-foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkDemos, $ChkClickTrack)) {
+foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkDemos, $ChkClickTrack, $ChkLyricSync, $ChkRoformer)) {
     $c.Add_Checked({ Update-DownloadTotal })
     $c.Add_Unchecked({ Update-DownloadTotal })
 }

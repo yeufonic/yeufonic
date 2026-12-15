@@ -512,6 +512,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="search"]:focus
 textarea { resize: vertical; min-height: 78px; }
 /* The style: one row, like the text inputs beside it, and taller when dragged by its corner. */
 textarea.style-box { min-height: 0; height: calc(1.45em + 22px); line-height: 1.45; resize: vertical; overflow-y: auto; }
+textarea.style-box:placeholder-shown { min-height: calc(2.9em + 22px); }
 textarea.lyrics { min-height: 200px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .label-row label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
@@ -823,7 +824,7 @@ a.menu-item { text-decoration: none; box-sizing: border-box; }
 
 /* ------------------------------------------------------------------- stems */
 .modal-box.narrow { width: min(560px, 100%); height: auto; max-height: 90vh; overflow: auto; }
-#confirm-modal { z-index: 78; }
+#confirm-modal { z-index: 1050; }
 .modal-box.confirm-box { width: min(440px, 100%); height: auto; gap: 14px; }
 .confirm-message { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text); white-space: pre-wrap; word-break: break-word; }
 .confirm-input { width: 100%; margin-top: 2px; font-size: 14px; }
@@ -3253,6 +3254,21 @@ label .lora-value:disabled { opacity: 0.6; }
   flex-wrap: wrap;
   gap: 8px 16px;
   padding-bottom: 6px;
+}
+.save-kv-sync-cue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.save-kv-sync-cue.hidden { display: none; }
+.save-kv-sync-cue .hint { margin: 0; }
+#lyrics-sync-audio.synced {
+  border-color: var(--accent, #7b5cff);
+  color: var(--accent, #a78bfa);
 }
 #save-run:disabled { opacity: 0.5; cursor: default; }
 .import-note { font-size: 12.5px; color: var(--muted); align-self: center; }

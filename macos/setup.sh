@@ -31,6 +31,10 @@
 #                       deleted or in Trash.  Takes still in a space, edited or not, are kept as they are.
 #   ... --click-track   Beat This! neural beat tracker (MIT, 78 MB) for the click track overlay and MP3 export;
 #                       --no-click-track skips it.  Defaults to yes when not already present, no when present.
+#   ... --lyric-sync    MMS-FA forced lyric aligner (1.2 GB) for waveform-accurate karaoke and Piano Roll sync;
+#                       --no-lyric-sync skips it.  Defaults to yes.
+#   ... --roformer      BS-RoFormer and Mel-Band Karaoke stem separation models (1.5 GB); --no-roformer skips them.
+#                       Defaults to no (Demucs remains the default stem engine).
 #   ... --check-only    only the system check
 #   ... --skip-models   everything but the 18 GB of models (for testing)
 #   ... --then-open     open this app when setup has finished (the launcher passes itself)
@@ -50,6 +54,8 @@ VOICES=""
 DEMOS=""
 REINSTALL=0
 CLICK_TRACK=""
+LYRIC_SYNC=""
+ROFORMER=""
 ENGINE_CHOICE=""
 CPP_MODEL=""
 while [ $# -gt 0 ]; do
@@ -71,6 +77,10 @@ while [ $# -gt 0 ]; do
     --reinstall) REINSTALL=1; shift ;;
     --click-track) CLICK_TRACK=yes; shift ;;
     --no-click-track) CLICK_TRACK=no; shift ;;
+    --lyric-sync) LYRIC_SYNC=yes; shift ;;
+    --no-lyric-sync) LYRIC_SYNC=no; shift ;;
+    --roformer) ROFORMER=yes; shift ;;
+    --no-roformer) ROFORMER=no; shift ;;
     --check-only) CHECK_ONLY=1; shift ;;
     --skip-models) SKIP_MODELS=1; shift ;;
     --then-open) THEN_OPEN="$2"; shift 2 ;;
@@ -638,6 +648,52 @@ fi
 [ "$CLICK_TRACK" = yes ] || CLICK_TRACK=no
 say "Click track: $CLICK_TRACK"
 
+# Lyric sync (MMS-FA): defaults to yes (skipped automatically when already present).
+ask_lyric_sync() {
+  say ""
+  say "Lyric sync (MMS-FA, optional)"
+  say "  Waveform-accurate lyric alignment for karaoke and Piano Roll sync (1.2 GB; skipped automatically when already installed)."
+  printf 'Include MMS-FA for lyric sync? [Y/n] '
+  local answer=""
+  read -r answer || answer=""
+  case "$answer" in [nN]*) LYRIC_SYNC=no ;; *) LYRIC_SYNC=yes ;; esac
+}
+if [ -n "$LYRIC_SYNC" ]; then
+  [ "$CHECK_ONLY" -eq 1 ] || echo "$LYRIC_SYNC" > "$STATE/lyric-sync"
+elif [ -f "$STATE/lyric-sync" ]; then
+  LYRIC_SYNC="$(cat "$STATE/lyric-sync")"
+elif [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
+  ask_lyric_sync
+  echo "$LYRIC_SYNC" > "$STATE/lyric-sync"
+else
+  LYRIC_SYNC=yes
+fi
+[ "$LYRIC_SYNC" = yes ] || LYRIC_SYNC=no
+say "Lyric sync: $LYRIC_SYNC"
+
+# RoFormer stem models: optional, defaults to no (Demucs stays the default stem engine).
+ask_roformer() {
+  say ""
+  say "RoFormer stems (optional)"
+  say "  BS-RoFormer + Mel-Band Karaoke stem weights (1.5 GB, or 871 MB if Recorded voices is selected)."
+  printf 'Include RoFormer stem models? [y/N] '
+  local answer=""
+  read -r answer || answer=""
+  case "$answer" in [yY]*) ROFORMER=yes ;; *) ROFORMER=no ;; esac
+}
+if [ -n "$ROFORMER" ]; then
+  [ "$CHECK_ONLY" -eq 1 ] || echo "$ROFORMER" > "$STATE/roformer"
+elif [ -f "$STATE/roformer" ]; then
+  ROFORMER="$(cat "$STATE/roformer")"
+elif [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
+  ask_roformer
+  echo "$ROFORMER" > "$STATE/roformer"
+else
+  ROFORMER=no
+fi
+[ "$ROFORMER" = yes ] || ROFORMER=no
+say "RoFormer stems: $ROFORMER"
+
 # The engine: ComfyUI unless yue2.cpp was chosen, now or before.
 if [ -n "$ENGINE_CHOICE" ]; then
   case "$ENGINE_CHOICE" in
@@ -877,6 +933,10 @@ else
     "$UV" pip install --python "$EPY" demucs==4.1.0 || stop_setup "demucs for the engine failed"
     mark_done engine-demucs
   fi
+  if ! is_done engine-uroman; then
+    "$UV" pip install --python "$EPY" uroman==1.3.1.1 || stop_setup "uroman for the engine failed"
+    mark_done engine-uroman
+  fi
   # Our own node, carried by the app.
   rm -rf "$NODES/yue2_harmony"
   cp -R "$NODE_SRC" "$NODES/yue2_harmony"
@@ -1026,6 +1086,31 @@ if [ "$CLICK_TRACK" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
     "$DATA/models/beat_this/final0.ckpt" 81058141 \
     "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331" \
     "$HF/pshields/yeufonic-beat-this/resolve/main/final0.ckpt"
+fi
+
+# ---------------------------------------------------------------- lyric sync
+if [ "$LYRIC_SYNC" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
+  step "Lyric sync (MMS-FA)"
+  mkdir -p "$MODELS/align/hub/checkpoints"
+  get_verified "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt" \
+    "$MODELS/align/hub/checkpoints/model.pt" 1262047414 \
+    "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680"
+fi
+
+# ------------------------------------------------------------ roformer stems
+if [ "$ROFORMER" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
+  step "RoFormer stem models"
+  mkdir -p "$MODELS/roformer"
+  if [ ! -f "$MODELS/voice/assets/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" ]; then
+    get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+      "$MODELS/roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt" 639331213 \
+      "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa" \
+      "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+  fi
+  get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
+    "$MODELS/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" 913096801 \
+    "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813" \
+    "$HF/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
 fi
 
 # ----------------------------------------------------------- recorded voices

@@ -249,7 +249,52 @@ def _roformer_search_dirs() -> list[Path]:
 
 
 def _roformer_download_dir() -> Path:
-    return Path(config.DATA_DIR) / "models" / "roformer"
+    models_dir = Path(config.MODELS_DIR) / "roformer"
+    try:
+        models_dir.mkdir(parents=True, exist_ok=True)
+        probe = models_dir / ".write_probe"
+        probe.write_bytes(b"")
+        probe.unlink(missing_ok=True)
+        return models_dir
+    except OSError:
+        return Path(config.DATA_DIR) / "models" / "roformer"
+
+
+def roformer_required_checkpoints(model: str) -> tuple[str, ...]:
+    """Return the RoFormer checkpoint keys required by `model` (empty tuple for Demucs models)."""
+    spec = MODELS.get(model) or {}
+    kind = spec.get("roformer")
+    if kind == "karaoke":
+        return ("bs_roformer", "mel_band_karaoke")
+    if kind == "bs_roformer":
+        return ("bs_roformer",)
+    return ()
+
+
+def format_download_size(size_mb: int) -> str:
+    if size_mb >= 1000:
+        return f"{size_mb / 1024.0:.1f} GB"
+    return f"{int(size_mb)} MB"
+
+
+def missing_roformer_checkpoints(model: str) -> list[dict]:
+    """Return metadata dicts for any RoFormer checkpoints required by `model` that are not yet on disk."""
+    req = roformer_required_checkpoints(model)
+    if not req:
+        return []
+    from . import roformer
+
+    search = _roformer_search_dirs()
+    missing: list[dict] = []
+    for key in req:
+        if roformer.find_checkpoint(key, search) is None:
+            spec = roformer.CHECKPOINTS[key]
+            missing.append({
+                "key": key,
+                "label": spec["label"],
+                "size_mb": int(spec["size_mb"]),
+            })
+    return missing
 
 
 async def _run_demucs_cli(

@@ -76,6 +76,9 @@ RUN case "${TORCH_CUDA}" in cu12*) ;; *) \
         pip install --target /opt/cuda12 "nvidia-cublas-cu12==12.8.4.1" "nvidia-cudnn-cu12==9.10.2.21" ;; \
     esac
 
+# Universal romanizer for GPU CTC forced lyric alignment (Yue2Align) across CJK and non-Latin scripts.
+RUN pip install "uroman==1.3.1.1"
+
 # Yeufonic's own node: the Harmony control for score plans.  Copied after the
 # slow installs, so a change to it rebuilds in seconds.
 COPY custom_nodes/yue2_harmony /app/custom_nodes/yue2_harmony

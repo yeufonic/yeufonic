@@ -6,9 +6,15 @@ synthesizes sung vocals with syllable timing and pitch accuracy.
 from __future__ import annotations
 
 import bisect
+import hashlib
+import json
 import logging
 import re
+import subprocess
+from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from . import lyrics
 from . import music
@@ -1038,6 +1044,707 @@ def solve_score_anchor(abc_text: str, lyrics_text: str, heard: list, beats: list
     return int(round(anchors[0][1])) if anchors else None
 
 
+# ------------------------------------------------------------------ bar-chroma score-to-audio alignment
+_CHROMA_CACHE_VERSION = 2
+_CHROMA_SR = 16000
+_NOTE_BASE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+_CHORD_ROOT_PC = {
+    "C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "Fb": 4, "E#": 5,
+    "F": 5, "F#": 6, "Gb": 6, "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11, "Cb": 11,
+}
+_SHARP_ORDER = ("F", "C", "G", "D", "A", "E", "B")
+_FLAT_ORDER = ("B", "E", "A", "D", "G", "C", "F")
+_MAJOR_SIG = {
+    "C": 0, "G": 1, "D": 2, "A": 3, "E": 4, "B": 5, "F#": 6, "C#": 7,
+    "F": -1, "Bb": -2, "Eb": -3, "Ab": -4, "Db": -5, "Gb": -6, "Cb": -7,
+}
+_MINOR_SIG = {
+    "A": 0, "E": 1, "B": 2, "F#": 3, "C#": 4, "G#": 5, "D#": 6, "A#": 7,
+    "D": -1, "G": -2, "C": -3, "F": -4, "Bb": -5, "Eb": -6, "Ab": -7,
+}
+
+
+def _key_signature_map(key_str: str) -> dict[str, int]:
+    """Return default accidental semitone offsets per letter C..B for an ABC K: header."""
+    m = re.match(r"^\s*([A-G][#b]?)\s*(m(?:in)?|maj|dor|mix|lyd|phr|loc)?", key_str or "", re.IGNORECASE)
+    if not m:
+        return {}
+    tonic = m.group(1)[0].upper() + (m.group(1)[1:] if len(m.group(1)) > 1 else "")
+    mode = (m.group(2) or "").lower()
+    is_minor = mode in ("m", "min")
+    n = _MINOR_SIG.get(tonic, 0) if is_minor else _MAJOR_SIG.get(tonic, 0)
+    if n > 0:
+        return {ltr: 1 for ltr in _SHARP_ORDER[:n]}
+    if n < 0:
+        return {ltr: -1 for ltr in _FLAT_ORDER[:-n]}
+    return {}
+
+
+def _abc_note_pc(token: str, key_acc: dict[str, int], bar_acc: dict[str, int]) -> int | None:
+    """Convert an ABC pitch token (e.g. `_d`, `^F`, `=c`, `e`) to pitch class 0..11."""
+    m = re.match(r"^([_^=]*)([A-Ga-g])", token)
+    if not m:
+        return None
+    acc_str, letter = m.group(1), m.group(2)
+    upper = letter.upper()
+    if acc_str:
+        if "=" in acc_str:
+            off = 0
+        else:
+            off = acc_str.count("^") - acc_str.count("_")
+        bar_acc[upper] = off
+    else:
+        off = bar_acc.get(upper, key_acc.get(upper, 0))
+    return (_NOTE_BASE_PC[upper] + off) % 12
+
+
+def _abc_bar_chromas(abc_text: str) -> tuple[np.ndarray, float, int, float | None]:
+    """Extract normalized 12-bin harmonic chroma per bar from all voices and chord symbols in an ABC score."""
+    lines = abc_text.splitlines()
+    ticks_per_bar = 16
+    for l in lines:
+        if l.startswith("M:"):
+            ticks_per_bar = max(1, round(_meter_ticks(l[2:], 16.0)))
+            break
+    unit = 16.0 / 8
+    for l in lines:
+        m = re.match(r"L:\s*(\d+)\s*/\s*(\d+)", l)
+        if m and int(m.group(2)):
+            unit = 16.0 * int(m.group(1)) / int(m.group(2))
+            break
+    key_acc: dict[str, int] = {}
+    for l in lines:
+        if l.startswith("K:"):
+            key_acc = _key_signature_map(l[2:])
+            break
+
+    tok_re = re.compile(
+        r'\"([^\"]*)\"|([zZ])([\d/]*)|\[([^\]]+)\]([\d/]*)(-?)|([_^=]*[A-Ga-g][,\']*)([\d/]*)(-?)'
+    )
+    first_tick = _first_sound(lines, ticks_per_bar, unit, tok_re)
+    score_bpm = _score_bpm(lines)
+
+    voice_ticks: dict[str, float] = {}
+    voice_tpb: dict[str, float] = {}
+    curr_voice = "default"
+    bar_vecs: dict[int, list[float]] = {}
+
+    def _add(bi: int, pc: int, weight: float) -> None:
+        if bi < 0 or weight <= 0:
+            return
+        vec = bar_vecs.get(bi)
+        if vec is None:
+            vec = [0.0] * 12
+            bar_vecs[bi] = vec
+        vec[pc] += weight
+
+    for l in lines:
+        raw = l.strip()
+        if not raw or raw.startswith(("%", "w:", "W:")):
+            continue
+        if raw.startswith("V:"):
+            vm = re.match(r"^V:\s*(\S+)", raw)
+            if vm:
+                curr_voice = vm.group(1)
+            continue
+        if re.match(r"^[A-Za-z]:", raw):
+            if raw.startswith("K:"):
+                key_acc = _key_signature_map(raw[2:])
+            elif raw.startswith("M:"):
+                voice_tpb[curr_voice] = _meter_ticks(raw[2:], voice_tpb.get(curr_voice, float(ticks_per_bar)))
+            continue
+
+        curr_tick = voice_ticks.get(curr_voice, 0.0)
+        v_tpb = voice_tpb.get(curr_voice, float(ticks_per_bar))
+        for b_str in [b.strip() for b in raw.split("|") if b.strip()]:
+            b_start = curr_tick
+            b_tpb = v_tpb
+            cur_t = 0.0
+            saw_z = False
+            bar_acc: dict[str, int] = {}
+            for tm in tok_re.finditer(b_str):
+                if tm.group(1):
+                    # Chord annotation like "Eb", "Bbm", "Gbmaj7", "Fm7/Ab"
+                    cm = re.match(r"^([A-G][#b]?)(m(?!aj))?(?:maj7|7)?", tm.group(1).strip())
+                    if cm and cm.group(1) in _CHORD_ROOT_PC:
+                        root = _CHORD_ROOT_PC[cm.group(1)]
+                        triad = (0, 3, 7) if cm.group(2) else (0, 4, 7)
+                        bi = int((b_start + cur_t) // ticks_per_bar)
+                        for iv in triad:
+                            _add(bi, (root + iv) % 12, 16.0)
+                elif tm.group(2):
+                    if tm.group(2) == "Z":
+                        cur_t += _written_length(tm.group(3)) * b_tpb
+                        saw_z = True
+                    else:
+                        cur_t += _written_length(tm.group(3)) * unit
+                elif tm.group(4):
+                    if re.match(r"[A-Za-z]:", tm.group(4)):
+                        if tm.group(4).startswith("M:"):
+                            b_tpb = _meter_ticks(tm.group(4)[2:], b_tpb)
+                            v_tpb = b_tpb
+                        continue
+                    inner = re.search(r"[A-Ga-g][,\']*([\d/]+)", tm.group(4))
+                    c_dur = _written_length(tm.group(5)) * (_written_length(inner.group(1)) if inner else 1.0) * unit
+                    t0, t1 = b_start + cur_t, b_start + cur_t + c_dur
+                    for nm in re.finditer(r"[_^=]*[A-Ga-g][,']*", tm.group(4)):
+                        pc = _abc_note_pc(nm.group(0), key_acc, bar_acc)
+                        if pc is not None:
+                            b0 = int(t0 // ticks_per_bar)
+                            b1 = int(max(t0, t1 - 1e-4) // ticks_per_bar)
+                            for bi in range(b0, b1 + 1):
+                                ov = min((bi + 1) * ticks_per_bar, t1) - max(bi * ticks_per_bar, t0)
+                                _add(bi, pc, ov)
+                    cur_t += c_dur
+                elif tm.group(7):
+                    n_dur = _written_length(tm.group(8)) * unit
+                    t0, t1 = b_start + cur_t, b_start + cur_t + n_dur
+                    pc = _abc_note_pc(tm.group(7), key_acc, bar_acc)
+                    if pc is not None:
+                        b0 = int(t0 // ticks_per_bar)
+                        b1 = int(max(t0, t1 - 1e-4) // ticks_per_bar)
+                        for bi in range(b0, b1 + 1):
+                            ov = min((bi + 1) * ticks_per_bar, t1) - max(bi * ticks_per_bar, t0)
+                            _add(bi, pc, ov)
+                    cur_t += n_dur
+            curr_tick = b_start + (cur_t if saw_z else b_tpb)
+        voice_ticks[curr_voice] = curr_tick
+        voice_tpb[curr_voice] = v_tpb
+
+    n_bars = (max(bar_vecs.keys()) + 1) if bar_vecs else 0
+    chroma = np.zeros((n_bars, 12), dtype=np.float32)
+    for bi, vec in bar_vecs.items():
+        chroma[bi] = vec
+    norms = np.linalg.norm(chroma, axis=1, keepdims=True)
+    chroma = np.where(norms > 1e-6, chroma / np.maximum(norms, 1e-6), 0.0)
+    return chroma, first_tick, ticks_per_bar, score_bpm
+
+
+def _audio_bar_chromas(audio_path: Path, norm_beats: list[float], d0: int, beats_per_bar: int) -> np.ndarray:
+    """Decode audio to 16 kHz mono and compute normalized 12-bin harmonic chroma per bar."""
+    n_ab = (len(norm_beats) - d0) // beats_per_bar
+    if n_ab <= 0:
+        return np.zeros((0, 12), dtype=np.float32)
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(_CHROMA_SR), "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    )
+    wav = np.frombuffer(proc.stdout, dtype=np.float32)
+    if len(wav) < 512:
+        return np.zeros((0, 12), dtype=np.float32)
+
+    n_fft = 16384
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / _CHROMA_SR)
+    valid = (freqs >= 65.0) & (freqs <= 2100.0)
+    midi_bins = np.round(69.0 + 12.0 * np.log2(freqs[valid] / 440.0)).astype(np.int32) % 12
+    pc_masks = [midi_bins == pc for pc in range(12)]
+
+    aud = np.zeros((n_ab, 12), dtype=np.float32)
+    n_wav = len(wav)
+    for b in range(n_ab):
+        i0 = d0 + b * beats_per_bar
+        i1 = min(len(norm_beats) - 1, d0 + (b + 1) * beats_per_bar)
+        s0 = max(0, int(norm_beats[i0] * _CHROMA_SR))
+        s1 = min(n_wav, int(norm_beats[i1] * _CHROMA_SR))
+        if s1 - s0 < 256:
+            continue
+        mag = np.abs(np.fft.rfft(wav[s0:s1], n=n_fft))[valid]
+        for pc in range(12):
+            aud[b, pc] = float(mag[pc_masks[pc]].sum())
+    aud = np.maximum(0.0, aud - aud.mean(axis=1, keepdims=True) * 0.7)
+    norms = np.linalg.norm(aud, axis=1, keepdims=True)
+    return np.where(norms > 1e-6, aud / np.maximum(norms, 1e-6), 0.0)
+
+
+def solve_bar_shift_plateaus(
+    abc_chroma: np.ndarray,
+    aud_chroma: np.ndarray,
+    def_shift: int,
+    max_shift: int = 8,
+    jump_pen: float = 1.8,
+) -> tuple[list[list[int]], float]:
+    """Find piecewise-constant bar-shift plateaus [[start_bar, end_bar, shift], ...] via Viterbi DP.
+
+    Out-of-bounds bars receive the median in-bounds cosine similarity of the default shift so
+    periodic loops never gain false points by sliding past the end of a shorter audio render.
+    """
+    n_score, n_audio = len(abc_chroma), len(aud_chroma)
+    if n_score < 8 or n_audio < 8:
+        return [[0, max(0, n_score - 1), def_shift]], 0.0
+
+    shifts = list(range(def_shift - max_shift, def_shift + max_shift + 1))
+    n_states = len(shifts)
+    def_k = shifts.index(def_shift)
+
+    emit = np.full((n_score, n_states), np.nan, dtype=np.float64)
+    for k, sh in enumerate(shifts):
+        for s in range(n_score):
+            a = s - sh
+            if 0 <= a < n_audio:
+                emit[s, k] = float(abc_chroma[s] @ aud_chroma[a])
+    valid_def = emit[~np.isnan(emit[:, def_k]), def_k]
+    oob_val = float(np.median(valid_def)) if len(valid_def) else 0.5
+    emit = np.where(np.isnan(emit), oob_val, emit)
+
+    sh_arr = np.asarray(shifts, dtype=np.float64)
+    # Tiny per-bar preference for def_shift breaks exact ties on periodic repeating chord loops
+    # so Viterbi holds def_shift until the bar where harmony actually shifts.
+    emit -= 0.003 * np.abs(sh_arr - float(def_shift))[None, :]
+    trans = -np.where(
+        sh_arr[:, None] == sh_arr[None, :],
+        0.0,
+        jump_pen + 0.12 * np.abs(sh_arr[:, None] - sh_arr[None, :]),
+    )
+
+    dp = np.full((n_score, n_states), -1e9, dtype=np.float64)
+    bp = np.zeros((n_score, n_states), dtype=np.int32)
+    for k in range(n_states):
+        dp[0, k] = emit[0, k] - (0.0 if k == def_k else (jump_pen + 1.0 + 0.15 * abs(shifts[k] - def_shift)))
+
+    idx_range = np.arange(n_states)
+    for s in range(1, n_score):
+        scores = dp[s - 1][:, None] + trans
+        best_prev = np.argmax(scores, axis=0)
+        dp[s] = scores[best_prev, idx_range] + emit[s]
+        bp[s] = best_prev
+
+    k = int(np.argmax(dp[n_score - 1]))
+    path = [0] * n_score
+    for s in range(n_score - 1, -1, -1):
+        path[s] = shifts[k]
+        k = int(bp[s, k])
+
+    plateaus: list[list[int]] = []
+    for s, sh in enumerate(path):
+        if not plateaus or plateaus[-1][2] != sh:
+            plateaus.append([s, s, sh])
+        else:
+            plateaus[-1][1] = s
+
+    const_score = float(emit[:, def_k].sum())
+    best_score = float(dp[n_score - 1].max())
+    return plateaus, best_score - const_score
+
+
+def _plateaus_to_anchors(
+    plateaus: list[list[int]],
+    def_shift: int,
+    def_anc: int,
+    d0: int,
+    beats_per_bar: int,
+) -> list[list[float]] | None:
+    """Convert bar-shift plateaus into strictly monotone PianoRoll [[score_beat, anchor], ...] knots."""
+    if not plateaus:
+        return None
+    if len(plateaus) == 1 and plateaus[0][2] == def_shift:
+        return None
+
+    def _anc_for(sh: int) -> float:
+        return float(def_anc) if sh == def_shift else float(sh * beats_per_bar - d0)
+
+    if len(plateaus) == 1:
+        return [[0.0, _anc_for(plateaus[0][2])]]
+
+    knots: list[list[float]] = []
+    prev_anc = _anc_for(plateaus[0][2])
+    for idx in range(1, len(plateaus)):
+        s_start = plateaus[idx][0]
+        cur_anc = _anc_for(plateaus[idx][2])
+        b_start = float(s_start * beats_per_bar)
+        # Keep ka = score_beat - anchor strictly increasing across the transition ramp.
+        delta_anc = cur_anc - prev_anc
+        ramp_beats = max(float(beats_per_bar), abs(delta_anc) + float(beats_per_bar))
+        b_prev_end = max(0.0, b_start - ramp_beats)
+        if knots and b_prev_end <= knots[-1][0]:
+            b_prev_end = knots[-1][0] + 0.5
+        if b_prev_end < b_start:
+            knots.append([round(b_prev_end, 2), prev_anc])
+        knots.append([round(b_start, 2), cur_anc])
+        prev_anc = cur_anc
+    return knots or None
+
+
+def chroma_anchors_cache_path(audio_path: Path) -> Path:
+    return Path(audio_path).with_suffix(".chroma-anchors.json")
+
+
+def solve_chroma_anchors(
+    audio_path: Path,
+    abc_text: str,
+    beats: list[float],
+    downbeats: list[float] | None = None,
+) -> list[list[float]] | None:
+    """Align an ABC score bar-by-bar to take audio via harmonic chroma Viterbi and return
+    PianoRoll beat anchors when a real bar shift is detected (cached beside the audio)."""
+    audio_path = Path(audio_path)
+    if not abc_text or not audio_path.is_file() or not beats or len(beats) < 16:
+        return None
+
+    try:
+        st = audio_path.stat()
+        stamp = [int(st.st_size), int(st.st_mtime_ns)]
+    except OSError:
+        return None
+    abc_sha = hashlib.sha1(abc_text.encode("utf-8")).hexdigest()[:16]
+    cache_path = chroma_anchors_cache_path(audio_path)
+    if cache_path.is_file():
+        try:
+            saved = json.loads(cache_path.read_text(encoding="utf-8"))
+            if (
+                saved.get("version") == _CHROMA_CACHE_VERSION
+                and saved.get("stamp") == stamp
+                and saved.get("abc_sha") == abc_sha
+                and saved.get("n_beats") == len(beats)
+            ):
+                return saved.get("anchors")
+        except (OSError, ValueError):
+            pass
+
+    abc_chroma, first_tick, ticks_per_bar, score_bpm = _abc_bar_chromas(abc_text)
+    if len(abc_chroma) < 8:
+        return None
+
+    norm_beats = normalize_beats(beats, downbeats, score_bpm)
+    if len(norm_beats) < 16:
+        return None
+    beats_per_bar = max(1, round(ticks_per_bar / 4))
+    def_anc = _default_beat_anchor(first_tick, ticks_per_bar, norm_beats, downbeats)
+    d0 = 0
+    if downbeats:
+        d0 = min(range(len(norm_beats)), key=lambda i: abs(norm_beats[i] - downbeats[0]))
+        if d0 >= beats_per_bar:
+            d0 = d0 % beats_per_bar
+    def_shift = int(round((def_anc + d0) / beats_per_bar))
+
+    try:
+        aud_chroma = _audio_bar_chromas(audio_path, norm_beats, d0, beats_per_bar)
+    except Exception as exc:  # noqa: BLE001
+        log.debug("Chroma bar alignment skipped for %s: %s", audio_path.name, exc)
+        return None
+    if len(aud_chroma) < 8:
+        return None
+
+    plateaus, gain = solve_bar_shift_plateaus(abc_chroma, aud_chroma, def_shift)
+    shifted_bars = sum((b1 - b0 + 1) for b0, b1, sh in plateaus if sh != def_shift)
+    anchors: list[list[float]] | None = None
+    if shifted_bars > 0 and gain >= 3.0 and (gain / shifted_bars) >= 0.08:
+        anchors = _plateaus_to_anchors(plateaus, def_shift, def_anc, d0, beats_per_bar)
+        if anchors:
+            log.info(
+                "Chroma bar alignment adjusted '%s' (gain=+%.2f, %.3f/bar, def_shift=%+d, plateaus=%s)",
+                audio_path.name, gain, gain / shifted_bars, def_shift, plateaus,
+            )
+
+    try:
+        tmp = cache_path.with_suffix(".chroma-anchors.tmp")
+        tmp.write_text(
+            json.dumps({
+                "version": _CHROMA_CACHE_VERSION,
+                "stamp": stamp,
+                "abc_sha": abc_sha,
+                "n_beats": len(beats),
+                "anchors": anchors,
+            }),
+            encoding="utf-8",
+        )
+        tmp.replace(cache_path)
+    except OSError:
+        pass
+    return anchors
+
+
+# ------------------------------------------------------------------ audio-to-audio bar alignment for covers
+_COVER_SYNC_CACHE_VERSION = 1
+_COVER_BAND_EDGES = ((40.0, 100.0), (100.0, 250.0), (250.0, 600.0), (600.0, 1500.0), (1500.0, 3500.0), (3500.0, 7500.0))
+
+
+def cover_sync_cache_path(audio_path: Path) -> Path:
+    return Path(audio_path).with_suffix(".cover-sync.json")
+
+
+def abc_beats_per_bar(abc_text: str | None) -> int:
+    """Return quarter-note beats per bar from an ABC score's M: header (default 4)."""
+    if abc_text:
+        for line in abc_text.splitlines():
+            if line.startswith("M:"):
+                return max(1, round(_meter_ticks(line[2:], 16.0) / 4.0))
+    return 4
+
+
+def _match_beat_rates(take_beats: list[float], source_beats: list[float]) -> tuple[list[float], list[float]]:
+    """Normalize 2x / 0.5x beat-rate ratios between two beat tracks."""
+    tb = list(take_beats)
+    sb = list(source_beats)
+    if len(tb) < 4 or len(sb) < 4:
+        return tb, sb
+    t_diffs = sorted(tb[i + 1] - tb[i] for i in range(len(tb) - 1) if tb[i + 1] > tb[i])
+    s_diffs = sorted(sb[i + 1] - sb[i] for i in range(len(sb) - 1) if sb[i + 1] > sb[i])
+    if not t_diffs or not s_diffs:
+        return tb, sb
+    t_med = t_diffs[len(t_diffs) // 2]
+    s_med = s_diffs[len(s_diffs) // 2]
+    ratio = s_med / t_med if t_med > 0 else 1.0
+    if 1.75 <= ratio <= 2.35 and len(tb) >= 8:
+        tb = tb[::2]
+    elif 0.42 <= ratio <= 0.58 and len(sb) >= 8:
+        sb = sb[::2]
+    return tb, sb
+
+
+def _audio_bar_features(audio_path: Path, beats: list[float], beats_per_bar: int = 4) -> tuple[np.ndarray, np.ndarray]:
+    """Decode audio to 16 kHz mono and extract per-bar 12-bin harmonic chroma and track-standardized
+    6-band log-spectrum dynamic contour."""
+    bpb = max(1, int(beats_per_bar))
+    n_bars = (len(beats) - 1) // bpb
+    if n_bars <= 0:
+        return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(_CHROMA_SR), "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
+    )
+    wav = np.frombuffer(proc.stdout, dtype=np.float32)
+    if len(wav) < 512:
+        return np.zeros((0, 12), dtype=np.float32), np.zeros((0, len(_COVER_BAND_EDGES)), dtype=np.float32)
+
+    n_fft = 16384
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / _CHROMA_SR)
+    valid = (freqs >= 65.0) & (freqs <= 2100.0)
+    midi_bins = np.round(69.0 + 12.0 * np.log2(freqs[valid] / 440.0)).astype(np.int32) % 12
+    pc_masks = [midi_bins == pc for pc in range(12)]
+    band_masks = [(freqs >= lo) & (freqs < hi) for lo, hi in _COVER_BAND_EDGES]
+
+    ch = np.zeros((n_bars, 12), dtype=np.float32)
+    bd = np.zeros((n_bars, len(_COVER_BAND_EDGES)), dtype=np.float32)
+    n_wav = len(wav)
+    for b in range(n_bars):
+        s0 = max(0, int(beats[b * bpb] * _CHROMA_SR))
+        s1 = min(n_wav, int(beats[(b + 1) * bpb] * _CHROMA_SR))
+        if s1 - s0 < 256:
+            continue
+        spec = np.abs(np.fft.rfft(wav[s0:s1], n=n_fft))
+        mag_v = spec[valid]
+        for pc in range(12):
+            ch[b, pc] = float(mag_v[pc_masks[pc]].sum())
+        for bi, bm in enumerate(band_masks):
+            bd[b, bi] = float(np.log1p(spec[bm].mean()))
+
+    ch = np.maximum(0.0, ch - ch.mean(axis=1, keepdims=True) * 0.7)
+    cn = np.linalg.norm(ch, axis=1, keepdims=True)
+    ch = np.where(cn > 1e-6, ch / np.maximum(cn, 1e-6), 0.0)
+
+    bd = (bd - bd.mean(axis=0, keepdims=True)) / (bd.std(axis=0, keepdims=True) + 1e-6)
+    bd = np.clip(bd, -2.5, 2.5) / 2.5
+    return ch, bd
+
+
+def solve_audio_bar_plateaus(
+    take_chroma: np.ndarray,
+    take_bands: np.ndarray,
+    src_chroma: np.ndarray,
+    src_bands: np.ndarray,
+    max_shift: int = 16,
+    w_dyn: float = 0.15,
+    jump_pen: float = 2.0,
+) -> tuple[list[list[int]], float]:
+    """Find piecewise-constant bar-shift plateaus [[start_bar, end_bar, shift], ...] between a cover
+    take and its source recording via Viterbi DP, where shift = take_bar - src_bar."""
+    n_t, n_s = len(take_chroma), len(src_chroma)
+    if n_t < 8 or n_s < 8:
+        return [[0, max(0, n_t - 1), 0]], 0.0
+
+    shifts = list(range(-max_shift, max_shift + 1))
+    n_states = len(shifts)
+    def_k = shifts.index(0)
+
+    emit = np.full((n_t, n_states), np.nan, dtype=np.float64)
+    for k, sh in enumerate(shifts):
+        for t in range(n_t):
+            s = t - sh
+            if 0 <= s < n_s:
+                csim = float(take_chroma[t] @ src_chroma[s])
+                if w_dyn > 0.0 and len(take_bands) == n_t and len(src_bands) == n_s:
+                    dsim = float(1.0 - 0.5 * np.mean(np.abs(take_bands[t] - src_bands[s])))
+                    emit[t, k] = (1.0 - w_dyn) * csim + w_dyn * dsim
+                else:
+                    emit[t, k] = csim
+    valid_def = emit[~np.isnan(emit[:, def_k]), def_k]
+    oob_val = float(np.median(valid_def)) if len(valid_def) else 0.5
+    emit = np.where(np.isnan(emit), oob_val, emit)
+
+    sh_arr = np.asarray(shifts, dtype=np.float64)
+    emit -= 0.002 * np.abs(sh_arr)[None, :]
+    trans = -np.where(
+        sh_arr[:, None] == sh_arr[None, :],
+        0.0,
+        jump_pen + 0.12 * np.abs(sh_arr[:, None] - sh_arr[None, :]),
+    )
+
+    dp = np.full((n_t, n_states), -1e9, dtype=np.float64)
+    bp = np.zeros((n_t, n_states), dtype=np.int32)
+    for k in range(n_states):
+        dp[0, k] = emit[0, k] - (0.0 if k == def_k else (0.4 + 0.08 * abs(shifts[k])))
+
+    idx_range = np.arange(n_states)
+    for t in range(1, n_t):
+        scores = dp[t - 1][:, None] + trans
+        best_prev = np.argmax(scores, axis=0)
+        dp[t] = scores[best_prev, idx_range] + emit[t]
+        bp[t] = best_prev
+
+    k = int(np.argmax(dp[n_t - 1]))
+    path = [0] * n_t
+    for t in range(n_t - 1, -1, -1):
+        path[t] = shifts[k]
+        k = int(bp[t, k])
+
+    plateaus: list[list[int]] = []
+    for t, sh in enumerate(path):
+        if not plateaus or plateaus[-1][2] != sh:
+            plateaus.append([t, t, sh])
+        else:
+            plateaus[-1][1] = t
+
+    const_score = float(emit[:, def_k].sum())
+    best_score = float(dp[n_t - 1].max())
+    return plateaus, best_score - const_score
+
+
+def build_beat_sync_pairs(
+    take_beats: list[float],
+    source_beats: list[float],
+    plateaus: list[list[int]] | None = None,
+    beats_per_bar: int = 4,
+) -> list[list[float]]:
+    """Build strictly monotone piecewise-linear [take_t, source_t] bar anchors between a cover take
+    and its source recording, applying bar-shift plateaus when the cover added or dropped bars."""
+    tb, sb = _match_beat_rates(take_beats, source_beats)
+    step = max(1, int(beats_per_bar))
+    if len(tb) < 4 or len(sb) < 4:
+        return []
+
+    has_shift = bool(plateaus) and any(p[2] != 0 for p in plateaus)
+    if not has_shift:
+        n = min(len(tb), len(sb))
+        pairs: list[list[float]] = []
+        if tb[0] > 0.05:
+            pairs.append([0.0, round(max(0.0, sb[0] - tb[0]), 3)])
+        for i in range(0, n, step):
+            pairs.append([round(float(tb[i]), 3), round(float(sb[i]), 3)])
+        if (n - 1) % step != 0:
+            pairs.append([round(float(tb[n - 1]), 3), round(float(sb[n - 1]), 3)])
+        return pairs
+
+    bar_shift: dict[int, int] = {}
+    for b0, b1, sh in plateaus or []:
+        for bi in range(b0, b1 + 1):
+            bar_shift[bi] = int(sh)
+    default_tail = int(plateaus[-1][2]) if plateaus else 0
+
+    n_tb = (len(tb) + step - 1) // step
+    n_sb = (len(sb) + step - 1) // step
+    pairs = []
+    last_sb = -1
+    for t_bar in range(n_tb):
+        t_idx = t_bar * step
+        if t_idx >= len(tb):
+            break
+        sh = bar_shift.get(t_bar, default_tail)
+        s_bar = t_bar - sh
+        s_idx = s_bar * step
+        if 0 <= s_bar < n_sb and s_idx < len(sb) and s_bar > last_sb:
+            pairs.append([round(float(tb[t_idx]), 3), round(float(sb[s_idx]), 3)])
+            last_sb = s_bar
+    if len(pairs) < 2:
+        return build_beat_sync_pairs(take_beats, source_beats, plateaus=None, beats_per_bar=step)
+    return pairs
+
+
+def solve_audio_beat_pairs(
+    take_audio: Path,
+    take_beats: list[float],
+    src_audio: Path,
+    src_beats: list[float],
+    beats_per_bar: int = 4,
+) -> list[list[float]]:
+    """Align a cover take's bars to its source recording via harmonic chroma + band-energy Viterbi
+    and return strictly monotone [take_t, source_t] pairs (cached beside the take audio)."""
+    take_audio = Path(take_audio)
+    src_audio = Path(src_audio)
+    bpb = max(1, int(beats_per_bar))
+    tb, sb = _match_beat_rates(take_beats, src_beats)
+    if len(tb) < 4 or len(sb) < 4:
+        return []
+    if not take_audio.is_file() or not src_audio.is_file():
+        return build_beat_sync_pairs(tb, sb, plateaus=None, beats_per_bar=bpb)
+
+    try:
+        tst = take_audio.stat()
+        sst = src_audio.stat()
+        t_stamp = [int(tst.st_size), int(tst.st_mtime_ns)]
+        s_stamp = [int(sst.st_size), int(sst.st_mtime_ns)]
+    except OSError:
+        return build_beat_sync_pairs(tb, sb, plateaus=None, beats_per_bar=bpb)
+
+    cache_path = cover_sync_cache_path(take_audio)
+    if cache_path.is_file():
+        try:
+            saved = json.loads(cache_path.read_text(encoding="utf-8"))
+            if (
+                saved.get("version") == _COVER_SYNC_CACHE_VERSION
+                and saved.get("take_stamp") == t_stamp
+                and saved.get("src_stamp") == s_stamp
+                and saved.get("src_name") == src_audio.name
+                and saved.get("n_take_beats") == len(take_beats)
+                and saved.get("n_src_beats") == len(src_beats)
+                and saved.get("bpb") == bpb
+                and isinstance(saved.get("pairs"), list)
+            ):
+                return saved["pairs"]
+        except (OSError, ValueError):
+            pass
+
+    plateaus: list[list[int]] | None = None
+    if len(tb) >= 8 * bpb and len(sb) >= 8 * bpb:
+        try:
+            tc, tbd = _audio_bar_features(take_audio, tb, bpb)
+            sc, sbd = _audio_bar_features(src_audio, sb, bpb)
+            if len(tc) >= 8 and len(sc) >= 8:
+                cand_plats, gain = solve_audio_bar_plateaus(tc, tbd, sc, sbd)
+                shifted_bars = sum((b1 - b0 + 1) for b0, b1, sh in cand_plats if sh != 0)
+                if shifted_bars > 0 and gain >= 3.0 and (gain / shifted_bars) >= 0.06:
+                    plateaus = cand_plats
+                    log.info(
+                        "Cover bar alignment adjusted '%s' vs '%s' (gain=+%.2f, %.3f/bar, plateaus=%s)",
+                        take_audio.name, src_audio.name, gain, gain / shifted_bars, plateaus,
+                    )
+        except Exception as exc:  # noqa: BLE001
+            log.debug("Cover bar alignment fell back to 1-to-1 beats for %s: %s", take_audio.name, exc)
+
+    pairs = build_beat_sync_pairs(tb, sb, plateaus=plateaus, beats_per_bar=bpb)
+    try:
+        tmp = cache_path.with_suffix(".cover-sync.tmp")
+        tmp.write_text(
+            json.dumps({
+                "version": _COVER_SYNC_CACHE_VERSION,
+                "take_stamp": t_stamp,
+                "src_stamp": s_stamp,
+                "src_name": src_audio.name,
+                "n_take_beats": len(take_beats),
+                "n_src_beats": len(src_beats),
+                "bpb": bpb,
+                "plateaus": plateaus,
+                "pairs": pairs,
+            }),
+            encoding="utf-8",
+        )
+        tmp.replace(cache_path)
+    except OSError:
+        pass
+    return pairs
+
+
 def _words_from_line_with_parens(line: str, line_idx: int) -> list[dict[str, Any]]:
     """Split a lyric line into word dicts for timed matching, keeping parenthesized spans marked with a span id
     (`paren_span`) so placed echoes render wrapped in balanced parentheses while spoken lines over rests drop."""
@@ -1790,9 +2497,12 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         for li, lsec in enumerate(lyric_sections):
             timed_lines.extend(lsec["lines"])
             owners.extend([li] * len(lsec["lines"]))
-    solved_anchors = solve_beat_anchors(
-        groups_for_heard, timed_lines, heard["words"], first_tick, ticks_per_bar,
-        heard.get("beats") or [], heard.get("downbeats"), score_bpm_val,
+    solved_anchors = (
+        heard.get("anchors")
+        or solve_beat_anchors(
+            groups_for_heard, timed_lines, heard["words"], first_tick, ticks_per_bar,
+            heard.get("beats") or [], heard.get("downbeats"), score_bpm_val,
+        )
     ) if heard and heard.get("words") else None
     clock = beat_clock(first_tick, ticks_per_bar,
                        heard.get("beats") or [], heard.get("downbeats"),

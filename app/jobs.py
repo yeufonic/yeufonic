@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from . import artwork, clicktrack, config, engine_cpp, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import artwork, clicktrack, config, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -2661,6 +2661,93 @@ async def _hear_on_engine(vocal: Path, on_progress, should_stop, raw: bool = Fal
     if raw:
         return json.loads(texts[0])
     return [identities.Segment(float(s["start"]), float(s["end"]), s["text"]) for s in json.loads(texts[0])]
+
+
+# Active lyric forced-alignment jobs, keyed by take_id.
+CURRENT_SYNC: dict[str, dict] = {}
+
+
+def _gpu_align_progress(rec: dict) -> float | None:
+    if rec.get("stage") == "Yue2Align" and rec.get("value") is not None:
+        return rec.get("frac") or 0.0
+    return None
+
+
+async def _align_on_engine(vocal: Path, lyrics_text: str, on_progress, should_stop) -> dict:
+    """Force-align lyrics directly against a separated vocal stem on the engine's GPU."""
+    token = os.urandom(4).hex()
+    started = time.time()
+    name = await _upload(vocal, f"align-{token}{vocal.suffix}")
+    graph = {
+        "1": {"class_type": "LoadAudio", "inputs": {"audio": name}},
+        "2": {"class_type": "Yue2Align", "inputs": {"audio": ["1", 0], "lyrics": lyrics_text}},
+        "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+    }
+    prompt_id = await ENGINE.submit(graph)
+    stopped = False
+
+    async def watch() -> None:
+        nonlocal stopped
+        while True:
+            await asyncio.sleep(0.5)
+            if should_stop and should_stop() and not stopped:
+                stopped = True
+                CANCELLED.add(token)
+            frac = _gpu_align_progress(ENGINE.progress.get(prompt_id) or {})
+            if frac is not None and on_progress:
+                on_progress(max(0.0, min(1.0, frac)), "Aligning lyrics (GPU)")
+
+    watcher = asyncio.create_task(watch())
+    try:
+        outcome, job = await _wait_for("align", token, prompt_id)
+    except asyncio.CancelledError:
+        with contextlib.suppress(Exception):
+            await ENGINE.cancel(prompt_id)
+        raise
+    finally:
+        watcher.cancel()
+        CANCELLED.discard(token)
+        ENGINE.forget(prompt_id)
+    if stopped:
+        with contextlib.suppress(Exception):
+            await ENGINE.cancel(prompt_id)
+        raise forced_align.ForcedAlignError("Cancelled")
+    if outcome != "done":
+        raise RuntimeError(outcome)
+    if job.get("status", {}).get("status_str") != "success":
+        raise RuntimeError(_engine_error(job))
+    texts = _texts_in_order(job)
+    if not texts:
+        raise RuntimeError("the engine returned no alignment")
+    log.info("Force-aligned '%s' on the GPU in %.1fs", vocal.name, time.time() - started)
+    return json.loads(texts[0])
+
+
+async def align_lyrics(vocal: Path, lyrics_text: str, on_progress=None, stop_event: threading.Event | None = None) -> dict:
+    """Force-align `lyrics_text` against `vocal`: runs on the engine GPU when available, else on CPU."""
+    should_stop = (lambda: bool(stop_event and stop_event.is_set()))
+    if _engine_can("align"):
+        if not forced_align.model_downloaded():
+            models_ckpt = Path(config.MODELS_DIR) / "align" / "hub" / "checkpoints"
+            if forced_align._dir_writable(models_ckpt):
+                # Native installs share a writable MODELS_DIR with ComfyUI: stream with live % progress once.
+                await asyncio.to_thread(
+                    forced_align.ensure_model_downloaded,
+                    (lambda frac, stg: on_progress(0.02 + 0.45 * frac, stg)) if on_progress else None,
+                    stop_event,
+                )
+            elif on_progress:
+                # Docker: MODELS_DIR is mounted read-only in app, so the GPU engine fetches into shared models/align.
+                on_progress(0.05, f"Downloading lyric sync model ({forced_align.MODEL_SIZE_LABEL})")
+        try:
+            return await _align_on_engine(vocal, lyrics_text, on_progress, should_stop)
+        except asyncio.CancelledError:
+            raise
+        except forced_align.ForcedAlignError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Forced alignment of '%s' on the GPU failed, using the CPU: %s", vocal.name, exc)
+    return await asyncio.to_thread(forced_align.align_vocal_audio, vocal, lyrics_text, on_progress, stop_event)
 
 
 def _gpu_separation_progress(rec: dict) -> tuple[float, str] | None:

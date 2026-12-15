@@ -385,3 +385,54 @@ def test_karaoke_cover_guide_vocal_and_beat_sync(client):
     assert len(sync["pairs"]) >= 3
     # First beat at take t=0.5 maps to source t=1.0.
     assert [0.5, 1.0] in sync["pairs"]
+
+
+def test_roformer_stems_gate_requires_explicit_download_approval(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "models")
+    monkeypatch.setattr(stems, "installed", lambda: True)
+    take_id = "rofgate00001"
+    take_audio = _write_tone_flac(library.take_audio_path(take_id, "Harbour Gate"), seconds=1.0, freq=440.0)
+    now = time.time()
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'song', 'Harbour Gate', 'indie', '', '', 'full', 1, 'test.safetensors', ?, 1.0, 'done', 'default', ?, ?)""",
+        (take_id, str(take_audio), now, now),
+    )
+
+    opts = client.get("/api/stems/options").json()
+    by_id = {m["id"]: m for m in opts["models"]}
+    assert by_id["bs_roformer"]["missing_mb"] == 610
+    assert by_id["roformer_karaoke"]["missing_mb"] == 610 + 871
+    assert by_id["htdemucs"]["missing_mb"] == 0
+
+    # Without download_ok, RoFormer refuses to silently download and returns 409
+    r_gate = client.post(f"/api/takes/{take_id}/stems", json={"model": "bs_roformer", "stems": ["vocals", "instruments"]})
+    assert r_gate.status_code == 409
+    body = r_gate.json()
+    assert body["needs_download"] is True
+    assert body["size_label"] == "610 MB"
+
+    # Karaoke preset reports both missing models (1.4 GB)
+    r_kar = client.post(f"/api/takes/{take_id}/stems", json={"model": "roformer_karaoke", "stems": ["vocals", "instruments"]})
+    assert r_kar.status_code == 409
+    assert len(r_kar.json()["models"]) == 2
+
+    # With download_ok=True, queuing succeeds
+    r_ok = client.post(
+        f"/api/takes/{take_id}/stems",
+        json={"model": "bs_roformer", "stems": ["vocals", "instruments"], "download_ok": True},
+    )
+    assert r_ok.status_code == 200
+    assert r_ok.json()["status"] == "queued"
+
+    # Demucs never triggers the RoFormer gate
+    r_dem = client.post(f"/api/takes/{take_id}/stems", json={"model": "htdemucs", "stems": ["vocals"]})
+    assert r_dem.status_code == 200
+
+    # Once checkpoint exists on disk, bs_roformer queues without needing download_ok
+    ckpt = tmp_path / "models" / "roformer" / roformer.CHECKPOINTS["bs_roformer"]["filename"]
+    ckpt.parent.mkdir(parents=True, exist_ok=True)
+    ckpt.write_bytes(b"\0" * 1_100_000)
+    r_ready = client.post(f"/api/takes/{take_id}/stems", json={"model": "bs_roformer", "stems": ["vocals"]})
+    assert r_ready.status_code == 200

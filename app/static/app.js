@@ -511,6 +511,23 @@ async function pollState() {
       pill.textContent = t('Engine offline');
     }
     State.stemsOptions = data.stems || State.stemsOptions || {};
+    var prevSyncTake = State.syncCurrent && State.syncCurrent.take_id;
+    State.syncCurrent = data.sync_current || null;
+    if (State.syncCurrent && State.syncCurrent.take_id) {
+      var sc = State.syncCurrent;
+      State.syncStatus = State.syncStatus || {};
+      var exSync = State.syncStatus[sc.take_id] || {};
+      State.syncStatus[sc.take_id] = Object.assign({}, exSync, {
+        running: true,
+        can_sync: true,
+        stage: sc.stage || 'Aligning lyrics to vocal',
+        progress: typeof sc.progress === 'number' ? sc.progress : (exSync.progress || 0)
+      });
+      paintEdSyncLyrics();
+      paintSaveKvSyncCue();
+    } else if (prevSyncTake) {
+      fetchTakeSyncStatus(prevSyncTake, true);
+    }
     if (data.settings) { adoptSettings(data.settings); }
     if (data.version) { $('app-version').textContent = 'v' + data.version; }
     State.about = { version: data.version || '', build: data.build || '', branch: data.branch || '', model: data.model || '',
@@ -4061,7 +4078,7 @@ function refreshTitleHint() {
   $('title').placeholder = guess ? t('Leave blank to use: {guess}', { guess: guess }) : t('Leave blank and the first lyric line is used');
 }
 
-var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), lyrics: t('Lyrics'), style: t('Style'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
+var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), align: t('Lyric sync'), lyrics: t('Lyrics'), style: t('Style'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
   identity_score: t('Corpus analysis'), identity_style: t('Corpus analysis'), persona_score: t('Corpus analysis'), persona_style: t('Corpus analysis'),
   identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), voice: t('Recorded voice') };
 
@@ -4470,7 +4487,7 @@ function paintJob(current, queue, options) {
   paintStyleWriteJob(current, queue);
   var card = $('job-card');
   if (!current && !queue.length) {
-    if ($('job-stop')) { $('job-stop').dataset.stemsId = ''; }
+    if ($('job-stop')) { $('job-stop').dataset.stemsId = ''; $('job-stop').dataset.syncTakeId = ''; }
     if (State.training) {
       State.busy = true;
       card.classList.remove('hidden');
@@ -4523,6 +4540,24 @@ function paintJob(current, queue, options) {
       paintJobPill(stemJob.queued || 0);
       return;
     }
+    var syncJob = State.syncCurrent;
+    if (syncJob && syncJob.take_id) {
+      State.busy = true;
+      card.classList.remove('hidden');
+      $('job-stop').style.display = '';
+      $('job-stop').dataset.syncTakeId = syncJob.take_id || '';
+      $('job-title').textContent = t('Syncing lyrics') + (syncJob.title ? ': ' + syncJob.title : '');
+      $('job-title').dataset.take = syncJob.take_id || '';
+      $('job-title').classList.toggle('job-take-link', Boolean(syncJob.take_id));
+      $('job-title').title = syncJob.take_id ? t('Show this take') : '';
+      var syPct = Math.round((syncJob.progress || 0) * 100);
+      $('job-time').textContent = syPct + '% \u00b7 ' + secs(syncJob.elapsed || 0);
+      $('job-bar').style.width = Math.max(3, syPct) + '%';
+      $('job-stage').textContent = tr(syncJob.stage) || t('Syncing lyrics');
+      $('job-next').classList.add('hidden');
+      paintJobPill(0);
+      return;
+    }
     if (State.busy) { State.busy = false; loadTakes(); loadSources(); }
     // A short transcription can start and finish between two polls, so the engine is never seen busy and the
     // recording would stay "Queued for transcription" until something else reloaded the list.
@@ -4534,12 +4569,12 @@ function paintJob(current, queue, options) {
     return;
   }
   if (current) { State.busy = true; }
-  if ($('job-stop')) { $('job-stop').dataset.stemsId = ''; }
+  if ($('job-stop')) { $('job-stop').dataset.stemsId = ''; $('job-stop').dataset.syncTakeId = ''; }
   card.classList.remove('hidden');
   var head = queue[0] && queue[0].state === 'running' ? queue[0] : null;
   var mineRunning = current && head && !head.outside && head.id === current.id;
   var titles = { render: t('Rendering your song'), plan: t('Writing the score plan'), transcribe: t('Transcribing the recording'),
-    separate: t('Separating'), hear: t('Hearing the words'),
+    separate: t('Separating'), hear: t('Hearing the words'), align: t('Syncing lyrics'),
     lyrics: t('Writing lyrics'), style: t('Writing style'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
     identity_style: t('Analysing a corpus song'), persona_score: t('Analysing a corpus song'), persona_style: t('Analysing a corpus song'),
     identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), voice: t('Training a voice') };
@@ -4571,7 +4606,8 @@ function paintJob(current, queue, options) {
   } else if (head) {
     rest = queue.slice(1);
     var headStem = (!head.outside && head.kind === 'separate') ? (State.stemsOptions && State.stemsOptions.current) : null;
-    var headTitle = jobTitle(head) || (headStem && headStem.title) || '';
+    var headSync = (!head.outside && head.kind === 'align') ? State.syncCurrent : null;
+    var headTitle = jobTitle(head) || (headStem && headStem.title) || (headSync && headSync.title) || '';
     $('job-title').textContent = head.outside
       ? t('Engine busy: {toLowerCase} from outside the app', { toLowerCase: (JOB_KINDS[head.kind] || t('Engine job')).toLowerCase() })
       : (titles[head.kind] || t('Working')) + (headTitle ? ': ' + headTitle : '');
@@ -4585,6 +4621,17 @@ function paintJob(current, queue, options) {
       if ($('job-stop') && (head.id || (headStem && headStem.id))) {
         $('job-stop').style.display = '';
         $('job-stop').dataset.stemsId = head.id || headStem.id;
+      }
+      State.busy = true;
+    } else if (head.kind === 'align' && !head.outside) {
+      var alPct = Math.round(((head.progress != null ? head.progress : (headSync && headSync.progress)) || 0) * 100);
+      var alSecs = (headSync && headSync.elapsed != null) ? headSync.elapsed : (head.seconds || 0);
+      $('job-time').textContent = alPct + '% \u00b7 ' + secs(alSecs);
+      $('job-bar').style.width = Math.max(3, alPct) + '%';
+      $('job-stage').textContent = tr(head.note || (headSync && headSync.stage)) || t('Aligning lyrics to vocal');
+      if ($('job-stop') && (head.take_id || (headSync && headSync.take_id))) {
+        $('job-stop').style.display = '';
+        $('job-stop').dataset.syncTakeId = head.take_id || headSync.take_id;
       }
       State.busy = true;
     } else {
@@ -4609,7 +4656,13 @@ function paintJob(current, queue, options) {
   if (alsoStem && alsoStem.kind === 'stems' && !(head && head.kind === 'separate')) {
     $('job-stage').textContent += ' \u00b7 ' + t('Separating') + ': ' + (alsoStem.title || '') + ' ' + Math.round((alsoStem.progress || 0) * 100) + '%';
   }
-  var titleTake = jobTake(shown) || (head && head.kind === 'separate' ? (head.take_id || (alsoStem && alsoStem.take_id) || '') : '');
+  var alsoSync = State.syncCurrent;
+  if (alsoSync && alsoSync.take_id && !(head && head.kind === 'align')) {
+    $('job-stage').textContent += ' \u00b7 ' + t('Syncing lyrics') + ': ' + (alsoSync.title || '') + ' ' + Math.round((alsoSync.progress || 0) * 100) + '%';
+  }
+  var titleTake = jobTake(shown)
+    || (head && head.kind === 'separate' ? (head.take_id || (alsoStem && alsoStem.take_id) || '') : '')
+    || (head && head.kind === 'align' ? (head.take_id || (alsoSync && alsoSync.take_id) || '') : '');
   $('job-title').dataset.take = titleTake;
   $('job-title').classList.toggle('job-take-link', Boolean(titleTake));
   $('job-title').title = titleTake ? t('Show this take') : '';
@@ -7962,8 +8015,8 @@ function openStemsModal(target) {
     : t('A four minute song takes about three minutes.');
   if (engine === 'roformer') {
     $('stems-note').textContent = options.gpu_roformer
-      ? t('RoFormer engine active (runs on GPU when idle). Model weights download once on first use.')
-      : t('RoFormer engine active (runs on {value} CPU threads; rebuild the engine image for GPU speed). Model weights download once on first use.', { value: options.threads || 4 });
+      ? t('RoFormer engine active (runs on GPU when idle). You will be asked before downloading model weights.')
+      : t('RoFormer engine active (runs on {value} CPU threads; rebuild the engine image for GPU speed). You will be asked before downloading model weights.', { value: options.threads || 4 });
   } else {
     $('stems-note').textContent = t('Runs on this machine on {value} CPU threads, so the GPU stays free for renders. {estimate}', { value: options.threads || 4, estimate: estimate });
   }
@@ -7977,7 +8030,7 @@ function closeStemsModal() {
   State.stemsTarget = null;
 }
 
-async function runStems() {
+async function runStems(downloadOk) {
   var target = State.stemsTarget;
   if (!target) { return; }
   var wanted = Array.prototype.slice.call($('stems-list').querySelectorAll('input:checked'))
@@ -7986,19 +8039,42 @@ async function runStems() {
     $('stems-note').textContent = t('Choose at least one stem.');
     return;
   }
+  var okFlag = downloadOk === true;
   $('stems-run').disabled = true;
   try {
     var base = target.kind === 'source' ? '/api/sources/' : '/api/takes/';
-    await api(base + target.id + '/stems', {
+    var res = await fetch(base + encodeURIComponent(target.id) + '/stems', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: $('stems-model').value,
         stems: wanted,
         format: $('stems-format').value,
-        save_dir: $('stems-dir').value
+        save_dir: $('stems-dir').value,
+        download_ok: okFlag
       })
     });
+    var body = await res.json().catch(function () { return {}; });
+    if (res.status === 409 && body && body.needs_download && !okFlag) {
+      $('stems-run').disabled = false;
+      var sz = body.size_label || '610 MB';
+      var names = Array.isArray(body.models) && body.models.length
+        ? body.models.map(function (m) { return m.label; }).join(' + ')
+        : 'RoFormer';
+      var approved = await confirmModal({
+        title: t('Download RoFormer stem model ({size})?', { size: sz }),
+        message: t('This preset requires downloading {models} ({size}, one-time download). Models are saved locally and reused for future runs.', { models: names, size: sz }),
+        confirmText: t('Download & extract'),
+        cancelText: t('Cancel')
+      });
+      if (approved) {
+        return runStems(true);
+      }
+      return;
+    }
+    if (!res.ok) {
+      throw new Error((body && body.detail) || ('HTTP ' + res.status));
+    }
     closeStemsModal();
     loadTakes();
     pollState();
@@ -8091,6 +8167,8 @@ function openSaveModal(take) {
   pickSaveRecipe(Boolean(last.recipe));
   paintSaveAsRecording(take);
   paintSaveSpace(take, last);
+  if (hasKaraokeVideo) { fetchTakeSyncStatus(take.id, true); }
+  paintSaveKvSyncCue();
   $('save-modal').classList.remove('hidden');
   $('save-run').focus();
 }
@@ -8239,6 +8317,7 @@ function paintSaveChoice() {
       if ($('save-kv-backdrop-row')) { $('save-kv-backdrop-row').classList.toggle('hidden', bg === 'visualizer' || bg === 'none'); }
       if ($('save-kv-vis-row')) { $('save-kv-vis-row').classList.toggle('hidden', bg !== 'visualizer'); }
     }
+    paintSaveKvSyncCue();
   }
   if (!note) { return; }
   note.textContent = c.fmt === 'karaoke-mp4' ? t('Karaoke MP4 video rendered with synced lyrics, animated background, song title, and countdown timer.')
@@ -16821,6 +16900,7 @@ function paintEdTakeTools() {
 function paintEdMastering() {
   paintEdPicture();
   paintEdTakeTools();
+  paintEdSyncLyrics();
   var rack = window.Rack;
   if (!editorOpen() || !rack || !rack.isOpen) { Editor.rackUp = false; }
   document.body.classList.toggle('rack-over-editor', Boolean(Editor.rackUp));
@@ -16833,6 +16913,225 @@ function paintEdMastering() {
   var mastered = rack.hasActiveMastering(take.id);
   btn.classList.toggle('mastered', mastered);
   btn.title = t('Mastering Rack{value}', { value: mastered ? t('. This take is mastered') : '' });
+}
+
+/* ------------------------------------------------------------ direct waveform lyric sync (Edit & Karaoke export) */
+var _SYNC_POLL_TIMERS = {};
+var _SYNC_IN_FLIGHT = {};
+var _SYNC_USER_STARTED = {};
+
+function onTakeSyncUpdated(takeId, data) {
+  if (!takeId || !data) { return; }
+  State.syncStatus = State.syncStatus || {};
+  State.syncStatus[takeId] = data;
+  if (window.Visualizer && window.Visualizer.syncCache) {
+    window.Visualizer.syncCache[takeId] = data;
+    if (window.Visualizer.currentTake && window.Visualizer.currentTake.id === takeId) {
+      if (data.has && Array.isArray(data.lines) && data.lines.length) {
+        window.Visualizer.applyDirectSync(data.lines);
+        if (window.Visualizer.isOpen) {
+          window.Visualizer.updateLyricsDisplay();
+          window.Visualizer.updateKaraokeMatchButton();
+        }
+      }
+      window.Visualizer.updateSyncAudioButton();
+    }
+  }
+  paintEdSyncLyrics();
+  paintSaveKvSyncCue();
+}
+window.onTakeSyncUpdated = onTakeSyncUpdated;
+
+function stopTakeSyncPoll(takeId) {
+  if (_SYNC_POLL_TIMERS[takeId]) {
+    clearTimeout(_SYNC_POLL_TIMERS[takeId]);
+    delete _SYNC_POLL_TIMERS[takeId];
+  }
+}
+
+function scheduleTakeSyncPoll(takeId) {
+  stopTakeSyncPoll(takeId);
+  _SYNC_POLL_TIMERS[takeId] = setTimeout(function () {
+    delete _SYNC_POLL_TIMERS[takeId];
+    fetchTakeSyncStatus(takeId, true);
+  }, 1200);
+}
+
+function fetchTakeSyncStatus(takeId, force) {
+  if (!takeId) { return; }
+  State.syncStatus = State.syncStatus || {};
+  if (!force && Object.prototype.hasOwnProperty.call(State.syncStatus, takeId)) {
+    if (State.syncStatus[takeId] && State.syncStatus[takeId].running) {
+      scheduleTakeSyncPoll(takeId);
+    }
+    paintEdSyncLyrics();
+    paintSaveKvSyncCue();
+    return;
+  }
+  if (_SYNC_IN_FLIGHT[takeId]) { return; }
+  _SYNC_IN_FLIGHT[takeId] = true;
+  fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      delete _SYNC_IN_FLIGHT[takeId];
+      if (!data) { return; }
+      onTakeSyncUpdated(takeId, data);
+      if (data.running) {
+        scheduleTakeSyncPoll(takeId);
+      } else {
+        stopTakeSyncPoll(takeId);
+        if (data.has && _SYNC_USER_STARTED[takeId]) {
+          delete _SYNC_USER_STARTED[takeId];
+          if (typeof toast === 'function') { toast(t('Lyrics synced to audio')); }
+          pollState();
+        } else if (data.error && _SYNC_USER_STARTED[takeId]) {
+          delete _SYNC_USER_STARTED[takeId];
+          statusLine(String(data.error), 'bad');
+          pollState();
+        }
+      }
+    })
+    .catch(function () { delete _SYNC_IN_FLIGHT[takeId]; });
+}
+
+function confirmLyricSyncDownload(sizeLabel) {
+  var sz = sizeLabel || '1.2 GB';
+  return confirmModal({
+    title: t('Download lyric sync model ({size})?', { size: sz }),
+    message: t('Syncing lyrics to audio requires a one-time {size} model download (MMS-FA). It is saved locally and reused for future takes.', { size: sz }),
+    confirmText: t('Download & sync'),
+    cancelText: t('Cancel'),
+  });
+}
+window.confirmLyricSyncDownload = confirmLyricSyncDownload;
+
+function onTakeAudioSyncClick(takeId, downloadOk) {
+  if (!takeId) { return; }
+  State.syncStatus = State.syncStatus || {};
+  var info = State.syncStatus[takeId] || {};
+  if (info.running) {
+    fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics/cancel', { method: 'POST' })
+      .then(function () {
+        delete _SYNC_USER_STARTED[takeId];
+        stopTakeSyncPoll(takeId);
+        fetchTakeSyncStatus(takeId, true);
+        pollState();
+      })
+      .catch(function () {});
+    return;
+  }
+  if (!downloadOk && info.model_ready === false) {
+    confirmLyricSyncDownload(info.model_size).then(function (ok) {
+      if (ok) { onTakeAudioSyncClick(takeId, true); }
+    });
+    return;
+  }
+  var force = info.has ? 1 : 0;
+  var qs = [];
+  if (force) { qs.push('force=1'); }
+  if (downloadOk) { qs.push('download_ok=1'); }
+  _SYNC_USER_STARTED[takeId] = true;
+  onTakeSyncUpdated(takeId, Object.assign({}, info, {
+    running: true,
+    can_sync: true,
+    progress: 0.02,
+    stage: downloadOk ? 'Downloading lyric sync model' : 'Starting alignment',
+  }));
+  fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics' + (qs.length ? '?' + qs.join('&') : ''), { method: 'POST' })
+    .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, status: r.status, body: body }; }); })
+    .then(function (out) {
+      if (out.status === 409 && out.body && out.body.needs_download && !downloadOk) {
+        delete _SYNC_USER_STARTED[takeId];
+        onTakeSyncUpdated(takeId, Object.assign({}, info, { running: false, model_ready: false, model_size: out.body.size_label || '1.2 GB' }));
+        confirmLyricSyncDownload(out.body.size_label).then(function (ok) {
+          if (ok) { onTakeAudioSyncClick(takeId, true); }
+        });
+        return;
+      }
+      if (!out.ok) {
+        delete _SYNC_USER_STARTED[takeId];
+        onTakeSyncUpdated(takeId, Object.assign({}, info, { running: false }));
+        statusLine((out.body && out.body.detail) || t('Could not sync lyrics to audio'), 'bad');
+        return;
+      }
+      var data = Object.assign({ can_sync: true }, out.body || {});
+      onTakeSyncUpdated(takeId, data);
+      if (data.has) {
+        delete _SYNC_USER_STARTED[takeId];
+        if (typeof toast === 'function') { toast(t('Lyrics synced to audio')); }
+      } else if (data.running) {
+        scheduleTakeSyncPoll(takeId);
+        pollState();
+      }
+    })
+    .catch(function (err) {
+      delete _SYNC_USER_STARTED[takeId];
+      onTakeSyncUpdated(takeId, Object.assign({}, info, { running: false }));
+      statusLine((err && err.message) || t('Could not sync lyrics to audio'), 'bad');
+    });
+}
+
+function paintEdSyncLyrics() {
+  var btn = $('lyrics-sync-audio');
+  if (!btn) { return; }
+  var take = editorOpen() ? editorTake() : null;
+  if (!take || !take.id || !take.has_audio || take.kind === 'instrumental' || !(take.lyrics && String(take.lyrics).trim())) {
+    btn.classList.add('hidden');
+    return;
+  }
+  State.syncStatus = State.syncStatus || {};
+  var info = State.syncStatus[take.id];
+  if (!info) {
+    btn.classList.add('hidden');
+    fetchTakeSyncStatus(take.id, false);
+    return;
+  }
+  var show = Boolean(info.can_sync || info.has || info.running);
+  btn.classList.toggle('hidden', !show);
+  if (!show) { return; }
+  if (info.running) {
+    var pct = Math.max(0, Math.min(99, Math.round((Number(info.progress) || 0) * 100)));
+    btn.textContent = t('Syncing… {pct}%', { pct: pct });
+    btn.classList.add('synced');
+    btn.title = t('Click to cancel lyric sync');
+  } else if (info.has) {
+    btn.textContent = t('Audio synced');
+    btn.classList.add('synced');
+    btn.title = t('Lyrics are aligned directly to the vocal waveform (click to re-sync)');
+  } else {
+    btn.textContent = t('Sync to audio');
+    btn.classList.remove('synced');
+    btn.title = t('Align lyrics directly to the vocal waveform for accurate karaoke timing');
+  }
+}
+
+function paintSaveKvSyncCue() {
+  var row = $('save-kv-sync-cue');
+  if (!row) { return; }
+  var takeId = State.saveTakeId;
+  var c = saveChoice();
+  if (!takeId || c.fmt !== 'karaoke-mp4') {
+    row.classList.add('hidden');
+    return;
+  }
+  State.syncStatus = State.syncStatus || {};
+  var info = State.syncStatus[takeId];
+  // Only show when NOT yet audio-synced (or while syncing is in progress).
+  if (!info || info.has || (!info.can_sync && !info.running)) {
+    row.classList.add('hidden');
+    return;
+  }
+  row.classList.remove('hidden');
+  var txt = $('save-kv-sync-text');
+  var btn = $('save-kv-sync-btn');
+  if (info.running) {
+    var pct = Math.max(0, Math.min(99, Math.round((Number(info.progress) || 0) * 100)));
+    if (txt) { txt.textContent = t('Syncing lyrics to audio… {pct}%', { pct: pct }); }
+    if (btn) { btn.textContent = t('Cancel'); }
+  } else {
+    if (txt) { txt.textContent = t('Lyrics are not yet synced to audio'); }
+    if (btn) { btn.textContent = t('Sync to audio'); }
+  }
 }
 
 /* ------------------------------------------------------------ a take's picture
@@ -18737,7 +19036,7 @@ function wireStyleBox() {
   function fit() {
     var line = parseFloat(window.getComputedStyle(box).lineHeight) || 20;
     // Hidden (another mode's form) it measures 0 and is left as it is.
-    if (box.clientHeight) { box.wrap = box.clientHeight < line * 1.8 + 20 ? 'off' : 'soft'; }
+    if (box.clientHeight) { box.wrap = (!box.value || box.clientHeight >= line * 1.8 + 20) ? 'soft' : 'off'; }
   }
   function keep() {
     fit();
@@ -18753,6 +19052,7 @@ function wireStyleBox() {
     if (event.key === 'Enter') { event.preventDefault(); }
   });
   box.addEventListener('input', function () {
+    fit();
     if (box.value.indexOf('\n') === -1) { return; }
     var at = box.selectionStart;
     var before = box.value.length;
@@ -19921,7 +20221,10 @@ function wire() {
 
   $('job-stop').addEventListener('click', function () {
     var stemsId = $('job-stop').dataset.stemsId;
-    var url = stemsId ? '/api/stem-sets/' + encodeURIComponent(stemsId) + '/cancel' : '/api/jobs/current/cancel';
+    var syncTakeId = $('job-stop').dataset.syncTakeId;
+    var url = stemsId
+      ? '/api/stem-sets/' + encodeURIComponent(stemsId) + '/cancel'
+      : (syncTakeId ? '/api/takes/' + encodeURIComponent(syncTakeId) + '/sync-lyrics/cancel' : '/api/jobs/current/cancel');
     api(url, { method: 'POST' }).then(function () { loadTakes(); pollState(); }).catch(function (err) {
       statusLine(t('Could not stop the job: {message}', { message: err.message }), 'bad');
     });
@@ -20133,6 +20436,17 @@ function wire() {
   }
   if ($('save-kv-bg')) {
     $('save-kv-bg').addEventListener('change', paintSaveChoice);
+  }
+  if ($('save-kv-sync-btn')) {
+    $('save-kv-sync-btn').addEventListener('click', function () {
+      if (State.saveTakeId) { onTakeAudioSyncClick(State.saveTakeId); }
+    });
+  }
+  if ($('lyrics-sync-audio')) {
+    $('lyrics-sync-audio').addEventListener('click', function () {
+      var take = editorTake();
+      if (take && take.id) { onTakeAudioSyncClick(take.id); }
+    });
   }
   wireTakeImport();
   $('save-modal').addEventListener('click', function (event) {

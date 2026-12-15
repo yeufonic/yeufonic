@@ -632,6 +632,7 @@ class CppEngine(Engine):
             "peak_guard": True,       # done by the app as the audio comes down (level_to_flac)
             "separate": False,
             "hear": False,
+            "align": False,
             "lyrics": self.gemma,
             "instrumental": config.INSTRUMENTAL_LORA in loras,
             "realaudio": config.REAL_AUDIO_LORA in loras,

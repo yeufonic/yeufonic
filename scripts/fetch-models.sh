@@ -11,6 +11,8 @@
 #   data/models/soundfonts/sf2/github_Jnsgm2.sf2         Jnsgm2 SoundFont                33 MB
 #   data/models/soundfonts/sf2/Arachno_SoundFont...sf2   Arachno SoundFont 1.0          149 MB
 #   data/models/beat_this/final0.ckpt                    Beat This! click track (MIT)    78 MB
+#   models/align/hub/checkpoints/model.pt                MMS-FA forced lyric aligner     1.2 GB
+#   models/roformer/                                     with --roformer (BS + Karaoke)  1.5 GB
 #
 #   sh scripts/fetch-models.sh           the full-quality YuE2 model (recommended)
 #   sh scripts/fetch-models.sh --int8    the low-memory YuE2 model instead, 4.0 GB, for GPUs
@@ -69,6 +71,9 @@
 #                                        or in Trash. Those still in a space, edited or not, are kept as they are.
 #   sh scripts/fetch-models.sh --no-click-track  skip downloading the Beat This! click track model (78 MB, fetched
 #                                        by default if not already present; --click-track enables it explicitly).
+#   sh scripts/fetch-models.sh --no-lyric-sync   skip downloading the MMS-FA forced lyric alignment model (1.2 GB,
+#                                        fetched by default if not already present; --lyric-sync enables it explicitly).
+#   sh scripts/fetch-models.sh --roformer  also fetch BS-RoFormer and Mel-Band Karaoke stem models (1.5 GB, optional).
 #
 # One size or the other: with both in models/checkpoints the app uses the full-quality one.
 # A file that is already there is kept, and an interrupted download resumes.
@@ -89,6 +94,8 @@ VOICE=no
 DEMOS=no
 REINSTALL=no
 CLICK_TRACK=yes
+LYRIC_SYNC=yes
+ROFORMER=no
 while [ $# -gt 0 ]; do
   case "$1" in
     --int8) MODEL=int8 ;;
@@ -110,6 +117,10 @@ while [ $# -gt 0 ]; do
     --reinstall) REINSTALL=yes ;;
     --click-track) CLICK_TRACK=yes ;;
     --no-click-track) CLICK_TRACK=no ;;
+    --lyric-sync) LYRIC_SYNC=yes ;;
+    --no-lyric-sync) LYRIC_SYNC=no ;;
+    --roformer) ROFORMER=yes ;;
+    --no-roformer) ROFORMER=no ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 1 ;;
   esac
@@ -166,7 +177,7 @@ mkdir -p "$ROOT/models/checkpoints" "$ROOT/models/audio_encoders" "$ROOT/models/
 # The engine writes under these when it fetches a model for itself, and as root: a folder it makes first is root's, and
 # this script, run as you, cannot write in it.  Made here first, as you, they are yours; where they are already root's
 # the failure is ignored, and the Whisper step below says what to do.
-mkdir -p "$ROOT/models/whisper" "$ROOT/models/demucs" 2>/dev/null || true
+mkdir -p "$ROOT/models/whisper" "$ROOT/models/demucs" "$ROOT/models/align/hub/checkpoints" "$ROOT/models/roformer" 2>/dev/null || true
 # The voice service's folders, made here even without --voice: that service runs as you, and a folder Docker made
 # for its mount would be root's.
 mkdir -p "$ROOT/models/voice/assets" "$ROOT/models/voice/logs" 2>/dev/null || true
@@ -576,6 +587,34 @@ if [ "$CLICK_TRACK" = yes ]; then
   fetch "https://huggingface.co/pshields/yeufonic-beat-this/resolve/main/final0.ckpt" \
         "$ROOT/data/models/beat_this/final0.ckpt" \
         "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt"
+fi
+
+if [ "$LYRIC_SYNC" = yes ]; then
+  if [ -f "$ROOT/models/align/hub/checkpoints/model.pt" ] || [ -f "$ROOT/data/models/align/hub/checkpoints/model.pt" ]; then
+    echo "ok    models/align/hub/checkpoints/model.pt"
+  elif mkdir -p "$ROOT/models/align/hub/checkpoints" 2>/dev/null && [ -w "$ROOT/models/align/hub/checkpoints" ]; then
+    fetch "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt" \
+          "$ROOT/models/align/hub/checkpoints/model.pt"
+  else
+    echo "skip  Lyric sync: models/align is not yours to write in. To fetch it here instead: sudo chown -R $(id -u):$(id -g) models/align" >&2
+  fi
+fi
+
+if [ "$ROFORMER" = yes ]; then
+  if mkdir -p "$ROOT/models/roformer" 2>/dev/null && [ -w "$ROOT/models/roformer" ]; then
+    if [ -f "$ROOT/models/voice/assets/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" ]; then
+      echo "ok    BS-RoFormer (already in models/voice)"
+    else
+      fetch "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+            "$ROOT/models/roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+            "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+    fi
+    fetch "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
+          "$ROOT/models/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
+          "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+  else
+    echo "skip  RoFormer stems: models/roformer is not yours to write in. To fetch here: sudo chown -R $(id -u):$(id -g) models/roformer" >&2
+  fi
 fi
 
 if [ "$DEMOS" = yes ]; then

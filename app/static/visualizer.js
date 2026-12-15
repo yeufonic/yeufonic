@@ -89,9 +89,14 @@
     lyricsRenderedForTake: null,
     hasTimings: false,
     hasLrcTimings: false,
+    hasDirectSync: false,
     parsedAbcModel: null,
     beatsCache: {},
     beatsInFlight: {},
+    syncCache: {},
+    syncInFlight: {},
+    syncPollTimer: null,
+    syncUserStarted: null,
     abcFetched: {},
     abcInFlight: {},
     guideVocalOn: false,
@@ -456,10 +461,13 @@
         this.updateTakeInfo();
         this.updateButtonsState();
         this.updateKaraokeMatchButton();
+        this.ensureDirectSync(this.currentTake);
+        this.updateSyncAudioButton();
         this.syncGuideVocal();
         this.startFull();
       } else {
         this.stopGuideVocal();
+        this.stopSyncPolling();
         this.closePictureMenu();
         var picStyle = $('picstyle-modal');
         if (picStyle && modal && modal.contains(picStyle)) {
@@ -772,9 +780,13 @@
       this.updateLyricsDisplay();    // Karaoke draws its own full-stage lyrics, so the side sheet steps aside
       this.updateKaraokeMatchButton();
       if (mode !== 'karaoke') { this.stopGuideVocal(); } else { this.syncGuideVocal(); }
-      if (mode === 'karaoke' && this.currentTake && this.currentTake.id && !this.hasTimings) {
-        this.ensureTakeDetails(this.currentTake, true);
+      if (mode === 'karaoke' && this.currentTake && this.currentTake.id) {
+        this.ensureDirectSync(this.currentTake);
+        if (!this.hasTimings) {
+          this.ensureTakeDetails(this.currentTake, true);
+        }
       }
+      this.updateSyncAudioButton();
     },
 
     cycleArtMode: function () {
@@ -819,6 +831,7 @@
       }
 
       this.updateGuideVocalButton();
+      this.updateSyncAudioButton();
     },
 
     /* ------------------------------------------------------------- Karaoke Guide Vocal (33% prompt) */
@@ -1198,6 +1211,7 @@
     /* ------------------------------------------------------------- Take Metadata & Synced Lyrics */
     setTake: function (take) {
       var prevId = this.currentTake && this.currentTake.id;
+      var prevLyrics = this.currentTake ? this.currentTake.lyrics : undefined;
       var isSame = this.currentTake && take && this.currentTake.id === take.id &&
                    this.currentTake.lyrics === take.lyrics &&
                    this.currentTake.abc === take.abc &&
@@ -1206,10 +1220,14 @@
                    Boolean(this.currentTake.has_guide_vocal) === Boolean(take.has_guide_vocal);
       this.currentTake = take || null;
       if (isSame) { return; }
+      if (prevId && this.currentTake && prevId === this.currentTake.id && prevLyrics !== this.currentTake.lyrics) {
+        delete this.syncCache[prevId];
+      }
       if (prevId !== (this.currentTake && this.currentTake.id)) {
         this.closePictureMenu();
         this.guideVocalOn = false;
         this.stopGuideVocal();
+        this.stopSyncPolling();
       }
 
       if (this.currentTake && this.currentTake.id && !this.currentTake.art) {
@@ -1221,6 +1239,7 @@
       this.lyricsRenderedForTake = null;
       this.parseLyrics();
       if (this.currentTake && this.currentTake.id) {
+        this.ensureDirectSync(this.currentTake);
         if (!this.currentTake.abc || !this.hasTimings) {
           this.ensureTakeDetails(this.currentTake, !this.currentTake.abc);
         } else if (!this.hasLrcTimings && this.parsedAbcModel) {
@@ -1231,6 +1250,7 @@
         this.updateTakeInfo();
         this.updateKaraokeMatchButton();
         this.updateGuideVocalButton();
+        this.updateSyncAudioButton();
       }
     },
 
@@ -1430,6 +1450,7 @@
     },
 
     remapAbcLyrics: function (timing) {
+      if (this.hasDirectSync) { return; }
       if (!this.parsedAbcModel || !this.lyricsLines || !this.lyricsLines.length) { return; }
       var map = buildScoreTimeMap(this.parsedAbcModel, timing, true);
       if (!map) { return; }
@@ -1439,6 +1460,303 @@
       if (this.isOpen && audio && isFinite(audio.currentTime)) {
         this.updateLyrics(audio.currentTime);
       }
+    },
+
+    /* ------------------------------------------------------------- Direct Waveform Lyric Sync (MMS_FA) */
+    applyDirectSync: function (syncLines) {
+      if (!Array.isArray(syncLines) || !syncLines.length) { return false; }
+      var outLines = [];
+      var lineIdx = 0;
+      var lastSec = '';
+      var lastSecEntry = null;
+
+      for (var i = 0; i < syncLines.length; i++) {
+        var row = syncLines[i];
+        if (!row) { continue; }
+        var start = Number(row.start);
+        if (!isFinite(start)) { continue; }
+        var end = Number(row.end);
+        if (!isFinite(end) || end < start + 0.25) { end = start + 0.35; }
+        var sec = row.section ? String(row.section).trim() : '';
+        var text = String(row.text || '').trim();
+        if (!text) { continue; }
+
+        if (sec && sec !== lastSec) {
+          lastSecEntry = {
+            id: lineIdx++,
+            text: sec,
+            isSection: true,
+            isCue: false,
+            section: sec,
+            startTime: start,
+            endTime: end
+          };
+          outLines.push(lastSecEntry);
+          lastSec = sec;
+        } else if (lastSecEntry && sec === lastSec) {
+          lastSecEntry.endTime = Math.max(lastSecEntry.endTime, end);
+        }
+
+        outLines.push({
+          id: lineIdx++,
+          text: text,
+          isSection: false,
+          isCue: /^\(.*\)$/.test(text),
+          section: sec,
+          startTime: start,
+          endTime: end,
+          words: Array.isArray(row.words) ? row.words : []
+        });
+      }
+
+      // Compute activeUntil for side lyrics panel highlighting
+      var singIdx = [];
+      for (var j = 0; j < outLines.length; j++) {
+        if (!outLines[j].isSection) { singIdx.push(j); }
+      }
+      if (!singIdx.length) { return false; }
+      for (var s = 0; s < singIdx.length; s++) {
+        var cur = outLines[singIdx[s]];
+        var nxt = s + 1 < singIdx.length ? outLines[singIdx[s + 1]] : null;
+        if (nxt) {
+          cur.activeUntil = Math.max(cur.endTime + 0.12, Math.min(cur.endTime + 1.5, nxt.startTime - 0.05));
+        } else {
+          cur.activeUntil = cur.endTime + 1.8;
+        }
+      }
+
+      this.lyricsLines = outLines;
+      this.activeLineIdx = -1;
+      this.hasTimings = true;
+      this.hasDirectSync = true;
+      this.hasLrcTimings = true;
+      this.parsedAbcModel = null;
+      this.lyricsRenderedForTake = null;
+      return true;
+    },
+
+    stopSyncPolling: function () {
+      if (this.syncPollTimer) {
+        clearTimeout(this.syncPollTimer);
+        this.syncPollTimer = null;
+      }
+    },
+
+    scheduleSyncPoll: function (takeId) {
+      this.stopSyncPolling();
+      var self = this;
+      this.syncPollTimer = setTimeout(function () {
+        self.syncPollTimer = null;
+        if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+        self.ensureDirectSync(self.currentTake, true);
+      }, 1200);
+    },
+
+    ensureDirectSync: function (take, forceFetch) {
+      if (!take || !take.id || typeof fetch !== 'function') { return; }
+      var takeId = take.id;
+      if (!forceFetch && Object.prototype.hasOwnProperty.call(this.syncCache, takeId)) {
+        var cached = this.syncCache[takeId];
+        if (cached && cached.running) {
+          this.scheduleSyncPoll(takeId);
+        }
+        return;
+      }
+      if (this.syncInFlight[takeId]) { return; }
+      this.syncInFlight[takeId] = true;
+      var self = this;
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics')
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          delete self.syncInFlight[takeId];
+          if (!data) { return; }
+          self.syncCache[takeId] = data;
+          if (window && typeof window.onTakeSyncUpdated === 'function') {
+            window.onTakeSyncUpdated(takeId, data);
+          }
+          if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+
+          if (data.has && Array.isArray(data.lines) && data.lines.length) {
+            self.stopSyncPolling();
+            self.applyDirectSync(data.lines);
+            if (self.syncUserStarted === takeId) {
+              self.syncUserStarted = null;
+              if (window && typeof window.toast === 'function') {
+                window.toast(trText('Lyrics synced to audio'));
+              }
+              if (window && typeof window.pollState === 'function') { window.pollState(); }
+            }
+            if (self.isOpen) {
+              self.updateLyricsDisplay();
+              self.updateKaraokeMatchButton();
+              self.updateSyncAudioButton();
+              var audio = $('audio');
+              if (audio && isFinite(audio.currentTime)) {
+                self.updateLyrics(audio.currentTime);
+              }
+            }
+          } else if (data.running) {
+            self.updateSyncAudioButton();
+            self.scheduleSyncPoll(takeId);
+          } else {
+            self.stopSyncPolling();
+            if (data.error && self.syncUserStarted === takeId) {
+              self.syncUserStarted = null;
+              if (window && typeof window.statusLine === 'function') {
+                window.statusLine(String(data.error), 'bad');
+              }
+            }
+            self.updateSyncAudioButton();
+          }
+        })
+        .catch(function () {
+          delete self.syncInFlight[takeId];
+        });
+    },
+
+    ensureSyncAudioButton: function () {
+      var btn = $('vis-btn-sync-audio');
+      if (btn) { return btn; }
+      var anchor = $('vis-guide-wrap') || $('vis-btn-lyrics');
+      if (!anchor || !anchor.parentNode || !document) { return null; }
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'vis-btn-sync-audio';
+      btn.className = 'vis-tool-btn';
+      var self = this;
+      btn.addEventListener('click', function () { self.onSyncAudioClick(); });
+      anchor.parentNode.insertBefore(btn, anchor);
+      return btn;
+    },
+
+    updateSyncAudioButton: function () {
+      var take = this.currentTake;
+      var info = (take && take.id) ? this.syncCache[take.id] : null;
+      var show = Boolean(this.mode === 'karaoke' && take && take.id && info && (info.can_sync || info.has || info.running));
+      var btn = $('vis-btn-sync-audio') || (show ? this.ensureSyncAudioButton() : null);
+      if (!btn) { return; }
+      btn.style.display = show ? '' : 'none';
+      if (!show) { return; }
+
+      if (info.running) {
+        var pct = Math.max(0, Math.min(99, Math.round((Number(info.progress) || 0) * 100)));
+        btn.textContent = trText('Syncing… {pct}%', { pct: pct });
+        btn.classList.add('active');
+        btn.title = trText('Click to cancel lyric sync');
+      } else if (info.has) {
+        btn.textContent = trText('Audio synced');
+        btn.classList.add('active');
+        btn.title = trText('Lyrics are aligned directly to the vocal waveform (click to re-sync)');
+      } else {
+        btn.textContent = trText('Sync to audio');
+        btn.classList.remove('active');
+        btn.title = trText('Align lyrics directly to the vocal waveform for accurate karaoke timing');
+      }
+    },
+
+    onSyncAudioClick: function (downloadOk) {
+      var take = this.currentTake;
+      if (!take || !take.id || typeof fetch !== 'function') { return; }
+      var takeId = take.id;
+      var info = this.syncCache[takeId] || {};
+      var self = this;
+
+      if (info.running) {
+        fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics/cancel', { method: 'POST' })
+          .then(function () {
+            self.syncUserStarted = null;
+            self.stopSyncPolling();
+            self.ensureDirectSync(take, true);
+            if (window && typeof window.pollState === 'function') { window.pollState(); }
+          })
+          .catch(function () {});
+        return;
+      }
+
+      var askDownload = function (sizeLabel) {
+        if (window && typeof window.confirmLyricSyncDownload === 'function') {
+          return window.confirmLyricSyncDownload(sizeLabel);
+        }
+        var sz = sizeLabel || '1.2 GB';
+        return Promise.resolve(window.confirm('Download lyric sync model (' + sz + ')?'));
+      };
+
+      if (!downloadOk && info.model_ready === false) {
+        askDownload(info.model_size).then(function (ok) {
+          if (ok) { self.onSyncAudioClick(true); }
+        });
+        return;
+      }
+
+      var force = info.has ? 1 : 0;
+      var qs = [];
+      if (force) { qs.push('force=1'); }
+      if (downloadOk) { qs.push('download_ok=1'); }
+      this.syncUserStarted = takeId;
+      this.syncCache[takeId] = Object.assign({}, info, {
+        running: true,
+        progress: 0.02,
+        stage: downloadOk ? 'Downloading lyric sync model' : 'Starting alignment',
+      });
+      this.updateSyncAudioButton();
+
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/sync-lyrics' + (qs.length ? '?' + qs.join('&') : ''), { method: 'POST' })
+        .then(function (res) {
+          return res.json().then(function (body) { return { ok: res.ok, status: res.status, body: body }; });
+        })
+        .then(function (out) {
+          if (out.status === 409 && out.body && out.body.needs_download && !downloadOk) {
+            self.syncUserStarted = null;
+            self.syncCache[takeId] = Object.assign({}, info, {
+              running: false,
+              model_ready: false,
+              model_size: out.body.size_label || '1.2 GB',
+            });
+            self.updateSyncAudioButton();
+            askDownload(out.body.size_label).then(function (ok) {
+              if (ok) { self.onSyncAudioClick(true); }
+            });
+            return;
+          }
+          if (!out.ok) {
+            var msg = (out.body && out.body.detail) || trText('Could not sync lyrics to audio');
+            self.syncUserStarted = null;
+            self.syncCache[takeId] = Object.assign({}, info, { running: false });
+            self.updateSyncAudioButton();
+            if (window && typeof window.statusLine === 'function') {
+              window.statusLine(msg, 'bad');
+            }
+            return;
+          }
+          var data = out.body || {};
+          self.syncCache[takeId] = Object.assign({ can_sync: true }, data);
+          if (window && typeof window.onTakeSyncUpdated === 'function') {
+            window.onTakeSyncUpdated(takeId, self.syncCache[takeId]);
+          }
+          if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+          if (data.has && Array.isArray(data.lines) && data.lines.length) {
+            self.syncUserStarted = null;
+            self.applyDirectSync(data.lines);
+            self.updateLyricsDisplay();
+            self.updateKaraokeMatchButton();
+            self.updateSyncAudioButton();
+            if (window && typeof window.toast === 'function') {
+              window.toast(trText('Lyrics synced to audio'));
+            }
+          } else if (data.running) {
+            self.updateSyncAudioButton();
+            self.scheduleSyncPoll(takeId);
+            if (window && typeof window.pollState === 'function') { window.pollState(); }
+          }
+        })
+        .catch(function (err) {
+          self.syncUserStarted = null;
+          self.syncCache[takeId] = Object.assign({}, info, { running: false });
+          self.updateSyncAudioButton();
+          if (window && typeof window.statusLine === 'function') {
+            window.statusLine((err && err.message) || trText('Could not sync lyrics to audio'), 'bad');
+          }
+        });
     },
 
     startArtPolling: function () {
@@ -1634,8 +1952,13 @@
       this.activeLineIdx = -1;
       this.hasTimings = false;
       this.hasLrcTimings = false;
+      this.hasDirectSync = false;
       this.parsedAbcModel = null;
       var take = this.currentTake;
+      var cachedSync = (take && take.id && this.syncCache) ? this.syncCache[take.id] : null;
+      if (cachedSync && cachedSync.has && Array.isArray(cachedSync.lines) && cachedSync.lines.length) {
+        if (this.applyDirectSync(cachedSync.lines)) { return; }
+      }
       if (!take || (!take.lyrics && !take.abc)) { return; }
 
       var raw = take.lyrics ? String(take.lyrics).split(/\r?\n/) : [];
@@ -3669,9 +3992,19 @@
         ctx.textBaseline = 'middle';
         var hasPlain = this.lyricsLines && this.lyricsLines.length > 0;
         var hasScore = Boolean(take && take.abc && String(take.abc).trim());
-        var msg = hasPlain ? trText('No synced lyric timings for this take') : trText('No lyrics for this take');
-        var sub = (hasPlain && !hasScore) ? trText('This take has no score to sync lyrics to') : '';
-        var showMatchBtn = Boolean(!forExport && hasPlain && hasScore);
+        var syncInfo = (take && take.id && this.syncCache) ? this.syncCache[take.id] : null;
+        var isSyncing = Boolean(syncInfo && syncInfo.running);
+        var msg = isSyncing
+          ? trText('Syncing lyrics to audio… {pct}%', { pct: Math.max(0, Math.min(99, Math.round((Number(syncInfo.progress) || 0) * 100))) })
+          : (hasPlain ? trText('No synced lyric timings for this take') : trText('No lyrics for this take'));
+        var sub = isSyncing
+          ? (syncInfo.stage ? trText(syncInfo.stage) : '')
+          : ((hasPlain && !hasScore)
+              ? (syncInfo && syncInfo.can_sync
+                  ? trText('Click Sync to audio to align lyrics to the vocal')
+                  : trText('This take has no score to sync lyrics to'))
+              : '');
+        var showMatchBtn = Boolean(!forExport && !isSyncing && hasPlain && hasScore);
         ctx.font = '600 ' + Math.round(clamp(w * 0.024, 18, 30)) + 'px system-ui, -apple-system, sans-serif';
         ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
         ctx.fillText(msg, cx, stageMidY - (sub || showMatchBtn ? 24 : 0));

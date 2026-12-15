@@ -501,3 +501,83 @@ def test_click_track_model_is_bundled_across_installers_and_defaults_to_ticked()
         assert "$DATA/models/beat_this/final0.ckpt" in text
         assert sha in text and "81058141" in text and hf_path in text and upstream in text
 
+
+def test_lyric_sync_model_is_bundled_across_installers_and_defaults_to_ticked():
+    """MMS-FA forced lyric aligner (1.2 GB) is a selectable, ticked-by-default add-on across every
+    installer/updater with identical SHA-256 and shared models/align location."""
+    root = Path(__file__).resolve().parent.parent
+    sha = "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680"
+    url = "https://dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt"
+    size = "1262047414"
+
+    ps1 = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    nsi = (root / "windows" / "installer.nsi").read_text(encoding="utf-8")
+    fetch = (root / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    macos = (root / "macos" / "setup.sh").read_text(encoding="utf-8")
+
+    # Windows setup.ps1
+    assert "[switch]$LyricSync" in ps1 and "'LyricSync'" in ps1
+    assert sha in ps1 and size in ps1 and url in ps1
+    assert "align\\hub\\checkpoints" in ps1
+
+    # Windows WPF UI: ticked by default, skips download when already present
+    assert 'x:Name="ChkLyricSync"' in ui
+    assert "engine\\ComfyUI\\models\\align\\hub\\checkpoints\\model.pt" in ui
+    assert "$ChkLyricSync.IsChecked  = ($initInst.LyricSync -or ([int](Get-RegValue $PrevReg 'LyricSync' 1) -ne 0))" in ui
+    assert "$argsList.Add('-LyricSync')" in ui
+
+    # Windows NSIS: ticked by default, size 0 when installed
+    assert 'Section "Lyric sync (MMS-FA)" SecLyricSync' in nsi
+    assert 'StrCpy $1 "$1 -LyricSync"' in nsi
+    assert 'engine\\ComfyUI\\models\\align\\hub\\checkpoints\\model.pt' in nsi
+    assert "!insertmacro SelectSection ${SecLyricSync}" in nsi
+
+    # Docker fetch-models.sh
+    assert "LYRIC_SYNC=yes" in fetch and "--no-lyric-sync) LYRIC_SYNC=no ;;" in fetch
+    assert url in fetch and "models/align/hub/checkpoints/model.pt" in fetch
+
+    # Linux & macOS installers
+    for text in (linux, macos):
+        assert "--lyric-sync) LYRIC_SYNC=yes" in text and "--no-lyric-sync) LYRIC_SYNC=no" in text
+        assert "$MODELS/align/hub/checkpoints/model.pt" in text
+        assert sha in text and size in text and url in text
+
+
+def test_roformer_stems_are_optional_across_installers_and_unticked_by_default():
+    """BS-RoFormer + Mel-Band Karaoke (1.5 GB) are optional and unticked by default across all
+    installers so Demucs remains the default stem engine without forcing extra downloads."""
+    root = Path(__file__).resolve().parent.parent
+    bs_sha = "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa"
+    mel_sha = "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813"
+
+    ps1 = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    nsi = (root / "windows" / "installer.nsi").read_text(encoding="utf-8")
+    fetch = (root / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    macos = (root / "macos" / "setup.sh").read_text(encoding="utf-8")
+
+    # Windows setup.ps1
+    assert "[switch]$Roformer" in ps1 and "'Roformer'" in ps1
+    assert bs_sha in ps1 and mel_sha in ps1 and "639331213" in ps1 and "913096801" in ps1
+
+    # Windows WPF UI: unticked by default on fresh install
+    assert 'x:Name="ChkRoformer"' in ui
+    assert "$ChkRoformer.IsChecked   = $false" in ui
+    assert "$argsList.Add('-Roformer')" in ui
+
+    # Windows NSIS: Section /o (unticked by default)
+    assert 'Section /o "RoFormer stems (clean + karaoke)" SecRoformer' in nsi
+    assert 'StrCpy $1 "$1 -Roformer"' in nsi
+
+    # Docker fetch-models.sh: off by default
+    assert "ROFORMER=no" in fetch and "--roformer) ROFORMER=yes ;;" in fetch
+    assert "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" in fetch
+
+    # Linux & macOS installers
+    for text in (linux, macos):
+        assert "--roformer) ROFORMER=yes" in text and "--no-roformer) ROFORMER=no" in text
+        assert bs_sha in text and mel_sha in text
+

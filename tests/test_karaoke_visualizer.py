@@ -233,3 +233,46 @@ def test_karaoke_visualizer_mode_setting_and_toolbar(client):
     assert res.status_code == 200
     saved = {item["key"]: item["value"] for item in res.json()["settings"]}
     assert saved["appearance.visualizer_mode"] == "karaoke"
+
+
+def test_direct_waveform_sync_overrides_abc_and_ignores_beat_remap():
+    abc = (
+        "X:1\nT:Harbour\nM:4/4\nL:1/16\nQ:1/4=120\n"
+        "V: Vocal\nK:C\n"
+        "% verse\n"
+        "V: Vocal\n"
+        "c4 d4 e4 f4 | g8 z8 |\n"
+        "w: Lan- tern glows by | bay |\n"
+    )
+    lyrics = "[Verse]\nLantern glows by bay\n\n[Chorus]\nShine on\n"
+    sync_payload = {
+        "has": True,
+        "running": False,
+        "can_sync": True,
+        "lines": [
+            {"section": "Verse", "text": "Lantern glows by bay", "start": 12.5, "end": 15.2, "words": []},
+            {"section": "Chorus", "text": "Shine on", "start": 28.0, "end": 30.4, "words": []},
+        ],
+    }
+    data = run_vis_node(f"""
+    vis.syncCache = {{ "t1": {json.dumps(sync_payload)} }};
+    vis.currentTake = {{ id: "t1", abc: {json.dumps(abc)}, lyrics: {json.dumps(lyrics)} }};
+    vis.parseLyrics();
+    // Beat remap must NOT clobber direct waveform sync
+    vis.remapAbcLyrics({{ beats: [0, 0.5, 1.0, 1.5], downbeats: [0] }});
+    const sing = vis.lyricsLines.filter(l => !l.isSection);
+    const secs = vis.lyricsLines.filter(l => l.isSection);
+    console.log(JSON.stringify({{
+      hasTimings: vis.hasTimings,
+      hasDirectSync: vis.hasDirectSync,
+      sing: sing.map(l => ({{ text: l.text, section: l.section, startTime: l.startTime, endTime: l.endTime }})),
+      secs: secs.map(s => s.text)
+    }}));
+    """)
+    assert data["hasTimings"] is True
+    assert data["hasDirectSync"] is True
+    assert data["secs"] == ["Verse", "Chorus"]
+    assert data["sing"][0]["startTime"] == 12.5
+    assert data["sing"][0]["endTime"] == 15.2
+    assert data["sing"][1]["startTime"] == 28.0
+

@@ -612,6 +612,15 @@ try:
         NODE_DISPLAY_NAME_MAPPINGS["Yue2Hear"] = "Yeufonic lyric hearing (Whisper)"
 except Exception:  # noqa: BLE001
     pass
+# Forced alignment of known lyrics against a vocal stem (torchaudio MMS_FA) on the GPU.
+try:
+    from . import align as _align
+
+    if _align.usable():
+        NODE_CLASS_MAPPINGS["Yue2Align"] = _align.Yue2Align
+        NODE_DISPLAY_NAME_MAPPINGS["Yue2Align"] = "Yeufonic lyric alignment (MMS_FA)"
+except Exception:  # noqa: BLE001
+    pass
 # Vocal personas (VOICE-PERSONA.md 8.6): a recording tokenised into semantic tokens, applied at render as a
 # prefix.  The tokenise half needs the trainer's tokenizer head, which is a sibling custom node.
 try:
