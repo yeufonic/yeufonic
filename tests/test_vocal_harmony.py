@@ -835,7 +835,8 @@ def test_new_words_carry_the_harmony_asked_for(client):
 
 def test_the_page_sends_the_harmony_with_a_take_still_to_be_rendered():
     app_js = (Path(__file__).parent.parent / "app" / "static" / "app.js").read_text(encoding="utf-8")
-    assert app_js.count("vocal_harmony: vocalHarmonyWanted(),") == 2          # a new song and a new cover
+    assert "vocal_harmony: vocalHarmonyWanted()," in app_js                     # a new song
+    assert "vocal_harmony: karaoke ? null : vocalHarmonyWanted()," in app_js    # a new cover (omitted for karaoke)
     assert "if (harmony !== undefined) { data.vocal_harmony = harmony; }" in app_js   # Render this score
 
 

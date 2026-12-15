@@ -111,3 +111,41 @@ def test_extreme_sets_every_fix_far_past_firm():
     assert set(refine.PRESETS["extreme"]) == set(refine.FIXES)
     assert all(refine.PRESETS["extreme"][f] > refine.PRESETS["firm"][f] for f in refine.FIXES)
     assert all(v <= refine.MOST for v in refine.PRESETS["extreme"].values())
+
+
+def test_tones_catches_steady_whistle_and_ignores_loud_broadband_chorus():
+    rng = np.random.default_rng(7)
+    seconds = 6
+    n = refine.RATE * seconds
+    noise = rng.standard_normal(n).astype(np.float32) * 0.015
+    # Loud broadband chorus in the second half (10 dB louder, no narrow whistle)
+    chorus = noise.copy()
+    chorus[n // 2:] *= 3.2
+    song_clean = refine.measure_audio(np.stack([chorus, chorus], axis=1))
+    assert float(np.max(song_clean["mid"]["tone"])) == 0.0
+
+    # Add a genuine steady narrow whistle at 6.5 kHz
+    whistle = chorus + _tone(6500, seconds, level=0.04)
+    song_whistle = refine.measure_audio(np.stack([whistle, whistle], axis=1))
+    peak_bin = int(np.argmax(song_whistle["mid"]["tone"]))
+    assert song_whistle["mid"]["tone"][peak_bin] > 4.0
+    assert abs(float(refine.FREQS[peak_bin]) - 6500.0) < 60.0
+
+
+def test_harsh_and_sibilance_masks_taper_smoothly_at_edges():
+    # No brick-wall 0 -> 1 jumps between adjacent FFT bins
+    assert float(np.max(np.abs(np.diff(refine._HARSH_MASK)))) < 0.08
+    assert float(np.max(np.abs(np.diff(refine._SIB_MASK)))) < 0.05
+
+
+def test_refine_peak_guard_prevents_new_clipping_and_preserves_removed_sum():
+    rng = np.random.default_rng(9)
+    n = refine.RATE * 3
+    # Build a near-0 dBFS signal with a sharp 5.5 kHz transient so spectral subtraction could push peaks up
+    base = (_tone(300, 3, level=0.6) + _tone(5500, 3, level=0.35) + rng.standard_normal(n).astype(np.float32) * 0.02).astype(np.float32)
+    base *= 0.99 / float(np.max(np.abs(base)))
+    audio = np.stack([base, base], axis=1)
+    out, removed = refine.refine(audio, refine.PRESETS["firm"])
+    assert float(np.max(np.abs(out))) <= 0.996
+    assert np.allclose(out + removed, audio, atol=1e-5)
+

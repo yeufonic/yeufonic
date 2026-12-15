@@ -564,11 +564,12 @@ def read_audio(path: Path, rate: int, channels: int = 2) -> np.ndarray:
     return np.frombuffer(done.stdout, dtype=np.float32).reshape(-1, channels).copy()
 
 
-def write_audio(path: Path, data: np.ndarray, rate: int, bits: int = 16) -> None:
+def write_audio(path: Path, data: np.ndarray, rate: int, bits: int = 16, compression: int | None = None) -> None:
     """Stereo float32 samples to a FLAC file, at 16 bits or 24."""
     fmt = ["-sample_fmt", "s16"] if bits <= 16 else ["-sample_fmt", "s32", "-bits_per_raw_sample", "24"]
+    comp = ["-compression_level", str(int(compression))] if compression is not None else []
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", str(data.shape[1]), "-i", "-",
-           "-c:a", "flac", *fmt, str(path)]
+           "-c:a", "flac", *comp, *fmt, str(path)]
     done = subprocess.run(cmd, input=np.ascontiguousarray(data, dtype=np.float32).tobytes(), capture_output=True, timeout=600)
     if done.returncode != 0:
         raise HarmonyError("could not write " + path.name + ": " + done.stderr.decode("utf-8", "replace")[-300:])

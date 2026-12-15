@@ -63,7 +63,8 @@
     match: true, lift: false, specCache: {}, ctx: null, gains: {}, media: {}, playing: false, raf: 0, lut: null,
     // The loop: {start, end} in seconds; its sound (three stereo AudioBuffers), what is playing it, and the time on
     // the audio clock at which it was at its start.
-    loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0,
+    loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0, loopAbort: null,
+    specCacheKeys: [],
     // The take's mastering, heard on Original and Refined when asked (off at first: the fixes are judged on the
     // render as it is).  `bus` carries those two to the rack or straight out; Removed never goes through it.
     bus: null, rackOn: false, rackGraph: null, hasRack: false,
@@ -423,6 +424,13 @@
 
   function choose(which) {
     if (which !== 'original' && !R.result && !(R.loop && R.bufs)) { return; }
+    if (!R.loop && R.playing) {
+      var prev = R.media[R.which] || R.media.original;
+      var next = R.media[which];
+      if (prev && next && next !== prev && Math.abs(next.currentTime - prev.currentTime) > 0.015) {
+        try { next.currentTime = prev.currentTime; } catch (e) { /* not ready */ }
+      }
+    }
     R.which = which;
     setGains();
     paintAB();
@@ -438,7 +446,7 @@
         var main = R.media[R.which] || R.media.original;
         WHICH.forEach(function (w) {
           var a = R.media[w];
-          if (a && a !== main && Math.abs(a.currentTime - main.currentTime) > 0.04) { a.currentTime = main.currentTime; }
+          if (a && a !== main && Math.abs(a.currentTime - main.currentTime) > 0.02) { a.currentTime = main.currentTime; }
         });
       }
       paintHead();
@@ -504,9 +512,18 @@
     fetchLoop(true);
   }
 
+  function abortLoopFetch() {
+    if (R.loopAbort) {
+      try { R.loopAbort.abort(); } catch (e) { /* already aborted */ }
+      R.loopAbort = null;
+    }
+  }
+
   function clearLoop() {
     if (!R.loop) { return; }
     var at = now(), was = R.playing;
+    abortLoopFetch();
+    clearTimeout(loopTimer);
     pause();
     R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0;
     if (R.which !== 'original' && !R.result) { R.which = 'original'; }
@@ -530,12 +547,16 @@
 
   async function fetchLoop(fresh) {
     if (!R.loop || !R.take) { return; }
+    abortLoopFetch();
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    R.loopAbort = controller;
     var ask = ++R.loopAsk, loop = R.loop, busy = el('refine-loop-busy');
     var timer = setTimeout(function () { busy.textContent = t('Refining the loop…'); }, 150);
     try {
       var res = await fetch('/api/takes/' + encodeURIComponent(R.take.id) + '/refine/loop', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ strengths: asked(), start: loop.start, end: loop.end })
+        body: JSON.stringify({ strengths: asked(), start: loop.start, end: loop.end }),
+        signal: controller ? controller.signal : undefined
       });
       if (!res.ok) {
         var why = '';
@@ -555,11 +576,14 @@
       if (R.playing) { startSources(phase); }
       else if (fresh && R.resume) { R.resume = false; play(); }
       paintAB();
-      drawSpec();
+      // Start the new loop audio first, then redraw the zoomed spectrogram on the next paint frame.
+      requestAnimationFrame(drawSpec);
     } catch (err) {
+      if (err && err.name === 'AbortError') { return; }
       if (ask === R.loopAsk) { busy.textContent = err.message; }
     } finally {
       clearTimeout(timer);
+      if (R.loopAbort === controller) { R.loopAbort = null; }
     }
   }
 
@@ -594,6 +618,18 @@
     return table;
   }
 
+  var SPEC_CACHE_MAX = 16;
+  function specCachePut(key, data) {
+    if (!R.specCache[key]) {
+      R.specCacheKeys.push(key);
+      while (R.specCacheKeys.length > SPEC_CACHE_MAX) {
+        var old = R.specCacheKeys.shift();
+        delete R.specCache[old];
+      }
+    }
+    R.specCache[key] = data;
+  }
+
   async function fetchSpec(which) {
     var key = 'song|' + which + '|' + R.view.channel + '|' + (which === 'original' ? '' : R.result.key);
     if (R.specCache[key]) { return R.specCache[key]; }
@@ -607,7 +643,7 @@
       seconds: Number(res.headers.get('X-Seconds')), top: Number(res.headers.get('X-Top-Hz'))
     };
     R.songSeconds = data.seconds;
-    R.specCache[key] = data;
+    specCachePut(key, data);
     return data;
   }
 
@@ -662,7 +698,7 @@
       for (var i = 0; i < n; i++) { m[i] = (L[i] + sign * Rr[i]) * 0.5; }
       parts = [m];
     } else { parts = [L, Rr]; }
-    var columns = Math.max(64, Math.min(1200, el('refine-spec').clientWidth || 1000));
+    var columns = Math.max(64, Math.min(800, el('refine-spec').clientWidth || 800));
     var hop = Math.max(1, Math.ceil(n / columns));
     columns = Math.ceil(n / hop);
     var win = fftSetup().win, ref = FFT / 4;                // a full-scale sine reads 0 dBFS (the window's sum / 2)
@@ -694,7 +730,7 @@
       }
     }
     var data = { bytes: bytes, columns: columns, rows: SPEC_ROWS, seconds: n / buf.sampleRate, top: buf.sampleRate / 2 };
-    R.specCache[key] = data;
+    specCachePut(key, data);
     return data;
   }
 
@@ -895,7 +931,7 @@
     el('refine-loop-clear').addEventListener('click', clearLoop);
     shell.addEventListener('click', function (event) {
       var b = event.target.closest('[data-rmode]');
-      if (b) { R.mode = b.dataset.rmode; paintSide(); settingsChanged(); return; }
+      if (b) { R.mode = b.dataset.rmode; paintSide(); return; }
       b = event.target.closest('[data-rfix]');
       if (b) {
         var id = b.dataset.rfix;
@@ -991,7 +1027,9 @@
         };
       }
       WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].removeAttribute('src'); R.media[w].load(); } });
-      R.result = null; R.specCache = {}; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
+      abortLoopFetch();
+      clearTimeout(loopTimer);
+      R.result = null; R.specCache = {}; R.specCacheKeys = []; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
       R.songSeconds = 0; R.loopPaused = 0;
       el('refine-said').textContent = '';
       if (R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
@@ -1048,6 +1086,8 @@
   }
 
   function close() {
+    abortLoopFetch();
+    clearTimeout(loopTimer);
     pause();
     R.open = false;
     var modal = el('refine-modal');

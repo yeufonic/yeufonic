@@ -25,9 +25,11 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
@@ -4539,6 +4541,7 @@ class RefineLoopIn(BaseModel):
 
 
 REFINE_SONGS: "collections.OrderedDict[tuple, dict]" = collections.OrderedDict()
+REFINE_SONGS_LOCK = threading.Lock()
 
 
 def _refine_song(source: Path) -> tuple:
@@ -4547,11 +4550,18 @@ def _refine_song(source: Path) -> tuple:
     audio = vocalharmony.read_audio_kept(source, refine.RATE)
     stat = source.stat()
     key = (str(source), stat.st_size, stat.st_mtime_ns)
-    song = REFINE_SONGS.get(key)
-    if song is None:
-        song = REFINE_SONGS[key] = refine.measure_audio(audio)
-        while len(REFINE_SONGS) > 4:
-            REFINE_SONGS.popitem(last=False)
+    with REFINE_SONGS_LOCK:
+        song = REFINE_SONGS.get(key)
+        if song is not None:
+            REFINE_SONGS.move_to_end(key)
+            return audio, song
+    measured = refine.measure_audio(audio)
+    with REFINE_SONGS_LOCK:
+        song = REFINE_SONGS.get(key)
+        if song is None:
+            song = REFINE_SONGS[key] = measured
+            while len(REFINE_SONGS) > 4:
+                REFINE_SONGS.popitem(last=False)
     return audio, song
 
 
@@ -4582,31 +4592,41 @@ async def refine_take(take_id: str, body: RefineIn) -> dict:
     key = _refine_key(strengths)
     folder = _refine_dir(take)
     meta = folder / f"{key}.json"
-    if not (meta.is_file() and (folder / f"{key}.flac").is_file() and (folder / f"{key}.removed.flac").is_file()):
+    def _cached() -> bool:
+        return meta.is_file() and (folder / f"{key}.flac").is_file() and (folder / f"{key}.removed.flac").is_file()
+
+    if not _cached():
         async with REFINE_LOCK:
-            started = time.time()
+            if _cached():
+                info = json.loads(meta.read_text(encoding="utf-8"))
+                meta.touch()
+            else:
+                started = time.time()
 
-            def work() -> dict:
-                audio, song = _refine_song(source)
-                refined, removed = refine.refine(audio, strengths, song=song)
-                folder.mkdir(parents=True, exist_ok=True)
-                refine.write(folder / f"{key}.flac", refined)
-                refine.write(folder / f"{key}.removed.flac", removed)
-                info = {"key": key, "strengths": strengths, "marks": refine.removed_marks(audio, removed),
-                        "levels": {name: refine.level_db(x) for name, x in
-                                   (("original", audio), ("refined", refined), ("removed", removed))},
-                        "seconds": round(time.time() - started, 1)}
-                meta.write_text(json.dumps(info), encoding="utf-8")
-                # The oldest results go, so a take keeps a few.
-                kept = sorted(folder.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
-                for old in kept[REFINE_KEPT:]:
-                    for gone in folder.glob(old.stem + ".*"):
-                        gone.unlink(missing_ok=True)
-                return info
+                def work() -> dict:
+                    audio, song = _refine_song(source)
+                    refined, removed = refine.refine(audio, strengths, song=song)
+                    folder.mkdir(parents=True, exist_ok=True)
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        f1 = pool.submit(refine.write, folder / f"{key}.flac", refined, 24, 1)
+                        f2 = pool.submit(refine.write, folder / f"{key}.removed.flac", removed, 24, 1)
+                        f1.result()
+                        f2.result()
+                    info = {"key": key, "strengths": strengths, "marks": refine.removed_marks(audio, removed),
+                            "levels": {name: refine.level_db(x) for name, x in
+                                       (("original", audio), ("refined", refined), ("removed", removed))},
+                            "seconds": round(time.time() - started, 1)}
+                    meta.write_text(json.dumps(info), encoding="utf-8")
+                    # The oldest results go, so a take keeps a few.
+                    kept = sorted(folder.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True)
+                    for old in kept[REFINE_KEPT:]:
+                        for gone in folder.glob(old.stem + ".*"):
+                            gone.unlink(missing_ok=True)
+                    return info
 
-            info = await asyncio.to_thread(work)
-            log.info("Refined '%s' (%s) in %.1fs: %s", take.get("title") or take_id, take_id, info["seconds"],
-                     ", ".join(f"{k} {v:g}" for k, v in strengths.items() if v) or "nothing asked")
+                info = await asyncio.to_thread(work)
+                log.info("Refined '%s' (%s) in %.1fs: %s", take.get("title") or take_id, take_id, info["seconds"],
+                         ", ".join(f"{k} {v:g}" for k, v in strengths.items() if v) or "nothing asked")
     else:
         info = json.loads(meta.read_text(encoding="utf-8"))
         meta.touch()
@@ -4643,9 +4663,8 @@ async def refine_spectrogram(take_id: str, which: str = "original", key: str = "
     path = _refine_file(take, source, key, which)
     if channel not in ("stereo", "left", "right", "mid", "side"):
         raise HTTPException(400, "no such channel")
-    # The original is the kept copy (the passes use it too); a refined or removed file is read once and drawn.
-    read = (lambda: vocalharmony.read_audio_kept(path, refine.RATE)) if which == "original" else (lambda: refine.read(path))
-    picture = await asyncio.to_thread(lambda: refine.spectrogram(read(), channel, columns))
+    # Keep recently decoded audio in memory so switching spectrogram channels does not re-decode the FLAC each time.
+    picture = await asyncio.to_thread(lambda: refine.spectrogram(vocalharmony.read_audio_kept(path, refine.RATE), channel, columns))
     return Response(picture["data"], media_type="application/octet-stream", headers={
         "X-Columns": str(picture["columns"]), "X-Rows": str(picture["rows"]),
         "X-Seconds": f"{picture['seconds']:.3f}", "X-Top-Hz": f"{picture['top_hz']:.1f}"})

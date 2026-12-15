@@ -1,27 +1,29 @@
 """Refine: cleaning a rendered take of the artefacts a neural decoder can leave in it.
 
-A first spike, all signal processing (numpy, no model), on the take's own stereo audio.  The audio is split into mid
+All signal processing (numpy, no model), on the take's own stereo audio. The audio is split into mid
 and side, turned into a spectrogram (STFT), given a gain for every moment and frequency by the fixes asked for, and
-turned back.  What was taken out is the original less the refined audio, so it can be heard on its own.
+turned back. What was taken out is the original less the refined audio, so it can be heard on its own.
 
-The fixes, each with a strength from 0 to 1:
+The fixes, each with a strength from 0 to 1 (up to 2 to hear what a fix removes):
 
 - squeaks: short, narrow, loud tones above 2-3 kHz (squeaks, squeals, chirps): a moment and frequency well above both
   its own average over a third of a second and its neighbours' over a few hundred hertz.
-- tones: steady whistles, a narrow peak in the song's long-term spectrum that is there almost all the time.
+- tones: steady whistles, a narrow peak that stands out from its local neighbours across almost every active frame.
 - shimmer: the glassy, swirling top end: high frequencies that flicker up from moment to moment on their own, where a
   drum hit lifts them all together (and is left alone).
-- haze: the hiss and wash under the music in the highs, near each frequency's own floor; stronger in the side, where
-  a decoder's haze sits wide and the music less so.
-- sibilance: s and sh sounds louder than the voice around them (mid only).
-- harsh: an upper-mid band (2.5-6 kHz) pushed above where the song usually has it.
+- haze: the hiss and wash under the music in the highs, near each frequency's own floor; slightly stronger in the side,
+  where a decoder's haze sits wide and the music less so.
+- sibilance: s and sh sounds louder than the voice around them (mid only), with smooth band edges and attack/release.
+- harsh: an upper-mid band (2.5-6 kHz) pushed above where the song usually has it, with smooth band edges.
 
 The whole song is read once, coarsely, for what each fix measures against (each frequency's floor and usual level,
-the usual balance of the bands), then worked through in blocks, so memory stays bounded on a long take.
+the usual balance of the bands), then worked through in blocks across worker threads so memory stays bounded.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +47,8 @@ PRESETS = {
     "extreme": {name: 1.75 for name in FIXES},
 }
 
+_LN10_OVER_20 = np.float32(math.log(10.0) / 20.0)
+
 
 def clean_strengths(raw: dict | None) -> dict[str, float]:
     raw = raw or {}
@@ -53,49 +57,106 @@ def clean_strengths(raw: dict | None) -> dict[str, float]:
 
 # ------------------------------------------------------------------ STFT
 _WINDOW = np.hanning(FFT + 1)[:FFT].astype(np.float32)
+_W2 = (_WINDOW * _WINDOW).astype(np.float32)
 
 
 def _stft(x: np.ndarray, hop: int = HOP) -> np.ndarray:
     """Frames (rows) of the windowed spectrum of mono `x`, the first centred on sample 0."""
     pad = FFT // 2
-    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32), np.zeros(pad + hop, np.float32)])
+    xp = np.concatenate([np.zeros(pad, np.float32), x.astype(np.float32, copy=False), np.zeros(pad + hop, np.float32)])
     count = max(1, (len(xp) - FFT) // hop + 1)
     frames = np.lib.stride_tricks.sliding_window_view(xp, FFT)[::hop][:count]
     return np.fft.rfft(frames * _WINDOW, axis=1).astype(np.complex64)
 
 
 def _istft(spec: np.ndarray, n: int) -> np.ndarray:
-    """Overlap-add back to `n` samples, the window's sum taken out (the inverse of _stft at HOP)."""
+    """Vectorized overlap-add back to `n` samples (exact inverse of _stft at HOP)."""
     frames = np.fft.irfft(spec, n=FFT, axis=1).astype(np.float32) * _WINDOW
     pad = FFT // 2
-    total = (len(frames) - 1) * HOP + FFT
+    m = len(frames)
+    total = (m - 1) * HOP + FFT
     out = np.zeros(total, np.float32)
     wsum = np.zeros(total, np.float32)
-    w2 = _WINDOW * _WINDOW
-    for i in range(len(frames)):
-        at = i * HOP
-        out[at:at + FFT] += frames[i]
-        wsum[at:at + FFT] += w2
-    out /= np.maximum(wsum, 1e-6)
+    lanes = FFT // HOP  # 4 contiguous non-overlapping lanes at FFT=2048, HOP=512
+    for lane in range(lanes):
+        sub = frames[lane::lanes]
+        count = len(sub)
+        if count:
+            start = lane * HOP
+            end = start + count * FFT
+            out[start:end].reshape(count, FFT)[:] += sub
+            wsum[start:end].reshape(count, FFT)[:] += _W2
+    out /= np.maximum(wsum, np.float32(1e-6))
     return out[pad:pad + n]
 
 
+def _power(spec: np.ndarray) -> np.ndarray:
+    """Linear power |spec|^2 in float32 (avoids sqrt and log->pow roundtrips)."""
+    return spec.real * spec.real + spec.imag * spec.imag
+
+
+def _db_from_power(power: np.ndarray) -> np.ndarray:
+    return (np.float32(10.0) * np.log10(np.maximum(power, np.float32(1e-14)))).astype(np.float32, copy=False)
+
+
 def _db(spec: np.ndarray) -> np.ndarray:
-    return (20.0 * np.log10(np.maximum(np.abs(spec), 1e-7))).astype(np.float32)
+    return _db_from_power(_power(spec))
 
 
 def _box(values: np.ndarray, half: int, axis: int) -> np.ndarray:
     """The mean over `half` either side along `axis`, the edges averaging what they have."""
     if half <= 0:
         return values
-    values = np.moveaxis(values, axis, 0)
-    c = np.cumsum(np.concatenate([np.zeros((1,) + values.shape[1:], values.dtype), values]), axis=0, dtype=np.float64)
-    n = values.shape[0]
-    lo = np.clip(np.arange(n) - half, 0, n)
-    hi = np.clip(np.arange(n) + half + 1, 0, n)
-    shape = (-1,) + (1,) * (values.ndim - 1)
-    out = (c[hi] - c[lo]) / (hi - lo).reshape(shape)
-    return np.moveaxis(out.astype(np.float32), 0, axis)
+    ndim = values.ndim
+    ax = axis if axis >= 0 else ndim + axis
+    n = values.shape[ax]
+    if n <= 1:
+        return values
+
+    # Fast float32 path for 3-tap smoothing (half == 1) without cumsum or float64 copies.
+    if half == 1 and ndim == 2:
+        out = np.empty_like(values)
+        third = np.float32(1.0 / 3.0)
+        half_w = np.float32(0.5)
+        if ax == 0:
+            out[0] = (values[0] + values[1]) * half_w
+            if n > 2:
+                out[1:-1] = (values[:-2] + values[1:-1] + values[2:]) * third
+            out[-1] = (values[-2] + values[-1]) * half_w
+        else:
+            out[:, 0] = (values[:, 0] + values[:, 1]) * half_w
+            if n > 2:
+                out[:, 1:-1] = (values[:, :-2] + values[:, 1:-1] + values[:, 2:]) * third
+            out[:, -1] = (values[:, -2] + values[:, -1]) * half_w
+        return out
+
+    v = values if ax == 0 else np.moveaxis(values, ax, 0)
+    acc_dtype = np.float32 if n <= 4096 else np.float64
+    c = np.empty((n + 1,) + v.shape[1:], dtype=acc_dtype)
+    c[0] = 0
+    np.cumsum(v, axis=0, dtype=acc_dtype, out=c[1:])
+    idx = np.arange(n)
+    lo = np.maximum(idx - half, 0)
+    hi = np.minimum(idx + half + 1, n)
+    inv = (np.float32(1.0) / (hi - lo).astype(np.float32)).reshape((-1,) + (1,) * (ndim - 1))
+    out = (c[hi] - c[lo]).astype(np.float32, copy=False) * inv
+    return out if ax == 0 else np.moveaxis(out, 0, ax)
+
+
+def _envelope_cut(curve: np.ndarray, attack: float = 0.75, release: float = 0.22) -> np.ndarray:
+    """Fast-attack, smooth-release envelope follower for 1D gain reduction curves (<= 0 dB)."""
+    n = len(curve)
+    if n <= 1:
+        return curve
+    out = np.empty(n, dtype=np.float32)
+    cur = float(curve[0])
+    out[0] = cur
+    for i in range(1, n):
+        target = float(curve[i])
+        coeff = attack if target < cur else release
+        cur += (target - cur) * coeff
+        out[i] = cur
+    return out
 
 
 FREQS = np.fft.rfftfreq(FFT, 1.0 / RATE).astype(np.float32)
@@ -114,6 +175,19 @@ SIB = _band(5000, 10000)
 VOICE = _band(300, 5000)
 HARSH = _band(2500, 6000)
 ALL = _band(60, 16000)
+_HF = _band(4000, 16000)
+
+# Precomputed smooth spectral masks (avoiding brick-wall cutoffs and per-block allocations).
+_SQUEAK_RAMP = _ramp(2000, 3000)
+_SHIMMER_RAMP = _ramp(3000, 6000)
+_HAZE_RAMP = _ramp(2500, 5000)
+_SIB_MASK = (_ramp(4500, 5800) * (np.float32(1.0) - _ramp(9500, 11500))).astype(np.float32)
+_HARSH_MASK = (_ramp(2000, 2600) * (np.float32(1.0) - _ramp(5500, 6500))).astype(np.float32)
+
+
+def _band_db_power(power: np.ndarray, band: np.ndarray) -> np.ndarray:
+    """Each frame's energy in `band` (dB) computed directly from linear power."""
+    return (np.float32(10.0) * np.log10(np.maximum(np.mean(power[:, band], axis=1), np.float32(1e-14)))).astype(np.float32)
 
 
 def _band_db(db: np.ndarray, band: np.ndarray) -> np.ndarray:
@@ -127,72 +201,103 @@ def measure(mid: np.ndarray, side: np.ndarray) -> dict:
     """What the fixes measure against, from the whole song read coarsely (a frame every 4 hops)."""
     out = {}
     for name, x in (("mid", mid), ("side", side)):
-        db = _db(_stft(x, HOP * 4))
-        loud = _band_db(db, ALL) > np.max(_band_db(db, ALL)) - 50.0          # leave the silences out
+        pwr = _power(_stft(x, HOP * 4))
+        db = _db_from_power(pwr)
+        all_db = _band_db_power(pwr, ALL)
+        loud = all_db > np.max(all_db) - np.float32(50.0)          # leave the silences out
         sel = db[loud] if np.any(loud) else db
+        sel_pwr = pwr[loud] if np.any(loud) else pwr
         floor = np.percentile(sel, 10, axis=0).astype(np.float32)
         usual = np.median(sel, axis=0).astype(np.float32)
-        # A steady tone: a narrow peak in the usual spectrum, there in nearly every frame.
+        # A steady whistle: narrow peak in the median spectrum AND locally prominent in nearly every active frame.
         around = _box(usual[None, :], 15, 1)[0]
         peak = usual - around
-        present = np.mean(sel > (around + 6.0)[None, :], axis=0)
+        local_prom = sel - _box(sel, 15, 1)
+        present = np.mean(local_prom > np.float32(6.0), axis=0)
         tone = np.where((peak > 8.0) & (present > 0.8) & (FREQS > 2000), peak - 6.0, 0.0).astype(np.float32)
         out[name] = {"floor": floor, "tone": tone}
         if name == "mid":
-            out["sib_usual"] = float(np.median(_band_db(sel, SIB) - _band_db(sel, VOICE)))
-            out["harsh_usual"] = float(np.median(_band_db(sel, HARSH) - _band_db(sel, ALL)))
+            out["sib_usual"] = float(np.median(_band_db_power(sel_pwr, SIB) - _band_db_power(sel_pwr, VOICE)))
+            out["harsh_usual"] = float(np.median(_band_db_power(sel_pwr, HARSH) - _band_db_power(sel_pwr, ALL)))
     return out
 
 
 # ------------------------------------------------------------------ the fixes
-def _gains(db: np.ndarray, which: str, song: dict, s: dict[str, float]) -> np.ndarray:
+def _gains(db: np.ndarray, which: str, song: dict, s: dict[str, float], power: np.ndarray | None = None) -> np.ndarray:
     """The reduction in dB (<= 0) for each frame and frequency of one channel's block."""
     cut = np.zeros_like(db)
     if s["squeaks"]:
-        k = s["squeaks"]
+        k = np.float32(s["squeaks"])
         over_time = _box(db, 30, 0)
         over_freq = _box(db, 12, 1)
-        excess = db - np.maximum(over_time, over_freq) - (15.0 - 6.0 * k)
-        narrow = (db - over_freq) > 9.0
-        cut -= np.where(narrow, np.clip(excess, 0.0, 24.0 * k), 0.0) * _ramp(2000, 3000)
+        excess = db - np.maximum(over_time, over_freq) - np.float32(15.0 - 6.0 * float(k))
+        narrow = (db - over_freq) > np.float32(9.0)
+        cut -= np.where(narrow, np.clip(excess, np.float32(0.0), np.float32(24.0 * float(k))), np.float32(0.0)) * _SQUEAK_RAMP
     if s["tones"]:
-        cut -= song[which]["tone"][None, :] * s["tones"]
+        tone = song[which]["tone"]
+        if np.any(tone):
+            cut -= tone[None, :] * np.float32(s["tones"])
     if s["shimmer"]:
-        k = s["shimmer"]
+        k = np.float32(s["shimmer"])
         around = _box(db, 3, 0)
         excess = db - around
         # A drum hit lifts every high frequency at once: take the frame's own lift away, keep what flickers alone.
-        hf = _band(4000, 16000)
-        common = np.median(excess[:, hf], axis=1, keepdims=True)
-        alone = excess - np.maximum(common, 0.0)
-        cut -= np.clip((alone - 1.5) * (0.6 + 0.6 * k), 0.0, 10.0 * k) * _ramp(3000, 6000)
+        common = np.median(excess[:, _HF], axis=1, keepdims=True)
+        alone = excess - np.maximum(common, np.float32(0.0))
+        cut -= np.clip((alone - np.float32(1.5)) * np.float32(0.6 + 0.6 * float(k)), np.float32(0.0), np.float32(10.0 * float(k))) * _SHIMMER_RAMP
     if s["haze"]:
-        k = s["haze"] * (1.6 if which == "side" else 1.0)
+        base_k = float(s["haze"])
+        # Slightly stronger on Side where decoder haze sits wide, capped to avoid collapsing stereo width.
+        k = base_k * (1.45 if which == "side" else 1.0)
+        max_cut = min(14.0 * k, 22.0 if which == "side" else 28.0)
         snr = db - song[which]["floor"][None, :]
-        near = (6.0 + 6.0 * min(k, 2.0)) - snr
-        cut -= np.clip(near * 0.8 * min(k, 1.5), 0.0, 14.0 * k) * _ramp(2500, 5000)
-    if which == "mid" and s["sibilance"]:
-        k = s["sibilance"]
-        ratio = _band_db(db, SIB) - _band_db(db, VOICE)
-        over = np.clip(ratio - (song["sib_usual"] + 8.0 - 4.0 * k), 0.0, None)
-        cut -= np.minimum(over * k, 10.0 * k)[:, None] * _ramp(4500, 6000) * (FREQS < 11000)
-    if which == "mid" and s["harsh"]:
-        k = s["harsh"]
-        level = _band_db(db, HARSH) - _band_db(db, ALL)
-        over = np.clip(level - (song["harsh_usual"] + 3.0), 0.0, None)
-        cut -= np.minimum(over * 0.6 * k, 6.0 * k)[:, None] * HARSH
-    # Smoothed a little over time and frequency, so the gains do not flicker into artefacts of their own.
-    return _box(_box(cut, 1, 0), 1, 1)
+        near = np.float32(6.0 + 6.0 * min(k, 2.0)) - snr
+        cut -= np.clip(near * np.float32(0.8 * min(k, 1.5)), np.float32(0.0), np.float32(max_cut)) * _HAZE_RAMP
+
+    # Smooth the 2D spectral fixes before adding envelope-smoothed broadband cuts.
+    if s["squeaks"] or s["tones"] or s["shimmer"] or s["haze"]:
+        cut = _box(_box(cut, 1, 0), 1, 1)
+
+    if which == "mid" and (s["sibilance"] or s["harsh"]):
+        band_fn = (lambda b: _band_db_power(power, b)) if power is not None else (lambda b: _band_db(db, b))
+        if s["sibilance"]:
+            k = float(s["sibilance"])
+            ratio = band_fn(SIB) - band_fn(VOICE)
+            over = np.clip(ratio - np.float32(song["sib_usual"] + 8.0 - 4.0 * k), np.float32(0.0), None)
+            sib_cut = _envelope_cut(-np.minimum(over * np.float32(k), np.float32(10.0 * k)), attack=0.80, release=0.25)
+            cut += sib_cut[:, None] * _SIB_MASK
+        if s["harsh"]:
+            k = float(s["harsh"])
+            level = band_fn(HARSH) - band_fn(ALL)
+            over = np.clip(level - np.float32(song["harsh_usual"] + 3.0), np.float32(0.0), None)
+            harsh_cut = _envelope_cut(-np.minimum(over * np.float32(0.6 * k), np.float32(6.0 * k)), attack=0.65, release=0.20)
+            cut += harsh_cut[:, None] * _HARSH_MASK
+    return cut
 
 
 def _mid_side(audio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if audio.ndim == 1:
         audio = np.stack([audio, audio], axis=1)
-    return (audio[:, 0] + audio[:, 1]) * 0.5, (audio[:, 0] - audio[:, 1]) * 0.5
+    return (audio[:, 0] + audio[:, 1]) * np.float32(0.5), (audio[:, 0] - audio[:, 1]) * np.float32(0.5)
 
 
 def measure_audio(audio: np.ndarray) -> dict:
     return measure(*_mid_side(audio))
+
+
+def _refine_block(mid: np.ndarray, side: np.ndarray, out_mid: np.ndarray, out_side: np.ndarray,
+                  start: int, block: int, pad: int, n: int, song: dict, s: dict[str, float]) -> None:
+    lo, hi = max(0, start - pad), min(n, start + block + pad)
+    keep = min(n, start + block)
+    sl = slice(start - lo, keep - lo)
+    for which, x, dest in (("mid", mid, out_mid), ("side", side, out_side)):
+        spec = _stft(x[lo:hi])
+        pwr = _power(spec)
+        db = _db_from_power(pwr)
+        cut = _gains(db, which, song, s, power=pwr)
+        gain = np.exp(cut * _LN10_OVER_20)
+        y = _istft(spec * gain, hi - lo)
+        dest[start:keep] = y[sl]
 
 
 def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: dict | None = None
@@ -210,18 +315,24 @@ def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: 
     block, pad = int(BLOCK_SECONDS * RATE), int(PAD_SECONDS * RATE)
     out_mid, out_side = np.zeros(n, np.float32), np.zeros(n, np.float32)
     starts = list(range(0, n, block))
-    for number, start in enumerate(starts):
-        if progress:
-            progress(number / max(1, len(starts)))
-        lo, hi = max(0, start - pad), min(n, start + block + pad)
-        for which, x, dest in (("mid", mid, out_mid), ("side", side, out_side)):
-            spec = _stft(x[lo:hi])
-            db = _db(spec)
-            gain = (10.0 ** (_gains(db, which, song, s) / 20.0)).astype(np.float32)
-            y = _istft(spec * gain, hi - lo)
-            keep = min(n, start + block)
-            dest[start:keep] = y[start - lo:keep - lo]
+    workers = min(4, len(starts), max(1, (os.cpu_count() or 2) // 2))
+    if workers > 1 and progress is None:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(_refine_block, mid, side, out_mid, out_side, start, block, pad, n, song, s)
+                    for start in starts]
+            for fut in futs:
+                fut.result()
+    else:
+        for number, start in enumerate(starts):
+            if progress:
+                progress(number / max(1, len(starts)))
+            _refine_block(mid, side, out_mid, out_side, start, block, pad, n, song, s)
     refined = np.stack([out_mid + out_side, out_mid - out_side], axis=1).astype(np.float32)
+    # Spectral attenuation can shift phase and push a mastered peak slightly over full scale: keep peaks safe.
+    peak = float(np.max(np.abs(refined))) if len(refined) else 0.0
+    cap = max(0.995, float(np.max(np.abs(audio)))) if len(audio) else 0.995
+    if peak > cap:
+        refined *= np.float32(cap / peak)
     return refined, (audio - refined).astype(np.float32)
 
 
@@ -259,24 +370,24 @@ def spectrogram(audio: np.ndarray, channel: str = "stereo", columns: int = 1600)
     elif channel == "right":
         parts = [right]
     elif channel == "mid":
-        parts = [(left + right) * 0.5]
+        parts = [(left + right) * np.float32(0.5)]
     elif channel == "side":
-        parts = [(left - right) * 0.5]
+        parts = [(left - right) * np.float32(0.5)]
     else:
         parts = [left, right]
     n = len(left)
     columns = max(64, min(4000, int(columns)))
     hop = max(64, int(math.ceil(n / columns)))
-    ref = float(np.sum(_WINDOW)) / 2.0               # a full-scale sine reads 0 dBFS
+    ref_db = np.float32(20.0 * math.log10(float(np.sum(_WINDOW)) / 2.0))   # a full-scale sine reads 0 dBFS
     level = None
     for x in parts:
-        db = _db(_stft(x, hop)) - 20.0 * math.log10(ref)
+        db = _db(_stft(x, hop)) - ref_db
         level = db if level is None else np.maximum(level, db)
     # 1025 bins down to SPEC_ROWS rows, each the loudest of its bins.
     bins = level.shape[1] - 1
     per = bins // SPEC_ROWS
     rows = level[:, :per * SPEC_ROWS].reshape(level.shape[0], SPEC_ROWS, per).max(axis=2)
-    scaled = np.clip((rows - DB_FLOOR) / -DB_FLOOR * 255.0, 0, 255).astype(np.uint8)
+    scaled = np.clip((rows - np.float32(DB_FLOOR)) / np.float32(-DB_FLOOR) * np.float32(255.0), 0, 255).astype(np.uint8)
     return {"columns": int(scaled.shape[0]), "rows": SPEC_ROWS, "seconds": n / RATE,
             "top_hz": RATE / 2 * (per * SPEC_ROWS) / bins, "data": np.ascontiguousarray(scaled.T).tobytes()}
 
@@ -306,5 +417,5 @@ def read(path: Path) -> np.ndarray:
     return vocalharmony.read_audio(path, RATE)
 
 
-def write(path: Path, audio: np.ndarray, bits: int = 24) -> None:
-    vocalharmony.write_audio(path, audio, RATE, bits)
+def write(path: Path, audio: np.ndarray, bits: int = 24, compression: int | None = None) -> None:
+    vocalharmony.write_audio(path, audio, RATE, bits, compression=compression)
