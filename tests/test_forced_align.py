@@ -464,3 +464,158 @@ def test_load_sync_invalidates_unaligned_legacy_cover_beats_cache(tmp_path):
     # Normal direct mms_fa cache continues to load cleanly
     forced_align.save_sync(audio, lyrics, {"engine": "mms_fa", "lines": sample_lines, "words": [[0.1, 0.4, "Silver"], [0.45, 0.8, "harbour"]]})
     assert forced_align.load_sync(audio, lyrics) is not None
+
+
+def test_karaoke_cover_separates_source_vocal_on_demand_for_sync_and_guide(client, tmp_path, monkeypatch):
+    from app import clicktrack
+
+    monkeypatch.setattr(
+        clicktrack,
+        "detect_beats",
+        lambda path, *a, **k: {
+            "beats": [i * 0.5 for i in range(12)],
+            "downbeats": [0.0, 2.0, 4.0],
+            "bpm": 120.0,
+            "duration": 6.0,
+        },
+    )
+    sep_calls = []
+
+    async def fake_separate(src, dest_dir, model, wanted, fmt, on_progress=None, work_root=None):
+        sep_calls.append(Path(src))
+        if on_progress:
+            on_progress(0.5, "Separating vocal")
+        _write_tone_flac(Path(dest_dir) / "vocals.flac", seconds=1.0, freq=520.0)
+        return {"stems": {"vocals": str(Path(dest_dir) / "vocals.flac")}}
+
+    async def fake_align(vocal_path, lyrics_text, on_progress=None, stop_event=None):
+        return {
+            "version": forced_align.SYNC_VERSION,
+            "engine": "mms_fa",
+            "lines": [
+                {
+                    "section": "Verse",
+                    "text": "Golden harbour lights",
+                    "start": 1.0,
+                    "end": 2.0,
+                    "words": [["Golden", 1.0, 1.3], ["harbour", 1.35, 1.65], ["lights", 1.7, 2.0]],
+                }
+            ],
+            "words": [[1.0, 1.3, "Golden"], [1.35, 1.65, "harbour"], [1.7, 2.0, "lights"]],
+        }
+
+    monkeypatch.setattr(jobs, "separate_stems", fake_separate)
+    monkeypatch.setattr(jobs, "align_lyrics", fake_align)
+
+    lyrics = "[Verse]\nGolden harbour lights\n"
+    now = time.time()
+
+    # 1. Sung cover take with NO separated stems -> "Use as a recording" -> karaoke cover.
+    parent_id = "parent000001"
+    parent_audio = _write_tone_flac(library.take_audio_path(parent_id, "Golden Harbour"), seconds=2.0, freq=440.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'cover', 'Golden Harbour', 'indie', ?, '', 'full', 1, 'test.safetensors', ?, 2.0, 'done', 'default', ?, ?)""",
+        (parent_id, lyrics, str(parent_audio), now, now),
+    )
+    src_resp = client.post(f"/api/sources/from-take/{parent_id}")
+    assert src_resp.status_code == 200
+    src_id = src_resp.json()["id"]
+    src_path = Path(db.one("SELECT stored_path FROM sources WHERE id = ?", (src_id,))["stored_path"])
+
+    cover_id = "kcover000001"
+    cover_audio = _write_tone_flac(library.take_audio_path(cover_id, "Golden Harbour Karaoke"), seconds=2.0, freq=390.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, source_id, karaoke, created_at, finished_at)
+           VALUES(?, 'cover', 'Golden Harbour Karaoke', 'indie', ?, '', 'full', 2, 'test.safetensors', ?, 2.0, 'done',
+                  'default', ?, 'chorus_lift', ?, ?)""",
+        (cover_id, lyrics, str(cover_audio), src_id, now, now),
+    )
+
+    # Before separation: Sync to audio & Guide vocal are both available, with guide_vocal_ready=False
+    take_meta = client.get(f"/api/takes/{cover_id}").json()
+    assert take_meta["has_guide_vocal"] is True
+    assert take_meta["guide_vocal_ready"] is False
+    listed = {t["id"]: t for t in client.get("/api/takes").json()}
+    assert listed[cover_id]["has_guide_vocal"] is True
+    assert listed[cover_id]["guide_vocal_ready"] is False
+
+    sync_info = client.get(f"/api/takes/{cover_id}/sync-lyrics").json()
+    assert sync_info["can_sync"] is True
+    assert sync_info["has_guide_vocal"] is True
+    assert sync_info["guide_vocal_ready"] is False
+
+    # Starting Sync to audio separates <source>.vocals.flac on demand and syncs the cover
+    r_post = client.post(f"/api/takes/{cover_id}/sync-lyrics?download_ok=1")
+    assert r_post.status_code == 202
+    done = None
+    for _ in range(40):
+        poll = client.get(f"/api/takes/{cover_id}/sync-lyrics").json()
+        assert not poll.get("error"), f"sync failed: {poll.get('error')}"
+        if poll.get("has"):
+            done = poll
+            break
+        time.sleep(0.05)
+    assert done is not None
+    assert done["guide_vocal_ready"] is True
+    assert library.vocal_path(src_path).is_file()
+    assert len(sep_calls) == 1
+    assert client.get(f"/api/takes/{cover_id}/guide-vocal").status_code == 200
+
+    # 2. Separate un-extracted audio source prepared directly via POST /guide-vocal/prepare
+    raw_src = tmp_path / "external.flac"
+    _write_tone_flac(raw_src, seconds=2.0, freq=330.0)
+    db.execute(
+        """INSERT INTO sources(id, title, filename, stored_path, sha256, created_at, instrument)
+           VALUES('rawsrc0001', 'External', 'external.flac', ?, 'extsha', ?, 0)""",
+        (str(raw_src), now),
+    )
+    cover2_id = "kcover000002"
+    cover2_audio = _write_tone_flac(library.take_audio_path(cover2_id, "External Karaoke"), seconds=2.0, freq=350.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, source_id, karaoke, created_at, finished_at)
+           VALUES(?, 'cover', 'External Karaoke', 'indie', ?, '', 'full', 3, 'test.safetensors', ?, 2.0, 'done',
+                  'default', 'rawsrc0001', 'chorus_lift', ?, ?)""",
+        (cover2_id, lyrics, str(cover2_audio), now, now),
+    )
+    assert client.get(f"/api/takes/{cover2_id}").json()["guide_vocal_ready"] is False
+    prep = client.post(f"/api/takes/{cover2_id}/guide-vocal/prepare")
+    assert prep.status_code in (200, 202)
+    ready = False
+    for _ in range(40):
+        pst = client.get(f"/api/takes/{cover2_id}/guide-vocal/prepare").json()
+        assert not pst.get("error"), f"prepare failed: {pst.get('error')}"
+        if pst.get("ready"):
+            ready = True
+            break
+        time.sleep(0.05)
+    assert ready is True
+    assert library.vocal_path(raw_src).is_file()
+    assert client.get(f"/api/takes/{cover2_id}").json()["guide_vocal_ready"] is True
+    assert client.get(f"/api/takes/{cover2_id}/guide-vocal").status_code == 200
+
+    # 3. Instrumental / MIDI sources must NOT falsely expose Guide vocal or Sync to audio
+    inst_src = tmp_path / "inst.flac"
+    _write_tone_flac(inst_src, seconds=1.0, freq=220.0)
+    db.execute(
+        """INSERT INTO sources(id, title, filename, stored_path, sha256, created_at, instrument)
+           VALUES('instsrc001', 'Piano', 'inst.flac', ?, 'instsha', ?, 1)""",
+        (str(inst_src), now),
+    )
+    inst_cover_id = "kcover000003"
+    inst_cover_audio = _write_tone_flac(library.take_audio_path(inst_cover_id, "Inst Karaoke"), seconds=1.0, freq=260.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, source_id, karaoke, created_at, finished_at)
+           VALUES(?, 'cover', 'Inst Karaoke', 'piano', ?, '', 'full', 4, 'test.safetensors', ?, 1.0, 'done',
+                  'default', 'instsrc001', 'chorus_lift', ?, ?)""",
+        (inst_cover_id, lyrics, str(inst_cover_audio), now, now),
+    )
+    inst_meta = client.get(f"/api/takes/{inst_cover_id}").json()
+    assert inst_meta["has_guide_vocal"] is False
+    assert inst_meta["guide_vocal_ready"] is False
+    assert client.get(f"/api/takes/{inst_cover_id}/sync-lyrics").json()["can_sync"] is False
+    assert client.post(f"/api/takes/{inst_cover_id}/guide-vocal/prepare").status_code == 404

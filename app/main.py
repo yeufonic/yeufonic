@@ -2810,7 +2810,9 @@ def _attach_stem_sets(takes: list[dict]) -> None:
     for take in takes:
         take["stem_sets"] = by_take[take["id"]]
         take["harmony_stems"] = jobs.harmony_stems_ready(take)
-        take["has_guide_vocal"] = bool(_guide_vocal_path(take))
+        has_gv, gv_ready = _guide_vocal_flags(take)
+        take["has_guide_vocal"] = has_gv
+        take["guide_vocal_ready"] = gv_ready
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -2998,7 +3000,9 @@ def get_take(take_id: str) -> dict:
     take["has_audio"] = bool(take["audio_path"] and Path(take["audio_path"]).exists())
     take["harmony_yue2"] = _harmony_yue2(take)
     take["harmony_stems"] = jobs.harmony_stems_ready(take)
-    take["has_guide_vocal"] = bool(_guide_vocal_path(take))
+    has_gv, gv_ready = _guide_vocal_flags(take)
+    take["has_guide_vocal"] = has_gv
+    take["guide_vocal_ready"] = gv_ready
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = jobs.context_room(take)
     take["stopped_early"] = not take["context_room"] and score.stopped_early(
@@ -8804,6 +8808,83 @@ def _guide_vocal_path(take: dict | None) -> Path | None:
     return info[0] if info else None
 
 
+def _karaoke_separable_source(take: dict | None, _seen: set[str] | None = None) -> Path | None:
+    """Return a vocal-bearing source audio file for a karaoke cover whose .vocals.flac has not
+    yet been extracted, or None when the source is instrumental/MIDI or missing."""
+    if not take or not take.get("karaoke") or not take.get("source_id"):
+        return None
+    seen = set(_seen) if _seen else set()
+    tid = take.get("id") or ""
+    if tid in seen:
+        return None
+    if tid:
+        seen.add(tid)
+    src = one(
+        "SELECT id, stored_path, filename, instrument, take_id FROM sources WHERE id = ?",
+        (take["source_id"],),
+    )
+    if not src or src.get("instrument") or (src.get("filename") or "").lower().endswith((".mid", ".midi")):
+        return None
+    if not src.get("stored_path"):
+        return None
+    if src.get("take_id"):
+        pt = one("SELECT * FROM takes WHERE id = ?", (src["take_id"],))
+        if not pt or pt.get("kind") == "instrumental":
+            return None
+        if pt.get("karaoke"):
+            return _karaoke_separable_source(pt, seen)
+        sp = Path(src["stored_path"])
+        return sp if sp.is_file() else None
+    sp = Path(src["stored_path"])
+    return sp if sp.is_file() else None
+
+
+def _guide_vocal_flags(take: dict | None) -> tuple[bool, bool]:
+    """Return (has_guide_vocal, guide_vocal_ready) for a take."""
+    ready = bool(_guide_vocal_path(take))
+    if ready:
+        return True, True
+    return bool(_karaoke_separable_source(take)), False
+
+
+async def _separate_source_vocal(
+    src_audio: Path,
+    on_progress=None,
+    stop_event: threading.Event | None = None,
+) -> Path:
+    """Separate and cache `<stem>.vocals.flac` beside a recording for on-demand guide vocal and sync."""
+    dest = vocal_path(src_audio)
+    if dest.is_file():
+        return dest
+    work = config.WORK_DIR / f"guide-vocal-{uuid.uuid4().hex[:8]}"
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        await jobs.separate_stems(
+            src_audio,
+            work,
+            "htdemucs",
+            ["vocals"],
+            "flac",
+            on_progress=on_progress,
+            work_root=config.WORK_DIR,
+        )
+        if stop_event and stop_event.is_set():
+            raise forced_align.ForcedAlignError("Cancelled")
+        separated = next(iter(work.glob("vocals.*")), None)
+        if not separated or not separated.is_file():
+            raise forced_align.ForcedAlignError("The source vocal could not be separated")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_suffix(".vocals.tmp")
+        await asyncio.to_thread(shutil.copyfile, separated, tmp)
+        tmp.replace(dest)
+        return dest
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+_GUIDE_PREP: dict[str, dict] = {}
+
+
 def _build_beat_sync_pairs(take_beats: list[float], source_beats: list[float]) -> list[list[float]]:
     """Build piecewise-linear [take_t, source_t] anchors sampled every 4 beats so a cover's
     original source vocal stays aligned to the cover's tempo and intro offset."""
@@ -8861,6 +8942,72 @@ async def take_guide_vocal_sync(take_id: str) -> dict:
     return {"mode": "beats", "pairs": pairs}
 
 
+async def _run_guide_vocal_prepare(take_id: str, sep_audio: Path) -> None:
+    state = _GUIDE_PREP.get(take_id)
+    if not state:
+        return
+    try:
+        def on_progress(frac: float, stage: str = "Separating vocal") -> None:
+            state["progress"] = max(0.05, min(0.99, float(frac)))
+            state["stage"] = stage
+
+        await _separate_source_vocal(sep_audio, on_progress=on_progress)
+        state["progress"] = 1.0
+        state["ready"] = True
+        state["done"] = True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Guide vocal preparation failed for take %s: %s", take_id, exc)
+        state["error"] = str(exc)
+        state["done"] = True
+
+
+@app.get("/api/takes/{take_id}/guide-vocal/prepare")
+def get_take_guide_vocal_prepare(take_id: str) -> dict:
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    if _guide_vocal_path(take):
+        _GUIDE_PREP.pop(take_id, None)
+        return {"ready": True, "running": False, "progress": 1.0}
+    state = _GUIDE_PREP.get(take_id)
+    if state and not state.get("done"):
+        return {
+            "ready": False,
+            "running": True,
+            "progress": state.get("progress") or 0.05,
+            "stage": state.get("stage") or "Separating vocal",
+        }
+    if state and state.get("done"):
+        err = state.get("error")
+        _GUIDE_PREP.pop(take_id, None)
+        if err:
+            return {"ready": False, "running": False, "error": err}
+        return {"ready": bool(_guide_vocal_path(take)), "running": False}
+    return {"ready": False, "running": False}
+
+
+@app.post("/api/takes/{take_id}/guide-vocal/prepare")
+async def start_take_guide_vocal_prepare(take_id: str):
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    if _guide_vocal_path(take):
+        _GUIDE_PREP.pop(take_id, None)
+        return {"ready": True, "running": False, "progress": 1.0}
+    state = _GUIDE_PREP.get(take_id)
+    if state and not state.get("done"):
+        return JSONResponse(
+            {"ready": False, "running": True, "progress": state.get("progress") or 0.05},
+            status_code=202,
+        )
+    sep_audio = _karaoke_separable_source(take)
+    if not sep_audio:
+        raise HTTPException(404, "no guide vocal for this take")
+    _GUIDE_PREP[take_id] = {"progress": 0.05, "stage": "Separating vocal", "ready": False, "done": False, "error": None}
+    asyncio.create_task(_run_guide_vocal_prepare(take_id, sep_audio))
+    return JSONResponse({"ready": False, "running": True, "progress": 0.05}, status_code=202)
+
+
 def _find_existing_take_vocal(take: dict) -> Path | None:
     """Return an existing separated vocal stem for a sung take (harmony/vocal.flac or any done stem set)."""
     if take.get("audio_path"):
@@ -8889,7 +9036,7 @@ def _can_sync_take(take: dict) -> bool:
     if not forced_align.parse_lyric_lines(take.get("lyrics") or ""):
         return False
     if take.get("karaoke"):
-        return bool(_guide_vocal_info(take))
+        return bool(_guide_vocal_info(take) or _karaoke_separable_source(take))
     return take.get("kind") != "instrumental"
 
 
@@ -8914,11 +9061,27 @@ async def _run_take_sync_job(take_id: str) -> None:
 
         if take.get("karaoke"):
             info = _guide_vocal_info(take)
-            if not info:
-                raise forced_align.ForcedAlignError("No original vocal available for this karaoke take")
-            vocal_path, mode = info
+            if info:
+                vocal_path_found, mode = info
+                align_base, align_span = 0.0, 0.93
+            else:
+                sep_audio = _karaoke_separable_source(take)
+                if not sep_audio:
+                    raise forced_align.ForcedAlignError("No original vocal available for this karaoke take")
+                on_progress(0.05, "Separating vocal for alignment")
+                vocal_path_found = await _separate_source_vocal(
+                    sep_audio,
+                    on_progress=lambda p, stage="Separating vocal": on_progress(
+                        0.05 + 0.35 * max(0.0, min(1.0, float(p))), stage
+                    ),
+                    stop_event=stop_event,
+                )
+                if stop_event.is_set():
+                    raise forced_align.ForcedAlignError("Cancelled")
+                mode = "source"
+                align_base, align_span = 0.40, 0.53
             if mode == "exact":
-                result = await jobs.align_lyrics(vocal_path, lyrics_text, on_progress=on_progress, stop_event=stop_event)
+                result = await jobs.align_lyrics(vocal_path_found, lyrics_text, on_progress=on_progress, stop_event=stop_event)
             else:
                 src = one("SELECT stored_path, abc, take_id FROM sources WHERE id = ?", (take["source_id"],))
                 if not src or not src.get("stored_path"):
@@ -8930,7 +9093,14 @@ async def _run_take_sync_job(take_id: str) -> None:
                     if pt and pt.get("audio_path"):
                         src_sync = forced_align.load_sync(Path(pt["audio_path"]), lyrics_text)
                 if not src_sync:
-                    src_sync = await jobs.align_lyrics(vocal_path, lyrics_text, on_progress=on_progress, stop_event=stop_event)
+                    src_sync = await jobs.align_lyrics(
+                        vocal_path_found,
+                        lyrics_text,
+                        on_progress=lambda p, stage="Aligning lyrics to vocal": on_progress(
+                            align_base + align_span * float(p), stage
+                        ),
+                        stop_event=stop_event,
+                    )
                     forced_align.save_sync(src_audio, lyrics_text, src_sync)
                 on_progress(0.95, "Mapping lyric timing to cover beats")
                 hint = clicktrack.parse_abc_bpm(take.get("abc") or src.get("abc"))
@@ -9009,6 +9179,7 @@ def get_take_sync_lyrics(take_id: str) -> dict:
     lyrics_text = take.get("lyrics") or ""
     can_sync = _can_sync_take(take)
     model_ready = not _sync_needs_model_download(take)
+    has_gv, gv_ready = _guide_vocal_flags(take)
 
     state = jobs.CURRENT_SYNC.get(take_id)
     if state and not state.get("done"):
@@ -9018,6 +9189,8 @@ def get_take_sync_lyrics(take_id: str) -> dict:
             "can_sync": can_sync,
             "model_ready": model_ready,
             "model_size": forced_align.MODEL_SIZE_LABEL,
+            "has_guide_vocal": has_gv,
+            "guide_vocal_ready": gv_ready,
             "stage": state.get("stage") or "Aligning lyrics to vocal",
             "progress": state.get("progress") or 0.0,
         }
@@ -9031,6 +9204,8 @@ def get_take_sync_lyrics(take_id: str) -> dict:
                 "can_sync": can_sync,
                 "model_ready": model_ready,
                 "model_size": forced_align.MODEL_SIZE_LABEL,
+                "has_guide_vocal": has_gv,
+                "guide_vocal_ready": gv_ready,
                 "error": err,
             }
 
@@ -9043,6 +9218,8 @@ def get_take_sync_lyrics(take_id: str) -> dict:
                 "can_sync": can_sync,
                 "model_ready": model_ready,
                 "model_size": forced_align.MODEL_SIZE_LABEL,
+                "has_guide_vocal": has_gv,
+                "guide_vocal_ready": gv_ready,
                 "engine": saved.get("engine") or "mms_fa",
                 "lines": saved.get("lines") or [],
             }
@@ -9052,6 +9229,8 @@ def get_take_sync_lyrics(take_id: str) -> dict:
         "can_sync": can_sync,
         "model_ready": model_ready,
         "model_size": forced_align.MODEL_SIZE_LABEL,
+        "has_guide_vocal": has_gv,
+        "guide_vocal_ready": gv_ready,
     }
 
 

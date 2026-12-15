@@ -110,6 +110,9 @@
     guideFaderDragging: false,
     guideSyncCache: {},
     guideSyncInFlight: {},
+    guidePreparing: null,
+    guidePrepPct: 0,
+    guidePrepTimer: null,
 
     // Artwork animation & dynamic motion state
     artX: 0,
@@ -865,8 +868,14 @@
         try { localStorage.setItem('yue2.vis.guideLevel', String(clamped)); } catch (e) {}
       }
       if (autoEnable && clamped > 0 && !this.guideVocalOn && this.activeGuideVocalUrl()) {
-        this.guideVocalOn = true;
-        this.syncGuideVocal(true);
+        if (!this.guideVocalOverrideUrl && this.currentTake && this.currentTake.guide_vocal_ready === false) {
+          if (this.guidePreparing !== this.currentTake.id) {
+            this.prepareGuideVocal(this.currentTake.id);
+          }
+        } else {
+          this.guideVocalOn = true;
+          this.syncGuideVocal(true);
+        }
       } else if (this.guideVocalOn && this.guideAudio) {
         var main = $('audio');
         var mainVol = (main && isFinite(main.volume)) ? main.volume : 1;
@@ -1024,14 +1033,22 @@
       var btn = $('vis-btn-guide-vocal') || (show ? this.ensureGuideVocalButton() : null);
       if (!btn) { return; }
       var wrap = $('vis-guide-wrap');
+      var takeId = this.currentTake && this.currentTake.id;
+      var preparing = Boolean(show && takeId && this.guidePreparing === takeId);
+      var active = Boolean(show && (this.guideVocalOn || preparing));
       if (wrap) {
         wrap.style.display = show ? '' : 'none';
         wrap.classList.toggle('guide-on', Boolean(this.guideVocalOn && show));
       } else {
         btn.style.display = show ? '' : 'none';
       }
-      btn.textContent = t('Guide vocal: {value}', { value: this.guideVocalOn ? t('On') : t('Off') });
-      btn.classList.toggle('active', Boolean(this.guideVocalOn && show));
+      if (preparing) {
+        btn.textContent = t('Guide vocal: Preparing… {pct}%', { pct: this.guidePrepPct });
+      } else {
+        btn.textContent = t('Guide vocal: {value}', { value: this.guideVocalOn ? t('On') : t('Off') });
+      }
+      btn.classList.toggle('active', active);
+      btn.classList.toggle('syncing', preparing);
       var pct = Math.round(Math.max(0, Math.min(1, this.guideVocalLevel)) * 100);
       var readout = $('vis-guide-level-val');
       if (readout) { readout.textContent = pct + '%'; }
@@ -1043,8 +1060,97 @@
       if (fader) { fader.setAttribute('aria-valuenow', String(pct)); }
     },
 
+    stopGuidePrepPolling: function () {
+      if (this.guidePrepTimer) {
+        clearTimeout(this.guidePrepTimer);
+        this.guidePrepTimer = null;
+      }
+    },
+
+    prepareGuideVocal: function (takeId) {
+      if (!takeId || typeof fetch !== 'function') { return; }
+      var self = this;
+      this.guidePreparing = takeId;
+      this.guidePrepPct = Math.max(5, this.guidePrepPct || 5);
+      this.updateGuideVocalButton();
+      this.stopGuidePrepPolling();
+
+      var handleState = function (data) {
+        if (!self.currentTake || self.currentTake.id !== takeId) {
+          if (self.guidePreparing === takeId) {
+            self.guidePreparing = null;
+            self.guidePrepPct = 0;
+          }
+          self.stopGuidePrepPolling();
+          return;
+        }
+        if (data && data.ready) {
+          self.stopGuidePrepPolling();
+          self.guidePreparing = null;
+          self.guidePrepPct = 100;
+          self.currentTake.guide_vocal_ready = true;
+          delete self.guideSyncCache[takeId];
+          self.guideVocalOn = true;
+          self.updateGuideVocalButton();
+          self.syncGuideVocal(true);
+          return;
+        }
+        if (data && data.running) {
+          self.guidePreparing = takeId;
+          self.guidePrepPct = Math.max(5, Math.min(99, Math.round((Number(data.progress) || 0.05) * 100)));
+          self.updateGuideVocalButton();
+          self.guidePrepTimer = setTimeout(function () {
+            self.guidePrepTimer = null;
+            if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+            fetch('/api/takes/' + encodeURIComponent(takeId) + '/guide-vocal/prepare')
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (next) {
+                if (next) {
+                  handleState(next);
+                } else {
+                  handleState({ running: false, error: (typeof t === 'function' ? t('Could not prepare guide vocal') : 'Could not prepare guide vocal') });
+                }
+              })
+              .catch(function () {
+                handleState({ running: false, error: (typeof t === 'function' ? t('Could not prepare guide vocal') : 'Could not prepare guide vocal') });
+              });
+          }, 1200);
+          return;
+        }
+        self.stopGuidePrepPolling();
+        self.guidePreparing = null;
+        self.guidePrepPct = 0;
+        self.updateGuideVocalButton();
+        var msg = (data && data.error) || (typeof t === 'function' ? t('Could not prepare guide vocal') : 'Could not prepare guide vocal');
+        if (window && typeof window.statusLine === 'function') {
+          window.statusLine(String(msg), 'bad');
+        }
+      };
+
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/guide-vocal/prepare', { method: 'POST' })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, body: body }; });
+        })
+        .then(function (out) {
+          if (!out.ok) {
+            handleState({ running: false, error: (out.body && out.body.detail) || (typeof t === 'function' ? t('Could not prepare guide vocal') : 'Could not prepare guide vocal') });
+            return;
+          }
+          handleState(out.body || {});
+        })
+        .catch(function () {
+          handleState({ running: false, error: (typeof t === 'function' ? t('Could not prepare guide vocal') : 'Could not prepare guide vocal') });
+        });
+    },
+
     toggleGuideVocal: function () {
       if (!this.activeGuideVocalUrl()) { return; }
+      var take = this.currentTake;
+      if (take && take.id && this.guidePreparing === take.id) { return; }
+      if (!this.guideVocalOn && !this.guideVocalOverrideUrl && take && take.id && take.guide_vocal_ready === false) {
+        this.prepareGuideVocal(take.id);
+        return;
+      }
       this.guideVocalOn = !this.guideVocalOn;
       if (this.guideVocalOn) {
         this.syncGuideVocal(true);
@@ -1217,7 +1323,8 @@
                    this.currentTake.abc === take.abc &&
                    this.currentTake.duration === take.duration &&
                    this.currentTake.art === take.art &&
-                   Boolean(this.currentTake.has_guide_vocal) === Boolean(take.has_guide_vocal);
+                   Boolean(this.currentTake.has_guide_vocal) === Boolean(take.has_guide_vocal) &&
+                   Boolean(this.currentTake.guide_vocal_ready) === Boolean(take.guide_vocal_ready);
       this.currentTake = take || null;
       if (isSame) { return; }
       if (prevId && this.currentTake && prevId === this.currentTake.id && prevLyrics !== this.currentTake.lyrics) {
@@ -1226,7 +1333,10 @@
       if (prevId !== (this.currentTake && this.currentTake.id)) {
         this.closePictureMenu();
         this.guideVocalOn = false;
+        this.guidePreparing = null;
+        this.guidePrepPct = 0;
         this.stopGuideVocal();
+        this.stopGuidePrepPolling();
         this.stopSyncPolling();
       }
 
@@ -1381,6 +1491,9 @@
           if (full.duration && !self.currentTake.duration) { self.currentTake.duration = full.duration; changed = true; }
           if (typeof full.has_guide_vocal === 'boolean') {
             self.currentTake.has_guide_vocal = full.has_guide_vocal;
+          }
+          if (typeof full.guide_vocal_ready === 'boolean') {
+            self.currentTake.guide_vocal_ready = full.guide_vocal_ready;
           }
           if (changed || (!self.hasTimings && self.currentTake.abc)) {
             self.lyricsRenderedForTake = null;
@@ -1575,6 +1688,13 @@
             window.onTakeSyncUpdated(takeId, data);
           }
           if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+          if (typeof data.has_guide_vocal === 'boolean') {
+            self.currentTake.has_guide_vocal = data.has_guide_vocal;
+          }
+          if (typeof data.guide_vocal_ready === 'boolean') {
+            self.currentTake.guide_vocal_ready = data.guide_vocal_ready;
+            if (self.isOpen) { self.updateGuideVocalButton(); }
+          }
 
           if (data.has && Array.isArray(data.lines) && data.lines.length) {
             self.stopSyncPolling();
@@ -1734,6 +1854,13 @@
             window.onTakeSyncUpdated(takeId, self.syncCache[takeId]);
           }
           if (!self.currentTake || self.currentTake.id !== takeId) { return; }
+          if (typeof data.has_guide_vocal === 'boolean') {
+            self.currentTake.has_guide_vocal = data.has_guide_vocal;
+          }
+          if (typeof data.guide_vocal_ready === 'boolean') {
+            self.currentTake.guide_vocal_ready = data.guide_vocal_ready;
+            if (self.isOpen) { self.updateGuideVocalButton(); }
+          }
           if (data.has && Array.isArray(data.lines) && data.lines.length) {
             self.syncUserStarted = null;
             self.applyDirectSync(data.lines);
