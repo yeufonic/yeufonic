@@ -1023,6 +1023,14 @@ work, or from different ones.
 
 A take can be covered too: in its **Save** dialog, **Use as a recording** makes it a recording, as it plays, with its score and its words, and nothing runs again. It is listed under **From takes** in the recording picker, for a cover or an instrumental, ready at once. Sing it in another style, with a LoRA, a recorded voice or new words over the same tune. The take and the recording share one file, so it takes no extra space, and deleting one leaves the other. A take sung with no score has none to bring: press **Transcribe** first.
 
+### Karaoke backing tracks (experimental) {#karaoke-backing-tracks-experimental}
+
+In **Cover** mode, check **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer.
+
+- **Karaoke melody guide:** choose how strongly the original vocal line guides the backing: **Downbeat + chorus lift**, **1st beat of each bar**, **Alternating beats (1 & 3)**, **Natural (full guide melody)**, or **Natural (octave down)**.
+- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Cover** takes), both in the active space and across all spaces.
+- **Sing-along display:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track.
+
 ### Extracting the lyrics {#extracting-the-lyrics}
 
 **Extract lyrics**, beside *Transcribe*, writes down what the recording sings: it separates the vocal, listens to it,
@@ -2020,6 +2028,7 @@ The stage renders real-time audio visualizations synchronized with playback:
 - **A new picture:** clicking the picture button at the top right, in every scene, opens a menu with the same three choices as full view (**Make a new picture**, **Make a new picture with a new prompt**, and **Use the default background**). It shows live status while generating, pulses until the new picture takes over, works in fullscreen, and immediately clears the artwork when reset to the default background.
 - **Lyrics Display:** Press **Shift+L** or click **Lyrics** to toggle the independent, scrollable lyrics panel. Drag it by the bar at its top to move it out of the way; it stays where you put it, and a double-click on the bar puts it back.
 - **Mini Player Ribbon:** While the full visualizer is closed, a reactive mini dual-wave visualizer ribbon plays inside the bottom transport bar. It can be toggled in **Settings → Appearance**.
+- **Karaoke visualizer and synced lyrics panel:** choose **Karaoke** in the top toolbar for a 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced active-line progress bar, and 4-dot vocal entry countdowns synced to the take's score and detected beats. It works on both karaoke backing tracks and normal rendered songs or covers with vocals. In all other visualizer scenes, the floating **Lyrics: On** side panel also highlights and scrolls with the singing automatically whenever the take has a timed score or LRC timestamps (clamped inside the window when dragged).
 
 ### Playlists & Liked Songs {#playlists-liked-songs}
 

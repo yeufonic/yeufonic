@@ -954,6 +954,14 @@ Werk oder aus verschiedenen.
 
 Auch ein Take lässt sich covern: Im Dialog **Speichern** macht **Als Aufnahme verwenden** ihn zu einer Aufnahme, so wie er klingt, mit Partitur und Text, und nichts muss neu laufen. Sie steht unter **Aus Takes** in der Aufnahmeauswahl, für ein Cover oder ein Instrumental, sofort bereit. Sing ihn in einem anderen Stil, mit einem LoRA, einer aufgenommenen Stimme oder neuem Text auf dieselbe Melodie. Take und Aufnahme teilen sich eine Datei, also kein zusätzlicher Platz, und das Löschen des einen lässt das andere bestehen. Ein Take ohne Partitur bringt keine mit: Drücke zuerst **Transkribieren**.
 
+### Karaoke-Begleitspuren (experimentell) {#karaoke-backing-tracks-experimental}
+
+Aktiviere im Modus **Cover** das Kontrollkästchen **Karaoke-Begleitspur**, um mit dem Instrumental-Adapter eine Begleitung ohne Hauptgesang zu rendern, während Text und Gesangsnoten in der Pianorolle und im Visualizer vollständig erhalten bleiben.
+
+- **Karaoke-Melodieführung:** Wähle, wie stark die Gesangslinie die Begleitung führt: **Taktanfang + Refrain-Schub**, **1. Zählzeit jedes Takts**, **Wechselnde Zählzeiten (1 & 3)**, **Natürlich (volle Führungsmelodie)** oder **Natürlich (eine Oktave tiefer)**.
+- **Filtern:** Karaoke-Takes erscheinen unter dem Filter **Karaoke** in der Bibliothek (getrennt von normalen **Cover**-Takes), im aktuellen Bereich und bereichsübergreifend.
+- **Mitsing-Ansicht:** Öffne den Vollbild-Visualizer (`V`) und wähle die Szene **Karaoke**, um den synchronisierten Text zur Begleitung zu prüfen.
+
 ### Den Text extrahieren {#extracting-the-lyrics}
 
 **Songtext extrahieren**, neben *Transkribieren*, schreibt auf, was die Aufnahme singt: Es trennt den Gesang, hört ihn an und legt die Zeilen unter die Teile der Partitur. Es wird auf Wunsch gemacht statt bei jeder Transkription, weil es ein paar Minuten dauert, wo das Transkribieren einer Partitur Sekunden braucht.
@@ -1754,6 +1762,7 @@ Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
 - **Ein neues Bild:** Ein Klick auf die Bild-Schaltfläche oben rechts öffnet in jeder Szene ein Menü mit denselben drei Möglichkeiten wie in der Vollansicht (**Ein neues Bild machen**, **Ein neues Bild mit neuem Prompt machen** und **Den Standardhintergrund verwenden**). Es zeigt während der Erzeugung den Live-Status an, pulsiert, bis das neue Bild übernimmt, funktioniert im Vollbild und entfernt das Artwork beim Zurücksetzen auf den Standardhintergrund sofort.
 - **Textanzeige:** Drücke **Shift+L** oder klicke **Text**, um das eigenständige, scrollbare Textfeld ein- und auszublenden. Zieh es an der Leiste oben aus dem Weg; es bleibt, wo du es hinlegst, und ein Doppelklick auf die Leiste legt es zurück.
 - **Mini-Player-Band:** Während der volle Visualizer geschlossen ist, spielt ein reaktives Mini-Doppelwellen-Band in der unteren Transportleiste. Es lässt sich in **Einstellungen → Darstellung** umschalten.
+- **Karaoke-Visualizer und synchronisiertes Textfenster:** Wähle **Karaoke** in der oberen Leiste für eine 3-zeilige Mitsing-Bühne mit sanftem Ein- und Ausblenden der aktiven Zeile, einer Fortschrittslinie und einem 4-Punkte-Vorzähler im Takt der Partitur und erkannten Beats. Funktioniert sowohl bei Karaoke-Begleitspuren als auch bei normal gesungenen Songs und Covers. In allen anderen Szenen hebt das verschiebbare **Text**-Fenster die gesungene Zeile ebenfalls automatisch hervor und scrollt mit.
 
 ### Playlists und Lieblingssongs {#playlists-liked-songs}
 

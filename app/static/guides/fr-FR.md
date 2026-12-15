@@ -954,6 +954,14 @@ partition complète avec ses accords.
 
 Une prise peut aussi être reprise : dans sa fenêtre **Enregistrer**, **Utiliser comme enregistrement** en fait un enregistrement, tel qu’il s’écoute, avec sa partition et ses paroles, sans rien relancer. Il apparaît sous **Depuis les prises** dans le choix d’enregistrement, pour une reprise ou un instrumental, prêt tout de suite. Chantez-la dans un autre style, avec un LoRA, une voix enregistrée ou de nouvelles paroles sur le même air. La prise et l’enregistrement partagent un fichier, donc sans place en plus, et supprimer l’un laisse l’autre. Une prise chantée sans partition n’en a pas à apporter : appuyez d’abord sur **Transcrire**.
 
+### Pistes karaoké (expérimental) {#karaoke-backing-tracks-experimental}
+
+En mode **Reprise**, cochez **Piste karaoké** pour générer un accompagnement sans voix principale avec l’adaptateur instrumental, tout en conservant les paroles et les notes vocales intactes dans le piano roll et le visualiseur.
+
+- **Guide mélodique karaoké :** choisissez l’influence de la ligne vocale sur l’accompagnement : **Temps fort + élan au refrain**, **1er temps de chaque mesure**, **Temps alternés (1 et 3)**, **Naturel (mélodie guide complète)** ou **Naturel (une octave plus bas)**.
+- **Filtrage :** les prises karaoké apparaissent sous le filtre **Karaoké** dans la bibliothèque (séparées des reprises classiques), dans l’espace courant et dans tous les espaces.
+- **Affichage synchronisé :** ouvrez le visualiseur plein écran (`V`) et choisissez la scène **Karaoké** pour suivre les paroles sur l’accompagnement.
+
 ### Extraire les paroles {#extracting-the-lyrics}
 
 **Extraire les paroles**, à côté de *Transcrire*, écrit ce que chante l'enregistrement : il sépare le chant, l'écoute et place les lignes sous les sections de la partition. Cela se fait sur demande plutôt qu'à chaque transcription, parce que cela prend quelques minutes là où transcrire une partition prend quelques secondes.
@@ -1755,6 +1763,7 @@ La scène affiche des visualisations audio en temps réel synchronisées avec la
 - **Une nouvelle image :** cliquer sur le bouton image en haut à droite, dans chaque scène, ouvre un menu proposant les trois mêmes choix que la vue complète (**Faire une nouvelle image**, **Faire une nouvelle image avec un nouveau prompt** et **Utiliser l'arrière-plan par défaut**). Il affiche l’état en direct pendant la génération, pulse jusqu’à ce que la nouvelle image prenne le relais, fonctionne en plein écran et efface immédiatement la pochette lorsqu’elle est réinitialisée à l’arrière-plan par défaut.
 - **Affichage des paroles :** appuyez sur **Shift+L** ou cliquez sur **Paroles** pour afficher ou masquer le panneau de paroles indépendant et défilant. Faites-le glisser par la barre du haut pour le déplacer ; il reste où vous le posez, et un double-clic sur la barre le remet en place.
 - **Ruban du mini-lecteur :** tant que le visualiseur plein écran est fermé, un mini-visualiseur à double onde réactif joue dans la barre de transport du bas. Il s’active ou se désactive dans **Paramètres → Apparence**.
+- **Visualiseur Karaoké et panneau de paroles synchronisées :** choisissez **Karaoké** dans la barre supérieure pour un affichage sur 3 lignes avec fondu doux d’entrée et de sortie sur la ligne active, barre de progression et décompte à 4 points calés sur la partition et les temps détectés. Fonctionne sur les pistes karaoké comme sur les chansons et reprises chantées. Dans les autres scènes, le panneau flottant **Paroles** surligne et suit aussi le chant automatiquement.
 
 ### Playlists et favoris {#playlists-liked-songs}
 

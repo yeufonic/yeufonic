@@ -951,6 +951,14 @@ werk, of uit verschillend werk.
 
 Ook een take kun je coveren: in het venster **Opslaan** maakt **Gebruiken als opname** er een opname van, zoals hij klinkt, met partituur en tekst, en er hoeft niets opnieuw te draaien. Hij staat onder **Uit takes** in de opnamekiezer, voor een cover of een instrumental, meteen klaar. Zing hem in een andere stijl, met een LoRA, een opgenomen stem of nieuwe tekst op dezelfde melodie. Take en opname delen één bestand, dus geen extra ruimte, en het ene verwijderen laat het andere staan. Een take zonder partituur heeft er geen om mee te brengen: druk eerst op **Transcriberen**.
 
+### Karaokebegeleiding (experimenteel) {#karaoke-backing-tracks-experimental}
+
+Vink in de modus **Cover** het vakje **Karaokebegeleiding** aan om zonder hoofdzang te renderen met de instrumentale adapter, terwijl de volledige tekst en zangnoten behouden blijven in de pianorol en visualizer.
+
+- **Karaoke-melodiegids:** kies hoe sterk de zanglijn de begeleiding stuurt: **Eerste tel + refreinboost**, **1e tel van elke maat**, **Afwisselende tellen (1 & 3)**, **Natuurlijk (volledige gidsmelodie)** of **Natuurlijk (octaaf lager)**.
+- **Filteren:** karaoketakes staan onder de filterknop **Karaoke** in de bibliotheek (apart van gewone covers), in de huidige ruimte en over alle ruimtes.
+- **Meezingweergave:** open de schermvullende visualizer (`V`) en kies de scène **Karaoke** om gesynchroniseerde tekst bij de begeleiding te bekijken.
+
 ### De tekst eruit halen {#extracting-the-lyrics}
 
 **Songtekst eruit halen**, naast *Transcriberen*, schrijft op wat de opname zingt: het scheidt de zang, luistert ernaar en zet de regels onder de delen van de partituur. Het gebeurt op verzoek in plaats van bij elke transcriptie, omdat het een paar minuten duurt waar het transcriberen van een partituur seconden kost.
@@ -1751,6 +1759,7 @@ Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchro
 - **Een nieuwe afbeelding:** klikken op de afbeeldingsknop rechtsboven opent in elke scène een menu met dezelfde drie keuzes als in de volledige weergave (**Een nieuwe afbeelding maken**, **Een nieuwe afbeelding maken met een nieuwe prompt** en **De standaardachtergrond gebruiken**). Het toont live status tijdens het genereren, pulseert tot de nieuwe afbeelding het overneemt, werkt op volledig scherm en wist de hoes direct bij het terugzetten op de standaardachtergrond.
 - **Tekst op het scherm:** druk op **Shift+L** of klik op **Tekst** om het losse, scrollbare tekstpaneel te tonen of te verbergen. Sleep het aan de balk bovenaan uit de weg; het blijft waar je het neerzet, en dubbelklikken op de balk zet het terug.
 - **Lint van de minispeler:** zolang de volledige visualizer dicht is, speelt een reactieve minivisualizer met dubbele golf in de onderste transportbalk. Zet hem aan of uit in **Instellingen → Weergave**.
+- **Karaoke-visualizer en gesynchroniseerd tekstpaneel:** kies **Karaoke** in de bovenste balk voor een 3-regelig meezingpodium met vloeiende fade-in en fade-out van de actieve regel, een voortgangsbalk en een 4-punts aftelling op basis van de partituur en gedetecteerde tellen. Werkt zowel op karaokebegeleiding als op gewone gezongen nummers en covers. In de andere scènes licht het zwevende **Tekst**-paneel de gezongen regel eveneens automatisch op en scrolt mee.
 
 ### Afspeellijsten en favorieten {#playlists-liked-songs}
 

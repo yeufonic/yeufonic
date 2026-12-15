@@ -949,6 +949,14 @@ repertorio, o da repertori diversi.
 
 Anche un take può avere la sua cover: nella finestra **Salva**, **Usa come registrazione** lo rende una registrazione, così come suona, con partitura e testo, senza rifare nulla. Compare in **Dai take** nel selettore delle registrazioni, per una cover o uno strumentale, subito pronta. Cantalo in un altro stile, con un LoRA, una voce registrata o un testo nuovo sulla stessa melodia. Take e registrazione condividono un file, quindi niente spazio in più, ed eliminarne uno lascia l’altro. Un take cantato senza partitura non ne ha da portare: premi prima **Trascrivi**.
 
+### Basi karaoke (sperimentale) {#karaoke-backing-tracks-experimental}
+
+In modalità **Cover**, attiva **Base karaoke** per renderizzare un accompagnamento senza voce solista con l’adattatore strumentale, mantenendo intatti testo e note vocali nel piano roll e nel visualizzatore.
+
+- **Guida melodica karaoke:** scegli quanto la linea vocale guida l’accompagnamento: **Battere + spinta nel ritornello**, **1° battito di ogni battuta**, **Battiti alternati (1 e 3)**, **Naturale (melodia guida completa)** o **Naturale (un'ottava sotto)**.
+- **Filtro:** i take karaoke compaiono sotto il filtro **Karaoke** nella libreria (separati dalle cover normali), nello spazio corrente e in tutti gli spazi.
+- **Visualizzazione sincronizzata:** apri il visualizzatore a schermo intero (`V`) e scegli la scena **Karaoke** per seguire il testo sulla base.
+
 ### Estrarre il testo {#extracting-the-lyrics}
 
 **Estrai il testo**, accanto a *Trascrivi*, scrive ciò che canta la registrazione: separa la voce, la ascolta e mette i versi sotto le sezioni della partitura. Si fa su richiesta invece che a ogni trascrizione, perché richiede un paio di minuti dove trascrivere una partitura richiede secondi.
@@ -1751,6 +1759,7 @@ Il palco mostra visualizzazioni audio in tempo reale sincronizzate con la riprod
 - **Un'immagine nuova:** cliccare il pulsante immagine in alto a destra, in ogni scena, apre un menu con le stesse tre scelte della vista intera (**Fai una nuova immagine**, **Fai una nuova immagine con un nuovo prompt** e **Usa lo sfondo predefinito**). Mostra lo stato in tempo reale durante la generazione, pulsa finché la nuova immagine subentra, funziona a schermo intero e rimuove subito la copertina quando si ripristina lo sfondo predefinito.
 - **Testo sullo schermo:** premi **Shift+L** o clicca **Testo** per mostrare o nascondere il pannello del testo indipendente e scorrevole. Trascinalo per la barra in alto per spostarlo; resta dove lo metti, e un doppio clic sulla barra lo rimette a posto.
 - **Nastro del mini-lettore:** mentre il visualizzatore completo è chiuso, un mini-visualizzatore reattivo a doppia onda suona dentro la barra di trasporto in basso. Si attiva o disattiva in **Impostazioni → Aspetto**.
+- **Visualizzatore Karaoke e pannello testi sincronizzato:** scegli **Karaoke** nella barra superiore per un palco a 3 righe con dissolvenza morbida in entrata e uscita della riga attiva, barra di avanzamento e conto alla rovescia a 4 punti sincronizzati con la partitura e i battiti rilevati. Funziona sia sulle basi karaoke sia su brani e cover con voce. Nelle altre scene, anche il pannello flottante **Testo** evidenzia e segue automaticamente il canto.
 
 ### Playlist e preferiti {#playlists-liked-songs}
 

@@ -945,6 +945,14 @@ obra, ou de obras diferentes.
 
 Também pode fazer uma versão de um take: na janela **Guardar**, **Usar como gravação** transforma-o numa gravação, tal como toca, com partitura e letra, sem correr nada de novo. Aparece em **De takes** no seletor de gravações, para uma versão ou um instrumental, pronta de imediato. Cante-o noutro estilo, com um LoRA, uma voz gravada ou letra nova na mesma melodia. O take e a gravação partilham um ficheiro, por isso não ocupa espaço extra, e apagar um deixa o outro. Um take cantado sem partitura não tem uma para trazer: carregue primeiro em **Transcrever**.
 
+### Bases de karaoke (experimental) {#karaoke-backing-tracks-experimental}
+
+No modo **Cover**, ative **Base de karaoke** para renderizar um acompanhamento sem voz principal usando o adaptador instrumental, mantendo a letra completa e as notas vocais intactas no piano roll e no visualizador.
+
+- **Guia melódico de karaoke:** escolha quanto a linha vocal orienta o acompanhamento: **Tempo forte + reforço no refrão**, **1.º tempo de cada compasso**, **Tempos alternados (1 e 3)**, **Natural (melodia guia completa)** ou **Natural (uma oitava abaixo)**.
+- **Filtro:** takes de karaoke aparecem no filtro **Karaoke** da biblioteca (separados das covers normais), no espaço atual e em todos os espaços.
+- **Visualização sincronizada:** abra o visualizador em ecrã inteiro (`V`) e escolha a cena **Karaoke** para seguir a letra sobre a base.
+
 ### Extrair a letra {#extracting-the-lyrics}
 
 **Extrair a letra**, ao lado de *Transcrever*, escreve o que a gravação canta: separa o vocal, escuta e coloca as linhas sob as secções da partitura. É feito quando você pede, não a cada transcrição, porque leva alguns minutos onde transcrever uma partitura leva segundos.
@@ -1745,6 +1753,7 @@ O palco mostra visualizações de áudio em tempo real sincronizadas com a repro
 - **Uma imagem nova:** clicar no botão de imagem no canto superior direito, em cada cena, abre um menu com as mesmas três opções da vista completa (**Fazer uma imagem nova**, **Fazer uma imagem nova com um prompt novo** e **Usar o fundo padrão**). Mostra o estado em tempo real enquanto gera, pulsa até a nova imagem assumir, funciona em ecrã inteiro e limpa de imediato a arte ao repor o fundo padrão.
 - **Letra na ecrã:** prima **Shift+L** ou clique em **Letra** para mostrar ou esconder o painel de letra independente e rolável. Arraste-o pela barra de cima para tirá-lo do caminho; ele fica onde você o puser, e um clique duplo na barra o devolve ao lugar.
 - **Fita do miniplayer:** enquanto o visualizador completo está fechado, um minivisualizador reativo de onda dupla toca dentro da barra de transporte de baixo. Liga e desliga em **Definições → Aparência**.
+- **Visualizador Karaoke e painel de letras sincronizadas:** escolha **Karaoke** na barra superior para um palco de 3 linhas com entrada e saída suaves na linha ativa, barra de progresso e contagem decrescente de 4 pontos sincronizada com a partitura e os tempos detetados. Funciona tanto em bases de karaoke como em músicas e covers com voz. Nas outras cenas, o painel flutuante de **Letra** também destaca e segue o canto automaticamente.
 
 ### Playlists e curtidas {#playlists-liked-songs}
 

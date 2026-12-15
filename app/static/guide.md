@@ -488,7 +488,7 @@ The length of a song is set by its plan, and the render follows the plan's lengt
   tune cannot gain sections or notes, so if your words have more sections than the tune does, or far more or far fewer
   syllables than it has notes (long lines on a tune made for short ones, or short lines on one made for long ones), the
   tick clears itself and a new plan is written, with a line saying why. See [Same tune, new words](#same-tune-new-words).
-- **Filter the library.** The **Song**, **Cover** and **Instrumental** toggles beside the filters show only those
+- **Filter the library.** The **Song**, **Cover**, **Instrumental** and **Karaoke** toggles beside the filters show only those
   kinds in the open space; pick more than one, or none for every kind.
 
 ---
@@ -1030,6 +1030,19 @@ work, or from different ones.
 ### Covering one of your own takes
 
 A take can be covered too: in its **Save** dialog, **Use as a recording** makes it a recording, as it plays, with its score and its words, and nothing runs again. It is listed under **From takes** in the recording picker, for a cover or an instrumental, ready at once. Sing it in another style, with a LoRA, a recorded voice or new words over the same tune. The take and the recording share one file, so it takes no extra space, and deleting one leaves the other. A take sung with no score has none to bring: press **Transcribe** first.
+
+### Karaoke backing tracks (experimental)
+
+In **Cover** mode, tick **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer.
+
+- **Karaoke melody guide:** choose how strongly the original vocal line guides the backing:
+  - **Downbeat + chorus lift:** one anchor note on beat 1 in verses, bridges and outros, lifting to beats 1 and 3 in choruses.
+  - **1st beat of each bar:** minimal beat-1 anchor across the whole track.
+  - **Alternating beats (1 & 3):** steady half-bar pulse across verses and choruses, easing back in the outro.
+  - **Natural (full guide melody):** moves the full vocal melody onto an instrument (existing instrumental riffs stay untouched).
+  - **Natural (octave down):** moves the full vocal melody down one octave into the accompaniment register.
+- **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Cover** takes), both in the active space and across all spaces.
+- **Sing-along display:** open the full-screen visualizer (`V`) and choose the **Karaoke** scene to preview synced lyrics against the backing track.
 
 ### Extracting the lyrics
 
@@ -1676,7 +1689,7 @@ offers your last few searches that found something: click one, or pick it with t
 
 | Control | What it does |
 |---|---|
-| **Song**, **Cover**, **Instrumental** | Show takes of those kinds: light one or more, or none for every kind. |
+| **Song**, **Cover**, **Instrumental**, **Karaoke** | Show takes of those kinds: light one or more, or none for every kind. |
 | **Starred** | Shows only starred takes; click it again to show them all. |
 | The layout icons | Wider **comfy** cards with more of the prompt, or narrower **compact** ones; the **whole width** of the window or a centred column; every take **folded** down to its head line. The ones in use are lit green; hover over an icon to read what a click does. |
 
@@ -2020,7 +2033,7 @@ Press **Visualizer** on the transport bar (or press **V**) to launch the full-sc
 
 The stage renders real-time audio visualisations synchronized with playback:
 
-- **Visualizer Modes:** Choose from eleven distinct visualizer engines from the top toolbar:
+- **Visualizer Modes:** Choose from twelve distinct visualizer engines from the top toolbar:
   - *Yeufonic:* The mark itself, breathing — the tile glowing with the bass and expanding on the beat, each fork arm a meter with its own half of the spectrum, and the green dot flaring on the beat.
   - *Waveform Ribbon:* Floating harmonic dual-ribbon reactive waves.
   - *Aurora Borealis:* Undulating curtains of ethereal northern lights reacting to mid and high frequencies.
@@ -2030,13 +2043,14 @@ The stage renders real-time audio visualisations synchronized with playback:
   - *Liquid Warp:* Fluid harmonic wave displacement surface.
   - *Particle Swarm:* Gravitational particle clusters that scatter on percussive hits.
   - *Hi-Fi Spectrum Bars:* Multi-band equalizer spectrum analyzer with physical floating peak decay caps.
+  - *Karaoke:* A 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced progress bar along the active line, and 4-dot vocal entry countdowns synced to the take's score and detected beats. Works on both karaoke backing tracks and normal rendered songs or covers with vocals.
   - *Artwork:* The take's picture, large, with its title under it, over a soft copy of itself that moves with the music. A take with no picture shows the Yeufonic scene until one is made.
   - *None:* The take's picture alone, still, on a dark ground, or the Yeufonic mark where it has none. Nothing moves, for a computer that struggles with the other scenes.
-- **Behind the scenes:** the Artwork, Yeufonic, Mandala, Grid, Liquid and Bars scenes play over the take's picture, softly moving with the music, where the take has one. Something can move over it too, in the picture's own colours: *Breath* (the picture alone), *Light rays* turning from the middle, *Ripples* sent out on the beat, *Drifting colour*, *Depth* (more copies of the picture turning against each other) or a *Spectrum halo*. Each scene starts with its own (drifting colour behind Artwork, the halo behind Mandala, rays behind Grid, ripples behind Liquid, the picture alone behind Yeufonic and Bars); press **B** to step through them, and the scene keeps your choice.
-- **The waveform:** under the Yeufonic and Artwork scenes, the take's waveform shows how far the song has played; click it to jump there.
+- **Behind the scenes:** the Artwork, Yeufonic, Karaoke, Mandala, Grid, Liquid and Bars scenes play over the take's picture, softly moving with the music, where the take has one. Something can move over it too, in the picture's own colours: *Breath* (the picture alone), *Light rays* turning from the middle, *Ripples* sent out on the beat, *Drifting colour*, *Depth* (more copies of the picture turning against each other) or a *Spectrum halo*. Each scene starts with its own (drifting colour behind Artwork, the halo behind Mandala, rays behind Grid, ripples behind Liquid, the picture alone behind Yeufonic, Karaoke and Bars); press **B** to step through them, and the scene keeps your choice.
+- **The waveform:** under the Yeufonic, Artwork and Karaoke scenes, the take's waveform shows how far the song has played; click it to jump there.
 - **Album Artwork & Vinyl Dynamics:** Displays the take's Hipgnosis-style album cover in an interactive 3D sleeve that tilts and orbits with pointer movement. A realistic vinyl record spins at 33⅓ RPM and slides out of the sleeve on bass hits, accompanied by holographic sheen and beat-reactive shockwave rings. Cycle modes with the **Artwork** button: *Sleeve*, *Aura* (ambient blurred background), or *Off*.
 - **A new picture:** clicking the picture button at the top right, in every scene, opens a menu with the same three choices as full view (**Make a new picture**, **Make a new picture with a new prompt**, and **Use the default background**). It shows live status while generating, pulses until the new picture takes over, works in fullscreen, and immediately clears the artwork when reset to the default background.
-- **Lyrics Display:** Press **Shift+L** or click **Lyrics** to toggle the independent, scrollable lyrics panel. Drag it by the bar at its top to move it out of the way; it stays where you put it, and a double-click on the bar puts it back.
+- **Lyrics Display:** Press **Shift+L** or click **Lyrics** to toggle the independent, scrollable lyrics panel. When the take has a timed score or LRC timestamps, the panel highlights and scrolls with the singing automatically. Drag it by the bar at its top to move it out of the way; it stays where you put it (clamped inside the window), and a double-click on the bar puts it back.
 - **Mini Player Ribbon:** While the full visualizer is closed, a reactive mini dual-wave visualizer ribbon plays inside the bottom transport bar. It can be toggled in **Settings → Appearance**.
 
 ### Playlists & Liked Songs
