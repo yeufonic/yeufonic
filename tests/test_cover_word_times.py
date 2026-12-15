@@ -496,3 +496,83 @@ def test_skipped_lines_are_not_shredded_into_random_words():
     for b in bars[1:4]:
         assert all(tok == "_" for tok in b), f"expected blank/held skipped bar, got {b}"
     assert bars[4] == ["gold", "moon", "calm", "shore"]
+
+
+def test_instrumental_break_hallucination_does_not_pull_outro_back():
+    """An isolated Whisper hallucination (like 'thank you') inside a long instrumental break must not pull
+    an unanchored Outro line backwards across the break onto the previous chorus's held notes."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% chorus\n"
+        "V: Vocal\n"
+        "c4d4e4f4|g4a4z8|\n"
+        "V: Ins\n"
+        "C16|D16|\n"
+        "% interlude\n"
+        "V: Vocal\n"
+        "z16|z16|z16|z16|z16|z16|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|G16|A16|\n"
+        "% outro\n"
+        "V: Vocal\n"
+        "c4d4z8|e4f4g4a4|\n"
+        "V: Ins\n"
+        "C16|D16|\n"
+    )
+    beats = [float(i) for i in range(44)]
+    # Chorus bars 0-1 (0..8s): "bright star shines on" (bar 1 has extra held/tail notes g4 a4 at 4..6s)
+    # Interlude bars 2-7 (8..32s): 24 seconds of vocal silence, with a Whisper hallucination "thank you" at 18-19s
+    # Outro bars 8-9 (32..40s): bar 8 has unanchored "you glow", bar 9 has heard "home safe warm night"
+    heard = [
+        [0.0, 0.8, "bright"], [1.0, 1.8, "star"], [2.0, 2.8, "shines"], [3.0, 3.8, "on"],
+        [18.0, 18.8, "thank"], [19.0, 19.8, "you"],
+        [36.0, 36.8, "home"], [37.0, 37.8, "safe"], [38.0, 38.8, "warm"], [39.0, 39.8, "night"],
+    ]
+    lyrics = (
+        "[Chorus]\n"
+        "bright star shines on\n\n"
+        "[Outro]\n"
+        "you glow\n"
+        "home safe warm night\n"
+    )
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_lines = [ln for ln in fitted.splitlines() if ln.startswith("w:")]
+    assert len(w_lines) == 2
+    chorus_w, outro_w = w_lines[0], w_lines[1]
+    assert "you" not in chorus_w.lower() and "glow" not in chorus_w.lower()
+    assert "you" in outro_w.lower() and "glow" in outro_w.lower()
+
+
+def test_single_line_not_torn_across_multi_beat_rest():
+    """A two-word lyric line stays together on one side of a multi-beat rest even when a long word span
+    overlaps a note on the far side of the rest."""
+    abc = (
+        "X:1\nM:4/4\nL:1/16\nQ:1/4=60\n"
+        "V: Vocal\nV: Ins\nK:C\n"
+        "% chorus\n"
+        "V: Vocal\n"
+        "c4d4e4f4|z4g2a2z8|z4b4z8|c4d4e4f4|\n"
+        "V: Ins\n"
+        "C16|D16|E16|F16|\n"
+    )
+    beats = [float(i) for i in range(20)]
+    # Bar 0 (0..4s): "red sky blue sea"
+    # Bar 1 has g2 at 5.0s, a2 at 5.5s, then 12 sixteenths (3 beats!) of rest until b4 at 9.0s in bar 2
+    # Whisper hears "stay" at 4.9-5.3s and "here" with a long stretched span 6.2-9.1s
+    # Bar 3 (12..16s): "gold moon calm shore"
+    heard = [
+        [0.0, 0.8, "red"], [1.0, 1.8, "sky"], [2.0, 2.8, "blue"], [3.0, 3.8, "sea"],
+        [4.9, 5.3, "stay"], [6.2, 9.1, "here"],
+        [12.0, 12.8, "gold"], [13.0, 13.8, "moon"], [14.0, 14.8, "calm"], [15.0, 15.8, "shore"],
+    ]
+    lyrics = (
+        "[Chorus]\n"
+        "red sky blue sea\n"
+        "stay here\n"
+        "gold moon calm shore\n"
+    )
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats})
+    w_line = next(ln for ln in fitted.splitlines() if ln.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert bars[1] == ["stay", "here"], f"expected 'stay here' kept together before rest, got bars={bars}"

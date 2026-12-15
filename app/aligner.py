@@ -5,6 +5,7 @@ synthesizes sung vocals with syllable timing and pitch accuracy.
 """
 from __future__ import annotations
 
+import bisect
 import logging
 import re
 from typing import Any
@@ -1103,13 +1104,17 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
     if not pairs:
         return 0
     times = [seconds(g["start"]) for g in groups]
-    # Discard isolated one-word matches that fall well outside the score's vocal note span (such as a stray ad-lib
-    # or repeated outro past the end of the score).
-    t_lo, t_hi = times[0] - 4.0, times[-1] + 4.0
+    # Discard isolated one-word matches that fall well away from every vocal note (such as a stray ad-lib
+    # past the end of the score, or a Whisper silence hallucination in an instrumental break).
     filtered = []
     for idx, (a, b) in enumerate(pairs):
         st = said[b][0]
-        if st < t_lo or st > t_hi:
+        pos = bisect.bisect_left(times, st)
+        nearest = min(
+            abs(st - times[pos]) if pos < len(times) else float("inf"),
+            abs(st - times[pos - 1]) if pos > 0 else float("inf"),
+        )
+        if nearest > 4.0:
             near_prev = idx > 0 and (a - pairs[idx - 1][0] <= 2 and b - pairs[idx - 1][1] <= 2)
             near_next = idx + 1 < len(pairs) and (pairs[idx + 1][0] - a <= 2 and pairs[idx + 1][1] - b <= 2)
             if not (near_prev or near_next):
@@ -1290,8 +1295,18 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         if fw is not None:
             fs[0] = fw[0] + cur["out"]
             ts[0] = 2
+        same_line_next = s < S and flat[s]["line"] == cur["line"]
+        same_sec_next = s < S and owners is not None and owners[flat[s]["line"]] == owners[cur["line"]]
         for n in range(1, N + 1):
-            skip = fs[n - 1] + gap
+            skip_pen = gap
+            if same_line_next and not cur["punct"]:
+                if rest_a[n - 1] >= 16:
+                    skip_pen += 1.10
+                elif rest_a[n - 1] >= 8:
+                    skip_pen += 0.80
+            elif same_sec_next and rest_a[n - 1] >= 48:
+                skip_pen += 1.20
+            skip = fs[n - 1] + skip_pen
             if at is None:
                 t_cost = 0.0
             elif we is not None:
@@ -1311,8 +1326,15 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 p_cost += 0.06
             if le and rest_a[n - 1] < 1:
                 p_cost += 0.06
-            if not le and not punct and rest_a[n - 1] >= 4:
-                p_cost += 0.35
+            if not le and not punct:
+                if rest_a[n - 1] >= 16:
+                    p_cost += 1.10
+                elif rest_a[n - 1] >= 8:
+                    p_cost += 0.80
+                elif rest_a[n - 1] >= 4:
+                    p_cost += 0.35
+            if same_sec_next and rest_a[n - 1] >= 48:
+                p_cost += 1.20
             if jp:
                 if rest_b[n - 1] >= 4:
                     p_cost += 0.80

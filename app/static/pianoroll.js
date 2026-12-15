@@ -3993,7 +3993,11 @@
       // as optional words (inParen = true) so sung echoes with transcribed notes show in parentheses while spoken
       // lines over rests drop cleanly (matching aligner.place_heard_words).
       var lines = [];
-      sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s) { lines = lines.concat(s.lines); });
+      var owners = [];
+      sungSections(extractLyricsSections(lyricsText || '')).forEach(function (s, si) {
+        lines = lines.concat(s.lines);
+        for (var oi = 0; oi < s.lines.length; oi++) { owners.push(si); }
+      });
       var words = [];
       lines.forEach(function (line, li) {
         var lineWords = [];
@@ -4250,7 +4254,17 @@
       var filtered = [];
       for (var pi = 0; pi < pairs.length; pi++) {
         var stTime = said[pairs[pi][1]].t;
-        if (stTime < tLo || stTime > tHi) {
+        // Binary search for nearest vocal note to discard isolated hallucinations inside instrumental breaks too.
+        var bLo = 0, bHi = noteTimes.length;
+        while (bLo < bHi) {
+          var bMid = (bLo + bHi) >> 1;
+          if (noteTimes[bMid] < stTime) { bLo = bMid + 1; } else { bHi = bMid; }
+        }
+        var nearestDist = Math.min(
+          bLo < noteTimes.length ? Math.abs(stTime - noteTimes[bLo]) : Infinity,
+          bLo > 0 ? Math.abs(stTime - noteTimes[bLo - 1]) : Infinity
+        );
+        if (nearestDist > 4.0) {
           var nearPrev = pi > 0 && (pairs[pi][0] - pairs[pi - 1][0] <= 2 && pairs[pi][1] - pairs[pi - 1][1] <= 2);
           var nearNext = pi + 1 < pairs.length && (pairs[pi + 1][0] - pairs[pi][0] <= 2 && pairs[pi + 1][1] - pairs[pi][1] <= 2);
           if (!nearPrev && !nearNext) { continue; }
@@ -4435,8 +4449,17 @@
         var whole = curS.out !== null ? f[curS.from] : null;
         if (whole) { f[s][0] = whole[0] + curS.out; took[s][0] = 2; }
         var atS = curS.at, weS = curS.we, wtS = curS.weight, ls = curS.lineStart, le = curS.lineEnd, punct = curS.punct, jp = curS.joinsPrev;
+        var sameLineNext = s < S && sylls[s].line === curS.line;
+        var sameSecNext = s < S && owners[sylls[s].line] === owners[curS.line];
         for (n = 1; n <= N; n++) {
-          var skip = f[s][n - 1] + gap;
+          var skipPen = gap;
+          if (sameLineNext && !punct) {
+            if (restAfter[n - 1] >= 16) { skipPen += 1.10; }
+            else if (restAfter[n - 1] >= 8) { skipPen += 0.80; }
+          } else if (sameSecNext && restAfter[n - 1] >= 48) {
+            skipPen += 1.20;
+          }
+          var skip = f[s][n - 1] + skipPen;
           var tCost = 0;
           if (atS !== undefined) {
             var nt = noteTimes[n - 1];
@@ -4453,7 +4476,12 @@
           var pCost = curS.skippedBlock ? 0.05 : 0;
           if (ls && restBefore[n - 1] < 2 && !startsBar[n - 1]) { pCost += 0.06; }
           if (le && restAfter[n - 1] < 1) { pCost += 0.06; }
-          if (!le && !punct && restAfter[n - 1] >= 4) { pCost += 0.35; }
+          if (!le && !punct) {
+            if (restAfter[n - 1] >= 16) { pCost += 1.10; }
+            else if (restAfter[n - 1] >= 8) { pCost += 0.80; }
+            else if (restAfter[n - 1] >= 4) { pCost += 0.35; }
+          }
+          if (sameSecNext && restAfter[n - 1] >= 48) { pCost += 1.20; }
           if (jp) {
             if (restBefore[n - 1] >= 4) { pCost += 0.80; }
             else if (restBefore[n - 1] >= 2) { pCost += 0.35; }
