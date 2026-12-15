@@ -140,8 +140,11 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     assert page.locator("#roll-match-lyrics").inner_text() == "Match Lyrics"
     page.route("**/heard-words**", lambda route: route.fulfill(status=404, json={"detail": "no words heard in this recording"}))
     page.click("#roll-match-lyrics")
-    page.wait_for_function(f"() => ({sung})()[0] === 'Lights'", timeout=10000)
-    assert page.locator("#roll-match-lyrics").inner_text() == "Matched to Melody"
+    page.wait_for_function(
+        "() => document.getElementById('roll-match-lyrics').textContent.trim() === 'Matched to Melody'",
+        timeout=10000,
+    )
+    assert page.evaluate(sung)[0] == "Lights"
 
 
 def test_the_same_recording_under_another_name_can_take_that_name(page, app_server, recording, tmp_path):
