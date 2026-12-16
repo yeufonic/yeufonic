@@ -523,6 +523,62 @@ def test_karaoke_score_modes_keep_riffs_and_thin_vocal_bars():
     assert instrumental._shift_bar_octave_down('[M:3/4]c\'4^f4G4B,4B,,4') == '[M:3/4]c4^F4G,4B,,4B,,4'
 
 
+def test_karaoke_zero_melody_bass_and_chords_only_modes():
+    assert instrumental.KARAOKE_DEFAULT == "bass_chorus"
+
+    # chords_only: Vocal converted to chord-bearing rests; Ins riffs and empty Z2| untouched
+    co = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="chords_only")
+    assert instrumental.sings(co) == 0
+    assert score.problems(co, instrumental=True) == []
+    assert "G4B4e4g4|a4e4c4A4|" in co
+    assert '"Eb"z16|"Bb"z16|' in co
+    assert '"Ab"z8"Eb"z8|"Bb"z16|' in co
+    assert co.count("\nZ2|\n") == 3
+
+    # bass_held: sustained octave-3 chord roots with zero rests, preserving riffs
+    bh = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="bass_held")
+    assert instrumental.sings(bh) == 0
+    assert score.problems(bh, instrumental=True) == []
+    assert "G4B4e4g4|a4e4c4A4|" in bh
+    assert "E,16|B,16|" in bh
+    assert "A,8E,8|B,16|" in bh
+    assert "E,16|E,16|" in bh
+
+    # bass_chorus: matches bass_held in verse/outro; splits single-chord chorus bars root + fifth
+    bc = instrumental.karaoke_score(KARAOKE_SAMPLE, mode="bass_chorus")
+    assert instrumental.sings(bc) == 0
+    assert score.problems(bc, instrumental=True) == []
+    assert "G4B4e4g4|a4e4c4A4|" in bc
+    assert "E,16|B,16|" in bc
+    assert "A,8E,8|B,8F8|" in bc
+    assert "E,16|E,16|" in bc
+
+    # Slash chords and key-aware octave-3 root + fifth spelling in K:E and K:F
+    slash_sample = """X:1
+T:
+M:4/4
+L:1/16
+Q:1/4=105
+V: Vocal
+V: Ins
+K:E
+% verse
+V: Vocal
+"C#m"G4z4"A"z4"A/B"z4|"F#m"A16|
+V: Ins
+Z2|
+% chorus
+V: Vocal
+"F#m"A8"A"A8|"B"B16|
+V: Ins
+Z2|
+"""
+    bc_slash = instrumental.karaoke_score(slash_sample, mode="bass_chorus")
+    assert instrumental.sings(bc_slash) == 0
+    assert "C,8A,4B,4|F,16|" in bc_slash
+    assert "F,8A,8|B,8F8|" in bc_slash
+
+
 def test_karaoke_style_strips_vocalist_and_phrasing_tags():
     raw = "warm piano ballad, lush strings, emotive male vocalist, conversational phrasing, breathy female vocal"
     cleaned = instrumental.karaoke_style(raw)
@@ -580,6 +636,34 @@ def test_karaoke_cover_api_and_render_graph(client, monkeypatch):
 
     bad = client.post("/api/takes", json={"source_id": "rec1", "abc": KARAOKE_SAMPLE, "karaoke": "bogus"})
     assert bad.status_code == 400
+
+
+def test_karaoke_new_modes_api_and_render_graph(client, monkeypatch):
+    engine_ready(monkeypatch)
+    a_recording(KARAOKE_SAMPLE)
+    for mode, expected_chorus in (
+        ("bass_chorus", "A,8E,8|B,8F8|"),
+        ("bass_held", "A,8E,8|B,16|"),
+        ("chords_only", '"Ab"z8"Eb"z8|"Bb"z16|'),
+    ):
+        made = client.post("/api/takes", json={
+            "source_id": "rec1",
+            "title": f"Sample {mode}",
+            "style": "warm acoustic piano, lush strings",
+            "lyrics": "[Verse]\nHello world\n\n[Chorus]\nSing along now",
+            "abc": KARAOKE_SAMPLE,
+            "karaoke": mode,
+        })
+        assert made.status_code == 200, made.text
+        tid = made.json()["id"]
+        take = one("SELECT * FROM takes WHERE id = ?", (tid,))
+        assert take["karaoke"] == mode
+        graph = jobs.build_render_graph(take)
+        node = graph["11"]["inputs"]
+        assert instrumental.sings(node["abc"]) == 0
+        assert expected_chorus in node["abc"]
+        assert graph["20"]["inputs"]["lora_name"] == config.INSTRUMENTAL_LORA
+        drain()
 
 
 def test_karaoke_filter_separates_karaoke_from_covers_in_space_and_globally(client):

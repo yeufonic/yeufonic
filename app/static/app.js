@@ -2010,8 +2010,8 @@ function saveForm() {
     data.seed_fixed = $('seed-fixed').checked;
     data.realaudio = $('realaudio').checked;
     data.normalise = normaliseWanted();
-    data.karaoke_on = $('karaoke-on') ? $('karaoke-on').checked : false;
-    data.karaoke_mode = $('karaoke-mode') ? $('karaoke-mode').value : 'chorus_lift';
+    data.karaoke_on = isKaraokeOn();
+    data.karaoke_mode = $('karaoke-mode') ? karaokeSelectValue($('karaoke-mode').value) : KARAOKE_DEFAULT;
     data.source = $('source-select') ? $('source-select').value : '';
     data.style_lora = $('style-lora') ? $('style-lora').value : '';
     data.style_lora_model = $('style-lora-model') ? $('style-lora-model').value : '1';
@@ -2055,8 +2055,8 @@ function loadForm() {
   if (typeof data.realaudio === 'boolean') { $('realaudio').checked = data.realaudio; }
   else { $('realaudio').checked = true; }
   if ($('normalise')) { $('normalise').checked = data.normalise === true; }
-  if ($('karaoke-on')) { $('karaoke-on').checked = data.karaoke_on === true; }
-  if ($('karaoke-mode') && KARAOKE_LABELS[data.karaoke_mode]) { $('karaoke-mode').value = data.karaoke_mode; }
+  setKaraokeOn(data.karaoke_on === true);
+  if ($('karaoke-mode') && data.karaoke_mode) { $('karaoke-mode').value = karaokeSelectValue(data.karaoke_mode); }
   // The list arrives from the server, so the name is held until it exists.
   if (typeof data.source === 'string') { State.wantedSource = data.source; }
   if (data.lora_trigger) { State.loraTrigger = data.lora_trigger; }
@@ -8672,18 +8672,49 @@ function defaultInterpretation(mode) {
   return (mode || State.mode) === 'cover' ? 'standard' : 'wide';
 }
 
+var KARAOKE_DEFAULT = 'bass_chorus';
 var KARAOKE_LABELS = {
-  chorus_lift: 'Downbeat + chorus lift',
+  bass_chorus: 'Bass & chorus lift',
+  bass_held: 'Steady bass',
+  chords_only: 'Chords only',
+  chorus_lift: 'Steady',
+  full: 'Natural (melody)',
+  full_low: 'Natural (octave down)',
   beat_1: '1st beat of each bar',
-  half_bar: 'Alternating beats (1 & 3)',
-  full: 'Natural (full guide melody)',
-  full_low: 'Natural (octave down)'
+  half_bar: 'Alternating beats (1 & 3)'
 };
 
-function karaokeWanted() {
-  if (State.mode !== 'cover' || !$('karaoke-on') || !$('karaoke-on').checked) { return ''; }
+function karaokeSelectValue(mode) {
+  if (!mode || !Object.prototype.hasOwnProperty.call(KARAOKE_LABELS, mode)) {
+    return KARAOKE_DEFAULT;
+  }
   var sel = $('karaoke-mode');
-  return (sel && KARAOKE_LABELS[sel.value]) ? sel.value : 'chorus_lift';
+  if (sel && sel.options) {
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === mode) { return mode; }
+    }
+    return KARAOKE_DEFAULT;
+  }
+  return mode;
+}
+
+function isKaraokeOn() {
+  var btn = $('karaoke-on');
+  return Boolean(btn && btn.getAttribute('aria-pressed') === 'true');
+}
+
+function setKaraokeOn(flag) {
+  var btn = $('karaoke-on');
+  if (!btn) { return; }
+  var on = Boolean(flag);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.classList.toggle('active', on);
+}
+
+function karaokeWanted() {
+  if (State.mode !== 'cover' || !isKaraokeOn()) { return ''; }
+  var sel = $('karaoke-mode');
+  return sel ? karaokeSelectValue(sel.value) : KARAOKE_DEFAULT;
 }
 
 function paintKaraoke() {
@@ -8691,15 +8722,19 @@ function paintKaraoke() {
   if (!field) { return; }
   var cover = State.mode === 'cover';
   field.style.display = cover ? '' : 'none';
-  var cb = $('karaoke-on');
+  var btn = $('karaoke-on');
   var sel = $('karaoke-mode');
   var hint = $('karaoke-hint');
   var canInst = State.options.instrumental !== false;
-  if (cb) {
-    cb.disabled = !canInst;
-    if (!canInst) { cb.checked = false; }
+  if (btn) {
+    btn.disabled = !canInst;
+    if (!canInst) { setKaraokeOn(false); }
   }
-  var on = Boolean(cover && cb && cb.checked && canInst);
+  var on = Boolean(cover && isKaraokeOn() && canInst);
+  if (btn) {
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
   if (sel) { sel.classList.toggle('hidden', !on); }
   if (hint) {
     hint.classList.toggle('hidden', !on && canInst);
@@ -14939,11 +14974,9 @@ function selectTake(take) {
   if (take.normalise !== undefined && $('normalise')) {
     $('normalise').checked = Boolean(take.normalise);
   }
-  if ($('karaoke-on')) {
-    $('karaoke-on').checked = Boolean(take.karaoke);
-  }
+  setKaraokeOn(Boolean(take.karaoke));
   if ($('karaoke-mode')) {
-    $('karaoke-mode').value = (take.karaoke && KARAOKE_LABELS[take.karaoke]) ? take.karaoke : 'chorus_lift';
+    $('karaoke-mode').value = karaokeSelectValue(take.karaoke);
   }
   paintKaraoke();
   if (take.seed != null) {
@@ -15066,7 +15099,7 @@ async function startFresh() {
   State.formTake = null;
   $('title').value = '';
   setTitleSaveStatus('');
-  if ($('karaoke-on')) { $('karaoke-on').checked = false; }
+  setKaraokeOn(false);
   paintKaraoke();
   if (State.mode !== 'inst') {
     $('lyrics').value = '';
@@ -19741,7 +19774,12 @@ function wire() {
   });
   $('start-fresh').addEventListener('click', startFresh);
   if ($('karaoke-on')) {
-    $('karaoke-on').addEventListener('change', function () { paintKaraoke(); saveForm(); });
+    $('karaoke-on').addEventListener('click', function () {
+      if ($('karaoke-on').disabled) { return; }
+      setKaraokeOn(!isKaraokeOn());
+      paintKaraoke();
+      saveForm();
+    });
   }
   if ($('karaoke-mode')) {
     $('karaoke-mode').addEventListener('change', function () { saveForm(); });
