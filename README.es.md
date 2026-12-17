@@ -370,8 +370,8 @@ docker compose up --build
   carpeta `voice-loops` de la biblioteca (aquí `data/voice-loops`; en la instalación de Windows, dentro de su carpeta `data` salvo que
   `data_dir` indique otra), aparece con su nombre de archivo (FLAC, WAV, MP3, M4A, OGG u Opus).
 - **El entrenamiento espera su turno en la GPU**, como el de un LoRA, y muestra su progreso en la píldora de trabajos. Configuración →
-  *Entrenamiento de voces* fija con cuánto canto aprende una voz, durante cuántas pasadas y la arquitectura del entrenador (**HiFi-GAN**
-  o, de forma opcional, **RefineGAN**, pidiendo confirmación antes de descargar los pesos del entrenador); el lote se ajusta a la memoria
+  *Entrenamiento de voces* fija con cuánto canto aprende una voz, durante cuántas pasadas y la arquitectura del entrenador (**RefineGAN**
+  de forma predeterminada, pidiendo confirmación antes de descargar los pesos si se omitieron al instalar, o **HiFi-GAN**); el lote se ajusta a la memoria
   de la GPU. **Descargar voz** guarda una voz entrenada para dársela a alguien, e **Importar una voz…** añade una, o un modelo RVC/Applio
   de otra procedencia (su zip, o su `.pth` y su `.index` elegidos juntos). Una voz importada sin su índice
   puede recibirlo más tarde con **Añadir su índice…**, ya que Parecido se basa en él.

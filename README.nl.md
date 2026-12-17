@@ -369,8 +369,8 @@ docker compose up --build
   `voice-loops` van de bibliotheek gezet (hier `data/voice-loops`; in de Windows-installatie in de map `data` daarvan, tenzij
   `data_dir` een andere noemt), wordt op bestandsnaam getoond (FLAC, WAV, MP3, M4A, OGG of Opus).
 - **De training wacht op zijn beurt op de GPU**, net als die van een LoRA, en toont de voortgang in het taakpilletje. Instellingen →
-  *Stemtraining* bepaalt van hoeveel zang een stem leert, in hoeveel rondes en met welke trainerarchitectuur (**HiFi-GAN**
-  of optioneel **RefineGAN**, waarbij om bevestiging wordt gevraagd voordat de trainergewichten worden gedownload); de batchgrootte volgt het geheugen
+  *Stemtraining* bepaalt van hoeveel zang een stem leert, in hoeveel rondes en met welke trainerarchitectuur (**RefineGAN**
+  als standaard, waarbij om bevestiging wordt gevraagd voordat de gewichten worden gedownload als die bij de installatie zijn overgeslagen, of **HiFi-GAN**); de batchgrootte volgt het geheugen
   van de GPU. **Stem downloaden** slaat een getrainde stem op om aan iemand te geven, en **Stem importeren…** voegt er een toe, of een RVC-/Applio-
   model van elders (de zip, of de `.pth` en `.index` samen gekozen). Een stem die zonder index is geïmporteerd
   kan die later krijgen met **Index toevoegen…**, want Gelijkenis maakt er gebruik van.

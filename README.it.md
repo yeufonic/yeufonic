@@ -369,8 +369,8 @@ docker compose up --build
   cartella `voice-loops` della libreria (qui `data/voice-loops`; nell’installazione Windows, dentro la sua cartella `data` a meno che
   `data_dir` non ne indichi un’altra), compare con il suo nome di file (FLAC, WAV, MP3, M4A, OGG o Opus).
 - **L’addestramento aspetta il suo turno sulla GPU**, come quello di una LoRA, e mostra l’avanzamento nella pillola dei lavori. Impostazioni →
-  *Addestramento delle voci* stabilisce da quanto canto impara una voce, per quante passate e l’architettura di addestramento (**HiFi-GAN**
-  o l’opzionale **RefineGAN**, chiedendo conferma prima di scaricare i pesi di addestramento); il batch segue la
+  *Addestramento delle voci* stabilisce da quanto canto impara una voce, per quante passate e l’architettura di addestramento (**RefineGAN**
+  in modo predefinito, chiedendo conferma prima di scaricare i pesi se saltati in fase di installazione, oppure **HiFi-GAN**); il batch segue la
   memoria della GPU. **Scarica voce** salva una voce addestrata da dare a qualcuno, e **Importa una voce…** ne aggiunge una, o un modello
   RVC/Applio preso altrove (il suo zip, oppure i suoi `.pth` e `.index` scelti insieme). Una voce importata senza il suo indice
   può riceverlo più tardi con **Aggiungi il suo indice…**, dato che Somiglianza ne fa uso.

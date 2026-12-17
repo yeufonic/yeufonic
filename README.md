@@ -362,8 +362,8 @@ docker compose up --build
   library's `voice-loops` folder (`data/voice-loops` here; in the Windows install, inside its `data` folder unless
   `data_dir` names another), is listed by its file name (FLAC, WAV, MP3, M4A, OGG or Opus).
 - **Training waits its turn on the GPU**, as a LoRA's does, and shows its progress in the job pill. Settings →
-  *Voice Training* sets how much singing a voice learns from, how many passes, and the trainer architecture (**HiFi-GAN**
-  or optional **RefineGAN**, prompting before downloading trainer weights); the batch follows the GPU's
+  *Voice Training* sets how much singing a voice learns from, how many passes, and the trainer architecture (**RefineGAN**
+  by default, prompting before downloading weights if skipped at install, or **HiFi-GAN**); the batch follows the GPU's
   memory. **Download voice** saves a trained voice to give to someone, and **Import a voice…** adds one, or an RVC/Applio
   model from elsewhere (its zip, or its `.pth` and `.index` chosen together). A voice imported without its index
   can take it later with **Add its index…**, since Likeness draws on it.

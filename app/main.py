@@ -306,11 +306,12 @@ SETTINGS_SPEC: list[dict] = [
         "type": "select",
         "default": "refinegan",
         "options": [
-            {"value": "refinegan", "label": "RefineGAN 32k + Spin-v2 (asks before downloading)"},
-            {"value": "hifigan", "label": "Standard (HiFi-GAN 48k + ContentVec)"},
+            {"value": "refinegan", "label": "RefineGAN 32k + Spin-v2 (default)"},
+            {"value": "hifigan", "label": "HiFi-GAN 48k + ContentVec (portable RVC v2)"},
         ],
-        "help": "Standard produces portable 48 kHz RVC v2 voices using the built-in weights. RefineGAN 32k + Spin-v2 "
-                "improves vocal definition and phrasing on harder sections (asks before downloading ~674 MB of weights).",
+        "help": "RefineGAN 32k + Spin-v2 (default) improves vocal definition and phrasing on harder sections "
+                "(asks before downloading ~674 MB if skipped at install). HiFi-GAN 48k + ContentVec produces "
+                "portable 48 kHz RVC v2 voices using the built-in weights.",
     },
     {
         "key": "training.semantic_tokens",

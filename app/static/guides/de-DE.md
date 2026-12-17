@@ -68,7 +68,7 @@ Ein Take kann mit einer Stimme gesungen werden, die aus Aufnahmen von jemandem t
 
 Jede Aufnahme sagt, ob sie eine Stimme allein ist (**nur Gesang**, angehakt für das, was du hier aufgenommen hast) oder ein Song, der zuerst getrennt wird. Die Seite zählt den Gesang: etwa zehn Minuten über deinen Tonumfang sind reichlich, und schon eine kurze Aufnahme ergibt eine erkennbare Stimme. Dann drücke **Trainieren**.
 
-Das Training wartet, bis die GPU frei ist, und zeigt seinen Fortschritt in der Job-Anzeige und im Protokoll. **Erneut trainieren** trainiert mit den Aufnahmen, wie sie jetzt sind, oder mit den Songs des Korpus. **Woraus sie gelernt hat** bewahrt den getrennten Gesang jedes Songs und die trainierten Ausschnitte zum Anhören auf. Einstellungen → *Stimmentraining* legt fest, aus wie viel Gesang eine Stimme lernt, mit wie vielen Durchläufen und mit welcher Trainer-Architektur (**HiFi-GAN** oder optional **RefineGAN** unter der Applio-Engine; RefineGAN fragt vor dem Herunterladen seiner Trainer-Gewichte nach, falls diese noch nicht installiert sind).
+Das Training wartet, bis die GPU frei ist, und zeigt seinen Fortschritt in der Job-Anzeige und im Protokoll. **Erneut trainieren** trainiert mit den Aufnahmen, wie sie jetzt sind, oder mit den Songs des Korpus. **Woraus sie gelernt hat** bewahrt den getrennten Gesang jedes Songs und die trainierten Ausschnitte zum Anhören auf. Einstellungen → *Stimmentraining* legt fest, aus wie viel Gesang eine Stimme lernt, mit wie vielen Durchläufen und mit welcher Trainer-Architektur (**RefineGAN 32k + Spin-v2** standardmäßig, in den Installationsprogrammen angehakt und mit Rückfrage vor dem Herunterladen, falls übersprungen, oder **HiFi-GAN 48k + ContentVec** unter der Applio-Engine).
 
 #### Einstellungen einer Stimme {#settings-for-a-voice}
 
@@ -381,7 +381,7 @@ Tag ohne Zeilen darunter, wie `[Interlude]`, ist eine instrumentale Passage.
 - **Erweitert** (die Schaltfläche in der Kopfzeile): Diffusionsschritte, Dem Stil folgen/CFG, Vermeiden, Tonart fixieren, Tempo fixieren, die längste Partitur,
   Akkord-Haltegrenze, Bonus für Harmonie außerhalb, Abschnitte beginnen unterschiedlich, Ziellautheit und die Ausblendung am Ende. Siehe
   [Erweiterte Einstellungen](#advanced-settings).
-- **Mastering** (die Schaltfläche links davon, oder drücke **M**, wenn der Take Klang hat) öffnet das Mastering-Rack über dem Editor für den Take darin. Die Schaltfläche ist grün, solange das Rack verändert, wie der Take klingt. Wechsle in der Leiste unter der Kopfzeile zwischen den Bussen **Master** und **Gesang**, um den gesamten Mix zu formen oder den isolierten Gesang separat mit Live-Reglern für **Gesangspegel** (-12 bis +12 dB), **Hinterlegung** (-12 bis +6 dB) und einem reinen Live-**Solo**-Schalter zu bearbeiten (Takes mit aufgenommener Stimme behalten ihre Gesangs- und Begleithälften vor dem Mix automatisch; andere gesungene Takes nutzen getrennte Stems oder bieten **Stems erstellen** an). Die Module des Racks, der Reihe nach:
+- **Mastering** (die Schaltfläche links davon, oder drücke **M**, wenn der Take Klang hat) öffnet das Mastering-Rack über dem Editor für den Take darin. Die Schaltfläche ist grün, solange das Rack verändert, wie der Take klingt. Wechsle in der Leiste unter der Kopfzeile zwischen den Bussen **Master** und **Gesang**, um den gesamten Mix zu formen oder den isolierten Gesang separat mit Live-Reglern für **Gesangspegel** (-12 bis +12 dB), **Hinterlegung** (-12 bis +6 dB) und einem reinen Live-**Solo**-Schalter zu bearbeiten (Takes mit aufgenommener Stimme, einschließlich Takes mit Gesangsharmonie, behalten ihre Gesangs- und Begleithälften vor dem Mix automatisch; andere gesungene Takes nutzen getrennte Stems oder bieten **Stems erstellen** an). Die Module des Racks, der Reihe nach:
 
   1. Ein EQ im Stil des 1073
   2. Ein parametrischer Equalizer
@@ -1130,7 +1130,7 @@ Nutze kurze Durchgänge, um ein Rezept zu finden — Teile, Stimmung, Gefühl un
 
 **Ein Durchgang im Editor.** **Editor** an einem Durchgang öffnet den Editor darauf, mit allen Einstellungen wie beim Durchgang, seiner Partitur und der Längenbegrenzung aus den Einstellungen, damit du vor dem Erstellen eines Takes ändern kannst, was du willst. Sein Hauptknopf ist **Diese Partitur rendern** und behält Melodie und Akkorde des Durchgangs wie **Ganzer Song**; **Einen neuen Plan schreiben** auf der Partitur-Seite schreibt einen anderen Song. Was du dort machst, ist ein neuer Take im Bereich der Jam; der Durchgang bleibt unverändert im Rollverlauf, und das Schließen des Editors, ob mit oder ohne Take, führt zurück zur Jam, wie du sie verlassen hast. In der Jam eines Covers haben die Durchgänge kein **Editor**: Sie sind Songs seiner Melodie, keine Cover.
 
-**Tasten:** **Leertaste** spielt oder hält an, **Links / Rechts** springt 5 Sekunden, **Umschalt+Links / Umschalt+Rechts** wechselt zwischen Durchgängen im Roll-Verlauf, **Hoch / Runter** regelt die Lautstärke, **F** schaltet den Vollbildmodus um, **V** öffnet oder schließt den Visualizer, **L** öffnet die Protokolle, **?** zeigt die Tastenkürzel und **Esc** schließt zuerst offene Overlays und dann Jam. Ist **Sync** aktiviert, springen **0** direkt zum Seed und **1–9** direkt zu Durchgang #1–#9. Die Schaltfläche **Lyrics** in der Zeile **Vocals** öffnet den Texteditor für den nächsten Durchgang (kleine Anpassungen, die zum Metrum passen, behalten die Melodie bei **Roll**; komplette Textänderungen können bei einem gesperrten **Roll** zu unverständlichem Gesang führen und erfordern oft **Plan & Roll**, wodurch eine deutlich freiere Melodievariante des Seeds entsteht). Bei mehr als neun Durchgängen springen **Umschalt+0** bis **Umschalt+9** zu Durchgang #10 bis #19.
+**Tasten:** **Leertaste** spielt oder hält an, **Links / Rechts** springt 5 Sekunden, **Umschalt+Links / Umschalt+Rechts** wechselt zwischen Durchgängen im Roll-Verlauf, **Hoch / Runter** regelt die Lautstärke, **M** öffnet oder schließt das Mastering-Rack, **F** schaltet den Vollbildmodus um, **V** öffnet oder schließt den Visualizer, **L** öffnet die Protokolle, **?** zeigt die Tastenkürzel und **Esc** schließt zuerst offene Overlays und dann Jam. Ist **Sync** aktiviert, springen **0** direkt zum Seed und **1–9** direkt zu Durchgang #1–#9. Die Schaltfläche **Lyrics** in der Zeile **Vocals** öffnet den Texteditor für den nächsten Durchgang (kleine Anpassungen, die zum Metrum passen, behalten die Melodie bei **Roll**; komplette Textänderungen können bei einem gesperrten **Roll** zu unverständlichem Gesang führen und erfordern oft **Plan & Roll**, wodurch eine deutlich freiere Melodievariante des Seeds entsteht). Bei mehr als neun Durchgängen springen **Umschalt+0** bis **Umschalt+9** zu Durchgang #10 bis #19.
 
 ---
 
@@ -1780,6 +1780,7 @@ Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
 - **Ein neues Bild:** Ein Klick auf die Bild-Schaltfläche oben rechts öffnet in jeder Szene ein Menü mit denselben drei Möglichkeiten wie in der Vollansicht (**Ein neues Bild machen**, **Ein neues Bild mit neuem Prompt machen** und **Den Standardhintergrund verwenden**). Es zeigt während der Erzeugung den Live-Status an, pulsiert, bis das neue Bild übernimmt, funktioniert im Vollbild und entfernt das Artwork beim Zurücksetzen auf den Standardhintergrund sofort.
 - **Textanzeige:** Drücke **Shift+L** oder klicke **Text**, um das eigenständige, scrollbare Textfeld ein- und auszublenden. Zieh es an der Leiste oben aus dem Weg; es bleibt, wo du es hinlegst, und ein Doppelklick auf die Leiste legt es zurück.
 - **Mini-Player-Band:** Während der volle Visualizer geschlossen ist, spielt ein reaktives Mini-Doppelwellen-Band in der unteren Transportleiste. Es lässt sich in **Einstellungen → Darstellung** umschalten.
+- **Mastering-Rack im Visualizer:** Drücke jederzeit **M** im Visualizer, um das Mastering-Rack über der Bühne zu öffnen oder zu schließen; **Escape** schließt zuerst das Rack, bevor der Visualizer geschlossen wird.
 - **Karaoke-Visualizer und synchronisiertes Textfenster:** Wähle **Karaoke** in der oberen Leiste für eine 3-zeilige Mitsing-Bühne mit sanftem Ein- und Ausblenden der aktiven Zeile, einer Fortschrittslinie und einem 4-Punkte-Vorzähler. Funktioniert sowohl bei Karaoke-Begleitspuren als auch bei normal gesungenen Songs und Covers. Klicke oben rechts (oder in der Songtext-Leiste der Seite **Bearbeiten**) auf **Mit Audio synchronisieren**, um den Text in über 1.130 Sprachen per Forced Alignment direkt an der Gesangswellenform auszurichten (falls das 1,2 GB große MMS-FA-Modell noch nicht installiert ist, fragt Yeufonic vorher nach); hat ein Take Text und eine Partitur, aber noch keine synchronisierten Zeitmarken, richtet eine direkte Schaltfläche **Text zuordnen** sie im Hintergrund aus. Ist ein Hilfsgesang vorhanden (aus einem per Stem hochgestuften Karaoke-Take, beim Vorhören eines `instruments`-Stems oder aus der Quellstimme eines Karaoke-Covers), erscheint oben rechts ein Umschalter für den **Hilfsgesang** mit einem beim Überfahren öffnenden Mischpult-Balance-Fader (Standard 33 %, Doppelklick zum Zurücksetzen), um den Originalgesang als Mitsing-Hilfe beizumischen. In allen anderen Szenen hebt das verschiebbare **Text**-Fenster die gesungene Zeile ebenfalls automatisch hervor und scrollt mit.
 
 ### Playlists und Lieblingssongs {#playlists-liked-songs}
@@ -1807,7 +1808,7 @@ leiste, die sagt, warum.
 | Links, Rechts | fünf Sekunden zurück oder vor |
 | Shift+Links, Shift+Rechts | der vorige oder nächste Take; in der Ansicht Playlists der vorige oder nächste Song der Playlist |
 | Hoch, Runter | Lautstärke |
-| M | das Mastering-Rack für den Take öffnen; erneut, um es zu schließen |
+| M | das Mastering-Rack für den Take öffnen (funktioniert in der Bibliothek, in Playlists, im Editor, in Jam und im Visualizer); erneut, um es zu schließen |
 | E | den Take im Editor öffnen |
 | J | den Take in Jam öffnen |
 | R | den Take in Verfeinern öffnen |
@@ -1825,13 +1826,13 @@ leiste, die sagt, warum.
 | B | im Visualizer, was sich hinter einer Szene über dem Bild des Takes bewegt |
 | F | Vollbild umschalten |
 | ? | die Tastenkürzel zeigen oder verbergen; erneut, um zu schließen |
-| Escape | das vordere Fenster schließen: den Visualizer, die Logs, das Mastering-Rack über dem Editor, dann den Editor oder jedes andere Fenster |
+| Escape | das vordere Fenster schließen: das Mastering-Rack (auch über dem Visualizer oder Editor), den Visualizer, die Logs, dann den Editor oder jedes andere Fenster |
 
 Die Buchstabentasten tun nichts, während du in einem Feld tippst, während ein Fenster vorne offen ist, oder wenn Ctrl,
 Alt oder die Windows- oder Befehlstaste gedrückt ist, sodass die eigenen Kürzel des Browsers (Ctrl+L, Ctrl+S und die übrigen)
 weiter funktionieren. Der Tipp einer Schaltfläche nennt ihre Taste, wie in **Variationen (Shift+V)**. Drücke jederzeit **?**, um die Liste der Tastenkürzel anzuzeigen.
 
-Editor und Jam teilen sich den dauerhaften unteren Player: **Leertaste**, Pfeiltasten, **M** (Mastering-Rack), **F** (Vollbild), **V** (Visualizer), **L** (Protokolle) und **?** (Tastenkürzel) funktionieren dort (auch bei geöffnetem Mastering-Rack), während andere take-spezifische Buchstabentasten der Hauptseite vorbehalten bleiben und Eingabefelder unberührt bleiben. In Jam wechseln **Umschalt+Links / Umschalt+Rechts** zwischen den Durchgängen im Roll-Verlauf. Mit **Sync** an springen **0** und **1-9** zum Seed und zu Durchgang #1-#9, **Umschalt+0-9** zu Durchgang #10-#19. Die Pianorolle hat eigene Tasten: siehe [Die Pianorolle](#the-piano-roll).
+Editor und Jam teilen sich den dauerhaften unteren Player: **Leertaste**, Pfeiltasten, **M** (Mastering-Rack, funktioniert auch im Visualizer), **F** (Vollbild), **V** (Visualizer), **L** (Protokolle) und **?** (Tastenkürzel) funktionieren dort (auch bei geöffnetem Mastering-Rack), während andere take-spezifische Buchstabentasten der Hauptseite vorbehalten bleiben und Eingabefelder unberührt bleiben. In Jam wechseln **Umschalt+Links / Umschalt+Rechts** zwischen den Durchgängen im Roll-Verlauf. Mit **Sync** an springen **0** und **1-9** zum Seed und zu Durchgang #1-#9, **Umschalt+0-9** zu Durchgang #10-#19. Die Pianorolle hat eigene Tasten: siehe [Die Pianorolle](#the-piano-roll).
 
 ---
 
@@ -1860,7 +1861,7 @@ für neue Takes wählen kannst, also nimmt das Entfernen der Checkpoints eines K
 fertige LoRA bleibt und funktioniert weiter. Das Trainingsset eines Korpus ist anders: Es zu entfernen lässt die LoRA und ihre
 Checkpoints in der Liste, und nur ein erneutes Training dieses Korpus braucht es.
 
-Deine Takes, Songs, fertigen LoRAs und Modelle werden nie zum Entfernen aufgeführt. Alles, was zu einem Korpus gehört, der
+Deine Takes, Songs, fertigen LoRAs und Modelle werden nie zum Entfernen aufgeführt. Die aufbewahrten Gesangs- und Begleithälften vor dem Mix von Takes mit aufgenommener Stimme (die der Gesangs-Bus des Mastering-Racks nutzt) können hier freigegeben werden, ohne dass deine gespeicherten Takes oder Exporte mit Gesangsharmonie beeinträchtigt werden. Alles, was zu einem Korpus gehört, der
 trainiert, exportiert oder analysiert wird, wird ausgegraut gezeigt und kann nicht angefasst werden, bis es fertig ist.
 
 Darunter wählt **Automatisch aufräumen**, was Yeufonic für dich entfernt: die Arbeitskopien jedes Songs,

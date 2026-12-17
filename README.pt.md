@@ -370,8 +370,8 @@ docker compose up --build
   pasta `voice-loops` da biblioteca (aqui `data/voice-loops`; na instalação do Windows, dentro da pasta `data` dela, a menos que
   `data_dir` indique outra), é listada pelo nome do arquivo (FLAC, WAV, MP3, M4A, OGG ou Opus).
 - **O treino espera a vez dele na GPU**, como o de um LoRA, e mostra o progresso na pílula de tarefas. Configurações →
-  *Treinamento de vozes* define com quanto canto uma voz aprende, por quantas passagens e a arquitetura do treinador (**HiFi-GAN**
-  ou o opcional **RefineGAN**, pedindo confirmação antes de baixar os pesos do treinador); o lote acompanha a
+  *Treinamento de vozes* define com quanto canto uma voz aprende, por quantas passagens e a arquitetura do treinador (**RefineGAN**
+  por padrão, pedindo confirmação antes de baixar os pesos se forem ignorados na instalação, ou **HiFi-GAN**); o lote acompanha a
   memória da GPU. **Baixar voz** salva uma voz treinada para dar a alguém, e **Importar uma voz…** adiciona uma, ou um modelo RVC/Applio
   de outro lugar (o zip dele, ou o `.pth` e o `.index` escolhidos juntos). Uma voz importada sem o índice
   pode recebê-lo depois com **Adicionar o índice…**, já que a Semelhança se apoia nele.

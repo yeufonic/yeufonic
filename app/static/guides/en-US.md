@@ -78,7 +78,7 @@ already gives a recognizable voice. Then press **Train**.
 Training waits its turn on the GPU and shows its progress in the job pill and the log. **Train again** retrains on the
 recordings as they are now, or on the corpus's songs. **What it learned from** keeps each song's separated vocal and
 the excerpts trained on, to listen to. Settings → *Voice Training* sets how much singing a voice learns from, how
-many passes, and the trainer architecture (**HiFi-GAN** or optional **RefineGAN** under the Applio engine; RefineGAN prompts before downloading its trainer weights if not installed).
+many passes, and the trainer architecture (**RefineGAN 32k + Spin-v2** by default, ticked in the installers and prompting before downloading if skipped, or **HiFi-GAN 48k + ContentVec** under the Applio engine).
 
 #### Settings for a voice {#settings-for-a-voice}
 
@@ -417,7 +417,7 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
   chord hold limit, outside harmony bonus, Sections open differently, target loudness and the outro fade. See
   [Advanced settings](#advanced-settings).
 - **Mastering** (the button to its left, or press **M**, when the take has sound) opens the mastering rack over the editor for the
-  take in it. The button is green while the rack changes how the take sounds. Switch between **Master** and **Vocal** buses in the bar under the header to shape the whole mix or process the isolated vocal separately with live **Vocal level** (-12 to +12 dB), **Backing** (-12 to +6 dB), and live-only **Solo** controls (recorded-voice takes keep their pre-mix vocal and backing halves automatically; other sung takes use separated stems or offer **Make stems**). The rack's modules, in order:
+  take in it. The button is green while the rack changes how the take sounds. Switch between **Master** and **Vocal** buses in the bar under the header to shape the whole mix or process the isolated vocal separately with live **Vocal level** (-12 to +12 dB), **Backing** (-12 to +6 dB), and live-only **Solo** controls (recorded-voice takes, including takes with vocal harmony, keep their pre-mix vocal and backing halves automatically; other sung takes use separated stems or offer **Make stems**). The rack's modules, in order:
 
   1. A 1073-style EQ
   2. A parametric equalizer
@@ -1231,7 +1231,7 @@ Use short passes to dial in a recipe — Parts, Vibe, Feel and LoRA — and trea
 
 **A pass in the editor.** **Editor** on a pass opens the editor on it, every setting as the pass was made, its score kept and its length cap Settings' own, to change what you like before making a take from it. Its main button is **Render this score**, which keeps the pass's melody and chords as **Full Song** does; **Write a new plan** on the Score page writes a different song. What you make there is a new take in the Jam's space; the pass stays in Roll History as it is, and closing the editor, made or not, comes back to the Jam as you left it. A cover's Jam has no **Editor** on its passes: they are songs of its tune, not covers.
 
-**Keys:** **Space** plays or pauses, **Left / Right** seeks 5 seconds, **Shift+Left / Shift+Right** steps through passes in Roll History, **0** and **1–9** jump straight to the Seed or Pass #1–#9 when **Sync** is on, **Up / Down** adjusts volume, **F** toggles fullscreen, **V** opens or closes the Visualizer, **L** opens logs, **?** opens hot keys, and **Esc** closes any overlay in front and then Jam. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19.
+**Keys:** **Space** plays or pauses, **Left / Right** seeks 5 seconds, **Shift+Left / Shift+Right** steps through passes in Roll History, **0** and **1–9** jump straight to the Seed or Pass #1–#9 when **Sync** is on, **Up / Down** adjusts volume, **M** opens or closes the Mastering Rack, **F** toggles fullscreen, **V** opens or closes the Visualizer, **L** opens logs, **?** opens hot keys, and **Esc** closes any overlay in front and then Jam. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19.
 
 ---
 
@@ -2048,6 +2048,7 @@ The stage renders real-time audio visualizations synchronized with playback:
 - **A new picture:** clicking the picture button at the top right, in every scene, opens a menu with the same three choices as full view (**Make a new picture**, **Make a new picture with a new prompt**, and **Use the default background**). It shows live status while generating, pulses until the new picture takes over, works in fullscreen, and immediately clears the artwork when reset to the default background.
 - **Lyrics Display:** Press **Shift+L** or click **Lyrics** to toggle the independent, scrollable lyrics panel. Drag it by the bar at its top to move it out of the way; it stays where you put it, and a double-click on the bar puts it back.
 - **Mini Player Ribbon:** While the full visualizer is closed, a reactive mini dual-wave visualizer ribbon plays inside the bottom transport bar. It can be toggled in **Settings → Appearance**.
+- **Mastering Rack in the Visualizer:** Press **M** at any time inside the Visualizer to open or close the Mastering Rack over the stage; pressing **Escape** closes the rack before closing the Visualizer.
 - **Karaoke visualizer and synced lyrics panel:** choose **Karaoke** in the top toolbar for a 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced active-line progress bar, and 4-dot vocal entry countdowns. It works on both karaoke backing tracks and normal rendered songs or covers with vocals. Click **Sync to audio** in the top-right bar (or on the Edit page Lyrics bar) to force-align lyrics directly to the vocal waveform across 1,130+ languages (asking first before downloading the 1.2 GB MMS-FA model if not yet installed); if a take has lyrics and a score without synced timings yet, an in-place **Match lyrics** button aligns them in the background. When a guide vocal exists (from a stem-promoted karaoke take, an `instruments` stem audition, or a karaoke cover's source vocal), a **Guide vocal** toggle appears in the top-right bar with a hover mixing-desk balance fader (defaults to 33%, double-click to reset) to blend the original vocal as a sing-along cue. In all other visualizer scenes, the floating **Lyrics: On** side panel also highlights and scrolls with the singing automatically whenever the take has a timed score or LRC timestamps (clamped inside the window when dragged).
 
 ### Playlists & Liked Songs {#playlists-liked-songs}
@@ -2075,7 +2076,7 @@ bar saying why.
 | Left, Right | back or forward five seconds |
 | Shift+Left, Shift+Right | the previous or next take; in the Playlists view, the playlist's previous or next song; in Jam, the previous or next pass in Roll History |
 | Up, Down | volume |
-| M | open the mastering rack for the take; again to close it |
+| M | open the mastering rack for the take (works in the library, playlists, editor, Jam, and Visualizer); again to close it |
 | E | open the take in the editor |
 | J | open the take in Jam |
 | R | open the take in Refine |
@@ -2093,13 +2094,13 @@ bar saying why.
 | B | in the visualizer, what moves behind a scene over the take's picture |
 | F | toggle fullscreen |
 | ? | show or hide the hot keys; again to close |
-| Escape | close the window in front: the visualizer, the logs, the mastering rack over the editor, then the editor or any other window |
+| Escape | close the window in front: the mastering rack (including over the visualizer or editor), the visualizer, the logs, then the editor or any other window |
 
 The letter keys do nothing while you are typing in a box, while a window is open in front, or with Ctrl,
 Alt or the Windows or Command key held, so the browser's own shortcuts (Ctrl+L, Ctrl+S and the rest)
 still work. A button's tip names its key, as in **Variations (Shift+V)**. Press **?** at any time to display the list of hot keys.
 
-Both the editor window and Jam share the persistent bottom player: **Space**, the arrow keys, **M** (Mastering Rack), **F** (fullscreen), **V** (Visualizer), **L** (logs) and **?** (hot keys) work there (including with the mastering rack open), while other take-specific letter keys stay on the main page only, and typing in a box is always left alone. In Jam, **Shift+Left / Shift+Right** steps through passes in Roll History, and **0** / **1-9** jump directly to the Seed or Pass #1-#9 when **Sync** is on. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19. The piano roll has keys of its own: see [The Piano Roll](#the-piano-roll).
+Both the editor window and Jam share the persistent bottom player: **Space**, the arrow keys, **M** (Mastering Rack, which also works inside the Visualizer), **F** (fullscreen), **V** (Visualizer), **L** (logs) and **?** (hot keys) work there (including with the mastering rack open), while other take-specific letter keys stay on the main page only, and typing in a box is always left alone. In Jam, **Shift+Left / Shift+Right** steps through passes in Roll History, and **0** / **1-9** jump directly to the Seed or Pass #1-#9 when **Sync** is on. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19. The piano roll has keys of its own: see [The Piano Roll](#the-piano-roll).
 
 ---
 
@@ -2128,7 +2129,7 @@ can pick for new takes, so removing a corpus's checkpoints takes those entries o
 finished LoRA stays and keeps working. A corpus's training set is different: removing it leaves the LoRA and its
 checkpoints in the list, and only training that corpus again needs it.
 
-Your takes, songs, finished LoRAs and models are never listed for removal. Anything belonging to a corpus that is
+Your takes, songs, finished LoRAs and models are never listed for removal. Recorded-voice takes' kept pre-mix vocal and backing halves (used by the Mastering Rack's Vocal Bus) can be reclaimed here without affecting your saved takes or vocal-harmony exports. Anything belonging to a corpus that is
 training, being exported or being analyzed is shown grayed and cannot be touched until it has finished.
 
 Below that, **Tidy up automatically** chooses what Yeufonic removes for you: the working copies of each song

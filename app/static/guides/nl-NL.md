@@ -68,7 +68,7 @@ Een take kan gezongen worden met een stem die getraind is op opnames van iemand 
 
 Bij elke opname staat of het een stem alleen is (**alleen zang**, aangevinkt voor wat je hier hebt opgenomen) of een nummer, dat eerst gescheiden wordt. De pagina telt de zang: ongeveer tien minuten over je hele bereik is ruim genoeg, en een korte opname geeft al een herkenbare stem. Druk dan op **Trainen**.
 
-Het trainen wacht op zijn beurt op de GPU en toont de voortgang in de taakindicator en het logboek. **Opnieuw trainen** traint opnieuw op de opnames zoals ze nu zijn, of op de nummers van het corpus. **Waarvan hij leerde** bewaart de gescheiden zang van elk nummer en de getrainde fragmenten, om te beluisteren. Instellingen → *Stemtraining* bepaalt van hoeveel zang een stem leert, hoeveel rondes en welke trainerarchitectuur wordt gebruikt (**HiFi-GAN** of optioneel **RefineGAN** onder de Applio-engine; RefineGAN vraagt om bevestiging voordat zijn trainergewichten worden gedownload als die nog niet geïnstalleerd zijn).
+Het trainen wacht op zijn beurt op de GPU en toont de voortgang in de taakindicator en het logboek. **Opnieuw trainen** traint opnieuw op de opnames zoals ze nu zijn, of op de nummers van het corpus. **Waarvan hij leerde** bewaart de gescheiden zang van elk nummer en de getrainde fragmenten, om te beluisteren. Instellingen → *Stemtraining* bepaalt van hoeveel zang een stem leert, hoeveel rondes en welke trainerarchitectuur wordt gebruikt (**RefineGAN 32k + Spin-v2** als standaard, aangevinkt in de installatieprogramma's en met een vraag vooraf voordat er wordt gedownload als dit is overgeslagen, of **HiFi-GAN 48k + ContentVec** onder de Applio-engine).
 
 #### Instellingen van een stem {#settings-for-a-voice}
 
@@ -380,7 +380,7 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
 - **Geavanceerd** (de knop in de kop): diffusiestappen, De stijl volgen/CFG, Vermijden, Toonsoort vastzetten, Tempo vastzetten, de langste partituur,
   akkoordduur, bonus voor harmonie van buiten, Secties die anders openen, doelluidheid en de eindfade. Zie
   [Geavanceerde instellingen](#advanced-settings).
-- **Mastering** (de knop links ervan, of druk op **M**, als de take geluid heeft) opent het masteringrack boven de editor voor de take die erin staat. De knop is groen zolang het rack verandert hoe de take klinkt. Wissel in de balk onder de kop tussen de bussen **Master** en **Zang** om de hele mix vorm te geven of de geïsoleerde zang apart te bewerken met live bediening voor **Zangniveau** (-12 tot +12 dB), **Achtergrond** (-12 tot +6 dB) en een uitsluitend live **Solo**-knop (takes met een opgenomen stem bewaren hun zang- en begeleidingshelft van vóór de mix automatisch; andere gezongen takes gebruiken gescheiden stems of bieden **Stems maken** aan). De modules van het rack, op volgorde:
+- **Mastering** (de knop links ervan, of druk op **M**, als de take geluid heeft) opent het masteringrack boven de editor voor de take die erin staat. De knop is groen zolang het rack verandert hoe de take klinkt. Wissel in de balk onder de kop tussen de bussen **Master** en **Zang** om de hele mix vorm te geven of de geïsoleerde zang apart te bewerken met live bediening voor **Zangniveau** (-12 tot +12 dB), **Achtergrond** (-12 tot +6 dB) en een uitsluitend live **Solo**-knop (takes met een opgenomen stem, inclusief takes met vocale harmonie, bewaren hun zang- en begeleidingshelft van vóór de mix automatisch; andere gezongen takes gebruiken gescheiden stems of bieden **Stems maken** aan). De modules van het rack, op volgorde:
 
   1. Een EQ in 1073-stijl
   2. Een parametrische equalizer
@@ -1129,7 +1129,7 @@ Gebruik korte rondes om een recept te vinden — Onderdelen, Sfeer, Gevoel en Lo
 
 **Een ronde in de editor.** **Editor** op een ronde opent de editor erop, met alle instellingen zoals de ronde werd gemaakt, de partituur behouden en de lengtelimiet uit Instellingen, om te veranderen wat je wilt voordat je er een take van maakt. De hoofdknop is **Deze partituur renderen**, die melodie en akkoorden van de ronde houdt zoals **Heel nummer** doet; **Een nieuw plan schrijven** op de partituurpagina schrijft een ander nummer. Wat je daar maakt is een nieuwe take in de ruimte van de Jam; de ronde blijft zoals hij is in de Rolgeschiedenis, en het sluiten van de editor, met of zonder take, brengt je terug naar de Jam zoals je hem verliet. In de Jam van een cover hebben de rondes geen **Editor**: het zijn nummers op de melodie, geen covers.
 
-**Toetsen:** **Spatie** speelt of pauzeert, **Links / Rechts** springt 5 seconden, **Shift+Links / Shift+Rechts** stapt door passes in de rolgeschiedenis, **Omhoog / Omlaag** regelt het volume, **F** schakelt volledig scherm in of uit, **V** opent of sluit de visualizer, **L** opent de logboeken, **?** toont de sneltoetsen en **Esc** sluit eerst een voorliggende overlay en daarna Jam. Als **Sync** aan staat, springt **0** direct naar de Seed en **1–9** naar Pass #1–#9. De knop **Lyrics** op de rij **Vocals** opent de songteksteditor voor de volgende pass (kleine aanpassingen binnen hetzelfde metrum behouden de melodie met **Roll**; volledige herschrijvingen kunnen onverstaanbare zang geven bij een vergrendelde **Roll** en vereisen vaak **Plan & Roll**, wat een vrijere melodievariant van de Seed oplevert). Met meer dan negen rondes springen **Shift+0** tot **Shift+9** naar Ronde #10 tot #19.
+**Toetsen:** **Spatie** speelt of pauzeert, **Links / Rechts** springt 5 seconden, **Shift+Links / Shift+Rechts** stapt door passes in de rolgeschiedenis, **Omhoog / Omlaag** regelt het volume, **M** opent of sluit het masteringrack, **F** schakelt volledig scherm in of uit, **V** opent of sluit de visualizer, **L** opent de logboeken, **?** toont de sneltoetsen en **Esc** sluit eerst een voorliggende overlay en daarna Jam. Als **Sync** aan staat, springt **0** direct naar de Seed en **1–9** naar Pass #1–#9. De knop **Lyrics** op de rij **Vocals** opent de songteksteditor voor de volgende pass (kleine aanpassingen binnen hetzelfde metrum behouden de melodie met **Roll**; volledige herschrijvingen kunnen onverstaanbare zang geven bij een vergrendelde **Roll** en vereisen vaak **Plan & Roll**, wat een vrijere melodievariant van de Seed oplevert). Met meer dan negen rondes springen **Shift+0** tot **Shift+9** naar Ronde #10 tot #19.
 
 ---
 
@@ -1777,6 +1777,7 @@ Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchro
 - **Een nieuwe afbeelding:** klikken op de afbeeldingsknop rechtsboven opent in elke scène een menu met dezelfde drie keuzes als in de volledige weergave (**Een nieuwe afbeelding maken**, **Een nieuwe afbeelding maken met een nieuwe prompt** en **De standaardachtergrond gebruiken**). Het toont live status tijdens het genereren, pulseert tot de nieuwe afbeelding het overneemt, werkt op volledig scherm en wist de hoes direct bij het terugzetten op de standaardachtergrond.
 - **Tekst op het scherm:** druk op **Shift+L** of klik op **Tekst** om het losse, scrollbare tekstpaneel te tonen of te verbergen. Sleep het aan de balk bovenaan uit de weg; het blijft waar je het neerzet, en dubbelklikken op de balk zet het terug.
 - **Lint van de minispeler:** zolang de volledige visualizer dicht is, speelt een reactieve minivisualizer met dubbele golf in de onderste transportbalk. Zet hem aan of uit in **Instellingen → Weergave**.
+- **Masteringrack in de visualizer:** druk op elk moment op **M** in de visualizer om het masteringrack over het podium te openen of te sluiten; **Escape** sluit eerst het rack voordat de visualizer wordt gesloten.
 - **Karaoke-visualizer en gesynchroniseerd tekstpaneel:** kies **Karaoke** in de bovenste balk voor een 3-regelig meezingpodium met vloeiende fade-in en fade-out van de actieve regel, een voortgangsbalk en een 4-punts aftelling. Werkt zowel op karaokebegeleiding als op gewone gezongen nummers en covers. Klik op **Synchroniseren met audio** in de balk rechtsboven (of op de balk **Songtekst** van de pagina **Bewerken**) om tekst in meer dan 1.130 talen direct op de zanggolfvorm uit te lijnen (waarbij eerst toestemming wordt gevraagd voordat het 1,2 GB grote MMS-FA-model wordt gedownload als het nog niet is geïnstalleerd); als een take tekst en een partituur heeft maar nog geen gesynchroniseerde tijden, lijnt een directe knop **Tekst koppelen** ze op de achtergrond uit. Wanneer er een gidszang beschikbaar is (van een uit stems gepromoveerde karaoketake, bij het beluisteren van een `instruments`-stem of van de bronzang van een karaokecover), verschijnt er rechtsboven een schakelaar **Gidszang** met een mengpaneel-balansfader bij aanwijzen (standaard 33%, dubbelklik om te resetten) om de oorspronkelijke zang als meezinghouvast bij te mengen. In de andere scènes licht het zwevende **Tekst**-paneel de gezongen regel eveneens automatisch op en scrolt mee.
 
 ### Afspeellijsten en favorieten {#playlists-liked-songs}
@@ -1804,7 +1805,7 @@ statusbalk die zegt waarom.
 | Links, Rechts | vijf seconden terug of vooruit |
 | Shift+Links, Shift+Rechts | de vorige of volgende take; in de weergave Afspeellijsten, het vorige of volgende nummer van de lijst |
 | Omhoog, Omlaag | volume |
-| M | het masteringrack van de take openen; nog eens om het te sluiten |
+| M | het masteringrack van de take openen (werkt in de bibliotheek, afspeellijsten, de editor, Jam en de visualizer); nog eens om het te sluiten |
 | E | de take in de editor openen |
 | J | de take in Jam openen |
 | R | de take in Verfijnen openen |
@@ -1822,13 +1823,13 @@ statusbalk die zegt waarom.
 | B | in de visualizer, wat er achter een scène beweegt over de afbeelding van de take |
 | F | schermvullend |
 | ? | de sneltoetsen tonen of verbergen; nog eens om te sluiten |
-| Escape | het voorste venster sluiten: de visualizer, de logs, het masteringrack boven de editor, daarna de editor of een ander venster |
+| Escape | het voorste venster sluiten: het masteringrack (ook boven de visualizer of de editor), de visualizer, de logs, daarna de editor of een ander venster |
 
 Lettertoetsen doen niets terwijl je in een vak typt, terwijl er een venster voor open is, of met Ctrl,
 Alt of de Windows- of Command-toets ingedrukt, zodat de eigen sneltoetsen van de browser (Ctrl+L, Ctrl+S en de rest)
 blijven werken. De tooltip van een knop noemt zijn toets, zoals bij **Variaties (Shift+V)**. Druk op elk moment op **?** om de lijst met sneltoetsen te zien.
 
-Zowel de editor als Jam delen de vaste onderste speler: **Spatie**, de pijltjestoetsen, **M** (Masteringrack), **F** (volledig scherm), **V** (visualizer), **L** (logboeken) en **?** (sneltoetsen) werken daar (ook met het masteringrack open), terwijl andere take-specifieke lettertoetsen alleen op de hoofdpagina werken en typen in een invoervak ongemoeid blijft. In Jam stappen **Shift+Links / Shift+Rechts** door passes in de rolgeschiedenis. Met **Sync** aan springen **0** en **1-9** naar de Seed en Ronde #1-#9, **Shift+0-9** naar Ronde #10-#19. De pianorol heeft zijn eigen toetsen: zie [De pianorol](#the-piano-roll).
+Zowel de editor als Jam delen de vaste onderste speler: **Spatie**, de pijltjestoetsen, **M** (Masteringrack, werkt ook in de visualizer), **F** (volledig scherm), **V** (visualizer), **L** (logboeken) en **?** (sneltoetsen) werken daar (ook met het masteringrack open), terwijl andere take-specifieke lettertoetsen alleen op de hoofdpagina werken en typen in een invoervak ongemoeid blijft. In Jam stappen **Shift+Links / Shift+Rechts** door passes in de rolgeschiedenis. Met **Sync** aan springen **0** en **1-9** naar de Seed en Ronde #1-#9, **Shift+0-9** naar Ronde #10-#19. De pianorol heeft zijn eigen toetsen: zie [De pianorol](#the-piano-roll).
 
 ---
 
@@ -1857,7 +1858,7 @@ kunt kiezen voor nieuwe takes, dus de checkpoints van een corpus weghalen haalt 
 afgeronde LoRA blijft en blijft werken. De trainingsset van een corpus is anders: die weghalen laat de LoRA en zijn
 checkpoints in de lijst staan, en alleen dat corpus opnieuw trainen heeft hem nodig.
 
-Je takes, nummers, afgeronde LoRA's en modellen verschijnen nooit om weg te halen. Alles wat bij een corpus hoort dat
+Je takes, nummers, afgeronde LoRA's en modellen verschijnen nooit om weg te halen. De bewaarde zang- en begeleidingshelften van vóór de mix van takes met een opgenomen stem (gebruikt door de Zang-bus van het masteringrack) kunnen hier worden teruggewonnen zonder gevolgen voor je opgeslagen takes of exports met vocale harmonie. Alles wat bij een corpus hoort dat
 wordt getraind, geëxporteerd of geanalyseerd wordt gedimd getoond en kan niet worden aangeraakt tot het klaar is.
 
 Daaronder kiest **Automatisch opruimen** wat Yeufonic voor je weghaalt: de werkkopieën van elk nummer

@@ -68,7 +68,7 @@ Une prise peut être chantée par une voix entraînée sur des enregistrements d
 
 Chaque enregistrement indique s'il s'agit d'une voix seule (**voix seule**, cochée pour ce que vous avez enregistré ici) ou d'une chanson, qui est séparée d'abord. La page compte le chant : une dizaine de minutes sur toute votre tessiture suffisent largement, et un court enregistrement donne déjà une voix reconnaissable. Puis appuyez sur **Entraîner**.
 
-L'entraînement attend son tour sur le GPU et montre sa progression dans le badge des tâches et dans le journal. **Réentraîner** entraîne à nouveau sur les enregistrements tels qu'ils sont, ou sur les chansons du corpus. **Ce dont elle a appris** garde le chant séparé de chaque chanson et les extraits entraînés, à écouter. Paramètres → *Entraînement des voix* fixe combien de chant une voix apprend, en combien de passes et avec quelle architecture d'entraînement (**HiFi-GAN** ou **RefineGAN** en option sous le moteur Applio ; RefineGAN demande confirmation avant de télécharger ses poids d'entraînement s'ils ne sont pas installés).
+L'entraînement attend son tour sur le GPU et montre sa progression dans le badge des tâches et dans le journal. **Réentraîner** entraîne à nouveau sur les enregistrements tels qu'ils sont, ou sur les chansons du corpus. **Ce dont elle a appris** garde le chant séparé de chaque chanson et les extraits entraînés, à écouter. Paramètres → *Entraînement des voix* fixe combien de chant une voix apprend, en combien de passes et avec quelle architecture d'entraînement (**RefineGAN 32k + Spin-v2** par défaut, coché dans les installateurs et demandant confirmation avant le téléchargement s'il a été ignoré, ou **HiFi-GAN 48k + ContentVec** sous le moteur Applio).
 
 #### Réglages d'une voix {#settings-for-a-voice}
 
@@ -380,7 +380,7 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
 - **Avancé** (le bouton de l’en-tête) : étapes de diffusion, Suivre le style/CFG, Éviter, Verrouillage de tonalité, Verrouillage du tempo, la partition la plus longue,
   limite de maintien d’accord, bonus d’harmonie hors tonalité, Sections qui commencent différemment, loudness cible et fondu de fin. Voir
   [Réglages avancés](#advanced-settings).
-- **Mastering** (le bouton à sa gauche, ou appuyez sur **M**, quand la prise a du son) ouvre le rack de mastering au-dessus de l'éditeur pour la prise qu'il contient. Le bouton est vert tant que le rack change le son de la prise. Basculez entre les bus **Master** et **Chant** dans la barre sous l'en-tête pour sculpter tout le mix ou traiter la voix isolée séparément avec les réglages en direct **Niveau du chant** (-12 à +12 dB), **Fond** (-12 à +6 dB) et **Solo** (écoute en direct uniquement ; les prises avec voix enregistrée conservent automatiquement leurs moitiés voix et accompagnement d'avant le mix, tandis que les autres prises chantées utilisent des stems séparés ou proposent **Créer les stems**). Les modules du rack, dans l'ordre :
+- **Mastering** (le bouton à sa gauche, ou appuyez sur **M**, quand la prise a du son) ouvre le rack de mastering au-dessus de l'éditeur pour la prise qu'il contient. Le bouton est vert tant que le rack change le son de la prise. Basculez entre les bus **Master** et **Chant** dans la barre sous l'en-tête pour sculpter tout le mix ou traiter la voix isolée séparément avec les réglages en direct **Niveau du chant** (-12 à +12 dB), **Fond** (-12 à +6 dB) et **Solo** (écoute en direct uniquement ; les prises avec voix enregistrée, y compris celles avec harmonie vocale, conservent automatiquement leurs moitiés voix et accompagnement d'avant le mix, tandis que les autres prises chantées utilisent des stems séparés ou proposent **Créer les stems**). Les modules du rack, dans l'ordre :
 
   1. Un égaliseur de type 1073
   2. Un égaliseur paramétrique
@@ -1132,7 +1132,7 @@ Servez-vous des passes courtes pour mettre au point une recette — Éléments, 
 
 **Une passe dans l’éditeur.** **Éditeur** sur une passe ouvre l’éditeur dessus, avec tous les réglages de la passe, sa partition gardée et la limite de durée des Réglages, pour changer ce que vous voulez avant d’en faire une prise. Son bouton principal est **Rendre cette partition**, qui garde la mélodie et les accords de la passe comme **Chanson entière** ; **Écrire un nouveau plan** sur la page Partition écrit une autre chanson. Ce que vous y faites est une nouvelle prise dans l’espace de la Jam ; la passe reste telle quelle dans l’historique, et fermer l’éditeur, prise faite ou non, ramène à la Jam telle que vous l’avez laissée. Dans la Jam d’une reprise, les passes n’ont pas d’**Éditeur** : ce sont des chansons sur son air, pas des reprises.
 
-**Touches :** **Espace** lit ou met en pause, **Gauche / Droite** avance ou recule de 5 secondes, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique, **Haut / Bas** règle le volume, **F** bascule en plein écran, **V** ouvre ou ferme le visualiseur, **L** ouvre les journaux, **?** affiche les raccourcis et **Échap** ferme d’abord toute fenêtre au premier plan puis Jam. Lorsque **Sync** est activé, **0** saute directement au Seed et **1–9** à la passe #1–#9. Le bouton **Lyrics** dans la rangée **Vocals** ouvre l’éditeur de paroles pour la prochaine passe (les petites retouches fidèles au rythme gardent la mélodie avec **Roll** ; une réécriture complète peut produire des voix brouillées sur un **Roll** verrouillé et nécessiter **Plan & Roll**, qui génère une variante mélodique plus éloignée du Seed). Au-delà de neuf passes, **Maj+0** à **Maj+9** vont aux passes #10 à #19.
+**Touches :** **Espace** lit ou met en pause, **Gauche / Droite** avance ou recule de 5 secondes, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique, **Haut / Bas** règle le volume, **M** ouvre ou ferme le rack de mastering, **F** bascule en plein écran, **V** ouvre ou ferme le visualiseur, **L** ouvre les journaux, **?** affiche les raccourcis et **Échap** ferme d’abord toute fenêtre au premier plan puis Jam. Lorsque **Sync** est activé, **0** saute directement au Seed et **1–9** à la passe #1–#9. Le bouton **Lyrics** dans la rangée **Vocals** ouvre l’éditeur de paroles pour la prochaine passe (les petites retouches fidèles au rythme gardent la mélodie avec **Roll** ; une réécriture complète peut produire des voix brouillées sur un **Roll** verrouillé et nécessiter **Plan & Roll**, qui génère une variante mélodique plus éloignée du Seed). Au-delà de neuf passes, **Maj+0** à **Maj+9** vont aux passes #10 à #19.
 
 ---
 
@@ -1781,6 +1781,7 @@ La scène affiche des visualisations audio en temps réel synchronisées avec la
 - **Une nouvelle image :** cliquer sur le bouton image en haut à droite, dans chaque scène, ouvre un menu proposant les trois mêmes choix que la vue complète (**Faire une nouvelle image**, **Faire une nouvelle image avec un nouveau prompt** et **Utiliser l'arrière-plan par défaut**). Il affiche l’état en direct pendant la génération, pulse jusqu’à ce que la nouvelle image prenne le relais, fonctionne en plein écran et efface immédiatement la pochette lorsqu’elle est réinitialisée à l’arrière-plan par défaut.
 - **Affichage des paroles :** appuyez sur **Shift+L** ou cliquez sur **Paroles** pour afficher ou masquer le panneau de paroles indépendant et défilant. Faites-le glisser par la barre du haut pour le déplacer ; il reste où vous le posez, et un double-clic sur la barre le remet en place.
 - **Ruban du mini-lecteur :** tant que le visualiseur plein écran est fermé, un mini-visualiseur à double onde réactif joue dans la barre de transport du bas. Il s’active ou se désactive dans **Paramètres → Apparence**.
+- **Rack de mastering dans le visualiseur :** appuyez sur **M** à tout moment dans le visualiseur pour ouvrir ou fermer le rack de mastering au-dessus de la scène ; appuyer sur **Échap** ferme le rack avant de fermer le visualiseur.
 - **Visualiseur Karaoké et panneau de paroles synchronisées :** choisissez **Karaoké** dans la barre supérieure pour un affichage sur 3 lignes avec fondu doux d’entrée et de sortie sur la ligne active, barre de progression et décompte à 4 points. Fonctionne sur les pistes karaoké comme sur les chansons et reprises chantées. Cliquez sur **Synchroniser avec l’audio** dans la barre en haut à droite (ou dans la barre **Paroles** de la page **Modifier**) pour aligner de force les paroles directement sur la forme d’onde vocale dans plus de 1 130 langues (avec demande de confirmation avant de télécharger le modèle MMS-FA de 1,2 Go s’il n’est pas encore installé) ; si une prise dispose de paroles et d’une partition sans minutage synchronisé, un bouton **Associer les paroles** sur place les aligne en arrière-plan. Lorsqu’une voix guide existe (prise karaoké promue depuis des stems, écoute d’un stem `instruments` ou voix source d’une reprise karaoké), un bouton **Voix guide** apparaît dans la barre en haut à droite avec un fader de balance façon console de mixage au survol (33 % par défaut, double-clic pour réinitialiser) afin de doser la voix d’origine comme repère pour chanter. Dans les autres scènes, le panneau flottant **Paroles** surligne et suit aussi le chant automatiquement.
 
 ### Playlists et favoris {#playlists-liked-songs}
@@ -1808,7 +1809,7 @@ d’état qui dit pourquoi.
 | Gauche, Droite | reculer ou avancer de cinq secondes |
 | Maj+Gauche, Maj+Droite | la prise précédente ou suivante ; dans la vue Playlists, la chanson précédente ou suivante de la playlist |
 | Haut, Bas | volume |
-| M | ouvrir le rack de mastering de la prise ; à nouveau pour le fermer |
+| M | ouvrir le rack de mastering de la prise (fonctionne dans la bibliothèque, les playlists, l’éditeur, Jam et le visualiseur) ; à nouveau pour le fermer |
 | E | ouvrir la prise dans l’éditeur |
 | J | ouvrir la prise dans Jam |
 | R | ouvrir la prise dans Affiner |
@@ -1826,13 +1827,13 @@ d’état qui dit pourquoi.
 | B | dans le visualiseur, ce qui bouge derrière une scène sur l’image de la prise |
 | F | basculer en plein écran |
 | ? | afficher ou masquer les raccourcis ; à nouveau pour fermer |
-| Échap | fermer la fenêtre au premier plan : le visualiseur, les journaux, le rack de mastering par-dessus l’éditeur, puis l’éditeur ou toute autre fenêtre |
+| Échap | fermer la fenêtre au premier plan : le rack de mastering (y compris par-dessus le visualiseur ou l’éditeur), le visualiseur, les journaux, puis l’éditeur ou toute autre fenêtre |
 
 Les touches de lettres ne font rien pendant que vous tapez dans une zone, quand une fenêtre est ouverte au premier plan, ou avec Ctrl,
 Alt ou la touche Windows ou Commande enfoncée, pour que les raccourcis du navigateur (Ctrl+L, Ctrl+S et les autres)
 fonctionnent toujours. L’infobulle d’un bouton nomme sa touche, comme dans **Variations (Shift+V)**. Appuyez sur **?** à tout moment pour afficher la liste des raccourcis.
 
-L’éditeur et Jam partagent le lecteur inférieur persistant : **Espace**, les flèches, **M** (Rack de mastering), **F** (plein écran), **V** (visualiseur), **L** (journaux) et **?** (raccourcis) y fonctionnent (y compris avec le rack de mastering ouvert), tandis que les autres raccourcis propres aux prises restent réservés à la page principale et la saisie dans un champ n’est jamais perturbée. Dans Jam, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique. Avec **Sync** activé, **0** et **1-9** vont au Seed et aux passes #1-#9, **Maj+0-9** aux passes #10-#19. Le piano roll a ses propres touches : voir [Le piano roll](#the-piano-roll).
+L’éditeur et Jam partagent le lecteur inférieur persistant : **Espace**, les flèches, **M** (Rack de mastering, qui fonctionne aussi dans le visualiseur), **F** (plein écran), **V** (visualiseur), **L** (journaux) et **?** (raccourcis) y fonctionnent (y compris avec le rack de mastering ouvert), tandis que les autres raccourcis propres aux prises restent réservés à la page principale et la saisie dans un champ n’est jamais perturbée. Dans Jam, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique. Avec **Sync** activé, **0** et **1-9** vont au Seed et aux passes #1-#9, **Maj+0-9** aux passes #10-#19. Le piano roll a ses propres touches : voir [Le piano roll](#the-piano-roll).
 
 ---
 
@@ -1861,7 +1862,7 @@ pouvez choisir pour de nouvelles prises, donc retirer les checkpoints d’un cor
 LoRA fini reste et continue de fonctionner. Le jeu d’entraînement d’un corpus est différent : le retirer laisse le LoRA et ses
 checkpoints dans la liste, et seul un nouvel entraînement de ce corpus en a besoin.
 
-Vos prises, chansons, LoRA finis et modèles ne sont jamais proposés à la suppression. Tout ce qui appartient à un corpus en cours
+Vos prises, chansons, LoRA finis et modèles ne sont jamais proposés à la suppression. Les moitiés voix et accompagnement d’avant le mix conservées pour les prises avec voix enregistrée (utilisées par le bus Chant du rack de mastering) peuvent être récupérées ici sans affecter vos prises enregistrées ni vos exports avec harmonie vocale. Tout ce qui appartient à un corpus en cours
 d’entraînement, d’export ou d’analyse est grisé et ne peut pas être touché avant la fin.
 
 En dessous, **Ranger automatiquement** choisit ce que Yeufonic retire pour vous : les copies de travail de chaque chanson

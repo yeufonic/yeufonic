@@ -68,7 +68,7 @@ Un take può essere cantato con una voce addestrata su registrazioni di qualcuno
 
 Ogni registrazione dice se è una voce da sola (**solo voce**, spuntato per ciò che hai registrato qui) o una canzone, che viene separata prima. La pagina conta il canto: una decina di minuti su tutta la tua estensione bastano e avanzano, e già una registrazione breve dà una voce riconoscibile. Poi premi **Addestra**.
 
-L'addestramento aspetta il suo turno sulla GPU e mostra il progresso nell'indicatore dei lavori e nel registro. **Addestra di nuovo** riaddestra sulle registrazioni come sono ora, o sulle canzoni del corpus. **Da che cosa ha imparato** conserva la voce separata di ogni canzone e gli estratti addestrati, da ascoltare. Impostazioni → *Addestramento delle voci* stabilisce da quanto canto impara una voce, con quante passate e con quale architettura di addestramento (**HiFi-GAN** o **RefineGAN** opzionale sotto il motore Applio; RefineGAN chiede conferma prima di scaricare i pesi di addestramento se non sono installati).
+L'addestramento aspetta il suo turno sulla GPU e mostra il progresso nell'indicatore dei lavori e nel registro. **Addestra di nuovo** riaddestra sulle registrazioni come sono ora, o sulle canzoni del corpus. **Da che cosa ha imparato** conserva la voce separata di ogni canzone e gli estratti addestrati, da ascoltare. Impostazioni → *Addestramento delle voci* stabilisce da quanto canto impara una voce, con quante passate e con quale architettura di addestramento (**RefineGAN 32k + Spin-v2** in modo predefinito, selezionato nei programmi di installazione e con richiesta di conferma prima dello scaricamento se saltato, oppure **HiFi-GAN 48k + ContentVec** sotto il motore Applio).
 
 #### Impostazioni di una voce {#settings-for-a-voice}
 
@@ -380,7 +380,7 @@ tag senza righe sotto, come `[Interlude]`, è un passaggio strumentale.
 - **Avanzate** (il pulsante dell'intestazione): passi di diffusione, Segui lo stile/CFG, Evita, Blocca tonalità, Blocca tempo, la partitura più lunga,
   limite di permanenza su un accordo, bonus di armonia esterna, Sezioni che iniziano diversamente, loudness obiettivo e la dissolvenza finale. Vedi
   [Impostazioni avanzate](#advanced-settings).
-- **Mastering** (il pulsante alla sua sinistra, oppure premi **M**, quando il take ha suono) apre il rack di mastering sopra l'editor per il take che contiene. Il pulsante è verde finché il rack cambia il suono del take. Passa tra i bus **Master** e **Voce** nella barra sotto l'intestazione per modellare l'intero mix o elaborare separatamente la voce isolata con i controlli live **Livello della voce** (da -12 a +12 dB), **Sfondo** (da -12 a +6 dB) e **Solo** solo in ascolto (i take con voce registrata conservano automaticamente le loro metà voce e base prima del mix; gli altri take cantati usano stem separati oppure offrono **Crea gli stem**). I moduli del rack, in ordine:
+- **Mastering** (il pulsante alla sua sinistra, oppure premi **M**, quando il take ha suono) apre il rack di mastering sopra l'editor per il take che contiene. Il pulsante è verde finché il rack cambia il suono del take. Passa tra i bus **Master** e **Voce** nella barra sotto l'intestazione per modellare l'intero mix o elaborare separatamente la voce isolata con i controlli live **Livello della voce** (da -12 a +12 dB), **Sfondo** (da -12 a +6 dB) e **Solo** solo in ascolto (i take con voce registrata, inclusi i take con armonia vocale, conservano automaticamente le loro metà voce e base prima del mix; gli altri take cantati usano stem separati oppure offrono **Crea gli stem**). I moduli del rack, in ordine:
 
   1. Un EQ in stile 1073
   2. Un equalizzatore parametrico
@@ -1126,7 +1126,7 @@ Usa le passate brevi per mettere a punto una ricetta — Parti, Atmosfera, Tocco
 
 **Una passata nell’editor.** **Editor** su una passata apre l’editor su di essa, con tutte le impostazioni della passata, la sua partitura e il limite di durata delle Impostazioni, per cambiare ciò che vuoi prima di farne una take. Il pulsante principale è **Renderizza questa partitura**, che mantiene melodia e accordi della passata come **Brano completo**; **Scrivi un nuovo piano** nella pagina Partitura scrive un altro brano. Ciò che fai lì è una nuova take nello spazio della Jam; la passata resta com’è nella cronologia, e chiudere l’editor, con o senza take, riporta alla Jam come l’hai lasciata. Nella Jam di una cover le passate non hanno **Editor**: sono brani sulla sua melodia, non cover.
 
-**Tasti:** **Spazio** riproduce o mette in pausa, **Sinistra / Destra** salta di 5 secondi, **Shift+Sinistra / Shift+Destra** scorre i pass nella cronologia, **Su / Giù** regola il volume, **F** attiva/disattiva lo schermo intero, **V** apre o chiude il visualizzatore, **L** apre i log, **?** mostra i tasti rapidi ed **Esc** chiude prima eventuali finestre in primo piano e poi Jam. Con **Sync** attivo, **0** salta direttamente al Seed e **1–9** al pass #1–#9. Il pulsante **Lyrics** nella riga **Vocals** apre l’editor del testo per il prossimo pass (piccole modifiche in linea con la metrica mantengono la melodia con **Roll**; riscritture complete possono produrre voci confuse su un **Roll** bloccato e richiedere **Plan & Roll**, che crea una variante melodica più ampia del Seed). Con più di nove passate, **Maiusc+0**–**Maiusc+9** vanno alle passate #10–#19.
+**Tasti:** **Spazio** riproduce o mette in pausa, **Sinistra / Destra** salta di 5 secondi, **Shift+Sinistra / Shift+Destra** scorre i pass nella cronologia, **Su / Giù** regola il volume, **M** apre o chiude il rack di mastering, **F** attiva/disattiva lo schermo intero, **V** apre o chiude il visualizzatore, **L** apre i log, **?** mostra i tasti rapidi ed **Esc** chiude prima eventuali finestre in primo piano e poi Jam. Con **Sync** attivo, **0** salta direttamente al Seed e **1–9** al pass #1–#9. Il pulsante **Lyrics** nella riga **Vocals** apre l’editor del testo per il prossimo pass (piccole modifiche in linea con la metrica mantengono la melodia con **Roll**; riscritture complete possono produrre voci confuse su un **Roll** bloccato e richiedere **Plan & Roll**, che crea una variante melodica più ampia del Seed). Con più di nove passate, **Maiusc+0**–**Maiusc+9** vanno alle passate #10–#19.
 
 ---
 
@@ -1777,6 +1777,7 @@ Il palco mostra visualizzazioni audio in tempo reale sincronizzate con la riprod
 - **Un'immagine nuova:** cliccare il pulsante immagine in alto a destra, in ogni scena, apre un menu con le stesse tre scelte della vista intera (**Fai una nuova immagine**, **Fai una nuova immagine con un nuovo prompt** e **Usa lo sfondo predefinito**). Mostra lo stato in tempo reale durante la generazione, pulsa finché la nuova immagine subentra, funziona a schermo intero e rimuove subito la copertina quando si ripristina lo sfondo predefinito.
 - **Testo sullo schermo:** premi **Shift+L** o clicca **Testo** per mostrare o nascondere il pannello del testo indipendente e scorrevole. Trascinalo per la barra in alto per spostarlo; resta dove lo metti, e un doppio clic sulla barra lo rimette a posto.
 - **Nastro del mini-lettore:** mentre il visualizzatore completo è chiuso, un mini-visualizzatore reattivo a doppia onda suona dentro la barra di trasporto in basso. Si attiva o disattiva in **Impostazioni → Aspetto**.
+- **Rack di mastering nel visualizzatore:** premi **M** in qualsiasi momento nel visualizzatore per aprire o chiudere il rack di mastering sopra la scena; premere **Escape** chiude il rack prima di chiudere il visualizzatore.
 - **Visualizzatore Karaoke e pannello testi sincronizzato:** scegli **Karaoke** nella barra superiore per un palco a 3 righe con dissolvenza morbida in entrata e uscita della riga attiva, barra di avanzamento e conto alla rovescia a 4 punti. Funziona sia sulle basi karaoke sia su brani e cover con voce. Fai clic su **Sincronizza con l’audio** nella barra in alto a destra (oppure nella barra **Testo** della pagina **Modifica**) per allineare forzatamente il testo direttamente alla forma d’onda vocale in oltre 1.130 lingue (chiedendo prima conferma per scaricare il modello MMS-FA da 1,2 GB se non è ancora installato); se un take ha testo e partitura ma non ancora i tempi sincronizzati, un pulsante **Abbina testo** direttamente sul palco li allinea in background. Quando è presente una voce guida (da un take karaoke promosso dagli stem, dall’ascolto di uno stem `instruments` o dalla voce sorgente di una cover karaoke), nella barra in alto a destra compare il pulsante **Voce guida** con un fader di bilanciamento in stile mixer al passaggio del mouse (33% predefinito, doppio clic per reimpostare) per dosare la voce originale come riferimento per cantare. Nelle altre scene, anche il pannello flottante **Testo** evidenzia e segue automaticamente il canto.
 
 ### Playlist e preferiti {#playlists-liked-songs}
@@ -1804,7 +1805,7 @@ di stato che dice perché.
 | Sinistra, Destra | indietro o avanti di cinque secondi |
 | Maiusc+Sinistra, Maiusc+Destra | il take precedente o successivo; nella vista Playlist, la canzone precedente o successiva della playlist |
 | Su, Giù | volume |
-| M | apri il rack di mastering del take; di nuovo per chiuderlo |
+| M | apri il rack di mastering del take (funziona nella libreria, nelle playlist, nell'editor, in Jam e nel visualizzatore); di nuovo per chiuderlo |
 | E | apri il take nell'editor |
 | J | apri il take in Jam |
 | R | apri il take in Rifinisci |
@@ -1822,13 +1823,13 @@ di stato che dice perché.
 | B | nel visualizzatore, ciò che si muove dietro una scena sopra l'immagine del take |
 | F | schermo intero |
 | ? | mostra o nascondi le scorciatoie; di nuovo per chiudere |
-| Escape | chiudi la finestra in primo piano: il visualizzatore, i log, il rack di mastering sopra l'editor, poi l'editor o qualsiasi altra finestra |
+| Escape | chiudi la finestra in primo piano: il rack di mastering (anche sopra il visualizzatore o l'editor), il visualizzatore, i log, poi l'editor o qualsiasi altra finestra |
 
 I tasti con lettere non fanno nulla mentre scrivi in un riquadro, mentre c'è una finestra aperta davanti, o con Ctrl,
 Alt o il tasto Windows o Comando premuto, così le scorciatoie del browser (Ctrl+L, Ctrl+S e le altre)
 continuano a funzionare. Il suggerimento di un pulsante nomina il suo tasto, come in **Variazioni (Shift+V)**. Premi **?** in qualsiasi momento per vedere l'elenco delle scorciatoie.
 
-Sia l'editor sia Jam condividono il lettore inferiore persistente: **Spazio**, le frecce, **M** (Rack di mastering), **F** (schermo intero), **V** (visualizzatore), **L** (log) e **?** (tasti rapidi) funzionano anche lì (perfino con il rack di mastering aperto), mentre gli altri tasti con lettere dei singoli take restano solo nella pagina principale e la scrittura nei campi non viene mai disturbata. In Jam, **Shift+Sinistra / Shift+Destra** scorre i pass nella cronologia. Con **Sync** attivo, **0** e **1-9** vanno al Seed e alle passate #1-#9, **Maiusc+0-9** alle passate #10-#19. Il piano roll ha i suoi tasti: vedi [Il piano roll](#the-piano-roll).
+Sia l'editor sia Jam condividono il lettore inferiore persistente: **Spazio**, le frecce, **M** (Rack di mastering, che funziona anche nel visualizzatore), **F** (schermo intero), **V** (visualizzatore), **L** (log) e **?** (tasti rapidi) funzionano anche lì (perfino con il rack di mastering aperto), mentre gli altri tasti con lettere dei singoli take restano solo nella pagina principale e la scrittura nei campi non viene mai disturbata. In Jam, **Shift+Sinistra / Shift+Destra** scorre i pass nella cronologia. Con **Sync** attivo, **0** e **1-9** vanno al Seed e alle passate #1-#9, **Maiusc+0-9** alle passate #10-#19. Il piano roll ha i suoi tasti: vedi [Il piano roll](#the-piano-roll).
 
 ---
 
@@ -1857,7 +1858,7 @@ puoi scegliere per take nuovi, quindi togliere i checkpoint di un corpus toglie 
 LoRA finita resta e continua a funzionare. Il set di addestramento di un corpus è diverso: toglierlo lascia la LoRA e i suoi
 checkpoint nell'elenco, e ne ha bisogno solo un nuovo addestramento di quel corpus.
 
-I tuoi take, le canzoni, le LoRA finite e i modelli non compaiono mai tra le cose da togliere. Tutto ciò che appartiene a un corpus che viene
+I tuoi take, le canzoni, le LoRA finite e i modelli non compaiono mai tra le cose da togliere. Le metà voce e base prima del mix conservate per i take con voce registrata (usate dal bus Voce del rack di mastering) possono essere recuperate qui senza influire sui tuoi take salvati o sulle esportazioni con armonia vocale. Tutto ciò che appartiene a un corpus che viene
 addestrato, esportato o analizzato appare attenuato e non si può toccare finché non ha finito.
 
 Sotto, **Riordina automaticamente** sceglie cosa Yeufonic toglie per te: le copie di lavoro di ogni canzone

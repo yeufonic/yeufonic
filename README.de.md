@@ -370,8 +370,8 @@ docker compose up --build
   Ordner `voice-loops` der Bibliothek gelegt (hier `data/voice-loops`; in der Windows-Installation in ihrem Ordner `data`, sofern
   `data_dir` keinen anderen nennt), wird mit ihrem Dateinamen aufgeführt (FLAC, WAV, MP3, M4A, OGG oder Opus).
 - **Das Training wartet auf der GPU, bis es an der Reihe ist**, wie das einer LoRA, und zeigt seinen Fortschritt in der Job-Pille. Einstellungen →
-  *Stimmtraining* legt fest, aus wie viel Gesang eine Stimme lernt, in wie vielen Durchgängen und mit welcher Trainer-Architektur (**HiFi-GAN**
-  oder optional **RefineGAN**, mit Rückfrage vor dem Herunterladen der Trainer-Gewichte); die Batchgröße richtet sich nach dem
+  *Stimmtraining* legt fest, aus wie viel Gesang eine Stimme lernt, in wie vielen Durchgängen und mit welcher Trainer-Architektur (**RefineGAN**
+  standardmäßig, mit Rückfrage vor dem Herunterladen der Gewichte, falls bei der Installation übersprungen, oder **HiFi-GAN**); die Batchgröße richtet sich nach dem
   Speicher der GPU. **Stimme herunterladen** speichert eine trainierte Stimme, um sie jemandem zu geben, und **Stimme importieren…** fügt eine hinzu, oder ein RVC-/Applio-
   Modell von anderswo (sein ZIP oder seine `.pth` und `.index` zusammen gewählt). Eine ohne ihren Index importierte Stimme
   kann ihn später mit **Index hinzufügen…** bekommen, da Ähnlichkeit darauf zurückgreift.
