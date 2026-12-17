@@ -20677,7 +20677,12 @@ function wire() {
       window.Visualizer.closePictureMenu();
       return;
     }
-    if (event.key === 'Escape' && window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false); return; }
+    if (event.key === 'Escape' && window.Visualizer && window.Visualizer.isOpen) {
+      if (event.rackClosed) { return; }
+      if (window.Rack && window.Rack.isOpen) { window.Rack.toggle(false); return; }
+      window.Visualizer.toggle(false);
+      return;
+    }
     if (event.key === 'Escape' && $('playlist-picker-modal') && !$('playlist-picker-modal').classList.contains('hidden')) { closePlaylistPicker(); return; }
     if (event.key === 'Escape' && $('playlist-edit-modal') && !$('playlist-edit-modal').classList.contains('hidden')) { closePlaylistEditModal(); return; }
     if (event.key === 'Escape' && $('cover-popup') && !$('cover-popup').classList.contains('hidden')) { closeCoverPopup(true); return; }
@@ -20891,6 +20896,27 @@ function wire() {
         window.Visualizer && window.Visualizer.isOpen && typeof window.Visualizer.cycleArtMotion === 'function' &&
         window.Visualizer.cycleArtMotion()) {
       event.preventDefault();
+      return;
+    }
+    // M opens/closes the Mastering Rack while the Visualizer is open.
+    if ((event.key === 'm' || event.key === 'M') && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat &&
+        window.Visualizer && window.Visualizer.isOpen && window.Rack) {
+      event.preventDefault();
+      if (window.Rack.isOpen) {
+        window.Rack.toggle(false);
+        return;
+      }
+      if (window.Jam && window.Jam.isOpen() && window.Jam.handleKey && window.Jam.handleKey(event)) {
+        return;
+      }
+      var visTake = (State.playing && takeById(State.playing)) || (State.loadedId && takeById(State.loadedId)) || hotkeyTake();
+      if (visTake && visTake.has_audio) {
+        hearForRack(visTake);
+        window.Rack.openForTake(visTake);
+      } else {
+        window.Rack.toggle(true);
+      }
       return;
     }
     // V is the visualizer, playing or not; Shift+V is Variations, with the take keys below.

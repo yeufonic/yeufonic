@@ -121,3 +121,19 @@ def test_mastering_hotkey_works_in_editor_and_jam():
     assert "window.Rack.openForTake(targetTake)" in jam_hk
     assert "JamSync.disable({ handoff: true })" in jam_hk
 
+    # Visualizer: M opens/closes Mastering Rack above the visualizer, and Esc closes the rack before the visualizer
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert "body.visualizer-open > *:not(#visualizer-modal):not(#rack-panel)" in css
+    assert "body.visualizer-open .rack-panel.is-open { z-index: 960; visibility: visible; }" in css
+    vis_m_idx = app_js.index("// M opens/closes the Mastering Rack while the Visualizer is open.")
+    assert guard_idx < vis_m_idx
+    vis_snippet = app_js[vis_m_idx:app_js.index("// V is the visualizer", vis_m_idx)]
+    assert "window.Visualizer.isOpen" in vis_snippet
+    assert "window.Rack.toggle(false)" in vis_snippet
+    assert "window.Rack.openForTake(visTake)" in vis_snippet
+    vis_esc_idx = app_js.index("if (event.key === 'Escape' && window.Visualizer && window.Visualizer.isOpen)")
+    vis_esc = app_js[vis_esc_idx:vis_esc_idx + 240]
+    assert "if (event.rackClosed) { return; }" in vis_esc
+    assert "window.Rack.toggle(false)" in vis_esc
+
+

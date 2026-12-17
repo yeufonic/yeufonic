@@ -5612,7 +5612,8 @@ main.view-playlists > .library {
 /* The page under it is not painted while it is open: covered, it still cost the browser its compositing and its
    moving parts (the playing card, the player's waveform), as much as the visualizer itself on a weak GPU.  Hidden
    rather than removed, so its layout and scroll position are kept. */
-body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
+body.visualizer-open > *:not(#visualizer-modal):not(#rack-panel) { visibility: hidden; }
+body.visualizer-open .rack-panel.is-open { z-index: 960; visibility: visible; }
 
 .visualizer-canvas {
   position: absolute;

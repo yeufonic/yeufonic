@@ -4651,9 +4651,10 @@
           return;
         }
         if (e.key === 'Escape' && self.isOpen) {
-          // Standing over the editor window, the rack is what Escape closes: the page reads this mark
-          // and leaves the window open.
-          if (document.body && document.body.classList.contains('rack-over-editor')) { e.rackClosed = true; }
+          // Standing over the editor, Jam, or Visualizer, the rack is what Escape closes first.
+          if (document.body && (document.body.classList.contains('rack-over-editor') ||
+              document.body.classList.contains('visualizer-open') ||
+              document.body.classList.contains('jam-open'))) { e.rackClosed = true; }
           self.toggle(false);
         }
       });
