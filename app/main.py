@@ -3138,7 +3138,7 @@ def get_vocal_parts(take_id: str) -> dict:
 @app.get("/api/takes/{take_id}/voice-parts/{part}")
 def get_voice_part(take_id: str, part: str) -> FileResponse:
     if part not in ("vocal", "backing", "vocal-harmony"):
-        raise HTTPException(400, "part must be 'vocal', 'backing', or 'vocal-harmony'")
+        raise HTTPException(400, "part must be 'vocal' or 'backing'")
     take = one("SELECT audio_path FROM takes WHERE id = ?", (take_id,))
     if not take or not take.get("audio_path") or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
