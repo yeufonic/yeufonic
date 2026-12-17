@@ -42,7 +42,7 @@ tar -C "$ROOT/engine/custom_nodes" --exclude='__pycache__' -cf - yue2_harmony | 
 # The voice service, for recorded voices (setup.sh --voices puts its Python and RVC beside the install), with the patch
 # that lets RVC train and sing on Apple's GPU.
 mkdir -p "$STUDIO/voice"
-cp "$ROOT/voice/server.py" "$ROOT/voice/requirements.txt" "$ROOT/voice/rvc-mps.patch" "$STUDIO/voice/"
+cp "$ROOT/voice/server.py" "$ROOT/voice/requirements.txt" "$STUDIO/voice/"
 
 sed "s/@VERSION@/$VERSION/g" "$ROOT/macos/Info.plist" > "$CONTENTS/Info.plist"
 cp "$ROOT/macos/launcher.py" "$ROOT/macos/setup.sh" "$RES/"

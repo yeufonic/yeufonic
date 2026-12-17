@@ -276,3 +276,89 @@ def test_jam_vocal_shift_applies_light_style_grip():
     assert "function vocalsOfTake(" in jam_js
     grip_block = jam_js[jam_js.index("function effectiveGrip("):jam_js.index("var SECTION_CACHE")]
     assert "JamState.seedVocals" in grip_block and "VOCAL_SHIFT_CFG" in grip_block
+
+
+def test_jam_custom_vocal_tone_dropdown_and_persistence():
+    import json
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "app" / "static"
+    jam_js = (root / "jam.js").read_text(encoding="utf-8")
+    css = (root / "styles.css").read_text(encoding="utf-8")
+
+    # 1. Dropdown UI, default None option, CSS pill wrapper, and session/pass persistence hooks
+    assert '<select id="jam-custom-tone" class="jam-tone-custom-select"' in jam_js
+    assert "<option value=\"\"' + (!customTone ? ' selected' : '') + '>' + escHtml(t('None')) + '</option>" in jam_js
+    tone_row_start = jam_js.index("VOCAL_TONES.map(")
+    assert tone_row_start < jam_js.index("customToneHtml +", tone_row_start)
+    assert ".jam-tone-custom-wrap" in css and "select.jam-tone-custom-select" in css
+
+    for marker in (
+        "customTone: '',",
+        "customTone: JamState.customTone,",
+        "JamState.customTone = typeof s.customTone === 'string' ? s.customTone : '';",
+        "JamState.customTone = '';",
+        "JamState.customTone = s.customTone || '';",
+        "if (tg.id === 'jam-custom-tone')",
+    ):
+        assert marker in jam_js, f"Missing customTone marker: {marker}"
+
+    # 2. All 48 timbres, typo fixes, prompt compilation ordering/dedup, and diff badges in Node
+    custom_slice = jam_js[jam_js.index("var CUSTOM_VOCAL_TONES"):jam_js.index("  // 4x4 grid")]
+    vibe_slice = jam_js[jam_js.index("var VIBE_GRID ="):jam_js.index("\n  var LEVEL_LABELS")]
+    fn_slice = jam_js[jam_js.index("function vibeInfo("):jam_js.index("  function pendingChangeCount(")]
+    script = "\n".join([
+        "function t(s) { return s; }",
+        "function jamLora(name) { return name ? { trigger: 'kermit' } : null; }",
+        "function vibeLabel(w) { return w; }",
+        "function vocalsLabel(v) { return v; }",
+        "function sectionLabel(s) { return s; }",
+        "function performanceLabel(p) { return p; }",
+        "function gripLabel(g) { return g; }",
+        "var JamState = {};",
+        custom_slice,
+        vibe_slice,
+        fn_slice,
+        """
+        const base = {
+          parts: [{ name: 'Indie rock', cat: 'genre', level: 2 }],
+          vibe: { x: 0.5, y: 0.5 },
+          bpm: 110,
+          vocals: 'male',
+          tones: ['Warm'],
+          customTone: '',
+          lyrics: 'la',
+          key: '', startSection: '', performance: '', grip: '', polish: 'polished',
+          voiceMix: {}, styleLora: ''
+        };
+        const withBaritone = Object.assign({}, base, { customTone: 'Baritone' });
+        const compiled = compileStyle(withBaritone);
+        const withLora = compileStyle(Object.assign({}, withBaritone, { styleLora: 'voice-lora' }));
+        const deduped = compileStyle(Object.assign({}, base, { tones: [], customTone: 'Male vocal' }));
+        const inst = compileStyle(Object.assign({}, base, { vocals: 'instrumental', customTone: 'Falsetto' }));
+        const addDiff = computeDiffs(base, Object.assign({}, base, { customTone: 'Falsetto' }));
+        const remDiff = computeDiffs(Object.assign({}, base, { customTone: 'Falsetto' }), base);
+        console.log(JSON.stringify({ tones: CUSTOM_VOCAL_TONES, compiled, withLora, deduped, inst, addDiff, remDiff }));
+        """,
+    ])
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    got = json.loads(res.stdout)
+
+    tones = got["tones"]
+    assert len(tones) == 48
+    assert "barriton" not in [x.lower() for x in tones]
+    assert "theatrical vocall" not in [x.lower() for x in tones]
+    for expected in ("Bass", "Baritone", "Tenor", "Theatrical vocal", "Falsetto", "Fry scream", "Spoken word", "Nasal vocal"):
+        assert expected in tones
+
+    compiled = got["compiled"].split(", ")
+    assert compiled[0] == "baritone"
+    assert "warm male vocal" in compiled
+    assert compiled.index("baritone") < compiled.index("indie rock")
+    with_lora = got["withLora"].split(", ")
+    assert with_lora[0] == "kermit" and with_lora[1] == "baritone"
+    assert got["deduped"].split(", ").count("male vocal") == 1
+    assert "instrumental" in got["inst"] and "falsetto" not in got["inst"]
+    assert {"text": "+ Falsetto", "cls": "add"} in got["addDiff"]
+    assert {"text": "\u2212 Falsetto", "cls": "rem"} in got["remDiff"]

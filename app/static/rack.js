@@ -833,6 +833,465 @@
     return Boolean(rev && rev.enabled && (Number(rev.mix) > 0 || rev.delta));
   }
 
+  // ------------------------------------------------------------- 501 Chorus Echo (Tape Delay, BBD Chorus & Spring Tank)
+  var ECHO_SYNC_DIVS = [
+    { id: '1/16', label: '1/16', beats: 0.25 },
+    { id: '1/8t', label: '1/8T', beats: 1 / 3 },
+    { id: '1/8',  label: '1/8',  beats: 0.5 },
+    { id: '1/8d', label: '1/8D', beats: 0.75 },
+    { id: '1/4',  label: '1/4',  beats: 1.0 },
+    { id: '1/4d', label: '1/4D', beats: 1.5 },
+    { id: '1/2',  label: '1/2',  beats: 2.0 }
+  ];
+  var ECHO_SYNC_MAP = {};
+  ECHO_SYNC_DIVS.forEach(function (d) { ECHO_SYNC_MAP[d.id] = d; });
+
+  var ECHO_MODE_LABELS = {
+    1: '1: PB1',
+    2: '2: PB2',
+    3: '3: PB3',
+    4: '4: 1+3',
+    5: '5: 2+3',
+    6: '6: 1+2+3'
+  };
+
+  function defaultEcho() {
+    return {
+      enabled: false,
+      directSig: true,
+      chorusOn: false,
+      chorusIntensity: 0.45,
+      echoOn: true,
+      sosOn: false,
+      mode: 1,
+      repeatMode: 'repeat',
+      repeatRate: 0.45,
+      sync: false,
+      syncDiv: '1/8d',
+      bpm: 120,
+      intensity: 0.40,
+      echoVolume: 0.35,
+      reverbVolume: 0.0,
+      bass: 0,
+      treble: 0
+    };
+  }
+
+  function echoOf(settings) {
+    var def = defaultEcho();
+    var kept = settings && settings.echo && typeof settings.echo === 'object' ? settings.echo : {};
+    function clamp(v, lo, hi, fb) {
+      var n = Number(v);
+      return (v === undefined || v === null || isNaN(n)) ? fb : Math.min(hi, Math.max(lo, n));
+    }
+    var mode = Math.round(clamp(kept.mode, 1, 6, def.mode));
+    var syncDiv = kept.syncDiv && ECHO_SYNC_MAP[kept.syncDiv] ? kept.syncDiv : def.syncDiv;
+    return {
+      enabled: Boolean(kept.enabled),
+      directSig: kept.directSig === undefined ? def.directSig : Boolean(kept.directSig),
+      chorusOn: kept.chorusOn === undefined ? def.chorusOn : Boolean(kept.chorusOn),
+      chorusIntensity: clamp(kept.chorusIntensity, 0, 1, def.chorusIntensity),
+      echoOn: kept.echoOn === undefined ? def.echoOn : Boolean(kept.echoOn),
+      sosOn: kept.sosOn === undefined ? def.sosOn : Boolean(kept.sosOn),
+      mode: mode,
+      repeatMode: kept.repeatMode === 'single' ? 'single' : 'repeat',
+      repeatRate: clamp(kept.repeatRate, 0, 1, def.repeatRate),
+      sync: Boolean(kept.sync),
+      syncDiv: syncDiv,
+      bpm: Math.round(clamp(kept.bpm, 40, 240, def.bpm)),
+      intensity: clamp(kept.intensity, 0, 1, def.intensity),
+      echoVolume: clamp(kept.echoVolume, 0, 1, def.echoVolume),
+      reverbVolume: clamp(kept.reverbVolume, 0, 1, def.reverbVolume),
+      bass: Math.round(clamp(kept.bass, -10, 10, def.bass) * 2) / 2,
+      treble: Math.round(clamp(kept.treble, -10, 10, def.treble) * 2) / 2
+    };
+  }
+
+  function echoActive(ec) {
+    if (!ec || !ec.enabled) { return false; }
+    return Boolean(
+      ec.directSig === false ||
+      (ec.chorusOn && Number(ec.chorusIntensity) > 0) ||
+      ((ec.echoOn || ec.sosOn) && Number(ec.echoVolume) > 0) ||
+      Number(ec.reverbVolume) > 0
+    );
+  }
+
+  function echoDelayTimes(ec) {
+    var cfg = echoOf({ echo: ec });
+    function clampT(sec) { return Math.min(1.85, Math.max(0.025, sec)); }
+    if (!cfg.sync) {
+      // Tape capstan speed: higher repeatRate = faster tape = shorter delay
+      // PB1: 60..200 ms, PB2: 120..400 ms, PB3: 180..600 ms, S on S (PB4): 550..1800 ms (per RE-501 manual)
+      var h1 = 0.200 * Math.pow(0.060 / 0.200, cfg.repeatRate);
+      var h4 = 1.800 * Math.pow(0.550 / 1.800, cfg.repeatRate);
+      var primary = (cfg.sosOn && !cfg.echoOn)
+        ? h4
+        : (cfg.mode === 1 ? h1 : (cfg.mode === 2 ? h1 * 2.0 : h1 * 3.0));
+      return {
+        h1: clampT(h1),
+        h2: clampT(h1 * 2.0),
+        h3: clampT(h1 * 3.0),
+        h4: clampT(h4),
+        primaryMs: Math.round(clampT(primary) * 1000)
+      };
+    }
+    var div = ECHO_SYNC_MAP[cfg.syncDiv] || ECHO_SYNC_MAP['1/8d'];
+    var synced = clampT((60 / cfg.bpm) * div.beats);
+    var t1 = synced, t2 = synced, t3 = synced;
+    if (cfg.mode === 4) {
+      // RE-501 Mode 4: PB1 + PB3
+      t1 = clampT(synced * (1 / 3));
+      t3 = synced;
+    } else if (cfg.mode === 5) {
+      // RE-501 Mode 5: PB2 + PB3
+      t2 = clampT(synced * (2 / 3));
+      t3 = synced;
+    } else if (cfg.mode === 6) {
+      // RE-501 Mode 6: PB1 + PB2 + PB3
+      t1 = clampT(synced * (1 / 3));
+      t2 = clampT(synced * (2 / 3));
+      t3 = synced;
+    }
+    return {
+      h1: t1,
+      h2: t2,
+      h3: t3,
+      h4: clampT(synced * 2.0),
+      primaryMs: Math.round(synced * 1000)
+    };
+  }
+
+  function takeBpmOf(take) {
+    if (!take || typeof take !== 'object') { return null; }
+    var tb = Number(take.target_bpm);
+    if (tb >= 40 && tb <= 240) { return Math.round(tb); }
+    if (typeof take.abc === 'string' && take.abc) {
+      var m = /^Q:(?:\d+\/\d+=)?(\d+(?:\.\d+)?)/m.exec(take.abc);
+      if (m) {
+        var qb = Number(m[1]);
+        if (qb >= 40 && qb <= 240) { return Math.round(qb); }
+      }
+    }
+    var beats = take.beats;
+    if (typeof beats === 'string' && beats) {
+      try { beats = JSON.parse(beats); } catch (e) { beats = null; }
+    }
+    if (Array.isArray(beats) && beats.length >= 4) {
+      var diffs = [];
+      for (var i = 1; i < beats.length; i++) {
+        var d = Number(beats[i]) - Number(beats[i - 1]);
+        if (d > 0.22 && d < 1.6) { diffs.push(d); }
+      }
+      if (diffs.length >= 3) {
+        diffs.sort(function (a, b) { return a - b; });
+        var med = diffs[Math.floor(diffs.length / 2)];
+        var est = Math.round(60 / med);
+        if (est >= 40 && est <= 240) { return est; }
+      }
+    }
+    return null;
+  }
+
+  var ECHO_PRESETS = [
+    { id: 'vocal_slap', name: t('Vocal Slapback'),
+      directSig: true, chorusOn: false, chorusIntensity: 0.45, echoOn: true, sosOn: false,
+      mode: 1, repeatMode: 'single', repeatRate: 0.52, sync: false, syncDiv: '1/8',
+      intensity: 0.20, echoVolume: 0.34, reverbVolume: 0.0, bass: -2, treble: -1 },
+    { id: 'warm_tape', name: t('Warm Tape Echo'),
+      directSig: true, chorusOn: false, chorusIntensity: 0.45, echoOn: true, sosOn: false,
+      mode: 2, repeatMode: 'repeat', repeatRate: 0.38, sync: false, syncDiv: '1/8d',
+      intensity: 0.42, echoVolume: 0.36, reverbVolume: 0.0, bass: -1, treble: -2.5 },
+    { id: 'classic_chorus', name: t('Classic 501 Chorus'),
+      directSig: true, chorusOn: true, chorusIntensity: 0.55, echoOn: false, sosOn: false,
+      mode: 1, repeatMode: 'repeat', repeatRate: 0.45, sync: false, syncDiv: '1/8d',
+      intensity: 0.35, echoVolume: 0.30, reverbVolume: 0.0, bass: 0, treble: 0 },
+    { id: 'chorus_slap', name: t('Chorus & Slapback'),
+      directSig: true, chorusOn: true, chorusIntensity: 0.42, echoOn: true, sosOn: false,
+      mode: 1, repeatMode: 'single', repeatRate: 0.50, sync: false, syncDiv: '1/8',
+      intensity: 0.22, echoVolume: 0.30, reverbVolume: 0.0, bass: -1.5, treble: 0 },
+    { id: 'spring_slap', name: t('Spring & Slap'),
+      directSig: true, chorusOn: false, chorusIntensity: 0.40, echoOn: true, sosOn: false,
+      mode: 1, repeatMode: 'single', repeatRate: 0.48, sync: false, syncDiv: '1/8',
+      intensity: 0.25, echoVolume: 0.30, reverbVolume: 0.34, bass: -2, treble: 1 },
+    { id: 'multi_head', name: t('Multi-Head Cascade'),
+      directSig: true, chorusOn: false, chorusIntensity: 0.40, echoOn: true, sosOn: false,
+      mode: 6, repeatMode: 'repeat', repeatRate: 0.32, sync: false, syncDiv: '1/8d',
+      intensity: 0.48, echoVolume: 0.38, reverbVolume: 0.22, bass: -2, treble: -2 },
+    { id: 'dub_space', name: t('Dub Space Echo'),
+      directSig: true, chorusOn: false, chorusIntensity: 0.35, echoOn: true, sosOn: false,
+      mode: 5, repeatMode: 'repeat', repeatRate: 0.22, sync: false, syncDiv: '1/8d',
+      intensity: 0.68, echoVolume: 0.48, reverbVolume: 0.38, bass: 1, treble: -3 },
+    { id: 'sos_ambient', name: t('Sound-on-Sound Pad'),
+      directSig: true, chorusOn: true, chorusIntensity: 0.48, echoOn: false, sosOn: true,
+      mode: 3, repeatMode: 'repeat', repeatRate: 0.15, sync: false, syncDiv: '1/4d',
+      intensity: 0.62, echoVolume: 0.44, reverbVolume: 0.35, bass: -1, treble: -3 }
+  ];
+  var ECHO_PRESETS_BY_ID = {};
+  ECHO_PRESETS.forEach(function (p) { ECHO_PRESETS_BY_ID[p.id] = p; });
+
+  function echoPresetOf(ec) {
+    var cur = echoOf({ echo: ec });
+    function eqN(a, b) { return Math.abs(Number(a) - Number(b)) < 1e-4; }
+    for (var i = 0; i < ECHO_PRESETS.length; i++) {
+      var p = ECHO_PRESETS[i];
+      if (cur.directSig === p.directSig && cur.chorusOn === p.chorusOn && eqN(cur.chorusIntensity, p.chorusIntensity) &&
+          cur.echoOn === p.echoOn && cur.sosOn === p.sosOn && cur.mode === p.mode &&
+          cur.repeatMode === p.repeatMode && cur.sync === p.sync &&
+          (cur.sync ? cur.syncDiv === p.syncDiv : eqN(cur.repeatRate, p.repeatRate)) &&
+          eqN(cur.intensity, p.intensity) && eqN(cur.echoVolume, p.echoVolume) &&
+          eqN(cur.reverbVolume, p.reverbVolume) &&
+          eqN(cur.bass, p.bass) && eqN(cur.treble, p.treble)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  function echoPresetOptionsHtml() {
+    var html = ['<option value="custom">' + t('Custom') + '</option>'];
+    ECHO_PRESETS.forEach(function (p) {
+      html.push('<option value="' + p.id + '">' + p.name + '</option>');
+    });
+    return html.join('');
+  }
+
+  /* Warm asymmetric magnetic-tape saturation curve for the 501 record head & feedback loop. */
+  var _tapeCurve = null;
+  function makeTapeCurve() {
+    if (_tapeCurve) { return _tapeCurve; }
+    var n = 2048, curve = new Float32Array(n + 1);
+    for (var i = 0; i <= n; i++) {
+      var x = (i * 2) / n - 1;
+      // Gentle even-harmonic asymmetry + soft tanh ceiling so high feedback saturates musically
+      var shaped = Math.tanh((x + 0.045 * x * x) * 1.45) / Math.tanh(1.45);
+      curve[i] = Math.max(-1, Math.min(1, shaped));
+    }
+    _tapeCurve = curve;
+    return curve;
+  }
+
+  /* Deterministic 3-spring tank impulse response (short/medium coiled steel springs with dispersive chirp,
+     band-limited metallic resonance ~190 Hz to 4.2 kHz, and ~2.1 s stereo decay). Cached by sample rate. */
+  var _springIrData = {};
+  function makeSpringImpulse(ctx) {
+    var sr = Math.round(ctx.sampleRate || 48000);
+    var cached = _springIrData[sr];
+    if (!cached) {
+      var length = Math.max(256, Math.floor(2.1 * sr));
+      var gap = Math.floor(0.008 * sr);
+      var outL = new Float32Array(length);
+      var outR = new Float32Array(length);
+
+      // 3 mismatched spring loops with dispersive allpass chains for authentic spring chirp/boing
+      var springMs = [29.3, 37.1, 46.7];
+      var springs = springMs.map(function (ms, idx) {
+        var len = Math.max(32, Math.floor((ms / 1000) * sr));
+        var apLens = [1.13 + idx * 0.21, 1.67 + idx * 0.19, 2.29 + idx * 0.17, 2.83 + idx * 0.23].map(function (a) {
+          return Math.max(8, Math.floor((a / 1000) * sr));
+        });
+        return {
+          buf: new Float32Array(len), idx: 0, len: len,
+          fb: 0.78 - idx * 0.025,
+          lp: 0, hp: 0, hpPrev: 0,
+          aps: apLens.map(function (al) { return { buf: new Float32Array(al), idx: 0, len: al }; })
+        };
+      });
+
+      var lpAlpha = 1 - Math.exp(-2 * Math.PI * 3800 / sr);
+      var hpAlpha = Math.exp(-2 * Math.PI * 210 / sr);
+      var seed = 50131;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed / 4294967296) * 2 - 1; }
+      var fadeStart = Math.floor(length * 0.85), fadeLen = Math.max(1, length - fadeStart);
+      var energy = 0;
+
+      for (var n = 0; n < length; n++) {
+        // Short splash excitation burst (6 ms)
+        var exc = n < Math.floor(0.006 * sr) ? rnd() * Math.exp(-n / (0.0018 * sr)) : 0;
+        var s0 = 0, s1 = 0, s2 = 0;
+        for (var k = 0; k < 3; k++) {
+          var sp = springs[k];
+          var delayed = sp.buf[sp.idx];
+          // Band-limit inside the coiled steel spring
+          sp.lp += lpAlpha * (delayed - sp.lp);
+          var hpOut = hpAlpha * (sp.hp + sp.lp - sp.hpPrev);
+          sp.hpPrev = sp.lp;
+          sp.hp = hpOut;
+          // 4 cascaded short allpass stages create frequency-dependent spring chirp dispersion
+          var x = hpOut;
+          for (var a = 0; a < sp.aps.length; a++) {
+            var ap = sp.aps[a];
+            var apD = ap.buf[ap.idx];
+            var apIn = x - 0.62 * apD;
+            ap.buf[ap.idx] = apIn;
+            if (++ap.idx >= ap.len) { ap.idx = 0; }
+            x = apD + 0.62 * apIn;
+          }
+          sp.buf[sp.idx] = exc * (k === 1 ? -0.9 : 1.0) + x * sp.fb;
+          if (++sp.idx >= sp.len) { sp.idx = 0; }
+          if (k === 0) { s0 = x; } else if (k === 1) { s1 = x; } else { s2 = x; }
+        }
+        if (n < gap) { continue; }
+        var env = n > fadeStart ? (length - n) / fadeLen : 1.0;
+        var lVal = (s0 * 0.62 + s1 * 0.45 - s2 * 0.38) * env;
+        var rVal = (s2 * 0.62 - s1 * 0.45 + s0 * 0.38) * env;
+        outL[n] = lVal;
+        outR[n] = rVal;
+        energy += lVal * lVal + rVal * rVal;
+      }
+      var scale = 0.65 / Math.sqrt(Math.max(energy * 0.5, 1e-9));
+      for (var p = gap; p < length; p++) {
+        outL[p] *= scale;
+        outR[p] *= scale;
+      }
+      cached = { length: length, left: outL, right: outR };
+      _springIrData[sr] = cached;
+    }
+    var buf = ctx.createBuffer(2, cached.length, sr);
+    buf.getChannelData(0).set(cached.left);
+    buf.getChannelData(1).set(cached.right);
+    return buf;
+  }
+
+  function cloneVal(v) { return JSON.parse(JSON.stringify(v)); }
+
+  function defaultVocal() {
+    var base = PRESETS['default'];
+    return {
+      bypass: false,
+      levelDb: 0,
+      backingDb: 0,
+      eq: cloneVal(base.eq),
+      peq: defaultPeq(),
+      comp: cloneVal(base.comp),
+      echo: defaultEcho(),
+      reverb: Object.assign(defaultReverb(), { masteringScale: false }),
+      limit: cloneVal(base.limit),
+      version: 3
+    };
+  }
+
+  function makeVocalPreset(name, overrides) {
+    var out = defaultVocal();
+    out.name = name;
+    if (!overrides) { return out; }
+    if (overrides.levelDb !== undefined) { out.levelDb = overrides.levelDb; }
+    if (overrides.backingDb !== undefined) { out.backingDb = overrides.backingDb; }
+    if (overrides.eq) { Object.assign(out.eq, overrides.eq); }
+    if (overrides.comp) { Object.assign(out.comp, overrides.comp); }
+    if (overrides.limit) { Object.assign(out.limit, overrides.limit); }
+    if (overrides.peq) {
+      out.peq = defaultPeq();
+      if (overrides.peq.enabled !== undefined) { out.peq.enabled = overrides.peq.enabled; }
+      if (Array.isArray(overrides.peq.bands)) {
+        overrides.peq.bands.forEach(function (b, idx) {
+          if (out.peq.bands[idx] && b) { Object.assign(out.peq.bands[idx], b); }
+        });
+      }
+    }
+    if (overrides.reverb) {
+      var revBase = overrides.reverb.preset && REVERB_PRESETS_BY_ID[overrides.reverb.preset]
+        ? REVERB_PRESETS_BY_ID[overrides.reverb.preset]
+        : {};
+      out.reverb = reverbOf({ reverb: Object.assign(defaultReverb(), revBase, overrides.reverb, { masteringScale: false }) });
+    }
+    if (overrides.echo) {
+      var echoBase = overrides.echo.preset && ECHO_PRESETS_BY_ID[overrides.echo.preset]
+        ? ECHO_PRESETS_BY_ID[overrides.echo.preset]
+        : {};
+      out.echo = echoOf({ echo: Object.assign(defaultEcho(), echoBase, overrides.echo) });
+    }
+    return out;
+  }
+
+  var VOCAL_PRESETS = {
+    'default': makeVocalPreset(t('Flat / Transparent')),
+    'vocal_present': makeVocalPreset(t('Present & Clear'), {
+      eq: { enabled: true, hp: 80, midFreq: 3200, midGain: 1.5, highGain: 2.0 },
+      peq: {
+        enabled: true,
+        bands: [
+          { on: true, type: 'lowcut', freq: 80, q: PEQ_BUTTERWORTH },
+          { on: true, type: 'lowshelf', freq: 110, gain: 0, q: 1 },
+          { on: true, type: 'bell', freq: 260, gain: -2.0, q: 1.4 },
+          { on: true, type: 'bell', freq: 1000, gain: 0, q: 1 },
+          { on: true, type: 'bell', freq: 3500, gain: 1.5, q: 1.2 },
+          { on: true, type: 'highshelf', freq: 9000, gain: 1.5, q: 1 },
+          { on: false, type: 'highcut', freq: 18000, q: PEQ_BUTTERWORTH }
+        ]
+      },
+      comp: { enabled: true, threshold: -20, ratio: 4, attack: 0.010, release: 0.18, makeup: 3.5, mix: 0.85, knee: 10 },
+      reverb: { preset: '19_4_vox_plate', enabled: true, mix: 0.10 }
+    }),
+    'vocal_warm': makeVocalPreset(t('Warm & Intimate'), {
+      eq: { enabled: true, hp: 80, lowFreq: 110, lowGain: 1.5, midFreq: 3200, midGain: -1.0, highGain: 1.0 },
+      comp: { enabled: true, threshold: -22, ratio: 2, attack: 0.015, release: 0.25, makeup: 2.5, mix: 0.85, knee: 14 },
+      limit: { enabled: true, drive: 0, ceiling: -0.5, release: 0.10, warmth: true }
+    }),
+    'vocal_plate': makeVocalPreset(t('Studio Plate'), {
+      eq: { enabled: true, hp: 80 },
+      reverb: { preset: '19_3_vocal_plate', enabled: true, mix: 0.18 }
+    }),
+    'vocal_upfront': makeVocalPreset(t('Upfront Lead (+2 dB)'), {
+      levelDb: 2.0,
+      backingDb: -0.5,
+      eq: { enabled: true, hp: 80, midFreq: 3200, midGain: 1.0, highGain: 1.5 },
+      comp: { enabled: true, threshold: -20, ratio: 4, attack: 0.008, release: 0.16, makeup: 3.0, mix: 0.9, knee: 10 }
+    }),
+    'vocal_tuck': makeVocalPreset(t('Tuck Into Mix (-2 dB)'), {
+      levelDb: -2.0,
+      eq: { enabled: true, hp: 80, highGain: -0.5 },
+      comp: { enabled: true, threshold: -18, ratio: 2, attack: 0.015, release: 0.22, makeup: 2.0, mix: 0.75, knee: 12 },
+      reverb: { preset: '19_4_vox_plate', enabled: true, mix: 0.12 }
+    })
+  };
+
+  function clampDb(v, lo, hi) {
+    var x = Number(v);
+    return isNaN(x) ? 0 : Math.min(hi, Math.max(lo, Math.round(x * 10) / 10));
+  }
+
+  function vocalOf(settings) {
+    var def = defaultVocal();
+    var kept = settings && settings.vocal && typeof settings.vocal === 'object' ? settings.vocal : null;
+    if (!kept) { return def; }
+    var up = upgradeSettings({ eq: kept.eq || def.eq, comp: kept.comp || def.comp, limit: kept.limit || def.limit, version: kept.version || 3 });
+    return {
+      bypass: Boolean(kept.bypass),
+      levelDb: clampDb(kept.levelDb, -12, 12),
+      backingDb: clampDb(kept.backingDb, -12, 6),
+      eq: Object.assign({}, def.eq, up.eq || {}),
+      peq: peqOf({ peq: kept.peq }),
+      comp: Object.assign({}, def.comp, up.comp || {}),
+      echo: echoOf({ echo: kept.echo }),
+      reverb: reverbOf({ reverb: Object.assign({ masteringScale: false }, kept.reverb || {}) }),
+      limit: Object.assign({}, def.limit, up.limit || {}),
+      version: 3
+    };
+  }
+
+  function vocalSubchainSettings(settings) {
+    var v = vocalOf(settings);
+    return {
+      eq: v.eq,
+      peq: v.peq,
+      comp: v.comp,
+      echo: v.echo,
+      reverb: v.reverb,
+      imager: { enabled: false },
+      limit: v.limit,
+      space: { enabled: false },
+      masterBypass: false,
+      version: 3
+    };
+  }
+
+  function vocalSoundOf(vocal) {
+    var v = vocalOf({ vocal: vocal });
+    function n(val, fb) { var x = Number(val === undefined || val === null ? fb : val); return isNaN(x) ? fb : Math.round(x * 1e6) / 1e6; }
+    return JSON.stringify([n(v.levelDb, 0), n(v.backingDb, 0), soundOf(vocalSubchainSettings({ vocal: v }))]);
+  }
+
   /* Full-wave rectifier curve (y = |x|) for the dry sidechain envelope follower. */
   var _rectifierCurve = null;
   function makeRectifierCurve() {
@@ -1082,7 +1541,10 @@
     return buf;
   }
 
-  Object.keys(PRESETS).forEach(function (key) { PRESETS[key].reverb = Object.assign(defaultReverb(), PRESETS[key].reverb || {}); });
+  Object.keys(PRESETS).forEach(function (key) {
+    PRESETS[key].reverb = Object.assign(defaultReverb(), PRESETS[key].reverb || {});
+    PRESETS[key].echo = Object.assign(defaultEcho(), PRESETS[key].echo || {});
+  });
 
   /* The sample rate a FLAC or WAV file says it has; 48000, what a take is made at, when the
      header is neither. */
@@ -1160,7 +1622,7 @@
   /* Whether these settings change the sound at all.  When they do not, the take plays and
      saves untouched: the chain is not in the path.  It mirrors what applySettings does with
      each value, and playback, Save and Apply all ask it. */
-  function chainEngaged(s) {
+  function masterChainEngaged(s) {
     if (!s || s.masterBypass) { return false; }
     function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
     var eq = s.eq || {};
@@ -1171,10 +1633,32 @@
       if (num(eq.hp) > 20 || num(eq.lowGain) !== 0 || num(mid) !== 0 || num(high) !== 0) { return true; }
     }
     if (peqActive(peqOf(s))) { return true; }
+    if (echoActive(echoOf(s))) { return true; }
     if (reverbActive(reverbOf(s))) { return true; }
     return Boolean((s.comp && s.comp.enabled !== false) ||
                    (s.imager && s.imager.enabled !== false) ||
                    (s.limit && s.limit.enabled !== false));
+  }
+
+  function vocalChainEngaged(v) {
+    if (!v || v.bypass) { return false; }
+    return masterChainEngaged({
+      eq: v.eq, peq: v.peq, comp: v.comp, echo: v.echo, reverb: v.reverb, limit: v.limit,
+      imager: { enabled: false }, masterBypass: false
+    });
+  }
+
+  function vocalEngaged(s) {
+    if (!s || s.masterBypass || !s.vocal || s.vocal.bypass) { return false; }
+    return (
+      Math.abs(Number(s.vocal.levelDb) || 0) > 1e-4 ||
+      Math.abs(Number(s.vocal.backingDb) || 0) > 1e-4 ||
+      vocalChainEngaged(s.vocal)
+    );
+  }
+
+  function chainEngaged(s) {
+    return masterChainEngaged(s) || vocalEngaged(s);
   }
 
   /* Settings kept before version 2 had every module switched in at values the rack called
@@ -1252,7 +1736,17 @@
                 n(rv.spin, 35), n(rv.wander, 40), n(rv.hpf, 120), n(rv.lpf, 12000), rv.eqSlope,
                 n(rv.inMS, 0), n(rv.outMS, 0), n(rv.duckThresh, -24), n(rv.duckAmount, 0),
                 n(rv.width, 100), n(rv.monoBelow, 120), n(rv.output, 0), Boolean(rv.delta)];
-      })(reverbOf(s))
+      })(reverbOf(s)),
+      // 501 Chorus Echo: when out or inactive, contributes nothing so older settings match
+      (function (ec) {
+        if (!echoActive(ec)) { return [false]; }
+        return [true, Boolean(ec.directSig), Boolean(ec.chorusOn), n(ec.chorusIntensity, 0.45),
+                Boolean(ec.echoOn), Boolean(ec.sosOn), ec.mode, ec.repeatMode,
+                Boolean(ec.sync), ec.sync ? ec.syncDiv : null, ec.sync ? n(ec.bpm, 120) : null,
+                ec.sync ? null : n(ec.repeatRate, 0.45),
+                n(ec.intensity, 0.4), n(ec.echoVolume, 0.35),
+                n(ec.reverbVolume, 0), n(ec.bass, 0), n(ec.treble, 0)];
+      })(echoOf(s))
     ]);
   }
 
@@ -1292,6 +1786,42 @@
     compWetGain: null,
     compressor: null,
     compMakeup: null,
+
+    // 501 Chorus Echo (BBD Stereo Chorus, 4-Head Tape Echo + S on S, 3-Spring Tank)
+    echoUnitDry: null,
+    echoUnitWet: null,
+    echoDirectGain: null,
+    echoAnalyser: null,
+    echoChorusSend: null,
+    echoChorusReturn: null,
+    echoChorusDelayL: null,
+    echoChorusDelayR: null,
+    echoChorusLfo1: null,
+    echoChorusLfo2: null,
+    echoChorusDepthL: null,
+    echoChorusDepthR: null,
+    echoTapeSend: null,
+    echoTapeShaper: null,
+    echoHead1: null,
+    echoHead2: null,
+    echoHead3: null,
+    echoHead4: null,
+    echoHead1Gain: null,
+    echoHead2Gain: null,
+    echoHead3Gain: null,
+    echoHead4Gain: null,
+    echoFeedbackHP: null,
+    echoFeedbackLP: null,
+    echoFeedbackGain: null,
+    echoWowLfo: null,
+    echoFlutterLfo: null,
+    echoWetGain: null,
+    echoSpringSend: null,
+    echoSpringConvolver: null,
+    echoSpringReturn: null,
+    echoSpringReady: false,
+    echoToneBass: null,
+    echoToneTreble: null,
 
     // Vintage Stereo Imager & Spatial Processor
     imagerDryGain: null,
@@ -1375,6 +1905,19 @@
     masterDryGain: null,
     masterWetGain: null,
     analyser: null,
+
+    // Lazy vocal + backing bus (constructed only when engaged or soloed)
+    isVocalSubchain: false,
+    vocalChain: null,
+    vocalIn: null,
+    vocalGain: null,
+    backingIn: null,
+    backingGain: null,
+    vocalMatchGain: null,
+    vocalBusGain: null,
+    vocalReady: false,
+    vocalSolo: false,
+    vocalMatchDb: 0,
 
     // Telemetry
     needleVal: 0,
@@ -1500,6 +2043,175 @@
       this.compDryGain.connect(compSum);
       this.compWetGain.connect(compSum);
 
+      // 3b. 501 Chorus Echo (BBD Stereo Chorus, 4-Head Tape Echo + S on S, 3-Spring Tank)
+      this.echoUnitDry = ctx.createGain();
+      this.echoUnitWet = ctx.createGain();
+      this.echoUnitDry.gain.value = 1.0;
+      this.echoUnitWet.gain.value = 0.0;
+
+      this.echoDirectGain = ctx.createGain();
+      this.echoDirectGain.gain.value = 1.0;
+
+      this.echoAnalyser = ctx.createAnalyser();
+      this.echoAnalyser.fftSize = 256;
+      compSum.connect(this.echoAnalyser);
+
+      // Sub-unit A: Classic 501 dual-phase BBD stereo chorus
+      this.echoChorusSend = ctx.createGain();
+      this.echoChorusSend.gain.value = 0.0;
+      var chorusHP = ctx.createBiquadFilter();
+      chorusHP.type = 'highpass'; chorusHP.frequency.value = 120; chorusHP.Q.value = 0.707;
+      var chorusLP = ctx.createBiquadFilter();
+      chorusLP.type = 'lowpass'; chorusLP.frequency.value = 6500; chorusLP.Q.value = 0.707;
+      var chorusSplit = ctx.createChannelSplitter(2);
+      var chorusMerger = ctx.createChannelMerger(2);
+      this.echoChorusDelayL = ctx.createDelay(0.05);
+      this.echoChorusDelayR = ctx.createDelay(0.05);
+      this.echoChorusDelayL.delayTime.value = 0.0075;
+      this.echoChorusDelayR.delayTime.value = 0.0089;
+      this.echoChorusLfo1 = ctx.createOscillator();
+      this.echoChorusLfo1.type = 'sine';
+      this.echoChorusLfo1.frequency.value = 0.58;
+      this.echoChorusLfo2 = ctx.createOscillator();
+      this.echoChorusLfo2.type = 'sine';
+      this.echoChorusLfo2.frequency.value = 0.23;
+      this.echoChorusDepthL = ctx.createGain();
+      this.echoChorusDepthR = ctx.createGain();
+      this.echoChorusDepthL.gain.value = 0.0020;
+      this.echoChorusDepthR.gain.value = -0.0020;
+      var chorusDriftL = ctx.createGain(); chorusDriftL.gain.value = 0.00045;
+      var chorusDriftR = ctx.createGain(); chorusDriftR.gain.value = 0.00045;
+      this.echoChorusLfo1.connect(this.echoChorusDepthL);
+      this.echoChorusLfo1.connect(this.echoChorusDepthR);
+      this.echoChorusDepthL.connect(this.echoChorusDelayL.delayTime);
+      this.echoChorusDepthR.connect(this.echoChorusDelayR.delayTime);
+      this.echoChorusLfo2.connect(chorusDriftL);
+      this.echoChorusLfo2.connect(chorusDriftR);
+      chorusDriftL.connect(this.echoChorusDelayL.delayTime);
+      chorusDriftR.connect(this.echoChorusDelayR.delayTime);
+      try { this.echoChorusLfo1.start(); this.echoChorusLfo2.start(); } catch (e) {}
+
+      this.echoChorusReturn = ctx.createGain();
+      this.echoChorusReturn.gain.value = 0.0;
+      compSum.connect(this.echoChorusSend);
+      this.echoChorusSend.connect(chorusHP);
+      chorusHP.connect(chorusLP);
+      chorusLP.connect(chorusSplit);
+      chorusSplit.connect(this.echoChorusDelayL, 0);
+      chorusSplit.connect(this.echoChorusDelayR, 1);
+      this.echoChorusDelayL.connect(chorusMerger, 0, 0);
+      this.echoChorusDelayR.connect(chorusMerger, 0, 1);
+      chorusMerger.connect(this.echoChorusReturn);
+      this.echoChorusReturn.connect(this.echoUnitWet);
+
+      // Sub-unit B: 4-Head Tape Echo + Sound-on-Sound with tape saturation & capstan wow/flutter
+      this.echoTapeSend = ctx.createGain();
+      this.echoTapeSend.gain.value = 0.0;
+      var tapeIn = ctx.createGain();
+      var tapeDrive = ctx.createGain();
+      tapeDrive.gain.value = 1.15;
+      this.echoTapeShaper = ctx.createWaveShaper();
+      this.echoTapeShaper.curve = makeTapeCurve();
+      this.echoTapeShaper.oversample = '4x';
+      var tapeHP = ctx.createBiquadFilter();
+      tapeHP.type = 'highpass'; tapeHP.frequency.value = 135; tapeHP.Q.value = 0.707;
+      var tapeLP = ctx.createBiquadFilter();
+      tapeLP.type = 'lowpass'; tapeLP.frequency.value = 4600; tapeLP.Q.value = 0.707;
+      var tapeBus = ctx.createGain();
+
+      compSum.connect(this.echoTapeSend);
+      this.echoTapeSend.connect(tapeIn);
+      tapeIn.connect(tapeDrive);
+      tapeDrive.connect(this.echoTapeShaper);
+      this.echoTapeShaper.connect(tapeHP);
+      tapeHP.connect(tapeLP);
+      tapeLP.connect(tapeBus);
+
+      this.echoHead1 = ctx.createDelay(2.0);
+      this.echoHead2 = ctx.createDelay(2.0);
+      this.echoHead3 = ctx.createDelay(2.0);
+      this.echoHead4 = ctx.createDelay(2.0);
+      this.echoHead1.delayTime.value = 0.116;
+      this.echoHead2.delayTime.value = 0.232;
+      this.echoHead3.delayTime.value = 0.348;
+      this.echoHead4.delayTime.value = 1.055;
+
+      this.echoWowLfo = ctx.createOscillator();
+      this.echoWowLfo.type = 'sine';
+      this.echoWowLfo.frequency.value = 0.65;
+      var wowGain = ctx.createGain();
+      wowGain.gain.value = 0.00045;
+      this.echoFlutterLfo = ctx.createOscillator();
+      this.echoFlutterLfo.type = 'sine';
+      this.echoFlutterLfo.frequency.value = 4.3;
+      var flutterGain = ctx.createGain();
+      flutterGain.gain.value = 0.00012;
+      this.echoWowLfo.connect(wowGain);
+      this.echoFlutterLfo.connect(flutterGain);
+      [this.echoHead1, this.echoHead2, this.echoHead3, this.echoHead4].forEach(function (hd) {
+        wowGain.connect(hd.delayTime);
+        flutterGain.connect(hd.delayTime);
+      });
+      try { this.echoWowLfo.start(); this.echoFlutterLfo.start(); } catch (e) {}
+
+      this.echoHead1Gain = ctx.createGain(); this.echoHead1Gain.gain.value = 1.0;
+      this.echoHead2Gain = ctx.createGain(); this.echoHead2Gain.gain.value = 0.0;
+      this.echoHead3Gain = ctx.createGain(); this.echoHead3Gain.gain.value = 0.0;
+      this.echoHead4Gain = ctx.createGain(); this.echoHead4Gain.gain.value = 0.0;
+      var headMix = ctx.createGain();
+
+      tapeBus.connect(this.echoHead1); this.echoHead1.connect(this.echoHead1Gain); this.echoHead1Gain.connect(headMix);
+      tapeBus.connect(this.echoHead2); this.echoHead2.connect(this.echoHead2Gain); this.echoHead2Gain.connect(headMix);
+      tapeBus.connect(this.echoHead3); this.echoHead3.connect(this.echoHead3Gain); this.echoHead3Gain.connect(headMix);
+      tapeBus.connect(this.echoHead4); this.echoHead4.connect(this.echoHead4Gain); this.echoHead4Gain.connect(headMix);
+
+      this.echoFeedbackHP = ctx.createBiquadFilter();
+      this.echoFeedbackHP.type = 'highpass'; this.echoFeedbackHP.frequency.value = 160; this.echoFeedbackHP.Q.value = 0.707;
+      this.echoFeedbackLP = ctx.createBiquadFilter();
+      this.echoFeedbackLP.type = 'lowpass'; this.echoFeedbackLP.frequency.value = 3800; this.echoFeedbackLP.Q.value = 0.707;
+      this.echoFeedbackGain = ctx.createGain();
+      this.echoFeedbackGain.gain.value = 0.0;
+      headMix.connect(this.echoFeedbackHP);
+      this.echoFeedbackHP.connect(this.echoFeedbackLP);
+      this.echoFeedbackLP.connect(this.echoFeedbackGain);
+      this.echoFeedbackGain.connect(tapeIn);
+
+      this.echoWetGain = ctx.createGain();
+      this.echoWetGain.gain.value = 0.0;
+      headMix.connect(this.echoWetGain);
+
+      // Sub-unit C: 3-Spring Tank Reverb (loaded lazily on first activation)
+      this.echoSpringSend = ctx.createGain();
+      this.echoSpringSend.gain.value = 0.0;
+      this.echoSpringConvolver = ctx.createConvolver();
+      this.echoSpringConvolver.normalize = false;
+      this.echoSpringReady = false;
+      this.echoSpringReturn = ctx.createGain();
+      this.echoSpringReturn.gain.value = 0.0;
+      compSum.connect(this.echoSpringSend);
+      this.echoSpringSend.connect(this.echoSpringConvolver);
+      this.echoSpringConvolver.connect(this.echoSpringReturn);
+
+      // Shared wet return Tone stack (Bass @ 180 Hz, Treble @ 3.5 kHz) + Direct signal
+      var echoToneIn = ctx.createGain();
+      this.echoWetGain.connect(echoToneIn);
+      this.echoSpringReturn.connect(echoToneIn);
+      this.echoToneBass = ctx.createBiquadFilter();
+      this.echoToneBass.type = 'lowshelf'; this.echoToneBass.frequency.value = 180; this.echoToneBass.gain.value = 0;
+      this.echoToneTreble = ctx.createBiquadFilter();
+      this.echoToneTreble.type = 'highshelf'; this.echoToneTreble.frequency.value = 3500; this.echoToneTreble.gain.value = 0;
+      echoToneIn.connect(this.echoToneBass);
+      this.echoToneBass.connect(this.echoToneTreble);
+      this.echoToneTreble.connect(this.echoUnitWet);
+
+      compSum.connect(this.echoDirectGain);
+      this.echoDirectGain.connect(this.echoUnitWet);
+
+      compSum.connect(this.echoUnitDry);
+      var echoSum = ctx.createGain();
+      this.echoUnitDry.connect(echoSum);
+      this.echoUnitWet.connect(echoSum);
+
       // 4. Vintage Stereo Imager & Spatial Processor stage
       this.imagerDryGain = ctx.createGain();
       this.imagerWetGain = ctx.createGain();
@@ -1593,9 +2305,9 @@
       this.imagerShaper.connect(this.imagerShaperOut);
       this.imagerShaperOut.connect(this.imagerWetGain);
 
-      // Route compSum into imager
-      compSum.connect(this.imagerDryGain);
-      compSum.connect(this.imagerSplitter);
+      // Route echoSum into imager
+      echoSum.connect(this.imagerDryGain);
+      echoSum.connect(this.imagerSplitter);
 
       // Sum dry and wet
       var imagerSum = ctx.createGain();
@@ -1890,6 +2602,18 @@
       this.masterWetGain.connect(this.analyser);
       this.analyser.connect(destination);
       this.analyser.connect(this.spectrum);
+
+      this.isVocalSubchain = Boolean(this.isVocalSubchain);
+      this.vocalChain = null;
+      this.vocalIn = null;
+      this.vocalGain = null;
+      this.backingIn = null;
+      this.backingGain = null;
+      this.vocalMatchGain = null;
+      this.vocalBusGain = null;
+      this.vocalReady = false;
+      this.vocalSolo = false;
+      this.vocalMatchDb = 0;
     },
 
     makeTubeCurve: function () {
@@ -1917,6 +2641,44 @@
       return node;
     },
 
+    /* Lazy dual-bus (vocal sub-chain + backing sum) inserted before inputGain only when engaged or soloed. */
+    ensureVocalBus: function () {
+      if (Object.prototype.hasOwnProperty.call(this, 'vocalChain') && this.vocalChain) { return this.vocalChain; }
+      if (!this.ctx || !this.inputGain || this.isVocalSubchain) { return null; }
+      var ctx = this.ctx;
+      var vIn = ctx.createGain();
+      var vOut = ctx.createGain();
+      var vChain = Object.create(Engine);
+      vChain.ctx = ctx;
+      vChain.isVocalSubchain = true;
+      vChain.build(ctx, vIn, vOut);
+
+      var vGain = ctx.createGain();
+      var bIn = ctx.createGain();
+      var bGain = ctx.createGain();
+      var sum = ctx.createGain();
+      var match = ctx.createGain();
+      var busGain = ctx.createGain();
+      busGain.gain.value = 0.0;
+
+      vOut.connect(vGain);
+      vGain.connect(sum);
+      bIn.connect(bGain);
+      bGain.connect(sum);
+      sum.connect(match);
+      match.connect(busGain);
+      busGain.connect(this.inputGain);
+
+      this.vocalIn = vIn;
+      this.vocalGain = vGain;
+      this.backingIn = bIn;
+      this.backingGain = bGain;
+      this.vocalMatchGain = match;
+      this.vocalBusGain = busGain;
+      this.vocalChain = vChain;
+      return vChain;
+    },
+
     /* A shaper as the tube stage, or as nothing.  Its curve is given only when that changes: a turned
        knob calls applySettings many times a second, and a curve handed over again restarts the shaper. */
     setShaper: function (shaper, tube) {
@@ -1942,11 +2704,22 @@
         if (atOnce) { param.value = value; } else { param.setTargetAtTime(value, now, ramp); }
       }
 
-      // The take's stems in place of the take: placed before the chain, so Space's own placing and the imager (whose
-      // widening would undo the placing) stay out of the path.
-      var useStems = Boolean(spaceOn(s) && s.space.source === 'stems' && this.stemsReady);
-      set(this.sourceToChain.gain, useStems ? 0.0 : 1.0);
-      set(this.stemBus.gain, useStems ? 1.0 : 0.0);
+      // The take's stems or separated vocal/backing halves in place of the baked file.
+      var useStems = false, useVocal = false;
+      if (!this.isVocalSubchain) {
+        useStems = Boolean(spaceOn(s) && s.space.source === 'stems' && this.stemsReady);
+        useVocal = Boolean(!useStems && this.vocalReady && !s.masterBypass && (vocalEngaged(s) || this.vocalSolo));
+        set(this.sourceToChain.gain, (useStems || useVocal) ? 0.0 : 1.0);
+        set(this.stemBus.gain, useStems ? 1.0 : 0.0);
+        if (this.vocalBusGain) { set(this.vocalBusGain.gain, useVocal ? 1.0 : 0.0); }
+        if (useVocal && this.ensureVocalBus()) {
+          this.vocalChain.applySettings(vocalSubchainSettings(s), atOnce);
+          var vCfg = vocalOf(s);
+          set(this.vocalGain.gain, Math.pow(10, (Number(vCfg.levelDb) || 0) / 20));
+          set(this.backingGain.gain, this.vocalSolo ? 0.0 : Math.pow(10, (Number(vCfg.backingDb) || 0) / 20));
+          set(this.vocalMatchGain.gain, Math.pow(10, (Number(this.vocalMatchDb) || 0) / 20));
+        }
+      }
 
       // 1073 EQ Stage
       if (s.eq) {
@@ -2019,9 +2792,62 @@
         set(this.compMakeup.gain, Math.pow(10, makeupDb / 20));
       }
 
+      // 501 Chorus Echo Stage
+      if (this.echoUnitDry) {
+        var ec = echoOf(s);
+        var ecOn = echoActive(ec);
+        set(this.echoUnitDry.gain, ecOn ? 0.0 : 1.0);
+        set(this.echoUnitWet.gain, ecOn ? 1.0 : 0.0);
+        set(this.echoDirectGain.gain, ec.directSig !== false ? 1.0 : 0.0);
+
+        var chOn = Boolean(ecOn && ec.chorusOn && ec.chorusIntensity > 0);
+        set(this.echoChorusSend.gain, chOn ? 1.0 : 0.0);
+        set(this.echoChorusReturn.gain, chOn ? (0.22 + ec.chorusIntensity * 0.56) : 0.0);
+        var chDepth = 0.0012 + ec.chorusIntensity * 0.0018;
+        set(this.echoChorusDepthL.gain, chDepth);
+        set(this.echoChorusDepthR.gain, -chDepth);
+
+        var tapeOn = Boolean(ecOn && (ec.echoOn || ec.sosOn) && ec.echoVolume > 0);
+        set(this.echoTapeSend.gain, tapeOn ? 1.0 : 0.0);
+        var times = echoDelayTimes(ec);
+        set(this.echoHead1.delayTime, times.h1);
+        set(this.echoHead2.delayTime, times.h2);
+        set(this.echoHead3.delayTime, times.h3);
+        set(this.echoHead4.delayTime, times.h4);
+
+        // RE-501 Mode matrix: 1=PB1, 2=PB2, 3=PB3, 4=PB1+PB3, 5=PB2+PB3, 6=PB1+PB2+PB3
+        var m1 = (ec.echoOn && (ec.mode === 1 || ec.mode === 4 || ec.mode === 6))
+          ? (ec.mode === 1 ? 1.0 : (ec.mode === 4 ? 0.75 : 0.62)) : 0.0;
+        var m2 = (ec.echoOn && (ec.mode === 2 || ec.mode === 5 || ec.mode === 6))
+          ? (ec.mode === 2 ? 1.0 : (ec.mode === 5 ? 0.75 : 0.62)) : 0.0;
+        var m3 = (ec.echoOn && (ec.mode === 3 || ec.mode === 4 || ec.mode === 5 || ec.mode === 6))
+          ? (ec.mode === 3 ? 1.0 : (ec.mode === 6 ? 0.62 : 0.75)) : 0.0;
+        var m4 = ec.sosOn ? 0.85 : 0.0;
+        set(this.echoHead1Gain.gain, m1);
+        set(this.echoHead2Gain.gain, m2);
+        set(this.echoHead3Gain.gain, m3);
+        set(this.echoHead4Gain.gain, m4);
+
+        var fbGain = (tapeOn && ec.repeatMode !== 'single')
+          ? Math.min(0.88, Math.pow(ec.intensity, 1.15) * 0.88) : 0.0;
+        set(this.echoFeedbackGain.gain, fbGain);
+        set(this.echoWetGain.gain, tapeOn ? (ec.echoVolume * 0.95) : 0.0);
+
+        var sprOn = Boolean(ecOn && ec.reverbVolume > 0);
+        if (sprOn && !this.echoSpringReady) {
+          this.echoSpringConvolver.buffer = makeSpringImpulse(ctx);
+          this.echoSpringReady = true;
+        }
+        set(this.echoSpringSend.gain, sprOn ? 1.0 : 0.0);
+        set(this.echoSpringReturn.gain, sprOn ? (ec.reverbVolume * 0.75) : 0.0);
+
+        set(this.echoToneBass.gain, ec.bass);
+        set(this.echoToneTreble.gain, ec.treble);
+      }
+
       // Vintage Stereo Imager Stage (Placed before Master Limiter)
       if (s.imager) {
-        var imagerOn = s.imager.enabled !== false && !useStems;
+        var imagerOn = s.imager.enabled !== false && !useStems && !this.isVocalSubchain;
         set(this.imagerDryGain.gain, imagerOn ? 0.0 : 1.0);
         set(this.imagerWetGain.gain, imagerOn ? 1.0 : 0.0);
 
@@ -2169,7 +2995,9 @@
       }
 
       // Space
-      if (s.space) {
+      if (this.isVocalSubchain) {
+        this.toneReady = Promise.resolve();
+      } else if (s.space) {
         var sp = s.space;
         // With stems the placing is done before the chain: here only the room is added, over the placed stems
         var spOn = Boolean(sp.enabled) && !useStems;
@@ -2220,7 +3048,10 @@
       // Master: the chain is in the path only when something in it changes the sound, so a
       // rack left flat plays the take as it is, and so does Bypass; Space, which the take's own file
       // never has, puts it in the path too
-      if (!chainEngaged(s) && !spaceOn(s)) {
+      var engageWet = this.isVocalSubchain
+        ? masterChainEngaged(s)
+        : Boolean(!s.masterBypass && (masterChainEngaged(s) || spaceOn(s) || useVocal));
+      if (!engageWet) {
         set(this.masterDryGain.gain, 1.0);
         set(this.masterWetGain.gain, 0.0);
       } else {
@@ -2257,19 +3088,57 @@
 
   // ------------------------------------------------------------- UI Controller
   var USER_PRESETS_KEY = 'yeufonic.mastering_user_presets';
+  var VOCAL_USER_PRESETS_KEY = 'yeufonic.vocal_user_presets';
   var TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
     'stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2"/></svg>';
 
   var Rack = {
     currentTakeId: null,
+    activeBus: 'master',
+    vocalSolo: false,
+    vocalWait: null,
     settings: JSON.parse(JSON.stringify(PRESETS['default'])),
     saveTimer: null,
     isOpen: false,
     animFrame: null,
+    bayScrolledAt: 0,
 
-    getUserPresets: function () {
+    bayScrolling: function () {
+      return Date.now() - (this.bayScrolledAt || 0) < 350;
+    },
+
+    busRead: function () {
+      return this.activeBus === 'vocal' ? vocalOf(this.settings) : this.settings;
+    },
+
+    ensureVocalSettings: function () {
+      var v = this.settings && this.settings.vocal;
+      if (!v || typeof v !== 'object') {
+        this.settings.vocal = defaultVocal();
+      } else if (!v.eq || !v.peq || !v.comp || !v.echo || !v.reverb || !v.limit ||
+                 v.levelDb === undefined || v.backingDb === undefined || v.version !== 3) {
+        this.settings.vocal = vocalOf(this.settings);
+      }
+      return this.settings.vocal;
+    },
+
+    busTarget: function () {
+      if (this.activeBus !== 'vocal') { return this.settings; }
+      return this.ensureVocalSettings();
+    },
+
+    meterChain: function () {
+      return (this.activeBus === 'vocal' && Engine.vocalReady && Engine.vocalChain &&
+        (vocalEngaged(this.settings) || this.vocalSolo)) ? Engine.vocalChain : Engine;
+    },
+
+    userPresetsKey: function (bus) {
+      return (bus || this.activeBus) === 'vocal' ? VOCAL_USER_PRESETS_KEY : USER_PRESETS_KEY;
+    },
+
+    getUserPresets: function (bus) {
       try {
-        var raw = localStorage.getItem(USER_PRESETS_KEY);
+        var raw = localStorage.getItem(this.userPresetsKey(bus));
         if (!raw) { return {}; }
         return JSON.parse(raw) || {};
       } catch (e) {
@@ -2285,9 +3154,9 @@
       });
     },
 
-    saveUserPresets: function (presets) {
+    saveUserPresets: function (presets, bus) {
       try {
-        localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(presets));
+        localStorage.setItem(this.userPresetsKey(bus), JSON.stringify(presets));
       } catch (e) {}
     },
 
@@ -2346,9 +3215,21 @@
     },
 
     rebuildPresetDropdown: function (selectedKey) {
+      var factoryGroup = document.getElementById('rack-factory-presets-group');
       var group = document.getElementById('rack-user-presets-group');
       var select = document.getElementById('rack-preset-select');
       if (!group || !select) { return; }
+
+      if (factoryGroup) {
+        var src = this.activeBus === 'vocal' ? VOCAL_PRESETS : PRESETS;
+        factoryGroup.innerHTML = '';
+        Object.keys(src).forEach(function (id) {
+          var opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = src[id].name || id;
+          factoryGroup.appendChild(opt);
+        });
+      }
 
       group.innerHTML = '';
       var userPresets = this.getUserPresets();
@@ -2466,8 +3347,8 @@
         '      <div class="rack-ears left"><span class="screw"></span><span class="screw"></span></div>',
         '      <div class="rack-title-block">',
         '        <span class="rack-drag-grip" title="' + t('Drag to move rack') + '"><svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.4"/><circle cx="8" cy="2" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="14" r="1.4"/><circle cx="8" cy="14" r="1.4"/></svg></span>',
-        '        <span class="rack-badge">STUDIO</span>',
-        '        <strong class="rack-title">VINTAGE MASTERING RACK</strong>',
+        '        <span class="rack-badge" id="rack-badge">STUDIO</span>',
+        '        <strong class="rack-title" id="rack-title">VINTAGE MASTERING RACK</strong>',
         '        <span class="rack-take-label" id="rack-take-name">' + t('No take selected') + '</span>',
         '      </div>',
         '      <div class="rack-header-tools">',
@@ -2477,7 +3358,7 @@
         '          <div id="rack-preset-menu" class="rack-preset-menu hidden" role="listbox"></div>',
         '          <select id="rack-preset-select" class="rack-select hidden" tabindex="-1" aria-hidden="true">',
         '            <option value="custom" hidden disabled>' + t('Custom') + '</option>',
-        '            <optgroup label="' + t('Factory Presets') + '">',
+        '            <optgroup id="rack-factory-presets-group" label="' + t('Factory Presets') + '">',
         '              <option value="default">' + t('Flat / Transparent') + '</option>',
         '              <option value="vintage_warmth">' + t('Vintage Tube Warmth') + '</option>',
         '              <option value="vocal_air">' + t('Vocal Air &amp; Glue') + '</option>',
@@ -2501,6 +3382,68 @@
         '        <button type="button" class="rack-head-btn close-btn" id="rack-close-btn" title="' + t('Close Rack (Esc)') + '">&times;</button>',
         '      </div>',
         '      <div class="rack-ears right"><span class="screw"></span><span class="screw"></span></div>',
+        '    </div>',
+        '    <div class="rack-bus-bar hidden" id="rack-bus-bar">',
+        '      <div class="rack-bus-left">',
+        '        <div class="rack-bus-seg" role="tablist" aria-label="' + t('Rack bus') + '">',
+        '          <button type="button" class="rack-bus-btn active" data-bus="master" role="tab" aria-selected="true" title="' + t('Switch to Master bus') + '">' + t('Master') + '</button>',
+        '          <button type="button" class="rack-bus-btn" data-bus="vocal" role="tab" aria-selected="false" title="' + t('Switch to Vocal bus') + '"><span class="rack-bus-dot hidden" id="rack-vocal-dot"></span>' + t('Vocal') + '</button>',
+        '        </div>',
+        '        <div class="rack-vocal-trims" id="rack-vocal-trims">',
+        '          <div class="rack-trim-ctrl" title="' + t('Adjust vocal level relative to the backing track') + '">',
+        '            <span class="rack-trim-lbl">' + t('Vocal level') + '</span>',
+        '            <div class="rack-hfader" id="rack-vocal-level" role="slider" tabindex="0" aria-valuemin="-12" aria-valuemax="12" aria-valuenow="0" aria-valuetext="0.0 dB" aria-label="' + t('Vocal level') + '" data-min="-12" data-max="12">',
+        '              <div class="rack-hfader-rail">',
+        '                <div class="rack-hfader-ticks">',
+        '                  <span class="rack-hfader-tick is-major" style="left:0%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:8.33%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:16.67%"></span>',
+        '                  <span class="rack-hfader-tick is-major" style="left:25%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:33.33%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:41.67%"></span>',
+        '                  <span class="rack-hfader-tick is-zero" style="left:50%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:58.33%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:66.67%"></span>',
+        '                  <span class="rack-hfader-tick is-major" style="left:75%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:83.33%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:91.67%"></span>',
+        '                  <span class="rack-hfader-tick is-major" style="left:100%"></span>',
+        '                </div>',
+        '                <div class="rack-hfader-slot"><div class="rack-hfader-fill"></div></div>',
+        '                <div class="rack-hfader-cap"></div>',
+        '              </div>',
+        '            </div>',
+        '            <span class="rack-trim-val" id="rack-vocal-level-val">0.0 dB</span>',
+        '          </div>',
+        '          <div class="rack-trim-ctrl" title="' + t('Adjust backing track level') + '">',
+        '            <span class="rack-trim-lbl">' + t('Backing') + '</span>',
+        '            <div class="rack-hfader" id="rack-backing-level" role="slider" tabindex="0" aria-valuemin="-12" aria-valuemax="6" aria-valuenow="0" aria-valuetext="0.0 dB" aria-label="' + t('Backing') + '" data-min="-12" data-max="6">',
+        '              <div class="rack-hfader-rail">',
+        '                <div class="rack-hfader-ticks">',
+        '                  <span class="rack-hfader-tick is-major" style="left:0%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:11.11%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:22.22%"></span>',
+        '                  <span class="rack-hfader-tick is-major" style="left:33.33%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:44.44%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:55.56%"></span>',
+        '                  <span class="rack-hfader-tick is-zero" style="left:66.67%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:77.78%"></span>',
+        '                  <span class="rack-hfader-tick" style="left:88.89%"></span>',
+        '                  <span class="rack-hfader-tick is-major" style="left:100%"></span>',
+        '                </div>',
+        '                <div class="rack-hfader-slot"><div class="rack-hfader-fill"></div></div>',
+        '                <div class="rack-hfader-cap"></div>',
+        '              </div>',
+        '            </div>',
+        '            <span class="rack-trim-val" id="rack-backing-level-val">0.0 dB</span>',
+        '          </div>',
+        '          <button type="button" class="rack-head-btn rack-solo-btn" id="rack-vocal-solo" aria-pressed="false" title="' + t('Solo the vocal during playback (never baked into exports)') + '">' + t('Solo') + '</button>',
+        '        </div>',
+        '      </div>',
+        '      <div class="rack-vocal-status hidden" id="rack-vocal-status">',
+        '        <span class="rack-vocal-status-text" id="rack-vocal-status-text"></span>',
+        '        <button type="button" class="rack-head-btn hidden" id="rack-vocal-make-stems">' + t('Make stems') + '</button>',
+        '      </div>',
         '    </div>',
 
         '    <!-- Rack Modules Container -->',
@@ -2716,6 +3659,117 @@
         '              <div class="knob-dial"><div class="knob-pointer"></div></div>',
         '              <span class="knob-name">MIX</span>',
         '              <span class="knob-val">100%</span>',
+        '            </div>',
+        '          </div>',
+        '        </div>',
+        '      </div>',
+
+        '      <!-- MODULE 2b: 501 CHORUS ECHO -->',
+        '      <div class="rack-unit unit-echo" id="unit-echo">',
+        '        <div class="unit-bar">',
+        '          <div class="unit-brand"><span class="screw-mini"></span> 501 CHORUS ECHO <span class="screw-mini"></span></div>',
+        '          <div class="unit-bar-right echo-bar-tools">',
+        '            <div class="echo-preset-bar" role="group" aria-label="' + t('501 Chorus Echo presets') + '">',
+        '              <button type="button" class="echo-step-btn" id="echo-preset-prev" title="' + t('Previous 501 preset') + '" aria-label="' + t('Previous 501 preset') + '">&lsaquo;</button>',
+        '              <select id="echo-preset-select" class="echo-preset-select" title="' + t('Load a 501 Chorus Echo preset') + '">' + echoPresetOptionsHtml() + '</select>',
+        '              <button type="button" class="echo-step-btn" id="echo-preset-next" title="' + t('Next 501 preset') + '" aria-label="' + t('Next 501 preset') + '">&rsaquo;</button>',
+        '            </div>',
+        '            <button type="button" class="unit-toggle" id="toggle-echo" title="' + t('Toggle 501 Chorus Echo in/out') + '"><span class="led"></span> OUT</button>',
+        '          </div>',
+        '        </div>',
+        '        <div class="unit-faceplate echo-faceplate">',
+        '          <div class="echo-col echo-col-left">',
+        '            <div class="echo-meter-box" title="' + t('Tape Input Level Meter (-12 dB to +2 dB)') + '">',
+        '              <div class="echo-meter-top">',
+        '                <span class="echo-silk-lbl">LEVEL</span>',
+        '                <button type="button" class="echo-mini-switch active" id="echo-btn-direct" title="' + t('Direct Signal ON/OFF: switch OFF to hear only the wet chorus, echo, and spring reverb') + '">DIRECT ON</button>',
+        '              </div>',
+        '              <div class="echo-level-bar" id="echo-level-leds">',
+        '                <span class="echo-led-seg" data-db="-24"></span><span class="echo-led-seg" data-db="-18"></span>',
+        '                <span class="echo-led-seg" data-db="-15"></span><span class="echo-led-seg" data-db="-12"></span>',
+        '                <span class="echo-led-seg" data-db="-9"></span><span class="echo-led-seg" data-db="-6"></span>',
+        '                <span class="echo-led-seg" data-db="-3"></span><span class="echo-led-seg" data-db="0"></span>',
+        '                <span class="echo-led-seg peak" data-db="1"></span><span class="echo-led-seg peak" data-db="2"></span>',
+        '              </div>',
+        '              <div class="echo-meter-scale"><span>-12</span><span>0 dB</span><span>+2</span></div>',
+        '            </div>',
+        '            <div class="echo-push-bank" role="group" aria-label="' + t('501 effect switches') + '">',
+        '              <button type="button" class="echo-push-btn" id="echo-btn-chorus" aria-pressed="false" title="' + t('Toggle classic 501 stereo chorus') + '">CHORUS</button>',
+        '              <button type="button" class="echo-push-btn active" id="echo-btn-echo" aria-pressed="true" title="' + t('Toggle multi-head tape echo') + '">ECHO</button>',
+        '              <button type="button" class="echo-push-btn" id="echo-btn-sos" aria-pressed="false" title="' + t('Toggle Sound-on-Sound long tape head (0.55 s to 1.8 s)') + '">S on S</button>',
+        '            </div>',
+        '          </div>',
+        '          <div class="echo-sec echo-sec-chorus">',
+        '            <div class="echo-banner"><span class="echo-ind-led" id="echo-led-chorus"></span><span>CHORUS</span></div>',
+        '            <div class="echo-sec-body">',
+        '              <div class="echo-knob" data-echo-knob="chorusIntensity" title="' + t('Chorus Intensity: depth and mix of the 501 stereo BBD chorus. Double-click to reset') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">INTENSITY</span>',
+        '                <span class="echo-knob-val">45%</span>',
+        '              </div>',
+        '            </div>',
+        '          </div>',
+        '          <div class="echo-sec echo-sec-tape">',
+        '            <div class="echo-banner-pair">',
+        '              <div class="echo-banner"><span class="echo-ind-led on" id="echo-led-echo"></span><span>ECHO</span></div>',
+        '              <div class="echo-banner"><span class="echo-ind-led" id="echo-led-sos"></span><span>S on S</span></div>',
+        '            </div>',
+        '            <div class="echo-tape-grid">',
+        '              <div class="echo-knob echo-knob-mode" data-echo-knob="mode" title="' + t('Echo Mode (1-6): playback head combinations (1=PB1, 2=PB2, 3=PB3, 4=PB1+PB3, 5=PB2+PB3, 6=All 3)') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">MODE</span>',
+        '                <span class="echo-knob-val">1: PB1</span>',
+        '              </div>',
+        '              <div class="echo-knob" data-echo-knob="echoVolume" title="' + t('Echo / Sound-on-Sound wet volume. Double-click to reset') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">VOLUME</span>',
+        '                <span class="echo-knob-val">35%</span>',
+        '              </div>',
+        '              <div class="echo-knob" data-echo-knob="intensity" title="' + t('Echo / S on S Intensity: number of tape repeats (feedback). Double-click to reset') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">INTENSITY</span>',
+        '                <span class="echo-knob-val">40%</span>',
+        '              </div>',
+        '              <div class="echo-knob" data-echo-knob="repeatRate" title="' + t('Repeat Rate: tape speed (delay time), or note division when BPM Sync is on. Double-click to reset') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">REPEAT RATE</span>',
+        '                <span class="echo-knob-val">116 ms</span>',
+        '              </div>',
+        '              <div class="echo-tape-switches">',
+        '                <button type="button" class="echo-mini-switch active" id="echo-btn-repeat-mode" title="' + t('Switch between REPEAT (feedback echoes) and SINGLE (one-shot slapback delay)') + '">REPEAT</button>',
+        '                <div class="echo-sync-row">',
+        '                  <button type="button" class="echo-mini-switch" id="echo-btn-sync" aria-pressed="false" title="' + t('Sync tape repeat rate to the take tempo (BPM)') + '">SYNC</button>',
+        '                  <input type="number" class="echo-bpm-input" id="echo-bpm-input" min="40" max="240" step="1" value="120" title="' + t('Tempo (BPM) used when BPM Sync is on') + '" aria-label="' + t('Echo Sync BPM') + '">',
+        '                </div>',
+        '              </div>',
+        '            </div>',
+        '          </div>',
+        '          <div class="echo-sec echo-sec-reverb">',
+        '            <div class="echo-rev-header">',
+        '              <div class="echo-banner echo-banner-reverb"><span>REVERB</span></div>',
+        '              <div class="echo-model-plate"><span class="echo-model-series">CHORUS ECHO</span><span class="echo-model-num">501</span></div>',
+        '            </div>',
+        '            <div class="echo-rev-grid">',
+        '              <div class="echo-knob" data-echo-knob="reverbVolume" title="' + t('3-Spring Tank Reverb Volume (0% is off). Double-click to reset') + '">',
+        '                <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                <span class="echo-knob-name">VOLUME</span>',
+        '                <span class="echo-knob-val">OFF</span>',
+        '              </div>',
+        '              <div class="echo-tone-group">',
+        '                <span class="echo-tone-lbl">TONE</span>',
+        '                <div class="echo-tone-knobs">',
+        '                  <div class="echo-knob" data-echo-knob="bass" title="' + t('Wet Echo &amp; Spring Reverb Bass Tone (&plusmn;10 dB, does not affect direct signal). Double-click to reset') + '">',
+        '                    <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                    <span class="echo-knob-name">BASS</span>',
+        '                    <span class="echo-knob-val">0 dB</span>',
+        '                  </div>',
+        '                  <div class="echo-knob" data-echo-knob="treble" title="' + t('Wet Echo &amp; Spring Reverb Treble Tone (&plusmn;10 dB, does not affect direct signal). Double-click to reset') + '">',
+        '                    <div class="echo-knob-dial"><div class="echo-knob-cap"></div><div class="echo-knob-ptr"></div></div>',
+        '                    <span class="echo-knob-name">TREBLE</span>',
+        '                    <span class="echo-knob-val">0 dB</span>',
+        '                  </div>',
+        '                </div>',
+        '              </div>',
         '            </div>',
         '          </div>',
         '        </div>',
@@ -3087,21 +4141,135 @@
     bindEvents: function () {
       var self = this;
 
+      var bay = document.querySelector('#rack-panel .rack-bay');
+      if (bay) {
+        bay.addEventListener('scroll', function () { self.bayScrolledAt = Date.now(); }, { passive: true });
+      }
+
       // Close button
       var closeBtn = document.getElementById('rack-close-btn');
       if (closeBtn) {
         closeBtn.addEventListener('click', function () { self.toggle(false); });
       }
 
-      // Master Bypass
+      // Master / Vocal Bypass
       var bypassBtn = document.getElementById('rack-master-bypass');
       if (bypassBtn) {
         bypassBtn.addEventListener('click', function () {
-          self.settings.masterBypass = !self.settings.masterBypass;
+          var target = self.busTarget();
+          if (self.activeBus === 'vocal') {
+            target.bypass = !target.bypass;
+          } else {
+            target.masterBypass = !target.masterBypass;
+          }
           self.updateBypassUI();
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
+      }
+
+      // Bus switcher (Master | Vocal) & trim controls
+      var busBar = document.getElementById('rack-bus-bar');
+      if (busBar) {
+        Array.prototype.forEach.call(busBar.querySelectorAll('[data-bus]'), function (btn) {
+          btn.addEventListener('click', function () {
+            self.setBus(btn.dataset.bus === 'vocal' ? 'vocal' : 'master');
+          });
+        });
+        function applyTrimChange(field, val) {
+          var n = clampDb(val, field === 'levelDb' ? -12 : -12, field === 'levelDb' ? 12 : 6);
+          if (!self.settings.vocal && Math.abs(n) < 1e-4) { return; }
+          self.ensureVocalSettings()[field] = n;
+          Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
+          self.debouncedSave();
+        }
+        function bindHorizontalFader(el, field, minDb, maxDb) {
+          if (!el) { return; }
+          var rail = el.querySelector('.rack-hfader-rail') || el;
+          var dragging = false;
+          function dbFromClientX(clientX, fine) {
+            var box = rail.getBoundingClientRect();
+            if (!box.width) { return 0; }
+            var norm = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
+            var raw = minDb + norm * (maxDb - minDb);
+            if (!fine && Math.abs(raw) <= 0.25) { return 0; }
+            var step = fine ? 0.1 : 0.5;
+            return Math.round(raw / step) * step;
+          }
+          el.addEventListener('pointerdown', function (e) {
+            if (e.button !== 0) { return; }
+            e.preventDefault();
+            Engine.resume();
+            dragging = true;
+            el.classList.add('dragging');
+            try { el.setPointerCapture(e.pointerId); } catch (err) {}
+            applyTrimChange(field, dbFromClientX(e.clientX, e.shiftKey));
+          });
+          el.addEventListener('pointermove', function (e) {
+            if (!dragging) { return; }
+            applyTrimChange(field, dbFromClientX(e.clientX, e.shiftKey));
+          });
+          function stopDrag(e) {
+            if (!dragging) { return; }
+            dragging = false;
+            el.classList.remove('dragging');
+            try { el.releasePointerCapture(e.pointerId); } catch (err) {}
+          }
+          el.addEventListener('pointerup', stopDrag);
+          el.addEventListener('pointercancel', stopDrag);
+          el.addEventListener('dblclick', function (e) {
+            e.preventDefault();
+            applyTrimChange(field, 0);
+          });
+          el.addEventListener('keydown', function (e) {
+            var cur = vocalOf(self.settings)[field];
+            var step = e.shiftKey ? 0.1 : 0.5;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); applyTrimChange(field, cur + step); }
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); applyTrimChange(field, cur - step); }
+            else if (e.key === 'Home') { e.preventDefault(); applyTrimChange(field, minDb); }
+            else if (e.key === 'End') { e.preventDefault(); applyTrimChange(field, maxDb); }
+            else if (e.key === '0' || e.key === 'Backspace') { e.preventDefault(); applyTrimChange(field, 0); }
+          });
+        }
+        bindHorizontalFader(document.getElementById('rack-vocal-level'), 'levelDb', -12, 12);
+        bindHorizontalFader(document.getElementById('rack-backing-level'), 'backingDb', -12, 6);
+        var soloBtn = document.getElementById('rack-vocal-solo');
+        if (soloBtn) {
+          soloBtn.addEventListener('click', function () {
+            self.vocalSolo = !self.vocalSolo;
+            Engine.vocalSolo = self.vocalSolo;
+            self.syncVocal();
+            self.syncVocalBar();
+          });
+        }
+        var vocalStemsBtn = document.getElementById('rack-vocal-make-stems');
+        if (vocalStemsBtn) {
+          vocalStemsBtn.addEventListener('click', async function () {
+            var takeId = self.currentTakeId;
+            if (!takeId) { return; }
+            if ((self.vocalPlayer && self.vocalPlayer.separating) || self.activeStemJob(takeId)) { return; }
+            var label = document.getElementById('rack-take-name');
+            if (typeof window.openStemsModal === 'function') {
+              window.openStemsModal({ kind: 'take', id: takeId, title: label ? label.textContent : '' });
+              self.waitForVocalParts(takeId);
+              return;
+            }
+            vocalStemsBtn.disabled = true;
+            try {
+              var res = await fetch('/api/takes/' + takeId + '/stems', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+              if (!res.ok) { throw new Error(await res.text()); }
+              self.showToast(t('Making the stems: Vocal Rack will use them when ready'), 'good');
+              self.onStemsStarted(takeId);
+            } catch (err) {
+              self.showToast(err.message, 'bad');
+              vocalStemsBtn.disabled = false;
+            }
+          });
+        }
       }
 
       // Preset Select
@@ -3132,14 +4300,30 @@
         presetSelect.addEventListener('change', function () {
           var key = this.value;
           var userPresets = self.getUserPresets();
-          if (PRESETS[key]) {
-            self.settings = self.keepFolds(JSON.parse(JSON.stringify(PRESETS[key])));
-          } else if (userPresets[key]) {
-            self.settings = self.keepFolds(self.mergeSettings(PRESETS['default'], upgradeSettings(userPresets[key])));
+          if (self.activeBus === 'vocal') {
+            var chosen = null;
+            if (VOCAL_PRESETS[key]) {
+              chosen = JSON.parse(JSON.stringify(VOCAL_PRESETS[key]));
+            } else if (userPresets[key]) {
+              chosen = vocalOf({ vocal: userPresets[key] });
+            }
+            if (chosen) {
+              self.settings.vocal = chosen;
+            }
+          } else {
+            var keptVocal = self.settings && self.settings.vocal;
+            if (PRESETS[key]) {
+              self.settings = self.keepFolds(JSON.parse(JSON.stringify(PRESETS[key])));
+            } else if (userPresets[key]) {
+              self.settings = self.keepFolds(self.mergeSettings(PRESETS['default'], upgradeSettings(userPresets[key])));
+            }
+            if (keptVocal) { self.settings.vocal = keptVocal; }
           }
           self.paintPresetButton();
           self.syncKnobsToState();
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3148,7 +4332,8 @@
       var savePresetBtn = document.getElementById('rack-save-preset-btn');
       if (savePresetBtn) {
         savePresetBtn.addEventListener('click', async function () {
-          var userPresets = self.getUserPresets();
+          var bus = self.activeBus;
+          var userPresets = self.getUserPresets(bus);
           var count = Object.keys(userPresets).length + 1;
           var defaultName = t('My Preset {count}', { count: count });
           var name = null;
@@ -3180,16 +4365,21 @@
               })
               : window.confirm(t('There is already a preset called "{kept}". Replace it?', { kept: kept }));
             if (!replace) { return; }
-            userPresets = self.getUserPresets();   // as they are now: the question may have waited
+            userPresets = self.getUserPresets(bus);   // as they are now: the question may have waited
             same = self.userPresetsNamed(userPresets, name);
           }
           var id = same.length ? same[0] : 'user_' + Date.now();
           same.slice(1).forEach(function (other) { delete userPresets[other]; });
-          var snapshot = JSON.parse(JSON.stringify(self.settings));
+          var snapshot = bus === 'vocal'
+            ? JSON.parse(JSON.stringify(vocalOf(self.settings)))
+            : JSON.parse(JSON.stringify(self.settings));
+          if (bus !== 'vocal') { delete snapshot.vocal; }
           snapshot.name = name;
           userPresets[id] = snapshot;
-          self.saveUserPresets(userPresets);
-          self.rebuildPresetDropdown(id);
+          self.saveUserPresets(userPresets, bus);
+          if (self.activeBus === bus) {
+            self.rebuildPresetDropdown(id);
+          }
           self.showToast(t('{value} preset "{name}"', { value: same.length ? t('Replaced') : t('Saved'), name: name }));
         });
       }
@@ -3198,11 +4388,21 @@
       var resetBtn = document.getElementById('rack-reset-btn');
       if (resetBtn) {
         resetBtn.addEventListener('click', function () {
-          self.settings = self.keepFolds(JSON.parse(JSON.stringify(PRESETS['default'])));
+          if (self.activeBus === 'vocal') {
+            delete self.settings.vocal;
+            self.vocalSolo = false;
+            Engine.vocalSolo = false;
+          } else {
+            var keptVocal = self.settings && self.settings.vocal;
+            self.settings = self.keepFolds(JSON.parse(JSON.stringify(PRESETS['default'])));
+            if (keptVocal) { self.settings.vocal = keptVocal; }
+          }
           if (presetSelect) { presetSelect.value = 'default'; }
           self.paintPresetButton();
           self.syncKnobsToState();
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3211,8 +4411,9 @@
       var toggleEq = document.getElementById('toggle-eq');
       var dpxBtnEq = document.getElementById('dpx-btn-eq');
       function onToggleEq() {
-        self.settings.eq.enabled = !self.settings.eq.enabled;
-        var on = self.settings.eq.enabled;
+        var target = self.busTarget();
+        target.eq.enabled = !target.eq.enabled;
+        var on = target.eq.enabled;
         if (toggleEq) {
           toggleEq.classList.toggle('on', on);
           toggleEq.innerHTML = '<span class="led"></span> ' + (on ? 'IN' : 'OUT');
@@ -3223,6 +4424,8 @@
         var led = document.getElementById('dpx-led-eq');
         if (led) { led.classList.toggle('on', on); }
         Engine.applySettings(self.settings);
+        self.syncVocal();
+        self.syncVocalBar();
         self.debouncedSave();
       }
       if (toggleEq) { toggleEq.addEventListener('click', onToggleEq); }
@@ -3232,9 +4435,12 @@
       var dpxBtnPhase = document.getElementById('dpx-btn-phase');
       if (dpxBtnPhase) {
         dpxBtnPhase.addEventListener('click', function () {
-          self.settings.eq.phase = !self.settings.eq.phase;
-          this.classList.toggle('active', self.settings.eq.phase);
+          var target = self.busTarget();
+          target.eq.phase = !target.eq.phase;
+          this.classList.toggle('active', target.eq.phase);
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3242,10 +4448,13 @@
       var toggleComp = document.getElementById('toggle-comp');
       if (toggleComp) {
         toggleComp.addEventListener('click', function () {
-          self.settings.comp.enabled = !self.settings.comp.enabled;
-          this.classList.toggle('on', self.settings.comp.enabled);
-          this.innerHTML = '<span class="led"></span> ' + (self.settings.comp.enabled ? 'IN' : 'OUT');
+          var target = self.busTarget();
+          target.comp.enabled = !target.comp.enabled;
+          this.classList.toggle('on', target.comp.enabled);
+          this.innerHTML = '<span class="led"></span> ' + (target.comp.enabled ? 'IN' : 'OUT');
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3299,15 +4508,19 @@
       var toggleLimit = document.getElementById('toggle-limit');
       if (toggleLimit) {
         toggleLimit.addEventListener('click', function () {
-          self.settings.limit.enabled = !self.settings.limit.enabled;
-          this.classList.toggle('on', self.settings.limit.enabled);
-          this.innerHTML = '<span class="led"></span> ' + (self.settings.limit.enabled ? 'IN' : 'OUT');
+          var target = self.busTarget();
+          target.limit.enabled = !target.limit.enabled;
+          this.classList.toggle('on', target.limit.enabled);
+          this.innerHTML = '<span class="led"></span> ' + (target.limit.enabled ? 'IN' : 'OUT');
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
 
-      // 480L Mastering Reverb
+      // 501 Chorus Echo & 480L Mastering Reverb
+      this.bindEcho();
       this.bindReverb();
 
       // Space: in or out, a scene, and its own download
@@ -3387,14 +4600,17 @@
       var warmthStatus = document.getElementById('warmth-status');
       if (toggleWarmth) {
         toggleWarmth.addEventListener('click', function () {
-          self.settings.limit.warmth = !self.settings.limit.warmth;
-          this.classList.toggle('on', self.settings.limit.warmth);
-          if (self.settings.limit.warmth) { self.engage('limit'); }
+          var target = self.busTarget();
+          target.limit.warmth = !target.limit.warmth;
+          this.classList.toggle('on', target.limit.warmth);
+          if (target.limit.warmth) { self.engage('limit'); }
           if (warmthStatus) {
-            warmthStatus.textContent = self.settings.limit.warmth ? t('TUBE ON') : 'OFF';
-            warmthStatus.classList.toggle('active', self.settings.limit.warmth);
+            warmthStatus.textContent = target.limit.warmth ? t('TUBE ON') : 'OFF';
+            warmthStatus.classList.toggle('active', target.limit.warmth);
           }
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3405,18 +4621,21 @@
         ratioBank.addEventListener('click', function (e) {
           var btn = e.target.closest('.ratio-btn');
           if (!btn) { return; }
+          var target = self.busTarget();
           Array.prototype.forEach.call(ratioBank.querySelectorAll('.ratio-btn'), function (b) { b.classList.remove('on'); });
           btn.classList.add('on');
           var r = btn.dataset.ratio;
           if (r === 'all') {
-            self.settings.comp.ratio = 20;
-            self.settings.comp.knee = 0;
+            target.comp.ratio = 20;
+            target.comp.knee = 0;
           } else {
-            self.settings.comp.ratio = Number(r) || 4;
-            self.settings.comp.knee = 10;
+            target.comp.ratio = Number(r) || 4;
+            target.comp.knee = 10;
           }
           self.engage('comp');
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         });
       }
@@ -3508,18 +4727,21 @@
           val = Math.round(val / step) * step;
 
           var parts = param.split('.');
-          if (parts.length === 2 && self.settings[parts[0]]) {
+          var target = self.busTarget();
+          if (parts.length === 2 && target[parts[0]]) {
             if (!quietly) { self.engage(parts[0]); }
             if (valuesList) {
               var rawVal = valuesList[val];
-              self.settings[parts[0]][parts[1]] = isNaN(Number(rawVal)) ? rawVal : Number(rawVal);
+              target[parts[0]][parts[1]] = isNaN(Number(rawVal)) ? rawVal : Number(rawVal);
             } else {
-              self.settings[parts[0]][parts[1]] = val;
+              target[parts[0]][parts[1]] = val;
             }
           }
 
           updateKnobDisplay(val);
           Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.syncVocalBar();
           self.debouncedSave();
         }
 
@@ -3531,12 +4753,13 @@
           startY = e.clientY;
 
           var parts = param.split('.');
+          var cfg = self.busRead();
           if (valuesList) {
-            var curStored = parts.length === 2 && self.settings[parts[0]] ? self.settings[parts[0]][parts[1]] : null;
+            var curStored = parts.length === 2 && cfg[parts[0]] ? cfg[parts[0]][parts[1]] : null;
             var curIdx = curStored !== null ? valuesList.indexOf(String(curStored)) : -1;
             startVal = curIdx >= 0 ? curIdx : def;
           } else {
-            startVal = (parts.length === 2 && self.settings[parts[0]] && self.settings[parts[0]][parts[1]] !== undefined) ? Number(self.settings[parts[0]][parts[1]]) : def;
+            startVal = (parts.length === 2 && cfg[parts[0]] && cfg[parts[0]][parts[1]] !== undefined) ? Number(cfg[parts[0]][parts[1]]) : def;
           }
 
           document.body.classList.add('knob-dragging');
@@ -3563,23 +4786,6 @@
 
         dial.addEventListener('mousedown', onMouseDown);
 
-        // Wheel support
-        wrap.addEventListener('wheel', function (e) {
-          e.preventDefault();
-          Engine.resume();
-          var parts = param.split('.');
-          var curVal;
-          if (valuesList) {
-            var curStored = parts.length === 2 && self.settings[parts[0]] ? self.settings[parts[0]][parts[1]] : null;
-            var curIdx = curStored !== null ? valuesList.indexOf(String(curStored)) : -1;
-            curVal = curIdx >= 0 ? curIdx : def;
-          } else {
-            curVal = (parts.length === 2 && self.settings[parts[0]]) ? Number(self.settings[parts[0]][parts[1]]) : def;
-          }
-          var direction = e.deltaY < 0 ? 1 : -1;
-          setParamValue(curVal + direction * step * (e.shiftKey ? 0.2 : 1.0));
-        }, { passive: false });
-
         // Double-click to reset to default
         dial.addEventListener('dblclick', function (e) {
           e.preventDefault();
@@ -3590,16 +4796,17 @@
 
     syncKnobsToState: function () {
       var self = this;
+      var cfg = this.busRead();
       var knobWraps = document.querySelectorAll('.knob-wrap');
       Array.prototype.forEach.call(knobWraps, function (wrap) {
         if (wrap.classList.contains('dummy-knob')) { return; }
         var param = wrap.dataset.param;
         if (!param) { return; }
         var parts = param.split('.');
-        if (parts.length === 2 && self.settings[parts[0]] && self.settings[parts[0]][parts[1]] !== undefined) {
+        if (parts.length === 2 && cfg[parts[0]] && cfg[parts[0]][parts[1]] !== undefined) {
           var valuesList = wrap.dataset.values ? wrap.dataset.values.split(',') : null;
           if (valuesList) {
-            var raw = String(self.settings[parts[0]][parts[1]]);
+            var raw = String(cfg[parts[0]][parts[1]]);
             var idx = valuesList.indexOf(raw);
             if (idx === -1) {
               var numRaw = Number(raw);
@@ -3610,7 +4817,7 @@
             if (idx === -1) { idx = Number(wrap.dataset.default) || 0; }
             if (wrap._updateDisplay) { wrap._updateDisplay(idx); }
           } else {
-            var val = Number(self.settings[parts[0]][parts[1]]);
+            var val = Number(cfg[parts[0]][parts[1]]);
             if (wrap._updateDisplay) { wrap._updateDisplay(val); }
           }
         }
@@ -3620,7 +4827,7 @@
       var toggleEq = document.getElementById('toggle-eq');
       var dpxBtnEq = document.getElementById('dpx-btn-eq');
       var dpxLedEq = document.getElementById('dpx-led-eq');
-      var eqOn = self.settings.eq ? self.settings.eq.enabled !== false : true;
+      var eqOn = cfg.eq ? cfg.eq.enabled !== false : true;
 
       if (toggleEq) {
         toggleEq.classList.toggle('on', eqOn);
@@ -3630,14 +4837,14 @@
       if (dpxLedEq) { dpxLedEq.classList.toggle('on', eqOn); }
 
       var dpxBtnPhase = document.getElementById('dpx-btn-phase');
-      if (dpxBtnPhase && self.settings.eq) {
-        dpxBtnPhase.classList.toggle('active', Boolean(self.settings.eq.phase));
+      if (dpxBtnPhase && cfg.eq) {
+        dpxBtnPhase.classList.toggle('active', Boolean(cfg.eq.phase));
       }
 
       // Update compressor toggles
       var toggleComp = document.getElementById('toggle-comp');
       if (toggleComp) {
-        var compOn = self.settings.comp ? self.settings.comp.enabled !== false : true;
+        var compOn = cfg.comp ? cfg.comp.enabled !== false : true;
         toggleComp.classList.toggle('on', compOn);
         toggleComp.innerHTML = '<span class="led"></span> ' + (compOn ? 'IN' : 'OUT');
       }
@@ -3645,7 +4852,7 @@
       // Update stereo imager toggles
       var toggleImager = document.getElementById('toggle-imager');
       var toggleImagerPwr = document.getElementById('toggle-imager-pwr');
-      var imagerOn = self.settings.imager ? self.settings.imager.enabled !== false : true;
+      var imagerOn = cfg.imager ? cfg.imager.enabled !== false : false;
       if (toggleImager) {
         toggleImager.classList.toggle('on', imagerOn);
         toggleImager.innerHTML = '<span class="led"></span> ' + (imagerOn ? 'IN' : 'OUT');
@@ -3654,18 +4861,18 @@
         toggleImagerPwr.classList.toggle('on', imagerOn);
       }
       var toggleImagerHarmonics = document.getElementById('toggle-imager-harmonics');
-      if (toggleImagerHarmonics && self.settings.imager) {
-        toggleImagerHarmonics.classList.toggle('active', Boolean(self.settings.imager.harmonics));
+      if (toggleImagerHarmonics && cfg.imager) {
+        toggleImagerHarmonics.classList.toggle('active', Boolean(cfg.imager.harmonics));
       }
       var toggleImagerBass = document.getElementById('toggle-imager-bass');
-      if (toggleImagerBass && self.settings.imager) {
-        toggleImagerBass.classList.toggle('active', Boolean(self.settings.imager.bass));
+      if (toggleImagerBass && cfg.imager) {
+        toggleImagerBass.classList.toggle('active', Boolean(cfg.imager.bass));
       }
 
       // Update limiter toggles
       var toggleLimit = document.getElementById('toggle-limit');
       if (toggleLimit) {
-        var limOn = self.settings.limit ? self.settings.limit.enabled !== false : true;
+        var limOn = cfg.limit ? cfg.limit.enabled !== false : true;
         toggleLimit.classList.toggle('on', limOn);
         toggleLimit.innerHTML = '<span class="led"></span> ' + (limOn ? 'IN' : 'OUT');
       }
@@ -3685,8 +4892,8 @@
 
       var toggleWarmth = document.getElementById('toggle-warmth');
       var warmthStatus = document.getElementById('warmth-status');
-      if (toggleWarmth && self.settings.limit) {
-        var warm = Boolean(self.settings.limit.warmth);
+      if (toggleWarmth && cfg.limit) {
+        var warm = Boolean(cfg.limit.warmth);
         toggleWarmth.classList.toggle('on', warm);
         if (warmthStatus) {
           warmthStatus.textContent = warm ? t('TUBE ON') : 'OFF';
@@ -3696,17 +4903,302 @@
 
       // Update ratio buttons
       var ratioBank = document.getElementById('comp-ratios');
-      if (ratioBank && self.settings.comp) {
-        var r = self.settings.comp.ratio;
+      if (ratioBank && cfg.comp) {
+        var r = cfg.comp.ratio;
         Array.prototype.forEach.call(ratioBank.querySelectorAll('.ratio-btn'), function (b) {
           b.classList.toggle('on', Number(b.dataset.ratio) === r);
         });
       }
 
+      this.syncEcho();
       this.syncReverb();
       this.syncPeq();
+      this.syncVocalBar();
       this.updateBypassUI();
       this.syncPresetSelect();
+    },
+
+    // ------------------------------------------------------------- 501 Chorus Echo UI
+    ECHO_KNOB_SPECS: {
+      chorusIntensity: { min: 0, max: 1, step: 0.01 },
+      mode:            { min: 1, max: 6, step: 1 },
+      echoVolume:      { min: 0, max: 1, step: 0.01 },
+      intensity:       { min: 0, max: 1, step: 0.01 },
+      repeatRate:      { min: 0, max: 1, step: 0.01 },
+      reverbVolume:    { min: 0, max: 1, step: 0.01 },
+      bass:            { min: -10, max: 10, step: 0.5 },
+      treble:          { min: -10, max: 10, step: 0.5 }
+    },
+
+    echoState: function (mutate) {
+      var target = mutate ? this.busTarget() : this.busRead();
+      var ec = echoOf(target);
+      if (mutate) { target.echo = ec; }
+      return ec;
+    },
+
+    echoChanged: function (engage) {
+      var ec = this.echoState(true);
+      if (engage && !ec.enabled) { ec.enabled = true; }
+      Engine.applySettings(this.settings);
+      this.syncVocal();
+      this.syncVocalBar();
+      this.syncEcho();
+      this.debouncedSave();
+    },
+
+    applyEchoPreset: function (id) {
+      var p = ECHO_PRESETS_BY_ID[id];
+      if (!p) { return; }
+      var cur = this.echoState(true);
+      var keptBpm = this.currentTakeBpm || cur.bpm || 120;
+      var target = this.busTarget();
+      target.echo = echoOf({ echo: Object.assign(defaultEcho(), p, { enabled: true, bpm: keptBpm }) });
+      this.echoChanged(true);
+    },
+
+    stepEchoPreset: function (delta) {
+      var ec = this.echoState(false);
+      var matched = echoPresetOf(ec);
+      var idx = matched ? ECHO_PRESETS.indexOf(matched) : (delta > 0 ? -1 : 0);
+      var next = (idx + delta + ECHO_PRESETS.length) % ECHO_PRESETS.length;
+      this.applyEchoPreset(ECHO_PRESETS[next].id);
+    },
+
+    bindEcho: function () {
+      var self = this;
+      var unit = document.getElementById('unit-echo');
+      if (!unit) { return; }
+
+      var toggle = document.getElementById('toggle-echo');
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          var ec = self.echoState(true);
+          ec.enabled = !ec.enabled;
+          self.echoChanged(false);
+        });
+      }
+
+      var presetSel = document.getElementById('echo-preset-select');
+      if (presetSel) {
+        presetSel.addEventListener('change', function () {
+          if (ECHO_PRESETS_BY_ID[this.value]) {
+            self.applyEchoPreset(this.value);
+          }
+        });
+      }
+      var prevBtn = document.getElementById('echo-preset-prev');
+      if (prevBtn) { prevBtn.addEventListener('click', function () { self.stepEchoPreset(-1); }); }
+      var nextBtn = document.getElementById('echo-preset-next');
+      if (nextBtn) { nextBtn.addEventListener('click', function () { self.stepEchoPreset(1); }); }
+
+      var directBtn = document.getElementById('echo-btn-direct');
+      if (directBtn) {
+        directBtn.addEventListener('click', function () {
+          var ec = self.echoState(true);
+          ec.directSig = !ec.directSig;
+          self.echoChanged(true);
+        });
+      }
+
+      function bindPush(id, field) {
+        var btn = document.getElementById(id);
+        if (!btn) { return; }
+        btn.addEventListener('click', function () {
+          var ec = self.echoState(true);
+          ec[field] = !ec[field];
+          self.echoChanged(ec[field]);
+        });
+      }
+      bindPush('echo-btn-chorus', 'chorusOn');
+      bindPush('echo-btn-echo', 'echoOn');
+      bindPush('echo-btn-sos', 'sosOn');
+
+      var repBtn = document.getElementById('echo-btn-repeat-mode');
+      if (repBtn) {
+        repBtn.addEventListener('click', function () {
+          var ec = self.echoState(true);
+          ec.repeatMode = ec.repeatMode === 'single' ? 'repeat' : 'single';
+          self.echoChanged(true);
+        });
+      }
+
+      var syncBtn = document.getElementById('echo-btn-sync');
+      if (syncBtn) {
+        syncBtn.addEventListener('click', function () {
+          var ec = self.echoState(true);
+          ec.sync = !ec.sync;
+          if (ec.sync && self.currentTakeBpm) { ec.bpm = self.currentTakeBpm; }
+          self.echoChanged(true);
+        });
+      }
+
+      var bpmInput = document.getElementById('echo-bpm-input');
+      if (bpmInput) {
+        bpmInput.addEventListener('change', function () {
+          var n = Math.round(Number(this.value));
+          if (isNaN(n)) { self.syncEcho(); return; }
+          var ec = self.echoState(true);
+          ec.bpm = Math.min(240, Math.max(40, n));
+          self.echoChanged(ec.sync);
+        });
+      }
+
+      Array.prototype.forEach.call(unit.querySelectorAll('.echo-knob'), function (wrap) {
+        var key = wrap.dataset.echoKnob;
+        var sp = self.ECHO_KNOB_SPECS[key];
+        if (!key || !sp) { return; }
+        var start = null;
+
+        function normOf(ec) {
+          if (key === 'repeatRate' && ec.sync) {
+            var idx = ECHO_SYNC_DIVS.findIndex(function (d) { return d.id === ec.syncDiv; });
+            return (idx >= 0 ? idx : 3) / (ECHO_SYNC_DIVS.length - 1);
+          }
+          return (Number(ec[key]) - sp.min) / (sp.max - sp.min);
+        }
+
+        function applyNorm(ec, norm) {
+          var clamped = Math.max(0, Math.min(1, norm));
+          if (key === 'repeatRate' && ec.sync) {
+            var idx = Math.round(clamped * (ECHO_SYNC_DIVS.length - 1));
+            ec.syncDiv = ECHO_SYNC_DIVS[idx].id;
+            return;
+          }
+          var raw = sp.min + clamped * (sp.max - sp.min);
+          var snapped = Math.round(raw / sp.step) * sp.step;
+          ec[key] = Math.round(snapped * 1000) / 1000;
+        }
+
+        wrap.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0) { return; }
+          e.preventDefault();
+          Engine.resume();
+          var ec = self.echoState(false);
+          start = { y: e.clientY, norm: normOf(ec) };
+          document.body.classList.add('knob-dragging');
+          try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+        wrap.addEventListener('pointermove', function (e) {
+          if (!start) { return; }
+          var sens = e.shiftKey ? 700 : 180;
+          var ec = self.echoState(true);
+          applyNorm(ec, start.norm + (start.y - e.clientY) / sens);
+          self.echoChanged(true);
+        });
+        function dropEchoKnob(e) {
+          if (!start) { return; }
+          start = null;
+          document.body.classList.remove('knob-dragging');
+          try { wrap.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+        wrap.addEventListener('pointerup', dropEchoKnob);
+        wrap.addEventListener('pointercancel', dropEchoKnob);
+
+        wrap.addEventListener('dblclick', function (e) {
+          e.preventDefault();
+          var ec = self.echoState(true);
+          var def = defaultEcho();
+          if (key === 'repeatRate' && ec.sync) {
+            ec.syncDiv = def.syncDiv;
+          } else {
+            ec[key] = def[key];
+          }
+          self.echoChanged(false);
+        });
+      });
+    },
+
+    syncEcho: function () {
+      var unit = document.getElementById('unit-echo');
+      if (!unit) { return; }
+      var self = this;
+      var ec = this.echoState(false);
+
+      var toggle = document.getElementById('toggle-echo');
+      if (toggle) {
+        toggle.classList.toggle('on', ec.enabled);
+        toggle.innerHTML = '<span class="led"></span> ' + (ec.enabled ? 'IN' : 'OUT');
+      }
+      unit.classList.toggle('echo-off', !ec.enabled);
+
+      var presetSel = document.getElementById('echo-preset-select');
+      if (presetSel) {
+        var matched = echoPresetOf(ec);
+        presetSel.value = matched ? matched.id : 'custom';
+      }
+
+      var directBtn = document.getElementById('echo-btn-direct');
+      if (directBtn) {
+        directBtn.classList.toggle('active', ec.directSig);
+        directBtn.textContent = ec.directSig ? 'DIRECT ON' : 'DIRECT OFF';
+      }
+
+      function paintSwitch(btnId, ledId, on) {
+        var b = document.getElementById(btnId);
+        var l = document.getElementById(ledId);
+        if (b) { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+        if (l) { l.classList.toggle('on', Boolean(ec.enabled && on)); }
+      }
+      paintSwitch('echo-btn-chorus', 'echo-led-chorus', ec.chorusOn);
+      paintSwitch('echo-btn-echo', 'echo-led-echo', ec.echoOn);
+      paintSwitch('echo-btn-sos', 'echo-led-sos', ec.sosOn);
+
+      var repBtn = document.getElementById('echo-btn-repeat-mode');
+      if (repBtn) {
+        var isRep = ec.repeatMode !== 'single';
+        repBtn.classList.toggle('active', isRep);
+        repBtn.textContent = isRep ? 'REPEAT' : 'SINGLE';
+      }
+
+      var syncBtn = document.getElementById('echo-btn-sync');
+      if (syncBtn) {
+        syncBtn.classList.toggle('active', ec.sync);
+        syncBtn.setAttribute('aria-pressed', ec.sync ? 'true' : 'false');
+      }
+      var bpmInput = document.getElementById('echo-bpm-input');
+      if (bpmInput) {
+        bpmInput.disabled = !ec.sync;
+        if (document.activeElement !== bpmInput) {
+          bpmInput.value = String(ec.sync ? ec.bpm : (this.currentTakeBpm || ec.bpm || 120));
+        }
+      }
+
+      var times = echoDelayTimes(ec);
+      Array.prototype.forEach.call(unit.querySelectorAll('.echo-knob'), function (wrap) {
+        var key = wrap.dataset.echoKnob;
+        var sp = self.ECHO_KNOB_SPECS[key];
+        if (!key || !sp) { return; }
+        var norm;
+        var text = '';
+        if (key === 'mode') {
+          norm = (ec.mode - 1) / 5;
+          text = ECHO_MODE_LABELS[ec.mode] || String(ec.mode);
+        } else if (key === 'repeatRate') {
+          if (ec.sync) {
+            var idx = ECHO_SYNC_DIVS.findIndex(function (d) { return d.id === ec.syncDiv; });
+            var d = ECHO_SYNC_DIVS[idx >= 0 ? idx : 3];
+            norm = (idx >= 0 ? idx : 3) / (ECHO_SYNC_DIVS.length - 1);
+            text = d.label + ' (' + times.primaryMs + 'ms)';
+          } else {
+            norm = ec.repeatRate;
+            text = times.primaryMs >= 1000 ? (times.primaryMs / 1000).toFixed(2) + 's' : times.primaryMs + ' ms';
+          }
+        } else if (key === 'bass' || key === 'treble') {
+          norm = (ec[key] - sp.min) / (sp.max - sp.min);
+          text = (ec[key] > 0 ? '+' : '') + ec[key].toFixed(ec[key] % 1 ? 1 : 0) + ' dB';
+        } else if (key === 'reverbVolume') {
+          norm = ec.reverbVolume;
+          text = ec.reverbVolume <= 0.005 ? 'OFF' : Math.round(ec.reverbVolume * 100) + '%';
+        } else {
+          norm = (Number(ec[key]) - sp.min) / (sp.max - sp.min);
+          text = Math.round(Number(ec[key]) * 100) + '%';
+        }
+        var dial = wrap.querySelector('.echo-knob-dial');
+        if (dial) { dial.style.transform = 'rotate(' + (-135 + Math.max(0, Math.min(1, norm)) * 270) + 'deg)'; }
+        var valEl = wrap.querySelector('.echo-knob-val');
+        if (valEl) { valEl.textContent = text; }
+      });
     },
 
     // ------------------------------------------------------------- 480L Mastering Reverb UI
@@ -3733,9 +5225,11 @@
       output:     { min: -12,  max: 12,    log: false, label: 'OUT TRIM' }
     },
 
-    reverbState: function () {
-      this.settings.reverb = reverbOf(this.settings);
-      return this.settings.reverb;
+    reverbState: function (mutate) {
+      var target = mutate ? this.busTarget() : this.busRead();
+      var rv = reverbOf(target);
+      if (mutate) { target.reverb = rv; }
+      return rv;
     },
 
     reverbNormOf: function (key, val, rv) {
@@ -3798,9 +5292,11 @@
     },
 
     reverbChanged: function (engage, readoutKey) {
-      var rv = this.reverbState();
+      var rv = this.reverbState(true);
       if (engage && !rv.enabled) { rv.enabled = true; }
       Engine.applySettings(this.settings);
+      this.syncVocal();
+      this.syncVocalBar();
       this.syncReverb(readoutKey);
       this.debouncedSave();
     },
@@ -3813,7 +5309,7 @@
       var toggle = document.getElementById('toggle-reverb');
       if (toggle) {
         toggle.addEventListener('click', function () {
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.enabled = !rv.enabled;
           self.reverbChanged(false);
         });
@@ -3822,7 +5318,7 @@
       var deltaBtn = document.getElementById('rev-btn-delta');
       if (deltaBtn) {
         deltaBtn.addEventListener('click', function () {
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.delta = !rv.delta;
           self.reverbChanged(rv.delta);
         });
@@ -3833,7 +5329,7 @@
         viewSwitch.addEventListener('click', function (e) {
           var btn = e.target.closest('[data-rev-view]');
           if (!btn) { return; }
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.view = btn.dataset.revView === 'larc' ? 'larc' : 'mastering';
           self.syncReverb();
           self.fitToWindow();
@@ -3844,7 +5340,7 @@
       var mscaleBtn = document.getElementById('rev-btn-mscale');
       if (mscaleBtn) {
         mscaleBtn.addEventListener('click', function () {
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.masteringScale = !rv.masteringScale;
           self.syncReverb('mix');
           self.debouncedSave();
@@ -3854,7 +5350,7 @@
       var slopeBtn = document.getElementById('rev-btn-slope');
       if (slopeBtn) {
         slopeBtn.addEventListener('click', function () {
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.eqSlope = rv.eqSlope === 12 ? 24 : 12;
           self.reverbChanged(true);
           self.reverbSetReadout('PRE-EQ SLOPE  ' + rv.eqSlope + ' dB/OCT');
@@ -3867,7 +5363,7 @@
           var btn = e.target.closest('[data-rev-prog]');
           if (!btn || !REVERB_PROGRAMS[btn.dataset.revProg]) { return; }
           var p = REVERB_PROGRAMS[btn.dataset.revProg];
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv.program = btn.dataset.revProg;
           rv.rtMid = p.rtMid;
           rv.preDelay = p.preDelay;
@@ -3911,7 +5407,7 @@
           var box = track.getBoundingClientRect();
           if (!box.height) { return; }
           var norm = 1 - (clientY - box.top) / box.height;
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv[key] = self.reverbValFromNorm(key, norm, rv);
           self.reverbChanged(true, key);
         }
@@ -3936,19 +5432,9 @@
         track.addEventListener('pointerup', endDrag);
         track.addEventListener('pointercancel', endDrag);
 
-        col.addEventListener('wheel', function (e) {
-          e.preventDefault();
-          Engine.resume();
-          var rv = self.reverbState();
-          var cur = self.reverbNormOf(key, rv[key], rv);
-          var delta = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.005 : 0.025);
-          rv[key] = self.reverbValFromNorm(key, cur + delta, rv);
-          self.reverbChanged(true, key);
-        }, { passive: false });
-
         track.addEventListener('dblclick', function (e) {
           e.preventDefault();
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           var prog = REVERB_PROGRAMS[rv.program] || REVERB_PROGRAMS.large_hall;
           rv[key] = prog[key] !== undefined ? prog[key] : defaultReverb()[key];
           self.reverbChanged(false, key);
@@ -3966,7 +5452,7 @@
           if (e.button !== 0) { return; }
           e.preventDefault();
           Engine.resume();
-          var rv = self.reverbState();
+          var rv = self.reverbState(false);
           start = { y: e.clientY, norm: self.reverbNormOf(key, rv[key], rv) };
           document.body.classList.add('knob-dragging');
           try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
@@ -3974,7 +5460,7 @@
         wrap.addEventListener('pointermove', function (e) {
           if (!start) { return; }
           var sens = e.shiftKey ? 700 : 180;
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           rv[key] = self.reverbValFromNorm(key, start.norm + (start.y - e.clientY) / sens, rv);
           self.reverbChanged(true, key);
         });
@@ -3987,19 +5473,9 @@
         wrap.addEventListener('pointerup', dropKnob);
         wrap.addEventListener('pointercancel', dropKnob);
 
-        wrap.addEventListener('wheel', function (e) {
-          e.preventDefault();
-          Engine.resume();
-          var rv = self.reverbState();
-          var cur = self.reverbNormOf(key, rv[key], rv);
-          var delta = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.008 : 0.03);
-          rv[key] = self.reverbValFromNorm(key, cur + delta, rv);
-          self.reverbChanged(true, key);
-        }, { passive: false });
-
         wrap.addEventListener('dblclick', function (e) {
           e.preventDefault();
-          var rv = self.reverbState();
+          var rv = self.reverbState(true);
           var prog = REVERB_PROGRAMS[rv.program] || REVERB_PROGRAMS.large_hall;
           rv[key] = prog[key] !== undefined ? prog[key] : defaultReverb()[key];
           self.reverbChanged(false, key);
@@ -4010,17 +5486,17 @@
     applyReverbPreset: function (id) {
       var p = REVERB_PRESETS_BY_ID[id];
       if (!p) { return; }
-      var rv = this.reverbState();
+      var rv = this.reverbState(true);
       REVERB_PRESET_KEYS.forEach(function (key) { rv[key] = p[key]; });
       rv.output = 0;
       rv.delta = false;
-      rv.masteringScale = true;
+      rv.masteringScale = this.activeBus !== 'vocal';
       rv.enabled = true;
       this.reverbChanged(true);
     },
 
     stepReverbPreset: function (dir) {
-      var rv = this.reverbState();
+      var rv = this.reverbState(false);
       var cur = reverbPresetOf(rv);
       var idx = cur ? REVERB_PRESET_LIST.indexOf(cur) : -1;
       var next = idx < 0
@@ -4033,7 +5509,7 @@
       var unit = document.getElementById('unit-reverb');
       if (!unit) { return; }
       var self = this;
-      var rv = this.reverbState();
+      var rv = this.reverbState(false);
       var prog = REVERB_PROGRAMS[rv.program] || REVERB_PROGRAMS.large_hall;
       var matchedPreset = reverbPresetOf(rv);
 
@@ -4147,12 +5623,14 @@
     },
 
     /* The settings' equaliser, made whole: older settings have none, and a preset replaces it. */
-    peq: function () {
-      var held = this.settings.peq;
+    peq: function (mutate) {
+      var target = mutate ? this.busTarget() : this.busRead();
+      var held = target.peq;
       if (!held || !Array.isArray(held.bands) || held.bands.length !== defaultPeq().bands.length) {
-        this.settings.peq = peqOf(this.settings);
+        held = peqOf(target);
+        if (mutate) { target.peq = held; }
       }
-      return this.settings.peq;
+      return held;
     },
 
     /* Where the graph is drawn within the canvas, and the two scales: frequency by octaves along it,
@@ -4186,15 +5664,17 @@
 
     /* A value of the equaliser has changed: heard at once, kept with the take, shown. */
     peqChanged: function (engage) {
-      var peq = this.peq();
+      var peq = this.peq(true);
       if (engage && peq.enabled === false) { peq.enabled = true; }
       Engine.applySettings(this.settings);
+      this.syncVocal();
+      this.syncVocalBar();
       this.debouncedSave();
       this.syncPeq();
     },
 
     peqSet: function (index, key, value) {
-      var band = this.peq().bands[index];
+      var band = this.peq(true).bands[index];
       if (!band) { return; }
       if (key === 'freq') { band.freq = Math.round(Math.min(PEQ_FREQ[1], Math.max(PEQ_FREQ[0], value))); }
       if (key === 'gain') { band.gain = Math.round(Math.min(PEQ_GAIN[1], Math.max(PEQ_GAIN[0], value)) * 10) / 10; }
@@ -4239,7 +5719,7 @@
       var power = document.getElementById('peq-band-on');
       if (power) {
         power.addEventListener('click', function () {
-          var band = self.peq().bands[self.peqBand];
+          var band = self.peq(true).bands[self.peqBand];
           band.on = band.on === false;
           self.peqChanged(band.on);
         });
@@ -4247,7 +5727,7 @@
       var toggle = document.getElementById('toggle-peq');
       if (toggle) {
         toggle.addEventListener('click', function () {
-          var peq = self.peq();
+          var peq = self.peq(true);
           peq.enabled = peq.enabled === false;
           self.peqChanged(false);
         });
@@ -4257,7 +5737,7 @@
       var flat = document.getElementById('peq-flat');
       if (flat) {
         flat.addEventListener('click', function () {
-          self.peq().bands.forEach(function (band) {
+          self.peq(true).bands.forEach(function (band) {
             if (peqHasGain(band.type)) { band.gain = 0; } else { band.on = false; }
           });
           self.peqChanged(false);
@@ -4323,11 +5803,12 @@
       canvas.addEventListener('dblclick', function (e) {
         var hit = bandAt(at(e));
         if (hit < 0) { return; }
-        self.peq().bands[hit] = defaultPeq().bands[hit];
+        self.peq(true).bands[hit] = defaultPeq().bands[hit];
         self.peqBand = hit;
         self.peqChanged(false);
       });
       canvas.addEventListener('wheel', function (e) {
+        if (self.bayScrolling()) { return; }
         var hit = bandAt(at(e));
         if (hit < 0) { return; }
         var band = self.peq().bands[hit];
@@ -4375,12 +5856,6 @@
           self.peqSet(self.peqBand, key, key === 'q' ? (cut ? PEQ_BUTTERWORTH : 1) : first[key]);
           self.peqChanged(true);
         });
-        wrap.addEventListener('wheel', function (e) {
-          if (!usable()) { return; }
-          e.preventDefault();
-          self.peqSet(self.peqBand, key, turned(self.peq().bands[self.peqBand][key], e.deltaY < 0 ? 4 : -4));
-          self.peqChanged(true);
-        }, { passive: false });
       });
     },
 
@@ -4487,7 +5962,8 @@
       });
 
       // what is heard
-      var heard = Engine.spectrum, audio = document.getElementById('audio');
+      var activeChain = this.meterChain();
+      var heard = activeChain.spectrum, audio = document.getElementById('audio');
       if (heard && heard.getFloatFrequencyData && audio && !audio.paused) {
         var bins = this.peqBins && this.peqBins.length === heard.frequencyBinCount ? this.peqBins : (this.peqBins = new Float32Array(heard.frequencyBinCount));
         heard.getFloatFrequencyData(bins);
@@ -4570,6 +6046,19 @@
       return null;
     },
 
+    vocalPresetOf: function (v) {
+      var sound = vocalSoundOf(v);
+      var key;
+      for (key in VOCAL_PRESETS) {
+        if (VOCAL_PRESETS.hasOwnProperty(key) && vocalSoundOf(VOCAL_PRESETS[key]) === sound) { return key; }
+      }
+      var mine = this.getUserPresets('vocal');
+      for (key in mine) {
+        if (mine.hasOwnProperty(key) && vocalSoundOf(mine[key]) === sound) { return key; }
+      }
+      return null;
+    },
+
     /* The preset box says what the rack holds, however it came to hold it: a preset chosen
        here, the settings kept with the take now playing, or Custom once a control has moved. */
     syncPresetSelect: function () {
@@ -4581,7 +6070,9 @@
         custom.value = 'custom'; custom.hidden = true; custom.disabled = true; custom.textContent = t('Custom');
         select.insertBefore(custom, select.firstChild);
       }
-      var key = this.presetOf(this.settings) || 'custom';
+      var key = this.activeBus === 'vocal'
+        ? (this.vocalPresetOf(this.busRead()) || 'custom')
+        : (this.presetOf(this.settings) || 'custom');
       if (select.value !== key) { select.value = key; }
       this.paintPresetButton();
     },
@@ -4592,17 +6083,23 @@
       var panel = document.getElementById('rack-panel');
       var activeDot = document.getElementById('rack-active-dot');
 
-      var isBypassed = Boolean(this.settings.masterBypass);
-      if (bypassBtn) { bypassBtn.classList.toggle('bypassed', isBypassed); }
+      var cfg = this.busRead();
+      var isBypassed = Boolean(this.activeBus === 'vocal' ? cfg.bypass : cfg.masterBypass);
+      if (bypassBtn) {
+        bypassBtn.classList.toggle('bypassed', isBypassed);
+        bypassBtn.title = this.activeBus === 'vocal'
+          ? t('Toggle Vocal Bypass (A/B audition)')
+          : t('Toggle Master Bypass (A/B audition)');
+      }
       if (bypassLed) { bypassLed.classList.toggle('off', isBypassed); }
       if (panel) { panel.classList.toggle('master-bypassed', isBypassed); }
-      if (activeDot) { activeDot.classList.toggle('hidden', isBypassed); }
+      if (activeDot) { activeDot.classList.toggle('hidden', Boolean(this.settings.masterBypass)); }
     },
 
     /* Turning a control of a module that is out switches the module in: a knob that moved
        and changed nothing would be a puzzle.  Putting a knob back with a double click does not. */
     engage: function (module) {
-      var m = this.settings[module];
+      var m = this.busTarget()[module];
       if (!m || m.enabled !== false) { return; }
       m.enabled = true;
       this.syncKnobsToState();
@@ -4647,6 +6144,7 @@
           this.clampFloatingBounds();
         }
         Engine.resume();
+        this.syncVocalBar();
         this.fitToWindow();
         this.syncKnobsToState();
         if (!this.animFrame) {
@@ -4699,6 +6197,15 @@
       }
       this.flushSave();
       this.currentTakeId = take.id;
+      this.currentTakeBpm = takeBpmOf(take);
+      this.stopLiveVocal();
+      this.vocalSolo = false;
+      this.activeBus = 'master';
+      this.vocalPlayer = { takeId: take.id, info: null, vocalBuffer: null, backingBuffers: null, sources: [], startedAt: 0, rate: 1, loading: null, separating: false, error: '' };
+      Engine.vocalReady = false;
+      Engine.vocalSolo = false;
+      Engine.vocalMatchDb = 0;
+      this.applyBusUI();
       var label = document.getElementById('rack-take-name');
       if (label) { label.textContent = take.title || (t('Take #{id}', { id: take.id })); }
 
@@ -4711,6 +6218,8 @@
             this.syncKnobsToState();
             Engine.applySettings(this.settings);
             this.syncStems();
+            this.syncVocal();
+            this.loadVocalPartsInfo(take);
             this.applyFolds(this.settings.folded);
             this.updateTakeCardsUI();
             return;
@@ -4722,6 +6231,8 @@
       // last take's, the new take's card lit its M as mastered while they loaded, and kept it lit.
       this.settings = JSON.parse(JSON.stringify(PRESETS['default']));
       this.keptPayload = JSON.stringify(this.settings);
+      this.syncKnobsToState();
+      this.loadVocalPartsInfo(take);
       this.updateTakeCardsUI();
       var self = this;
       fetch('/api/takes/' + take.id + '/fx')
@@ -4737,6 +6248,8 @@
           self.syncKnobsToState();
           Engine.applySettings(self.settings);
           self.syncStems();
+          self.syncVocal();
+          self.syncVocalBar();
           self.applyFolds(self.settings.folded);
           self.updateTakeCardsUI();
         })
@@ -4877,6 +6390,11 @@
     },
 
     chainEngaged: chainEngaged,
+    masterChainEngaged: masterChainEngaged,
+    defaultVocal: defaultVocal,
+    vocalOf: vocalOf,
+    vocalEngaged: vocalEngaged,
+    vocalPresets: VOCAL_PRESETS,
     spaceOn: spaceOn,
     defaultSpace: defaultSpace,
     defaultReverb: defaultReverb,
@@ -4886,6 +6404,14 @@
     reverbPresetOf: reverbPresetOf,
     make480Impulse: make480Impulse,
     makeDuckCurve: makeDuckCurve,
+    defaultEcho: defaultEcho,
+    echoOf: echoOf,
+    echoActive: echoActive,
+    echoPresets: ECHO_PRESETS,
+    echoPresetOf: echoPresetOf,
+    echoDelayTimes: echoDelayTimes,
+    takeBpmOf: takeBpmOf,
+    makeSpringImpulse: makeSpringImpulse,
     buildGraph: buildMasteringDspGraph,     // the chain on any context, for renders and for checks
     nodeMakeupDb: nodeMakeupDb,
     defaultPeq: defaultPeq,
@@ -4896,14 +6422,58 @@
     upgradeSettings: upgradeSettings,
     soundOf: soundOf,
 
-    /* The take through the chain, as a WAV: the same nodes and settings as playback, rendered
-       offline at the file's own sample rate. */
     /* The take through the chain, as an AudioBuffer: the same nodes and settings as playback, rendered offline at the
-       file's own sample rate.  Space only when asked (the headphones download); with SOURCE: STEMS, the take's stems,
-       placed. */
+       file's own sample rate.  When the Vocal bus is engaged, renders from vocal + backing parts through the vocal
+       sub-chain and sums before the Master chain.  Space only when asked; with SOURCE: STEMS, placed stems. */
     renderMasterBuffer: async function (takeId, customSettings, withSpace) {
       var s = customSettings || (await this.resolveSettings(takeId)) || PRESETS['default'];
       if (!withSpace) { s = withoutSpace(s); }     // the take's own file never has Space: it is for headphones
+      var OfflineContextClass = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+
+      var needVocal = Boolean(!s.masterBypass && vocalEngaged(s) && !(spaceOn(s) && s.space.source === 'stems'));
+      if (needVocal) {
+        var infoRes = await fetch('/api/takes/' + encodeURIComponent(takeId) + '/vocal-parts');
+        if (infoRes.ok) {
+          var vInfo = await infoRes.json();
+          if (vInfo && vInfo.available && vInfo.vocal_url && vInfo.backing_urls && vInfo.backing_urls.length) {
+            var partUrls = [vInfo.vocal_url].concat(vInfo.backing_urls);
+            var partResps = await Promise.all(partUrls.map(function (u) {
+              return fetch(u).then(function (r) {
+                if (!r.ok) { throw new Error(t('Could not read vocal stem for export')); }
+                return r.arrayBuffer();
+              });
+            }));
+            var vRate = fileSampleRate(partResps[0]);
+            var vDecodeCtx = new OfflineContextClass(2, 1, vRate);
+            var decodedParts = await Promise.all(partResps.map(function (ab) { return vDecodeCtx.decodeAudioData(ab); }));
+            var vBuf = decodedParts[0];
+            var bBufs = decodedParts.slice(1);
+            var maxLen = vBuf.length;
+            bBufs.forEach(function (b) { if (b.length > maxLen) { maxLen = b.length; } });
+            var chCount = Math.max(2, vBuf.numberOfChannels || 2);
+            var vOffCtx = new OfflineContextClass(chCount, maxLen, vBuf.sampleRate || vRate);
+            var vGraph = this.buildGraph(vOffCtx, s);
+            vGraph.outputNode.connect(vOffCtx.destination);
+            vGraph.chain.ensureVocalBus();
+            vGraph.chain.vocalReady = true;
+            vGraph.chain.vocalSolo = false;
+            vGraph.chain.vocalMatchDb = Number(vInfo.gain_db) || 0;
+            var vSrc = vOffCtx.createBufferSource();
+            vSrc.buffer = vBuf;
+            vSrc.connect(vGraph.chain.vocalIn);
+            vSrc.start(0);
+            bBufs.forEach(function (b) {
+              var bSrc = vOffCtx.createBufferSource();
+              bSrc.buffer = b;
+              bSrc.connect(vGraph.chain.backingIn);
+              bSrc.start(0);
+            });
+            vGraph.chain.applySettings(s, true);
+            await vGraph.chain.toneReady;
+            return await vOffCtx.startRendering();
+          }
+        }
+      }
 
       var resp = await fetch('/api/takes/' + takeId + '/audio');
       if (!resp.ok) {
@@ -4912,7 +6482,6 @@
       var arrayBuf = await resp.arrayBuffer();
 
       // Decoding resamples to the context's rate, so the context is given the file's
-      var OfflineContextClass = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       var rate = fileSampleRate(arrayBuf);
       var decodeCtx = new OfflineContextClass(2, 1, rate);
       var decodedBuffer = await decodeCtx.decodeAudioData(arrayBuf);
@@ -4927,7 +6496,7 @@
       var src = offlineCtx.createBufferSource();
       src.buffer = decodedBuffer;
 
-      var graph = buildMasteringDspGraph(offlineCtx, s);
+      var graph = this.buildGraph(offlineCtx, s);
       src.connect(graph.inputNode);
       graph.outputNode.connect(offlineCtx.destination);
       await graph.chain.toneReady;
@@ -5061,19 +6630,341 @@
       this.stemPlayer.sources = [];
     },
 
+    /* ------------------------------------------------------------ Vocal bus: kept voice halves or stem set */
+    vocalPlayer: { takeId: null, info: null, vocalBuffer: null, backingBuffers: null, sources: [], startedAt: 0, rate: 1, loading: null, separating: false, error: '' },
+
+    activeStemJob: function (takeId) {
+      if (!takeId || !window.State || !Array.isArray(window.State.takes)) { return null; }
+      var found = window.State.takes.find(function (tk) { return tk && String(tk.id) === String(takeId); });
+      if (!found || !Array.isArray(found.stem_sets)) { return null; }
+      return found.stem_sets.find(function (st) { return st && (st.status === 'queued' || st.status === 'running'); }) || null;
+    },
+
+    onStemsStarted: function (takeId) {
+      if (!takeId || String(this.currentTakeId) !== String(takeId)) { return; }
+      if (this.vocalPlayer && String(this.vocalPlayer.takeId) === String(takeId)) {
+        this.vocalPlayer.separating = true;
+        this.vocalPlayer.error = '';
+      }
+      this.syncVocalBar();
+      this.paintSpaceStage();
+      this.waitForVocalParts(takeId);
+    },
+
+    vocalWanted: function () {
+      var info = this.vocalPlayer && this.vocalPlayer.info;
+      if (!info || !info.available || this.stemsWanted()) { return false; }
+      return Boolean((!this.settings.masterBypass && (vocalEngaged(this.settings) || this.vocalSolo)) || this.activeBus === 'vocal');
+    },
+
+    applyBusUI: function () {
+      var panel = document.getElementById('rack-panel');
+      var badge = document.getElementById('rack-badge');
+      var title = document.getElementById('rack-title');
+      var resetBtn = document.getElementById('rack-reset-btn');
+      var presetBtn = document.getElementById('rack-preset-btn');
+      var isVocal = this.activeBus === 'vocal';
+      if (panel) { panel.classList.toggle('is-vocal-bus', isVocal); }
+      if (badge) { badge.textContent = isVocal ? 'VOCAL' : 'STUDIO'; }
+      if (title) { title.textContent = isVocal ? 'VOCAL CHANNEL STRIP' : 'VINTAGE MASTERING RACK'; }
+      if (resetBtn) {
+        resetBtn.title = isVocal ? t('Reset vocal settings to flat') : t('Reset all rack settings to flat');
+      }
+      if (presetBtn) {
+        presetBtn.title = isVocal ? t('Load vocal preset') : t('Load mastering preset');
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('#rack-bus-bar [data-bus]'), function (btn) {
+        var active = btn.dataset.bus === (isVocal ? 'vocal' : 'master');
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    },
+
+    setBus: function (bus) {
+      var next = bus === 'vocal' ? 'vocal' : 'master';
+      if (this.activeBus === next) { return; }
+      this.activeBus = next;
+      this.applyBusUI();
+      this.rebuildPresetDropdown();
+      this.syncKnobsToState();
+      this.syncVocal();
+      this.fitToWindow();
+    },
+
+    syncVocalBar: function () {
+      var bar = document.getElementById('rack-bus-bar');
+      if (!bar) { return; }
+      var info = this.vocalPlayer && this.vocalPlayer.info;
+      var show = Boolean(info && (info.available || info.can_separate));
+      bar.classList.toggle('hidden', !show);
+
+      var trims = document.getElementById('rack-vocal-trims');
+      if (trims) { trims.classList.toggle('hidden', !info || !info.available); }
+
+      var panel = document.getElementById('rack-panel');
+      if (panel) {
+        panel.classList.toggle('vocal-unready', Boolean(this.activeBus === 'vocal' && info && !info.available));
+      }
+
+      var v = vocalOf(this.settings);
+      var vDot = document.getElementById('rack-vocal-dot');
+      if (vDot) { vDot.classList.toggle('hidden', !vocalEngaged(this.settings)); }
+
+      function paintHorizontalFader(el, valEl, db, minDb, maxDb) {
+        var txt = (db > 0 ? '+' : '') + db.toFixed(1) + ' dB';
+        var changed = Math.abs(db) > 1e-4;
+        if (valEl) {
+          valEl.textContent = txt;
+          valEl.classList.toggle('is-changed', changed);
+        }
+        if (!el) { return; }
+        var pct = Math.max(0, Math.min(100, ((db - minDb) / (maxDb - minDb)) * 100));
+        var zeroPct = ((0 - minDb) / (maxDb - minDb)) * 100;
+        var cap = el.querySelector && el.querySelector('.rack-hfader-cap');
+        var fill = el.querySelector && el.querySelector('.rack-hfader-fill');
+        if (cap) { cap.style.left = pct.toFixed(2) + '%'; }
+        if (fill) {
+          fill.style.left = Math.min(pct, zeroPct).toFixed(2) + '%';
+          fill.style.width = Math.abs(pct - zeroPct).toFixed(2) + '%';
+        }
+        el.classList.toggle('is-active', changed);
+        el.setAttribute('aria-valuenow', String(db));
+        el.setAttribute('aria-valuetext', txt);
+      }
+      paintHorizontalFader(document.getElementById('rack-vocal-level'), document.getElementById('rack-vocal-level-val'), v.levelDb, -12, 12);
+      paintHorizontalFader(document.getElementById('rack-backing-level'), document.getElementById('rack-backing-level-val'), v.backingDb, -12, 6);
+
+      var soloBtn = document.getElementById('rack-vocal-solo');
+      if (soloBtn) {
+        soloBtn.classList.toggle('active', Boolean(this.vocalSolo));
+        soloBtn.setAttribute('aria-pressed', this.vocalSolo ? 'true' : 'false');
+      }
+
+      var statusEl = document.getElementById('rack-vocal-status');
+      var statusText = document.getElementById('rack-vocal-status-text');
+      var makeStemsBtn = document.getElementById('rack-vocal-make-stems');
+      if (statusEl && statusText && makeStemsBtn) {
+        var loading = Boolean(this.vocalPlayer && this.vocalPlayer.loading);
+        var needSep = Boolean(info && !info.available && info.can_separate && this.activeBus === 'vocal');
+        var separating = Boolean((this.vocalPlayer && this.vocalPlayer.separating) || this.activeStemJob(this.currentTakeId));
+        var err = this.vocalPlayer && this.vocalPlayer.error;
+        if (loading) {
+          statusText.textContent = t('Loading vocal stems...');
+          makeStemsBtn.disabled = true;
+          makeStemsBtn.classList.add('hidden');
+          statusEl.classList.remove('hidden');
+        } else if (err) {
+          statusText.textContent = err;
+          makeStemsBtn.disabled = true;
+          makeStemsBtn.classList.add('hidden');
+          statusEl.classList.remove('hidden');
+        } else if (needSep && separating) {
+          statusText.textContent = t('Making the stems: Vocal Rack will use them when ready');
+          makeStemsBtn.disabled = true;
+          makeStemsBtn.classList.add('hidden');
+          statusEl.classList.remove('hidden');
+        } else if (needSep) {
+          statusText.textContent = t('Separate stems to use the Vocal Rack on this take');
+          makeStemsBtn.disabled = false;
+          makeStemsBtn.classList.remove('hidden');
+          statusEl.classList.remove('hidden');
+        } else {
+          statusText.textContent = '';
+          makeStemsBtn.disabled = false;
+          makeStemsBtn.classList.add('hidden');
+          statusEl.classList.add('hidden');
+        }
+      }
+    },
+
+    loadVocalPartsInfo: function (take) {
+      if (!take || !take.id) { return; }
+      var self = this, takeId = take.id;
+      if (take.kind === 'instrumental' || take.karaoke) {
+        if (this.vocalPlayer.takeId === takeId) {
+          this.vocalPlayer.info = { available: false, can_separate: false };
+          this.syncVocalBar();
+          if (this.isOpen) { this.fitToWindow(); }
+        }
+        return;
+      }
+      fetch('/api/takes/' + encodeURIComponent(takeId) + '/vocal-parts')
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (info) {
+          if (!self.vocalPlayer || self.vocalPlayer.takeId !== takeId) { return; }
+          self.vocalPlayer.info = info || { available: false, can_separate: false };
+          if (self.vocalPlayer.info.available) {
+            self.vocalPlayer.separating = false;
+          } else if (self.vocalPlayer.info.can_separate) {
+            if (self.activeStemJob(takeId)) {
+              self.vocalPlayer.separating = true;
+              self.waitForVocalParts(takeId);
+            } else {
+              fetch('/api/stem-sets?take_id=' + encodeURIComponent(takeId))
+                .then(function (r) { return r.ok ? r.json() : []; })
+                .then(function (sets) {
+                  if (!self.vocalPlayer || self.vocalPlayer.takeId !== takeId) { return; }
+                  var running = Array.isArray(sets) && sets.some(function (st) {
+                    return st && (st.status === 'queued' || st.status === 'running');
+                  });
+                  if (running) {
+                    self.vocalPlayer.separating = true;
+                    self.syncVocalBar();
+                    self.waitForVocalParts(takeId);
+                  }
+                })
+                .catch(function () {});
+            }
+          }
+          self.syncVocalBar();
+          self.syncVocal();
+          if (self.isOpen) { self.fitToWindow(); }
+        })
+        .catch(function () {});
+    },
+
+    waitForVocalParts: function (takeId, tries) {
+      var self = this, left = tries === undefined ? 300 : tries;
+      clearTimeout(this.vocalWait);
+      if (left <= 0) { return; }
+      this.vocalWait = setTimeout(async function () {
+        if (self.currentTakeId !== takeId) { return; }
+        try {
+          var res = await fetch('/api/takes/' + encodeURIComponent(takeId) + '/vocal-parts');
+          var info = res.ok ? await res.json() : null;
+          if (info && info.available) {
+            if (self.vocalPlayer && self.vocalPlayer.takeId === takeId) {
+              self.vocalPlayer.info = info;
+              self.vocalPlayer.separating = false;
+              self.vocalPlayer.error = '';
+              self.syncVocalBar();
+              self.syncVocal();
+              self.fitToWindow();
+            }
+            return;
+          }
+          var sets = await (await fetch('/api/stem-sets?take_id=' + encodeURIComponent(takeId))).json();
+          var list = Array.isArray(sets) ? sets : [];
+          var running = list.some(function (st) { return st && (st.status === 'queued' || st.status === 'running'); });
+          var newest = list[0];
+          if (self.vocalPlayer && self.vocalPlayer.takeId === takeId) {
+            if (running !== Boolean(self.vocalPlayer.separating)) {
+              self.vocalPlayer.separating = running;
+              self.syncVocalBar();
+            }
+          }
+          if (running || (!newest || (newest.status !== 'failed' && newest.status !== 'cancelled'))) {
+            self.waitForVocalParts(takeId, left - 1);
+          }
+        } catch (e) { self.waitForVocalParts(takeId, left - 1); }
+      }, 4000);
+    },
+
+    loadLiveVocal: function (takeId) {
+      var self = this, player = this.vocalPlayer;
+      if (!player || !player.info || !player.info.available) { return; }
+      if (!Engine.init() || !Engine.ensureVocalBus()) { return; }
+      var info = player.info;
+      player.error = '';
+      var urls = [info.vocal_url].concat(info.backing_urls || []);
+      player.loading = Promise.all(urls.map(function (u) {
+        return fetch(u).then(function (r) {
+          if (!r.ok) { throw new Error(t('Could not read vocal stem')); }
+          return r.arrayBuffer();
+        }).then(function (ab) {
+          return Engine.ctx.decodeAudioData(ab);
+        });
+      })).then(function (decoded) {
+        if (player.takeId !== takeId) { return; }
+        player.vocalBuffer = decoded[0];
+        player.backingBuffers = decoded.slice(1);
+        player.loading = null;
+        Engine.vocalMatchDb = Number(info.gain_db) || 0;
+        Engine.vocalReady = true;
+        self.syncVocal();
+        self.syncVocalBar();
+      }).catch(function (err) {
+        if (player.takeId !== takeId) { return; }
+        player.loading = null;
+        player.error = err && err.message ? err.message : String(err);
+        self.syncVocalBar();
+      });
+      this.syncVocalBar();
+    },
+
+    syncVocal: function () {
+      var player = this.vocalPlayer, takeId = this.currentTakeId;
+      if (!player || player.takeId !== takeId) { return; }
+      var info = player.info;
+      var wanted = this.vocalWanted();
+      if (wanted && info && info.available && !player.vocalBuffer && !player.loading && takeId) {
+        this.loadLiveVocal(takeId);
+      }
+      if (!Engine.ctx) { return; }
+      Engine.vocalReady = Boolean(player.vocalBuffer && info && info.available && !this.stemsWanted());
+      Engine.vocalSolo = Boolean(this.vocalSolo);
+      Engine.vocalMatchDb = info ? (Number(info.gain_db) || 0) : 0;
+      Engine.applySettings(this.settings);
+      var audio = document.getElementById('audio');
+      var useLive = Boolean(Engine.vocalReady && !this.settings.masterBypass && (vocalEngaged(this.settings) || this.vocalSolo));
+      if (useLive && player.vocalBuffer && audio && !audio.paused) {
+        if (!player.sources.length) { this.startLiveVocal(); }
+      } else {
+        this.stopLiveVocal();
+      }
+    },
+
+    startLiveVocal: function () {
+      var player = this.vocalPlayer, audio = document.getElementById('audio'), ctx = Engine.ctx;
+      this.stopLiveVocal();
+      if (!player || !player.vocalBuffer || !audio || !ctx || !Engine.ensureVocalBus()) { return; }
+      var when = ctx.currentTime + 0.03, offset = audio.currentTime + 0.03 * (audio.playbackRate || 1);
+      player.rate = audio.playbackRate || 1;
+      player.startedAt = when - offset / player.rate;
+      var sources = [];
+      function spawn(buf, dest) {
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = player.rate;
+        src.connect(dest);
+        if (offset < src.buffer.duration) { src.start(when, Math.max(0, offset)); }
+        sources.push(src);
+      }
+      spawn(player.vocalBuffer, Engine.vocalIn);
+      (player.backingBuffers || []).forEach(function (buf) { spawn(buf, Engine.backingIn); });
+      player.sources = sources;
+    },
+
+    stopLiveVocal: function () {
+      if (!this.vocalPlayer || !this.vocalPlayer.sources.length) { return; }
+      this.vocalPlayer.sources.forEach(function (src) { try { src.stop(); } catch (e) {} try { src.disconnect(); } catch (e) {} });
+      this.vocalPlayer.sources = [];
+    },
+
     /* The stems follow the take: started on play and seek, stopped on pause, and started again should they drift. */
     hookStemPlayback: function () {
       var self = this, audio = document.getElementById('audio');
       if (!audio || audio.dataset.stemsHooked) { return; }
       audio.dataset.stemsHooked = '1';
-      function restart() { if (self.stemsWanted() && self.stemPlayer.buffers && !audio.paused) { self.startLiveStems(); } }
+      function restart() {
+        if (self.stemsWanted() && self.stemPlayer.buffers && !audio.paused) { self.startLiveStems(); }
+        if (self.vocalPlayer && self.vocalPlayer.vocalBuffer && Engine.vocalReady && !self.settings.masterBypass && (vocalEngaged(self.settings) || self.vocalSolo) && !audio.paused) {
+          self.startLiveVocal();
+        }
+      }
       ['playing', 'seeked', 'ratechange'].forEach(function (name) { audio.addEventListener(name, restart); });
-      ['pause', 'ended', 'emptied'].forEach(function (name) { audio.addEventListener(name, function () { self.stopLiveStems(); }); });
+      ['pause', 'ended', 'emptied'].forEach(function (name) { audio.addEventListener(name, function () { self.stopLiveStems(); self.stopLiveVocal(); }); });
       audio.addEventListener('timeupdate', function () {
         var player = self.stemPlayer;
-        if (!player.sources.length || audio.paused || !Engine.ctx) { return; }
-        var heard = (Engine.ctx.currentTime - player.startedAt) * player.rate;
-        if (Math.abs(heard - audio.currentTime) > 0.06) { self.startLiveStems(); }
+        if (player.sources.length && !audio.paused && Engine.ctx) {
+          var heard = (Engine.ctx.currentTime - player.startedAt) * player.rate;
+          if (Math.abs(heard - audio.currentTime) > 0.06) { self.startLiveStems(); }
+        }
+        var vp = self.vocalPlayer;
+        if (vp && vp.sources.length && !audio.paused && Engine.ctx) {
+          var vHeard = (Engine.ctx.currentTime - vp.startedAt) * vp.rate;
+          if (Math.abs(vHeard - audio.currentTime) > 0.06) { self.startLiveVocal(); }
+        }
       });
     },
 
@@ -5244,7 +7135,11 @@
         chips.classList.toggle('hidden', !shown.length);
       }
       var make = document.getElementById('space-make-stems');
-      if (make) { make.classList.toggle('hidden', !(stems && player.error)); }
+      var stemsBusy = Boolean(this.activeStemJob(this.currentTakeId) || (this.vocalPlayer && this.vocalPlayer.separating));
+      if (make) {
+        make.disabled = stemsBusy;
+        make.classList.toggle('hidden', !(stems && player.error) || stemsBusy);
+      }
       Array.prototype.forEach.call(document.querySelectorAll('#space-source [data-source]'), function (b) {
         b.classList.toggle('active', b.dataset.source === sp.source);
       });
@@ -5316,7 +7211,7 @@
       svg.addEventListener('pointerup', function () { dragging = false; if (speaker) { speaker = null; self.syncKnobsToState(); } });
       svg.addEventListener('pointercancel', function () { dragging = false; speaker = null; });
       svg.addEventListener('wheel', function (e) {
-        if (!svg.classList.contains('stems') || !self.spaceChosen) { return; }
+        if (self.bayScrolling() || !svg.classList.contains('stems') || !self.spaceChosen) { return; }
         e.preventDefault();
         var all = stems(), name = self.spaceChosen, at = stemPlace(self.settings.space, name);
         all[name] = { az: at.az, spread: Math.max(0, Math.min(300, at.spread + (e.deltaY < 0 ? 10 : -10))) };
@@ -5430,6 +7325,8 @@
       var opLed = null;
       var tubeGlow = null;
       var timeData = null;
+      var echoLeds = null;
+      var echoData = null;
 
       function drawMeters() {
         if (!self.isOpen) {
@@ -5440,13 +7337,19 @@
         var heardNow = document.getElementById('audio');
         if (heardNow && !heardNow.paused) { self.drawPeq(); }
 
+        var meterEngine = self.meterChain();
+        var activeCfg = self.busRead();
+        var busBypassed = self.activeBus === 'vocal'
+          ? Boolean(self.settings.masterBypass || activeCfg.bypass)
+          : Boolean(self.settings.masterBypass);
+
         // 1. Draw 1073-DPX Output Meter & Telemetry
-        if (Engine.analyser) {
-          var binCount = Engine.analyser.frequencyBinCount;
+        if (meterEngine && meterEngine.analyser) {
+          var binCount = meterEngine.analyser.frequencyBinCount;
           if (!timeData || timeData.length !== binCount) {
             timeData = new Uint8Array(binCount);
           }
-          Engine.analyser.getByteTimeDomainData(timeData);
+          meterEngine.analyser.getByteTimeDomainData(timeData);
           var maxAmp = 0;
           for (var i = 0; i < timeData.length; i++) {
             var a = Math.abs(timeData[i] - 128) / 128;
@@ -5469,7 +7372,25 @@
           if (!ipLed) { ipLed = document.getElementById('dpx-led-ip'); }
           if (!opLed) { opLed = document.getElementById('dpx-led-op'); }
           if (ipLed) { ipLed.classList.toggle('on', maxAmp > 0.02); }
-          if (opLed) { opLed.classList.toggle('on', maxAmp > 0.02 && !self.settings.masterBypass); }
+          if (opLed) { opLed.classList.toggle('on', maxAmp > 0.02 && !busBypassed); }
+        }
+
+        // 1b. 501 Chorus Echo Horizontal Input Level LED Bar (-12 dB .. 0 dB .. +2 dB)
+        if (meterEngine && meterEngine.echoAnalyser) {
+          var eBins = meterEngine.echoAnalyser.frequencyBinCount;
+          if (!echoData || echoData.length !== eBins) { echoData = new Uint8Array(eBins); }
+          meterEngine.echoAnalyser.getByteTimeDomainData(echoData);
+          var eMax = 0;
+          for (var ei = 0; ei < echoData.length; ei++) {
+            var ea = Math.abs(echoData[ei] - 128) / 128;
+            if (ea > eMax) { eMax = ea; }
+          }
+          // Reference 0 dB = -4 dBFS so normal vocals sit near 0 dB and peaks kiss +2 dB
+          var eDb = eMax > 0.001 ? 20 * Math.log10(eMax) + 4 : -60;
+          if (!echoLeds) { echoLeds = document.querySelectorAll('#echo-level-leds .echo-led-seg'); }
+          Array.prototype.forEach.call(echoLeds, function (seg) {
+            seg.classList.toggle('lit', !busBypassed && eDb >= Number(seg.dataset.db));
+          });
         }
 
         // 2. Backlit Analog VU Meter for Compressor Gain Reduction
@@ -5532,7 +7453,7 @@
           });
 
           // Current target reduction in dB
-          var targetRed = Engine.getGainReduction();
+          var targetRed = meterEngine ? meterEngine.getGainReduction() : 0;
           var norm = Math.min(20, Math.max(0, targetRed)) / 20;
           var targetAngle = (-0.32 - norm * 0.38) * Math.PI;
 
@@ -5586,8 +7507,8 @@
         // 4. 480L Dynamic Wet Ducker Gain Reduction LED Strip
         var duckLeds = document.querySelectorAll('#rev-duck-leds .rev-duck-led');
         if (duckLeds.length) {
-          var rvNow = self.settings.reverb;
-          var duckDb = (rvNow && rvNow.enabled && rvNow.duckAmount > 0 && !self.settings.masterBypass) ? Engine.getReverbDuckDb() : 0;
+          var rvNow = activeCfg.reverb;
+          var duckDb = (rvNow && rvNow.enabled && rvNow.duckAmount > 0 && !busBypassed && meterEngine) ? meterEngine.getReverbDuckDb() : 0;
           Array.prototype.forEach.call(duckLeds, function (led) {
             led.classList.toggle('lit', duckDb >= Number(led.dataset.db));
           });
@@ -5725,6 +7646,8 @@
       var panel = document.getElementById('rack-panel');
       var bay = panel && panel.querySelector('.rack-bay'), header = panel && panel.querySelector('.rack-header');
       if (!panel || !bay || !header) { return; }
+      var busBar = document.getElementById('rack-bus-bar');
+      var busH = (busBar && !busBar.classList.contains('hidden')) ? busBar.offsetHeight : 0;
       var floating = panel.classList.contains('is-floating'), fits = this.fitsWindow();
       var under = floating ? 8 : (parseFloat(window.getComputedStyle(panel).bottom) || 66);
       var room = window.innerHeight - under - 8;
@@ -5736,6 +7659,7 @@
         panel.style.setProperty('--rack-zoom', '1');
         panel.style.setProperty('--rack-type', String(type));
         var needed = header.offsetHeight + bay.scrollHeight + 2;
+        needed += busH;
         zoom = fits ? Math.min(1, Math.max(this.RACK_FLOOR, room / needed)) : 1;
         var wanted = Math.round(Math.min(this.RACK_TYPE_MOST, Math.max(1, this.RACK_TYPE_KEPT / zoom)) * 100) / 100;
         if (wanted === type) { break; }
@@ -5751,7 +7675,7 @@
         self.rackZoom = zoom;
         panel.style.setProperty('--rack-zoom', String(zoom));
         // lengths inside the rack are drawn at its size, so the bay's limit is given at full size
-        panel.style.setProperty('--rack-bay-max', Math.max(160, Math.floor(room / zoom) - header.offsetHeight - 2) + 'px');
+        panel.style.setProperty('--rack-bay-max', Math.max(160, Math.floor(room / zoom) - header.offsetHeight - busH - 2) + 'px');
       }
       drawnAt(zoom);
       // Drawn smaller, hairlines stay a whole pixel and the rack comes out a little taller than its

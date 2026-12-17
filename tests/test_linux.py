@@ -110,6 +110,40 @@ def test_linux_pins_the_same_engine_trainer_and_rvc_commits():
     assert f"ARG RVC_COMMIT={rvc}" in voice_df
 
 
+def test_linux_fetches_the_same_applio_voice_files_as_windows():
+    text = SETUP.read_text(encoding="utf-8")
+    ps1 = SETUP_PS1.read_text(encoding="utf-8")
+    hosts = {"$APPLIO_HF": "https://huggingface.co/IAHispano/Applio/resolve/main/Resources",
+             "$PYMSS_HF": "https://huggingface.co/baicai1145/pymss/resolve/main/vocal/vocal_extraction",
+             "$VOICE_COPIES": "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main"}
+
+    def expand(url: str) -> str:
+        for k, v in hosts.items():
+            url = url.replace(k, v)
+        return url
+
+    for sh_fn, ps_var in (("voice_list", "VoiceFiles"), ("voice_refinegan_list", "VoiceRefineGANFiles")):
+        block = re.search(rf"{sh_fn}\(\) \{{\n  cat <<LIST\n(.*?)\nLIST", text, re.S).group(1)
+        lin = {}
+        for line in block.splitlines():
+            folder, name, size, sha, url, copy = line.split("|")
+            lin[f"{folder}/{name}"] = (int(size), sha, expand(url), expand(copy) if copy else None)
+        win_block = ps1.split(f"${ps_var} = @(", 1)[1].split("\n)\n", 1)[0]
+        win = {}
+        for entry in re.findall(r"@\{(.*?Size = \d+) \}", win_block, re.S):
+            folder = re.search(r"Dir = '([^']*)'", entry).group(1).replace("\\", "/")
+            name = re.search(r"File = '([^']+)'", entry).group(1)
+            copy_m = re.search(r'Copy = "([^"]+)"', entry)
+            win[f"{folder}/{name}"] = (
+                int(re.search(r"Size = (\d+)", entry).group(1)),
+                re.search(r"Sha = '([0-9a-f]{64})'", entry).group(1),
+                re.search(r'Url = "([^"]+)"', entry).group(1).replace("$ApplioHF", hosts["$APPLIO_HF"]).replace(
+                    "$PymssHF", hosts["$PYMSS_HF"]),
+                copy_m.group(1).replace("$VoiceCopies", hosts["$VOICE_COPIES"]) if copy_m else None,
+            )
+        assert lin == win
+
+
 # --------------------------------------------------------------- .run packaging
 
 @needs_linux

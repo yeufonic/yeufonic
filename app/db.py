@@ -258,7 +258,8 @@ CREATE TABLE IF NOT EXISTS voices (
     wet REAL NOT NULL DEFAULT 1.0,
     tail_gate TEXT NOT NULL DEFAULT 'standard',
     rmvpe_thred REAL NOT NULL DEFAULT 0.08,
-    f0_floor REAL NOT NULL DEFAULT 75.0
+    f0_floor REAL NOT NULL DEFAULT 75.0,
+    f0_method TEXT NOT NULL DEFAULT 'fcpe'
 );
 CREATE TABLE IF NOT EXISTS voice_recordings (
     id TEXT PRIMARY KEY,
@@ -1016,6 +1017,12 @@ def _karaoke() -> None:
         execute("ALTER TABLE takes ADD COLUMN karaoke TEXT")
 
 
+def _voice_f0_method() -> None:
+    """Per-voice F0 pitch tracker for Applio inference and audition (fcpe or rmvpe)."""
+    if "f0_method" not in _columns("voices"):
+        execute("ALTER TABLE voices ADD COLUMN f0_method TEXT NOT NULL DEFAULT 'fcpe'")
+
+
 MIGRATIONS = [
     lambda: (conn().executescript(BASE_SCHEMA), _legacy_takes()),   # -> 1
     _indexes,                                                        # -> 2
@@ -1085,6 +1092,7 @@ MIGRATIONS = [
     _refined,                                                        # -> 66
     _lyrics_match,                                                   # -> 67
     _karaoke,                                                        # -> 68
+    _voice_f0_method,                                                # -> 69
 ]
 
 
@@ -1131,6 +1139,9 @@ def migrate() -> None:
     if "karaoke" not in _columns("takes"):
         with transaction():
             _karaoke()
+    if "f0_method" not in _columns("voices"):
+        with transaction():
+            _voice_f0_method()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()

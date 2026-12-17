@@ -714,15 +714,20 @@ class Launcher:
         return started
 
     def start_voice(self, data: Path, env: dict) -> list:
-        """The voice service, where recorded voices are installed (setup.ps1 -Voices): its own Python and RVC, its
-        models through RVC's assets and logs folders, the library's voices folder.  The app is told where it answers."""
+        """The voice service, where recorded voices are installed (setup.ps1 -Voices): its own Python and Applio, its
+        models in voice\\models\\assets, per-voice training runs in voice\\models\\logs, and the library's voices folder."""
         python = VOICE / "venv" / "Scripts" / "python.exe"
         server = HERE / "studio" / "voice" / "server.py"
-        if not (python.exists() and (VOICE / "rvc" / "infer").is_dir() and server.exists()):
+        if not (python.exists() and (VOICE / "rvc" / "core.py").is_file() and server.exists()):
             return []
         port = self.cfg["voice_port"]
         log = LOGS / "voice.log"
         voice_env = dict(os.environ, RVC_DIR=str(VOICE / "rvc"), VOICES_DIR=str(data / "voices"),
+                         VOICE_MODELS_DIR=str(VOICE / "models" / "assets"),
+                         APPLIO_LOGS_DIR=str(VOICE / "models" / "logs"),
+                         APPLIO_CODE_ROOT=str(VOICE / "rvc"),
+                         APPLIO_CONFIG_DIR=str(VOICE / "config"),
+                         PYTHONPATH=os.pathsep.join([str(VOICE / "rvc"), str(VOICE / "rvc" / "rvc" / "train")]),
                          VOICE_HOST="127.0.0.1", VOICE_PORT=str(port), PYTHONUTF8="1",
                          PATH=os.pathsep.join([str(HERE / "tools" / "ffmpeg" / "bin"), os.environ.get("PATH", "")]))
         voice_env.setdefault("CUDA_VISIBLE_DEVICES", "0")   # the card the engine uses, as comfy_env chooses it

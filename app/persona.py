@@ -52,6 +52,8 @@ PASSES = (25, 50, 100, 200, 400, 800)
 TAIL_GATES = ("off", "gentle", "standard", "firm", "tight")
 PITCH_SENSITIVITIES = (0.03, 0.08, 0.14, 0.22)
 PITCH_FLOORS = (50, 75, 95, 115, 140)
+F0_METHODS = ("fcpe", "rmvpe")
+TRAINERS = ("hifigan", "refinegan")
 # A corpus voice samples at most this many of the corpus's songs: each is separated before the minutes of singing
 # (Settings) are shared across them, and separating more adds time for little.
 CORPUS_SONGS = 30
@@ -87,6 +89,7 @@ def _shape(row) -> dict:
     out["tail_gate"] = clamp_tail_gate(out.get("tail_gate"))
     out["rmvpe_thred"] = clamp_rmvpe_thred(out.get("rmvpe_thred"))
     out["f0_floor"] = clamp_f0_floor(out.get("f0_floor"))
+    out["f0_method"] = clamp_f0_method(out.get("f0_method"))
     out["progress"] = float(out.get("progress") or 0.0)
     return out
 
@@ -167,6 +170,16 @@ def clamp_rmvpe_thred(value) -> float:
 
 def clamp_f0_floor(value) -> int:
     return int(_step(PITCH_FLOORS, value, 75))
+
+
+def clamp_f0_method(value) -> str:
+    s = str(value or "fcpe").strip().lower()
+    return s if s in F0_METHODS else "fcpe"
+
+
+def clamp_trainer(value) -> str:
+    s = str(value or "hifigan").strip().lower()
+    return s if s in TRAINERS else "hifigan"
 
 
 def clamp_brightness(value) -> int:
@@ -299,7 +312,7 @@ def usable(persona: dict | None) -> bool:
 
 def update(persona_id: str, **fields) -> dict | None:
     allowed = {"name", "octave", "level_db", "likeness", "backing_db", "room", "brightness", "protect", "dynamics",
-               "formant", "wet", "tail_gate", "rmvpe_thred", "f0_floor"}
+               "formant", "wet", "tail_gate", "rmvpe_thred", "f0_floor", "f0_method"}
     wanted = {k: v for k, v in fields.items() if k in allowed}
     if "octave" in wanted:
         wanted["octave"] = clamp_octave(wanted["octave"])
@@ -327,6 +340,8 @@ def update(persona_id: str, **fields) -> dict | None:
         wanted["rmvpe_thred"] = clamp_rmvpe_thred(wanted["rmvpe_thred"])
     if "f0_floor" in wanted:
         wanted["f0_floor"] = clamp_f0_floor(wanted["f0_floor"])
+    if "f0_method" in wanted:
+        wanted["f0_method"] = clamp_f0_method(wanted["f0_method"])
     if wanted:
         sets = ", ".join(f"{key} = ?" for key in wanted)
         db.execute(f"UPDATE voices SET {sets} WHERE id = ?", (*wanted.values(), persona_id))
@@ -334,7 +349,7 @@ def update(persona_id: str, **fields) -> dict | None:
 
 
 SETTINGS = ("octave", "level_db", "likeness", "backing_db", "room", "brightness", "protect", "dynamics", "formant",
-            "wet", "tail_gate", "rmvpe_thred", "f0_floor")
+            "wet", "tail_gate", "rmvpe_thred", "f0_floor", "f0_method")
 
 
 def copy(persona_id: str, name: str, settings: dict | None = None) -> dict | None:
@@ -383,4 +398,5 @@ def describe(persona: dict | None) -> str:
             + (f", {round(100 * clamp_wet(persona.get('wet')))}% wet" if clamp_wet(persona.get("wet")) != 1.0 else "")
             + (f", tail gate {clamp_tail_gate(persona.get('tail_gate'))}" if clamp_tail_gate(persona.get("tail_gate")) != "standard" else "")
             + (f", voicing {clamp_rmvpe_thred(persona.get('rmvpe_thred')):g}" if clamp_rmvpe_thred(persona.get("rmvpe_thred")) != 0.08 else "")
-            + (f", pitch floor {clamp_f0_floor(persona.get('f0_floor'))} Hz" if clamp_f0_floor(persona.get("f0_floor")) != 75 else ""))
+            + (f", pitch floor {clamp_f0_floor(persona.get('f0_floor'))} Hz" if clamp_f0_floor(persona.get("f0_floor")) != 75 else "")
+            + (f", pitch tracker {clamp_f0_method(persona.get('f0_method')).upper()}" if clamp_f0_method(persona.get("f0_method")) != "fcpe" else ""))

@@ -23,11 +23,13 @@ def _ready(name="A voice", **settings):
     return persona.update(made["id"], **settings) if settings else persona.one(made["id"])
 
 
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+
+
 def _service(monkeypatch, handler):
-    real = httpx.AsyncClient
     for module in (main, jobs):
         monkeypatch.setattr(module.httpx, "AsyncClient",
-                            lambda **kw: real(transport=httpx.MockTransport(handler), base_url="http://voice"))
+                            lambda **kw: _REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), base_url="http://voice"))
     monkeypatch.setattr(config, "VOICE_URL", "http://voice")
 
 
@@ -51,14 +53,20 @@ def test_an_audition_asks_the_service_and_returns_what_it_sang(client, monkeypat
 
     _service(monkeypatch, handler)
     got = client.post(f"/api/voices/{voice['id']}/audition",
-                      json={"loop": "female", "octave": 3, "likeness": 0.6, "formant": 0.9, "brightness": 0})
+                      json={"loop": "female", "octave": 3, "likeness": 0.6, "formant": 0.9, "brightness": 0,
+                            "f0_method": "rmvpe"})
     assert got.status_code == 200 and got.content == b"RIFF sung" and got.headers["content-type"] == "audio/wav"
     # Each setting in the voice's own steps; the loop where the service can read it.
-    assert (asked["octave"], asked["likeness"], asked["formant"], asked["brightness"]) == (1, 0.5, 0.88, 0)
+    assert (asked["octave"], asked["likeness"], asked["formant"], asked["brightness"], asked["f0_method"]) == (1, 0.5, 0.88, 0, "rmvpe")
     assert asked["loop"] == str(config.DATA_DIR / "voice-loops" / ".app" / "female.flac")
     assert (config.DATA_DIR / "voice-loops" / ".app" / "female.flac").read_bytes()[:4] == b"fLaC"
     assert not list(config.WORK_DIR.glob("audition-*")), "the sung loop is not kept once sent"
     assert jobs.AUDITION_HELD["at"] > 0
+
+    # Service 409 needs_download passes straight through so the UI can prompt upfront.
+    _service(monkeypatch, lambda request: httpx.Response(409, json={"error": "Spin-v2 embedder needed", "needs_download": True, "size_mb": 361, "models": [{"label": "Spin-v2 embedder", "mb": 361}]}))
+    prompt = client.post(f"/api/voices/{voice['id']}/audition", json={"loop": "female"})
+    assert prompt.status_code == 409 and prompt.json()["needs_download"] is True and prompt.json()["size_mb"] == 361
     persona.delete(voice["id"])
 
 

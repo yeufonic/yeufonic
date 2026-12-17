@@ -91,6 +91,7 @@ FLUX3=no
 FIBO=no
 LORAS=no
 VOICE=no
+VOICE_REFINEGAN=no
 DEMOS=no
 REINSTALL=no
 CLICK_TRACK=yes
@@ -113,6 +114,9 @@ while [ $# -gt 0 ]; do
     --fibo|--fibo2) FIBO=yes ;;
     --loras) LORAS=yes ;;
     --voice) VOICE=yes ;;
+    --no-voice) VOICE=no ;;
+    --voice-refinegan) VOICE_REFINEGAN=yes ;;
+    --no-voice-refinegan) VOICE_REFINEGAN=no ;;
     --demos) DEMOS=yes ;;
     --reinstall) REINSTALL=yes ;;
     --click-track) CLICK_TRACK=yes ;;
@@ -441,26 +445,45 @@ fi
 # here is left alone (it may be your own copy, or a description you have written over); a new one is checked against
 # its SHA-256 and removed if it does not match.
 if [ "$VOICE" = yes ]; then
-  RVC_HF=https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main
+  APPLIO_HF=https://huggingface.co/IAHispano/Applio/resolve/main/Resources
   PYMSS_HF=https://huggingface.co/baicai1145/pymss/resolve/main/vocal/vocal_extraction
-  # Unchanged copies, tried first (both originals are single accounts), with the originals as the fallback.
-  VC=https://github.com/yeufonic/yeufonic/releases/download/voice-models-1
+  VC=https://huggingface.co/pshields/yeufonic-voice-models/resolve/main
   V="$ROOT/models/voice"
-  mkdir -p "$V/assets/hubert_base" "$V/assets/rmvpe" "$V/assets/pretrained_v2" "$V/assets/weights" \
-    "$V/assets/indices" "$V/assets/pymss/vocal/vocal_extraction" "$V/logs"
-  for f in config.json preprocessor_config.json pytorch_model.bin; do
-    fetch "$VC/hubert_base.$f" "$V/assets/hubert_base/$f" "$RVC_HF/hubert_base/$f"
-  done
-  fetch "$VC/rmvpe.pt" "$V/assets/rmvpe/rmvpe.pt" "$RVC_HF/rmvpe.pt"
-  fetch "$VC/f0G48k.pth" "$V/assets/pretrained_v2/f0G48k.pth" "$RVC_HF/pretrained_v2/f0G48k.pth"
-  fetch "$VC/f0D48k.pth" "$V/assets/pretrained_v2/f0D48k.pth" "$RVC_HF/pretrained_v2/f0D48k.pth"
-  for f in model_bs_roformer_ep_317_sdr_12.9755.ckpt model_bs_roformer_ep_317_sdr_12.9755.yaml; do
-    fetch "$VC/$f" "$V/assets/pymss/vocal/vocal_extraction/$f" "$PYMSS_HF/$f"
-  done
-  if [ ! -d "$V/logs/mute" ]; then
-    fetch "$VC/mute.zip" "$V/mute.zip" "$RVC_HF/mute.zip"
-    python3 -m zipfile -e "$V/mute.zip" "$V/logs" && rm -f "$V/mute.zip"
-  fi
+  mkdir -p "$V/assets/embedders/contentvec" "$V/assets/predictors" "$V/assets/pretraineds/hifi-gan" \
+    "$V/assets/weights" "$V/assets/indices" "$V/assets/pymss/vocal/vocal_extraction" "$V/logs"
+  migrate_legacy() {
+    old="$1"; new="$2"
+    if [ ! -s "$new" ] && [ -s "$old" ]; then
+      ln "$old" "$new" 2>/dev/null || cp "$old" "$new"
+      echo "have  $(basename "$new") (migrated from legacy RVC)"
+    fi
+  }
+  migrate_legacy "$V/assets/rmvpe/rmvpe.pt" "$V/assets/predictors/rmvpe.pt"
+  migrate_legacy "$V/assets/pretrained_v2/f0G48k.pth" "$V/assets/pretraineds/hifi-gan/f0G48k.pth"
+  migrate_legacy "$V/assets/pretrained_v2/f0D48k.pth" "$V/assets/pretraineds/hifi-gan/f0D48k.pth"
+  fetch "$VC/embedders/contentvec/config.json" "$V/assets/embedders/contentvec/config.json" "$APPLIO_HF/embedders/contentvec/config.json"
+  fetch "$VC/embedders/contentvec/pytorch_model.bin" "$V/assets/embedders/contentvec/pytorch_model.bin" "$APPLIO_HF/embedders/contentvec/pytorch_model.bin"
+  fetch "$VC/predictors/fcpe.pt" "$V/assets/predictors/fcpe.pt" "$APPLIO_HF/predictors/fcpe.pt"
+  fetch "$VC/predictors/rmvpe.pt" "$V/assets/predictors/rmvpe.pt" "$APPLIO_HF/predictors/rmvpe.pt"
+  fetch "$VC/pretrained_v2/f0G48k.pth" "$V/assets/pretraineds/hifi-gan/f0G48k.pth" "$APPLIO_HF/pretrained_v2/f0G48k.pth"
+  fetch "$VC/pretrained_v2/f0D48k.pth" "$V/assets/pretraineds/hifi-gan/f0D48k.pth" "$APPLIO_HF/pretrained_v2/f0D48k.pth"
+  fetch "$VC/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+        "$V/assets/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+        "$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+  fetch "$VC/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml" \
+        "$V/assets/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml" \
+        "$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.yaml"
+fi
+
+if [ "$VOICE_REFINEGAN" = yes ]; then
+  APPLIO_HF=https://huggingface.co/IAHispano/Applio/resolve/main/Resources
+  VC=https://huggingface.co/pshields/yeufonic-voice-models/resolve/main
+  V="$ROOT/models/voice"
+  mkdir -p "$V/assets/embedders/spin-v2" "$V/assets/pretraineds/refinegan"
+  fetch "$VC/embedders/spin-v2/config.json" "$V/assets/embedders/spin-v2/config.json" "$APPLIO_HF/embedders/spin-v2/config.json"
+  fetch "$VC/embedders/spin-v2/pytorch_model.bin" "$V/assets/embedders/spin-v2/pytorch_model.bin" "$APPLIO_HF/embedders/spin-v2/pytorch_model.bin"
+  fetch "$VC/refinegan/f0G32k.pth" "$V/assets/pretraineds/refinegan/f0G32k.pth" "$APPLIO_HF/refinegan/f0G32k.pth"
+  fetch "$VC/refinegan/f0D32k.pth" "$V/assets/pretraineds/refinegan/f0D32k.pth" "$APPLIO_HF/refinegan/f0D32k.pth"
 fi
 
 if [ "$LORAS" = yes ]; then
@@ -605,11 +628,11 @@ if [ "$ROFORMER" = yes ]; then
     if [ -f "$ROOT/models/voice/assets/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" ]; then
       echo "ok    BS-RoFormer (already in models/voice)"
     else
-      fetch "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+      fetch "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
             "$ROOT/models/roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
             "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
     fi
-    fetch "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
+    fetch "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
           "$ROOT/models/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
           "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
   else

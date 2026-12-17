@@ -193,6 +193,7 @@ def test_the_sung_vocal_is_kept_for_harmony_and_the_halves_only_with_the_develop
         if body.get("parts") and not older["service"]:
             pathlib.Path(body["parts"]).mkdir()
             (pathlib.Path(body["parts"]) / "vocal.flac").write_bytes(b"the vocal")
+            (pathlib.Path(body["parts"]) / "backing.flac").write_bytes(b"the backing")
         return httpx.Response(200, json={"ok": True})
 
     _service(monkeypatch, handler)
@@ -205,18 +206,14 @@ def test_the_sung_vocal_is_kept_for_harmony_and_the_halves_only_with_the_develop
     harmony = jobs.harmony_parts(take)
     take.write_bytes(b"as rendered")
     asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
-    # Off, as it is by default: the halves are asked for, the sung vocal kept as what harmonies are made from, and
-    # nothing else left beside the take.
-    assert asked[-1]["parts"] == str(parts) and not parts.exists()
+    # Kept by default so the Vocal Rack can shape the vocal and backing live, and hardlinked for harmonies.
+    assert config.VOICE_KEEP_PARTS is True
+    assert asked[-1]["parts"] == str(parts)
+    assert (parts / "vocal.flac").exists() and (parts / "backing.flac").exists()
     assert (harmony / "vocal.flac").read_bytes() == b"the vocal"
+    assert (harmony / "vocal.flac").samefile(parts / "vocal.flac")
     stamp = json.loads((harmony / "source.json").read_text())
     assert stamp == {"size": take.stat().st_size, "mtime": int(take.stat().st_mtime), "from": "voice"}
-
-    monkeypatch.setattr(config, "VOICE_KEEP_PARTS", True)
-    take.write_bytes(b"as rendered")
-    asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
-    assert asked[-1]["parts"] == str(parts) and (parts / "vocal.flac").exists()
-    assert (harmony / "vocal.flac").samefile(parts / "vocal.flac")
 
     # A voice service older than the switch ignores it: said plainly, not reported as kept.
     older["service"] = True
@@ -227,9 +224,14 @@ def test_the_sung_vocal_is_kept_for_harmony_and_the_halves_only_with_the_develop
     assert "kept nothing" in caplog.text and "Kept the sung vocal" not in caplog.text
     older["service"] = False
 
-    # Sung again without the switch: the halves of the earlier singing no longer match the take, so they go.
+    # Opt-out: VOICE_KEEP_PARTS=False discards voice halves after keeping harmony's copy.
+    monkeypatch.setattr(config, "VOICE_KEEP_PARTS", True)
+    take.write_bytes(b"as rendered")
+    asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
+    assert (parts / "vocal.flac").exists()
     monkeypatch.setattr(config, "VOICE_KEEP_PARTS", False)
     take.write_bytes(b"as rendered")
     asyncio.run(jobs._sing_in_voice("tv3", {"voice_id": made["id"], "title": "t"}, take))
     assert not parts.exists()
+    assert (harmony / "vocal.flac").read_bytes() == b"the vocal"
     persona.delete(made["id"])

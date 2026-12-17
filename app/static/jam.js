@@ -51,6 +51,18 @@
   };
 
   var VOCAL_TONES = ['Airy', 'Smooth', 'Warm', 'Raspy', 'Low pitch', 'Soulful', 'Gritty', 'Intimate'];
+  var CUSTOM_VOCAL_TONES = [
+    'Bass', 'Baritone', 'Tenor',
+    'Aggressive vocal', 'Airy vocal', 'Breathy vocal', 'Bright female vocal', 'Bright vocal',
+    'Clear vocal', 'Dark vocal', 'Deep male vocal', 'Dramatic vocal', 'Dynamic vocal',
+    'Emotional vocal', 'Ethereal vocal', 'Expressive vocal', 'Female vocal', 'Gritty vocal',
+    'Haunting vocal', 'Intimate vocal', 'Male vocal', 'Powerful vocal', 'Raspy vocal',
+    'Restrained vocal', 'Rich vocal', 'Soft vocal', 'Storytelling vocal', 'Theatrical vocal',
+    'Warm female vocal', 'Warm male vocal',
+    'Belting', 'Falsetto', 'Vibrato', 'Melismatic', 'Growl', 'Screaming', 'Fry scream',
+    'Crooning', 'Yodeling', 'Staccato vocal', 'Spoken word', 'Whisper',
+    'Bluesy vocal', 'Sad vocal', 'Uplifting vocal', 'Playful vocal', 'Crisp vocal', 'Nasal vocal'
+  ];
   // 4x4 grid of moods across X (Dark->Bright) and Y (Calm->Energetic), with concrete
   // tonal, dynamic, arrangement, vocal, and avoid cues so Vibe shifts are audibly distinct.
   var VIBE_GRID = [
@@ -1016,6 +1028,7 @@
     vocals: 'instrumental', // 'instrumental' | 'female' | 'male' | 'voice'
     voiceId: '',
     tones: [],
+    customTone: '',
     lyrics: '',         // working lyrics for the next roll (starts from the Seed, saved per pass)
     seedLyrics: '',     // the Seed's own original lyrics (for Reset to Seed and edited state)
     seedStructure: '',  // an instrumental Seed's sections, planned again by Plan & Roll
@@ -1068,6 +1081,7 @@
         vocals: JamState.vocals,
         voiceId: JamState.voiceId,
         tones: JamState.tones,
+        customTone: JamState.customTone,
         lyrics: JamState.lyrics,
         seedLyrics: JamState.seedLyrics,
         seedStructure: JamState.seedStructure,
@@ -1107,6 +1121,7 @@
     JamState.vocals = s.vocals || 'instrumental';
     JamState.voiceId = s.voiceId || '';
     JamState.tones = Array.isArray(s.tones) ? s.tones.slice() : [];
+    JamState.customTone = typeof s.customTone === 'string' ? s.customTone : '';
     JamState.lyrics = s.lyrics || '';
     JamState.seedLyrics = typeof s.seedLyrics === 'string' ? s.seedLyrics : (s.lyrics || '');
     JamState.seedStructure = s.seedStructure || '';
@@ -1215,6 +1230,7 @@
       vocals: JamState.vocals,
       voiceId: JamState.voiceId,
       tones: JamState.tones.slice(),
+      customTone: JamState.customTone,
       lyrics: JamState.lyrics,
       styleLora: JamState.styleLora,
       styleLoraModel: JamState.styleLoraModel,
@@ -1272,6 +1288,8 @@
     // A LoRA does little without its trigger word, which has to be the style's first tag.
     var lora = s.styleLora ? jamLora(s.styleLora) : null;
     if (lora && lora.trigger) { tokens.push(lora.trigger); }
+    // An explicit Custom timbre goes early so it leads ahead of the Vibe pad's mood cues.
+    if (s.vocals !== 'instrumental' && s.customTone) { tokens.push(s.customTone.toLowerCase()); }
     // Lead with concrete musical, tonal & dynamic descriptors so YuE2 weights Vibe strongly.
     if (vi.cue) { tokens.push(vi.cue); }
     // Place the chosen vocal mode right after mood cues so singer gender isn't buried at the end.
@@ -1343,6 +1361,9 @@
     if (Math.abs((prev.bpm || 0) - (next.bpm || 0)) >= 3) { diffs.push({ text: next.bpm + ' BPM', cls: 'chg' }); }
     if (prev.vocals !== next.vocals) {
       diffs.push({ text: t('Vocals \u2192 {value}', { value: vocalsLabel(next.vocals) }), cls: 'chg' });
+    }
+    if ((prev.vocals !== 'instrumental' || next.vocals !== 'instrumental') && (prev.customTone || '') !== (next.customTone || '')) {
+      diffs.push({ text: next.customTone ? '+ ' + next.customTone : '\u2212 ' + prev.customTone, cls: next.customTone ? 'add' : 'rem' });
     }
     if ((prev.lyrics || '').trim() !== (next.lyrics || '').trim()) {
       diffs.push({ text: (next.lyrics || '').trim() ? t('Lyrics edited') : t('Lyrics cleared'), cls: 'chg' });
@@ -1465,6 +1486,7 @@
     JamState.seedVocals = seedVoc;
     JamState.voiceId = take.voice_id || '';
     JamState.tones = [];
+    JamState.customTone = '';
     var seedWords = take.kind === 'instrumental' ? '' : (take.lyrics || '');
     JamState.lyrics = seedWords;
     JamState.seedLyrics = seedWords;
@@ -1623,6 +1645,7 @@
       else if (!(JamState.lyrics || '').trim()) { JamState.vocals = 'instrumental'; }
       JamState.voiceId = s.voiceId || '';
       JamState.tones = (s.tones || []).slice();
+      JamState.customTone = s.customTone || '';
       JamState.styleLora = s.styleLora || '';
       if (s.styleLoraModel != null) { JamState.styleLoraModel = Number(s.styleLoraModel); }
       if (s.styleLoraClip != null) { JamState.styleLoraClip = Number(s.styleLoraClip); }
@@ -2501,7 +2524,7 @@
       protect: v.protect == null ? 0.33 : v.protect, dynamics: v.dynamics == null ? 0.25 : v.dynamics,
       formant: v.formant == null ? 1 : v.formant, wet: v.wet == null ? 1 : v.wet,
       tail_gate: v.tail_gate || 'standard', rmvpe_thred: v.rmvpe_thred == null ? 0.08 : v.rmvpe_thred,
-      f0_floor: v.f0_floor == null ? 75 : v.f0_floor
+      f0_floor: v.f0_floor == null ? 75 : v.f0_floor, f0_method: v.f0_method || 'fcpe'
     };
   }
 
@@ -2510,7 +2533,7 @@
     var own = jamVoiceDefaults(picked);
     return Object.keys(own).some(function (k) {
       if (JamState.voiceMix[k] == null) { return false; }
-      if (k === 'tail_gate') { return String(JamState.voiceMix[k]) !== String(own[k]); }
+      if (k === 'tail_gate' || k === 'f0_method') { return String(JamState.voiceMix[k]) !== String(own[k]); }
       return Math.abs(Number(JamState.voiceMix[k]) - Number(own[k])) >= 0.001;
     });
   }
@@ -2621,6 +2644,23 @@
 
     var vocalExtras = '';
     if (JamState.vocals !== 'instrumental') {
+      var customTone = JamState.customTone || '';
+      var customList = customTone && CUSTOM_VOCAL_TONES.indexOf(customTone) < 0
+        ? [customTone].concat(CUSTOM_VOCAL_TONES)
+        : CUSTOM_VOCAL_TONES;
+      var customToneHtml =
+        '<span class="jam-tone-custom-wrap">' +
+          '<span class="jam-mini-chip jam-tone-custom-chip' + (customTone ? ' on' : '') + '" aria-hidden="true">' +
+            '<span class="jam-tone-custom-label">' + escHtml(customTone || t('Custom')) + '</span>' +
+            '<span class="jam-tone-caret">&#9662;</span>' +
+          '</span>' +
+          '<select id="jam-custom-tone" class="jam-tone-custom-select" aria-label="' + escHtml(t('Custom')) + '" title="' + escHtml(customTone ? t('Custom') + ': ' + customTone : t('Custom')) + '">' +
+            '<option value=""' + (!customTone ? ' selected' : '') + '>' + escHtml(t('None')) + '</option>' +
+            customList.map(function (ct) {
+              return '<option value="' + escHtml(ct) + '"' + (ct === customTone ? ' selected' : '') + '>' + escHtml(ct) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</span>';
       vocalExtras =
         voiceSelectHtml +
         '<div class="jam-chip-row"><span class="jam-row-lbl">Tone:</span>' +
@@ -2628,6 +2668,7 @@
             var on = JamState.tones.indexOf(tn) >= 0;
             return '<button type="button" class="jam-mini-chip' + (on ? ' on' : '') + '" data-jam-act="toggle-tone" data-tone="' + escHtml(tn) + '">' + escHtml(tn) + '</button>';
           }).join('') +
+          customToneHtml +
         '</div>' +
         voiceSettingsHtml;
     }
@@ -2999,6 +3040,7 @@
       var tn = btn.dataset.tone;
       var ti = JamState.tones.indexOf(tn);
       if (ti >= 0) { JamState.tones.splice(ti, 1); } else if (JamState.tones.length < 3) { JamState.tones.push(tn); }
+      saveSession();
       paintFeelCol();
       paintTopbar();
       return;
@@ -3151,6 +3193,27 @@
       if (window.Visualizer) { window.Visualizer.toggle(); }
       return true;
     }
+    if ((event.key === 'm' || event.key === 'M') && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+      if (!window.Rack) { return false; }
+      if (window.Rack.isOpen) {
+        window.Rack.toggle(false);
+        return true;
+      }
+      var targetId = JamAudio.currentId;
+      var base = buildOn();
+      if (!targetId) {
+        var pick = (base && base.hasAudio) ? base : JamState.passes.find(function (p) { return p.hasAudio; });
+        targetId = pick ? pick.id : seedId();
+      }
+      var targetTake = targetId ? passTakeObject(targetId) : seedTakeRecord();
+      if (JamSync.isOwning()) { JamSync.disable({ handoff: true }); }
+      if (targetTake && targetTake.id) {
+        window.Rack.openForTake(targetTake);
+      } else {
+        window.Rack.toggle(true);
+      }
+      return true;
+    }
     if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && /^[0-9]$/.test(event.key)) {
       return jumpToSyncPass(Number(event.key));
     }
@@ -3231,7 +3294,7 @@
     if (tg.id === 'jam-hold-seed') { JamState.holdSeed = tg.checked; saveSession(); paintFeelCol(); return; }
     if (tg.dataset && tg.dataset.mix && tg.closest('#jam-voice-mix')) {
       var field = tg.dataset.mix;
-      var isStr = field === 'tail_gate';
+      var isStr = field === 'tail_gate' || field === 'f0_method';
       var nextVal = isStr ? String(tg.value) : Number(tg.value);
       var picked = pickedJamVoice();
       var own = jamVoiceDefaults(picked);
@@ -3263,6 +3326,13 @@
       paintFeelCol();
       paintTopbar();
       paintFooter();
+      return;
+    }
+    if (tg.id === 'jam-custom-tone') {
+      JamState.customTone = tg.value || '';
+      saveSession();
+      paintFeelCol();
+      paintTopbar();
       return;
     }
   }

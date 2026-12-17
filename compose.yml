@@ -158,8 +158,8 @@ services:
       MPLCONFIGDIR: /tmp
     volumes:
       - ./data:/data
-      - ./models/voice/assets:/opt/rvc/assets
-      - ./models/voice/logs:/opt/rvc/logs
+      - ./models/voice/assets:/opt/voice-models
+      - ./models/voice/logs:/opt/voice-logs
     deploy:
       resources:
         reservations:

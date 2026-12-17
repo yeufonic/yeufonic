@@ -186,6 +186,72 @@ def test_a_voices_sound_settings_are_kept_in_their_steps_and_a_take_can_change_t
     assert changed["likeness"] == 0.5
     from app.main import _voice_mix
     import json
-    assert json.loads(_voice_mix({"room": 0, "brightness": 1, "protect": 0.5, "dynamics": 0.5, "nonsense": 3})) == \
-        {"room": 0.0, "brightness": 1, "protect": 0.5, "dynamics": 0.5}
+    assert json.loads(_voice_mix({"room": 0, "brightness": 1, "protect": 0.5, "dynamics": 0.5,
+                                  "f0_method": "rmvpe", "nonsense": 3})) == \
+        {"room": 0.0, "brightness": 1, "protect": 0.5, "dynamics": 0.5, "f0_method": "rmvpe"}
     client.delete(f"/api/voices/{made['id']}")
+
+
+def test_voice_trainer_setting_prompts_upfront_when_refinegan_weights_are_missing(client, monkeypatch):
+    from app import config, jobs, main
+    import httpx
+    assert client.put("/api/settings", json={"key": "voice.trainer", "value": "refinegan"}).status_code == 200
+    assert client.put("/api/settings", json={"key": "voice.trainer", "value": "bad"}).status_code == 400
+
+    missing_items = [{"label": "Spin-v2 embedder + RefineGAN 32k", "mb": 674}]
+
+    class FakeResp:
+        def __init__(self, code, data):
+            self.status_code = code
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, **kw):
+            return FakeResp(200, {
+                "ok": True,
+                "refinegan_ready": False,
+                "refinegan_missing": missing_items,
+                "refinegan_missing_mb": 674,
+            })
+
+        async def post(self, url, **kw):
+            return FakeResp(200, {"id": "j1"})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **kw: FakeClient())
+    monkeypatch.setattr(jobs.httpx, "AsyncClient", lambda **kw: FakeClient())
+    monkeypatch.setattr(config, "VOICE_URL", "http://voice")
+
+    denied = client.post("/api/voices", files={"file": ("my.wav", io.BytesIO(b"RIFF...."), "audio/wav")},
+                         data={"name": "RefineVoice"})
+    assert denied.status_code == 409
+    assert denied.json()["needs_download"] is True
+    assert denied.json()["size_mb"] == 674
+
+    allowed = client.post("/api/voices", files={"file": ("my.wav", io.BytesIO(b"RIFF...."), "audio/wav")},
+                          data={"name": "RefineVoice", "download_ok": "1"})
+    assert allowed.status_code == 200
+    vid = allowed.json()["id"]
+    while not jobs.QUEUE.empty():
+        jobs.QUEUE.get_nowait()
+
+    regen_denied = client.post(f"/api/voices/{vid}/regenerate")
+    assert regen_denied.status_code == 409 and regen_denied.json()["needs_download"] is True
+    regen_ok = client.post(f"/api/voices/{vid}/regenerate", json={"download_ok": True})
+    assert regen_ok.status_code == 200
+    while not jobs.QUEUE.empty():
+        jobs.QUEUE.get_nowait()
+
+    client.delete(f"/api/voices/{vid}")
+    monkeypatch.setattr(main.httpx, "AsyncClient", real_client)
+    monkeypatch.setattr(jobs.httpx, "AsyncClient", real_client)
+    client.put("/api/settings", json={"key": "voice.trainer", "value": "hifigan"})

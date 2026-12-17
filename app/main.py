@@ -300,6 +300,19 @@ SETTINGS_SPEC: list[dict] = [
                 "voice trained on little singing.",
     },
     {
+        "key": "voice.trainer",
+        "group": "voice",
+        "label": "Voice training model",
+        "type": "select",
+        "default": "hifigan",
+        "options": [
+            {"value": "hifigan", "label": "Standard (HiFi-GAN 48k + ContentVec)"},
+            {"value": "refinegan", "label": "RefineGAN 32k + Spin-v2 (asks before downloading)"},
+        ],
+        "help": "Standard produces portable 48 kHz RVC v2 voices using the built-in weights. RefineGAN 32k + Spin-v2 "
+                "improves vocal definition and phrasing on harder sections (asks before downloading ~674 MB of weights).",
+    },
+    {
         "key": "training.semantic_tokens",
         "group": "training",
         "label": "Semantic audio tokens",
@@ -2813,6 +2826,7 @@ def _attach_stem_sets(takes: list[dict]) -> None:
         has_gv, gv_ready = _guide_vocal_flags(take)
         take["has_guide_vocal"] = has_gv
         take["guide_vocal_ready"] = gv_ready
+        take["vocal_parts_ready"] = _vocal_parts_info(take, by_take[take["id"]])["available"]
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -3003,6 +3017,7 @@ def get_take(take_id: str) -> dict:
     has_gv, gv_ready = _guide_vocal_flags(take)
     take["has_guide_vocal"] = has_gv
     take["guide_vocal_ready"] = gv_ready
+    take["vocal_parts_ready"] = _vocal_parts_info(take)["available"]
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = jobs.context_room(take)
     take["stopped_early"] = not take["context_room"] and score.stopped_early(
@@ -3039,6 +3054,88 @@ async def update_take_fx(take_id: str, request: Request) -> dict:
         raise HTTPException(400, "invalid json")
     execute("UPDATE takes SET fx_chain = ? WHERE id = ?", (json.dumps(data), take_id))
     return {"status": "ok", "fx_chain": data}
+
+
+def _vocal_parts_info(take: dict, stem_sets: list[dict] | None = None) -> dict:
+    """Return vocal and backing stream sources for a take, if available without extra separation."""
+    empty = {
+        "available": False, "can_separate": False, "source": None,
+        "vocal_url": None, "backing_urls": [], "gain_db": 0.0,
+    }
+    if not take or not take.get("audio_path") or take.get("kind") == "instrumental" or take.get("karaoke"):
+        return empty
+    audio = Path(take["audio_path"])
+    if not audio.exists():
+        return empty
+
+    vp = jobs.voice_parts_folder(audio)
+    vocal_file, backing_file = vp / "vocal.flac", vp / "backing.flac"
+    harmony_baked = bool(take.get("vocal_harmony") or (jobs.harmony_parts(audio) / "dry.flac").is_file())
+    if not harmony_baked and vocal_file.is_file() and backing_file.is_file():
+        gain_db = 0.0
+        if take.get("normalised") and take.get("loudness") is not None and take.get("normalised_to") is not None:
+            gain_db = max(-12.0, min(12.0, round(float(take["normalised_to"]) - float(take["loudness"]), 2)))
+        return {
+            "available": True,
+            "can_separate": False,
+            "source": "voice",
+            "vocal_url": f"/api/takes/{take['id']}/voice-parts/vocal",
+            "backing_urls": [f"/api/takes/{take['id']}/voice-parts/backing"],
+            "gain_db": gain_db,
+        }
+
+    sets = (
+        stem_sets
+        if stem_sets is not None
+        else rows(
+            "SELECT id, model, fmt, status, folder FROM stem_sets WHERE take_id = ? AND status = 'done' ORDER BY created_at DESC",
+            (take["id"],),
+        )
+    )
+    for item in sets or ():
+        if item.get("status") != "done":
+            continue
+        files = item.get("files") if "files" in item else stem_files(item)
+        by_name = {f["name"]: f["file"] for f in files}
+        if "vocals" not in by_name:
+            continue
+        # roformer_karaoke's instruments stem already includes backing_vocals; do not mix backing_vocals in twice.
+        if "instruments" in by_name:
+            backing_files = [by_name["instruments"]]
+        else:
+            backing_files = [f["file"] for f in files if f["name"] != "vocals"]
+        if backing_files:
+            return {
+                "available": True,
+                "can_separate": False,
+                "source": "stems",
+                "vocal_url": f"/api/stem-sets/{item['id']}/{quote(by_name['vocals'])}",
+                "backing_urls": [f"/api/stem-sets/{item['id']}/{quote(fn)}" for fn in backing_files],
+                "gain_db": 0.0,
+            }
+
+    return {**empty, "can_separate": True}
+
+
+@app.get("/api/takes/{take_id}/vocal-parts")
+def get_vocal_parts(take_id: str) -> dict:
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    return _vocal_parts_info(take)
+
+
+@app.get("/api/takes/{take_id}/voice-parts/{part}")
+def get_voice_part(take_id: str, part: str) -> FileResponse:
+    if part not in ("vocal", "backing"):
+        raise HTTPException(400, "part must be 'vocal' or 'backing'")
+    take = one("SELECT audio_path FROM takes WHERE id = ?", (take_id,))
+    if not take or not take.get("audio_path") or not Path(take["audio_path"]).exists():
+        raise HTTPException(404, "no audio for this take")
+    path = jobs.voice_parts_folder(Path(take["audio_path"])) / f"{part}.flac"
+    if not inside(path, config.TAKES_DIR) or not path.is_file():
+        raise HTTPException(404, f"no kept voice {part} for this take")
+    return FileResponse(path, media_type="audio/flac", filename=f"{part}.flac", content_disposition_type="inline")
 
 
 @app.post("/api/takes/{take_id}/favourite")
@@ -4406,7 +4503,7 @@ def _voice_mix(wanted: dict | None) -> str | None:
               "protect": persona.clamp_protect, "dynamics": persona.clamp_dynamics,
               "formant": persona.clamp_formant, "wet": persona.clamp_wet,
               "tail_gate": persona.clamp_tail_gate, "rmvpe_thred": persona.clamp_rmvpe_thred,
-              "f0_floor": persona.clamp_f0_floor}
+              "f0_floor": persona.clamp_f0_floor, "f0_method": persona.clamp_f0_method}
     kept = {key: clamp(wanted[key]) for key, clamp in clamps.items() if wanted.get(key) is not None}
     return json.dumps(kept) if kept else None
 
@@ -9563,17 +9660,41 @@ async def voice_service_state() -> dict:
     return await jobs.voice_service()
 
 
-@app.post("/api/voices")
+async def _voice_trainer_download_needed(trainer: str) -> dict | None:
+    if trainer != "refinegan":
+        return None
+    svc = await jobs.voice_service()
+    missing = svc.get("refinegan_missing") or []
+    if not missing:
+        return None
+    total_mb = int(svc.get("refinegan_missing_mb") or sum(int(m.get("size_mb") or 0) for m in missing))
+    size_label = stems.format_download_size(total_mb)
+    names = " + ".join(str(m.get("label") or "") for m in missing if m.get("label")) or "RefineGAN 32k + Spin-v2"
+    return {
+        "detail": f"This voice trainer requires downloading {names} ({size_label}, one-time download).",
+        "needs_download": True,
+        "models": missing,
+        "size_mb": total_mb,
+        "size_label": size_label,
+    }
+
+
+@app.post("/api/voices", response_model=None)
 async def make_persona(
     file: UploadFile = File(...),
     name: str = Form("", max_length=80),
     octave: int = Form(0),
     vocals_only: bool = Form(False),
-) -> dict:
+    download_ok: bool = Form(False),
+) -> dict | Response:
     """One recording of a voice becomes a trained voice; training waits its turn on the GPU."""
     suffix = Path(file.filename or "voice.wav").suffix.lower() or ".wav"
     if suffix not in identities.AUDIO_TYPES:
         raise HTTPException(400, "That is not an audio file the app can read.")
+    trainer = jobs.voice_trainer()
+    need = await _voice_trainer_download_needed(trainer)
+    if need and not download_ok:
+        return JSONResponse(status_code=409, content=need)
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     temp = config.WORK_DIR / f"persona-source-{uuid.uuid4().hex[:8]}{suffix}"
     with temp.open("wb") as out:
@@ -9586,7 +9707,7 @@ async def make_persona(
                               vocals_only=vocals_only)
     finally:
         temp.unlink(missing_ok=True)
-    await jobs.queue_voice_training(made["id"])
+    await jobs.queue_voice_training(made["id"], trainer=trainer, download_ok=download_ok)
     return persona.one(made["id"])
 
 
@@ -9597,18 +9718,19 @@ async def edit_persona(persona_id: str, name: str | None = Form(None), octave: i
                        brightness: str | None = Form(None), protect: float | None = Form(None),
                        dynamics: float | None = Form(None), formant: float | None = Form(None),
                        wet: float | None = Form(None), tail_gate: str | None = Form(None),
-                       rmvpe_thred: float | None = Form(None), f0_floor: float | None = Form(None)) -> dict:
+                       rmvpe_thred: float | None = Form(None), f0_floor: float | None = Form(None),
+                       f0_method: str | None = Form(None)) -> dict:
     """Rename a voice, move it up or down an octave, set its vocal and backing levels in the mix, how closely it keeps
     to its singer's own sounds, the room under it, whether its upper range is lifted, how far its breaths and
     consonants are protected, whose loudness contour it follows, its formants, how much of the vocal it sings, and its
-    phrase-end cleanup thresholds."""
+    phrase-end cleanup and pitch tracker options."""
     record = persona.update(persona_id, **{k: v for k, v in (("name", name), ("octave", octave), ("level_db", level_db),
                                                              ("likeness", likeness), ("backing_db", backing_db),
                                                              ("room", room), ("brightness", brightness),
                                                              ("protect", protect), ("dynamics", dynamics),
                                                              ("formant", formant), ("wet", wet),
                                                              ("tail_gate", tail_gate), ("rmvpe_thred", rmvpe_thred),
-                                                             ("f0_floor", f0_floor))
+                                                             ("f0_floor", f0_floor), ("f0_method", f0_method))
                                            if v is not None})
     if record is None:
         raise HTTPException(404, "no such persona")
@@ -9648,6 +9770,8 @@ class AuditionIn(BaseModel):
     tail_gate: str = "standard"
     rmvpe_thred: float = 0.08
     f0_floor: float = 75.0
+    f0_method: str = "fcpe"
+    download_ok: bool = False
 
 
 class VoiceCopyIn(BaseModel):
@@ -9695,7 +9819,7 @@ def _loop_for_service(key: str) -> Path:
 
 
 @app.post("/api/voices/{persona_id}/audition")
-async def audition_voice(persona_id: str, body: AuditionIn) -> FileResponse:
+async def audition_voice(persona_id: str, body: AuditionIn) -> Response:
     """The loop sung in this voice with these settings, as WAV: the converted half of what the editor plays."""
     record = persona.one(persona_id)
     if not persona.usable(record):
@@ -9721,12 +9845,20 @@ async def audition_voice(persona_id: str, body: AuditionIn) -> FileResponse:
                 "brightness": persona.clamp_brightness(body.brightness), "formant": persona.clamp_formant(body.formant),
                 "tail_gate": persona.clamp_tail_gate(body.tail_gate),
                 "rmvpe_thred": persona.clamp_rmvpe_thred(body.rmvpe_thred),
-                "f0_floor": persona.clamp_f0_floor(body.f0_floor)})
+                "f0_floor": persona.clamp_f0_floor(body.f0_floor),
+                "f0_method": persona.clamp_f0_method(body.f0_method),
+                "download_ok": bool(body.download_ok)})
     except httpx.HTTPError as err:
         raise HTTPException(503, "The voice service did not answer.") from err
     if answer.status_code == 404:
         raise HTTPException(503, "The voice service is older than this app: rebuild it to hear voices.")
     if answer.status_code == 409:
+        payload = None
+        with contextlib.suppress(Exception):
+            payload = answer.json()
+        if isinstance(payload, dict) and payload.get("needs_download"):
+            out.unlink(missing_ok=True)
+            return JSONResponse(status_code=409, content=payload)
         raise HTTPException(409, "The voice service is busy: listen again when its job is done.")
     if answer.status_code != 200 or not out.is_file():
         out.unlink(missing_ok=True)
@@ -9843,13 +9975,14 @@ def voice_recording_audio(persona_id: str, rid: str) -> FileResponse:
     return FileResponse(found["file"])
 
 
-@app.post("/api/voices/from-identity")
+@app.post("/api/voices/from-identity", response_model=None)
 async def make_voice_from_corpus(
     identity_id: str = Form(..., max_length=64),
     name: str = Form("", max_length=80),
     octave: int = Form(0),
     vocals_only: bool = Form(False),
-) -> dict:
+    download_ok: bool = Form(False),
+) -> dict | Response:
     """A voice trained on a corpus's songs, each separated again with a cleaner separator than analysis uses, unless
     they are vocals alone."""
     corpus = one("SELECT id, name FROM identities WHERE id = ?", (identity_id,))
@@ -9857,21 +9990,35 @@ async def make_voice_from_corpus(
         raise HTTPException(404, "no such corpus")
     if not jobs.voice_sources({"origin_identity": identity_id}):
         raise HTTPException(400, "this corpus has no songs to make a voice from")
+    trainer = jobs.voice_trainer()
+    need = await _voice_trainer_download_needed(trainer)
+    if need and not download_ok:
+        return JSONResponse(status_code=409, content=need)
     made = persona.create(name or f"{corpus['name']} (corpus)", octave=octave, origin_identity=identity_id,
                           vocals_only=vocals_only)
-    await jobs.queue_voice_training(made["id"])
+    await jobs.queue_voice_training(made["id"], trainer=trainer, download_ok=download_ok)
     return persona.one(made["id"])
 
 
-@app.post("/api/voices/{persona_id}/regenerate")
-async def regenerate_voice(persona_id: str) -> dict:
+@app.post("/api/voices/{persona_id}/regenerate", response_model=None)
+async def regenerate_voice(persona_id: str, request: Request) -> dict | Response:
     """Train the voice again: a corpus voice from the corpus's songs as they are now, a recording from itself."""
     record = persona.one(persona_id)
     if record is None:
         raise HTTPException(404, "no such persona")
     if not jobs.voice_sources(record):
         raise HTTPException(400, "There is no recording left to train on.")
-    await jobs.queue_voice_training(persona_id)
+    download_ok = request.query_params.get("download_ok", "").lower() in ("1", "true", "yes")
+    if not download_ok:
+        raw = await request.body()
+        if raw:
+            with contextlib.suppress(ValueError, TypeError, AttributeError):
+                download_ok = bool(json.loads(raw).get("download_ok", False))
+    trainer = jobs.voice_trainer()
+    need = await _voice_trainer_download_needed(trainer)
+    if need and not download_ok:
+        return JSONResponse(status_code=409, content=need)
+    await jobs.queue_voice_training(persona_id, trainer=trainer, download_ok=download_ok)
     return {"queued": True}
 
 

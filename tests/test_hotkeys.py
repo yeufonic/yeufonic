@@ -100,3 +100,24 @@ def test_fullscreen_hotkey_documented():
     guide = (STATIC / "guide.md").read_text(encoding="utf-8")
     assert "| F | toggle fullscreen |" in guide
 
+
+def test_mastering_hotkey_works_in_editor_and_jam():
+    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
+    jam_js = (STATIC / "jam.js").read_text(encoding="utf-8")
+
+    # Editor: M toggles the Mastering Rack after typing guard and when inEditor is active
+    guard_idx = app_js.index("/^(INPUT|TEXTAREA|SELECT)$/.test(tag)")
+    ed_m_idx = app_js.index("if (inEditor && (event.key === 'm' || event.key === 'M')")
+    assert guard_idx < ed_m_idx
+    ed_snippet = app_js[ed_m_idx:app_js.index("if (event.code === 'Space')", ed_m_idx)]
+    assert "window.Rack.toggle(false)" in ed_snippet
+    assert "toggleEdMastering();" in ed_snippet
+
+    # Jam: M toggles the Mastering Rack inside handleKey, handing off JamSync cleanly if active
+    hk_idx = jam_js.index("function handleKey(event)")
+    jam_hk = jam_js[hk_idx:hk_idx + 2600]
+    assert "event.key === 'm' || event.key === 'M'" in jam_hk
+    assert "window.Rack.toggle(false)" in jam_hk
+    assert "window.Rack.openForTake(targetTake)" in jam_hk
+    assert "JamSync.disable({ handoff: true })" in jam_hk
+

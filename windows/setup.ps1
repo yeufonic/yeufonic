@@ -3,7 +3,7 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-Demos [-Reinstall]] [-ClickTrack] [-LyricSync] [-Roformer]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-VoiceRefineGAN] [-Demos [-Reinstall]] [-ClickTrack] [-LyricSync] [-Roformer]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
@@ -49,6 +49,7 @@ param(
     [switch]$ClickTrack,
     [switch]$LyricSync,
     [switch]$Roformer,
+    [switch]$VoiceRefineGAN,
     [switch]$CheckOnly,
     [switch]$SkipModels
 )
@@ -60,7 +61,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'LyricSync', 'Roformer', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'LyricSync', 'Roformer', 'VoiceRefineGAN', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -160,8 +161,8 @@ $Pins = @{
     ComfyCommit       = 'bb878b9ee35274e67931634ba9e8c338f8c06035'   # the commit engine/Dockerfile builds
     Yue2TrainerCommit = '32b1d423e9252434ca8345cefcf0b698693b672c'
     AppPython         = '3.13'
-    # Recorded voices: RVC, MIT, driven by its scripts' argument positions, so pinned as voice/Dockerfile pins it.
-    RvcCommit         = '81eed5e8f68b6bed1789f682fe78cdd324495afc'
+    # Recorded voices: Applio (RVC v2), MIT, driven by core.py and its models layout, pinned as voice/Dockerfile pins it.
+    RvcCommit         = 'a8e5ad43c4c47f6251b696740bb4c1e64410a65d'
     VoicePython       = '3.12'
     VoiceTorch        = '2.7.1'
 }
@@ -185,31 +186,40 @@ $Files = @{
 }
 $HF = 'https://huggingface.co'
 # What the voice service reads, as scripts/fetch-models.sh --voice fetches it for the Docker install.
-$RvcHF = "$HF/lj1995/VoiceConversionWebUI/resolve/main"
+$ApplioHF = "$HF/IAHispano/Applio/resolve/main/Resources"
 $PymssHF = "$HF/baicai1145/pymss/resolve/main/vocal/vocal_extraction"
-# Unchanged copies of the same files, tried first (the originals are single accounts): a pre-release of Yeufonic's own.
-$VoiceCopies = 'https://github.com/yeufonic/yeufonic/releases/download/voice-models-1'
+# Unchanged copies of shared upstream files, tried first.
+$VoiceCopies = "$HF/pshields/yeufonic-voice-models/resolve/main"
 $VoiceFiles = @(
-    @{ Dir = 'assets\hubert_base'; File = 'config.json'; Copy = "$VoiceCopies/hubert_base.config.json"; Url = "$RvcHF/hubert_base/config.json"
-       Sha = '0346950779dfb7f9316fa74ed846e2b8a22a08eedfdc5387b73f327cb1a4a7cf'; Size = 1492 }
-    @{ Dir = 'assets\hubert_base'; File = 'preprocessor_config.json'; Copy = "$VoiceCopies/hubert_base.preprocessor_config.json"; Url = "$RvcHF/hubert_base/preprocessor_config.json"
-       Sha = '7c1976a680fb7acc757cd36fb08eef878fa36c70b4c9d2d595df9c608bbbbf0e'; Size = 225 }
-    @{ Dir = 'assets\hubert_base'; File = 'pytorch_model.bin'; Copy = "$VoiceCopies/hubert_base.pytorch_model.bin"; Url = "$RvcHF/hubert_base/pytorch_model.bin"
-       Sha = 'cc8c20f4b90a520757260197a3ff2505705a7adbd20ad9eeaa4e1a9b38442ef5'; Size = 189206711 }
-    @{ Dir = 'assets\rmvpe'; File = 'rmvpe.pt'; Copy = "$VoiceCopies/rmvpe.pt"; Url = "$RvcHF/rmvpe.pt"
+    @{ Dir = 'assets\embedders\contentvec'; File = 'config.json'; Copy = "$VoiceCopies/embedders/contentvec/config.json"; Url = "$ApplioHF/embedders/contentvec/config.json"
+       Sha = '2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b'; Size = 1388 }
+    @{ Dir = 'assets\embedders\contentvec'; File = 'pytorch_model.bin'; Copy = "$VoiceCopies/embedders/contentvec/pytorch_model.bin"; Url = "$ApplioHF/embedders/contentvec/pytorch_model.bin"
+       Sha = 'd8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e'; Size = 378342945 }
+    @{ Dir = 'assets\predictors'; File = 'fcpe.pt'; Copy = "$VoiceCopies/predictors/fcpe.pt"; Url = "$ApplioHF/predictors/fcpe.pt"
+       Sha = '8544427eebbf2baef6213cc9a05057e46961617a8e5bd96975a0d42da6a09059'; Size = 43362881 }
+    @{ Dir = 'assets\predictors'; File = 'rmvpe.pt'; Copy = "$VoiceCopies/predictors/rmvpe.pt"; Url = "$ApplioHF/predictors/rmvpe.pt"
        Sha = '6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193'; Size = 181184272 }
-    @{ Dir = 'assets\pretrained_v2'; File = 'f0G48k.pth'; Copy = "$VoiceCopies/f0G48k.pth"; Url = "$RvcHF/pretrained_v2/f0G48k.pth"
+    @{ Dir = 'assets\pretraineds\hifi-gan'; File = 'f0G48k.pth'; Copy = "$VoiceCopies/pretrained_v2/f0G48k.pth"; Url = "$ApplioHF/pretrained_v2/f0G48k.pth"
        Sha = 'b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4'; Size = 75465569 }
-    @{ Dir = 'assets\pretrained_v2'; File = 'f0D48k.pth'; Copy = "$VoiceCopies/f0D48k.pth"; Url = "$RvcHF/pretrained_v2/f0D48k.pth"
+    @{ Dir = 'assets\pretraineds\hifi-gan'; File = 'f0D48k.pth'; Copy = "$VoiceCopies/pretrained_v2/f0D48k.pth"; Url = "$ApplioHF/pretrained_v2/f0D48k.pth"
        Sha = '2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748'; Size = 142875703 }
     @{ Dir = 'assets\pymss\vocal\vocal_extraction'; File = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt'
-       Copy = "$VoiceCopies/model_bs_roformer_ep_317_sdr_12.9755.ckpt"; Url = "$PymssHF/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+       Copy = "$VoiceCopies/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt"; Url = "$PymssHF/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
        Sha = '5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa'; Size = 639331213 }
     @{ Dir = 'assets\pymss\vocal\vocal_extraction'; File = 'model_bs_roformer_ep_317_sdr_12.9755.yaml'
-       Copy = "$VoiceCopies/model_bs_roformer_ep_317_sdr_12.9755.yaml"; Url = "$PymssHF/model_bs_roformer_ep_317_sdr_12.9755.yaml"
+       Copy = "$VoiceCopies/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml"; Url = "$PymssHF/model_bs_roformer_ep_317_sdr_12.9755.yaml"
        Sha = '3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe'; Size = 2279 }
-    @{ Dir = ''; File = 'mute.zip'; Copy = "$VoiceCopies/mute.zip"; Url = "$RvcHF/mute.zip"
-       Sha = 'ee948e85213e4ed2f2ba2f8dfcee810bfd0b63131d91450e920bbe1cbd0321d0'; Size = 312273 }
+)
+# Optional RefineGAN 32k + Spin-v2 weights for Recorded voices (674 MB; downloaded upfront when selected or in-app later).
+$VoiceRefineGANFiles = @(
+    @{ Dir = 'assets\embedders\spin-v2'; File = 'config.json'; Copy = "$VoiceCopies/embedders/spin-v2/config.json"; Url = "$ApplioHF/embedders/spin-v2/config.json"
+       Sha = '8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61'; Size = 1492 }
+    @{ Dir = 'assets\embedders\spin-v2'; File = 'pytorch_model.bin'; Copy = "$VoiceCopies/embedders/spin-v2/pytorch_model.bin"; Url = "$ApplioHF/embedders/spin-v2/pytorch_model.bin"
+       Sha = '9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823'; Size = 378356791 }
+    @{ Dir = 'assets\pretraineds\refinegan'; File = 'f0G32k.pth'; Copy = "$VoiceCopies/refinegan/f0G32k.pth"; Url = "$ApplioHF/refinegan/f0G32k.pth"
+       Sha = 'daad0a22ade3a1f206a65432ffe1705d090631b856d46781a8703e4ce0203484'; Size = 140604497 }
+    @{ Dir = 'assets\pretraineds\refinegan'; File = 'f0D32k.pth'; Copy = "$VoiceCopies/refinegan/f0D32k.pth"; Url = "$ApplioHF/refinegan/f0D32k.pth"
+       Sha = '3156102c0578a5c4a426a00e454abff274f287f4146c9db757546d36544296f7'; Size = 188166756 }
 )
 # The yue2.cpp engine.  Its server is built for Windows with Yeufonic's patches by .github/workflows/engine-cpp-windows.yml
 # and published as a pre-release named for the upstream commit and the patches; Ollama and stable-diffusion.cpp come
@@ -633,11 +643,11 @@ $LyricSyncFile = @{
 # Optional RoFormer stem separation checkpoints (BS-RoFormer + Mel-Band RoFormer Karaoke, MIT).
 $RoformerFiles = @(
     @{ Name = 'BS-RoFormer vocal separator'; File = 'model_bs_roformer_ep_317_sdr_12.9755.ckpt'
-       Copy = 'https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt'
+       Copy = "$VoiceCopies/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
        Url  = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt'
        Sha  = '5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa'; Size = 639331213 }
     @{ Name = 'Mel-Band RoFormer Karaoke'; File = 'mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt'
-       Copy = "$HF/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+       Copy = "$VoiceCopies/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
        Url  = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt'
        Sha  = '1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813'; Size = 913096801 }
 )
@@ -812,6 +822,11 @@ if ($Roformer) {
         $inRof = Test-Path (Join-Path $Models "roformer\$($rf.File)")
         $inVoice = ($rf.File -eq 'model_bs_roformer_ep_317_sdr_12.9755.ckpt') -and ($Voices -or (Test-Path (Join-Path $Models "voice\assets\pymss\vocal\vocal_extraction\$($rf.File)")))
         if (-not $inRof -and -not $inVoice) { $needBytes += $rf.Size }
+    }
+}
+if ($VoiceRefineGAN) {
+    foreach ($vf in $VoiceRefineGANFiles) {
+        if (-not (Test-Path (Join-Path (Join-Path (Join-Path $InstallDir 'voice\models') $vf.Dir) $vf.File))) { $needBytes += $vf.Size }
     }
 }
 if ($SkipModels) { $needBytes = 12e9 }
@@ -1114,9 +1129,9 @@ if (-not $SkipModels -and -not (IsDone 'app-models')) {
 }
 
 # ----------------------------------------------------------- recorded voices
-# The voice service runs in a Python of its own (RVC pins an older transformers, numpy and librosa than ComfyUI's), and
-# the launcher starts it where it finds it.  RVC's scripts read assets\ and write logs\ beside themselves, so those are
-# junctions into voice\models, which a new RVC commit leaves in place.
+# The voice service runs in a Python of its own (Applio pins an older transformers, numpy and librosa than ComfyUI's),
+# and the launcher starts it where it finds it.  Applio reads models\assets via rvc\models (a junction into
+# voice\models\assets) while keeping its own rvc\assets and logs\mute* folders intact; per-voice runs go to voice\models\logs.
 if ($Voices) {
     Step 'Recorded voices (the voice service)'
     $voiceDir = Join-Path $InstallDir 'voice'
@@ -1128,24 +1143,28 @@ if ($Voices) {
         New-Item -ItemType Directory -Force -Path $d | Out-Null
     }
     $rvcMark = 'rvc-' + $Pins.RvcCommit.Substring(0, 12)
-    if (-not (IsDone $rvcMark) -or -not (Test-Path (Join-Path $rvcDir 'infer'))) {
+    if (-not (IsDone $rvcMark) -or -not (Test-Path (Join-Path $rvcDir 'core.py'))) {
         # Its junctions go first, on their own: removing a folder with Remove-Item could follow one into the models.
-        foreach ($j in @('assets', 'logs')) {
+        foreach ($j in @('assets', 'logs', 'rvc\models')) {
             $link = Join-Path $rvcDir $j
-            if (Test-Path $link) { [System.IO.Directory]::Delete($link, $false) 2>$null; if (Test-Path $link) { Remove-Item -Recurse -Force $link } }
+            $item = Get-Item $link -ErrorAction SilentlyContinue
+            if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                [System.IO.Directory]::Delete($link, $false) 2>$null
+            } elseif (Test-Path $link) {
+                Remove-Item -Recurse -Force $link
+            }
         }
-        # Our unchanged mirror first (#52: a repository a setup needs can vanish), RVC-Project's own after.
-        Get-Commit 'yeufonic/Retrieval-based-Voice-Conversion-WebUI' $Pins.RvcCommit $rvcDir 'RVC-Project/Retrieval-based-Voice-Conversion-WebUI'
+        Get-Commit 'IAHispano/Applio' $Pins.RvcCommit $rvcDir
         Done $rvcMark
     }
-    foreach ($j in @('assets', 'logs')) {
-        $link = Join-Path $rvcDir $j
-        $item = Get-Item $link -ErrorAction SilentlyContinue
-        if ($item -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Remove-Item -Recurse -Force $link }
-        if (-not (Test-Path $link)) {
-            & cmd.exe /c mklink /J "$link" "$(Join-Path $voiceModels $j)" | Out-Null
-            if ($LASTEXITCODE -ne 0) { Stop-Setup "could not link RVC's $j folder" }
-        }
+    $modelsLink = Join-Path $rvcDir 'rvc\models'
+    $linkParent = Split-Path -Parent $modelsLink
+    if (-not (Test-Path $linkParent)) { New-Item -ItemType Directory -Force -Path $linkParent | Out-Null }
+    $item = Get-Item $modelsLink -ErrorAction SilentlyContinue
+    if ($item -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Remove-Item -Recurse -Force $modelsLink }
+    if (-not (Test-Path $modelsLink)) {
+        & cmd.exe /c mklink /J "$modelsLink" "$(Join-Path $voiceModels 'assets')" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "could not link Applio's models folder" }
     }
     $voiceReqs = Join-Path $InstallDir 'studio\voice\requirements.txt'
     # CUDA 12.8 for a driver of 570 or later, else 12.6: torch 2.7 has no 13.0 build.
@@ -1159,18 +1178,36 @@ if ($Voices) {
         Done $voiceMark
     }
     if (-not $SkipModels) {
+        foreach ($pair in @(
+            @('assets\rmvpe\rmvpe.pt', 'assets\predictors\rmvpe.pt'),
+            @('assets\pretrained_v2\f0G48k.pth', 'assets\pretraineds\hifi-gan\f0G48k.pth'),
+            @('assets\pretrained_v2\f0D48k.pth', 'assets\pretraineds\hifi-gan\f0D48k.pth')
+        )) {
+            $old = Join-Path $voiceModels $pair[0]
+            $new = Join-Path $voiceModels $pair[1]
+            if (-not (Test-Path $new) -and (Test-Path $old)) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $new) | Out-Null
+                Copy-Item -Force $old $new
+            }
+        }
         foreach ($f in $VoiceFiles) {
             $dir = if ($f.Dir) { Join-Path $voiceModels $f.Dir } else { $voiceModels }
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             Get-Verified $f (Join-Path $dir $f.File)
         }
         foreach ($d in @('weights', 'indices')) { New-Item -ItemType Directory -Force -Path (Join-Path $voiceModels "assets\$d") | Out-Null }
-        $mute = Join-Path $voiceModels 'logs\mute'
-        if (-not (Test-Path (Join-Path $mute '0_gt_wavs'))) {
-            Expand-Archive -Path (Join-Path $voiceModels 'mute.zip') -DestinationPath (Join-Path $voiceModels 'logs') -Force
-        }
     }
     Set-IniValue $settingsIni 'voices' 'yes'
+}
+
+if ($VoiceRefineGAN -and -not $SkipModels) {
+    Step 'RefineGAN 32k voice trainer models'
+    $voiceModels = Join-Path $InstallDir 'voice\models'
+    foreach ($f in $VoiceRefineGANFiles) {
+        $dir = Join-Path $voiceModels $f.Dir
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        Get-Verified $f (Join-Path $dir $f.File)
+    }
 }
 
 # The engine's own copy of the Whisper model (the app keeps its own, for the CPU), as a plain folder the node uses as it

@@ -834,10 +834,21 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel>
-                    <TextBlock Text="Recorded voices (RVC)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Recorded voices (Applio RVC)" FontSize="13" FontWeight="SemiBold"/>
                     <TextBlock Text="Train and sing takes in your own or custom voices" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
                   </StackPanel>
                   <TextBlock x:Name="SizeVoices" Grid.Column="1" Text="4.0 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+              </CheckBox>
+
+              <CheckBox x:Name="ChkVoiceRefineGAN" Style="{StaticResource AddonCheck}">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="RefineGAN 32k voice trainer (optional)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Higher-clarity voice training with Spin-v2 (or download in-app later)" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SizeVoiceRefineGAN" Grid.Column="1" Text="674 MB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </Grid>
               </CheckBox>
 
@@ -1040,6 +1051,7 @@ $ChkPictures    = Ctrl 'ChkPictures'
 $ChkFibo        = Ctrl 'ChkFibo'
 $ChkLoras       = Ctrl 'ChkLoras'
 $ChkVoices      = Ctrl 'ChkVoices'
+$ChkVoiceRefineGAN = Ctrl 'ChkVoiceRefineGAN'
 $ChkDemos       = Ctrl 'ChkDemos'
 $ChkClickTrack  = Ctrl 'ChkClickTrack'
 $ChkLyricSync   = Ctrl 'ChkLyricSync'
@@ -1073,7 +1085,8 @@ $script:StepMap = @(
     @{ Match = '^==\s*The app$';                 Pct = 48; Label = 'Installing Yeufonic app dependencies...' }
     @{ Match = '^==\s*The models';               Pct = 58; Label = 'Downloading YuE2 models (the long part)...' }
     @{ Match = "^==\s*The app's own models";     Pct = 70; Label = 'Downloading lyric timing & stem models...' }
-    @{ Match = '^==\s*Recorded voices';          Pct = 78; Label = 'Setting up Recorded voices (RVC)...' }
+    @{ Match = '^==\s*Recorded voices';          Pct = 78; Label = 'Setting up Recorded voices (Applio RVC)...' }
+    @{ Match = '^==\s*RefineGAN';                Pct = 80; Label = 'Downloading RefineGAN 32k voice trainer models...' }
     @{ Match = '^==\s*Whisper';                  Pct = 83; Label = 'Downloading Whisper model...' }
     @{ Match = '^==\s*Gemma';                    Pct = 88; Label = 'Downloading Gemma 4 for lyric drafts...' }
     @{ Match = '^==\s*SoundFonts';               Pct = 92; Label = 'Downloading SoundFonts...' }
@@ -1146,8 +1159,9 @@ function Get-InstalledFlags([string]$Dir) {
         Pictures    = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\diffusion_models\flux-2-klein-4b-fp8.safetensors')
         Fibo        = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\diffusion_models\fibo2_dev_int8_convrot.safetensors')
         Loras       = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\loras\chnsn_cabaret.safetensors')
-        Voices      = Test-Path (Join-Path $Dir 'voice\venv\Scripts\python.exe')
-        Demos       = Test-Path (Join-Path $Dir 'state\starter-pack.done')
+        Voices         = Test-Path (Join-Path $Dir 'voice\venv\Scripts\python.exe')
+        VoiceRefineGAN = (Test-Path (Join-Path $Dir 'voice\models\assets\pretraineds\refinegan\f0G32k.pth')) -and (Test-Path (Join-Path $Dir 'voice\models\assets\embedders\spin-v2\pytorch_model.bin'))
+        Demos          = Test-Path (Join-Path $Dir 'state\starter-pack.done')
         ClickTrack  = Test-Path (Join-Path $Dir 'data\models\beat_this\final0.ckpt')
         LyricSync   = (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\align\hub\checkpoints\model.pt')) -or (Test-Path (Join-Path $Dir 'data\models\align\hub\checkpoints\model.pt'))
         RoformerBs  = (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\roformer\model_bs_roformer_ep_317_sdr_12.9755.ckpt')) -or (Test-Path (Join-Path $Dir 'engine\ComfyUI\models\voice\assets\pymss\vocal\vocal_extraction\model_bs_roformer_ep_317_sdr_12.9755.ckpt')) -or (Test-Path (Join-Path $Dir 'data\models\roformer\model_bs_roformer_ep_317_sdr_12.9755.ckpt'))
@@ -1239,8 +1253,9 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizePictures' $inst.Pictures 8.2
     Set-SizeLabel 'SizeFibo'     $inst.Fibo     15.6
     Set-SizeLabel 'SizeLoras'    $inst.Loras    4.2
-    Set-SizeLabel 'SizeVoices'     $inst.Voices     4.0
-    Set-SizeLabel 'SizeDemos'      $inst.Demos      1.7
+    Set-SizeLabel 'SizeVoices'         $inst.Voices         4.0
+    Set-SizeLabel 'SizeVoiceRefineGAN' $inst.VoiceRefineGAN 0.66
+    Set-SizeLabel 'SizeDemos'          $inst.Demos          1.7
     Set-SizeLabel 'SizeClickTrack' $inst.ClickTrack 0.076
     Set-SizeLabel 'SizeLyricSync'  $inst.LyricSync  1.2
     $rofInst = ($inst.RoformerBs -and $inst.RoformerMel)
@@ -1272,8 +1287,9 @@ function Update-DownloadTotal {
     if ($ChkPictures.IsChecked) { if (-not $inst.Pictures) { $total += 8.2 } }
     if ($ChkFibo.IsChecked)     { if (-not $inst.Fibo)     { $total += 15.6 } }
     if ($ChkLoras.IsChecked)    { if (-not $inst.Loras)    { $total += 4.2 } }
-    if ($ChkVoices.IsChecked)     { if (-not $inst.Voices)     { $total += 4.0 } }
-    if ($ChkDemos.IsChecked)      { if (-not $inst.Demos)      { $total += 1.7 } }
+    if ($ChkVoices.IsChecked)         { if (-not $inst.Voices)         { $total += 4.0 } }
+    if ($ChkVoiceRefineGAN.IsChecked) { if (-not $inst.VoiceRefineGAN) { $total += 0.66 } }
+    if ($ChkDemos.IsChecked)          { if (-not $inst.Demos)          { $total += 1.7 } }
     if ($ChkClickTrack.IsChecked) { if (-not $inst.ClickTrack) { $total += 0.076 } }
     if ($ChkLyricSync.IsChecked)  { if (-not $inst.LyricSync)  { $total += 1.2 } }
     if ($ChkRoformer.IsChecked)   {
@@ -1492,8 +1508,9 @@ function Start-Installation {
     if ($ChkPictures.IsChecked) { $argsList.Add('-Pictures'); Set-RegDword $RegSoft 'Pictures' 1 } else { Set-RegDword $RegSoft 'Pictures' 0 }
     if ($ChkFibo.IsChecked)     { $argsList.Add('-Fibo');     Set-RegDword $RegSoft 'Fibo' 1 }     else { Set-RegDword $RegSoft 'Fibo' 0 }
     if ($ChkLoras.IsChecked)    { $argsList.Add('-Loras');    Set-RegDword $RegSoft 'Loras' 1 }    else { Set-RegDword $RegSoft 'Loras' 0 }
-    if ($ChkVoices.IsChecked)   { $argsList.Add('-Voices');   Set-RegDword $RegSoft 'Voices' 1 }   else { Set-RegDword $RegSoft 'Voices' 0 }
-    if ($ChkDemos.IsChecked)      { $argsList.Add('-Demos');      Set-RegDword $RegSoft 'Demos' 1 }      else { Set-RegDword $RegSoft 'Demos' 0 }
+    if ($ChkVoices.IsChecked)         { $argsList.Add('-Voices');         Set-RegDword $RegSoft 'Voices' 1 }         else { Set-RegDword $RegSoft 'Voices' 0 }
+    if ($ChkVoiceRefineGAN.IsChecked) { $argsList.Add('-VoiceRefineGAN'); Set-RegDword $RegSoft 'VoiceRefineGAN' 1 } else { Set-RegDword $RegSoft 'VoiceRefineGAN' 0 }
+    if ($ChkDemos.IsChecked)          { $argsList.Add('-Demos');          Set-RegDword $RegSoft 'Demos' 1 }          else { Set-RegDword $RegSoft 'Demos' 0 }
     if ($ChkClickTrack.IsChecked) { $argsList.Add('-ClickTrack'); Set-RegDword $RegSoft 'ClickTrack' 1 } else { Set-RegDword $RegSoft 'ClickTrack' 0 }
     if ($ChkLyricSync.IsChecked)  { $argsList.Add('-LyricSync');  Set-RegDword $RegSoft 'LyricSync' 1 }  else { Set-RegDword $RegSoft 'LyricSync' 0 }
     if ($ChkRoformer.IsChecked)   { $argsList.Add('-Roformer');   Set-RegDword $RegSoft 'Roformer' 1 }   else { Set-RegDword $RegSoft 'Roformer' 0 }
@@ -1642,7 +1659,8 @@ if ($Updating) {
     $ChkPictures.IsChecked   = ($initInst.Pictures -or ([int](Get-RegValue $PrevReg 'Pictures' 0) -eq 1))
     $ChkFibo.IsChecked       = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
     $ChkLoras.IsChecked      = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
-    $ChkVoices.IsChecked     = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
+    $ChkVoices.IsChecked         = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
+    $ChkVoiceRefineGAN.IsChecked = ($initInst.VoiceRefineGAN -or ([int](Get-RegValue $PrevReg 'VoiceRefineGAN' 0) -eq 1))
     $ChkDemos.IsChecked      = ($initInst.Demos -or ([int](Get-RegValue $PrevReg 'Demos' 1) -ne 0))
     $ChkClickTrack.IsChecked = ($initInst.ClickTrack -or ([int](Get-RegValue $PrevReg 'ClickTrack' 1) -ne 0))
     $ChkLyricSync.IsChecked  = ($initInst.LyricSync -or ([int](Get-RegValue $PrevReg 'LyricSync' 1) -ne 0))
@@ -1653,6 +1671,7 @@ if ($Updating) {
     $ChkFibo.IsChecked       = $false
     $ChkLoras.IsChecked      = $false
     $ChkVoices.IsChecked     = $true
+    $ChkVoiceRefineGAN.IsChecked = $false
     $ChkDemos.IsChecked      = $true
     $ChkClickTrack.IsChecked = $true
     $ChkLyricSync.IsChecked  = $true
@@ -1697,7 +1716,7 @@ $tierChanged = {
     Update-DownloadTotal
 }
 foreach ($r in @($RadTier1, $RadTier2, $RadTier3, $RadTier4)) { $r.Add_Checked($tierChanged) }
-foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkDemos, $ChkClickTrack, $ChkLyricSync, $ChkRoformer)) {
+foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkVoiceRefineGAN, $ChkDemos, $ChkClickTrack, $ChkLyricSync, $ChkRoformer)) {
     $c.Add_Checked({ Update-DownloadTotal })
     $c.Add_Unchecked({ Update-DownloadTotal })
 }

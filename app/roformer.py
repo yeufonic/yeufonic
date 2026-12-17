@@ -53,7 +53,7 @@ CHECKPOINTS: dict[str, dict] = {
         "chunk_size": 352800,
         "num_overlap": 2,
         "urls": (
-            "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+            "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
             "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
             "https://huggingface.co/baicai1145/pymss/resolve/main/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
         ),
@@ -67,8 +67,8 @@ CHECKPOINTS: dict[str, dict] = {
         "chunk_size": 352800,
         "num_overlap": 2,
         "urls": (
+            "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt",
             "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt",
-            "https://huggingface.co/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt",
         ),
     },
 }

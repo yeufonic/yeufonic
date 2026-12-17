@@ -267,19 +267,23 @@ def test_the_first_run_in_a_window_asks_and_remembers(tmp_path, answer, memory_g
     proc = subprocess.Popen(["bash", str(SETUP), "--install-dir", str(tmp_path / "install")], env=env,
                             stdin=follower, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     os.close(follower)
-    os.write(leader, (answer + "\n").encode() * 8)     # pictures, FIBO 2.0, style LoRAs, recorded voices, Starter Pack, Click track, Lyric sync, RoFormer stems
+    os.write(leader, (answer + "\n").encode() * 9)     # pictures, FIBO 2.0, style LoRAs, recorded voices, RefineGAN (when voices=y), Starter Pack, Click track, Lyric sync, RoFormer stems
     out, _ = proc.communicate(timeout=60)
     os.close(leader)
     assert "Draw take pictures on this Mac? [y/N]" in out
     assert "Fetch FIBO 2.0 for take pictures? [y/N]" in out
     assert "Fetch the style LoRAs? [y/N]" in out
     assert "Set up recorded voices? [y/N]" in out
+    if answer == "y":
+        assert "Include RefineGAN 32k voice trainer models? [y/N]" in out
     assert "Install the Starter Pack demo songs? [Y/n]" in out
     assert "Include Beat This! for the click track? [Y/n]" in out
     assert "Include MMS-FA for lyric sync? [Y/n]" in out
     assert "Include RoFormer stem models? [y/N]" in out
-    for option in ("fibo", "loras", "voices", "roformer"):
-        assert (tmp_path / "install" / "state" / option).read_text().strip() == ("yes" if answer == "y" else "no")
+    for option in ("fibo", "loras", "voices", "voice-refinegan", "roformer"):
+        expected = ("yes" if answer == "y" else "no") if option != "voice-refinegan" else ("yes" if answer == "y" else "")
+        if expected:
+            assert (tmp_path / "install" / "state" / option).read_text().strip() == expected
     # Fresh install defaults Starter Pack, Click track, and Lyric sync to yes (both 'y' and empty Enter select yes).
     assert (tmp_path / "install" / "state" / "demos").read_text().strip() == "yes"
     assert (tmp_path / "install" / "state" / "click-track").read_text().strip() == "yes"
@@ -501,36 +505,48 @@ def test_with_yue2cpp_the_app_is_told_of_the_engine_gemma_and_pictures(monkeypat
 # --------------------------------------------------------------- recorded voices
 
 def test_the_voice_service_gets_the_files_windows_fetches_from_the_same_places():
-    """The same models, sizes and checksums as setup.ps1 -Voices, each from our copy first and then its publisher."""
+    """The same models, sizes and checksums as setup.ps1 -Voices and -VoiceRefineGAN."""
     text = SETUP.read_text(encoding="utf-8")
-    hosts = {"$RVC_HF": "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main",
+    hosts = {"$APPLIO_HF": "https://huggingface.co/IAHispano/Applio/resolve/main/Resources",
              "$PYMSS_HF": "https://huggingface.co/baicai1145/pymss/resolve/main/vocal/vocal_extraction",
-             "$VOICE_COPIES": "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1"}
+             "$VOICE_COPIES": "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main"}
 
     def expand(url: str) -> str:
         for name, value in hosts.items():
             url = url.replace(name, value)
         return url
 
-    block = re.search(r"voice_list\(\) \{\n  cat <<LIST\n(.*?)\nLIST", text, re.S).group(1)
-    mac = {}
-    for line in block.splitlines():
-        folder, name, size, sha, url, copy = line.split("|")
-        mac[name] = {"dir": "" if folder == "." else folder, "size": int(size), "sha": sha, "url": expand(url),
-                     "copy": expand(copy)}
+    def mac_rows(fn: str) -> dict:
+        block = re.search(rf"{fn}\(\) \{{\n  cat <<LIST\n(.*?)\nLIST", text, re.S).group(1)
+        out = {}
+        for line in block.splitlines():
+            folder, name, size, sha, url, copy = line.split("|")
+            rel = name if folder == "." else f"{folder}/{name}"
+            out[rel] = {"dir": "" if folder == "." else folder, "size": int(size), "sha": sha,
+                        "url": expand(url), "copy": expand(copy) if copy else None}
+        return out
+
     ps1 = SETUP_PS1.read_text(encoding="utf-8")
-    listed = ps1.split("$VoiceFiles = @(", 1)[1].split("\n)\n", 1)[0]
-    windows = {}
-    for entry in re.findall(r"@\{(.*?Size = \d+) \}", listed, re.S):
-        name = re.search(r"File = '([^']+)'", entry).group(1)
-        windows[name] = {
-            "dir": re.search(r"Dir = '([^']*)'", entry).group(1).replace("\\", "/"),
-            "size": int(re.search(r"Size = (\d+)", entry).group(1)),
-            "sha": re.search(r"Sha = '([0-9a-f]{64})'", entry).group(1),
-            "url": re.search(r'Url = "([^"]+)"', entry).group(1).replace("$RvcHF", hosts["$RVC_HF"]).replace(
-                "$PymssHF", hosts["$PYMSS_HF"]),
-            "copy": re.search(r'Copy = "([^"]+)"', entry).group(1).replace("$VoiceCopies", hosts["$VOICE_COPIES"])}
-    assert mac == windows
+
+    def win_rows(var: str) -> dict:
+        listed = ps1.split(f"${var} = @(", 1)[1].split("\n)\n", 1)[0]
+        out = {}
+        for entry in re.findall(r"@\{(.*?Size = \d+) \}", listed, re.S):
+            folder = re.search(r"Dir = '([^']*)'", entry).group(1).replace("\\", "/")
+            name = re.search(r"File = '([^']+)'", entry).group(1)
+            rel = f"{folder}/{name}" if folder else name
+            copy_m = re.search(r'Copy = "([^"]+)"', entry)
+            out[rel] = {
+                "dir": folder,
+                "size": int(re.search(r"Size = (\d+)", entry).group(1)),
+                "sha": re.search(r"Sha = '([0-9a-f]{64})'", entry).group(1),
+                "url": re.search(r'Url = "([^"]+)"', entry).group(1).replace("$ApplioHF", hosts["$APPLIO_HF"]).replace(
+                    "$PymssHF", hosts["$PYMSS_HF"]),
+                "copy": copy_m.group(1).replace("$VoiceCopies", hosts["$VOICE_COPIES"]) if copy_m else None}
+        return out
+
+    assert mac_rows("voice_list") == win_rows("VoiceFiles")
+    assert mac_rows("voice_refinegan_list") == win_rows("VoiceRefineGANFiles")
 
 
 def test_rvc_and_its_torch_are_pinned_where_docker_and_windows_pin_them():
@@ -544,22 +560,13 @@ def test_rvc_and_its_torch_are_pinned_where_docker_and_windows_pin_them():
     assert re.search(r"VoicePython +\= '([\d.]+)'", ps1).group(1) == re.search(r"^VOICE_PYTHON=([\d.]+)$", text, re.M).group(1)
 
 
-def test_the_mac_patch_for_rvc_changes_only_what_the_service_asks_for():
-    """Only training and singing, and only when told: Docker and Windows run RVC unpatched."""
-    patch = (ROOT / "voice" / "rvc-mps.patch").read_text(encoding="utf-8")
-    assert re.findall(r"^diff --git a/(\S+)", patch, re.M) == ["configs/config.py", "train/train.py"]
-    added = "\n".join(line for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++"))
-    assert "RVC_TRAIN_DEVICE" in added and "RVC_INFER_DEVICE" in added
-    assert "torch.backends.mps.is_available()" in added
-
-
 @needs_bash
 def test_recorded_voices_are_left_out_unless_chosen(tmp_path):
     plain = check(tmp_path)
     assert "Recorded voices: no" in plain.stdout
     chosen = check(tmp_path, "--voices")
     assert "Recorded voices: yes" in chosen.stdout
-    assert needed_gb(chosen) - needed_gb(plain) in (2, 3)    # 1.1 GB of models and 1.5 GB of packages
+    assert needed_gb(chosen) - needed_gb(plain) in (2, 3, 4)
     assert not (tmp_path / "install" / "state" / "voices").exists()
 
 
@@ -567,7 +574,7 @@ def test_the_launcher_starts_the_voice_service_where_it_is_set_up(monkeypatch, t
     launcher = load_launcher(monkeypatch, tmp_path)
     cfg = launcher.settings()
     assert not launcher.voices_installed()
-    for path in (launcher.VOICE_PYTHON, launcher.VOICE / "rvc" / "infer" / "x"):
+    for path in (launcher.VOICE_PYTHON, launcher.VOICE / "rvc" / "core.py"):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("")
     studio = tmp_path / "studio"
@@ -580,6 +587,9 @@ def test_the_launcher_starts_the_voice_service_where_it_is_set_up(monkeypatch, t
     assert env["VOICE_PORT"] == "8190" and env["VOICE_HOST"] == "127.0.0.1"
     assert env["RVC_DIR"] == str(launcher.VOICE / "rvc")
     assert env["VOICES_DIR"] == str(Path(cfg["data_dir"]) / "voices")
+    assert env["VOICE_MODELS_DIR"] == str(launcher.VOICE / "models" / "assets")
+    assert env["APPLIO_LOGS_DIR"] == str(launcher.VOICE / "models" / "logs")
+    assert env["APPLIO_CODE_ROOT"] == str(launcher.VOICE / "rvc")
     assert env["PATH"].startswith(str(launcher.TOOLS))       # ffmpeg, for the separator and the mix
     assert launcher.voice_command(cfg) == [str(launcher.VOICE_PYTHON), str(studio / "voice" / "server.py")]
 
@@ -656,7 +666,7 @@ def test_the_app_carries_what_setup_and_the_launcher_need(built):
     res = contents / "Resources"
     for need in ("setup.sh", "launcher.py", "yeufonic.icns", "studio/VERSION", "studio/BUILD",
                  "studio/requirements.txt", "studio/app/main.py", "studio/engine-nodes/yue2_harmony/__init__.py",
-                 "studio/voice/server.py", "studio/voice/requirements.txt", "studio/voice/rvc-mps.patch"):
+                 "studio/voice/server.py", "studio/voice/requirements.txt"):
         assert (res / need).exists(), need
     assert (res / "studio" / "VERSION").read_text().strip() == "0.0.98"
     assert not list(res.rglob("__pycache__"))

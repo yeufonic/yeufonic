@@ -103,6 +103,7 @@ Var PicturesText    ; the same for FLUX.2 klein
 Var FiboText        ; the same for FIBO 2.0
 Var LorasText       ; the same for the style LoRAs
 Var VoicesText      ; the same for recorded voices
+Var VoiceRefineGANText ; the same for the optional RefineGAN 32k voice trainer models
 Var DemosText       ; the same for the Starter Pack demo songs
 Var ClickTrackText  ; the same for the Beat This! click track model
 Var LyricSyncText   ; the same for the MMS-FA forced lyric aligner
@@ -396,8 +397,14 @@ SectionEnd
 
 Section "Recorded voices" SecVoices
   AddSize 7000000
-  ; No files: setup.ps1 is told whether to set up the voice service (RVC and its separator, in a Python of their
-  ; own) and fetch its models.  Without it the editor has no Recorded voice field.
+  ; No files: setup.ps1 is told whether to set up the voice service (Applio RVC and its separator, in a Python of
+  ; their own) and fetch its models.  Without it the editor has no Recorded voice field.
+SectionEnd
+
+Section /o "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN
+  AddSize 691000
+  ; No files: setup.ps1 is told whether to fetch Spin-v2 and RefineGAN 32k checkpoints (674 MB) upfront.
+  ; Unticked by default (HiFi-GAN 48k is always included; the app prompts if RefineGAN is chosen later).
 SectionEnd
 
 Section "Starter Pack (demo songs)" SecDemos
@@ -487,6 +494,12 @@ Section "-Setup"
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Voices" 0
   ${EndIf}
+  ${If} ${SectionIsSelected} ${SecVoiceRefineGAN}
+    StrCpy $1 "$1 -VoiceRefineGAN"
+    WriteRegDWORD HKCU "Software\${REGNAME}" "VoiceRefineGAN" 1
+  ${Else}
+    WriteRegDWORD HKCU "Software\${REGNAME}" "VoiceRefineGAN" 0
+  ${EndIf}
   ${If} ${SectionIsSelected} ${SecLoras}
     StrCpy $1 "$1 -Loras"
     WriteRegDWORD HKCU "Software\${REGNAME}" "Loras" 1
@@ -574,6 +587,7 @@ LangString DESC_Pictures ${LANG_ENGLISH} "FLUX.2 klein, which draws a picture of
 LangString DESC_Fibo ${LANG_ENGLISH} "Bria's FIBO 2.0 with its turbo add-on: draws take pictures closest to a real photograph on this PC. ComfyUI engine only, needs a 16 GB graphics card, CC BY-NC 4.0 (non-commercial use only). Download size: about 15.6 GB."
 LangString DESC_Loras ${LANG_ENGLISH} "41 style LoRAs by their authors: chanson, canzone, Bulgarian voices, qawwali, militant reggae, J-pop, dream pop, old school hip-hop, Arabic instrumental, Arabic maqam rock and 16 concept sliders, each with its trigger word and suggested strengths. CC BY-NC 4.0, credited in the guide. Download size: 4.2 GB."
 LangString DESC_Voices ${LANG_ENGLISH} "Recorded voices: train a singer's voice from recordings, your own sung into the built-in recorder or a corpus's songs, and have a take sung in it. Runs beside the engine, on the graphics card. Download size: about 4 GB."
+LangString DESC_VoiceRefineGAN ${LANG_ENGLISH} "Optional RefineGAN 32k vocoder and Spin-v2 embedder for higher-clarity Recorded voice training (you can also download them in-app when selected). Download size: 674 MB."
 LangString DESC_Demos ${LANG_ENGLISH} "Curated Starter Pack in a 'Starter Pack' space: ready-to-play and editable demo takes with artwork, mastering settings, a cover recording, a voice and their style LoRAs (skips any LoRA or voice already installed). Download size: about 1.7 GB."
 LangString DESC_ClickTrack ${LANG_ENGLISH} "Beat This! neural beat tracker (MIT) for the live click track overlay and MP3 export on the CPU. Download size: 78 MB."
 LangString DESC_LyricSync ${LANG_ENGLISH} "MMS-FA multilingual forced lyric aligner for waveform-accurate karaoke and Piano Roll lyric sync. Download size: 1.2 GB."
@@ -622,6 +636,7 @@ Function .onMouseOverSection
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFibo} $FiboText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLoras} $LorasText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVoices} $VoicesText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecVoiceRefineGAN} $VoiceRefineGANText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDemos} $DemosText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecClickTrack} $ClickTrackText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLyricSync} $LyricSyncText
@@ -792,6 +807,7 @@ Function .onInit
     StrCpy $FiboText "$(DESC_Fibo)"
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
+    StrCpy $VoiceRefineGANText "$(DESC_VoiceRefineGAN)"
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
     StrCpy $LyricSyncText "$(DESC_LyricSync)"
@@ -856,6 +872,19 @@ Function .onInit
       ; Left out when last installed: it stays out unless ticked now.  An install from before the option has no
       ; value at all, and gets the default, ticked.
       !insertmacro UnselectSection ${SecVoices}
+    ${EndIf}
+    ; RefineGAN 32k voice trainer as chosen last time: kept unticked unless installed or previously chosen.
+    ReadRegDWORD $2 HKCU "Software\$R9" "VoiceRefineGAN"
+    ${If} ${FileExists} "$INSTDIR\voice\models\assets\pretraineds\refinegan\f0G32k.pth"
+    ${AndIf} ${FileExists} "$INSTDIR\voice\models\assets\embedders\spin-v2\pytorch_model.bin"
+      !insertmacro SelectSection ${SecVoiceRefineGAN}
+      SectionSetSize ${SecVoiceRefineGAN} 0
+      SectionSetText ${SecVoiceRefineGAN} "RefineGAN 32k voice trainer (installed)"
+      StrCpy $VoiceRefineGANText "The RefineGAN 32k voice trainer models are already on this PC, so nothing is downloaded for them. Unticking it does not remove them."
+    ${ElseIf} $2 == "1"
+      !insertmacro SelectSection ${SecVoiceRefineGAN}
+    ${Else}
+      !insertmacro UnselectSection ${SecVoiceRefineGAN}
     ${EndIf}
     ; The style LoRAs as chosen last time: ticked again if they were chosen, and nothing downloaded for those here.
     ReadRegDWORD $2 HKCU "Software\$R9" "Loras"
@@ -931,10 +960,17 @@ Function .onInit
     StrCpy $FiboText "$(DESC_Fibo)"
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
+    StrCpy $VoiceRefineGANText "$(DESC_VoiceRefineGAN)"
     StrCpy $DemosText "$(DESC_Demos)"
     StrCpy $ClickTrackText "$(DESC_ClickTrack)"
     StrCpy $LyricSyncText "$(DESC_LyricSync)"
     StrCpy $RoformerText "$(DESC_Roformer)"
+    ${If} ${FileExists} "$INSTDIR\voice\models\assets\pretraineds\refinegan\f0G32k.pth"
+    ${AndIf} ${FileExists} "$INSTDIR\voice\models\assets\embedders\spin-v2\pytorch_model.bin"
+      SectionSetSize ${SecVoiceRefineGAN} 0
+      SectionSetText ${SecVoiceRefineGAN} "RefineGAN 32k voice trainer (installed)"
+      StrCpy $VoiceRefineGANText "The RefineGAN 32k voice trainer models are already on this PC, so nothing is downloaded for them."
+    ${EndIf}
     ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\roformer\mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
       SectionSetSize ${SecRoformer} 0
       SectionSetText ${SecRoformer} "RoFormer stems (installed)"

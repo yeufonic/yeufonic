@@ -1782,8 +1782,9 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
                 await asyncio.to_thread(fade_out_end, dest, fade_seconds, rendered_for)
             except Exception as exc:  # noqa: BLE001
                 log.warning("Could not fade out '%s' at its length cap: %s", record.get("title") or ref_id, exc)
-    # Whatever was kept for harmony belonged to the audio this render replaces.
+    # Whatever was kept for harmony or voice belonged to the audio this render replaces.
     shutil.rmtree(harmony_parts(dest), ignore_errors=True)
+    shutil.rmtree(voice_parts_folder(dest), ignore_errors=True)
     # A recorded voice sings the vocal again, before the level is read: what is measured and normalised is what plays.
     if kind == "render" and record.get("voice_id") and record.get("kind") != "instrumental" and not record.get("karaoke"):   # no vocal to sing
         # The render as YuE2 sang it is kept (a second name for the file the voice replaces), so a harmony can be
@@ -4574,6 +4575,9 @@ def voice_minutes() -> float:
         return 10.0
 
 
+VOICE_TRAIN_OPTS: dict[str, dict] = {}
+
+
 def voice_passes() -> int:
     """Settings → Voice training: training passes."""
     try:
@@ -4582,7 +4586,16 @@ def voice_passes() -> int:
         return persona.TRAIN_EPOCHS
 
 
-async def queue_voice_training(persona_id: str) -> None:
+def voice_trainer() -> str:
+    """Settings -> Voice training: model architecture (hifigan or refinegan)."""
+    return persona.clamp_trainer(get_setting("voice.trainer", None))
+
+
+async def queue_voice_training(persona_id: str, trainer: str | None = None, download_ok: bool = False) -> None:
+    VOICE_TRAIN_OPTS[persona_id] = {
+        "trainer": persona.clamp_trainer(trainer or voice_trainer()),
+        "download_ok": bool(download_ok),
+    }
     persona.training(persona_id, 0.0)
     await QUEUE.put({"kind": "voice", "id": persona_id})
 
@@ -4591,7 +4604,11 @@ async def run_voice_train(persona_id: str) -> None:
     """Train a recorded voice on the voice service, holding the GPU line while it does: the engine is freed first."""
     record = persona.one(persona_id)
     if not record or record["state"] != "training":
+        VOICE_TRAIN_OPTS.pop(persona_id, None)
         return   # deleted while it waited
+    opts = VOICE_TRAIN_OPTS.pop(persona_id, None) or {}
+    trainer = persona.clamp_trainer(opts.get("trainer") or voice_trainer())
+    download_ok = bool(opts.get("download_ok", False))
     sources = voice_sources(record)
     if not sources:
         persona.failed(persona_id, "there is nothing to train this voice on")
@@ -4605,17 +4622,23 @@ async def run_voice_train(persona_id: str) -> None:
                     "label": "Training a voice"})
     origin = f"the corpus {record['origin_identity']}" if record.get("origin_identity") else "its recordings"
     minutes = voice_minutes()
-    log.info("Training the recorded voice '%s' (%s) on %s of singing from %d recording(s) from %s, %d passes%s",
-             record["name"], persona_id, f"{minutes:g} minutes" if minutes else "all", len(sources), origin,
+    log.info("Training the recorded voice '%s' (%s, %s) on %s of singing from %d recording(s) from %s, %d passes%s",
+             record["name"], persona_id, trainer, f"{minutes:g} minutes" if minutes else "all", len(sources), origin,
              voice_passes(), ", vocals only (not separated)" if record.get("vocals_only") else "")
     said = {"stage": None, "quarter": 0}
     try:
         with contextlib.suppress(Exception):
             await ENGINE.free()
         async with httpx.AsyncClient(timeout=30.0) as client:
-            job = (await client.post(config.VOICE_URL + "/train", json={
+            res = await client.post(config.VOICE_URL + "/train", json={
                 "id": persona_id, "sources": sources, "epochs": voice_passes(),
-                "minutes": voice_minutes()})).json()["job"]
+                "minutes": voice_minutes(), "trainer": trainer, "download_ok": download_ok})
+            if res.status_code != 200:
+                detail = ""
+                with contextlib.suppress(Exception):
+                    detail = res.json().get("error") or ""
+                raise RuntimeError(detail or f"voice service answered {res.status_code}")
+            job = res.json()["job"]
             while time.time() - started < VOICE_TRAIN_TIMEOUT:
                 await asyncio.sleep(VOICE_POLL_SECONDS)
                 stopped = persona_id in CANCELLED or CURRENT.get("id") != persona_id
@@ -4655,8 +4678,9 @@ async def run_voice_train(persona_id: str) -> None:
             CURRENT.clear()
 
 
-VOICE_STAGES = {"separating": "separating the vocals", "preparing": "preparing the recordings",
-                "analysing": "reading pitch and features", "training": "training", "indexing": "building its index"}
+VOICE_STAGES = {"downloading": "downloading trainer weights", "separating": "separating the vocals",
+                "preparing": "preparing the recordings", "analysing": "reading pitch and features",
+                "training": "training", "indexing": "building its index"}
 
 
 def _log_voice_step(name: str, state: dict, said: dict) -> None:
@@ -4713,6 +4737,7 @@ async def _sing_in_voice(take_id: str, record: dict, dest: Path) -> None:
                 "tail_gate": persona.clamp_tail_gate(voice.get("tail_gate")),
                 "rmvpe_thred": persona.clamp_rmvpe_thred(voice.get("rmvpe_thred")),
                 "f0_floor": persona.clamp_f0_floor(voice.get("f0_floor")),
+                "f0_method": persona.clamp_f0_method(voice.get("f0_method")),
                 "parts": str(parts)})
         if answer.status_code != 200 or not sung.is_file():
             raise RuntimeError((answer.json() or {}).get("error") or f"answered {answer.status_code}")

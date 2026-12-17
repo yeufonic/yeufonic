@@ -308,7 +308,7 @@ def app_env(cfg: dict) -> dict:
 
 
 def voices_installed() -> bool:
-    return VOICE_PYTHON.exists() and (VOICE / "rvc" / "infer").is_dir() and VOICE_SERVER.exists()
+    return VOICE_PYTHON.exists() and (VOICE / "rvc" / "core.py").is_file() and VOICE_SERVER.exists()
 
 
 def voice_command(cfg: dict) -> list[str]:
@@ -320,6 +320,11 @@ def voice_env(cfg: dict) -> dict:
     env.update({
         "RVC_DIR": str(VOICE / "rvc"),
         "VOICES_DIR": str(Path(cfg["data_dir"]) / "voices"),
+        "VOICE_MODELS_DIR": str(VOICE / "models" / "assets"),
+        "APPLIO_LOGS_DIR": str(VOICE / "models" / "logs"),
+        "APPLIO_CODE_ROOT": str(VOICE / "rvc"),
+        "APPLIO_CONFIG_DIR": str(VOICE / "config"),
+        "PYTHONPATH": os.pathsep.join([str(VOICE / "rvc"), str(VOICE / "rvc" / "rvc" / "train")]),
         "VOICE_HOST": "127.0.0.1",
         "VOICE_PORT": str(cfg["voice_port"]),
         "VOICE_DEVICE": "cuda",

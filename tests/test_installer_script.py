@@ -581,3 +581,43 @@ def test_roformer_stems_are_optional_across_installers_and_unticked_by_default()
         assert "--roformer) ROFORMER=yes" in text and "--no-roformer) ROFORMER=no" in text
         assert bs_sha in text and mel_sha in text
 
+
+def test_voice_refinegan_is_optional_across_installers_and_unticked_by_default():
+    """Spin-v2 + RefineGAN 32k (674 MB) are optional and unticked by default across all installers."""
+    root = Path(__file__).resolve().parent.parent
+    expected = (
+        ("embedders/spin-v2", "config.json", "embedders/spin-v2/config.json", "1492",
+         "8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61"),
+        ("embedders/spin-v2", "pytorch_model.bin", "embedders/spin-v2/pytorch_model.bin", "378356791",
+         "9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823"),
+        ("pretraineds/refinegan", "f0G32k.pth", "refinegan/f0G32k.pth", "140604497",
+         "daad0a22ade3a1f206a65432ffe1705d090631b856d46781a8703e4ce0203484"),
+        ("pretraineds/refinegan", "f0D32k.pth", "refinegan/f0D32k.pth", "188166756",
+         "3156102c0578a5c4a426a00e454abff274f287f4146c9db757546d36544296f7"),
+    )
+
+    ps1 = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    nsi = (root / "windows" / "installer.nsi").read_text(encoding="utf-8")
+    fetch = (root / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    macos = (root / "macos" / "setup.sh").read_text(encoding="utf-8")
+
+    assert "[switch]$VoiceRefineGAN" in ps1 and "'VoiceRefineGAN'" in ps1
+    assert 'x:Name="ChkVoiceRefineGAN"' in ui
+    assert "$ChkVoiceRefineGAN.IsChecked = $false" in ui
+    assert "$argsList.Add('-VoiceRefineGAN')" in ui
+    assert 'Section /o "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN' in nsi
+    assert 'StrCpy $1 "$1 -VoiceRefineGAN"' in nsi
+    assert "VOICE_REFINEGAN=no" in fetch and "--voice-refinegan) VOICE_REFINEGAN=yes ;;" in fetch
+
+    for text in (linux, macos):
+        assert "--voice-refinegan) VOICE_REFINEGAN=yes" in text
+        assert "--no-voice-refinegan) VOICE_REFINEGAN=no" in text
+
+    for local_dir, name, remote_rel, size, sha in expected:
+        assert sha in ps1 and size in ps1 and remote_rel in ps1
+        assert f"{local_dir}/{name}" in fetch and remote_rel in fetch
+        for text in (linux, macos):
+            assert f"assets/{local_dir}|{name}|{size}|{sha}|" in text and remote_rel in text
+

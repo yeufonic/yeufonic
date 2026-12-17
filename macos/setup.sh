@@ -21,7 +21,8 @@
 #                       with turbo LoRA); --no-fibo none.  Asked and kept as --pictures is.
 #   ... --loras         41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB); --no-loras none.
 #                       Asked and kept as --pictures is.
-#   ... --voices        recorded voices: the voice service (RVC and a BS-Roformer separator) in a Python of its
+#   ... --voices        recorded voices: the voice service (Applio RVC and BS-Roformer) in a Python of its own;
+#   ... --voice-refinegan   RefineGAN 32k + Spin-v2 voice trainer models (674 MB); --no-voice-refinegan skips them.
 #                       own, about 1.1 GB of models and 1.5 GB of packages; --no-voices none.  Asked and kept
 #                       as --pictures is.
 #   ... --demos         Starter Pack: curated demo takes in a "Starter Pack" space with artwork, mastering
@@ -51,6 +52,7 @@ PICTURES=""
 FIBO=""
 LORAS=""
 VOICES=""
+VOICE_REFINEGAN=""
 DEMOS=""
 REINSTALL=0
 CLICK_TRACK=""
@@ -72,6 +74,8 @@ while [ $# -gt 0 ]; do
     --no-loras) LORAS=no; shift ;;
     --voices) VOICES=yes; shift ;;
     --no-voices) VOICES=no; shift ;;
+    --voice-refinegan) VOICE_REFINEGAN=yes; shift ;;
+    --no-voice-refinegan) VOICE_REFINEGAN=no; shift ;;
     --demos) DEMOS=yes; shift ;;
     --no-demos) DEMOS=no; shift ;;
     --reinstall) REINSTALL=1; shift ;;
@@ -130,10 +134,10 @@ ENGINE_TORCH="torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0"
 # The app's own torch, for stems on the CPU: the version the app container and the Windows
 # app run.
 APP_TORCH="torch==2.9.1 torchaudio==2.9.1"
-# Recorded voices: RVC, MIT, driven by its scripts' argument positions, so pinned as voice/Dockerfile and
-# windows/setup.ps1 pin it, in a Python of its own (it pins an older transformers, numpy and librosa than the
-# engine's) with the torch the Windows voice service runs.  The macOS wheels carry Metal.
-RVC_COMMIT=81eed5e8f68b6bed1789f682fe78cdd324495afc
+# Recorded voices: Applio (RVC v2), MIT, pinned as voice/Dockerfile and windows/setup.ps1 pin it, in a Python
+# of its own (it pins an older transformers, numpy and librosa than the engine's) with the torch the Windows
+# voice service runs.  The macOS wheels carry Metal.
+RVC_COMMIT=a8e5ad43c4c47f6251b696740bb4c1e64410a65d
 VOICE_PYTHON=3.12
 VOICE_TORCH="torch==2.7.1 torchaudio==2.7.1"
 # The yue2.cpp engine (--engine yue2cpp): yue2.cpp's server and stable-diffusion.cpp's, built for macOS 14 by
@@ -346,20 +350,28 @@ LIST
 # dir|file|bytes|sha256|url|copy: what the voice service reads, as windows/setup.ps1 and scripts/fetch-models.sh --voice
 # fetch it (tests/test_macos.py holds the lists together), with an unchanged copy of each, tried first: a pre-release
 # of Yeufonic's own (the originals are single accounts).  Only when chosen.
-RVC_HF=$HF/lj1995/VoiceConversionWebUI/resolve/main
+APPLIO_HF=$HF/IAHispano/Applio/resolve/main/Resources
 PYMSS_HF=$HF/baicai1145/pymss/resolve/main/vocal/vocal_extraction
-VOICE_COPIES=https://github.com/yeufonic/yeufonic/releases/download/voice-models-1
+VOICE_COPIES=$HF/pshields/yeufonic-voice-models/resolve/main
 voice_list() {
   cat <<LIST
-assets/hubert_base|config.json|1492|0346950779dfb7f9316fa74ed846e2b8a22a08eedfdc5387b73f327cb1a4a7cf|$RVC_HF/hubert_base/config.json|$VOICE_COPIES/hubert_base.config.json
-assets/hubert_base|preprocessor_config.json|225|7c1976a680fb7acc757cd36fb08eef878fa36c70b4c9d2d595df9c608bbbbf0e|$RVC_HF/hubert_base/preprocessor_config.json|$VOICE_COPIES/hubert_base.preprocessor_config.json
-assets/hubert_base|pytorch_model.bin|189206711|cc8c20f4b90a520757260197a3ff2505705a7adbd20ad9eeaa4e1a9b38442ef5|$RVC_HF/hubert_base/pytorch_model.bin|$VOICE_COPIES/hubert_base.pytorch_model.bin
-assets/rmvpe|rmvpe.pt|181184272|6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193|$RVC_HF/rmvpe.pt|$VOICE_COPIES/rmvpe.pt
-assets/pretrained_v2|f0G48k.pth|75465569|b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4|$RVC_HF/pretrained_v2/f0G48k.pth|$VOICE_COPIES/f0G48k.pth
-assets/pretrained_v2|f0D48k.pth|142875703|2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748|$RVC_HF/pretrained_v2/f0D48k.pth|$VOICE_COPIES/f0D48k.pth
-assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.ckpt|639331213|5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.ckpt|$VOICE_COPIES/model_bs_roformer_ep_317_sdr_12.9755.ckpt
-assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.yaml|2279|3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.yaml|$VOICE_COPIES/model_bs_roformer_ep_317_sdr_12.9755.yaml
-.|mute.zip|312273|ee948e85213e4ed2f2ba2f8dfcee810bfd0b63131d91450e920bbe1cbd0321d0|$RVC_HF/mute.zip|$VOICE_COPIES/mute.zip
+assets/embedders/contentvec|config.json|1388|2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b|$APPLIO_HF/embedders/contentvec/config.json|$VOICE_COPIES/embedders/contentvec/config.json
+assets/embedders/contentvec|pytorch_model.bin|378342945|d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e|$APPLIO_HF/embedders/contentvec/pytorch_model.bin|$VOICE_COPIES/embedders/contentvec/pytorch_model.bin
+assets/predictors|fcpe.pt|43362881|8544427eebbf2baef6213cc9a05057e46961617a8e5bd96975a0d42da6a09059|$APPLIO_HF/predictors/fcpe.pt|$VOICE_COPIES/predictors/fcpe.pt
+assets/predictors|rmvpe.pt|181184272|6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193|$APPLIO_HF/predictors/rmvpe.pt|$VOICE_COPIES/predictors/rmvpe.pt
+assets/pretraineds/hifi-gan|f0G48k.pth|75465569|b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4|$APPLIO_HF/pretrained_v2/f0G48k.pth|$VOICE_COPIES/pretrained_v2/f0G48k.pth
+assets/pretraineds/hifi-gan|f0D48k.pth|142875703|2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748|$APPLIO_HF/pretrained_v2/f0D48k.pth|$VOICE_COPIES/pretrained_v2/f0D48k.pth
+assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.ckpt|639331213|5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.ckpt|$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt
+assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.yaml|2279|3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.yaml|$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml
+LIST
+}
+
+voice_refinegan_list() {
+  cat <<LIST
+assets/embedders/spin-v2|config.json|1492|8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61|$APPLIO_HF/embedders/spin-v2/config.json|$VOICE_COPIES/embedders/spin-v2/config.json
+assets/embedders/spin-v2|pytorch_model.bin|378356791|9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823|$APPLIO_HF/embedders/spin-v2/pytorch_model.bin|$VOICE_COPIES/embedders/spin-v2/pytorch_model.bin
+assets/pretraineds/refinegan|f0G32k.pth|140604497|daad0a22ade3a1f206a65432ffe1705d090631b856d46781a8703e4ce0203484|$APPLIO_HF/refinegan/f0G32k.pth|$VOICE_COPIES/refinegan/f0G32k.pth
+assets/pretraineds/refinegan|f0D32k.pth|188166756|3156102c0578a5c4a426a00e454abff274f287f4146c9db757546d36544296f7|$APPLIO_HF/refinegan/f0D32k.pth|$VOICE_COPIES/refinegan/f0D32k.pth
 LIST
 }
 soundfont_list() {
@@ -601,6 +613,30 @@ fi
 [ "$VOICES" = yes ] || VOICES=no
 say "Recorded voices: $VOICES"
 
+ask_voice_refinegan() {
+  say ""
+  say "RefineGAN 32k voice trainer (optional)"
+  say "  Spin-v2 embedder + RefineGAN 32k vocoder for higher-clarity Recorded voice training (674 MB; you can also download them in-app later)."
+  say "  To install later, quit Yeufonic and run in Terminal:"
+  say "    bash $(printf '%q' "$HERE/setup.sh") --voice-refinegan"
+  printf 'Include RefineGAN 32k voice trainer models? [y/N] '
+  local answer=""
+  read -r answer || answer=""
+  case "$answer" in [yY]*) VOICE_REFINEGAN=yes ;; *) VOICE_REFINEGAN=no ;; esac
+}
+if [ -n "$VOICE_REFINEGAN" ]; then
+  [ "$CHECK_ONLY" -eq 1 ] || echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"
+elif [ -f "$STATE/voice-refinegan" ]; then
+  VOICE_REFINEGAN="$(cat "$STATE/voice-refinegan")"
+elif [ "$VOICES" = yes ] && [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
+  ask_voice_refinegan
+  echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"
+else
+  VOICE_REFINEGAN=no
+fi
+[ "$VOICE_REFINEGAN" = yes ] || VOICE_REFINEGAN=no
+say "RefineGAN 32k voice trainer: $VOICE_REFINEGAN"
+
 ask_demos() {
   say ""
   say "Starter Pack (optional demo songs)"
@@ -768,6 +804,14 @@ EOF
       [ -f "$INSTALL_DIR/voice/models/$dir/$file" ] || NEED=$((NEED + size))
     done <<EOF
 $(voice_list)
+EOF
+  fi
+  if [ "$VOICE_REFINEGAN" = yes ]; then
+    while IFS='|' read -r dir file size sha url copy; do
+      [ -z "$file" ] && continue
+      [ -f "$INSTALL_DIR/voice/models/$dir/$file" ] || NEED=$((NEED + size))
+    done <<EOF
+$(voice_refinegan_list)
 EOF
   fi
   NEED=$((NEED + 1700000000))   # Whisper and demucs, for the app
@@ -1105,18 +1149,18 @@ if [ "$ROFORMER" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
     get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
       "$MODELS/roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt" 639331213 \
       "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa" \
-      "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+      "$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
   fi
   get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
     "$MODELS/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" 913096801 \
     "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813" \
-    "$HF/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+    "$VOICE_COPIES/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
 fi
 
 # ----------------------------------------------------------- recorded voices
-# The voice service runs in a Python of its own, with RVC beside it, RVC's assets and logs folders linked into
-# voice/models (so a new RVC commit leaves them in place), and voice/rvc-mps.patch applied, which lets RVC train and
-# sing on Apple's GPU when the service asks it to.  The service itself comes with the app; the launcher starts it.
+# The voice service runs in a Python of its own, with Applio beside it, Applio's rvc/models linked into
+# voice/models/assets (leaving Applio's own assets/ and logs/mute* intact, and writing per-voice runs to
+# voice/models/logs).  The service itself comes with the app; the launcher starts it on Apple's GPU.
 if [ "$VOICES" = yes ]; then
   step "Recorded voices (the voice service)"
   VOICE_DIR="$INSTALL_DIR/voice"
@@ -1124,22 +1168,20 @@ if [ "$VOICES" = yes ]; then
   VOICE_MODELS="$VOICE_DIR/models"
   VOICE_VENV="$VOICE_DIR/venv"
   mkdir -p "$VOICE_MODELS/assets" "$VOICE_MODELS/logs"
-  RVC_MARK="rvc-${RVC_COMMIT:0:12}-$(sha_of "$STUDIO/voice/rvc-mps.patch" | cut -c1-12)"
-  if ! is_done "$RVC_MARK" || [ ! -d "$RVC_DIR/infer" ]; then
-    # The links go first, on their own: replacing the folder must not follow one into the models.
-    for link in assets logs; do
-      if [ -L "$RVC_DIR/$link" ]; then unlink "$RVC_DIR/$link"; fi
+  RVC_MARK="rvc-${RVC_COMMIT:0:12}"
+  if ! is_done "$RVC_MARK" || [ ! -f "$RVC_DIR/core.py" ]; then
+    # Any old links go first, on their own: replacing the folder must not follow one into the models.
+    for link in assets logs rvc/models; do
+      [ -L "$RVC_DIR/$link" ] && unlink "$RVC_DIR/$link"
     done
-    get_commit yeufonic/Retrieval-based-Voice-Conversion-WebUI "$RVC_COMMIT" "$RVC_DIR" RVC-Project/Retrieval-based-Voice-Conversion-WebUI
-    patch -p1 -s -d "$RVC_DIR" < "$STUDIO/voice/rvc-mps.patch" || stop_setup "RVC could not be patched for this Mac's GPU"
+    get_commit IAHispano/Applio "$RVC_COMMIT" "$RVC_DIR"
     mark_done "$RVC_MARK"
   fi
-  for link in assets logs; do
-    if [ ! -L "$RVC_DIR/$link" ]; then
-      rm -rf "${RVC_DIR:?}/${link:?}"
-      ln -s "$VOICE_MODELS/$link" "$RVC_DIR/$link"
-    fi
-  done
+  if [ ! -L "$RVC_DIR/rvc/models" ]; then
+    mkdir -p "$RVC_DIR/rvc"
+    rm -rf "${RVC_DIR:?}/rvc/models"
+    ln -s "$VOICE_MODELS/assets" "$RVC_DIR/rvc/models"
+  fi
   VOICE_MARK="voice-env-$(sha_of "$STUDIO/voice/requirements.txt" | cut -c1-12)"
   if ! is_done "$VOICE_MARK" || [ ! -x "$VOICE_VENV/bin/python" ]; then
     if ! is_done "python-$VOICE_PYTHON"; then
@@ -1155,6 +1197,18 @@ if [ "$VOICES" = yes ]; then
     mark_done "$VOICE_MARK"
   fi
   if [ "$SKIP_MODELS" -eq 0 ]; then
+    for pair in \
+      "assets/rmvpe/rmvpe.pt:assets/predictors/rmvpe.pt" \
+      "assets/pretrained_v2/f0G48k.pth:assets/pretraineds/hifi-gan/f0G48k.pth" \
+      "assets/pretrained_v2/f0D48k.pth:assets/pretraineds/hifi-gan/f0D48k.pth"
+    do
+      old="$VOICE_MODELS/${pair%%:*}"
+      new="$VOICE_MODELS/${pair#*:}"
+      if [ ! -f "$new" ] && [ -s "$old" ]; then
+        mkdir -p "$(dirname "$new")"
+        ln "$old" "$new" 2>/dev/null || cp "$old" "$new"
+      fi
+    done
     while IFS='|' read -r dir file size sha url copy; do
       [ -z "$file" ] && continue
       mkdir -p "$VOICE_MODELS/$dir"
@@ -1163,10 +1217,19 @@ if [ "$VOICES" = yes ]; then
 $(voice_list)
 EOF
     mkdir -p "$VOICE_MODELS/assets/weights" "$VOICE_MODELS/assets/indices"
-    if [ ! -d "$VOICE_MODELS/logs/mute/0_gt_wavs" ]; then
-      unzip -o -q "$VOICE_MODELS/mute.zip" -d "$VOICE_MODELS/logs"
-    fi
   fi
+fi
+
+if [ "$VOICE_REFINEGAN" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
+  step "RefineGAN 32k voice trainer models"
+  VOICE_MODELS="$INSTALL_DIR/voice/models"
+  while IFS='|' read -r dir file size sha url copy; do
+    [ -z "$file" ] && continue
+    mkdir -p "$VOICE_MODELS/$dir"
+    get_verified "$url" "$VOICE_MODELS/$dir/$file" "$size" "$sha" "$copy"
+  done <<EOF
+$(voice_refinegan_list)
+EOF
 fi
 
 # -------------------------------------------------------------- starter pack

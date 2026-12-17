@@ -27,7 +27,8 @@
 #                      flux3 (FLUX 3 klein GGUF, yue2.cpp only, FLUX Kommunity License, ~9.0 GB) or
 #                      fibo2 (FIBO 2.0, ComfyUI only, CC BY-NC 4.0 non-commercial). Implies --pictures.
 #   --loras            41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB); --no-loras none.
-#   --voices           recorded voices (RVC + BS-Roformer in Python 3.12, ~1.1 GB models + ~3 GB packages);
+#   --voices           recorded voices (Applio RVC + BS-Roformer in Python 3.12, ~1.4 GB models + ~3 GB packages);
+#   --voice-refinegan  RefineGAN 32k + Spin-v2 voice trainer models (674 MB); --no-voice-refinegan skips them.
 #                      --no-voices none.
 #   --demos            Starter Pack (curated demo takes in a "Starter Pack" space with artwork, mastering
 #                      settings, cover recording, voice and style LoRAs, ~1.7 GB); --no-demos none.
@@ -60,6 +61,7 @@ PICTURES=""
 PICTURE_MODEL=""
 LORAS=""
 VOICES=""
+VOICE_REFINEGAN=""
 DEMOS=""
 REINSTALL=0
 CLICK_TRACK=""
@@ -91,6 +93,8 @@ while [ $# -gt 0 ]; do
     --no-loras) LORAS=no; shift ;;
     --voices) VOICES=yes; shift ;;
     --no-voices) VOICES=no; shift ;;
+    --voice-refinegan) VOICE_REFINEGAN=yes; shift ;;
+    --no-voice-refinegan) VOICE_REFINEGAN=no; shift ;;
     --demos) DEMOS=yes; shift ;;
     --no-demos) DEMOS=no; shift ;;
     --reinstall) REINSTALL=1; shift ;;
@@ -176,7 +180,7 @@ fi
 # Same commits as engine/Dockerfile, windows/setup.ps1 and macos/setup.sh.
 COMFY_COMMIT=bb878b9ee35274e67931634ba9e8c338f8c06035
 TRAINER_COMMIT=32b1d423e9252434ca8345cefcf0b698693b672c
-RVC_COMMIT=81eed5e8f68b6bed1789f682fe78cdd324495afc
+RVC_COMMIT=a8e5ad43c4c47f6251b696740bb4c1e64410a65d
 PYTHON=3.13
 VOICE_PYTHON=3.12
 
@@ -407,20 +411,28 @@ arabmaqamrock_v3.txt|272|facab3fc4b647dc689824e8956deae9e691a065799f3dce6f08ea38
 LIST
 }
 
-RVC_HF=$HF/lj1995/VoiceConversionWebUI/resolve/main
+APPLIO_HF=$HF/IAHispano/Applio/resolve/main/Resources
 PYMSS_HF=$HF/baicai1145/pymss/resolve/main/vocal/vocal_extraction
-VOICE_COPIES=https://github.com/yeufonic/yeufonic/releases/download/voice-models-1
+VOICE_COPIES=$HF/pshields/yeufonic-voice-models/resolve/main
 voice_list() {
   cat <<LIST
-assets/hubert_base|config.json|1492|0346950779dfb7f9316fa74ed846e2b8a22a08eedfdc5387b73f327cb1a4a7cf|$RVC_HF/hubert_base/config.json|$VOICE_COPIES/hubert_base.config.json
-assets/hubert_base|preprocessor_config.json|225|7c1976a680fb7acc757cd36fb08eef878fa36c70b4c9d2d595df9c608bbbbf0e|$RVC_HF/hubert_base/preprocessor_config.json|$VOICE_COPIES/hubert_base.preprocessor_config.json
-assets/hubert_base|pytorch_model.bin|189206711|cc8c20f4b90a520757260197a3ff2505705a7adbd20ad9eeaa4e1a9b38442ef5|$RVC_HF/hubert_base/pytorch_model.bin|$VOICE_COPIES/hubert_base.pytorch_model.bin
-assets/rmvpe|rmvpe.pt|181184272|6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193|$RVC_HF/rmvpe.pt|$VOICE_COPIES/rmvpe.pt
-assets/pretrained_v2|f0G48k.pth|75465569|b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4|$RVC_HF/pretrained_v2/f0G48k.pth|$VOICE_COPIES/f0G48k.pth
-assets/pretrained_v2|f0D48k.pth|142875703|2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748|$RVC_HF/pretrained_v2/f0D48k.pth|$VOICE_COPIES/f0D48k.pth
-assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.ckpt|639331213|5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.ckpt|$VOICE_COPIES/model_bs_roformer_ep_317_sdr_12.9755.ckpt
-assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.yaml|2279|3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.yaml|$VOICE_COPIES/model_bs_roformer_ep_317_sdr_12.9755.yaml
-.|mute.zip|312273|ee948e85213e4ed2f2ba2f8dfcee810bfd0b63131d91450e920bbe1cbd0321d0|$RVC_HF/mute.zip|$VOICE_COPIES/mute.zip
+assets/embedders/contentvec|config.json|1388|2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b|$APPLIO_HF/embedders/contentvec/config.json|$VOICE_COPIES/embedders/contentvec/config.json
+assets/embedders/contentvec|pytorch_model.bin|378342945|d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e|$APPLIO_HF/embedders/contentvec/pytorch_model.bin|$VOICE_COPIES/embedders/contentvec/pytorch_model.bin
+assets/predictors|fcpe.pt|43362881|8544427eebbf2baef6213cc9a05057e46961617a8e5bd96975a0d42da6a09059|$APPLIO_HF/predictors/fcpe.pt|$VOICE_COPIES/predictors/fcpe.pt
+assets/predictors|rmvpe.pt|181184272|6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193|$APPLIO_HF/predictors/rmvpe.pt|$VOICE_COPIES/predictors/rmvpe.pt
+assets/pretraineds/hifi-gan|f0G48k.pth|75465569|b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4|$APPLIO_HF/pretrained_v2/f0G48k.pth|$VOICE_COPIES/pretrained_v2/f0G48k.pth
+assets/pretraineds/hifi-gan|f0D48k.pth|142875703|2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748|$APPLIO_HF/pretrained_v2/f0D48k.pth|$VOICE_COPIES/pretrained_v2/f0D48k.pth
+assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.ckpt|639331213|5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.ckpt|$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt
+assets/pymss/vocal/vocal_extraction|model_bs_roformer_ep_317_sdr_12.9755.yaml|2279|3dae086b481bc6adecccb6bdfd2386ffd78708e11c221876a146972cab5b2afe|$PYMSS_HF/model_bs_roformer_ep_317_sdr_12.9755.yaml|$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.yaml
+LIST
+}
+
+voice_refinegan_list() {
+  cat <<LIST
+assets/embedders/spin-v2|config.json|1492|8d3fbf68edffae2afafaa9083002fdb53a8ccc5fe1c0b6af5f0db1bd9f7fad61|$APPLIO_HF/embedders/spin-v2/config.json|$VOICE_COPIES/embedders/spin-v2/config.json
+assets/embedders/spin-v2|pytorch_model.bin|378356791|9a9ac0be326057b17607a988be497793817f8274e987cf691a1b61192510f823|$APPLIO_HF/embedders/spin-v2/pytorch_model.bin|$VOICE_COPIES/embedders/spin-v2/pytorch_model.bin
+assets/pretraineds/refinegan|f0G32k.pth|140604497|daad0a22ade3a1f206a65432ffe1705d090631b856d46781a8703e4ce0203484|$APPLIO_HF/refinegan/f0G32k.pth|$VOICE_COPIES/refinegan/f0G32k.pth
+assets/pretraineds/refinegan|f0D32k.pth|188166756|3156102c0578a5c4a426a00e454abff274f287f4146c9db757546d36544296f7|$APPLIO_HF/refinegan/f0D32k.pth|$VOICE_COPIES/refinegan/f0D32k.pth
 LIST
 }
 
@@ -1231,6 +1243,7 @@ say "Style LoRAs: $LORAS"
 
 # 6. Recorded voices
 SAVED_VOICES=""
+VOICE_REFINEGAN=""
 [ -f "$STATE/voices" ] && SAVED_VOICES="$(cat "$STATE/voices")"
 if [ -n "$VOICES" ]; then
   :
@@ -1247,6 +1260,25 @@ elif [ -n "$SAVED_VOICES" ]; then
 fi
 [ "$VOICES" = yes ] || VOICES=no
 say "Recorded voices: $VOICES"
+
+# 6b. RefineGAN 32k voice trainer (optional, defaults to no; can also be downloaded in-app later).
+SAVED_VOICE_REFINEGAN=""
+[ -f "$STATE/voice-refinegan" ] && SAVED_VOICE_REFINEGAN="$(cat "$STATE/voice-refinegan")"
+if [ -n "$VOICE_REFINEGAN" ]; then
+  :
+elif [ -n "$SAVED_VOICE_REFINEGAN" ] && [ "$RECONFIGURE" -eq 0 ]; then
+  VOICE_REFINEGAN="$SAVED_VOICE_REFINEGAN"
+elif [ "$VOICES" = yes ] && [ "$INTERACTIVE" -eq 1 ]; then
+  def_refinegan="${SAVED_VOICE_REFINEGAN:-no}"
+  say ""
+  say "RefineGAN 32k voice trainer (optional)"
+  say "  Spin-v2 embedder + RefineGAN 32k vocoder for higher-clarity voice training (674 MB; you can also download in-app later)."
+  ask_yes_no VOICE_REFINEGAN 'Include RefineGAN 32k voice trainer models?' "$def_refinegan"
+elif [ -n "$SAVED_VOICE_REFINEGAN" ]; then
+  VOICE_REFINEGAN="$SAVED_VOICE_REFINEGAN"
+fi
+[ "$VOICE_REFINEGAN" = yes ] || VOICE_REFINEGAN=no
+say "RefineGAN 32k voice trainer: $VOICE_REFINEGAN"
 
 # 7. Starter Pack (demo songs): defaults to yes (skipped when the same pack_id is already installed).
 SAVED_DEMOS=""
@@ -1414,6 +1446,14 @@ EOF
       [ -f "$INSTALL_DIR/voice/models/$dir/$file" ] || NEED=$((NEED + size))
     done <<EOF
 $(voice_list)
+EOF
+  fi
+  if [ "$VOICE_REFINEGAN" = yes ]; then
+    while IFS='|' read -r dir file size sha url copy; do
+      [ -z "$file" ] && continue
+      [ -f "$INSTALL_DIR/voice/models/$dir/$file" ] || NEED=$((NEED + size))
+    done <<EOF
+$(voice_refinegan_list)
 EOF
   fi
   NEED=$((NEED + 3300000000))   # app Whisper + engine Whisper + demucs
@@ -1841,12 +1881,12 @@ if [ "$ROFORMER" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
     get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
       "$MODELS/roformer/model_bs_roformer_ep_317_sdr_12.9755.ckpt" 639331213 \
       "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa" \
-      "https://github.com/yeufonic/yeufonic/releases/download/voice-models-1/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+      "$VOICE_COPIES/pymss/vocal/vocal_extraction/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
   fi
   get_verified "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" \
     "$MODELS/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt" 913096801 \
     "1de20d459332fe8869aeb01327a31df0032262706e1365114e852dc271779813" \
-    "$HF/Politrees/UVR_resources/resolve/main/models/Roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+    "$VOICE_COPIES/roformer/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
 fi
 
 # ----------------------------------------------------------- recorded voices
@@ -1858,19 +1898,18 @@ if [ "$VOICES" = yes ]; then
   VOICE_VENV="$VOICE_DIR/venv"
   mkdir -p "$VOICE_MODELS/assets" "$VOICE_MODELS/logs"
   RVC_MARK="rvc-${RVC_COMMIT:0:12}"
-  if ! is_done "$RVC_MARK" || [ ! -d "$RVC_DIR/infer" ]; then
-    for link in assets logs; do
+  if ! is_done "$RVC_MARK" || [ ! -f "$RVC_DIR/core.py" ]; then
+    for link in assets logs rvc/models; do
       [ -L "$RVC_DIR/$link" ] && unlink "$RVC_DIR/$link"
     done
-    get_commit yeufonic/Retrieval-based-Voice-Conversion-WebUI "$RVC_COMMIT" "$RVC_DIR" RVC-Project/Retrieval-based-Voice-Conversion-WebUI
+    get_commit IAHispano/Applio "$RVC_COMMIT" "$RVC_DIR"
     mark_done "$RVC_MARK"
   fi
-  for link in assets logs; do
-    if [ ! -L "$RVC_DIR/$link" ]; then
-      rm -rf "${RVC_DIR:?}/${link:?}"
-      ln -s "$VOICE_MODELS/$link" "$RVC_DIR/$link"
-    fi
-  done
+  if [ ! -L "$RVC_DIR/rvc/models" ]; then
+    mkdir -p "$RVC_DIR/rvc"
+    rm -rf "${RVC_DIR:?}/rvc/models"
+    ln -s "$VOICE_MODELS/assets" "$RVC_DIR/rvc/models"
+  fi
   VOICE_CUDA=cu126
   [ "$DRIVER_MAJOR" -ge 570 ] && VOICE_CUDA=cu128
   VOICE_MARK="voice-env-$VOICE_CUDA-$(sha_of "$STUDIO/voice/requirements.txt" | cut -c1-12)"
@@ -1889,20 +1928,43 @@ if [ "$VOICES" = yes ]; then
     mark_done "$VOICE_MARK"
   fi
   if [ "$SKIP_MODELS" -eq 0 ]; then
+    for pair in \
+      "assets/rmvpe/rmvpe.pt:assets/predictors/rmvpe.pt" \
+      "assets/pretrained_v2/f0G48k.pth:assets/pretraineds/hifi-gan/f0G48k.pth" \
+      "assets/pretrained_v2/f0D48k.pth:assets/pretraineds/hifi-gan/f0D48k.pth"
+    do
+      old="$VOICE_MODELS/${pair%%:*}"
+      new="$VOICE_MODELS/${pair#*:}"
+      if [ ! -f "$new" ] && [ -s "$old" ]; then
+        mkdir -p "$(dirname "$new")"
+        ln "$old" "$new" 2>/dev/null || cp "$old" "$new"
+      fi
+    done
     v_idx=0
     while IFS='|' read -r dir file size sha url copy; do
       [ -z "$file" ] && continue
       v_idx=$((v_idx + 1))
       mkdir -p "$VOICE_MODELS/$dir"
-      get_verified "$url" "$VOICE_MODELS/$dir/$file" "$size" "$sha" "$copy" "[$v_idx/9]"
+      get_verified "$url" "$VOICE_MODELS/$dir/$file" "$size" "$sha" "$copy" "[$v_idx/8]"
     done <<EOF
 $(voice_list)
 EOF
     mkdir -p "$VOICE_MODELS/assets/weights" "$VOICE_MODELS/assets/indices"
-    if [ ! -d "$VOICE_MODELS/logs/mute/0_gt_wavs" ] || [ "$FORCE_DOWNLOADS" -eq 1 ]; then
-      extract_zip "$VOICE_MODELS/mute.zip" "$VOICE_MODELS/logs"
-    fi
   fi
+fi
+
+if [ "$VOICE_REFINEGAN" = yes ] && [ "$SKIP_MODELS" -eq 0 ]; then
+  step "RefineGAN 32k voice trainer models"
+  VOICE_MODELS="$INSTALL_DIR/voice/models"
+  vr_idx=0
+  while IFS='|' read -r dir file size sha url copy; do
+    [ -z "$file" ] && continue
+    vr_idx=$((vr_idx + 1))
+    mkdir -p "$VOICE_MODELS/$dir"
+    get_verified "$url" "$VOICE_MODELS/$dir/$file" "$size" "$sha" "$copy" "[$vr_idx/4]"
+  done <<EOF
+$(voice_refinegan_list)
+EOF
 fi
 
 # -------------------------------------------------------------- starter pack
@@ -2139,6 +2201,7 @@ echo "$PICTURES" > "$STATE/pictures"
 echo "$PICTURE_MODEL" > "$STATE/picture-model"
 echo "$LORAS" > "$STATE/loras"
 echo "$VOICES" > "$STATE/voices"
+echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"
 echo "$DEMOS" > "$STATE/demos"
 
 # Activate the chosen local picture model in the app's Settings database when it already exists

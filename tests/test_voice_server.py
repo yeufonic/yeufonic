@@ -60,7 +60,7 @@ def test_training_separates_each_recording_then_runs_the_steps(server, tmp_path,
     with pytest.raises(RuntimeError, match="stop here"):
         server.train(job, "v1", sources, True, 2, minutes=0.05)     # 3 s of singing, shared across two songs
     assert separated == ["one.flac", "two.flac"]
-    assert steps == ["preprocess.py"]
+    assert steps == ["core.py"]
     staged = sorted((tmp_path / "voices" / "v1" / "work" / "trainset").iterdir())
     assert [p.name for p in staged] == ["000.wav", "001.wav"]
     assert all(abs(soundfile.info(str(p)).duration - 1.5) < 0.1 for p in staged)
@@ -98,12 +98,11 @@ def test_the_converted_vocal_is_lifted_to_the_rendered_ones_presence_and_level(s
     assert abs(20 * np.log10(server._loudness(settled, rate) / server._loudness(bright, rate))) < 1.5
 
 
-def test_on_a_mac_the_gpu_steps_run_on_apples_gpu_and_the_pitch_and_content_steps_on_the_cpu(tmp_path, monkeypatch):
+def test_on_a_mac_mps_fallback_is_enabled_and_extract_follows_preprocess(tmp_path, monkeypatch):
     np = pytest.importorskip("numpy")
     soundfile = pytest.importorskip("soundfile")
-    for key in ("RVC_TRAIN_DEVICE", "RVC_INFER_DEVICE", "PYTORCH_ENABLE_MPS_FALLBACK"):
-        monkeypatch.setenv(key, "")      # so that what the service sets is taken away again afterwards
-        monkeypatch.delenv(key)
+    monkeypatch.setenv("PYTORCH_ENABLE_MPS_FALLBACK", "")
+    monkeypatch.delenv("PYTORCH_ENABLE_MPS_FALLBACK")
     monkeypatch.setenv("VOICE_DEVICE", "mps")
     monkeypatch.setenv("VOICES_DIR", str(tmp_path / "voices"))
     spec = importlib.util.spec_from_file_location("voice_server_mac", SERVER)
@@ -113,7 +112,6 @@ def test_on_a_mac_the_gpu_steps_run_on_apples_gpu_and_the_pitch_and_content_step
     monkeypatch.setattr(module, "ASSETS", tmp_path / "assets")
     import os
     assert module.DEVICE == "mps"
-    assert os.environ["RVC_TRAIN_DEVICE"] == os.environ["RVC_INFER_DEVICE"] == "mps"
     assert os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] == "1"
     source = tmp_path / "one.flac"
     source.write_bytes(b"audio")
@@ -123,7 +121,12 @@ def test_on_a_mac_the_gpu_steps_run_on_apples_gpu_and_the_pitch_and_content_step
 
     def run(args, job=None, log=None):
         commands.append(args)
-        if pathlib.Path(args[0]).name == "extract_hubert_feature.py":
+        if args[:2] == ["core.py", "preprocess"]:
+            sliced = module.LOGS / "v-v1" / "sliced_audios"
+            sliced.mkdir(parents=True, exist_ok=True)
+            for i in range(3):
+                soundfile.write(str(sliced / f"0_{i}.wav"), tone[:4410], 44100)
+        elif args[:2] == ["core.py", "extract"]:
             raise RuntimeError("stop here")
 
     monkeypatch.setattr(module, "run", run)
@@ -131,12 +134,12 @@ def test_on_a_mac_the_gpu_steps_run_on_apples_gpu_and_the_pitch_and_content_step
     monkeypatch.setattr(module, "separate", lambda src, out: (src, src))
     with pytest.raises(RuntimeError, match="stop here"):
         module.train({"state": "running"}, "v1", [str(source)], True, 2, minutes=0.05)
-    f0, hubert = commands[1], commands[2]
-    assert f0[:2] == ["train/dataset/extract_f0.py", "cpu"] and f0[-1] == "rmvpe"
-    assert hubert[1] == "cpu"
+    prep, extract = commands[0], commands[1]
+    assert prep[:2] == ["core.py", "preprocess"]
+    assert extract[:2] == ["core.py", "extract"] and "rmvpe" in extract
     monkeypatch.setattr(module, "run", lambda args, job=None, log=None: commands.append(args))
     with pytest.raises(RuntimeError):
-        real_separate(source, tmp_path / "sep")         # nothing written by the stand-in: the device is what matters
+        real_separate(source, tmp_path / "sep")
     assert commands[-1][commands[-1].index("--device") + 1] == "mps"
 
 
@@ -227,7 +230,7 @@ def _convert_fakes(server, monkeypatch, tmp_path, warm_fails=False):
         ran.append("separate script")
         return fake_separated(source, out_dir)
 
-    def sing_here(voice_id, vocals, sung, *args):
+    def sing_here(voice_id, vocals, sung, *args, **kwargs):
         ran.append("sing here")
         if warm_fails:
             raise RuntimeError("no card")
@@ -306,7 +309,7 @@ def test_mono_vocal_mix_preserves_unity_gain_and_stereo_vocal_keeps_channels(ser
     monkeypatch.setattr(server, "WARM_CONVERT", True)
     monkeypatch.setattr(server, "separate_here", lambda s, d: (vocals_in, backing_in))
     monkeypatch.setattr(server, "prepare_for_rvc", lambda v, d, tail_gate="standard": __import__("shutil").copy(v, d))
-    monkeypatch.setattr(server, "sing_here", lambda vid, v, s, *a: sf.write(str(s), current_sung["data"], rate, subtype="FLOAT"))
+    monkeypatch.setattr(server, "sing_here", lambda vid, v, s, *a, **k: sf.write(str(s), current_sung["data"], rate, subtype="FLOAT"))
     for name in ("gate_to_source", "shift_formants", "settle", "blend"):
         monkeypatch.setattr(server, name, lambda *a, **k: None)
     monkeypatch.setattr(server, "audition_free", lambda: None)
@@ -328,58 +331,97 @@ def test_mono_vocal_mix_preserves_unity_gain_and_stereo_vocal_keeps_channels(ser
     assert abs(float(np.max(np.abs(mixed_stereo[:, 1]))) - 0.2) < 0.015
 
 
-def test_rvc_chunk_timing_patch_eliminates_60s_boundary_drift(server):
+def test_migrate_legacy_models_links_identical_rvc_weights(server):
+    old_rmvpe = server.ASSETS / "rmvpe" / "rmvpe.pt"
+    old_g = server.ASSETS / "pretrained_v2" / "f0G48k.pth"
+    old_d = server.ASSETS / "pretrained_v2" / "f0D48k.pth"
+    for p, data in ((old_rmvpe, b"rmvpe"), (old_g, b"f0g48"), (old_d, b"f0d48")):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+    server._migrate_legacy_models()
+
+    assert (server.ASSETS / "predictors" / "rmvpe.pt").read_bytes() == b"rmvpe"
+    assert (server.ASSETS / "pretraineds" / "hifi-gan" / "f0G48k.pth").read_bytes() == b"f0g48"
+    assert (server.ASSETS / "pretraineds" / "hifi-gan" / "f0D48k.pth").read_bytes() == b"f0d48"
+
+
+def test_refinegan_requires_download_confirmation_before_training(server, tmp_path, monkeypatch):
+    missing = server.missing_optional_models(trainer="refinegan")
+    paths = [m["path"] for m in missing]
+    urls = {m["path"]: m["urls"] for m in missing}
+    assert "embedders/spin-v2/pytorch_model.bin" in paths
+    assert "pretraineds/refinegan/f0G32k.pth" in paths
+    assert urls["embedders/spin-v2/pytorch_model.bin"] == [
+        "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/embedders/spin-v2/pytorch_model.bin",
+        "https://huggingface.co/IAHispano/Applio/resolve/main/Resources/embedders/spin-v2/pytorch_model.bin",
+    ]
+    assert urls["pretraineds/refinegan/f0G32k.pth"] == [
+        "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/refinegan/f0G32k.pth",
+        "https://huggingface.co/IAHispano/Applio/resolve/main/Resources/refinegan/f0G32k.pth",
+    ]
+    assert urls["pretraineds/refinegan/f0D32k.pth"] == [
+        "https://huggingface.co/pshields/yeufonic-voice-models/resolve/main/refinegan/f0D32k.pth",
+        "https://huggingface.co/IAHispano/Applio/resolve/main/Resources/refinegan/f0D32k.pth",
+    ]
+    assert len(missing) == 4
+
+    with pytest.raises(server.NeedsDownloadError) as exc:
+        server.train({"state": "running"}, "v_ref", [str(tmp_path / "x.flac")], True, 2,
+                     trainer="refinegan", download_ok=False)
+    assert exc.value.payload["needs_download"] is True
+    assert exc.value.payload["size_mb"] > 600
+    assert len(exc.value.payload["files"]) == 4
+
+    # Fallback URL works when the primary mirror fails, with SHA-256 verification.
+    import hashlib
+    import io
+    import urllib.error
+    sample = b'{"ok":true}'
+    item = {
+        "path": "embedders/spin-v2/config.json",
+        "size_bytes": len(sample),
+        "sha256": hashlib.sha256(sample).hexdigest(),
+        "url": "https://mirror.invalid/config.json",
+        "urls": ["https://mirror.invalid/config.json", "https://fallback.invalid/config.json"],
+    }
+
+    def fake_urlopen(req, timeout=120):
+        if "mirror.invalid" in req.full_url:
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+        return io.BytesIO(sample)
+
+    monkeypatch.setattr(server.urllib.request, "urlopen", fake_urlopen)
+    server.download_optional_models([item])
+    assert (server.ASSETS / "embedders" / "spin-v2" / "config.json").read_bytes() == sample
+
+
+def test_detect_vocal_islands_and_convert_by_islands_keep_silence_quiet(server, monkeypatch, tmp_path):
     np = pytest.importorskip("numpy")
+    sf = pytest.importorskip("soundfile")
+    rate = 48000
+    t = np.arange(int(0.5 * rate)) / rate
+    burst = (0.3 * np.sin(2 * np.pi * 330.0 * t)).astype("float32")
+    silence = np.zeros(int(3.0 * rate), dtype="float32")
+    full = np.concatenate([burst, silence, burst])
+    prep = tmp_path / "prepared.wav"
+    sung = tmp_path / "sung.wav"
+    sf.write(str(prep), full, rate, subtype="FLOAT")
 
-    class FakePipeline:
-        def __init__(self):
-            self.sr = 16000
-            self.window = 160
-            self.x_pad = 3
-            self.t_pad = self.sr * self.x_pad          # 48000
-            self.t_pad_tgt = 48000 * self.x_pad        # 144000
-            self.t_pad2 = 2 * self.t_pad               # 96000
+    _, sr_out, islands = server.detect_vocal_islands(prep)
+    assert sr_out == rate and len(islands) == 2 and islands[0][1] < islands[1][0]
 
-        def vc(self, model, net_g, sid, audio0, pitch, pitchf, *args, **kwargs):
-            # Model HuBERT's 320-sample conv stride truncation: feats2 = 2 * ((L - 80) // 320).
-            feats2 = 2 * ((len(audio0) - 80) // 320)
-            p_len = min(len(audio0) // self.window, feats2)
-            spf = 48000 // 100
-            return np.ones(p_len * spf, dtype="float32")
+    calls = []
 
-        def pipeline_chunks(self, n_samples: int):
-            audio = np.zeros(n_samples, dtype="float32")
-            audio_pad = np.pad(audio, (self.t_pad, self.t_pad), mode="reflect")
-            p_total = len(audio_pad) // self.window
-            pitch = np.zeros((1, p_total), dtype="int64")
-            pitchf = np.zeros((1, p_total), dtype="float32")
-            opt_ts = [200 * self.window, 401 * self.window]  # chunk1=200 (even), chunk2=201 (odd)
-            s = 0
-            chunks = []
-            for t in opt_ts:
-                seg = self.vc(None, None, None,
-                              audio_pad[s : t + self.t_pad2 + self.window],
-                              pitch[:, s // self.window : (t + self.t_pad2) // self.window],
-                              pitchf[:, s // self.window : (t + self.t_pad2) // self.window]
-                              )[self.t_pad_tgt : -self.t_pad_tgt]
-                chunks.append(seg)
-                s = t
-            tail = self.vc(None, None, None,
-                           audio_pad[opt_ts[-1] :],
-                           pitch[:, opt_ts[-1] // self.window :],
-                           pitchf[:, opt_ts[-1] // self.window :]
-                           )[self.t_pad_tgt : -self.t_pad_tgt]
-            chunks.append(tail)
-            return chunks
+    def fake_convert(vc, audio_16k, *args, **kwargs):
+        calls.append(len(audio_16k))
+        return np.full(round(len(audio_16k) * rate / 16000), 0.25, dtype="float32"), rate
 
-    n_in = 401 * 160 + 32120  # 200f + 201f + 200.75f tail
-    unpatched = FakePipeline().pipeline_chunks(n_in)
-    assert len(unpatched[1]) == 200 * 480  # odd chunk dropped 1 frame (480 samples) before patch
-
-    server._patch_rvc_chunk_timing(FakePipeline)
-    server._patch_rvc_chunk_timing(FakePipeline)  # idempotent
-    patched = FakePipeline().pipeline_chunks(n_in)
-    assert len(patched[0]) == 200 * 480
-    assert len(patched[1]) == 201 * 480
-    assert len(patched[2]) == round(32120 * 48000 / 16000)
-    assert sum(len(c) for c in patched) == round(n_in * 48000 / 16000)
+    monkeypatch.setattr(server, "_applio_convert_array", fake_convert)
+    server._convert_by_islands(type("VC", (), {"tgt_sr": rate})(), prep, sung, None, 0, "fcpe", 0.75, 0.33, 0.25)
+    assert len(calls) == 2
+    out, out_rate = sf.read(str(sung), dtype="float32")
+    assert out_rate == rate and len(out) == len(full)
+    # Middle of the 3.0s silence gap stays near zero
+    mid = out[int(1.4 * rate) : int(2.6 * rate)]
+    assert float(np.max(np.abs(mid))) < 1e-4

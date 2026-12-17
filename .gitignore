@@ -33,6 +33,7 @@ logs/
 *.crt
 credentials.json
 secrets.json
+.hf_token
 
 # Audio and model binaries
 *.wav

@@ -200,6 +200,24 @@ def _trash_paths(space_id: str = TRASH_SPACE) -> tuple[int, list[Path]]:
     return len(trashed), paths
 
 
+def _voice_parts_paths() -> list[Path]:
+    """Kept voice/ folders beside live non-trash, non-jam takes."""
+    seen: set[Path] = set()
+    out: list[Path] = []
+    for take in rows("SELECT audio_path FROM takes WHERE audio_path IS NOT NULL AND space_id NOT IN (?, ?)",
+                     (TRASH_SPACE, JAM_SPACE)):
+        audio = Path(take["audio_path"])
+        vp = audio.parent / "voice"
+        try:
+            resolved = vp.resolve()
+        except OSError:
+            resolved = vp
+        if vp.is_dir() and inside(vp, config.TAKES_DIR) and resolved not in seen:
+            seen.add(resolved)
+            out.append(vp)
+    return out
+
+
 def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
     """Everything that could be given back, with what it is and what it costs.  Each carries its
     paths (under "_paths") for the removal; the page never sees those."""
@@ -296,6 +314,19 @@ def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
                 "consequence": "The voice keeps working. You can no longer listen to what it learned from until it "
                                "is trained again. Its own recordings are not touched.",
             })
+
+    voice_parts = _voice_parts_paths()
+    if voice_parts:
+        out.append({
+            "id": "voice-parts",
+            "title": "Separated voice halves kept for the Vocal Rack",
+            "bytes": sum(tree(p)[0] for p in voice_parts),
+            "files": sum(tree(p)[1] for p in voice_parts),
+            "_paths": voice_parts,
+            "blocked": busy.anywhere(),
+            "what": "Each recorded-voice take keeps its vocal and backing halves beside the take so the Mastering Rack can adjust vocal volume and effects live.",
+            "consequence": "The finished takes keep playing as before. Any Vocal Rack tweaks on those takes will need stems separated again to be heard or exported.",
+        })
 
     claimed: set[str] = set()
     for identity in rows("SELECT id, name, lora FROM identities ORDER BY name"):

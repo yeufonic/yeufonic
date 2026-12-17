@@ -8076,6 +8076,9 @@ async function runStems(downloadOk) {
       throw new Error((body && body.detail) || ('HTTP ' + res.status));
     }
     closeStemsModal();
+    if (target.kind === 'take' && window.Rack && typeof window.Rack.onStemsStarted === 'function') {
+      window.Rack.onStemsStarted(target.id);
+    }
     loadTakes();
     pollState();
   } catch (err) {
@@ -9703,6 +9706,15 @@ async function loadTakes() {
   State.takes = State.listed.concat(insideTakes());
   paintTakes();
   paintTakeChiclets();      // the chosen take may have a picture now
+  if (window.Rack && window.Rack.isOpen && window.Rack.currentTakeId) {
+    var rackTk = typeof takeById === 'function' ? takeById(window.Rack.currentTakeId) : null;
+    if (rackTk && rackTk.vocal_parts_ready && window.Rack.vocalPlayer &&
+        (!window.Rack.vocalPlayer.info || !window.Rack.vocalPlayer.info.available)) {
+      window.Rack.loadVocalPartsInfo(rackTk);
+    } else if (typeof window.Rack.syncVocalBar === 'function') {
+      window.Rack.syncVocalBar();
+    }
+  }
   var curPlayingId = State.playing || State.loadedId;
   if (curPlayingId && typeof takeById === 'function') {
     var curPlaying = takeById(curPlayingId);
@@ -20915,6 +20927,22 @@ function wire() {
     var inEditor = editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;
     var inArtwork = Boolean(window.ArtworkStudio && window.ArtworkStudio.isOpen() && !artBlocked);
     if (!inEditor && !inArtwork && document.querySelector('.modal:not(.hidden)')) { return; }
+    // M opens/closes the Mastering Rack from the editor (when not typing or blocked by Picture View / Visualizer).
+    if (inEditor && (event.key === 'm' || event.key === 'M') && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat &&
+        !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen)) {
+      if (window.Rack && window.Rack.isOpen) {
+        event.preventDefault();
+        window.Rack.toggle(false);
+        return;
+      }
+      var edTakeM = editorTake();
+      if (edTakeM && edTakeM.has_audio && window.Rack) {
+        event.preventDefault();
+        toggleEdMastering();
+        return;
+      }
+    }
     if (event.code === 'Space') {
       event.preventDefault();
       // The button last pressed is let go of: left with the focus, space would press it again as well,
@@ -23654,7 +23682,21 @@ function showVoiceNew() {
   suggest();
 }
 
-async function trainNewVoice() {
+async function confirmVoiceDownload(body, confirmLabel) {
+  var sz = (body && body.size_label) || '674 MB';
+  var names = Array.isArray(body && body.models) && body.models.length
+    ? body.models.map(function (m) { return m.label; }).join(' + ')
+    : 'RefineGAN 32k + Spin-v2';
+  return confirmModal({
+    title: t('Download voice weights ({size})?', { size: sz }),
+    message: t('This requires downloading {models} ({size}, one-time download). Models are saved locally and reused for future runs.', { models: names, size: sz }),
+    confirmText: confirmLabel || t('Download & train'),
+    cancelText: t('Cancel')
+  });
+}
+
+async function trainNewVoice(downloadOk) {
+  var okFlag = downloadOk === true;
   var status = $('vn-status');
   var form = new FormData();
   form.append('name', $('vn-name').value.trim());
@@ -23663,11 +23705,23 @@ async function trainNewVoice() {
     form.append('identity_id', $('vn-corpus').value);
     form.append('vocals_only', $('vn-vocals-only').checked ? 'true' : 'false');
   }
+  if (okFlag) { form.append('download_ok', 'true'); }
   $('vn-train').disabled = true;
   try {
-    var made = await api(corpus ? '/api/voices/from-identity' : '/api/voices/own', { method: 'POST', body: form });
+    var url = corpus ? '/api/voices/from-identity' : '/api/voices/own';
+    var res = await fetch(url, { method: 'POST', body: form });
+    var body = await res.json().catch(function () { return {}; });
+    if (res.status === 409 && body && body.needs_download && !okFlag) {
+      $('vn-train').disabled = false;
+      var approved = await confirmVoiceDownload(body, t('Download & train'));
+      if (approved) { return trainNewVoice(true); }
+      return;
+    }
+    if (!res.ok) {
+      throw new Error((body && body.detail) ? tr(String(body.detail)) : res.statusText);
+    }
     await loadVoices();
-    showVoice(made.id);
+    showVoice(body.id);
     if (corpus) { toast(t('Training that voice: it can take an hour, and waits for the songs ahead of it.')); }
   } catch (err) {
     $('vn-train').disabled = false;
@@ -23748,6 +23802,13 @@ function f0FloorOptions(v) {
     [[50, '50 Hz'], [75, '75 Hz'], [95, '95 Hz'], [115, '115 Hz'], [140, '140 Hz']]);
 }
 
+function f0MethodOptions(v) {
+  var have = String(v.f0_method || 'fcpe').toLowerCase();
+  return [['fcpe', t('FCPE (fast)')], ['rmvpe', t('RMVPE')]].map(function (o) {
+    return '<option value="' + o[0] + '"' + (have === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+  }).join('');
+}
+
 function brightnessOptions(v) {
   var on = v.brightness == null ? true : Boolean(Number(v.brightness));
   return '<option value="1"' + (on ? ' selected' : '') + '>' + esc(t('Auto')) + '</option>' +
@@ -23770,6 +23831,7 @@ function voiceTitle(field) {
     case 'tail_gate': return t('Softly fades quiet reverb tails and bleed at phrase endings before and after voice conversion: raise to Firm or Tight to reduce end-of-line groans');
     case 'rmvpe_thred': return t('How confident the pitch tracker must be before singing a frame as a pitched note: stricter values treat uncertain tails as unvoiced');
     case 'f0_floor': return t("Lowest sung pitch: notes below this frequency are treated as unvoiced to prevent low sub-octave groans at phrase endings");
+    case 'f0_method': return t('Pitch tracker used when singing: FCPE is fast and smooth, RMVPE can hold tricky pitch contours differently');
     default: return '';
   }
 }
@@ -23787,6 +23849,7 @@ function voiceControls(v, ids) {
     ['formant', t('Formant'), formantOptions(v), 'voice-formant'],
     ['wet', t('Blend'), wetOptions(v), 'voice-wet'],
     ['tail_gate', t('Tail gate'), tailGateOptions(v), 'voice-tail-gate'],
+    ['f0_method', t('Pitch tracker'), f0MethodOptions(v), 'voice-f0-method'],
     ['rmvpe_thred', t('Voicing'), rmvpeThredOptions(v), 'voice-rmvpe-thred'],
     ['f0_floor', t('Pitch floor'), f0FloorOptions(v), 'voice-f0-floor'],
   ];
@@ -23995,10 +24058,7 @@ async function voicesClick(event) {
     return;
   }
   if (target.closest('#voice-regen')) {
-    await api('/api/voices/' + id + '/regenerate', { method: 'POST' });
-    await loadVoices();
-    showVoice(id);
-    toast(t('Training that voice: it can take an hour, and waits for the songs ahead of it.'));
+    await regenerateVoice(id);
     return;
   }
   if (target.closest('#voice-export')) { window.location.href = '/api/voices/' + id + '/export'; return; }
@@ -24072,7 +24132,29 @@ function voiceDefaults(v) {
            protect: v.protect == null ? 0.33 : v.protect, dynamics: v.dynamics == null ? 0.25 : v.dynamics,
            formant: v.formant == null ? 1 : v.formant, wet: v.wet == null ? 1 : v.wet,
            tail_gate: v.tail_gate || 'standard', rmvpe_thred: v.rmvpe_thred == null ? 0.08 : v.rmvpe_thred,
-           f0_floor: v.f0_floor == null ? 75 : v.f0_floor };
+           f0_floor: v.f0_floor == null ? 75 : v.f0_floor, f0_method: v.f0_method || 'fcpe' };
+}
+
+async function regenerateVoice(id, downloadOk) {
+  var okFlag = downloadOk === true;
+  var opts = { method: 'POST' };
+  if (okFlag) {
+    opts.headers = { 'Content-Type': 'application/json' };
+    opts.body = JSON.stringify({ download_ok: true });
+  }
+  var res = await fetch('/api/voices/' + encodeURIComponent(id) + '/regenerate', opts);
+  var body = await res.json().catch(function () { return {}; });
+  if (res.status === 409 && body && body.needs_download && !okFlag) {
+    var approved = await confirmVoiceDownload(body, t('Download & train'));
+    if (approved) { return regenerateVoice(id, true); }
+    return;
+  }
+  if (!res.ok) {
+    throw new Error((body && body.detail) ? tr(String(body.detail)) : res.statusText);
+  }
+  await loadVoices();
+  showVoice(id);
+  toast(t('Training that voice: it can take an hour, and waits for the songs ahead of it.'));
 }
 
 /* What a new take or a render sends: the editor's settings for the picked voice, or null with none picked. */
@@ -24199,7 +24281,7 @@ function paintPersonaField(force) {
   var own = picked ? voiceDefaults(picked) : {};
   var changed = mix && Object.keys(own).some(function (k) {
     if (mix[k] == null) { return false; }
-    return k === 'tail_gate' ? String(mix[k]) !== String(own[k]) : Number(mix[k]) !== Number(own[k]);
+    return (k === 'tail_gate' || k === 'f0_method') ? String(mix[k]) !== String(own[k]) : Number(mix[k]) !== Number(own[k]);
   });
   // Skip redrawing when structural/data state is unchanged so polling does not collapse open pickers or controls.
   var sig = [
@@ -24294,7 +24376,7 @@ function paintPersonaField(force) {
     control.addEventListener('change', function () {
       VOICES.takeMix = Object.assign({}, VOICES.takeMix || {});
       var k = control.dataset.mix;
-      VOICES.takeMix[k] = k === 'tail_gate' ? String(control.value) : Number(control.value);
+      VOICES.takeMix[k] = (k === 'tail_gate' || k === 'f0_method') ? String(control.value) : Number(control.value);
       paintPersonaField();
       var again = host.querySelector('[data-mix="' + control.dataset.mix + '"]');
       if (again) { again.focus(); }
@@ -24373,7 +24455,7 @@ function wireAudition(host) {
 
 function auditionKey(mix) {
   return [VOICES.pick, AUD.loop, mix.octave, mix.likeness, mix.protect, mix.dynamics, mix.room, mix.brightness,
-          mix.formant, mix.tail_gate, mix.rmvpe_thred, mix.f0_floor].join('|');
+          mix.formant, mix.tail_gate, mix.rmvpe_thred, mix.f0_floor, mix.f0_method || 'fcpe'].join('|');
 }
 
 async function auditionDry(loop) {
@@ -24416,7 +24498,7 @@ function auditionGains(wet) {
   AUD.gains.dry.gain.value = 1 - share;
 }
 
-async function auditionRefresh() {
+async function auditionRefresh(downloadOk) {
   if (!AUD.playing || !VOICES.pick) { return; }
   var mix = pickedVoiceMix();
   if (!mix) { auditionStop(); return; }
@@ -24429,6 +24511,8 @@ async function auditionRefresh() {
   }
   if (key === AUD.wantKey) { return; }
   if (AUD.busy) { AUD.again = true; return; }
+  var okFlag = downloadOk === true;
+  var retryWithDownload = false;
   AUD.busy = true;
   AUD.wantKey = key;
   auditionSay(AUD.wetBuf && AUD.nodes ? t('Changing…') : t('Loading the voice…'));
@@ -24439,7 +24523,22 @@ async function auditionRefresh() {
       body: JSON.stringify({ loop: AUD.loop, octave: mix.octave, likeness: mix.likeness, protect: mix.protect,
                              dynamics: mix.dynamics, room: mix.room, brightness: Number(mix.brightness), formant: mix.formant,
                              tail_gate: mix.tail_gate || 'standard', rmvpe_thred: Number(mix.rmvpe_thred == null ? 0.08 : mix.rmvpe_thred),
-                             f0_floor: Number(mix.f0_floor == null ? 75 : mix.f0_floor) }) });
+                             f0_floor: Number(mix.f0_floor == null ? 75 : mix.f0_floor),
+                             f0_method: mix.f0_method || 'fcpe', download_ok: okFlag }) });
+    if (response.status === 409) {
+      var errBody = await response.json().catch(function () { return {}; });
+      if (errBody && errBody.needs_download && !okFlag) {
+        AUD.wantKey = '';
+        var approved = await confirmVoiceDownload(errBody, t('Download & hear'));
+        if (approved && AUD.playing) {
+          retryWithDownload = true;
+        } else {
+          auditionStop();
+        }
+        return;
+      }
+      throw new Error(errBody && errBody.detail ? tr(String(errBody.detail)) : t('The voice could not be heard.'));
+    }
     if (!response.ok) {
       var detail = '';
       try { detail = (await response.json()).detail || ''; } catch (err) { /* not JSON */ }
@@ -24457,7 +24556,12 @@ async function auditionRefresh() {
     auditionSay(err.message);
   } finally {
     AUD.busy = false;
-    if (AUD.again) { AUD.again = false; auditionRefresh(); }
+    if (retryWithDownload) {
+      auditionRefresh(true);
+    } else if (AUD.again) {
+      AUD.again = false;
+      auditionRefresh();
+    }
   }
 }
 
@@ -24559,7 +24663,8 @@ function wireVoices() {
       var field = { 'voice-octave': 'octave', 'voice-level': 'level_db', 'voice-likeness': 'likeness', 'voice-backing': 'backing_db',
                     'voice-room': 'room', 'voice-brightness': 'brightness', 'voice-protect': 'protect',
                     'voice-dynamics': 'dynamics', 'voice-formant': 'formant', 'voice-wet': 'wet',
-                    'voice-tail-gate': 'tail_gate', 'voice-rmvpe-thred': 'rmvpe_thred', 'voice-f0-floor': 'f0_floor' }[event.target.id] || null;
+                    'voice-tail-gate': 'tail_gate', 'voice-f0-method': 'f0_method',
+                    'voice-rmvpe-thred': 'rmvpe_thred', 'voice-f0-floor': 'f0_floor' }[event.target.id] || null;
       if (field === 'likeness') {
         var caution = body.querySelector('.likeness-caution');
         if (caution) { caution.classList.toggle('hidden', Number(event.target.value) < 1); }

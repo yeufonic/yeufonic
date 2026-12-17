@@ -121,6 +121,7 @@ VOICE_COLUMNS = (
     "tail_gate",
     "rmvpe_thred",
     "f0_floor",
+    "f0_method",
 )
 
 SOURCE_COLUMNS = (
