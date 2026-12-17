@@ -677,15 +677,15 @@ def test_leading_misheard_word_before_first_anchor_keeps_melisma_onset():
     downbeats = [2.0 * i for i in range(6)]
     heard = [
         [4.0, 4.6, "Ah,"],
-        [6.0, 6.4, "the"], [6.75, 7.0, "man"], [7.0, 7.25, "who"], [7.25, 7.5, "murdered"], [7.75, 8.0, "love"],
+        [6.0, 6.4, "the"], [6.75, 7.0, "one"], [7.0, 7.25, "who"], [7.25, 7.5, "wandered"], [7.75, 8.0, "home"],
     ]
-    lyrics = "[Intro]\n\n[Chorus]\nI'm the man who murdered love\n"
+    lyrics = "[Intro]\n\n[Chorus]\nI'm the one who wandered home\n"
     fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats, "downbeats": downbeats})
     w_lines = [ln for ln in fitted.splitlines() if ln.startswith("w:")]
     assert len(w_lines) == 1
     bars = [b.strip().split() for b in w_lines[0][2:].split("|")[:-1]]
     assert bars[0] == ["I'm", "_", "_", "_", "_", "_", "_"]
-    assert bars[1] == ["the", "man", "who", "mur-", "dered", "love"]
+    assert bars[1] == ["the", "one", "who", "wan-", "dered", "home"]
 
 
 def test_late_onset_melisma_pulls_back_after_rest_and_section_boundary():
@@ -697,17 +697,17 @@ def test_late_onset_melisma_pulls_back_after_rest_and_section_boundary():
     downbeats = [2.0 * i for i in range(10)]
     heard = [
         [0.0, 0.4, "hand"], [0.5, 0.9, "and"], [1.0, 1.4, "said"], [1.5, 1.9, "now"],
-        [5.25, 6.00, "I'm"], [6.00, 6.40, "the"], [6.75, 7.00, "man"],
-        [7.00, 7.25, "who"], [7.25, 7.50, "murdered"], [7.75, 8.00, "love"],
-        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "man"],
-        [15.00, 15.25, "who"], [15.25, 15.50, "murdered"], [15.75, 16.00, "love"],
+        [5.25, 6.00, "I'm"], [6.00, 6.40, "the"], [6.75, 7.00, "one"],
+        [7.00, 7.25, "who"], [7.25, 7.50, "wandered"], [7.75, 8.00, "home"],
+        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "one"],
+        [15.00, 15.25, "who"], [15.25, 15.50, "wandered"], [15.75, 16.00, "home"],
     ]
     lyrics = (
         "[Verse]\n"
         "hand and said now\n\n"
         "[Chorus]\n"
-        "I'm the man who murdered love\n"
-        "I'm the man who murdered love\n"
+        "I'm the one who wandered home\n"
+        "I'm the one who wandered home\n"
     )
     for lyr_case in (lyrics, lyrics.replace("[Chorus]\n", "")):
         fitted = aligner.align_lyrics_to_abc(abc, lyr_case, heard={"words": heard, "beats": beats, "downbeats": downbeats})

@@ -2413,12 +2413,12 @@ def test_match_to_heard_recovers_leading_misheard_word_and_pulls_late_melisma():
     beats = [0.5 * i for i in range(40)]
     downbeats = [2.0 * i for i in range(10)]
     heard = [
-        [4.0, 4.6, "Ah,"], [6.0, 6.4, "the"], [6.75, 7.0, "man"],
-        [7.0, 7.25, "who"], [7.25, 7.5, "murdered"], [7.75, 8.0, "love"],
-        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "man"],
-        [15.00, 15.25, "who"], [15.25, 15.50, "murdered"], [15.75, 16.00, "love"],
+        [4.0, 4.6, "Ah,"], [6.0, 6.4, "the"], [6.75, 7.0, "one"],
+        [7.0, 7.25, "who"], [7.25, 7.5, "wandered"], [7.75, 8.0, "home"],
+        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "one"],
+        [15.00, 15.25, "who"], [15.25, 15.50, "wandered"], [15.75, 16.00, "home"],
     ]
-    lyrics = "[Intro]\n\n[Chorus]\nI'm the man who murdered love\nI'm the man who murdered love\n"
+    lyrics = "[Intro]\n\n[Chorus]\nI'm the one who wandered home\nI'm the one who wandered home\n"
     js = f"""
     PianoRoll.model = parseAbc({json.dumps(abc)});
     PianoRoll.renderAll = function () {{}};
@@ -2438,7 +2438,7 @@ def test_match_to_heard_recovers_leading_misheard_word_and_pulls_late_melisma():
     # First chorus opens at vocal note 0 (bar 2 beat 1); second chorus opens at vocal note 14 (bar 6 beat 1)
     assert data["words"][0] == "I'm"
     assert data["words"][1:7] == [""] * 6
-    assert data["words"][7:13] == ["the", "man", "who", "mur-", "dered", "love"]
+    assert data["words"][7:13] == ["the", "one", "who", "wan-", "dered", "home"]
     assert data["words"][14] == "I'm"
     assert data["words"][15:21] == [""] * 6
-    assert data["words"][21:27] == ["the", "man", "who", "mur-", "dered", "love"]
+    assert data["words"][21:27] == ["the", "one", "who", "wan-", "dered", "home"]
