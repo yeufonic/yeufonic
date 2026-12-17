@@ -293,6 +293,10 @@ def test_echo_501_markup_css_and_no_scroll_wheel_hijack():
     assert "#unit-echo" not in styles_css.split("/* Stack modules vertically")[0]
     assert ".unit-echo" in styles_css and ".echo-faceplate" in styles_css
 
+    # Light theme gives 501 Chorus Echo a light faceplate matching the rest of the rack
+    light_echo = styles_css[styles_css.index(':root[data-theme="light"] .unit-echo {'):styles_css.index(':root[data-theme="light"] .unit-reverb {')]
+    assert "#f2eee9" in light_echo and ".echo-knob-val" in light_echo and ".echo-sec" in light_echo
+
     # Zero wheel hijack listeners in bindEcho (respects trackpad scroll protection)
     bind_echo = rack_js[rack_js.index("    bindEcho: function () {"):rack_js.index("    syncEcho: function () {")]
     assert ".addEventListener('wheel'" not in bind_echo

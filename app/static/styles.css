@@ -7934,13 +7934,48 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 :root[data-theme="light"] .dpx-badge-model { color: #0f172a; text-shadow: none; }
 :root[data-theme="light"] .unit-comp { background: linear-gradient(180deg, #efede9 0%, #dfdbd4 100%); }
 :root[data-theme="light"] .unit-echo {
-  background: linear-gradient(180deg, #272930 0%, #1d1f25 60%, #15171c 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 2px 8px rgba(15, 23, 42, 0.2);
+  background: linear-gradient(180deg, #f2eee9 0%, #e5dfd7 60%, #dad3c9 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 8px rgba(15, 23, 42, 0.14);
 }
-:root[data-theme="light"] .unit-echo .unit-bar { background: rgba(15, 23, 42, 0.06); }
-:root[data-theme="light"] .unit-echo .unit-brand { color: #f8fafc; }
+:root[data-theme="light"] .echo-faceplate { background: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.45) 0%, transparent 75%); }
 :root[data-theme="light"] .echo-step-btn { background: #fff; color: #334155; border-color: rgba(15, 23, 42, 0.18); }
 :root[data-theme="light"] .echo-step-btn:hover { color: #c2410c; border-color: #ea580c; }
+:root[data-theme="light"] .echo-preset-select {
+  background: #fff; color: #9a3412; border-color: rgba(234, 88, 12, 0.45);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+:root[data-theme="light"] .echo-preset-select option { background: #fff; color: #0f172a; }
+:root[data-theme="light"] .echo-sec,
+:root[data-theme="light"] .echo-meter-box,
+:root[data-theme="light"] .echo-push-bank {
+  background: rgba(255, 255, 255, 0.52); border-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-theme="light"] .echo-silk-lbl,
+:root[data-theme="light"] .echo-tone-lbl,
+:root[data-theme="light"] .echo-knob-name { color: #334155; }
+:root[data-theme="light"] .echo-meter-scale { color: #475569; }
+:root[data-theme="light"] .echo-tone-group { border-left-color: rgba(15, 23, 42, 0.15); }
+:root[data-theme="light"] .echo-banner { color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2); }
+:root[data-theme="light"] .echo-model-series { color: #c2410c; }
+:root[data-theme="light"] .echo-model-num { color: #ea580c; }
+:root[data-theme="light"] .echo-push-btn { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22); }
+:root[data-theme="light"] .echo-mini-switch {
+  background: linear-gradient(180deg, #ffffff 0%, #e5e8ed 100%); color: #475569;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+:root[data-theme="light"] .echo-mini-switch:hover { color: #0f172a; border-color: #ea580c; }
+:root[data-theme="light"] .echo-mini-switch.active {
+  background: #ffedd5; border-color: #ea580c; color: #9a3412;
+  box-shadow: 0 0 6px rgba(234, 88, 12, 0.25);
+}
+:root[data-theme="light"] .echo-bpm-input {
+  background: #fff; color: #9a3412; border-color: rgba(234, 88, 12, 0.45);
+}
+:root[data-theme="light"] .echo-bpm-input:disabled {
+  background: rgba(255, 255, 255, 0.6); border-color: rgba(15, 23, 42, 0.16); color: #64748b;
+}
+:root[data-theme="light"] .echo-knob-dial { box-shadow: 0 2px 5px rgba(15, 23, 42, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.18); }
+:root[data-theme="light"] .echo-knob-val { color: #9a3412; }
 :root[data-theme="light"] .unit-reverb {
   background: linear-gradient(180deg, #eceef2 0%, #dde1e8 60%, #d2d7e0 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 2px 8px rgba(15, 23, 42, 0.14);
