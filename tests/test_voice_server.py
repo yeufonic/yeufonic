@@ -425,3 +425,26 @@ def test_detect_vocal_islands_and_convert_by_islands_keep_silence_quiet(server, 
     # Middle of the 3.0s silence gap stays near zero
     mid = out[int(1.4 * rate) : int(2.6 * rate)]
     assert float(np.max(np.abs(mid))) < 1e-4
+
+
+def test_prune_bad_clips_removes_nan_inf_and_silent_wavs(server, tmp_path):
+    np = pytest.importorskip("numpy")
+    sf = pytest.importorskip("soundfile")
+    d = tmp_path / "sliced_audios"
+    d.mkdir()
+    rate = 32000
+    good = (0.25 * np.sin(2 * np.pi * 220 * np.arange(rate) / rate)).astype("float32")
+    nans = np.full(rate, np.nan, dtype="float32")
+    infs = np.full(rate, np.inf, dtype="float32")
+    silent = np.zeros(rate, dtype="float32")
+    sf.write(str(d / "0_0_0.wav"), nans, rate, subtype="FLOAT")
+    sf.write(str(d / "0_0_1.wav"), good, rate, subtype="FLOAT")
+    sf.write(str(d / "0_0_2.wav"), silent, rate, subtype="FLOAT")
+    sf.write(str(d / "0_0_3.wav"), infs, rate, subtype="FLOAT")
+
+    kept = server._prune_bad_clips(d)
+    assert [p.name for p in kept] == ["0_0_1.wav"]
+    assert not (d / "0_0_0.wav").exists()
+    assert not (d / "0_0_2.wav").exists()
+    assert not (d / "0_0_3.wav").exists()
+

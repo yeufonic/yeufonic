@@ -407,6 +407,35 @@ def _normalize_trainer(trainer: str | None) -> str:
     return "refinegan" if str(trainer or "hifigan").strip().lower() == "refinegan" else "hifigan"
 
 
+def _prune_bad_clips(sliced_dir: Path) -> list[Path]:
+    """Drop empty, silent, or non-finite (NaN/Inf) preprocessed clips before feature extraction.
+
+    Applio's post-normalization divides by a chunk's peak amplitude without guarding against pure
+    silence (0 / 0 -> NaN), which later crashes librosa during embedding extraction.
+    """
+    if not sliced_dir.is_dir():
+        return []
+    import numpy as np  # noqa: PLC0415
+    import soundfile  # noqa: PLC0415
+
+    kept: list[Path] = []
+    removed = 0
+    for wav in sorted(sliced_dir.glob("*.wav")):
+        try:
+            data, _ = soundfile.read(str(wav), dtype="float32")
+            ok = data.size > 0 and bool(np.isfinite(data).all()) and float(np.max(np.abs(data))) >= 1e-5
+        except Exception:  # noqa: BLE001
+            ok = False
+        if ok:
+            kept.append(wav)
+        else:
+            wav.unlink(missing_ok=True)
+            removed += 1
+    if removed:
+        print(f"[voice] dropped {removed} silent or non-finite preprocessed clip(s)", flush=True)
+    return kept
+
+
 def train(job: dict, voice: str, sources: list, default_split: bool, epochs: int, minutes: float = 0.0,
           trainer: str = "hifigan", download_ok: bool = False) -> None:
     use_trainer = _normalize_trainer(trainer)
@@ -473,16 +502,16 @@ def train(job: dict, voice: str, sources: list, default_split: bool, epochs: int
 
     job.update(stage="analysing", progress=0.1)
     run(["core.py", "preprocess", "--model-name", exp, "--dataset-path", str(trainset), "--sample-rate", sr_hz,
-         "--cpu-cores", workers, "--cut-preprocess", "Simple", "--chunk-len", "3.0", "--overlap-len", "0.3",
-         "--normalization-mode", "post"], job=job, log=log)
-    clips = sorted((logs / "sliced_audios").glob("*.wav")) if (logs / "sliced_audios").is_dir() else []
+         "--cpu-cores", workers, "--cut-preprocess", "Automatic", "--normalization-mode", "post"],
+        job=job, log=log)
+    clips = _prune_bad_clips(logs / "sliced_audios")
     if len(clips) < 3:
         shutil.rmtree(logs, ignore_errors=True)
         logs.mkdir(parents=True)
         run(["core.py", "preprocess", "--model-name", exp, "--dataset-path", str(trainset), "--sample-rate", sr_hz,
              "--cpu-cores", workers, "--cut-preprocess", "Simple", "--chunk-len", "1.5", "--overlap-len", "0.3",
-             "--normalization-mode", "post"], job=job, log=log)
-        clips = sorted((logs / "sliced_audios").glob("*.wav")) if (logs / "sliced_audios").is_dir() else []
+             "--normalization-mode", "pre"], job=job, log=log)
+        clips = _prune_bad_clips(logs / "sliced_audios")
     if not clips:
         raise RuntimeError("no singing was found in these recordings")
 
@@ -493,7 +522,7 @@ def train(job: dict, voice: str, sources: list, default_split: bool, epochs: int
         _dump_log_tail(log, voice)
         raise RuntimeError(f"feature extraction failed: {_reason(log)}")
 
-    use_batch = min(BATCH, max(1, len(clips) // 3))
+    use_batch = min(BATCH, max(1, len(clips) // 4))
     save_every = next((d for d in range(min(max(1, int(epochs)), 100), 0, -1) if epochs % d == 0), 1)
     job.update(stage="training", progress=0.15, clips=len(clips))
     print(f"[{voice}] training ({vocoder} / {embedder}, {sr_hz} Hz) on {len(clips)} clips, {epochs} passes", flush=True)
