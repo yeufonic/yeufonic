@@ -641,6 +641,34 @@ def _cached(kind: str, key: str, make):
     return found
 
 
+def _patch_rvc_chunk_timing(pipeline_cls) -> None:
+    """Eliminate RVC's 60-second chunk HuBERT frame-drop drift so converted vocals stay sample-locked to source vocals."""
+    orig_vc = getattr(pipeline_cls, "vc", None)
+    if orig_vc is None or getattr(orig_vc, "_yeufonic_timing_patched", False):
+        return
+
+    def _aligned_vc(self, model, net_g, sid, audio0, pitch, pitchf, *args, **kwargs):
+        import numpy as np  # noqa: PLC0415
+
+        pitch_frames = int(pitch.shape[1]) if pitch is not None else None
+        audio1 = orig_vc(self, model, net_g, sid, audio0, pitch, pitchf, *args, **kwargs)
+        x_pad = getattr(self, "x_pad", 0)
+        t_pad_tgt = getattr(self, "t_pad_tgt", 0)
+        sr = getattr(self, "sr", 0)
+        window = getattr(self, "window", 160)
+        if pitch_frames is not None and x_pad > 0 and t_pad_tgt > 0 and sr > 0:
+            tgt_sr = t_pad_tgt // x_pad
+            extra = window if (len(audio0) // window) > pitch_frames else 0
+            expected = int(round((len(audio0) - extra) * tgt_sr / sr))
+            diff = expected - len(audio1)
+            if 0 < diff < t_pad_tgt:
+                audio1 = np.pad(audio1, (0, diff), mode="constant")
+        return audio1
+
+    _aligned_vc._yeufonic_timing_patched = True
+    pipeline_cls.vc = _aligned_vc
+
+
 def _audition_setup() -> None:
     """RVC importable in this process, as its scripts find it, with the two analyses remembered by their input."""
     if AUDITION.get("ready"):
@@ -666,6 +694,7 @@ def _audition_setup() -> None:
     features = pipeline.extract_hubert_features
     pipeline.extract_hubert_features = lambda model, feats, version, padding_mask=None: _cached(
         "hubert", _digest(feats) + version, lambda: features(model, feats, version, padding_mask=padding_mask)).clone()
+    _patch_rvc_chunk_timing(pipeline.Pipeline)
     AUDITION["ready"] = True
 
 
@@ -914,16 +943,20 @@ def convert(voice: str, source: Path, output: Path, octave: int, level_db: float
         blend(vocals, sung, wet)
         mixed = work / "mixed.wav"
         halves = [work / "vocal.wav", work / "backing.wav"]
+        import soundfile  # noqa: PLC0415
+
+        # Preserve unity gain for mono vocals (ffmpeg's default stereo upmix drops mono by -3.01 dB) and keep stereo stems intact.
+        sung_channels = soundfile.info(str(sung)).channels
+        vocal_layout = "pan=stereo|c0=c0|c1=c0,aformat=sample_fmts=flt" if sung_channels == 1 else "aformat=sample_fmts=flt:channel_layouts=stereo"
         # The same two streams the mix sums, written out as they go into it when the halves are to be kept.
         split = parts is not None
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(rest), "-i", str(sung), "-filter_complex",
-                        "[1:a]aresample=44100,aformat=sample_fmts=flt:channel_layouts=stereo" + (",asplit=2[v][vk];" if split else "[v];")
+                        f"[1:a]aresample=44100,{vocal_layout}" + (",asplit=2[v][vk];" if split else "[v];")
                         + f"[0:a]aresample=44100,aformat=sample_fmts=flt,volume={float(backing_db):.1f}dB"
                         + (",asplit=2[i][ik];" if split else "[i];")
                         + "[i][v]amix=inputs=2:normalize=0[m]", "-map", "[m]", "-c:a", "pcm_f32le", str(mixed),
                         *(["-map", "[vk]", "-c:a", "pcm_f32le", str(halves[0]),
                            "-map", "[ik]", "-c:a", "pcm_f32le", str(halves[1])] if split else [])], check=True)
-        import soundfile  # noqa: PLC0415
 
         samples, rate = soundfile.read(str(mixed), dtype="float32")
         peak = float(abs(samples).max()) if samples.size else 0.0
@@ -1078,6 +1111,7 @@ def _run_rvc_infer(argv: list[str]) -> int:
     os.chdir(RVC)
     import infer.cli as rvc_cli  # noqa: PLC0415
     import infer.rmvpe as rmvpe  # noqa: PLC0415
+    import infer.vc.pipeline as pipeline  # noqa: PLC0415
 
     orig_infer = rmvpe.RMVPE.infer_from_audio
 
@@ -1085,6 +1119,7 @@ def _run_rvc_infer(argv: list[str]) -> int:
         return clean_f0(orig_infer(self, audio, thred=use_thred), floor_hz=use_floor)
 
     rmvpe.RMVPE.infer_from_audio = _clean_infer
+    _patch_rvc_chunk_timing(pipeline.Pipeline)
     sys.argv = ["infer/cli.py", *pass_args]
     return int(rvc_cli.main() or 0)
 

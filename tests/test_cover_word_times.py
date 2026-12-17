@@ -649,3 +649,101 @@ def test_chroma_bar_viterbi_detects_dropped_bars_and_ignores_short_aligned_tail(
     late_drop = np.stack(loop4 * 9 + [Gb] * 4 + loop4 * 6)   # 56 bars; Gb at bars 36..39 (4 bars earlier)
     p_ld, _ = aligner.solve_bar_shift_plateaus(long_loop, late_drop, def_shift=0)
     assert p_ld[0][0] == 0 and p_ld[0][2] == 0 and p_ld[0][1] >= 30
+
+
+def _melisma_abc(with_verse: bool = False, with_second_chorus: bool = False) -> str:
+    body = [
+        "X:1\nM:4/4\nL:1/32\nQ:1/4=120\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:D\n"
+    ]
+    if with_verse:
+        body.append("% verse\nV: Vocal\nc8d8e8f8|e8f8g8a8|\nV: Ins\nD32|D32|\n")
+    else:
+        body.append('% intro\nV: Vocal\n"A"z32|"A"z32|\nV: Ins\nA32|A32|\n')
+    chorus_v = '"D"f8e4d4"G"c4d4c4B4|"D"A8z4A4"G"B4d4e4B4|"D"d8z24|'
+    body.append(f"% chorus\nV: Vocal\n{chorus_v}\nV: Ins\nD32|D32|D32|\n")
+    if with_second_chorus:
+        body.append(f'V: Vocal\n"D"z32|{chorus_v}\nV: Ins\nD32|D32|D32|D32|\n')
+    return "".join(body)
+
+
+def test_leading_misheard_word_before_first_anchor_keeps_melisma_onset():
+    """Whisper often mishears an elongated song-opening word before the first matched anchor (e.g. 'Ah,' for 'I'm');
+    leading misheard recovery places 'I'm' on beat 1 of the phrase instead of _ _ _ _ _ _ I'm."""
+    abc = _melisma_abc()
+    beats = [0.5 * i for i in range(24)]
+    downbeats = [2.0 * i for i in range(6)]
+    heard = [
+        [4.0, 4.6, "Ah,"],
+        [6.0, 6.4, "the"], [6.75, 7.0, "man"], [7.0, 7.25, "who"], [7.25, 7.5, "murdered"], [7.75, 8.0, "love"],
+    ]
+    lyrics = "[Intro]\n\n[Chorus]\nI'm the man who murdered love\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats, "downbeats": downbeats})
+    w_lines = [ln for ln in fitted.splitlines() if ln.startswith("w:")]
+    assert len(w_lines) == 1
+    bars = [b.strip().split() for b in w_lines[0][2:].split("|")[:-1]]
+    assert bars[0] == ["I'm", "_", "_", "_", "_", "_", "_"]
+    assert bars[1] == ["the", "man", "who", "mur-", "dered", "love"]
+
+
+def test_late_onset_melisma_pulls_back_after_rest_and_section_boundary():
+    """When Whisper timestamps a held single-syllable opening word only near its closing consonant right before the
+    next word, leading-melisma pullback moves it back to the section barline or post-rest onset while keeping any
+    preceding verse melisma notes untouched."""
+    abc = _melisma_abc(with_verse=True, with_second_chorus=True)
+    beats = [0.5 * i for i in range(40)]
+    downbeats = [2.0 * i for i in range(10)]
+    heard = [
+        [0.0, 0.4, "hand"], [0.5, 0.9, "and"], [1.0, 1.4, "said"], [1.5, 1.9, "now"],
+        [5.25, 6.00, "I'm"], [6.00, 6.40, "the"], [6.75, 7.00, "man"],
+        [7.00, 7.25, "who"], [7.25, 7.50, "murdered"], [7.75, 8.00, "love"],
+        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "man"],
+        [15.00, 15.25, "who"], [15.25, 15.50, "murdered"], [15.75, 16.00, "love"],
+    ]
+    lyrics = (
+        "[Verse]\n"
+        "hand and said now\n\n"
+        "[Chorus]\n"
+        "I'm the man who murdered love\n"
+        "I'm the man who murdered love\n"
+    )
+    for lyr_case in (lyrics, lyrics.replace("[Chorus]\n", "")):
+        fitted = aligner.align_lyrics_to_abc(abc, lyr_case, heard={"words": heard, "beats": beats, "downbeats": downbeats})
+        w_lines = [ln for ln in fitted.splitlines() if ln.startswith("w:")]
+        assert len(w_lines) == 3
+        verse_bars = [b.strip().split() for b in w_lines[0][2:].split("|")[:-1]]
+        chorus1_bars = [b.strip().split() for b in w_lines[1][2:].split("|")[:-1]]
+        chorus2_bars = [b.strip().split() for b in w_lines[2][2:].split("|")[:-1]]
+        assert verse_bars[0] == ["hand", "and", "said", "now"]
+        assert verse_bars[1] == ["_", "_", "_", "_"]
+        assert chorus1_bars[0] == ["I'm", "_", "_", "_", "_", "_", "_"]
+        assert chorus2_bars[0] == []
+        assert chorus2_bars[1] == ["I'm", "_", "_", "_", "_", "_", "_"]
+
+
+def test_leading_melisma_pullback_does_not_overwrite_unwritten_backing_words():
+    """Pullback must not drag an opening word backward across leading notes where Whisper actually heard other words."""
+    abc = (
+        "X:1\nM:4/4\nL:1/32\nQ:1/4=120\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:D\n"
+        "% intro\nV: Vocal\n\"A\"z32|\"A\"z32|\nV: Ins\nA32|A32|\n"
+        "% chorus\nV: Vocal\n"
+        '"D"f8e4d4"G"c4d4c4B4|"D"A8B8c8d8|\n'
+        "V: Ins\nD32|D32|\n"
+    )
+    beats = [0.5 * i for i in range(20)]
+    downbeats = [2.0 * i for i in range(5)]
+    heard = [
+        [4.0, 4.45, "It's"], [4.5, 4.7, "just"], [4.75, 4.95, "what"], [5.0, 5.2, "you"], [5.25, 5.5, "are"],
+        [5.65, 6.25, "You're"], [6.3, 6.8, "calm"], [7.0, 7.4, "now"],
+    ]
+    lyrics = "[Intro]\n\n[Chorus]\nYou're calm now\n"
+    fitted = aligner.align_lyrics_to_abc(abc, lyrics, heard={"words": heard, "beats": beats, "downbeats": downbeats})
+    w_line = next(ln for ln in fitted.splitlines() if ln.startswith("w:"))
+    bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
+    assert bars[0][0] == "_" and bars[0][-1] == "You're"
+

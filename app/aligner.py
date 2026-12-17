@@ -2043,6 +2043,24 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         words[a]["at"] = said[b][0]
         words[a]["end"] = said[b][1]
         words[a]["conf"] = 1.0
+    # Misheard leading words before the first anchor (for example "Ah," for a held "I'm" opening a song) when
+    # their count and timing match an actual vocal note rather than an instrumental intro.
+    if pairs:
+        a1, b1 = pairs[0]
+        if (0 < a1 <= 4 and b1 > 0
+                and (said[b1][0] - said[0][1]) <= max(8.0, 2.5 * a1)
+                and (a1 == b1 or (a1 >= 2 and abs(a1 - b1) <= 1 and b1 >= 0.6 * a1))):
+            pos = bisect.bisect_left(times, said[0][0])
+            nearest = min(
+                abs(said[0][0] - times[pos]) if pos < len(times) else float("inf"),
+                abs(said[0][0] - times[pos - 1]) if pos > 0 else float("inf"),
+            )
+            if nearest <= 1.5:
+                for k in range(a1):
+                    h_idx = min(b1 - 1, int(round(k * b1 / a1)))
+                    words[k]["at"] = said[h_idx][0]
+                    words[k]["end"] = said[h_idx][1]
+                    words[k]["conf"] = 0.75
     # Misheard words sandwiched between two matched anchors: when the gap has the same (or nearly the same) number
     # of heard words as lyric words, those heard words carry the real timing even when Whisper spelled them wrong.
     for idx in range(len(pairs) - 1):
@@ -2132,7 +2150,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
                 w_from = first
                 s_out = out_cost if k == m - 1 else None
             flat.append({
-                "tok": tok, "at": at, "we": we, "weight": weight, "line": li,
+                "tok": tok, "at": at, "we": we, "weight": weight, "dur": dur, "line": li,
                 "in_paren": in_paren, "paren_span": w.get("paren_span"),
                 "skipped_block": is_skipped_block,
                 "line_start": w["line_start"] and k == 0,
@@ -2162,6 +2180,7 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
         g["starts_bar"] if g.get("starts_bar") is not None else (g["start"] % ticks_per_bar == 0)
         for g in groups
     ]
+    starts_sec = [bool(g.get("starts_section")) for g in groups]
     inf = float("inf")
     f = [[inf] * (N + 1) for _ in range(S + 1)]
     took = [bytearray(N + 1) for _ in range(S + 1)]      # 1: on note n-1, 2: left out, 0: note n-1 skipped
@@ -2266,6 +2285,47 @@ def place_heard_words(groups: list[dict[str, Any]], lines: list[str], heard: lis
     log.info("Put %d syllables on the notes the recording sings them on (%d words heard there, %.2fs from their "
              "notes in the middle)%s", len(placed), len(misses), misses[len(misses) // 2],
              f"; {dropped} the recording does not sing were left off" if dropped else "")
+    # Leading-melisma onset pullback: when a line-opening single-syllable word sits late on a melisma (either
+    # unanchored or timestamped by Whisper only at its closing consonant right before the next word), move its onset
+    # back to the start of the phrase after a rest or section barline as long as no other heard word sits there.
+    placed.reverse()
+    for idx in range(len(placed)):
+        si, gi = placed[idx]
+        cur = flat[si]
+        if not cur["line_start"] or cur["in_paren"] or cur["skipped_block"] or cur["tok"].endswith("-"):
+            continue
+        prev_gi = placed[idx - 1][1] if idx > 0 else -1
+        if gi <= prev_gi + 1:
+            continue
+        a = gi
+        while a > prev_gi + 1 and rest_b[a] < 2:
+            if starts_sec[a]:
+                break
+            a -= 1
+        strict_boundary = (a == 0) or (rest_b[a] >= 4) or starts_sec[a]
+        barline_boundary = (a == prev_gi + 1) and bool(starts_bar[a])
+        if a >= gi or not (strict_boundary or barline_boundary):
+            continue
+        if not (0.45 <= times[gi] - times[a] <= 4.5):
+            continue
+        t_word = cur["at"] if cur["at"] is not None else times[gi]
+        if any((times[a] - 0.25) <= sw[0] < (t_word - 0.15) and sw[1] > times[a] + 0.10 for sw in said):
+            continue
+        unanchored = cur["at"] is None or cur["weight"] < 0.5
+        held_late = (
+            cur["dur"] >= 0.50
+            and (gi - a) >= 2
+            and (starts_bar[a] or rest_b[a] >= 8)
+            and (
+                (idx + 1 < len(placed)
+                 and flat[placed[idx + 1][0]]["line"] == cur["line"]
+                 and times[placed[idx + 1][1]] - times[gi] <= 1.2)
+                or rest_a[gi] >= 2
+                or (gi + 1 < N and rest_a[gi + 1] >= 2)
+            )
+        )
+        if (unanchored and strict_boundary) or held_late:
+            placed[idx] = (si, a)
     for g in groups:
         for m in g["members"]:
             m["lyric"] = "_"
@@ -2672,6 +2732,11 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     first_tick = _first_sound(lines, ticks_per_bar, unit, tok_re) if heard and heard.get("words") else 0.0
     score_bpm_val = _score_bpm(lines) if heard and heard.get("words") else None
     groups_for_heard = _note_groups(vocal_notes) if heard and heard.get("words") else []
+    if groups_for_heard:
+        sec_bars = {s["bar"] for s in score_sections if s["bar"] > 0}
+        for g in groups_for_heard:
+            m0 = g["members"][0]
+            g["starts_section"] = m0["bar"] in sec_bars and m0["tick_in_bar"] == 0
     timed_lines: list[str] = []
     owners: list[int] = []
     if heard and heard.get("words"):

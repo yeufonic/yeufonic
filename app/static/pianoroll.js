@@ -4311,6 +4311,30 @@
         words[pairs[pi][0]].end = said[pairs[pi][1]].end;
         words[pairs[pi][0]].conf = 1.0;
       }
+      // Misheard leading words before the first anchor (aligner.place_heard_words).
+      if (pairs.length) {
+        var fa1 = pairs[0][0], fb1 = pairs[0][1];
+        if (fa1 > 0 && fa1 <= 4 && fb1 > 0 && (said[fb1].t - said[0].end) <= Math.max(8.0, 2.5 * fa1) &&
+            (fa1 === fb1 || (fa1 >= 2 && Math.abs(fa1 - fb1) <= 1 && fb1 >= 0.6 * fa1))) {
+          var lLo = 0, lHi = noteTimes.length;
+          while (lLo < lHi) {
+            var lMid = (lLo + lHi) >> 1;
+            if (noteTimes[lMid] < said[0].t) { lLo = lMid + 1; } else { lHi = lMid; }
+          }
+          var leadNear = Math.min(
+            lLo < noteTimes.length ? Math.abs(said[0].t - noteTimes[lLo]) : Infinity,
+            lLo > 0 ? Math.abs(said[0].t - noteTimes[lLo - 1]) : Infinity
+          );
+          if (leadNear <= 1.5) {
+            for (var lk = 0; lk < fa1; lk++) {
+              var lhIdx = Math.min(fb1 - 1, Math.round(lk * fb1 / fa1));
+              words[lk].at = said[lhIdx].t;
+              words[lk].end = said[lhIdx].end;
+              words[lk].conf = 0.75;
+            }
+          }
+        }
+      }
       // Sandwiched misheard-word timing transfer (aligner.place_heard_words).
       for (pi = 0; pi < pairs.length - 1; pi++) {
         var a0 = pairs[pi][0], b0 = pairs[pi][1], a1 = pairs[pi + 1][0], b1 = pairs[pi + 1][1];
@@ -4401,7 +4425,7 @@
             sOut = idx === m - 1 ? out : null;
           }
           sylls.push({
-            text: s, at: at, we: we, weight: weight, line: ln,
+            text: s, at: at, we: we, weight: weight, dur: dur, line: ln,
             inParen: inParen, parenSpan: w.parenSpan,
             skippedBlock: isSkippedBlock,
             lineStart: w.lineStart && idx === 0,
@@ -4432,12 +4456,19 @@
       }
 
       var S = sylls.length, N = vocalNotes.length;
-      var restBefore = new Float64Array(N), restAfter = new Float64Array(N), startsBar = new Uint8Array(N);
+      var secBars = {};
+      var modelSecs = (this.model && Array.isArray(this.model.sections)) ? this.model.sections : [];
+      for (var msi = 0; msi < modelSecs.length; msi++) {
+        if (modelSecs[msi].barIndex > 0) { secBars[modelSecs[msi].barIndex] = 1; }
+      }
+      var restBefore = new Float64Array(N), restAfter = new Float64Array(N), startsBar = new Uint8Array(N), startsSec = new Uint8Array(N);
       for (var ni = 0; ni < N; ni++) {
         var vn = vocalNotes[ni];
         restBefore[ni] = ni > 0 ? (vn.startTick - (vocalNotes[ni - 1].startTick + vocalNotes[ni - 1].durationTicks)) * perSixteenth : 99;
         restAfter[ni] = ni + 1 < N ? (vocalNotes[ni + 1].startTick - (vn.startTick + vn.durationTicks)) * perSixteenth : 99;
-        startsBar[ni] = (tickToBarInfo(this.model, vn.startTick).tickInBar === 0) ? 1 : 0;
+        var biInfo = tickToBarInfo(this.model, vn.startTick);
+        startsBar[ni] = (biInfo.tickInBar === 0) ? 1 : 0;
+        startsSec[ni] = (biInfo.tickInBar === 0 && secBars[biInfo.bar]) ? 1 : 0;
       }
 
       var f = new Array(S + 1), took = new Array(S + 1);
@@ -4507,6 +4538,50 @@
         var misses = placed.filter(function (p) { return sylls[p[0]].weight >= 0.75 && !sylls[p[0]].inParen; })
           .map(function (p) { return Math.abs(noteTimes[p[1]] - sylls[p[0]].at); }).sort(function (x, y) { return x - y; });
         if (misses.length < Math.max(3, Math.floor(leadWords / 4)) || misses[Math.floor(misses.length / 2)] > far) { return -1; }
+      }
+      // Leading-melisma onset pullback (aligner.place_heard_words).
+      placed.reverse();
+      for (var pbi = 0; pbi < placed.length; pbi++) {
+        var pbSi = placed[pbi][0], pbGi = placed[pbi][1], pbCur = sylls[pbSi];
+        if (!pbCur.lineStart || pbCur.inParen || pbCur.skippedBlock || /-$/.test(pbCur.text)) { continue; }
+        var pbPrevGi = pbi > 0 ? placed[pbi - 1][1] : -1;
+        if (pbGi <= pbPrevGi + 1) { continue; }
+        var pbA = pbGi;
+        while (pbA > pbPrevGi + 1 && restBefore[pbA] < 2) {
+          if (startsSec[pbA]) { break; }
+          pbA--;
+        }
+        var pbStrict = (pbA === 0) || (restBefore[pbA] >= 4) || Boolean(startsSec[pbA]);
+        var pbBarline = (pbA === pbPrevGi + 1) && Boolean(startsBar[pbA]);
+        if (pbA >= pbGi || !(pbStrict || pbBarline)) { continue; }
+        var pbSpan = noteTimes[pbGi] - noteTimes[pbA];
+        if (pbSpan < 0.45 || pbSpan > 4.5) { continue; }
+        var pbWordT = pbCur.at !== undefined ? pbCur.at : noteTimes[pbGi];
+        var pbBlocked = false;
+        for (var swi = 0; swi < said.length; swi++) {
+          var swItem = said[swi];
+          if (swItem.t >= noteTimes[pbA] - 0.25 && swItem.t < pbWordT - 0.15 && swItem.end > noteTimes[pbA] + 0.10) {
+            pbBlocked = true;
+            break;
+          }
+        }
+        if (pbBlocked) { continue; }
+        var pbUnanchored = pbCur.at === undefined || pbCur.weight < 0.5;
+        var pbHeldLate = (
+          pbCur.dur >= 0.50 &&
+          (pbGi - pbA) >= 2 &&
+          (startsBar[pbA] || restBefore[pbA] >= 8) &&
+          (
+            (pbi + 1 < placed.length &&
+              sylls[placed[pbi + 1][0]].line === pbCur.line &&
+              noteTimes[placed[pbi + 1][1]] - noteTimes[pbGi] <= 1.2) ||
+            restAfter[pbGi] >= 2 ||
+            (pbGi + 1 < N && restAfter[pbGi + 1] >= 2)
+          )
+        );
+        if ((pbUnanchored && pbStrict) || pbHeldLate) {
+          placed[pbi][1] = pbA;
+        }
       }
       for (var ci = 0; ci < vocalNotes.length; ci++) { delete vocalNotes[ci].lyric; }
       var spanBounds = {};

@@ -281,3 +281,105 @@ def test_the_separators_card_copies_are_emptied(server):
     model = Module()
     server._drop_device_caches(model)
     assert model._group_cache == {} and model._band_layers_cache is None and model.keep == {"a": 1}
+
+
+def test_mono_vocal_mix_preserves_unity_gain_and_stereo_vocal_keeps_channels(server, monkeypatch, tmp_path):
+    np = pytest.importorskip("numpy")
+    sf = pytest.importorskip("soundfile")
+    voice = server.VOICES / "vmix"
+    voice.mkdir(parents=True)
+    (voice / "model.pth").write_bytes(b"x")
+    rate = 44100
+    t = np.arange(rate, dtype="float64") / rate
+    mono_tone = (0.5 * np.sin(2 * np.pi * 440.0 * t)).astype("float32")
+    stereo_tone = np.column_stack([
+        (0.5 * np.sin(2 * np.pi * 440.0 * t)).astype("float32"),
+        (0.2 * np.sin(2 * np.pi * 660.0 * t)).astype("float32"),
+    ])
+
+    vocals_in = tmp_path / "pre_vocals.wav"
+    backing_in = tmp_path / "pre_backing.wav"
+    sf.write(str(vocals_in), mono_tone, rate, subtype="FLOAT")
+    sf.write(str(backing_in), np.zeros((rate, 2), dtype="float32"), rate, subtype="FLOAT")
+
+    current_sung = {"data": mono_tone}
+    monkeypatch.setattr(server, "WARM_CONVERT", True)
+    monkeypatch.setattr(server, "separate_here", lambda s, d: (vocals_in, backing_in))
+    monkeypatch.setattr(server, "prepare_for_rvc", lambda v, d, tail_gate="standard": __import__("shutil").copy(v, d))
+    monkeypatch.setattr(server, "sing_here", lambda vid, v, s, *a: sf.write(str(s), current_sung["data"], rate, subtype="FLOAT"))
+    for name in ("gate_to_source", "shift_formants", "settle", "blend"):
+        monkeypatch.setattr(server, name, lambda *a, **k: None)
+    monkeypatch.setattr(server, "audition_free", lambda: None)
+
+    out_mono = tmp_path / "out_mono.flac"
+    server.convert("vmix", vocals_in, out_mono, 0)
+    mixed_mono, _ = sf.read(str(out_mono), dtype="float32")
+    assert mixed_mono.ndim == 2 and mixed_mono.shape[1] == 2
+    # Before fix, ffmpeg downmixed mono to -3.01 dB (~0.3535); unity pan preserves ~0.50 on both channels.
+    assert abs(float(np.max(np.abs(mixed_mono[:, 0]))) - 0.5) < 0.015
+    assert abs(float(np.max(np.abs(mixed_mono[:, 1]))) - 0.5) < 0.015
+
+    current_sung["data"] = stereo_tone
+    out_stereo = tmp_path / "out_stereo.flac"
+    server.convert("vmix", vocals_in, out_stereo, 0)
+    mixed_stereo, _ = sf.read(str(out_stereo), dtype="float32")
+    assert mixed_stereo.ndim == 2 and mixed_stereo.shape[1] == 2
+    assert abs(float(np.max(np.abs(mixed_stereo[:, 0]))) - 0.5) < 0.015
+    assert abs(float(np.max(np.abs(mixed_stereo[:, 1]))) - 0.2) < 0.015
+
+
+def test_rvc_chunk_timing_patch_eliminates_60s_boundary_drift(server):
+    np = pytest.importorskip("numpy")
+
+    class FakePipeline:
+        def __init__(self):
+            self.sr = 16000
+            self.window = 160
+            self.x_pad = 3
+            self.t_pad = self.sr * self.x_pad          # 48000
+            self.t_pad_tgt = 48000 * self.x_pad        # 144000
+            self.t_pad2 = 2 * self.t_pad               # 96000
+
+        def vc(self, model, net_g, sid, audio0, pitch, pitchf, *args, **kwargs):
+            # Model HuBERT's 320-sample conv stride truncation: feats2 = 2 * ((L - 80) // 320).
+            feats2 = 2 * ((len(audio0) - 80) // 320)
+            p_len = min(len(audio0) // self.window, feats2)
+            spf = 48000 // 100
+            return np.ones(p_len * spf, dtype="float32")
+
+        def pipeline_chunks(self, n_samples: int):
+            audio = np.zeros(n_samples, dtype="float32")
+            audio_pad = np.pad(audio, (self.t_pad, self.t_pad), mode="reflect")
+            p_total = len(audio_pad) // self.window
+            pitch = np.zeros((1, p_total), dtype="int64")
+            pitchf = np.zeros((1, p_total), dtype="float32")
+            opt_ts = [200 * self.window, 401 * self.window]  # chunk1=200 (even), chunk2=201 (odd)
+            s = 0
+            chunks = []
+            for t in opt_ts:
+                seg = self.vc(None, None, None,
+                              audio_pad[s : t + self.t_pad2 + self.window],
+                              pitch[:, s // self.window : (t + self.t_pad2) // self.window],
+                              pitchf[:, s // self.window : (t + self.t_pad2) // self.window]
+                              )[self.t_pad_tgt : -self.t_pad_tgt]
+                chunks.append(seg)
+                s = t
+            tail = self.vc(None, None, None,
+                           audio_pad[opt_ts[-1] :],
+                           pitch[:, opt_ts[-1] // self.window :],
+                           pitchf[:, opt_ts[-1] // self.window :]
+                           )[self.t_pad_tgt : -self.t_pad_tgt]
+            chunks.append(tail)
+            return chunks
+
+    n_in = 401 * 160 + 32120  # 200f + 201f + 200.75f tail
+    unpatched = FakePipeline().pipeline_chunks(n_in)
+    assert len(unpatched[1]) == 200 * 480  # odd chunk dropped 1 frame (480 samples) before patch
+
+    server._patch_rvc_chunk_timing(FakePipeline)
+    server._patch_rvc_chunk_timing(FakePipeline)  # idempotent
+    patched = FakePipeline().pipeline_chunks(n_in)
+    assert len(patched[0]) == 200 * 480
+    assert len(patched[1]) == 201 * 480
+    assert len(patched[2]) == round(32120 * 48000 / 16000)
+    assert sum(len(c) for c in patched) == round(n_in * 48000 / 16000)

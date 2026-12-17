@@ -24135,16 +24135,13 @@ function paintPersonaPickerMenu(byName) {
   }
 }
 
-function openPersonaPicker() {
+function showPersonaPickerMenu(byName, filterText, focusFilter) {
   var menu = $('persona-picker-menu');
   var btn = $('persona-picker-btn');
   if (!menu || !btn) { return; }
-  closeSourcePicker();
-  closeStylePicker();
-  closeLoraPicker();
-  State.personaFilter = '';
-  if ($('persona-filter')) { $('persona-filter').value = ''; }
-  paintPersonaPickerMenu();
+  State.personaFilter = filterText || '';
+  if ($('persona-filter')) { $('persona-filter').value = State.personaFilter; }
+  paintPersonaPickerMenu(byName);
   var box = btn.getBoundingClientRect();
   var panel = btn.closest('.panel');
   var bounds = panel ? panel.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
@@ -24157,10 +24154,27 @@ function openPersonaPicker() {
   btn.setAttribute('aria-expanded', 'true');
   var selected = menu.querySelector('.selected');
   if (selected) { selected.scrollIntoView({ block: 'nearest' }); }
-  if ($('persona-filter')) { $('persona-filter').focus({ preventScroll: true }); }
+  if (focusFilter && $('persona-filter')) {
+    var inp = $('persona-filter');
+    inp.focus({ preventScroll: true });
+    if (typeof inp.setSelectionRange === 'function') {
+      var end = inp.value.length;
+      inp.setSelectionRange(end, end);
+    }
+  }
 }
 
-function paintPersonaField() {
+function openPersonaPicker() {
+  var menu = $('persona-picker-menu');
+  var btn = $('persona-picker-btn');
+  if (!menu || !btn) { return; }
+  closeSourcePicker();
+  closeStylePicker();
+  closeLoraPicker();
+  showPersonaPickerMenu(null, '', true);
+}
+
+function paintPersonaField(force) {
   var host = $('persona-field');
   if (!host) { return; }
   var ready = VOICES.list.filter(function (v) { return v.state === 'ready'; });
@@ -24168,6 +24182,7 @@ function paintPersonaField() {
   var usable = Boolean(VOICES.service && VOICES.service.ok && ready.length) && State.mode !== 'inst' && !karaokeWanted();
   host.classList.toggle('hidden', !usable);
   if (!usable) {
+    host.dataset.sig = 'hidden';
     if (typeof AUD !== 'undefined' && AUD.playing) { auditionStop(); }
     return;
   }
@@ -24186,6 +24201,22 @@ function paintPersonaField() {
     if (mix[k] == null) { return false; }
     return k === 'tail_gate' ? String(mix[k]) !== String(own[k]) : Number(mix[k]) !== Number(own[k]);
   });
+  // Skip redrawing when structural/data state is unchanged so polling does not collapse open pickers or controls.
+  var sig = [
+    VOICES.pick || '',
+    VOICES.open ? 1 : 0,
+    JSON.stringify(mix || {}),
+    AUD.loops ? AUD.loops.map(function (l) { return l.id + ':' + l.name; }).join(',') : 'null',
+    byName.map(function (v) {
+      return [v.id, v.name, v.origin_identity || '', v.recordings || 0, JSON.stringify(voiceDefaults(v))].join(':');
+    }).join(';')
+  ].join('|');
+  if (!force && host.dataset.sig === sig && host.firstChild) { return; }
+  var prevMenu = $('persona-picker-menu');
+  var wasMenuOpen = Boolean(prevMenu && !prevMenu.classList.contains('hidden'));
+  var prevFilter = State.personaFilter || '';
+  var hadFilterFocus = Boolean($('persona-filter') && document.activeElement === $('persona-filter'));
+  host.dataset.sig = sig;
   // The picker is the field itself; with a voice picked, a button beside it opens the take's settings for it.
   // The native select stays hidden as the source of truth, mirroring the Style LoRA picker.
   host.innerHTML = '<label for="persona-picker-btn">' + t('Recorded voice') + '</label>' +
@@ -24254,6 +24285,9 @@ function paintPersonaField() {
         select.dispatchEvent(new Event('change'));
       }
     });
+  }
+  if (wasMenuOpen) {
+    showPersonaPickerMenu(byName, prevFilter, hadFilterFocus);
   }
   wireAudition(host);
   Array.prototype.forEach.call(host.querySelectorAll('[data-mix]'), function (control) {
@@ -24358,7 +24392,7 @@ async function auditionStart() {
   if (!AUD.ctx) { AUD.ctx = new Context(); }
   if (AUD.ctx.state === 'suspended') { await AUD.ctx.resume(); }
   AUD.playing = true;
-  paintPersonaField();
+  paintPersonaField(true);
   auditionRefresh();
 }
 
@@ -24543,8 +24577,80 @@ function wireVoices() {
   loadVoices();   // the editor's picker, and the take details name a take's voice
 }
 
+/* Clicking or activating an inline info-tip opens its title as a floating popover without toggling a parent label's checkbox. */
+function wireInfoTips() {
+  var pop = $('info-tip-pop');
+  if (!pop) {
+    pop = document.createElement('div');
+    pop.id = 'info-tip-pop';
+    pop.className = 'info-tip-pop hidden';
+    pop.setAttribute('role', 'tooltip');
+    document.body.appendChild(pop);
+  }
+  var anchor = null;
+  function closeTip() {
+    pop.classList.add('hidden');
+    anchor = null;
+  }
+  function toggleTip(el) {
+    var text = el && el.getAttribute('title');
+    if (!text) { closeTip(); return; }
+    if (anchor === el && !pop.classList.contains('hidden')) {
+      closeTip();
+      return;
+    }
+    anchor = el;
+    pop.textContent = text;
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    pop.classList.remove('hidden');
+    var pr = pop.getBoundingClientRect();
+    var r = el.getBoundingClientRect();
+    var rawLeft = document.documentElement.dir === 'rtl' ? (r.right - pr.width) : r.left;
+    var left = Math.max(12, Math.min(rawLeft, window.innerWidth - pr.width - 12));
+    var top = r.bottom + 6;
+    if (top + pr.height > window.innerHeight - 12 && r.top - pr.height - 6 >= 12) {
+      top = r.top - pr.height - 6;
+    }
+    top = Math.max(12, Math.min(top, window.innerHeight - pr.height - 12));
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+  }
+  document.addEventListener('click', function (event) {
+    var tip = event.target && event.target.closest ? event.target.closest('.info-tip') : null;
+    if (tip) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleTip(tip);
+      return;
+    }
+    if (!pop.classList.contains('hidden') && !pop.contains(event.target)) {
+      closeTip();
+    }
+  }, true);
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !pop.classList.contains('hidden')) {
+      closeTip();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    var tip = event.target && event.target.closest ? event.target.closest('.info-tip') : null;
+    if (tip && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleTip(tip);
+    }
+  }, true);
+  window.addEventListener('scroll', function (event) {
+    if (!pop.classList.contains('hidden') && event.target !== pop) { closeTip(); }
+  }, true);
+  window.addEventListener('resize', closeTip);
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', wireVoices);
+  document.addEventListener('DOMContentLoaded', function () { wireInfoTips(); wireVoices(); });
 } else {
+  wireInfoTips();
   wireVoices();
 }

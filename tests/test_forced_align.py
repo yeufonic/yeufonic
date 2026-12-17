@@ -778,3 +778,196 @@ def test_solve_audio_beat_pairs_picks_correct_half_beat_parity_and_sub_bar_shift
     cs_saved2 = json.loads(aligner.cover_sync_cache_path(take_wav).read_text(encoding="utf-8"))
     assert cs_saved2["version"] == 2 and cs_saved2["unit"] == "beats" and cs_saved2["parity"] == 0
     assert cs_saved2["plateaus"] and cs_saved2["plateaus"][0][2] == 1
+
+
+def _fake_sync_payload(text: str = "Harbour light") -> dict:
+    words_txt = text.split()
+    return {
+        "version": forced_align.SYNC_VERSION,
+        "engine": "mms_fa",
+        "lines": [
+            {
+                "section": "Verse",
+                "text": text,
+                "start": 0.1,
+                "end": 0.9,
+                "words": [[w, 0.1 + 0.2 * i, 0.25 + 0.2 * i] for i, w in enumerate(words_txt)],
+            }
+        ],
+        "words": [[0.1 + 0.2 * i, 0.25 + 0.2 * i, w] for i, w in enumerate(words_txt)],
+    }
+
+
+def _poll_sync_until_done(client, take_id: str) -> dict:
+    for _ in range(60):
+        poll = client.get(f"/api/takes/{take_id}/sync-lyrics").json()
+        assert not poll.get("error"), f"sync failed: {poll.get('error')}"
+        if poll.get("has"):
+            return poll
+        time.sleep(0.05)
+    raise AssertionError(f"sync did not finish for {take_id}: {jobs.CURRENT_SYNC.get(take_id)}")
+
+
+def _stub_sep_and_align(monkeypatch, text: str) -> tuple[list[dict], list[Path]]:
+    sep_calls: list[dict] = []
+    align_calls: list[Path] = []
+
+    async def fake_sep(src, progress):
+        sep_calls.append({"start": src["start"], "vocal": src["vocal"]})
+        if progress:
+            progress(0.5, "Separating vocals")
+        _write_tone_flac(src["vocal"], seconds=1.0, freq=580.0)
+        src["stamp"].write_text(
+            json.dumps({**src["key"], "from": jobs.HARMONY_STEM_MODEL}),
+            encoding="utf-8",
+        )
+        src["fresh"] = True
+
+    async def fake_align(vocal_path, lyrics_text, on_progress=None, stop_event=None):
+        align_calls.append(Path(vocal_path))
+        if on_progress:
+            on_progress(0.5, "Aligning lyrics to vocal")
+        return _fake_sync_payload(text)
+
+    monkeypatch.setattr(jobs, "separate_for_harmony", fake_sep)
+    monkeypatch.setattr(jobs, "align_lyrics", fake_align)
+    return sep_calls, align_calls
+
+
+def test_sync_voiced_take_uses_yue2_full_vocal_not_rvc_lead(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(forced_align, "model_downloaded", lambda: True)
+    take_id = "vsync0000001"
+    take_audio = _write_tone_flac(library.take_audio_path(take_id, "Easter Voiced"), seconds=1.0, freq=440.0)
+    hdir = take_audio.parent / "harmony"
+    yue2_audio = _write_tone_flac(hdir / "yue2.flac", seconds=1.0, freq=520.0)
+    rvc_vocal = _write_tone_flac(hdir / "vocal.flac", seconds=1.0, freq=660.0)
+    rvc_bytes = rvc_vocal.read_bytes()
+    st = take_audio.stat()
+    src_json = hdir / "source.json"
+    stamp_payload = json.dumps({"size": st.st_size, "mtime": int(st.st_mtime), "from": jobs.FROM_VOICE})
+    src_json.write_text(stamp_payload, encoding="utf-8")
+
+    lyrics = "[Verse]\nEaster in her bonnet\n"
+    now = time.time()
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'song', 'Easter Voiced', 'folk', ?, '', 'full', 1, 'test.safetensors', ?, 1.0, 'done', 'default', ?, ?)""",
+        (take_id, lyrics, str(take_audio), now, now),
+    )
+
+    sep_calls, align_calls = _stub_sep_and_align(monkeypatch, "Easter in her bonnet")
+
+    r1 = client.post(f"/api/takes/{take_id}/sync-lyrics?download_ok=1")
+    assert r1.status_code == 202
+    _poll_sync_until_done(client, take_id)
+
+    expected_yue2_vocal = hdir / "vocal-yue2.flac"
+    assert len(sep_calls) == 1
+    assert sep_calls[0]["start"] == yue2_audio
+    assert sep_calls[0]["vocal"] == expected_yue2_vocal
+    assert align_calls == [expected_yue2_vocal]
+    assert rvc_vocal.read_bytes() == rvc_bytes
+    assert json.loads(src_json.read_text(encoding="utf-8"))["from"] == jobs.FROM_VOICE
+
+    # Re-syncing must hit the cached harmony/vocal-yue2.flac without separating again.
+    r2 = client.post(f"/api/takes/{take_id}/sync-lyrics?force=1&download_ok=1")
+    assert r2.status_code == 202
+    _poll_sync_until_done(client, take_id)
+    assert len(sep_calls) == 1
+    assert align_calls == [expected_yue2_vocal, expected_yue2_vocal]
+
+
+def test_sync_skips_roformer_karaoke_lead_only_stem_set(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(forced_align, "model_downloaded", lambda: True)
+    now = time.time()
+    lyrics = "[Verse]\nLantern glows tonight\n"
+
+    # Case 1: only stem set is roformer_karaoke (lead-only) -> must NOT reuse it, must separate via harmony.
+    take1_id = "stemskip0001"
+    take1_audio = _write_tone_flac(library.take_audio_path(take1_id, "Skip Lead Stem"), seconds=1.0, freq=440.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'song', 'Skip Lead Stem', 'folk', ?, '', 'full', 1, 'test.safetensors', ?, 1.0, 'done', 'default', ?, ?)""",
+        (take1_id, lyrics, str(take1_audio), now, now),
+    )
+    kar_folder = tmp_path / "stems" / "kar1"
+    _write_tone_flac(kar_folder / "vocals.flac", seconds=1.0, freq=700.0)
+    db.execute(
+        """INSERT INTO stem_sets(id, take_id, title, model, wanted, fmt, status, folder, created_at, finished_at)
+           VALUES('stemkar1', ?, 'Skip Lead Stem', 'roformer_karaoke', '["vocals","instruments"]', 'flac', 'done', ?, ?, ?)""",
+        (take1_id, str(kar_folder), now, now),
+    )
+
+    sep_calls, align_calls = _stub_sep_and_align(monkeypatch, "Lantern glows tonight")
+
+    r1 = client.post(f"/api/takes/{take1_id}/sync-lyrics?download_ok=1")
+    assert r1.status_code == 202
+    _poll_sync_until_done(client, take1_id)
+
+    expected_harm = take1_audio.parent / "harmony" / "vocal.flac"
+    assert [c["vocal"] for c in sep_calls] == [expected_harm]
+    assert align_calls == [expected_harm]
+
+    # Case 2: done bs_roformer full-vocal stem set -> SHOULD reuse its vocals.flac without separating.
+    take2_id = "stemkeep0002"
+    take2_audio = _write_tone_flac(library.take_audio_path(take2_id, "Reuse Full Stem"), seconds=1.0, freq=440.0)
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'song', 'Reuse Full Stem', 'folk', ?, '', 'full', 1, 'test.safetensors', ?, 1.0, 'done', 'default', ?, ?)""",
+        (take2_id, lyrics, str(take2_audio), now, now),
+    )
+    bs_folder = tmp_path / "stems" / "bs1"
+    bs_vocal = _write_tone_flac(bs_folder / "vocals.flac", seconds=1.0, freq=680.0)
+    db.execute(
+        """INSERT INTO stem_sets(id, take_id, title, model, wanted, fmt, status, folder, created_at, finished_at)
+           VALUES('stembs01', ?, 'Reuse Full Stem', 'bs_roformer', '["vocals","instruments"]', 'flac', 'done', ?, ?, ?)""",
+        (take2_id, str(bs_folder), now, now),
+    )
+
+    r2 = client.post(f"/api/takes/{take2_id}/sync-lyrics?download_ok=1")
+    assert r2.status_code == 202
+    _poll_sync_until_done(client, take2_id)
+    assert [c["vocal"] for c in sep_calls] == [expected_harm]
+    assert align_calls[-1] == bs_vocal
+
+
+def test_sync_legacy_voiced_take_without_yue2_preserves_harmony_vocal(client, monkeypatch):
+    monkeypatch.setattr(forced_align, "model_downloaded", lambda: True)
+    take_id = "vlegacy00001"
+    take_audio = _write_tone_flac(library.take_audio_path(take_id, "Legacy Voiced"), seconds=1.0, freq=440.0)
+    hdir = take_audio.parent / "harmony"
+    rvc_vocal = _write_tone_flac(hdir / "vocal.flac", seconds=1.0, freq=660.0)
+    rvc_bytes = rvc_vocal.read_bytes()
+    st = take_audio.stat()
+    src_json = hdir / "source.json"
+    src_json.write_text(
+        json.dumps({"size": st.st_size, "mtime": int(st.st_mtime), "from": jobs.FROM_VOICE}),
+        encoding="utf-8",
+    )
+
+    lyrics = "[Verse]\nOld voice song\n"
+    now = time.time()
+    db.execute(
+        """INSERT INTO takes(id, kind, title, style, lyrics, abc, mode, seed, checkpoint, audio_path, duration, status,
+                             space_id, created_at, finished_at)
+           VALUES(?, 'song', 'Legacy Voiced', 'folk', ?, '', 'full', 1, 'test.safetensors', ?, 1.0, 'done', 'default', ?, ?)""",
+        (take_id, lyrics, str(take_audio), now, now),
+    )
+
+    sep_calls, align_calls = _stub_sep_and_align(monkeypatch, "Old voice song")
+
+    r1 = client.post(f"/api/takes/{take_id}/sync-lyrics?download_ok=1")
+    assert r1.status_code == 202
+    _poll_sync_until_done(client, take_id)
+
+    expected_sync_vocal = hdir / "vocal-sync.flac"
+    assert len(sep_calls) == 1
+    assert sep_calls[0]["start"] == take_audio
+    assert sep_calls[0]["vocal"] == expected_sync_vocal
+    assert align_calls == [expected_sync_vocal]
+    assert rvc_vocal.read_bytes() == rvc_bytes
+    assert json.loads(src_json.read_text(encoding="utf-8"))["from"] == jobs.FROM_VOICE
+

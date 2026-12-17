@@ -2395,3 +2395,50 @@ def test_match_to_heard_drops_skipped_multi_line_blocks_without_shredding():
     assert data["words"][:4] == ["red", "sky", "blue", "sea"]
     assert data["words"][4:16] == [""] * 12
     assert data["words"][16:20] == ["gold", "moon", "calm", "shore"]
+
+
+def test_match_to_heard_recovers_leading_misheard_word_and_pulls_late_melisma():
+    """JS matchToHeard mirrors Python: recovers a misheard song-opening word before the first anchor and pulls a
+    late-timestamped single-syllable opening melisma back to the section barline or post-rest onset."""
+    chorus_v = '"D"f8e4d4"G"c4d4c4B4|"D"A8z4A4"G"B4d4e4B4|"D"d8z24|'
+    abc = (
+        "X:1\nM:4/4\nL:1/32\nQ:1/4=120\n"
+        'V: Vocal clef=treble name="Vocal Melody" snm="Vocal"\n'
+        'V: Ins clef=treble name="Ins Melody" snm="Inst."\n'
+        "K:D\n"
+        "% intro\nV: Vocal\n\"A\"z32|\"A\"z32|\nV: Ins\nA32|A32|\n"
+        f"% chorus\nV: Vocal\n{chorus_v}\nV: Ins\nD32|D32|D32|\n"
+        f'V: Vocal\n"D"z32|{chorus_v}\nV: Ins\nD32|D32|D32|D32|\n'
+    )
+    beats = [0.5 * i for i in range(40)]
+    downbeats = [2.0 * i for i in range(10)]
+    heard = [
+        [4.0, 4.6, "Ah,"], [6.0, 6.4, "the"], [6.75, 7.0, "man"],
+        [7.0, 7.25, "who"], [7.25, 7.5, "murdered"], [7.75, 8.0, "love"],
+        [13.25, 14.00, "I'm"], [14.00, 14.40, "the"], [14.75, 15.00, "man"],
+        [15.00, 15.25, "who"], [15.25, 15.50, "murdered"], [15.75, 16.00, "love"],
+    ]
+    lyrics = "[Intro]\n\n[Chorus]\nI'm the man who murdered love\nI'm the man who murdered love\n"
+    js = f"""
+    PianoRoll.model = parseAbc({json.dumps(abc)});
+    PianoRoll.renderAll = function () {{}};
+    PianoRoll.commitEdit = function () {{}};
+    const matched = PianoRoll.matchToHeard(
+      {json.dumps(heard)},
+      {json.dumps(lyrics)},
+      {{ beats: {json.dumps(beats)}, downbeats: {json.dumps(downbeats)} }},
+      0.6,
+      true
+    );
+    const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick);
+    console.log(JSON.stringify({{ matched, words: v.map(n => n.lyric || '') }}));
+    """
+    data = run_node_script(js)
+    assert data["matched"] == 14
+    # First chorus opens at vocal note 0 (bar 2 beat 1); second chorus opens at vocal note 14 (bar 6 beat 1)
+    assert data["words"][0] == "I'm"
+    assert data["words"][1:7] == [""] * 6
+    assert data["words"][7:13] == ["the", "man", "who", "mur-", "dered", "love"]
+    assert data["words"][14] == "I'm"
+    assert data["words"][15:21] == [""] * 6
+    assert data["words"][21:27] == ["the", "man", "who", "mur-", "dered", "love"]

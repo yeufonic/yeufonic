@@ -4730,6 +4730,11 @@ async def _sing_in_voice(take_id: str, record: dict, dest: Path) -> None:
         else:
             log.warning("VOICE_KEEP_PARTS is set but the voice service kept nothing for '%s': it is older than the "
                         "setting (with Docker: docker compose build voice)", record.get("title") or take_id)
+    except asyncio.CancelledError:
+        sung.unlink(missing_ok=True)
+        if not config.VOICE_KEEP_PARTS:
+            shutil.rmtree(parts, ignore_errors=True)
+        raise
     except Exception as err:  # noqa: BLE001
         sung.unlink(missing_ok=True)
         if not config.VOICE_KEEP_PARTS:

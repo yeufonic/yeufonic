@@ -4916,25 +4916,30 @@ async def take_heard_words(take_id: str):
             fwords = forced_align.sync_to_heard_words(synced)
             if fwords:
                 return {"words": fwords, "source": "forced_align"}
+    # For recorded-voice takes, hear the pre-RVC full vocal (yue2.flac) so backing lines and crisp
+    # diction are preserved instead of a lead-only or tail-gated RVC stem.
+    use_yue2 = _take_has_yue2_render(take)
+    sung_by = "yue2" if use_yue2 else "take"
+    hear_key = f"{take_id}|yue2" if use_yue2 else take_id
     try:
-        src = jobs.harmony_source(take, "take")
+        src = jobs.harmony_source(take, sung_by)
     except vocalharmony.HarmonyError as exc:
         raise HTTPException(400, str(exc)) from None
     if not src["fresh"]:
-        return await _harmony_prep_answer(take, f"{take_id}|take")
+        return await _harmony_prep_answer(take, f"{take_id}|{sung_by}")
     heard = jobs.words_heard(src["vocal"])
     if heard is None:
-        state = jobs.HARMONY_HEARING.get(take_id)
+        state = jobs.HARMONY_HEARING.get(hear_key)
         if state and state.get("error"):
-            jobs.HARMONY_HEARING.pop(take_id, None)
+            jobs.HARMONY_HEARING.pop(hear_key, None)
             raise HTTPException(500, state["error"])
         if state and state.get("done"):
-            heard = jobs.HARMONY_HEARING.pop(take_id).get("saved") or {}
+            heard = jobs.HARMONY_HEARING.pop(hear_key).get("saved") or {}
         else:
             if state is None:
                 info = jobs.read_flac_streaminfo(src["dry"])
-                jobs.HARMONY_HEARING[take_id] = {}
-                asyncio.create_task(jobs.run_hear_words(take_id, src["vocal"], info.sample_rate if info else 48000))
+                jobs.HARMONY_HEARING[hear_key] = {}
+                asyncio.create_task(jobs.run_hear_words(hear_key, src["vocal"], info.sample_rate if info else 48000))
             return JSONResponse({"preparing": True, "label": "Hearing the words", "progress": 0.0}, status_code=202)
     words = []
     for seg in heard.get("segments") or []:
@@ -9030,6 +9035,87 @@ def _find_existing_take_vocal(take: dict) -> Path | None:
     return None
 
 
+def _take_has_yue2_render(take: dict | None) -> bool:
+    """True when the pre-RVC YuE2 render (`harmony/yue2.flac`) exists beside a take."""
+    return bool(
+        take
+        and take.get("audio_path")
+        and (jobs.harmony_parts(Path(take["audio_path"])) / "yue2.flac").is_file()
+    )
+
+
+def _harmony_vocal_is_from_voice(src: dict) -> bool:
+    """True when `src["vocal"]` came from a recorded-voice conversion rather than full-mix separation."""
+    try:
+        was = json.loads(src["stamp"].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return was.get("from") == jobs.FROM_VOICE
+
+
+def _sync_fallback_source(take: dict) -> dict:
+    """Harmony-style source descriptor writing to `vocal-sync.flac` so `harmony/vocal.flac` is preserved."""
+    base = jobs.harmony_source(take, "take")
+    start = base["dry"]
+    parts = base["parts"]
+    vocal = parts / "vocal-sync.flac"
+    stamp = parts / "source-sync.json"
+    key = {"size": start.stat().st_size, "mtime": int(start.stat().st_mtime)}
+    try:
+        was = json.loads(stamp.read_text(encoding="utf-8")) if vocal.is_file() else {}
+    except (OSError, ValueError):
+        was = {}
+    fresh = bool(was) and {k: was.get(k) for k in key} == key and was.get("from") == jobs.HARMONY_STEM_MODEL
+    return {"parts": parts, "dry": start, "start": start, "vocal": vocal, "stamp": stamp, "key": key, "fresh": fresh}
+
+
+def _find_full_vocal_stem_set(take_id: str) -> Path | None:
+    """Return a full-vocal `vocals` stem from done stem sets, skipping lead-only `roformer_karaoke`."""
+    sets = rows(
+        "SELECT * FROM stem_sets WHERE status = 'done' AND take_id = ? ORDER BY created_at DESC LIMIT 5",
+        (take_id,),
+    )
+    for s in sets:
+        if s.get("model") == "roformer_karaoke":
+            continue
+        for f in stem_files(s):
+            if f["name"] == "vocals":
+                p = Path(s["folder"]) / f["file"]
+                if p.is_file():
+                    return p
+    return None
+
+
+async def _resolve_take_sync_vocal(
+    take: dict,
+    on_progress,
+    stop_event: threading.Event | None = None,
+) -> tuple[Path, bool]:
+    """Resolve a full-vocal stem for lyric alignment of a sung non-karaoke take, separating if needed."""
+    def sep_progress(p: float, stage: str = "Separating vocal") -> None:
+        on_progress(0.05 + 0.35 * max(0.0, min(1.0, float(p))), stage)
+
+    if _take_has_yue2_render(take):
+        target = jobs.harmony_source(take, "yue2")
+    else:
+        src = jobs.harmony_source(take, "take")
+        from_voice = _harmony_vocal_is_from_voice(src)
+        if not from_voice and src["fresh"] and src["vocal"].is_file():
+            return src["vocal"], False
+        stem_voc = _find_full_vocal_stem_set(take["id"])
+        if stem_voc:
+            return stem_voc, False
+        target = _sync_fallback_source(take) if from_voice else src
+
+    if target["fresh"] and target["vocal"].is_file():
+        return target["vocal"], False
+    on_progress(0.05, "Separating vocal for alignment")
+    await jobs.separate_for_harmony(target, sep_progress)
+    if stop_event and stop_event.is_set():
+        raise forced_align.ForcedAlignError("Cancelled")
+    return target["vocal"], True
+
+
 def _can_sync_take(take: dict) -> bool:
     if not take or not take.get("audio_path") or not Path(take["audio_path"]).is_file():
         return False
@@ -9089,9 +9175,20 @@ async def _run_take_sync_job(take_id: str) -> None:
                 src_audio = Path(src["stored_path"])
                 src_sync = forced_align.load_sync(src_audio, lyrics_text)
                 if not src_sync and src.get("take_id"):
-                    pt = one("SELECT audio_path FROM takes WHERE id = ?", (src["take_id"],))
+                    pt = one("SELECT * FROM takes WHERE id = ?", (src["take_id"],))
                     if pt and pt.get("audio_path"):
                         src_sync = forced_align.load_sync(Path(pt["audio_path"]), lyrics_text)
+                        if not src_sync and not pt.get("karaoke"):
+                            is_voiced = _take_has_yue2_render(pt)
+                            if not is_voiced:
+                                try:
+                                    is_voiced = _harmony_vocal_is_from_voice(jobs.harmony_source(pt, "take"))
+                                except vocalharmony.HarmonyError:
+                                    is_voiced = False
+                            if is_voiced:
+                                vocal_path_found, did_sep = await _resolve_take_sync_vocal(pt, on_progress, stop_event)
+                                if did_sep:
+                                    align_base, align_span = 0.40, 0.53
                 if not src_sync:
                     src_sync = await jobs.align_lyrics(
                         vocal_path_found,
@@ -9117,17 +9214,8 @@ async def _run_take_sync_job(take_id: str) -> None:
                 )
                 result = forced_align.map_sync_with_pairs(src_sync, pairs)
         else:
-            vocal_path = _find_existing_take_vocal(take)
-            if vocal_path is None:
-                on_progress(0.05, "Separating vocal for alignment")
-                src = jobs.harmony_source(take, "take")
-                await jobs.separate_for_harmony(
-                    src,
-                    lambda p, stage="Separating vocal": on_progress(0.05 + 0.35 * max(0.0, min(1.0, float(p))), stage),
-                )
-                vocal_path = src["vocal"]
-                if stop_event.is_set():
-                    raise forced_align.ForcedAlignError("Cancelled")
+            vocal_path, did_separate = await _resolve_take_sync_vocal(take, on_progress, stop_event)
+            if did_separate:
                 result = await jobs.align_lyrics(
                     vocal_path,
                     lyrics_text,
