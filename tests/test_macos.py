@@ -283,7 +283,7 @@ def test_the_first_run_in_a_window_asks_and_remembers(tmp_path, answer, memory_g
     assert "Fetch the style LoRAs? [y/N]" in out
     assert "Set up recorded voices? [y/N]" in out
     if answer == "y":
-        assert "Include RefineGAN 32k voice trainer models? [y/N]" in out
+        assert "Include RefineGAN 32k voice trainer models? [Y/n]" in out
     assert "Install the Starter Pack demo songs? [Y/n]" in out
     assert "Include Beat This! for the click track? [Y/n]" in out
     assert "Include MMS-FA for lyric sync? [Y/n]" in out

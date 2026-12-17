@@ -36,6 +36,7 @@ def test_a_scene_puts_space_in_and_the_left_channel_reaches_both_ears(page, app_
 def test_a_module_folds_to_its_bar_and_the_take_keeps_it(page, app_server):
     # two takes that exist only here: what the rack keeps for them is answered, not stored
     page.route("**/api/takes/fold*/fx", lambda route: route.fulfill(json={"status": "ok"} if route.request.method == "PUT" else {}))
+    page.route("**/api/takes/fold*/vocal-parts", lambda route: route.fulfill(json={"available": False, "can_separate": False}))
     page.evaluate("() => { Rack.toggle(true); Rack.onTake({ id: 'fold1', title: 'Folding' }); }")
     page.locator("#unit-comp .unit-fold").click()
     assert page.evaluate("() => document.getElementById('unit-comp').classList.contains('folded')")
