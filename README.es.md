@@ -57,7 +57,7 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **Letras:** créalas a partir de una frase o extráelas de una grabación.
 - **Dúos:** asigna un hombre, una mujer o ambos a cualquier verso de la letra, y la melodía se escribe donde canta esa voz.
 - **Idiomas:** la aplicación y su guía de usuario en quince idiomas, traducidas automáticamente: inglés (EE. UU. y Reino Unido), chino simplificado y tradicional, japonés, coreano, alemán, neerlandés, francés, italiano, ruso, español (España y Latinoamérica) y portugués (Brasil y Portugal).
-- **Rack de masterización vintage:** una tira de canal esqueumórfica con un EQ de estilo 1073, un ecualizador paramétrico de siete bandas que moldeas arrastrando sus bandas sobre un gráfico del espectro en directo, un compresor vintage, un ampliador estéreo y un limitador master con calidez de válvulas para pulir y masterizar cualquier toma en tiempo real.
+- **Rack de masterización vintage:** una tira de canal esqueumórfica con buses **Master** y **Voz** (balance de volumen en vivo entre voz y acompañamiento y botón Solo, con reutilización automática de las mitades conservadas de voces grabadas o de los stems separados), un EQ de estilo 1073, un ecualizador paramétrico de siete bandas sobre un espectro en directo, un compresor 76-LN, **501 Chorus Echo** (delay de cinta multicabezal con Sound-on-Sound y sincronización BPM, chorus estéreo BBD y reverb de tanque de 3 muelles), un ampliador estéreo, **Reverb de mastering 480L** y un limitador 670 con calidez de válvulas.
 - **Espacio 3D:** un módulo del rack de masterización que coloca una toma a tu alrededor en auriculares, desde la mezcla o stem a stem, y la guarda para auriculares o como 5.1 (FLAC o AC-3) para altavoces envolventes.
 - **Un servidor MCP (desactivado por defecto):** deja que un agente de IA como Claude Code haga canciones, versiones e instrumentales, las cante con tus voces grabadas, añada armonía vocal, las pruebe de otras formas, haga jams con ellas, les ponga imágenes, las reúna en listas y ordene la biblioteca, con tus propias palabras. Consulta [Usar Yeufonic desde un agente de IA](app/static/guides/es-ES.md#using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** divide cualquier toma en voz, batería, bajo y más, o en voz y una pista de acompañamiento, usando el Demucs clásico o el **RoFormer** opcional (BS-RoFormer y Mel-Band RoFormer Karaoke para conservar los coros), y convierte un stem `instruments` directamente en una toma de karaoke.
@@ -370,8 +370,9 @@ docker compose up --build
   carpeta `voice-loops` de la biblioteca (aquí `data/voice-loops`; en la instalación de Windows, dentro de su carpeta `data` salvo que
   `data_dir` indique otra), aparece con su nombre de archivo (FLAC, WAV, MP3, M4A, OGG u Opus).
 - **El entrenamiento espera su turno en la GPU**, como el de un LoRA, y muestra su progreso en la píldora de trabajos. Configuración →
-  *Entrenamiento de voces* fija con cuánto canto aprende una voz y durante cuántas pasadas; el lote se ajusta a la memoria
-  de la GPU. **Descargar voz** guarda una voz entrenada para dársela a alguien, e **Importar una voz…** añade una, o un modelo RVC
+  *Entrenamiento de voces* fija con cuánto canto aprende una voz, durante cuántas pasadas y la arquitectura del entrenador (**HiFi-GAN**
+  o, de forma opcional, **RefineGAN**, pidiendo confirmación antes de descargar los pesos del entrenador); el lote se ajusta a la memoria
+  de la GPU. **Descargar voz** guarda una voz entrenada para dársela a alguien, e **Importar una voz…** añade una, o un modelo RVC/Applio
   de otra procedencia (su zip, o su `.pth` y su `.index` elegidos juntos). Una voz importada sin su índice
   puede recibirlo más tarde con **Añadir su índice…**, ya que Parecido se basa en él.
 - **Voces ya hechas.** Se pueden conseguir voces de IA de ejemplo, modelos RVC hechos por otras personas, en sitios como
@@ -1093,7 +1094,7 @@ crear un corpus y los puertos: cámbialos en su `settings.ini` (consulta
 | `UNLOAD_WHEN_IDLE` | `auto` | si se pide al motor que descargue sus modelos de memoria siempre que no queda más trabajo de GPU esperando. `auto` lo hace después de la imagen de una toma en cualquier GPU (salvo que la siguiente sea otra imagen), para que FLUX.2 klein no se quede en la memoria de vídeo bajo las canciones, los stems de la aplicación y otros programas; y en un Mac, donde la GPU comparte la memoria del ordenador, siempre que se acaba el trabajo de la GPU. `1` siempre que se acaba, `0` nunca, ni siquiera después de una imagen. El siguiente trabajo vuelve a cargar sus modelos. Ponlo en `.env` (`UNLOAD_WHEN_IDLE=1`) |
 | `VOICE_URL` | `http://voice:8190` en `compose.yml` | dónde responde el servicio de voz, para las voces grabadas. Solo funciona con `COMPOSE_PROFILES=voice` en `.env`; mientras no responde, la aplicación oculta las voces grabadas. Consulta «Voces grabadas» |
 | `VOICE_WARM` | `1` (ajuste propio del servicio de voz) | el servicio de voz separa y canta la voz de una toma en su propio proceso, que se queda cargado entre tomas. `0` ejecuta cada una como un script aparte, como antes de la 0.0.73: más lento, y nada del servicio de voz se queda en memoria entre tomas |
-| `VOICE_KEEP_PARTS` | sin fijar | para desarrolladores: `1` conserva las dos mitades de una toma con voz tal como se mezclaron, la voz cantada con la voz grabada y el acompañamiento debajo, en una carpeta `voice` junto al audio de la toma (`vocal.flac`, `backing.flac`; de 24 bits, juntas forman la toma final). Si se vuelve a cantar, las mitades anteriores de una toma se sustituyen, o se quitan con el ajuste desactivado. Necesita un servicio de voz de esta versión |
+| `VOICE_KEEP_PARTS` | `1` | conserva las dos mitades de una toma con voz tal como se mezclaron, la voz cantada con la voz grabada y el acompañamiento debajo, en una carpeta `voice` junto al audio de la toma (`vocal.flac`, `backing.flac`; de 24 bits, juntas forman la toma final) para que el bus de Voz del rack de masterización pueda moldear la voz y equilibrar los niveles en vivo. Ponlo en `0` para descartarlas tras la mezcla, o recupera el espacio de las carpetas existentes en Configuración → Almacenamiento |
 | `TRAINING_ENABLED` | `1` | corpus y entrenamiento de LoRAs; `0` los quita de la aplicación. El entrenamiento también necesita `WITH_TRAINER` en el motor. Consulta «Entrenar un LoRA» |
 | `DATA_DIR` | `/data` | la biblioteca. Solo hace falta al ejecutar sin los contenedores |
 
@@ -1173,8 +1174,7 @@ prepara una versión.
   yue2.cpp, con [Qwen3 4B en GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF) de Unsloth como codificador de texto.
   MIT; el codificador, Apache 2.0.
 - [Demucs](https://github.com/facebookresearch/demucs) de Meta para los stems. MIT.
-- [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) del RVC Project, con su
-  codificador de contenido, su detector de tono (RMVPE) y sus pesos base, para las voces grabadas. MIT.
+- [Applio](https://github.com/IAHispano/Applio) (junto con la arquitectura RVC, los codificadores de contenido Spin-v2/ContentVec/HuBERT, el detector de tono RMVPE y los pesos preentrenados HiFi-GAN/RefineGAN) para el entrenamiento y la conversión de voces grabadas, replicados sin cambios en [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models). MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) de KitsuneX07, incluido con RVC, y el modelo vocal BS-Roformer
   de viperx junto con el modelo Mel-Band RoFormer Karaoke de aufr33/viperx para separación vocal y stems de karaoke. MIT.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) de Meta AI (CC BY-NC 4.0) combinado con

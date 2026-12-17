@@ -57,7 +57,7 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Songtexte:** aus einem Satz entwerfen oder aus einer Aufnahme heraushören.
 - **Duette:** einen Mann, eine Frau oder beide für beliebige Zeilen des Textes vorsehen; die Melodie wird dort gesetzt, wo diese Stimme singt.
 - **Sprachen:** die App und ihre Anleitung in fünfzehn Sprachen, maschinell übersetzt: Englisch (USA und UK), vereinfachtes und traditionelles Chinesisch, Japanisch, Koreanisch, Deutsch, Niederländisch, Französisch, Italienisch, Russisch, Spanisch (Spanien und Lateinamerika) und Portugiesisch (Brasilien und Portugal).
-- **Vintage-Mastering-Rack:** ein skeuomorpher Kanalzug mit einem EQ im Stil des 1073, einem parametrischen Siebenband-Equalizer, dessen Bänder du auf einer Grafik über dem Live-Spektrum ziehst, einem Vintage-Kompressor, einem Stereo-Imager und einem Master-Limiter mit Röhrenwärme, um jeden Take in Echtzeit zu polieren und zu mastern.
+- **Vintage-Mastering-Rack:** ein skeuomorpher Kanalzug mit **Master**- und **Gesang**-Bus (Live-Lautstärkebalance zwischen Gesang und Begleitung sowie Solo, automatische Wiederverwendung aufbewahrter Hälften aufgenommener Stimmen oder getrennter Stems), einem EQ im Stil des 1073, einem parametrischen Siebenband-Equalizer über einem Live-Spektrum, einem 76-LN-Kompressor, **501 Chorus Echo** (Mehrkopf-Bandecho mit Sound-on-Sound und BPM-Sync, BBD-Stereo-Chorus und 3-Feder-Halltank), einem Stereo-Imager, **480L Mastering-Reverb** und einem 670-Limiter mit Röhrenwärme.
 - **3D-Raum:** ein Modul des Mastering-Racks, das einen Take auf Kopfhörern um dich herum platziert, aus dem Mix oder Stem für Stem, und ihn für Kopfhörer oder als 5.1 (FLAC oder AC-3) für Surround-Lautsprecher speichert.
 - **Ein MCP-Server (standardmäßig aus):** lass einen KI-Agenten wie Claude Code in deinen eigenen Worten Songs, Covers und Instrumentals machen, sie in deinen aufgenommenen Stimmen singen, Gesangsharmonien hinzufügen, sie auf andere Weise versuchen, auf ihnen jammen, ihnen Bilder geben, sie in Playlists sammeln und die Bibliothek aufräumen. Siehe [Yeufonic von einem KI-Agenten aus nutzen](app/static/guides/de-DE.md#using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** jeden Take in Gesang, Schlagzeug, Bass und mehr aufteilen, oder in Gesang und eine Begleitspur, wahlweise mit dem klassischen Demucs oder optionalem **RoFormer** (BS-RoFormer und Mel-Band RoFormer Karaoke, um Begleitgesang zu erhalten), und einen `instruments`-Stem direkt in einen Karaoke-Take umwandeln.
@@ -370,8 +370,9 @@ docker compose up --build
   Ordner `voice-loops` der Bibliothek gelegt (hier `data/voice-loops`; in der Windows-Installation in ihrem Ordner `data`, sofern
   `data_dir` keinen anderen nennt), wird mit ihrem Dateinamen aufgeführt (FLAC, WAV, MP3, M4A, OGG oder Opus).
 - **Das Training wartet auf der GPU, bis es an der Reihe ist**, wie das einer LoRA, und zeigt seinen Fortschritt in der Job-Pille. Einstellungen →
-  *Stimmtraining* legt fest, aus wie viel Gesang eine Stimme lernt und in wie vielen Durchgängen; die Batchgröße richtet sich nach dem
-  Speicher der GPU. **Stimme herunterladen** speichert eine trainierte Stimme, um sie jemandem zu geben, und **Stimme importieren…** fügt eine hinzu, oder ein RVC-
+  *Stimmtraining* legt fest, aus wie viel Gesang eine Stimme lernt, in wie vielen Durchgängen und mit welcher Trainer-Architektur (**HiFi-GAN**
+  oder optional **RefineGAN**, mit Rückfrage vor dem Herunterladen der Trainer-Gewichte); die Batchgröße richtet sich nach dem
+  Speicher der GPU. **Stimme herunterladen** speichert eine trainierte Stimme, um sie jemandem zu geben, und **Stimme importieren…** fügt eine hinzu, oder ein RVC-/Applio-
   Modell von anderswo (sein ZIP oder seine `.pth` und `.index` zusammen gewählt). Eine ohne ihren Index importierte Stimme
   kann ihn später mit **Index hinzufügen…** bekommen, da Ähnlichkeit darauf zurückgreift.
 - **Fertige Stimmen.** Beispielhafte KI-Stimmen, RVC-Modelle anderer Leute, gibt es auf Websites wie
@@ -1092,7 +1093,7 @@ gebaut werden darf, und die Ports selbst: ändere diese stattdessen in ihrer `se
 | `UNLOAD_WHEN_IDLE` | `auto` | ob die Engine gebeten wird, ihre Modelle zu entladen, sobald keine GPU-Arbeit mehr wartet. `auto` tut es nach dem Bild eines Takes auf jeder GPU (außer wenn als Nächstes ein weiteres Bild kommt), damit FLUX.2 klein nicht im Grafikspeicher unter den Songs, den Stems der App und anderen Programmen sitzt; und auf einem Mac, wo die GPU den Speicher des Computers teilt, sobald die Arbeit der GPU ausgeht. `1` immer, wenn sie ausgeht, `0` nie, nicht einmal nach einem Bild. Der nächste Job lädt seine Modelle erneut. Trage es in `.env` ein (`UNLOAD_WHEN_IDLE=1`) |
 | `VOICE_URL` | `http://voice:8190` in `compose.yml` | wo der Stimmdienst antwortet, für aufgenommene Stimmen. Er läuft nur mit `COMPOSE_PROFILES=voice` in `.env`; solange er nicht antwortet, blendet die App aufgenommene Stimmen aus. Siehe „Aufgenommene Stimmen“ |
 | `VOICE_WARM` | `1` (die eigene Einstellung des Stimmdienstes) | der Stimmdienst trennt und singt den Gesang eines Takes in seinem eigenen Prozess, der zwischen Takes geladen bleibt. `0` führt jeden als eigenes Skript aus, wie vor 0.0.73: langsamer, und nichts vom Stimmdienst bleibt zwischen Takes im Speicher |
-| `VOICE_KEEP_PARTS` | nicht gesetzt | für Entwickler: `1` behält die zwei Hälften eines Takes mit Stimme so, wie sie gemischt wurden, den in der Stimme gesungenen Gesang und die Begleitung darunter, in einem Ordner `voice` neben dem Audio des Takes (`vocal.flac`, `backing.flac`; 24 Bit, zusammen ergeben sie den fertigen Take). Erneut gesungen, werden die früheren Hälften eines Takes ersetzt oder, mit ausgeschalteter Einstellung, entfernt. Braucht einen Stimmdienst aus dieser Version |
+| `VOICE_KEEP_PARTS` | `1` | behält die zwei Hälften eines Takes mit Stimme so, wie sie gemischt wurden, den in der Stimme gesungenen Gesang und die Begleitung darunter, in einem Ordner `voice` neben dem Audio des Takes (`vocal.flac`, `backing.flac`; 24 Bit, zusammen ergeben sie den fertigen Take), damit der Gesang-Bus des Mastering-Racks den Gesang live formen und die Pegel ausbalancieren kann. Mit `0` werden sie nach dem Mischen verworfen; bestehende Ordner lassen sich unter Einstellungen → Speicher freigeben |
 | `TRAINING_ENABLED` | `1` | Korpora und LoRA-Training; `0` nimmt sie aus der App. Das Training braucht außerdem `WITH_TRAINER` in der Engine. Siehe „Eine LoRA trainieren“ |
 | `DATA_DIR` | `/data` | die Bibliothek. Nur nötig, wenn ohne die Container betrieben |
 
@@ -1172,8 +1173,7 @@ erstellt wird.
   yue2.cpp zu zeichnen, mit [Qwen3 4B als GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF) von Unsloth als Text-Encoder.
   MIT; der Encoder Apache 2.0.
 - [Demucs](https://github.com/facebookresearch/demucs) von Meta für Stems. MIT.
-- [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) vom RVC Project, mit seinem
-  Inhalts-Encoder, Tonhöhentracker (RMVPE) und Basisgewichten, für aufgenommene Stimmen. MIT.
+- [Applio](https://github.com/IAHispano/Applio) (sowie die RVC-Architektur, die Inhalts-Encoder Spin-v2/ContentVec/HuBERT, der Tonhöhentracker RMVPE und die vortrainierten Gewichte HiFi-GAN/RefineGAN) für Training und Umwandlung aufgenommener Stimmen, unverändert gespiegelt unter [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models). MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) von KitsuneX07, mit RVC gebündelt, sowie das BS-Roformer-Gesangsmodell
   von viperx und das Mel-Band-RoFormer-Karaoke-Modell von aufr33/viperx für Gesangstrennung und Karaoke-Stems. MIT.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) von Meta AI (CC BY-NC 4.0) kombiniert mit

@@ -68,7 +68,7 @@ Um take pode ser cantado com uma voz treinada a partir de gravações de alguém
 
 Cada gravação diz se é uma voz sozinha (**só voz**, marcado no que você gravou aqui) ou uma música, que é separada primeiro. A página conta o canto: uns dez minutos ao longo da sua extensão são de sobra, e uma gravação curta já dá uma voz reconhecível. Depois prima **Treinar**.
 
-O treino espera a vez na GPU e mostra o progresso no indicador de tarefas e no registo. **Treinar de novo** treina outra vez com as gravações como estão agora, ou com as músicas do corpus. **Do que aprendeu** guarda o vocal separado de cada música e os trechos treinados, para ouvir. Definições → *Treinamento de vozes* define de quanto canto uma voz aprende e com quantas passadas.
+O treino espera a vez na GPU e mostra o progresso no indicador de tarefas e no registo. **Treinar de novo** treina outra vez com as gravações como estão agora, ou com as músicas do corpus. **Do que aprendeu** guarda o vocal separado de cada música e os trechos treinados, para ouvir. Definições → *Treinamento de vozes* define de quanto canto uma voz aprende, com quantas passadas e qual a arquitetura de treino (**HiFi-GAN** ou **RefineGAN** opcional no motor Applio; o RefineGAN pede confirmação antes de transferir os respetivos pesos de treino caso não estejam instalados).
 
 #### Definições de uma voz {#settings-for-a-voice}
 
@@ -381,17 +381,18 @@ tag sem linhas embaixo, como `[Interlude]`, é uma passagem instrumental.
 - **Avançado** (o botão do cabeçalho): passos de difusão, Seguir o estilo/CFG, Evitar, Fixar tom, Fixar andamento, a partitura mais longa,
   limite de permanência em um acorde, bónus de harmonia externa, Secções que começam diferente, loudness alvo e o fade final. Veja
   [Ajustes avançados](#advanced-settings).
-- **Masterização** (o botão à esquerda dele, quando o take tem som) abre o rack de masterização sobre o editor para o take nele. O botão fica verde enquanto o rack muda como o take soa. Os módulos do rack, em ordem:
+- **Masterização** (o botão à esquerda dele, ou prima **M**, quando o take tem som) abre o rack de masterização sobre o editor para o take nele. O botão fica verde enquanto o rack muda como o take soa. Alterne entre os barramentos **Master** e **Vocal** na barra por baixo do cabeçalho para moldar toda a mistura ou processar o vocal isolado em separado com controlos em tempo real de **Nível do vocal** (-12 a +12 dB), **Fundo** (-12 a +6 dB) e **Solo** apenas na escuta em direto (os takes com voz gravada mantêm automaticamente as metades de vocal e acompanhamento antes da mistura; outros takes cantados usam stems separados ou oferecem **Criar stems**). Os módulos do rack, em ordem:
 
   1. Um EQ estilo 1073
   2. Um equalizador paramétrico
   3. Um compressor
-  4. Um alargador estéreo
-  5. **480L Mastering Reverb** (abaixo)
-  6. **Espaço 3D** (abaixo)
-  7. Um limitador
+  4. **501 Chorus Echo** (abaixo)
+  5. Um alargador estéreo (barramento Master)
+  6. **480L Mastering Reverb** (abaixo)
+  7. **Espaço 3D** (barramento Master, abaixo)
+  8. Um limitador
 
-  Cada módulo se recolhe à sua barra com a seta à esquerda, e o take lembra quais estão recolhidos.
+  Cada módulo se recolhe à sua barra com a seta à esquerda, e o take lembra quais estão recolhidos. Os botões giratórios e faders ajustam-se clicando e arrastando na vertical (**Shift** para controlo fino, duplo clique para repor), para que o deslocamento com dois dedos no trackpad percorra sempre o rack com fluidez.
 
   **O equalizador paramétrico.** Cada uma das sete bandas é um ponto no gráfico:
 
@@ -400,7 +401,12 @@ tag sem linhas embaixo, como `[Interlude]`, é uma passagem instrumental.
   - A faixa sob o gráfico define o tipo da banda escolhida (corte de graves, prateleira de graves, sino, notch, prateleira de agudos, corte de agudos) e a liga ou desliga.
   - **Plano** volta todas as bandas a 0 dB, e o botão no canto do gráfico muda quantos decibéis ele mostra.
 
-  **Teclas.** Com o rack aberto, a barra de espaço toca e pausa o take, e as setas se movem nele e ajustam o volume, como na página principal. Esc fecha o rack, e de novo fecha o editor.
+  **Teclas.** Com o rack aberto, a barra de espaço toca e pausa o take, **M** fecha o rack e as setas se movem nele e ajustam o volume, como na página principal. Esc fecha o rack, e de novo fecha o editor.
+
+- **501 Chorus Echo**, entre o compressor e o alargador/reverb nos barramentos Master e Vocal, modela uma unidade clássica de eco de fita, chorus estéreo BBD e reverb de 3 molas:
+  - Botão **CHORUS** + potenciómetro **INTENSITY**: chorus estéreo suave de dupla fase.
+  - Botões **ECHO** e **S on S**: delay de fita de 4 cabeças (**MODE** de 1 a 6: `PB1`, `PB2`, `PB3`, `PB1+PB3`, `PB2+PB3`, `PB1+PB2+PB3`) mais a cabeça Sound-on-Sound extralonga (`0,55 s` a `1,8 s`), com saturação de fita, atenuação de agudos no feedback, ligeiro wow e flutter, **REPEAT / SINGLE** (feedback versus slapback único), **DIRECT ON/OFF** (kill-dry) e **SYNC** opcional bloqueado ao BPM detetado do take (`1/16` a `1/2`).
+  - **REVERB** (**VOLUME** de `OFF` a `100%`): reverb de tanque de 3 molas, mais **TONE** apenas no sinal wet (**BASS** e **TREBLE**, ±10 dB), barra LED de nível de entrada e 8 predefinições de fábrica.
 
 - **480L Mastering Reverb**, entre o alargador e o Espaço 3D, acrescenta ambiência clássica de estúdio afinada para masterização: 6 algoritmos base (*Large Hall*, *Medium Hall*, *Small Hall*, *Plate*, *Ambient Space* e *Room*), 32 predefinições clássicas dos bancos 480L v3.0 e de masterização com seletores <strong>&lt;</strong> / <strong>&gt;</strong>, filtros HPF e LPF pré-reverb comutáveis de 12/24 dB/oct, matrizes Mid/Side de entrada e saída, **Dynamic Wet Ducker** acionado pelo sinal dry com medidor de redução de ganho de 8 LEDs, largura estéreo (0–150%) e **Mono-Maker** de 24 dB/oct, mistura Dry/Wet de fase linear com **Escala Mastering** (curso fino de 0–10%), **Delta (Solo Wet)** e alternância entre a vista clássica **LARC** de 6 faders e a **Vista Mastering** completa.
 
@@ -949,12 +955,12 @@ Também pode fazer uma versão de um take: na janela **Guardar**, **Usar como gr
 
 Pode criar uma base de karaoke de duas formas:
 
-- **No modo Cover:** ative **Base de karaoke** para renderizar um acompanhamento sem voz principal usando o adaptador instrumental, mantendo a letra completa e as notas vocais intactas no piano roll e no visualizador. Escolha quanto a linha vocal original orienta o acompanhamento com **Guia melódico de karaoke**:
-  - **Tempo forte + reforço no refrão:** uma nota âncora no tempo 1 nas estrofes, pontes e outros, subindo para os tempos 1 e 3 nos refrões.
-  - **1.º tempo de cada compasso:** âncora mínima no tempo 1 ao longo de toda a faixa.
-  - **Tempos alternados (1 e 3):** pulso constante de meio compasso nas estrofes e refrões, aliviando no outro.
-  - **Natural (melodia guia completa):** transfere toda a melodia vocal para um instrumento (os riffs instrumentais existentes permanecem intactos).
-  - **Natural (uma oitava abaixo):** desloca toda a melodia vocal uma oitava abaixo para o registo de acompanhamento.
+- **No modo Cover:** ative o botão **Base de karaoke** para renderizar um acompanhamento sem voz principal usando o adaptador instrumental, mantendo a letra completa e as notas vocais intactas no piano roll e no visualizador. Escolha quanto a linha vocal original orienta o acompanhamento com **Guia melódico de karaoke**:
+  - **Realce de baixo e refrão:** acompanhamento ancorado no baixo com mais energia no refrão e sem ataques repetitivos da melodia principal.
+  - **Baixo constante:** acompanhamento constante de baixo sem ataques da melodia principal.
+  - **Apenas acordes:** acompanhamento guiado por acordes sem guia de melodia vocal.
+  - **Constante:** acompanhamento uniforme e descontraído do início ao fim.
+  - **Natural (melodia):** transfere toda a melodia vocal para um instrumento (os riffs instrumentais existentes permanecem intactos).
 - **A partir de stems extraídos:** separe qualquer música ou cover concluído (consulte [Stems](#stems)) e clique em **Criar faixa karaoke** na respetiva linha de stems concluída. Isto promove o stem `instruments` a um take de karaoke independente, transportando a letra, a partitura ABC, a capa, a normalização de sonoridade, o mapa de tempos, a sincronização de letra em cache e a voz guia alinhada por amostra do take original.
 - **Filtro:** takes de karaoke aparecem no filtro **Karaoke** da biblioteca (separados dos takes normais de **Música** e **Cover**), no espaço atual e em todos os espaços.
 - **Sincronização de letra pela forma de onda (`Sync to audio`):** clique em **Sincronizar com o áudio** na barra de ferramentas do visualizador Karaoke, na barra de **Letra** da página **Editar** ou na caixa de diálogo **Guardar como Vídeo de karaoke** para alinhar forçadamente a sua letra diretamente à forma de onda vocal (utilizando o modelo multilingue **MMS-FA** da Meta com **uroman**, com suporte para mais de 1130 idiomas em GPU ou CPU). Em covers de karaoke generativos cuja intro ou ponte difere em duração da gravação de origem, o alinhamento cromático harmónico ao nível do compasso mantém tanto a letra sincronizada como a **Voz guia** presas à música. Enquanto a sincronização decorre, a pílula de progresso no cabeçalho mostra **A sincronizar letra** com o progresso em tempo real e um botão **Parar**; se o modelo de 1,2 GB foi ignorado durante a instalação, o Yeufonic pede confirmação antes de o transferir.
@@ -1076,7 +1082,7 @@ parou. **Novo Jam** volta ao som do Seed e elimina as passagens.
   palavras de clima, dinâmica e interpretação junta ao estilo, mais coisas a evitar acrescenta e mais firme o modelo se
   mantém nelas.
 - **Andamento**, em batidas por minuto, de 40 a 240. Um Jam começa no andamento do Seed.
-- **Voz**: Instrumental, Feminino, Masculino ou uma das suas vozes gravadas, com até três palavras de timbre. Quando uma voz gravada é escolhida, **Ajustes da voz** logo abaixo de *Tone:* abre todas as treze definições da voz (incluindo **Gate final**, **Deteção** e **Tom mínimo**) para o Jam, com **Restaurar padrões** na mesma linha de cabeçalho. Uma passagem canta a letra do Seed. Um Seed sem letra só faz instrumentais.
+- **Voz**: Instrumental, Feminino, Masculino ou uma das suas vozes gravadas, com até três palavras de timbre mais um menu pendente **Personalizado** de timbre vocal (48 timbres, por predefinição **Nenhum** e memorizado, colocado no início do estilo enviado), e um botão **Letra** mesmo ao lado. Clicar em **Letra** abre o popup completo do editor de letras (com etiquetas de secção, contagem de palavras e **Repor para o Seed**) para ajustar manualmente as palavras para o próximo Roll sem sair do Jam nem alterar o Seed na sua biblioteca. Pequenas alterações de versos ou palavras que respeitem a cadência existente mantêm a melodia no **Roll**, enquanto reescritas completas podem originar vozes confusas num **Roll** bloqueado e exigir **Plan & Roll** (que escreve uma variante melódica mais livre do Seed; ou comece antes um novo take no editor principal). Cada passagem guarda a própria letra: clicar ou reproduzir um cartão no Histórico de Rolls restaura a letra dessa passagem, e **Música completa** utiliza a letra da passagem que promove. Também pode clicar em **Letra** num Seed instrumental para escrever palavras, escolher uma voz e lançar uma passagem cantada. Quando uma voz gravada é escolhida, **Ajustes da voz** logo abaixo de *Tone:* abre todas as treze definições da voz (incluindo **Gate final**, **Deteção** e **Tom mínimo**) para o Jam, com **Restaurar padrões** na mesma linha de cabeçalho.
 - **Sensação** (recolhível) afina o que o painel deixa solto. **Tom** leva a melodia e os acordes para outro tom; **Começar em** faz uma passagem curta tocar a partir de uma secção, como o refrão, em vez do início; **Interpretação** e **Fidelidade ao estilo** substituem a escolha do painel sobre a soltura da execução e o quanto o estilo é seguido; **Acabamento** vem por predefinição em *Polido (32 passos)* (com *Rascunho (24 passos)* opcional para esboços mais rápidos); **Acordes** define o quão ousados são os acordes de um plano novo, para o Plan & Roll. **Mesmo seed** (ligado por predefinição) faz a próxima passagem com o seed da base, para que só mude o que alterou. **Restaurar padrões** volta o cartão inteiro ao início. Também pode arrastar os divisores verticais entre os três painéis do Jam para os alargar ou estreitar (clique duplo para repor).
 
 Por baixo dos controlos, **Estilo enviado** mostra o estilo que um Roll vai enviar e o que evita.
@@ -1816,7 +1822,7 @@ As teclas de letra não fazem nada enquanto você digita em uma caixa, enquanto 
 Alt ou a tecla Windows ou Command premida, para que os atalhos do próprio navegador (Ctrl+L, Ctrl+S e os outros)
 continuem a funcionar. A dica de um botão nomeia a tecla dele, como em **Variações (Shift+V)**. Prima **?** a qualquer momento para ver a lista de atalhos.
 
-Tanto o editor como o Jam partilham o leitor inferior fixo: **Espaço**, as setas, **F** (ecrã inteiro), **V** (visualizador), **L** (registos) e **?** (atalhos) funcionam aí — inclusive com o rack de masterização aberto —, enquanto as teclas de letra específicas de takes ficam restritas à página principal e a escrita em caixas de texto nunca é afetada. No Jam, **Shift+Esquerda / Shift+Direita** percorre os passes no histórico. Com **Sync** ligado, **0** e **1–9** vão para o Seed e as passagens #1–#9, e **Shift+0–9** para as passagens #10–#19. O piano roll tem as próprias teclas: veja [O piano roll](#the-piano-roll).
+Tanto o editor como o Jam partilham o leitor inferior fixo: **Espaço**, as setas, **M** (Rack de masterização), **F** (ecrã inteiro), **V** (visualizador), **L** (registos) e **?** (atalhos) funcionam aí (inclusive com o rack de masterização aberto), enquanto outras teclas de letra específicas de takes ficam restritas à página principal e a escrita em caixas de texto nunca é afetada. No Jam, **Shift+Esquerda / Shift+Direita** percorre os passes no histórico. Com **Sync** ligado, **0** e **1-9** vão para o Seed e as passagens #1-#9, e **Shift+0-9** para as passagens #10-#19. O piano roll tem as próprias teclas: veja [O piano roll](#the-piano-roll).
 
 ---
 

@@ -78,8 +78,8 @@ already gives a recognisable voice. Then press **Train**.
 
 Training waits its turn on the GPU and shows its progress in the job pill and the log. **Train again** retrains on the
 recordings as they are now, or on the corpus's songs. **What it learned from** keeps each song's separated vocal and
-the excerpts trained on, to listen to. Settings → *Voice Training* sets how much singing a voice learns from and for
-how many passes.
+the excerpts trained on, to listen to. Settings → *Voice Training* sets how much singing a voice learns from, how
+many passes, and the trainer architecture (**HiFi-GAN** or optional **RefineGAN** under the Applio engine; RefineGAN prompts before downloading its trainer weights if not installed).
 
 #### Settings for a voice
 
@@ -419,18 +419,19 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
 - **Advanced+** (the button in the header): diffusion steps, Follow the style/CFG, Avoid, Key lock, Tempo lock, the longest score,
   chord hold limit, outside harmony bonus, Sections open differently, target loudness and the outro fade. See
   [Advanced settings](#advanced-settings).
-- **Mastering** (the button to its left, when the take has sound) opens the mastering rack over the editor for the
-  take in it. The button is green while the rack changes how the take sounds. The rack's modules, in order:
+- **Mastering** (the button to its left, or press **M**, when the take has sound) opens the mastering rack over the editor for the
+  take in it. The button is green while the rack changes how the take sounds. Switch between **Master** and **Vocal** buses in the bar under the header to shape the whole mix or process the isolated vocal separately with live **Vocal level** (-12 to +12 dB), **Backing** (-12 to +6 dB), and live-only **Solo** controls (recorded-voice takes keep their pre-mix vocal and backing halves automatically; other sung takes use separated stems or offer **Make stems**). The rack's modules, in order:
 
   1. A 1073-style EQ
   2. A parametric equalizer
   3. A compressor
-  4. A stereo imager
-  5. **480L Mastering Reverb** (below)
-  6. **3D Space** (below)
-  7. A limiter
+  4. **501 Chorus Echo** (below)
+  5. A stereo imager (Master bus)
+  6. **480L Mastering Reverb** (below)
+  7. **3D Space** (Master bus, below)
+  8. A limiter
 
-  Each module folds to its bar with the arrow at its left, and the take keeps which are folded.
+  Each module folds to its bar with the arrow at its left, and the take keeps which are folded. Knobs and faders adjust by vertical click-drag (**Shift** for fine control, double-click to reset) so two-finger trackpad scrolling always scrolls the rack cleanly.
 
   **The parametric equalizer.** Each of its seven bands is a dot on the graph:
 
@@ -441,8 +442,13 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
   - **Flat** puts every band back to 0 dB, and the button in the graph's corner changes how many decibels the graph
     shows.
 
-  **Keys.** With the rack open, space plays and pauses the take and the arrow keys move through it and set the volume,
+  **Keys.** With the rack open, space plays and pauses the take, **M** closes the rack, and the arrow keys move through it and set the volume,
   as on the main page. Escape closes the rack, and again closes the editor.
+
+- **501 Chorus Echo**, between the compressor and imager/reverb on both the Master and Vocal buses, models a classic tape echo, stereo BBD chorus, and 3-spring reverb unit:
+  - **CHORUS** pushbutton + **INTENSITY** knob: smooth dual-phase stereo chorus.
+  - **ECHO** and **S on S** pushbuttons: 4-head tape delay (**MODE** 1 to 6: `PB1`, `PB2`, `PB3`, `PB1+PB3`, `PB2+PB3`, `PB1+PB2+PB3`) plus the extra-long Sound-on-Sound head (`0.55 s` to `1.8 s`), with tape saturation, high-frequency feedback damping, gentle wow and flutter, **REPEAT / SINGLE** (feedback vs one-shot slapback), **DIRECT ON/OFF** kill-dry, and optional **SYNC** locked to the take's detected BPM (`1/16` to `1/2`).
+  - **REVERB** (**VOLUME** from `OFF` to `100%`): 3-spring tank reverb, plus wet-only **TONE** (**BASS** and **TREBLE**, ±10 dB), input LED level bar, and 8 factory presets.
 
 - **480L Mastering Reverb**, between the imager and 3D Space, adds vintage studio space tailored for mastering: 6 base algorithms (*Large Hall*, *Medium Hall*, *Small Hall*, *Plate*, *Ambient Space*, and *Room*), 32 classic 480L v3.0 bank and mastering presets with `<` / `>` steppers, switchable 12/24 dB/oct pre-reverb HPF and LPF, Mid/Side input and output matrices, a dry-sidechained **Dynamic Wet Ducker** with an 8-LED gain-reduction meter, stereo width (0–150%) and a 24 dB/oct **Mono-Maker**, linear-phase Dry/Wet mix with **Mastering Scale** (0–10% fine throw), **Delta (Solo Wet)**, and a toggle between the classic 6-fader **LARC** view and the all-in-one **Mastering View**.
 
@@ -1035,12 +1041,12 @@ A take can be covered too: in its **Save** dialog, **Use as a recording** makes 
 
 You can create a karaoke backing track in two ways:
 
-- **In Cover mode:** tick **Karaoke backing track** to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer. Choose how strongly the original vocal line guides the backing with **Karaoke melody guide**:
-  - **Downbeat + chorus lift:** one anchor note on beat 1 in verses, bridges and outros, lifting to beats 1 and 3 in choruses.
-  - **1st beat of each bar:** minimal beat-1 anchor across the whole track.
-  - **Alternating beats (1 & 3):** steady half-bar pulse across verses and choruses, easing back in the outro.
-  - **Natural (full guide melody):** moves the full vocal melody onto an instrument (existing instrumental riffs stay untouched).
-  - **Natural (octave down):** moves the full vocal melody down one octave into the accompaniment register.
+- **In Cover mode:** toggle the **Karaoke backing track** button to render an accompaniment track without a lead vocal using the instrumental adapter while keeping the full lyrics and vocal notes intact in the piano roll and visualizer. Choose how strongly the original vocal line guides the backing with **Karaoke melody guide**:
+  - **Bass & chorus lift:** bass-anchored accompaniment with lifted chorus energy and no repetitive lead-melody hits.
+  - **Steady bass:** steady bass accompaniment without lead-melody hits.
+  - **Chords only:** chord-driven accompaniment with no vocal melody guide.
+  - **Steady:** even, laid-back accompaniment throughout.
+  - **Natural (melody):** moves the full vocal melody onto an instrument (existing instrumental riffs stay untouched).
 - **From extracted stems:** separate any finished song or cover (see [Stems](#stems)), then click **Make karaoke take** on its finished stem row. This promotes the `instruments` stem into a standalone karaoke take while carrying over the original take's lyrics, ABC score, artwork, loudness normalisation, beat map, cached lyric sync, and sample-aligned guide vocal.
 - **Filtering:** karaoke takes appear under the **Karaoke** kind toggle in the library (separate from regular **Song** and **Cover** takes), both in the active space and across all spaces.
 - **Waveform lyric sync (`Sync to audio`):** click **Sync to audio** in the Karaoke visualizer toolbar, on the Edit page Lyrics bar, or from the **Save as Karaoke video** dialog to force-align your lyrics directly to the vocal waveform (using Meta's multilingual **MMS-FA** model with **uroman**, supporting 1,130+ languages on GPU or CPU). For generative karaoke covers whose intro or bridge differs in length from the source recording, bar-level harmonic chroma alignment keeps both the synced lyrics and the **Guide vocal** locked to the music. While syncing runs, the top header pill shows **Syncing lyrics** with live progress and a **Stop** button; if the 1.2 GB model was skipped during install, Yeufonic asks before downloading it.
@@ -1204,7 +1210,7 @@ same take again brings back where you left off. **New Jam** goes back to the See
   it adds words for mood, dynamics and delivery to the style, the more it adds things to avoid, and the more firmly
   the model is held to them.
 - **Tempo**, in beats per minute, from 40 to 240. A Jam starts at the Seed's tempo.
-- **Vocals**: Instrumental, Female, Male, or one of your recorded voices, with up to three tone words, plus a **Lyrics** button right beside them. Clicking **Lyrics** opens the full lyrics editor popup (with section tags, word count, and **Reset to Seed**) so you can manually tweak words for the next roll without leaving Jam or changing the Seed in your library. Small line or word edits that fit the existing cadence keep the melody on **Roll**, while wholesale rewrites can produce garbled vocals on a locked **Roll** and may need **Plan & Roll** (which writes a wider melodic variant of the Seed — or start a new take in the main editor instead). Each pass keeps its own lyrics: clicking or playing a card in Roll History restores that pass's lyrics, and **Full Song** uses the lyrics of the pass you promote. You can also click **Lyrics** on an instrumental Seed to type words, pick a voice, and roll a vocal pass. When a recorded voice is chosen, **Voice settings** right below *Tone:* opens all thirteen voice settings (including **Tail gate**, **Voicing**, and **Pitch floor**) for the Jam, with **Reset to defaults** on the same header row.
+- **Vocals**: Instrumental, Female, Male, or one of your recorded voices, with up to three tone words plus a **Custom** vocal timbre dropdown (48 timbres, defaulting to **None** and remembered, placed at the start of the compiled style), and a **Lyrics** button right beside them. Clicking **Lyrics** opens the full lyrics editor popup (with section tags, word count, and **Reset to Seed**) so you can manually tweak words for the next roll without leaving Jam or changing the Seed in your library. Small line or word edits that fit the existing cadence keep the melody on **Roll**, while wholesale rewrites can produce garbled vocals on a locked **Roll** and may need **Plan & Roll** (which writes a wider melodic variant of the Seed; or start a new take in the main editor instead). Each pass keeps its own lyrics: clicking or playing a card in Roll History restores that pass's lyrics, and **Full Song** uses the lyrics of the pass you promote. You can also click **Lyrics** on an instrumental Seed to type words, pick a voice, and roll a vocal pass. When a recorded voice is chosen, **Voice settings** right below *Tone:* opens all thirteen voice settings (including **Tail gate**, **Voicing**, and **Pitch floor**) for the Jam, with **Reset to defaults** on the same header row.
 - **Feel** (collapsible) fine-tunes what the pad leaves loose. **Key** moves the melody and chords to another key; **Start at** has a short pass play from a section, such as the chorus, rather than the top; **Performance** and **Style grip** replace the pad's choice of how loosely the music is played and how firmly it follows the style; **Polish** defaults to *Polished (32 steps)* (with *Draft (24 steps)* optional for quicker sketches); **Chords** sets how adventurous a new plan's chords are, for Plan & Roll. **Same seed** (on by default) makes the next pass with its base's seed, so what you hear differs only by what you changed. **Reset to defaults** puts the whole card back. You can also drag the vertical dividers between Jam's three panels to widen or narrow them (double-click to reset).
 
 Under the controls, **Compiled style** shows the style a roll will send, and what it avoids.
@@ -2111,7 +2117,7 @@ The letter keys do nothing while you are typing in a box, while a window is open
 Alt or the Windows or Command key held, so the browser's own shortcuts (Ctrl+L, Ctrl+S and the rest)
 still work. A button's tip names its key, as in **Variations (Shift+V)**. Press **?** at any time to display the list of hot keys.
 
-Both the editor window and Jam share the persistent bottom player: **Space**, the arrow keys, **F** (fullscreen), **V** (Visualizer), **L** (logs) and **?** (hot keys) work there — including with the mastering rack open — while take-specific letter keys stay on the main page only, and typing in a box is always left alone. In Jam, **Shift+Left / Shift+Right** steps through passes in Roll History, and **0** / **1–9** jump directly to the Seed or Pass #1–#9 when **Sync** is on. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19. The piano roll has keys of its own: see [The Piano Roll](#the-piano-roll).
+Both the editor window and Jam share the persistent bottom player: **Space**, the arrow keys, **M** (Mastering Rack), **F** (fullscreen), **V** (Visualizer), **L** (logs) and **?** (hot keys) work there (including with the mastering rack open), while other take-specific letter keys stay on the main page only, and typing in a box is always left alone. In Jam, **Shift+Left / Shift+Right** steps through passes in Roll History, and **0** / **1-9** jump directly to the Seed or Pass #1-#9 when **Sync** is on. With more than nine passes, **Shift+0** to **Shift+9** jump to Pass #10 to #19. The piano roll has keys of its own: see [The Piano Roll](#the-piano-roll).
 
 ---
 

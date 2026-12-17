@@ -68,7 +68,7 @@ Een take kan gezongen worden met een stem die getraind is op opnames van iemand 
 
 Bij elke opname staat of het een stem alleen is (**alleen zang**, aangevinkt voor wat je hier hebt opgenomen) of een nummer, dat eerst gescheiden wordt. De pagina telt de zang: ongeveer tien minuten over je hele bereik is ruim genoeg, en een korte opname geeft al een herkenbare stem. Druk dan op **Trainen**.
 
-Het trainen wacht op zijn beurt op de GPU en toont de voortgang in de taakindicator en het logboek. **Opnieuw trainen** traint opnieuw op de opnames zoals ze nu zijn, of op de nummers van het corpus. **Waarvan hij leerde** bewaart de gescheiden zang van elk nummer en de getrainde fragmenten, om te beluisteren. Instellingen → *Stemtraining* bepaalt van hoeveel zang een stem leert en hoeveel rondes.
+Het trainen wacht op zijn beurt op de GPU en toont de voortgang in de taakindicator en het logboek. **Opnieuw trainen** traint opnieuw op de opnames zoals ze nu zijn, of op de nummers van het corpus. **Waarvan hij leerde** bewaart de gescheiden zang van elk nummer en de getrainde fragmenten, om te beluisteren. Instellingen → *Stemtraining* bepaalt van hoeveel zang een stem leert, hoeveel rondes en welke trainerarchitectuur wordt gebruikt (**HiFi-GAN** of optioneel **RefineGAN** onder de Applio-engine; RefineGAN vraagt om bevestiging voordat zijn trainergewichten worden gedownload als die nog niet geïnstalleerd zijn).
 
 #### Instellingen van een stem {#settings-for-a-voice}
 
@@ -380,17 +380,18 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
 - **Geavanceerd** (de knop in de kop): diffusiestappen, De stijl volgen/CFG, Vermijden, Toonsoort vastzetten, Tempo vastzetten, de langste partituur,
   akkoordduur, bonus voor harmonie van buiten, Secties die anders openen, doelluidheid en de eindfade. Zie
   [Geavanceerde instellingen](#advanced-settings).
-- **Mastering** (de knop links ervan, als de take geluid heeft) opent het masteringrack boven de editor voor de take die erin staat. De knop is groen zolang het rack verandert hoe de take klinkt. De modules van het rack, op volgorde:
+- **Mastering** (de knop links ervan, of druk op **M**, als de take geluid heeft) opent het masteringrack boven de editor voor de take die erin staat. De knop is groen zolang het rack verandert hoe de take klinkt. Wissel in de balk onder de kop tussen de bussen **Master** en **Zang** om de hele mix vorm te geven of de geïsoleerde zang apart te bewerken met live bediening voor **Zangniveau** (-12 tot +12 dB), **Achtergrond** (-12 tot +6 dB) en een uitsluitend live **Solo**-knop (takes met een opgenomen stem bewaren hun zang- en begeleidingshelft van vóór de mix automatisch; andere gezongen takes gebruiken gescheiden stems of bieden **Stems maken** aan). De modules van het rack, op volgorde:
 
   1. Een EQ in 1073-stijl
   2. Een parametrische equalizer
   3. Een compressor
-  4. Een stereo-imager
-  5. **480L Mastering Reverb** (hieronder)
-  6. **3D-ruimte** (hieronder)
-  7. Een limiter
+  4. **501 Chorus Echo** (hieronder)
+  5. Een stereo-imager (Master-bus)
+  6. **480L Mastering Reverb** (hieronder)
+  7. **3D-ruimte** (Master-bus, hieronder)
+  8. Een limiter
 
-  Elke module klapt in tot zijn balk met de pijl links ervan, en de take onthoudt welke ingeklapt zijn.
+  Elke module klapt in tot zijn balk met de pijl links ervan, en de take onthoudt welke ingeklapt zijn. Draaiknoppen en faders stel je in door verticaal te klikken en slepen (**Shift** voor fijnafstemming, dubbelklik om te resetten), zodat scrollen met twee vingers op het trackpad het rack altijd soepel laat scrollen.
 
   **De parametrische equalizer.** Elk van zijn zeven banden is een punt in de grafiek:
 
@@ -399,7 +400,12 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
   - De strook onder de grafiek stelt het soort van de gekozen band in (lage afsnijding, lage shelf, bel, notch, hoge shelf, hoge afsnijding) en zet hem aan of uit.
   - **Vlak** zet elke band terug op 0 dB, en de knop in de hoek van de grafiek verandert hoeveel decibel hij toont.
 
-  **Toetsen.** Met het rack open speelt en pauzeert de spatiebalk de take, en verplaatsen de pijltjestoetsen je erin en stellen ze het volume in, zoals op de hoofdpagina. Escape sluit het rack, en nog eens de editor.
+  **Toetsen.** Met het rack open speelt en pauzeert de spatiebalk de take, sluit **M** het rack en verplaatsen de pijltjestoetsen je erin en stellen ze het volume in, zoals op de hoofdpagina. Escape sluit het rack, en nog eens de editor.
+
+- **501 Chorus Echo**, tussen de compressor en imager/reverb op zowel de Master- als de Zang-bus, modelleert een klassieke tape-echo, stereo BBD-chorus en 3-verenreverb:
+  - **CHORUS**-drukknop + **INTENSITY**-knop: vloeiende tweefasige stereochorus.
+  - **ECHO**- en **S on S**-drukknoppen: 4-kops tapedelay (**MODE** 1 tot 6: `PB1`, `PB2`, `PB3`, `PB1+PB3`, `PB2+PB3`, `PB1+PB2+PB3`) plus de extra lange Sound-on-Sound-kop (`0,55 s` tot `1,8 s`), met tapeverzadiging, hoogfrequent-demping in de feedback, subtiele wow en flutter, **REPEAT / SINGLE** (feedback tegenover eenmalige slapback), **DIRECT ON/OFF** kill-dry en optionele **SYNC** gekoppeld aan de gedetecteerde BPM van de take (`1/16` tot `1/2`).
+  - **REVERB** (**VOLUME** van `OFF` tot `100%`): 3-verenreverb, plus wet-only **TONE** (**BASS** en **TREBLE**, ±10 dB), LED-ingangsniveaubalk en 8 fabriekspresets.
 
 - **480L Mastering Reverb**, tussen de imager en 3D-ruimte, voegt vintage studioruimte toe op maat van mastering: 6 basisalgoritmes (*Large Hall*, *Medium Hall*, *Small Hall*, *Plate*, *Ambient Space* en *Room*), 32 klassieke 480L v3.0 bank- en masteringpresets met <strong>&lt;</strong> / <strong>&gt;</strong> knoppen, schakelbare 12/24 dB/oct pre-reverb HPF en LPF, Mid/Side-ingangs- en uitgangsmatrices, een door het droge signaal aangestuurde **Dynamische Wet-Ducker** met een 8-LED-meter voor versterkingsreductie, stereobreedte (0–150%) en een 24 dB/oct **Mono-Maker**, lineair-fase Dry/Wet-mix met **Mastering-schaal** (fijn bereik van 0–10%), **Delta (Solo Wet)** en een schakelaar tussen de klassieke 6-fader **LARC**-interface en de alles-in-één **Mastering-weergave**.
 
@@ -955,12 +961,12 @@ Ook een take kun je coveren: in het venster **Opslaan** maakt **Gebruiken als op
 
 Je kunt op twee manieren een karaokebegeleiding maken:
 
-- **In de modus Cover:** vink **Karaokebegeleiding** aan om zonder hoofdzang te renderen met de instrumentale adapter, terwijl de volledige tekst en zangnoten behouden blijven in de pianorol en visualizer. Kies met **Karaoke-melodiegids** hoe sterk de oorspronkelijke zanglijn de begeleiding stuurt:
-  - **Eerste tel + refreinboost:** één ankernoot op tel 1 in coupletten, bridges en outro's, oplopend naar tel 1 en 3 in refreinen.
-  - **1e tel van elke maat:** minimaal anker op tel 1 door het hele nummer.
-  - **Afwisselende tellen (1 & 3):** gelijkmatige halve-maatpuls in coupletten en refreinen, die in het outro weer afzwakt.
-  - **Natuurlijk (volledige gidsmelodie):** verplaatst de volledige zangmelodie naar een instrument (bestaande instrumentale riffs blijven onaangeroerd).
-  - **Natuurlijk (octaaf lager):** verplaatst de volledige zangmelodie een octaaf omlaag naar het begeleidingsregister.
+- **In de modus Cover:** schakel de knop **Karaokebegeleiding** in om zonder hoofdzang te renderen met de instrumentale adapter, terwijl de volledige tekst en zangnoten behouden blijven in de pianorol en visualizer. Kies met **Karaoke-melodiegids** hoe sterk de oorspronkelijke zanglijn de begeleiding stuurt:
+  - **Bas & refrein-lift:** door de bas verankerde begeleiding met extra energie in het refrein en zonder herhalende hoofdmelodie-aanslagen.
+  - **Stabiele bas:** stabiele basbegeleiding zonder hoofdmelodie-aanslagen.
+  - **Alleen akkoorden:** akkoordgedreven begeleiding zonder zangmelodiegids.
+  - **Stabiel:** gelijkmatige, ontspannen begeleiding door het hele nummer.
+  - **Natuurlijk (melodie):** verplaatst de volledige zangmelodie naar een instrument (bestaande instrumentale riffs blijven onaangeroerd).
 - **Uit geëxtraheerde stems:** scheid een voltooid nummer of een voltooide cover (zie [Stems](#stems)) en klik daarna op **Maak karaoke-opname** in de voltooide stem-rij. Dit promoveert de `instruments`-stem tot een zelfstandige karaoketake en neemt de songtekst, ABC-partituur, hoesafbeelding, luidheidsnormalisatie, beat-map, gecachete tekstsynchronisatie en sample-nauwkeurig uitgelijnde gidszang van de oorspronkelijke take over.
 - **Filteren:** karaoketakes staan onder de filterknop **Karaoke** in de bibliotheek (apart van gewone **Nummer**- en **Cover**-takes), in de huidige ruimte en over alle ruimtes.
 - **Golfvorm-tekstsynchronisatie (`Sync to audio`):** klik op **Synchroniseren met audio** in de werkbalk van de Karaoke-visualizer, op de balk **Songtekst** van de pagina **Bewerken** of vanuit het venster **Opslaan als Karaokevideo** om je tekst via forced alignment rechtstreeks op de zanggolfvorm uit te lijnen (met Meta's meertalige **MMS-FA**-model en **uroman**, met ondersteuning voor meer dan 1.130 talen op GPU of CPU). Voor generatieve karaokecovers waarvan het intro of de bridge in lengte verschilt van de bronopname houdt harmonische chroma-uitlijning per maat zowel de gesynchroniseerde tekst als de **Gidszang** strak op de muziek vergrendeld. Terwijl het synchroniseren loopt, toont de voortgangspil in de kopbalk **Songtekst synchroniseren** met live voortgang en een knop **Stop**; als het model van 1,2 GB tijdens de installatie is overgeslagen, vraagt Yeufonic eerst om bevestiging voordat het wordt gedownload.
@@ -1082,7 +1088,7 @@ dan ga je verder waar je was. **Nieuwe Jam** gaat terug naar de klank van de See
   woorden voor sfeer, dynamiek en voordracht in de stijl komen, hoe meer er vermeden wordt en hoe strakker het model
   zich eraan houdt.
 - **Tempo**, in slagen per minuut, van 40 tot 240. Een Jam begint op het tempo van de Seed.
-- **Zang**: Instrumentaal, Vrouw, Man of een van je opgenomen stemmen, met tot drie klankwoorden. Wanneer een opgenomen stem is gekozen, opent **Steminstellingen** direct onder *Klank:* alle dertien steminstellingen (waaronder **Staartgate**, **Stemdrempel** en **Toonhoogtegrens**) voor de Jam, met **Standaardwaarden herstellen** op dezelfde kopregel. Een ronde zingt de tekst van de Seed. Een Seed zonder tekst maakt alleen instrumentale nummers.
+- **Zang**: Instrumentaal, Vrouw, Man of een van je opgenomen stemmen, met tot drie klankwoorden plus een keuzelijst **Aangepast** voor het zangtimbre (48 timbres, standaard **Geen** en onthouden, vooraan in de samengestelde stijl geplaatst), en direct ernaast een knop **Songtekst**. Klikken op **Songtekst** opent de volledige songteksteditor als pop-up (met sectietags, woordentelling en **Terug naar Seed**), zodat je woorden voor de volgende roll handmatig kunt bijwerken zonder Jam te verlaten of de Seed in je bibliotheek te wijzigen. Kleine regel- of woordwijzigingen binnen de bestaande cadans behouden de melodie bij **Roll**, terwijl grote herschrijvingen bij een vergrendelde **Roll** verminkte zang kunnen geven en mogelijk **Plan & Roll** vereisen (wat een ruimere melodievariant van de Seed schrijft; of begin in plaats daarvan een nieuwe take in de hoofdeditor). Elke ronde bewaart zijn eigen songtekst: klikken op of afspelen van een kaart in de Roll-geschiedenis herstelt de tekst van die ronde, en **Heel nummer** gebruikt de tekst van de ronde die je promoveert. Je kunt ook op **Songtekst** klikken bij een instrumentale Seed om tekst te typen, een stem te kiezen en een gezongen ronde te rollen. Wanneer een opgenomen stem is gekozen, opent **Steminstellingen** direct onder *Klank:* alle dertien steminstellingen (waaronder **Staartgate**, **Stemdrempel** en **Toonhoogtegrens**) voor de Jam, met **Standaardwaarden herstellen** op dezelfde kopregel.
 - **Gevoel** (inklapbaar) verfijnt wat het vlak open laat. **Toonsoort** verplaatst melodie en akkoorden naar een andere toonsoort; **Beginnen bij** laat een korte ronde bij een sectie zoals het refrein beginnen in plaats van bij het begin; **Speelwijze** en **Stijlgreep** vervangen de keuze van het vlak voor hoe los er gespeeld wordt en hoe strak de stijl gevolgd wordt; **Afwerking** staat standaard op *Verfijnd (32 stappen)* (met *Schets (24 stappen)* als optie voor snellere schetsen); **Akkoorden** bepaalt hoe avontuurlijk de akkoorden van een nieuw plan zijn, voor Plan & Roll. **Zelfde seed** (standaard aan) maakt de volgende ronde met de seed van zijn basis, zodat hij alleen verschilt in wat je veranderde. **Standaardwaarden herstellen** zet de hele kaart terug. Je kunt ook de verticale scheidingslijnen tussen de drie panelen van Jam verslepen om ze breder of smaller te maken (dubbelklik om te resetten).
 
 Onder de bediening toont **Verstuurde stijl** de stijl die een roll verstuurt, en wat hij vermijdt.
@@ -1822,7 +1828,7 @@ Lettertoetsen doen niets terwijl je in een vak typt, terwijl er een venster voor
 Alt of de Windows- of Command-toets ingedrukt, zodat de eigen sneltoetsen van de browser (Ctrl+L, Ctrl+S en de rest)
 blijven werken. De tooltip van een knop noemt zijn toets, zoals bij **Variaties (Shift+V)**. Druk op elk moment op **?** om de lijst met sneltoetsen te zien.
 
-Zowel de editor als Jam delen de vaste onderste speler: **Spatie**, de pijltjestoetsen, **F** (volledig scherm), **V** (visualizer), **L** (logboeken) en **?** (sneltoetsen) werken daar — ook met het masteringrack open — terwijl take-specifieke lettertoetsen alleen op de hoofdpagina werken en typen in een invoervak ongemoeid blijft. In Jam stappen **Shift+Links / Shift+Rechts** door passes in de rolgeschiedenis. Met **Sync** aan springen **0** en **1–9** naar de Seed en Ronde #1–#9, **Shift+0–9** naar Ronde #10–#19. De pianorol heeft zijn eigen toetsen: zie [De pianorol](#the-piano-roll).
+Zowel de editor als Jam delen de vaste onderste speler: **Spatie**, de pijltjestoetsen, **M** (Masteringrack), **F** (volledig scherm), **V** (visualizer), **L** (logboeken) en **?** (sneltoetsen) werken daar (ook met het masteringrack open), terwijl andere take-specifieke lettertoetsen alleen op de hoofdpagina werken en typen in een invoervak ongemoeid blijft. In Jam stappen **Shift+Links / Shift+Rechts** door passes in de rolgeschiedenis. Met **Sync** aan springen **0** en **1-9** naar de Seed en Ronde #1-#9, **Shift+0-9** naar Ronde #10-#19. De pianorol heeft zijn eigen toetsen: zie [De pianorol](#the-piano-roll).
 
 ---
 

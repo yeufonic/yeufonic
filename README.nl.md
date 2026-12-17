@@ -57,7 +57,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Songteksten:** maak een opzet vanuit één zin, of haal ze uit een opname.
 - **Duetten:** wijs een man, een vrouw of allebei toe aan willekeurige regels van de tekst; de melodie wordt gezet waar die stem zingt.
 - **Talen:** de app en de handleiding in vijftien talen, machinaal vertaald: Engels (VS en VK), vereenvoudigd en traditioneel Chinees, Japans, Koreaans, Duits, Nederlands, Frans, Italiaans, Russisch, Spaans (Spanje en Latijns-Amerika) en Portugees (Brazilië en Portugal).
-- **Vintage masteringrack:** een skeuomorfe channel strip met een EQ in 1073-stijl, een parametrische equalizer met zeven banden die je vormgeeft door de banden op een grafiek boven het live spectrum te slepen, een vintage compressor, een stereo-imager en een masterlimiter met buizenwarmte, om elke take in realtime op te poetsen en te masteren.
+- **Vintage masteringrack:** een skeuomorfe channel strip met **Master**- en **Zang**-bussen (live volumebalans tussen zang en begeleiding en Solo, automatisch hergebruik van bewaarde helften van opgenomen stemmen of gescheiden stems), een EQ in 1073-stijl, een parametrische equalizer met zeven banden boven een live spectrum, 76-LN-compressor, **501 Chorus Echo** (meerkoppige tape-delay met Sound-on-Sound en BPM Sync, BBD-stereochorus en 3-veren-galmtank), stereo-imager, **480L Mastering Reverb** en 670-limiter met buizenwarmte.
 - **3D-ruimte:** een module van het masteringrack die een take op een koptelefoon om je heen plaatst, vanuit de mix of stem voor stem, en hem opslaat voor koptelefoon of als 5.1 (FLAC of AC-3) voor surroundspeakers.
 - **Een MCP-server (standaard uit):** laat een AI-agent zoals Claude Code in je eigen woorden nummers, covers en instrumentals maken, ze in je opgenomen stemmen laten zingen, vocale harmonie toevoegen, ze op andere manieren proberen, erop jammen, ze afbeeldingen geven, ze in afspeellijsten verzamelen en de bibliotheek opruimen. Zie [Yeufonic gebruiken vanuit een AI-agent](app/static/guides/nl-NL.md#using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** splits elke take in zang, drums, bas en meer, of in zang en een begeleidingstrack, met het klassieke Demucs of optioneel **RoFormer** (BS-RoFormer en Mel-Band RoFormer Karaoke om achtergrondzang te behouden), en promoveer een `instruments`-stem rechtstreeks tot een karaoke-take.
@@ -369,8 +369,9 @@ docker compose up --build
   `voice-loops` van de bibliotheek gezet (hier `data/voice-loops`; in de Windows-installatie in de map `data` daarvan, tenzij
   `data_dir` een andere noemt), wordt op bestandsnaam getoond (FLAC, WAV, MP3, M4A, OGG of Opus).
 - **De training wacht op zijn beurt op de GPU**, net als die van een LoRA, en toont de voortgang in het taakpilletje. Instellingen →
-  *Stemtraining* bepaalt van hoeveel zang een stem leert en in hoeveel rondes; de batchgrootte volgt het geheugen
-  van de GPU. **Stem downloaden** slaat een getrainde stem op om aan iemand te geven, en **Stem importeren…** voegt er een toe, of een RVC-
+  *Stemtraining* bepaalt van hoeveel zang een stem leert, in hoeveel rondes en met welke trainerarchitectuur (**HiFi-GAN**
+  of optioneel **RefineGAN**, waarbij om bevestiging wordt gevraagd voordat de trainergewichten worden gedownload); de batchgrootte volgt het geheugen
+  van de GPU. **Stem downloaden** slaat een getrainde stem op om aan iemand te geven, en **Stem importeren…** voegt er een toe, of een RVC-/Applio-
   model van elders (de zip, of de `.pth` en `.index` samen gekozen). Een stem die zonder index is geïmporteerd
   kan die later krijgen met **Index toevoegen…**, want Gelijkenis maakt er gebruik van.
 - **Kant-en-klare stemmen.** Voorbeelden van AI-stemmen, RVC-modellen van anderen, zijn te vinden op sites zoals
@@ -1091,7 +1092,7 @@ gebouwd mag worden en de poorten zelf in: wijzig die in plaats daarvan in de `se
 | `UNLOAD_WHEN_IDLE` | `auto` | of de engine wordt gevraagd zijn modellen te ontladen zodra er geen GPU-werk meer wacht. `auto` doet het na de afbeelding van een take op elke GPU (tenzij er nog een afbeelding volgt), zodat FLUX.2 klein niet in het videogeheugen blijft zitten onder de nummers, de stems van de app en andere programma's; en op een Mac, waar de GPU het geheugen van de computer deelt, telkens als het werk van de GPU op is. `1` telkens als het op is, `0` nooit, zelfs niet na een afbeelding. De volgende taak laadt zijn modellen opnieuw. Zet het in `.env` (`UNLOAD_WHEN_IDLE=1`) |
 | `VOICE_URL` | `http://voice:8190` in `compose.yml` | waar de stemdienst antwoordt, voor opgenomen stemmen. Hij draait alleen met `COMPOSE_PROFILES=voice` in `.env`; zolang hij niet antwoordt, verbergt de app opgenomen stemmen. Zie Opgenomen stemmen |
 | `VOICE_WARM` | `1` (de eigen instelling van de stemdienst) | de stemdienst scheidt en zingt de zang van een take in een eigen proces, dat tussen takes geladen blijft. `0` draait elke take als een eigen script, zoals vóór 0.0.73: trager, en niets van de stemdienst blijft tussen takes in het geheugen |
-| `VOICE_KEEP_PARTS` | niet ingesteld | voor ontwikkelaars: `1` bewaart de twee helften van een take met stem zoals ze gemixt zijn, de zang gezongen in de stem en de begeleiding eronder, in een map `voice` naast de audio van de take (`vocal.flac`, `backing.flac`; 24-bit, samen vormen ze de afgewerkte take). Opnieuw gezongen worden de eerdere helften van een take vervangen, of verwijderd als de instelling uit staat. Vraagt een stemdienst van deze versie |
+| `VOICE_KEEP_PARTS` | `1` | bewaart de twee helften van een take met stem zoals ze gemixt zijn, de zang gezongen in de stem en de begeleiding eronder, in een map `voice` naast de audio van de take (`vocal.flac`, `backing.flac`; 24-bit, samen vormen ze de afgewerkte take) zodat de Zang-bus van het masteringrack de zang live kan vormen en niveaus in balans kan brengen. Zet op `0` om ze na het mixen weg te gooien, of ruim bestaande mappen op via Instellingen → Opslag |
 | `TRAINING_ENABLED` | `1` | corpora en LoRA-training; `0` haalt ze uit de app. Training vraagt ook `WITH_TRAINER` op de engine. Zie Een LoRA trainen |
 | `DATA_DIR` | `/data` | de bibliotheek. Alleen nodig als je zonder de containers draait |
 
@@ -1171,8 +1172,7 @@ wordt gemaakt.
   yue2.cpp, met [Qwen3 4B als GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF) van Unsloth als tekstencoder.
   MIT; de encoder Apache 2.0.
 - [Demucs](https://github.com/facebookresearch/demucs) van Meta voor stems. MIT.
-- [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) van het RVC Project, met de
-  content-encoder, pitchtracker (RMVPE) en basisgewichten, voor opgenomen stemmen. MIT.
+- [Applio](https://github.com/IAHispano/Applio) (en de RVC-architectuur, Spin-v2/ContentVec/HuBERT-content-encoders, RMVPE-pitchtracker en voorgetrainde HiFi-GAN/RefineGAN-gewichten) voor het trainen en omzetten van opgenomen stemmen, ongewijzigd gespiegeld op [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models). MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) van KitsuneX07, meegeleverd met RVC, en het BS-Roformer-zangmodel
   van viperx en het Mel-Band RoFormer Karaoke-model van aufr33/viperx voor zangscheiding en karaokestems. MIT.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) van Meta AI (CC BY-NC 4.0) gecombineerd met

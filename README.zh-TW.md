@@ -59,7 +59,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
 - **語言：**應用程式及其使用指南提供十五種語言，均為機器翻譯：英文（美國和英國）、簡體與繁體中文、日文、韓文、德文、荷蘭文、法文、義大利文、俄文、西班牙文（西班牙與拉丁美洲）和葡萄牙文（巴西與葡萄牙）。
-- **復古母帶機架：**擬物化的通道條，包含 1073 風格的 EQ、一個七段參數等化器（在即時頻譜上方的圖表中拖動各頻段來調整）、復古壓縮器、立體聲擴展器，以及帶真空管溫暖感的母帶限制器，可即時潤飾任何版本並做母帶處理。
+- **復古母帶機架：**擬物化的通道條，具備**母帶**與**人聲**匯流排（即時人聲/伴奏音量平衡與獨奏，自動重複利用保留的錄製音色兩半或分離出的分軌），包含 1073 風格的 EQ、即時頻譜上方的七段參數等化器、76-LN 壓縮器、**501 Chorus Echo**（支援 Sound-on-Sound 與 BPM Sync 的多磁頭磁帶延遲、BBD 立體聲合唱，以及 3 彈簧殘響箱）、立體聲擴展器、**480L 母帶殘響**，以及帶真空管溫暖感的 670 限制器。
 - **3D 空間：**母帶機架中的一個模組，在耳機上把版本放到你周圍，可以整個混音或逐條分軌擺放，並存成耳機版本，或存成給環繞喇叭的 5.1（FLAC 或 AC-3）。
 - **MCP 伺服器（預設關閉）：**讓 Claude Code 之類的 AI 代理用你自己的話製作歌曲、翻唱和純音樂，用你錄製的音色來唱，加入人聲和聲，換別的方式嘗試，在上面 Jam，為它們配圖，整理進播放列表，以及整理資料庫。見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#using-yeufonic-from-an-ai-agent-mcp)。
 - **分軌：**把任何版本拆成人聲、鼓、貝斯等，或拆成人聲和伴奏，可使用經典 Demucs 或可選的 **RoFormer**（BS-RoFormer 與能保留和聲的 Mel-Band RoFormer Karaoke），並可將 `instruments` 分軌直接轉為卡拉 OK 版本。
@@ -372,8 +372,9 @@ docker compose up --build
   資料庫的 `voice-loops` 資料夾（這裡是 `data/voice-loops`；Windows 安裝中則在它的 `data` 資料夾內，除非
   `data_dir` 指定了其他位置），會以檔名列出（FLAC、WAV、MP3、M4A、OGG 或 Opus）。
 - **訓練在 GPU 上排隊等候**，和 LoRA 一樣，並在工作標籤中顯示進度。設定 →
-  *音色訓練* 設定音色從多少歌聲學習，以及訓練多少輪；批次大小依 GPU
-  記憶體而定。**下載音色** 把訓練好的音色存下來送給別人，**匯入音色…** 加入一個音色，或來自其他地方的 RVC
+  *音色訓練* 設定音色從多少歌聲學習、訓練多少輪，以及訓練器架構（**HiFi-GAN**
+  或選用的 **RefineGAN**，下載訓練器權重前會先詢問）；批次大小依 GPU
+  記憶體而定。**下載音色** 把訓練好的音色存下來送給別人，**匯入音色…** 加入一個音色，或來自其他地方的 RVC/Applio
   模型（它的 zip，或一起選取的 `.pth` 和 `.index`）。沒有索引匯入的音色
   之後可以用 **新增索引…** 補上，因為相似度會用到它。
 - **現成的音色。**AI 音色範例，即其他人製作的 RVC 模型，可以從
@@ -1093,7 +1094,7 @@ services:
 | `UNLOAD_WHEN_IDLE` | `auto` | 當沒有更多 GPU 工作等待時，是否要求引擎卸載它的模型。`auto` 會在任何 GPU 上於版本的圖片畫完後執行（除非下一個也是圖片），這樣 FLUX.2 klein 就不會在歌曲、應用程式的分軌和其他程式底下佔著顯示記憶體；在 GPU 與電腦共用記憶體的 Mac 上，則在 GPU 的工作做完時執行。`1` 表示工作做完時一律卸載，`0` 表示從不，即使畫完圖片後也不。下一個工作會重新載入它的模型。寫在 `.env` 中（`UNLOAD_WHEN_IDLE=1`） |
 | `VOICE_URL` | `compose.yml` 中為 `http://voice:8190` | 音色服務回應的位址，用於錄製的音色。它只在 `.env` 中有 `COMPOSE_PROFILES=voice` 時執行；它沒有回應時，應用程式會隱藏錄製的音色。見「錄製的音色」 |
 | `VOICE_WARM` | `1`（音色服務自己的設定） | 音色服務在自己的處理程序中分離並演唱版本的人聲，該程序在版本之間保持載入。`0` 則像 0.0.73 之前那樣，每次以獨立的腳本執行：較慢，且版本之間音色服務不會有任何東西留在記憶體中 |
-| `VOICE_KEEP_PARTS` | 未設定 | 給開發者用：`1` 會把用音色演唱的版本混音時的兩半保留下來，即用音色唱的人聲和其下的伴奏，放在版本音訊旁的 `voice` 資料夾中（`vocal.flac`、`backing.flac`；24 位元，兩者合起來就是完成的版本）。再唱一次時，版本先前的兩半會被取代，若關閉此設定則會被移除。需要這個版本的音色服務 |
+| `VOICE_KEEP_PARTS` | `1` | 把用音色演唱的版本混音時的兩半保留下來，即用音色唱的人聲和其下的伴奏，放在版本音訊旁的 `voice` 資料夾中（`vocal.flac`、`backing.flac`；24 位元，兩者合起來就是完成的版本），讓母帶機架的人聲匯流排可以即時調整人聲與平衡音量。設為 `0` 可在混音後捨棄它們，或在設定 → 儲存中回收現有資料夾 |
 | `TRAINING_ENABLED` | `1` | 語料庫和 LoRA 訓練；`0` 會把它們從應用程式中移除。訓練也需要引擎上開啟 `WITH_TRAINER`。見「訓練 LoRA」 |
 | `DATA_DIR` | `/data` | 資料庫。只有在不用容器執行時才需要 |
 
@@ -1173,8 +1174,7 @@ services:
   畫版本圖片，以 Unsloth 的 [Qwen3 4B GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF) 作為文字編碼器。
   MIT；編碼器為 Apache 2.0。
 - Meta 的 [Demucs](https://github.com/facebookresearch/demucs)，用於分軌。MIT。
-- RVC Project 的 [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)，及其
-  內容編碼器、音高追蹤器（RMVPE）和基礎權重，用於錄製的音色。MIT。
+- [Applio](https://github.com/IAHispano/Applio)（以及 RVC 架構、Spin-v2/ContentVec/HuBERT 內容編碼器、RMVPE 音高追蹤器與 HiFi-GAN/RefineGAN 預訓練權重），用於錄製音色的訓練與轉換，原封不動鏡像於 [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models)。MIT。
 - KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，隨 RVC 一起提供，以及 viperx 製作的 BS-Roformer 人聲模型
   和 aufr33/viperx 製作的 Mel-Band RoFormer Karaoke 模型，用來進行人聲分離與卡拉 OK 分軌。MIT。
 - Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配

@@ -57,7 +57,7 @@
 - **歌词：**用一句话起草，或从录音中提取。
 - **对唱：**为歌词的任意行指定男声、女声或两者，旋律会落在那个声音演唱的位置。
 - **语言：**应用及其用户指南提供十五种语言，均为机器翻译：英语（美国和英国）、简体中文和繁体中文、日语、韩语、德语、荷兰语、法语、意大利语、俄语、西班牙语（西班牙和拉丁美洲）以及葡萄牙语（巴西和葡萄牙）。
-- **复古母带机架：**一个拟物风格的通道条，包含 1073 风格的 EQ、一个可在实时频谱上方的图表中拖动频段来塑形的七段参数均衡器、复古压缩器、立体声扩展器，以及带电子管暖度的总线限制器，可实时为任何版本润色和做母带。
+- **复古母带机架：**一个拟物风格的通道条，带有**母带**与**人声**总线（实时人声/伴奏音量平衡与独奏，自动复用保留的录制音色两半或已分离的分轨），包含 1073 风格的 EQ、实时频谱上方的七段参数均衡器、76-LN 压缩器、**501 Chorus Echo**（带 Sound-on-Sound 与 BPM Sync 的多磁头磁带延迟、BBD 立体声合唱以及 3 弹簧混响箱）、立体声扩展器、**480L 母带混响**，以及带电子管暖度的 670 限制器。
 - **3D Space：**母带机架中的一个模块，在耳机里把版本放置在你周围，可以针对整体混音或逐个分轨，并保存为耳机版或用于环绕声音箱的 5.1（FLAC 或 AC-3）。
 - **MCP 服务器（默认关闭）：**让 Claude Code 之类的 AI 代理按你自己的话制作歌曲、翻唱和纯音乐，用你录制的音色来唱，添加人声和声，换种方式尝试，在其上 Jam，为它们配图，把它们收进播放列表，并整理资料库。见[从 AI 代理使用 Yeufonic](app/static/guides/zh-CN.md#using-yeufonic-from-an-ai-agent-mcp)。
 - **分轨：**把任何版本拆分为人声、鼓、贝斯等，或拆分为人声和伴奏，可选经典 Demucs 或可选的 **RoFormer**（BS-RoFormer 以及可保留和声的 Mel-Band RoFormer Karaoke），并可将 `instruments` 分轨直接转为卡拉 OK 版本。
@@ -368,8 +368,9 @@ docker compose up --build
   资料库的 `voice-loops` 文件夹（这里是 `data/voice-loops`；在 Windows 安装中，位于它的 `data` 文件夹内，除非
   `data_dir` 指定了别的文件夹），就会按文件名列出（FLAC、WAV、MP3、M4A、OGG 或 Opus）。
 - **训练会在 GPU 上排队等候**，和 LoRA 训练一样，并在任务提示标签中显示进度。设置 →
-  *音色训练*设定一个音色从多少演唱中学习、训练多少轮；批大小取决于 GPU 的
-  显存。**下载音色**会保存训练好的音色以便送给别人，**导入音色…**会添加一个音色，或者来自别处的 RVC
+  *音色训练*设定一个音色从多少演唱中学习、训练多少轮，以及训练器架构（**HiFi-GAN**
+  或可选的 **RefineGAN**，下载训练器权重前会先询问）；批大小取决于 GPU 的
+  显存。**下载音色**会保存训练好的音色以便送给别人，**导入音色…**会添加一个音色，或者来自别处的 RVC/Applio
   模型（它的 zip，或者一起选中它的 `.pth` 和 `.index`）。没有索引就导入的音色
   之后可以用**添加索引…**补上，因为相似度要用到它。
 - **现成的音色。**示例 AI 音色，也就是别人制作的 RVC 模型，可以从
@@ -1089,7 +1090,7 @@ services:
 | `UNLOAD_WHEN_IDLE` | `auto` | 没有更多 GPU 任务等待时，是否要求引擎卸载模型。`auto` 在任何 GPU 上生成版本图片后都会卸载（除非接下来还有图片），这样 FLUX.2 klein 就不会一直占着显存，影响歌曲、应用的分轨和其他程序；在 GPU 与电脑共用内存的 Mac 上，则在 GPU 任务全部完成时卸载。`1` 表示任务全部完成时都卸载，`0` 表示从不卸载，生成图片后也不卸载。下一个任务会重新加载模型。写进 `.env`（`UNLOAD_WHEN_IDLE=1`） |
 | `VOICE_URL` | `compose.yml` 中为 `http://voice:8190` | 音色服务的应答地址，用于录制的音色。它只在 `.env` 中有 `COMPOSE_PROFILES=voice` 时运行；它没有应答时，应用会隐藏录制的音色。见“录制的音色” |
 | `VOICE_WARM` | `1`（音色服务自己的设置） | 音色服务在自己的进程中分离并演唱版本的人声，该进程在版本之间保持加载。`0` 会像 0.0.73 之前那样，把每次都作为独立脚本运行：更慢，而且版本之间不会有任何音色服务的内容留在内存中 |
-| `VOICE_KEEP_PARTS` | 未设置 | 供开发者使用：`1` 会把用音色演唱的版本混音时的两半——用该音色演唱的人声和它下面的伴奏——保存在版本音频旁边的 `voice` 文件夹中（`vocal.flac`、`backing.flac`；24 位，两者合起来就是完成的版本）。再次演唱时，版本之前的两半会被替换，或在关闭此设置时被删除。需要本版本的音色服务 |
+| `VOICE_KEEP_PARTS` | `1` | 把用音色演唱的版本混音时的两半（用该音色演唱的人声和它下面的伴奏）保存在版本音频旁边的 `voice` 文件夹中（`vocal.flac`、`backing.flac`；24 位，两者合起来就是完成的版本），以便母带机架的人声总线可以实时塑形人声并平衡音量。设为 `0` 可在混音后丢弃它们，或在设置 → 存储中清理现有文件夹 |
 | `TRAINING_ENABLED` | `1` | 语料库和 LoRA 训练；`0` 会把它们从应用中去掉。训练还需要引擎上的 `WITH_TRAINER`。见“训练 LoRA” |
 | `DATA_DIR` | `/data` | 资料库。只有在不用容器运行时才需要 |
 
@@ -1169,8 +1170,7 @@ services:
   以 Unsloth 的 [GGUF 格式的 Qwen3 4B](https://huggingface.co/unsloth/Qwen3-4B-GGUF) 作为文本编码器。
   MIT；编码器为 Apache 2.0。
 - Meta 的 [Demucs](https://github.com/facebookresearch/demucs)，用于分轨。MIT。
-- RVC Project 的 [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)，连同它的
-  内容编码器、音高跟踪器（RMVPE）和基础权重，用于录制的音色。MIT。
+- [Applio](https://github.com/IAHispano/Applio)（以及 RVC 架构、Spin-v2/ContentVec/HuBERT 内容编码器、RMVPE 音高跟踪器和 HiFi-GAN/RefineGAN 预训练权重），用于录制音色的训练与转换，原样镜像于 [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models)。MIT。
 - KitsuneX07 的 [pymss](https://github.com/KitsuneX07/pymss)，与 RVC 捆绑，以及 viperx 的 BS-Roformer 人声模型
   和 aufr33/viperx 的 Mel-Band RoFormer Karaoke 模型，用于人声分离和卡拉 OK 分轨。MIT。
 - Meta AI 的 [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms)（CC BY-NC 4.0），搭配

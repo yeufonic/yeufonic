@@ -68,7 +68,7 @@ Une prise peut être chantée par une voix entraînée sur des enregistrements d
 
 Chaque enregistrement indique s'il s'agit d'une voix seule (**voix seule**, cochée pour ce que vous avez enregistré ici) ou d'une chanson, qui est séparée d'abord. La page compte le chant : une dizaine de minutes sur toute votre tessiture suffisent largement, et un court enregistrement donne déjà une voix reconnaissable. Puis appuyez sur **Entraîner**.
 
-L'entraînement attend son tour sur le GPU et montre sa progression dans le badge des tâches et dans le journal. **Réentraîner** entraîne à nouveau sur les enregistrements tels qu'ils sont, ou sur les chansons du corpus. **Ce dont elle a appris** garde le chant séparé de chaque chanson et les extraits entraînés, à écouter. Paramètres → *Entraînement des voix* fixe combien de chant une voix apprend et en combien de passes.
+L'entraînement attend son tour sur le GPU et montre sa progression dans le badge des tâches et dans le journal. **Réentraîner** entraîne à nouveau sur les enregistrements tels qu'ils sont, ou sur les chansons du corpus. **Ce dont elle a appris** garde le chant séparé de chaque chanson et les extraits entraînés, à écouter. Paramètres → *Entraînement des voix* fixe combien de chant une voix apprend, en combien de passes et avec quelle architecture d'entraînement (**HiFi-GAN** ou **RefineGAN** en option sous le moteur Applio ; RefineGAN demande confirmation avant de télécharger ses poids d'entraînement s'ils ne sont pas installés).
 
 #### Réglages d'une voix {#settings-for-a-voice}
 
@@ -380,17 +380,18 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
 - **Avancé** (le bouton de l’en-tête) : étapes de diffusion, Suivre le style/CFG, Éviter, Verrouillage de tonalité, Verrouillage du tempo, la partition la plus longue,
   limite de maintien d’accord, bonus d’harmonie hors tonalité, Sections qui commencent différemment, loudness cible et fondu de fin. Voir
   [Réglages avancés](#advanced-settings).
-- **Mastering** (le bouton à sa gauche, quand la prise a du son) ouvre le rack de mastering au-dessus de l'éditeur pour la prise qu'il contient. Le bouton est vert tant que le rack change le son de la prise. Les modules du rack, dans l'ordre :
+- **Mastering** (le bouton à sa gauche, ou appuyez sur **M**, quand la prise a du son) ouvre le rack de mastering au-dessus de l'éditeur pour la prise qu'il contient. Le bouton est vert tant que le rack change le son de la prise. Basculez entre les bus **Master** et **Chant** dans la barre sous l'en-tête pour sculpter tout le mix ou traiter la voix isolée séparément avec les réglages en direct **Niveau du chant** (-12 à +12 dB), **Fond** (-12 à +6 dB) et **Solo** (écoute en direct uniquement ; les prises avec voix enregistrée conservent automatiquement leurs moitiés voix et accompagnement d'avant le mix, tandis que les autres prises chantées utilisent des stems séparés ou proposent **Créer les stems**). Les modules du rack, dans l'ordre :
 
   1. Un égaliseur de type 1073
   2. Un égaliseur paramétrique
   3. Un compresseur
-  4. Un élargisseur stéréo
-  5. **Réverbération de mastering 480L** (plus bas)
-  6. **Espace 3D** (plus bas)
-  7. Un limiteur
+  4. **501 Chorus Echo** (plus bas)
+  5. Un élargisseur stéréo (bus Master)
+  6. **Réverbération de mastering 480L** (plus bas)
+  7. **Espace 3D** (bus Master, plus bas)
+  8. Un limiteur
 
-  Chaque module se replie sur sa barre avec la flèche à sa gauche, et la prise retient lesquels sont repliés.
+  Chaque module se replie sur sa barre avec la flèche à sa gauche, et la prise retient lesquels sont repliés. Les potentiomètres et faders s'ajustent par cliquer-glisser vertical (**Maj** pour un réglage fin, double-clic pour réinitialiser) afin que le défilement à deux doigts au pavé tactile fasse toujours défiler le rack proprement.
 
   **L'égaliseur paramétrique.** Chacune de ses sept bandes est un point sur le graphique :
 
@@ -399,7 +400,12 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
   - La bande sous le graphique fixe le type de la bande choisie (coupe-bas, plateau bas, cloche, coupe-bande, plateau haut, coupe-haut) et l'active ou la désactive.
   - **Plat** remet chaque bande à 0 dB, et le bouton dans l'angle du graphique change le nombre de décibels affichés.
 
-  **Touches.** Rack ouvert, la barre d'espace lance et met en pause la prise, et les flèches s'y déplacent et règlent le volume, comme sur la page principale. Échap ferme le rack, et une seconde fois l'éditeur.
+  **Touches.** Rack ouvert, la barre d'espace lance et met en pause la prise, **M** ferme le rack et les flèches s'y déplacent et règlent le volume, comme sur la page principale. Échap ferme le rack, et une seconde fois l'éditeur.
+
+- **501 Chorus Echo**, entre le compresseur et l'élargisseur/la réverbération sur les bus Master et Chant, modélise une unité classique d'écho à bande, de chorus stéréo BBD et de réverbération à 3 ressorts :
+  - Bouton **CHORUS** + potentiomètre **INTENSITY** : chorus stéréo doux à double phase.
+  - Boutons **ECHO** et **S on S** : délai à bande à 4 têtes (**MODE** 1 à 6 : `PB1`, `PB2`, `PB3`, `PB1+PB3`, `PB2+PB3`, `PB1+PB2+PB3`) plus la tête Sound-on-Sound extra-longue (`0,55 s` à `1,8 s`), avec saturation de bande, amortissement des aigus dans le feedback, léger pleurage et scintillement, **REPEAT / SINGLE** (feedback contre slapback unique), **DIRECT ON/OFF** (kill-dry) et **SYNC** optionnel calé sur le BPM détecté de la prise (`1/16` à `1/2`).
+  - **REVERB** (**VOLUME** de `OFF` à `100%`) : réverbération à cuve 3 ressorts, plus **TONE** sur le signal wet uniquement (**BASS** et **TREBLE**, ±10 dB), vumètre d'entrée à LED et 8 préréglages d'usine.
 
 - **Réverbération de mastering 480L**, entre l'élargisseur et Espace 3D, ajoute un espace de studio vintage taillé pour le mastering : 6 algorithmes de base (*Large Hall*, *Medium Hall*, *Small Hall*, *Plate*, *Ambient Space* et *Room*), 32 préréglages classiques de banque 480L v3.0 et de mastering avec sélecteurs <strong>&lt;</strong> / <strong>&gt;</strong>, filtres passe-haut et passe-bas pré-réverb commutables en 12/24 dB/oct, matrices Mid/Side en entrée et sortie, un **Ducker dynamique wet** piloté par le signal dry avec vumètre de réduction de gain à 8 LED, largeur stéréo (0–150 %) et un **Mono-Maker** à 24 dB/oct, mix Dry/Wet en phase linéaire avec **Échelle Mastering** (course fine de 0–10 %), **Delta (Solo Wet)**, ainsi qu'un basculement entre l'interface **LARC** classique à 6 faders et la **Vue Mastering** tout-en-un.
 
@@ -958,12 +964,12 @@ Une prise peut aussi être reprise : dans sa fenêtre **Enregistrer**, **Utilise
 
 Vous pouvez créer une piste karaoké de deux façons :
 
-- **En mode Reprise :** cochez **Piste karaoké** pour générer un accompagnement sans voix principale avec l’adaptateur instrumental, tout en conservant les paroles et les notes vocales intactes dans le piano roll et le visualiseur. Choisissez l’influence de la ligne vocale d’origine sur l’accompagnement avec **Guide mélodique karaoké** :
-  - **Temps fort + élan au refrain :** une note d’ancrage sur le temps 1 dans les couplets, ponts et outros, qui passe aux temps 1 et 3 dans les refrains.
-  - **1er temps de chaque mesure :** ancrage minimal sur le premier temps tout au long du morceau.
-  - **Temps alternés (1 et 3) :** pulsation régulière à la demi-mesure dans les couplets et refrains, qui s’allège dans l’outro.
-  - **Naturel (mélodie guide complète) :** transfère toute la mélodie vocale sur un instrument (les riffs instrumentaux existants restent intacts).
-  - **Naturel (une octave plus bas) :** transpose toute la mélodie vocale une octave plus bas dans le registre d’accompagnement.
+- **En mode Reprise :** activez le bouton **Piste karaoké** pour générer un accompagnement sans voix principale avec l’adaptateur instrumental, tout en conservant les paroles et les notes vocales intactes dans le piano roll et le visualiseur. Choisissez l’influence de la ligne vocale d’origine sur l’accompagnement avec **Guide mélodique karaoké** :
+  - **Soutien basse & refrain :** accompagnement ancré sur la basse avec un regain d’énergie dans le refrain et sans frappes répétitives de la mélodie principale.
+  - **Basse régulière :** accompagnement de basse régulier sans frappes de la mélodie principale.
+  - **Accords uniquement :** accompagnement porté par les accords sans guide de mélodie vocale.
+  - **Régulier :** accompagnement uniforme et posé tout au long du morceau.
+  - **Naturel (mélodie) :** transfère toute la mélodie vocale sur un instrument (les riffs instrumentaux existants restent intacts).
 - **À partir de stems extraits :** séparez n’importe quelle chanson ou reprise terminée (voir [Stems](#stems)), puis cliquez sur **Créer prise karaoké** sur sa ligne de stems terminée. Cela promeut le stem `instruments` en prise karaoké autonome tout en reprenant les paroles, la partition ABC, la pochette, la normalisation de sonie, la carte des temps, la synchronisation des paroles en cache et la voix guide alignée à l’échantillon près de la prise d’origine.
 - **Filtrage :** les prises karaoké apparaissent sous le filtre **Karaoké** dans la bibliothèque (séparées des prises classiques **Chanson** et **Reprise**), dans l’espace courant et dans tous les espaces.
 - **Synchronisation des paroles sur la forme d’onde (`Sync to audio`) :** cliquez sur **Synchroniser avec l’audio** dans la barre d’outils du visualiseur Karaoké, dans la barre **Paroles** de la page **Modifier** ou depuis la boîte de dialogue **Enregistrer en Vidéo karaoké** pour aligner de force vos paroles directement sur la forme d’onde vocale (à l’aide du modèle multilingue **MMS-FA** de Meta et d’**uroman**, prenant en charge plus de 1 130 langues sur GPU ou CPU). Pour les reprises karaoké génératives dont l’intro ou le pont diffère en longueur de l’enregistrement source, un alignement chromatique harmonique à la mesure maintient les paroles synchronisées et la **Voix guide** parfaitement calées sur la musique. Pendant la synchronisation, la pastille de progression de l’en-tête affiche **Synchronisation des paroles** avec la progression en direct et un bouton **Arrêter** ; si le modèle de 1,2 Go a été ignoré lors de l’installation, Yeufonic demande confirmation avant de le télécharger.
@@ -1085,7 +1091,7 @@ la même prise reprend là où vous en étiez. **Nouvelle Jam** revient au son d
   plus il ajoute au style des mots d’ambiance, de dynamique et d’interprétation, plus il ajoute de choses à éviter, et
   plus le modèle s’y tient.
 - **Tempo**, en battements par minute, de 40 à 240. Une Jam commence au tempo du Seed.
-- **Chant** : Instrumental, Féminin, Masculin ou l’une de vos voix enregistrées, avec jusqu’à trois mots de timbre. Lorsqu'une voix enregistrée est choisie, **Réglages de la voix** juste sous *Timbre :* ouvre les treize réglages de voix (y compris **Porte de fin**, **Seuil voisé** et **Plancher tonal**) pour la Jam, avec **Rétablir les valeurs par défaut** sur la même ligne d'en-tête. Une passe chante les paroles du Seed. Un Seed sans paroles ne donne que des instrumentaux.
+- **Chant** : Instrumental, Féminin, Masculin ou l’une de vos voix enregistrées, avec jusqu’à trois mots de timbre plus un menu déroulant de timbre vocal **Personnalisé** (48 timbres, réglé par défaut sur **Aucun** et mémorisé, placé au début du style envoyé), et un bouton **Paroles** juste à côté. Cliquer sur **Paroles** ouvre la fenêtre complète d’édition des paroles (avec balises de section, compteur de mots et **Réinitialiser au Seed**) pour retoucher les mots du prochain Roll sans quitter Jam ni modifier le Seed dans votre bibliothèque. De petites retouches de vers ou de mots qui respectent la cadence existante conservent la mélodie avec **Roll**, tandis qu’une réécriture complète peut donner un chant brouillé sur un **Roll** verrouillé et nécessiter **Plan & Roll** (qui écrit une variante mélodique plus large du Seed ; ou démarrez plutôt une nouvelle prise dans l’éditeur principal). Chaque passe conserve ses propres paroles : cliquer sur une carte ou la lire dans l’historique des Rolls restaure les paroles de cette passe, et **Chanson entière** utilise les paroles de la passe que vous promouvez. Vous pouvez aussi cliquer sur **Paroles** sur un Seed instrumental pour saisir un texte, choisir une voix et lancer une passe chantée. Lorsqu'une voix enregistrée est choisie, **Réglages de la voix** juste sous *Timbre :* ouvre les treize réglages de voix (y compris **Porte de fin**, **Seuil voisé** et **Plancher tonal**) pour la Jam, avec **Rétablir les valeurs par défaut** sur la même ligne d'en-tête.
 - **Ressenti** (repliable) affine ce que le pavé laisse libre. **Tonalité** déplace la mélodie et les accords dans une autre tonalité ; **Commencer à** fait jouer une passe courte à partir d’une section, comme le refrain, plutôt que du début ; **Interprétation** et **Tenue du style** remplacent le choix du pavé pour la liberté du jeu et la fermeté du style ; **Finition** est réglée par défaut sur *Soigné (32 étapes)* (avec *Ébauche (24 étapes)* en option pour des esquisses plus rapides) ; **Accords** règle l’audace des accords d’un nouveau plan, pour Plan & Roll. **Même seed** (activé par défaut) fait la prochaine passe avec le seed de sa base, pour qu’elle ne diffère que par vos changements. **Rétablir les valeurs par défaut** remet toute la carte comme au départ. Vous pouvez également faire glisser les séparateurs verticaux entre les trois panneaux de Jam pour les élargir ou les rétrécir (double-clic pour réinitialiser).
 
 Sous les commandes, **Style envoyé** montre le style qu’un Roll enverra, et ce qu’il évite.
@@ -1826,7 +1832,7 @@ Les touches de lettres ne font rien pendant que vous tapez dans une zone, quand 
 Alt ou la touche Windows ou Commande enfoncée, pour que les raccourcis du navigateur (Ctrl+L, Ctrl+S et les autres)
 fonctionnent toujours. L’infobulle d’un bouton nomme sa touche, comme dans **Variations (Shift+V)**. Appuyez sur **?** à tout moment pour afficher la liste des raccourcis.
 
-L’éditeur et Jam partagent le lecteur inférieur persistant : **Espace**, les flèches, **F** (plein écran), **V** (visualiseur), **L** (journaux) et **?** (raccourcis) y fonctionnent — y compris avec le rack de mastering ouvert —, tandis que les raccourcis propres aux prises restent réservés à la page principale et la saisie dans un champ n’est jamais perturbée. Dans Jam, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique. Avec **Sync** activé, **0** et **1–9** vont au Seed et aux passes #1–#9, **Maj+0–9** aux passes #10–#19. Le piano roll a ses propres touches : voir [Le piano roll](#the-piano-roll).
+L’éditeur et Jam partagent le lecteur inférieur persistant : **Espace**, les flèches, **M** (Rack de mastering), **F** (plein écran), **V** (visualiseur), **L** (journaux) et **?** (raccourcis) y fonctionnent (y compris avec le rack de mastering ouvert), tandis que les autres raccourcis propres aux prises restent réservés à la page principale et la saisie dans un champ n’est jamais perturbée. Dans Jam, **Maj+Gauche / Maj+Droite** parcourt les passes de l’historique. Avec **Sync** activé, **0** et **1-9** vont au Seed et aux passes #1-#9, **Maj+0-9** aux passes #10-#19. Le piano roll a ses propres touches : voir [Le piano roll](#the-piano-roll).
 
 ---
 

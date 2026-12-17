@@ -55,7 +55,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Lyrics:** draft them from a sentence, or extract them from a recording.
 - **Duets:** cue a man, a woman or both for any lines of the lyrics, and the melody is set where that voice sings.
 - **Languages:** the app and its user guide in sixteen languages, machine-translated: English (US and UK), Simplified and Traditional Chinese, Japanese, Korean, German, Dutch, French, Italian, Russian, Spanish (Spain and Latin America), Portuguese (Brazil and Portugal) and Arabic.
-- **Vintage mastering rack:** a skeuomorphic channel strip with a 1073-style EQ, a seven-band parametric equalizer you shape by dragging its bands on a graph over the live spectrum, vintage compressor, stereo imager, and master limiter with tube warmth to polish and master any take in real time.
+- **Vintage mastering rack:** a skeuomorphic channel strip with **Master** and **Vocal** buses (live Vocal/Backing volume balance and Solo, automatic reuse of kept recorded-voice halves or separated stems), a 1073-style EQ, a seven-band parametric equalizer over a live spectrum, 76-LN compressor, **501 Chorus Echo** (multi-head tape delay with Sound-on-Sound and BPM Sync, BBD stereo chorus, and 3-spring tank reverb), stereo imager, **480L Mastering Reverb**, and 670 limiter with tube warmth.
 - **3D Space:** a module of the mastering rack that places a take around you on headphones, from the mix or stem by stem, and saves it for headphones or as 5.1 (FLAC or AC-3) for surround speakers.
 - **An MCP server (off by default):** let an AI agent such as Claude Code make songs, covers and instrumentals, sing them in your recorded voices, add vocal harmony, try them other ways, jam on them, give them pictures, gather them into playlists and tidy the library, in your own words. See [Using Yeufonic from an AI agent](app/static/guide.md#using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** split any take into vocals, drums, bass and more, or into vocals and a backing track, using either classic Demucs or optional **RoFormer** (BS-RoFormer and Mel-Band RoFormer Karaoke to preserve backing vocals), and promote an `instruments` stem straight into a karaoke take.
@@ -362,8 +362,9 @@ docker compose up --build
   library's `voice-loops` folder (`data/voice-loops` here; in the Windows install, inside its `data` folder unless
   `data_dir` names another), is listed by its file name (FLAC, WAV, MP3, M4A, OGG or Opus).
 - **Training waits its turn on the GPU**, as a LoRA's does, and shows its progress in the job pill. Settings →
-  *Voice Training* sets how much singing a voice learns from and for how many passes; the batch follows the GPU's
-  memory. **Download voice** saves a trained voice to give to someone, and **Import a voice…** adds one, or an RVC
+  *Voice Training* sets how much singing a voice learns from, how many passes, and the trainer architecture (**HiFi-GAN**
+  or optional **RefineGAN**, prompting before downloading trainer weights); the batch follows the GPU's
+  memory. **Download voice** saves a trained voice to give to someone, and **Import a voice…** adds one, or an RVC/Applio
   model from elsewhere (its zip, or its `.pth` and `.index` chosen together). A voice imported without its index
   can take it later with **Add its index…**, since Likeness draws on it.
 - **Ready-made voices.** Example AI voices, RVC models made by other people, can be obtained from sites such as
@@ -1064,7 +1065,7 @@ built from, and the ports itself: change those in its `settings.ini` instead (se
 | `UNLOAD_WHEN_IDLE` | `auto` | whether the engine is asked to unload its models whenever no more GPU work is waiting. `auto` does it after a take's picture on any GPU (unless another picture is next), so FLUX.2 klein does not sit in video memory under the songs, the app's stems and other programs; and on a Mac, where the GPU shares the computer's memory, whenever the GPU's work runs out. `1` whenever it runs out, `0` never, not even after a picture. The next job loads its models again. Put it in `.env` (`UNLOAD_WHEN_IDLE=1`) |
 | `VOICE_URL` | `http://voice:8190` in `compose.yml` | where the voice service answers, for recorded voices. It runs only with `COMPOSE_PROFILES=voice` in `.env`; while it is not answering, the app hides recorded voices. See Recorded voices |
 | `VOICE_WARM` | `1` (the voice service's own setting) | the voice service separates and sings a take's vocal in its own process, which stays loaded between takes. `0` runs each as a script of its own, as before 0.0.73: slower, and nothing of the voice service stays in memory between takes |
-| `VOICE_KEEP_PARTS` | unset | for developers: `1` keeps a voiced take's two halves as they were mixed, the vocal sung in the voice and the backing under it, in a `voice` folder beside the take's audio (`vocal.flac`, `backing.flac`; 24-bit, together they make the finished take). Sung again, a take's earlier halves are replaced, or removed with the setting off. Needs a voice service from this version |
+| `VOICE_KEEP_PARTS` | `1` | keeps a voiced take's two halves as they were mixed, the vocal sung in the voice and the backing under it, in a `voice` folder beside the take's audio (`vocal.flac`, `backing.flac`; 24-bit, together they make the finished take) so the Mastering Rack's Vocal Bus can shape the vocal and balance levels live. Set `0` to discard them after mixing, or reclaim existing folders in Settings → Storage |
 | `TRAINING_ENABLED` | `1` | corpora and LoRA training; `0` takes them out of the app. Training also needs `WITH_TRAINER` on the engine. See Training a LoRA |
 | `DATA_DIR` | `/data` | the library. Only needed when running without the containers |
 
@@ -1140,8 +1141,7 @@ cut.
   yue2.cpp, with [Qwen3 4B as GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF) by Unsloth as its text encoder.
   MIT; the encoder Apache 2.0.
 - [Demucs](https://github.com/facebookresearch/demucs) by Meta for stems. MIT.
-- [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) by the RVC Project, with its
-  content encoder, pitch tracker (RMVPE) and base weights, for recorded voices. MIT.
+- [Applio](https://github.com/IAHispano/Applio) (and the RVC architecture, Spin-v2/ContentVec/HuBERT content encoders, RMVPE pitch tracker, and HiFi-GAN/RefineGAN pretrained weights) for recorded voice training and conversion, mirrored unchanged at [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models). MIT.
 - [pymss](https://github.com/KitsuneX07/pymss) by KitsuneX07, bundled with RVC, and the BS-Roformer vocal model
   by viperx and Mel-Band RoFormer Karaoke model by aufr33/viperx for vocal separation and karaoke stems. MIT.
 - [MMS-FA](https://github.com/facebookresearch/fairseq/tree/main/examples/mms) by Meta AI (CC BY-NC 4.0) paired with

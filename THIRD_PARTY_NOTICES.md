@@ -168,6 +168,13 @@ differ, the publisher's terms apply.
 
 ## Software
 
+### Applio (recorded voice training and conversion)
+
+- By IAHispano and contributors. **MIT**. Source: [IAHispano/Applio](https://github.com/IAHispano/Applio).
+- It is not part of this repository. The voice service (`voice/Dockerfile` and native setups) installs Applio at a pinned commit to train recorded voices (**HiFi-GAN** and optional **RefineGAN** architectures) and run vocal conversion using Spin-v2 / ContentVec / HuBERT content encoders and RMVPE pitch extraction.
+- Pretrained voice and trainer weights are fetched first from an unchanged mirror at [pshields/yeufonic-voice-models](https://huggingface.co/pshields/yeufonic-voice-models) on Hugging Face, with upstream sources as fallback.
+- Official licence: [Applio LICENSE](https://github.com/IAHispano/Applio/blob/main/LICENSE)
+
 ### Signalsmith Stretch (vocal harmony's pitch shifter)
 
 - By Signalsmith Audio. **MIT**. Source: [Signalsmith-Audio/signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch)
