@@ -3071,18 +3071,28 @@ def _vocal_parts_info(take: dict, stem_sets: list[dict] | None = None) -> dict:
     vp = jobs.voice_parts_folder(audio)
     vocal_file, backing_file = vp / "vocal.flac", vp / "backing.flac"
     harmony_baked = bool(take.get("vocal_harmony") or (jobs.harmony_parts(audio) / "dry.flac").is_file())
-    if not harmony_baked and vocal_file.is_file() and backing_file.is_file():
+    if vocal_file.is_file() and backing_file.is_file():
         gain_db = 0.0
         if take.get("normalised") and take.get("loudness") is not None and take.get("normalised_to") is not None:
             gain_db = max(-12.0, min(12.0, round(float(take["normalised_to"]) - float(take["loudness"]), 2)))
-        return {
-            "available": True,
-            "can_separate": False,
-            "source": "voice",
-            "vocal_url": f"/api/takes/{take['id']}/voice-parts/vocal",
-            "backing_urls": [f"/api/takes/{take['id']}/voice-parts/backing"],
-            "gain_db": gain_db,
-        }
+        if not harmony_baked:
+            return {
+                "available": True,
+                "can_separate": False,
+                "source": "voice",
+                "vocal_url": f"/api/takes/{take['id']}/voice-parts/vocal",
+                "backing_urls": [f"/api/takes/{take['id']}/voice-parts/backing"],
+                "gain_db": gain_db,
+            }
+        if jobs.has_harmony_vocal_part_inputs(audio):
+            return {
+                "available": True,
+                "can_separate": False,
+                "source": "voice",
+                "vocal_url": f"/api/takes/{take['id']}/voice-parts/vocal-harmony",
+                "backing_urls": [f"/api/takes/{take['id']}/voice-parts/backing"],
+                "gain_db": gain_db,
+            }
 
     sets = (
         stem_sets
@@ -3127,13 +3137,17 @@ def get_vocal_parts(take_id: str) -> dict:
 
 @app.get("/api/takes/{take_id}/voice-parts/{part}")
 def get_voice_part(take_id: str, part: str) -> FileResponse:
-    if part not in ("vocal", "backing"):
-        raise HTTPException(400, "part must be 'vocal' or 'backing'")
+    if part not in ("vocal", "backing", "vocal-harmony"):
+        raise HTTPException(400, "part must be 'vocal', 'backing', or 'vocal-harmony'")
     take = one("SELECT audio_path FROM takes WHERE id = ?", (take_id,))
     if not take or not take.get("audio_path") or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
-    path = jobs.voice_parts_folder(Path(take["audio_path"])) / f"{part}.flac"
-    if not inside(path, config.TAKES_DIR) or not path.is_file():
+    audio = Path(take["audio_path"])
+    if part == "vocal-harmony":
+        path = jobs.ensure_harmony_vocal_part(audio)
+    else:
+        path = jobs.voice_parts_folder(audio) / f"{part}.flac"
+    if not path or not inside(path, config.TAKES_DIR) or not path.is_file():
         raise HTTPException(404, f"no kept voice {part} for this take")
     return FileResponse(path, media_type="audio/flac", filename=f"{part}.flac", content_disposition_type="inline")
 

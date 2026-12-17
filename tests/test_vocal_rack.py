@@ -61,13 +61,37 @@ def test_vocal_parts_endpoints_and_fallbacks(client, data_dir):
     _setup_voiced_take(data_dir, "vr2", normalised=1, loudness=-32.0, normalised_to=-14.0)
     assert client.get("/api/takes/vr2/vocal-parts").json()["gain_db"] == 12.0
 
-    # 3. Harmony-baked take does not use pre-harmony voice halves; falls back to done stem set or can_separate=True
-    t3 = _setup_voiced_take(data_dir, "vr3", vocal_harmony="third")
-    hp = jobs.harmony_parts(Path(t3["audio_path"]))
-    hp.mkdir(parents=True, exist_ok=True)
-    (hp / "dry.flac").write_bytes(b"fLaCdry")
+    # 3a. Harmony-baked take WITHOUT dry.flac cannot reconstruct harmonies; falls back to stems / can_separate=True
+    _setup_voiced_take(data_dir, "vr3", vocal_harmony="third")
     h_info = client.get("/api/takes/vr3/vocal-parts").json()
     assert h_info["available"] is False and h_info["can_separate"] is True
+
+    # 3b. Harmony-baked take WITH kept voice halves + dry.flac builds vocal-harmony = vocal + (mix - dry) on demand
+    import numpy as np
+    from app import vocalharmony
+    t3b = _setup_voiced_take(data_dir, "vr3b", vocal_harmony="third")
+    a3b = Path(t3b["audio_path"])
+    vp3b = jobs.voice_parts_folder(a3b)
+    hp3b = jobs.harmony_parts(a3b)
+    hp3b.mkdir(parents=True, exist_ok=True)
+    rate = 44100
+    t_arr = np.arange(rate // 4) / rate
+    lead = np.stack([0.25 * np.sin(2 * np.pi * 220 * t_arr), 0.25 * np.sin(2 * np.pi * 220 * t_arr)], axis=-1).astype("float32")
+    back = np.stack([0.15 * np.sin(2 * np.pi * 110 * t_arr), 0.15 * np.sin(2 * np.pi * 110 * t_arr)], axis=-1).astype("float32")
+    harm = np.stack([0.12 * np.sin(2 * np.pi * 330 * t_arr), 0.12 * np.sin(2 * np.pi * 330 * t_arr)], axis=-1).astype("float32")
+    vocalharmony.write_audio(vp3b / "vocal.flac", lead, rate, 16)
+    vocalharmony.write_audio(vp3b / "backing.flac", back, rate, 16)
+    vocalharmony.write_audio(hp3b / "dry.flac", lead + back, rate, 16)
+    vocalharmony.write_audio(a3b, lead + back + harm, rate, 16)
+
+    hb_info = client.get("/api/takes/vr3b/vocal-parts").json()
+    assert hb_info["available"] is True and hb_info["source"] == "voice"
+    assert hb_info["vocal_url"] == "/api/takes/vr3b/voice-parts/vocal-harmony"
+    assert hb_info["backing_urls"] == ["/api/takes/vr3b/voice-parts/backing"]
+    rh = client.get("/api/takes/vr3b/voice-parts/vocal-harmony")
+    assert rh.status_code == 200 and (vp3b / "vocal-harmony.flac").is_file()
+    rebuilt = vocalharmony.read_audio(vp3b / "vocal-harmony.flac", rate)
+    assert np.max(np.abs(rebuilt - (lead + harm))) < 1e-3
 
     # 4. RoFormer Karaoke stem-set fallback: uses instruments (which already contains backing_vocals), no duplicates
     t4 = make_take(id="vr4", title="RoFormer Karaoke")

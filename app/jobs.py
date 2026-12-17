@@ -4452,6 +4452,11 @@ async def run_harmony_job(take_id: str) -> None:
         for name in HARMONY_FILES[1:]:
             if (src["parts"] / name).is_file():
                 _link_or_copy(src["parts"] / name, parts / name)
+        src_vp = voice_parts_folder(have)
+        if (src_vp / "vocal.flac").is_file() and (src_vp / "backing.flac").is_file():
+            dst_vp = voice_parts_folder(dest)
+            _link_or_copy(src_vp / "vocal.flac", dst_vp / "vocal.flac")
+            _link_or_copy(src_vp / "backing.flac", dst_vp / "backing.flac")
         info = read_flac_streaminfo(dry)
         rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
         # The vocal read from where it was separated, so the pitch kept beside it (by an audition, say) is found.
@@ -4705,6 +4710,60 @@ def _log_voice_step(name: str, state: dict, said: dict) -> None:
 def voice_parts_folder(audio: Path) -> Path:
     """Where a voiced take's two halves are kept when VOICE_KEEP_PARTS is set: beside its audio."""
     return audio.parent / "voice"
+
+
+def _raw_mix_for(audio: Path) -> Path:
+    return audio.with_name(audio.name.replace(".normalised.", ".")) if ".normalised." in audio.name else audio
+
+
+def has_harmony_vocal_part_inputs(audio: Path) -> bool:
+    """Whether a recorded-voice + vocal-harmony take can supply vocal-with-harmony + backing without re-separation."""
+    vp = voice_parts_folder(audio)
+    if (vp / "vocal-harmony.flac").is_file() and (vp / "backing.flac").is_file():
+        return True
+    dry = harmony_parts(audio) / "dry.flac"
+    raw = _raw_mix_for(audio)
+    return (
+        (vp / "vocal.flac").is_file()
+        and (vp / "backing.flac").is_file()
+        and dry.is_file()
+        and raw.is_file()
+    )
+
+
+def ensure_harmony_vocal_part(audio: Path) -> Path | None:
+    """Build (or reuse) voice/vocal-harmony.flac = lead vocal + harmony voices from kept pre/post-harmony files."""
+    vp = voice_parts_folder(audio)
+    vocal_file, backing_file = vp / "vocal.flac", vp / "backing.flac"
+    out_file = vp / "vocal-harmony.flac"
+    dry_file = harmony_parts(audio) / "dry.flac"
+    raw_mix = _raw_mix_for(audio)
+    if not (vocal_file.is_file() and backing_file.is_file()):
+        return out_file if out_file.is_file() else None
+    if not (dry_file.is_file() and raw_mix.is_file()):
+        return out_file if out_file.is_file() else None
+    newest = max(vocal_file.stat().st_mtime, dry_file.stat().st_mtime, raw_mix.stat().st_mtime)
+    if out_file.is_file() and out_file.stat().st_mtime >= newest:
+        return out_file
+    import uuid  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+
+    info = read_flac_streaminfo(raw_mix)
+    rate, bits = (info.sample_rate, info.bits_per_sample) if info else (48000, 16)
+    mix = vocalharmony.read_audio(raw_mix, rate)
+    dry = vocalharmony.read_audio(dry_file, rate)
+    voc = vocalharmony.read_audio(vocal_file, rate)
+    n = min(len(mix), len(dry), len(voc))
+    if n <= 0:
+        return None
+    combined = np.clip(voc[:n] + (mix[:n] - dry[:n]), -1.0, 1.0)
+    tmp = vp / f".vocal-harmony.{uuid.uuid4().hex[:8]}.flac"
+    try:
+        vocalharmony.write_audio(tmp, combined, rate, bits)
+        tmp.replace(out_file)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return out_file
 
 
 async def _sing_in_voice(take_id: str, record: dict, dest: Path) -> None:
