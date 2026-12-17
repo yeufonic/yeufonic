@@ -304,10 +304,10 @@ SETTINGS_SPEC: list[dict] = [
         "group": "voice",
         "label": "Voice training model",
         "type": "select",
-        "default": "hifigan",
+        "default": "refinegan",
         "options": [
-            {"value": "hifigan", "label": "Standard (HiFi-GAN 48k + ContentVec)"},
             {"value": "refinegan", "label": "RefineGAN 32k + Spin-v2 (asks before downloading)"},
+            {"value": "hifigan", "label": "Standard (HiFi-GAN 48k + ContentVec)"},
         ],
         "help": "Standard produces portable 48 kHz RVC v2 voices using the built-in weights. RefineGAN 32k + Spin-v2 "
                 "improves vocal definition and phrasing on harder sections (asks before downloading ~674 MB of weights).",

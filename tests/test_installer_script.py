@@ -582,8 +582,8 @@ def test_roformer_stems_are_optional_across_installers_and_unticked_by_default()
         assert bs_sha in text and mel_sha in text
 
 
-def test_voice_refinegan_is_optional_across_installers_and_unticked_by_default():
-    """Spin-v2 + RefineGAN 32k (674 MB) are optional and unticked by default across all installers."""
+def test_voice_refinegan_is_optional_across_installers_and_ticked_by_default():
+    """Spin-v2 + RefineGAN 32k (674 MB) are optional and ticked by default across installers."""
     root = Path(__file__).resolve().parent.parent
     expected = (
         ("embedders/spin-v2", "config.json", "embedders/spin-v2/config.json", "1492",
@@ -605,9 +605,9 @@ def test_voice_refinegan_is_optional_across_installers_and_unticked_by_default()
 
     assert "[switch]$VoiceRefineGAN" in ps1 and "'VoiceRefineGAN'" in ps1
     assert 'x:Name="ChkVoiceRefineGAN"' in ui
-    assert "$ChkVoiceRefineGAN.IsChecked = $false" in ui
+    assert "$ChkVoiceRefineGAN.IsChecked = $true" in ui
     assert "$argsList.Add('-VoiceRefineGAN')" in ui
-    assert 'Section /o "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN' in nsi
+    assert 'Section "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN' in nsi
     assert 'StrCpy $1 "$1 -VoiceRefineGAN"' in nsi
     assert "VOICE_REFINEGAN=no" in fetch and "--voice-refinegan) VOICE_REFINEGAN=yes ;;" in fetch
 

@@ -1660,7 +1660,7 @@ if ($Updating) {
     $ChkFibo.IsChecked       = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
     $ChkLoras.IsChecked      = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
     $ChkVoices.IsChecked         = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
-    $ChkVoiceRefineGAN.IsChecked = ($initInst.VoiceRefineGAN -or ([int](Get-RegValue $PrevReg 'VoiceRefineGAN' 0) -eq 1))
+    $ChkVoiceRefineGAN.IsChecked = ($initInst.VoiceRefineGAN -or ([int](Get-RegValue $PrevReg 'VoiceRefineGAN' 1) -ne 0))
     $ChkDemos.IsChecked      = ($initInst.Demos -or ([int](Get-RegValue $PrevReg 'Demos' 1) -ne 0))
     $ChkClickTrack.IsChecked = ($initInst.ClickTrack -or ([int](Get-RegValue $PrevReg 'ClickTrack' 1) -ne 0))
     $ChkLyricSync.IsChecked  = ($initInst.LyricSync -or ([int](Get-RegValue $PrevReg 'LyricSync' 1) -ne 0))
@@ -1671,7 +1671,7 @@ if ($Updating) {
     $ChkFibo.IsChecked       = $false
     $ChkLoras.IsChecked      = $false
     $ChkVoices.IsChecked     = $true
-    $ChkVoiceRefineGAN.IsChecked = $false
+    $ChkVoiceRefineGAN.IsChecked = $true
     $ChkDemos.IsChecked      = $true
     $ChkClickTrack.IsChecked = $true
     $ChkLyricSync.IsChecked  = $true

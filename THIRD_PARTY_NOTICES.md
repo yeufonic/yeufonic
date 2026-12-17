@@ -120,6 +120,7 @@ differ, the publisher's terms apply.
 - By OpenAI, converted for faster-whisper. **MIT**. Source:
   [dropbox-dash/faster-whisper-large-v3-turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo)
   (formerly published as mobiuslabsgmbh/faster-whisper-large-v3-turbo).
+- Downloaded first from an unchanged mirror at [pshields/yeufonic-assets](https://huggingface.co/pshields/yeufonic-assets), with upstream as fallback.
 - Official licence: [MIT](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo), as declared on its model card.
 
 ### MERT-v2-FullSong (semantic tokens, a command-line script only)
@@ -279,7 +280,8 @@ differ, the publisher's terms apply.
 
 The application uses General MIDI SoundFonts (`.sf2`) for rendering and auditioning imported MIDI files.
 None of the SoundFont binaries are part of this repository: setup scripts download them into
-`data/models/soundfonts/sf2/`.
+`data/models/soundfonts/sf2/` from an unchanged mirror at
+[pshields/yeufonic-assets](https://huggingface.co/pshields/yeufonic-assets), with the upstream hosts below as fallback.
 
 #### Arachno SoundFont 1.0
 

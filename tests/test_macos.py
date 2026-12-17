@@ -66,7 +66,9 @@ def windows_models() -> dict:
             copy = re.search(r"Copy = \"([^\"]+)\"", entry)
             out[name] = {"size": int(re.search(r"Size = (\d+)", entry).group(1)),
                          "sha": re.search(r"Sha = '([0-9a-f]{64})'", entry).group(1), "url": url,
-                         "copy": copy.group(1).replace("$Copies", "https://huggingface.co/pshields/yue2-mothersuperior-copies/resolve/main") if copy else None}
+                         "copy": copy.group(1).replace("$Copies", "https://huggingface.co/pshields/yue2-mothersuperior-copies/resolve/main").replace(
+                             "$AssetCopies", "https://huggingface.co/pshields/yeufonic-assets/resolve/main"
+                         ) if copy else None}
     return out
 
 
@@ -86,9 +88,15 @@ def test_the_mac_fetches_the_windows_soundfonts():
     text = SETUP.read_text(encoding="utf-8")
     block = re.search(r"soundfont_list\(\) \{\n  cat <<LIST\n(.*?)\nLIST", text, re.S).group(1)
     windows = windows_models()
+    asset_copies = "https://huggingface.co/pshields/yeufonic-assets/resolve/main"
     for line in block.splitlines():
-        name, size, sha, url = line.split("|")
-        assert windows[name] == {"size": int(size), "sha": sha, "url": url, "copy": None}
+        name, size, sha, url, *copy = line.split("|")
+        assert windows[name] == {
+            "size": int(size),
+            "sha": sha,
+            "url": url,
+            "copy": copy[0].replace("$ASSET_COPIES", asset_copies) if copy else None,
+        }
 
 
 def test_the_engine_is_pinned_where_docker_and_windows_pin_it():

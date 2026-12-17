@@ -414,6 +414,7 @@ LIST
 APPLIO_HF=$HF/IAHispano/Applio/resolve/main/Resources
 PYMSS_HF=$HF/baicai1145/pymss/resolve/main/vocal/vocal_extraction
 VOICE_COPIES=$HF/pshields/yeufonic-voice-models/resolve/main
+ASSET_COPIES=$HF/pshields/yeufonic-assets/resolve/main
 voice_list() {
   cat <<LIST
 assets/embedders/contentvec|config.json|1388|2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b|$APPLIO_HF/embedders/contentvec/config.json|$VOICE_COPIES/embedders/contentvec/config.json
@@ -438,19 +439,20 @@ LIST
 
 whisper_engine_list() {
   local base="$HF/dropbox-dash/faster-whisper-large-v3-turbo/resolve/main"
+  local copy="$ASSET_COPIES/whisper/faster-whisper-large-v3-turbo"
   cat <<LIST
-config.json|2263||$base/config.json
-preprocessor_config.json|340||$base/preprocessor_config.json
-tokenizer.json|2710337||$base/tokenizer.json
-vocabulary.json|1068114||$base/vocabulary.json
-model.bin|1617884929|e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da|$base/model.bin
+config.json|2263||$base/config.json|$copy/config.json
+preprocessor_config.json|340||$base/preprocessor_config.json|$copy/preprocessor_config.json
+tokenizer.json|2710337||$base/tokenizer.json|$copy/tokenizer.json
+vocabulary.json|1068114||$base/vocabulary.json|$copy/vocabulary.json
+model.bin|1617884929|e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da|$base/model.bin|$copy/model.bin
 LIST
 }
 
 soundfont_list() {
   cat <<LIST
-github_Jnsgm2.sf2|33187490|dc48cb5c322cab23fce1b18442066be30ccc49a184603c7a3bf7615003ee137d|https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2
-Arachno_SoundFont_Version_1.0.sf2|155405818|9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd|https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2
+github_Jnsgm2.sf2|33187490|dc48cb5c322cab23fce1b18442066be30ccc49a184603c7a3bf7615003ee137d|https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2|$ASSET_COPIES/soundfonts/github_Jnsgm2.sf2
+Arachno_SoundFont_Version_1.0.sf2|155405818|9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd|https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2|$ASSET_COPIES/soundfonts/Arachno_SoundFont_Version_1.0.sf2
 LIST
 }
 
@@ -1243,7 +1245,6 @@ say "Style LoRAs: $LORAS"
 
 # 6. Recorded voices
 SAVED_VOICES=""
-VOICE_REFINEGAN=""
 [ -f "$STATE/voices" ] && SAVED_VOICES="$(cat "$STATE/voices")"
 if [ -n "$VOICES" ]; then
   :
@@ -1261,7 +1262,7 @@ fi
 [ "$VOICES" = yes ] || VOICES=no
 say "Recorded voices: $VOICES"
 
-# 6b. RefineGAN 32k voice trainer (optional, defaults to no; can also be downloaded in-app later).
+# 6b. RefineGAN 32k voice trainer (optional, defaults to yes when voices are enabled; can also be downloaded in-app later).
 SAVED_VOICE_REFINEGAN=""
 [ -f "$STATE/voice-refinegan" ] && SAVED_VOICE_REFINEGAN="$(cat "$STATE/voice-refinegan")"
 if [ -n "$VOICE_REFINEGAN" ]; then
@@ -1269,13 +1270,15 @@ if [ -n "$VOICE_REFINEGAN" ]; then
 elif [ -n "$SAVED_VOICE_REFINEGAN" ] && [ "$RECONFIGURE" -eq 0 ]; then
   VOICE_REFINEGAN="$SAVED_VOICE_REFINEGAN"
 elif [ "$VOICES" = yes ] && [ "$INTERACTIVE" -eq 1 ]; then
-  def_refinegan="${SAVED_VOICE_REFINEGAN:-no}"
+  def_refinegan="${SAVED_VOICE_REFINEGAN:-yes}"
   say ""
   say "RefineGAN 32k voice trainer (optional)"
   say "  Spin-v2 embedder + RefineGAN 32k vocoder for higher-clarity voice training (674 MB; you can also download in-app later)."
   ask_yes_no VOICE_REFINEGAN 'Include RefineGAN 32k voice trainer models?' "$def_refinegan"
 elif [ -n "$SAVED_VOICE_REFINEGAN" ]; then
   VOICE_REFINEGAN="$SAVED_VOICE_REFINEGAN"
+elif [ "$VOICES" = yes ]; then
+  VOICE_REFINEGAN=yes
 fi
 [ "$VOICE_REFINEGAN" = yes ] || VOICE_REFINEGAN=no
 say "RefineGAN 32k voice trainer: $VOICE_REFINEGAN"
@@ -1808,10 +1811,10 @@ if [ "$CPP" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && { [ "$FORCE_DOWNLOADS" -eq 1 
   step "Whisper for the engine (about 1.6 GB)"
   mkdir -p "$MODELS/whisper/large-v3-turbo"
   w_idx=0
-  while IFS='|' read -r file size sha url; do
+  while IFS='|' read -r file size sha url copy; do
     [ -z "$file" ] && continue
     w_idx=$((w_idx + 1))
-    get_verified "$url" "$MODELS/whisper/large-v3-turbo/$file" "$size" "$sha" "" "[$w_idx/5]"
+    get_verified "$url" "$MODELS/whisper/large-v3-turbo/$file" "$size" "$sha" "$copy" "[$w_idx/5]"
   done <<EOF
 $(whisper_engine_list)
 EOF
@@ -1845,10 +1848,10 @@ if [ "$SKIP_MODELS" -eq 0 ]; then
   step "SoundFonts for MIDI playback"
   mkdir -p "$DATA/models/soundfonts/sf2"
   sf_idx=0
-  while IFS='|' read -r file size sha url; do
+  while IFS='|' read -r file size sha url copy; do
     [ -z "$file" ] && continue
     sf_idx=$((sf_idx + 1))
-    get_verified "$url" "$DATA/models/soundfonts/sf2/$file" "$size" "$sha" "" "[$sf_idx/2]"
+    get_verified "$url" "$DATA/models/soundfonts/sf2/$file" "$size" "$sha" "$copy" "[$sf_idx/2]"
   done <<EOF
 $(soundfont_list)
 EOF
@@ -1902,7 +1905,7 @@ if [ "$VOICES" = yes ]; then
     for link in assets logs rvc/models; do
       [ -L "$RVC_DIR/$link" ] && unlink "$RVC_DIR/$link"
     done
-    get_commit IAHispano/Applio "$RVC_COMMIT" "$RVC_DIR"
+    get_commit yeufonic/Applio "$RVC_COMMIT" "$RVC_DIR" IAHispano/Applio
     mark_done "$RVC_MARK"
   fi
   if [ ! -L "$RVC_DIR/rvc/models" ]; then

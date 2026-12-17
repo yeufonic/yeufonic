@@ -304,12 +304,28 @@ def run(args: list[str], job: dict | None = None, log: Path | None = None) -> No
         raise RuntimeError(f"{Path(args[0]).name} failed: {_reason(log)}")
 
 
+def _dump_log_tail(log: Path | None, label: str, max_lines: int = 60) -> None:
+    if not log or not log.exists():
+        return
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    tail = [line for line in lines[-max_lines:] if line.strip()]
+    if tail:
+        print(f"[{label}] last {len(tail)} lines of {log.name}:\n" + "\n".join(tail), flush=True)
+
+
 def _reason(log: Path | None) -> str:
     """The last error line of a step's log, rather than a traceback's tail: what the app shows and logs."""
     if not log or not log.exists():
         return "no log"
     lines = [line.strip() for line in log.read_text(encoding="utf-8", errors="replace").splitlines()]
-    errors = [line for line in lines if re.match(r"^[\w.]*(Error|Exception)\b", line) and "Warning" not in line]
+    errors = [
+        line for line in lines
+        if (re.match(r"^[\w.]*(Error|Exception)\b", line) or line.startswith(("ERROR:", "Error:")))
+        and "Warning" not in line
+    ]
     return (errors[-1] if errors else next((line for line in reversed(lines) if line), "no output"))[:300]
 
 
@@ -473,6 +489,9 @@ def train(job: dict, voice: str, sources: list, default_split: bool, epochs: int
     run(["core.py", "extract", "--model-name", exp, "--f0-method", "rmvpe", "--cpu-cores", workers,
          "--gpu", gpu_arg, "--sample-rate", sr_hz, "--embedder-model", embedder, "--include-mutes", "2"],
         job=job, log=log)
+    if not ((logs / "config.json").is_file() and (logs / "filelist.txt").is_file()):
+        _dump_log_tail(log, voice)
+        raise RuntimeError(f"feature extraction failed: {_reason(log)}")
 
     use_batch = min(BATCH, max(1, len(clips) // 3))
     save_every = next((d for d in range(min(max(1, int(epochs)), 100), 0, -1) if epochs % d == 0), 1)
@@ -489,7 +508,8 @@ def train(job: dict, voice: str, sources: list, default_split: bool, epochs: int
     pths = sorted(logs.glob(f"{exp}_*.pth"), key=lambda p: p.stat().st_mtime)
     index = next(iter(sorted(logs.glob(f"{exp}.index"))), None) or next(iter(sorted(logs.glob("*.index"))), None)
     if not pths or index is None:
-        raise RuntimeError("training finished without a model")
+        _dump_log_tail(log, voice)
+        raise RuntimeError(f"training finished without a model: {_reason(log)}")
     shutil.move(str(pths[-1]), folder / "model.pth")
     shutil.copy(index, folder / "model.index")
     for name, made in (("vocals", kept), ("excerpts", trainset)):   # what it learned from: whole, and as trained
@@ -1308,6 +1328,12 @@ def _train_job(job_id: str, body: dict) -> None:
         except Exception as err:  # noqa: BLE001 - every failure is reported to the app
             traceback.print_exc()
             job.update(state="failed", error=str(err)[-800:])
+            work_log = VOICES / body["id"] / "work" / "train.log"
+            if work_log.is_file():
+                try:
+                    shutil.copyfile(work_log, VOICES / body["id"] / "last_train.log")
+                except OSError:
+                    pass
             shutil.rmtree(VOICES / body["id"] / "work", ignore_errors=True)
             shutil.rmtree(LOGS / f"v-{body['id']}", ignore_errors=True)
 

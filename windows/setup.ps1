@@ -618,11 +618,14 @@ if ($Cpp) {
         if (-not $Pictures) { $ModelFiles = @($ModelFiles) + @($PictureFiles | Where-Object { $_.File -eq 'flux2-vae.safetensors' }) }
     }
 }
+$AssetCopies = "$HF/pshields/yeufonic-assets/resolve/main"
 $SoundFontFiles = @(
     @{ Name = 'Jnsgm2 GM SoundFont'; File = 'github_Jnsgm2.sf2'
+       Copy = "$AssetCopies/soundfonts/github_Jnsgm2.sf2"
        Url = 'https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2'
        Sha = 'dc48cb5c322cab23fce1b18442066be30ccc49a184603c7a3bf7615003ee137d'; Size = 33187490 }
     @{ Name = 'Arachno SoundFont 1.0'; File = 'Arachno_SoundFont_Version_1.0.sf2'
+       Copy = "$AssetCopies/soundfonts/Arachno_SoundFont_Version_1.0.sf2"
        Url = 'https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2'
        Sha = '9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd'; Size = 155405818 }
 )
@@ -1154,7 +1157,7 @@ if ($Voices) {
                 Remove-Item -Recurse -Force $link
             }
         }
-        Get-Commit 'IAHispano/Applio' $Pins.RvcCommit $rvcDir
+        Get-Commit 'yeufonic/Applio' $Pins.RvcCommit $rvcDir 'IAHispano/Applio'
         Done $rvcMark
     }
     $modelsLink = Join-Path $rvcDir 'rvc\models'
@@ -1215,6 +1218,7 @@ if ($VoiceRefineGAN -and -not $SkipModels) {
 # checked, and the first lyric hearing does not wait on 1.6 GB.
 if (-not $Cpp -and -not $SkipModels -and -not (IsDone 'engine-whisper-model')) {
     Step 'Whisper for the engine (about 1.6 GB)'
+    $whisperCopy = "$AssetCopies/whisper/faster-whisper-large-v3-turbo"
     $whisperUrl = 'https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/main'
     $engineWhisper = Join-Path $Models 'whisper\large-v3-turbo'
     New-Item -ItemType Directory -Force -Path $engineWhisper | Out-Null
@@ -1226,7 +1230,7 @@ if (-not $Cpp -and -not $SkipModels -and -not (IsDone 'engine-whisper-model')) {
         @{ File = 'model.bin'; Size = 1617884929; Sha = 'e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da' }
     )
     foreach ($f in $whisperFiles) {
-        Get-Verified @{ Url = "$whisperUrl/$($f.File)"; Size = $f.Size; Sha = $f.Sha } (Join-Path $engineWhisper $f.File)
+        Get-Verified @{ Copy = "$whisperCopy/$($f.File)"; Url = "$whisperUrl/$($f.File)"; Size = $f.Size; Sha = $f.Sha } (Join-Path $engineWhisper $f.File)
     }
     Done 'engine-whisper-model'
 }

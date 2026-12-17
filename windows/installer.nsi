@@ -401,10 +401,10 @@ Section "Recorded voices" SecVoices
   ; their own) and fetch its models.  Without it the editor has no Recorded voice field.
 SectionEnd
 
-Section /o "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN
+Section "RefineGAN 32k voice trainer (optional)" SecVoiceRefineGAN
   AddSize 691000
   ; No files: setup.ps1 is told whether to fetch Spin-v2 and RefineGAN 32k checkpoints (674 MB) upfront.
-  ; Unticked by default (HiFi-GAN 48k is always included; the app prompts if RefineGAN is chosen later).
+  ; Ticked by default (the app prompts before downloading if unticked here).
 SectionEnd
 
 Section "Starter Pack (demo songs)" SecDemos
@@ -873,7 +873,7 @@ Function .onInit
       ; value at all, and gets the default, ticked.
       !insertmacro UnselectSection ${SecVoices}
     ${EndIf}
-    ; RefineGAN 32k voice trainer as chosen last time: kept unticked unless installed or previously chosen.
+    ; RefineGAN 32k voice trainer as chosen last time: ticked by default unless previously unticked.
     ReadRegDWORD $2 HKCU "Software\$R9" "VoiceRefineGAN"
     ${If} ${FileExists} "$INSTDIR\voice\models\assets\pretraineds\refinegan\f0G32k.pth"
     ${AndIf} ${FileExists} "$INSTDIR\voice\models\assets\embedders\spin-v2\pytorch_model.bin"
@@ -881,10 +881,10 @@ Function .onInit
       SectionSetSize ${SecVoiceRefineGAN} 0
       SectionSetText ${SecVoiceRefineGAN} "RefineGAN 32k voice trainer (installed)"
       StrCpy $VoiceRefineGANText "The RefineGAN 32k voice trainer models are already on this PC, so nothing is downloaded for them. Unticking it does not remove them."
-    ${ElseIf} $2 == "1"
-      !insertmacro SelectSection ${SecVoiceRefineGAN}
-    ${Else}
+    ${ElseIf} $2 == "0"
       !insertmacro UnselectSection ${SecVoiceRefineGAN}
+    ${Else}
+      !insertmacro SelectSection ${SecVoiceRefineGAN}
     ${EndIf}
     ; The style LoRAs as chosen last time: ticked again if they were chosen, and nothing downloaded for those here.
     ReadRegDWORD $2 HKCU "Software\$R9" "Loras"

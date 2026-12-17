@@ -174,8 +174,9 @@ INSTRUMENTAL=https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-lo
 REAL_AUDIO=https://huggingface.co/Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4/resolve/main
 REGULARIZER=https://huggingface.co/Mothersuperior/YuE2-hum-to-song/resolve/main
 WHISPER=https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/main
-# Unchanged copies of the files by Mothersuperior, a single author's account: tried first, the author's own after.
+# Unchanged copies of third-party assets and Mothersuperior files: tried first, upstream after.
 COPIES=https://huggingface.co/pshields/yue2-mothersuperior-copies/resolve/main
+ASSET_COPIES=https://huggingface.co/pshields/yeufonic-assets/resolve/main
 
 mkdir -p "$ROOT/models/checkpoints" "$ROOT/models/audio_encoders" "$ROOT/models/text_encoders" "$ROOT/models/loras" "$ROOT/models/fs_audio"
 # The engine writes under these when it fetches a model for itself, and as root: a folder it makes first is root's, and
@@ -591,7 +592,7 @@ if [ "$ENGINE" = cpp ]; then
   : # the app hears lyrics on the CPU with this engine, and fetches its own copy the first time
 elif mkdir -p "$ROOT/models/whisper/large-v3-turbo" 2>/dev/null && [ -w "$ROOT/models/whisper/large-v3-turbo" ]; then
   for f in config.json preprocessor_config.json tokenizer.json vocabulary.json model.bin; do
-    fetch "$WHISPER/$f" "$ROOT/models/whisper/large-v3-turbo/$f"
+    fetch "$ASSET_COPIES/whisper/faster-whisper-large-v3-turbo/$f" "$ROOT/models/whisper/large-v3-turbo/$f" "$WHISPER/$f"
   done
 else
   echo "skip  Whisper: models/whisper is not yours to write in. The engine made it, as root, when it fetched the model" >&2
@@ -599,11 +600,13 @@ else
 fi
 
 SF2_DIR="$ROOT/data/models/soundfonts/sf2"
-fetch "https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2" \
-      "$SF2_DIR/github_Jnsgm2.sf2"
+fetch "$ASSET_COPIES/soundfonts/github_Jnsgm2.sf2" \
+      "$SF2_DIR/github_Jnsgm2.sf2" \
+      "https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2"
 
-fetch "https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2" \
-      "$SF2_DIR/Arachno_SoundFont_Version_1.0.sf2"
+fetch "$ASSET_COPIES/soundfonts/Arachno_SoundFont_Version_1.0.sf2" \
+      "$SF2_DIR/Arachno_SoundFont_Version_1.0.sf2" \
+      "https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2"
 
 if [ "$CLICK_TRACK" = yes ]; then
   mkdir -p "$ROOT/data/models/beat_this" 2>/dev/null || true

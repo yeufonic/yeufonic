@@ -353,6 +353,7 @@ LIST
 APPLIO_HF=$HF/IAHispano/Applio/resolve/main/Resources
 PYMSS_HF=$HF/baicai1145/pymss/resolve/main/vocal/vocal_extraction
 VOICE_COPIES=$HF/pshields/yeufonic-voice-models/resolve/main
+ASSET_COPIES=$HF/pshields/yeufonic-assets/resolve/main
 voice_list() {
   cat <<LIST
 assets/embedders/contentvec|config.json|1388|2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b|$APPLIO_HF/embedders/contentvec/config.json|$VOICE_COPIES/embedders/contentvec/config.json
@@ -376,8 +377,8 @@ LIST
 }
 soundfont_list() {
   cat <<LIST
-github_Jnsgm2.sf2|33187490|dc48cb5c322cab23fce1b18442066be30ccc49a184603c7a3bf7615003ee137d|https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2
-Arachno_SoundFont_Version_1.0.sf2|155405818|9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd|https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2
+github_Jnsgm2.sf2|33187490|dc48cb5c322cab23fce1b18442066be30ccc49a184603c7a3bf7615003ee137d|https://raw.githubusercontent.com/wrightflyer/SF2_SoundFonts/master/Jnsgm2.sf2|$ASSET_COPIES/soundfonts/github_Jnsgm2.sf2
+Arachno_SoundFont_Version_1.0.sf2|155405818|9a57fb3b6714e69dda12390e351b087e81fc3b1eca15c6b4bbe172799f4cf3cd|https://archive.org/download/free-soundfonts-sf2-2019-04/Arachno_SoundFont_Version_1.0.sf2|$ASSET_COPIES/soundfonts/Arachno_SoundFont_Version_1.0.sf2
 LIST
 }
 
@@ -619,10 +620,10 @@ ask_voice_refinegan() {
   say "  Spin-v2 embedder + RefineGAN 32k vocoder for higher-clarity Recorded voice training (674 MB; you can also download them in-app later)."
   say "  To install later, quit Yeufonic and run in Terminal:"
   say "    bash $(printf '%q' "$HERE/setup.sh") --voice-refinegan"
-  printf 'Include RefineGAN 32k voice trainer models? [y/N] '
+  printf 'Include RefineGAN 32k voice trainer models? [Y/n] '
   local answer=""
   read -r answer || answer=""
-  case "$answer" in [yY]*) VOICE_REFINEGAN=yes ;; *) VOICE_REFINEGAN=no ;; esac
+  case "$answer" in [nN]*) VOICE_REFINEGAN=no ;; *) VOICE_REFINEGAN=yes ;; esac
 }
 if [ -n "$VOICE_REFINEGAN" ]; then
   [ "$CHECK_ONLY" -eq 1 ] || echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"
@@ -631,6 +632,8 @@ elif [ -f "$STATE/voice-refinegan" ]; then
 elif [ "$VOICES" = yes ] && [ -z "$problems" ] && [ "$CHECK_ONLY" -eq 0 ] && [ "$SKIP_MODELS" -eq 0 ] && [ -t 0 ]; then
   ask_voice_refinegan
   echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"
+elif [ "$VOICES" = yes ]; then
+  VOICE_REFINEGAN=yes
 else
   VOICE_REFINEGAN=no
 fi
@@ -1114,9 +1117,9 @@ fi
 if [ "$SKIP_MODELS" -eq 0 ]; then
   step "SoundFonts for MIDI playback"
   mkdir -p "$DATA/models/soundfonts/sf2"
-  while IFS='|' read -r file size sha url; do
+  while IFS='|' read -r file size sha url copy; do
     [ -z "$file" ] && continue
-    get_verified "$url" "$DATA/models/soundfonts/sf2/$file" "$size" "$sha"
+    get_verified "$url" "$DATA/models/soundfonts/sf2/$file" "$size" "$sha" "$copy"
   done <<EOF
 $(soundfont_list)
 EOF
@@ -1174,7 +1177,7 @@ if [ "$VOICES" = yes ]; then
     for link in assets logs rvc/models; do
       [ -L "$RVC_DIR/$link" ] && unlink "$RVC_DIR/$link"
     done
-    get_commit IAHispano/Applio "$RVC_COMMIT" "$RVC_DIR"
+    get_commit yeufonic/Applio "$RVC_COMMIT" "$RVC_DIR" IAHispano/Applio
     mark_done "$RVC_MARK"
   fi
   if [ ! -L "$RVC_DIR/rvc/models" ]; then

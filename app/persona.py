@@ -178,8 +178,8 @@ def clamp_f0_method(value) -> str:
 
 
 def clamp_trainer(value) -> str:
-    s = str(value or "hifigan").strip().lower()
-    return s if s in TRAINERS else "hifigan"
+    s = str(value or "refinegan").strip().lower()
+    return s if s in TRAINERS else "refinegan"
 
 
 def clamp_brightness(value) -> int:
