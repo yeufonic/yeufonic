@@ -511,3 +511,89 @@ console.log(JSON.stringify({ before, during, fromState, afterFail }));
     assert "Making the stems" in got["during"]["text"]
     assert got["fromState"] == {"hidden": True, "disabled": True}
     assert got["afterFail"] == {"hidden": False, "disabled": False}
+
+
+def test_rack_never_extends_over_transport_bar_in_fit_or_full_size():
+    script = r"""
+const fs = require('fs'), vm = require('vm');
+const props = {};
+const cls = new Set(['is-open']);
+const header = { offsetHeight: 44 };
+const busBar = { offsetHeight: 48, classList: { contains: () => false } };
+const bay = {
+  scrollHeight: 1360,
+  get clientHeight() {
+    const m = parseFloat(props['--rack-bay-max'] || '9999');
+    return Math.min(this.scrollHeight, m);
+  },
+};
+const panel = {
+  style: {
+    top: '220px', bottom: '', width: '', left: '20px',
+    setProperty(k, v) { props[k] = String(v); },
+  },
+  classList: {
+    add(c) { cls.add(c); },
+    remove(c) { cls.delete(c); },
+    contains(c) { return cls.has(c); },
+  },
+  querySelector(sel) {
+    if (sel === '.rack-bay') return bay;
+    if (sel === '.rack-header') return header;
+    return null;
+  },
+  get offsetHeight() {
+    const z = parseFloat(props['--rack-zoom'] || '1');
+    return Math.ceil((header.offsetHeight + busBar.offsetHeight + bay.clientHeight + 6) * z);
+  },
+  getBoundingClientRect() {
+    const h = this.offsetHeight;
+    const t = cls.has('is-floating') ? (parseFloat(this.style.top) || 8) : (window.innerHeight - (parseFloat(this.style.bottom) || 78) - h);
+    return { top: t, bottom: t + h, height: h, width: parseFloat(this.style.width) || 1000, left: 20 };
+  },
+};
+const player = { getBoundingClientRect: () => ({ top: 823, bottom: 900, height: 77 }) };
+let fitSetting = '1';
+const window = { innerHeight: 900, innerWidth: 1440, addEventListener() {}, getComputedStyle: () => ({ bottom: '78px' }) };
+const document = {
+  getElementById(id) {
+    if (id === 'rack-panel') return panel;
+    if (id === 'rack-bus-bar') return busBar;
+    return null;
+  },
+  querySelector(sel) { return sel === '.player' ? player : null; },
+  querySelectorAll: () => [],
+};
+const sandbox = {
+  window, document, console, setTimeout: () => 1, clearTimeout() {}, Promise, JSON, Math, Float32Array, Uint8Array,
+  localStorage: { getItem: (k) => k === 'yue2.rackFit' ? fitSetting : null, setItem() {} },
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox);
+const Rack = window.Rack;
+Rack.drawPeq = () => {};
+
+function snap() {
+  const r = panel.getBoundingClientRect();
+  return { top: r.top, bottom: r.bottom, height: r.height, bottomStyle: panel.style.bottom, zoom: Rack.rackZoom };
+}
+
+const out = {};
+// 1. Docked + Fit
+cls.delete('is-floating'); fitSetting = '1'; Rack.fitToWindow(); out.dockedFit = snap();
+// 2. Docked + Full size
+cls.delete('is-floating'); fitSetting = '0'; Rack.fitToWindow(); out.dockedFull = snap();
+// 3. Floating + Fit (starting low enough that old code would overlap .player)
+cls.add('is-floating'); panel.style.top = '300px'; fitSetting = '1'; Rack.fitToWindow(); out.floatingFit = snap();
+// 4. Floating + Full size
+cls.add('is-floating'); panel.style.top = '300px'; fitSetting = '0'; Rack.fitToWindow(); out.floatingFull = snap();
+console.log(JSON.stringify(out));
+"""
+    res = subprocess.run(["node", "-e", script, str(STATIC / "rack.js")], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+    got = json.loads(res.stdout)
+    for mode in ("dockedFit", "dockedFull"):
+        assert got[mode]["bottomStyle"] == "77px", got[mode]
+        assert got[mode]["bottom"] <= 823 and got[mode]["top"] >= 8, got[mode]
+    for mode in ("floatingFit", "floatingFull"):
+        assert got[mode]["bottom"] <= 815 and got[mode]["top"] >= 8, got[mode]
+

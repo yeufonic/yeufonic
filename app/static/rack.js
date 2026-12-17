@@ -7565,11 +7565,13 @@
           var newLeft = initialLeft + dx;
           var newTop = initialTop + dy;
 
-          // Constrain within viewport bounds
+          // Constrain within viewport bounds, never overlapping the bottom transport bar
+          var floor = self.transportTop();
+          var height = panel.offsetHeight || panel.getBoundingClientRect().height || 0;
           var minLeft = 8;
           var maxLeft = Math.max(minLeft, window.innerWidth - width - 8);
           var minTop = 8;
-          var maxTop = Math.max(minTop, window.innerHeight - 60);
+          var maxTop = Math.max(minTop, Math.floor(floor - 8 - height));
 
           newLeft = Math.max(minLeft, Math.min(maxLeft, newLeft));
           newTop = Math.max(minTop, Math.min(maxTop, newTop));
@@ -7642,15 +7644,31 @@
     fitsWindow: function () {
       try { return localStorage.getItem('yue2.rackFit') !== '0'; } catch (err) { return true; }
     },
+    transportTop: function () {
+      var player = document.querySelector('.player');
+      if (player) {
+        var r = player.getBoundingClientRect();
+        if (r && r.height > 0 && r.top > 120 && r.top <= window.innerHeight) {
+          return Math.floor(r.top);
+        }
+      }
+      return window.innerHeight - 78;
+    },
     fitToWindow: function () {
       var panel = document.getElementById('rack-panel');
       var bay = panel && panel.querySelector('.rack-bay'), header = panel && panel.querySelector('.rack-header');
       if (!panel || !bay || !header) { return; }
       var busBar = document.getElementById('rack-bus-bar');
-      var busH = (busBar && !busBar.classList.contains('hidden')) ? busBar.offsetHeight : 0;
+      function busHeight() {
+        return (busBar && !busBar.classList.contains('hidden')) ? busBar.offsetHeight : 0;
+      }
       var floating = panel.classList.contains('is-floating'), fits = this.fitsWindow();
-      var under = floating ? 8 : (parseFloat(window.getComputedStyle(panel).bottom) || 66);
-      var room = window.innerHeight - under - 8;
+      var floor = this.transportTop();
+      if (!floating) {
+        panel.style.bottom = Math.max(0, window.innerHeight - floor) + 'px';
+      }
+      var maxBottom = floating ? (floor - 8) : floor;
+      var room = Math.max(200, maxBottom - 8);
       var zoom = 1, type = 1;
       // The lettering is set larger by what the rack is drawn smaller, short of all of it and up to a
       // limit the panels can hold; larger lettering makes the rack a little taller, so the two are
@@ -7659,7 +7677,7 @@
         panel.style.setProperty('--rack-zoom', '1');
         panel.style.setProperty('--rack-type', String(type));
         var needed = header.offsetHeight + bay.scrollHeight + 2;
-        needed += busH;
+        needed += busHeight();
         zoom = fits ? Math.min(1, Math.max(this.RACK_FLOOR, room / needed)) : 1;
         var wanted = Math.round(Math.min(this.RACK_TYPE_MOST, Math.max(1, this.RACK_TYPE_KEPT / zoom)) * 100) / 100;
         if (wanted === type) { break; }
@@ -7670,12 +7688,27 @@
       var wide = Math.round(Math.sqrt(type) * 100) / 100;
       panel.style.setProperty('--rack-wide', String(wide));
       var self = this;
+      var bayMax = 160;
+      function renderedHeight() {
+        var r = panel.getBoundingClientRect();
+        var rectH = panel.classList.contains('is-open') ? (r && r.height || 0) : 0;
+        return Math.max(panel.offsetHeight || 0, rectH);
+      }
+      function trimToRoom() {
+        var actualH = renderedHeight();
+        if (actualH > room) {
+          bayMax = Math.max(120, bayMax - Math.ceil((actualH - room) / zoom) - 1);
+          panel.style.setProperty('--rack-bay-max', bayMax + 'px');
+        }
+      }
       function drawnAt(size) {
         zoom = Math.floor(size * 100) / 100;
         self.rackZoom = zoom;
         panel.style.setProperty('--rack-zoom', String(zoom));
         // lengths inside the rack are drawn at its size, so the bay's limit is given at full size
-        panel.style.setProperty('--rack-bay-max', Math.max(160, Math.floor(room / zoom) - header.offsetHeight - busH - 2) + 'px');
+        bayMax = Math.max(120, Math.floor(room / zoom) - header.offsetHeight - busHeight() - 4);
+        panel.style.setProperty('--rack-bay-max', bayMax + 'px');
+        trimToRoom();
       }
       drawnAt(zoom);
       // Drawn smaller, hairlines stay a whole pixel and the rack comes out a little taller than its
@@ -7685,9 +7718,12 @@
       }
       if (floating) {
         panel.style.width = Math.round(Math.min(1240 * zoom * wide, window.innerWidth - 24)) + 'px';
-        var box = panel.getBoundingClientRect();
-        if (box.bottom > window.innerHeight - 8) {
-          panel.style.top = Math.max(8, Math.round(window.innerHeight - 8 - box.height)) + 'px';
+        trimToRoom();
+        var panelH = renderedHeight();
+        var curTop = parseFloat(panel.style.top);
+        if (!isFinite(curTop)) { curTop = panel.getBoundingClientRect().top; }
+        if (curTop + panelH > maxBottom) {
+          panel.style.top = Math.max(8, Math.floor(maxBottom - panelH)) + 'px';
         }
       }
       var fitBtn = document.getElementById('rack-fit-btn');
@@ -7729,14 +7765,16 @@
       if (!panel) { return; }
       var width = Math.min(1240, window.innerWidth - 24);
       var left = Math.max(10, Math.round((window.innerWidth - width) / 2));
-      var height = panel.getBoundingClientRect().height || 560;
-      var top = Math.max(8, Math.round((window.innerHeight - height) / 2));
+      var floor = this.transportTop();
+      var height = panel.offsetHeight || panel.getBoundingClientRect().height || 560;
+      var maxTop = Math.max(8, Math.floor(floor - 8 - height));
+      var top = Math.max(8, Math.min(maxTop, Math.round((floor - height) / 2)));
       try {
         var last = JSON.parse(localStorage.getItem('yue2.rackFloat') || 'null');
         if (last && isFinite(last.left) && isFinite(last.top)) {
           width = Math.min(last.width || width, window.innerWidth - 24);
           left = Math.max(8, Math.min(window.innerWidth - width - 8, last.left));
-          top = Math.max(8, Math.min(window.innerHeight - 60, last.top));
+          top = Math.max(8, Math.min(maxTop, last.top));
         }
       } catch (err) {}
       panel.classList.add('is-floating');
@@ -7774,9 +7812,12 @@
         }
         var data = JSON.parse(raw);
         if (data && data.isFloating) {
+          var floor = this.transportTop();
           var width = Math.min(data.width || 1240, window.innerWidth - 24);
           var left = Math.max(8, Math.min(window.innerWidth - width - 8, data.left || 20));
-          var top = Math.max(8, Math.min(window.innerHeight - 60, data.top || 80));
+          var height = panel.offsetHeight || panel.getBoundingClientRect().height || 0;
+          var maxTop = Math.max(8, Math.floor(height ? (floor - 8 - height) : (floor - 60)));
+          var top = Math.max(8, Math.min(maxTop, data.top || 80));
           panel.classList.add('is-floating');
           panel.style.left = left + 'px';
           panel.style.top = top + 'px';
@@ -7794,9 +7835,12 @@
       var panel = document.getElementById('rack-panel');
       if (!panel || !panel.classList.contains('is-floating')) { return; }
       var rect = panel.getBoundingClientRect();
+      var floor = this.transportTop();
       var width = Math.min(rect.width, window.innerWidth - 16);
       var left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.left));
-      var top = Math.max(8, Math.min(window.innerHeight - 60, rect.top));
+      var height = panel.offsetHeight || rect.height || 0;
+      var maxTop = Math.max(8, Math.floor(height ? (floor - 8 - height) : (floor - 60)));
+      var top = Math.max(8, Math.min(maxTop, rect.top));
       panel.style.left = Math.round(left) + 'px';
       panel.style.top = Math.round(top) + 'px';
       panel.style.width = Math.round(width) + 'px';

@@ -6353,7 +6353,7 @@ body.visualizer-open > *:not(#visualizer-modal) { visibility: hidden; }
    --rack-type is how much larger its lettering is set to make up for that: knobs and panels can be drawn
    at two thirds of their size and still be used, and small bold capitals cannot be read at it. */
 .rack-panel {
-  position: fixed; left: 20px; right: 20px; bottom: 66px; z-index: 35;
+  position: fixed; left: 20px; right: 20px; bottom: 78px; z-index: 35;
   max-width: calc(1240px * var(--rack-zoom, 1) * var(--rack-wide, 1)); margin: 0 auto;
   transform: translateY(calc(100% + 80px)); opacity: 0; pointer-events: none; visibility: hidden;
   transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1), opacity 300ms ease, visibility 380ms;
