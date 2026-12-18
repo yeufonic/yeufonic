@@ -1,0 +1,175 @@
+//! Yeufonic Mastering Rack WASM DSP Engine (bare C-ABI).
+//!
+//! Phase 1: 4x-oversampled 670 True-Peak Brickwall Limiter + ITU-R BS.1770-4
+//! Loudness (M/S/I LUFS) and 4x True-Peak (dBTP) metering.
+//!
+//! Zero heap allocations occur inside `dsp_process`.
+
+pub mod limiter;
+pub mod lufs;
+pub mod oversample;
+
+use limiter::Limiter670;
+use lufs::LufsMeter;
+
+pub const MAX_BLOCK_FRAMES: usize = 512;
+
+pub struct DspEngine {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    /// [gr_db, tp_l_db, tp_r_db, lufs_m, lufs_s, lufs_i]
+    meters: [f32; 6],
+    limiter: Limiter670,
+    lufs: LufsMeter,
+}
+
+impl DspEngine {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            meters: [0.0, -120.0, -120.0, -120.0, -120.0, -120.0],
+            limiter: Limiter670::new(sample_rate),
+            lufs: LufsMeter::new(sample_rate),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.limiter.reset();
+        self.lufs.reset();
+        self.meters = [0.0, -120.0, -120.0, -120.0, -120.0, -120.0];
+    }
+
+    pub fn reset_meters(&mut self) {
+        self.lufs.reset();
+        self.meters[1] = -120.0;
+        self.meters[2] = -120.0;
+        self.meters[3] = -120.0;
+        self.meters[4] = -120.0;
+        self.meters[5] = -120.0;
+    }
+
+    pub fn process(&mut self, frames: usize) {
+        let n = frames.min(MAX_BLOCK_FRAMES);
+        self.limiter
+            .process(&self.in_l, &self.in_r, &mut self.out_l, &mut self.out_r, n);
+        self.lufs.process(&self.out_l, &self.out_r, n);
+
+        self.meters[0] = self.limiter.gr_db();
+        self.meters[1] = self.lufs.tp_l_db();
+        self.meters[2] = self.lufs.tp_r_db();
+        self.meters[3] = self.lufs.lufs_m();
+        self.meters[4] = self.lufs.lufs_s();
+        self.meters[5] = self.lufs.lufs_i();
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn dsp_create(sample_rate: f32) -> *mut DspEngine {
+    Box::into_raw(Box::new(DspEngine::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_destroy(ptr: *mut DspEngine) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_reset(ptr: *mut DspEngine) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_reset_meters(ptr: *mut DspEngine) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.reset_meters();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_in_l(ptr: *mut DspEngine) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_in_r(ptr: *mut DspEngine) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_out_l(ptr: *mut DspEngine) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_out_r(ptr: *mut DspEngine) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_meters(ptr: *mut DspEngine) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.meters.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_set_limiter(
+    ptr: *mut DspEngine,
+    enabled: i32,
+    drive_db: f32,
+    ceiling_db: f32,
+    release_sec: f32,
+    warmth: i32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.limiter
+            .set_params(enabled != 0, drive_db, ceiling_db, release_sec, warmth != 0);
+        if snap != 0 {
+            eng.limiter.snap_params();
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_latency_samples(ptr: *mut DspEngine) -> u32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.limiter.latency_samples()
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dsp_process(ptr: *mut DspEngine, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.process(frames as usize);
+    }
+}

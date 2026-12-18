@@ -1762,6 +1762,114 @@
     return { inputNode: entry, outputNode: out, chain: chain };
   }
 
+  // ------------------------------------------------------------- Rust WASM AudioWorklet Loader
+  var WasmDsp = (function () {
+    var query = '';
+    try {
+      var scriptEl = document.querySelector && document.querySelector('script[src*="rack.js"]');
+      if (scriptEl && scriptEl.src) {
+        var qi = scriptEl.src.indexOf('?');
+        if (qi !== -1) { query = scriptEl.src.slice(qi); }
+      }
+    } catch (e) {}
+    var WORKLET_URL = '/static/rack-worklet.js' + query;
+    var WASM_URL = '/static/wasm/rack-dsp.wasm' + query;
+    var modulePromise = null;
+    var ctxMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var warned = false;
+
+    function supported(ctx) {
+      var hasApi = typeof window.AudioWorkletNode === 'function' && typeof WebAssembly === 'object';
+      if (!hasApi) { return false; }
+      if (!ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        return Boolean(AC && AC.prototype && ('audioWorklet' in AC.prototype) && window.isSecureContext !== false);
+      }
+      return Boolean(ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function');
+    }
+
+    function loadModule() {
+      if (modulePromise) { return modulePromise; }
+      modulePromise = fetch(WASM_URL)
+        .then(function (res) {
+          if (!res.ok) { throw new Error('WASM fetch failed: ' + res.status); }
+          return res.arrayBuffer();
+        })
+        .then(function (bytes) { return WebAssembly.compile(bytes); })
+        .catch(function (err) {
+          modulePromise = null;
+          throw err;
+        });
+      return modulePromise;
+    }
+
+    function ensureContext(ctx) {
+      if (!supported(ctx)) { return Promise.resolve(false); }
+      if (ctxMap && ctxMap.has(ctx)) { return ctxMap.get(ctx); }
+      var p = ctx.audioWorklet.addModule(WORKLET_URL).then(function () { return true; });
+      if (ctxMap) { ctxMap.set(ctx, p); }
+      return p;
+    }
+
+    function ensureReady(ctx) {
+      if (!supported(ctx)) { return Promise.resolve(null); }
+      return Promise.all([loadModule(), ensureContext(ctx)])
+        .then(function (pair) {
+          return pair[1] ? { module: pair[0] } : null;
+        })
+        .catch(function (err) {
+          if (!warned && typeof console !== 'undefined' && console.warn) {
+            warned = true;
+            console.warn('[rack] WASM DSP unavailable, falling back to Web Audio:', err);
+          }
+          return null;
+        });
+    }
+
+    function expectedLatencySamples(sampleRate) {
+      var sr = (Number.isFinite(sampleRate) && sampleRate >= 8000 && sampleRate <= 192000) ? sampleRate : 48000;
+      return Math.max(16, Math.min(384, Math.round(sr * 0.002)));
+    }
+
+    function createLimiterNode(ctx, mod, initialParams, offline) {
+      return new window.AudioWorkletNode(ctx, 'yeufonic-rack-dsp', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        processorOptions: {
+          wasmModule: mod,
+          offline: Boolean(offline),
+          initialParams: initialParams || null
+        }
+      });
+    }
+
+    function trimLeadingSamples(ctx, buffer, trimSamples) {
+      var cut = Math.max(0, Math.floor(trimSamples || 0));
+      if (!cut || !buffer || buffer.length <= cut) { return buffer; }
+      var outLen = buffer.length - cut;
+      var chCount = buffer.numberOfChannels || 2;
+      var trimmed = ctx.createBuffer(chCount, outLen, buffer.sampleRate);
+      for (var ch = 0; ch < chCount; ch++) {
+        trimmed.getChannelData(ch).set(buffer.getChannelData(ch).subarray(cut, cut + outLen));
+      }
+      return trimmed;
+    }
+
+    return {
+      WORKLET_URL: WORKLET_URL,
+      WASM_URL: WASM_URL,
+      supported: supported,
+      loadModule: loadModule,
+      ensureReady: ensureReady,
+      expectedLatencySamples: expectedLatencySamples,
+      createLimiterNode: createLimiterNode,
+      trimLeadingSamples: trimLeadingSamples
+    };
+  })();
+
   // ------------------------------------------------------------- DSP Engine
   var Engine = {
     ctx: null,
@@ -1900,6 +2008,13 @@
     limitCeiling: null,
     limitDryGain: null,
     limitWetGain: null,
+    limitWasmNode: null,
+    limitWasmWetGain: null,
+    limitWasmLoading: null,
+    limitWasmFailed: false,
+    limitWasmLatency: 0,
+    wasmMeters: null,
+    _lastAppliedSettings: null,
 
     // Master / Bypass crossfader
     masterDryGain: null,
@@ -2493,8 +2608,16 @@
       // Out means out: the limiter has a dry path of its own, like the other two
       this.limitDryGain = ctx.createGain();
       this.limitWetGain = ctx.createGain();
+      this.limitWasmWetGain = ctx.createGain();
       this.limitDryGain.gain.value = 1.0;
       this.limitWetGain.gain.value = 0.0;
+      this.limitWasmWetGain.gain.value = 0.0;
+      this.limitWasmNode = null;
+      this.limitWasmLoading = null;
+      this.limitWasmFailed = false;
+      this.limitWasmLatency = WasmDsp.expectedLatencySamples(ctx.sampleRate);
+      this.wasmMeters = { gr: 0, tpL: -120, tpR: -120, lufsM: -120, lufsS: -120, lufsI: -120 };
+      this._lastAppliedSettings = null;
       var limitSum = ctx.createGain();
 
       // 4b. Space: four HRTF panners (a front pair from left and right, a rear pair from the side signal) and a room,
@@ -2614,6 +2737,74 @@
 
     makeTubeCurve: function () {
       return makeTubeCurve();
+    },
+
+    ensureWasmLimiter: function (limitCfg, offline) {
+      if (this.limitWasmNode) { return Promise.resolve(this.limitWasmNode); }
+      if (this.limitWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
+        return Promise.resolve(null);
+      }
+      if (this.limitWasmLoading) { return this.limitWasmLoading; }
+      var self = this;
+      var ctx = this.ctx;
+      var initP = limitCfg ? {
+        enabled: limitCfg.enabled !== false,
+        drive: Number(limitCfg.drive) || 0,
+        ceiling: limitCfg.ceiling !== undefined ? Number(limitCfg.ceiling) : -0.1,
+        release: Number(limitCfg.release) || 0.08,
+        warmth: Boolean(limitCfg.warmth)
+      } : { enabled: false, drive: 0, ceiling: -0.1, release: 0.08, warmth: false };
+
+      this.limitWasmLoading = WasmDsp.ensureReady(ctx).then(function (ready) {
+        self.limitWasmLoading = null;
+        if (!ready || !ready.module || self.ctx !== ctx) {
+          self.limitWasmFailed = true;
+          return null;
+        }
+        try {
+          var node = WasmDsp.createLimiterNode(ctx, ready.module, initP, Boolean(offline));
+          node.connect(self.limitWasmWetGain);
+          if (!offline && node.port) {
+            node.port.onmessage = function (ev) {
+              var msg = ev && ev.data;
+              if (!msg) { return; }
+              if (msg.type === 'meters') {
+                self.wasmMeters = {
+                  gr: Number(msg.gr) || 0,
+                  tpL: Number.isFinite(msg.tpL) ? msg.tpL : -120,
+                  tpR: Number.isFinite(msg.tpR) ? msg.tpR : -120,
+                  lufsM: Number.isFinite(msg.lufsM) ? msg.lufsM : -120,
+                  lufsS: Number.isFinite(msg.lufsS) ? msg.lufsS : -120,
+                  lufsI: Number.isFinite(msg.lufsI) ? msg.lufsI : -120
+                };
+              } else if (msg.type === 'ready' && msg.latencySamples) {
+                self.limitWasmLatency = msg.latencySamples;
+              } else if (msg.type === 'error') {
+                self.limitWasmFailed = true;
+              }
+            };
+          }
+          self.limitWasmNode = node;
+          if (!offline && self._lastAppliedSettings) {
+            self.applySettings(self._lastAppliedSettings);
+          }
+          return node;
+        } catch (err) {
+          self.limitWasmFailed = true;
+          return null;
+        }
+      });
+      return this.limitWasmLoading;
+    },
+
+    resetWasmMeters: function () {
+      this.wasmMeters = { gr: 0, tpL: -120, tpR: -120, lufsM: -120, lufsS: -120, lufsI: -120 };
+      if (this.limitWasmNode && this.limitWasmNode.port) {
+        try { this.limitWasmNode.port.postMessage({ type: 'resetMeters' }); } catch (e) {}
+      }
+      if (this.vocalChain && this.vocalChain.resetWasmMeters) {
+        this.vocalChain.resetWasmMeters();
+      }
     },
 
     /* A stem's place: its stereo input split to two HRTF panners, a trim, into the stem bus (which feeds the chain where
@@ -2741,6 +2932,7 @@
 
     applySettings: function (s, atOnce) {
       if (!this.init()) { return; }
+      this._lastAppliedSettings = s;
       var ctx = this.ctx;
       var now = ctx.currentTime;
       var ramp = 0.02;
@@ -3000,18 +3192,34 @@
         }
       }
 
-      // Limiter
+      // Limiter (Dual Engine: Rust WASM 4x True-Peak Brickwall vs Native Web Audio for live A/B)
       if (s.limit) {
         var limitOn = s.limit.enabled !== false;
+        var wantWasm = (s.limit.engine !== 'webaudio') && WasmDsp.supported(this.ctx) && !this.limitWasmFailed;
+        var useWasm = Boolean(limitOn && wantWasm && this.limitWasmNode);
+        var useWebAudio = Boolean(limitOn && !useWasm);
+        if (limitOn && wantWasm && !this.limitWasmNode && !atOnce) {
+          this.ensureWasmLimiter(s.limit, false);
+        }
         set(this.limitDryGain.gain, limitOn ? 0.0 : 1.0);
-        set(this.limitWetGain.gain, limitOn ? 1.0 : 0.0);
+        set(this.limitWetGain.gain, useWebAudio ? 1.0 : 0.0);
+        if (this.limitWasmWetGain) {
+          set(this.limitWasmWetGain.gain, useWasm ? 1.0 : 0.0);
+        }
         var limSelf = this;
-        this._wire('limit', limitOn, function () {
+        this._wire('limit', useWebAudio, function () {
           limSelf._connect(limSelf.limitInSrc, limSelf.limitDrive);
           limSelf._connect(limSelf.limitWetGain, limSelf.limitSum);
         }, function () {
           limSelf._disconnect(limSelf.limitInSrc, limSelf.limitDrive);
           limSelf._disconnect(limSelf.limitWetGain, limSelf.limitSum);
+        }, atOnce);
+        this._wire('limitWasm', useWasm, function () {
+          limSelf._connect(limSelf.limitInSrc, limSelf.limitWasmNode);
+          limSelf._connect(limSelf.limitWasmWetGain, limSelf.limitSum);
+        }, function () {
+          limSelf._disconnect(limSelf.limitInSrc, limSelf.limitWasmNode);
+          limSelf._disconnect(limSelf.limitWasmWetGain, limSelf.limitSum);
         }, atOnce);
         var driveLin = Math.pow(10, (s.limit.drive || 0) / 20);
         set(this.limitDrive.gain, driveLin);
@@ -3023,6 +3231,22 @@
           this.setShaper(this.limitShaper, true);
         } else {
           this.setShaper(this.limitShaper, false);
+        }
+        if (this.limitWasmNode && this.limitWasmNode.port) {
+          try {
+            this.limitWasmNode.port.postMessage({
+              type: 'params',
+              enabled: useWasm,
+              drive: Number(s.limit.drive) || 0,
+              ceiling: ceilDb,
+              release: Number(s.limit.release) || 0.08,
+              warmth: Boolean(s.limit.warmth),
+              snap: Boolean(atOnce)
+            });
+          } catch (e) {}
+        }
+        if (!useWasm && this.wasmMeters) {
+          this.wasmMeters.gr = 0;
         }
       }
 
@@ -4252,7 +4476,13 @@
         '      <div class="rack-unit unit-limit" id="unit-limit">',
         '        <div class="unit-bar">',
         '          <div class="unit-brand"><span class="screw-mini"></span> 670 VARIABLE-MU MASTER LIMITER <span class="screw-mini"></span></div>',
-        '          <button type="button" class="unit-toggle on" id="toggle-limit" title="' + t('Toggle Limiter on/off') + '"><span class="led"></span> IN</button>',
+        '          <div class="unit-bar-actions">',
+        '            <div class="limit-engine-switch" id="limit-engine-switch" role="group" aria-label="Limiter DSP Engine">',
+        '              <button type="button" class="limit-engine-btn" data-engine="webaudio" title="Web Audio API 670 Limiter">WEBAUDIO</button>',
+        '              <button type="button" class="limit-engine-btn on" data-engine="wasm" title="Rust WASM 4x True-Peak Brickwall 670 Limiter">WASM</button>',
+        '            </div>',
+        '            <button type="button" class="unit-toggle on" id="toggle-limit" title="' + t('Toggle Limiter on/off') + '"><span class="led"></span> IN</button>',
+        '          </div>',
         '        </div>',
         '        <div class="unit-faceplate">',
         '          <div class="knob-group">',
@@ -4282,6 +4512,28 @@
         '              <span class="switch-arm"></span>',
         '            </button>',
         '            <span class="warmth-status" id="warmth-status">OFF</span>',
+        '          </div>',
+
+        '          <div class="limit-meter-box" id="limit-meter-box">',
+        '            <div class="limit-meter-row">',
+        '              <span class="limit-meter-lbl">GR</span>',
+        '              <div class="limit-gr-track"><div class="limit-gr-fill" id="limit-gr-fill"></div></div>',
+        '              <span class="limit-meter-val" id="limit-gr-val">0.0 dB</span>',
+        '            </div>',
+        '            <div class="limit-meter-stats">',
+        '              <div class="limit-stat">',
+        '                <span class="limit-stat-lbl">TRUE PEAK</span>',
+        '                <span class="limit-stat-val" id="limit-tp-val">--</span>',
+        '              </div>',
+        '              <div class="limit-stat">',
+        '                <span class="limit-stat-lbl">LUFS M</span>',
+        '                <span class="limit-stat-val" id="limit-lufs-m">--</span>',
+        '              </div>',
+        '              <button type="button" class="limit-stat limit-stat-btn" id="limit-lufs-reset" title="Reset Integrated LUFS">',
+        '                <span class="limit-stat-lbl">LUFS I</span>',
+        '                <span class="limit-stat-val" id="limit-lufs-i">--</span>',
+        '              </button>',
+        '            </div>',
         '          </div>',
         '        </div>',
         '      </div>',
@@ -4684,6 +4936,31 @@
         });
       }
 
+      var limitEngineSwitch = document.getElementById('limit-engine-switch');
+      if (limitEngineSwitch) {
+        limitEngineSwitch.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-engine]');
+          if (!btn || btn.disabled) { return; }
+          var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
+          if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
+          var target = self.busTarget();
+          if (!target.limit) { target.limit = {}; }
+          target.limit.engine = eng;
+          self.syncLimitEngineUI(target.limit);
+          Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.debouncedSave();
+        });
+      }
+
+      var limitLufsReset = document.getElementById('limit-lufs-reset');
+      if (limitLufsReset) {
+        limitLufsReset.addEventListener('click', function () {
+          var chain = self.meterChain();
+          if (chain && chain.resetWasmMeters) { chain.resetWasmMeters(); }
+        });
+      }
+
       // 501 Chorus Echo & 480L Mastering Reverb
       this.bindEcho();
       this.bindReverb();
@@ -5042,6 +5319,7 @@
         toggleLimit.classList.toggle('on', limOn);
         toggleLimit.innerHTML = '<span class="led"></span> ' + (limOn ? 'IN' : 'OUT');
       }
+      this.syncLimitEngineUI(cfg.limit);
 
       self.syncStems();      // the stems in step with the settings, and the stage drawn
       var toggleSpaceBtn = document.getElementById('toggle-space');
@@ -5082,6 +5360,23 @@
       this.syncVocalBar();
       this.updateBypassUI();
       this.syncPresetSelect();
+    },
+
+    syncLimitEngineUI: function (limitCfg) {
+      var sw = document.getElementById('limit-engine-switch');
+      if (!sw) { return; }
+      var wasmAvail = WasmDsp.supported(Engine.ctx) && !Engine.limitWasmFailed;
+      var activeEng = (!wasmAvail || (limitCfg && limitCfg.engine === 'webaudio')) ? 'webaudio' : 'wasm';
+      Array.prototype.forEach.call(sw.querySelectorAll('[data-engine]'), function (btn) {
+        var isWasm = btn.dataset.engine === 'wasm';
+        btn.disabled = isWasm && !wasmAvail;
+        if (isWasm && !wasmAvail) {
+          btn.title = 'AudioWorklet requires HTTPS or localhost';
+        } else if (isWasm) {
+          btn.title = 'Rust WASM 4x True-Peak Brickwall 670 Limiter';
+        }
+        btn.classList.toggle('on', btn.dataset.engine === activeEng);
+      });
     },
 
     // ------------------------------------------------------------- 501 Chorus Echo UI
@@ -6371,6 +6666,7 @@
       Engine.vocalReady = false;
       Engine.vocalSolo = false;
       Engine.vocalMatchDb = 0;
+      if (Engine.resetWasmMeters) { Engine.resetWasmMeters(); }
       this.applyBusUI();
       var label = document.getElementById('rack-take-name');
       if (label) { label.textContent = take.title || (t('Take #{id}', { id: take.id })); }
@@ -6584,6 +6880,7 @@
     takeBpmOf: takeBpmOf,
     makeSpringImpulse: makeSpringImpulse,
     buildGraph: buildMasteringDspGraph,     // the chain on any context, for renders and for checks
+    wasmDsp: WasmDsp,
     nodeMakeupDb: nodeMakeupDb,
     defaultPeq: defaultPeq,
     peqOf: peqOf,
@@ -6622,13 +6919,25 @@
             var maxLen = vBuf.length;
             bBufs.forEach(function (b) { if (b.length > maxLen) { maxLen = b.length; } });
             var chCount = Math.max(2, vBuf.numberOfChannels || 2);
-            var vOffCtx = new OfflineContextClass(chCount, maxLen, vBuf.sampleRate || vRate);
+            var vSampleRate = vBuf.sampleRate || vRate;
+            var vMasterWasm = Boolean(!s.masterBypass && s.limit && s.limit.enabled !== false && s.limit.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vVocalWasm = Boolean(s.vocal && !s.vocal.bypass && s.vocal.limit && s.vocal.limit.enabled !== false && s.vocal.limit.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vMasterPad = vMasterWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
+            var vVocalPad = vVocalWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
+            var vTotalPad = vMasterPad + vVocalPad;
+            var vOffCtx = new OfflineContextClass(chCount, maxLen + vTotalPad, vSampleRate);
             var vGraph = this.buildGraph(vOffCtx, s);
             vGraph.outputNode.connect(vOffCtx.destination);
             vGraph.chain.ensureVocalBus();
             vGraph.chain.vocalReady = true;
             vGraph.chain.vocalSolo = false;
             vGraph.chain.vocalMatchDb = Number(vInfo.gain_db) || 0;
+            var vWasmInit = [];
+            if (vMasterWasm) { vWasmInit.push(vGraph.chain.ensureWasmLimiter(s.limit, true)); }
+            if (vVocalWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmLimiter(s.vocal.limit, true)); }
+            if (vWasmInit.length) { await Promise.all(vWasmInit); }
+            var actualVocalPad = (vGraph.chain.vocalChain && vGraph.chain.vocalChain.limitWasmNode) ? vVocalPad : 0;
+            var actualMasterPad = vGraph.chain.limitWasmNode ? vMasterPad : 0;
             var vSrc = vOffCtx.createBufferSource();
             vSrc.buffer = vBuf;
             vSrc.connect(vGraph.chain.vocalIn);
@@ -6637,11 +6946,20 @@
               var bSrc = vOffCtx.createBufferSource();
               bSrc.buffer = b;
               bSrc.connect(vGraph.chain.backingIn);
-              bSrc.start(0);
+              bSrc.start(actualVocalPad / vSampleRate);
             });
             vGraph.chain.applySettings(s, true);
             await vGraph.chain.toneReady;
-            return await vOffCtx.startRendering();
+            var vRendered = await vOffCtx.startRendering();
+            var vTrim = actualVocalPad + actualMasterPad;
+            if (vTrim > 0) {
+              var vOut = vOffCtx.createBuffer(vRendered.numberOfChannels, Math.min(maxLen, vRendered.length - vTrim), vRendered.sampleRate);
+              for (var vch = 0; vch < vOut.numberOfChannels; vch++) {
+                vOut.getChannelData(vch).set(vRendered.getChannelData(vch).subarray(vTrim, vTrim + vOut.length));
+              }
+              return vOut;
+            }
+            return vRendered;
           }
         }
       }
@@ -6658,9 +6976,12 @@
       var decodedBuffer = await decodeCtx.decodeAudioData(arrayBuf);
       var stems = spaceOn(s) && s.space.source === 'stems' ? await this.stemBuffers(takeId, decodeCtx) : null;
 
+      var wantMasterWasm = Boolean(!s.masterBypass && s.limit && s.limit.enabled !== false && s.limit.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
+      var masterPad = wantMasterWasm ? WasmDsp.expectedLatencySamples(decodedBuffer.sampleRate) : 0;
+
       var offlineCtx = new OfflineContextClass(
         decodedBuffer.numberOfChannels,
-        decodedBuffer.length,
+        decodedBuffer.length + masterPad,
         decodedBuffer.sampleRate
       );
 
@@ -6670,6 +6991,10 @@
       var graph = this.buildGraph(offlineCtx, s);
       src.connect(graph.inputNode);
       graph.outputNode.connect(offlineCtx.destination);
+      if (wantMasterWasm) {
+        await graph.chain.ensureWasmLimiter(s.limit, true);
+        graph.chain.applySettings(s, true);
+      }
       await graph.chain.toneReady;
       if (stems) {
         graph.chain.stemsReady = true;
@@ -6684,7 +7009,11 @@
       }
 
       src.start(0);
-      return await offlineCtx.startRendering();
+      var rendered = await offlineCtx.startRendering();
+      if (masterPad > 0 && graph.chain.limitWasmNode) {
+        return WasmDsp.trimLeadingSamples(offlineCtx, rendered, masterPad);
+      }
+      return rendered;
     },
 
     renderMasterWav: async function (takeId, customSettings, withSpace) {
@@ -7683,6 +8012,54 @@
           Array.prototype.forEach.call(duckLeds, function (led) {
             led.classList.toggle('lit', duckDb >= Number(led.dataset.db));
           });
+        }
+
+        // 5. 670 Limiter GR / True-Peak (dBTP) / LUFS Metering
+        var grFill = document.getElementById('limit-gr-fill');
+        var grValEl = document.getElementById('limit-gr-val');
+        var tpValEl = document.getElementById('limit-tp-val');
+        var lufsMEl = document.getElementById('limit-lufs-m');
+        var lufsIEl = document.getElementById('limit-lufs-i');
+        if (grFill && grValEl) {
+          var limCfg = activeCfg.limit;
+          var limActive = Boolean(limCfg && limCfg.enabled !== false && !busBypassed);
+          var usingWasm = Boolean(limActive && meterEngine && meterEngine.limitWasmNode && limCfg.engine !== 'webaudio');
+          var grNow = 0;
+          if (limActive && meterEngine) {
+            if (usingWasm && meterEngine.wasmMeters) {
+              grNow = Math.max(0, meterEngine.wasmMeters.gr || 0);
+            } else if (meterEngine.limiter && typeof meterEngine.limiter.reduction === 'number') {
+              grNow = Math.max(0, -meterEngine.limiter.reduction);
+            }
+          }
+          var smoothGr = self._limitGrDisplay || 0;
+          smoothGr = grNow > smoothGr ? grNow : smoothGr * 0.86;
+          if (smoothGr < 0.05) { smoothGr = 0; }
+          self._limitGrDisplay = smoothGr;
+          grFill.style.width = Math.min(100, (smoothGr / 12) * 100).toFixed(1) + '%';
+          grValEl.textContent = smoothGr > 0.05 ? ('-' + smoothGr.toFixed(1) + ' dB') : '0.0 dB';
+
+          if (tpValEl && lufsMEl && lufsIEl) {
+            if (usingWasm && meterEngine.wasmMeters) {
+              var wm = meterEngine.wasmMeters;
+              var tpMax = Math.max(wm.tpL, wm.tpR);
+              if (tpMax > -90) {
+                tpValEl.textContent = tpMax.toFixed(1) + ' dBTP';
+                tpValEl.classList.toggle('hot', tpMax >= -0.08);
+                tpValEl.classList.toggle('warm', tpMax >= -1.0 && tpMax < -0.08);
+              } else {
+                tpValEl.textContent = '--';
+                tpValEl.classList.remove('hot', 'warm');
+              }
+              lufsMEl.textContent = wm.lufsM > -70 ? wm.lufsM.toFixed(1) : '--';
+              lufsIEl.textContent = wm.lufsI > -70 ? wm.lufsI.toFixed(1) : '--';
+            } else {
+              tpValEl.textContent = '--';
+              tpValEl.classList.remove('hot', 'warm');
+              lufsMEl.textContent = '--';
+              lufsIEl.textContent = '--';
+            }
+          }
         }
 
         self.animFrame = requestAnimationFrame(drawMeters);

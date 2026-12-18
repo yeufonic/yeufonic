@@ -103,3 +103,6 @@ docs/ACE_STEP_INVESTIGATION.md
 app/native/*.so
 app/native/*.dylib
 app/native/*.dll
+
+# Rust WASM DSP build cache (compiled app/static/wasm/rack-dsp.wasm is committed)
+dsp/target/
