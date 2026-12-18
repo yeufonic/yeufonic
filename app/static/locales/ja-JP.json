@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌詞のセクションは種類と番号で指定します（例: chorus 2）",
  "a kind of section is named by a word, such as chorus": "セクションの種類は chorus のような一語で指定します",
  "each run of words is the seconds it starts and ends at": "各単語範囲は開始と終了の秒数で指定します",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "Loop": "ループ",
+ "Target": "ターゲット",
+ "Targeted cuts": "範囲カット",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "スペクトログラム上をドラッグして特定の周波数帯を除去します（いつでも Shift+ドラッグでも可）。"
 }

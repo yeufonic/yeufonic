@@ -4738,6 +4738,7 @@ REFINE_KEPT = 6
 
 class RefineIn(BaseModel):
     strengths: dict[str, float] = Field(default_factory=dict)
+    spots: list[dict] = Field(default_factory=list)
     # The person chose these settings (not the ones Refine opens with): kept on the take, as the rack keeps its own.
     keep_settings: bool = False
 
@@ -4753,9 +4754,22 @@ def _refine_dir(take: dict) -> Path:
     return Path(take["audio_path"]).parent / "refine"
 
 
-def _refine_key(strengths: dict[str, float]) -> str:
-    said = json.dumps({k: round(v, 2) for k, v in sorted(strengths.items())}, sort_keys=True)
+def _refine_key(strengths: dict[str, float], spots: list[dict] | None = None) -> str:
+    payload: dict[str, Any] = {k: round(v, 2) for k, v in sorted(strengths.items())}
+    active = [sp for sp in refine.clean_spots(spots) if sp["on"] and sp["depth"] > 0]
+    if active:
+        payload["_spots"] = active
+    said = json.dumps(payload, sort_keys=True)
     return hashlib.sha1(said.encode()).hexdigest()[:12]
+
+
+def _refine_stored(strengths: dict[str, float], spots: list[dict] | None = None) -> str | None:
+    cleaned_spots = refine.clean_spots(spots)
+    if not any(strengths.values()) and not cleaned_spots:
+        return None
+    if cleaned_spots:
+        return json.dumps({**strengths, "spots": cleaned_spots})
+    return json.dumps(strengths)
 
 
 @app.get("/api/refine/options")
@@ -4765,16 +4779,18 @@ def refine_options() -> dict:
 
 @app.put("/api/takes/{take_id}/refine/settings")
 def refine_save_settings(take_id: str, body: RefineIn) -> dict:
-    """Persist a take's Refine slider strengths without running a whole-song server render."""
+    """Persist a take's Refine slider strengths and target spots without running a whole-song server render."""
     _refine_take(take_id)
     strengths = refine.clean_strengths(body.strengths)
-    stored = json.dumps(strengths) if any(strengths.values()) else None
+    spots = refine.clean_spots(body.spots)
+    stored = _refine_stored(strengths, spots)
     execute("UPDATE takes SET refined = ? WHERE id = ?", (stored, take_id))
-    return {"strengths": strengths, "saved": bool(stored)}
+    return {"strengths": strengths, "spots": spots, "saved": bool(stored)}
 
 
 class RefineLoopIn(BaseModel):
     strengths: dict[str, float] = Field(default_factory=dict)
+    spots: list[dict] = Field(default_factory=list)
     start: float = Field(0.0, ge=0.0)
     end: float = Field(..., gt=0.0)
 
@@ -4816,7 +4832,7 @@ async def refine_loop(take_id: str, body: RefineLoopIn) -> Response:
 
     def work() -> bytes:
         audio, song = _refine_song(source)
-        return refine.refine_loop(audio, song, body.start, body.end, body.strengths).tobytes()
+        return refine.refine_loop(audio, song, body.start, body.end, body.strengths, spots=body.spots).tobytes()
 
     data = await asyncio.to_thread(work)
     return Response(data, media_type="application/octet-stream",
@@ -4828,7 +4844,8 @@ async def refine_take(take_id: str, body: RefineIn) -> dict:
     """The take refined with these strengths: made once, then kept (the last few) beside the take."""
     take, source = _refine_take(take_id)
     strengths = refine.clean_strengths(body.strengths)
-    key = _refine_key(strengths)
+    spots = refine.clean_spots(body.spots)
+    key = _refine_key(strengths, spots)
     folder = _refine_dir(take)
     meta = folder / f"{key}.json"
     def _cached() -> bool:
@@ -4844,14 +4861,14 @@ async def refine_take(take_id: str, body: RefineIn) -> dict:
 
                 def work() -> dict:
                     audio, song = _refine_song(source)
-                    refined, removed = refine.refine(audio, strengths, song=song)
+                    refined, removed = refine.refine(audio, strengths, song=song, spots=spots)
                     folder.mkdir(parents=True, exist_ok=True)
                     with ThreadPoolExecutor(max_workers=2) as pool:
                         f1 = pool.submit(refine.write, folder / f"{key}.flac", refined, 24, 1)
                         f2 = pool.submit(refine.write, folder / f"{key}.removed.flac", removed, 24, 1)
                         f1.result()
                         f2.result()
-                    info = {"key": key, "strengths": strengths, "marks": refine.removed_marks(audio, removed),
+                    info = {"key": key, "strengths": strengths, "spots": spots, "marks": refine.removed_marks(audio, removed),
                             "levels": {name: refine.level_db(x) for name, x in
                                        (("original", audio), ("refined", refined), ("removed", removed))},
                             "seconds": round(time.time() - started, 1)}
@@ -4865,14 +4882,13 @@ async def refine_take(take_id: str, body: RefineIn) -> dict:
 
                 info = await asyncio.to_thread(work)
                 log.info("Refined '%s' (%s) in %.1fs: %s", take.get("title") or take_id, take_id, info["seconds"],
-                         ", ".join(f"{k} {v:g}" for k, v in strengths.items() if v) or "nothing asked")
+                         ", ".join(f"{k} {v:g}" for k, v in strengths.items() if v) or (f"{len(spots)} target(s)" if spots else "nothing asked"))
     else:
         info = json.loads(meta.read_text(encoding="utf-8"))
         meta.touch()
     if body.keep_settings:
-        # A take's Refine settings, as its mastering is kept: none when every fix is off.
-        execute("UPDATE takes SET refined = ? WHERE id = ?",
-                (json.dumps(strengths) if any(strengths.values()) else None, take_id))
+        # A take's Refine settings, as its mastering is kept: none when every fix and target is off.
+        execute("UPDATE takes SET refined = ? WHERE id = ?", (_refine_stored(strengths, spots), take_id))
     return info
 
 

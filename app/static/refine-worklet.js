@@ -30,6 +30,7 @@ class YeufonicRefineProcessor extends AudioWorkletProcessor {
     this._remLPtr = 0;
     this._remRPtr = 0;
     this._profPtr = 0;
+    this._spotsPtr = 0;
 
     this._inLView = null;
     this._inRView = null;
@@ -61,9 +62,13 @@ class YeufonicRefineProcessor extends AudioWorkletProcessor {
         this._remLPtr = exp.refine_live_rem_l(this._handle);
         this._remRPtr = exp.refine_live_rem_r(this._handle);
         this._profPtr = exp.refine_live_profile_buf(this._handle);
+        this._spotsPtr = exp.refine_live_spots_buf ? exp.refine_live_spots_buf(this._handle) : 0;
         this._refreshViews();
         if (opts.initialStrengths) {
           this._applyStrengths(opts.initialStrengths);
+        }
+        if (opts.initialSpots) {
+          this._applySpots(opts.initialSpots);
         }
         this._ready = true;
         this.port.postMessage({ type: 'ready', latencySamples: this._latencySamples });
@@ -78,6 +83,8 @@ class YeufonicRefineProcessor extends AudioWorkletProcessor {
       if (!msg || !self._ready) { return; }
       if (msg.type === 'strengths') {
         self._applyStrengths(msg.strengths || msg);
+      } else if (msg.type === 'spots') {
+        self._applySpots(msg.spots);
       } else if (msg.type === 'profile' && msg.data && msg.data.length >= 4102) {
         self._refreshViews();
         var pv = new Float32Array(self._memory.buffer, self._profPtr, 4102);
@@ -85,6 +92,15 @@ class YeufonicRefineProcessor extends AudioWorkletProcessor {
         self._exports.refine_live_apply_profile(self._handle);
       } else if (msg.type === 'reset') {
         self._exports.refine_live_reset(self._handle);
+        if (self._exports.refine_live_set_transport) {
+          self._exports.refine_live_set_transport(
+            self._handle,
+            Number(msg.startTimeSec) || 0,
+            msg.loopEnabled ? 1 : 0,
+            Number(msg.loopStart) || 0,
+            Number(msg.loopEnd) || 0
+          );
+        }
       }
     };
   }
@@ -114,6 +130,29 @@ class YeufonicRefineProcessor extends AudioWorkletProcessor {
       Number(s.sibilance) || 0,
       Number(s.harsh) || 0
     );
+  }
+
+  _applySpots(spots) {
+    if (!this._exports || !this._handle || !this._spotsPtr || !this._exports.refine_live_apply_spots) {
+      return;
+    }
+    var arr = Array.isArray(spots) ? spots : [];
+    var n = Math.min(arr.length, 16);
+    if (n > 0) {
+      var view = new Float32Array(this._memory.buffer, this._spotsPtr, n * 7);
+      for (var i = 0; i < n; i++) {
+        var sp = arr[i] || {};
+        var off = i * 7;
+        view[off] = Number(sp.start) || 0;
+        view[off + 1] = Number(sp.end) || 0;
+        view[off + 2] = Number(sp.lo_hz) || 1000;
+        view[off + 3] = Number(sp.hi_hz) || 2000;
+        view[off + 4] = Number(sp.depth) || 0;
+        view[off + 5] = sp.whole ? 1 : 0;
+        view[off + 6] = sp.on === false ? 0 : 1;
+      }
+    }
+    this._exports.refine_live_apply_spots(this._handle, n);
   }
 
   process(inputs, outputs) {

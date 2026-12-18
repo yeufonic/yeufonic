@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "een sectie van de tekst wordt benoemd met soort en nummer, zoals chorus 2",
  "a kind of section is named by a word, such as chorus": "een soort sectie heet naar één woord, zoals chorus",
  "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt",
- "Accept failed on a socket": "Een verbinding aannemen is mislukt"
+ "Accept failed on a socket": "Een verbinding aannemen is mislukt",
+ "Loop": "Lus",
+ "Target": "Doelgebied",
+ "Targeted cuts": "Gerichte cuts",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "Sleep een kader op het spectrogram om een frequentiebereik te verwijderen, of gebruik op elk moment Shift+slepen."
 }

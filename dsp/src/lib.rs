@@ -21,7 +21,10 @@ use eq::{EqEngine, FilterKind};
 use imager::Imager2420;
 use limiter::Limiter670;
 use lufs::LufsMeter;
-use refine::{RefineAnalyzer, RefineLive, Strengths, BINS as REFINE_BINS};
+use refine::{
+    RefineAnalyzer, RefineLive, Strengths, BINS as REFINE_BINS, MAX_SPOTS as REFINE_MAX_SPOTS,
+    SPOT_FLOATS as REFINE_SPOT_FLOATS,
+};
 use reverb::Reverb480;
 
 pub const MAX_BLOCK_FRAMES: usize = 512;
@@ -1327,6 +1330,7 @@ pub unsafe extern "C" fn strip_process(ptr: *mut StripDsp, frames: u32) {
 // ------------------------------------------------------------- Refine Live & Analyzer C-ABI
 
 const REFINE_PROFILE_FLOATS: usize = REFINE_BINS * 4 + 2;
+const REFINE_SPOTS_FLOATS: usize = REFINE_MAX_SPOTS * REFINE_SPOT_FLOATS;
 
 pub struct RefineLiveDsp {
     in_l: [f32; MAX_BLOCK_FRAMES],
@@ -1338,6 +1342,7 @@ pub struct RefineLiveDsp {
     rem_l: [f32; MAX_BLOCK_FRAMES],
     rem_r: [f32; MAX_BLOCK_FRAMES],
     profile_buf: Vec<f32>,
+    spots_buf: Vec<f32>,
     live: RefineLive,
 }
 
@@ -1353,6 +1358,7 @@ impl RefineLiveDsp {
             rem_l: [0.0; MAX_BLOCK_FRAMES],
             rem_r: [0.0; MAX_BLOCK_FRAMES],
             profile_buf: vec![0.0; REFINE_PROFILE_FLOATS],
+            spots_buf: vec![0.0; REFINE_SPOTS_FLOATS],
             live: RefineLive::new(sample_rate),
         }
     }
@@ -1471,6 +1477,36 @@ pub unsafe extern "C" fn refine_live_set_strengths(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn refine_live_set_transport(
+    ptr: *mut RefineLiveDsp,
+    start_sec: f32,
+    loop_enabled: i32,
+    loop_start: f32,
+    loop_end: f32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.live
+            .set_transport(start_sec, loop_enabled != 0, loop_start, loop_end);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_spots_buf(ptr: *mut RefineLiveDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.spots_buf.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_apply_spots(ptr: *mut RefineLiveDsp, count: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.live.set_spots_raw(&eng.spots_buf, count as usize);
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn refine_live_process(ptr: *mut RefineLiveDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         let n = (frames as usize).min(MAX_BLOCK_FRAMES);
@@ -1569,6 +1605,22 @@ pub unsafe extern "C" fn refine_an_harsh_usual(ptr: *mut RefineAnalyzer) -> f32 
 #[no_mangle]
 pub unsafe extern "C" fn refine_an_orig_level_db(ptr: *mut RefineAnalyzer) -> f32 {
     if let Some(an) = ptr.as_ref() { an.profile().orig_level_db } else { -20.0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_spots_buf(ptr: *mut RefineAnalyzer) -> *mut f32 {
+    if let Some(an) = ptr.as_mut() {
+        an.spots_buf_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_apply_spots(ptr: *mut RefineAnalyzer, count: u32) {
+    if let Some(an) = ptr.as_mut() {
+        an.apply_spots(count as usize);
+    }
 }
 
 #[no_mangle]

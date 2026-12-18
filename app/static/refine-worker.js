@@ -20,6 +20,45 @@ var MARKS_COLS = 400;
 var exp = null;
 var handle = 0;
 var currentSongId = null;
+var lastSpotsSig = '';
+
+function syncSpots(spots) {
+  if (!exp || !handle || !exp.refine_an_spots_buf || !exp.refine_an_apply_spots) { return; }
+  var arr = Array.isArray(spots) ? spots : [];
+  var n = Math.min(arr.length, 16);
+  var parts = [];
+  for (var i = 0; i < n; i++) {
+    var sp = arr[i] || {};
+    parts.push(
+      (Number(sp.start) || 0).toFixed(3),
+      (Number(sp.end) || 0).toFixed(3),
+      (Number(sp.lo_hz) || 0).toFixed(1),
+      (Number(sp.hi_hz) || 0).toFixed(1),
+      (Number(sp.depth) || 0).toFixed(1),
+      sp.whole ? '1' : '0',
+      sp.on === false ? '0' : '1'
+    );
+  }
+  var sig = parts.join(',');
+  if (sig === lastSpotsSig) { return; }
+  lastSpotsSig = sig;
+  if (n > 0) {
+    var ptr = exp.refine_an_spots_buf(handle);
+    var view = new Float32Array(exp.memory.buffer, ptr, n * 7);
+    for (var j = 0; j < n; j++) {
+      var s = arr[j] || {};
+      var off = j * 7;
+      view[off] = Number(s.start) || 0;
+      view[off + 1] = Number(s.end) || 0;
+      view[off + 2] = Number(s.lo_hz) || 1000;
+      view[off + 3] = Number(s.hi_hz) || 2000;
+      view[off + 4] = Number(s.depth) || 0;
+      view[off + 5] = s.whole ? 1 : 0;
+      view[off + 6] = s.on === false ? 0 : 1;
+    }
+  }
+  exp.refine_an_apply_spots(handle, n);
+}
 
 function ensureWasm(wasmModule, wasmUrl) {
   if (exp) { return Promise.resolve(exp); }
@@ -74,6 +113,7 @@ self.onmessage = function (ev) {
         new Float32Array(buf, exp.refine_an_right_ptr(handle), n).set(right.subarray(0, n));
         exp.refine_an_init_song(handle, msg.maxCols || 1600);
         currentSongId = msg.songId;
+        lastSpotsSig = '';
 
         var profile = packProfile();
         var origLevelDb = exp.refine_an_orig_level_db(handle);
@@ -113,6 +153,7 @@ self.onmessage = function (ev) {
 
   if (msg.type === 'renderView') {
     try {
+      syncSpots(msg.spots);
       var s = msg.strengths || {};
       var wIdx = WHICH_MAP[msg.which] !== undefined ? WHICH_MAP[msg.which] : 0;
       var cIdx = CHAN_MAP[msg.channel] !== undefined ? CHAN_MAP[msg.channel] : 0;

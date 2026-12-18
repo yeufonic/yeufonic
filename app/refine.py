@@ -38,6 +38,8 @@ PAD_SECONDS = 1.0
 
 MOST = 2.0          # a strength above 1 pushes a fix past where it is meant to work, to hear what it takes
 FIXES = ("squeaks", "tones", "shimmer", "haze", "sibilance", "harsh")
+MAX_SPOTS = 16
+MAX_SPOT_DEPTH = 36.0
 
 # Whole-song presets: how strongly each fix works.
 PRESETS = {
@@ -53,6 +55,68 @@ _LN10_OVER_20 = np.float32(math.log(10.0) / 20.0)
 def clean_strengths(raw: dict | None) -> dict[str, float]:
     raw = raw or {}
     return {name: max(0.0, min(MOST, float(raw.get(name) or 0.0))) for name in FIXES}
+
+
+def clean_spots(raw: list[dict] | None) -> list[dict]:
+    """Sanitize user-drawn spectrogram target boxes (time x frequency spectral cuts)."""
+    out: list[dict] = []
+    for item in (raw or [])[:MAX_SPOTS]:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = max(0.0, float(item.get("start", 0.0)))
+            end = max(start, float(item.get("end", start)))
+            lo_hz = max(30.0, min(23500.0, float(item.get("lo_hz", 1000.0))))
+            hi_hz = max(lo_hz + 20.0, min(24000.0, float(item.get("hi_hz", lo_hz + 500.0))))
+            depth = max(0.0, min(MAX_SPOT_DEPTH, float(item.get("depth", 18.0))))
+            whole = bool(item.get("whole", False))
+            on = bool(item.get("on", True))
+        except (TypeError, ValueError):
+            continue
+        if not whole and end - start < 0.02:
+            continue
+        out.append({
+            "start": round(start, 3),
+            "end": round(end, 3),
+            "lo_hz": round(lo_hz, 1),
+            "hi_hz": round(hi_hz, 1),
+            "depth": round(depth, 1),
+            "whole": whole,
+            "on": on,
+        })
+    return out
+
+
+def _active_spots(spots: list[dict] | None) -> list[dict]:
+    return [sp for sp in clean_spots(spots) if sp["on"] and sp["depth"] > 0.0]
+
+
+def _spot_cut_matrix(n_frames: int, lo_sample: int, spots: list[dict], hop: int = HOP) -> np.ndarray:
+    """Smooth raised-cosine time x frequency attenuation matrix (<= 0 dB) for targeted spots."""
+    cut = np.zeros((n_frames, len(FREQS)), dtype=np.float32)
+    if not spots or n_frames <= 0:
+        return cut
+    times = (np.float32(lo_sample) + np.arange(n_frames, dtype=np.float32) * np.float32(hop)) / np.float32(RATE)
+    pi = np.float32(math.pi)
+    for sp in spots:
+        lo_hz = float(sp["lo_hz"])
+        hi_hz = float(sp["hi_hz"])
+        taper = max(45.0, min(250.0, 0.15 * (hi_hz - lo_hz)))
+        u_lo = np.clip((FREQS - np.float32(lo_hz - taper)) / np.float32(2.0 * taper), np.float32(0.0), np.float32(1.0))
+        u_hi = np.clip((np.float32(hi_hz + taper) - FREQS) / np.float32(2.0 * taper), np.float32(0.0), np.float32(1.0))
+        f_mask = (np.float32(0.5) - np.float32(0.5) * np.cos(pi * u_lo)) * (np.float32(0.5) - np.float32(0.5) * np.cos(pi * u_hi))
+        depth = np.float32(sp["depth"])
+        if sp["whole"]:
+            cut -= depth * f_mask[None, :]
+        else:
+            start = float(sp["start"])
+            end = float(sp["end"])
+            fade = min(0.06, 0.2 * max(0.01, end - start))
+            v_lo = np.clip((times - np.float32(start - fade)) / np.float32(2.0 * fade), np.float32(0.0), np.float32(1.0))
+            v_hi = np.clip((np.float32(end + fade) - times) / np.float32(2.0 * fade), np.float32(0.0), np.float32(1.0))
+            t_mask = (np.float32(0.5) - np.float32(0.5) * np.cos(pi * v_lo)) * (np.float32(0.5) - np.float32(0.5) * np.cos(pi * v_hi))
+            cut -= depth * (t_mask[:, None] * f_mask[None, :])
+    return cut
 
 
 # ------------------------------------------------------------------ STFT
@@ -286,28 +350,36 @@ def measure_audio(audio: np.ndarray) -> dict:
 
 
 def _refine_block(mid: np.ndarray, side: np.ndarray, out_mid: np.ndarray, out_side: np.ndarray,
-                  start: int, block: int, pad: int, n: int, song: dict, s: dict[str, float]) -> None:
+                  start: int, block: int, pad: int, n: int, song: dict, s: dict[str, float],
+                  spots: list[dict] | None = None, base_sample: int = 0) -> None:
     lo, hi = max(0, start - pad), min(n, start + block + pad)
     keep = min(n, start + block)
     sl = slice(start - lo, keep - lo)
+    spot_cut = None
     for which, x, dest in (("mid", mid, out_mid), ("side", side, out_side)):
         spec = _stft(x[lo:hi])
         pwr = _power(spec)
         db = _db_from_power(pwr)
         cut = _gains(db, which, song, s, power=pwr)
+        if spots:
+            if spot_cut is None:
+                spot_cut = _spot_cut_matrix(len(spec), base_sample + lo, spots)
+            cut = np.maximum(cut + spot_cut, np.float32(-48.0))
         gain = np.exp(cut * _LN10_OVER_20)
         y = _istft(spec * gain, hi - lo)
         dest[start:keep] = y[sl]
 
 
-def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: dict | None = None
+def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: dict | None = None,
+           spots: list[dict] | None = None, base_sample: int = 0
            ) -> tuple[np.ndarray, np.ndarray]:
     """(refined, removed) stereo float32 for stereo float32 `audio` at RATE.  `song`: measure_audio of the whole
     song, when `audio` is only part of it (a loop being tried)."""
     s = clean_strengths(strengths)
+    active_sp = _active_spots(spots)
     if audio.ndim == 1:
         audio = np.stack([audio, audio], axis=1)
-    if not any(s.values()):
+    if not any(s.values()) and not active_sp:
         return audio.copy(), np.zeros_like(audio)
     mid, side = _mid_side(audio)
     song = song or measure(mid, side)
@@ -318,7 +390,7 @@ def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: 
     workers = min(4, len(starts), max(1, (os.cpu_count() or 2) // 2))
     if workers > 1 and progress is None:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futs = [pool.submit(_refine_block, mid, side, out_mid, out_side, start, block, pad, n, song, s)
+            futs = [pool.submit(_refine_block, mid, side, out_mid, out_side, start, block, pad, n, song, s, active_sp, base_sample)
                     for start in starts]
             for fut in futs:
                 fut.result()
@@ -326,7 +398,7 @@ def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: 
         for number, start in enumerate(starts):
             if progress:
                 progress(number / max(1, len(starts)))
-            _refine_block(mid, side, out_mid, out_side, start, block, pad, n, song, s)
+            _refine_block(mid, side, out_mid, out_side, start, block, pad, n, song, s, active_sp, base_sample)
     refined = np.stack([out_mid + out_side, out_mid - out_side], axis=1).astype(np.float32)
     # Spectral attenuation can shift phase and push a mastered peak slightly over full scale: keep peaks safe.
     peak = float(np.max(np.abs(refined))) if len(refined) else 0.0
@@ -339,7 +411,8 @@ def refine(audio: np.ndarray, strengths: dict[str, float], progress=None, song: 
 LOOP_MOST = 30.0
 
 
-def refine_loop(audio: np.ndarray, song: dict, start: float, end: float, strengths: dict[str, float]) -> np.ndarray:
+def refine_loop(audio: np.ndarray, song: dict, start: float, end: float, strengths: dict[str, float],
+                spots: list[dict] | None = None) -> np.ndarray:
     """A stretch of the song, start to end seconds (at most LOOP_MOST), as int16 samples, six to a frame: the
     original, the refined and the removed, left and right of each.  Refined with a second either side, so its edges
     are as they are in the whole song."""
@@ -348,7 +421,7 @@ def refine_loop(audio: np.ndarray, song: dict, start: float, end: float, strengt
     b = max(a, min(n, int(min(end, start + LOOP_MOST) * RATE)))
     pad = int(PAD_SECONDS * RATE)
     lo, hi = max(0, a - pad), min(n, b + pad)
-    refined, removed = refine(audio[lo:hi], strengths, song=song)
+    refined, removed = refine(audio[lo:hi], strengths, song=song, spots=spots, base_sample=lo)
     part = slice(a - lo, b - lo)
     frames = np.concatenate([audio[a:b], refined[part], removed[part]], axis=1)
     return (np.clip(frames, -1.0, 1.0) * 32767.0).astype("<i2")

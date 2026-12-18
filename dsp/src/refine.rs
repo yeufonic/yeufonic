@@ -12,6 +12,9 @@ pub const BINS: usize = HALF_FFT + 1; // 1025
 pub const HOP: usize = 512;
 pub const SPEC_ROWS: usize = 512;
 pub const MARKS_COLS: usize = 400;
+pub const MAX_SPOTS: usize = 16;
+pub const MAX_SPOT_DEPTH: f32 = 36.0;
+pub const SPOT_FLOATS: usize = 7;
 const DB_FLOOR: f32 = -120.0;
 const LN10_OVER_20: f32 = 0.11512925465; // ln(10) / 20
 const COLA_INV: f32 = 1.0 / 1.5; // sum(hann^2) at 75% overlap (HOP = FFT/4) is exact 1.5
@@ -257,6 +260,99 @@ impl Strengths {
             || self.haze > 0.0
             || self.sibilance > 0.0
             || self.harsh > 0.0
+    }
+}
+
+/// User-drawn spectrogram target box (time x frequency spectral cut with smooth tapers).
+pub struct Spot {
+    pub start: f32,
+    pub end: f32,
+    pub lo_hz: f32,
+    pub hi_hz: f32,
+    pub depth: f32,
+    pub whole: bool,
+    pub f_mask: [f32; BINS],
+}
+
+impl Spot {
+    pub fn from_raw(raw: &[f32], ft: &FreqTable) -> Option<Self> {
+        if raw.len() < SPOT_FLOATS {
+            return None;
+        }
+        let start = if raw[0].is_finite() { raw[0].max(0.0) } else { 0.0 };
+        let end = if raw[1].is_finite() { raw[1].max(start) } else { start };
+        let lo_hz = if raw[2].is_finite() { raw[2].clamp(30.0, 23500.0) } else { 1000.0 };
+        let hi_hz = if raw[3].is_finite() {
+            raw[3].clamp(lo_hz + 20.0, 24000.0)
+        } else {
+            (lo_hz + 500.0).min(24000.0)
+        };
+        let depth = if raw[4].is_finite() {
+            raw[4].clamp(0.0, MAX_SPOT_DEPTH)
+        } else {
+            0.0
+        };
+        let whole = raw[5] > 0.5;
+        let on = raw[6] > 0.5;
+        if !on || depth <= 0.0 {
+            return None;
+        }
+        if !whole && (end - start) < 0.02 {
+            return None;
+        }
+        let taper = (0.15 * (hi_hz - lo_hz)).clamp(45.0, 250.0);
+        let inv_2t = 1.0 / (2.0 * taper);
+        let mut f_mask = [0.0f32; BINS];
+        for b in 0..BINS {
+            let f = ft.freqs[b];
+            let u_lo = ((f - (lo_hz - taper)) * inv_2t).clamp(0.0, 1.0);
+            let u_hi = (((hi_hz + taper) - f) * inv_2t).clamp(0.0, 1.0);
+            if u_lo > 0.0 && u_hi > 0.0 {
+                let w_lo = if u_lo >= 1.0 { 1.0 } else { 0.5 - 0.5 * (PI * u_lo).cos() };
+                let w_hi = if u_hi >= 1.0 { 1.0 } else { 0.5 - 0.5 * (PI * u_hi).cos() };
+                f_mask[b] = w_lo * w_hi;
+            }
+        }
+        Some(Self {
+            start,
+            end,
+            lo_hz,
+            hi_hz,
+            depth,
+            whole,
+            f_mask,
+        })
+    }
+
+    #[inline]
+    pub fn time_weight(&self, t: f32) -> f32 {
+        if self.whole {
+            return 1.0;
+        }
+        let fade = (0.2 * (self.end - self.start).max(0.01)).min(0.06);
+        if t <= self.start - fade || t >= self.end + fade {
+            return 0.0;
+        }
+        if t >= self.start + fade && t <= self.end - fade {
+            return 1.0;
+        }
+        let inv_2f = 1.0 / (2.0 * fade);
+        let v_lo = ((t - (self.start - fade)) * inv_2f).clamp(0.0, 1.0);
+        let v_hi = (((self.end + fade) - t) * inv_2f).clamp(0.0, 1.0);
+        let w_lo = if v_lo >= 1.0 { 1.0 } else { 0.5 - 0.5 * (PI * v_lo).cos() };
+        let w_hi = if v_hi >= 1.0 { 1.0 } else { 0.5 - 0.5 * (PI * v_hi).cos() };
+        w_lo * w_hi
+    }
+}
+
+fn fill_spots(dst: &mut Vec<Spot>, raw: &[f32], count: usize, ft: &FreqTable) {
+    dst.clear();
+    let n = count.min(MAX_SPOTS).min(raw.len() / SPOT_FLOATS);
+    for i in 0..n {
+        let off = i * SPOT_FLOATS;
+        if let Some(sp) = Spot::from_raw(&raw[off..off + SPOT_FLOATS], ft) {
+            dst.push(sp);
+        }
     }
 }
 
@@ -639,6 +735,7 @@ struct SpectralFrame {
     voice_db: f32,
     harsh_db: f32,
     all_db: f32,
+    time_sec: f32,
 }
 
 impl SpectralFrame {
@@ -652,6 +749,7 @@ impl SpectralFrame {
             voice_db: -140.0,
             harsh_db: -140.0,
             all_db: -140.0,
+            time_sec: 0.0,
         }
     }
 
@@ -664,6 +762,7 @@ impl SpectralFrame {
         self.voice_db = -140.0;
         self.harsh_db = -140.0;
         self.all_db = -140.0;
+        self.time_sec = 0.0;
     }
 }
 
@@ -713,6 +812,13 @@ pub struct RefineLive {
     ft: FreqTable,
     profile: RefineProfile,
     strengths: Strengths,
+    spots: Vec<Spot>,
+
+    // Song transport time tracking for time-bounded target boxes
+    cur_time_sec: f64,
+    loop_enabled: bool,
+    loop_start: f64,
+    loop_end: f64,
 
     // Analysis input ring (2048 samples per channel, triggered every 512 samples)
     in_ring_l: [f32; FFT],
@@ -768,6 +874,11 @@ impl RefineLive {
             ft,
             profile: RefineProfile::default_empty(),
             strengths: Strengths::default(),
+            spots: Vec::with_capacity(MAX_SPOTS),
+            cur_time_sec: 0.0,
+            loop_enabled: false,
+            loop_start: 0.0,
+            loop_end: 0.0,
             in_ring_l: [0.0; FFT],
             in_ring_r: [0.0; FFT],
             in_write: 0,
@@ -823,6 +934,42 @@ impl RefineLive {
 
     pub fn set_strengths(&mut self, s: Strengths) {
         self.strengths = s;
+    }
+
+    pub fn set_transport(
+        &mut self,
+        start_sec: f32,
+        loop_enabled: bool,
+        loop_start: f32,
+        loop_end: f32,
+    ) {
+        let st = if start_sec.is_finite() {
+            (start_sec as f64).max(0.0)
+        } else {
+            0.0
+        };
+        let ls = if loop_start.is_finite() {
+            (loop_start as f64).max(0.0)
+        } else {
+            0.0
+        };
+        let le = if loop_end.is_finite() {
+            (loop_end as f64).max(ls)
+        } else {
+            ls
+        };
+        self.cur_time_sec = st;
+        self.loop_enabled = loop_enabled && (le > ls + 0.01);
+        self.loop_start = ls;
+        self.loop_end = le;
+    }
+
+    pub fn set_spots_raw(&mut self, raw: &[f32], count: usize) {
+        fill_spots(&mut self.spots, raw, count, &self.ft);
+    }
+
+    pub fn has_active_spots(&self) -> bool {
+        !self.spots.is_empty()
     }
 
     pub fn set_profile_slices(
@@ -953,6 +1100,23 @@ impl RefineLive {
         let seen_before = self.frames_seen;
 
         // 1. Analyze newest 2048-sample frame (Mid and Side) into ring slot `head`
+        let hop_sec = (HOP as f64) / (self.ft.sample_rate as f64);
+        let mut frame_time = self.cur_time_sec - hop_sec;
+        if self.loop_enabled && self.loop_end > self.loop_start + 0.01 {
+            let span = self.loop_end - self.loop_start;
+            if seen_before > 0 && frame_time < self.loop_start {
+                frame_time += span;
+            }
+            self.cur_time_sec += hop_sec;
+            if self.cur_time_sec >= self.loop_end {
+                self.cur_time_sec =
+                    self.loop_start + ((self.cur_time_sec - self.loop_start) % span);
+            }
+        } else {
+            self.cur_time_sec += hop_sec;
+        }
+        let frame_time_f32 = frame_time as f32;
+
         let old_slot = (head + FRAME_RING - 61) % FRAME_RING;
         let sub_old = seen_before >= 61;
 
@@ -1007,6 +1171,7 @@ impl RefineLive {
             slot.voice_db = voice_db;
             slot.harsh_db = harsh_db;
             slot.all_db = all_db;
+            slot.time_sec = frame_time_f32;
         }
 
         self.frames_seen = seen_before + 1;
@@ -1014,7 +1179,8 @@ impl RefineLive {
         // 2. Evaluate spectral cuts & synthesize the delayed frame `emit_idx`
         // We compute raw cut at `t_cut = head - (LOOKAHEAD_HOPS - 1)` (= head - 7),
         // then apply 3-tap time smoothing across (emit-1, emit, emit+1) for `emit = head - LOOKAHEAD_HOPS` (= head - 8).
-        let any_on = self.strengths.any();
+        let any_spots = !self.spots.is_empty();
+        let any_on = self.strengths.any() || any_spots;
         let any_2d = self.strengths.squeaks > 0.0
             || self.strengths.tones > 0.0
             || self.strengths.shimmer > 0.0
@@ -1039,7 +1205,25 @@ impl RefineLive {
                 let is_mid = ch_idx == 0;
                 if any_on {
                     if any_2d {
-                        let ch = if is_mid { &self.mid_ch } else { &self.side_ch };
+                        if any_spots {
+                        let t_emit = self.mid_ch.frames[idx_emit].time_sec;
+                        for sp in &self.spots {
+                            let tw = sp.time_weight(t_emit);
+                            if tw > 0.0 {
+                                let scale = sp.depth * tw;
+                                for b in 0..BINS {
+                                    self.cut_final[b] -= scale * sp.f_mask[b];
+                                }
+                            }
+                        }
+                        for b in 0..BINS {
+                            if self.cut_final[b] < -48.0 {
+                                self.cut_final[b] = -48.0;
+                            }
+                        }
+                    }
+
+                    let ch = if is_mid { &self.mid_ch } else { &self.side_ch };
                         for b in 0..BINS {
                             self.cut_smooth_t[b] = (ch.frames[idx_prev].cut_raw[b]
                                 + ch.frames[idx_emit].cut_raw[b]
@@ -1093,6 +1277,24 @@ impl RefineLive {
                         }
                     }
 
+                    if any_spots {
+                        let t_emit = self.mid_ch.frames[idx_emit].time_sec;
+                        for sp in &self.spots {
+                            let tw = sp.time_weight(t_emit);
+                            if tw > 0.0 {
+                                let scale = sp.depth * tw;
+                                for b in 0..BINS {
+                                    self.cut_final[b] -= scale * sp.f_mask[b];
+                                }
+                            }
+                        }
+                        for b in 0..BINS {
+                            if self.cut_final[b] < -48.0 {
+                                self.cut_final[b] = -48.0;
+                            }
+                        }
+                    }
+
                     let ch = if is_mid { &self.mid_ch } else { &self.side_ch };
                     let fr = &ch.frames[idx_emit];
                     for b in 0..BINS {
@@ -1101,6 +1303,24 @@ impl RefineLive {
                         self.spec_im[b] = fr.im[b] * g;
                     }
                 } else {
+                    if any_spots {
+                        let t_emit = self.mid_ch.frames[idx_emit].time_sec;
+                        for sp in &self.spots {
+                            let tw = sp.time_weight(t_emit);
+                            if tw > 0.0 {
+                                let scale = sp.depth * tw;
+                                for b in 0..BINS {
+                                    self.cut_final[b] -= scale * sp.f_mask[b];
+                                }
+                            }
+                        }
+                        for b in 0..BINS {
+                            if self.cut_final[b] < -48.0 {
+                                self.cut_final[b] = -48.0;
+                            }
+                        }
+                    }
+
                     let ch = if is_mid { &self.mid_ch } else { &self.side_ch };
                     let fr = &ch.frames[idx_emit];
                     self.spec_re.copy_from_slice(&fr.re);
@@ -1194,7 +1414,7 @@ impl RefineLive {
 
             orig_l[i] = ol;
             orig_r[i] = or;
-            if !self.strengths.any() {
+            if !self.strengths.any() && self.spots.is_empty() {
                 ref_l[i] = ol;
                 ref_r[i] = or;
                 rem_l[i] = 0.0;
@@ -1221,6 +1441,7 @@ impl RefineLive {
 
 struct CachedGrid {
     cols: usize,
+    start_sec: f32,
     seconds: f32,
     col_sec: f32,
     mid_re: Vec<f32>,
@@ -1236,6 +1457,7 @@ impl CachedGrid {
     fn empty() -> Self {
         Self {
             cols: 0,
+            start_sec: 0.0,
             seconds: 0.0,
             col_sec: 0.01,
             mid_re: Vec::new(),
@@ -1261,8 +1483,13 @@ pub struct RefineAnalyzer {
     song_grid: CachedGrid,
     loop_grid: CachedGrid,
 
+    /// Active targeted spectrogram boxes and version stamp for cut caching
+    spots: Vec<Spot>,
+    spots_buf: Vec<f32>,
+    spots_version: u32,
+
     /// Cached cuts for instant Original/Refined/Removed and Channel switching
-    cached_cut_key: (bool, [u32; 6]),
+    cached_cut_key: (bool, [u32; 6], u32),
     cached_cut_mid: Vec<f32>,
     cached_cut_side: Vec<f32>,
 
@@ -1291,7 +1518,10 @@ impl RefineAnalyzer {
             profile: RefineProfile::default_empty(),
             song_grid: CachedGrid::empty(),
             loop_grid: CachedGrid::empty(),
-            cached_cut_key: (false, [u32::MAX; 6]),
+            spots: Vec::with_capacity(MAX_SPOTS),
+            spots_buf: vec![0.0; MAX_SPOTS * SPOT_FLOATS],
+            spots_version: 0,
+            cached_cut_key: (false, [u32::MAX; 6], u32::MAX),
             cached_cut_mid: Vec::new(),
             cached_cut_side: Vec::new(),
             spec_out: Vec::new(),
@@ -1316,12 +1546,27 @@ impl RefineAnalyzer {
         self.right.as_mut_ptr()
     }
 
+    pub fn spots_buf_mut_ptr(&mut self) -> *mut f32 {
+        self.spots_buf.as_mut_ptr()
+    }
+
+    pub fn apply_spots(&mut self, count: usize) {
+        fill_spots(&mut self.spots, &self.spots_buf, count, &self.ft);
+        self.spots_version = self.spots_version.wrapping_add(1);
+    }
+
+    pub fn set_spots_raw(&mut self, raw: &[f32], count: usize) {
+        fill_spots(&mut self.spots, raw, count, &self.ft);
+        self.spots_version = self.spots_version.wrapping_add(1);
+    }
+
     fn build_grid(
         fft: &RealFft2048,
         sr: f32,
         left: &[f32],
         right: &[f32],
         max_cols: usize,
+        start_sec: f32,
     ) -> CachedGrid {
         let n = left.len().min(right.len());
         if n == 0 {
@@ -1334,6 +1579,7 @@ impl RefineAnalyzer {
 
         let mut grid = CachedGrid {
             cols,
+            start_sec,
             seconds: (n as f32) / sr,
             col_sec: (hop as f32) / sr,
             mid_re: vec![0.0; total],
@@ -1401,14 +1647,15 @@ impl RefineAnalyzer {
             &self.left,
             &self.right,
             max_cols.clamp(64, 2000),
+            0.0,
         );
         self.loop_grid = CachedGrid::empty();
-        self.cached_cut_key = (false, [u32::MAX; 6]);
+        self.cached_cut_key = (false, [u32::MAX; 6], u32::MAX);
     }
 
     /// Cache a zoomed-in STFT grid over `[start_sec, end_sec]`.
     pub fn set_loop(&mut self, start_sec: f32, end_sec: f32, max_cols: usize) {
-        self.cached_cut_key = (false, [u32::MAX; 6]);
+        self.cached_cut_key = (false, [u32::MAX; 6], u32::MAX);
         let n = self.left.len().min(self.right.len());
         if n == 0 {
             self.loop_grid = CachedGrid::empty();
@@ -1427,6 +1674,7 @@ impl RefineAnalyzer {
             &self.left[a..b],
             &self.right[a..b],
             max_cols.clamp(64, 1000),
+            (a as f32) / sr,
         );
     }
 
@@ -1436,11 +1684,12 @@ impl RefineAnalyzer {
         profile: &RefineProfile,
         ft: &FreqTable,
         s: Strengths,
+        spots: &[Spot],
     ) -> Vec<f32> {
         let cols = grid.cols;
         let total = cols * BINS;
         let mut cut = vec![0.0f32; total];
-        if !s.any() || cols == 0 {
+        if (!s.any() && spots.is_empty()) || cols == 0 {
             return cut;
         }
         let db = if is_mid { &grid.mid_db } else { &grid.side_db };
@@ -1685,6 +1934,33 @@ impl RefineAnalyzer {
             }
         }
 
+        if !spots.is_empty() {
+            for c in 0..cols {
+                let t = grid.start_sec + ((c as f32) + 0.5) * grid.col_sec;
+                let off = c * BINS;
+                let mut touched = false;
+                for sp in spots {
+                    let tw = sp.time_weight(t);
+                    if tw > 0.0 {
+                        let scale = sp.depth * tw;
+                        let row = &mut cut[off..off + BINS];
+                        for b in 0..BINS {
+                            row[b] -= scale * sp.f_mask[b];
+                        }
+                        touched = true;
+                    }
+                }
+                if touched {
+                    let row = &mut cut[off..off + BINS];
+                    for b in 0..BINS {
+                        if row[b] < -48.0 {
+                            row[b] = -48.0;
+                        }
+                    }
+                }
+            }
+        }
+
         cut
     }
 
@@ -1715,6 +1991,7 @@ impl RefineAnalyzer {
                 s.sibilance.to_bits(),
                 s.harsh.to_bits(),
             ],
+            self.spots_version,
         );
         if self.cached_cut_key != key {
             let grid = if active_loop {
@@ -1722,8 +1999,10 @@ impl RefineAnalyzer {
             } else {
                 &self.song_grid
             };
-            self.cached_cut_mid = Self::compute_grid_cuts(grid, true, &self.profile, &self.ft, s);
-            self.cached_cut_side = Self::compute_grid_cuts(grid, false, &self.profile, &self.ft, s);
+            self.cached_cut_mid =
+                Self::compute_grid_cuts(grid, true, &self.profile, &self.ft, s, &self.spots);
+            self.cached_cut_side =
+                Self::compute_grid_cuts(grid, false, &self.profile, &self.ft, s, &self.spots);
             self.cached_cut_key = key;
         }
         let grid = if active_loop {
@@ -1748,12 +2027,11 @@ impl RefineAnalyzer {
         let mut e_rem_tot = 0.0f64;
 
         let update_marks = !active_loop;
-        let mut mark_orig = [0.0f64; MARKS_COLS];
-        let mut mark_rem = [0.0f64; MARKS_COLS];
+        let mut col_mark_orig = if update_marks { vec![0.0f64; cols] } else { Vec::new() };
+        let mut col_mark_rem = if update_marks { vec![0.0f64; cols] } else { Vec::new() };
 
         for c in 0..cols {
             let off = c * BINS;
-            let mark_idx = (c * MARKS_COLS) / cols;
 
             let mut col_e_orig = 0.0f64;
             let mut col_e_ref = 0.0f64;
@@ -1829,17 +2107,27 @@ impl RefineAnalyzer {
             e_ref_tot += col_e_ref;
             e_rem_tot += col_e_rem;
             if update_marks {
-                mark_orig[mark_idx] += col_e_orig;
-                mark_rem[mark_idx] += col_e_rem;
+                col_mark_orig[c] = col_e_orig;
+                col_mark_rem[c] = col_e_rem;
             }
         }
 
         if update_marks {
             for m in 0..MARKS_COLS {
-                let orig = mark_orig[m] + 1e-12;
-                let gone = mark_rem[m] + 1e-14;
-                let val = (60.0 + 10.0 * (gone / orig).log10()).max(0.0);
-                self.marks_out[m] = (val * 10.0).round() as f32 / 10.0;
+                let c0 = (m * cols) / MARKS_COLS;
+                let c1 = (((m + 1) * cols) / MARKS_COLS).max(c0 + 1).min(cols);
+                let mut orig = 0.0f64;
+                let mut gone = 0.0f64;
+                for c in c0..c1 {
+                    orig += col_mark_orig[c];
+                    gone += col_mark_rem[c];
+                }
+                self.marks_out[m] = if orig <= 1e-12 || gone <= 1e-14 {
+                    0.0
+                } else {
+                    let val = (60.0 + 10.0 * (gone / orig).log10()).max(0.0);
+                    (val * 10.0).round() as f32 / 10.0
+                };
             }
         }
 
@@ -2045,6 +2333,96 @@ mod tests {
             "Squeak not strongly isolated in Removed: sq={} quiet={}",
             rem_sq_energy,
             rem_quiet_energy
+        );
+    }
+
+    #[test]
+    fn live_and_analyzer_target_spot_cuts_time_and_freq_selectively() {
+        let sr = 48000.0f32;
+        let n = (sr * 3.0) as usize;
+        let mut left = vec![0.0f32; n];
+        let mut right = vec![0.0f32; n];
+        // Steady 3500 Hz offending tone across entire 3 seconds + 220 Hz music bed
+        for i in 0..n {
+            let t = i as f32 / sr;
+            let s = 0.25 * (2.0 * PI * 220.0 * t).sin() + 0.12 * (2.0 * PI * 3500.0 * t).sin();
+            left[i] = s;
+            right[i] = s;
+        }
+
+        // Spot targeting 3100..3900 Hz ONLY during 0.5..1.5 s with 24 dB cut
+        let spot_time_bounded = [0.5f32, 1.5, 3100.0, 3900.0, 24.0, 0.0, 1.0];
+        let spot_whole = [0.5f32, 1.5, 3100.0, 3900.0, 24.0, 1.0, 1.0];
+
+        // 1. Analyzer check: marks inside 0.5..1.5 s are high, marks at 2.0..2.8 s are ~0
+        let mut an = RefineAnalyzer::new(sr);
+        an.alloc_audio(n);
+        an.left.copy_from_slice(&left);
+        an.right.copy_from_slice(&right);
+        an.init_song(300);
+        an.set_spots_raw(&spot_time_bounded, 1);
+        an.render_view(false, Strengths::default(), 2, 0);
+        // Marks 0..400 span 0..3.0 s => 0.7..1.3 s is bins 93..173; 2.0..2.7 s is bins 267..360
+        let inside_mark: f32 = an.marks_out[100..160].iter().sum::<f32>() / 60.0;
+        let outside_mark: f32 = an.marks_out[280..350].iter().sum::<f32>() / 70.0;
+        assert!(
+            inside_mark > 30.0 && outside_mark < 1.0,
+            "Time-bounded spot marks wrong: inside={} outside={}",
+            inside_mark,
+            outside_mark
+        );
+
+        // Whole song toggle cuts both windows
+        an.set_spots_raw(&spot_whole, 1);
+        an.render_view(false, Strengths::default(), 2, 0);
+        let outside_mark_whole: f32 = an.marks_out[280..350].iter().sum::<f32>() / 70.0;
+        assert!(
+            outside_mark_whole > 30.0,
+            "Whole-song spot should cut outside window too, got {}",
+            outside_mark_whole
+        );
+
+        // 2. Live streaming check with time-bounded spot (starting at 0.0 s)
+        let mut live = RefineLive::new(sr);
+        live.set_transport(0.0, false, 0.0, 0.0);
+        live.set_spots_raw(&spot_time_bounded, 1);
+        let lat = live.latency_samples() as usize;
+
+        let mut ol = [0.0f32; 128];
+        let mut or = [0.0f32; 128];
+        let mut rl = [0.0f32; 128];
+        let mut rr = [0.0f32; 128];
+        let mut ml = [0.0f32; 128];
+        let mut mr = [0.0f32; 128];
+        let mut rem_in_e = 0.0f32;
+        let mut rem_out_e = 0.0f32;
+
+        for start in (0..(n - 128)).step_by(128) {
+            live.process(
+                &left[start..start + 128],
+                &right[start..start + 128],
+                &mut ol,
+                &mut or,
+                &mut rl,
+                &mut rr,
+                &mut ml,
+                &mut mr,
+                128,
+            );
+            for i in 0..128 {
+                let idx = start + i;
+                if idx >= (sr * 0.7) as usize + lat && idx < (sr * 1.3) as usize + lat {
+                    rem_in_e += ml[i] * ml[i];
+                } else if idx >= (sr * 2.0) as usize + lat && idx < (sr * 2.6) as usize + lat {
+                    rem_out_e += ml[i] * ml[i];
+                }
+            }
+        }
+        assert!(
+            rem_in_e > 100.0 && rem_out_e < 0.01,
+            "Live spot failed time gating: inside={} outside={}",
+            rem_in_e,
+            rem_out_e
         );
     }
 }

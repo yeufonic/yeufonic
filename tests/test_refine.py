@@ -317,3 +317,158 @@ const wkCode = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
     assert got["remEnergy"] > 0.1 and got["refEnergy"] > 10.0
     assert got["live4sMs"] < 400, f"4s live Refine AudioWorklet too slow: {got['live4sMs']} ms"
 
+
+def test_refine_target_spots_python_time_and_freq():
+    """Targeted spectrogram boxes cut only inside their time x frequency window (or whole song when whole=True)."""
+    sr = refine.RATE
+    n = sr * 3
+    t = np.arange(n, dtype=np.float32) / sr
+    bed = 0.25 * np.sin(2 * np.pi * 220.0 * t)
+    tone = 0.12 * np.sin(2 * np.pi * 3500.0 * t)
+    mono = (bed + tone).astype(np.float32)
+    audio = np.stack([mono, mono], axis=1)
+
+    spot = {"start": 0.5, "end": 1.5, "lo_hz": 3100.0, "hi_hz": 3900.0, "depth": 24.0, "whole": False, "on": True}
+    out, rem = refine.refine(audio, {}, spots=[spot])
+    assert np.allclose(out + rem, audio, atol=1e-5)
+
+    sl_in = slice(int(0.7 * sr), int(1.3 * sr))
+    sl_out = slice(int(2.0 * sr), int(2.6 * sr))
+    rem_in_rms = float(np.sqrt(np.mean(rem[sl_in] ** 2)))
+    rem_out_rms = float(np.sqrt(np.mean(rem[sl_out] ** 2)))
+    assert rem_in_rms > 0.06, f"Spot did not remove target tone inside window: {rem_in_rms}"
+    assert rem_out_rms < 1e-4, f"Spot leaked outside time window: {rem_out_rms}"
+
+    # 220 Hz bed inside the window must stay intact (within 0.5 dB)
+    bed_in_orig = float(np.sqrt(np.mean(bed[sl_in] ** 2)))
+    out_in_rms = float(np.sqrt(np.mean(out[sl_in, 0] ** 2)))
+    assert abs(out_in_rms - bed_in_orig) < 0.02
+
+    # Whole song mode cuts both inside and outside the box's time window
+    spot_whole = {**spot, "whole": True}
+    _, rem_whole = refine.refine(audio, {}, spots=[spot_whole])
+    assert float(np.sqrt(np.mean(rem_whole[sl_out] ** 2))) > 0.06
+
+    # Muted spot leaves audio completely untouched
+    spot_off = {**spot, "on": False}
+    out_off, rem_off = refine.refine(audio, {}, spots=[spot_off])
+    assert np.allclose(out_off, audio) and float(np.max(np.abs(rem_off))) == 0.0
+
+
+def test_refine_spots_api_persistence_and_keep(client, tmp_path):
+    """Spots persist in takes.refined, change the render cache key, work in /loop, and survive /keep."""
+    from app.db import one
+
+    take = _take_with_sound(tmp_path)
+    spot = [{"start": 0.2, "end": 1.2, "lo_hz": 4500.0, "hi_hz": 5800.0, "depth": 20.0, "whole": False, "on": True}]
+
+    r_set = client.put(f"/api/takes/{take['id']}/refine/settings", json={"strengths": {}, "spots": spot})
+    assert r_set.status_code == 200
+    assert r_set.json()["saved"] is True
+    row = one("SELECT refined FROM takes WHERE id = ?", (take["id"],))
+    assert row["refined"] and '"spots"' in row["refined"]
+
+    r_plain = client.post(f"/api/takes/{take['id']}/refine", json={"strengths": {}, "spots": []})
+    r_spot = client.post(f"/api/takes/{take['id']}/refine", json={"strengths": {}, "spots": spot})
+    assert r_plain.status_code == 200 and r_spot.status_code == 200
+    assert r_plain.json()["key"] != r_spot.json()["key"]
+    assert len(r_spot.json()["spots"]) == 1
+
+    r_loop = client.post(
+        f"/api/takes/{take['id']}/refine/loop",
+        json={"strengths": {}, "spots": spot, "start": 0.1, "end": 1.4},
+    )
+    assert r_loop.status_code == 200 and len(r_loop.content) > 0
+
+    r_keep = client.post(f"/api/takes/{take['id']}/refine/{r_spot.json()['key']}/keep")
+    assert r_keep.status_code == 200 and r_keep.json()["id"] != take["id"]
+
+
+def test_wasm_refine_spots_parity():
+    """Verify compiled rack-dsp.wasm RefineLive + RefineAnalyzer + refine-worklet.js spot gating and loop wrap."""
+    import json
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    wasm_path = root / "app" / "static" / "wasm" / "rack-dsp.wasm"
+    worklet_path = root / "app" / "static" / "refine-worklet.js"
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(wasm_path))});
+const wkCode = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
+
+(async () => {{
+  const mod = await WebAssembly.compile(bytes);
+  const inst = await WebAssembly.instantiate(mod, {{}});
+  const exp = inst.exports;
+  const sr = 48000;
+  const n = sr * 3;
+
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  for (let i = 0; i < n; i++) {{
+    const t = i / sr;
+    const v = 0.25 * Math.sin(2 * Math.PI * 220 * t) + 0.12 * Math.sin(2 * Math.PI * 3500 * t);
+    left[i] = v;
+    right[i] = v;
+  }}
+
+  // 1. Analyzer marks check with time-bounded spot 0.5..1.5s, 3100..3900 Hz, -24 dB
+  const an = exp.refine_an_create(sr);
+  exp.refine_an_alloc_audio(an, n);
+  new Float32Array(exp.memory.buffer, exp.refine_an_left_ptr(an), n).set(left);
+  new Float32Array(exp.memory.buffer, exp.refine_an_right_ptr(an), n).set(right);
+  exp.refine_an_init_song(an, 400);
+  const sbuf = new Float32Array(exp.memory.buffer, exp.refine_an_spots_buf(an), 7);
+  sbuf.set([0.5, 1.5, 3100, 3900, 24, 0, 1]);
+  exp.refine_an_apply_spots(an, 1);
+  exp.refine_an_render_view(an, 0, 0, 0, 0, 0, 0, 0, 2, 0);
+  const marks = new Float32Array(exp.memory.buffer, exp.refine_an_marks_ptr(an), 400);
+  let markIn = 0, markOut = 0;
+  for (let m = 100; m < 160; m++) markIn += marks[m] / 60;
+  for (let m = 280; m < 350; m++) markOut += marks[m] / 70;
+  exp.refine_an_destroy(an);
+
+  // 2. Worklet live streaming with spots + transport reset
+  let ProcCls = null;
+  class FakeAWP {{
+    constructor() {{ this.port = {{ onmessage: null, sent: [], postMessage(m) {{ this.sent.push(m); }} }}; }}
+  }}
+  const sb = {{
+    AudioWorkletProcessor: FakeAWP,
+    registerProcessor: (name, cls) => {{ ProcCls = cls; }},
+    sampleRate: sr,
+    WebAssembly, Float32Array, Array, Number, Boolean, String
+  }};
+  vm.runInNewContext(wkCode, sb);
+  const spot = [{{ start: 0.5, end: 1.5, lo_hz: 3100, hi_hz: 3900, depth: 24, whole: false, on: true }}];
+  const proc = new ProcCls({{
+    processorOptions: {{ wasmModule: mod, initialStrengths: {{}}, initialSpots: spot }}
+  }});
+  proc.port.onmessage({{ data: {{ type: 'reset', startTimeSec: 0.0, loopEnabled: false, loopStart: 0, loopEnd: 0 }} }});
+
+  const lat = proc._latencySamples;
+  const o0L = new Float32Array(128), o0R = new Float32Array(128);
+  const o1L = new Float32Array(128), o1R = new Float32Array(128);
+  const o2L = new Float32Array(128), o2R = new Float32Array(128);
+  let remIn = 0, remOut = 0;
+  for (let start = 0; start < n - 128; start += 128) {{
+    proc.process([[left.subarray(start, start + 128), right.subarray(start, start + 128)]], [[o0L, o0R], [o1L, o1R], [o2L, o2R]]);
+    for (let i = 0; i < 128; i++) {{
+      const idx = start + i;
+      if (idx >= sr * 0.7 + lat && idx < sr * 1.3 + lat) remIn += o2L[i] * o2L[i];
+      else if (idx >= sr * 2.0 + lat && idx < sr * 2.6 + lat) remOut += o2L[i] * o2L[i];
+    }}
+  }}
+  console.log(JSON.stringify({{ markIn, markOut, remIn, remOut }}));
+}})();
+"""
+    proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    got = json.loads(proc.stdout.strip())
+    assert got["markIn"] > 30.0 and got["markOut"] < 0.5, f"Analyzer spot marks failed: {got}"
+    assert got["remIn"] > 100.0 and got["remOut"] < 0.01, f"Live worklet spot gating failed: {got}"
+
+

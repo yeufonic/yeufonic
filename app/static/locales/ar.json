@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "يُسمّى قسم الكلمات بنوعه ورقمه، مثل chorus 2",
  "a kind of section is named by a word, such as chorus": "يُسمّى نوع القسم بكلمة، مثل chorus",
  "each run of words is the seconds it starts and ends at": "كل مقطع كلمات هو الثانية التي يبدأ فيها والتي ينتهي فيها",
- "Accept failed on a socket": "فشل القبول على مقبس"
+ "Accept failed on a socket": "فشل القبول على مقبس",
+ "Loop": "تكرار",
+ "Target": "تحديد",
+ "Targeted cuts": "قطوعات مستهدفة",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "اسحب مربعاً على المخطط الطيفي لإزالة نطاق ترددي، أو اضغط Shift واسحب في أي وقت."
 }

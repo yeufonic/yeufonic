@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "una sección de la letra se nombra por su tipo y su número, como chorus 2",
  "a kind of section is named by a word, such as chorus": "un tipo de sección se nombra con una palabra, como chorus",
  "each run of words is the seconds it starts and ends at": "cada tramo de palabras son los segundos en que empieza y termina",
- "Accept failed on a socket": "No se pudo aceptar una conexión"
+ "Accept failed on a socket": "No se pudo aceptar una conexión",
+ "Loop": "Bucle",
+ "Target": "Seleccionar",
+ "Targeted cuts": "Cortes dirigidos",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "Arrastra un recuadro en el espectrograma para eliminar un rango de frecuencias, o mantén Mayús y arrastra en cualquier momento."
 }

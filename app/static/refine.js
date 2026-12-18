@@ -51,6 +51,8 @@
   };
   var MIN_LOOP = 0.25;      // seconds: a shorter drag is a click
   var MAX_LOOP = 30;
+  var MAX_SPOTS = 16;
+  var MAX_SPOT_DEPTH = 36;
   var SPEC_ROWS = 512;
   var FFT = 2048;
 
@@ -132,6 +134,8 @@
     // The loop: {start, end} in seconds; its sound (three stereo AudioBuffers), what is playing it, and the time on
     // the audio clock at which it was at its start.
     loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0, loopAbort: null,
+    // Interactive spectrogram target boxes (time x frequency spectral cuts)
+    tool: 'loop', spots: [], selectedSpotId: null, spotSeq: 0, dragSpot: null,
     specCacheKeys: [],
     // Live Rust WASM Refine state (AudioWorklet for real-time audio + Worker for instant spectrograms)
     wasmMode: false, wasmReady: false, wasmLoading: false, wasmSongId: 0, wasmAbort: null,
@@ -173,6 +177,7 @@
           '<p class="refine-lead muted small" id="refine-lead"></p>' +
           '<div class="refine-fixes" id="refine-fixes"></div>' +
           '<div class="refine-presets" id="refine-presets"></div>' +
+          '<div class="refine-spots hidden" id="refine-spots"></div>' +
           '</div>' +
           '<div class="refine-actions">' +
             '<button type="button" class="primary" id="refine-keep">' + esc(t('Keep as a new take')) + '</button>' +
@@ -198,6 +203,10 @@
               '<input type="checkbox" id="refine-rack"> ' + esc(t('Through the mastering')) + '</label>' +
           '</div>' +
           '<div class="refine-loopbar" id="refine-loopbar">' +
+            '<div class="refine-tool-seg" role="group">' +
+              '<button type="button" data-rtool="loop" class="active">' + esc(t('Loop')) + '</button>' +
+              '<button type="button" data-rtool="target">' + esc(t('Target')) + '</button>' +
+            '</div>' +
             '<span class="refine-loop-what" id="refine-loop-what"></span>' +
             '<label class="refine-check hidden" id="refine-zoom-box"><input type="checkbox" id="refine-zoom" checked> ' + esc(t('Zoom to the loop')) + '</label>' +
             '<button type="button" class="refine-loop-clear hidden" id="refine-loop-clear">' + esc(t('Whole song')) + '</button>' +
@@ -207,6 +216,8 @@
             '<div class="refine-axis" id="refine-axis"></div>' +
             '<canvas id="refine-spec"></canvas>' +
             '<div class="refine-sel hidden" id="refine-sel"></div>' +
+            '<div class="refine-spots-layer" id="refine-spots-layer"></div>' +
+            '<div class="refine-spot-draft hidden" id="refine-spot-draft"></div>' +
             '<div class="refine-playhead" id="refine-playhead"></div>' +
             '<div class="refine-hover muted small hidden" id="refine-hover"></div>' +
             '<div class="refine-wait muted hidden" id="refine-wait"></div>' +
@@ -255,6 +266,129 @@
       return '<button type="button" class="refine-preset' + (R.preset === p.id ? ' active' : '') + '" data-rpreset="' + p.id + '">' +
         '<span class="refine-preset-name">' + esc(words(p.id)[0]) + '</span><span class="refine-preset-hint muted small">' + esc(words(p.id)[1]) + '</span></button>';
     }).join('');
+    paintSpotsList();
+  }
+
+  function fmtHzShort(hz) {
+    hz = Math.round(hz || 0);
+    if (hz >= 1000) {
+      var k = hz / 1000;
+      return (k >= 10 ? k.toFixed(1) : k.toFixed(2)).replace(/\.?0+$/, '') + 'k';
+    }
+    return hz + ' Hz';
+  }
+
+  function fmtHzRange(lo, hi) {
+    if (hi >= 1000 && lo >= 1000) {
+      var a = (lo / 1000).toFixed(lo >= 10000 ? 1 : 2).replace(/\.?0+$/, '');
+      var b = (hi / 1000).toFixed(hi >= 10000 ? 1 : 2).replace(/\.?0+$/, '');
+      return a + '\u2013' + b + ' kHz';
+    }
+    return fmtHzShort(lo) + '\u2013' + fmtHzShort(hi);
+  }
+
+  function cleanSpotsList(raw) {
+    var out = [];
+    if (!Array.isArray(raw)) { return out; }
+    for (var i = 0; i < Math.min(raw.length, MAX_SPOTS); i++) {
+      var item = raw[i];
+      if (!item || typeof item !== 'object') { continue; }
+      var start = Math.max(0, Number(item.start) || 0);
+      var end = Math.max(start, Number(item.end) || start);
+      var lo = Math.max(30, Math.min(23500, Number(item.lo_hz) || 1000));
+      var hi = Math.max(lo + 20, Math.min(24000, Number(item.hi_hz) || (lo + 500)));
+      var depth = Math.max(0, Math.min(MAX_SPOT_DEPTH, item.depth !== undefined ? Number(item.depth) : 18));
+      var whole = Boolean(item.whole);
+      var on = item.on !== false;
+      if (!whole && end - start < 0.02) { continue; }
+      out.push({
+        id: ++R.spotSeq,
+        start: Math.round(start * 1000) / 1000,
+        end: Math.round(end * 1000) / 1000,
+        lo_hz: Math.round(lo * 10) / 10,
+        hi_hz: Math.round(hi * 10) / 10,
+        depth: Math.round(depth * 10) / 10,
+        whole: whole,
+        on: on
+      });
+    }
+    return out;
+  }
+
+  function exportSpots() {
+    return R.spots.slice(0, MAX_SPOTS).map(function (sp) {
+      return {
+        start: Math.round(sp.start * 1000) / 1000,
+        end: Math.round(sp.end * 1000) / 1000,
+        lo_hz: Math.round(sp.lo_hz * 10) / 10,
+        hi_hz: Math.round(sp.hi_hz * 10) / 10,
+        depth: Math.round(sp.depth * 10) / 10,
+        whole: Boolean(sp.whole),
+        on: sp.on !== false
+      };
+    });
+  }
+
+  function sameSpots(a, b) {
+    a = Array.isArray(a) ? a : [];
+    b = Array.isArray(b) ? b : [];
+    if (a.length !== b.length) { return false; }
+    for (var i = 0; i < a.length; i++) {
+      var x = a[i], y = b[i];
+      if (Boolean(x.whole) !== Boolean(y.whole) || (x.on !== false) !== (y.on !== false)) { return false; }
+      if (Math.abs((x.start || 0) - (y.start || 0)) > 0.005) { return false; }
+      if (Math.abs((x.end || 0) - (y.end || 0)) > 0.005) { return false; }
+      if (Math.abs((x.lo_hz || 0) - (y.lo_hz || 0)) > 1) { return false; }
+      if (Math.abs((x.hi_hz || 0) - (y.hi_hz || 0)) > 1) { return false; }
+      if (Math.abs((x.depth || 0) - (y.depth || 0)) > 0.2) { return false; }
+    }
+    return true;
+  }
+
+  function storedRefinedJson(wanted, spots) {
+    var anyFix = FIXES.some(function (f) { return wanted[f.id] > 0; });
+    if (!anyFix && (!spots || !spots.length)) { return null; }
+    var payload = Object.assign({}, wanted);
+    if (spots && spots.length) { payload.spots = spots; }
+    return JSON.stringify(payload);
+  }
+
+  function paintSpotsList() {
+    var wrap = el('refine-spots');
+    if (!wrap) { return; }
+    var show = R.spots.length > 0 || R.tool === 'target';
+    wrap.classList.toggle('hidden', !show);
+    if (!show) { wrap.innerHTML = ''; return; }
+    var head = '<div class="refine-spots-head">' +
+      '<span class="refine-spots-title">' + esc(t('Targeted cuts')) +
+      (R.spots.length ? ' <span class="refine-spots-cnt">' + R.spots.length + '</span>' : '') + '</span>' +
+      (R.spots.length > 1 ? '<button type="button" class="refine-spots-clear" data-rspots-clear="1">' + esc(t('Clear')) + '</button>' : '') +
+      '</div>';
+    if (!R.spots.length) {
+      wrap.innerHTML = head + '<p class="refine-spots-empty muted small">' +
+        esc(t('Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.')) + '</p>';
+      return;
+    }
+    wrap.innerHTML = head + R.spots.map(function (sp) {
+      var sel = sp.id === R.selectedSpotId;
+      var rangeTxt = sp.whole ? t('Whole song') : (clockOf(sp.start, true) + '\u2013' + clockOf(sp.end, true));
+      var dVal = Math.round(sp.depth);
+      return '<div class="refine-spot-item' + (sp.on ? ' on' : '') + (sel ? ' selected' : '') + '" data-rspot-row="' + sp.id + '">' +
+        '<div class="refine-spot-top">' +
+          '<button type="button" class="refine-spot-toggle" data-rspot-on="' + sp.id + '" aria-pressed="' + Boolean(sp.on) + '">' +
+            '<span class="refine-spot-freq">' + esc(fmtHzRange(sp.lo_hz, sp.hi_hz)) + '</span>' +
+            '<span class="refine-spot-span muted small">' + esc(rangeTxt) + '</span>' +
+          '</button>' +
+          '<button type="button" class="refine-spot-whole' + (sp.whole ? ' active' : '') + '" data-rspot-whole="' + sp.id + '" title="' + esc(t('Whole song')) + '">' + esc(t('All')) + '</button>' +
+          '<button type="button" class="refine-spot-del" data-rspot-del="' + sp.id + '" title="' + esc(t('Delete')) + '" aria-label="' + esc(t('Delete')) + '">\u00d7</button>' +
+        '</div>' +
+        '<div class="refine-spot-ctrl">' +
+          '<span class="muted small">' + esc(t('Depth')) + '</span>' +
+          '<input type="range" min="0" max="' + MAX_SPOT_DEPTH + '" step="1" value="' + dVal + '" data-rspot-depth="' + sp.id + '"' + (sp.on ? '' : ' disabled') + '>' +
+          '<span class="refine-spot-val">' + (sp.on ? ('\u2212' + dVal + ' dB') : t('Off')) + '</span>' +
+        '</div>' +
+      '</div>';
+    }).join('');
   }
 
   // What is applied: the By ear settings, which a preset sets (and the sliders then fine-tune).
@@ -269,7 +403,11 @@
   }
 
   // Is the whole-song result the one the settings now ask for?
-  function resultCurrent() { return Boolean(R.result) && sameAsked(R.result.strengths || {}, asked()); }
+  function resultCurrent() {
+    return Boolean(R.result) &&
+      sameAsked(R.result.strengths || {}, asked()) &&
+      sameSpots(R.result.spots || [], exportSpots());
+  }
 
   function paintAB() {
     var have = (R.wasmMode && R.wasmReady) || Boolean(R.result) || Boolean(R.loop && R.bufs);
@@ -291,7 +429,9 @@
     if (R.which === 'original') { tip = t('The take as it was rendered.'); }
     else if (R.which === 'refined') { tip = t('The take with the fixes you chose.'); }
     else { tip = t('Only what was taken out. If you can clearly hear the voice or the drums here, the fixes are too strong.'); }
-    if (!R.loop) {
+    if (R.tool === 'target') {
+      tip += ' ' + t('Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.');
+    } else if (!R.loop) {
       tip += ' ' + t('Drag across the picture to loop a stretch: it changes as you change the settings.');
     } else if (!R.wasmMode && !R.zoom && R.which !== 'original' && !resultCurrent()) {
       tip += ' ' + t('The picture shows the whole song as last refined.');
@@ -300,6 +440,11 @@
   }
 
   function paintLoopBar() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rtool]'), function (b) {
+      b.classList.toggle('active', b.dataset.rtool === R.tool);
+    });
+    var canvas = el('refine-spec');
+    if (canvas) { canvas.classList.toggle('tool-target', R.tool === 'target'); }
     var what = el('refine-loop-what');
     what.textContent = R.loop
       ? t('Loop {from} to {to}', { from: clockOf(R.loop.start, true), to: clockOf(R.loop.end, true) })
@@ -451,15 +596,23 @@
     if (!R.origBuf || !R.wasmWorklet || !R.ctx) { return; }
     var total = R.origBuf.duration || 0;
     var startAt = Math.max(0, Math.min(Math.max(0, total - 0.005), posSec || 0));
+    var lStart = 0, lEnd = 0;
     if (R.loop) {
-      var lStart = Math.max(0, Math.min(total, R.loop.start));
-      var lEnd = Math.max(lStart + 0.05, Math.min(total, R.loop.end));
+      lStart = Math.max(0, Math.min(total, R.loop.start));
+      lEnd = Math.max(lStart + 0.05, Math.min(total, R.loop.end));
       if (startAt < lStart || startAt >= lEnd) { startAt = lStart; }
     }
     if (R.wasmWorklet.port) {
       try {
-        R.wasmWorklet.port.postMessage({ type: 'reset' });
+        R.wasmWorklet.port.postMessage({
+          type: 'reset',
+          startTimeSec: startAt,
+          loopEnabled: Boolean(R.loop),
+          loopStart: lStart,
+          loopEnd: lEnd
+        });
         R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+        R.wasmWorklet.port.postMessage({ type: 'spots', spots: exportSpots() });
       } catch (e) {}
     }
     var src = R.ctx.createBufferSource();
@@ -649,6 +802,75 @@
     return s[0] + (s[1] - s[0]) * Math.max(0, Math.min(1, (clientX - r.left) / r.width));
   }
 
+  function freqAt(clientY) {
+    var r = el('refine-spec').getBoundingClientRect();
+    var fy = Math.max(0, Math.min(1, 1 - (clientY - r.top) / Math.max(1, r.height)));
+    var top = R.top || Math.min(R.view.range || 24000, 24000), lo = 30;
+    return R.view.scale === 'log' ? lo * Math.pow(top / lo, fy) : top * fy;
+  }
+
+  function yRelOf(hz, h) {
+    var top = R.top || Math.min(R.view.range || 24000, 24000), lo = 30;
+    var clamped = Math.max(lo, Math.min(top, hz));
+    var frac = R.view.scale === 'log'
+      ? Math.log(clamped / lo) / Math.log(top / lo)
+      : clamped / top;
+    return h * (1 - frac);
+  }
+
+  function paintSpotDraft() {
+    var box = el('refine-spot-draft'), canvas = el('refine-spec');
+    if (!box || !canvas) { return; }
+    var d = R.dragSpot;
+    if (!d) { box.classList.add('hidden'); return; }
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    var s = span(), dur = Math.max(1e-6, s[1] - s[0]);
+    var x1 = Math.max(0, Math.min(w, (d.start - s[0]) / dur * w));
+    var x2 = Math.max(0, Math.min(w, (d.end - s[0]) / dur * w));
+    var y1 = yRelOf(d.hi_hz, h), y2 = yRelOf(d.lo_hz, h);
+    box.style.left = (canvas.offsetLeft + Math.min(x1, x2)) + 'px';
+    box.style.top = (canvas.offsetTop + Math.min(y1, y2)) + 'px';
+    box.style.width = Math.max(2, Math.abs(x2 - x1)) + 'px';
+    box.style.height = Math.max(2, Math.abs(y2 - y1)) + 'px';
+    box.classList.remove('hidden');
+  }
+
+  function paintSpotsOverlay() {
+    var layer = el('refine-spots-layer'), canvas = el('refine-spec');
+    if (!layer || !canvas) { return; }
+    var w = canvas.clientWidth, h = canvas.clientHeight;
+    layer.style.left = canvas.offsetLeft + 'px';
+    layer.style.top = canvas.offsetTop + 'px';
+    layer.style.width = w + 'px';
+    layer.style.height = h + 'px';
+    if (!R.spots.length || w <= 0 || h <= 0) { layer.innerHTML = ''; return; }
+    var s = span(), dur = Math.max(1e-6, s[1] - s[0]);
+    var topHz = R.top || Math.min(R.view.range || 24000, 24000);
+    var html = '';
+    R.spots.forEach(function (sp) {
+      if (sp.lo_hz >= topHz) { return; }
+      var x1 = sp.whole ? 0 : ((sp.start - s[0]) / dur * w);
+      var x2 = sp.whole ? w : ((sp.end - s[0]) / dur * w);
+      if (x2 < -1 || x1 > w + 1) { return; }
+      var cx1 = Math.max(0, Math.min(w, x1));
+      var cx2 = Math.max(0, Math.min(w, x2));
+      var y1 = Math.max(0, Math.min(h, yRelOf(Math.min(sp.hi_hz, topHz), h)));
+      var y2 = Math.max(0, Math.min(h, yRelOf(sp.lo_hz, h)));
+      var bw = Math.max(6, cx2 - cx1);
+      var bh = Math.max(6, y2 - y1);
+      var cls = 'refine-spot-box' + (sp.on ? '' : ' off') + (sp.whole ? ' whole' : '') + (sp.id === R.selectedSpotId ? ' selected' : '');
+      var lbl = fmtHzRange(sp.lo_hz, sp.hi_hz) + ' \u00b7 \u2212' + Math.round(sp.depth) + ' dB';
+      html += '<div class="' + cls + '" data-rspot-box="' + sp.id + '" style="left:' + cx1.toFixed(1) + 'px;top:' + y1.toFixed(1) +
+        'px;width:' + bw.toFixed(1) + 'px;height:' + bh.toFixed(1) + 'px">' +
+        '<div class="refine-spot-tag" data-rspot-sel="' + sp.id + '">' +
+          '<span>' + esc(lbl) + '</span>' +
+          '<button type="button" class="refine-spot-x" data-rspot-del="' + sp.id + '" title="' + esc(t('Delete')) + '" aria-label="' + esc(t('Delete')) + '">\u00d7</button>' +
+        '</div>' +
+      '</div>';
+    });
+    layer.innerHTML = html;
+  }
+
   function paintHead() {
     var pos = now();
     el('refine-time').textContent = clockOf(pos, Boolean(R.loop)) + ' / ' + clockOf(songSeconds());
@@ -724,11 +946,12 @@
     saveSettingsPending = false;
     var take = R.take;
     var wanted = asked();
-    take.refined = FIXES.some(function (f) { return wanted[f.id] > 0; }) ? JSON.stringify(wanted) : null;
+    var spots = exportSpots();
+    take.refined = storedRefinedJson(wanted, spots);
     R.changedTakes = true;
     api('/api/takes/' + encodeURIComponent(take.id) + '/refine/settings', {
       method: 'PUT',
-      body: JSON.stringify({ strengths: wanted, keep_settings: true })
+      body: JSON.stringify({ strengths: wanted, spots: spots, keep_settings: true })
     }).catch(function () {});
   }
 
@@ -744,7 +967,10 @@
     paintAB();
     if (R.wasmMode) {
       if (R.wasmWorklet && R.wasmWorklet.port) {
-        try { R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() }); } catch (e) {}
+        try {
+          R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+          R.wasmWorklet.port.postMessage({ type: 'spots', spots: exportSpots() });
+        } catch (e) {}
       }
       if (R.wasmReady) {
         requestWasmView();
@@ -770,6 +996,7 @@
           try {
             R.wasmWorklet.port.postMessage({ type: 'profile', data: msg.profile }, [msg.profile.buffer]);
             R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+            R.wasmWorklet.port.postMessage({ type: 'spots', spots: exportSpots() });
           } catch (e) {}
         }
         R.wasmReady = true;
@@ -874,6 +1101,7 @@
       songId: R.wasmSongId,
       useLoop: useLoop,
       strengths: asked(),
+      spots: exportSpots(),
       which: R.which,
       channel: R.view.channel
     });
@@ -988,7 +1216,7 @@
           outputChannelCount: [2, 2, 2],
           channelCount: 2,
           channelCountMode: 'explicit',
-          processorOptions: { wasmModule: mod, initialStrengths: asked() }
+          processorOptions: { wasmModule: mod, initialStrengths: asked(), initialSpots: exportSpots() }
         });
         node.connect(R.gains.original, 0);
         node.connect(R.gains.refined, 1);
@@ -1046,7 +1274,7 @@
     try {
       var res = await fetch('/api/takes/' + encodeURIComponent(R.take.id) + '/refine/loop', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ strengths: asked(), start: loop.start, end: loop.end }),
+        body: JSON.stringify({ strengths: asked(), spots: exportSpots(), start: loop.start, end: loop.end }),
         signal: controller ? controller.signal : undefined
       });
       if (!res.ok) {
@@ -1297,6 +1525,7 @@
     paintAxis(top, lo);
     paintMarks();
     paintHead();
+    paintSpotsOverlay();
   }
 
   function paintAxis(top, lo) {
@@ -1353,16 +1582,16 @@
 
   async function run() {
     if (R.busy || !R.take) { return false; }
-    var wanted = asked(), take = R.take;
+    var wanted = asked(), spots = exportSpots(), take = R.take;
     R.busy = true;
     paintAB();
     var timer = setTimeout(function () { el('refine-said').textContent = t('Refining the whole song\u2026'); }, 300);
     try {
       var res = await api('/api/takes/' + encodeURIComponent(take.id) + '/refine', {
-        method: 'POST', body: JSON.stringify({ strengths: wanted, keep_settings: Boolean(R.touched) })
+        method: 'POST', body: JSON.stringify({ strengths: wanted, spots: spots, keep_settings: Boolean(R.touched) })
       });
       if (R.touched) {
-        take.refined = FIXES.some(function (f) { return wanted[f.id] > 0; }) ? JSON.stringify(wanted) : null;
+        take.refined = storedRefinedJson(wanted, spots);
         R.changedTakes = true;
       }
       if (R.take !== take) { return false; }
@@ -1372,7 +1601,8 @@
         if (was) { pause(); }
         loadMedia();
         if (!R.loop) { seek(at); }
-        el('refine-said').textContent = sameAsked(res.strengths || {}, asked()) ? t('The whole song is up to date') : '';
+        el('refine-said').textContent = (sameAsked(res.strengths || {}, asked()) && sameSpots(res.spots || [], exportSpots()))
+          ? t('The whole song is up to date') : '';
         setGains();
         paintAB();
         drawSpec();
@@ -1439,7 +1669,75 @@
     el('refine-zoom').addEventListener('change', function () { R.zoom = this.checked; drawSpec(); paintAB(); });
     el('refine-loop-clear').addEventListener('click', clearLoop);
     shell.addEventListener('click', function (event) {
-      var b = event.target.closest('[data-rmode]');
+      var b = event.target.closest('[data-rtool]');
+      if (b) {
+        R.tool = b.dataset.rtool === 'target' ? 'target' : 'loop';
+        paintLoopBar();
+        paintSpotsList();
+        paintAB();
+        return;
+      }
+      b = event.target.closest('[data-rspots-clear]');
+      if (b) {
+        R.spots = [];
+        R.selectedSpotId = null;
+        paintSpotsList();
+        paintSpotsOverlay();
+        settingsChanged();
+        return;
+      }
+      b = event.target.closest('[data-rspot-del]');
+      if (b) {
+        event.stopPropagation();
+        var delId = Number(b.dataset.rspotDel);
+        R.spots = R.spots.filter(function (sp) { return sp.id !== delId; });
+        if (R.selectedSpotId === delId) { R.selectedSpotId = R.spots.length ? R.spots[R.spots.length - 1].id : null; }
+        paintSpotsList();
+        paintSpotsOverlay();
+        settingsChanged();
+        return;
+      }
+      b = event.target.closest('[data-rspot-whole]');
+      if (b) {
+        var wId = Number(b.dataset.rspotWhole);
+        var wsp = R.spots.find(function (sp) { return sp.id === wId; });
+        if (wsp) {
+          wsp.whole = !wsp.whole;
+          R.selectedSpotId = wId;
+          paintSpotsList();
+          paintSpotsOverlay();
+          settingsChanged();
+        }
+        return;
+      }
+      b = event.target.closest('[data-rspot-on]');
+      if (b) {
+        var oId = Number(b.dataset.rspotOn);
+        var osp = R.spots.find(function (sp) { return sp.id === oId; });
+        if (osp) {
+          osp.on = !osp.on;
+          R.selectedSpotId = oId;
+          paintSpotsList();
+          paintSpotsOverlay();
+          settingsChanged();
+        }
+        return;
+      }
+      b = event.target.closest('[data-rspot-sel]');
+      if (b) {
+        R.selectedSpotId = Number(b.dataset.rspotSel);
+        paintSpotsList();
+        paintSpotsOverlay();
+        return;
+      }
+      b = event.target.closest('[data-rspot-row]');
+      if (b && !event.target.closest('input,button')) {
+        R.selectedSpotId = Number(b.dataset.rspotRow);
+        paintSpotsList();
+        paintSpotsOverlay();
+        return;
+      }
+      b = event.target.closest('[data-rmode]');
       if (b) { R.mode = b.dataset.rmode; paintSide(); return; }
       b = event.target.closest('[data-rfix]');
       if (b) {
@@ -1457,6 +1755,20 @@
       if (b && !b.disabled) { choose(b.dataset.rwhich); }
     });
     shell.addEventListener('input', function (event) {
+      var sd = event.target.closest('[data-rspot-depth]');
+      if (sd) {
+        var sId = Number(sd.dataset.rspotDepth);
+        var sp = R.spots.find(function (x) { return x.id === sId; });
+        if (sp) {
+          sp.depth = Math.max(0, Math.min(MAX_SPOT_DEPTH, Number(sd.value) || 0));
+          R.selectedSpotId = sId;
+          var sval = sd.parentNode.querySelector('.refine-spot-val');
+          if (sval) { sval.textContent = '\u2212' + Math.round(sp.depth) + ' dB'; }
+          paintSpotsOverlay();
+          settingsChanged();
+        }
+        return;
+      }
       var s = event.target.closest('[data-rstrength]');
       if (!s) { return; }
       R.strengths[s.dataset.rstrength] = Number(s.value) / 100;
@@ -1473,29 +1785,94 @@
       R.view[key] = key === 'range' || key === 'floor' ? Number(s.value) : s.value;
       drawSpec(key !== 'channel');
     });
-    // Drag across the picture to loop a stretch; a click goes there.
+    // Drag across the picture to loop a stretch (or draw a target box in Target mode / Shift+drag); a click seeks.
     var canvas = el('refine-spec');
     canvas.addEventListener('pointerdown', function (event) {
       if (event.button !== 0) { return; }
       canvas.setPointerCapture(event.pointerId);
-      R.dragFrom = { x: event.clientX, t: timeAt(event.clientX) };
+      var mode = (R.tool === 'target' || event.shiftKey) ? 'target' : 'loop';
+      R.dragFrom = { x: event.clientX, y: event.clientY, t: timeAt(event.clientX), f: freqAt(event.clientY), mode: mode };
     });
     canvas.addEventListener('pointermove', function (event) {
       hover(event);
       if (!R.dragFrom) { return; }
+      if (R.dragFrom.mode === 'target') {
+        var dx = Math.abs(event.clientX - R.dragFrom.x);
+        var dy = Math.abs(event.clientY - R.dragFrom.y);
+        if (dx < 5 && dy < 5 && !R.dragSpot) { return; }
+        var t2 = timeAt(event.clientX), f2 = freqAt(event.clientY);
+        R.dragSpot = {
+          start: Math.min(R.dragFrom.t, t2),
+          end: Math.max(R.dragFrom.t, t2),
+          lo_hz: Math.min(R.dragFrom.f, f2),
+          hi_hz: Math.max(R.dragFrom.f, f2)
+        };
+        paintSpotDraft();
+        var box = el('refine-hover');
+        if (box) {
+          box.textContent = clockOf(R.dragSpot.start, true) + '\u2013' + clockOf(R.dragSpot.end, true) +
+            ' \u00b7 ' + fmtHzRange(R.dragSpot.lo_hz, R.dragSpot.hi_hz);
+          box.classList.remove('hidden');
+        }
+        return;
+      }
       if (Math.abs(event.clientX - R.dragFrom.x) < 4 && !R.dragging) { return; }
       R.dragging = { start: R.dragFrom.t, end: timeAt(event.clientX) };
       paintSel();
     });
     canvas.addEventListener('pointerup', function (event) {
-      var from = R.dragFrom, drag = R.dragging;
-      R.dragFrom = null; R.dragging = null;
+      var from = R.dragFrom, drag = R.dragging, ds = R.dragSpot;
+      R.dragFrom = null; R.dragging = null; R.dragSpot = null;
+      paintSpotDraft();
       if (!from) { return; }
+      if (from.mode === 'target') {
+        var moved = Math.hypot(event.clientX - from.x, event.clientY - from.y);
+        if (ds && moved >= 8 && R.spots.length < MAX_SPOTS) {
+          var total = songSeconds() || ds.end;
+          var start = Math.max(0, ds.start);
+          var end = Math.min(total, ds.end);
+          if (end - start < 0.08) {
+            var midT = 0.5 * (start + end);
+            start = Math.max(0, midT - 0.04);
+            end = Math.min(total || (start + 0.08), start + 0.08);
+          }
+          var loHz = Math.max(30, Math.min(23500, ds.lo_hz));
+          var hiHz = Math.max(loHz, Math.min(24000, ds.hi_hz));
+          if (hiHz - loHz < 60) {
+            var midF = 0.5 * (loHz + hiHz);
+            loHz = Math.max(30, midF - 40);
+            hiHz = Math.min(24000, loHz + 80);
+          }
+          var sp = {
+            id: ++R.spotSeq,
+            start: Math.round(start * 1000) / 1000,
+            end: Math.round(end * 1000) / 1000,
+            lo_hz: Math.round(loHz * 10) / 10,
+            hi_hz: Math.round(hiHz * 10) / 10,
+            depth: 18,
+            whole: false,
+            on: true
+          };
+          R.spots.push(sp);
+          R.selectedSpotId = sp.id;
+          paintSpotsList();
+          paintSpotsOverlay();
+          settingsChanged();
+        } else {
+          seek(timeAt(event.clientX));
+        }
+        return;
+      }
       if (drag && Math.abs(drag.end - drag.start) >= MIN_LOOP) {
         setLoop(Math.min(drag.start, drag.end), Math.max(drag.start, drag.end));
       } else {
         seek(timeAt(event.clientX));
       }
+      paintSel();
+    });
+    canvas.addEventListener('pointercancel', function () {
+      R.dragFrom = null; R.dragging = null; R.dragSpot = null;
+      paintSpotDraft();
       paintSel();
     });
     canvas.addEventListener('mouseleave', function () { el('refine-hover').classList.add('hidden'); });
@@ -1548,6 +1925,7 @@
       if (R.take) {
         R.kept[R.take.id] = {
           strengths: Object.assign({}, R.strengths), on: Object.assign({}, R.on), preset: R.preset, mode: R.mode, touched: R.touched,
+          spots: exportSpots(),
           result: R.result, loop: R.loop, zoom: R.zoom, which: R.which, at: now(), said: el('refine-said').textContent
         };
       }
@@ -1558,11 +1936,13 @@
       stopWasmSource();
       R.result = null; R.specCache = {}; R.specCacheKeys = []; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
       R.songSeconds = 0; R.loopPaused = 0; R.wasmPos = 0;
+      R.spots = []; R.selectedSpotId = null; R.dragSpot = null;
       el('refine-said').textContent = '';
       if (R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
       back = R.kept[take.id] || null;
       if (back) {
         R.strengths = Object.assign({}, back.strengths); R.on = Object.assign({}, back.on);
+        R.spots = cleanSpotsList(back.spots);
         R.preset = back.preset; R.mode = back.mode; R.result = back.result; R.zoom = back.zoom; R.touched = back.touched;
         R.which = back.which === 'original' || back.result || back.loop ? back.which : 'original';
         el('refine-said').textContent = back.said || '';
@@ -1592,11 +1972,13 @@
           R.on[f.id] = v > 0;
           if (v > 0) { R.strengths[f.id] = v; }
         });
+        R.spots = cleanSpotsList(saved.spots);
         R.preset = null;
       }
     }
     paintSide();
     paintLoopBar();
+    paintSpotsOverlay();
     paintAB();
     findRack();
     R.handoffFromMain = sameTakePlaying ? { takeId: take.id, fallbackAt: handoffAt } : null;
@@ -1616,7 +1998,10 @@
         initWasmForTake(take);
       } else {
         if (R.wasmWorklet && R.wasmWorklet.port) {
-          try { R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() }); } catch (e) {}
+          try {
+            R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+            R.wasmWorklet.port.postMessage({ type: 'spots', spots: exportSpots() });
+          } catch (e) {}
         }
         requestWasmView();
         if (R.handoffFromMain) { completeMainHandoff(); }

@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "가사 섹션은 종류와 번호로 지정합니다(예: chorus 2)",
  "a kind of section is named by a word, such as chorus": "섹션 종류는 chorus처럼 한 단어로 지정합니다",
  "each run of words is the seconds it starts and ends at": "각 단어 구간은 시작과 끝의 초로 지정합니다",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "Loop": "루프",
+ "Target": "타깃",
+ "Targeted cuts": "구간 컷",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "스펙트로그램에서 영역을 드래그해 특정 주파수 대역을 제거하세요(언제든 Shift+드래그 가능)."
 }

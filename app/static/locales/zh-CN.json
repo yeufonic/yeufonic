@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌词段落以类型和编号指定，例如 chorus 2",
  "a kind of section is named by a word, such as chorus": "段落类型用一个词表示，例如 chorus",
  "each run of words is the seconds it starts and ends at": "每个词段由其开始和结束的秒数表示",
- "Accept failed on a socket": "接受连接失败"
+ "Accept failed on a socket": "接受连接失败",
+ "Loop": "循环",
+ "Target": "目标区",
+ "Targeted cuts": "定向削减",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "在频谱图上框选区域以去除特定频率范围，或随时按住 Shift 拖动。"
 }

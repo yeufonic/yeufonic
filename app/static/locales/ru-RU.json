@@ -4118,5 +4118,9 @@
  "a section of the words is named by its kind and number, such as chorus 2": "часть текста указывается видом и номером, например chorus 2",
  "a kind of section is named by a word, such as chorus": "вид части называется одним словом, например chorus",
  "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца",
- "Accept failed on a socket": "Не удалось принять соединение"
+ "Accept failed on a socket": "Не удалось принять соединение",
+ "Loop": "Петля",
+ "Target": "Область",
+ "Targeted cuts": "Точечные срезы",
+ "Drag a box on the spectrogram to remove a frequency range, or Shift+drag anytime.": "Выделите область на спектрограмме, чтобы убрать частотный диапазон, или зажмите Shift и потяните в любой момент."
 }
