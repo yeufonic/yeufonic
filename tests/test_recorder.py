@@ -55,7 +55,15 @@ def test_static_recorder_js_and_markup_served(client):
     assert "auditionRootNote" in res.text
     assert "playSineTone" in res.text
     assert "setTimeSignature" in res.text
+    assert "setupCaptureWorklet" in res.text
+    assert "yeufonic-mic-capture" in res.text
     assert res.headers["cache-control"] == "no-cache"
+
+    worklet = client.get("/static/recorder-worklet.js")
+    assert worklet.status_code == 200
+    assert "YeufonicMicCaptureProcessor" in worklet.text
+    assert "yeufonic-mic-capture" in worklet.text
+    assert worklet.headers["cache-control"] == "no-cache"
 
     page = client.get("/")
     assert page.status_code == 200
@@ -177,3 +185,105 @@ def test_autotune_waveform_processing():
     assert tuned.shape == waveform.shape, "Output waveform should preserve dimensions"
     assert not torch.isnan(tuned).any(), "Output should not contain NaNs"
     assert tuned.abs().max() > 0.01, "Output should contain audio signal"
+
+
+def test_recorder_worklet_capture_and_dc_blocker():
+    """Verify recorder-worklet.js chunks mono PCM with transferable buffers, removes DC offset,
+    flushes trailing samples on stop, and terminates cleanly on close."""
+    import json
+    import subprocess
+
+    worklet_path = Path(__file__).resolve().parent.parent / "app" / "static" / "recorder-worklet.js"
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
+let registeredName = null;
+let ProcessorCls = null;
+class FakeAWP {{
+  constructor() {{
+    this.port = {{
+      onmessage: null,
+      sent: [],
+      postMessage(msg, transfer) {{ this.sent.push({{ msg, transfer }}); }}
+    }};
+  }}
+}}
+const sb = {{
+  AudioWorkletProcessor: FakeAWP,
+  registerProcessor: (name, cls) => {{ registeredName = name; ProcessorCls = cls; }},
+  sampleRate: 48000,
+  Float32Array,
+  Math,
+  Number,
+  Boolean,
+}};
+vm.runInNewContext(code, sb);
+
+const proc = new ProcessorCls({{ processorOptions: {{ chunkSize: 1024 }} }});
+
+// 1. Before 'start', process() emits nothing
+const block = new Float32Array(128).fill(0.5);
+proc.process([[block]]);
+const sentBeforeStart = proc.port.sent.length;
+
+// 2. After 'start', DC offset (+0.5) + 440 Hz sine (0.4) -> chunks of 1024 with transferList
+proc.port.onmessage({{ data: {{ type: 'start' }} }});
+let sampleIdx = 0;
+for (let b = 0; b < 45; b++) {{
+  const buf = new Float32Array(128);
+  for (let i = 0; i < 128; i++, sampleIdx++) {{
+    buf[i] = 0.5 + 0.4 * Math.sin(2 * Math.PI * 440 * sampleIdx / 48000);
+  }}
+  proc.process([[buf]]);
+}}
+// Stop should flush the remaining partial chunk (45 * 128 = 5760 = 5 * 1024 + 640)
+proc.port.onmessage({{ data: {{ type: 'stop' }} }});
+
+const pcmMsgs = proc.port.sent.filter(x => x.msg && x.msg.type === 'pcm');
+const totalSamples = pcmMsgs.reduce((acc, x) => acc + x.msg.samples.length, 0);
+const allTransferred = pcmMsgs.every(x => Array.isArray(x.transfer) && x.transfer[0] === x.msg.samples.buffer);
+const lastChunk = pcmMsgs[pcmMsgs.length - 1];
+
+// Measure DC mean and 440 Hz RMS on the last full chunk (chunk index 4, after DC settles)
+const settled = pcmMsgs[4].msg.samples;
+let mean = 0, sumSq = 0;
+for (let i = 0; i < settled.length; i++) {{ mean += settled[i]; }}
+mean /= settled.length;
+for (let i = 0; i < settled.length; i++) {{
+  const d = settled[i] - mean;
+  sumSq += d * d;
+}}
+const rms = Math.sqrt(sumSq / settled.length);
+const expectedRms = 0.4 / Math.SQRT2;
+const passbandDb = 20 * Math.log10(rms / expectedRms);
+
+// 3. 'close' returns false from process()
+proc.port.onmessage({{ data: {{ type: 'close' }} }});
+const aliveAfterClose = proc.process([[block]]);
+
+console.log(JSON.stringify({{
+  registeredName,
+  sentBeforeStart,
+  chunkCount: pcmMsgs.length,
+  totalSamples,
+  tailLength: lastChunk.msg.samples.length,
+  tailIsFinal: lastChunk.msg.final,
+  allTransferred,
+  settledMeanAbs: Math.abs(mean),
+  passbandDb,
+  aliveAfterClose,
+}}));
+"""
+    proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    got = json.loads(proc.stdout.strip())
+    assert got["registeredName"] == "yeufonic-mic-capture"
+    assert got["sentBeforeStart"] == 0
+    assert got["chunkCount"] == 6
+    assert got["totalSamples"] == 45 * 128
+    assert got["tailLength"] == 640
+    assert got["tailIsFinal"] is True
+    assert got["allTransferred"] is True
+    assert got["settledMeanAbs"] < 0.05, f"DC offset not blocked: {got['settledMeanAbs']}"
+    assert abs(got["passbandDb"]) < 0.15, f"440 Hz passband drift: {got['passbandDb']} dB"
+    assert got["aliveAfterClose"] is False

@@ -8,6 +8,16 @@
   'use strict';
 
   var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  var _workletQuery = '';
+  try {
+    var _recScript = document.querySelector && document.querySelector('script[src*="recorder.js"]');
+    if (_recScript && _recScript.src) {
+      var _qi = _recScript.src.indexOf('?');
+      if (_qi !== -1) { _workletQuery = _recScript.src.slice(_qi); }
+    }
+  } catch (e) {}
+  var RECORDER_WORKLET_URL = '/static/recorder-worklet.js' + _workletQuery;
+  var _workletCtxMap = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   var Recorder = {
     audioCtx: null,
@@ -15,6 +25,8 @@
     micSource: null,
     monitorGain: null,
     analyser: null,
+    workletNode: null,
+    workletReady: false,
     processorNode: null,
     dummyDest: null,
 
@@ -302,6 +314,10 @@
         this.analyser.fftSize = 512;
         this.inputGain.connect(this.analyser);
 
+        // Off-main-thread AudioWorklet mic capture (preloaded while armed so recording
+        // starts with zero async delay; falls back to ScriptProcessor over insecure HTTP).
+        await this.setupCaptureWorklet();
+
         this.state = 'armed';
         var errShown = document.getElementById('rec-error-msg');
         if (errShown) { errShown.classList.add('hidden'); }
@@ -320,11 +336,86 @@
       }
     },
 
+    setupCaptureWorklet: async function () {
+      var self = this;
+      this.teardownCaptureWorklet();
+      if (!this.audioCtx || !this.inputGain || !this.audioCtx.audioWorklet ||
+          typeof this.audioCtx.audioWorklet.addModule !== 'function' ||
+          typeof window.AudioWorkletNode !== 'function') {
+        return false;
+      }
+      try {
+        var ctx = this.audioCtx;
+        var loadP = _workletCtxMap && _workletCtxMap.has(ctx)
+          ? _workletCtxMap.get(ctx)
+          : ctx.audioWorklet.addModule(RECORDER_WORKLET_URL).catch(function (e) {
+            if (_workletCtxMap) { _workletCtxMap.delete(ctx); }
+            throw e;
+          });
+        if (_workletCtxMap && !_workletCtxMap.has(ctx)) {
+          _workletCtxMap.set(ctx, loadP);
+        }
+        await loadP;
+        if (this.audioCtx !== ctx || !this.inputGain) { return false; }
+
+        var node = new window.AudioWorkletNode(ctx, 'yeufonic-mic-capture', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          channelCount: 1,
+          channelCountMode: 'explicit',
+          processorOptions: { chunkSize: 1024 }
+        });
+        node.port.onmessage = function (ev) {
+          var msg = ev && ev.data;
+          if (!msg || msg.type !== 'pcm' || self.state !== 'recording') { return; }
+          var chunk = msg.samples;
+          if (chunk && chunk.length) {
+            self.recordedChunks.push(chunk);
+            self.recordedLength += chunk.length;
+          }
+        };
+        this.inputGain.connect(node);
+        this.dummyDest = ctx.createGain();
+        this.dummyDest.gain.value = 0.0;
+        node.connect(this.dummyDest);
+        this.dummyDest.connect(ctx.destination);
+        this.workletNode = node;
+        this.workletReady = true;
+        return true;
+      } catch (err) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[recorder] AudioWorklet unavailable, falling back to ScriptProcessor:', err);
+        }
+        this.teardownCaptureWorklet();
+        return false;
+      }
+    },
+
+    teardownCaptureWorklet: function () {
+      this.workletReady = false;
+      if (this.workletNode) {
+        try {
+          if (this.workletNode.port) {
+            this.workletNode.port.postMessage({ type: 'close' });
+            this.workletNode.port.onmessage = null;
+          }
+          this.workletNode.disconnect();
+        } catch (e) {}
+        this.workletNode = null;
+      }
+      if (this.dummyDest && !this.processorNode) {
+        try { this.dummyDest.disconnect(); } catch (e) {}
+        this.dummyDest = null;
+      }
+    },
+
     disarmRecorder: function () {
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
       }
+      this.teardownCaptureWorklet();
       if (this.monitorGain) {
         try { this.monitorGain.disconnect(); } catch (e) {}
         this.monitorGain = null;
@@ -745,24 +836,28 @@
         }, intervalMs);
       }
 
-      // Web Audio capture via ScriptProcessor
-      var bufferSize = 4096;
-      this.processorNode = this.audioCtx.createScriptProcessor(bufferSize, 1, 1);
-      this.processorNode.onaudioprocess = function (e) {
-        if (self.state !== 'recording') { return; }
-        var inputData = e.inputBuffer.getChannelData(0);
-        var chunk = new Float32Array(inputData.length);
-        chunk.set(inputData);
-        self.recordedChunks.push(chunk);
-        self.recordedLength += chunk.length;
-      };
+      // Prefer off-main-thread AudioWorklet capture; fall back to ScriptProcessor over insecure HTTP
+      if (this.workletReady && this.workletNode && this.workletNode.port) {
+        this.workletNode.port.postMessage({ type: 'start' });
+      } else {
+        var bufferSize = 4096;
+        this.processorNode = this.audioCtx.createScriptProcessor(bufferSize, 1, 1);
+        this.processorNode.onaudioprocess = function (e) {
+          if (self.state !== 'recording') { return; }
+          var inputData = e.inputBuffer.getChannelData(0);
+          var chunk = new Float32Array(inputData.length);
+          chunk.set(inputData);
+          self.recordedChunks.push(chunk);
+          self.recordedLength += chunk.length;
+        };
 
-      this.inputGain.connect(this.processorNode);
-      // ScriptProcessor requires a destination connection to process audio
-      this.dummyDest = this.audioCtx.createGain();
-      this.dummyDest.gain.value = 0.0;
-      this.processorNode.connect(this.dummyDest);
-      this.dummyDest.connect(this.audioCtx.destination);
+        this.inputGain.connect(this.processorNode);
+        // ScriptProcessor requires a destination connection to process audio
+        this.dummyDest = this.audioCtx.createGain();
+        this.dummyDest.gain.value = 0.0;
+        this.processorNode.connect(this.dummyDest);
+        this.dummyDest.connect(this.audioCtx.destination);
+      }
     },
 
     stopRecording: function () {
@@ -782,10 +877,14 @@
         this.timerInterval = null;
       }
 
+      if (this.workletReady && this.workletNode && this.workletNode.port) {
+        try { this.workletNode.port.postMessage({ type: 'stop' }); } catch (e) {}
+      }
+
       if (this.processorNode) {
         try {
           this.processorNode.disconnect();
-          if (this.dummyDest) { this.dummyDest.disconnect(); }
+          if (this.dummyDest) { this.dummyDest.disconnect(); this.dummyDest = null; }
         } catch (e) {}
         this.processorNode = null;
       }
