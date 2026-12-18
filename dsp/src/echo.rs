@@ -345,9 +345,9 @@ impl SpringTank {
         self.springs[1].push((drive * 0.92 + f1).tanh() as f32);
         self.springs[2].push((-drive * 0.85 + f2).tanh() as f32);
 
-        // Stereo decorrelated pickup from the 3 springs
-        let out_l = 0.48 * t0 + 0.36 * t1 - 0.32 * t2;
-        let out_r = 0.36 * t0 - 0.48 * t1 + 0.34 * t2;
+        // Stereo decorrelated pickup from the 3 springs (calibrated to match 501 Spring IR 0.65 RMS)
+        let out_l = 1.75 * t0 + 1.32 * t1 - 1.15 * t2;
+        let out_r = 1.32 * t0 - 1.75 * t1 + 1.24 * t2;
         (out_l, out_r)
     }
 }
@@ -619,12 +619,14 @@ impl Echo501 {
         self.last_level_db
     }
 
-    /// Magnetic tape record-head hysteresis/saturation (warm asymmetric soft clip).
+    /// Magnetic tape record-head hysteresis/saturation matching 501 makeTapeCurve():
+    /// drive = 1.15, asymmetric 2nd-harmonic bias, tanh(1.45 * x) / tanh(1.45).
     #[inline(always)]
     fn tape_saturate(x: f64) -> f64 {
+        const INV_TANH_145: f64 = 1.1164552645384106; // 1.0 / tanh(1.45)
         let d = x * 1.15;
-        // Subtle 2nd-harmonic magnetic bias + smooth 3rd-harmonic tape compression
-        (d + 0.03 * d * d / (1.0 + d * d)).tanh() * 0.92
+        let asym = d + (0.045 * d * d) / (1.0 + 0.25 * d * d);
+        (asym * 1.45).tanh() * INV_TANH_145
     }
 
     pub fn process(
