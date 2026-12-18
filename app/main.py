@@ -20,6 +20,7 @@ import httpx
 import io
 import json
 import logging
+import mimetypes
 import os
 import re
 import shutil
@@ -51,6 +52,12 @@ from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, 
 from . import winaccept
 
 winaccept.install()      # Windows: a client dropping a connection must not stop the app listening
+
+# Windows registry overrides can map .js to text/plain or omit .wasm entirely,
+# which causes browsers to reject AudioWorklet modules and WebAssembly fetches.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
 
 personas = identities
 from .engine import engine_build, model_slow, stage_label, start_problem

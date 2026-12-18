@@ -35,6 +35,19 @@ def test_wasm_binary_exists_and_compact():
     assert WORKLET_PATH.exists(), f"Missing AudioWorklet: {WORKLET_PATH}"
 
 
+def test_static_wasm_and_worklet_mime_types(client):
+    wasm_res = client.get("/static/wasm/rack-dsp.wasm")
+    assert wasm_res.status_code == 200
+    assert "application/wasm" in wasm_res.headers.get("content-type", "")
+    assert wasm_res.headers.get("cache-control") == "no-cache"
+
+    wk_res = client.get("/static/rack-worklet.js")
+    assert wk_res.status_code == 200
+    ct = wk_res.headers.get("content-type", "")
+    assert ("javascript" in ct), f"Unexpected worklet MIME type: {ct}"
+    assert wk_res.headers.get("cache-control") == "no-cache"
+
+
 def test_wasm_binary_dsp_brickwall_lufs_and_cpu():
     """Verify compiled dsp_* exports (670 4x true-peak brickwall limiter + LUFS/dBTP)."""
     script = f"""
