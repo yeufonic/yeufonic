@@ -11973,21 +11973,33 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .refine-spec canvas.tool-target { cursor: cell; }
 .refine-spots-layer { position: absolute; pointer-events: none; overflow: hidden; border-radius: 8px; }
 .refine-spot-box {
-  position: absolute; box-sizing: border-box; pointer-events: none;
+  position: absolute; box-sizing: border-box; pointer-events: auto; cursor: grab;
   border: 1.5px solid rgba(45, 212, 191, 0.9);
   background: rgba(45, 212, 191, 0.15);
   border-radius: 4px;
 }
+.refine-spot-box:hover { background: rgba(45, 212, 191, 0.22); }
+.refine-spot-box.dragging { cursor: grabbing; }
 .refine-spot-box.whole { border-left-style: dashed; border-right-style: dashed; border-radius: 0; }
 .refine-spot-box.selected { border-color: #5eead4; background: rgba(45, 212, 191, 0.24); box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.45); }
 .refine-spot-box.off { border-style: dotted; border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.04); }
+.refine-spot-edge { position: absolute; pointer-events: auto; z-index: 3; }
+.refine-spot-edge.top { left: 4px; right: 4px; top: -5px; height: 9px; cursor: ns-resize; }
+.refine-spot-edge.bottom { left: 4px; right: 4px; bottom: -5px; height: 9px; cursor: ns-resize; }
+.refine-spot-edge.left { top: 4px; bottom: 4px; left: -5px; width: 9px; cursor: ew-resize; }
+.refine-spot-edge.right { top: 4px; bottom: 4px; right: -5px; width: 9px; cursor: ew-resize; }
+.refine-spot-edge.top:hover, .refine-spot-edge.bottom:hover { background: rgba(94, 234, 212, 0.4); border-radius: 2px; }
+.refine-spot-edge.left:hover, .refine-spot-edge.right:hover { background: rgba(94, 234, 212, 0.4); border-radius: 2px; }
 .refine-spot-tag {
-  position: absolute; left: 2px; top: 2px; pointer-events: auto; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 4px);
+  position: absolute; left: 0; bottom: calc(100% + 3px); pointer-events: auto; cursor: grab; z-index: 4;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 220px;
   padding: 1px 5px; border-radius: 4px; font-size: 10.5px; line-height: 1.3; font-weight: 600;
   font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  background: rgba(4, 18, 22, 0.82); color: #ccfbf1; border: 1px solid rgba(45, 212, 191, 0.5);
+  background: rgba(4, 18, 22, 0.86); color: #ccfbf1; border: 1px solid rgba(45, 212, 191, 0.55);
 }
+.refine-spot-box.tag-below .refine-spot-tag { bottom: auto; top: calc(100% + 3px); }
+.refine-spot-box.tag-right .refine-spot-tag { left: auto; right: 0; }
+.refine-spot-box.dragging .refine-spot-tag { cursor: grabbing; }
 .refine-spot-box.off .refine-spot-tag { color: rgba(255, 255, 255, 0.65); border-color: rgba(255, 255, 255, 0.25); }
 .refine-spot-x {
   background: none; border: 0; color: inherit; cursor: pointer; padding: 0 1px;
@@ -12039,6 +12051,14 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   cursor: pointer; padding: 0 2px;
 }
 .refine-spot-del:hover { color: var(--bad, #f87171); }
+.refine-spot-bounds { display: flex; align-items: center; gap: 5px; }
+.refine-spot-hz {
+  width: 72px; padding: 2px 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--card-3); color: var(--text-strong);
+  font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums;
+}
+.refine-spot-hz:focus { outline: none; border-color: #2dd4bf; }
+[data-theme="light"] .refine-spot-hz:focus { border-color: #0d9488; }
 .refine-spot-ctrl { display: grid; grid-template-columns: auto 1fr 48px; align-items: center; gap: 8px; }
 .refine-spot-ctrl input[type="range"] { width: 100%; }
 .refine-spot-val { text-align: right; font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--muted); }

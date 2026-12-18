@@ -135,7 +135,7 @@
     // the audio clock at which it was at its start.
     loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0, loopAbort: null,
     // Interactive spectrogram target boxes (time x frequency spectral cuts)
-    tool: 'loop', spots: [], selectedSpotId: null, spotSeq: 0, dragSpot: null,
+    tool: 'loop', spots: [], selectedSpotId: null, spotSeq: 0, dragSpot: null, spotEdit: null,
     specCacheKeys: [],
     // Live Rust WASM Refine state (AudioWorklet for real-time audio + Worker for instant spectrograms)
     wasmMode: false, wasmReady: false, wasmLoading: false, wasmSongId: 0, wasmAbort: null,
@@ -392,6 +392,12 @@
           '</button>' +
           '<button type="button" class="refine-spot-whole' + (sp.whole ? ' active' : '') + '" data-rspot-whole="' + sp.id + '" title="' + esc(t('Whole song')) + '">' + esc(t('All')) + '</button>' +
           '<button type="button" class="refine-spot-del" data-rspot-del="' + sp.id + '" title="' + esc(t('Delete')) + '" aria-label="' + esc(t('Delete')) + '">\u00d7</button>' +
+        '</div>' +
+        '<div class="refine-spot-bounds">' +
+          '<input type="number" class="refine-spot-hz" min="30" max="23500" step="25" value="' + Math.round(sp.lo_hz) + '" data-rspot-lo="' + sp.id + '" aria-label="Low Hz">' +
+          '<span class="muted small">\u2013</span>' +
+          '<input type="number" class="refine-spot-hz" min="50" max="24000" step="25" value="' + Math.round(sp.hi_hz) + '" data-rspot-hi="' + sp.id + '" aria-label="High Hz">' +
+          '<span class="muted small">Hz</span>' +
         '</div>' +
         '<div class="refine-spot-ctrl">' +
           '<span class="muted small">' + esc(t('Depth')) + '</span>' +
@@ -863,11 +869,15 @@
     return s[0] + (s[1] - s[0]) * Math.max(0, Math.min(1, (clientX - r.left) / r.width));
   }
 
-  function freqAt(clientY) {
-    var r = el('refine-spec').getBoundingClientRect();
-    var fy = Math.max(0, Math.min(1, 1 - (clientY - r.top) / Math.max(1, r.height)));
+  function freqAtRelY(y, h) {
+    var fy = Math.max(0, Math.min(1, 1 - y / Math.max(1, h)));
     var top = R.top || Math.min(R.view.range || 24000, 24000), lo = 30;
     return R.view.scale === 'log' ? lo * Math.pow(top / lo, fy) : top * fy;
+  }
+
+  function freqAt(clientY) {
+    var r = el('refine-spec').getBoundingClientRect();
+    return freqAtRelY(clientY - r.top, r.height);
   }
 
   function yRelOf(hz, h) {
@@ -877,6 +887,55 @@
       ? Math.log(clamped / lo) / Math.log(top / lo)
       : clamped / top;
     return h * (1 - frac);
+  }
+
+  function spotBoxGeom(sp, w, h) {
+    var s = span(), dur = Math.max(1e-6, s[1] - s[0]);
+    var topHz = R.top || Math.min(R.view.range || 24000, 24000);
+    if (sp.lo_hz >= topHz) { return null; }
+    var x1 = sp.whole ? 0 : ((sp.start - s[0]) / dur * w);
+    var x2 = sp.whole ? w : ((sp.end - s[0]) / dur * w);
+    if (x2 < -1 || x1 > w + 1) { return null; }
+    var cx1 = Math.max(0, Math.min(w, x1));
+    var cx2 = Math.max(0, Math.min(w, x2));
+    var y1 = Math.max(0, Math.min(h, yRelOf(Math.min(sp.hi_hz, topHz), h)));
+    var y2 = Math.max(0, Math.min(h, yRelOf(sp.lo_hz, h)));
+    return {
+      left: cx1, top: y1, width: Math.max(6, cx2 - cx1), height: Math.max(6, y2 - y1),
+      tagBelow: y1 < 22,
+      tagRight: w > 220 && cx1 > w - 160
+    };
+  }
+
+  function syncSpotDom(sp) {
+    var canvas = el('refine-spec'), layer = el('refine-spots-layer');
+    if (canvas && layer) {
+      var box = layer.querySelector('[data-rspot-box="' + sp.id + '"]');
+      if (box) {
+        var g = spotBoxGeom(sp, canvas.clientWidth, canvas.clientHeight);
+        if (g) {
+          box.style.left = g.left.toFixed(1) + 'px';
+          box.style.top = g.top.toFixed(1) + 'px';
+          box.style.width = g.width.toFixed(1) + 'px';
+          box.style.height = g.height.toFixed(1) + 'px';
+          box.classList.toggle('tag-below', g.tagBelow);
+          box.classList.toggle('tag-right', g.tagRight);
+        }
+        var lbl = box.querySelector('.refine-spot-tag span');
+        if (lbl) { lbl.textContent = fmtHzRange(sp.lo_hz, sp.hi_hz) + ' \u00b7 \u2212' + Math.round(sp.depth) + ' dB'; }
+      }
+    }
+    var row = document.querySelector('[data-rspot-row="' + sp.id + '"]');
+    if (row) {
+      var freqEl = row.querySelector('.refine-spot-freq');
+      if (freqEl) { freqEl.textContent = fmtHzRange(sp.lo_hz, sp.hi_hz); }
+      var spanEl = row.querySelector('.refine-spot-span');
+      if (spanEl) { spanEl.textContent = sp.whole ? t('Whole song') : (clockOf(sp.start, true) + '\u2013' + clockOf(sp.end, true)); }
+      var loIn = row.querySelector('[data-rspot-lo]');
+      if (loIn && document.activeElement !== loIn) { loIn.value = String(Math.round(sp.lo_hz)); }
+      var hiIn = row.querySelector('[data-rspot-hi]');
+      if (hiIn && document.activeElement !== hiIn) { hiIn.value = String(Math.round(sp.hi_hz)); }
+    }
   }
 
   function paintSpotDraft() {
@@ -899,30 +958,31 @@
   function paintSpotsOverlay() {
     var layer = el('refine-spots-layer'), canvas = el('refine-spec');
     if (!layer || !canvas) { return; }
+    if (R.spotEdit) {
+      var ed = R.spots.find(function (x) { return x.id === R.spotEdit.id; });
+      if (ed) { syncSpotDom(ed); }
+      return;
+    }
     var w = canvas.clientWidth, h = canvas.clientHeight;
     layer.style.left = canvas.offsetLeft + 'px';
     layer.style.top = canvas.offsetTop + 'px';
     layer.style.width = w + 'px';
     layer.style.height = h + 'px';
     if (!R.spots.length || w <= 0 || h <= 0) { layer.innerHTML = ''; return; }
-    var s = span(), dur = Math.max(1e-6, s[1] - s[0]);
-    var topHz = R.top || Math.min(R.view.range || 24000, 24000);
     var html = '';
     R.spots.forEach(function (sp) {
-      if (sp.lo_hz >= topHz) { return; }
-      var x1 = sp.whole ? 0 : ((sp.start - s[0]) / dur * w);
-      var x2 = sp.whole ? w : ((sp.end - s[0]) / dur * w);
-      if (x2 < -1 || x1 > w + 1) { return; }
-      var cx1 = Math.max(0, Math.min(w, x1));
-      var cx2 = Math.max(0, Math.min(w, x2));
-      var y1 = Math.max(0, Math.min(h, yRelOf(Math.min(sp.hi_hz, topHz), h)));
-      var y2 = Math.max(0, Math.min(h, yRelOf(sp.lo_hz, h)));
-      var bw = Math.max(6, cx2 - cx1);
-      var bh = Math.max(6, y2 - y1);
-      var cls = 'refine-spot-box' + (sp.on ? '' : ' off') + (sp.whole ? ' whole' : '') + (sp.id === R.selectedSpotId ? ' selected' : '');
+      var g = spotBoxGeom(sp, w, h);
+      if (!g) { return; }
+      var cls = 'refine-spot-box' + (sp.on ? '' : ' off') + (sp.whole ? ' whole' : '') +
+        (sp.id === R.selectedSpotId ? ' selected' : '') + (g.tagBelow ? ' tag-below' : '') + (g.tagRight ? ' tag-right' : '');
       var lbl = fmtHzRange(sp.lo_hz, sp.hi_hz) + ' \u00b7 \u2212' + Math.round(sp.depth) + ' dB';
-      html += '<div class="' + cls + '" data-rspot-box="' + sp.id + '" style="left:' + cx1.toFixed(1) + 'px;top:' + y1.toFixed(1) +
-        'px;width:' + bw.toFixed(1) + 'px;height:' + bh.toFixed(1) + 'px">' +
+      html += '<div class="' + cls + '" data-rspot-box="' + sp.id + '" style="left:' + g.left.toFixed(1) + 'px;top:' + g.top.toFixed(1) +
+        'px;width:' + g.width.toFixed(1) + 'px;height:' + g.height.toFixed(1) + 'px">' +
+        '<div class="refine-spot-edge top" data-rspot-edge="top" data-rspot-id="' + sp.id + '"></div>' +
+        '<div class="refine-spot-edge bottom" data-rspot-edge="bottom" data-rspot-id="' + sp.id + '"></div>' +
+        (sp.whole ? '' :
+          '<div class="refine-spot-edge left" data-rspot-edge="left" data-rspot-id="' + sp.id + '"></div>' +
+          '<div class="refine-spot-edge right" data-rspot-edge="right" data-rspot-id="' + sp.id + '"></div>') +
         '<div class="refine-spot-tag" data-rspot-sel="' + sp.id + '">' +
           '<span>' + esc(lbl) + '</span>' +
           '<button type="button" class="refine-spot-x" data-rspot-del="' + sp.id + '" title="' + esc(t('Delete')) + '" aria-label="' + esc(t('Delete')) + '">\u00d7</button>' +
@@ -1828,6 +1888,32 @@
       if (b && !b.disabled) { choose(b.dataset.rwhich); }
     });
     shell.addEventListener('input', function (event) {
+      var hzEl = event.target.closest('[data-rspot-lo],[data-rspot-hi]');
+      if (hzEl) {
+        var isLo = hzEl.hasAttribute('data-rspot-lo');
+        var hzId = Number(isLo ? hzEl.dataset.rspotLo : hzEl.dataset.rspotHi);
+        var hsp = R.spots.find(function (x) { return x.id === hzId; });
+        var rawV = Number(hzEl.value);
+        if (hsp && Number.isFinite(rawV) && rawV >= 30 && rawV <= 24000) {
+          if (isLo) {
+            if (rawV <= hsp.hi_hz - 20) {
+              hsp.lo_hz = Math.round(rawV * 10) / 10;
+            } else {
+              return;
+            }
+          } else {
+            if (rawV >= hsp.lo_hz + 20) {
+              hsp.hi_hz = Math.round(rawV * 10) / 10;
+            } else {
+              return;
+            }
+          }
+          R.selectedSpotId = hzId;
+          syncSpotDom(hsp);
+          settingsChanged();
+        }
+        return;
+      }
       var sd = event.target.closest('[data-rspot-depth]');
       if (sd) {
         var sId = Number(sd.dataset.rspotDepth);
@@ -1852,12 +1938,126 @@
       settingsChanged();
     });
     shell.addEventListener('change', function (event) {
+      var hzEl = event.target.closest('[data-rspot-lo],[data-rspot-hi]');
+      if (hzEl) {
+        var isLo = hzEl.hasAttribute('data-rspot-lo');
+        var hzId = Number(isLo ? hzEl.dataset.rspotLo : hzEl.dataset.rspotHi);
+        var hsp = R.spots.find(function (x) { return x.id === hzId; });
+        if (hsp) {
+          var v = Number(hzEl.value);
+          if (!Number.isFinite(v)) { v = isLo ? hsp.lo_hz : hsp.hi_hz; }
+          if (isLo) {
+            hsp.lo_hz = Math.round(Math.max(30, Math.min(hsp.hi_hz - 20, v)) * 10) / 10;
+            hzEl.value = String(Math.round(hsp.lo_hz));
+          } else {
+            hsp.hi_hz = Math.round(Math.max(hsp.lo_hz + 20, Math.min(24000, v)) * 10) / 10;
+            hzEl.value = String(Math.round(hsp.hi_hz));
+          }
+          syncSpotDom(hsp);
+          paintSpotsOverlay();
+          settingsChanged();
+        }
+        return;
+      }
       var s = event.target.closest('[data-rview]');
       if (!s) { return; }
       var key = s.dataset.rview;
       R.view[key] = key === 'range' || key === 'floor' ? Number(s.value) : s.value;
       drawSpec(key !== 'channel');
     });
+    // Resize or move existing target boxes directly via their edges or header pill
+    var spotLayer = el('refine-spots-layer');
+    spotLayer.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || event.target.closest('[data-rspot-del]')) { return; }
+      var edge = event.target.closest('[data-rspot-edge]');
+      var tag = !edge && event.target.closest('[data-rspot-sel]');
+      var box = !edge && !tag && event.target.closest('[data-rspot-box]');
+      if (!edge && !tag && !box) { return; }
+      var id = Number(edge ? edge.dataset.rspotId : (tag ? tag.dataset.rspotSel : box.dataset.rspotBox));
+      var sp = R.spots.find(function (x) { return x.id === id; });
+      if (!sp) { return; }
+      event.preventDefault();
+      event.stopPropagation();
+      R.selectedSpotId = id;
+      spotLayer.setPointerCapture(event.pointerId);
+      R.spotEdit = {
+        id: id,
+        kind: edge ? edge.dataset.rspotEdge : 'move',
+        startX: event.clientX,
+        startY: event.clientY,
+        startT: timeAt(event.clientX),
+        orig: { start: sp.start, end: sp.end, lo_hz: sp.lo_hz, hi_hz: sp.hi_hz },
+        moved: false
+      };
+      Array.prototype.forEach.call(spotLayer.querySelectorAll('[data-rspot-box]'), function (elBox) {
+        var isThis = Number(elBox.dataset.rspotBox) === id;
+        elBox.classList.toggle('selected', isThis);
+        elBox.classList.toggle('dragging', isThis && !edge);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-rspot-row]'), function (elRow) {
+        elRow.classList.toggle('selected', Number(elRow.dataset.rspotRow) === id);
+      });
+    });
+    spotLayer.addEventListener('pointermove', function (event) {
+      var ed = R.spotEdit;
+      if (!ed) { return; }
+      var sp = R.spots.find(function (x) { return x.id === ed.id; });
+      if (!sp) { return; }
+      if (!ed.moved && Math.hypot(event.clientX - ed.startX, event.clientY - ed.startY) < 3) { return; }
+      ed.moved = true;
+      var canvas = el('refine-spec');
+      var h = Math.max(1, canvas.clientHeight);
+      var total = songSeconds() || ed.orig.end;
+      if (ed.kind === 'top') {
+        var fTop = Math.max(sp.lo_hz + 20, Math.min(24000, freqAt(event.clientY)));
+        sp.hi_hz = Math.round(fTop * 10) / 10;
+      } else if (ed.kind === 'bottom') {
+        var fBot = Math.max(30, Math.min(sp.hi_hz - 20, freqAt(event.clientY)));
+        sp.lo_hz = Math.round(fBot * 10) / 10;
+      } else if (ed.kind === 'left' && !sp.whole) {
+        var tL = Math.max(0, Math.min(sp.end - 0.05, timeAt(event.clientX)));
+        sp.start = Math.round(tL * 1000) / 1000;
+      } else if (ed.kind === 'right' && !sp.whole) {
+        var tR = Math.max(sp.start + 0.05, Math.min(total, timeAt(event.clientX)));
+        sp.end = Math.round(tR * 1000) / 1000;
+      } else if (ed.kind === 'move') {
+        var dy = event.clientY - ed.startY;
+        var yHi0 = yRelOf(ed.orig.hi_hz, h);
+        var yLo0 = yRelOf(ed.orig.lo_hz, h);
+        var boxH = Math.max(4, yLo0 - yHi0);
+        var newYHi = Math.max(0, Math.min(h - boxH, yHi0 + dy));
+        var newYLo = Math.min(h, newYHi + boxH);
+        var nHi = Math.max(50, Math.min(24000, freqAtRelY(newYHi, h)));
+        var nLo = Math.max(30, Math.min(nHi - 20, freqAtRelY(newYLo, h)));
+        sp.lo_hz = Math.round(nLo * 10) / 10;
+        sp.hi_hz = Math.round(nHi * 10) / 10;
+        if (!sp.whole) {
+          var dt = timeAt(event.clientX) - ed.startT;
+          var dur = ed.orig.end - ed.orig.start;
+          var ns = Math.max(0, Math.min(Math.max(0, total - dur), ed.orig.start + dt));
+          sp.start = Math.round(ns * 1000) / 1000;
+          sp.end = Math.round((ns + dur) * 1000) / 1000;
+        }
+      }
+      syncSpotDom(sp);
+      var hb = el('refine-hover');
+      if (hb) {
+        hb.textContent = (sp.whole ? t('Whole song') : (clockOf(sp.start, true) + '\u2013' + clockOf(sp.end, true))) +
+          ' \u00b7 ' + fmtHzRange(sp.lo_hz, sp.hi_hz);
+        hb.classList.remove('hidden');
+      }
+      settingsChanged();
+    });
+    function finishSpotEdit() {
+      if (!R.spotEdit) { return; }
+      R.spotEdit = null;
+      var hb = el('refine-hover');
+      if (hb) { hb.classList.add('hidden'); }
+      paintSpotsList();
+      paintSpotsOverlay();
+    }
+    spotLayer.addEventListener('pointerup', finishSpotEdit);
+    spotLayer.addEventListener('pointercancel', finishSpotEdit);
     // Drag across the picture to loop a stretch (or draw a target box in Target mode / Shift+drag); a click seeks.
     var canvas = el('refine-spec');
     canvas.addEventListener('pointerdown', function (event) {
