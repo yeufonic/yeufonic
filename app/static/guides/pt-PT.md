@@ -394,6 +394,8 @@ tag sem linhas embaixo, como `[Interlude]`, é uma passagem instrumental.
 
   Cada módulo se recolhe à sua barra com a seta à esquerda, e o take lembra quais estão recolhidos. Os botões giratórios e faders ajustam-se clicando e arrastando na vertical (**Shift** para controlo fino, duplo clique para repor), para que o deslocamento com dois dedos no trackpad percorra sempre o rack com fluidez.
 
+  **Motor DSP (`WEBAUDIO | WASM`).** O seletor no cabeçalho do rack vem em **WASM** por predefinição, executando toda a cadeia de masterização (EQ 1073 e paramétrico de 7 bandas em 64 bits com sobreamostragem 2x, compressor FET 76-LN de latência zero, 501 Chorus Echo, alargador estéreo vintage, reverb algorítmico 480L e limitador brickwall true-peak 670 com sobreamostragem 4x e medição LUFS e true-peak ITU-R BS.1770-4) numa única passagem AudioWorklet em Rust WebAssembly. Pode regressar a **WEBAUDIO** a qualquer momento para comparar; sobre HTTP remoto não encriptado (onde os navegadores desativam o AudioWorklet), o rack recua automaticamente para Web Audio.
+
   **O equalizador paramétrico.** Cada uma das sete bandas é um ponto no gráfico:
 
   - Arraste um ponto na horizontal para a frequência, e para cima ou para baixo para o ganho.
@@ -1395,25 +1397,39 @@ zip. Em qualquer conjunto de stems concluído que inclua um stem `instruments`, 
 
 Um render neural pode deixar artefactos no som: guinchos e chilreios curtos, um assobio fino sobre a música inteira, um
 brilho vítreo nos agudos, uma camada de ruído de fundo. **Refinar** retira-os de um take. Abra-o com o botão **R** no
-cartão do take, o **R** ao lado do **J** no leitor, ou a tecla **R**.
+cartão do take, o **R** ao lado do **J** no leitor, ou a tecla **R**. Se esse take já estiver a tocar no leitor
+principal, o Refinar assume a reprodução sem cortes na posição atual.
 
 - **De ouvido:** ative os problemas que ouve e ajuste quanto atua cada correção. Acima de 100% uma correção vai além do
   previsto, para ouvir o que apanha. **Música completa** tem quatro predefinições, Suave, Equilibrado, Firme e Extremo, que definem
   os controlos de De ouvido para afinar a seguir.
+- **Cortes direcionados:** para remover um tom incómodo ou uma ressonância num trecho e faixa de frequências específicos
+  sem tocar no resto da mistura, mude a pílula de ferramenta acima do espectrograma de **Loop** para **Alvo** (ou mantenha
+  **Shift** premido e arraste a qualquer momento) e desenhe um retângulo sobre ele. Podem ser colocadas até 16 caixas alvo
+  por take. Arraste qualquer borda de uma caixa no espectrograma para redimensionar os limites de frequência ou de tempo,
+  arraste o próprio retângulo para o reposicionar enquanto ouve em direto, ou afine com precisão **Lo / Hi Hz**,
+  **Profundidade** (0 a -36 dB), **Todos** (aplicar à música inteira em vez de apenas ao intervalo de tempo desenhado) e os
+  interruptores de ligar/desligar na lista **Cortes direcionados** da barra lateral.
 - **Original, Refinado e Removido** (teclas 1, 2 e 3) tocam em simultâneo, por isso mudar entre eles é instantâneo.
   Removido é só o que foi retirado: se a voz ou a bateria se ouvem claramente nele, as correções estão fortes demais.
   **Mesmo volume** reproduz Original e Refinado ao mesmo nível, e **Realçar Removido** reproduz Removido 12 dB mais alto.
   Num take com masterização, **Com a masterização** reproduz Original e Refinado através do seu rack de masterização.
-- **O espectrograma** mostra a versão que está a ouvir, com uma faixa por baixo a marcar onde mais foi retirado. O canal,
-  a escala de frequência, o intervalo, o mínimo e as cores podem ser alterados. Arraste sobre ele para repetir um trecho
-  em loop: o loop acompanha os ajustes à medida que os altera, e a imagem amplia-o. **Música completa** volta atrás.
-- A música inteira é refinada de novo pouco depois de os ajustes deixarem de mudar. Refinar trabalha no take tal como
-  foi renderizado, antes da masterização e da normalização. O take guarda os seus ajustes, e o seu **R** fica aceso
-  enquanto os tiver.
-- **Manter como novo take** junta o som refinado como um novo take ao lado do original e fecha o Refinar. O original
-  fica como está.
+- **Transporte e atalhos:** os botões ao lado de Tocar e os atalhos de teclado correspondem aos do leitor principal:
+  **Espaço** reproduz ou pausa, **Home** volta ao início do loop ativo, da caixa alvo selecionada ou do take, **End**
+  salta para o fim, as setas **Esquerda / Direita** recuam ou avançam 10 segundos (**Shift + Seta** em passos de 2
+  segundos) e as setas **Cima / Baixo** ajustam o volume. Clicar em qualquer ponto da barra **Retirado** salta diretamente
+  para esse ponto da música.
+- **O espectrograma** mostra a versão que está a ouvir, com a faixa **Retirado** por baixo a marcar onde mais foi
+  retirado. O canal, a escala de frequência, o intervalo, o mínimo e as cores podem ser alterados. No modo **Loop**,
+  arraste sobre o espectrograma para repetir um trecho em loop: o loop acompanha os ajustes em direto à medida que os
+  altera, e a imagem amplia-o. **Música completa** limpa o loop.
+- Refinar trabalha no take tal como foi renderizado, antes da masterização e da normalização. O take guarda os seus
+  controlos deslizantes e cortes direcionados, e o seu **R** fica aceso enquanto os tiver.
+- **Manter como novo take** renderiza o take completo no servidor exatamente com as mesmas correções e cortes
+  direcionados, junta-o ao lado do original e fecha o Refinar. O original fica como está.
 
-Refinar é processamento de sinal na CPU: nada é descarregado, e não precisa de GPU.
+A audição em direto e o redesenho do espectrograma correm em WebAssembly na CPU do navegador (recorrendo ao servidor em
+HTTP remoto não encriptado); nada adicional é descarregado, e o Refinar não precisa de GPU.
 
 ---
 

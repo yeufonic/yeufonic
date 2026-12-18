@@ -393,6 +393,8 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
 
   Chaque module se replie sur sa barre avec la flèche à sa gauche, et la prise retient lesquels sont repliés. Les potentiomètres et faders s'ajustent par cliquer-glisser vertical (**Maj** pour un réglage fin, double-clic pour réinitialiser) afin que le défilement à deux doigts au pavé tactile fasse toujours défiler le rack proprement.
 
+  **Moteur DSP (`WEBAUDIO | WASM`).** Le sélecteur dans l'en-tête du rack est réglé par défaut sur **WASM**, qui exécute toute la tranche de mastering (égaliseur 1073 et paramétrique 7 bandes 64 bits à suréchantillonnage 2x, compresseur FET 76-LN sans latence, 501 Chorus Echo, élargisseur stéréo vintage, réverbération algorithmique 480L et limiteur brickwall true-peak 670 à suréchantillonnage 4x avec mesure LUFS et true-peak ITU-R BS.1770-4) en une seule passe AudioWorklet Rust WebAssembly. Revenez sur **WEBAUDIO** à tout moment pour comparer ; en HTTP distant non chiffré (où les navigateurs désactivent AudioWorklet), le rack bascule automatiquement sur Web Audio.
+
   **L'égaliseur paramétrique.** Chacune de ses sept bandes est un point sur le graphique :
 
   - Faites glisser un point horizontalement pour sa fréquence, et verticalement pour son gain.
@@ -1405,25 +1407,40 @@ zip. Sur tout jeu de stems terminé comportant un stem `instruments`, cliquez su
 
 Un rendu neuronal peut laisser des artefacts dans son son : de courts couinements et gazouillis, un sifflement fin sur
 toute la chanson, un scintillement vitreux dans les aigus, un voile de souffle. **Affiner** les retire d’une prise.
-Ouvrez-le avec le bouton **R** de la carte de la prise, le **R** à côté de **J** dans le lecteur, ou la touche **R**.
+Ouvrez-le avec le bouton **R** de la carte de la prise, le **R** à côté de **J** dans le lecteur, ou la touche **R**. Si
+cette prise est déjà en cours de lecture dans le lecteur principal, Affiner reprend la lecture sans coupure à la position
+courante.
 
 - **À l’oreille :** activez les problèmes que vous entendez et réglez la force de chaque correction. Au-delà de 100 %,
   une correction va plus loin que prévu, pour entendre ce qu’elle attrape. **Chanson entière** propose quatre préréglages, Douce, Équilibré, Ferme et Extrême, qui règlent les curseurs de À l’oreille pour les ajuster ensuite.
+- **Coupures ciblées :** pour supprimer un son gênant ou une résonance sur un passage et une bande de fréquences précis
+  sans toucher au reste du mix, basculez la pilule d’outil au-dessus du spectrogramme de **Boucle** vers **Cible** (ou
+  maintenez **Maj** et faites glisser à tout moment) puis tracez un rectangle dessus. Jusqu’à 16 cadres cibles peuvent
+  être placés par prise. Faites glisser n’importe quel bord d’un cadre sur le spectrogramme pour redimensionner ses
+  bornes de fréquence ou de temps, déplacez le rectangle lui-même tout en écoutant en direct, ou réglez finement les
+  valeurs exactes de **Lo / Hi Hz**, **Profondeur** (0 à -36 dB), **Tous** (appliquer à toute la chanson plutôt qu’à la
+  seule plage temporelle tracée) ainsi que les interrupteurs marche/arrêt dans la liste **Coupures ciblées** de la barre
+  latérale.
 - **Original, Affiné et Retiré** (touches 1, 2 et 3) jouent en phase, donc passer de l’un à l’autre est instantané.
   Retiré n’est que ce qui a été enlevé : si la voix ou la batterie y sont nettes, les corrections sont trop fortes.
   **Même volume** joue Original et Affiné au même niveau, et **Amplifier Retiré** joue Retiré 12 dB plus fort. Sur une
   prise avec mastering, **Avec le mastering** joue Original et Affiné à travers son rack de mastering.
-- **Le spectrogramme** montre la version que vous entendez, avec une bande dessous qui marque où le plus a été retiré.
-  Son canal, son échelle de fréquences, sa plage, son plancher et ses couleurs se règlent. Faites glisser dessus pour
-  boucler un passage : la boucle suit les réglages quand vous les changez, et l’image zoome dessus. **Chanson entière**
-  revient en arrière.
-- Toute la chanson est affinée de nouveau peu après que les réglages cessent de changer. Affiner travaille sur la prise
-  telle qu’elle a été rendue, avant le mastering et la normalisation. La prise garde ses réglages, et son **R** est
-  allumé tant qu’elle en a.
-- **Garder comme nouvelle prise** ajoute le son affiné comme nouvelle prise à côté de l’original et ferme Affiner.
-  L’original reste tel quel.
+- **Transport et raccourcis :** les boutons à côté de Lire et les raccourcis clavier correspondent à ceux du lecteur
+  principal : **Espace** lance ou met en pause, **Début** revient au début de la boucle active, du cadre cible sélectionné
+  ou de la prise, **Fin** saute à la fin, les flèches **Gauche / Droite** reculent ou avancent de 10 secondes (**Maj +
+  Flèche** par pas de 2 secondes) et les flèches **Haut / Bas** règlent le volume. Un clic n’importe où sur la barre
+  **Retiré** saute directement à cet endroit de la chanson.
+- **Le spectrogramme** montre la version que vous entendez, avec la bande **Retiré** dessous qui marque où le plus a été
+  retiré. Son canal, son échelle de fréquences, sa plage, son plancher et ses couleurs se règlent. En mode **Boucle**,
+  faites glisser sur le spectrogramme pour boucler un passage : la boucle suit les réglages en direct quand vous les
+  changez, et l’image zoome dessus. **Chanson entière** efface la boucle.
+- Affiner travaille sur la prise telle qu’elle a été rendue, avant le mastering et la normalisation. La prise garde ses
+  réglages de curseurs et de cibles, et son **R** reste allumé tant qu’elle en a.
+- **Garder comme nouvelle prise** rend la prise complète sur le serveur exactement avec les mêmes corrections et coupures
+  ciblées, l’ajoute à côté de l’original et ferme Affiner. L’original reste tel quel.
 
-Affiner est du traitement du signal sur le CPU : rien n’est téléchargé, et il n’a pas besoin de GPU.
+L’écoute en direct et les redessins du spectrogramme tournent en WebAssembly sur le CPU dans le navigateur (avec repli sur
+le serveur en HTTP distant non chiffré) ; rien de plus n’est téléchargé, et Affiner n’a pas besoin de GPU.
 
 ---
 

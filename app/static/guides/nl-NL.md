@@ -393,6 +393,8 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
 
   Elke module klapt in tot zijn balk met de pijl links ervan, en de take onthoudt welke ingeklapt zijn. Draaiknoppen en faders stel je in door verticaal te klikken en slepen (**Shift** voor fijnafstemming, dubbelklik om te resetten), zodat scrollen met twee vingers op het trackpad het rack altijd soepel laat scrollen.
 
+  **DSP-engine (`WEBAUDIO | WASM`).** De schakelaar in de kop van het rack staat standaard op **WASM**, dat de volledige masteringstrip (2x-overbemonsterde 64-bits 1073- en 7-bands EQ, zero-latency 76-LN FET-compressor, 501 Chorus Echo, Vintage Stereo Imager, algoritmische 480L-reverb en 4x-overbemonsterde 670 true-peak brickwall-limiter met ITU-R BS.1770-4 LUFS- en true-peak-meting) in één enkele Rust WebAssembly AudioWorklet-doorgang draait. Schakel op elk moment terug naar **WEBAUDIO** om te vergelijken; via onversleutelde externe HTTP (waar browsers AudioWorklet uitschakelen) valt het rack automatisch terug op Web Audio.
+
   **De parametrische equalizer.** Elk van zijn zeven banden is een punt in de grafiek:
 
   - Sleep een punt opzij voor de frequentie, en omhoog of omlaag voor de versterking.
@@ -1402,24 +1404,39 @@ zip gedownload. Klik op elke voltooide stem-set met een `instruments`-stem op **
 
 Een neurale render kan artefacten in zijn geluid achterlaten: korte piepjes en tjilpjes, een dunne fluittoon over het
 hele nummer, een glazige glinstering in het hoog, een waas van ruis. **Verfijnen** haalt ze uit een take. Open het met
-de knop **R** op de kaart van de take, de **R** naast **J** in de speler, of de toets **R**.
+de knop **R** op de kaart van de take, de **R** naast **J** in de speler, of de toets **R**. Als die take al speelt in
+de hoofdspeler, neemt Verfijnen het afspelen naadloos over op de huidige positie.
 
 - **Op gehoor:** zet de problemen aan die je hoort en stel in hoe sterk elke correctie werkt. Boven 100% gaat een
   correctie verder dan bedoeld, zodat je hoort wat ze pakt. **Heel nummer** heeft vier voorinstellingen, Zacht, Gebalanceerd, Stevig en Extreem, die de schuiven bij Op gehoor zetten om daar verder af te stemmen.
+- **Gerichte cuts:** om een hinderlijke toon of resonantie in een bepaald stuk en frequentiegebied weg te halen zonder
+  de rest van de mix aan te raken, zet je de gereedschapspil boven het spectrogram van **Lus** op **Doelgebied** (of houd
+  op elk moment **Shift** ingedrukt terwijl je sleept) en trek je er een rechthoek overheen. Per take kun je tot 16
+  doelkaders plaatsen. Sleep een willekeurige rand van een kader op het spectrogram om het frequentie- of tijdbereik aan
+  te passen, sleep de rechthoek zelf om hem tijdens het live luisteren te verplaatsen, of stel de exacte **Lo / Hi Hz**,
+  **Diepte** (0 tot -36 dB), **Alle** (toepassen op het hele nummer in plaats van alleen het getekende tijdbereik) en
+  aan/uit-schakelaars fijn af in de lijst **Gerichte cuts** in de zijbalk.
 - **Origineel, Verfijnd en Verwijderd** (toetsen 1, 2 en 3) spelen gelijk op, dus wisselen gaat meteen. Verwijderd is
   alleen wat eruit is gehaald: zijn de stem of de drums daarin duidelijk, dan zijn de correcties te sterk.
   **Zelfde luidheid** speelt Origineel en Verfijnd even luid, en **Verwijderd versterken** speelt Verwijderd 12 dB
   luider. Bij een take met mastering speelt **Met mastering** Origineel en Verfijnd door zijn masteringrack.
-- **Het spectrogram** toont de versie die je hoort, met een strook eronder die markeert waar het meest is weggehaald.
-  Kanaal, frequentieschaal, bereik, ondergrens en kleuren zijn in te stellen. Sleep eroverheen om een stuk te herhalen:
-  de lus volgt de instellingen terwijl je ze wijzigt, en het beeld zoomt erop in. **Heel nummer** gaat terug.
-- Het hele nummer wordt opnieuw verfijnd kort nadat de instellingen niet meer veranderen. Verfijnen werkt op de take
-  zoals hij gerenderd is, vóór mastering en normaliseren. De take houdt zijn instellingen, en zijn **R** licht op
-  zolang hij ze heeft.
-- **Bewaren als nieuwe take** zet het verfijnde geluid als nieuwe take naast het origineel en sluit Verfijnen. Het
-  origineel blijft zoals het is.
+- **Transport en sneltoetsen:** de knoppen naast Afspelen en de sneltoetsen komen overeen met de hoofdspeler: **Spatie**
+  speelt af of pauzeert, **Home** gaat terug naar het begin van de actieve lus, het geselecteerde doelkader of de take,
+  **End** springt naar het einde, **Pijl links / rechts** springen 10 seconden terug of vooruit (**Shift + Pijl** in
+  stappen van 2 seconden), en **Pijl omhoog / omlaag** regelen het volume. Klikken op een willekeurige plek op de balk
+  **Eruit gehaald** springt direct naar dat punt in het nummer.
+- **Het spectrogram** toont de versie die je hoort, met de strook **Eruit gehaald** eronder die markeert waar het meest
+  is weggehaald. Kanaal, frequentieschaal, bereik, ondergrens en kleuren zijn in te stellen. Sleep in de modus **Lus**
+  over het spectrogram om een stuk te herhalen: de lus volgt de instellingen live terwijl je ze wijzigt, en het beeld
+  zoomt erop in. **Heel nummer** wist de lus.
+- Verfijnen werkt op de take zoals hij gerenderd is, vóór mastering en normaliseren. De take bewaart zijn schuif- en
+  doelinstellingen, en zijn **R** licht op zolang hij ze heeft.
+- **Bewaren als nieuwe take** rendert de volledige take op de server met exact dezelfde correcties en gerichte cuts, zet
+  hem naast het origineel en sluit Verfijnen. Het origineel blijft zoals het is.
 
-Verfijnen is signaalbewerking op de CPU: er wordt niets gedownload, en er is geen GPU voor nodig.
+Live voorbeluisteren en het opnieuw tekenen van het spectrogram draaien in WebAssembly op de CPU in de browser (met
+terugval op de server via onversleutelde externe HTTP); er wordt niets extra gedownload, en Verfijnen heeft geen GPU
+nodig.
 
 ---
 

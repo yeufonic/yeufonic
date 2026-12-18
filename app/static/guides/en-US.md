@@ -430,6 +430,8 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
 
   Each module folds to its bar with the arrow at its left, and the take keeps which are folded. Knobs and faders adjust by vertical click-drag (**Shift** for fine control, double-click to reset) so two-finger trackpad scrolling always scrolls the rack cleanly.
 
+  **DSP engine (`WEBAUDIO | WASM`).** The switch in the rack header defaults to **WASM**, which runs the full mastering strip (2x-oversampled 64-bit 1073 and 7-band EQ, zero-latency 76-LN FET compressor, 501 Chorus Echo, Vintage Stereo Imager, algorithmic 480L reverb, and 4x-oversampled 670 true-peak brickwall limiter with ITU-R BS.1770-4 LUFS and true-peak metering) inside a single Rust WebAssembly AudioWorklet pass. Switch back to **WEBAUDIO** at any time to compare; over plain remote HTTP (where browsers disable AudioWorklet), the rack falls back to Web Audio automatically.
+
   **The parametric equalizer.** Each of its seven bands is a dot on the graph:
 
   - Drag a dot across for its frequency, and up or down for its gain.
@@ -1563,24 +1565,37 @@ a zip. On any finished stem set with an `instruments` stem, click **Make karaoke
 
 A neural render can leave artifacts in its sound: short squeaks and chirps, a thin whistle over the whole song, a
 glassy shimmer in the top end, a wash of hiss. **Refine** cleans them out of a take. Open it with the **R** button on
-the take's card, the **R** beside **J** in the player, or the **R** key.
+the take's card, the **R** beside **J** in the player, or the **R** key. If that take is already playing in the main
+player, Refine hands playback over seamlessly at the current position.
 
 - **By ear:** turn on the problems you hear and set how hard each fix works. Past 100% a fix goes further than it
   should, so you can hear what it catches. **Whole song** has four presets, Gentle, Balanced, Firm and Extreme, which set the
   By ear sliders for you to fine-tune.
+- **Targeted cuts:** to remove an annoying tone or resonance in a specific stretch and frequency band without touching the
+  rest of the mix, switch the tool pill above the spectrogram from **Loop** to **Target** (or hold **Shift** and drag at
+  any time) and draw a rectangle over it. Up to 16 target boxes can be placed per take. Drag any edge of a box on the
+  spectrogram to resize its frequency or time bounds, drag the rectangle itself to reposition it while listening live, or
+  fine-tune exact **Lo / Hi Hz**, **Depth** (0 to -36 dB), **All** (apply across the whole song instead of just the drawn
+  time range), and on/off toggles in the **Targeted cuts** list in the sidebar.
 - **Original, Refined and Removed** (keys 1, 2 and 3) play in step, so switching between them is instant. Removed is
   only what was taken out: if the voice or the drums are clear in it, the fixes are too strong. **Same loudness**
   plays Original and Refined at the same level, and **Lift Removed** plays Removed 12 dB louder. On a take with
   mastering, **Through the mastering** plays Original and Refined through its mastering rack.
-- **The spectrogram** shows the version you are hearing, with a strip under it marking where the most was taken out.
-  Its channel, frequency scale, range, floor and colours can be changed. Drag across it to loop a stretch: the loop
-  follows the settings as you change them, and the picture zooms in on it. **Whole song** goes back.
-- The whole song is refined again a moment after the settings stop changing. Refine works on the take as it was
-  rendered, before mastering and normalizing. The take keeps its settings, and its **R** is lit while it has them.
-- **Keep as a new take** adds the refined sound as a new take beside the original and closes Refine. The original is
-  left as it is.
+- **Transport and shortcuts:** buttons beside Play and keyboard shortcuts match the main player: **Space** plays or
+  pauses, **Home** returns to the start of the active loop, selected target box, or take, **End** jumps to the end,
+  **Left / Right** arrows jump back or forward 10 seconds (**Shift + Arrow** for 2-second steps), and **Up / Down**
+  arrows adjust volume. Clicking anywhere on the **Taken out** bar jumps straight to that spot in the song.
+- **The spectrogram** shows the version you are hearing, with the **Taken out** strip under it marking where the most
+  was taken out. Its channel, frequency scale, range, floor and colors can be changed. In **Loop** mode, drag across
+  the spectrogram to loop a stretch: the loop follows the settings live as you change them, and the picture zooms in on
+  it. **Whole song** clears the loop.
+- Refine works on the take as it was rendered, before mastering and normalizing. The take keeps its slider and target
+  settings, and its **R** is lit while it has them.
+- **Keep as a new take** renders the full take on the server with the exact same fixes and targeted cuts, adds it beside
+  the original, and closes Refine. The original is left as it is.
 
-Refine is signal processing on the CPU: nothing is downloaded, and it needs no GPU.
+Live auditioning and spectrogram redraws run in browser WebAssembly on the CPU (falling back to the server over plain
+remote HTTP); nothing extra is downloaded, and Refine needs no GPU.
 
 ---
 

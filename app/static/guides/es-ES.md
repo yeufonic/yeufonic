@@ -394,6 +394,8 @@ etiqueta sin líneas debajo, como `[Interlude]`, es un pasaje instrumental.
 
   Cada módulo se pliega a su barra con la flecha de su izquierda, y la toma recuerda cuáles están plegados. Los mandos y faders se ajustan haciendo clic y arrastrando en vertical (**Mayús** para control fino, doble clic para restablecer), de modo que el desplazamiento con dos dedos en el trackpad siempre recorre el rack con limpieza.
 
+  **Motor DSP (`WEBAUDIO | WASM`).** El selector de la cabecera del rack viene en **WASM** por defecto y ejecuta toda la cadena de mastering (ecualizador 1073 y paramétrico de 7 bandas en 64 bits con sobremuestreo 2x, compresor FET 76-LN de latencia cero, 501 Chorus Echo, ampliador estéreo vintage, reverb algorítmica 480L y limitador brickwall true-peak 670 con sobremuestreo 4x y medición LUFS y true-peak ITU-R BS.1770-4) dentro de una única pasada AudioWorklet en Rust WebAssembly. Puedes volver a **WEBAUDIO** en cualquier momento para comparar; sobre HTTP remoto sin cifrar (donde los navegadores desactivan AudioWorklet), el rack recurre automáticamente a Web Audio.
+
   **El ecualizador paramétrico.** Cada una de sus siete bandas es un punto en la gráfica:
 
   - Arrastra un punto en horizontal para su frecuencia, y arriba o abajo para su ganancia.
@@ -1400,25 +1402,39 @@ zip. En cualquier conjunto de stems terminado que incluya un stem `instruments`,
 
 Un render neuronal puede dejar artefactos en su sonido: chirridos y gorjeos cortos, un silbido fino sobre toda la
 canción, un brillo vidrioso en los agudos, un manto de siseo. **Refinar** los quita de una toma. Ábrelo con el botón
-**R** de la tarjeta de la toma, la **R** junto a la **J** en el reproductor, o la tecla **R**.
+**R** de la tarjeta de la toma, la **R** junto a la **J** en el reproductor, o la tecla **R**. Si esa toma ya está
+sonando en el reproductor principal, Refinar toma el relevo de la reproducción sin cortes en la posición actual.
 
 - **De oído:** activa los problemas que oyes y ajusta cuánto actúa cada corrección. Por encima del 100 % una corrección
   va más allá de lo previsto, para que oigas lo que atrapa. **Canción completa** tiene cuatro preajustes, Suave,
   Equilibrado, Firme y Extremo, que fijan los controles de De oído para afinarlos después.
+- **Cortes dirigidos:** para quitar un tono molesto o una resonancia en un tramo y una banda de frecuencias concretos sin
+  tocar el resto de la mezcla, cambia la píldora de herramienta sobre el espectrograma de **Bucle** a **Seleccionar** (o
+  mantén **Mayús** y arrastra en cualquier momento) y dibuja un rectángulo encima. Se pueden colocar hasta 16 recuadros
+  objetivo por toma. Arrastra cualquier borde de un recuadro en el espectrograma para ajustar sus límites de frecuencia o
+  de tiempo, arrastra el propio rectángulo para recolocarlo mientras escuchas en directo, o afina los valores exactos de
+  **Lo / Hi Hz**, **Profundidad** (0 a -36 dB), **Todos** (aplicar a toda la canción en lugar de solo al tramo de tiempo
+  dibujado) y los interruptores de encendido/apagado en la lista **Cortes dirigidos** de la barra lateral.
 - **Original, Refinado y Quitado** (teclas 1, 2 y 3) suenan a la par, así que cambiar entre ellos es instantáneo.
   Quitado es solo lo que se quitó: si la voz o la batería se oyen claras en él, las correcciones son demasiado fuertes.
   **Mismo volumen** reproduce Original y Refinado al mismo nivel, y **Subir Quitado** reproduce Quitado 12 dB más alto.
   En una toma con mastering, **Con el mastering** reproduce Original y Refinado a través de su rack de mastering.
-- **El espectrograma** muestra la versión que oyes, con una franja debajo que marca dónde se quitó más. Su canal, escala
-  de frecuencias, rango, suelo y colores se pueden cambiar. Arrastra sobre él para repetir un tramo en bucle: el bucle
-  sigue los ajustes mientras los cambias, y la imagen se acerca a él. **Canción completa** vuelve atrás.
-- Toda la canción se refina de nuevo poco después de que los ajustes dejen de cambiar. Refinar trabaja sobre la toma
-  tal como se renderizó, antes del mastering y la normalización. La toma guarda sus ajustes, y su **R** se ilumina
-  mientras los tenga.
-- **Guardar como toma nueva** añade el sonido refinado como toma nueva junto a la original y cierra Refinar. La original
-  queda como está.
+- **Transporte y atajos:** los botones junto a Reproducir y los atajos de teclado coinciden con los del reproductor
+  principal: **Espacio** reproduce o pausa, **Inicio** vuelve al principio del bucle activo, del recuadro seleccionado o
+  de la toma, **Fin** salta al final, las flechas **Izquierda / Derecha** retroceden o avanzan 10 segundos (**Mayús +
+  Flecha** en pasos de 2 segundos) y las flechas **Arriba / Abajo** ajustan el volumen. Hacer clic en cualquier punto de
+  la barra **Quitado** salta directo a ese punto de la canción.
+- **El espectrograma** muestra la versión que oyes, con la franja **Quitado** debajo que marca dónde se quitó más. Su
+  canal, escala de frecuencias, rango, suelo y colores se pueden cambiar. En modo **Bucle**, arrastra sobre el
+  espectrograma para repetir un tramo en bucle: el bucle sigue los ajustes en directo mientras los cambias, y la imagen
+  se acerca a él. **Canción completa** limpia el bucle.
+- Refinar trabaja sobre la toma tal como se renderizó, antes del mastering y la normalización. La toma guarda sus
+  controles deslizantes y sus cortes dirigidos, y su **R** se ilumina mientras los tenga.
+- **Guardar como toma nueva** renderiza la toma completa en el servidor exactamente con las mismas correcciones y cortes
+  dirigidos, la añade junto a la original y cierra Refinar. La original queda como está.
 
-Refinar es procesamiento de señal en la CPU: no se descarga nada, y no necesita GPU.
+La escucha en directo y el redibujado del espectrograma se ejecutan en WebAssembly en la CPU del navegador (con respaldo
+en el servidor sobre HTTP remoto sin cifrar); no se descarga nada adicional, y Refinar no necesita GPU.
 
 ---
 

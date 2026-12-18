@@ -394,6 +394,8 @@ Tag ohne Zeilen darunter, wie `[Interlude]`, ist eine instrumentale Passage.
 
   Jedes Modul klappt mit dem Pfeil links auf seine Leiste zusammen, und der Take merkt sich, welche eingeklappt sind. Drehregler und Fader werden durch vertikales Klicken und Ziehen eingestellt (**Umschalt** für Feinsteuerung, Doppelklick zum Zurücksetzen), damit Zwei-Finger-Scrollen auf dem Trackpad immer sauber durch das Rack scrollt.
 
+  **DSP-Engine (`WEBAUDIO | WASM`).** Der Schalter in der Kopfzeile des Racks steht standardmäßig auf **WASM**, das den kompletten Mastering-Kanalzug (2x-überabgetasteter 64-Bit-1073- und 7-Band-EQ, latenzfreier 76-LN-FET-Kompressor, 501 Chorus Echo, Vintage Stereo-Imager, algorithmischer 480L-Hall sowie 4x-überabgetasteter 670-True-Peak-Brickwall-Limiter mit LUFS- und True-Peak-Messung nach ITU-R BS.1770-4) in einem einzigen Rust-WebAssembly-AudioWorklet-Durchgang ausführt. Du kannst jederzeit zum Vergleichen zurück auf **WEBAUDIO** schalten; über unverschlüsseltes Remote-HTTP (wo Browser AudioWorklet deaktivieren) fällt das Rack automatisch auf Web Audio zurück.
+
   **Der parametrische Equalizer.** Jedes seiner sieben Bänder ist ein Punkt im Diagramm:
 
   - Ziehe einen Punkt seitwärts für seine Frequenz und nach oben oder unten für seine Verstärkung.
@@ -1403,25 +1405,38 @@ Zip herunterladen. Klicke bei jedem fertigen Stem-Satz mit einem `instruments`-S
 
 Ein neuronaler Render kann Artefakte in seinem Klang hinterlassen: kurzes Quietschen und Zirpen, ein dünnes Pfeifen über
 dem ganzen Song, ein gläsernes Schimmern in den Höhen, einen Rauschschleier. **Verfeinern** entfernt sie aus einem Take.
-Öffne es mit der Schaltfläche **R** auf der Karte des Takes, dem **R** neben **J** im Player oder der Taste **R**.
+Öffne es mit der Schaltfläche **R** auf der Karte des Takes, dem **R** neben **J** im Player oder der Taste **R**. Wenn
+dieser Take bereits im Hauptplayer läuft, übernimmt Verfeinern die Wiedergabe nahtlos an der aktuellen Position.
 
 - **Nach Gehör:** Schalte die Probleme ein, die du hörst, und stelle ein, wie stark jede Korrektur wirkt. Über 100 % geht
   eine Korrektur weiter als vorgesehen, damit du hörst, was sie erfasst. **Ganzer Song** hat vier Voreinstellungen, Sanft, Ausgewogen, Fest und Extrem, die die Regler unter Nach Gehör setzen, zum Feinabstimmen.
+- **Gezielte Absenkungen:** Um einen störenden Ton oder eine Resonanz in einem bestimmten Zeitabschnitt und Frequenzband
+  zu entfernen, ohne den Rest des Mixes anzutasten, schalte die Werkzeug-Pille über dem Spektrogramm von **Schleife** auf
+  **Zielbereich** um (oder halte jederzeit **Umschalt** gedrückt und ziehe) und ziehe ein Rechteck darüber auf. Pro Take
+  lassen sich bis zu 16 Zielbereiche setzen. Ziehe eine beliebige Kante eines Rahmens im Spektrogramm, um Frequenz- oder
+  Zeitgrenzen anzupassen, ziehe das Rechteck selbst, um es beim Live-Abhören zu verschieben, oder stelle exakte
+  **Lo / Hi Hz**, **Tiefe** (0 bis -36 dB), **Alle** (auf den ganzen Song statt nur den aufgezogenen Zeitbereich anwenden)
+  und Ein-/Aus-Schalter in der Liste **Gezielte Absenkungen** in der Seitenleiste fein ein.
 - **Original, Verfeinert und Entfernt** (Tasten 1, 2 und 3) laufen synchron, sodass das Umschalten sofort geht. Entfernt
   ist nur das, was herausgenommen wurde: Sind Stimme oder Schlagzeug darin deutlich, sind die Korrekturen zu stark.
   **Gleiche Lautheit** spielt Original und Verfeinert gleich laut, **Entfernt anheben** spielt Entfernt 12 dB lauter.
   Bei einem Take mit Mastering spielt **Mit Mastering** Original und Verfeinert über sein Mastering-Rack.
-- **Das Spektrogramm** zeigt die Fassung, die du hörst, mit einem Streifen darunter, der markiert, wo am meisten
-  entfernt wurde. Kanal, Frequenzskala, Bereich, Untergrenze und Farben lassen sich ändern. Ziehe darüber, um einen
-  Abschnitt als Schleife zu spielen: Die Schleife folgt den Einstellungen, während du sie änderst, und das Bild zoomt
-  auf sie. **Ganzer Song** führt zurück.
-- Der ganze Song wird kurz nach der letzten Änderung der Einstellungen neu verfeinert. Verfeinern arbeitet mit dem Take,
-  wie er gerendert wurde, vor Mastering und Normalisieren. Der Take behält seine Einstellungen, und sein **R** leuchtet,
-  solange er welche hat.
-- **Als neuen Take behalten** legt den verfeinerten Klang als neuen Take neben das Original und schließt Verfeinern. Das
-  Original bleibt, wie es ist.
+- **Transport und Tastenkürzel:** Die Schaltflächen neben Abspielen und die Tastenkürzel entsprechen dem Hauptplayer:
+  **Leertaste** startet oder pausiert, **Pos1** springt an den Anfang der aktiven Schleife, des gewählten Zielbereichs
+  oder des Takes, **Ende** springt ans Ende, **Pfeil links / rechts** springen 10 Sekunden zurück oder vor
+  (**Umschalt + Pfeil** in 2-Sekunden-Schritten), und **Pfeil hoch / runter** regeln die Lautstärke. Ein Klick auf eine
+  beliebige Stelle der Leiste **Entfernt** springt direkt zu dieser Stelle im Song.
+- **Das Spektrogramm** zeigt die Fassung, die du hörst, mit dem Streifen **Entfernt** darunter, der markiert, wo am
+  meisten entfernt wurde. Kanal, Frequenzskala, Bereich, Untergrenze und Farben lassen sich ändern. Ziehe im Modus
+  **Schleife** über das Spektrogramm, um einen Abschnitt als Schleife zu spielen: Die Schleife folgt den Einstellungen
+  live, während du sie änderst, und das Bild zoomt auf sie. **Ganzer Song** hebt die Schleife auf.
+- Verfeinern arbeitet mit dem Take, wie er gerendert wurde, vor Mastering und Normalisieren. Der Take behält seine Regler-
+  und Zielbereichs-Einstellungen, und sein **R** leuchtet, solange er welche hat.
+- **Als neuen Take behalten** rendert den kompletten Take mit genau denselben Korrekturen und gezielten Absenkungen auf
+  dem Server, legt ihn neben das Original und schließt Verfeinern. Das Original bleibt, wie es ist.
 
-Verfeinern ist Signalverarbeitung auf der CPU: Es wird nichts heruntergeladen, und es braucht keine GPU.
+Live-Vorhören und Spektrogramm-Neuzeichnungen laufen im Browser über WebAssembly auf der CPU (bei unverschlüsseltem
+Remote-HTTP mit Fallback auf den Server); es wird nichts zusätzlich heruntergeladen, und Verfeinern braucht keine GPU.
 
 ---
 

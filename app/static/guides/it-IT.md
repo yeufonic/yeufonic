@@ -393,6 +393,8 @@ tag senza righe sotto, come `[Interlude]`, è un passaggio strumentale.
 
   Ogni modulo si ripiega sulla sua barra con la freccia a sinistra, e il take ricorda quali sono ripiegati. Manopole e fader si regolano facendo clic e trascinando in verticale (**Maiusc** per il controllo fine, doppio clic per ripristinare), così lo scorrimento a due dita sul trackpad scorre sempre il rack in modo pulito.
 
+  **Motore DSP (`WEBAUDIO | WASM`).** Il selettore nell'intestazione del rack è impostato per impostazione predefinita su **WASM**, che esegue l'intera catena di mastering (EQ 1073 e parametrico a 7 bande a 64 bit con oversampling 2x, compressore FET 76-LN a latenza zero, 501 Chorus Echo, Vintage Stereo Imager, riverbero algoritmico 480L e limiter brickwall true-peak 670 con oversampling 4x e misurazione LUFS e true-peak ITU-R BS.1770-4) in un singolo passaggio AudioWorklet Rust WebAssembly. Puoi tornare a **WEBAUDIO** in qualsiasi momento per confrontare; su HTTP remoto in chiaro (dove i browser disattivano AudioWorklet), il rack ripiega automaticamente su Web Audio.
+
   **L'equalizzatore parametrico.** Ognuna delle sue sette bande è un punto sul grafico:
 
   - Trascina un punto in orizzontale per la frequenza, e in su o in giù per il guadagno.
@@ -1399,27 +1401,40 @@ zip. Su qualsiasi set di stem completato con uno stem `instruments`, fai clic su
 
 Un render neurale può lasciare artefatti nel suono: brevi squittii e cinguettii, un fischio sottile su tutta la canzone,
 un luccichio vetroso negli acuti, un velo di fruscio. **Rifinisci** li toglie da un take. Aprilo con il pulsante **R**
-sulla scheda del take, la **R** accanto alla **J** nel lettore, o il tasto **R**.
+sulla scheda del take, la **R** accanto alla **J** nel lettore, o il tasto **R**. Se quel take è già in riproduzione nel
+lettore principale, Rifinisci prende in carico la riproduzione senza interruzioni dalla posizione corrente.
 
 - **A orecchio:** attiva i problemi che senti e regola quanto agisce ogni correzione. Oltre il 100% una correzione va
   più in là del previsto, così senti cosa prende. **Brano completo** ha quattro preset, Delicata, Bilanciato, Salda ed Estrema,
   che impostano i cursori di A orecchio da rifinire poi.
+- **Tagli mirati:** per rimuovere un tono fastidioso o una risonanza in un tratto e una banda di frequenze specifici
+  senza toccare il resto del mix, sposta la pillola dello strumento sopra lo spettrogramma da **Loop** ad **Area** (oppure
+  tieni premuto **Maiusc** e trascina in qualsiasi momento) e disegna un rettangolo sopra. Si possono inserire fino a 16
+  riquadri mirati per take. Trascina qualsiasi bordo di un riquadro sullo spettrogramma per ridimensionarne i limiti di
+  frequenza o di tempo, trascina il rettangolo stesso per riposizionarlo mentre ascolti dal vivo, oppure regola con
+  precisione **Lo / Hi Hz**, **Profondità** (da 0 a -36 dB), **Tutti** (applica all’intero brano anziché solo
+  all’intervallo di tempo tracciato) e gli interruttori on/off nell’elenco **Tagli mirati** nella barra laterale.
 - **Originale, Rifinito e Rimosso** (tasti 1, 2 e 3) suonano in sincronia, quindi passare dall’uno all’altro è
   immediato. Rimosso è solo ciò che è stato tolto: se voce o batteria vi si sentono chiaramente, le correzioni sono
   troppo forti. **Stessa intensità** riproduce Originale e Rifinito allo stesso livello, e **Alza Rimosso** riproduce
   Rimosso 12 dB più forte. Su un take con mastering, **Con il mastering** riproduce Originale e Rifinito attraverso il
   suo rack di mastering.
-- **Lo spettrogramma** mostra la versione che stai ascoltando, con una striscia sotto che segna dove è stato tolto di
-  più. Canale, scala delle frequenze, intervallo, soglia e colori si possono cambiare. Trascina sopra per mettere in
-  loop un tratto: il loop segue le impostazioni mentre le cambi, e l’immagine si ingrandisce su di esso. **Brano completo**
-  torna indietro.
-- Tutta la canzone viene rifinita di nuovo poco dopo che le impostazioni smettono di cambiare. Rifinisci lavora sul take
-  così come è stato renderizzato, prima del mastering e della normalizzazione. Il take conserva le sue impostazioni, e
-  la sua **R** è accesa finché ne ha.
-- **Tieni come nuovo take** aggiunge il suono rifinito come nuova take accanto all’originale e chiude Rifinisci.
-  L’originale resta com’è.
+- **Trasporto e scorciatoie:** i pulsanti accanto a Riproduci e le scorciatoie da tastiera corrispondono al lettore
+  principale: **Spazio** riproduce o mette in pausa, **Inizio** torna all’inizio del loop attivo, del riquadro selezionato
+  o del take, **Fine** salta alla fine, le frecce **Sinistra / Destra** saltano indietro o avanti di 10 secondi
+  (**Maiusc + Freccia** a passi di 2 secondi) e le frecce **Su / Giù** regolano il volume. Cliccando in qualsiasi punto
+  della barra **Tolto** si salta direttamente a quel punto del brano.
+- **Lo spettrogramma** mostra la versione che stai ascoltando, con la striscia **Tolto** sotto che segna dove è stato
+  tolto di più. Canale, scala delle frequenze, intervallo, soglia e colori si possono cambiare. In modalità **Loop**,
+  trascina sullo spettrogramma per mettere in loop un tratto: il loop segue le impostazioni dal vivo mentre le cambi, e
+  l’immagine si ingrandisce su di esso. **Brano completo** rimuove il loop.
+- Rifinisci lavora sul take così come è stato renderizzato, prima del mastering e della normalizzazione. Il take conserva
+  le impostazioni dei cursori e dei tagli mirati, e la sua **R** è accesa finché ne ha.
+- **Tieni come nuovo take** renderizza l’intero take sul server con esattamente le stesse correzioni e gli stessi tagli
+  mirati, lo aggiunge accanto all’originale e chiude Rifinisci. L’originale resta com’è.
 
-Rifinisci è elaborazione del segnale sulla CPU: non si scarica nulla, e non serve una GPU.
+L’ascolto dal vivo e il ridisegno dello spettrogramma girano in WebAssembly nel browser sulla CPU (con ripiego sul server
+su HTTP remoto in chiaro); non viene scaricato nulla di extra, e Rifinisci non richiede una GPU.
 
 ---
 
