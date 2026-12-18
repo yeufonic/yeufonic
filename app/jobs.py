@@ -4528,7 +4528,8 @@ def cancel_stems(item: dict) -> None:
 
 VOICE_POLL_SECONDS = 5.0
 VOICE_CONVERT_TIMEOUT = 900
-VOICE_TRAIN_TIMEOUT = 6 * 3600
+VOICE_TRAIN_STALL_TIMEOUT = 60 * 60
+VOICE_TRAIN_TIMEOUT = 48 * 3600
 
 
 async def voice_service() -> dict:
@@ -4644,7 +4645,14 @@ async def run_voice_train(persona_id: str) -> None:
                     detail = res.json().get("error") or ""
                 raise RuntimeError(detail or f"voice service answered {res.status_code}")
             job = res.json()["job"]
-            while time.time() - started < VOICE_TRAIN_TIMEOUT:
+            last_activity = started
+            last_marker = None
+            while True:
+                now = time.time()
+                if now - last_activity >= VOICE_TRAIN_STALL_TIMEOUT or now - started >= VOICE_TRAIN_TIMEOUT:
+                    with contextlib.suppress(Exception):
+                        await client.post(f"{config.VOICE_URL}/jobs/{job}/stop")
+                    raise TimeoutError("training took too long")
                 await asyncio.sleep(VOICE_POLL_SECONDS)
                 stopped = persona_id in CANCELLED or CURRENT.get("id") != persona_id
                 if stopped or not persona.one(persona_id):
@@ -4656,6 +4664,10 @@ async def run_voice_train(persona_id: str) -> None:
                     log.info("Training the recorded voice '%s' was stopped", record["name"])
                     return
                 state = (await client.get(f"{config.VOICE_URL}/jobs/{job}")).json()
+                marker = (state.get("stage"), state.get("progress"), state.get("activity"))
+                if marker != last_marker:
+                    last_marker = marker
+                    last_activity = time.time()
                 CURRENT["progress"] = state.get("progress")
                 _log_voice_step(record["name"], state, said)
                 persona.training(persona_id, float(state.get("progress") or 0.0))
@@ -4663,8 +4675,6 @@ async def run_voice_train(persona_id: str) -> None:
                     raise RuntimeError(state.get("error") or "training failed")
                 if state.get("state") == "done":
                     break
-            else:
-                raise TimeoutError("training took too long")
         model = persona.model_file(persona_id)
         if not model.is_file():
             raise RuntimeError("training finished without a model")

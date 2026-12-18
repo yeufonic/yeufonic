@@ -448,3 +448,39 @@ def test_prune_bad_clips_removes_nan_inf_and_silent_wavs(server, tmp_path):
     assert not (d / "0_0_2.wav").exists()
     assert not (d / "0_0_3.wav").exists()
 
+
+def test_terminate_proc_kills_child_process_tree(server, tmp_path):
+    """Stopping a training step kills both the launcher process and any child subprocess it spawned."""
+    import os
+    import subprocess
+    import sys
+    import time
+
+    if os.name == "nt":
+        pytest.skip("POSIX process-group check")
+    child_pid_file = tmp_path / "child.pid"
+    child_term_file = tmp_path / "child.term"
+    child_code = (
+        "import pathlib, signal, sys, time\n"
+        f"signal.signal(signal.SIGTERM, lambda *_: (pathlib.Path({str(child_term_file)!r}).write_text('term'), sys.exit(0)))\n"
+        f"pathlib.Path({str(child_pid_file)!r}).write_text(str(__import__('os').getpid()))\n"
+        "time.sleep(60)\n"
+    )
+    script = (
+        "import subprocess, sys\n"
+        f"p = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "p.wait()\n"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", script], start_new_session=True)
+    deadline = time.monotonic() + 5.0
+    while not child_pid_file.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert child_pid_file.exists()
+
+    server._terminate_proc(proc, force=False)
+    proc.wait(timeout=5)
+    end = time.monotonic() + 3.0
+    while not child_term_file.exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    assert child_term_file.exists() and child_term_file.read_text() == "term"
+

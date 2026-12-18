@@ -255,3 +255,96 @@ def test_voice_trainer_setting_prompts_upfront_when_refinegan_weights_are_missin
     monkeypatch.setattr(main.httpx, "AsyncClient", real_client)
     monkeypatch.setattr(jobs.httpx, "AsyncClient", real_client)
     client.put("/api/settings", json={"key": "voice.trainer", "value": "hifigan"})
+
+
+def test_voice_training_uses_stall_timeout_and_stops_service_on_stall(client, monkeypatch, tmp_path):
+    """Active progress runs past the stall window; a genuine stall stops the voice service before failing."""
+    import asyncio
+    from app import config, jobs, persona
+
+    clock = {"now": 1000.0}
+
+    def fake_time():
+        return clock["now"]
+
+    async def fake_sleep(seconds):
+        clock["now"] += 40.0
+
+    monkeypatch.setattr(jobs.time, "time", fake_time)
+    monkeypatch.setattr(jobs.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(jobs, "VOICE_POLL_SECONDS", 0.01)
+    monkeypatch.setattr(jobs, "VOICE_TRAIN_STALL_TIMEOUT", 100.0)
+    monkeypatch.setattr(jobs, "VOICE_TRAIN_TIMEOUT", 10000.0)
+    monkeypatch.setattr(config, "VOICE_URL", "http://voice")
+
+    async def fake_free():
+        return None
+
+    monkeypatch.setattr(jobs.ENGINE, "free", fake_free)
+
+    class FakeResp:
+        def __init__(self, code, data):
+            self.status_code = code
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    def run_case(states, write_model=False):
+        voice = persona.create("LongVoice")
+        vid = voice["id"]
+        src = tmp_path / f"{vid}.wav"
+        src.write_bytes(b"RIFF....")
+        persona.add_file(vid, src, "upload", "clip.wav", True)
+        calls = {"stops": [], "poll": 0}
+
+        class FakeClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def post(self, url, **kw):
+                if url.endswith("/stop"):
+                    calls["stops"].append(url)
+                    return FakeResp(200, {"stopping": True})
+                return FakeResp(200, {"job": f"job-{vid}"})
+
+            async def get(self, url, **kw):
+                if url.endswith("/health"):
+                    return FakeResp(200, {"ok": True})
+                idx = min(calls["poll"], len(states) - 1)
+                calls["poll"] += 1
+                st = states[idx]
+                if st.get("state") == "done" and write_model:
+                    persona.model_file(vid).parent.mkdir(parents=True, exist_ok=True)
+                    persona.model_file(vid).write_bytes(b"weights")
+                return FakeResp(200, st)
+
+        monkeypatch.setattr(jobs.httpx, "AsyncClient", lambda **kw: FakeClient())
+        persona.training(vid, 0.0)
+        clock["now"] = 1000.0
+        asyncio.run(jobs.run_voice_train(vid))
+        rec = persona.one(vid)
+        persona.delete(vid)
+        return rec, calls
+
+    # 5 polls * 40s = 200s (> 100s stall window), but activity keeps advancing so it succeeds.
+    rec_ok, calls_ok = run_case([
+        {"state": "running", "stage": "training", "progress": 0.2, "activity": 100},
+        {"state": "running", "stage": "training", "progress": 0.2, "activity": 200},
+        {"state": "running", "stage": "training", "progress": 0.3, "activity": 300},
+        {"state": "running", "stage": "training", "progress": 0.5, "activity": 400},
+        {"state": "done", "stage": "training", "progress": 1.0, "activity": 500},
+    ], write_model=True)
+    assert rec_ok["state"] == "ready"
+    assert calls_ok["stops"] == []
+
+    # Stalled at the exact same marker for >= 100s -> fails AND stops the voice service job.
+    rec_stall, calls_stall = run_case([
+        {"state": "running", "stage": "training", "progress": 0.2, "activity": 100},
+    ])
+    assert rec_stall["state"] == "failed"
+    assert rec_stall["error"] == "training took too long"
+    assert len(calls_stall["stops"]) == 1 and calls_stall["stops"][0].endswith("/stop")

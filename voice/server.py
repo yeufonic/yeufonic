@@ -25,6 +25,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -277,6 +278,29 @@ def needed() -> dict:
     return {name: path.exists() for name, path in files.items()}
 
 
+def _terminate_proc(proc: subprocess.Popen, force: bool = False) -> None:
+    """Terminate a voice subprocess and all of its child processes (Applio core.py spawns train.py / extract.py)."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL if force else signal.SIGTERM)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        proc.kill() if force else proc.terminate()
+    except OSError:
+        pass
+
+
 def run(args: list[str], job: dict | None = None, log: Path | None = None) -> None:
     """One voice-service subprocess step.  Its output goes to the job's log, which training reads its epoch from."""
     if job is not None and job.get("stop"):
@@ -290,10 +314,27 @@ def run(args: list[str], job: dict | None = None, log: Path | None = None) -> No
     env["APPLIO_LOGS_DIR"] = str(LOGS)
     env.setdefault("APPLIO_CONFIG_DIR", _DEFAULT_CFG_DIR)
     out = open(log, "a", encoding="utf-8") if log else subprocess.DEVNULL
+    popen_kw = {"start_new_session": True} if os.name != "nt" else {}
     try:
-        proc = subprocess.Popen([PY, *args], cwd=RVC, env=env, stdout=out, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen([PY, *args], cwd=RVC, env=env, stdout=out, stderr=subprocess.STDOUT, **popen_kw)
         RUNNING.update(job=job, proc=proc)
-        proc.wait()
+        stopped_at: float | None = None
+        while True:
+            try:
+                proc.wait(timeout=5)
+                break
+            except subprocess.TimeoutExpired:
+                if job is not None and log is not None:
+                    try:
+                        job["activity"] = int(log.stat().st_size)
+                    except OSError:
+                        pass
+                if job is not None and job.get("stop"):
+                    if stopped_at is None:
+                        stopped_at = time.monotonic()
+                        _terminate_proc(proc, force=False)
+                    elif time.monotonic() - stopped_at >= 5.0:
+                        _terminate_proc(proc, force=True)
     finally:
         RUNNING.clear()
         if log:
@@ -1422,7 +1463,7 @@ class Handler(BaseHTTPRequestHandler):
                 job["state"] = "stopped"
             proc = RUNNING.get("proc") if RUNNING.get("job") is job else None
             if proc is not None:
-                proc.terminate()
+                _terminate_proc(proc, force=False)
             return self._send(200, {"stopping": True})
         if self.path == "/audition/free":
             with LOCK:
