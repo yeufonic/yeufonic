@@ -37,6 +37,11 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## 0.0.93 (2026-12-18)
+
+- **Lighter Mastering Rack DSP routing.** Bypassed rack modules (501 Chorus Echo, 480L Mastering Reverb, 3D Space, Compressor, Imager, and Limiter) and inactive wet chains now disconnect from the Web Audio graph and release idle convolver buffers, and unmastered takes avoid initializing an `AudioContext` until needed.
+- **Activity-based voice training timeout and clean cancellation.** Replaced the fixed 6-hour recorded-voice training timeout with a 60-minute stall timeout driven by live stage, progress, and log activity so long runs keep their progress pill active, and ensured stopping or timing out cleanly terminates the entire trainer subprocess tree.
+
 ## 0.0.92 (2026-12-17)
 
 - **Mastering Rack: separate Vocal Bus with live Vocal / Backing balance.** Added a **Master | Vocal** bus switcher with horizontal console faders to the Vintage Mastering Rack so you can process the vocal through its own channel strip (1073 EQ, Parametric EQ, 76-LN Compressor, 501 Chorus Echo, 480L Reverb, and 670 Limiter) and adjust **Vocal level** (-12 to +12 dB), **Backing** (-12 to +6 dB), and live-only **Solo** (never baked into exports) in real time, with 6 vocal factory presets, user vocal presets, and full offline WAV/FLAC export parity. Recorded-voice takes now keep their pre-mix `voice/vocal.flac` and `voice/backing.flac` halves by default (`VOICE_KEEP_PARTS=1`, reclaimable under **Settings -> Storage** without affecting harmony exports); older takes and regular sung takes fall back to finished stem sets (with RoFormer's exact `mix - vocal` residual preserving mix quality) or offer one-click stem separation.
