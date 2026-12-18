@@ -6,12 +6,14 @@
 //! Zero heap allocations occur inside `dsp_process`.
 
 pub mod comp;
+pub mod echo;
 pub mod eq;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
 
 use comp::Comp76;
+use echo::Echo501;
 use eq::{EqEngine, FilterKind};
 use limiter::Limiter670;
 use lufs::LufsMeter;
@@ -442,6 +444,150 @@ pub unsafe extern "C" fn comp_process(ptr: *mut CompDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         let n = (frames as usize).min(MAX_BLOCK_FRAMES);
         eng.comp
+            .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
+    }
+}
+
+// ------------------------------------------------------------- Phase 4: 501 Chorus Echo C-ABI
+
+pub struct EchoDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    echo: Echo501,
+}
+
+impl EchoDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            echo: Echo501::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn echo_create(sample_rate: f32) -> *mut EchoDsp {
+    Box::into_raw(Box::new(EchoDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_destroy(ptr: *mut EchoDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_reset(ptr: *mut EchoDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.echo.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_in_l(ptr: *mut EchoDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_in_r(ptr: *mut EchoDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_out_l(ptr: *mut EchoDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_out_r(ptr: *mut EchoDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn echo_set_params(
+    ptr: *mut EchoDsp,
+    enabled: i32,
+    direct_sig: i32,
+    chorus_on: i32,
+    chorus_intensity: f32,
+    tape_on: i32,
+    h1_sec: f32,
+    h2_sec: f32,
+    h3_sec: f32,
+    h4_sec: f32,
+    m1: f32,
+    m2: f32,
+    m3: f32,
+    m4: f32,
+    fb_gain: f32,
+    echo_wet: f32,
+    spring_ret: f32,
+    bass_db: f32,
+    treble_db: f32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.echo.set_params(
+            enabled != 0,
+            direct_sig != 0,
+            chorus_on != 0,
+            chorus_intensity,
+            tape_on != 0,
+            h1_sec,
+            h2_sec,
+            h3_sec,
+            h4_sec,
+            m1,
+            m2,
+            m3,
+            m4,
+            fb_gain,
+            echo_wet,
+            spring_ret,
+            bass_db,
+            treble_db,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_level_db(ptr: *mut EchoDsp) -> f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.echo.level_db()
+    } else {
+        -60.0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn echo_process(ptr: *mut EchoDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.echo
             .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
     }
 }

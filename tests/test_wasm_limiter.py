@@ -682,3 +682,152 @@ const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
     assert got["compWebWiredWhenWeb"] is True
     assert abs(got["dryGainWhenWeb"] - 0.5) < 1e-4
     assert abs(got["grVuWhenWeb"] - 3.5) < 1e-4
+
+
+def test_wasm_echo_501_dsp_and_ab_switch():
+    """Phase 4: verify compiled echo_* WASM exports (4-head tape echo, BBD chorus,
+    3-spring tank, Baxandall tone, CPU speed) and live WEBAUDIO | WASM A/B routing."""
+    rack_src = RACK_JS.read_text(encoding="utf-8")
+    assert 'id="echo-engine-switch"' in rack_src
+    assert "yeufonic-rack-echo" in WORKLET_PATH.read_text(encoding="utf-8")
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{}});
+  const exp = instance.exports;
+  const sr = 48000;
+  const h = exp.echo_create(sr);
+
+  function views() {{
+    const buf = exp.memory.buffer;
+    return {{
+      inL: new Float32Array(buf, exp.echo_in_l(h), 512),
+      inR: new Float32Array(buf, exp.echo_in_r(h), 512),
+      outL: new Float32Array(buf, exp.echo_out_l(h), 512),
+      outR: new Float32Array(buf, exp.echo_out_r(h), 512),
+    }};
+  }}
+
+  // 1. Tape echo 100 ms + repeat decay (kill-dry)
+  exp.echo_set_params(h, 1, 0, 0, 0, 1, 0.10, 0.20, 0.30, 0.90, 1.0, 0, 0, 0, 0.6, 0.8, 0.0, 0, 0, 1);
+  const outL = new Float32Array(24000);
+  for (let start = 0; start < 24000; start += 128) {{
+    const v = views();
+    v.inL.fill(0, 0, 128); v.inR.fill(0, 0, 128);
+    if (start === 0) {{
+      for (let i = 0; i < 48; i++) {{
+        const s = 0.7 * Math.sin(2 * Math.PI * 1000 * i / sr);
+        v.inL[i] = s; v.inR[i] = s;
+      }}
+    }}
+    exp.echo_process(h, 128);
+    const n = Math.min(128, 24000 - start);
+    outL.set(views().outL.subarray(0, n), start);
+  }}
+  let pEcho1 = 0, pEcho2 = 0;
+  for (let i = 4700; i < 5100; i++) pEcho1 = Math.max(pEcho1, Math.abs(outL[i]));
+  for (let i = 9500; i < 9900; i++) pEcho2 = Math.max(pEcho2, Math.abs(outL[i]));
+
+  // 2. All sub-units active (BBD Chorus + 4-Head Tape + S on S + 3-Spring Tank + Tone) CPU benchmark (5s stereo)
+  exp.echo_set_params(h, 1, 1, 1, 0.6, 1, 0.12, 0.24, 0.36, 1.1, 0.62, 0.62, 0.62, 0.85, 0.55, 0.5, 0.45, 2.0, 3.0, 1);
+  const v2 = views();
+  for (let i = 0; i < 128; i++) {{ v2.inL[i] = 0.4 * Math.sin(i * 0.12); v2.inR[i] = v2.inL[i]; }}
+  const t0 = Date.now();
+  const blocks5s = Math.ceil((sr * 5) / 128);
+  for (let b = 0; b < blocks5s; b++) exp.echo_process(h, 128);
+  const echoCpu5sMs = Date.now() - t0;
+  const levelDb = exp.echo_level_db(h);
+  exp.echo_destroy(h);
+
+  // 3. Live A/B routing in rack.js: WASM disconnects Web Audio echo feedback cycle & spring convolver
+  class FakeParam {{ constructor(v) {{ this.value = v || 0; }} setTargetAtTime(v) {{ this.value = v; }} }}
+  class FakeNode {{
+    constructor(k) {{
+      this.kind = k; this.to = new Set();
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(d) {{ this.to.add(d); return d; }}
+    disconnect(d) {{ if (d) this.to.delete(d); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+  }}
+  class FakeAWN extends FakeNode {{ constructor(c, name, opts) {{ super('AWN:' + name); this.name = name; this.opts = opts; }} }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('g'); }}
+    createBiquadFilter() {{ return new FakeNode('bq'); }}
+    createDynamicsCompressor() {{ return new FakeNode('c'); }}
+    createWaveShaper() {{ return new FakeNode('ws'); }}
+    createDelay() {{ return new FakeNode('d'); }}
+    createOscillator() {{ return new FakeNode('o'); }}
+    createConvolver() {{ return new FakeNode('cv'); }}
+    createPanner() {{ return new FakeNode('p'); }}
+    createAnalyser() {{ return new FakeNode('a'); }}
+    createChannelSplitter() {{ return new FakeNode('sp'); }}
+    createChannelMerger() {{ return new FakeNode('mg'); }}
+    createBuffer(ch, len, sr) {{
+      const d = Array.from({{ length: ch }}, () => new Float32Array(len));
+      return {{ numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (i) => d[i] }};
+    }}
+  }}
+  const sb = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{ querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }} }},
+    AudioContext: FakeCtx, AudioWorkletNode: FakeAWN, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: () => null, setItem: () => {{}} }}
+  }};
+  sb.window = sb; sb.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sb);
+  const Rack = sb.window.Rack;
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  s.echo = Object.assign(Rack.defaultEcho(), {{
+    enabled: true, chorusOn: true, echoOn: true, repeatMode: 'repeat', intensity: 0.6,
+    echoVolume: 0.5, reverbVolume: 0.4, engine: 'wasm'
+  }});
+  const g = Rack.buildGraph(ctx, s);
+  await g.chain.ensureWasmEcho(s.echo, false);
+  g.chain.applySettings(s, true);
+  const wasmWired = g.chain.echoInSrc.to.has(g.chain.echoWasmNode);
+  const webFbWhenWasm = g.chain.echoFeedbackGain.to.has(g.chain.echoTapeIn);
+  const webSpringWhenWasm = g.chain.echoSpringReady;
+
+  s.echo.engine = 'webaudio';
+  g.chain.applySettings(s, true);
+  const wasmWiredWhenWeb = g.chain.echoInSrc.to.has(g.chain.echoWasmNode);
+  const webFbWhenWeb = g.chain.echoFeedbackGain.to.has(g.chain.echoTapeIn);
+  const webSpringWhenWeb = g.chain.echoSpringReady;
+
+  console.log(JSON.stringify({{
+    pEcho1, pEcho2, echoCpu5sMs, levelDb,
+    wasmWired, webFbWhenWasm, webSpringWhenWasm,
+    wasmWiredWhenWeb, webFbWhenWeb, webSpringWhenWeb
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert got["pEcho1"] > 0.2, f"First echo missing: {got['pEcho1']}"
+    assert 0.08 < got["pEcho2"] < got["pEcho1"], f"Second echo decay off: {got['pEcho2']} vs {got['pEcho1']}"
+    assert got["echoCpu5sMs"] < 500, f"5s stereo 501 Echo too slow: {got['echoCpu5sMs']} ms"
+    assert got["levelDb"] > -10.0, f"Echo input level telemetry off: {got['levelDb']}"
+    assert got["wasmWired"] is True
+    assert got["webFbWhenWasm"] is False
+    assert got["webSpringWhenWasm"] is False
+    assert got["wasmWiredWhenWeb"] is False
+    assert got["webFbWhenWeb"] is True
+    assert got["webSpringWhenWeb"] is True

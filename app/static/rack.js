@@ -886,7 +886,7 @@
     }
     var mode = Math.round(clamp(kept.mode, 1, 6, def.mode));
     var syncDiv = kept.syncDiv && ECHO_SYNC_MAP[kept.syncDiv] ? kept.syncDiv : def.syncDiv;
-    return {
+    var out = {
       enabled: Boolean(kept.enabled),
       directSig: kept.directSig === undefined ? def.directSig : Boolean(kept.directSig),
       chorusOn: kept.chorusOn === undefined ? def.chorusOn : Boolean(kept.chorusOn),
@@ -905,6 +905,10 @@
       bass: Math.round(clamp(kept.bass, -10, 10, def.bass) * 2) / 2,
       treble: Math.round(clamp(kept.treble, -10, 10, def.treble) * 2) / 2
     };
+    if (kept.engine === 'webaudio' || kept.engine === 'wasm') {
+      out.engine = kept.engine;
+    }
+    return out;
   }
 
   function echoActive(ec) {
@@ -1876,6 +1880,21 @@
       });
     }
 
+    function createEchoNode(ctx, mod, initialParams, offline) {
+      return new window.AudioWorkletNode(ctx, 'yeufonic-rack-echo', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        processorOptions: {
+          wasmModule: mod,
+          offline: Boolean(offline),
+          initialParams: initialParams || null
+        }
+      });
+    }
+
     function trimLeadingSamples(ctx, buffer, trimSamples) {
       var cut = Math.max(0, Math.floor(trimSamples || 0));
       if (!cut || !buffer || buffer.length <= cut) { return buffer; }
@@ -1898,9 +1917,48 @@
       createLimiterNode: createLimiterNode,
       createEqNode: createEqNode,
       createCompNode: createCompNode,
+      createEchoNode: createEchoNode,
       trimLeadingSamples: trimLeadingSamples
     };
   })();
+
+  function buildEchoWasmPayload(ec) {
+    var cfg = echoOf({ echo: ec });
+    var ecOn = echoActive(cfg);
+    var chOn = Boolean(ecOn && cfg.chorusOn && cfg.chorusIntensity > 0);
+    var tapeOn = Boolean(ecOn && (cfg.echoOn || cfg.sosOn) && cfg.echoVolume > 0);
+    var times = echoDelayTimes(cfg);
+    var m1 = (cfg.echoOn && (cfg.mode === 1 || cfg.mode === 4 || cfg.mode === 6))
+      ? (cfg.mode === 1 ? 1.0 : (cfg.mode === 4 ? 0.75 : 0.62)) : 0.0;
+    var m2 = (cfg.echoOn && (cfg.mode === 2 || cfg.mode === 5 || cfg.mode === 6))
+      ? (cfg.mode === 2 ? 1.0 : (cfg.mode === 5 ? 0.75 : 0.62)) : 0.0;
+    var m3 = (cfg.echoOn && (cfg.mode === 3 || cfg.mode === 4 || cfg.mode === 5 || cfg.mode === 6))
+      ? (cfg.mode === 3 ? 1.0 : (cfg.mode === 6 ? 0.62 : 0.75)) : 0.0;
+    var m4 = cfg.sosOn ? 0.85 : 0.0;
+    var fbGain = (tapeOn && cfg.repeatMode !== 'single')
+      ? Math.min(0.88, Math.pow(cfg.intensity, 1.15) * 0.88) : 0.0;
+    var sprOn = Boolean(ecOn && cfg.reverbVolume > 0);
+    return {
+      enabled: ecOn,
+      directSig: cfg.directSig !== false,
+      chorusOn: chOn,
+      chorusIntensity: cfg.chorusIntensity,
+      tapeOn: tapeOn,
+      h1: times.h1,
+      h2: times.h2,
+      h3: times.h3,
+      h4: times.h4,
+      m1: m1,
+      m2: m2,
+      m3: m3,
+      m4: m4,
+      fbGain: fbGain,
+      echoWet: tapeOn ? (cfg.echoVolume * 0.95) : 0.0,
+      springRet: sprOn ? (cfg.reverbVolume * 0.75) : 0.0,
+      bass: cfg.bass,
+      treble: cfg.treble
+    };
+  }
 
   function buildEqWasmPayload(s) {
     var eq = (s && s.eq) || {};
@@ -1971,6 +2029,12 @@
     // 501 Chorus Echo (BBD Stereo Chorus, 4-Head Tape Echo + S on S, 3-Spring Tank)
     echoUnitDry: null,
     echoUnitWet: null,
+    echoWasmWetGain: null,
+    echoWasmNode: null,
+    echoWasmLoading: null,
+    echoWasmFailed: false,
+    echoWasmLevelDb: -60,
+    echoUsingWasm: false,
     echoDirectGain: null,
     echoAnalyser: null,
     echoChorusSend: null,
@@ -2255,8 +2319,15 @@
       // Wet sub-paths and the tape feedback cycle start disconnected so idle modules cost zero audio-thread CPU.
       this.echoUnitDry = ctx.createGain();
       this.echoUnitWet = ctx.createGain();
+      this.echoWasmWetGain = ctx.createGain();
       this.echoUnitDry.gain.value = 1.0;
       this.echoUnitWet.gain.value = 0.0;
+      this.echoWasmWetGain.gain.value = 0.0;
+      this.echoWasmNode = null;
+      this.echoWasmLoading = null;
+      this.echoWasmFailed = false;
+      this.echoWasmLevelDb = -60;
+      this.echoUsingWasm = false;
 
       this.echoDirectGain = ctx.createGain();
       this.echoDirectGain.gain.value = 1.0;
@@ -2923,6 +2994,49 @@
       return this.compWasmLoading;
     },
 
+    ensureWasmEcho: function (echoCfg, offline) {
+      if (this.echoWasmNode) { return Promise.resolve(this.echoWasmNode); }
+      if (this.echoWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
+        return Promise.resolve(null);
+      }
+      if (this.echoWasmLoading) { return this.echoWasmLoading; }
+      var self = this;
+      var ctx = this.ctx;
+      var initP = buildEchoWasmPayload(echoCfg);
+
+      this.echoWasmLoading = WasmDsp.ensureReady(ctx).then(function (ready) {
+        self.echoWasmLoading = null;
+        if (!ready || !ready.module || self.ctx !== ctx) {
+          self.echoWasmFailed = true;
+          return null;
+        }
+        try {
+          var node = WasmDsp.createEchoNode(ctx, ready.module, initP, Boolean(offline));
+          node.connect(self.echoWasmWetGain);
+          if (!offline && node.port) {
+            node.port.onmessage = function (ev) {
+              var msg = ev && ev.data;
+              if (!msg) { return; }
+              if (msg.type === 'level') {
+                self.echoWasmLevelDb = Number.isFinite(msg.db) ? msg.db : -60;
+              } else if (msg.type === 'error') {
+                self.echoWasmFailed = true;
+              }
+            };
+          }
+          self.echoWasmNode = node;
+          if (!offline && self._lastAppliedSettings) {
+            self.applySettings(self._lastAppliedSettings);
+          }
+          return node;
+        } catch (err) {
+          self.echoWasmFailed = true;
+          return null;
+        }
+      });
+      return this.echoWasmLoading;
+    },
+
     ensureWasmLimiter: function (limitCfg, offline) {
       if (this.limitWasmNode) { return Promise.resolve(this.limitWasmNode); }
       if (this.limitWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
@@ -3296,12 +3410,23 @@
         }
       }
 
-      // 501 Chorus Echo Stage
+      // 501 Chorus Echo Stage (Dual Engine: Rust WASM 4-Head Tape/BBD/Spring vs Native Web Audio)
       if (this.echoUnitDry) {
         var ec = echoOf(s);
         var ecOn = echoActive(ec);
+        var wantEchoWasm = (ec.engine !== 'webaudio') && WasmDsp.supported(this.ctx) && !this.echoWasmFailed;
+        if (ecOn && wantEchoWasm && !this.echoWasmNode && !atOnce) {
+          this.ensureWasmEcho(ec, false);
+        }
+        var useEchoWasm = Boolean(ecOn && wantEchoWasm && this.echoWasmNode);
+        var useEchoWeb = Boolean(ecOn && !useEchoWasm);
+        this.echoUsingWasm = useEchoWasm;
+
         set(this.echoUnitDry.gain, ecOn ? 0.0 : 1.0);
-        set(this.echoUnitWet.gain, ecOn ? 1.0 : 0.0);
+        set(this.echoUnitWet.gain, useEchoWeb ? 1.0 : 0.0);
+        if (this.echoWasmWetGain) {
+          set(this.echoWasmWetGain.gain, useEchoWasm ? 1.0 : 0.0);
+        }
         set(this.echoDirectGain.gain, ec.directSig !== false ? 1.0 : 0.0);
 
         var chOn = Boolean(ecOn && ec.chorusOn && ec.chorusIntensity > 0);
@@ -3313,7 +3438,7 @@
 
         var tapeOn = Boolean(ecOn && (ec.echoOn || ec.sosOn) && ec.echoVolume > 0);
         if (this.echoTapeShaper) {
-          var wantTapeCurve = Boolean(tapeOn);
+          var wantTapeCurve = Boolean(useEchoWeb && tapeOn);
           if (this.echoTapeShaper._tapeOn !== wantTapeCurve) {
             this.echoTapeShaper.curve = wantTapeCurve ? makeTapeCurve() : null;
             this.echoTapeShaper._tapeOn = wantTapeCurve;
@@ -3345,7 +3470,7 @@
         set(this.echoWetGain.gain, tapeOn ? (ec.echoVolume * 0.95) : 0.0);
 
         var sprOn = Boolean(ecOn && ec.reverbVolume > 0);
-        if (sprOn && !this.echoSpringReady) {
+        if (useEchoWeb && sprOn && !this.echoSpringReady) {
           this.echoSpringConvolver.buffer = makeSpringImpulse(ctx);
           this.echoSpringReady = true;
         }
@@ -3356,7 +3481,14 @@
         set(this.echoToneTreble.gain, ec.treble);
 
         var ecSelf = this;
-        this._wire('echo', ecOn, function () {
+        this._wire('echoWasm', useEchoWasm, function () {
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoWasmNode);
+          ecSelf._connect(ecSelf.echoWasmWetGain, ecSelf.echoSum);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoWasmNode);
+          ecSelf._disconnect(ecSelf.echoWasmWetGain, ecSelf.echoSum);
+        }, atOnce);
+        this._wire('echo', useEchoWeb, function () {
           ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoDirectGain);
           ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoAnalyser);
           ecSelf._connect(ecSelf.echoUnitWet, ecSelf.echoSum);
@@ -3365,26 +3497,26 @@
           ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoAnalyser);
           ecSelf._disconnect(ecSelf.echoUnitWet, ecSelf.echoSum);
         }, atOnce);
-        this._wire('echoChorus', chOn, function () {
+        this._wire('echoChorus', useEchoWeb && chOn, function () {
           ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoChorusSend);
           ecSelf._connect(ecSelf.echoChorusReturn, ecSelf.echoUnitWet);
         }, function () {
           ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoChorusSend);
           ecSelf._disconnect(ecSelf.echoChorusReturn, ecSelf.echoUnitWet);
         }, atOnce);
-        this._wire('echoTape', tapeOn, function () {
+        this._wire('echoTape', useEchoWeb && tapeOn, function () {
           ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoTapeSend);
           ecSelf._connect(ecSelf.echoWetGain, ecSelf.echoToneIn);
         }, function () {
           ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoTapeSend);
           ecSelf._disconnect(ecSelf.echoWetGain, ecSelf.echoToneIn);
         }, atOnce);
-        this._wire('echoFeedback', tapeOn && fbGain > 0, function () {
+        this._wire('echoFeedback', useEchoWeb && tapeOn && fbGain > 0, function () {
           ecSelf._connect(ecSelf.echoFeedbackGain, ecSelf.echoTapeIn);
         }, function () {
           ecSelf._disconnect(ecSelf.echoFeedbackGain, ecSelf.echoTapeIn);
         }, atOnce);
-        this._wire('echoSpring', sprOn, function () {
+        this._wire('echoSpring', useEchoWeb && sprOn, function () {
           if (!ecSelf.echoSpringReady) {
             ecSelf.echoSpringConvolver.buffer = makeSpringImpulse(ctx);
             ecSelf.echoSpringReady = true;
@@ -3397,6 +3529,19 @@
           if (ecSelf.echoSpringConvolver) { ecSelf.echoSpringConvolver.buffer = null; }
           ecSelf.echoSpringReady = false;
         }, atOnce);
+
+        if (this.echoWasmNode && this.echoWasmNode.port) {
+          try {
+            var ecMsg = buildEchoWasmPayload(ec);
+            ecMsg.enabled = useEchoWasm;
+            ecMsg.type = 'params';
+            ecMsg.snap = Boolean(atOnce);
+            this.echoWasmNode.port.postMessage(ecMsg);
+          } catch (e) {}
+        }
+        if (!useEchoWasm) {
+          this.echoWasmLevelDb = -60;
+        }
       }
 
       // Vintage Stereo Imager Stage (Placed before Master Limiter)
@@ -4340,6 +4485,10 @@
         '              <button type="button" class="echo-step-btn" id="echo-preset-prev" title="' + t('Previous 501 preset') + '" aria-label="' + t('Previous 501 preset') + '">&lsaquo;</button>',
         '              <select id="echo-preset-select" class="echo-preset-select" title="' + t('Load a 501 Chorus Echo preset') + '">' + echoPresetOptionsHtml() + '</select>',
         '              <button type="button" class="echo-step-btn" id="echo-preset-next" title="' + t('Next 501 preset') + '" aria-label="' + t('Next 501 preset') + '">&rsaquo;</button>',
+        '            </div>',
+        '            <div class="limit-engine-switch echo-engine-switch" id="echo-engine-switch" role="group" aria-label="501 Echo DSP Engine">',
+        '              <button type="button" class="limit-engine-btn" data-engine="webaudio" title="Web Audio API 501 Chorus Echo">WEBAUDIO</button>',
+        '              <button type="button" class="limit-engine-btn on" data-engine="wasm" title="Rust WASM 4-Head Tape, BBD Chorus &amp; Physical 3-Spring Tank">WASM</button>',
         '            </div>',
         '            <button type="button" class="unit-toggle" id="toggle-echo" title="' + t('Toggle 501 Chorus Echo in/out') + '"><span class="led"></span> OUT</button>',
         '          </div>',
@@ -5714,6 +5863,23 @@
       });
     },
 
+    syncEchoEngineUI: function (echoCfg) {
+      var sw = document.getElementById('echo-engine-switch');
+      if (!sw) { return; }
+      var wasmAvail = WasmDsp.supported(Engine.ctx) && !Engine.echoWasmFailed;
+      var activeEng = (!wasmAvail || (echoCfg && echoCfg.engine === 'webaudio')) ? 'webaudio' : 'wasm';
+      Array.prototype.forEach.call(sw.querySelectorAll('[data-engine]'), function (btn) {
+        var isWasm = btn.dataset.engine === 'wasm';
+        btn.disabled = isWasm && !wasmAvail;
+        if (isWasm && !wasmAvail) {
+          btn.title = 'AudioWorklet requires HTTPS or localhost';
+        } else if (isWasm) {
+          btn.title = 'Rust WASM 4-Head Tape, BBD Chorus & Physical 3-Spring Tank';
+        }
+        btn.classList.toggle('on', btn.dataset.engine === activeEng);
+      });
+    },
+
     syncLimitEngineUI: function (limitCfg) {
       var sw = document.getElementById('limit-engine-switch');
       if (!sw) { return; }
@@ -5765,8 +5931,11 @@
       if (!p) { return; }
       var cur = this.echoState(true);
       var keptBpm = this.currentTakeBpm || cur.bpm || 120;
+      var keptEngine = cur.engine;
       var target = this.busTarget();
-      target.echo = echoOf({ echo: Object.assign(defaultEcho(), p, { enabled: true, bpm: keptBpm }) });
+      var nextEcho = Object.assign(defaultEcho(), p, { enabled: true, bpm: keptBpm });
+      if (keptEngine) { nextEcho.engine = keptEngine; }
+      target.echo = echoOf({ echo: nextEcho });
       this.echoChanged(true);
     },
 
@@ -5788,6 +5957,19 @@
         toggle.addEventListener('click', function () {
           var ec = self.echoState(true);
           ec.enabled = !ec.enabled;
+          self.echoChanged(false);
+        });
+      }
+
+      var echoEngineSwitch = document.getElementById('echo-engine-switch');
+      if (echoEngineSwitch) {
+        echoEngineSwitch.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-engine]');
+          if (!btn || btn.disabled) { return; }
+          var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
+          if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
+          var ec = self.echoState(true);
+          ec.engine = eng;
           self.echoChanged(false);
         });
       }
@@ -5934,6 +6116,7 @@
         toggle.innerHTML = '<span class="led"></span> ' + (ec.enabled ? 'IN' : 'OUT');
       }
       unit.classList.toggle('echo-off', !ec.enabled);
+      this.syncEchoEngineUI(ec);
 
       var presetSel = document.getElementById('echo-preset-select');
       if (presetSel) {
@@ -7281,6 +7464,10 @@
             var vVocalEqWasm = Boolean(s.vocal && !s.vocal.bypass && !(s.vocal.eq && s.vocal.eq.engine === 'webaudio') && WasmDsp.supported(vDecodeCtx));
             var vMasterCompWasm = Boolean(!s.masterBypass && s.comp && s.comp.enabled !== false && s.comp.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vVocalCompWasm = Boolean(s.vocal && !s.vocal.bypass && s.vocal.comp && s.vocal.comp.enabled !== false && s.vocal.comp.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vMasterEchoCfg = echoOf(s);
+            var vVocalEchoCfg = s.vocal ? echoOf(s.vocal) : null;
+            var vMasterEchoWasm = Boolean(!s.masterBypass && echoActive(vMasterEchoCfg) && vMasterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vVocalEchoWasm = Boolean(s.vocal && !s.vocal.bypass && echoActive(vVocalEchoCfg) && vVocalEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterPad = vMasterWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vVocalPad = vVocalWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vTotalPad = vMasterPad + vVocalPad;
@@ -7296,6 +7483,8 @@
             if (vVocalEqWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmEq(s.vocal, true)); }
             if (vMasterCompWasm) { vWasmInit.push(vGraph.chain.ensureWasmComp(s.comp, true)); }
             if (vVocalCompWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmComp(s.vocal.comp, true)); }
+            if (vMasterEchoWasm) { vWasmInit.push(vGraph.chain.ensureWasmEcho(vMasterEchoCfg, true)); }
+            if (vVocalEchoWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmEcho(vVocalEchoCfg, true)); }
             if (vMasterWasm) { vWasmInit.push(vGraph.chain.ensureWasmLimiter(s.limit, true)); }
             if (vVocalWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmLimiter(s.vocal.limit, true)); }
             if (vWasmInit.length) { await Promise.all(vWasmInit); }
@@ -7342,6 +7531,8 @@
       var wantMasterWasm = Boolean(!s.masterBypass && s.limit && s.limit.enabled !== false && s.limit.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var wantMasterEqWasm = Boolean(!s.masterBypass && !(s.eq && s.eq.engine === 'webaudio') && WasmDsp.supported(decodeCtx));
       var wantMasterCompWasm = Boolean(!s.masterBypass && s.comp && s.comp.enabled !== false && s.comp.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
+      var masterEchoCfg = echoOf(s);
+      var wantMasterEchoWasm = Boolean(!s.masterBypass && echoActive(masterEchoCfg) && masterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var masterPad = wantMasterWasm ? WasmDsp.expectedLatencySamples(decodedBuffer.sampleRate) : 0;
 
       var offlineCtx = new OfflineContextClass(
@@ -7359,6 +7550,7 @@
       var offWasmInit = [];
       if (wantMasterEqWasm) { offWasmInit.push(graph.chain.ensureWasmEq(s, true)); }
       if (wantMasterCompWasm) { offWasmInit.push(graph.chain.ensureWasmComp(s.comp, true)); }
+      if (wantMasterEchoWasm) { offWasmInit.push(graph.chain.ensureWasmEcho(masterEchoCfg, true)); }
       if (wantMasterWasm) { offWasmInit.push(graph.chain.ensureWasmLimiter(s.limit, true)); }
       if (offWasmInit.length) {
         await Promise.all(offWasmInit);
@@ -8245,17 +8437,22 @@
         }
 
         // 1b. 501 Chorus Echo Horizontal Input Level LED Bar (-12 dB .. 0 dB .. +2 dB)
-        if (meterEngine && meterEngine.echoAnalyser) {
-          var eBins = meterEngine.echoAnalyser.frequencyBinCount;
-          if (!echoData || echoData.length !== eBins) { echoData = new Uint8Array(eBins); }
-          meterEngine.echoAnalyser.getByteTimeDomainData(echoData);
-          var eMax = 0;
-          for (var ei = 0; ei < echoData.length; ei++) {
-            var ea = Math.abs(echoData[ei] - 128) / 128;
-            if (ea > eMax) { eMax = ea; }
+        if (meterEngine && (meterEngine.echoUsingWasm || meterEngine.echoAnalyser)) {
+          var eDb = -60;
+          if (meterEngine.echoUsingWasm && meterEngine.echoWasmNode) {
+            eDb = Number.isFinite(meterEngine.echoWasmLevelDb) ? meterEngine.echoWasmLevelDb : -60;
+          } else if (meterEngine.echoAnalyser) {
+            var eBins = meterEngine.echoAnalyser.frequencyBinCount;
+            if (!echoData || echoData.length !== eBins) { echoData = new Uint8Array(eBins); }
+            meterEngine.echoAnalyser.getByteTimeDomainData(echoData);
+            var eMax = 0;
+            for (var ei = 0; ei < echoData.length; ei++) {
+              var ea = Math.abs(echoData[ei] - 128) / 128;
+              if (ea > eMax) { eMax = ea; }
+            }
+            // Reference 0 dB = -4 dBFS so normal vocals sit near 0 dB and peaks kiss +2 dB
+            eDb = eMax > 0.001 ? 20 * Math.log10(eMax) + 4 : -60;
           }
-          // Reference 0 dB = -4 dBFS so normal vocals sit near 0 dB and peaks kiss +2 dB
-          var eDb = eMax > 0.001 ? 20 * Math.log10(eMax) + 4 : -60;
           if (!echoLeds) { echoLeds = document.querySelectorAll('#echo-level-leds .echo-led-seg'); }
           Array.prototype.forEach.call(echoLeds, function (seg) {
             seg.classList.toggle('lit', !busBypassed && eDb >= Number(seg.dataset.db));
