@@ -2032,7 +2032,6 @@
       this.compDryDelay.delayTime.value = Math.floor(0.006 * ctx.sampleRate) / ctx.sampleRate;
       eqTail.connect(this.compDryDelay);
       this.compDryDelay.connect(this.compDryGain);
-      eqTail.connect(this.compressor);
       this.compressor.connect(this.compMakeup);
       this.compMakeup.connect(this.compWetGain);
 
@@ -2041,9 +2040,11 @@
 
       var compSum = ctx.createGain();
       this.compDryGain.connect(compSum);
-      this.compWetGain.connect(compSum);
+      this.compInSrc = eqTail;
+      this.compSum = compSum;
 
       // 3b. 501 Chorus Echo (BBD Stereo Chorus, 4-Head Tape Echo + S on S, 3-Spring Tank)
+      // Wet sub-paths and the tape feedback cycle start disconnected so idle modules cost zero audio-thread CPU.
       this.echoUnitDry = ctx.createGain();
       this.echoUnitWet = ctx.createGain();
       this.echoUnitDry.gain.value = 1.0;
@@ -2054,7 +2055,6 @@
 
       this.echoAnalyser = ctx.createAnalyser();
       this.echoAnalyser.fftSize = 256;
-      compSum.connect(this.echoAnalyser);
 
       // Sub-unit A: Classic 501 dual-phase BBD stereo chorus
       this.echoChorusSend = ctx.createGain();
@@ -2093,7 +2093,6 @@
 
       this.echoChorusReturn = ctx.createGain();
       this.echoChorusReturn.gain.value = 0.0;
-      compSum.connect(this.echoChorusSend);
       this.echoChorusSend.connect(chorusHP);
       chorusHP.connect(chorusLP);
       chorusLP.connect(chorusSplit);
@@ -2102,7 +2101,6 @@
       this.echoChorusDelayL.connect(chorusMerger, 0, 0);
       this.echoChorusDelayR.connect(chorusMerger, 0, 1);
       chorusMerger.connect(this.echoChorusReturn);
-      this.echoChorusReturn.connect(this.echoUnitWet);
 
       // Sub-unit B: 4-Head Tape Echo + Sound-on-Sound with tape saturation & capstan wow/flutter
       this.echoTapeSend = ctx.createGain();
@@ -2111,15 +2109,14 @@
       var tapeDrive = ctx.createGain();
       tapeDrive.gain.value = 1.15;
       this.echoTapeShaper = ctx.createWaveShaper();
-      this.echoTapeShaper.curve = makeTapeCurve();
-      this.echoTapeShaper.oversample = '4x';
+      this.echoTapeShaper.curve = null;
+      this.echoTapeShaper.oversample = '2x';
       var tapeHP = ctx.createBiquadFilter();
       tapeHP.type = 'highpass'; tapeHP.frequency.value = 135; tapeHP.Q.value = 0.707;
       var tapeLP = ctx.createBiquadFilter();
       tapeLP.type = 'lowpass'; tapeLP.frequency.value = 4600; tapeLP.Q.value = 0.707;
       var tapeBus = ctx.createGain();
 
-      compSum.connect(this.echoTapeSend);
       this.echoTapeSend.connect(tapeIn);
       tapeIn.connect(tapeDrive);
       tapeDrive.connect(this.echoTapeShaper);
@@ -2174,7 +2171,7 @@
       headMix.connect(this.echoFeedbackHP);
       this.echoFeedbackHP.connect(this.echoFeedbackLP);
       this.echoFeedbackLP.connect(this.echoFeedbackGain);
-      this.echoFeedbackGain.connect(tapeIn);
+      this.echoTapeIn = tapeIn;
 
       this.echoWetGain = ctx.createGain();
       this.echoWetGain.gain.value = 0.0;
@@ -2188,14 +2185,12 @@
       this.echoSpringReady = false;
       this.echoSpringReturn = ctx.createGain();
       this.echoSpringReturn.gain.value = 0.0;
-      compSum.connect(this.echoSpringSend);
       this.echoSpringSend.connect(this.echoSpringConvolver);
       this.echoSpringConvolver.connect(this.echoSpringReturn);
 
       // Shared wet return Tone stack (Bass @ 180 Hz, Treble @ 3.5 kHz) + Direct signal
       var echoToneIn = ctx.createGain();
-      this.echoWetGain.connect(echoToneIn);
-      this.echoSpringReturn.connect(echoToneIn);
+      this.echoToneIn = echoToneIn;
       this.echoToneBass = ctx.createBiquadFilter();
       this.echoToneBass.type = 'lowshelf'; this.echoToneBass.frequency.value = 180; this.echoToneBass.gain.value = 0;
       this.echoToneTreble = ctx.createBiquadFilter();
@@ -2204,13 +2199,13 @@
       this.echoToneBass.connect(this.echoToneTreble);
       this.echoToneTreble.connect(this.echoUnitWet);
 
-      compSum.connect(this.echoDirectGain);
       this.echoDirectGain.connect(this.echoUnitWet);
 
       compSum.connect(this.echoUnitDry);
       var echoSum = ctx.createGain();
       this.echoUnitDry.connect(echoSum);
-      this.echoUnitWet.connect(echoSum);
+      this.echoInSrc = compSum;
+      this.echoSum = echoSum;
 
       // 4. Vintage Stereo Imager & Spatial Processor stage
       this.imagerDryGain = ctx.createGain();
@@ -2305,14 +2300,12 @@
       this.imagerShaper.connect(this.imagerShaperOut);
       this.imagerShaperOut.connect(this.imagerWetGain);
 
-      // Route echoSum into imager
+      // Route echoSum into imager (wet M/S branch connected only while Imager is IN)
       echoSum.connect(this.imagerDryGain);
-      echoSum.connect(this.imagerSplitter);
-
-      // Sum dry and wet
       var imagerSum = ctx.createGain();
       this.imagerDryGain.connect(imagerSum);
-      this.imagerWetGain.connect(imagerSum);
+      this.imagerInSrc = echoSum;
+      this.imagerSum = imagerSum;
 
       // 4a. 480L Mastering Reverb (Fed by imagerSum, feeds Space and Limiter)
       // Dry path is a pure unity/gain bus with zero filters and zero latency (sample-accurate linear-phase blend).
@@ -2425,13 +2418,13 @@
       this.reverbDuckAnalyser = ctx.createAnalyser();
       this.reverbDuckAnalyser.fftSize = 256;
 
-      imagerSum.connect(revScSum);
       revScSum.connect(this.reverbScRect);
       this.reverbScRect.connect(this.reverbScEnv);
       this.reverbScEnv.connect(this.reverbScCurve);
       this.reverbScCurve.connect(this.reverbScGate);
       this.reverbScGate.connect(this.reverbDuckVca.gain);
       this.reverbScGate.connect(this.reverbDuckAnalyser);
+      this.reverbScSum = revScSum;
 
       // Wet Output Mid/Side Matrix, Stereo Width (0-150%), & 24 dB/oct Mono-Maker (Mono Below X Hz)
       var revOutSplit = ctx.createChannelSplitter(2);
@@ -2465,10 +2458,10 @@
       this.reverbOutputTrim.connect(this.reverbWetGain);
 
       imagerSum.connect(this.reverbDryGain);
-      imagerSum.connect(this.reverbSendGain);
       var reverbSum = ctx.createGain();
       this.reverbDryGain.connect(reverbSum);
-      this.reverbWetGain.connect(reverbSum);
+      this.reverbInSrc = imagerSum;
+      this.reverbSum = reverbSum;
 
       // 5. Master Limiter & Tube Warmth stage (Fed by spaceSum)
       this.limitDrive = ctx.createGain();
@@ -2531,10 +2524,11 @@
       this.spaceRear = [panner(), panner()];
       this.spaceRearFeeds.feeds[0].connect(this.spaceRear[0]);
       this.spaceRearFeeds.feeds[1].connect(this.spaceRear[1]);
-      // the room, over the whole
+      // the room, over the whole (impulse loaded and wired only while 3D Space is active)
       var room = ctx.createConvolver();
       room.normalize = false;      // the impulse is scaled already (makeRoomImpulse)
-      room.buffer = makeRoomImpulse(ctx);
+      this.spaceRoom = room;
+      this.spaceRoomReady = false;
       this.spaceRoomGain = ctx.createGain();
       this.spaceRoomGain.gain.value = 0;
       this.spaceOutput = ctx.createGain();
@@ -2544,8 +2538,6 @@
       // keeps the take's loudness and its peaks where they were, and the room is set against the music as heard.
       this.spacePanGain = ctx.createGain();
       this.spacePanGain.gain.value = 1.0;
-      reverbSum.connect(spaceSplit);
-      reverbSum.connect(room);
       room.connect(this.spaceRoomGain);
       this.spaceRoomGain.connect(this.spaceOutput);
       this.spaceTone = makeToneBands(ctx);
@@ -2556,10 +2548,11 @@
       reverbSum.connect(this.spaceDryGain);
       var spaceSum = ctx.createGain();
       this.spaceDryGain.connect(spaceSum);
-      this.spaceWetGain.connect(spaceSum);
+      this.spaceInSrc = reverbSum;
+      this.spaceSplit = spaceSplit;
+      this.spaceSum = spaceSum;
 
       spaceSum.connect(this.limitDryGain);
-      spaceSum.connect(this.limitDrive);
       // Drive, then the tube stage when it is in, then the limiter: an over reaches the limiter whole.
       this.limitDrive.connect(this.limitShaperIn);
       this.limitShaperIn.connect(this.limitShaper);
@@ -2569,7 +2562,8 @@
       this.limitGuard.connect(this.limitCeiling);
       this.limitCeiling.connect(this.limitWetGain);
       this.limitDryGain.connect(limitSum);
-      this.limitWetGain.connect(limitSum);
+      this.limitInSrc = spaceSum;
+      this.limitSum = limitSum;
 
       // 6. Master Output / Bypass Routing
       this.masterDryGain = ctx.createGain();
@@ -2591,7 +2585,6 @@
       this.stemNodes = {};
       this.stemTone = makeToneBands(ctx);
       source.connect(this.sourceToChain);
-      this.sourceToChain.connect(this.inputGain);
       this.stemBus.connect(this.stemTone[0]);
       this.stemTone[this.stemTone.length - 1].connect(this.inputGain);
       source.connect(this.masterDryGain);
@@ -2599,9 +2592,12 @@
       limitSum.connect(this.masterWetGain);
 
       this.masterDryGain.connect(this.analyser);
-      this.masterWetGain.connect(this.analyser);
       this.analyser.connect(destination);
       this.analyser.connect(this.spectrum);
+
+      this._wired = {};
+      this._wantWired = {};
+      this._unwireTimers = {};
 
       this.isVocalSubchain = Boolean(this.isVocalSubchain);
       this.vocalChain = null;
@@ -2685,6 +2681,55 @@
       if (shaper.tube === tube) { return; }
       shaper.curve = tube ? this.makeTubeCurve() : null;
       shaper.tube = tube;
+    },
+
+    /* Connect or disconnect a parallel DSP branch so bypassed modules (501 feedback cycle, 480L convolver,
+       3D Space HRTF panners, or the whole wet chain) cost zero real-time audio-thread CPU when off.
+       On live playback, disconnects wait 120 ms so the 20 ms gain ramp finishes without a click. */
+    _wire: function (key, wanted, onConnect, onDisconnect, atOnce) {
+      if (!this._wired) { this._wired = {}; }
+      if (!this._wantWired) { this._wantWired = {}; }
+      if (!this._unwireTimers) { this._unwireTimers = {}; }
+      var want = Boolean(wanted);
+      this._wantWired[key] = want;
+      if (want) {
+        if (this._unwireTimers[key]) {
+          clearTimeout(this._unwireTimers[key]);
+          this._unwireTimers[key] = null;
+        }
+        if (!this._wired[key]) {
+          onConnect();
+          this._wired[key] = true;
+        }
+      } else if (this._wired[key]) {
+        if (atOnce) {
+          if (this._unwireTimers[key]) {
+            clearTimeout(this._unwireTimers[key]);
+            this._unwireTimers[key] = null;
+          }
+          onDisconnect();
+          this._wired[key] = false;
+        } else if (!this._unwireTimers[key]) {
+          var self = this;
+          this._unwireTimers[key] = setTimeout(function () {
+            self._unwireTimers[key] = null;
+            if (!self._wantWired[key] && self._wired[key]) {
+              onDisconnect();
+              self._wired[key] = false;
+            }
+          }, 120);
+        }
+      }
+    },
+
+    _connect: function (src, dst) {
+      if (!src || !dst || !src.connect) { return; }
+      try { src.connect(dst); } catch (e) {}
+    },
+
+    _disconnect: function (src, dst) {
+      if (!src || !src.disconnect) { return; }
+      try { if (dst) { src.disconnect(dst); } else { src.disconnect(); } } catch (e) {}
     },
 
     resume: function () {
@@ -2779,6 +2824,14 @@
         var mix = typeof s.comp.mix === 'number' ? s.comp.mix : 1.0;
         set(this.compDryGain.gain, compOn ? 1.0 - mix : 1.0);
         set(this.compWetGain.gain, compOn ? mix : 0.0);
+        var compSelf = this;
+        this._wire('comp', compOn && mix > 0, function () {
+          compSelf._connect(compSelf.compInSrc, compSelf.compressor);
+          compSelf._connect(compSelf.compWetGain, compSelf.compSum);
+        }, function () {
+          compSelf._disconnect(compSelf.compInSrc, compSelf.compressor);
+          compSelf._disconnect(compSelf.compWetGain, compSelf.compSum);
+        }, atOnce);
         var compThreshold = s.comp.threshold !== undefined ? s.comp.threshold : -18;
         var compRatio = s.comp.ratio || 4;
         var compKnee = s.comp.knee !== undefined ? s.comp.knee : 10;
@@ -2808,6 +2861,13 @@
         set(this.echoChorusDepthR.gain, -chDepth);
 
         var tapeOn = Boolean(ecOn && (ec.echoOn || ec.sosOn) && ec.echoVolume > 0);
+        if (this.echoTapeShaper) {
+          var wantTapeCurve = Boolean(tapeOn);
+          if (this.echoTapeShaper._tapeOn !== wantTapeCurve) {
+            this.echoTapeShaper.curve = wantTapeCurve ? makeTapeCurve() : null;
+            this.echoTapeShaper._tapeOn = wantTapeCurve;
+          }
+        }
         set(this.echoTapeSend.gain, tapeOn ? 1.0 : 0.0);
         var times = echoDelayTimes(ec);
         set(this.echoHead1.delayTime, times.h1);
@@ -2843,6 +2903,49 @@
 
         set(this.echoToneBass.gain, ec.bass);
         set(this.echoToneTreble.gain, ec.treble);
+
+        var ecSelf = this;
+        this._wire('echo', ecOn, function () {
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoDirectGain);
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoAnalyser);
+          ecSelf._connect(ecSelf.echoUnitWet, ecSelf.echoSum);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoDirectGain);
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoAnalyser);
+          ecSelf._disconnect(ecSelf.echoUnitWet, ecSelf.echoSum);
+        }, atOnce);
+        this._wire('echoChorus', chOn, function () {
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoChorusSend);
+          ecSelf._connect(ecSelf.echoChorusReturn, ecSelf.echoUnitWet);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoChorusSend);
+          ecSelf._disconnect(ecSelf.echoChorusReturn, ecSelf.echoUnitWet);
+        }, atOnce);
+        this._wire('echoTape', tapeOn, function () {
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoTapeSend);
+          ecSelf._connect(ecSelf.echoWetGain, ecSelf.echoToneIn);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoTapeSend);
+          ecSelf._disconnect(ecSelf.echoWetGain, ecSelf.echoToneIn);
+        }, atOnce);
+        this._wire('echoFeedback', tapeOn && fbGain > 0, function () {
+          ecSelf._connect(ecSelf.echoFeedbackGain, ecSelf.echoTapeIn);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoFeedbackGain, ecSelf.echoTapeIn);
+        }, atOnce);
+        this._wire('echoSpring', sprOn, function () {
+          if (!ecSelf.echoSpringReady) {
+            ecSelf.echoSpringConvolver.buffer = makeSpringImpulse(ctx);
+            ecSelf.echoSpringReady = true;
+          }
+          ecSelf._connect(ecSelf.echoInSrc, ecSelf.echoSpringSend);
+          ecSelf._connect(ecSelf.echoSpringReturn, ecSelf.echoToneIn);
+        }, function () {
+          ecSelf._disconnect(ecSelf.echoInSrc, ecSelf.echoSpringSend);
+          ecSelf._disconnect(ecSelf.echoSpringReturn, ecSelf.echoToneIn);
+          if (ecSelf.echoSpringConvolver) { ecSelf.echoSpringConvolver.buffer = null; }
+          ecSelf.echoSpringReady = false;
+        }, atOnce);
       }
 
       // Vintage Stereo Imager Stage (Placed before Master Limiter)
@@ -2850,6 +2953,14 @@
         var imagerOn = s.imager.enabled !== false && !useStems && !this.isVocalSubchain;
         set(this.imagerDryGain.gain, imagerOn ? 0.0 : 1.0);
         set(this.imagerWetGain.gain, imagerOn ? 1.0 : 0.0);
+        var imSelf = this;
+        this._wire('imager', imagerOn, function () {
+          imSelf._connect(imSelf.imagerInSrc, imSelf.imagerSplitter);
+          imSelf._connect(imSelf.imagerWetGain, imSelf.imagerSum);
+        }, function () {
+          imSelf._disconnect(imSelf.imagerInSrc, imSelf.imagerSplitter);
+          imSelf._disconnect(imSelf.imagerWetGain, imSelf.imagerSum);
+        }, atOnce);
 
         // Range knob: 1 ("HIGH", 2800 Hz) to 9 ("OPEN", 180 Hz)
         var rangeVal = Number(s.imager.range);
@@ -2894,6 +3005,14 @@
         var limitOn = s.limit.enabled !== false;
         set(this.limitDryGain.gain, limitOn ? 0.0 : 1.0);
         set(this.limitWetGain.gain, limitOn ? 1.0 : 0.0);
+        var limSelf = this;
+        this._wire('limit', limitOn, function () {
+          limSelf._connect(limSelf.limitInSrc, limSelf.limitDrive);
+          limSelf._connect(limSelf.limitWetGain, limSelf.limitSum);
+        }, function () {
+          limSelf._disconnect(limSelf.limitInSrc, limSelf.limitDrive);
+          limSelf._disconnect(limSelf.limitWetGain, limSelf.limitSum);
+        }, atOnce);
         var driveLin = Math.pow(10, (s.limit.drive || 0) / 20);
         set(this.limitDrive.gain, driveLin);
         set(this.limiter.ratio, 20.0);
@@ -2991,7 +3110,25 @@
               }, 45);
             }
           }
+        } else if (this.reverbIrTimer) {
+          clearTimeout(this.reverbIrTimer);
+          this.reverbIrTimer = null;
         }
+        var rvSelf = this;
+        this._wire('reverb', rvOn, function () {
+          rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbSendGain);
+          rvSelf._connect(rvSelf.reverbWetGain, rvSelf.reverbSum);
+        }, function () {
+          rvSelf._disconnect(rvSelf.reverbInSrc, rvSelf.reverbSendGain);
+          rvSelf._disconnect(rvSelf.reverbWetGain, rvSelf.reverbSum);
+          if (rvSelf.reverbConvolver) { rvSelf.reverbConvolver.buffer = null; }
+          rvSelf.reverbIrKey = null;
+        }, atOnce);
+        this._wire('reverbDuck', rvOn && duckOn, function () {
+          rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbScSum);
+        }, function () {
+          rvSelf._disconnect(rvSelf.reverbInSrc, rvSelf.reverbScSum);
+        }, atOnce);
       }
 
       // Space
@@ -3001,8 +3138,25 @@
         var sp = s.space;
         // With stems the placing is done before the chain: here only the room is added, over the placed stems
         var spOn = Boolean(sp.enabled) && !useStems;
+        var spActive = Boolean(spOn || useStems);
         set(this.spaceDryGain.gain, spOn ? 0.0 : 1.0);
-        set(this.spaceWetGain.gain, spOn || useStems ? 1.0 : 0.0);
+        set(this.spaceWetGain.gain, spActive ? 1.0 : 0.0);
+        var spSelf = this;
+        this._wire('space', spActive, function () {
+          if (spSelf.spaceRoom && !spSelf.spaceRoomReady) {
+            spSelf.spaceRoom.buffer = makeRoomImpulse(ctx);
+            spSelf.spaceRoomReady = true;
+          }
+          spSelf._connect(spSelf.spaceInSrc, spSelf.spaceSplit);
+          spSelf._connect(spSelf.spaceInSrc, spSelf.spaceRoom);
+          spSelf._connect(spSelf.spaceWetGain, spSelf.spaceSum);
+        }, function () {
+          spSelf._disconnect(spSelf.spaceInSrc, spSelf.spaceSplit);
+          spSelf._disconnect(spSelf.spaceInSrc, spSelf.spaceRoom);
+          spSelf._disconnect(spSelf.spaceWetGain, spSelf.spaceSum);
+          if (spSelf.spaceRoom) { spSelf.spaceRoom.buffer = null; }
+          spSelf.spaceRoomReady = false;
+        }, atOnce);
         var width = Math.max(5, Math.min(90, Number(sp.width) || 30));
         var height = Math.max(0, Math.min(45, Number(sp.height) || 0));
         function place(p, az, el) {
@@ -3058,6 +3212,17 @@
         set(this.masterDryGain.gain, 0.0);
         set(this.masterWetGain.gain, 1.0);
       }
+      var wetSelf = this;
+      this._wire('wetChain', engageWet, function () {
+        wetSelf._connect(wetSelf.masterWetGain, wetSelf.analyser);
+      }, function () {
+        wetSelf._disconnect(wetSelf.masterWetGain, wetSelf.analyser);
+      }, atOnce);
+      this._wire('sourceToChain', engageWet && !useStems && !useVocal, function () {
+        wetSelf._connect(wetSelf.sourceToChain, wetSelf.inputGain);
+      }, function () {
+        wetSelf._disconnect(wetSelf.sourceToChain, wetSelf.inputGain);
+      }, atOnce);
     },
 
     getGainReduction: function () {
@@ -6217,7 +6382,9 @@
             this.settings = this.mergeSettings(PRESETS['default'], upgradeSettings(parsed));
             this.keptPayload = JSON.stringify(this.settings);
             this.syncKnobsToState();
-            Engine.applySettings(this.settings);
+            if (Engine.ctx || chainEngaged(this.settings) || spaceOn(this.settings)) {
+              Engine.applySettings(this.settings);
+            }
             this.syncStems();
             this.syncVocal();
             this.loadVocalPartsInfo(take);
@@ -6233,6 +6400,7 @@
       this.settings = JSON.parse(JSON.stringify(PRESETS['default']));
       this.keptPayload = JSON.stringify(this.settings);
       this.syncKnobsToState();
+      if (Engine.ctx) { Engine.applySettings(this.settings); }
       this.loadVocalPartsInfo(take);
       this.updateTakeCardsUI();
       var self = this;
@@ -6247,7 +6415,9 @@
           }
           self.keptPayload = JSON.stringify(self.settings);
           self.syncKnobsToState();
-          Engine.applySettings(self.settings);
+          if (Engine.ctx || chainEngaged(self.settings) || spaceOn(self.settings)) {
+            Engine.applySettings(self.settings);
+          }
           self.syncStems();
           self.syncVocal();
           self.syncVocalBar();

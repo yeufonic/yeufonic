@@ -122,10 +122,12 @@ def test_rack_stereo_imager_components_present():
     # Web Audio graph connections
     assert "this.imagerSplitter = ctx.createChannelSplitter(2)" in rack_js
     assert "this.imagerMerger = ctx.createChannelMerger(2)" in rack_js
-    # the imager feeds the 480L reverb (dry and wet), reverb feeds Space, and Space feeds the limiter
-    assert "imagerSum.connect(this.reverbDryGain)" in rack_js and "imagerSum.connect(this.reverbSendGain)" in rack_js
-    assert "reverbSum.connect(this.spaceDryGain)" in rack_js and "reverbSum.connect(spaceSplit)" in rack_js
-    assert "spaceSum.connect(this.limitDrive)" in rack_js, "Space's output must connect directly into Limit Drive"
+    # the imager feeds the 480L reverb (dry + lazy wet), reverb feeds Space, and Space feeds the limiter
+    assert "imagerSum.connect(this.reverbDryGain)" in rack_js and "this.reverbInSrc = imagerSum" in rack_js
+    assert "rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbSendGain)" in rack_js
+    assert "reverbSum.connect(this.spaceDryGain)" in rack_js and "this.spaceInSrc = reverbSum" in rack_js
+    assert "spSelf._connect(spSelf.spaceInSrc, spSelf.spaceSplit)" in rack_js
+    assert "this.limitInSrc = spaceSum" in rack_js and "limSelf._connect(limSelf.limitInSrc, limSelf.limitDrive)" in rack_js
 
     # styles.css classes
     assert ".unit-imager" in styles_css
@@ -653,7 +655,7 @@ def test_nothing_is_sliced_before_the_limiter_and_the_dry_signal_waits_for_the_c
     build = rack_js[rack_js.index("    build: function (ctx, source, destination) {"):rack_js.index("    makeTubeCurve: function () {")]
     assert "makeLinearCurve" not in rack_js
     # a shaper that is to do nothing has no curve, and is given one only when that changes
-    assert build.count(".curve = null;") == 2
+    assert build.count(".curve = null;") == 3
     assert "shaper.curve = tube ? this.makeTubeCurve() : null;" in rack_js and "if (shaper.tube === tube) { return; }" in rack_js
     # the order at the limiter: drive, the tube stage, the limiter, the guard, the ceiling
     order = ["this.limitDrive.connect(this.limitShaperIn);", "this.limitShaperIn.connect(this.limitShaper);",
@@ -801,7 +803,7 @@ def test_the_equaliser_sits_after_the_1073_and_before_the_compressor_and_the_bay
     rack_js = (Path(__file__).resolve().parent.parent / "app" / "static" / "rack.js").read_text(encoding="utf-8")
     build = rack_js[rack_js.index("    build: function (ctx, source, destination) {"):rack_js.index("    makeTubeCurve: function () {")]
     order = ["this.eqPhase.connect(this.eqOutput);", "var eqTail = this.eqOutput;", "eqTail.connect(filter);",
-             "eqTail.connect(this.compDryDelay);", "eqTail.connect(this.compressor);"]
+             "eqTail.connect(this.compDryDelay);", "this.compInSrc = eqTail;"]
     assert [build.index(line) for line in order] == sorted(build.index(line) for line in order)
     # the analyser behind the curve only listens
     assert "this.analyser.connect(this.spectrum);" in build and "this.spectrum.connect(" not in build
@@ -1116,4 +1118,137 @@ console.log(JSON.stringify({
     assert got["count"] == 32 and got["unique"] == 32
     assert got["allMatch"] and got["allMasteringScale"] and got["allValid"]
     assert got["tweakedIsCustom"] and got["hasClassic"]
+
+
+def test_inactive_dsp_branches_disconnect_and_clear_convolvers():
+    """Issue #106 regression: idle heavy modules (501 feedback cycle, 480L convolver, 3D Space HRTF panners,
+    and the whole wet chain) stay disconnected and clear convolver buffers/curves when bypassed or when
+    switching from a mastered Starter Pack take back to an unmastered take."""
+    script = r"""
+const fs = require('fs'), vm = require('vm');
+function param(v) { return { value: v, setTargetAtTime(x) { this.target = x; } }; }
+function makeCtx() {
+  function node(kind, extra) {
+    return Object.assign({
+      kind, to: new Set(),
+      connect(other) { this.to.add(other); return other; },
+      disconnect(other) { if (other) { this.to.delete(other); } else { this.to.clear(); } },
+    }, extra || {});
+  }
+  return {
+    sampleRate: 48000, currentTime: 0, state: 'running',
+    destination: { kind: 'destination', to: new Set() },
+    createGain: () => node('gain', { gain: param(1) }),
+    createBiquadFilter: () => node('biquad', { type: 'lowpass', frequency: param(350), Q: param(1), gain: param(0) }),
+    createDynamicsCompressor: () => node('dynamics', { threshold: param(-24), knee: param(30), ratio: param(12),
+                                                       attack: param(0.003), release: param(0.25), reduction: 0 }),
+    createWaveShaper: () => node('shaper', { curve: null, oversample: 'none' }),
+    createDelay: () => node('delay', { delayTime: param(0) }),
+    createOscillator: () => node('oscillator', { type: 'sine', frequency: param(440), start() {} }),
+    createChannelSplitter: () => node('splitter'),
+    createChannelMerger: () => node('merger'),
+    createAnalyser: () => node('analyser', { fftSize: 256 }),
+    createPanner: () => node('panner', { positionX: param(0), positionY: param(0), positionZ: param(-1) }),
+    createConvolver: () => node('convolver', { buffer: null, normalize: true }),
+    createBuffer: (ch, len) => ({ numberOfChannels: ch, length: len, getChannelData: () => new Float32Array(len) }),
+    createMediaElementSource: () => node('element'),
+    resume: () => Promise.resolve(),
+  };
+}
+const timers = [];
+const window = {
+  addEventListener() {}, State: { takes: [] },
+  AudioContext: function () { return makeCtx(); },
+  OfflineAudioContext: function () { return makeCtx(); },
+};
+const document = { getElementById: (id) => id === 'audio' ? { addEventListener() {}, paused: true } : null, querySelectorAll: () => [] };
+const sandbox = {
+  window, document, console, Promise, JSON, Math, Float32Array, Int32Array,
+  setTimeout: (fn) => { timers.push(fn); return timers.length; },
+  clearTimeout: () => {},
+  fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+  localStorage: { getItem: () => null, setItem() {} },
+};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), sandbox);
+const Rack = window.Rack, Engine = window.RackEngine;
+
+// 1. Unmastered take does not spin up AudioContext at all.
+Rack.onTake({ id: 'own1', title: 'Own Track', fx_chain: null });
+const ctxAfterOwn = Boolean(Engine.ctx);
+
+// 2. Starter Pack take with 480L reverb, comp, limit enabled (no echo, no space).
+const starter = JSON.parse(JSON.stringify(Rack.settings));
+starter.eq.enabled = true; starter.eq.hp = 50;
+starter.comp.enabled = true;
+starter.reverb = Object.assign(Rack.reverbOf({}), { enabled: true, mix: 0.066, rtMid: 2.4 });
+starter.limit.enabled = true; starter.limit.warmth = true;
+Rack.onTake({ id: 'sp1', title: 'Starter', fx_chain: JSON.stringify(starter) });
+const onStarter = {
+  wetConnected: Engine.masterWetGain.to.has(Engine.analyser),
+  sourceToChainConnected: Engine.sourceToChain.to.has(Engine.inputGain),
+  reverbConnected: Engine.reverbInSrc.to.has(Engine.reverbSendGain),
+  reverbHasBuffer: Boolean(Engine.reverbConvolver.buffer),
+  echoConnected: Engine.echoUnitWet.to.has(Engine.echoSum),
+  echoFeedbackCycle: Engine.echoFeedbackGain.to.has(Engine.echoTapeIn),
+  echoTapeCurve: Boolean(Engine.echoTapeShaper.curve),
+  spaceConnected: Engine.spaceInSrc.to.has(Engine.spaceSplit),
+  spaceHasRoom: Boolean(Engine.spaceRoom.buffer),
+  imagerConnected: Engine.imagerInSrc.to.has(Engine.imagerSplitter),
+};
+
+// 3. Switch back to unmastered own take -> flush 120ms timers -> wet chain & 480L convolver cleanly disconnected.
+Rack.onTake({ id: 'own2', title: 'Own Track 2', fx_chain: null });
+while (timers.length) { timers.shift()(); }
+const backToOwn = {
+  wetConnected: Engine.masterWetGain.to.has(Engine.analyser),
+  sourceToChainConnected: Engine.sourceToChain.to.has(Engine.inputGain),
+  reverbConnected: Engine.reverbInSrc.to.has(Engine.reverbSendGain),
+  reverbHasBuffer: Boolean(Engine.reverbConvolver.buffer),
+  compConnected: Engine.compInSrc.to.has(Engine.compressor),
+  limitConnected: Engine.limitInSrc.to.has(Engine.limitDrive),
+  dryConnected: Engine.masterDryGain.to.has(Engine.analyser),
+};
+
+// 4. Enable 501 Echo (Repeat vs Single) -> feedback cycle only wired in Repeat mode, cleared when disabled.
+const withEcho = JSON.parse(JSON.stringify(Rack.settings));
+withEcho.echo = Object.assign(Rack.defaultEcho(), { enabled: true, echoOn: true, repeatMode: 'repeat', intensity: 0.5, echoVolume: 0.4 });
+Engine.applySettings(withEcho, true);
+const echoRepeat = {
+  echoConnected: Engine.echoUnitWet.to.has(Engine.echoSum),
+  echoFeedbackCycle: Engine.echoFeedbackGain.to.has(Engine.echoTapeIn),
+  echoTapeCurve: Boolean(Engine.echoTapeShaper.curve),
+};
+withEcho.echo.repeatMode = 'single';
+Engine.applySettings(withEcho, true);
+const echoSingle = {
+  echoConnected: Engine.echoUnitWet.to.has(Engine.echoSum),
+  echoFeedbackCycle: Engine.echoFeedbackGain.to.has(Engine.echoTapeIn),
+};
+withEcho.echo.enabled = false;
+Engine.applySettings(withEcho, true);
+const echoOff = {
+  echoConnected: Engine.echoUnitWet.to.has(Engine.echoSum),
+  echoFeedbackCycle: Engine.echoFeedbackGain.to.has(Engine.echoTapeIn),
+  echoTapeCurve: Boolean(Engine.echoTapeShaper.curve),
+};
+console.log(JSON.stringify({ ctxAfterOwn, onStarter, backToOwn, echoRepeat, echoSingle, echoOff }));
+"""
+    res = subprocess.run(["node", "-e", script, str(STATIC / "rack.js")], capture_output=True, text=True, check=True)
+    got = json.loads(res.stdout)
+    assert got["ctxAfterOwn"] is False
+    assert got["onStarter"] == {
+        "wetConnected": True, "sourceToChainConnected": True,
+        "reverbConnected": True, "reverbHasBuffer": True,
+        "echoConnected": False, "echoFeedbackCycle": False, "echoTapeCurve": False,
+        "spaceConnected": False, "spaceHasRoom": False, "imagerConnected": False,
+    }
+    assert got["backToOwn"] == {
+        "wetConnected": False, "sourceToChainConnected": False,
+        "reverbConnected": False, "reverbHasBuffer": False,
+        "compConnected": False, "limitConnected": False, "dryConnected": True,
+    }
+    assert got["echoRepeat"] == {"echoConnected": True, "echoFeedbackCycle": True, "echoTapeCurve": True}
+    assert got["echoSingle"] == {"echoConnected": True, "echoFeedbackCycle": False}
+    assert got["echoOff"] == {"echoConnected": False, "echoFeedbackCycle": False, "echoTapeCurve": False}
+
 
