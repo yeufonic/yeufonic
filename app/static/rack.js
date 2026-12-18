@@ -1861,6 +1861,21 @@
       });
     }
 
+    function createCompNode(ctx, mod, initialParams, offline) {
+      return new window.AudioWorkletNode(ctx, 'yeufonic-rack-comp', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        processorOptions: {
+          wasmModule: mod,
+          offline: Boolean(offline),
+          initialParams: initialParams || null
+        }
+      });
+    }
+
     function trimLeadingSamples(ctx, buffer, trimSamples) {
       var cut = Math.max(0, Math.floor(trimSamples || 0));
       if (!cut || !buffer || buffer.length <= cut) { return buffer; }
@@ -1882,6 +1897,7 @@
       expectedLatencySamples: expectedLatencySamples,
       createLimiterNode: createLimiterNode,
       createEqNode: createEqNode,
+      createCompNode: createCompNode,
       trimLeadingSamples: trimLeadingSamples
     };
   })();
@@ -1943,6 +1959,12 @@
     compDryGain: null,
     compDryDelay: null,
     compWetGain: null,
+    compWasmWetGain: null,
+    compWasmNode: null,
+    compWasmLoading: null,
+    compWasmFailed: false,
+    compWasmGr: 0,
+    compUsingWasm: false,
     compressor: null,
     compMakeup: null,
 
@@ -2216,6 +2238,13 @@
 
       this.compDryGain.gain.value = 1.0;
       this.compWetGain.gain.value = 0.0;
+      this.compWasmWetGain = ctx.createGain();
+      this.compWasmWetGain.gain.value = 0.0;
+      this.compWasmNode = null;
+      this.compWasmLoading = null;
+      this.compWasmFailed = false;
+      this.compWasmGr = 0;
+      this.compUsingWasm = false;
 
       var compSum = ctx.createGain();
       this.compDryGain.connect(compSum);
@@ -2842,6 +2871,58 @@
       return this.eqWasmLoading;
     },
 
+    ensureWasmComp: function (compCfg, offline) {
+      if (this.compWasmNode) { return Promise.resolve(this.compWasmNode); }
+      if (this.compWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
+        return Promise.resolve(null);
+      }
+      if (this.compWasmLoading) { return this.compWasmLoading; }
+      var self = this;
+      var ctx = this.ctx;
+      var initP = compCfg ? {
+        enabled: compCfg.enabled !== false,
+        threshold: compCfg.threshold !== undefined ? Number(compCfg.threshold) : -18,
+        ratio: Number(compCfg.ratio) || 4,
+        knee: compCfg.knee !== undefined ? Number(compCfg.knee) : 10,
+        attack: Number(compCfg.attack) || 0.015,
+        release: Number(compCfg.release) || 0.25,
+        makeup: Number(compCfg.makeup) || 0,
+        mix: typeof compCfg.mix === 'number' ? compCfg.mix : 1.0
+      } : { enabled: false, threshold: -18, ratio: 4, knee: 10, attack: 0.015, release: 0.25, makeup: 0, mix: 1.0 };
+
+      this.compWasmLoading = WasmDsp.ensureReady(ctx).then(function (ready) {
+        self.compWasmLoading = null;
+        if (!ready || !ready.module || self.ctx !== ctx) {
+          self.compWasmFailed = true;
+          return null;
+        }
+        try {
+          var node = WasmDsp.createCompNode(ctx, ready.module, initP, Boolean(offline));
+          node.connect(self.compWasmWetGain);
+          if (!offline && node.port) {
+            node.port.onmessage = function (ev) {
+              var msg = ev && ev.data;
+              if (!msg) { return; }
+              if (msg.type === 'gr') {
+                self.compWasmGr = Number(msg.gr) || 0;
+              } else if (msg.type === 'error') {
+                self.compWasmFailed = true;
+              }
+            };
+          }
+          self.compWasmNode = node;
+          if (!offline && self._lastAppliedSettings) {
+            self.applySettings(self._lastAppliedSettings);
+          }
+          return node;
+        } catch (err) {
+          self.compWasmFailed = true;
+          return null;
+        }
+      });
+      return this.compWasmLoading;
+    },
+
     ensureWasmLimiter: function (limitCfg, offline) {
       if (this.limitWasmNode) { return Promise.resolve(this.limitWasmNode); }
       if (this.limitWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
@@ -3147,21 +3228,41 @@
         }
       }
 
-      // Compressor
+      // Compressor (Dual Engine: Rust WASM 76-LN FET vs Native Web Audio DynamicsCompressor)
       if (s.comp) {
         // A module that is out keeps its values all the same: only its place in the path changes
         var compOn = s.comp.enabled !== false;
         var mix = typeof s.comp.mix === 'number' ? s.comp.mix : 1.0;
-        set(this.compDryGain.gain, compOn ? 1.0 - mix : 1.0);
-        set(this.compWetGain.gain, compOn ? mix : 0.0);
+        var wantCompWasm = (s.comp.engine !== 'webaudio') && WasmDsp.supported(this.ctx) && !this.compWasmFailed;
+        if (compOn && mix > 0 && wantCompWasm && !this.compWasmNode && !atOnce) {
+          this.ensureWasmComp(s.comp, false);
+        }
+        var useCompWasm = Boolean(compOn && mix > 0 && wantCompWasm && this.compWasmNode);
+        var useCompWeb = Boolean(compOn && mix > 0 && !useCompWasm);
+        this.compUsingWasm = useCompWasm;
+
+        // When WASM 76-LN is active, it performs zero-latency parallel mix internally
+        set(this.compDryGain.gain, useCompWasm ? 0.0 : (compOn ? 1.0 - mix : 1.0));
+        set(this.compWetGain.gain, useCompWeb ? mix : 0.0);
+        if (this.compWasmWetGain) {
+          set(this.compWasmWetGain.gain, useCompWasm ? 1.0 : 0.0);
+        }
         var compSelf = this;
-        this._wire('comp', compOn && mix > 0, function () {
+        this._wire('comp', useCompWeb, function () {
           compSelf._connect(compSelf.compInSrc, compSelf.compressor);
           compSelf._connect(compSelf.compWetGain, compSelf.compSum);
         }, function () {
           compSelf._disconnect(compSelf.compInSrc, compSelf.compressor);
           compSelf._disconnect(compSelf.compWetGain, compSelf.compSum);
         }, atOnce);
+        this._wire('compWasm', useCompWasm, function () {
+          compSelf._connect(compSelf.compInSrc, compSelf.compWasmNode);
+          compSelf._connect(compSelf.compWasmWetGain, compSelf.compSum);
+        }, function () {
+          compSelf._disconnect(compSelf.compInSrc, compSelf.compWasmNode);
+          compSelf._disconnect(compSelf.compWasmWetGain, compSelf.compSum);
+        }, atOnce);
+
         var compThreshold = s.comp.threshold !== undefined ? s.comp.threshold : -18;
         var compRatio = s.comp.ratio || 4;
         var compKnee = s.comp.knee !== undefined ? s.comp.knee : 10;
@@ -3173,6 +3274,26 @@
         // OUTPUT is all the gain the compressor adds: what the node adds by itself is taken off again
         var makeupDb = (s.comp.makeup || 0) - nodeMakeupDb(compThreshold, compKnee, compRatio);
         set(this.compMakeup.gain, Math.pow(10, makeupDb / 20));
+
+        if (this.compWasmNode && this.compWasmNode.port) {
+          try {
+            this.compWasmNode.port.postMessage({
+              type: 'params',
+              enabled: useCompWasm,
+              threshold: compThreshold,
+              ratio: compRatio,
+              knee: compKnee,
+              attack: Number(s.comp.attack) || 0.015,
+              release: Number(s.comp.release) || 0.25,
+              makeup: Number(s.comp.makeup) || 0,
+              mix: mix,
+              snap: Boolean(atOnce)
+            });
+          } catch (e) {}
+        }
+        if (!useCompWasm) {
+          this.compWasmGr = 0;
+        }
       }
 
       // 501 Chorus Echo Stage
@@ -3588,6 +3709,9 @@
     },
 
     getGainReduction: function () {
+      if (this.compUsingWasm && this.compWasmNode) {
+        return Math.max(0, Number(this.compWasmGr) || 0);
+      }
       if (!this.compressor) { return 0; }
       var red = this.compressor.reduction;
       if (typeof red === 'number') {
@@ -4144,7 +4268,13 @@
         '      <div class="rack-unit unit-comp" id="unit-comp">',
         '        <div class="unit-bar">',
         '          <div class="unit-brand"><span class="screw-mini"></span> 76-LN PEAK LIMITING AMPLIFIER <span class="screw-mini"></span></div>',
-        '          <button type="button" class="unit-toggle on" id="toggle-comp" title="' + t('Toggle Compressor on/off') + '"><span class="led"></span> IN</button>',
+        '          <div class="unit-bar-actions">',
+        '            <div class="limit-engine-switch comp-engine-switch" id="comp-engine-switch" role="group" aria-label="Compressor DSP Engine">',
+        '              <button type="button" class="limit-engine-btn" data-engine="webaudio" title="Web Audio API DynamicsCompressor">WEBAUDIO</button>',
+        '              <button type="button" class="limit-engine-btn on" data-engine="wasm" title="Rust WASM Zero-Latency 76-LN FET Compressor">WASM</button>',
+        '            </div>',
+        '            <button type="button" class="unit-toggle on" id="toggle-comp" title="' + t('Toggle Compressor on/off') + '"><span class="led"></span> IN</button>',
+        '          </div>',
         '        </div>',
         '        <div class="unit-faceplate">',
         '          <div class="knob-group">',
@@ -5024,6 +5154,23 @@
         });
       }
 
+      var compEngineSwitch = document.getElementById('comp-engine-switch');
+      if (compEngineSwitch) {
+        compEngineSwitch.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-engine]');
+          if (!btn || btn.disabled) { return; }
+          var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
+          if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
+          var target = self.busTarget();
+          if (!target.comp) { target.comp = {}; }
+          target.comp.engine = eng;
+          self.syncCompEngineUI(target.comp);
+          Engine.applySettings(self.settings);
+          self.syncVocal();
+          self.debouncedSave();
+        });
+      }
+
       // Stereo Imager toggles
       var toggleImager = document.getElementById('toggle-imager');
       var toggleImagerPwr = document.getElementById('toggle-imager-pwr');
@@ -5459,6 +5606,7 @@
         toggleComp.classList.toggle('on', compOn);
         toggleComp.innerHTML = '<span class="led"></span> ' + (compOn ? 'IN' : 'OUT');
       }
+      this.syncCompEngineUI(cfg.comp);
 
       // Update stereo imager toggles
       var toggleImager = document.getElementById('toggle-imager');
@@ -5546,6 +5694,23 @@
           }
           btn.classList.toggle('on', btn.dataset.engine === activeEng);
         });
+      });
+    },
+
+    syncCompEngineUI: function (compCfg) {
+      var sw = document.getElementById('comp-engine-switch');
+      if (!sw) { return; }
+      var wasmAvail = WasmDsp.supported(Engine.ctx) && !Engine.compWasmFailed;
+      var activeEng = (!wasmAvail || (compCfg && compCfg.engine === 'webaudio')) ? 'webaudio' : 'wasm';
+      Array.prototype.forEach.call(sw.querySelectorAll('[data-engine]'), function (btn) {
+        var isWasm = btn.dataset.engine === 'wasm';
+        btn.disabled = isWasm && !wasmAvail;
+        if (isWasm && !wasmAvail) {
+          btn.title = 'AudioWorklet requires HTTPS or localhost';
+        } else if (isWasm) {
+          btn.title = 'Rust WASM Zero-Latency 76-LN FET Compressor';
+        }
+        btn.classList.toggle('on', btn.dataset.engine === activeEng);
       });
     },
 
@@ -7114,6 +7279,8 @@
             var vVocalWasm = Boolean(s.vocal && !s.vocal.bypass && s.vocal.limit && s.vocal.limit.enabled !== false && s.vocal.limit.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterEqWasm = Boolean(!s.masterBypass && !(s.eq && s.eq.engine === 'webaudio') && WasmDsp.supported(vDecodeCtx));
             var vVocalEqWasm = Boolean(s.vocal && !s.vocal.bypass && !(s.vocal.eq && s.vocal.eq.engine === 'webaudio') && WasmDsp.supported(vDecodeCtx));
+            var vMasterCompWasm = Boolean(!s.masterBypass && s.comp && s.comp.enabled !== false && s.comp.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vVocalCompWasm = Boolean(s.vocal && !s.vocal.bypass && s.vocal.comp && s.vocal.comp.enabled !== false && s.vocal.comp.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterPad = vMasterWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vVocalPad = vVocalWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vTotalPad = vMasterPad + vVocalPad;
@@ -7127,6 +7294,8 @@
             var vWasmInit = [];
             if (vMasterEqWasm) { vWasmInit.push(vGraph.chain.ensureWasmEq(s, true)); }
             if (vVocalEqWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmEq(s.vocal, true)); }
+            if (vMasterCompWasm) { vWasmInit.push(vGraph.chain.ensureWasmComp(s.comp, true)); }
+            if (vVocalCompWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmComp(s.vocal.comp, true)); }
             if (vMasterWasm) { vWasmInit.push(vGraph.chain.ensureWasmLimiter(s.limit, true)); }
             if (vVocalWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmLimiter(s.vocal.limit, true)); }
             if (vWasmInit.length) { await Promise.all(vWasmInit); }
@@ -7172,6 +7341,7 @@
 
       var wantMasterWasm = Boolean(!s.masterBypass && s.limit && s.limit.enabled !== false && s.limit.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var wantMasterEqWasm = Boolean(!s.masterBypass && !(s.eq && s.eq.engine === 'webaudio') && WasmDsp.supported(decodeCtx));
+      var wantMasterCompWasm = Boolean(!s.masterBypass && s.comp && s.comp.enabled !== false && s.comp.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var masterPad = wantMasterWasm ? WasmDsp.expectedLatencySamples(decodedBuffer.sampleRate) : 0;
 
       var offlineCtx = new OfflineContextClass(
@@ -7188,6 +7358,7 @@
       graph.outputNode.connect(offlineCtx.destination);
       var offWasmInit = [];
       if (wantMasterEqWasm) { offWasmInit.push(graph.chain.ensureWasmEq(s, true)); }
+      if (wantMasterCompWasm) { offWasmInit.push(graph.chain.ensureWasmComp(s.comp, true)); }
       if (wantMasterWasm) { offWasmInit.push(graph.chain.ensureWasmLimiter(s.limit, true)); }
       if (offWasmInit.length) {
         await Promise.all(offWasmInit);

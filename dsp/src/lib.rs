@@ -5,11 +5,13 @@
 //!
 //! Zero heap allocations occur inside `dsp_process`.
 
+pub mod comp;
 pub mod eq;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
 
+use comp::Comp76;
 use eq::{EqEngine, FilterKind};
 use limiter::Limiter670;
 use lufs::LufsMeter;
@@ -317,6 +319,129 @@ pub unsafe extern "C" fn eq_process(ptr: *mut EqDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         let n = (frames as usize).min(MAX_BLOCK_FRAMES);
         eng.eq
+            .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
+    }
+}
+
+// ------------------------------------------------------------- Phase 3: 76-LN FET Compressor C-ABI
+
+pub struct CompDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    comp: Comp76,
+}
+
+impl CompDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            comp: Comp76::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn comp_create(sample_rate: f32) -> *mut CompDsp {
+    Box::into_raw(Box::new(CompDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_destroy(ptr: *mut CompDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_reset(ptr: *mut CompDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.comp.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_in_l(ptr: *mut CompDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_in_r(ptr: *mut CompDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_out_l(ptr: *mut CompDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_out_r(ptr: *mut CompDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_set_params(
+    ptr: *mut CompDsp,
+    enabled: i32,
+    threshold_db: f32,
+    ratio: f32,
+    knee_db: f32,
+    attack_sec: f32,
+    release_sec: f32,
+    makeup_db: f32,
+    mix: f32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.comp.set_params(
+            enabled != 0,
+            threshold_db,
+            ratio,
+            knee_db,
+            attack_sec,
+            release_sec,
+            makeup_db,
+            mix,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_gr_db(ptr: *mut CompDsp) -> f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.comp.gr_db()
+    } else {
+        0.0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn comp_process(ptr: *mut CompDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.comp
             .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
     }
 }

@@ -534,3 +534,151 @@ const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
     assert got["eqWebWiredOnWasm"] is False
     assert got["eqWasmWiredOnWeb"] is False
     assert got["eqWebWiredOnWeb"] is True
+
+
+def test_wasm_comp_76ln_dsp_and_ab_switch():
+    """Phase 3: verify compiled comp_* WASM exports (zero-latency 76-LN FET compressor,
+    soft knee, All-Buttons-In, GR VU telemetry, and live WEBAUDIO | WASM A/B routing)."""
+    rack_src = RACK_JS.read_text(encoding="utf-8")
+    assert 'id="comp-engine-switch"' in rack_src
+    assert "yeufonic-rack-comp" in WORKLET_PATH.read_text(encoding="utf-8")
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{}});
+  const exp = instance.exports;
+  const sr = 48000;
+  const h = exp.comp_create(sr);
+
+  function views() {{
+    const buf = exp.memory.buffer;
+    return {{
+      inL: new Float32Array(buf, exp.comp_in_l(h), 512),
+      inR: new Float32Array(buf, exp.comp_in_r(h), 512),
+      outL: new Float32Array(buf, exp.comp_out_l(h), 512),
+      outR: new Float32Array(buf, exp.comp_out_r(h), 512),
+    }};
+  }}
+
+  // 1. Static 4:1 compression accuracy (-6 dBFS sine, thresh -18 dB, hard knee -> ~9 dB GR)
+  exp.comp_set_params(h, 1, -18.0, 4.0, 0.0, 0.002, 0.2, 0.0, 1.0, 1);
+  const amp = Math.pow(10, -6.0 / 20);
+  for (let b = 0; b < 80; b++) {{
+    const v = views();
+    for (let i = 0; i < 128; i++) {{
+      const s = amp * Math.sin(2 * Math.PI * 440 * (b * 128 + i) / sr);
+      v.inL[i] = s; v.inR[i] = s;
+    }}
+    exp.comp_process(h, 128);
+  }}
+  const gr4to1 = exp.comp_gr_db(h);
+
+  // 2. All-Buttons-In (20:1, knee 0)
+  exp.comp_reset(h);
+  exp.comp_set_params(h, 1, -24.0, 20.0, 0.0, 0.001, 0.1, 6.0, 1.0, 1);
+  for (let b = 0; b < 40; b++) {{
+    const v = views();
+    for (let i = 0; i < 128; i++) {{
+      const s = 0.5 * Math.sin(2 * Math.PI * 300 * (b * 128 + i) / sr);
+      v.inL[i] = s; v.inR[i] = s;
+    }}
+    exp.comp_process(h, 128);
+  }}
+  const grAll = exp.comp_gr_db(h);
+
+  // 3. CPU speed: 10s stereo
+  const t0 = Date.now();
+  const blocks10s = Math.ceil((sr * 10) / 128);
+  for (let b = 0; b < blocks10s; b++) exp.comp_process(h, 128);
+  const compCpu10sMs = Date.now() - t0;
+  exp.comp_destroy(h);
+
+  // 4. Live A/B routing + getGainReduction() in rack.js
+  class FakeParam {{ constructor(v) {{ this.value = v || 0; }} setTargetAtTime(v) {{ this.value = v; }} }}
+  class FakeNode {{
+    constructor(k) {{
+      this.kind = k; this.to = new Set(); this.reduction = -3.5;
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(d) {{ this.to.add(d); return d; }}
+    disconnect(d) {{ if (d) this.to.delete(d); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+  }}
+  class FakeAWN extends FakeNode {{ constructor(c, name, opts) {{ super('AWN:' + name); this.name = name; this.opts = opts; }} }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('g'); }}
+    createBiquadFilter() {{ return new FakeNode('bq'); }}
+    createDynamicsCompressor() {{ return new FakeNode('c'); }}
+    createWaveShaper() {{ return new FakeNode('ws'); }}
+    createDelay() {{ return new FakeNode('d'); }}
+    createOscillator() {{ return new FakeNode('o'); }}
+    createConvolver() {{ return new FakeNode('cv'); }}
+    createPanner() {{ return new FakeNode('p'); }}
+    createAnalyser() {{ return new FakeNode('a'); }}
+    createChannelSplitter() {{ return new FakeNode('sp'); }}
+    createChannelMerger() {{ return new FakeNode('mg'); }}
+  }}
+  const sb = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{ querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }} }},
+    AudioContext: FakeCtx, AudioWorkletNode: FakeAWN, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: () => null, setItem: () => {{}} }}
+  }};
+  sb.window = sb; sb.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sb);
+  const Rack = sb.window.Rack;
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  s.comp.enabled = true; s.comp.mix = 0.5; s.comp.engine = 'wasm';
+  const g = Rack.buildGraph(ctx, s);
+  await g.chain.ensureWasmComp(s.comp, false);
+  g.chain.applySettings(s, true);
+  g.chain.compWasmNode.port.onmessage({{ data: {{ type: 'gr', gr: 7.2 }} }});
+  const compWasmWired = g.chain.compInSrc.to.has(g.chain.compWasmNode);
+  const compWebWiredWhenWasm = g.chain.compInSrc.to.has(g.chain.compressor);
+  const dryGainWhenWasm = g.chain.compDryGain.gain.value;
+  const grVuWhenWasm = g.chain.getGainReduction();
+
+  s.comp.engine = 'webaudio';
+  g.chain.applySettings(s, true);
+  const compWasmWiredWhenWeb = g.chain.compInSrc.to.has(g.chain.compWasmNode);
+  const compWebWiredWhenWeb = g.chain.compInSrc.to.has(g.chain.compressor);
+  const dryGainWhenWeb = g.chain.compDryGain.gain.value;
+  const grVuWhenWeb = g.chain.getGainReduction();
+
+  console.log(JSON.stringify({{
+    gr4to1, grAll, compCpu10sMs,
+    compWasmWired, compWebWiredWhenWasm, dryGainWhenWasm, grVuWhenWasm,
+    compWasmWiredWhenWeb, compWebWiredWhenWeb, dryGainWhenWeb, grVuWhenWeb
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert abs(got["gr4to1"] - 9.0) < 0.8, f"4:1 GR unexpected: {got['gr4to1']}"
+    assert got["grAll"] > 12.0, f"All-Buttons-In GR too small: {got['grAll']}"
+    assert got["compCpu10sMs"] < 500, f"10s stereo WASM comp too slow: {got['compCpu10sMs']} ms"
+    assert got["compWasmWired"] is True
+    assert got["compWebWiredWhenWasm"] is False
+    assert got["dryGainWhenWasm"] == 0.0
+    assert abs(got["grVuWhenWasm"] - 7.2) < 1e-4
+    assert got["compWasmWiredWhenWeb"] is False
+    assert got["compWebWiredWhenWeb"] is True
+    assert abs(got["dryGainWhenWeb"] - 0.5) < 1e-4
+    assert abs(got["grVuWhenWeb"] - 3.5) < 1e-4
