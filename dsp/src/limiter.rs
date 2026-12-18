@@ -230,9 +230,10 @@ pub struct Limiter670 {
     box1: Boxcar,
     box2: Boxcar,
 
-    // Release coefficients at 4x rate
+    // Release & auto-release coefficients at 4x rate
     rel_fast_coeff: f64,
     rel_slow_coeff: f64,
+    att_slow_coeff: f64,
 
     // Telemetry
     last_block_gr_db: f32,
@@ -296,6 +297,7 @@ impl Limiter670 {
             box2: Boxcar::new(k2, 1.0),
             rel_fast_coeff: 0.0,
             rel_slow_coeff: 0.0,
+            att_slow_coeff: (-1.0 / ((fs_os as f64) * 0.035)).exp(),
             last_block_gr_db: 0.0,
         };
         lim.update_release_coeffs(0.08);
@@ -340,10 +342,11 @@ impl Limiter670 {
     fn update_release_coeffs(&mut self, release_sec: f32) {
         let rel = release_sec.clamp(0.015, 1.0) as f64;
         let fs = self.fs_os as f64;
-        // Program-dependent dual time constants (fast catches isolated transients,
-        // slow preserves variable-mu density on sustained loud sections).
-        let fast_t = (rel * 0.28).max(0.008);
-        let slow_t = rel * 1.15;
+        // Program-dependent dual time constants (classic 670 auto-release):
+        // fast stage recovers short transients cleanly without ducking body loudness;
+        // slow stage only engages on sustained limiting (> 35 ms) to prevent bass distortion.
+        let fast_t = (rel * 0.15).clamp(0.005, 0.045);
+        let slow_t = rel;
         self.rel_fast_coeff = (-1.0 / (fs * fast_t)).exp();
         self.rel_slow_coeff = (-1.0 / (fs * slow_t)).exp();
     }
@@ -452,8 +455,8 @@ impl Limiter670 {
             let in_os_l = self.up_l.process(drv_l);
             let in_os_r = self.up_r.process(drv_r);
 
-            // -0.05 dB internal margin ensures 4x true-peak stays strictly <= ceiling_db
-            let internal_ceil = (self.cur_ceiling_lin as f64) * 0.9942;
+            // -0.08 dB internal margin ensures 4x true-peak stays strictly <= ceiling_db
+            let internal_ceil = (self.cur_ceiling_lin as f64) * 0.9905;
 
             let mut out_os_l = [0.0_f32; 4];
             let mut out_os_r = [0.0_f32; 4];
@@ -481,9 +484,9 @@ impl Limiter670 {
                 }
 
                 if raw_gain < self.env_slow {
-                    // Slow envelope follows downward moderately so sustained limiting
-                    // smoothly engages the longer release tail.
-                    self.env_slow = raw_gain + 0.985 * (self.env_slow - raw_gain);
+                    // Sample-rate-calibrated slow attack (~35 ms) so brief drum/vocal peaks
+                    // recover via env_fast without pulling down the body of the mix.
+                    self.env_slow = raw_gain + self.att_slow_coeff * (self.env_slow - raw_gain);
                 } else {
                     self.env_slow = raw_gain + self.rel_slow_coeff * (self.env_slow - raw_gain);
                 }
