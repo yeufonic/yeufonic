@@ -831,3 +831,145 @@ const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
     assert got["wasmWiredWhenWeb"] is False
     assert got["webFbWhenWeb"] is True
     assert got["webSpringWhenWeb"] is True
+
+
+def test_wasm_imager_2420_dsp_and_ab_switch():
+    """Phase 5: verify compiled imager_* WASM exports (64-bit M/S width, 90 Hz mono anchor,
+    4x valve harmonics, CPU speed) and live WEBAUDIO | WASM A/B routing in rack.js."""
+    rack_src = RACK_JS.read_text(encoding="utf-8")
+    assert 'id="imager-engine-switch"' in rack_src
+    assert "yeufonic-rack-imager" in WORKLET_PATH.read_text(encoding="utf-8")
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{}});
+  const exp = instance.exports;
+  const sr = 48000;
+  const h = exp.imager_create(sr);
+
+  function views() {{
+    const buf = exp.memory.buffer;
+    return {{
+      inL: new Float32Array(buf, exp.imager_in_l(h), 512),
+      inR: new Float32Array(buf, exp.imager_in_r(h), 512),
+      outL: new Float32Array(buf, exp.imager_out_l(h), 512),
+      outR: new Float32Array(buf, exp.imager_out_r(h), 512),
+    }};
+  }}
+
+  function measureSideRatio(freq) {{
+    exp.imager_reset(h);
+    let eIn = 0, eOut = 0;
+    for (let b = 0; b < 32; b++) {{
+      const v = views();
+      for (let i = 0; i < 128; i++) {{
+        const s = 0.25 * Math.sin(2 * Math.PI * freq * (b * 128 + i) / sr);
+        v.inL[i] = s; v.inR[i] = -s;
+        if (b >= 12) eIn += s * s;
+      }}
+      exp.imager_process(h, 128);
+      const post = views();
+      if (b >= 12) {{
+        for (let i = 0; i < 128; i++) {{
+          const sd = 0.5 * (post.outL[i] - post.outR[i]);
+          eOut += sd * sd;
+        }}
+      }}
+    }}
+    return Math.sqrt(eOut / eIn);
+  }}
+
+  // 1. Width 2.4x at 4 kHz, mono bass anchor at 50 Hz
+  exp.imager_set_params(h, 1, 9, 5, 9, 0, 0, 1, 1);
+  const ratio4k = measureSideRatio(4000);
+  const ratio50 = measureSideRatio(50);
+
+  // 2. CPU speed: 10s stereo with Bass Punch + 4x Tube Harmonics ON
+  exp.imager_set_params(h, 1, 7, 6, 5, 1, 1, 6, 1);
+  const v2 = views();
+  for (let i = 0; i < 128; i++) {{ v2.inL[i] = 0.4 * Math.sin(i * 0.1); v2.inR[i] = 0.4 * Math.cos(i * 0.1); }}
+  const t0 = Date.now();
+  const blocks10s = Math.ceil((sr * 10) / 128);
+  for (let b = 0; b < blocks10s; b++) exp.imager_process(h, 128);
+  const imagerCpu10sMs = Date.now() - t0;
+  exp.imager_destroy(h);
+
+  // 3. Live A/B routing in rack.js
+  class FakeParam {{ constructor(v) {{ this.value = v || 0; }} setTargetAtTime(v) {{ this.value = v; }} }}
+  class FakeNode {{
+    constructor(k) {{
+      this.kind = k; this.to = new Set();
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(d) {{ this.to.add(d); return d; }}
+    disconnect(d) {{ if (d) this.to.delete(d); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+  }}
+  class FakeAWN extends FakeNode {{ constructor(c, name, opts) {{ super('AWN:' + name); this.name = name; this.opts = opts; }} }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('g'); }}
+    createBiquadFilter() {{ return new FakeNode('bq'); }}
+    createDynamicsCompressor() {{ return new FakeNode('c'); }}
+    createWaveShaper() {{ return new FakeNode('ws'); }}
+    createDelay() {{ return new FakeNode('d'); }}
+    createOscillator() {{ return new FakeNode('o'); }}
+    createConvolver() {{ return new FakeNode('cv'); }}
+    createPanner() {{ return new FakeNode('p'); }}
+    createAnalyser() {{ return new FakeNode('a'); }}
+    createChannelSplitter() {{ return new FakeNode('sp'); }}
+    createChannelMerger() {{ return new FakeNode('mg'); }}
+  }}
+  const sb = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{ querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }} }},
+    AudioContext: FakeCtx, AudioWorkletNode: FakeAWN, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: () => null, setItem: () => {{}} }}
+  }};
+  sb.window = sb; sb.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sb);
+  const Rack = sb.window.Rack;
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  s.imager = Object.assign({{}}, s.imager, {{ enabled: true, bigness: 5, harmonics: true, tubeHarmonics: 4, engine: 'wasm' }});
+  const g = Rack.buildGraph(ctx, s);
+  await g.chain.ensureWasmImager(s.imager, false);
+  g.chain.applySettings(s, true);
+  const imWasmWired = g.chain.imagerInSrc.to.has(g.chain.imagerWasmNode);
+  const imWebWiredWhenWasm = g.chain.imagerInSrc.to.has(g.chain.imagerSplitter);
+
+  s.imager.engine = 'webaudio';
+  g.chain.applySettings(s, true);
+  const imWasmWiredWhenWeb = g.chain.imagerInSrc.to.has(g.chain.imagerWasmNode);
+  const imWebWiredWhenWeb = g.chain.imagerInSrc.to.has(g.chain.imagerSplitter);
+
+  console.log(JSON.stringify({{
+    ratio4k, ratio50, imagerCpu10sMs,
+    imWasmWired, imWebWiredWhenWasm, imWasmWiredWhenWeb, imWebWiredWhenWeb
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert abs(got["ratio4k"] - 2.4) < 0.15, f"4 kHz width off: {got['ratio4k']}"
+    assert got["ratio50"] < 0.25, f"50 Hz mono bass anchor failed: {got['ratio50']}"
+    assert got["imagerCpu10sMs"] < 500, f"10s stereo Imager too slow: {got['imagerCpu10sMs']} ms"
+    assert got["imWasmWired"] is True
+    assert got["imWebWiredWhenWasm"] is False
+    assert got["imWasmWiredWhenWeb"] is False
+    assert got["imWebWiredWhenWeb"] is True

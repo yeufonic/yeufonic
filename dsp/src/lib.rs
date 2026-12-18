@@ -8,6 +8,7 @@
 pub mod comp;
 pub mod echo;
 pub mod eq;
+pub mod imager;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
@@ -15,6 +16,7 @@ pub mod oversample;
 use comp::Comp76;
 use echo::Echo501;
 use eq::{EqEngine, FilterKind};
+use imager::Imager2420;
 use limiter::Limiter670;
 use lufs::LufsMeter;
 
@@ -588,6 +590,127 @@ pub unsafe extern "C" fn echo_process(ptr: *mut EchoDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         let n = (frames as usize).min(MAX_BLOCK_FRAMES);
         eng.echo
+            .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
+    }
+}
+
+// ------------------------------------------------------------- Phase 5: Vintage Stereo Imager C-ABI
+
+pub struct ImagerDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    imager: Imager2420,
+}
+
+impl ImagerDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            imager: Imager2420::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn imager_create(sample_rate: f32) -> *mut ImagerDsp {
+    Box::into_raw(Box::new(ImagerDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_destroy(ptr: *mut ImagerDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_reset(ptr: *mut ImagerDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.imager.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_in_l(ptr: *mut ImagerDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_in_r(ptr: *mut ImagerDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_out_l(ptr: *mut ImagerDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_out_r(ptr: *mut ImagerDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_set_params(
+    ptr: *mut ImagerDsp,
+    enabled: i32,
+    range_val: f32,
+    stage_val: f32,
+    bigness_val: f32,
+    bass_on: i32,
+    harmonics_on: i32,
+    tube_harmonics_val: f32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.imager.set_params(
+            enabled != 0,
+            range_val,
+            stage_val,
+            bigness_val,
+            bass_on != 0,
+            harmonics_on != 0,
+            tube_harmonics_val,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_correlation(ptr: *mut ImagerDsp) -> f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.imager.correlation()
+    } else {
+        1.0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn imager_process(ptr: *mut ImagerDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.imager
             .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
     }
 }

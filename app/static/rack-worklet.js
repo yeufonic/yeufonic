@@ -659,3 +659,136 @@ class YeufonicRackEchoProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('yeufonic-rack-echo', YeufonicRackEchoProcessor);
+
+class YeufonicRackImagerProcessor extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    var opts = (options && options.processorOptions) || {};
+    this._offline = Boolean(opts.offline);
+    this._ready = false;
+    this._exports = null;
+    this._memory = null;
+    this._memBuf = null;
+    this._handle = 0;
+    this._inLPtr = 0;
+    this._inRPtr = 0;
+    this._outLPtr = 0;
+    this._outRPtr = 0;
+    this._inLView = null;
+    this._inRView = null;
+    this._outLView = null;
+    this._outRView = null;
+
+    try {
+      var mod = opts.wasmModule;
+      if (!mod && opts.wasmBytes) {
+        mod = new WebAssembly.Module(opts.wasmBytes);
+      }
+      if (mod) {
+        var inst = new WebAssembly.Instance(mod, {});
+        var exp = inst.exports;
+        this._exports = exp;
+        this._memory = exp.memory;
+        this._handle = exp.imager_create(sampleRate);
+        this._inLPtr = exp.imager_in_l(this._handle);
+        this._inRPtr = exp.imager_in_r(this._handle);
+        this._outLPtr = exp.imager_out_l(this._handle);
+        this._outRPtr = exp.imager_out_r(this._handle);
+        this._refreshViews();
+        if (opts.initialParams) {
+          this._applyParams(opts.initialParams, true);
+        }
+        this._ready = true;
+      }
+    } catch (err) {
+      if (!this._offline) {
+        this.port.postMessage({ type: 'error', message: String(err && err.message || err) });
+      }
+    }
+
+    var self = this;
+    this.port.onmessage = function (e) {
+      var msg = e && e.data;
+      if (!msg || !self._ready) { return; }
+      if (msg.type === 'params') {
+        self._applyParams(msg, Boolean(msg.snap));
+      } else if (msg.type === 'reset') {
+        self._exports.imager_reset(self._handle);
+      }
+    };
+  }
+
+  _refreshViews() {
+    if (!this._memory || this._memBuf === this._memory.buffer) { return; }
+    var buf = this._memory.buffer;
+    this._memBuf = buf;
+    this._inLView = new Float32Array(buf, this._inLPtr, 512);
+    this._inRView = new Float32Array(buf, this._inRPtr, 512);
+    this._outLView = new Float32Array(buf, this._outLPtr, 512);
+    this._outRView = new Float32Array(buf, this._outRPtr, 512);
+  }
+
+  _applyParams(p, snap) {
+    if (!this._exports || !this._handle) { return; }
+    this._exports.imager_set_params(
+      this._handle,
+      p.enabled ? 1 : 0,
+      Number.isFinite(p.range) ? p.range : 5,
+      Number.isFinite(p.stage) ? p.stage : 5,
+      Number.isFinite(p.bigness) ? p.bigness : 1,
+      p.bass ? 1 : 0,
+      p.harmonics ? 1 : 0,
+      Number.isFinite(p.tubeHarmonics) ? p.tubeHarmonics : 1,
+      snap ? 1 : 0
+    );
+  }
+
+  process(inputs, outputs) {
+    var output = outputs[0];
+    if (!output || output.length === 0) { return true; }
+    var outL = output[0];
+    var outR = output.length > 1 ? output[1] : null;
+    var frames = outL.length;
+
+    var input = inputs[0];
+    var inL = (input && input.length > 0) ? input[0] : null;
+    var inR = (input && input.length > 1) ? input[1] : inL;
+
+    if (!this._ready || frames > 512) {
+      if (inL) { outL.set(inL); } else { outL.fill(0); }
+      if (outR) {
+        if (inR) { outR.set(inR); } else { outR.fill(0); }
+      }
+      return true;
+    }
+
+    this._refreshViews();
+
+    if (inL) {
+      this._inLView.set(inL);
+    } else {
+      this._inLView.fill(0, 0, frames);
+    }
+    if (inR) {
+      this._inRView.set(inR);
+    } else {
+      this._inRView.fill(0, 0, frames);
+    }
+
+    this._exports.imager_process(this._handle, frames);
+    this._refreshViews();
+
+    if (outR) {
+      outL.set(this._outLView.subarray(0, frames));
+      outR.set(this._outRView.subarray(0, frames));
+    } else {
+      for (var i = 0; i < frames; i++) {
+        outL[i] = 0.5 * (this._outLView[i] + this._outRView[i]);
+      }
+    }
+
+    return true;
+  }
+}
+
+registerProcessor('yeufonic-rack-imager', YeufonicRackImagerProcessor);

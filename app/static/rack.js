@@ -1895,6 +1895,21 @@
       });
     }
 
+    function createImagerNode(ctx, mod, initialParams, offline) {
+      return new window.AudioWorkletNode(ctx, 'yeufonic-rack-imager', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        processorOptions: {
+          wasmModule: mod,
+          offline: Boolean(offline),
+          initialParams: initialParams || null
+        }
+      });
+    }
+
     function trimLeadingSamples(ctx, buffer, trimSamples) {
       var cut = Math.max(0, Math.floor(trimSamples || 0));
       if (!cut || !buffer || buffer.length <= cut) { return buffer; }
@@ -1918,6 +1933,7 @@
       createEqNode: createEqNode,
       createCompNode: createCompNode,
       createEchoNode: createEchoNode,
+      createImagerNode: createImagerNode,
       trimLeadingSamples: trimLeadingSamples
     };
   })();
@@ -2071,6 +2087,10 @@
     // Vintage Stereo Imager & Spatial Processor
     imagerDryGain: null,
     imagerWetGain: null,
+    imagerWasmWetGain: null,
+    imagerWasmNode: null,
+    imagerWasmLoading: null,
+    imagerWasmFailed: false,
     imagerSplitter: null,
     imagerMidBus: null,
     imagerSideBus: null,
@@ -2489,8 +2509,13 @@
       // 4. Vintage Stereo Imager & Spatial Processor stage
       this.imagerDryGain = ctx.createGain();
       this.imagerWetGain = ctx.createGain();
+      this.imagerWasmWetGain = ctx.createGain();
       this.imagerDryGain.gain.value = 1.0;
       this.imagerWetGain.gain.value = 0.0;
+      this.imagerWasmWetGain.gain.value = 0.0;
+      this.imagerWasmNode = null;
+      this.imagerWasmLoading = null;
+      this.imagerWasmFailed = false;
 
       // M/S Matrix
       this.imagerSplitter = ctx.createChannelSplitter(2);
@@ -3037,6 +3062,54 @@
       return this.echoWasmLoading;
     },
 
+    ensureWasmImager: function (imagerCfg, offline) {
+      if (this.imagerWasmNode) { return Promise.resolve(this.imagerWasmNode); }
+      if (this.imagerWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
+        return Promise.resolve(null);
+      }
+      if (this.imagerWasmLoading) { return this.imagerWasmLoading; }
+      var self = this;
+      var ctx = this.ctx;
+      var ic = imagerCfg || {};
+      var initP = {
+        enabled: ic.enabled !== false,
+        range: Number(ic.range) || 5,
+        stage: Number(ic.stage) || 5,
+        bigness: ic.bigness !== undefined ? Number(ic.bigness) : 1,
+        bass: Boolean(ic.bass),
+        harmonics: Boolean(ic.harmonics),
+        tubeHarmonics: Number(ic.tubeHarmonics) || 1
+      };
+
+      this.imagerWasmLoading = WasmDsp.ensureReady(ctx).then(function (ready) {
+        self.imagerWasmLoading = null;
+        if (!ready || !ready.module || self.ctx !== ctx) {
+          self.imagerWasmFailed = true;
+          return null;
+        }
+        try {
+          var node = WasmDsp.createImagerNode(ctx, ready.module, initP, Boolean(offline));
+          node.connect(self.imagerWasmWetGain);
+          if (!offline && node.port) {
+            node.port.onmessage = function (ev) {
+              if (ev && ev.data && ev.data.type === 'error') {
+                self.imagerWasmFailed = true;
+              }
+            };
+          }
+          self.imagerWasmNode = node;
+          if (!offline && self._lastAppliedSettings) {
+            self.applySettings(self._lastAppliedSettings);
+          }
+          return node;
+        } catch (err) {
+          self.imagerWasmFailed = true;
+          return null;
+        }
+      });
+      return this.imagerWasmLoading;
+    },
+
     ensureWasmLimiter: function (limitCfg, offline) {
       if (this.limitWasmNode) { return Promise.resolve(this.limitWasmNode); }
       if (this.limitWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
@@ -3544,18 +3617,35 @@
         }
       }
 
-      // Vintage Stereo Imager Stage (Placed before Master Limiter)
+      // Vintage Stereo Imager Stage (Dual Engine: Rust WASM M/S + 4x Tube Harmonics vs Native Web Audio)
       if (s.imager) {
         var imagerOn = s.imager.enabled !== false && !useStems && !this.isVocalSubchain;
+        var wantImWasm = (s.imager.engine !== 'webaudio') && WasmDsp.supported(this.ctx) && !this.imagerWasmFailed;
+        if (imagerOn && wantImWasm && !this.imagerWasmNode && !atOnce) {
+          this.ensureWasmImager(s.imager, false);
+        }
+        var useImWasm = Boolean(imagerOn && wantImWasm && this.imagerWasmNode);
+        var useImWeb = Boolean(imagerOn && !useImWasm);
+
         set(this.imagerDryGain.gain, imagerOn ? 0.0 : 1.0);
-        set(this.imagerWetGain.gain, imagerOn ? 1.0 : 0.0);
+        set(this.imagerWetGain.gain, useImWeb ? 1.0 : 0.0);
+        if (this.imagerWasmWetGain) {
+          set(this.imagerWasmWetGain.gain, useImWasm ? 1.0 : 0.0);
+        }
         var imSelf = this;
-        this._wire('imager', imagerOn, function () {
+        this._wire('imager', useImWeb, function () {
           imSelf._connect(imSelf.imagerInSrc, imSelf.imagerSplitter);
           imSelf._connect(imSelf.imagerWetGain, imSelf.imagerSum);
         }, function () {
           imSelf._disconnect(imSelf.imagerInSrc, imSelf.imagerSplitter);
           imSelf._disconnect(imSelf.imagerWetGain, imSelf.imagerSum);
+        }, atOnce);
+        this._wire('imagerWasm', useImWasm, function () {
+          imSelf._connect(imSelf.imagerInSrc, imSelf.imagerWasmNode);
+          imSelf._connect(imSelf.imagerWasmWetGain, imSelf.imagerSum);
+        }, function () {
+          imSelf._disconnect(imSelf.imagerInSrc, imSelf.imagerWasmNode);
+          imSelf._disconnect(imSelf.imagerWasmWetGain, imSelf.imagerSum);
         }, atOnce);
 
         // Range knob: 1 ("HIGH", 2800 Hz) to 9 ("OPEN", 180 Hz)
@@ -3586,13 +3676,29 @@
         var harmOn = Boolean(s.imager.harmonics);
         var tubeH = Number(s.imager.tubeHarmonics);
         if (isNaN(tubeH) || tubeH < 1) { tubeH = 1; }
-        if (harmOn) {
+        if (harmOn && useImWeb) {
           var driveLinear = 1.0 + ((tubeH - 1) / 8) * 0.8;
           set(this.imagerHarmonicsDrive.gain, driveLinear);
           this.setShaper(this.imagerShaper, true);
         } else {
           set(this.imagerHarmonicsDrive.gain, 1.0);
           this.setShaper(this.imagerShaper, false);
+        }
+
+        if (this.imagerWasmNode && this.imagerWasmNode.port) {
+          try {
+            this.imagerWasmNode.port.postMessage({
+              type: 'params',
+              enabled: useImWasm,
+              range: rangeVal,
+              stage: stageVal,
+              bigness: bignessVal,
+              bass: bassOn,
+              harmonics: harmOn,
+              tubeHarmonics: tubeH,
+              snap: Boolean(atOnce)
+            });
+          } catch (e) {}
         }
       }
 
@@ -4595,7 +4701,13 @@
         '      <div class="rack-unit unit-imager" id="unit-imager">',
         '        <div class="unit-bar">',
         '          <div class="unit-brand"><span class="screw-mini"></span> VINTAGE STEREO IMAGER & SPATIAL PROCESSOR <span class="screw-mini"></span></div>',
-        '          <button type="button" class="unit-toggle on" id="toggle-imager" title="' + t('Toggle Stereo Imager on/off') + '"><span class="led"></span> IN</button>',
+        '          <div class="unit-bar-actions">',
+        '            <div class="limit-engine-switch imager-engine-switch" id="imager-engine-switch" role="group" aria-label="Imager DSP Engine">',
+        '              <button type="button" class="limit-engine-btn" data-engine="webaudio" title="Web Audio API Stereo Imager">WEBAUDIO</button>',
+        '              <button type="button" class="limit-engine-btn on" data-engine="wasm" title="Rust WASM 64-bit M/S Imager &amp; 4x Valve Harmonics">WASM</button>',
+        '            </div>',
+        '            <button type="button" class="unit-toggle on" id="toggle-imager" title="' + t('Toggle Stereo Imager on/off') + '"><span class="led"></span> IN</button>',
+        '          </div>',
         '        </div>',
         '        <div class="unit-faceplate imager-faceplate">',
         '          <div class="knob-group">',
@@ -5340,6 +5452,21 @@
       if (toggleImager) { toggleImager.addEventListener('click', onToggleImager); }
       if (toggleImagerPwr) { toggleImagerPwr.addEventListener('click', onToggleImager); }
 
+      var imagerEngineSwitch = document.getElementById('imager-engine-switch');
+      if (imagerEngineSwitch) {
+        imagerEngineSwitch.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-engine]');
+          if (!btn || btn.disabled) { return; }
+          var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
+          if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
+          if (!self.settings.imager) { self.settings.imager = {}; }
+          self.settings.imager.engine = eng;
+          self.syncImagerEngineUI(self.settings.imager);
+          Engine.applySettings(self.settings);
+          self.debouncedSave();
+        });
+      }
+
       // Imager Harmonics toggle
       var toggleImagerHarmonics = document.getElementById('toggle-imager-harmonics');
       if (toggleImagerHarmonics) {
@@ -5776,6 +5903,7 @@
       if (toggleImagerBass && cfg.imager) {
         toggleImagerBass.classList.toggle('active', Boolean(cfg.imager.bass));
       }
+      this.syncImagerEngineUI(this.settings.imager);
 
       // Update limiter toggles
       var toggleLimit = document.getElementById('toggle-limit');
@@ -5875,6 +6003,23 @@
           btn.title = 'AudioWorklet requires HTTPS or localhost';
         } else if (isWasm) {
           btn.title = 'Rust WASM 4-Head Tape, BBD Chorus & Physical 3-Spring Tank';
+        }
+        btn.classList.toggle('on', btn.dataset.engine === activeEng);
+      });
+    },
+
+    syncImagerEngineUI: function (imagerCfg) {
+      var sw = document.getElementById('imager-engine-switch');
+      if (!sw) { return; }
+      var wasmAvail = WasmDsp.supported(Engine.ctx) && !Engine.imagerWasmFailed;
+      var activeEng = (!wasmAvail || (imagerCfg && imagerCfg.engine === 'webaudio')) ? 'webaudio' : 'wasm';
+      Array.prototype.forEach.call(sw.querySelectorAll('[data-engine]'), function (btn) {
+        var isWasm = btn.dataset.engine === 'wasm';
+        btn.disabled = isWasm && !wasmAvail;
+        if (isWasm && !wasmAvail) {
+          btn.title = 'AudioWorklet requires HTTPS or localhost';
+        } else if (isWasm) {
+          btn.title = 'Rust WASM 64-bit M/S Imager & 4x Valve Harmonics';
         }
         btn.classList.toggle('on', btn.dataset.engine === activeEng);
       });
@@ -7468,6 +7613,7 @@
             var vVocalEchoCfg = s.vocal ? echoOf(s.vocal) : null;
             var vMasterEchoWasm = Boolean(!s.masterBypass && echoActive(vMasterEchoCfg) && vMasterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vVocalEchoWasm = Boolean(s.vocal && !s.vocal.bypass && echoActive(vVocalEchoCfg) && vVocalEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vMasterImagerWasm = Boolean(!s.masterBypass && s.imager && s.imager.enabled !== false && s.imager.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterPad = vMasterWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vVocalPad = vVocalWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vTotalPad = vMasterPad + vVocalPad;
@@ -7485,6 +7631,7 @@
             if (vVocalCompWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmComp(s.vocal.comp, true)); }
             if (vMasterEchoWasm) { vWasmInit.push(vGraph.chain.ensureWasmEcho(vMasterEchoCfg, true)); }
             if (vVocalEchoWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmEcho(vVocalEchoCfg, true)); }
+            if (vMasterImagerWasm) { vWasmInit.push(vGraph.chain.ensureWasmImager(s.imager, true)); }
             if (vMasterWasm) { vWasmInit.push(vGraph.chain.ensureWasmLimiter(s.limit, true)); }
             if (vVocalWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmLimiter(s.vocal.limit, true)); }
             if (vWasmInit.length) { await Promise.all(vWasmInit); }
@@ -7533,6 +7680,7 @@
       var wantMasterCompWasm = Boolean(!s.masterBypass && s.comp && s.comp.enabled !== false && s.comp.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var masterEchoCfg = echoOf(s);
       var wantMasterEchoWasm = Boolean(!s.masterBypass && echoActive(masterEchoCfg) && masterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
+      var wantMasterImagerWasm = Boolean(!s.masterBypass && !stems && s.imager && s.imager.enabled !== false && s.imager.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var masterPad = wantMasterWasm ? WasmDsp.expectedLatencySamples(decodedBuffer.sampleRate) : 0;
 
       var offlineCtx = new OfflineContextClass(
@@ -7551,6 +7699,7 @@
       if (wantMasterEqWasm) { offWasmInit.push(graph.chain.ensureWasmEq(s, true)); }
       if (wantMasterCompWasm) { offWasmInit.push(graph.chain.ensureWasmComp(s.comp, true)); }
       if (wantMasterEchoWasm) { offWasmInit.push(graph.chain.ensureWasmEcho(masterEchoCfg, true)); }
+      if (wantMasterImagerWasm) { offWasmInit.push(graph.chain.ensureWasmImager(s.imager, true)); }
       if (wantMasterWasm) { offWasmInit.push(graph.chain.ensureWasmLimiter(s.limit, true)); }
       if (offWasmInit.length) {
         await Promise.all(offWasmInit);
