@@ -384,3 +384,153 @@ const Rack = sandbox.window.Rack;
     assert got["renderedLength"] == 1024, f"Trimmed output should match input length 1024, got {got['renderedLength']}"
     assert got["firstSampleAfterTrim"] == 96, f"Leading 96 latency samples should be trimmed, got {got['firstSampleAfterTrim']}"
     assert got["insecureSupported"] is False
+
+
+def test_wasm_eq_uncramped_1073_peq_and_ab_switch():
+    """Phase 2: verify compiled eq_* WASM exports (2x oversampled uncramped Cytomic SVF
+    1073 + 7-Band PEQ) and live WEBAUDIO | WASM A/B routing in rack.js."""
+    rack_src = RACK_JS.read_text(encoding="utf-8")
+    assert 'id="eq-engine-switch"' in rack_src
+    assert 'id="peq-engine-switch"' in rack_src
+    assert "yeufonic-rack-eq" in WORKLET_PATH.read_text(encoding="utf-8")
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{}});
+  const exp = instance.exports;
+  const sr = 44100;
+  const h = exp.eq_create(sr);
+
+  function views() {{
+    const buf = exp.memory.buffer;
+    return {{
+      inL: new Float32Array(buf, exp.eq_in_l(h), 512),
+      inR: new Float32Array(buf, exp.eq_in_r(h), 512),
+      outL: new Float32Array(buf, exp.eq_out_l(h), 512),
+      outR: new Float32Array(buf, exp.eq_out_r(h), 512),
+    }};
+  }}
+
+  function measureDb(freq) {{
+    exp.eq_reset(h);
+    let eIn = 0, eOut = 0;
+    for (let start = 0; start < 4096; start += 128) {{
+      const v = views();
+      for (let i = 0; i < 128; i++) {{
+        const s = 0.25 * Math.sin(2 * Math.PI * freq * (start + i) / sr);
+        v.inL[i] = s; v.inR[i] = s;
+        if (start >= 1024) eIn += s * s;
+      }}
+      exp.eq_process(h, 128);
+      const out = views().outL;
+      if (start >= 1024) {{
+        for (let i = 0; i < 128; i++) eOut += out[i] * out[i];
+      }}
+    }}
+    return 10 * Math.log10(Math.max(eOut / eIn, 1e-12));
+  }}
+
+  // 1. Uncramped 14 kHz +12 dB PEQ bell at 44.1 kHz
+  exp.eq_set_1073(h, 0, 20, 60, 0, 1600, 0, 0, 0, 0, 1);
+  exp.eq_set_peq_enabled(h, 1, 1);
+  exp.eq_set_peq_band(h, 0, 6, 14000, 1.0, 12.0, 1);
+  const bell14k = measureDb(14000);
+  const bell18k = measureDb(18000);
+
+  // 2. 1073 HPF 160 Hz + High 12k shelf +6 dB
+  exp.eq_set_peq_enabled(h, 0, 1);
+  exp.eq_set_1073(h, 1, 160, 60, 0, 1600, 0, 6.0, 0, 0, 1);
+  const hp40 = measureDb(40);
+  const shelf16k = measureDb(16000);
+
+  // 3. CPU speed: 5s stereo with 1073 + 4 active PEQ bands
+  exp.eq_set_peq_enabled(h, 1, 1);
+  exp.eq_set_peq_band(h, 1, 3, 80, 0.71, 3.0, 1);
+  exp.eq_set_peq_band(h, 2, 6, 1200, 1.4, -2.5, 1);
+  exp.eq_set_peq_band(h, 3, 4, 10000, 0.71, 4.0, 1);
+  const t0 = Date.now();
+  const blocks5s = Math.ceil((sr * 5) / 128);
+  for (let b = 0; b < blocks5s; b++) exp.eq_process(h, 128);
+  const eqCpuMs = Date.now() - t0;
+  exp.eq_destroy(h);
+
+  // 4. Live A/B EQ routing in rack.js (eqWasmNode vs eqHP/eqWebGain)
+  class FakeParam {{ constructor(v) {{ this.value = v || 0; }} setTargetAtTime(v) {{ this.value = v; }} }}
+  class FakeNode {{
+    constructor(k) {{
+      this.kind = k; this.to = new Set();
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(d) {{ this.to.add(d); return d; }}
+    disconnect(d) {{ if (d) this.to.delete(d); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+  }}
+  class FakeAWN extends FakeNode {{ constructor(c, name, opts) {{ super('AWN:' + name); this.name = name; this.opts = opts; }} }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('g'); }}
+    createBiquadFilter() {{ return new FakeNode('bq'); }}
+    createDynamicsCompressor() {{ return new FakeNode('c'); }}
+    createWaveShaper() {{ return new FakeNode('ws'); }}
+    createDelay() {{ return new FakeNode('d'); }}
+    createOscillator() {{ return new FakeNode('o'); }}
+    createConvolver() {{ return new FakeNode('cv'); }}
+    createPanner() {{ return new FakeNode('p'); }}
+    createAnalyser() {{ return new FakeNode('a'); }}
+    createChannelSplitter() {{ return new FakeNode('sp'); }}
+    createChannelMerger() {{ return new FakeNode('mg'); }}
+  }}
+  const sb = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{ querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }} }},
+    AudioContext: FakeCtx, AudioWorkletNode: FakeAWN, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: () => null, setItem: () => {{}} }}
+  }};
+  sb.window = sb; sb.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sb);
+  const Rack = sb.window.Rack;
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  s.eq.enabled = true; s.eq.highGain = 4; s.eq.engine = 'wasm';
+  const g = Rack.buildGraph(ctx, s);
+  await g.chain.ensureWasmEq(s, false);
+  g.chain.applySettings(s, true);
+  const eqWasmWiredOnWasm = g.chain.inputGain.to.has(g.chain.eqWasmNode);
+  const eqWebWiredOnWasm = g.chain.inputGain.to.has(g.chain.eqHP);
+  s.eq.engine = 'webaudio';
+  g.chain.applySettings(s, true);
+  const eqWasmWiredOnWeb = g.chain.inputGain.to.has(g.chain.eqWasmNode);
+  const eqWebWiredOnWeb = g.chain.inputGain.to.has(g.chain.eqHP);
+
+  console.log(JSON.stringify({{
+    bell14k, bell18k, hp40, shelf16k, eqCpuMs,
+    eqWasmWiredOnWasm, eqWebWiredOnWasm, eqWasmWiredOnWeb, eqWebWiredOnWeb
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert abs(got["bell14k"] - 12.0) < 0.2, f"14 kHz bell off: {got['bell14k']}"
+    assert got["bell18k"] > 7.5, f"18 kHz bell cramped: {got['bell18k']}"
+    assert got["hp40"] < -20.0, f"1073 HPF 160 Hz weak at 40 Hz: {got['hp40']}"
+    assert abs(got["shelf16k"] - 6.0) < 0.5, f"1073 12k shelf off: {got['shelf16k']}"
+    assert got["eqCpuMs"] < 500, f"5s stereo WASM EQ too slow: {got['eqCpuMs']} ms"
+    assert got["eqWasmWiredOnWasm"] is True
+    assert got["eqWebWiredOnWasm"] is False
+    assert got["eqWasmWiredOnWeb"] is False
+    assert got["eqWebWiredOnWeb"] is True

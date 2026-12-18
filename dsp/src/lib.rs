@@ -5,10 +5,12 @@
 //!
 //! Zero heap allocations occur inside `dsp_process`.
 
+pub mod eq;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
 
+use eq::{EqEngine, FilterKind};
 use limiter::Limiter670;
 use lufs::LufsMeter;
 
@@ -171,5 +173,150 @@ pub unsafe extern "C" fn dsp_latency_samples(ptr: *mut DspEngine) -> u32 {
 pub unsafe extern "C" fn dsp_process(ptr: *mut DspEngine, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         eng.process(frames as usize);
+    }
+}
+
+// ------------------------------------------------------------- Phase 2: 2x Oversampled EQ C-ABI
+
+pub struct EqDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    eq: EqEngine,
+}
+
+impl EqDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            eq: EqEngine::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn eq_create(sample_rate: f32) -> *mut EqDsp {
+    Box::into_raw(Box::new(EqDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_destroy(ptr: *mut EqDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_reset(ptr: *mut EqDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.eq.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_in_l(ptr: *mut EqDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_in_r(ptr: *mut EqDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_out_l(ptr: *mut EqDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_out_r(ptr: *mut EqDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_set_1073(
+    ptr: *mut EqDsp,
+    enabled: i32,
+    hp_hz: f32,
+    low_hz: f32,
+    low_db: f32,
+    mid_hz: f32,
+    mid_db: f32,
+    high_db: f32,
+    phase_invert: i32,
+    out_db: f32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.eq.set_1073(
+            enabled != 0,
+            hp_hz,
+            low_hz,
+            low_db,
+            mid_hz,
+            mid_db,
+            high_db,
+            phase_invert != 0,
+            out_db,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_set_peq_enabled(ptr: *mut EqDsp, enabled: i32, snap: i32) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.eq.set_peq_enabled(enabled != 0, snap != 0);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_set_peq_band(
+    ptr: *mut EqDsp,
+    index: u32,
+    kind: i32,
+    freq: f32,
+    q: f32,
+    gain_db: f32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.eq.set_peq_band(
+            index as usize,
+            FilterKind::from_i32(kind),
+            freq,
+            q,
+            gain_db,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn eq_process(ptr: *mut EqDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.eq
+            .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
     }
 }

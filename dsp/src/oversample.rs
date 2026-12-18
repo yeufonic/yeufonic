@@ -103,6 +103,51 @@ impl<const N: usize> HalfBand2x<N> {
     }
 }
 
+/// Single-channel 2x upsampler (1 sample in -> 2 samples out), -99 dB stopband,
+/// passband flat to 0.46 * Fs (> 20 kHz at 44.1 kHz).
+pub struct Upsampler2x {
+    s1: HalfBand2x<4>,
+}
+
+impl Upsampler2x {
+    pub fn new() -> Self {
+        Self {
+            s1: HalfBand2x::new(STAGE1_A0, STAGE1_A1),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.s1.reset();
+    }
+
+    #[inline(always)]
+    pub fn process_f64(&mut self, x: f64) -> [f64; 2] {
+        self.s1.upsample(x)
+    }
+}
+
+/// Single-channel 2x downsampler (2 samples in -> 1 sample out), -99 dB stopband.
+pub struct Downsampler2x {
+    s1: HalfBand2x<4>,
+}
+
+impl Downsampler2x {
+    pub fn new() -> Self {
+        Self {
+            s1: HalfBand2x::new(STAGE1_A0, STAGE1_A1),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.s1.reset();
+    }
+
+    #[inline(always)]
+    pub fn process_f64(&mut self, x0: f64, x1: f64) -> f64 {
+        self.s1.downsample(x0, x1)
+    }
+}
+
 /// Single-channel 4x upsampler (1 sample in -> 4 samples out).
 pub struct Upsampler4x {
     s1: HalfBand2x<4>,

@@ -7602,6 +7602,11 @@ body.visualizer-open .rack-panel.is-open { z-index: 960; visibility: visible; }
   box-shadow: 0 1px 4px rgba(239, 68, 68, 0.45);
 }
 
+.eq-engine-switch .limit-engine-btn[data-engine="wasm"].on {
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  box-shadow: 0 1px 4px rgba(14, 165, 233, 0.45);
+}
+
 .limit-engine-btn[data-engine="webaudio"].on {
   background: linear-gradient(180deg, #475569 0%, #334155 100%);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.15);
