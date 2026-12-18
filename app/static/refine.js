@@ -54,6 +54,74 @@
   var SPEC_ROWS = 512;
   var FFT = 2048;
 
+  // ------------------------------------------------------------------ Rust WASM Refine Loader
+  var WasmRefine = (function () {
+    var query = '';
+    try {
+      var scriptEl = document.querySelector && document.querySelector('script[src*="refine.js"]');
+      if (scriptEl && scriptEl.src) {
+        var qi = scriptEl.src.indexOf('?');
+        if (qi !== -1) { query = scriptEl.src.slice(qi); }
+      }
+    } catch (e) {}
+    var WORKLET_URL = '/static/refine-worklet.js' + query;
+    var WORKER_URL = '/static/refine-worker.js' + query;
+    var WASM_URL = '/static/wasm/rack-dsp.wasm' + query;
+    var modulePromise = null;
+    var ctxMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+    function supported(ctx) {
+      var hasApi = typeof window.AudioWorkletNode === 'function' &&
+        typeof WebAssembly === 'object' &&
+        typeof window.Worker === 'function' &&
+        window.isSecureContext !== false;
+      if (!hasApi) { return false; }
+      if (!ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        return Boolean(AC && AC.prototype && ('audioWorklet' in AC.prototype));
+      }
+      return Boolean(ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function');
+    }
+
+    function loadModule() {
+      if (window.Rack && window.Rack.wasmDsp && typeof window.Rack.wasmDsp.loadModule === 'function') {
+        return window.Rack.wasmDsp.loadModule();
+      }
+      if (modulePromise) { return modulePromise; }
+      modulePromise = fetch(WASM_URL)
+        .then(function (res) {
+          if (!res.ok) { throw new Error('WASM fetch failed: ' + res.status); }
+          return res.arrayBuffer();
+        })
+        .then(function (bytes) { return WebAssembly.compile(bytes); })
+        .catch(function (err) {
+          modulePromise = null;
+          throw err;
+        });
+      return modulePromise;
+    }
+
+    function ensureWorklet(ctx) {
+      if (!supported(ctx)) { return Promise.resolve(false); }
+      if (ctxMap && ctxMap.has(ctx)) { return ctxMap.get(ctx); }
+      var p = ctx.audioWorklet.addModule(WORKLET_URL).then(function () { return true; }).catch(function (err) {
+        if (ctxMap) { ctxMap.delete(ctx); }
+        throw err;
+      });
+      if (ctxMap) { ctxMap.set(ctx, p); }
+      return p;
+    }
+
+    return {
+      WORKLET_URL: WORKLET_URL,
+      WORKER_URL: WORKER_URL,
+      WASM_URL: WASM_URL,
+      supported: supported,
+      loadModule: loadModule,
+      ensureWorklet: ensureWorklet
+    };
+  })();
+
   var R = {
     open: false, take: null, mode: 'ear', preset: null, most: 2,
     strengths: { squeaks: 0.6, tones: 0.5, shimmer: 0.5, haze: 0.4, sibilance: 0, harsh: 0 },
@@ -65,6 +133,11 @@
     // the audio clock at which it was at its start.
     loop: null, zoom: true, bufs: null, bufLevels: null, sources: [], loopT0: 0, loopAsk: 0, loopVersion: 0, loopAbort: null,
     specCacheKeys: [],
+    // Live Rust WASM Refine state (AudioWorklet for real-time audio + Worker for instant spectrograms)
+    wasmMode: false, wasmReady: false, wasmLoading: false, wasmSongId: 0, wasmAbort: null,
+    wasmWorklet: null, wasmWorker: null, wasmSrc: null, origBuf: null,
+    wasmLatencySec: 0, wasmT0: 0, wasmStartPos: 0, wasmPos: 0,
+    wasmLevels: null, wasmMarks: null, wasmLastData: null, wasmLoopKey: '', wasmViewReq: 0, wasmViewInFlight: false, wasmViewQueued: false,
     // The take's mastering, heard on Original and Refined when asked (off at first: the fixes are judged on the
     // render as it is).  `bus` carries those two to the rack or straight out; Removed never goes through it.
     bus: null, rackOn: false, rackGraph: null, hasRack: false,
@@ -199,7 +272,7 @@
   function resultCurrent() { return Boolean(R.result) && sameAsked(R.result.strengths || {}, asked()); }
 
   function paintAB() {
-    var have = Boolean(R.result) || Boolean(R.loop && R.bufs);
+    var have = (R.wasmMode && R.wasmReady) || Boolean(R.result) || Boolean(R.loop && R.bufs);
     Array.prototype.forEach.call(document.querySelectorAll('[data-rwhich]'), function (b) {
       var w = b.dataset.rwhich;
       b.classList.toggle('active', w === R.which);
@@ -208,9 +281,8 @@
     });
     el('refine-play').textContent = R.playing ? '❚❚' : '▶';
     el('refine-keep').disabled = R.busy;
-    // The whole song follows the sliders a moment after they stop moving; until it has caught up, Refined and
-    // Removed are the earlier settings', and the tag says so (a loop follows them at once, and has no tag).
-    var stale = Boolean(R.result) && !resultCurrent() && !R.loop;
+    // In server fallback mode, whole-song playback catches up after sliders stop; in WASM mode it is live.
+    var stale = !R.wasmMode && Boolean(R.result) && !resultCurrent() && !R.loop;
     var tag = el('refine-stale');
     tag.classList.toggle('hidden', !stale);
     tag.textContent = R.busy ? t('Updating\u2026') : t('Earlier settings');
@@ -221,7 +293,7 @@
     else { tip = t('Only what was taken out. If you can clearly hear the voice or the drums here, the fixes are too strong.'); }
     if (!R.loop) {
       tip += ' ' + t('Drag across the picture to loop a stretch: it changes as you change the settings.');
-    } else if (!R.zoom && R.which !== 'original' && !resultCurrent()) {
+    } else if (!R.wasmMode && !R.zoom && R.which !== 'original' && !resultCurrent()) {
       tip += ' ' + t('The picture shows the whole song as last refined.');
     }
     el('refine-tip').textContent = tip;
@@ -327,7 +399,10 @@
     return v ? Math.max(0, Math.min(1, Number(v.value) / 100)) : 1;
   }
 
-  function levels() { return R.loop && R.bufLevels ? R.bufLevels : (R.result && R.result.levels); }
+  function levels() {
+    if (R.wasmMode && R.wasmLevels) { return R.wasmLevels; }
+    return R.loop && R.bufLevels ? R.bufLevels : (R.result && R.result.levels);
+  }
 
   function setGains() {
     if (!R.ctx) { return; }
@@ -340,18 +415,78 @@
     });
   }
 
-  // Where the take is: the loop's place, or the media's.
+  // Where the take is: the live WASM playhead, the loop's place, or the media's.
   function now() {
+    if (R.wasmMode) {
+      if (R.loop) {
+        var len = Math.max(1e-4, R.loop.end - R.loop.start);
+        if (!R.playing || !R.wasmSrc) { return R.loop.start + (R.loopPaused || 0); }
+        var elap = Math.max(0, R.ctx.currentTime - R.wasmT0 - R.wasmLatencySec);
+        return R.loop.start + (((R.wasmStartPos - R.loop.start) + elap) % len + len) % len;
+      }
+      if (!R.playing || !R.wasmSrc) { return R.wasmPos || 0; }
+      var elapW = Math.max(0, R.ctx.currentTime - R.wasmT0 - R.wasmLatencySec);
+      return Math.min(songSeconds(), R.wasmStartPos + elapW);
+    }
     if (R.loop) {
-      var len = R.loop.end - R.loop.start;
+      var len2 = R.loop.end - R.loop.start;
       if (!R.playing || !R.sources.length) { return R.loop.start + (R.loopPaused || 0); }
-      return R.loop.start + ((R.ctx.currentTime - R.loopT0) % len + len) % len;
+      return R.loop.start + ((R.ctx.currentTime - R.loopT0) % len2 + len2) % len2;
     }
     var a = R.media[R.which] || R.media.original;
     return a ? a.currentTime : 0;
   }
 
+  function stopWasmSource() {
+    if (R.wasmSrc) {
+      var old = R.wasmSrc;
+      R.wasmSrc = null;
+      try { old.onended = null; old.stop(); } catch (e) { /* already stopped */ }
+      try { old.disconnect(); } catch (e) {}
+    }
+  }
+
+  function startWasmSource(posSec) {
+    stopWasmSource();
+    if (!R.origBuf || !R.wasmWorklet || !R.ctx) { return; }
+    var total = R.origBuf.duration || 0;
+    var startAt = Math.max(0, Math.min(Math.max(0, total - 0.005), posSec || 0));
+    if (R.loop) {
+      var lStart = Math.max(0, Math.min(total, R.loop.start));
+      var lEnd = Math.max(lStart + 0.05, Math.min(total, R.loop.end));
+      if (startAt < lStart || startAt >= lEnd) { startAt = lStart; }
+    }
+    if (R.wasmWorklet.port) {
+      try {
+        R.wasmWorklet.port.postMessage({ type: 'reset' });
+        R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+      } catch (e) {}
+    }
+    var src = R.ctx.createBufferSource();
+    src.buffer = R.origBuf;
+    if (R.loop) {
+      src.loop = true;
+      src.loopStart = Math.max(0, Math.min(total, R.loop.start));
+      src.loopEnd = Math.max(src.loopStart + 0.05, Math.min(total, R.loop.end));
+    } else {
+      src.loop = false;
+      src.onended = function () {
+        if (R.wasmSrc === src && R.playing && !R.loop) {
+          R.wasmPos = 0;
+          pause();
+        }
+      };
+    }
+    src.connect(R.wasmWorklet);
+    var when = R.ctx.currentTime + 0.015;
+    src.start(when, startAt);
+    R.wasmSrc = src;
+    R.wasmT0 = when;
+    R.wasmStartPos = startAt;
+  }
+
   function stopSources() {
+    stopWasmSource();
     R.sources.forEach(function (s) { try { s.stop(); } catch (e) { /* already stopped */ } s.disconnect(); });
     R.sources = [];
   }
@@ -378,7 +513,13 @@
     if (typeof window.stopOtherAudio === 'function') { window.stopOtherAudio('refine'); }
     ensureCtx().resume();
     setGains();
-    if (R.loop) {
+    if (R.wasmMode) {
+      R.playing = true;
+      if (R.wasmReady && R.origBuf) {
+        var atW = R.loop ? (R.loop.start + (R.loopPaused || 0)) : (R.wasmPos || 0);
+        startWasmSource(atW);
+      }
+    } else if (R.loop) {
       R.playing = true;
       if (R.bufs) { startSources(R.loopPaused || 0); }
     } else {
@@ -399,7 +540,16 @@
   function pauseMedia() { WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].pause(); } }); }
 
   function pause() {
-    if (R.loop && R.sources.length) { R.loopPaused = now() - R.loop.start; }
+    if (R.wasmMode) {
+      if (R.playing && R.wasmSrc) {
+        var cur = now();
+        if (R.loop) { R.loopPaused = Math.max(0, cur - R.loop.start); }
+        else { R.wasmPos = cur; }
+      }
+      stopWasmSource();
+    } else if (R.loop && R.sources.length) {
+      R.loopPaused = now() - R.loop.start;
+    }
     stopSources();
     pauseMedia();
     R.playing = false;
@@ -408,6 +558,18 @@
   }
 
   function seek(sec) {
+    if (R.wasmMode) {
+      if (R.loop) {
+        var ph = Math.max(0, Math.min(R.loop.end - R.loop.start, sec - R.loop.start));
+        R.loopPaused = ph;
+        if (R.playing && R.wasmReady) { startWasmSource(R.loop.start + ph); }
+      } else {
+        R.wasmPos = Math.max(0, Math.min(songSeconds() || sec, sec));
+        if (R.playing && R.wasmReady) { startWasmSource(R.wasmPos); }
+      }
+      paintHead();
+      return;
+    }
     if (R.loop) {
       var phase = Math.max(0, Math.min(R.loop.end - R.loop.start, sec - R.loop.start));
       R.loopPaused = phase;
@@ -423,8 +585,8 @@
   }
 
   function choose(which) {
-    if (which !== 'original' && !R.result && !(R.loop && R.bufs)) { return; }
-    if (!R.loop && R.playing) {
+    if (which !== 'original' && !(R.wasmMode && R.wasmReady) && !R.result && !(R.loop && R.bufs)) { return; }
+    if (!R.wasmMode && !R.loop && R.playing) {
       var prev = R.media[R.which] || R.media.original;
       var next = R.media[which];
       if (prev && next && next !== prev && Math.abs(next.currentTime - prev.currentTime) > 0.015) {
@@ -441,7 +603,7 @@
     cancelAnimationFrame(R.raf);
     var step = function () {
       if (!R.playing) { return; }
-      if (!R.loop) {
+      if (!R.wasmMode && !R.loop) {
         // The others kept to the one heard: a media element drifts a little over minutes.
         var main = R.media[R.which] || R.media.original;
         WHICH.forEach(function (w) {
@@ -505,9 +667,15 @@
     R.loop = { start: start, end: end };
     R.loopPaused = 0;
     R.bufs = null; R.bufLevels = null;
+    R.wasmLoopKey = '';
     R.resume = was;
     paintLoopBar();
     paintAB();
+    if (R.wasmMode && R.wasmReady) {
+      if (was) { R.resume = false; play(); }
+      sendWasmLoop();
+      return;
+    }
     drawSpec();
     fetchLoop(true);
   }
@@ -525,24 +693,286 @@
     abortLoopFetch();
     clearTimeout(loopTimer);
     pause();
-    R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0;
-    if (R.which !== 'original' && !R.result) { R.which = 'original'; }
+    R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0; R.wasmLoopKey = '';
+    if (!R.wasmMode && R.which !== 'original' && !R.result) { R.which = 'original'; }
     paintLoopBar();
     seek(at);
     paintAB();
     drawSpec();
     if (was) { play(); }
-    autoSoon(0);
+    if (!R.wasmMode) { autoSoon(0); }
   }
 
   var loopTimer = 0;
+  var saveSettingsTimer = 0;
+  var saveSettingsPending = false;
+  function flushSaveSettings() {
+    clearTimeout(saveSettingsTimer);
+    if (!saveSettingsPending || !R.take) { return; }
+    saveSettingsPending = false;
+    var take = R.take;
+    var wanted = asked();
+    take.refined = FIXES.some(function (f) { return wanted[f.id] > 0; }) ? JSON.stringify(wanted) : null;
+    R.changedTakes = true;
+    api('/api/takes/' + encodeURIComponent(take.id) + '/refine/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ strengths: wanted, keep_settings: true })
+    }).catch(function () {});
+  }
+
+  function saveSettingsSoon() {
+    if (!R.take) { return; }
+    saveSettingsPending = true;
+    clearTimeout(saveSettingsTimer);
+    saveSettingsTimer = setTimeout(flushSaveSettings, 350);
+  }
+
   function settingsChanged() {
     R.touched = true;          // chosen now: kept on the take when the whole song is refined with them
     paintAB();
+    if (R.wasmMode) {
+      if (R.wasmWorklet && R.wasmWorklet.port) {
+        try { R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() }); } catch (e) {}
+      }
+      if (R.wasmReady) {
+        requestWasmView();
+      }
+      saveSettingsSoon();
+      return;
+    }
     autoSoon();
     if (!R.loop) { return; }
     clearTimeout(loopTimer);
     loopTimer = setTimeout(function () { fetchLoop(false); }, 180);
+  }
+
+  // ------------------------------------------------------------------ live Rust WASM engine
+  function ensureWasmWorker() {
+    if (R.wasmWorker) { return R.wasmWorker; }
+    var worker = new window.Worker(WasmRefine.WORKER_URL);
+    worker.onmessage = function (ev) {
+      var msg = ev && ev.data;
+      if (!msg || msg.songId !== R.wasmSongId) { return; }
+      if (msg.type === 'songReady') {
+        if (R.wasmWorklet && R.wasmWorklet.port) {
+          try {
+            R.wasmWorklet.port.postMessage({ type: 'profile', data: msg.profile }, [msg.profile.buffer]);
+            R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() });
+          } catch (e) {}
+        }
+        R.wasmReady = true;
+        R.wasmLoading = false;
+        R.songSeconds = msg.seconds || R.songSeconds;
+        R.wasmLevels = { original: msg.origLevelDb, refined: msg.origLevelDb, removed: -120 };
+        var wait = el('refine-wait');
+        if (wait) { wait.classList.add('hidden'); }
+        paintAB();
+        setGains();
+        if (R.loop) {
+          sendWasmLoop();
+        } else {
+          requestWasmView();
+        }
+        if (R.playing && !R.wasmSrc) {
+          var at = R.loop ? (R.loop.start + (R.loopPaused || 0)) : (R.wasmPos || 0);
+          startWasmSource(at);
+        }
+      } else if (msg.type === 'loopReady') {
+        R.wasmLoopKey = msg.start.toFixed(4) + '|' + msg.end.toFixed(4);
+        requestWasmView();
+      } else if (msg.type === 'viewReady') {
+        R.wasmViewInFlight = false;
+        if (msg.levels) {
+          R.wasmLevels = msg.levels;
+          setGains();
+        }
+        if (msg.marks) {
+          R.wasmMarks = msg.marks;
+        }
+        if (R.open && msg.reqId === R.wasmViewReq) {
+          var wait2 = el('refine-wait');
+          if (wait2) { wait2.classList.add('hidden'); }
+          var viewData = {
+            bytes: msg.bytes,
+            columns: msg.columns,
+            rows: msg.rows,
+            seconds: msg.seconds,
+            top: msg.top,
+            which: msg.which,
+            channel: msg.channel,
+            useLoop: msg.useLoop
+          };
+          R.wasmLastData = viewData;
+          render(viewData);
+        }
+        if (R.wasmViewQueued) {
+          R.wasmViewQueued = false;
+          requestWasmView();
+        }
+      } else if (msg.type === 'error') {
+        R.wasmViewInFlight = false;
+        if (!R.wasmReady) {
+          fallbackToServer();
+        }
+      }
+    };
+    worker.onerror = function () {
+      R.wasmViewInFlight = false;
+      if (!R.wasmReady) { fallbackToServer(); }
+    };
+    R.wasmWorker = worker;
+    return worker;
+  }
+
+  function sendWasmLoop() {
+    if (!R.wasmMode || !R.wasmReady || !R.loop || !R.wasmWorker) { return; }
+    var canvas = el('refine-spec');
+    var maxCols = Math.max(64, Math.min(800, (canvas && canvas.clientWidth) || 800));
+    R.wasmWorker.postMessage({
+      type: 'setLoop',
+      songId: R.wasmSongId,
+      start: R.loop.start,
+      end: R.loop.end,
+      maxCols: maxCols
+    });
+  }
+
+  function requestWasmView() {
+    if (!R.wasmMode || !R.wasmReady || !R.wasmWorker || !R.open) { return; }
+    if (R.wasmViewInFlight) {
+      R.wasmViewQueued = true;
+      return;
+    }
+    var useLoop = Boolean(R.loop && R.zoom);
+    if (useLoop) {
+      var wantKey = R.loop.start.toFixed(4) + '|' + R.loop.end.toFixed(4);
+      if (R.wasmLoopKey !== wantKey) {
+        sendWasmLoop();
+        return;
+      }
+    }
+    R.wasmViewInFlight = true;
+    R.wasmViewQueued = false;
+    var reqId = ++R.wasmViewReq;
+    R.wasmWorker.postMessage({
+      type: 'renderView',
+      reqId: reqId,
+      songId: R.wasmSongId,
+      useLoop: useLoop,
+      strengths: asked(),
+      which: R.which,
+      channel: R.view.channel
+    });
+  }
+
+  function fallbackToServer() {
+    if (!R.wasmMode) { return; }
+    stopWasmSource();
+    R.wasmMode = false;
+    R.wasmReady = false;
+    R.wasmLoading = false;
+    paintAB();
+    loadMedia();
+    autoSoon(0);
+    if (R.loop) { fetchLoop(false); }
+    requestAnimationFrame(drawSpec);
+  }
+
+  async function initWasmForTake(take) {
+    if (R.wasmAbort) {
+      try { R.wasmAbort.abort(); } catch (e) {}
+      R.wasmAbort = null;
+    }
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    R.wasmAbort = controller;
+    var songId = ++R.wasmSongId;
+    R.wasmMode = true;
+    R.wasmReady = false;
+    R.wasmLoading = true;
+    R.origBuf = null;
+    R.wasmLevels = null;
+    R.wasmMarks = null;
+    R.wasmLastData = null;
+    R.wasmLoopKey = '';
+    R.wasmViewInFlight = false;
+    R.wasmViewQueued = false;
+
+    var wait = el('refine-wait');
+    if (wait) { wait.textContent = t('Drawing the spectrogram\u2026'); wait.classList.remove('hidden'); }
+
+    try {
+      var ctx = ensureCtx();
+      if (!WasmRefine.supported(ctx)) {
+        fallbackToServer();
+        return;
+      }
+      var pair = await Promise.all([
+        WasmRefine.loadModule(),
+        WasmRefine.ensureWorklet(ctx),
+        fetch(audioUrl('original'), { signal: controller ? controller.signal : undefined }).then(function (r) {
+          if (!r.ok) { throw new Error('Audio fetch failed: ' + r.status); }
+          return r.arrayBuffer();
+        })
+      ]);
+      if (songId !== R.wasmSongId || R.take !== take) { return; }
+
+      var mod = pair[0];
+      var decoded = await ctx.decodeAudioData(pair[2]);
+      if (songId !== R.wasmSongId || R.take !== take) { return; }
+
+      if (!R.wasmWorklet) {
+        var node = new window.AudioWorkletNode(ctx, 'yeufonic-refine-dsp', {
+          numberOfInputs: 1,
+          numberOfOutputs: 3,
+          outputChannelCount: [2, 2, 2],
+          channelCount: 2,
+          channelCountMode: 'explicit',
+          processorOptions: { wasmModule: mod, initialStrengths: asked() }
+        });
+        node.connect(R.gains.original, 0);
+        node.connect(R.gains.refined, 1);
+        node.connect(R.gains.removed, 2);
+        R.wasmLatencySec = (12 * 512) / (ctx.sampleRate || 48000);
+        if (node.port) {
+          node.port.onmessage = function (ev) {
+            var m = ev && ev.data;
+            if (m && m.type === 'ready' && m.latencySamples) {
+              R.wasmLatencySec = m.latencySamples / (ctx.sampleRate || 48000);
+            }
+          };
+        }
+        R.wasmWorklet = node;
+      }
+
+      R.origBuf = decoded;
+      R.songSeconds = decoded.duration || R.songSeconds;
+      var L = new Float32Array(decoded.getChannelData(0));
+      var Rr = new Float32Array(decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : L);
+      var worker = ensureWasmWorker();
+      worker.postMessage(
+        {
+          type: 'loadSong',
+          songId: songId,
+          sampleRate: decoded.sampleRate,
+          left: L,
+          right: Rr,
+          maxCols: 1600,
+          wasmModule: mod,
+          wasmUrl: WasmRefine.WASM_URL
+        },
+        [L.buffer, Rr.buffer]
+      );
+    } catch (err) {
+      if (err && err.name === 'AbortError') { return; }
+      if (songId === R.wasmSongId && R.take === take) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[refine] WASM preview unavailable, falling back to server:', err);
+        }
+        fallbackToServer();
+      }
+    } finally {
+      if (R.wasmAbort === controller) { R.wasmAbort = null; }
+    }
   }
 
   async function fetchLoop(fresh) {
@@ -735,8 +1165,21 @@
   }
 
   var drawToken = 0;
-  async function drawSpec() {
+  async function drawSpec(reuseCached) {
     if (!R.open) { return; }
+    if (R.wasmMode) {
+      if (reuseCached && R.wasmLastData &&
+          R.wasmLastData.which === R.which &&
+          R.wasmLastData.channel === R.view.channel &&
+          R.wasmLastData.useLoop === Boolean(R.loop && R.zoom)) {
+        render(R.wasmLastData);
+        return;
+      }
+      if (R.wasmReady) {
+        requestWasmView();
+      }
+      return;
+    }
     var token = ++drawToken;
     var wait = el('refine-wait');
     var data;
@@ -813,7 +1256,7 @@
     c.width = w; c.height = h;
     var g = c.getContext('2d');
     g.clearRect(0, 0, w, h);
-    var marks = R.result && R.result.marks;
+    var marks = (R.wasmMode && R.wasmMarks) ? R.wasmMarks : (R.result && R.result.marks);
     if (marks && marks.length) {
       // Drawn from the stretch where least was taken out to where most was: the peaks are where to listen.
       var most = Math.max.apply(null, marks), least = Math.min.apply(null, marks);
@@ -840,6 +1283,7 @@
   // settings used before come back at once, kept beside the take.
   var autoTimer = 0;
   function autoSoon(delay) {
+    if (R.wasmMode) { return; }
     clearTimeout(autoTimer);
     autoTimer = setTimeout(function () {
       if (R.open && R.take && !R.loop && !R.busy && !resultCurrent()) { run(); }
@@ -861,16 +1305,20 @@
         R.changedTakes = true;
       }
       if (R.take !== take) { return false; }
-      var was = R.playing && !R.loop, at = now();
-      if (was) { pause(); }
       R.result = res;
-      loadMedia();
-      if (!R.loop) { seek(at); }
-      el('refine-said').textContent = sameAsked(res.strengths || {}, asked()) ? t('The whole song is up to date') : '';
-      setGains();
-      paintAB();
-      drawSpec();
-      if (was) { play(); }
+      if (!R.wasmMode) {
+        var was = R.playing && !R.loop, at = now();
+        if (was) { pause(); }
+        loadMedia();
+        if (!R.loop) { seek(at); }
+        el('refine-said').textContent = sameAsked(res.strengths || {}, asked()) ? t('The whole song is up to date') : '';
+        setGains();
+        paintAB();
+        drawSpec();
+        if (was) { play(); }
+      } else {
+        el('refine-said').textContent = '';
+      }
       return true;
     } catch (err) {
       if (R.take === take) { el('refine-said').textContent = (typeof tr === 'function' ? tr(err.message) : err.message); }
@@ -962,7 +1410,7 @@
       if (!s) { return; }
       var key = s.dataset.rview;
       R.view[key] = key === 'range' || key === 'floor' ? Number(s.value) : s.value;
-      drawSpec();
+      drawSpec(key !== 'channel');
     });
     // Drag across the picture to loop a stretch; a click goes there.
     var canvas = el('refine-spec');
@@ -1029,8 +1477,10 @@
       WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].removeAttribute('src'); R.media[w].load(); } });
       abortLoopFetch();
       clearTimeout(loopTimer);
+      clearTimeout(saveSettingsTimer);
+      stopWasmSource();
       R.result = null; R.specCache = {}; R.specCacheKeys = []; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
-      R.songSeconds = 0; R.loopPaused = 0;
+      R.songSeconds = 0; R.loopPaused = 0; R.wasmPos = 0;
       el('refine-said').textContent = '';
       if (R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
       back = R.kept[take.id] || null;
@@ -1071,23 +1521,47 @@
     paintSide();
     paintLoopBar();
     paintAB();
-    loadMedia();
     findRack();
-    autoSoon(0);
-    if (back && back.loop) {
-      R.loop = back.loop;
-      R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
-      paintLoopBar();
-      fetchLoop(false);
-    } else if (back && back.at) {
-      seek(back.at);
+    if (WasmRefine.supported()) {
+      if (back && back.loop) {
+        R.loop = back.loop;
+        R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
+        paintLoopBar();
+      } else if (back && back.at) {
+        R.wasmPos = back.at;
+      }
+      if (fresh || !R.wasmReady || !R.origBuf) {
+        initWasmForTake(take);
+      } else {
+        if (R.wasmWorklet && R.wasmWorklet.port) {
+          try { R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() }); } catch (e) {}
+        }
+        requestWasmView();
+      }
+    } else {
+      R.wasmMode = false;
+      loadMedia();
+      autoSoon(0);
+      if (back && back.loop) {
+        R.loop = back.loop;
+        R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
+        paintLoopBar();
+        fetchLoop(false);
+      } else if (back && back.at) {
+        seek(back.at);
+      }
+      requestAnimationFrame(drawSpec);
     }
-    requestAnimationFrame(drawSpec);
   }
 
   function close() {
     abortLoopFetch();
     clearTimeout(loopTimer);
+    flushSaveSettings();
+    if (R.wasmAbort) {
+      try { R.wasmAbort.abort(); } catch (e) {}
+      R.wasmAbort = null;
+    }
     pause();
     R.open = false;
     var modal = el('refine-modal');

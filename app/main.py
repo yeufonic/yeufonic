@@ -4763,6 +4763,16 @@ def refine_options() -> dict:
     return {"fixes": list(refine.FIXES), "presets": refine.PRESETS, "most": refine.MOST}
 
 
+@app.put("/api/takes/{take_id}/refine/settings")
+def refine_save_settings(take_id: str, body: RefineIn) -> dict:
+    """Persist a take's Refine slider strengths without running a whole-song server render."""
+    _refine_take(take_id)
+    strengths = refine.clean_strengths(body.strengths)
+    stored = json.dumps(strengths) if any(strengths.values()) else None
+    execute("UPDATE takes SET refined = ? WHERE id = ?", (stored, take_id))
+    return {"strengths": strengths, "saved": bool(stored)}
+
+
 class RefineLoopIn(BaseModel):
     strengths: dict[str, float] = Field(default_factory=dict)
     start: float = Field(0.0, ge=0.0)

@@ -12,6 +12,7 @@ pub mod imager;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
+pub mod refine;
 pub mod reverb;
 
 use comp::Comp76;
@@ -20,6 +21,7 @@ use eq::{EqEngine, FilterKind};
 use imager::Imager2420;
 use limiter::Limiter670;
 use lufs::LufsMeter;
+use refine::{RefineAnalyzer, RefineLive, Strengths, BINS as REFINE_BINS};
 use reverb::Reverb480;
 
 pub const MAX_BLOCK_FRAMES: usize = 512;
@@ -1320,6 +1322,307 @@ pub unsafe extern "C" fn strip_process(ptr: *mut StripDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         eng.process(frames as usize);
     }
+}
+
+// ------------------------------------------------------------- Refine Live & Analyzer C-ABI
+
+const REFINE_PROFILE_FLOATS: usize = REFINE_BINS * 4 + 2;
+
+pub struct RefineLiveDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    orig_l: [f32; MAX_BLOCK_FRAMES],
+    orig_r: [f32; MAX_BLOCK_FRAMES],
+    ref_l: [f32; MAX_BLOCK_FRAMES],
+    ref_r: [f32; MAX_BLOCK_FRAMES],
+    rem_l: [f32; MAX_BLOCK_FRAMES],
+    rem_r: [f32; MAX_BLOCK_FRAMES],
+    profile_buf: Vec<f32>,
+    live: RefineLive,
+}
+
+impl RefineLiveDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            orig_l: [0.0; MAX_BLOCK_FRAMES],
+            orig_r: [0.0; MAX_BLOCK_FRAMES],
+            ref_l: [0.0; MAX_BLOCK_FRAMES],
+            ref_r: [0.0; MAX_BLOCK_FRAMES],
+            rem_l: [0.0; MAX_BLOCK_FRAMES],
+            rem_r: [0.0; MAX_BLOCK_FRAMES],
+            profile_buf: vec![0.0; REFINE_PROFILE_FLOATS],
+            live: RefineLive::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn refine_live_create(sample_rate: f32) -> *mut RefineLiveDsp {
+    Box::into_raw(Box::new(RefineLiveDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_destroy(ptr: *mut RefineLiveDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_reset(ptr: *mut RefineLiveDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.live.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_latency_samples(ptr: *mut RefineLiveDsp) -> u32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.live.latency_samples()
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_in_l(ptr: *mut RefineLiveDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() { eng.in_l.as_mut_ptr() } else { core::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_in_r(ptr: *mut RefineLiveDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() { eng.in_r.as_mut_ptr() } else { core::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_orig_l(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.orig_l.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_orig_r(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.orig_r.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_ref_l(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.ref_l.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_ref_r(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.ref_r.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_rem_l(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.rem_l.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_rem_r(ptr: *mut RefineLiveDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() { eng.rem_r.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_profile_buf(ptr: *mut RefineLiveDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.profile_buf.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_apply_profile(ptr: *mut RefineLiveDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        let b = REFINE_BINS;
+        let p = &eng.profile_buf;
+        if p.len() >= REFINE_PROFILE_FLOATS {
+            eng.live.set_profile_slices(
+                &p[0..b],
+                &p[b..2 * b],
+                &p[2 * b..3 * b],
+                &p[3 * b..4 * b],
+                p[4 * b],
+                p[4 * b + 1],
+            );
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_set_strengths(
+    ptr: *mut RefineLiveDsp,
+    squeaks: f32,
+    tones: f32,
+    shimmer: f32,
+    haze: f32,
+    sibilance: f32,
+    harsh: f32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.live.set_strengths(Strengths::from_raw(
+            squeaks, tones, shimmer, haze, sibilance, harsh,
+        ));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_live_process(ptr: *mut RefineLiveDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.live.process(
+            &eng.in_l,
+            &eng.in_r,
+            &mut eng.orig_l,
+            &mut eng.orig_r,
+            &mut eng.ref_l,
+            &mut eng.ref_r,
+            &mut eng.rem_l,
+            &mut eng.rem_r,
+            n,
+        );
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn refine_an_create(sample_rate: f32) -> *mut RefineAnalyzer {
+    Box::into_raw(Box::new(RefineAnalyzer::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_destroy(ptr: *mut RefineAnalyzer) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_alloc_audio(ptr: *mut RefineAnalyzer, samples: u32) {
+    if let Some(an) = ptr.as_mut() {
+        an.alloc_audio(samples as usize);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_left_ptr(ptr: *mut RefineAnalyzer) -> *mut f32 {
+    if let Some(an) = ptr.as_mut() { an.left_mut_ptr() } else { core::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_right_ptr(ptr: *mut RefineAnalyzer) -> *mut f32 {
+    if let Some(an) = ptr.as_mut() { an.right_mut_ptr() } else { core::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_init_song(ptr: *mut RefineAnalyzer, max_cols: u32) {
+    if let Some(an) = ptr.as_mut() {
+        an.init_song(max_cols as usize);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_set_loop(
+    ptr: *mut RefineAnalyzer,
+    start_sec: f32,
+    end_sec: f32,
+    max_cols: u32,
+) {
+    if let Some(an) = ptr.as_mut() {
+        an.set_loop(start_sec, end_sec, max_cols as usize);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_profile_mid_floor(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().mid_floor.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_profile_mid_tone(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().mid_tone.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_profile_side_floor(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().side_floor.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_profile_side_tone(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().side_tone.as_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_sib_usual(ptr: *mut RefineAnalyzer) -> f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().sib_usual } else { -12.0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_harsh_usual(ptr: *mut RefineAnalyzer) -> f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().harsh_usual } else { -6.0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_orig_level_db(ptr: *mut RefineAnalyzer) -> f32 {
+    if let Some(an) = ptr.as_ref() { an.profile().orig_level_db } else { -20.0 }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn refine_an_render_view(
+    ptr: *mut RefineAnalyzer,
+    use_loop: i32,
+    squeaks: f32,
+    tones: f32,
+    shimmer: f32,
+    haze: f32,
+    sibilance: f32,
+    harsh: f32,
+    which: i32,
+    channel: i32,
+) {
+    if let Some(an) = ptr.as_mut() {
+        an.render_view(
+            use_loop != 0,
+            Strengths::from_raw(squeaks, tones, shimmer, haze, sibilance, harsh),
+            which,
+            channel,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_spec_ptr(ptr: *mut RefineAnalyzer) -> *const u8 {
+    if let Some(an) = ptr.as_ref() { an.spec_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_spec_cols(ptr: *mut RefineAnalyzer) -> u32 {
+    if let Some(an) = ptr.as_ref() { an.spec_cols() as u32 } else { 0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_spec_seconds(ptr: *mut RefineAnalyzer) -> f32 {
+    if let Some(an) = ptr.as_ref() { an.spec_seconds() } else { 0.0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_spec_top_hz(ptr: *mut RefineAnalyzer) -> f32 {
+    if let Some(an) = ptr.as_ref() { an.spec_top_hz() } else { 24000.0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_marks_ptr(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.marks_ptr() } else { core::ptr::null() }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn refine_an_levels_ptr(ptr: *mut RefineAnalyzer) -> *const f32 {
+    if let Some(an) = ptr.as_ref() { an.levels_ptr() } else { core::ptr::null() }
 }
 
 #[cfg(test)]

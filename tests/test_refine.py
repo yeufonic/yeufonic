@@ -149,3 +149,171 @@ def test_refine_peak_guard_prevents_new_clipping_and_preserves_removed_sum():
     assert float(np.max(np.abs(out))) <= 0.996
     assert np.allclose(out + removed, audio, atol=1e-5)
 
+
+def test_refine_settings_endpoint_and_static_wasm_assets(client, tmp_path):
+    """PUT /refine/settings persists slider positions without a whole-song render,
+    and refine-worklet.js / refine-worker.js are served with proper JS MIME types."""
+    from app.db import one
+
+    take = _take_with_sound(tmp_path)
+    res = client.put(f"/api/takes/{take['id']}/refine/settings", json={"strengths": {"squeaks": 0.8, "haze": 0.4}})
+    assert res.status_code == 200
+    assert res.json()["saved"] is True
+    row = one("SELECT refined FROM takes WHERE id = ?", (take["id"],))
+    assert row["refined"] and '"squeaks": 0.8' in row["refined"]
+
+    res_clear = client.put(f"/api/takes/{take['id']}/refine/settings", json={"strengths": {}})
+    assert res_clear.status_code == 200
+    assert res_clear.json()["saved"] is False
+    assert one("SELECT refined FROM takes WHERE id = ?", (take["id"],))["refined"] is None
+
+    for asset in ("/static/refine-worklet.js", "/static/refine-worker.js"):
+        r = client.get(asset)
+        assert r.status_code == 200, f"Missing {asset}"
+        assert "javascript" in r.headers.get("content-type", "")
+        assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_wasm_refine_live_analyzer_parity_and_speed():
+    """Exercise compiled refine_live_* and refine_an_* exports in rack-dsp.wasm and
+    verify whistle/squeak detection parity with app/refine.py, exact Original - Refined = Removed,
+    fast cached spectrogram redraws, and real-time AudioWorklet CPU speed."""
+    import json
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    wasm_path = root / "app" / "static" / "wasm" / "rack-dsp.wasm"
+    worklet_path = root / "app" / "static" / "refine-worklet.js"
+
+    # Reference Python profile on a 4-second synthetic signal with a 6.5 kHz steady whistle
+    sr = refine.RATE
+    n = sr * 4
+    t = np.arange(n, dtype=np.float32) / sr
+    rng = np.random.default_rng(11)
+    base = (
+        0.2 * np.sin(2 * np.pi * 220.0 * t)
+        + 0.04 * np.sin(2 * np.pi * 6500.0 * t)
+        + rng.standard_normal(n).astype(np.float32) * 0.008
+    ).astype(np.float32)
+    py_prof = refine.measure_audio(np.stack([base, base], axis=1))
+    py_peak_bin = int(np.argmax(py_prof["mid"]["tone"]))
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(wasm_path))});
+const wkCode = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
+
+(async () => {{
+  const mod = await WebAssembly.compile(bytes);
+  const inst = await WebAssembly.instantiate(mod, {{}});
+  const exp = inst.exports;
+  const sr = 48000;
+  const n = sr * 4;
+
+  // Deterministic signal matching Python test: 220 Hz + 6500 Hz steady whistle + noise + 5200 Hz squeak at 2.0s
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  let seed = 1337;
+  for (let i = 0; i < n; i++) {{
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = ((seed / 4294967296) - 0.5) * 0.016;
+    const t = i / sr;
+    const squeak = (i >= sr * 2 && i < sr * 2 + 6000) ? 0.08 * Math.sin(2 * Math.PI * 5200 * t) : 0;
+    const v = 0.2 * Math.sin(2 * Math.PI * 220 * t) + 0.04 * Math.sin(2 * Math.PI * 6500 * t) + noise + squeak;
+    left[i] = v;
+    right[i] = v;
+  }}
+
+  // 1. RefineAnalyzer: profile + cached 1600-col spectrogram + instant redraw speed
+  const an = exp.refine_an_create(sr);
+  exp.refine_an_alloc_audio(an, n);
+  new Float32Array(exp.memory.buffer, exp.refine_an_left_ptr(an), n).set(left);
+  new Float32Array(exp.memory.buffer, exp.refine_an_right_ptr(an), n).set(right);
+  exp.refine_an_init_song(an, 1600);
+
+  const midTone = new Float32Array(exp.memory.buffer, exp.refine_an_profile_mid_tone(an), 1025);
+  let wasmPeakBin = 0, wasmPeakVal = 0;
+  for (let b = 0; b < 1025; b++) {{
+    if (midTone[b] > wasmPeakVal) {{ wasmPeakVal = midTone[b]; wasmPeakBin = b; }}
+  }}
+
+  // Pack profile for live processor
+  const profPacked = new Float32Array(1025 * 4 + 2);
+  profPacked.set(new Float32Array(exp.memory.buffer, exp.refine_an_profile_mid_floor(an), 1025), 0);
+  profPacked.set(new Float32Array(exp.memory.buffer, exp.refine_an_profile_mid_tone(an), 1025), 1025);
+  profPacked.set(new Float32Array(exp.memory.buffer, exp.refine_an_profile_side_floor(an), 1025), 2050);
+  profPacked.set(new Float32Array(exp.memory.buffer, exp.refine_an_profile_side_tone(an), 1025), 3075);
+  profPacked[4100] = exp.refine_an_sib_usual(an);
+  profPacked[4101] = exp.refine_an_harsh_usual(an);
+
+  const tSpec0 = Date.now();
+  exp.refine_an_render_view(an, 0, 0.8, 0.8, 0.5, 0.4, 0.3, 0.3, 1, 0);
+  const specMs = Date.now() - tSpec0;
+  const specCols = exp.refine_an_spec_cols(an) >>> 0;
+  const lv = new Float32Array(exp.memory.buffer, exp.refine_an_levels_ptr(an), 3);
+  const marks = new Float32Array(exp.memory.buffer, exp.refine_an_marks_ptr(an), 400);
+  let maxMark = 0;
+  for (let m = 0; m < 400; m++) if (marks[m] > maxMark) maxMark = marks[m];
+  const levelOrig = lv[0], levelRef = lv[1], levelRem = lv[2];
+  exp.refine_an_destroy(an);
+
+  // 2. RefineLive via actual refine-worklet.js processor class
+  let ProcCls = null;
+  class FakeAWP {{
+    constructor() {{ this.port = {{ onmessage: null, sent: [], postMessage(m) {{ this.sent.push(m); }} }}; }}
+  }}
+  const sb = {{
+    AudioWorkletProcessor: FakeAWP,
+    registerProcessor: (name, cls) => {{ ProcCls = cls; }},
+    sampleRate: sr,
+    WebAssembly, Float32Array, Number, Boolean, String
+  }};
+  vm.runInNewContext(wkCode, sb);
+  const proc = new ProcCls({{
+    processorOptions: {{
+      wasmModule: mod,
+      initialStrengths: {{ squeaks: 1.0, tones: 1.0, shimmer: 0.4, haze: 0.4, sibilance: 0.2, harsh: 0.2 }}
+    }}
+  }});
+  proc.port.onmessage({{ data: {{ type: 'profile', data: profPacked }} }});
+
+  const o0L = new Float32Array(128), o0R = new Float32Array(128);
+  const o1L = new Float32Array(128), o1R = new Float32Array(128);
+  const o2L = new Float32Array(128), o2R = new Float32Array(128);
+  let maxSumErr = 0, remEnergy = 0, refEnergy = 0;
+  const tLive0 = Date.now();
+  for (let start = 0; start < n; start += 128) {{
+    const inL = left.subarray(start, start + 128);
+    const inR = right.subarray(start, start + 128);
+    proc.process([[inL, inR]], [[o0L, o0R], [o1L, o1R], [o2L, o2R]]);
+    if (start >= 8192) {{
+      for (let i = 0; i < 128; i++) {{
+        const err = Math.abs((o1L[i] + o2L[i]) - o0L[i]);
+        if (err > maxSumErr) maxSumErr = err;
+        remEnergy += o2L[i] * o2L[i];
+        refEnergy += o1L[i] * o1L[i];
+      }}
+    }}
+  }}
+  const live4sMs = Date.now() - tLive0;
+
+  console.log(JSON.stringify({{
+    wasmPeakBin, wasmPeakVal, specMs, specCols, maxMark,
+    levelOrig, levelRef, levelRem, maxSumErr, remEnergy, refEnergy, live4sMs
+  }}));
+}})();
+"""
+    proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    got = json.loads(proc.stdout.strip())
+    assert abs(got["wasmPeakBin"] - py_peak_bin) <= 1, f"Whistle bin mismatch: WASM {got['wasmPeakBin']} vs Py {py_peak_bin}"
+    assert got["wasmPeakVal"] > 4.0
+    assert got["specCols"] == 1600
+    assert got["specMs"] < 200, f"Cached 1600-col spectrogram redraw too slow: {got['specMs']} ms"
+    assert got["maxMark"] > 10.0
+    assert got["levelRef"] <= got["levelOrig"] + 0.05
+    assert got["maxSumErr"] < 1e-6, f"Refined + Removed != Original: {got['maxSumErr']}"
+    assert got["remEnergy"] > 0.1 and got["refEnergy"] > 10.0
+    assert got["live4sMs"] < 400, f"4s live Refine AudioWorklet too slow: {got['live4sMs']} ms"
+
