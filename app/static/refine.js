@@ -508,9 +508,18 @@
     R.loopT0 = when - phase;
   }
 
+  var handoffTimer = 0;
+  function cancelHandoffTimer() {
+    if (handoffTimer) {
+      clearTimeout(handoffTimer);
+      handoffTimer = 0;
+    }
+  }
+
   function play() {
     if (!R.take) { return; }
     R.handoffFromMain = null;
+    cancelHandoffTimer();
     if (typeof window.stopOtherAudio === 'function') { window.stopOtherAudio('refine'); }
     ensureCtx().resume();
     setGains();
@@ -542,6 +551,7 @@
 
   function pause() {
     R.handoffFromMain = null;
+    cancelHandoffTimer();
     if (R.wasmMode) {
       if (R.playing && R.wasmSrc) {
         var cur = now();
@@ -876,13 +886,36 @@
       return;
     }
     R.handoffFromMain = null;
+    cancelHandoffTimer();
     var mainAudio = document.getElementById('audio');
-    var at = (mainAudio && !mainAudio.paused && Number.isFinite(mainAudio.currentTime))
-      ? mainAudio.currentTime
-      : ho.fallbackAt;
+    var mainStillPlaying = Boolean(mainAudio && !mainAudio.paused && Number.isFinite(mainAudio.currentTime));
+    var at = mainStillPlaying ? mainAudio.currentTime : ho.fallbackAt;
     if (R.loop) {
       R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0; R.wasmLoopKey = '';
       paintLoopBar();
+    }
+    if (R.wasmMode && R.wasmReady && R.origBuf && mainStillPlaying) {
+      // Pre-roll WASM worklet by its lookahead latency so Refined/Original emerges
+      // at the exact timestamp the main player reaches when we pause it (zero gap).
+      var lead = 0.015 + (R.wasmLatencySec || 0.128);
+      var targetAt = Math.max(0, Math.min(Math.max(0, (R.origBuf.duration || songSeconds()) - 0.05), at + lead));
+      ensureCtx().resume();
+      // Keep Refine outputs muted during the 140 ms pre-roll while main #audio covers it
+      WHICH.forEach(function (w) {
+        if (R.gains[w]) { R.gains[w].gain.setValueAtTime(0, R.ctx.currentTime); }
+      });
+      R.wasmPos = targetAt;
+      R.playing = true;
+      startWasmSource(targetAt);
+      paintAB();
+      tick();
+      handoffTimer = setTimeout(function () {
+        handoffTimer = 0;
+        if (!R.open || !R.playing) { return; }
+        if (typeof window.stopOtherAudio === 'function') { window.stopOtherAudio('refine'); }
+        setGains();
+      }, Math.max(20, Math.round(lead * 1000)));
+      return;
     }
     if (R.wasmMode) {
       R.wasmPos = Math.max(0, Math.min(songSeconds() || at, at));
@@ -1610,6 +1643,7 @@
 
   function close() {
     R.handoffFromMain = null;
+    cancelHandoffTimer();
     abortLoopFetch();
     clearTimeout(loopTimer);
     flushSaveSettings();
