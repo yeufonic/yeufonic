@@ -186,7 +186,18 @@
         '</aside>' +
         '<section class="refine-main">' +
           '<div class="refine-ab">' +
-            '<button type="button" class="refine-play" id="refine-play" title="' + esc(t('Play or pause (Space)')) + '">▶</button>' +
+            '<div class="refine-transport">' +
+              '<button type="button" class="refine-tbtn" id="refine-home" title="' + esc(t('Return to start (Home)')) + '" aria-label="' + esc(t('Return to start (Home)')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h2.4v14H7z"/><path d="M19 5v14l-9-7z"/></svg>' +
+              '</button>' +
+              '<button type="button" class="refine-tbtn" id="refine-back" title="' + esc(t('Back 10 seconds')) + '" aria-label="' + esc(t('Back 10 seconds')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9l5 4"/><path d="M6 9h7a6 6 0 110 12H9"/></svg>' +
+              '</button>' +
+              '<button type="button" class="refine-play" id="refine-play" title="' + esc(t('Play or pause (Space)')) + '">▶</button>' +
+              '<button type="button" class="refine-tbtn" id="refine-fwd" title="' + esc(t('Forward 10 seconds')) + '" aria-label="' + esc(t('Forward 10 seconds')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5l5 4-5 4"/><path d="M18 9h-7a6 6 0 100 12h4"/></svg>' +
+              '</button>' +
+            '</div>' +
             '<div class="refine-switch" role="radiogroup">' +
               WHICH.map(function (w, i) {
                 return '<button type="button" data-rwhich="' + w + '" title="' + esc(t('Key {n}', { n: i + 1 })) + '">' +
@@ -747,6 +758,56 @@
       });
     }
     paintHead();
+  }
+
+  function rewindToStart() {
+    if (R.loop) {
+      seek(R.loop.start);
+      return;
+    }
+    if (R.selectedSpotId) {
+      var sp = R.spots.find(function (x) { return x.id === R.selectedSpotId; });
+      if (sp && !sp.whole && Math.abs(now() - sp.start) > 0.25) {
+        seek(sp.start);
+        return;
+      }
+    }
+    seek(0);
+  }
+
+  function jumpToEnd() {
+    if (R.loop) {
+      seek(Math.max(R.loop.start, R.loop.end - 0.25));
+      return;
+    }
+    var total = songSeconds();
+    seek(Math.max(0, total - 0.25));
+  }
+
+  function nudge(deltaSec) {
+    var step = deltaSec;
+    if (R.loop) {
+      var lo = R.loop.start;
+      var hi = Math.max(lo, R.loop.end - 0.05);
+      var spanLen = hi - lo;
+      if (Math.abs(deltaSec) >= 10 && spanLen > 0 && spanLen <= Math.abs(deltaSec)) {
+        step = (deltaSec < 0 ? -1 : 1) * Math.max(1, spanLen / 4);
+      }
+      seek(Math.max(lo, Math.min(hi, now() + step)));
+      return;
+    }
+    var total = songSeconds();
+    var target = Math.max(0, now() + step);
+    if (total > 0) { target = Math.min(total, target); }
+    seek(target);
+  }
+
+  function nudgeVolume(delta) {
+    var v = el('volume');
+    if (!v) { return; }
+    v.value = String(Math.max(0, Math.min(100, Number(v.value) + delta)));
+    v.dispatchEvent(new Event('input', { bubbles: true }));
+    setGains();
   }
 
   function choose(which) {
@@ -1662,7 +1723,19 @@
   function wire(shell) {
     el('refine-close').addEventListener('click', close);
     el('refine-keep').addEventListener('click', keep);
+    el('refine-home').addEventListener('click', rewindToStart);
+    el('refine-back').addEventListener('click', function () { nudge(-10); });
     el('refine-play').addEventListener('click', function () { if (R.playing) { pause(); } else { play(); } });
+    el('refine-fwd').addEventListener('click', function () { nudge(10); });
+    el('refine-marks').addEventListener('click', function (event) {
+      var c = el('refine-marks'), r = c.getBoundingClientRect(), total = songSeconds();
+      if (!total || r.width <= 0) { return; }
+      var sec = Math.max(0, Math.min(total, ((event.clientX - r.left) / r.width) * total));
+      if (R.loop && (sec < R.loop.start || sec > R.loop.end)) {
+        clearLoop();
+      }
+      seek(sec);
+    });
     el('refine-match').addEventListener('change', function () { R.match = this.checked; setGains(); });
     el('refine-lift').addEventListener('change', function () { R.lift = this.checked; setGains(); });
     el('refine-rack').addEventListener('change', function () { R.rackOn = this.checked; routeRack(); });
@@ -1889,10 +1962,22 @@
 
   function onKey(event) {
     if (!R.open) { return; }
-    var typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName) && event.target.type !== 'range' && event.target.type !== 'checkbox';
+    var target = event.target;
+    var typing = target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) && target.type !== 'range' && target.type !== 'checkbox';
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
     if (typing || event.ctrlKey || event.metaKey || event.altKey) { return; }
-    if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); if (R.playing) { pause(); } else { play(); } return; }
+    if (event.code === 'Space' || event.key === ' ') {
+      event.preventDefault(); event.stopPropagation();
+      if (target && target.tagName === 'BUTTON') { target.blur(); }
+      if (R.playing) { pause(); } else { play(); }
+      return;
+    }
+    if (event.key === 'Home') { event.preventDefault(); event.stopPropagation(); rewindToStart(); return; }
+    if (event.key === 'End') { event.preventDefault(); event.stopPropagation(); jumpToEnd(); return; }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); event.stopPropagation(); nudge(event.shiftKey ? -2 : -10); return; }
+    if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); nudge(event.shiftKey ? 2 : 10); return; }
+    if (event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); nudgeVolume(5); return; }
+    if (event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); nudgeVolume(-5); return; }
     var n = ['1', '2', '3'].indexOf(event.key);
     if (n >= 0) { event.preventDefault(); event.stopPropagation(); choose(WHICH[n]); return; }
     // The page's own hot keys are not for the take behind this one.
