@@ -136,7 +136,7 @@
     // Live Rust WASM Refine state (AudioWorklet for real-time audio + Worker for instant spectrograms)
     wasmMode: false, wasmReady: false, wasmLoading: false, wasmSongId: 0, wasmAbort: null,
     wasmWorklet: null, wasmWorker: null, wasmSrc: null, origBuf: null,
-    wasmLatencySec: 0, wasmT0: 0, wasmStartPos: 0, wasmPos: 0,
+    wasmLatencySec: 0, wasmT0: 0, wasmStartPos: 0, wasmPos: 0, handoffFromMain: null,
     wasmLevels: null, wasmMarks: null, wasmLastData: null, wasmLoopKey: '', wasmViewReq: 0, wasmViewInFlight: false, wasmViewQueued: false,
     // The take's mastering, heard on Original and Refined when asked (off at first: the fixes are judged on the
     // render as it is).  `bus` carries those two to the rack or straight out; Removed never goes through it.
@@ -510,6 +510,7 @@
 
   function play() {
     if (!R.take) { return; }
+    R.handoffFromMain = null;
     if (typeof window.stopOtherAudio === 'function') { window.stopOtherAudio('refine'); }
     ensureCtx().resume();
     setGains();
@@ -540,6 +541,7 @@
   function pauseMedia() { WHICH.forEach(function (w) { if (R.media[w]) { R.media[w].pause(); } }); }
 
   function pause() {
+    R.handoffFromMain = null;
     if (R.wasmMode) {
       if (R.playing && R.wasmSrc) {
         var cur = now();
@@ -773,7 +775,9 @@
         } else {
           requestWasmView();
         }
-        if (R.playing && !R.wasmSrc) {
+        if (R.handoffFromMain) {
+          completeMainHandoff();
+        } else if (R.playing && !R.wasmSrc) {
           var at = R.loop ? (R.loop.start + (R.loopPaused || 0)) : (R.wasmPos || 0);
           startWasmSource(at);
         }
@@ -865,6 +869,29 @@
     });
   }
 
+  function completeMainHandoff() {
+    var ho = R.handoffFromMain;
+    if (!ho || !R.open || !R.take || R.take.id !== ho.takeId) {
+      R.handoffFromMain = null;
+      return;
+    }
+    R.handoffFromMain = null;
+    var mainAudio = document.getElementById('audio');
+    var at = (mainAudio && !mainAudio.paused && Number.isFinite(mainAudio.currentTime))
+      ? mainAudio.currentTime
+      : ho.fallbackAt;
+    if (R.loop) {
+      R.loop = null; R.bufs = null; R.bufLevels = null; R.loopPaused = 0; R.wasmLoopKey = '';
+      paintLoopBar();
+    }
+    if (R.wasmMode) {
+      R.wasmPos = Math.max(0, Math.min(songSeconds() || at, at));
+    } else {
+      seek(at);
+    }
+    play();
+  }
+
   function fallbackToServer() {
     if (!R.wasmMode) { return; }
     stopWasmSource();
@@ -874,6 +901,7 @@
     paintAB();
     loadMedia();
     autoSoon(0);
+    if (R.handoffFromMain) { completeMainHandoff(); }
     if (R.loop) { fetchLoop(false); }
     requestAnimationFrame(drawSpec);
   }
@@ -1465,6 +1493,22 @@
     var modal = el('refine-modal');
     if (!modal || !take) { return; }
     if (!el('refine-shell').firstChild) { build(); }
+
+    // Detect if the main player is currently playing this take (or another take)
+    var mainAudio = document.getElementById('audio');
+    var mainPlaying = Boolean(mainAudio && !mainAudio.paused && mainAudio.src);
+    var takeUrlA = '/api/takes/' + take.id + '/audio';
+    var takeUrlB = '/api/takes/' + encodeURIComponent(take.id) + '/audio';
+    var sameTakePlaying = Boolean(mainPlaying && (mainAudio.src.indexOf(takeUrlA) !== -1 || mainAudio.src.indexOf(takeUrlB) !== -1));
+    var handoffAt = sameTakePlaying ? Math.max(0, Number(mainAudio.currentTime) || 0) : null;
+    if (mainPlaying && !sameTakePlaying && typeof window.stopOtherAudio === 'function') {
+      window.stopOtherAudio('refine');
+    }
+    if (sameTakePlaying) {
+      // Unlock AudioContext inside the user gesture so seamless handoff plays without autoplay blocking
+      try { ensureCtx().resume(); } catch (e) {}
+    }
+
     var fresh = !R.take || R.take.id !== take.id, back = null;
     if (fresh) {
       pause();
@@ -1522,10 +1566,15 @@
     paintLoopBar();
     paintAB();
     findRack();
+    R.handoffFromMain = sameTakePlaying ? { takeId: take.id, fallbackAt: handoffAt } : null;
     if (WasmRefine.supported()) {
-      if (back && back.loop) {
+      if (!sameTakePlaying && back && back.loop) {
         R.loop = back.loop;
         R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
+        paintLoopBar();
+      } else if (sameTakePlaying) {
+        R.loop = null;
+        R.wasmPos = handoffAt;
         paintLoopBar();
       } else if (back && back.at) {
         R.wasmPos = back.at;
@@ -1537,12 +1586,17 @@
           try { R.wasmWorklet.port.postMessage({ type: 'strengths', strengths: asked() }); } catch (e) {}
         }
         requestWasmView();
+        if (R.handoffFromMain) { completeMainHandoff(); }
       }
     } else {
       R.wasmMode = false;
       loadMedia();
       autoSoon(0);
-      if (back && back.loop) {
+      if (sameTakePlaying) {
+        R.loop = null;
+        paintLoopBar();
+        completeMainHandoff();
+      } else if (back && back.loop) {
         R.loop = back.loop;
         R.loopPaused = Math.max(0, Math.min(back.loop.end - back.loop.start, (back.at || back.loop.start) - back.loop.start));
         paintLoopBar();
@@ -1555,6 +1609,7 @@
   }
 
   function close() {
+    R.handoffFromMain = null;
     abortLoopFetch();
     clearTimeout(loopTimer);
     flushSaveSettings();
