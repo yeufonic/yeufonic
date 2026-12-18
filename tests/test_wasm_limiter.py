@@ -973,3 +973,150 @@ const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
     assert got["imWebWiredWhenWasm"] is False
     assert got["imWasmWiredWhenWeb"] is False
     assert got["imWebWiredWhenWeb"] is True
+
+
+def test_wasm_reverb_480l_dsp_and_ab_switch():
+    """Phase 6: verify compiled reverb_* WASM exports (real-time algorithmic 480L tank,
+    RMS parity, Dynamic Wet Ducker telemetry, CPU speed) and live WEBAUDIO | WASM A/B routing."""
+    rack_src = RACK_JS.read_text(encoding="utf-8")
+    assert 'id="reverb-engine-switch"' in rack_src
+    assert "yeufonic-rack-reverb" in WORKLET_PATH.read_text(encoding="utf-8")
+
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+
+(async () => {{
+  const {{ instance }} = await WebAssembly.instantiate(bytes, {{}});
+  const exp = instance.exports;
+  const sr = 48000;
+  const h = exp.reverb_create(sr);
+
+  function views() {{
+    const buf = exp.memory.buffer;
+    return {{
+      inL: new Float32Array(buf, exp.reverb_in_l(h), 512),
+      inR: new Float32Array(buf, exp.reverb_in_r(h), 512),
+      outL: new Float32Array(buf, exp.reverb_out_l(h), 512),
+      outR: new Float32Array(buf, exp.reverb_out_r(h), 512),
+    }};
+  }}
+
+  // 1. Large Hall Delta wet RMS parity against 0.72 * (2.4/1.8)^0.14 = 0.75
+  exp.reverb_set_params(h, 1, 0, 2.4, 28, 42, 6500, 55, 0.5, 1.2, 650, 78, 35, 40, 20, 20000, 24, 0, 0, -24, 0, 100, 20, 0, 1, 1);
+  let eL = 0, eR = 0, preMax = 0;
+  for (let start = 0; start < sr * 3; start += 128) {{
+    const v = views();
+    v.inL.fill(0, 0, 128); v.inR.fill(0, 0, 128);
+    if (start === 0) {{ v.inL[0] = 1.0; v.inR[0] = 1.0; }}
+    exp.reverb_process(h, 128);
+    const p = views();
+    for (let i = 0; i < 128; i++) {{
+      const n = start + i;
+      if (n < 1100) preMax = Math.max(preMax, Math.abs(p.outL[i]), Math.abs(p.outR[i]));
+      else {{ eL += p.outL[i] * p.outL[i]; eR += p.outR[i] * p.outR[i]; }}
+    }}
+  }}
+  const hallRms = Math.sqrt(0.5 * (eL + eR));
+
+  // 2. Dynamic Wet Ducker + CPU benchmark (10s stereo Cathedral RT 5.2s with all filters + ducker)
+  exp.reverb_reset(h);
+  exp.reverb_set_params(h, 1, 5, 5.2, 48, 64, 4800, 80, 0.04, 1.35, 480, 88, 50, 60, 160, 8500, 24, 20, 25, -24, 75, 120, 150, 0, 0, 1);
+  const v2 = views();
+  for (let i = 0; i < 128; i++) {{ v2.inL[i] = 0.5 * Math.sin(i * 0.11); v2.inR[i] = 0.5 * Math.cos(i * 0.11); }}
+  const t0 = Date.now();
+  const blocks10s = Math.ceil((sr * 10) / 128);
+  for (let b = 0; b < blocks10s; b++) exp.reverb_process(h, 128);
+  const revCpu10sMs = Date.now() - t0;
+  const duckDb = exp.reverb_duck_db(h);
+  exp.reverb_destroy(h);
+
+  // 3. Live A/B routing in rack.js (WASM skips ConvolverNode buffer allocation & feeds getReverbDuckDb)
+  class FakeParam {{ constructor(v) {{ this.value = v || 0; }} setTargetAtTime(v) {{ this.value = v; }} }}
+  class FakeNode {{
+    constructor(k) {{
+      this.kind = k; this.to = new Set(); this.buffer = null;
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(d) {{ this.to.add(d); return d; }}
+    disconnect(d) {{ if (d) this.to.delete(d); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+  }}
+  class FakeAWN extends FakeNode {{ constructor(c, name, opts) {{ super('AWN:' + name); this.name = name; this.opts = opts; }} }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('g'); }}
+    createBiquadFilter() {{ return new FakeNode('bq'); }}
+    createDynamicsCompressor() {{ return new FakeNode('c'); }}
+    createWaveShaper() {{ return new FakeNode('ws'); }}
+    createDelay() {{ return new FakeNode('d'); }}
+    createOscillator() {{ return new FakeNode('o'); }}
+    createConvolver() {{ return new FakeNode('cv'); }}
+    createPanner() {{ return new FakeNode('p'); }}
+    createAnalyser() {{ return new FakeNode('a'); }}
+    createChannelSplitter() {{ return new FakeNode('sp'); }}
+    createChannelMerger() {{ return new FakeNode('mg'); }}
+    createBuffer(ch, len, sr) {{
+      const d = Array.from({{ length: ch }}, () => new Float32Array(len));
+      return {{ numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (i) => d[i] }};
+    }}
+  }}
+  const sb = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{ querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }} }},
+    AudioContext: FakeCtx, AudioWorkletNode: FakeAWN, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: () => null, setItem: () => {{}} }}
+  }};
+  sb.window = sb; sb.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sb);
+  const Rack = sb.window.Rack;
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  s.reverb = Object.assign(Rack.defaultReverb(), {{ enabled: true, mix: 0.05, duckAmount: 40, engine: 'wasm' }});
+  const g = Rack.buildGraph(ctx, s);
+  await g.chain.ensureWasmReverb(s.reverb, false);
+  g.chain.applySettings(s, true);
+  g.chain.reverbWasmNode.port.onmessage({{ data: {{ type: 'duck', db: 6.4 }} }});
+  const rvWasmWired = g.chain.reverbInSrc.to.has(g.chain.reverbWasmNode);
+  const rvWebWiredWhenWasm = g.chain.reverbInSrc.to.has(g.chain.reverbSendGain);
+  const rvConvBufWhenWasm = Boolean(g.chain.reverbConvolver.buffer);
+  const duckReadoutWasm = g.chain.getReverbDuckDb();
+
+  s.reverb.engine = 'webaudio';
+  g.chain.applySettings(s, true);
+  const rvWasmWiredWhenWeb = g.chain.reverbInSrc.to.has(g.chain.reverbWasmNode);
+  const rvWebWiredWhenWeb = g.chain.reverbInSrc.to.has(g.chain.reverbSendGain);
+  const rvConvBufWhenWeb = Boolean(g.chain.reverbConvolver.buffer);
+
+  console.log(JSON.stringify({{
+    hallRms, preMax, duckDb, revCpu10sMs,
+    rvWasmWired, rvWebWiredWhenWasm, rvConvBufWhenWasm, duckReadoutWasm,
+    rvWasmWiredWhenWeb, rvWebWiredWhenWeb, rvConvBufWhenWeb
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert got["preMax"] < 1e-4, f"Leaked before 28 ms pre-delay: {got['preMax']}"
+    assert 0.62 <= got["hallRms"] <= 0.88, f"Large Hall RMS off 0.75 target: {got['hallRms']}"
+    assert got["duckDb"] > 5.0, f"Ducker GR too small: {got['duckDb']}"
+    assert got["revCpu10sMs"] < 500, f"10s stereo 480L too slow: {got['revCpu10sMs']} ms"
+    assert got["rvWasmWired"] is True
+    assert got["rvWebWiredWhenWasm"] is False
+    assert got["rvConvBufWhenWasm"] is False
+    assert abs(got["duckReadoutWasm"] - 6.4) < 1e-4
+    assert got["rvWasmWiredWhenWeb"] is False
+    assert got["rvWebWiredWhenWeb"] is True
+    assert got["rvConvBufWhenWeb"] is True

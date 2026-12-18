@@ -12,6 +12,7 @@ pub mod imager;
 pub mod limiter;
 pub mod lufs;
 pub mod oversample;
+pub mod reverb;
 
 use comp::Comp76;
 use echo::Echo501;
@@ -19,6 +20,7 @@ use eq::{EqEngine, FilterKind};
 use imager::Imager2420;
 use limiter::Limiter670;
 use lufs::LufsMeter;
+use reverb::Reverb480;
 
 pub const MAX_BLOCK_FRAMES: usize = 512;
 
@@ -711,6 +713,162 @@ pub unsafe extern "C" fn imager_process(ptr: *mut ImagerDsp, frames: u32) {
     if let Some(eng) = ptr.as_mut() {
         let n = (frames as usize).min(MAX_BLOCK_FRAMES);
         eng.imager
+            .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
+    }
+}
+
+// ------------------------------------------------------------- Phase 6: 480L Mastering Reverb C-ABI
+
+pub struct ReverbDsp {
+    in_l: [f32; MAX_BLOCK_FRAMES],
+    in_r: [f32; MAX_BLOCK_FRAMES],
+    out_l: [f32; MAX_BLOCK_FRAMES],
+    out_r: [f32; MAX_BLOCK_FRAMES],
+    reverb: Reverb480,
+}
+
+impl ReverbDsp {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            in_l: [0.0; MAX_BLOCK_FRAMES],
+            in_r: [0.0; MAX_BLOCK_FRAMES],
+            out_l: [0.0; MAX_BLOCK_FRAMES],
+            out_r: [0.0; MAX_BLOCK_FRAMES],
+            reverb: Reverb480::new(sample_rate),
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn reverb_create(sample_rate: f32) -> *mut ReverbDsp {
+    Box::into_raw(Box::new(ReverbDsp::new(sample_rate)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_destroy(ptr: *mut ReverbDsp) {
+    if !ptr.is_null() {
+        drop(Box::from_raw(ptr));
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_reset(ptr: *mut ReverbDsp) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.reverb.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_in_l(ptr: *mut ReverbDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_l.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_in_r(ptr: *mut ReverbDsp) -> *mut f32 {
+    if let Some(eng) = ptr.as_mut() {
+        eng.in_r.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_out_l(ptr: *mut ReverbDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_l.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_out_r(ptr: *mut ReverbDsp) -> *const f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.out_r.as_ptr()
+    } else {
+        core::ptr::null()
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn reverb_set_params(
+    ptr: *mut ReverbDsp,
+    enabled: i32,
+    prog_idx: i32,
+    rt_mid: f32,
+    pre_delay_ms: f32,
+    size: f32,
+    hf_cut: f32,
+    shape: f32,
+    mix: f32,
+    bass_mult: f32,
+    crossover: f32,
+    diffusion: f32,
+    spin: f32,
+    wander: f32,
+    hpf: f32,
+    lpf: f32,
+    eq_slope: i32,
+    in_ms: f32,
+    out_ms: f32,
+    duck_thresh: f32,
+    duck_amount: f32,
+    width: f32,
+    mono_below: f32,
+    output_db: f32,
+    delta: i32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.reverb.set_params(
+            enabled != 0,
+            prog_idx,
+            rt_mid,
+            pre_delay_ms,
+            size,
+            hf_cut,
+            shape,
+            mix,
+            bass_mult,
+            crossover,
+            diffusion,
+            spin,
+            wander,
+            hpf,
+            lpf,
+            eq_slope,
+            in_ms,
+            out_ms,
+            duck_thresh,
+            duck_amount,
+            width,
+            mono_below,
+            output_db,
+            delta != 0,
+            snap != 0,
+        );
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_duck_db(ptr: *mut ReverbDsp) -> f32 {
+    if let Some(eng) = ptr.as_ref() {
+        eng.reverb.duck_db()
+    } else {
+        0.0
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn reverb_process(ptr: *mut ReverbDsp, frames: u32) {
+    if let Some(eng) = ptr.as_mut() {
+        let n = (frames as usize).min(MAX_BLOCK_FRAMES);
+        eng.reverb
             .process(&eng.in_l, &eng.in_r, &mut eng.out_l, &mut eng.out_r, n);
     }
 }

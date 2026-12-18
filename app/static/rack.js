@@ -799,7 +799,7 @@
       var x = Number(v);
       return (v === undefined || v === null || isNaN(x)) ? fb : Math.min(hi, Math.max(lo, x));
     }
-    return {
+    var out = {
       enabled: Boolean(kept.enabled),
       program: REVERB_PROGRAMS[kept.program] ? kept.program : def.program,
       rtMid: clamp(kept.rtMid, 0.2, 12.0, def.rtMid),
@@ -827,6 +827,10 @@
       masteringScale: kept.masteringScale === undefined ? def.masteringScale : Boolean(kept.masteringScale),
       view: kept.view === 'larc' ? 'larc' : 'mastering'
     };
+    if (kept.engine === 'webaudio' || kept.engine === 'wasm') {
+      out.engine = kept.engine;
+    }
+    return out;
   }
 
   function reverbActive(rev) {
@@ -1910,6 +1914,21 @@
       });
     }
 
+    function createReverbNode(ctx, mod, initialParams, offline) {
+      return new window.AudioWorkletNode(ctx, 'yeufonic-rack-reverb', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        processorOptions: {
+          wasmModule: mod,
+          offline: Boolean(offline),
+          initialParams: initialParams || null
+        }
+      });
+    }
+
     function trimLeadingSamples(ctx, buffer, trimSamples) {
       var cut = Math.max(0, Math.floor(trimSamples || 0));
       if (!cut || !buffer || buffer.length <= cut) { return buffer; }
@@ -1934,6 +1953,7 @@
       createCompNode: createCompNode,
       createEchoNode: createEchoNode,
       createImagerNode: createImagerNode,
+      createReverbNode: createReverbNode,
       trimLeadingSamples: trimLeadingSamples
     };
   })();
@@ -2108,6 +2128,12 @@
     // 480L Mastering Reverb
     reverbDryGain: null,
     reverbWetGain: null,
+    reverbWasmWetGain: null,
+    reverbWasmNode: null,
+    reverbWasmLoading: null,
+    reverbWasmFailed: false,
+    reverbWasmDuckDb: 0,
+    reverbUsingWasm: false,
     reverbSendGain: null,
     reverbInMidGain: null,
     reverbInSideGain: null,
@@ -2615,10 +2641,17 @@
       // Dry path is a pure unity/gain bus with zero filters and zero latency (sample-accurate linear-phase blend).
       this.reverbDryGain = ctx.createGain();
       this.reverbWetGain = ctx.createGain();
+      this.reverbWasmWetGain = ctx.createGain();
       this.reverbSendGain = ctx.createGain();
       this.reverbDryGain.gain.value = 1.0;
       this.reverbWetGain.gain.value = 0.0;
+      this.reverbWasmWetGain.gain.value = 0.0;
       this.reverbSendGain.gain.value = 0.0;
+      this.reverbWasmNode = null;
+      this.reverbWasmLoading = null;
+      this.reverbWasmFailed = false;
+      this.reverbWasmDuckDb = 0;
+      this.reverbUsingWasm = false;
 
       // Mid/Side Input Matrix
       var revInSplit = ctx.createChannelSplitter(2);
@@ -3108,6 +3141,50 @@
         }
       });
       return this.imagerWasmLoading;
+    },
+
+    ensureWasmReverb: function (revCfg, offline) {
+      if (this.reverbWasmNode) { return Promise.resolve(this.reverbWasmNode); }
+      if (this.reverbWasmFailed || !this.ctx || !WasmDsp.supported(this.ctx)) {
+        return Promise.resolve(null);
+      }
+      if (this.reverbWasmLoading) { return this.reverbWasmLoading; }
+      var self = this;
+      var ctx = this.ctx;
+      var initP = Object.assign({}, reverbOf({ reverb: revCfg }));
+      initP.enabled = reverbActive(initP);
+
+      this.reverbWasmLoading = WasmDsp.ensureReady(ctx).then(function (ready) {
+        self.reverbWasmLoading = null;
+        if (!ready || !ready.module || self.ctx !== ctx) {
+          self.reverbWasmFailed = true;
+          return null;
+        }
+        try {
+          var node = WasmDsp.createReverbNode(ctx, ready.module, initP, Boolean(offline));
+          node.connect(self.reverbWasmWetGain);
+          if (!offline && node.port) {
+            node.port.onmessage = function (ev) {
+              var msg = ev && ev.data;
+              if (!msg) { return; }
+              if (msg.type === 'duck') {
+                self.reverbWasmDuckDb = Number(msg.db) || 0;
+              } else if (msg.type === 'error') {
+                self.reverbWasmFailed = true;
+              }
+            };
+          }
+          self.reverbWasmNode = node;
+          if (!offline && self._lastAppliedSettings) {
+            self.applySettings(self._lastAppliedSettings);
+          }
+          return node;
+        } catch (err) {
+          self.reverbWasmFailed = true;
+          return null;
+        }
+      });
+      return this.reverbWasmLoading;
     },
 
     ensureWasmLimiter: function (limitCfg, offline) {
@@ -3760,15 +3837,27 @@
         }
       }
 
-      // 480L Mastering Reverb
+      // 480L Mastering Reverb (Dual Engine: Real-Time Rust WASM Algorithmic Tank vs Native Convolver)
       if (this.reverbDryGain) {
         var rv = reverbOf(s);
         var rvOn = reverbActive(rv);
         var rvMix = rv.mix;
         var rvDelta = Boolean(rv.enabled && rv.delta);
-        set(this.reverbSendGain.gain, rvOn ? 1.0 : 0.0);
-        set(this.reverbDryGain.gain, !rvOn ? 1.0 : (rvDelta ? 0.0 : (1.0 - rvMix)));
-        set(this.reverbWetGain.gain, !rvOn ? 0.0 : (rvDelta ? 1.0 : rvMix));
+        var wantRvWasm = (rv.engine !== 'webaudio') && WasmDsp.supported(this.ctx) && !this.reverbWasmFailed;
+        if (rvOn && wantRvWasm && !this.reverbWasmNode && !atOnce) {
+          this.ensureWasmReverb(rv, false);
+        }
+        var useRvWasm = Boolean(rvOn && wantRvWasm && this.reverbWasmNode);
+        var useRvWeb = Boolean(rvOn && !useRvWasm);
+        this.reverbUsingWasm = useRvWasm;
+
+        set(this.reverbSendGain.gain, useRvWeb ? 1.0 : 0.0);
+        // When WASM 480L is active, it handles dry/wet/delta blend internally
+        set(this.reverbDryGain.gain, useRvWasm ? 0.0 : (!rvOn ? 1.0 : (rvDelta ? 0.0 : (1.0 - rvMix))));
+        set(this.reverbWetGain.gain, useRvWeb ? (rvDelta ? 1.0 : rvMix) : 0.0);
+        if (this.reverbWasmWetGain) {
+          set(this.reverbWasmWetGain.gain, useRvWasm ? 1.0 : 0.0);
+        }
 
         // Input Mid/Side Matrix (-100 = Mid only, 0 = Stereo, +100 = Sides only)
         var inB = rv.inMS / 100;
@@ -3798,7 +3887,7 @@
         if (this.reverbLfoL && this.reverbLfoR) {
           set(this.reverbLfoL.frequency, 0.12 + (rv.spin / 100) * 1.4);
           set(this.reverbLfoR.frequency, 0.17 + (rv.spin / 100) * 1.73);
-          var modDepthSec = rvOn ? (rv.wander / 100) * 0.0014 : 0;
+          var modDepthSec = useRvWeb ? (rv.wander / 100) * 0.0014 : 0;
           set(this.reverbLfoDepthL.gain, modDepthSec);
           set(this.reverbLfoDepthR.gain, modDepthSec);
         }
@@ -3810,7 +3899,7 @@
           this.reverbScCurve.curve = makeDuckCurve(rv.duckThresh, rv.duckAmount);
           this.reverbDuckKey = duckKey;
         }
-        set(this.reverbScGate.gain, duckOn ? 1.0 : 0.0);
+        set(this.reverbScGate.gain, (useRvWeb && duckOn) ? 1.0 : 0.0);
 
         // Output Mid/Side Matrix, Stereo Width (0-150%), & 24 dB/oct Mono-Maker
         var outB = rv.outMS / 100;
@@ -3825,8 +3914,8 @@
         // Output Trim
         set(this.reverbOutputTrim.gain, Math.pow(10, rv.output / 20));
 
-        // 480L Tank Impulse Response (synchronous on offline renders & first engage; debounced during live drags)
-        if (rvOn) {
+        // 480L Tank Impulse Response (only needed when Web Audio Convolver engine is active!)
+        if (useRvWeb) {
           var nextIrKey = reverbIrKey(ctx.sampleRate || 48000, rv);
           if (this.reverbIrKey !== nextIrKey) {
             if (atOnce || !this.reverbIrKey || _reverbIrCache[nextIrKey]) {
@@ -3838,7 +3927,7 @@
               if (this.reverbIrTimer) { clearTimeout(this.reverbIrTimer); }
               this.reverbIrTimer = setTimeout(function () {
                 revEngine.reverbIrTimer = null;
-                if (!revEngine.ctx || !revEngine.reverbConvolver) { return; }
+                if (!revEngine.ctx || !revEngine.reverbConvolver || revEngine.reverbUsingWasm) { return; }
                 revEngine.reverbConvolver.buffer = make480Impulse(revEngine.ctx, revSnap);
                 revEngine.reverbIrKey = revKeySnap;
               }, 45);
@@ -3849,7 +3938,14 @@
           this.reverbIrTimer = null;
         }
         var rvSelf = this;
-        this._wire('reverb', rvOn, function () {
+        this._wire('reverbWasm', useRvWasm, function () {
+          rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbWasmNode);
+          rvSelf._connect(rvSelf.reverbWasmWetGain, rvSelf.reverbSum);
+        }, function () {
+          rvSelf._disconnect(rvSelf.reverbInSrc, rvSelf.reverbWasmNode);
+          rvSelf._disconnect(rvSelf.reverbWasmWetGain, rvSelf.reverbSum);
+        }, atOnce);
+        this._wire('reverb', useRvWeb, function () {
           rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbSendGain);
           rvSelf._connect(rvSelf.reverbWetGain, rvSelf.reverbSum);
         }, function () {
@@ -3858,11 +3954,24 @@
           if (rvSelf.reverbConvolver) { rvSelf.reverbConvolver.buffer = null; }
           rvSelf.reverbIrKey = null;
         }, atOnce);
-        this._wire('reverbDuck', rvOn && duckOn, function () {
+        this._wire('reverbDuck', useRvWeb && duckOn, function () {
           rvSelf._connect(rvSelf.reverbInSrc, rvSelf.reverbScSum);
         }, function () {
           rvSelf._disconnect(rvSelf.reverbInSrc, rvSelf.reverbScSum);
         }, atOnce);
+
+        if (this.reverbWasmNode && this.reverbWasmNode.port) {
+          try {
+            var rvMsg = Object.assign({}, rv);
+            rvMsg.enabled = useRvWasm;
+            rvMsg.type = 'params';
+            rvMsg.snap = Boolean(atOnce);
+            this.reverbWasmNode.port.postMessage(rvMsg);
+          } catch (e) {}
+        }
+        if (!useRvWasm) {
+          this.reverbWasmDuckDb = 0;
+        }
       }
 
       // Space
@@ -3973,6 +4082,9 @@
 
     /* Current Dynamic Wet Ducker gain reduction in dB (0 .. 18) for the 480L GR meter. */
     getReverbDuckDb: function () {
+      if (this.reverbUsingWasm && this.reverbWasmNode) {
+        return Math.min(18, Math.max(0, Number(this.reverbWasmDuckDb) || 0));
+      }
       if (!this.reverbDuckAnalyser || !this.reverbDuckAnalyser.getFloatTimeDomainData) { return 0; }
       if (!this._revDuckBuf || this._revDuckBuf.length !== this.reverbDuckAnalyser.fftSize) {
         this._revDuckBuf = new Float32Array(this.reverbDuckAnalyser.fftSize);
@@ -4791,6 +4903,10 @@
         '            <div class="rev-view-seg" id="rev-view-switch" role="group" aria-label="' + t('Reverb view mode') + '">',
         '              <button type="button" class="rev-seg-btn" data-rev-view="larc" title="' + t('Classic 6-fader LARC interface') + '">LARC</button>',
         '              <button type="button" class="rev-seg-btn active" data-rev-view="mastering" title="' + t('All-in-One Mastering View with tank voicing, pre-EQ, M/S matrix, ducker and stereo width') + '">MASTERING</button>',
+        '            </div>',
+        '            <div class="limit-engine-switch reverb-engine-switch" id="reverb-engine-switch" role="group" aria-label="480L Reverb DSP Engine">',
+        '              <button type="button" class="limit-engine-btn" data-engine="webaudio" title="Web Audio API Convolver 480L Reverb">WEBAUDIO</button>',
+        '              <button type="button" class="limit-engine-btn on" data-engine="wasm" title="Rust WASM Real-Time Algorithmic 480L Reverb">WASM</button>',
         '            </div>',
         '            <button type="button" class="rev-delta-btn" id="rev-btn-delta" title="' + t('Delta (Solo Wet): audition only the reverb return to shape and EQ the tail') + '"><span class="led"></span> DELTA</button>',
         '            <button type="button" class="unit-toggle" id="toggle-reverb" title="' + t('Toggle 480L Mastering Reverb in/out') + '"><span class="led"></span> OUT</button>',
@@ -6025,6 +6141,23 @@
       });
     },
 
+    syncReverbEngineUI: function (revCfg) {
+      var sw = document.getElementById('reverb-engine-switch');
+      if (!sw) { return; }
+      var wasmAvail = WasmDsp.supported(Engine.ctx) && !Engine.reverbWasmFailed;
+      var activeEng = (!wasmAvail || (revCfg && revCfg.engine === 'webaudio')) ? 'webaudio' : 'wasm';
+      Array.prototype.forEach.call(sw.querySelectorAll('[data-engine]'), function (btn) {
+        var isWasm = btn.dataset.engine === 'wasm';
+        btn.disabled = isWasm && !wasmAvail;
+        if (isWasm && !wasmAvail) {
+          btn.title = 'AudioWorklet requires HTTPS or localhost';
+        } else if (isWasm) {
+          btn.title = 'Rust WASM Real-Time Algorithmic 480L Reverb';
+        }
+        btn.classList.toggle('on', btn.dataset.engine === activeEng);
+      });
+    },
+
     syncLimitEngineUI: function (limitCfg) {
       var sw = document.getElementById('limit-engine-switch');
       if (!sw) { return; }
@@ -6456,6 +6589,19 @@
         });
       }
 
+      var revEngineSwitch = document.getElementById('reverb-engine-switch');
+      if (revEngineSwitch) {
+        revEngineSwitch.addEventListener('click', function (e) {
+          var btn = e.target.closest('[data-engine]');
+          if (!btn || btn.disabled) { return; }
+          var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
+          if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
+          var rv = self.reverbState(true);
+          rv.engine = eng;
+          self.reverbChanged(false);
+        });
+      }
+
       var deltaBtn = document.getElementById('rev-btn-delta');
       if (deltaBtn) {
         deltaBtn.addEventListener('click', function () {
@@ -6665,6 +6811,7 @@
         toggle.classList.toggle('on', rv.enabled);
         toggle.innerHTML = '<span class="led"></span> ' + (rv.enabled ? 'IN' : 'OUT');
       }
+      this.syncReverbEngineUI(rv);
       var deltaBtn = document.getElementById('rev-btn-delta');
       if (deltaBtn) { deltaBtn.classList.toggle('active', Boolean(rv.delta)); }
 
@@ -7614,6 +7761,10 @@
             var vMasterEchoWasm = Boolean(!s.masterBypass && echoActive(vMasterEchoCfg) && vMasterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vVocalEchoWasm = Boolean(s.vocal && !s.vocal.bypass && echoActive(vVocalEchoCfg) && vVocalEchoCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterImagerWasm = Boolean(!s.masterBypass && s.imager && s.imager.enabled !== false && s.imager.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vMasterRevCfg = reverbOf(s);
+            var vVocalRevCfg = s.vocal ? reverbOf(s.vocal) : null;
+            var vMasterRevWasm = Boolean(!s.masterBypass && reverbActive(vMasterRevCfg) && vMasterRevCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
+            var vVocalRevWasm = Boolean(s.vocal && !s.vocal.bypass && reverbActive(vVocalRevCfg) && vVocalRevCfg.engine !== 'webaudio' && WasmDsp.supported(vDecodeCtx));
             var vMasterPad = vMasterWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vVocalPad = vVocalWasm ? WasmDsp.expectedLatencySamples(vSampleRate) : 0;
             var vTotalPad = vMasterPad + vVocalPad;
@@ -7632,6 +7783,8 @@
             if (vMasterEchoWasm) { vWasmInit.push(vGraph.chain.ensureWasmEcho(vMasterEchoCfg, true)); }
             if (vVocalEchoWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmEcho(vVocalEchoCfg, true)); }
             if (vMasterImagerWasm) { vWasmInit.push(vGraph.chain.ensureWasmImager(s.imager, true)); }
+            if (vMasterRevWasm) { vWasmInit.push(vGraph.chain.ensureWasmReverb(vMasterRevCfg, true)); }
+            if (vVocalRevWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmReverb(vVocalRevCfg, true)); }
             if (vMasterWasm) { vWasmInit.push(vGraph.chain.ensureWasmLimiter(s.limit, true)); }
             if (vVocalWasm && vGraph.chain.vocalChain) { vWasmInit.push(vGraph.chain.vocalChain.ensureWasmLimiter(s.vocal.limit, true)); }
             if (vWasmInit.length) { await Promise.all(vWasmInit); }
@@ -7681,6 +7834,8 @@
       var masterEchoCfg = echoOf(s);
       var wantMasterEchoWasm = Boolean(!s.masterBypass && echoActive(masterEchoCfg) && masterEchoCfg.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var wantMasterImagerWasm = Boolean(!s.masterBypass && !stems && s.imager && s.imager.enabled !== false && s.imager.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
+      var masterRevCfg = reverbOf(s);
+      var wantMasterRevWasm = Boolean(!s.masterBypass && reverbActive(masterRevCfg) && masterRevCfg.engine !== 'webaudio' && WasmDsp.supported(decodeCtx));
       var masterPad = wantMasterWasm ? WasmDsp.expectedLatencySamples(decodedBuffer.sampleRate) : 0;
 
       var offlineCtx = new OfflineContextClass(
@@ -7700,6 +7855,7 @@
       if (wantMasterCompWasm) { offWasmInit.push(graph.chain.ensureWasmComp(s.comp, true)); }
       if (wantMasterEchoWasm) { offWasmInit.push(graph.chain.ensureWasmEcho(masterEchoCfg, true)); }
       if (wantMasterImagerWasm) { offWasmInit.push(graph.chain.ensureWasmImager(s.imager, true)); }
+      if (wantMasterRevWasm) { offWasmInit.push(graph.chain.ensureWasmReverb(masterRevCfg, true)); }
       if (wantMasterWasm) { offWasmInit.push(graph.chain.ensureWasmLimiter(s.limit, true)); }
       if (offWasmInit.length) {
         await Promise.all(offWasmInit);
