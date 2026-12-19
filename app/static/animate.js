@@ -777,6 +777,7 @@
 
   function paintStage(wrap) {
     if (!wrap) { return; }
+    if (wrap.parentElement) { wrap.parentElement.classList.add('art-stage-animate'); }
     var frame = document.getElementById('art-anim-frame');
     if (!frame) {
       frame = document.createElement('div');
@@ -883,6 +884,8 @@
     var frame = document.getElementById('art-anim-frame');
     var shots = document.getElementById('art-anim-shots');
     var cover = document.getElementById('art-canvas-frame');
+    var stage = document.querySelector('#artwork-shell .art-stage');
+    if (stage) { stage.classList.remove('art-stage-animate'); }
     if (frame) {
       frame.classList.add('hidden');
       var video = document.getElementById('art-anim-video');

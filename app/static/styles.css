@@ -12165,6 +12165,11 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 }
 .anim-resume-bar > span { flex: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* Hide cover-editor chrome (Prompt bar, Previous covers, Uploads) while on the Animate stage so the video gets full height */
+.art-stage.art-stage-animate .art-stage-top,
+.art-stage.art-stage-animate .art-meta-bar,
+.art-stage.art-stage-animate .art-history-strip { display: none; }
+
 /* Live LTX shots filmstrip & inline shot re-roll bar on the Animate stage */
 .art-anim-shots {
   flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
@@ -12178,6 +12183,12 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   background: var(--card-2, rgb(var(--ink) / 0.06)); border: 1px solid var(--line);
 }
 .anim-shots-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.anim-shots-acts a.ghost {
+  display: inline-flex; align-items: center; text-decoration: none;
+  border: 1px solid var(--line); background: var(--card); color: var(--text);
+  border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 500;
+}
+.anim-shots-acts a.ghost:hover { border-color: rgb(var(--accent-a-rgb) / 0.55); color: var(--text-strong); }
 .anim-shots-row {
   display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin;
 }
