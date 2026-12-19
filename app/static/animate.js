@@ -77,9 +77,12 @@
       A.data = data;
       if (!A.settings) { A.settings = data.settings; }
       A.loading = false;
-      // A video made from an earlier cover is listed (marked) but not put on the stage: the stage shows the cover.
-      if (A.playing && stalePlaying(data)) { A.playing = null; }
-      if (!A.playing && data.preview && !data.preview.stale_picture) { A.playing = data.preview.name; }
+      // Show the newest finished video (or preview) on the stage automatically when opening Animate.
+      if (A.playing && !hasRenderOrPreview(data, A.playing)) { A.playing = null; }
+      if (!A.playing) {
+        if (data.renders && data.renders.length) { A.playing = data.renders[0].name; }
+        else if (data.preview) { A.playing = data.preview.name; }
+      }
       schedulePoll();
       repaint();
     }).catch(function (err) {
@@ -89,10 +92,9 @@
     });
   }
 
-  function stalePlaying(data) {
-    if (data.preview && data.preview.name === A.playing) { return Boolean(data.preview.stale_picture); }
-    var r = (data.renders || []).filter(function (x) { return x.name === A.playing; })[0];
-    return !r || Boolean(r.stale_picture);
+  function hasRenderOrPreview(data, name) {
+    if (data.preview && data.preview.name === name) { return true; }
+    return (data.renders || []).some(function (x) { return x.name === name; });
   }
 
   function jobLive() {
@@ -194,6 +196,8 @@
       timingLine = t('In time with the take: the tempo and beats come from the audio.');
     }
     html += '<p class="art-hint anim-timing">' + esc(timingLine) + '</p>';
+
+    html += renderVideos();
 
     // How it is made: the cover moved by itself, or a video model's take on it
     html += '<div class="art-group">' +
@@ -337,7 +341,6 @@
     }
     html += '</div>';
 
-    html += renderVideos();
     return html;
   }
 
@@ -624,9 +627,12 @@
         if (btn) {
           var act = btn.dataset.shotAct;
           if (act === 'back') {
+            var fullName = btn.dataset.name || (activePartsState() && activePartsState().name);
             A.playingPart = null;
+            if (fullName) { A.playing = fullName; }
+            A.autoPlayNext = true;
             A.shotsSig = '';
-            repaintFoot();
+            repaint();
           } else if (act === 'reroll') {
             var rn = btn.dataset.name, ri = Number(btn.dataset.index);
             var ta = dock.querySelector('.anim-shot-prompt');
@@ -692,22 +698,27 @@
     A.shotsSig = sig;
 
     var camLabels = { singer: t('Singer'), story: t('Story'), away: t('Cutaway') };
-    var hasFullVideo = (A.data.renders || []).some(function (r) { return r.name === ps.name; }) ||
-      (A.data.preview && A.data.preview.name === ps.name);
+    var fullRec = (A.data.renders || []).filter(function (r) { return r.name === ps.name; })[0] ||
+      (A.data.preview && A.data.preview.name === ps.name ? A.data.preview : null);
+    var hasFullVideo = Boolean(fullRec);
     var headPills = '';
     if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
     if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
     var headActs = '';
+    if (hasFullVideo) {
+      var playingFull = selIdx < 0 && A.playing === ps.name;
+      headActs += '<button type="button" class="' + (playingFull ? 'ghost' : 'primary') + ' small" data-shot-act="back" data-name="' + esc(ps.name) + '">' +
+        esc(t('Play full video')) + '</button>';
+      headActs += '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' +
+        esc(t('Download')) + '</a>';
+    }
     if (ps.done > 1) {
       headActs += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through"' +
         ' title="' + esc(t('Continue playing through each created shot up to the last one')) + '">' + esc(t('Play through')) + '</button>';
     }
-    if (ps.done >= 1 && selIdx < 0) {
+    if (ps.done >= 1 && selIdx < 0 && !hasFullVideo) {
       headActs += '<button type="button" class="ghost small" data-shot-act="play-so-far">' +
         esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
-    }
-    if (selIdx >= 0 && hasFullVideo) {
-      headActs += '<button type="button" class="ghost small" data-shot-act="back">' + esc(t('Full video')) + '</button>';
     }
     if (!live && ps.resumable) {
       headActs += '<button type="button" class="primary small" data-shot-act="resume">' + esc(t('Resume')) + '</button>';
