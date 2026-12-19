@@ -2746,11 +2746,13 @@ async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h
 
 async def _enhance_ltx_prompts(take_id: str, name: str, state: dict, settings: dict, w: int, h: int,
                                work: Path, token: str, job: dict, indices: list[int] | None = None) -> None:
-    """Run Gemma prompt enhancement once upfront in a standalone 7.6 GB pass, persist results to plan.json, and free
-    Gemma from VRAM before loading LTX-2.5 (prevents 44 GB weight thrashing on 16 GB GPUs)."""
+    """Run Gemma prompt enhancement once upfront in a standalone 7.6 GB pass for story/cutaway shots, persist results
+    to plan.json, and free Gemma from VRAM before loading LTX-2.5.  Singer shots intentionally skip Gemma rewriting:
+    their hand-tuned lip-sync prompt stays sharper and avoids Gemma inventing conflicting ages/hair or cover text."""
     job_id = job["id"]
     plan = state["parts"]
-    targets = indices if indices is not None else [i for i, p in enumerate(plan) if not (p.get("enhanced") or "").strip()]
+    cand = indices if indices is not None else [i for i, p in enumerate(plan) if not (p.get("enhanced") or "").strip()]
+    targets = [i for i in cand if plan[i].get("camera") != "singer"]
     if not targets:
         return
     pic_cache: dict[str, str] = {}
@@ -2761,9 +2763,9 @@ async def _enhance_ltx_prompts(take_id: str, name: str, state: dict, settings: d
         part = plan[i]
         img_name = None
         if part.get("picture") != "none":
-            pic_key = "singer" if part.get("camera") == "singer" else str(part.get("picture") or "cover")
+            pic_key = str(part.get("picture") or "cover")
             if pic_key not in pic_cache:
-                pic_spec = "singer" if pic_key == "singer" else (None if pic_key == "cover" else part.get("picture"))
+                pic_spec = None if pic_key == "cover" else part.get("picture")
                 pic_cache[pic_key] = await _crop_upload_picture(
                     take_id, settings, pic_spec, w, h, work, f"ltx-{token}-enh-{len(pic_cache)}"
                 )
@@ -2841,30 +2843,45 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
         raise RuntimeError("the engine made no video")
     pdir.mkdir(parents=True, exist_ok=True)
     clip_dest = pdir / part["clip"]
-    clip_raw = work / f"raw-{idx}.mp4"
     clip_tmp = clip_dest.with_suffix(".part.mp4")
     end_dest = pdir / part["end_frame"]
     end_tmp = end_dest.with_suffix(".part.png")
-    await ENGINE.download(video, clip_raw)
+    await ENGINE.download(video, clip_tmp)
     await ENGINE.download(end_frame, end_tmp)
-    # Mux the shot's slice of the full mix into the saved clip (-c:v copy) so users can audition lip-sync live in the
-    # shots strip while later shots render; _concat_ltx_clips reads only the video streams and remuxes continuous audio.
-    mux = await asyncio.to_thread(
-        subprocess.run,
-        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_raw), "-ss", f"{part['audio_at']:.3f}", "-t", f"{seconds:.3f}",
-         "-i", str(staged), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-         "-shortest", "-movflags", "+faststart", str(clip_tmp)],
-        capture_output=True, timeout=60,
-    )
-    if mux.returncode == 0 and clip_tmp.is_file() and clip_tmp.stat().st_size > 0:
-        clip_tmp.replace(clip_dest)
-    else:
-        clip_tmp.unlink(missing_ok=True)
-        shutil.move(str(clip_raw), str(clip_dest))
-    clip_raw.unlink(missing_ok=True)
+    # Keep p{idx:03d}.mp4 as the exact untouched video stream from ComfyUI (0 dropped frames -> 0 ms concat drift!).
+    clip_tmp.replace(clip_dest)
     end_tmp.replace(end_dest)
     _drop_engine_output(video)
     _drop_engine_output(end_frame)
+    # Sanity-check frame count against plan so any unexpected drift is immediately visible in logs.
+    try:
+        probe = await asyncio.to_thread(
+            subprocess.run,
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets",
+             "-show_entries", "stream=nb_read_packets", "-of", "default=nw=1:nk=1", str(clip_dest)],
+            capture_output=True, text=True, timeout=30,
+        )
+        got_frames = int((probe.stdout or "").strip() or 0)
+        if got_frames and got_frames != int(part["frames"]):
+            log.warning("animation %s part %d frame count mismatch: expected %d, got %d",
+                        job_id, idx + 1, int(part["frames"]), got_frames)
+    except Exception:  # noqa: BLE001
+        pass
+    # Write a separate playable preview clip with synced audio for the live Shots Strip (never read by _concat_ltx_clips).
+    # Audio is padded past the video duration so -shortest trims audio rather than truncating video B-frames.
+    play_dest = pdir / f"p{idx:03d}-play.mp4"
+    play_tmp = pdir / f"p{idx:03d}-play.part.mp4"
+    mux = await asyncio.to_thread(
+        subprocess.run,
+        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_dest), "-ss", f"{part['audio_at']:.3f}",
+         "-t", f"{seconds + 0.25:.3f}", "-i", str(staged), "-map", "0:v:0", "-map", "1:a:0",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(play_tmp)],
+        capture_output=True, timeout=60,
+    )
+    if mux.returncode == 0 and play_tmp.is_file() and play_tmp.stat().st_size > 0:
+        play_tmp.replace(play_dest)
+    else:
+        play_tmp.unlink(missing_ok=True)
     await asyncio.to_thread(_make_shot_thumb, clip_dest, pdir / part["thumb"])
     part["done"] = True
     part["vocal_isolated"] = use_vocal
@@ -2968,7 +2985,14 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     total_work = max(1, len(todo_indices))
     work_pos = 0
     clips: list[Path] = []
-    singer_starts: list[Path] = []
+    # Persistent singer identity anchor pool (saved in pdir so resume and re-roll stay locked to the exact same face):
+    # - With an explicit singer portrait (ltx_singer): cycle [portrait, early_frame_0, early_frame_1, ...] captured
+    #   ONLY from the first singer shot so poses vary without compounding drift.
+    # - Without a singer portrait (cover fallback, often personless): capture settled frames from the second half of
+    #   the first singer shot and cycle ONLY those frames so LTX never resets to an empty cover and invents new people.
+    has_singer_pic = bool(settings.get("ltx_singer"))
+    singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if pdir.is_dir() else []
+    singer_cycle = int(state.get("singer_cycle") or 0)
     uploaded_pics: dict[str, str] = {}
 
     for i, part in enumerate(plan):
@@ -2979,14 +3003,29 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
             clips.append(clip_path)
             continue
 
-        from_picture = False
+        capture_singer_refs = False
         image_name: str | None = None
         if part.get("picture") == "none":
             image_name = None
-        elif part["new"] and part.get("picture") == "singer" and singer_starts:
-            frame = singer_starts.pop(0)
-            image_name = await _upload(frame, f"ltx-{token}-f{i}.png")
-            log.info("animation %s part %d: the singer starts from a frame of an earlier shot", job_id, i + 1)
+        elif part["new"] and part.get("picture") == "singer" and singer_refs:
+            # Cycle cleanly: if user gave a real portrait, slot 0 is the portrait itself; otherwise cycle locked refs.
+            slots = len(singer_refs) + (1 if has_singer_pic else 0)
+            slot = singer_cycle % slots
+            singer_cycle += 1
+            state["singer_cycle"] = singer_cycle
+            if has_singer_pic and slot == 0:
+                if "singer" not in uploaded_pics:
+                    uploaded_pics["singer"] = await _crop_upload_picture(
+                        take_id, settings, "singer", w, h, work, f"ltx-{token}-singer"
+                    )
+                image_name = uploaded_pics["singer"]
+            else:
+                ref_file = singer_refs[slot - (1 if has_singer_pic else 0)]
+                rkey = f"ref:{ref_file.name}"
+                if rkey not in uploaded_pics:
+                    uploaded_pics[rkey] = await _upload(ref_file, f"ltx-{token}-{ref_file.name}")
+                image_name = uploaded_pics[rkey]
+                log.info("animation %s part %d: singer locked to %s", job_id, i + 1, ref_file.name)
         elif not part["new"] and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
             image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-l{i}.png")
         else:
@@ -2997,7 +3036,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                     take_id, settings, pic_spec, w, h, work, f"ltx-{token}-s{len(uploaded_pics)}"
                 )
             image_name = uploaded_pics[cache_key]
-            from_picture = bool(part["new"] and pic_spec == "singer")
+            capture_singer_refs = bool(part["new"] and pic_spec == "singer" and not singer_refs)
 
         clip_dest = await _render_single_ltx_part(
             take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
@@ -3005,15 +3044,30 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         )
         work_pos += 1
         clips.append(clip_dest)
-        if from_picture:
+        if capture_singer_refs:
             seconds_made = part["frames"] / animation.LTX_FPS
-            for k, at in enumerate(t for t in SINGER_FRAME_AT if t < seconds_made - 1.0):
-                grab = work / f"f{i}-{k}.png"
+            # With a real portrait, early frames stay closest to the portrait; without one (personless cover), the
+            # singer only enters/settles in the second half of the shot.
+            if has_singer_pic:
+                sample_at = [t for t in SINGER_FRAME_AT if t < seconds_made - 0.8]
+            else:
+                sample_at = [max(1.5, seconds_made * frac) for frac in (0.60, 0.78, 0.92) if seconds_made * frac < seconds_made - 0.15]
+            for k, at in enumerate(sample_at):
+                grab = pdir / f"singer-ref-{k}.png"
                 done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
                                                                 "-i", str(clip_dest), "-frames:v", "1", str(grab)],
                                                capture_output=True, timeout=60)
-                if done.returncode == 0 and grab.is_file():
-                    singer_starts.append(grab)
+                if done.returncode == 0 and grab.is_file() and grab.stat().st_size > 0:
+                    singer_refs.append(grab)
+            if not singer_refs and (pdir / part["end_frame"]).is_file():
+                fallback_ref = pdir / "singer-ref-0.png"
+                shutil.copyfile(pdir / part["end_frame"], fallback_ref)
+                singer_refs.append(fallback_ref)
+            if singer_refs:
+                singer_cycle = 1 if has_singer_pic else 0
+                state["singer_cycle"] = singer_cycle
+                animation.save_parts_plan(take_id, name, state)
+                log.info("animation %s: locked %d singer reference frame(s) from part %d", job_id, len(singer_refs), i + 1)
 
     job["stage"] = "Adding the sound"
     job["active_part"] = None
@@ -3064,10 +3118,14 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
         raise RuntimeError("cancelled")
 
     image_name: str | None = None
+    singer_refs = sorted(pdir.glob("singer-ref-*.png")) if pdir.is_dir() else []
     if part.get("picture") == "none":
         image_name = None
     elif not part.get("new", True) and idx > 0 and (pdir / plan[idx - 1]["end_frame"]).is_file():
         image_name = await _upload(pdir / plan[idx - 1]["end_frame"], f"ltx-{token}-rr-l{idx}.png")
+    elif part.get("picture") == "singer" and singer_refs and (not settings.get("ltx_singer") or idx > 0):
+        ref_file = singer_refs[idx % len(singer_refs)]
+        image_name = await _upload(ref_file, f"ltx-{token}-rr-{ref_file.name}")
     else:
         pic_spec = part.get("picture") if part.get("new", True) else None
         image_name = await _crop_upload_picture(take_id, settings, pic_spec, w, h, work, f"ltx-{token}-rr-s{idx}")

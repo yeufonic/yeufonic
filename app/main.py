@@ -3819,7 +3819,9 @@ def delete_animation_parts(take_id: str, name: str) -> dict:
 def animation_part_clip(take_id: str, name: str, index: int) -> FileResponse:
     if not animation.RENDER_NAME_RE.match(name) or index < 0 or index > 500:
         raise HTTPException(404, "no such shot")
-    path = animation.parts_dir(take_id, name) / f"p{index:03d}.mp4"
+    pdir = animation.parts_dir(take_id, name)
+    play = pdir / f"p{index:03d}-play.mp4"
+    path = play if play.is_file() else (pdir / f"p{index:03d}.mp4")
     if not path.is_file():
         raise HTTPException(404, "no such shot")
     _animation_take(take_id)

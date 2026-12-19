@@ -214,6 +214,10 @@
             : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') + '</div>' +
           '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
         '</div>';
+      if (!d.is_instrumental && !s.ltx_singer) {
+        html += '<p class="art-hint anim-singer-tip">' +
+          esc(t('No singer portrait chosen: open Storyboard to pick or upload one so the singer keeps the same face across shots.')) + '</p>';
+      }
       if (!d.is_instrumental) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Isolated vocal for lip-sync')) +
@@ -225,7 +229,7 @@
       if (d.ltx_enhancer) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
-          '<small>' + esc(t('Gemma rewrites each shot upfront before LTX loads, keeping GPU memory clear.')) + '</small></span>' +
+          '<small>' + esc(t('Gemma enriches story and cutaway shots upfront before LTX loads. Singer shots keep their lip-sync prompt.')) + '</small></span>' +
           '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
           '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       }
