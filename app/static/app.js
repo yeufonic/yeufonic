@@ -24849,9 +24849,49 @@ function wireInfoTips() {
   window.addEventListener('resize', closeTip);
 }
 
+/* Prevent accidental browser Back/Forward navigation from two-finger horizontal trackpad swipes.
+   CSS overscroll-behavior-x: none alone does not stop horizontal wheel overscroll in every browser
+   when body is overflow: hidden or when a fast flick overshoots an inner horizontal scroll strip. */
+function wireSwipeNavGuard() {
+  window.addEventListener('wheel', function (e) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || !e.deltaX) { return; }
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) { return; }
+    var el = e.target && e.target.nodeType === 1 ? e.target : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      var maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll > 1) {
+        var cs = window.getComputedStyle(el);
+        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+          var rtl = cs.direction === 'rtl';
+          var minX = rtl ? -maxScroll : 0;
+          var maxX = rtl ? 0 : maxScroll;
+          var cur = el.scrollLeft;
+          if (e.deltaX < 0 && cur > minX + 0.5) {
+            if (cur + e.deltaX <= minX) {
+              el.scrollLeft = minX;
+              e.preventDefault();
+            }
+            return;
+          }
+          if (e.deltaX > 0 && cur < maxX - 0.5) {
+            if (cur + e.deltaX >= maxX) {
+              el.scrollLeft = maxX;
+              e.preventDefault();
+            }
+            return;
+          }
+        }
+      }
+      el = el.parentElement;
+    }
+    e.preventDefault();
+  }, { passive: false });
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function () { wireInfoTips(); wireVoices(); });
+  document.addEventListener('DOMContentLoaded', function () { wireInfoTips(); wireVoices(); wireSwipeNavGuard(); });
 } else {
   wireInfoTips();
   wireVoices();
+  wireSwipeNavGuard();
 }
