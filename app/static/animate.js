@@ -82,6 +82,12 @@
       A.data = data;
       if (!A.settings) { A.settings = data.settings; }
       A.loading = false;
+      // Sync target shape/length with a live render so returning to the tab immediately shows its progress & strip.
+      if (jobLive()) {
+        if (data.job.format) { A.format = data.job.format; }
+        if (!data.job.preview && (data.job.length === 'full' || data.job.length === 'clip')) { A.length = data.job.length; }
+      }
+      A.shotsSig = '';
       // Show the newest finished video (or preview) on the stage automatically when opening Animate.
       if (A.playing && !hasRenderOrPreview(data, A.playing)) { A.playing = null; }
       if (!A.playing) {
@@ -650,11 +656,20 @@
 
   /* ------------------------------------------------------------ the stage: video + live LTX shots strip */
 
+  function liveTargetName(j) {
+    if (!j) { return ''; }
+    if (j.target_name) { return j.target_name; }
+    if (j.reroll_name) { return j.reroll_name; }
+    if (j.format) { return j.format + '-' + (j.preview ? 'preview' : (j.length || 'full')); }
+    return '';
+  }
+
   function activePartsState() {
     var d = A.data;
     if (!d || !d.parts) { return null; }
     var j = d.job;
-    if (jobLive() && j.target_name && d.parts[j.target_name]) { return d.parts[j.target_name]; }
+    var liveTarget = jobLive() ? liveTargetName(j) : '';
+    if (liveTarget && d.parts[liveTarget]) { return d.parts[liveTarget]; }
     if (A.playingPart && d.parts[A.playingPart.name]) { return d.parts[A.playingPart.name]; }
     if (A.playing && d.parts[A.playing]) { return d.parts[A.playing]; }
     var cur = currentTargetName();
@@ -673,6 +688,7 @@
     if (!stage) { return; }
     var dock = document.getElementById('art-anim-shots');
     if (!dock) {
+      A.shotsSig = '';
       dock = document.createElement('div');
       dock.id = 'art-anim-shots';
       dock.className = 'art-anim-shots hidden';
@@ -746,10 +762,10 @@
     dock.classList.remove('hidden');
     var j = A.data && A.data.job;
     var live = jobLive();
-    var activeIdx = (live && j.target_name === ps.name && j.active_part != null) ? j.active_part : -1;
+    var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
     var sig = [ps.name, ps.done, ps.total, ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0].join('|');
-    if (sig === A.shotsSig) { return; }
+    if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
 
     var camLabels = { singer: t('Singer'), story: t('Story'), away: t('Cutaway') };
@@ -938,6 +954,7 @@
 
   function leaveStage() {
     A.entered = false;
+    A.shotsSig = '';
     var frame = document.getElementById('art-anim-frame');
     var shots = document.getElementById('art-anim-shots');
     var cover = document.getElementById('art-canvas-frame');

@@ -3420,6 +3420,7 @@
 
   function close() {
     var modal = document.getElementById('artwork-modal');
+    if (window.ArtAnimate) { window.ArtAnimate.leave(); }
     stopStageVideo();
     commitHistoryDelete();
     commitUploadDelete();
