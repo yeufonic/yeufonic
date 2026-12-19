@@ -771,8 +771,8 @@
       frame = document.createElement('div');
       frame.id = 'art-anim-frame';
       frame.className = 'art-anim-frame hidden';
-      frame.innerHTML = '<video id="art-anim-video" controls loop playsinline preload="metadata"></video>' +
-        '<div class="art-anim-label" id="art-anim-label"></div>';
+      frame.innerHTML = '<div class="art-anim-label" id="art-anim-label"></div>' +
+        '<div class="art-anim-media"><video id="art-anim-video" controls loop playsinline preload="metadata"></video></div>';
       wrap.appendChild(frame);
       // One sound at a time: the video starting pauses the take in the bottom player, and the player starting
       // pauses the video (oneSound, below).
@@ -810,7 +810,7 @@
       if (sp && sp.has_clip) {
         src = base() + '/parts/' + encodeURIComponent(ps.name) + '/' + sp.index + '.mp4?v=' + sp.v;
         fmt = ps.format || 'square';
-        label = t('Shot {n} of {total}', { n: sp.index + 1, total: ps.total });
+        label = '';
         isPart = true;
       }
     }
