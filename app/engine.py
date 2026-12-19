@@ -452,8 +452,10 @@ class Engine:
         # The harmony node is optional: plans without it use the stock planner.
         text_models = combo_options(info, "CLIPLoader", "clip_name")
         unets = combo_options(info, "UNETLoader", "unet_name")
+        vaes = combo_options(info, "VAELoader", "vae_name")
+        upscalers = combo_options(info, "LatentUpscaleModelLoader", "model_name")
         picture_pair = config.choose_picture_files(unets, text_models)
-        klein_parts = (config.PICTURE_VAE in combo_options(info, "VAELoader", "vae_name")
+        klein_parts = (config.PICTURE_VAE in vaes
                        and all(n in info for n in ("EmptyFlux2LatentImage", "Flux2Scheduler",
                                                    "SamplerCustomAdvanced", "CFGGuider")))
         # Each klein whose model and text encoder are both here: the 4B chosen at install, the 9B and FLUX 3 put in by
@@ -469,6 +471,17 @@ class Engine:
             ("fibo2", config.installed_picture_pair(config.PICTURE_PAIRS_FIBO2, unets, text_models), fibo2_parts))
             if pair and parts}
         loras = combo_options(info, "LoraLoader", "lora_name")
+        # All 5 LTX-2.5 files and required ComfyUI nodes must be present so a partial install never crashes mid-render.
+        ltx_required_files = [
+            ("ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", unets),
+            ("gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors", text_models),
+            ("ltx-2.5-video-vae-bf16.safetensors", vaes),
+            ("ltx-2.5-audio-vae-bf16.safetensors", vaes),
+            ("ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors", upscalers),
+        ]
+        ltx_missing = [fname for fname, pool in ltx_required_files if fname not in pool]
+        ltx_nodes_ok = all(n in info for n in ("LTXVAudioVAEEncode", "LTXVDualCFGGuider",
+                                               "LTXVLatentUpsampler", "YeufonicSaveClip"))
         self.options = {"checkpoints": checkpoints, "audio_encoders": encoders,
                         "harmony": "YuE2GenerateABCHarmony" in info,
                         # A harmony node from before it could hold a recorded tune in the plan ignores the tune.
@@ -487,10 +500,10 @@ class Engine:
                         "hear": "Yue2Hear" in info,
                         "align": "Yue2Align" in info,
                         "animate": "YeufonicAnimate" in info,
-                        # The video model (LTX-2.5) for animated covers: its model is here and the engine can save it.
-                        "ltx": ("ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" in unets
-                                and "LTXVAudioVAEEncode" in info and "LTXVDualCFGGuider" in info
-                                and "YeufonicSaveClip" in info),
+                        "save_clip": "YeufonicSaveClip" in info,
+                        # The video model (LTX-2.5) for animated covers: all 5 model files and nodes are ready.
+                        "ltx": (not ltx_missing and ltx_nodes_ok),
+                        "ltx_missing": ltx_missing,
                         # Lyrics are optional: without Gemma or the node, the button is greyed out.
                         "lyrics": "TextGenerate" in info and config.LYRICS_MODEL in text_models,
                         "instrumental": config.INSTRUMENTAL_LORA in loras,

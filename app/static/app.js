@@ -8517,7 +8517,7 @@ function runSave() {
         try {
           await window.Rack.renderAndDownload(id, fmt, withRecipe, withRecording, function (stage) {
             mastering.update(stage === 'encode' ? t('Making the {value}', { value: SAVE_NAMES[fmt] || fmt.toUpperCase() }) : t('Mastering in this page'), null);
-          }, withClick);
+          }, withClick, choice.animated);
         } finally { mastering.done(); }
         statusLine(t('Mastered file ready to save.'), 'good');
       } catch (err) {

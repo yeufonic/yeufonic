@@ -36,6 +36,9 @@
     clipSeconds: 30,
     clipStart: '',       // '' finds the loudest part
     playing: null,       // the name of the video on the stage
+    playingPart: null,   // { name, index, format, v } when auditioning an individual LTX shot
+    rerollDraft: {},     // 'name:index' -> edited prompt text in the inline shot inspector
+    shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
     poll: null,
     saveTimer: null,
     loading: false,
@@ -61,6 +64,9 @@
       A.data = null;
       A.settings = null;
       A.playing = null;
+      A.playingPart = null;
+      A.rerollDraft = {};
+      A.shotsSig = '';
       A.error = '';
     }
     A.loading = true;
@@ -103,9 +109,11 @@
         var ended = before && j && j.id === before.id && j.state !== before.state && j.state !== 'running';
         if (ended && j.state === 'done' && j.result) {
           A.playing = j.result.name;   // what was just made goes on the stage
+          A.playingPart = null;
+          A.shotsSig = '';
         }
         schedulePoll();
-        // Only the foot while it runs: painting the whole tab would take a slider out of the hand moving it.
+        // Only the foot and live shot strip while it runs: painting the whole tab would take a slider out of hand.
         if (ended) { repaint(); } else { repaintFoot(); }
       }).catch(function () { schedulePoll(); });
     }, 1200);
@@ -167,24 +175,34 @@
     }
     var d = A.data, s = A.settings;
     var html = '';
-    if (!d.available) {
-      html += '<div class="art-notice-inline anim-unavailable">' + esc(d.engine_kind === 'comfyui'
-        ? t('The engine cannot animate yet: rebuild it (docker compose build engine) and start it again.')
-        : t('Animation needs the ComfyUI engine.')) + '</div>';
+    var ltx = s.engine === 'ltx';
+    if (d.engine_kind !== 'comfyui') {
+      html += '<div class="art-notice-inline anim-unavailable">' + esc(t('Animation requires the ComfyUI engine.')) + '</div>';
+    } else if (!ltx && !d.available) {
+      html += '<div class="art-notice-inline anim-unavailable">' + esc(t('The moving-picture animation node is not loaded in the ComfyUI engine.')) + '</div>';
     }
     var timing = d.timing;
-    html += '<p class="art-hint anim-timing">' + esc(timing && timing.bpm
-      ? t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.', { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 })
-      : t('In time with the take: the tempo and beats come from the audio.')) + '</p>';
+    var timingLine = '';
+    if (ltx && d.sync_source === 'sync') {
+      timingLine = t('Timing: synced directly to the vocal waveform.');
+    } else if (timing && timing.bpm) {
+      timingLine = t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.',
+        { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 });
+    } else {
+      timingLine = t('In time with the take: the tempo and beats come from the audio.');
+    }
+    html += '<p class="art-hint anim-timing">' + esc(timingLine) + '</p>';
 
     // How it is made: the cover moved by itself, or a video model's take on it
-    var ltx = s.engine === 'ltx';
     html += '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Made by')) + '</div>' +
       seg('engine', [['picture', 'Moving picture'], ['ltx', 'Video model']], s.engine || 'picture');
     if (ltx) {
       if (!d.ltx) {
-        html += '<p class="art-hint anim-error">' + esc(t('The video model (LTX-2.5) is not installed in the engine.')) + '</p>';
+        var missing = d.ltx_missing || [];
+        html += '<p class="art-hint anim-error">' + esc(missing.length
+          ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
+          : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>';
       }
       // What happens in it is set in the Storyboard window: here, the start of the text it writes
       var said = (s.ltx_prompt || '').split('\n').filter(function (l) { return l.trim(); });
@@ -196,10 +214,18 @@
             : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') + '</div>' +
           '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
         '</div>';
+      if (!d.is_instrumental) {
+        html += '<label class="art-toggle">' +
+          '<span class="art-toggle-text"><strong>' + esc(t('Isolated vocal for lip-sync')) +
+          (d.vocal_ready ? ' <span class="anim-pill-ok">' + esc(t('ready')) + '</span>' : '') + '</strong>' +
+          '<small>' + esc(t('Feeds the separated lead vocal into LTX on singer shots so drums and instruments do not blur the lips. The full mix stays in the video.')) + '</small></span>' +
+          '<input type="checkbox" data-anim-vocal' + (s.ltx_vocal_audio !== false ? ' checked' : '') + '>' +
+          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+      }
       if (d.ltx_enhancer) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
-          '<small>' + esc(t('Gemma rewrites each part in the style LTX was trained on, looking at its first frame. It takes longer.')) + '</small></span>' +
+          '<small>' + esc(t('Gemma rewrites each shot upfront before LTX loads, keeping GPU memory clear.')) + '</small></span>' +
           '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
           '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       }
@@ -364,7 +390,9 @@
       });
     });
     var enhanceBox = body.querySelector('[data-anim-enhance]');
-    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); }); }
+    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); repaintFoot(); }); }
+    var vocalBox = body.querySelector('[data-anim-vocal]');
+    if (vocalBox) { vocalBox.addEventListener('change', function () { A.settings.ltx_vocal_audio = vocalBox.checked; saveSoon(); }); }
     var wordsBox = body.querySelector('[data-anim-words]');
     if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
     var boardBtn = body.querySelector('[data-anim-board]');
@@ -401,14 +429,17 @@
     var start = body.querySelector('#anim-clip-start');
     if (start) { start.addEventListener('input', function () { A.clipStart = start.value; }); }
     body.querySelectorAll('[data-anim-play]').forEach(function (b) {
-      b.addEventListener('click', function () { A.playing = b.dataset.animPlay; repaint(); });
+      b.addEventListener('click', function () { A.playing = b.dataset.animPlay; A.playingPart = null; A.shotsSig = ''; repaint(); });
     });
     body.querySelectorAll('[data-anim-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         var name = b.dataset.animDel;
         api(base() + '/' + encodeURIComponent(name), { method: 'DELETE' }).then(function (r) {
           A.data.renders = r.renders;
+          if (A.data.parts) { delete A.data.parts[name]; }
           if (A.playing === name) { A.playing = A.data.preview ? A.data.preview.name : null; }
+          if (A.playingPart && A.playingPart.name === name) { A.playingPart = null; }
+          A.shotsSig = '';
           repaint();
         }).catch(function (err) { A.error = err.message; repaint(); });
       });
@@ -419,7 +450,24 @@
 
   var STAGES = { 'Sending it to the engine': 'Sending it to the engine', 'Waiting for the GPU': 'Waiting for the GPU',
     'Reading the beat and the depth': 'Reading the beat and the depth', 'Drawing the frames': 'Drawing the frames',
+    'Separating the vocal for lip-sync': 'Separating the vocal for lip-sync',
+    'Syncing lyrics to the vocal': 'Syncing lyrics to the vocal',
     'Adding the sound': 'Adding the sound', 'Making the video': 'Making the video' };
+
+  function fmtDurationRange(lowSec, highSec) {
+    if (highSec < 120) { return Math.max(1, Math.round(lowSec / 10) * 10) + '–' + Math.max(1, Math.round(highSec / 10) * 10) + ' s'; }
+    var lo = Math.max(1, Math.round(lowSec / 60)), hi = Math.max(lo, Math.round(highSec / 60));
+    return lo === hi ? ('~' + lo + ' min') : (lo + '–' + hi + ' min');
+  }
+
+  function currentTargetName() { return A.format + '-' + A.length; }
+
+  function resumableForTarget() {
+    var parts = A.data && A.data.parts;
+    if (!parts) { return null; }
+    var cur = parts[currentTargetName()];
+    return cur && cur.resumable ? cur : null;
+  }
 
   function paintFoot(foot, ctx) {
     var box = document.getElementById('art-anim-foot');
@@ -431,15 +479,19 @@
       box.addEventListener('click', function (e) {
         var b = e.target.closest('[data-anim-act]');
         if (!b || b.disabled) { return; }
-        if (b.dataset.animAct === 'preview') { start(true); }
-        if (b.dataset.animAct === 'render') { start(false); }
+        if (b.dataset.animAct === 'preview') { start(true, false); }
+        if (b.dataset.animAct === 'render') { start(false, false); }
+        if (b.dataset.animAct === 'resume') { start(false, true); }
+        if (b.dataset.animAct === 'discard-parts') { discardParts(currentTargetName()); }
         if (b.dataset.animAct === 'stop') { stop(); }
       });
     }
     box.classList.remove('hidden');
     var d = A.data, j = d && d.job;
     var live = jobLive();
-    var can = Boolean(d && d.available && ctx.hasPicture && !live && (!A.settings || A.settings.engine !== 'ltx' || d.ltx));
+    var ltx = Boolean(A.settings && A.settings.engine === 'ltx');
+    var engineReady = ltx ? Boolean(d && d.ltx) : Boolean(d && d.available);
+    var can = Boolean(d && engineReady && ctx.hasPicture && !live);
     var status = '';
     if (live) {
       var pct = j.state === 'running' ? Math.round((j.progress || 0) * 100) : 0;
@@ -450,9 +502,29 @@
       status = '<div class="art-foot-hint anim-error">' + esc(t('Could not animate it: {message}', { message: j.error || '' })) + '</div>';
     } else if (A.error) {
       status = '<div class="art-foot-hint anim-error">' + esc(A.error) + '</div>';
+    } else if (ltx && can) {
+      if (A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
+        var est = d.ltx_estimate;
+        status = '<div class="art-foot-hint anim-eta">' +
+          esc(t('{n} shots · est. {time} · saved shot by shot', { n: est.parts, time: fmtDurationRange(est.seconds_low, est.seconds_high) })) + '</div>';
+      } else if (A.length === 'clip') {
+        var cn = Math.max(1, Math.ceil((A.clipSeconds || 30) / 7));
+        status = '<div class="art-foot-hint anim-eta">' +
+          esc(t('~{n} shots · est. {time}', { n: cn, time: fmtDurationRange(cn * 70, cn * 95) })) + '</div>';
+      }
+    }
+    var resumeBanner = '';
+    var resumable = ltx && !live ? resumableForTarget() : null;
+    if (resumable) {
+      resumeBanner = '<div class="anim-resume-bar">' +
+        '<span>' + esc(t('{done} of {total} shots saved', { done: resumable.done, total: resumable.total })) + '</span>' +
+        '<button type="button" class="primary small" data-anim-act="resume"' + (can ? '' : ' disabled') + '>' + esc(t('Resume')) + '</button>' +
+        '<button type="button" class="ghost small" data-anim-act="discard-parts">' + esc(t('Discard')) + '</button>' +
+      '</div>';
     }
     var what = A.length === 'clip' ? t('Make the {n} s clip', { n: A.clipSeconds }) : t('Make the video');
     box.innerHTML =
+      resumeBanner +
       '<div class="anim-foot-row">' +
         '<button type="button" class="ghost" data-anim-act="preview"' + (can ? '' : ' disabled') + ' title="' + esc(t('A few seconds, small, to judge the settings')) + '">' + esc(t('Preview')) + '</button>' +
         '<button type="button" class="primary art-generate-btn" data-anim-act="render"' + (can ? '' : ' disabled') + '>' + esc(what) + '</button>' +
@@ -464,18 +536,43 @@
     if (box) { box.classList.add('hidden'); }
   }
 
-  function start(preview) {
+  function start(preview, resume) {
     var s = studio();
     if (!s || !A.settings) { return; }
     A.error = '';
     var text = s.textLayer();
     var startAt = A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0);
-    var body = { preview: preview, format: A.format, length: A.length, clip_seconds: A.clipSeconds,
-      start: (preview || A.length === 'clip') ? startAt : null, settings: A.settings, text_png: text.png, box: text.box };
+    var body = { preview: Boolean(preview), resume: Boolean(resume), format: A.format, length: A.length,
+      clip_seconds: A.clipSeconds, start: (preview || A.length === 'clip') ? startAt : null,
+      settings: A.settings, text_png: text.png, box: text.box };
     if (A.saveTimer) { clearTimeout(A.saveTimer); A.saveTimer = null; }
     api(base() + '/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) {
         A.data.job = r.job;
+        A.shotsSig = '';
+        schedulePoll();
+        repaintFoot();
+      })
+      .catch(function (err) { A.error = err.message || String(err); repaint(); });
+  }
+
+  function discardParts(name) {
+    api(base() + '/parts/' + encodeURIComponent(name), { method: 'DELETE' }).then(function (r) {
+      if (A.data) { A.data.parts = r.parts || {}; }
+      if (A.playingPart && A.playingPart.name === name) { A.playingPart = null; }
+      A.shotsSig = '';
+      repaint();
+    }).catch(function (err) { A.error = err.message; repaint(); });
+  }
+
+  function rerollShot(name, index, promptText) {
+    A.error = '';
+    var body = { name: name, index: index };
+    if (promptText != null && promptText.trim()) { body.prompt = promptText.trim(); }
+    api(base() + '/reroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) {
+        A.data.job = r.job;
+        A.shotsSig = '';
         schedulePoll();
         repaintFoot();
       })
@@ -483,11 +580,156 @@
   }
 
   function stop() {
-    api(base() + '/cancel', { method: 'POST' }).then(function (r) { A.data.job = r.job; repaint(); })
+    api(base() + '/cancel', { method: 'POST' }).then(function (r) { A.data.job = r.job; A.shotsSig = ''; repaint(); })
       .catch(function (err) { A.error = err.message; repaint(); });
   }
 
-  /* ------------------------------------------------------------ the stage: the video playing */
+  /* ------------------------------------------------------------ the stage: video + live LTX shots strip */
+
+  function activePartsState() {
+    var d = A.data;
+    if (!d || !d.parts) { return null; }
+    var j = d.job;
+    if (jobLive() && j.target_name && d.parts[j.target_name]) { return d.parts[j.target_name]; }
+    if (A.playingPart && d.parts[A.playingPart.name]) { return d.parts[A.playingPart.name]; }
+    if (A.playing && d.parts[A.playing]) { return d.parts[A.playing]; }
+    var cur = currentTargetName();
+    if (d.parts[cur]) { return d.parts[cur]; }
+    if (A.settings && A.settings.engine === 'ltx') {
+      var names = Object.keys(d.parts);
+      if (names.length) {
+        names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
+        return d.parts[names[0]];
+      }
+    }
+    return null;
+  }
+
+  function paintShots(stage) {
+    if (!stage) { return; }
+    var dock = document.getElementById('art-anim-shots');
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'art-anim-shots';
+      dock.className = 'art-anim-shots hidden';
+      stage.appendChild(dock);
+      dock.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-shot-act]');
+        if (btn) {
+          var act = btn.dataset.shotAct;
+          if (act === 'back') {
+            A.playingPart = null;
+            A.shotsSig = '';
+            repaintFoot();
+          } else if (act === 'reroll') {
+            var rn = btn.dataset.name, ri = Number(btn.dataset.index);
+            var ta = dock.querySelector('.anim-shot-prompt');
+            rerollShot(rn, ri, ta ? ta.value : null);
+          } else if (act === 'reset-prompt') {
+            var key = btn.dataset.name + ':' + btn.dataset.index;
+            delete A.rerollDraft[key];
+            A.shotsSig = '';
+            paintShots(stage);
+          } else if (act === 'close-insp') {
+            A.playingPart = null;
+            A.shotsSig = '';
+            repaintFoot();
+          } else if (act === 'resume') {
+            start(false, true);
+          }
+          return;
+        }
+        var card = e.target.closest('[data-shot-idx]');
+        if (!card || card.dataset.done !== '1') { return; }
+        var name = card.dataset.name, idx = Number(card.dataset.shotIdx);
+        var ps = A.data && A.data.parts && A.data.parts[name];
+        var p = ps && ps.parts && ps.parts[idx];
+        if (!p || !p.has_clip) { return; }
+        A.playingPart = { name: name, index: idx, format: ps.format || 'square', v: p.v };
+        A.shotsSig = '';
+        repaintFoot();
+      });
+      dock.addEventListener('input', function (e) {
+        var ta = e.target.closest('.anim-shot-prompt');
+        if (!ta) { return; }
+        A.rerollDraft[ta.dataset.key] = ta.value;
+      });
+    }
+    var ps = activePartsState();
+    if (!ps || !ps.parts || !ps.parts.length) {
+      dock.classList.add('hidden');
+      A.shotsSig = '';
+      return;
+    }
+    dock.classList.remove('hidden');
+    var j = A.data && A.data.job;
+    var live = jobLive();
+    var activeIdx = (live && j.target_name === ps.name && j.active_part != null) ? j.active_part : -1;
+    var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
+    var sig = [ps.name, ps.done, ps.total, ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || ''].join('|');
+    if (sig === A.shotsSig) { return; }
+    A.shotsSig = sig;
+
+    var camLabels = { singer: t('Singer'), story: t('Story'), away: t('Cutaway') };
+    var hasFullVideo = (A.data.renders || []).some(function (r) { return r.name === ps.name; }) ||
+      (A.data.preview && A.data.preview.name === ps.name);
+    var headPills = '';
+    if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
+    if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
+    var headActs = '';
+    if (selIdx >= 0 && hasFullVideo) {
+      headActs += '<button type="button" class="ghost small" data-shot-act="back">' + esc(t('Full video')) + '</button>';
+    }
+    if (!live && ps.resumable) {
+      headActs += '<button type="button" class="primary small" data-shot-act="resume">' + esc(t('Resume')) + '</button>';
+    }
+
+    var cards = ps.parts.map(function (p) {
+      var isSel = selIdx === p.index;
+      var isAct = activeIdx === p.index;
+      var cls = 'anim-shot-card' + (p.done ? ' done' : '') + (isSel ? ' selected' : '') + (isAct ? ' active' : '');
+      var thumb = p.done && p.has_thumb
+        ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + '/' + p.index + '.jpg?v=' + p.v + '" alt="" loading="lazy">'
+        : '<span class="anim-shot-ph">' + esc(isAct ? t('Rendering…') : ('#' + (p.index + 1))) + '</span>';
+      return '<button type="button" class="' + cls + '" data-name="' + esc(ps.name) + '" data-shot-idx="' + p.index + '" data-done="' + (p.done ? '1' : '0') + '"' +
+        ' title="' + esc((p.sung || p.prompt || '').slice(0, 140)) + '">' +
+        '<span class="anim-shot-thumb">' + thumb + '<span class="anim-shot-num">' + (p.index + 1) + '</span></span>' +
+        '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(camLabels[p.camera] || p.camera) + '</span> ' +
+        esc(clock(p.at)) + '</span>' +
+      '</button>';
+    }).join('');
+
+    var insp = '';
+    if (selIdx >= 0 && ps.parts[selIdx] && ps.parts[selIdx].done) {
+      var sp = ps.parts[selIdx];
+      var dkey = ps.name + ':' + sp.index;
+      var draftVal = dkey in A.rerollDraft ? A.rerollDraft[dkey] : sp.prompt;
+      insp = '<div class="anim-shot-insp">' +
+        '<div class="anim-shot-insp-head">' +
+          '<strong>' + esc(t('Shot {n}', { n: sp.index + 1 })) + ' · ' + esc(clock(sp.at)) + '–' + esc(clock(sp.until)) + ' · ' + esc(camLabels[sp.camera] || sp.camera) + '</strong>' +
+          (sp.sung ? '<span class="anim-shot-sung">“' + esc(sp.sung) + '”</span>' : '') +
+          '<span class="anim-shot-insp-acts">' +
+            (!live && ps.complete ? '<button type="button" class="primary small" data-shot-act="reroll" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '">' + esc(t('Re-roll this shot')) + '</button>' : '') +
+            (dkey in A.rerollDraft ? '<button type="button" class="ghost small" data-shot-act="reset-prompt" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '">' + esc(t('Reset')) + '</button>' : '') +
+            '<button type="button" class="ghost small" data-shot-act="close-insp" title="' + esc(t('Close')) + '">&times;</button>' +
+          '</span>' +
+        '</div>' +
+        '<textarea class="anim-shot-prompt" data-key="' + esc(dkey) + '" rows="2"' + (live || !ps.complete ? ' readonly' : '') + '>' + esc(draftVal) + '</textarea>' +
+      '</div>';
+    }
+
+    var prevScroll = (dock.querySelector('.anim-shots-row') || {}).scrollLeft || 0;
+    dock.innerHTML =
+      '<div class="anim-shots-head">' +
+        '<span class="anim-shots-title">' + esc(t('Shots ({done}/{total})', { done: ps.done, total: ps.total })) + '</span>' +
+        headPills +
+        '<span class="anim-shots-acts">' + headActs + '</span>' +
+      '</div>' +
+      '<div class="anim-shots-row">' + cards + '</div>' +
+      insp;
+    var rowEl = dock.querySelector('.anim-shots-row');
+    if (rowEl && prevScroll) { rowEl.scrollLeft = prevScroll; }
+  }
 
   function paintStage(wrap) {
     if (!wrap) { return; }
@@ -507,26 +749,45 @@
       });
       oneSound();
     }
+    paintShots(wrap.parentElement);
+
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var name = A.playing;
-    var info = null;
-    if (name && A.data) {
-      if (A.data.preview && A.data.preview.name === name) { info = { v: A.data.preview.v, format: A.data.preview.format, preview: true }; }
-      (A.data.renders || []).forEach(function (r) { if (r.name === name) { info = { v: r.v, format: r.format }; } });
+    var src = null, fmt = 'square', label = '';
+
+    if (A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
+      var ps = A.data.parts[A.playingPart.name];
+      var sp = ps.parts && ps.parts[A.playingPart.index];
+      if (sp && sp.has_clip) {
+        src = base() + '/parts/' + encodeURIComponent(ps.name) + '/' + sp.index + '.mp4?v=' + sp.v;
+        fmt = ps.format || 'square';
+        label = t('Shot {n} of {total}', { n: sp.index + 1, total: ps.total });
+      }
     }
-    if (!info) {
+    if (!src) {
+      var name = A.playing;
+      var info = null;
+      if (name && A.data) {
+        if (A.data.preview && A.data.preview.name === name) { info = { v: A.data.preview.v, format: A.data.preview.format, preview: true }; }
+        (A.data.renders || []).forEach(function (r) { if (r.name === name) { info = { v: r.v, format: r.format }; } });
+      }
+      if (info) {
+        src = base() + '/' + encodeURIComponent(name) + '.mp4?v=' + info.v;
+        fmt = info.format;
+        label = info.preview ? t('Preview') : '';
+      }
+    }
+    if (!src) {
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
       return;
     }
-    var src = base() + '/' + encodeURIComponent(name) + '.mp4?v=' + info.v;
     if (video.dataset.src !== src) {
       video.dataset.src = src;
       video.src = src;
     }
-    frame.dataset.format = info.format;
-    document.getElementById('art-anim-label').textContent = info.preview ? t('Preview') : '';
+    frame.dataset.format = fmt;
+    document.getElementById('art-anim-label').textContent = label;
     frame.classList.remove('hidden');
     if (cover) { cover.classList.add('hidden'); }
   }
@@ -554,12 +815,14 @@
   function leaveStage() {
     A.entered = false;
     var frame = document.getElementById('art-anim-frame');
+    var shots = document.getElementById('art-anim-shots');
     var cover = document.getElementById('art-canvas-frame');
     if (frame) {
       frame.classList.add('hidden');
       var video = document.getElementById('art-anim-video');
       if (video && !video.paused) { video.pause(); }
     }
+    if (shots) { shots.classList.add('hidden'); }
     if (cover) { cover.classList.remove('hidden'); }
     hideFoot();
     if (A.poll) { clearTimeout(A.poll); A.poll = null; }

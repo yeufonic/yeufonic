@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, config
+from . import aligner, artwork, config, forced_align
 
 NODE = "YeufonicAnimate"
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
@@ -62,6 +62,9 @@ DEFAULTS: dict[str, Any] = {
     "ltx_enhance": False,
     # Each part's prompt says what is sung in it, word for word, for the singer's lips to follow (on trial).
     "ltx_words": True,
+    # Feed the isolated vocal stem into LTX on singer shots so drums/guitars do not blur lip-sync (full mix is
+    # still muxed into the finished video).
+    "ltx_vocal_audio": True,
     # Cutaways from the singer to the place over sung lines: "none", "some" (one in a section of three or more lines)
     # or "many" (every other line); and the picture the singer's shots start from: an earlier cover's id, or "" for
     # the cover.
@@ -126,6 +129,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:8000]    # a storyline over a dozen sections runs to 4,000
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
     out["ltx_words"] = raw.get("ltx_words") is not False
+    out["ltx_vocal_audio"] = raw.get("ltx_vocal_audio") is not False
     cut = raw.get("ltx_cutaways")
     out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
     out["ltx_board"] = clean_board(raw.get("ltx_board"))
@@ -188,7 +192,8 @@ def save_settings(take_id: str, raw: dict | None) -> dict[str, Any]:
 
 def timing_of(abc: str | None) -> dict[str, Any]:
     """The score's tempo, beats a bar and sections (name and start in seconds), for the node to line up with the
-    beats it finds in the audio.  Nothing for a take without a score: the node finds the tempo itself."""
+    beats it finds in the audio.  Tracks mid-song meter changes (M: or [M:]).  Nothing for a take without a score:
+    the node finds the tempo itself."""
     if not abc:
         return {}
     tempo = re.search(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+)", abc, re.M)
@@ -204,6 +209,8 @@ def timing_of(abc: str | None) -> dict[str, Any]:
     bpm = beats_per_bar * 60.0 / bar_seconds
     sections: list[dict[str, Any]] = []
     bar = 0
+    elapsed = 0.0
+    cur_bar_sec = bar_seconds
     voice = None
     first_voice = None
     for line in abc.splitlines():
@@ -211,34 +218,98 @@ def timing_of(abc: str | None) -> dict[str, Any]:
         if line.startswith("%"):
             name = line[1:].strip()
             if name and not name.startswith("%"):
-                sections.append({"name": name, "start": bar * bar_seconds})
+                sections.append({"name": name, "start": elapsed})
             continue
         if line.startswith("V:"):
             voice = line[2:].split()[0] if line[2:].split() else None
             first_voice = first_voice or voice
             continue
+        if voice == first_voice and line.startswith("M:"):
+            m_chg = re.match(r"^M:\s*(\d+)/(\d+)", line)
+            if m_chg:
+                cur_bar_sec = (int(m_chg.group(1)) / int(m_chg.group(2))) / q_note * 60.0 / bpm_q
+            continue
         if re.match(r"^[A-Za-z]:", line) or not line or voice != first_voice:
             continue
-        # bars on this line of the first voice: a multi-bar rest (Z4) counts as its bars
+        # bars on this line of the first voice: a multi-bar rest (Z4) counts as its bars; inline [M:n/d] updates meter
         for bar_text in [b for b in line.split("|") if b.strip(" :]\t")]:
+            m_inline = re.search(r"\[M:\s*(\d+)/(\d+)\]", bar_text)
+            if m_inline:
+                cur_bar_sec = (int(m_inline.group(1)) / int(m_inline.group(2))) / q_note * 60.0 / bpm_q
             rest = re.fullmatch(r"\s*Z(\d*)\s*", bar_text)
-            bar += int(rest.group(1) or 1) if rest else 1
+            count = int(rest.group(1) or 1) if rest else 1
+            bar += count
+            elapsed += count * cur_bar_sec
     return {"bpm": round(bpm, 3), "beats_per_bar": beats_per_bar, "bar_seconds": round(bar_seconds, 4),
             "bars": bar, "sections": sections}
 
 
-def sung_lines(abc: str | None, lyrics: str | None) -> list[dict[str, Any]]:
-    """When each line of the words is sung, in the score's time (the clock the sections keep): the words fitted to the
-    Vocal notes as a render is given them, a line running from its first syllable to the end of its last note and
-    any held after it.  Nothing for a take with no score or no words."""
+def sections_for_take(abc: str | None, total: float, lines: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The score's sections when present, else synthetic ~25-30 s parts snapped to gaps between sung lines so takes
+    without an ABC score still get a Storyboard, storyline and cutaways."""
+    sections = (timing_of(abc) or {}).get("sections") or []
+    named = [sc for sc in sections if sc.get("name") and sc["name"] != "silence"]
+    if named:
+        return named
+    total = max(0.0, float(total or 0.0))
+    if total <= 0:
+        return []
+    target_len = 28.0
+    n = max(1, min(12, round(total / target_len)))
+    if n == 1:
+        return [{"name": "part 1", "start": 0.0}]
+    step = total / n
+    out = [{"name": "part 1", "start": 0.0}]
+    for i in range(1, n):
+        at = step * i
+        if lines:
+            at = _between_lines(at, lines, max(out[-1]["start"] + 8.0, at - 4.0), min(total - 6.0, at + 4.0))
+        out.append({"name": f"part {i + 1}", "start": round(at, 2)})
+    return out
+
+
+def _lines_from_sync(sync: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Convert MMS-FA forced_align (.sync.json) line objects into animation sung_lines entries."""
+    if not isinstance(sync, dict):
+        return []
+    out: list[dict[str, Any]] = []
+    for ln in sync.get("lines") or []:
+        if not isinstance(ln, dict):
+            continue
+        text = " ".join(str(ln.get("text") or "").split()).strip()
+        try:
+            st = float(ln.get("start"))
+            en = float(ln.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if text and en > st + 0.02:
+            out.append({"start": round(st, 3), "end": round(en, 3), "text": text})
+    return out
+
+
+def sung_lines_with_source(abc: str | None, lyrics: str | None, *,
+                           audio_path: str | Path | None = None,
+                           sync: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], str]:
+    """When each line of the words is sung, and where those times came from ('sync', 'score', or 'none').
+    Prefers waveform-accurate MMS-FA forced alignment (.sync.json) when available, falling back to the ABC score clock."""
+    if sync is not None:
+        synced = _lines_from_sync(sync)
+        if synced:
+            return synced, "sync"
+    if audio_path and lyrics and lyrics.strip():
+        cached = forced_align.load_sync(Path(audio_path), lyrics)
+        if cached:
+            synced = _lines_from_sync(cached)
+            if synced:
+                return synced, "sync"
     timing = timing_of(abc)
     if not timing or not lyrics or not lyrics.strip():
-        return []
+        return [], "none"
     notes: list[dict[str, Any]] = []
     try:
         aligner.align_lyrics_to_abc(abc, lyrics, notes_out=notes)
     except Exception:  # noqa: BLE001 -- a score the aligner cannot read has no lines to time
-        return []
+        return [], "none"
     meter = re.search(r"^M:\s*(\d+)/(\d+)", abc, re.M)
     num, den = int(meter.group(1)), int(meter.group(2))
     ticks_per_bar = num * (16 // den) if den in (1, 2, 4, 8, 16) else 16    # as the aligner counts: sixteenths
@@ -262,7 +333,14 @@ def sung_lines(abc: str | None, lyrics: str | None) -> list[dict[str, Any]]:
         text = "".join(t[:-1] if t.endswith("-") else t + " " for t in ln["sylls"]).strip()
         if text:
             out.append({"start": round(ln["start"], 3), "end": round(ln["end"], 3), "text": text})
-    return out
+    return out, ("score" if out else "none")
+
+
+def sung_lines(abc: str | None, lyrics: str | None, *,
+               audio_path: str | Path | None = None,
+               sync: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """When each line of the words is sung: waveform-synced (.sync.json) when available, else ABC score time."""
+    return sung_lines_with_source(abc, lyrics, audio_path=audio_path, sync=sync)[0]
 
 
 def _inside_line(t: float, lines: list[dict[str, Any]]) -> int | None:
@@ -661,8 +739,11 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if pc["cue_new"]:
             story_new = {"picture": pc["picture"]}
         camera = "away" if i in away else "singer" if sung else "story"
+        prev_camera = parts[-1]["camera"] if parts else None
         if camera == "singer":
-            new = singer_fresh or not started["singer"]
+            # Only chain from the immediately preceding shot when it was also the singer; cutting back from a
+            # cutaway or story shot starts afresh rather than resurrecting a pose from seconds earlier.
+            new = singer_fresh or prev_camera != "singer"
             singer_fresh = False
             full = pc["section"] in full_sections
             energy = "full" if full else "calm"
@@ -674,7 +755,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             new, picture = True, "none"
             prompt = story_prompt(pc["what"], True)
         else:
-            new = story_new is not None or not started["story"]
+            new = story_new is not None or prev_camera != "story"
             picture = story_new["picture"] if story_new else None
             if picture is None and who == "place":
                 picture = "none"       # no one in it: not from the cover, which may have the singer in it
@@ -760,31 +841,49 @@ def picture_for_cue(take_id: str, n: int | None) -> Path:
     return picture_paths(take_id, {})[0]
 
 
-def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
+def ltx_enhance_graph(prompt: str, seed: int, image: str | None = None) -> dict[str, Any]:
+    """Standalone Gemma prompt enhancement pass (run once upfront before loading LTX-2.5 so the engine never holds
+    both Gemma 4 E4B and Gemma 4 12B + LTX 22B in memory at the same time)."""
+    g: dict[str, tuple[str, dict[str, Any]]] = {
+        "6": ("CLIPLoader", {"clip_name": config.LYRICS_MODEL, "type": "ltxv", "device": "default"}),
+        "7": ("TextGenerateLTX2Prompt", {
+            "clip": ["6", 0], "max_length": 600, "thinking": False, "use_default_template": True,
+            "prompt": prompt.strip() + " Any lettering in the picture stays exactly as it is written.",
+            "sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.15,
+            "sampling_mode.seed": seed}),
+        "8": ("PreviewAny", {"source": ["7", 0]}),
+    }
+    if image:
+        g["10"] = ("LoadImage", {"image": image})
+        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+        g["7"][1]["image"] = ["11", 0]
+    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+
+
+def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
               strength: float = 0.7, enhance: bool = False, words_only: bool = False) -> dict[str, Any]:
     """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
     encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
-    pass; the frames saved as a clip.  `words_only`: from the prompt alone, the picture not used (a cutaway)."""
+    pass; the frames saved as a clip.  `words_only`: from the prompt alone, skipping LoadImage/LTXVImgToVideoInplace.
+    Uses ConditioningZeroOut for the negative branch since distilled LTX-2.5 runs at cfg 1.0."""
     f = LTX_FILES
-    g = {
+    use_img = bool(image and not words_only)
+    g: dict[str, tuple[str, dict[str, Any]]] = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
         "2": ("VAELoader", {"vae_name": f["vae"]}),
         "3": ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"}),
         "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
         "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
-        "10": ("LoadImage", {"image": image}),
-        "11": ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18}),
         "12": ("LoadAudio", {"audio": audio}),
         "13": ("LTXVAudioVAEEncode", {"audio": ["12", 0], "audio_vae": ["4", 0]}),
         "14": ("SolidMask", {"value": 0.0, "width": width, "height": height}),
         "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
         "20": ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]}),
-        "21": ("CLIPTextEncode", {"text": LTX_NEGATIVE, "clip": ["3", 0]}),
+        "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
         "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
         "30": ("EmptyLTXVLatentVideo", {"width": width // 2, "height": height // 2, "length": frames, "batch_size": 1}),
-        "31": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0], "strength": strength,
-                                         "bypass": words_only}),
-        "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0], "audio_latent": ["15", 0]}),
+        "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0] if use_img else ["30", 0], "audio_latent": ["15", 0]}),
         "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
                                      "video_cfg": 1.0, "audio_cfg": 1.0}),
         "34": ("RandomNoise", {"noise_seed": seed}),
@@ -794,9 +893,7 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
                                          "sigmas": ["36", 0], "latent_image": ["32", 0]}),
         "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
         "40": ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
-        "41": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0], "strength": 1.0,
-                                         "bypass": words_only}),
-        "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0], "audio_latent": ["38", 1]}),
+        "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]}),
         "43": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
                                      "video_cfg": 1.0, "audio_cfg": 1.0}),
         "44": ("RandomNoise", {"noise_seed": seed + 1}),
@@ -808,25 +905,19 @@ def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, fram
                                   "temporal_size": 64, "temporal_overlap": 16}),
         "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
-    if enhance:
-        # LTX's prompt enhancer on the app's Gemma (its own instructions, looking at the part's first frame); what it
-        # wrote comes back through PreviewAny.  The last sentence because it once misspelt a cover's title.
-        g["6"] = ("CLIPLoader", {"clip_name": config.LYRICS_MODEL, "type": "ltxv", "device": "default"})
-        g["7"] = ("TextGenerateLTX2Prompt", {
-            "clip": ["6", 0], "image": ["11", 0], "max_length": 600, "thinking": False, "use_default_template": True,
-            "prompt": prompt.strip() + " Any lettering in the picture stays exactly as it is written.",
-            "sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
-            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.15,
-            "sampling_mode.seed": seed})
-        if words_only:
-            del g["7"][1]["image"]
-        g["8"] = ("PreviewAny", {"source": ["7", 0]})
-        g["20"] = ("CLIPTextEncode", {"text": ["7", 0], "clip": ["3", 0]})
+    if use_img:
+        g["10"] = ("LoadImage", {"image": image})
+        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+        g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
+                                             "strength": strength, "bypass": False})
+        g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
+                                             "strength": 1.0, "bypass": False})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
-def ltx_start(take: dict, job: dict, total: float) -> float:
-    """Where a clip or preview starts: where asked, else the first chorus the score names, else the start."""
+def ltx_start(take: dict, job: dict, total: float, lines: list[dict[str, Any]] | None = None) -> float:
+    """Where a clip or preview starts: where asked, else the first chorus the score names, else the first sung line
+    (for No score takes), else the start."""
     if job.get("start") is not None:
         return max(0.0, float(job["start"]))
     if job["length"] == "full" and not job["preview"]:
@@ -834,6 +925,11 @@ def ltx_start(take: dict, job: dict, total: float) -> float:
     for sec in (timing_of(take.get("abc")) or {}).get("sections") or []:
         if "chorus" in str(sec.get("name", "")).lower() and float(sec.get("start") or 0) < total - 5:
             return float(sec["start"])
+    if lines:
+        for ln in lines:
+            at = float(ln.get("start") or 0.0)
+            if 0.0 <= at < total - 5:
+                return max(0.0, at - 0.15)
     return 0.0
 
 
@@ -887,7 +983,120 @@ def delete_render(take_id: str, name: str) -> bool:
         if p.exists():
             p.unlink()
             gone = True
+    if delete_parts(take_id, name):
+        gone = True
     return gone
+
+
+# ------------------------------------------------------------------------------------------------ LTX checkpoints / parts
+
+def parts_dir(take_id: str, name: str) -> Path:
+    return folder(take_id) / "parts" / name
+
+
+def load_parts_plan(take_id: str, name: str) -> dict[str, Any] | None:
+    if not RENDER_NAME_RE.match(name):
+        return None
+    p = parts_dir(take_id, name) / "plan.json"
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) and isinstance(data.get("parts"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_parts_plan(take_id: str, name: str, data: dict[str, Any]) -> Path:
+    d = parts_dir(take_id, name)
+    d.mkdir(parents=True, exist_ok=True)
+    data = {**data, "name": name, "updated": time.time()}
+    dest = d / "plan.json"
+    tmp = d / "plan.tmp"
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(dest)
+    return dest
+
+
+def delete_parts(take_id: str, name: str) -> bool:
+    if not RENDER_NAME_RE.match(name):
+        return False
+    import shutil
+    d = parts_dir(take_id, name)
+    if d.is_dir():
+        shutil.rmtree(d, ignore_errors=True)
+        return True
+    return False
+
+
+def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
+    """Public summary of saved LTX checkpointed parts for one render target (for live strip, resume and re-roll)."""
+    data = load_parts_plan(take_id, name)
+    if not data:
+        return None
+    d = parts_dir(take_id, name)
+    items = []
+    done_count = 0
+    for idx, p in enumerate(data.get("parts") or []):
+        clip_path = d / (p.get("clip") or f"p{idx:03d}.mp4")
+        thumb_path = d / (p.get("thumb") or f"p{idx:03d}.jpg")
+        has_clip = clip_path.is_file() and clip_path.stat().st_size > 0
+        has_thumb = thumb_path.is_file() and thumb_path.stat().st_size > 0
+        is_done = bool(p.get("done")) and has_clip
+        if is_done:
+            done_count += 1
+        items.append({
+            "index": idx,
+            "at": p.get("at", 0.0),
+            "until": p.get("until", 0.0),
+            "frames": p.get("frames", 0),
+            "camera": p.get("camera", "story"),
+            "new": bool(p.get("new")),
+            "sung": p.get("sung") or "",
+            "prompt": p.get("prompt") or "",
+            "enhanced": p.get("enhanced") or "",
+            "done": is_done,
+            "has_clip": has_clip,
+            "has_thumb": has_thumb,
+            "v": clip_path.stat().st_mtime_ns if has_clip else 0,
+        })
+    total = len(items)
+    mp4_exists = (folder(take_id) / f"{name}.mp4").is_file()
+    return {
+        "name": name,
+        "format": data.get("format"),
+        "length": data.get("length"),
+        "start": data.get("start", 0.0),
+        "seconds": data.get("seconds", 0.0),
+        "done": done_count,
+        "total": total,
+        "complete": total > 0 and done_count == total and mp4_exists,
+        "resumable": total > 0 and 0 < done_count < total,
+        "vocal_isolated": bool(data.get("vocal_isolated")),
+        "sync_source": data.get("sync_source") or "none",
+        "updated": data.get("updated") or 0,
+        "parts": items,
+    }
+
+
+def all_parts_states(take_id: str) -> dict[str, dict[str, Any]]:
+    root = folder(take_id) / "parts"
+    if not root.is_dir():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for sub in sorted(root.iterdir()):
+        if sub.is_dir() and RENDER_NAME_RE.match(sub.name):
+            st = parts_state(take_id, sub.name)
+            if st:
+                out[sub.name] = st
+    return out
+
+
+def estimate_ltx(parts_count: int, enhance: bool = False) -> dict[str, int]:
+    """Rough render-time estimate in seconds for LTX-2.5 (~75-95 s per shot on a 16 GB GPU)."""
+    n = max(0, int(parts_count))
+    extra = n * 3 if enhance else 0
+    return {"parts": n, "seconds_low": n * 70 + extra, "seconds_high": n * 95 + extra}
 
 
 def forget_take(take_id: str) -> None:
@@ -899,14 +1108,16 @@ def forget_take(take_id: str) -> None:
 # ------------------------------------------------------------------------------------------------ jobs
 
 def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
-            settings: dict) -> dict[str, Any]:
+            settings: dict, resume: bool = False, reroll_name: str | None = None,
+            reroll_index: int | None = None, reroll_prompt: str | None = None) -> dict[str, Any]:
     now = time.time()
     for jid, old in list(JOBS.items()):
         if old.get("finished") and now - old["finished"] > JOB_KEEP:
             JOBS.pop(jid, None)
     job = {"id": uuid.uuid4().hex[:12], "take_id": take_id, "preview": preview, "format": fmt, "length": length,
-           "clip_seconds": clip_seconds, "start": start, "settings": settings, "state": "queued", "progress": 0.0,
-           "error": None, "created": now, "finished": None, "result": None}
+           "clip_seconds": clip_seconds, "start": start, "settings": settings, "resume": bool(resume),
+           "reroll_name": reroll_name, "reroll_index": reroll_index, "reroll_prompt": reroll_prompt,
+           "state": "queued", "progress": 0.0, "error": None, "created": now, "finished": None, "result": None}
     JOBS[job["id"]] = job
     return job
 

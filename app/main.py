@@ -3574,10 +3574,17 @@ class AnimationRenderIn(BaseModel):
     settings: dict[str, Any] | None = None
     text_png: str | None = Field(None, max_length=30_000_000)   # the cover's text as the studio draws it, a data URL
     box: list[float] | None = None
+    resume: bool = False
+
+
+class AnimationRerollIn(BaseModel):
+    name: str = Field(..., max_length=32)
+    index: int = Field(..., ge=0, le=500)
+    prompt: str | None = Field(None, max_length=2000)
 
 
 def _animation_take(take_id: str):
-    take = one("SELECT id, title, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT id, title, kind, lyrics, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
     return take
@@ -3585,17 +3592,30 @@ def _animation_take(take_id: str):
 
 @app.get("/api/takes/{take_id}/animation")
 def take_animation(take_id: str) -> dict:
-    """The take's animated cover: whether it can be made here, its settings, the videos kept and any job."""
+    """The take's animated cover: whether it can be made here, its settings, the videos kept, checkpointed shots and any job."""
     take = _animation_take(take_id)
     has_picture = artwork.png_path(take_id).exists()
     timing = animation.timing_of(take["abc"])
+    settings = animation.load_settings(take_id)
     history = [{"id": h["id"], "v": h.get("v"), "digest": h.get("digest")} for h in artwork.list_history(take_id)] \
         if has_picture else []
+    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
+    vocal_ready = bool(audio_path and audio_path.is_file() and jobs._find_cached_vocal(take_id, audio_path))
+    words = library.sung_words(take["kind"], take["lyrics"])
+    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path)
+    total = float(take["duration"] or 0.0) or ((timing.get("sections") or [{}])[-1].get("start", 0.0) + 30.0 if timing else 0.0)
+    sections = animation.sections_for_take(take["abc"], total, lines)
+    full_plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines) if total > 0 else []
     return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
-            "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
+            "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
-            "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
+            "parts": animation.all_parts_states(take_id),
+            "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
+            "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
+            "ltx_estimate": animation.estimate_ltx(len(full_plan), bool(settings.get("ltx_enhance"))),
+            "vocal_ready": vocal_ready, "sync_source": sync_source,
+            "is_instrumental": take["kind"] == "instrumental",
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
             "cover_digest": (artwork._sha256_file(artwork.png_path(take_id)) or "")[:16] if has_picture else "",
@@ -3637,39 +3657,42 @@ class AnimationPlanIn(BaseModel):
 def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
     """The shots a whole-song video from the video model would be made in, for these (perhaps unsaved) settings: the
     sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
-    _animation_take(take_id)
-    take = one("SELECT kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
+    take = _animation_take(take_id)
     settings = animation.clean_settings(body.settings)
-    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
-    total = float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 30)
-    lines = animation.sung_lines(take["abc"], library.sung_words(take["kind"], take["lyrics"]))
+    words = library.sung_words(take["kind"], take["lyrics"])
+    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=take["audio_path"])
+    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 30)
+    sections = animation.sections_for_take(take["abc"], total, lines)
     cues = animation.cue_sections(sections, total)
     for c in cues:
         c["sung"] = bool(lines and animation.sung_in(c["start"], c["end"], lines))
     plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines)
-    return {"sections": cues,
+    return {"sections": cues, "sync_source": sync_source,
+            "estimate": animation.estimate_ltx(len(plan), bool(settings.get("ltx_enhance"))),
             "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new")} for p in plan]}
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
 async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
     """An LLM writes the video model's description as a storyline: the scene, then a cue for each section of the
-    score.  Gemma on the engine where it is installed, else the external LLM.  Starts from what is in the box (its
-    ideas kept), else the picture's own description."""
+    score (or synthetic time sections for takes without a score).  Gemma on the engine where installed, else external LLM."""
     _animation_take(take_id)
     gemma = artwork.gemma_ready()
     if not gemma and not llm.is_external_enabled():
         raise HTTPException(400, "a storyline is written by Gemma (the Lyric drafts install option) or the external LLM, and neither is set up")
-    take = one("SELECT title, style, kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
-    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
-    cues = animation.cue_sections(sections, float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 0))
+    take = one("SELECT title, style, kind, lyrics, abc, audio_path, duration FROM takes WHERE id = ?", (take_id,))
+    words = library.sung_words(take["kind"], take["lyrics"])
+    lines = animation.sung_lines(take["abc"], words, audio_path=take["audio_path"])
+    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 0)
+    sections = animation.sections_for_take(take["abc"], total, lines)
+    cues = animation.cue_sections(sections, total)
     if not cues:
-        raise HTTPException(400, "this take's score names no sections to write a storyline over")
+        raise HTTPException(400, "this take has no sections or duration to write a storyline over")
     base, _ = animation.parse_cues(body.text or "", sections)
     # from the Storyboard window the place comes apart, with the other choices: the scene is the picture's own
     scene = (base if not body.board else "") or animation.ltx_prompt(take_id, {})
-    words = library.sung_words(take["kind"], take["lyrics"])
-    lines = animation.sung_lines(take["abc"], words)
     if lines:
         for c in cues:
             c["sung"] = bool(animation.sung_in(c["start"], c["end"], lines))
@@ -3725,13 +3748,17 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     _animation_take(take_id)
     if not artwork.png_path(take_id).exists():
         raise HTTPException(409, "this take has no picture to animate")
-    if not jobs.can_animate():
-        raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine, rebuilt with this version")
     if animation.busy(take_id):
         raise HTTPException(409, "this take's animation is already being made")
     settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
-    if settings.get("engine") == "ltx" and not jobs.can_ltx():
-        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the engine")
+    if settings.get("engine") == "ltx":
+        if not jobs.can_ltx():
+            missing = jobs.ltx_missing()
+            if missing:
+                raise HTTPException(409, f"the video model (LTX-2.5) is missing files in the engine: {', '.join(missing)}")
+            raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
+    elif not jobs.can_animate():
+        raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine with the animation node")
     png = None
     if body.text_png:
         try:
@@ -3744,9 +3771,70 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
         raise HTTPException(400, str(exc)) from exc
     # A preview starts where asked, else where the clip would (the node finds the loudest stretch).
     job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
-                            clip_seconds=float(body.clip_seconds), start=body.start, settings=settings)
+                            clip_seconds=float(body.clip_seconds), start=body.start, settings=settings,
+                            resume=body.resume)
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/reroll")
+def reroll_animation_shot(take_id: str, body: AnimationRerollIn) -> dict:
+    """Re-render a single shot inside a saved LTX video (with a new seed and optional edited prompt) and re-assemble."""
+    _animation_take(take_id)
+    if not animation.RENDER_NAME_RE.match(body.name):
+        raise HTTPException(404, "no such video")
+    if not jobs.can_ltx():
+        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's animation is already being made")
+    state = animation.load_parts_plan(take_id, body.name)
+    if not state or not (0 <= body.index < len(state.get("parts") or [])):
+        raise HTTPException(404, "no saved shot found to re-roll")
+    settings = animation.load_settings(take_id)
+    fmt = state.get("format") or "square"
+    length_kind = "clip" if state.get("length") == "clip" else "full"
+    preview = state.get("length") == "preview"
+    job = animation.new_job(
+        take_id, preview=preview, fmt=fmt, length=length_kind,
+        clip_seconds=float(state.get("seconds") or 30.0), start=state.get("start"),
+        settings=settings, reroll_name=body.name, reroll_index=body.index, reroll_prompt=body.prompt,
+    )
+    jobs.start_animation(job)
+    return {"job": animation.job_for(take_id)}
+
+
+@app.delete("/api/takes/{take_id}/animation/parts/{name}")
+def delete_animation_parts(take_id: str, name: str) -> dict:
+    """Discard saved checkpointed LTX shots for one render target."""
+    _animation_take(take_id)
+    if not animation.RENDER_NAME_RE.match(name):
+        raise HTTPException(404, "no such saved shots")
+    if animation.busy(take_id):
+        raise HTTPException(409, "cannot discard shots while an animation is being made")
+    animation.delete_parts(take_id, name)
+    return {"parts": animation.all_parts_states(take_id)}
+
+
+@app.get("/api/takes/{take_id}/animation/parts/{name}/{index}.mp4")
+def animation_part_clip(take_id: str, name: str, index: int) -> FileResponse:
+    if not animation.RENDER_NAME_RE.match(name) or index < 0 or index > 500:
+        raise HTTPException(404, "no such shot")
+    path = animation.parts_dir(take_id, name) / f"p{index:03d}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, "no such shot")
+    _animation_take(take_id)
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/takes/{take_id}/animation/parts/{name}/{index}.jpg")
+def animation_part_thumb(take_id: str, name: str, index: int) -> FileResponse:
+    if not animation.RENDER_NAME_RE.match(name) or index < 0 or index > 500:
+        raise HTTPException(404, "no such thumbnail")
+    path = animation.parts_dir(take_id, name) / f"p{index:03d}.jpg"
+    if not path.is_file():
+        raise HTTPException(404, "no such thumbnail")
+    _animation_take(take_id)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/takes/{take_id}/animation/cancel")
@@ -7481,7 +7569,11 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
         made = animation.full_render(take_id)
         if not made:
             raise HTTPException(409, "this take has no animation yet: make one in the Artwork studio's Animate tab")
-        shutil.copyfile(made, out)
+        end_fade = _end_fade_of(take)
+        if deep or end_fade:
+            library.remux_animation_audio(made, src, out, take["title"] or "", words, end_fade=end_fade)
+        else:
+            shutil.copyfile(made, out)
         return
     if fmt == VIDEO_FORMAT:
         shown = artwork.shown_path(take_id, take["parent_id"])   # the picture its card shows
@@ -8249,10 +8341,11 @@ async def export_mastered_take(
     format: str = Query("flac"),
     prepare: bool = Query(False),
     click: bool = Query(False),
+    animated: bool = Query(False),
     audio_file: UploadFile = File(...)
 ):
     """Export take with exact mastering DSP rendered in browser via OfflineAudioContext,
-    tagging and encoding to the requested format (FLAC, MP3, or WAV).
+    tagging and encoding to the requested format (FLAC, MP3, WAV, or MP4 with optional animated video).
     If prepare=True, returns JSON {"download_url": ...} so browser triggers a native HTTP download prompt."""
     fmt = _save_format(format.lower())
     take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, end_fade FROM takes WHERE id = ?", (take_id,))
@@ -8270,8 +8363,8 @@ async def export_mastered_take(
     try:
         content = await audio_file.read()
         temp_wav.write_bytes(content)
-        # The upload was rendered by the rack's own chain, as a 24-bit WAV: it is only tagged and encoded here.
-        _save_copy(take_id, take, temp_wav, out, fmt, deep=True)
+        # The upload was rendered by the rack's own chain, as a 24-bit WAV: tagged, encoded or remuxed onto the video.
+        _save_copy(take_id, take, temp_wav, out, fmt, deep=True, animated=bool(animated and fmt == VIDEO_FORMAT))
         if click_out is not None:
             hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
             try:

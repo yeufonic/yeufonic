@@ -5,6 +5,7 @@ so the app can start the next stretch of the song from where this one ended.
 """
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
 
@@ -13,7 +14,22 @@ from PIL import Image
 
 import folder_paths
 
-from .animate import encoder_args
+log = logging.getLogger(__name__)
+_CLIP_ENCODER: dict[str, list[str]] = {}
+
+
+def _clip_encoder_args() -> list[str]:
+    """High-quality intermediate clip encoder (NVENC when reachable, else libx264), without depending on animate.py's
+    librosa/transformers imports so WITH_TRAINER=0 builds still work."""
+    if "args" not in _CLIP_ENCODER:
+        try:
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.2", "-c:v", "h264_nvenc",
+                            "-f", "null", "-"], check=True, capture_output=True, timeout=30)
+            _CLIP_ENCODER["args"] = ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "16"]
+        except Exception:  # noqa: BLE001
+            log.warning("NVENC is not available to the engine; encoding video clips with libx264")
+            _CLIP_ENCODER["args"] = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16"]
+    return _CLIP_ENCODER["args"]
 
 
 class YeufonicSaveClip:
@@ -34,7 +50,7 @@ class YeufonicSaveClip:
         n, h, w = frames.shape[:3]
         video = out_dir / f"{name}.mp4"
         proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
-                                 "-r", str(fps), "-i", "-", *encoder_args(), "-pix_fmt", "yuv420p", "-an", str(video)],
+                                 "-r", str(fps), "-i", "-", *_clip_encoder_args(), "-pix_fmt", "yuv420p", "-an", str(video)],
                                 stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         _, err = proc.communicate(np.ascontiguousarray(frames).tobytes())
         if proc.returncode:

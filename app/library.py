@@ -836,6 +836,19 @@ def animation_copy(video: Path, src: Path, dest: Path, title: str, lyrics: str |
                 "-i", str(src), "-map", "0:v", "-map", "1:a", "-c:v", "copy", *fade, "-c:a", "aac", "-b:a", "192k",
                 "-shortest", "-map_metadata", "-1", *tags, "-movflags", "+faststart", str(dest)], 600)
 
+
+def remux_animation_audio(video: Path, src: Path, dest: Path, title: str, lyrics: str | None,
+                          end_fade: float | None = None) -> None:
+    """Replace an animated MP4's audio stream with `src` (e.g. a Mastering Rack 24-bit WAV) while copying H.264
+    frames untouched (-c:v copy)."""
+    tags = ["-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}"]
+    if lyrics:
+        tags += ["-metadata", f"lyrics={lyrics}"]
+    fade = end_fade_filter(src, end_fade)
+    run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-i", str(src),
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *fade, "-c:a", "aac", "-b:a", "256k",
+                "-shortest", "-map_metadata", "-1", *tags, "-movflags", "+faststart", str(dest)], 600)
+
 # The waveform the player draws.  Computed once on the server from an 8 kHz mono
 # decode, instead of the browser decoding the whole file to float PCM on every play.
 PEAK_COLUMNS = 1024

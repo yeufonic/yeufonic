@@ -2565,8 +2565,13 @@ def can_animate() -> bool:
 
 
 def can_ltx() -> bool:
-    """Whether the engine can make an animated cover with the video model (LTX-2.5 is installed)."""
+    """Whether the engine can make an animated cover with the video model (all 5 LTX-2.5 files and nodes installed)."""
     return bool((getattr(ENGINE, "options", None) or {}).get("ltx"))
+
+
+def ltx_missing() -> list[str]:
+    """Which of the 5 LTX-2.5 model files are missing from the engine, if any."""
+    return list((getattr(ENGINE, "options", None) or {}).get("ltx_missing") or [])
 
 
 def start_animation(job: dict) -> None:
@@ -2592,140 +2597,496 @@ async def cancel_animation(job_id: str) -> bool:
 SINGER_FRAME_AT = (1.5, 3.0, 4.5)     # seconds into a singer shot made from the picture: the next sections' starts
 
 
+def _find_cached_vocal(take_id: str, audio_path: Path) -> Path | None:
+    """Return an existing isolated vocal file for this take if one is already on disk, avoiding redundant separation."""
+    vp = voice_parts_folder(audio_path) / "vocal.flac"
+    if vp.is_file() and vp.stat().st_size > 0:
+        return vp
+    hp = harmony_parts(audio_path) / "vocal.flac"
+    if hp.is_file() and hp.stat().st_size > 0:
+        return hp
+    lp = library.vocal_path(audio_path)
+    if lp.is_file() and lp.stat().st_size > 0:
+        return lp
+    cached = animation.folder(take_id) / "vocal.flac"
+    stamp_file = animation.folder(take_id) / "vocal.json"
+    if cached.is_file() and stamp_file.is_file():
+        try:
+            st = audio_path.stat()
+            saved = json.loads(stamp_file.read_text(encoding="utf-8"))
+            if saved.get("stamp") == [int(st.st_size), int(st.st_mtime_ns)]:
+                return cached
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def _pick_ltx_vocal_model() -> str:
+    """Prefer RoFormer Karaoke (lead vocal only) -> BS-RoFormer -> Demucs for isolating vocals for lip-sync."""
+    for candidate in ("roformer_karaoke", "bs_roformer"):
+        if not stems.missing_roformer_checkpoints(candidate) and _can_separate_on_engine(candidate):
+            return candidate
+    return "htdemucs"
+
+
+async def _resolve_ltx_vocal(take: dict, staged: Path, job: dict) -> Path | None:
+    """Ensure a clean isolated vocal stem exists for LTX lip-sync conditioning on singer shots.
+    Reuses recorded-voice or cached stems when present, else separates once on the GPU and caches beside animations."""
+    if take.get("kind") == "instrumental" or not job["settings"].get("ltx_vocal_audio", True):
+        return None
+    take_id, job_id = take["id"], job["id"]
+    audio_path = Path(take["audio_path"])
+    existing = _find_cached_vocal(take_id, audio_path)
+    if existing:
+        log.info("animation %s: reusing isolated vocal %s for lip-sync", job_id, existing.name)
+        return existing
+    if job_id in CANCELLED:
+        raise RuntimeError("cancelled")
+    model = _pick_ltx_vocal_model()
+    job["stage"] = "Separating the vocal for lip-sync"
+    job["progress"] = 0.02
+    dest_dir = animation.folder(take_id) / ".vocal-tmp"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        done = await separate_stems(staged, dest_dir, model, ["vocals"], "flac", work_root=config.WORK_DIR)
+        got = Path((done.get("stems") or {}).get("vocals") or "")
+        if got.is_file() and got.stat().st_size > 0:
+            final_vocal = animation.folder(take_id) / "vocal.flac"
+            got.replace(final_vocal)
+            st = audio_path.stat()
+            (animation.folder(take_id) / "vocal.json").write_text(
+                json.dumps({"stamp": [int(st.st_size), int(st.st_mtime_ns)], "model": model}),
+                encoding="utf-8",
+            )
+            log.info("animation %s: isolated vocal with %s (%s)", job_id, model, done.get("device"))
+            return final_vocal
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("animation %s: vocal separation failed (%s), using full mix", job_id, exc)
+    finally:
+        shutil.rmtree(dest_dir, ignore_errors=True)
+    return None
+
+
+async def _ensure_ltx_sync(take: dict, vocal_path: Path | None, job: dict) -> dict | None:
+    """Return cached MMS-FA lyric alignment (.sync.json), or run it on GPU once when lyrics and a vocal stem exist."""
+    words = library.sung_words(take.get("kind"), take.get("lyrics"))
+    if not words:
+        return None
+    audio_path = Path(take["audio_path"])
+    cached = forced_align.load_sync(audio_path, words)
+    if cached:
+        return cached
+    if not vocal_path or not vocal_path.is_file():
+        return None
+    if not (_engine_can("align") or forced_align.model_downloaded()):
+        return None
+    if job["id"] in CANCELLED:
+        raise RuntimeError("cancelled")
+    job["stage"] = "Syncing lyrics to the vocal"
+    job["progress"] = 0.03
+    try:
+        res = await align_lyrics(vocal_path, words)
+        if res and res.get("lines"):
+            forced_align.save_sync(audio_path, words, res)
+            log.info("animation %s: synced %d lyric lines via %s", job["id"], len(res["lines"]), res.get("engine"))
+            return res
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("animation %s: lyric sync failed (%s), falling back to score timing", job["id"], exc)
+    return None
+
+
+def _make_shot_thumb(clip: Path, dest: Path) -> None:
+    """Save a small JPEG thumbnail from a finished LTX shot clip for the live shots strip."""
+    tmp = dest.with_suffix(".tmp.jpg")
+    for at in ("0.5", "0.0"):
+        res = subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(clip), "-frames:v", "1",
+             "-vf", "scale=320:-2", "-q:v", "4", str(tmp)],
+            capture_output=True, timeout=30,
+        )
+        if res.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+            tmp.replace(dest)
+            return
+    tmp.unlink(missing_ok=True)
+
+
+def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path) -> None:
+    """Join completed LTX part clips (trimming the overlap frame on chained shots) and scale to target output size."""
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for c in clips:
+        cmd += ["-i", str(c)]
+    chains = []
+    for i in range(len(clips)):
+        trim = "" if plan[i].get("new", True) else "trim=start_frame=1,"
+        chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
+    joined = "".join(f"[v{i}]" for i in range(len(clips)))
+    graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
+        f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,fps={animation.LTX_FPS}[out]"
+    cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
+            "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
+    subprocess.run(cmd, check=True, capture_output=True, timeout=1800)
+
+
+async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h: int, work: Path, tag: str) -> str:
+    """Crop the singer picture, an earlier cover, or the cover to (w, h) and upload to the engine."""
+    out = work / f"{tag}.png"
+    src = animation.singer_picture(take_id, settings) if pic_spec == "singer" else \
+        animation.picture_for_cue(take_id, None if pic_spec == "none" else pic_spec)
+    top = "(ih-oh)/4" if pic_spec == "singer" else "(ih-oh)/2"
+    await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
+                                             f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                                             f"crop={w}:{h}:(iw-ow)/2:{top}",
+                                             str(out)], check=True, capture_output=True, timeout=60)
+    return await _upload(out, f"{tag}.png")
+
+
+async def _enhance_ltx_prompts(take_id: str, name: str, state: dict, settings: dict, w: int, h: int,
+                               work: Path, token: str, job: dict, indices: list[int] | None = None) -> None:
+    """Run Gemma prompt enhancement once upfront in a standalone 7.6 GB pass, persist results to plan.json, and free
+    Gemma from VRAM before loading LTX-2.5 (prevents 44 GB weight thrashing on 16 GB GPUs)."""
+    job_id = job["id"]
+    plan = state["parts"]
+    targets = indices if indices is not None else [i for i, p in enumerate(plan) if not (p.get("enhanced") or "").strip()]
+    if not targets:
+        return
+    pic_cache: dict[str, str] = {}
+    ran = 0
+    for pos, i in enumerate(targets):
+        if job_id in CANCELLED:
+            raise RuntimeError("cancelled")
+        part = plan[i]
+        img_name = None
+        if part.get("picture") != "none":
+            pic_key = "singer" if part.get("camera") == "singer" else str(part.get("picture") or "cover")
+            if pic_key not in pic_cache:
+                pic_spec = "singer" if pic_key == "singer" else (None if pic_key == "cover" else part.get("picture"))
+                pic_cache[pic_key] = await _crop_upload_picture(
+                    take_id, settings, pic_spec, w, h, work, f"ltx-{token}-enh-{len(pic_cache)}"
+                )
+            img_name = pic_cache[pic_key]
+        job["stage"] = f"Enhancing prompt {pos + 1} of {len(targets)}" if len(targets) > 1 else "Enhancing prompt"
+        graph = animation.ltx_enhance_graph(part["prompt"], int(part["seed"]), image=img_name)
+        result = await _run_graph("animate", job_id, graph)
+        enhanced = (extract_text_output(result, "PreviewAny") or "").strip()
+        if enhanced:
+            part["enhanced"] = enhanced
+            log.info("animation %s part %d: enhanced prompt: %s", job_id, i + 1, enhanced)
+            animation.save_parts_plan(take_id, name, state)
+        ran += 1
+    if ran:
+        with contextlib.suppress(Exception):
+            await ENGINE.free()
+
+
+async def _run_ltx_part_with_retry(job_id: str, graph: dict) -> dict:
+    """Run one LTX-2.5 shot graph; if a transient GPU OOM hits, free engine cache and retry that shot once."""
+    try:
+        return await _run_graph("animate", job_id, graph)
+    except RuntimeError as exc:
+        msg = str(exc).lower()
+        if job_id in CANCELLED or "cancelled" in msg:
+            raise
+        if "out of memory" in msg or "oom" in msg:
+            log.warning("animation %s hit GPU OOM, freeing engine cache and retrying shot once", job_id)
+            with contextlib.suppress(Exception):
+                await ENGINE.free()
+            await asyncio.sleep(1.5)
+            return await _run_graph("animate", job_id, graph)
+        raise
+
+
+async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int, settings: dict,
+                                  staged: Path, vocal_path: Path | None, pdir: Path, work: Path, token: str,
+                                  w: int, h: int, job: dict, image_name: str | None,
+                                  total_work: int, work_pos: int) -> Path:
+    """Render one LTX shot clip, persist its mp4/end-frame/thumbnail atomically, and update plan.json."""
+    job_id = job["id"]
+    part = state["parts"][idx]
+    seconds = part["frames"] / animation.LTX_FPS
+    use_vocal = bool(vocal_path and part.get("camera") == "singer" and settings.get("ltx_vocal_audio", True))
+    audio_src = vocal_path if use_vocal else staged
+    wav = work / f"a{idx}.wav"
+    await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['audio_at']:.3f}",
+                                             "-i", str(audio_src), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
+                                             "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
+    audio = await _upload(wav, f"ltx-{token}-{idx}.wav")
+    use_prompt = (part.get("enhanced") or "").strip() or part["prompt"]
+    words_only = part.get("picture") == "none" or not image_name
+    graph = animation.ltx_graph(image_name, audio, use_prompt, w, h, int(part["frames"]), int(part["seed"]),
+                                f"ltx-{token}-{idx}", words_only=words_only)
+    job["stage"] = f"Making shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Making the video"
+    job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
+    job["target_name"] = name
+
+    async def watch() -> None:
+        while True:
+            await asyncio.sleep(0.7)
+            rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
+            frac = rec.get("frac") or 0.0
+            job["progress"] = round(0.05 + 0.89 * (work_pos + min(frac, 1.0)) / max(1, total_work), 3)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        result = await _run_ltx_part_with_retry(job_id, graph)
+    finally:
+        watcher.cancel()
+    outs = _outputs_of(result, ("YeufonicSaveClip",))
+    video = next((o["videos"][0] for o in outs if o.get("videos")), None)
+    end_frame = next((o["images"][0] for o in outs if o.get("images")), None)
+    if not video or not end_frame:
+        raise RuntimeError("the engine made no video")
+    pdir.mkdir(parents=True, exist_ok=True)
+    clip_dest = pdir / part["clip"]
+    clip_raw = work / f"raw-{idx}.mp4"
+    clip_tmp = clip_dest.with_suffix(".part.mp4")
+    end_dest = pdir / part["end_frame"]
+    end_tmp = end_dest.with_suffix(".part.png")
+    await ENGINE.download(video, clip_raw)
+    await ENGINE.download(end_frame, end_tmp)
+    # Mux the shot's slice of the full mix into the saved clip (-c:v copy) so users can audition lip-sync live in the
+    # shots strip while later shots render; _concat_ltx_clips reads only the video streams and remuxes continuous audio.
+    mux = await asyncio.to_thread(
+        subprocess.run,
+        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_raw), "-ss", f"{part['audio_at']:.3f}", "-t", f"{seconds:.3f}",
+         "-i", str(staged), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+         "-shortest", "-movflags", "+faststart", str(clip_tmp)],
+        capture_output=True, timeout=60,
+    )
+    if mux.returncode == 0 and clip_tmp.is_file() and clip_tmp.stat().st_size > 0:
+        clip_tmp.replace(clip_dest)
+    else:
+        clip_tmp.unlink(missing_ok=True)
+        shutil.move(str(clip_raw), str(clip_dest))
+    clip_raw.unlink(missing_ok=True)
+    end_tmp.replace(end_dest)
+    _drop_engine_output(video)
+    _drop_engine_output(end_frame)
+    await asyncio.to_thread(_make_shot_thumb, clip_dest, pdir / part["thumb"])
+    part["done"] = True
+    part["vocal_isolated"] = use_vocal
+    animation.save_parts_plan(take_id, name, state)
+    return clip_dest
+
+
 async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
-    """A video model's take on the cover (LTX-2.5): the picture cropped to the format, then the stretch of the song
-    made in parts of about LTX_SEGMENT seconds, each hearing its own stretch of the take and starting from the last
-    frame of the one before, joined and scaled to the format.  Returns the silent video and what it covers."""
+    """A video model's take on the cover (LTX-2.5), with isolated vocal lip-sync conditioning, MMS-FA lyric timing,
+    upfront Gemma enhancement, and persistent per-shot checkpointing for resume and single-shot re-roll."""
     import random
     take_id, job_id = take["id"], job["id"]
+    settings = job["settings"]
+    name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
+    pdir = animation.parts_dir(take_id, name)
+    w, h = animation.LTX_SIZES[job["format"]]
+    out_w, out_h = animation.FORMATS[job["format"]]
+    enhance = bool(settings.get("ltx_enhance")) and artwork.gemma_ready()
+
     total = float(take.get("duration") or 0.0)
     if total <= 0:
         probe = await asyncio.to_thread(subprocess.run, ["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                                          "-of", "default=nw=1:nk=1", str(staged)],
                                         capture_output=True, text=True, timeout=60)
         total = float(probe.stdout.strip() or 0)
-    start = min(animation.ltx_start(take, job, total), max(0.0, total - 2.0))
-    if job["preview"]:
-        length = 5.0
-    elif job["length"] == "clip":
-        length = float(job["clip_seconds"])
+
+    vocal_path = await _resolve_ltx_vocal(take, staged, job)
+    resumed = None
+    if job.get("resume"):
+        saved = animation.load_parts_plan(take_id, name)
+        if saved and saved.get("format") == job["format"] and saved.get("parts"):
+            resumed = saved
+
+    if resumed is not None:
+        state = resumed
+        start = float(state.get("start") or 0.0)
+        length = float(state.get("seconds") or 0.0)
+        seed = int(state.get("seed") or random.randint(1, 2 ** 31))
+        sync_source = state.get("sync_source") or "none"
+        plan = state["parts"]
+        log.info("animation %s: resuming %s (%d/%d shots already saved)", job_id, name,
+                 sum(1 for p in plan if p.get("done") and (pdir / p["clip"]).is_file()), len(plan))
     else:
-        length = total - start
-    length = max(2.0, min(length, total - start))
-    w, h = animation.LTX_SIZES[job["format"]]
-    out_w, out_h = animation.FORMATS[job["format"]]
-    sections = (animation.timing_of(take.get("abc")) or {}).get("sections") or []
-    lines = animation.sung_lines(take.get("abc"), library.sung_words(take.get("kind"), take.get("lyrics")))
-    plan = animation.ltx_plan(take_id, job["settings"], sections, start, length, lines)
+        sync_data = await _ensure_ltx_sync(take, vocal_path, job)
+        # Clear any separation/alignment weights from VRAM before loading LTX-2.5.
+        with contextlib.suppress(Exception):
+            await ENGINE.free()
+        words = library.sung_words(take.get("kind"), take.get("lyrics"))
+        lines, sync_source = animation.sung_lines_with_source(
+            take.get("abc"), words, audio_path=take["audio_path"], sync=sync_data
+        )
+        sections = animation.sections_for_take(take.get("abc"), total, lines)
+        start = min(animation.ltx_start(take, job, total, lines=lines), max(0.0, total - 2.0))
+        if job["preview"]:
+            length = 5.0
+        elif job["length"] == "clip":
+            length = float(job["clip_seconds"])
+        else:
+            length = total - start
+        length = max(2.0, min(length, total - start))
+        raw_plan = animation.ltx_plan(take_id, settings, sections, start, length, lines)
+        seed = random.randint(1, 2 ** 31)
+        plan = []
+        for i, p in enumerate(raw_plan):
+            plan.append({
+                **p,
+                "index": i,
+                "seed": seed + i,
+                "done": False,
+                "enhanced": "",
+                "clip": f"p{i:03d}.mp4",
+                "end_frame": f"p{i:03d}-end.png",
+                "thumb": f"p{i:03d}.jpg",
+            })
+        animation.delete_parts(take_id, name)
+        state = {
+            "version": 1,
+            "name": name,
+            "format": job["format"],
+            "length": "preview" if job["preview"] else job["length"],
+            "start": start,
+            "seconds": length,
+            "seed": seed,
+            "stamp": animation.picture_stamp(take_id),
+            "vocal_isolated": bool(vocal_path),
+            "sync_source": sync_source,
+            "enhanced": enhance,
+            "parts": plan,
+        }
+        animation.save_parts_plan(take_id, name, state)
+
     parts = len(plan)
     for i, p in enumerate(plan):
         log.info("animation %s part %d: %.2f-%.2f s, %d frames, %s shot%s%s", job_id, i + 1, p["at"], p["until"],
                  p["frames"], p["camera"], ", afresh" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
-    seed = random.randint(1, 2 ** 31)
-    enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
 
-    async def picture(i: int, n) -> str:
-        """A new shot's picture (the singer picture, an earlier cover, or the cover), cropped to the format and sent
-        to the engine."""
-        out = work / f"start{i}.png"
-        src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else \
-            animation.picture_for_cue(take_id, None if n == "none" else n)      # "none": unused, the graph wants one
-        # The singer's picture is cut nearer its top where it is taller than the video, so a portrait keeps the face.
-        top = "(ih-oh)/4" if n == "singer" else "(ih-oh)/2"
-        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
-                                                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
-                                                 f"crop={w}:{h}:(iw-ow)/2:{top}",
-                                                 str(out)], check=True, capture_output=True, timeout=60)
-        return await _upload(out, f"ltx-{token}-s{i}.png")
+    if enhance:
+        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job)
 
+    todo_indices = [i for i, p in enumerate(plan) if not (p.get("done") and (pdir / p["clip"]).is_file())]
+    total_work = max(1, len(todo_indices))
+    work_pos = 0
     clips: list[Path] = []
-    last: dict[str, str] = {}      # each camera's last frame, on the engine
-    # Where the singer starts afresh (a new section): the singer picture the first time, then frames taken early in
-    # that shot, one a section, then the picture again.  Starting every section from the same picture showed the
-    # same pose again and again; a frame from a shot made from the picture itself is one step from it, early in the
-    # shot before LTX has drifted the face.
     singer_starts: list[Path] = []
+    uploaded_pics: dict[str, str] = {}
+
     for i, part in enumerate(plan):
+        if job_id in CANCELLED:
+            raise RuntimeError("cancelled")
+        clip_path = pdir / part["clip"]
+        if part.get("done") and clip_path.is_file() and clip_path.stat().st_size > 0:
+            clips.append(clip_path)
+            continue
+
         from_picture = False
-        if part["new"] and part["picture"] == "singer" and singer_starts:
+        image_name: str | None = None
+        if part.get("picture") == "none":
+            image_name = None
+        elif part["new"] and part.get("picture") == "singer" and singer_starts:
             frame = singer_starts.pop(0)
-            image = await _upload(frame, f"ltx-{token}-f{i}.png")
+            image_name = await _upload(frame, f"ltx-{token}-f{i}.png")
             log.info("animation %s part %d: the singer starts from a frame of an earlier shot", job_id, i + 1)
-        elif part["new"] or part["camera"] not in last:
-            image = await picture(i, part["picture"] if part["new"] else None)
-            from_picture = part["new"] and part["picture"] == "singer"
+        elif not part["new"] and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
+            image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-l{i}.png")
         else:
-            image = last[part["camera"]]
-        seconds = part["frames"] / animation.LTX_FPS
-        wav = work / f"a{i}.wav"
-        # -t after the input: it limits what is written, so apad (silence past the song's end) stops there
-        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['audio_at']:.3f}",
-                                                 "-i", str(staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
-                                                 "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
-        audio = await _upload(wav, f"ltx-{token}-{i}.wav")
-        graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}",
-                                    enhance=enhance, words_only=part["picture"] == "none")
-        job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
-        job["parts_done"], job["parts"] = i, parts      # for the job pill: "3/10"
+            pic_spec = part.get("picture") if part["new"] else None
+            cache_key = f"{pic_spec}"
+            if cache_key not in uploaded_pics:
+                uploaded_pics[cache_key] = await _crop_upload_picture(
+                    take_id, settings, pic_spec, w, h, work, f"ltx-{token}-s{len(uploaded_pics)}"
+                )
+            image_name = uploaded_pics[cache_key]
+            from_picture = bool(part["new"] and pic_spec == "singer")
 
-        async def watch(i: int = i) -> None:
-            while True:
-                await asyncio.sleep(0.7)
-                rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
-                frac = rec.get("frac") or 0.0
-                job["progress"] = round(0.03 + 0.92 * (i + min(frac, 1.0)) / parts, 3)
-
-        watcher = asyncio.create_task(watch())
-        try:
-            result = await _run_graph("animate", job_id, graph)
-        finally:
-            watcher.cancel()
-        if enhance:
-            part["enhanced"] = extract_text_output(result, "PreviewAny") or ""
-            log.info("animation %s part %d: the enhancer wrote: %s", job_id, i + 1, part["enhanced"])
-        outs = _outputs_of(result, ("YeufonicSaveClip",))
-        video = next((o["videos"][0] for o in outs if o.get("videos")), None)
-        end_frame = next((o["images"][0] for o in outs if o.get("images")), None)
-        if not video or not end_frame:
-            raise RuntimeError("the engine made no video")
-        clip = work / f"c{i}.mp4"
-        await ENGINE.download(video, clip)
-        clips.append(clip)
+        clip_dest = await _render_single_ltx_part(
+            take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
+            w, h, job, image_name, total_work, work_pos,
+        )
+        work_pos += 1
+        clips.append(clip_dest)
         if from_picture:
             seconds_made = part["frames"] / animation.LTX_FPS
             for k, at in enumerate(t for t in SINGER_FRAME_AT if t < seconds_made - 1.0):
                 grab = work / f"f{i}-{k}.png"
                 done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
-                                                                "-i", str(clip), "-frames:v", "1", str(grab)],
+                                                                "-i", str(clip_dest), "-frames:v", "1", str(grab)],
                                                capture_output=True, timeout=60)
                 if done.returncode == 0 and grab.is_file():
                     singer_starts.append(grab)
-        if any(not q["new"] and q["camera"] == part["camera"] for q in plan[i + 1:]):
-            frame = work / f"l{i}.png"
-            await ENGINE.download(end_frame, frame)
-            last[part["camera"]] = await _upload(frame, f"ltx-{token}-l{i}.png")
-        _drop_engine_output(video)
-        _drop_engine_output(end_frame)
 
-    # Joined: a part that carries on starts on the frame the one before ended on, so that frame is dropped (a new
-    # scene keeps all of its own); held on its last frame to the full length, and scaled to the format.
     job["stage"] = "Adding the sound"
+    job["active_part"] = None
     silent = work / "silent.mp4"
-    cmd = ["ffmpeg", "-v", "error", "-y"]
-    for c in clips:
-        cmd += ["-i", str(c)]
-    chains = []
-    for i in range(len(clips)):
-        trim = "" if plan[i]["new"] else "trim=start_frame=1,"
-        chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
-    joined = "".join(f"[v{i}]" for i in range(len(clips)))
-    graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
-        f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,fps={animation.LTX_FPS}[out]"
-    cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "medium",
-            "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
-    await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
+    await asyncio.to_thread(_concat_ltx_clips, clips, plan, out_w, out_h, length, silent)
     return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
-                    "enhanced": enhance,
+                    "enhanced": enhance, "vocal_isolated": bool(vocal_path), "sync_source": sync_source,
+                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "camera", "new", "prompt", "sung", "enhanced") if k in p}
+                             for p in plan]}
+
+
+async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
+    """Re-render a single shot inside a saved LTX video with a fresh seed (and optional edited prompt), then
+    re-assemble the full video without regenerating the remaining shots."""
+    import random
+    take_id, job_id = take["id"], job["id"]
+    name = job["reroll_name"]
+    idx = int(job["reroll_index"])
+    state = animation.load_parts_plan(take_id, name)
+    if not state or not (0 <= idx < len(state["parts"])):
+        raise RuntimeError("saved shots for this video were not found")
+    pdir = animation.parts_dir(take_id, name)
+    plan = state["parts"]
+    for j, p in enumerate(plan):
+        if j != idx and not (pdir / p["clip"]).is_file():
+            raise RuntimeError("some shots are missing: resume the video instead of re-rolling one shot")
+
+    settings = job["settings"]
+    fmt = state.get("format") or job["format"]
+    job["format"] = fmt
+    job["length"] = "clip" if state.get("length") == "clip" else "full"
+    job["preview"] = state.get("length") == "preview"
+    w, h = animation.LTX_SIZES[fmt]
+    out_w, out_h = animation.FORMATS[fmt]
+    part = plan[idx]
+    if job.get("reroll_prompt") is not None:
+        cleaned = " ".join(str(job["reroll_prompt"]).split())[:2000]
+        if cleaned:
+            part["prompt"] = cleaned
+            part["enhanced"] = ""
+    part["seed"] = random.randint(1, 2 ** 31)
+    enhance = bool(settings.get("ltx_enhance")) and artwork.gemma_ready() and not (part.get("enhanced") or "").strip()
+
+    vocal_path = await _resolve_ltx_vocal(take, staged, job) if part.get("camera") == "singer" else None
+    if enhance:
+        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=[idx])
+    if job_id in CANCELLED:
+        raise RuntimeError("cancelled")
+
+    image_name: str | None = None
+    if part.get("picture") == "none":
+        image_name = None
+    elif not part.get("new", True) and idx > 0 and (pdir / plan[idx - 1]["end_frame"]).is_file():
+        image_name = await _upload(pdir / plan[idx - 1]["end_frame"], f"ltx-{token}-rr-l{idx}.png")
+    else:
+        pic_spec = part.get("picture") if part.get("new", True) else None
+        image_name = await _crop_upload_picture(take_id, settings, pic_spec, w, h, work, f"ltx-{token}-rr-s{idx}")
+
+    await _render_single_ltx_part(
+        take_id, name, state, idx, settings, staged, vocal_path, pdir, work, token,
+        w, h, job, image_name, total_work=1, work_pos=0,
+    )
+    job["stage"] = "Adding the sound"
+    job["active_part"] = None
+    clips = [pdir / p["clip"] for p in plan]
+    start = float(state.get("start") or 0.0)
+    length = float(state.get("seconds") or 0.0)
+    silent = work / "silent.mp4"
+    await asyncio.to_thread(_concat_ltx_clips, clips, plan, out_w, out_h, length, silent)
+    return silent, {"start": start, "length": length, "parts": len(plan), "seed": state.get("seed"),
+                    "model": "ltx-2.5", "enhanced": bool(state.get("enhanced")),
+                    "vocal_isolated": bool(state.get("vocal_isolated") or vocal_path),
+                    "sync_source": state.get("sync_source") or "none",
                     "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "camera", "new", "prompt", "sung", "enhanced") if k in p}
                              for p in plan]}
 
@@ -2787,11 +3148,15 @@ async def run_animation(job_id: str) -> None:
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", take["audio_path"], "-vn",
                                                  "-map_metadata", "-1", "-c:a", "flac", str(staged)],
                                 check=True, capture_output=True, timeout=600)
-        if job["settings"].get("engine") == "ltx":
+        if job.get("reroll_name") and job.get("reroll_index") is not None:
+            silent, made = await _ltx_reroll(job, dict(take), staged, work, token)
+            name = job["reroll_name"]
+        elif job["settings"].get("engine") == "ltx":
             silent, made = await _ltx_video(job, dict(take), staged, work, token)
+            name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
         else:
             silent, made, item = await _picture_video(job, dict(take), staged, work, token)
-        name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
+            name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
         dest_dir = animation.folder(take_id)
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / f"{name}.mp4"
@@ -2806,7 +3171,7 @@ async def run_animation(job_id: str) -> None:
             "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
             "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
             "made": time.time(), "engine": made}), encoding="utf-8")
-        job.update(state="done", progress=1.0, finished=time.time(), stage=None,
+        job.update(state="done", progress=1.0, finished=time.time(), stage=None, active_part=None,
                    result={"name": name, "start": start, "seconds": length})
         log.info("Animated '%s' (%s, %s) in %s", take["title"] or take_id, job["format"],
                  "preview" if job["preview"] else job["length"], took(time.time() - job["started"]))
@@ -2816,8 +3181,9 @@ async def run_animation(job_id: str) -> None:
         message = "cancelled" if str(exc) == "cancelled" else str(exc)
         log.warning("Animating take %s failed: %s", take_id, message)
         job.update(state="cancelled" if message == "cancelled" else "failed", error=None if message == "cancelled" else message,
-                   finished=time.time(), stage=None)
+                   finished=time.time(), stage=None, active_part=None)
     finally:
+        CANCELLED.discard(job_id)
         if item:
             _drop_engine_output(item)
         shutil.rmtree(work, ignore_errors=True)
