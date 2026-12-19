@@ -1725,6 +1725,16 @@ def queue_view() -> list[dict]:
                 snap = ENGINE.snapshot(entry["prompt_id"])
                 item.update({"progress": snap.get("progress"),
                              "label": _stage_label_for(CURRENT["kind"], snap.get("stage"))})
+            if CURRENT["kind"] == "animate":
+                anim = animation.JOBS.get(CURRENT["id"]) or {}
+                if anim.get("take_id"):
+                    item["take_id"] = anim["take_id"]
+                if anim.get("progress") is not None:
+                    item["progress"] = anim["progress"]
+                if anim.get("stage"):
+                    item["label"] = anim["stage"]
+                if (anim.get("parts") or 0) > 1:
+                    item["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
         elif entry["mine"] and entry["kind"] == "separate" and CURRENT_STEMS.get("kind") == "stems":
             stem_view = _current_stems_view()
             if stem_view and stem_view.get("kind") == "stems":
@@ -1748,8 +1758,9 @@ def queue_view() -> list[dict]:
         elif entry["mine"] and not entry["client"].startswith(ENGINE.client_id):
             item["note"] = "sent before the app restarted"
         items.append(item)
+    running_anim = next((j for j in animation.JOBS.values() if j.get("state") == "running"), None)
     if CURRENT.get("id") and CURRENT.get("kind") and not CURRENT.get("prompt_id"):
-        items.append({
+        cur_item = {
             "state": "running",
             "kind": CURRENT["kind"],
             "outside": False,
@@ -1759,7 +1770,34 @@ def queue_view() -> list[dict]:
             "title": _job_title(CURRENT["kind"], CURRENT["id"]),
             "label": CURRENT.get("label") or "External LLM",
             "progress": CURRENT.get("progress"),
-        })
+        }
+        if CURRENT["kind"] == "animate":
+            anim = animation.JOBS.get(CURRENT["id"]) or {}
+            if anim.get("take_id"):
+                cur_item["take_id"] = anim["take_id"]
+            if anim.get("stage"):
+                cur_item["label"] = anim["stage"]
+            if anim.get("progress") is not None:
+                cur_item["progress"] = anim["progress"]
+            if (anim.get("parts") or 0) > 1:
+                cur_item["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
+        items.append(cur_item)
+    elif not CURRENT.get("id") and running_anim:
+        anim_item = {
+            "state": "running",
+            "kind": "animate",
+            "outside": False,
+            "client": None,
+            "since": running_anim.get("started") or running_anim.get("created") or now,
+            "id": running_anim["id"],
+            "take_id": running_anim.get("take_id"),
+            "title": _job_title("animate", running_anim["id"]),
+            "label": running_anim.get("stage") or "Making the video",
+            "progress": running_anim.get("progress"),
+        }
+        if (running_anim.get("parts") or 0) > 1:
+            anim_item["parts"] = [running_anim.get("parts_done") or 0, running_anim["parts"]]
+        items.append(anim_item)
     elif not CURRENT.get("id") and jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
         items.append({
@@ -1793,7 +1831,8 @@ def queue_view() -> list[dict]:
             row = {"title": _job_title("art", job["id"]), "status": artwork.info(job["id"])["state"]}
         elif job["kind"] == "animate":
             anim = animation.JOBS.get(job["id"])
-            row = {"title": _job_title("animate", job["id"]), "status": anim["state"]} if anim else None
+            row = {"title": _job_title("animate", job["id"]), "status": anim["state"],
+                   "take_id": anim.get("take_id")} if anim else None
         elif job["kind"] == "voice":
             voice = persona.one(job["id"])
             row = {"title": _job_title("voice", job["id"]),
@@ -1803,8 +1842,11 @@ def queue_view() -> list[dict]:
         if not row or row["status"] != "queued":
             continue   # deleted or cancelled while it waited; the worker will skip it
         title = row["title"]
-        items.append({"state": "waiting", "kind": job["kind"], "id": job["id"], "title": title,
-                      "outside": False, "client": None, "since": None})
+        q_item = {"state": "waiting", "kind": job["kind"], "id": job["id"], "title": title,
+                  "outside": False, "client": None, "since": None}
+        if row.get("take_id"):
+            q_item["take_id"] = row["take_id"]
+        items.append(q_item)
     for item in items:
         item["seconds"] = round(now - item["since"], 1) if item.get("since") else None
         item.pop("since", None)
@@ -2082,8 +2124,30 @@ def _state_payload() -> dict:
         current["title"] = _job_title(CURRENT["kind"], CURRENT["id"])
         if CURRENT["kind"] == "animate":      # the video model's parts, each its own engine job: how many are made
             anim = animation.JOBS.get(CURRENT["id"]) or {}
+            if anim.get("take_id"):
+                current["take_id"] = anim["take_id"]
             if (anim.get("parts") or 0) > 1:
                 current["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
+            if anim.get("progress") is not None:
+                current["progress"] = anim["progress"]
+            if anim.get("stage"):
+                current["label"] = anim["stage"]
+            if anim.get("started"):
+                current["elapsed"] = round(time.time() - anim["started"], 1)
+    elif (running_anim := next((j for j in animation.JOBS.values() if j.get("state") == "running"), None)):
+        # Keep the top-bar video pill continuous between shots, during vocal/beat prep, and during final ffmpeg mux.
+        current = {
+            "kind": "animate",
+            "id": running_anim["id"],
+            "take_id": running_anim.get("take_id"),
+            "title": _job_title("animate", running_anim["id"]),
+            "elapsed": round(time.time() - (running_anim.get("started") or running_anim.get("created") or time.time()), 1),
+            "label": running_anim.get("stage") or "Making the video",
+            "stage": running_anim.get("stage") or "Making the video",
+            "progress": running_anim.get("progress") or 0.0,
+        }
+        if (running_anim.get("parts") or 0) > 1:
+            current["parts"] = [running_anim.get("parts_done") or 0, running_anim["parts"]]
     elif jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
         stg = jobs.CURRENT_IDENTITY.get("stage") or "Preparing recording"

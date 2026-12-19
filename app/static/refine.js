@@ -245,6 +245,11 @@
           '<p class="refine-tip muted small" id="refine-tip"></p>' +
         '</section>' +
       '</div>';
+    if (typeof window.windowJobPill === 'function') {
+      var rPill = window.windowJobPill('refine-job');
+      var rTitle = shell.querySelector('.refine-title');
+      if (rPill && rTitle) { rTitle.insertAdjacentElement('afterend', rPill); }
+    }
     Array.prototype.forEach.call(shell.querySelectorAll('[data-rview]'), function (sel) { sel.value = String(R.view[sel.dataset.rview]); });
     wire(shell);
   }

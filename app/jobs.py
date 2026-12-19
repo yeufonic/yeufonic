@@ -1971,6 +1971,11 @@ async def cancel_current() -> dict | None:
         return {"kind": "train", "id": run_id}
 
     if not CURRENT:
+        running_anim = next((j for j in animation.JOBS.values() if j.get("state") == "running"), None)
+        if running_anim:
+            log.info("Cancelling running animation job %s", running_anim["id"])
+            CANCELLED.add(running_anim["id"])
+            return {"kind": "animate", "id": running_anim["id"]}
         if CURRENT_IDENTITY.get("id"):
             cid = CURRENT_IDENTITY["id"]
             log.info("Cancelling current corpus prep %s", cid)

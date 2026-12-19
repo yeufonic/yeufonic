@@ -746,6 +746,11 @@
     }
     // A picture being made, however it was asked for, is watched until it lands.
     if (art && isBusyState(art.state) && S.open && !S.pollTimer) { schedulePolling(); }
+    if (S.pendingTab) {
+      if (S.pendingTab === 'animate' && S.art && S.art.has && window.ArtAnimate) { S.tab = 'animate'; }
+      else if (S.pendingTab === 'prompt' || S.pendingTab === 'text' || S.pendingTab === 'model') { S.tab = S.pendingTab; }
+      S.pendingTab = null;
+    }
     paintHeaderStatus();
     paintTopActions();
     paintSidebar();
@@ -3277,7 +3282,7 @@
   }
 
   /* ------------------------------------------------------------ public lifecycle */
-  async function openForTake(takeOrId) {
+  async function openForTake(takeOrId, initialTab) {
     var take = typeof takeOrId === 'string' ? findTake(takeOrId) : takeOrId;
     if (!take || !take.id) {
       if (typeof window.statusLine === 'function') {
@@ -3292,8 +3297,20 @@
       }
       return;
     }
-    // Already open on this take with unsaved text: keep it rather than start the studio over.
-    if (S.open && S.takeId === take.id && overlayUnsaved()) { return; }
+    // Already open on this take: switch directly to the requested tab (e.g. clicking the live video pill),
+    // or keep unsaved text intact rather than starting the studio over.
+    if (S.open && S.takeId === take.id) {
+      if (initialTab === 'animate' && S.art && S.art.has && window.ArtAnimate) {
+        if (S.tab !== 'animate') {
+          S.tab = 'animate';
+          paintSidebar();
+          paintFooterActions();
+          renderCanvas();
+        }
+        return;
+      }
+      if (overlayUnsaved()) { return; }
+    }
     if (S.open && S.takeId !== take.id) {
       await flushOverlaySave();
       if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
@@ -3312,6 +3329,7 @@
     S.baseImageLoaded = false;
     S.maximized = readMaximizedPref();
     initDefaultsFromTake(S.take);
+    S.pendingTab = initialTab || null;
 
     S.open = true;
     modal.classList.remove('hidden');
@@ -3486,6 +3504,7 @@
       animation: {
         isOpen: isOpen,
         tab: function () { return S.tab; },
+        takeId: function () { return S.takeId; },
         repaint: function () { paintSidebar(); paintFooterActions(); },
         repaintFoot: function () {
           paintFooterActions();

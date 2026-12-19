@@ -4080,13 +4080,15 @@ function refreshTitleHint() {
 
 var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), align: t('Lyric sync'), lyrics: t('Lyrics'), style: t('Style'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
   identity_score: t('Corpus analysis'), identity_style: t('Corpus analysis'), persona_score: t('Corpus analysis'), persona_style: t('Corpus analysis'),
-  identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), voice: t('Recorded voice') };
+  identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), animate: t('Video'), voice: t('Recorded voice') };
 
-/* The take a job is for, where it is one of the app's own: a plan, a render or a picture.  Its title in the job card
-   goes to that take. */
-var TAKE_JOBS = ['render', 'plan', 'art'];
+/* The take a job is for, where it is one of the app's own: a plan, a render, a picture, or a video. Its title in the
+   job card goes to that take (or straight to its Animate page for a video). */
+var TAKE_JOBS = ['render', 'plan', 'art', 'animate'];
 function jobTake(item) {
-  return item && !item.outside && item.id && TAKE_JOBS.indexOf(item.kind) >= 0 ? item.id : '';
+  if (!item || item.outside || TAKE_JOBS.indexOf(item.kind) < 0) { return ''; }
+  if (item.kind === 'animate') { return item.take_id || ''; }
+  return item.id || '';
 }
 
 // A picture's or style's title comes prefixed ("Picture: …", "Style: …"), which the kind already says.
@@ -4099,7 +4101,8 @@ function jobTitle(item) {
 
 function jobTakeLink(item, text) {
   var id = jobTake(item);
-  return id ? '<button type="button" class="q-take" data-take="' + esc(id) + '" title="' + t('Show this take') + '">' + esc(text) + '</button>' : esc(text);
+  var tip = item && item.kind === 'animate' ? t('Open video progress') : t('Show this take');
+  return id ? '<button type="button" class="q-take" data-take="' + esc(id) + '" data-kind="' + esc(item.kind || '') + '" title="' + esc(tip) + '">' + esc(text) + '</button>' : esc(text);
 }
 
 /* While a LoRA trains it holds the GPU — 12.5 GB of 16, measured — so everything
@@ -4577,7 +4580,7 @@ function paintJob(current, queue, options) {
     separate: t('Separating'), hear: t('Hearing the words'), align: t('Syncing lyrics'),
     lyrics: t('Writing lyrics'), style: t('Writing style'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
     identity_style: t('Analysing a corpus song'), persona_score: t('Analysing a corpus song'), persona_style: t('Analysing a corpus song'),
-    identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), voice: t('Training a voice') };
+    identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), animate: t('Making video'), voice: t('Training a voice') };
   var shown = null;   // the job whose title the card shows, so a click on it can go to its take
   // Only the render has an average, measured from this machine's own history.
   // The others show the time they have taken and claim nothing about the rest.
@@ -4664,9 +4667,11 @@ function paintJob(current, queue, options) {
   var titleTake = jobTake(shown)
     || (head && head.kind === 'separate' ? (head.take_id || (alsoStem && alsoStem.take_id) || '') : '')
     || (head && head.kind === 'align' ? (head.take_id || (alsoSync && alsoSync.take_id) || '') : '');
+  var titleKind = (shown && shown.kind) || (current && current.kind) || '';
   $('job-title').dataset.take = titleTake;
+  $('job-title').dataset.kind = titleKind;
   $('job-title').classList.toggle('job-take-link', Boolean(titleTake));
-  $('job-title').title = titleTake ? t('Show this take') : '';
+  $('job-title').title = titleTake ? (titleKind === 'animate' ? t('Open video progress') : t('Show this take')) : '';
   $('job-next').classList.toggle('hidden', !rest.length);
   var html = rest.map(function (item) {
     // Only the app's own jobs that have not started can be taken back here; the one
@@ -4685,6 +4690,49 @@ function paintJob(current, queue, options) {
 
 /* The pill in the top bar says what the card under it says, in one line: the job, its time, how far it has got,
    and how many wait after it. */
+function activeAnimateJob() {
+  var cur = State.currentJob;
+  if (cur && cur.kind === 'animate' && cur.take_id) { return cur; }
+  var q = LAST_JOB && LAST_JOB[1];
+  if (Array.isArray(q) && q[0] && q[0].state === 'running' && q[0].kind === 'animate' && q[0].take_id) { return q[0]; }
+  return null;
+}
+
+function viewingAnimateTake(takeId) {
+  return Boolean(takeId && window.ArtworkStudio && window.ArtworkStudio.isOpen && window.ArtworkStudio.isOpen() &&
+    window.ArtworkStudio.animation && window.ArtworkStudio.animation.tab() === 'animate' &&
+    window.ArtworkStudio.animation.takeId && window.ArtworkStudio.animation.takeId() === takeId &&
+    !(window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()));
+}
+
+async function openTakeAnimate(takeId) {
+  if (!takeId || !window.ArtworkStudio || typeof window.ArtworkStudio.openForTake !== 'function') { return; }
+  closeJobPanel();
+  if (window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()) { window.Storyboard.close(); }
+  if (window.Refine && window.Refine.isOpen) { window.Refine.close(); }
+  if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false); }
+  if (window.Jam && window.Jam.isOpen && window.Jam.isOpen()) { window.Jam.close(); }
+  if (typeof editorOpen === 'function' && editorOpen()) { closeEditor(); }
+  if ($('score-modal') && !$('score-modal').classList.contains('hidden')) { closeScoreEditor(); }
+  if ($('voices-modal') && !$('voices-modal').classList.contains('hidden')) { closeVoices(); }
+  if ($('identities-modal') && !$('identities-modal').classList.contains('hidden')) { closeIdentities(); }
+  var take = takeById(takeId);
+  if (!take) {
+    try { take = await api('/api/takes/' + encodeURIComponent(takeId)); } catch (err) { take = null; }
+  }
+  if (!take) { return; }
+  window.ArtworkStudio.openForTake(take, 'animate');
+}
+if (typeof window !== 'undefined') { window.openTakeAnimate = openTakeAnimate; }
+
+function jobPillTooltip() {
+  var anim = activeAnimateJob();
+  if (anim && !viewingAnimateTake(anim.take_id)) {
+    return t('Open video progress for “{title}”', { title: anim.title || t('the take') });
+  }
+  return t('What the engine is doing, and what comes next');
+}
+
 function paintJobPill(waiting) {
   if (!$('job-pill')) { return; }
   $('job-pill-text').textContent = $('job-title').textContent;
@@ -4692,6 +4740,7 @@ function paintJobPill(waiting) {
   $('job-pill-fill').style.width = $('job-bar').style.width;
   $('job-pill-more').textContent = waiting ? t('+{waiting} waiting', { waiting: waiting }) : '';
   $('job-pill-more').classList.toggle('hidden', !waiting);
+  $('job-pill').title = jobPillTooltip();
   paintEditorJobPill();
 }
 
@@ -4778,6 +4827,11 @@ function jobPillCopy(id, cls, skip) {
   // The queue opens here, under this pill, over the editor: the panel is lent to the page's body while it is open
   // (the top bar's own card sits behind the editor) and goes back to its card when it closes.
   made.addEventListener('click', function () {
+    var anim = activeAnimateJob();
+    if (anim && !viewingAnimateTake(anim.take_id)) {
+      openTakeAnimate(anim.take_id);
+      return;
+    }
     var panel = $('job-panel');
     if (!panel.classList.contains('hidden') && panel.classList.contains('floating')) { closeJobPanel(); return; }
     var box = made.getBoundingClientRect();
@@ -4800,7 +4854,8 @@ function jobPillCopy(id, cls, skip) {
 }
 
 function paintEditorJobPill() {
-  [editorJobPill(), scoreJobPill(), $('jam-job'), $('art-job'), $('sb-job')].forEach(paintOneJobPill);
+  [editorJobPill(), scoreJobPill(), $('jam-job'), $('art-job'), $('sb-job'),
+   $('refine-job'), $('vis-job'), $('voices-job'), $('identities-job')].forEach(paintOneJobPill);
 }
 
 function paintOneJobPill(pill) {
@@ -4808,6 +4863,7 @@ function paintOneJobPill(pill) {
   pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
   pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
   pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
+  pill.title = jobPillTooltip();
   if (pill.mirror) { pill.mirror(); }
 }
 
@@ -4825,14 +4881,33 @@ function closeJobPanel() {
 
 function wireJobPill() {
   if (!$('job-pill')) { return; }
+  // Place mirrored job pills in full-screen/modal headers that cover the top bar.
+  var visBar = document.querySelector('#visualizer-modal .vis-topbar');
+  if (visBar && !$('vis-job')) {
+    var vp = windowJobPill('vis-job');
+    var visInfo = visBar.querySelector('.vis-track-info');
+    if (vp) { visBar.insertBefore(vp, visInfo ? visInfo.nextSibling : null); }
+  }
+  [['voices-heading', 'voices-job'], ['identities-heading', 'identities-job']].forEach(function (pair) {
+    var head = $(pair[0]);
+    if (head && !$(pair[1])) {
+      var p = windowJobPill(pair[1]);
+      if (p) { head.insertAdjacentElement('afterend', p); }
+    }
+  });
   $('job-pill').addEventListener('click', function () {
+    var anim = activeAnimateJob();
+    if (anim && !viewingAnimateTake(anim.take_id)) {
+      openTakeAnimate(anim.take_id);
+      return;
+    }
     var open = $('job-panel').classList.contains('hidden');
     $('job-panel').classList.toggle('hidden', !open);
     $('job-pill').setAttribute('aria-expanded', open ? 'true' : 'false');
   });
   document.addEventListener('mousedown', function (event) {
     var inside = $('job-card').contains(event.target) || $('job-panel').contains(event.target) ||
-      Boolean(event.target.closest && event.target.closest('.ed-job'));
+      Boolean(event.target.closest && event.target.closest('.ed-job, .win-job, .jam-job'));
     if (!inside) { closeJobPanel(); }
   });
   // Open under the editor's pill, the panel is out of its card: Escape closes it before the editor sees the key.
@@ -20317,10 +20392,13 @@ function wire() {
     openTakeInLibrary(id);
   });
 
-  // A take's job, in the card's title or in Up next: go to the take, in whichever space it is in.
-  $('job-card').addEventListener('click', function (event) {
+  // A take's job, in the card's title or in Up next: go to the take (or directly to its Animate page for a video).
+  $('job-panel').addEventListener('click', function (event) {
     var link = event.target.closest('[data-take]');
-    if (link && link.dataset.take) { closeJobPanel(); openTakeInLibrary(link.dataset.take); }
+    if (!link || !link.dataset.take) { return; }
+    closeJobPanel();
+    if (link.dataset.kind === 'animate') { openTakeAnimate(link.dataset.take); }
+    else { openTakeInLibrary(link.dataset.take); }
   });
   wireJobPill();
 

@@ -267,3 +267,24 @@ def test_ltx_graph_wires_latent_guide_and_crop_in_standard_and_fast_modes():
     assert g_fast["gc1"]["class_type"] == "LTXVCropGuides"
     assert g_fast["48"]["inputs"]["samples"] == ["gc1", 2]
     assert "ga2" not in g_fast
+
+
+def test_state_reports_running_video_job_with_take_id_even_between_shots(client):
+    take = make_take(title="Neon Skyline")
+    job = animation.new_job(take["id"], preview=False, fmt="landscape", length="full",
+                            clip_seconds=30.0, start=None, settings={"engine": "ltx"})
+    job.update(state="running", started=time.time() - 12.0, progress=0.35,
+               stage="Making shot 4 of 12", parts_done=3, parts=12)
+    try:
+        st = client.get("/api/state").json()
+        cur = st["current"]
+        assert cur["kind"] == "animate"
+        assert cur["take_id"] == take["id"]
+        assert cur["title"] == "Neon Skyline"
+        assert cur["parts"] == [3, 12]
+        assert cur["progress"] == 0.35
+        assert cur["label"] == "Making shot 4 of 12"
+        assert st["queue"][0]["kind"] == "animate"
+        assert st["queue"][0]["take_id"] == take["id"]
+    finally:
+        animation.JOBS.pop(job["id"], None)
