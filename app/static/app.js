@@ -4598,7 +4598,8 @@ function paintJob(current, queue, options) {
     $('job-title').textContent = (titles[current.kind] || t('Working')) + (jobTitle(shown) ? ': ' + jobTitle(shown) : '');
     var avg = average(current.kind);
     var eta = avg > 0 ? Math.max(0, avg - (current.elapsed || 0)) : 0;
-    $('job-time').textContent = secs(current.elapsed) + (eta ? ' / about ' + secs(avg) : '');
+    $('job-time').textContent = (current.parts ? current.parts[0] + '/' + current.parts[1] + ' \u00b7 ' : '') +
+      secs(current.elapsed) + (eta ? ' / about ' + secs(avg) : '');
     $('job-bar').style.width = Math.max(3, Math.round((current.progress || 0) * 100)) + '%';
     var label = tr(current.label) || (head ? t('Starting') : t('Waiting for the engine'));
     if (current.value && current.max) { label += ' \u00b7 ' + current.value + '/' + current.max; }
@@ -4734,6 +4735,36 @@ function jamJobPill() {
 }
 if (typeof window !== 'undefined') { window.jamJobPill = jamJobPill; }
 
+/* The Artwork studio and the Storyboard cover the top bar as well: each asks for its own copy by id, placed in its
+   own header. */
+function windowJobPill(id) {
+  var made = $(id);
+  if (made || !$('job-card')) { return made; }
+  made = jobPillCopy(id, 'win-job');
+  paintOneJobPill(made);
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowJobPill = windowJobPill; }
+
+/* The top bar's engine pill ("Engine ready · 2 GB free"), copied for a window that covers the bar: its colour, words
+   and hover text follow the real one. */
+function windowEnginePill(id) {
+  var made = $(id);
+  var source = $('engine-pill');
+  if (made || !source) { return made; }
+  made = document.createElement('div');
+  made.id = id;
+  var mirror = function () {
+    made.className = source.className + ' win-engine';
+    made.textContent = source.textContent;
+    made.title = source.title;
+  };
+  new MutationObserver(mirror).observe(source, { attributes: true, attributeFilter: ['class', 'title'], childList: true, characterData: true, subtree: true });
+  mirror();
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowEnginePill = windowEnginePill; }
+
 /* A copy of the top bar's job pill for a window that covers it: the same line, time and bar, shown while the pill
    is (and `skip` does not say otherwise).  A click opens the queue under it, over the window. */
 function jobPillCopy(id, cls, skip) {
@@ -4769,13 +4800,15 @@ function jobPillCopy(id, cls, skip) {
 }
 
 function paintEditorJobPill() {
-  [editorJobPill(), scoreJobPill(), $('jam-job')].forEach(function (pill) {
-    if (!pill) { return; }
-    pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
-    pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
-    pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
-    if (pill.mirror) { pill.mirror(); }
-  });
+  [editorJobPill(), scoreJobPill(), $('jam-job'), $('art-job'), $('sb-job')].forEach(paintOneJobPill);
+}
+
+function paintOneJobPill(pill) {
+  if (!pill) { return; }
+  pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
+  pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
+  pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
+  if (pill.mirror) { pill.mirror(); }
 }
 
 function closeJobPanel() {
@@ -8166,6 +8199,20 @@ function openSaveModal(take) {
     clickRow.classList.toggle('hidden', !hasAudio);
     $('save-click').checked = hasAudio && Boolean(last.click);
   }
+  // A video can be the take's animated cover (the Artwork studio's Animate tab), once it has a whole-song one.
+  var animRow = saveAnimatedRow();
+  if (animRow) {
+    animRow.classList.add('hidden');
+    $('save-animated').checked = false;
+    if (take.art && window.ArtAnimate) {
+      window.ArtAnimate.hasVideo(take.id).then(function (has) {
+        if (State.saveTakeId !== take.id) { return; }
+        animRow.classList.toggle('hidden', !has);
+        $('save-animated').checked = has && last.animated !== false;
+        paintSaveChoice();
+      });
+    }
+  }
   pickSaveFormat(offered.indexOf(last.fmt) >= 0 ? last.fmt : null);
   pickSaveRecipe(Boolean(last.recipe));
   paintSaveAsRecording(take);
@@ -8293,15 +8340,32 @@ function saveRecordingRow() {
   return row;
 }
 
+function saveAnimatedRow() {
+  var row = $('save-animated-row');
+  if (row || !$('save-format')) { return row; }
+  var choices = $('save-format').closest('.save-choices');
+  if (!choices) { return null; }
+  row = document.createElement('label');
+  row.id = 'save-animated-row';
+  row.className = 'check save-animated hidden';
+  row.innerHTML = '<input type="checkbox" id="save-animated"> <span>' + esc(t('with the animation')) + '</span>';
+  row.title = t('The cover as animated in the Artwork studio (its newest whole-song video), in place of the still picture');
+  choices.insertAdjacentElement('afterend', row);
+  $('save-animated').addEventListener('change', paintSaveChoice);
+  return row;
+}
+
 function saveChoice() {
   var chosen = ($('save-format') && $('save-format').querySelector('button.active')) ||
     ($('save-space') && $('save-space').querySelector('button.active'));
   var recipe = Boolean($('save-recipe') && $('save-recipe').classList.contains('active'));
   var row = $('save-recording-row');
   var clickRow = $('save-click-row');
+  var anim = $('save-animated-row');
   return { fmt: chosen ? chosen.dataset.format : null, recipe: recipe,
            recording: Boolean(recipe && row && !row.classList.contains('hidden') && $('save-recording').checked),
-           click: Boolean(clickRow && !clickRow.classList.contains('hidden') && $('save-click') && $('save-click').checked) };
+           click: Boolean(clickRow && !clickRow.classList.contains('hidden') && $('save-click') && $('save-click').checked),
+           animated: Boolean(chosen && chosen.dataset.format === 'mp4' && anim && !anim.classList.contains('hidden') && $('save-animated').checked) };
 }
 
 function paintSaveChoice() {
@@ -8311,6 +8375,7 @@ function paintSaveChoice() {
     $('save-recording').disabled = !c.recipe || c.fmt === 'daw';
     $('save-recording-row').classList.toggle('off', !c.recipe || c.fmt === 'daw');
   }
+  if ($('save-animated-row')) { $('save-animated-row').classList.toggle('off', c.fmt !== 'mp4'); $('save-animated').disabled = c.fmt !== 'mp4'; }
   var kvOpts = $('save-karaoke-opts');
   if (kvOpts) {
     var isKv = c.fmt === 'karaoke-mp4';
@@ -8324,6 +8389,7 @@ function paintSaveChoice() {
   }
   if (!note) { return; }
   note.textContent = c.fmt === 'karaoke-mp4' ? t('Karaoke MP4 video rendered with synced lyrics, animated background, song title, and countdown timer.')
+    : c.animated ? t('The song with its animated cover, as an MP4 video.')
     : c.fmt === 'daw' && c.click ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the click track, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.fmt === 'daw' ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.click && c.fmt && !/^space-/.test(c.fmt) && c.recording ? t('The audio, the click track, the take’s recipe and its recording, in one zip.')
@@ -8377,8 +8443,9 @@ function runSave() {
     var kept = $('save-recording-row') && !$('save-recording-row').classList.contains('hidden') ? $('save-recording').checked : undefined;
     var before = {};
     try { before = JSON.parse(localStorage.getItem(SAVE_CHOICE_KEY) || '{}') || {}; } catch (e) { before = {}; }
+    var animKept = $('save-animated-row') && !$('save-animated-row').classList.contains('hidden') ? $('save-animated').checked : before.animated;
     localStorage.setItem(SAVE_CHOICE_KEY, JSON.stringify({
-      fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept, click: withClick,
+      fmt: fmt, recipe: withRecipe, recording: kept === undefined ? before.recording : kept, click: withClick, animated: animKept,
       kvBg: kvOpts.bgType, kvBackdrop: kvOpts.backdrop, kvVis: kvOpts.visualizer,
       kvRes: kvOpts.resolution, kvTitle: kvOpts.showTitle, kvTimer: kvOpts.showTimer
     }));
@@ -8459,7 +8526,7 @@ function runSave() {
       return;
     }
 
-    await prepareDownload(id, fmt, withRecipe, withRecording, withClick);
+    await prepareDownload(id, fmt, withRecipe, withRecording, withClick, choice.animated);
   })();
 }
 
@@ -8471,13 +8538,13 @@ function savingWork(id, stage, progress) {
   return window.pageWork(t('Saving “{title}”', { title: take.title || t('the take') }), stage, progress);
 }
 
-async function prepareDownload(id, fmt, withRecipe, withRecording, withClick) {
+async function prepareDownload(id, fmt, withRecipe, withRecording, withClick, animated) {
   var label = t('Making the {value}', { value: SAVE_NAMES[fmt] || fmt.toUpperCase() });
   var work = savingWork(id, label, 0);
   try {
     var job = await api('/api/takes/' + id + '/prepare-download', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording), click: Boolean(withClick) })
+      body: JSON.stringify({ format: fmt, recipe: Boolean(withRecipe), recording: Boolean(withRecording), click: Boolean(withClick), animated: Boolean(animated) })
     });
     var state;
     for (;;) {
@@ -20709,6 +20776,7 @@ function wire() {
     if (event.key === 'Escape' && $('storage-modal') && !$('storage-modal').classList.contains('hidden')) { closeStorage(); return; }
     if (event.key === 'Escape' && window.CustomThemes && window.CustomThemes.isOpen()) { window.CustomThemes.closeBuilder(); return; }
     if (event.key === 'Escape' && !$('settings-modal').classList.contains('hidden')) { closeSettings(); return; }
+    if (event.key === 'Escape' && window.Storyboard && window.Storyboard.isOpen()) { window.Storyboard.escape(event); return; }
     if (event.key === 'Escape' && window.ArtworkStudio && window.ArtworkStudio.isOpen()) {
       if (window.ArtworkStudio.escape) { window.ArtworkStudio.escape(event); } else { window.ArtworkStudio.close(); }
       return;
@@ -20974,6 +21042,8 @@ function wire() {
       // The button last pressed is let go of: left with the focus, space would press it again as well,
       // which for the window's Mastering button shut the rack.
       if (tag === 'BUTTON') { focus.blur(); }
+      // The Artwork studio's Animate tab with a video on its stage: space is the video's.
+      if (inArtwork && window.ArtAnimate && typeof window.ArtAnimate.toggleVideo === 'function' && window.ArtAnimate.toggleVideo()) { return; }
       $('btn-play').click();
     }
     // Shift and an arrow: the previous or next take, through the playlist in the Playlists view, else the list.

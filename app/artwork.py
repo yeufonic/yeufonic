@@ -338,6 +338,7 @@ def list_history(take_id: str) -> list[dict[str, Any]]:
             "v": v,
             "url": f"/api/takes/{take_id}/art/history/{p.stem}.png?v={v}",
             "words": words,
+            "digest": (digest or "")[:16],       # an uploaded picture's pool id when it is one (add_to_pool)
         })
     return out
 
@@ -483,6 +484,73 @@ def save_upload(take_id: str, data: bytes) -> None:
     _atomic_write_text(words_path(take_id), "Uploaded image.\n")
 
 
+# ------------------------------------------------------------------------------------------------ uploaded pictures
+
+POOL_ID_RE = re.compile(r"^[0-9a-f]{16}$")
+
+
+def pool_dir() -> Path:
+    """Every picture uploaded, kept for any take: a cover in the Artwork studio, a singer in the Storyboard."""
+    return art_dir() / "uploads"
+
+
+def pool_path(pool_id: str) -> Path | None:
+    if not POOL_ID_RE.match(pool_id or ""):
+        return None
+    p = pool_dir() / f"{pool_id}.png"
+    return p if p.is_file() else None
+
+
+def add_to_pool(data: bytes, name: str = "") -> str:
+    """An uploaded picture kept in the pool (as the cover's PNG), with a small copy for the strips; the same picture
+    twice is kept once.  Returns its id."""
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("invalid image size")
+    try:
+        rgba = decode(data)
+        encoded = png_bytes(rgba)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("invalid image file") from exc
+    pool_id = _sha256_bytes(encoded)[:16]
+    d = pool_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    png = d / f"{pool_id}.png"
+    if not png.is_file():
+        _atomic_write_bytes(png, encoded)
+        small = shrink(rgba)
+        try:
+            thumb = webp_bytes(small)
+        except Exception:  # noqa: BLE001 - no libwebp: a small PNG
+            thumb = b""
+        _atomic_write_bytes(d / f"{pool_id}.thumb", thumb or png_bytes(small))
+        _atomic_write_text(d / f"{pool_id}.json", json.dumps({"name": (name or "")[:200], "w": int(rgba.shape[1]),
+                                                              "h": int(rgba.shape[0])}))
+    else:
+        os.utime(png)       # uploaded again: to the front
+    return pool_id
+
+
+def list_pool() -> list[dict[str, Any]]:
+    """The uploaded pictures, newest first."""
+    out = []
+    for p in sorted(pool_dir().glob("*.png"), key=lambda q: q.stat().st_mtime, reverse=True) if pool_dir().is_dir() else []:
+        if not POOL_ID_RE.match(p.stem):
+            continue
+        meta = _read_json(p.with_suffix(".json")) or {}
+        v = int(p.stat().st_mtime)
+        out.append({"id": p.stem, "v": v, "name": meta.get("name") or "", "w": meta.get("w"), "h": meta.get("h"),
+                    "url": f"/api/art/uploads/{p.stem}.png?v={v}", "thumb": f"/api/art/uploads/{p.stem}.thumb?v={v}"})
+    return out
+
+
+def delete_from_pool(pool_id: str) -> bool:
+    if not pool_path(pool_id):
+        return False
+    for suffix in (".png", ".thumb", ".json"):
+        (pool_dir() / f"{pool_id}{suffix}").unlink(missing_ok=True)
+    return True
+
+
 def info(take_id: str) -> dict[str, Any]:
     png, words = png_path(take_id), words_path(take_id)
     held = STATE.get(take_id) or {}
@@ -504,6 +572,7 @@ def info(take_id: str) -> dict[str, Any]:
         "meta": _read_json(meta_path(take_id)),
         "history": list_history(take_id),
         "history_max": MAX_HISTORY,
+        "uploads": list_pool(),
         "options": OPTIONS_FOR.get(take_id),
         "capabilities": {
             "local_ready": local_ready(),
@@ -571,6 +640,7 @@ def forget(take_id: str) -> None:
                  drawn_path(take_id), words_path(take_id), plain_path(take_id), thumb_path(take_id)):
         path.unlink(missing_ok=True)
     shutil.rmtree(history_dir(take_id), ignore_errors=True)
+    shutil.rmtree(art_dir() / "anim" / take_id, ignore_errors=True)   # its animated covers (animation.py)
 
 
 def to_default(take_id: str) -> None:

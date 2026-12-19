@@ -1,0 +1,976 @@
+"""A take's cover set moving in time with the take (#86): the settings, the renders kept, and what the engine's
+YeufonicAnimate node is asked for.  The engine draws the frames on the GPU (engine/custom_nodes/yue2_harmony/
+animate.py); the app adds the take's audio and keeps the video.
+
+Kept per take in data/art/anim/<take id>/: settings.json, the renders (<format>-<length>.mp4, each with a .json
+saying what it was made from), and the browser's picture of the cover's text (text.png, with the box the picture
+sits in when the cover has a border)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from . import aligner, artwork, config
+
+NODE = "YeufonicAnimate"
+FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
+PREVIEW_SCALE = 0.5
+PREVIEW_SECONDS = 8.0
+CLIP_SECONDS = (15, 30, 60)
+CAMERAS = ("drift", "push", "orbit", "still")
+STORIES = ("one", "shots", "pictures")
+TRANSITIONS = ("fade", "cut", "flash", "zoom")
+BACKGROUNDS = ("blur", "dark", "colour")
+WINDS = ("right", "left", "up", "down", "swirl")
+ELEMENTS = ("dust", "snow", "rain", "embers", "fireflies", "bokeh", "leaks", "grain", "vignette")
+MAX_PICTURES = 8
+ENGINES = ("picture", "ltx")
+
+DEFAULTS: dict[str, Any] = {
+    "camera": "drift",
+    "motion": 15,        # how far the camera moves
+    "speed": 30,         # how quickly: a slow cycle of 32 bars at 0, 4 bars at 100
+    "pulse": 40,         # the push and light on each beat
+    "depth": 50,         # how much nearer things move than far ones
+    "story": "one",      # one picture and one move; shots framed from it; or a picture per shot
+    "shot_bars": 0,      # 0: a new shot at each section; else every so many bars as well
+    "transition": "fade",
+    "pictures": [],      # for "pictures": the history items, in order, after the cover
+    "elements": [],      # [{"kind": "dust", "amount": 50}, ...]
+    "react": 60,         # how much the elements follow the beat
+    "scale": 0,          # the cover's size in a vertical or landscape frame: 0 fits the short side, 100 fills
+    "position": 50,      # and where it sits along the long side
+    "background": "blur",
+    # The living picture: parts of it moving by themselves (the far distance flowing, the middle swaying, cloud
+    # shadows crossing what is near), surging on the beat.
+    "life_sky": 60,
+    "life_sway": 30,
+    "life_shadows": 30,
+    "life_beat": 50,
+    "wind": "right",
+    # How it is made: "picture" moves the cover itself (the node above); "ltx" has a video model (LTX-2.5) make a
+    # video from the cover and the take's audio, from what ltx_prompt says happens.
+    "engine": "picture",
+    "ltx_prompt": "",
+    # LTX's prompt enhancer (on trial): Gemma rewrites each part's words in LTX's caption style, seeing its first frame.
+    "ltx_enhance": False,
+    # Each part's prompt says what is sung in it, word for word, for the singer's lips to follow (on trial).
+    "ltx_words": True,
+    # Cutaways from the singer to the place over sung lines: "none", "some" (one in a section of three or more lines)
+    # or "many" (every other line); and the picture the singer's shots start from: an earlier cover's id, or "" for
+    # the cover.
+    "ltx_cutaways": "some",
+    "ltx_singer": "",
+    # The storyboard's choices (the Storyboard window), which write ltx_prompt; ltx_hand: the text was edited by hand
+    # since, so the choices no longer rewrite it.
+    "ltx_board": {},
+    "ltx_hand": False,
+}
+
+# The storyboard's words: what the window offers, and what the plan reads from the text's "Performance:" and
+# "Story shots:" lines (so the text alone says it all, for anyone who writes it by hand).
+PERFORMANCES = ("still", "sway", "move", "dance")
+EXPRESSIONS = ("heartfelt", "tender", "joyful", "fierce")
+FRAMINGS = ("close", "waist", "mixed")
+STORY_WHO = ("place", "singer", "people")
+CUTAWAYS = ("none", "some", "many")
+BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
+BOARD_LIGHTS = ("golden", "day", "dawn", "dusk", "night", "neon")
+BOARD_WEATHER = ("clear", "breeze", "mist", "rain", "snow", "storm")
+BOARD_CAMERAS = ("auto", "in", "out", "pan", "orbit", "crane", "drone", "hand", "still")
+
+# Jobs asked for, by id: {take_id, preview, format, length, start, state, progress, error, ...}.  Kept in memory; a
+# restart forgets one that had not finished, and the page asks again.
+JOBS: dict[str, dict[str, Any]] = {}
+JOB_KEEP = 3600
+
+
+def folder(take_id: str) -> Path:
+    return artwork.art_dir() / "anim" / take_id
+
+
+def _num(value, lo: float, hi: float, default: float) -> float:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, v))
+
+
+def clean_settings(raw: dict | None) -> dict[str, Any]:
+    raw = raw or {}
+    out = dict(DEFAULTS)
+    for key in ("motion", "speed", "pulse", "depth", "react", "scale", "position", "life_sky", "life_sway", "life_shadows",
+                "life_beat"):
+        out[key] = round(_num(raw.get(key), 0, 100, DEFAULTS[key]))
+    out["camera"] = raw.get("camera") if raw.get("camera") in CAMERAS else DEFAULTS["camera"]
+    out["story"] = raw.get("story") if raw.get("story") in STORIES else DEFAULTS["story"]
+    out["transition"] = raw.get("transition") if raw.get("transition") in TRANSITIONS else DEFAULTS["transition"]
+    out["background"] = raw.get("background") if raw.get("background") in BACKGROUNDS else DEFAULTS["background"]
+    out["wind"] = raw.get("wind") if raw.get("wind") in WINDS else DEFAULTS["wind"]
+    out["shot_bars"] = int(raw.get("shot_bars")) if str(raw.get("shot_bars")) in ("0", "2", "4", "8", "16") else 0
+    pics = raw.get("pictures") if isinstance(raw.get("pictures"), list) else []
+    out["pictures"] = [p for p in pics if isinstance(p, str) and artwork.HISTORY_ID_RE.match(p)][:MAX_PICTURES - 1]
+    elements = []
+    for item in raw.get("elements") if isinstance(raw.get("elements"), list) else []:
+        if isinstance(item, dict) and item.get("kind") in ELEMENTS and item["kind"] not in {e["kind"] for e in elements}:
+            elements.append({"kind": item["kind"], "amount": round(_num(item.get("amount"), 0, 100, 50))})
+    out["elements"] = elements
+    out["engine"] = raw.get("engine") if raw.get("engine") in ENGINES else DEFAULTS["engine"]
+    out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:8000]    # a storyline over a dozen sections runs to 4,000
+    out["ltx_enhance"] = raw.get("ltx_enhance") is True
+    out["ltx_words"] = raw.get("ltx_words") is not False
+    cut = raw.get("ltx_cutaways")
+    out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
+    out["ltx_board"] = clean_board(raw.get("ltx_board"))
+    out["ltx_hand"] = raw.get("ltx_hand") is True
+    singer = raw.get("ltx_singer")
+    out["ltx_singer"] = singer if isinstance(singer, str) and (artwork.HISTORY_ID_RE.match(singer) or (
+        singer.startswith("u:") and artwork.POOL_ID_RE.match(singer[2:]))) else ""    # u:<id>, an uploaded picture
+    return out
+
+
+def clean_board(raw: Any) -> dict[str, Any]:
+    """The storyboard's choices as the window keeps them, each checked; {} for none yet."""
+    if not isinstance(raw, dict) or not raw:
+        return {}
+
+    def one(key: str, allowed: tuple, default: str) -> str:
+        return raw.get(key) if raw.get(key) in allowed else default
+
+    def some(key: str, allowed: tuple) -> list[str]:
+        items = raw.get(key) if isinstance(raw.get(key), list) else []
+        return [x for x in allowed if x in items]
+
+    def text(value: Any, cap: int) -> str:
+        return " ".join(str(value or "").split())[:cap]
+
+    things = raw.get("things") if isinstance(raw.get("things"), list) else []
+    sections = {}
+    for cue, sec in (raw.get("sections") if isinstance(raw.get("sections"), dict) else {}).items():
+        if isinstance(cue, str) and len(cue) <= 40 and isinstance(sec, dict) and len(sections) < 40:
+            sections[cue] = {"text": text(sec.get("text"), 600),
+                             "camera": sec.get("camera") if sec.get("camera") in BOARD_CAMERAS else "auto",
+                             "new": sec.get("new") is True}
+    return {"perf": one("perf", PERFORMANCES, "move"), "expr": one("expr", EXPRESSIONS, "heartfelt"),
+            "frame": one("frame", FRAMINGS, "mixed"), "who": one("who", STORY_WHO, "place"),
+            "looks": text(raw.get("looks"), 300), "place": text(raw.get("place"), 600),
+            "mood": some("mood", BOARD_MOODS), "light": one("light", BOARD_LIGHTS, ""),
+            "weather": some("weather", BOARD_WEATHER),
+            "things": [text(x, 40) for x in things if isinstance(x, str) and x.strip()][:8],
+            "sections": sections}
+
+
+def load_settings(take_id: str) -> dict[str, Any]:
+    try:
+        return clean_settings(json.loads((folder(take_id) / "settings.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return dict(DEFAULTS)
+
+
+def save_settings(take_id: str, raw: dict | None) -> dict[str, Any]:
+    settings = clean_settings(raw)
+    path = folder(take_id) / "settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(settings, indent=1), encoding="utf-8")
+    tmp.replace(path)
+    return settings
+
+
+# ------------------------------------------------------------------------------------------------ time
+
+def timing_of(abc: str | None) -> dict[str, Any]:
+    """The score's tempo, beats a bar and sections (name and start in seconds), for the node to line up with the
+    beats it finds in the audio.  Nothing for a take without a score: the node finds the tempo itself."""
+    if not abc:
+        return {}
+    tempo = re.search(r"^Q:\s*(\d+)/(\d+)\s*=\s*(\d+)", abc, re.M)
+    meter = re.search(r"^M:\s*(\d+)/(\d+)", abc, re.M)
+    if not tempo or not meter:
+        return {}
+    num, den = int(meter.group(1)), int(meter.group(2))
+    # Q: names the note that gets the count; the beat here is the metre's own note (a 6/8 bar counts six eighths).
+    q_note = int(tempo.group(1)) / int(tempo.group(2))
+    bpm_q = int(tempo.group(3))
+    bar_seconds = (num / den) / q_note * 60.0 / bpm_q
+    beats_per_bar = num if den == 4 or num in (2, 3, 4) else (num // 3 if num % 3 == 0 else num)
+    bpm = beats_per_bar * 60.0 / bar_seconds
+    sections: list[dict[str, Any]] = []
+    bar = 0
+    voice = None
+    first_voice = None
+    for line in abc.splitlines():
+        line = line.strip()
+        if line.startswith("%"):
+            name = line[1:].strip()
+            if name and not name.startswith("%"):
+                sections.append({"name": name, "start": bar * bar_seconds})
+            continue
+        if line.startswith("V:"):
+            voice = line[2:].split()[0] if line[2:].split() else None
+            first_voice = first_voice or voice
+            continue
+        if re.match(r"^[A-Za-z]:", line) or not line or voice != first_voice:
+            continue
+        # bars on this line of the first voice: a multi-bar rest (Z4) counts as its bars
+        for bar_text in [b for b in line.split("|") if b.strip(" :]\t")]:
+            rest = re.fullmatch(r"\s*Z(\d*)\s*", bar_text)
+            bar += int(rest.group(1) or 1) if rest else 1
+    return {"bpm": round(bpm, 3), "beats_per_bar": beats_per_bar, "bar_seconds": round(bar_seconds, 4),
+            "bars": bar, "sections": sections}
+
+
+def sung_lines(abc: str | None, lyrics: str | None) -> list[dict[str, Any]]:
+    """When each line of the words is sung, in the score's time (the clock the sections keep): the words fitted to the
+    Vocal notes as a render is given them, a line running from its first syllable to the end of its last note and
+    any held after it.  Nothing for a take with no score or no words."""
+    timing = timing_of(abc)
+    if not timing or not lyrics or not lyrics.strip():
+        return []
+    notes: list[dict[str, Any]] = []
+    try:
+        aligner.align_lyrics_to_abc(abc, lyrics, notes_out=notes)
+    except Exception:  # noqa: BLE001 -- a score the aligner cannot read has no lines to time
+        return []
+    meter = re.search(r"^M:\s*(\d+)/(\d+)", abc, re.M)
+    num, den = int(meter.group(1)), int(meter.group(2))
+    ticks_per_bar = num * (16 // den) if den in (1, 2, 4, 8, 16) else 16    # as the aligner counts: sixteenths
+    tick = timing["bar_seconds"] / ticks_per_bar
+    lines: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for n in sorted(notes, key=lambda x: x["start_tick"]):
+        lyric = n.get("lyric") or ""
+        at, end = n["start_tick"] * tick, (n["start_tick"] + n["dur"]) * tick
+        if lyric and lyric != "_":
+            if cur is None or n.get("line_start") or cur["closed"]:
+                cur = {"start": at, "end": end, "sylls": [], "closed": False}
+                lines.append(cur)
+            cur["sylls"].append(lyric)
+            cur["end"] = end
+            cur["closed"] = bool(n.get("line_end"))
+        elif lyric == "_" and cur is not None and at - cur["end"] < 0.05:
+            cur["end"] = end      # the syllable held on
+    out = []
+    for ln in lines:
+        text = "".join(t[:-1] if t.endswith("-") else t + " " for t in ln["sylls"]).strip()
+        if text:
+            out.append({"start": round(ln["start"], 3), "end": round(ln["end"], 3), "text": text})
+    return out
+
+
+def _inside_line(t: float, lines: list[dict[str, Any]]) -> int | None:
+    for i, ln in enumerate(lines):
+        if ln["start"] < t < ln["end"]:
+            return i
+    return None
+
+
+def _between_lines(t: float, lines: list[dict[str, Any]], lo: float, hi: float) -> float:
+    """A cut near t that falls between two sung lines rather than in one (a part starting on an open mouth has to
+    pick the singing up again): the middle of the gap before or after the line t is in, whichever is nearer and
+    between lo and hi; t itself if it is in no line or neither gap will do."""
+    i = _inside_line(t, lines)
+    if i is None:
+        return t
+    before = (lines[i - 1]["end"] + lines[i]["start"]) / 2 if i else lines[i]["start"] - 0.1
+    after = (lines[i]["end"] + lines[i + 1]["start"]) / 2 if i + 1 < len(lines) else lines[i]["end"] + 0.1
+    options = [c for c in (before, after) if lo <= c <= hi]
+    return min(options, key=lambda c: abs(c - t)) if options else t
+
+
+def sung_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
+    """The words sung between two times: each line whose larger share falls there."""
+    words = []
+    for ln in lines:
+        inside = min(until, ln["end"]) - max(at, ln["start"])
+        if inside > 0 and inside >= (ln["end"] - ln["start"]) / 2:
+            words.append(ln["text"])
+    return " ".join(words)
+
+
+def performance_of(text: str) -> tuple[str, str, str]:
+    """How the singer performs, from the text's "Performance:" line ("move, heartfelt, mixed"): the performance, the
+    expression and the framing, each the default where it says none."""
+    perf, expr, frame = "move", "heartfelt", "mixed"
+    for line in (text or "").splitlines():
+        m = PERFORMANCE_RE.match(line)
+        if m:
+            words = re.findall(r"[a-z]+", m.group(1).lower())
+            perf = next((w for w in words if w in PERFORMANCES), perf)
+            expr = next((w for w in words if w in EXPRESSIONS), expr)
+            frame = next((w for w in words if w in FRAMINGS), frame)
+    return perf, expr, frame
+
+
+def story_shots_of(text: str) -> str:
+    """Who the instrumental story shots show, from the text's "Story shots:" line: "place" (no one), "singer",
+    "people"; "" where it says nothing."""
+    for line in (text or "").splitlines():
+        m = STORY_SHOTS_RE.match(line)
+        if m:
+            said = m.group(1).lower()
+            if "singer" in said:
+                return "singer"
+            if re.search(r"\bno (?:people|one)\b|\bplace only\b|\bno-one\b|\bnobody\b", said):
+                return "place"      # the Storyboard writes "the place only, no people": not "people"
+            return "people" if "people" in said else "place" if "place" in said else ""
+    return ""
+
+
+def singer_of(text: str) -> str:
+    """The singer as the storyline describes them ("Singer: ..."), to go into every sung part; "" for none."""
+    for line in (text or "").splitlines():
+        m = SINGER_RE.match(line)
+        if m:
+            who = m.group(1).strip().rstrip(".")
+            return "" if who.lower() in ("none", "no one", "nobody", "n/a") else who
+    return ""
+
+
+# How the singer performs, a different way each shot: the face always large and turned to the camera (where it was
+# small, in profile or turned away, LTX made no singing and let the face change), the body, hands and camera moving.
+# By the performance asked for (still, sway, move, dance), calm for verses and fuller for choruses and bridges.  Told
+# nothing, LTX keeps a singer standing still, smiling.
+SINGER_MOVES = {
+    "still": {
+        "calm": ["standing still, only the head and shoulders moving a little with the music. The camera holds steady",
+                 "standing still, the eyes closing on the long notes. The camera pushes in very slowly"],
+        "full": ["standing still, singing out, the head lifting on the long notes. The camera holds steady",
+                 "standing still, one hand rising a little with the music. The camera pushes in very slowly"],
+    },
+    "sway": {
+        "calm": ["swaying gently to the music, the head tilting, hair stirring. The camera drifts slowly",
+                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
+        "full": ["swaying with the beat, the shoulders and arms moving. The camera drifts slowly round in a small arc",
+                 "turning a little to one side and back with the music, hair swinging. The camera sways gently, handheld"],
+    },
+    "move": {
+        "calm": ["swaying gently to the music, the head tilting and the shoulders moving, hair stirring. The camera "
+                 "drifts slowly round in a small arc",
+                 "walking slowly forward through the scene. The camera glides back ahead of the singer",
+                 "one hand rising slowly to the chest and falling again, the head turning a little from side to side. "
+                 "The camera pushes in slowly",
+                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
+        "full": ["moving with the beat, the shoulders and arms swaying, one hand reaching out towards the camera. The "
+                 "camera circles slowly",
+                 "striding forward through the scene, singing out. The camera tracks back in front of the singer",
+                 "the head lifting on the long notes and coming back to the camera, both arms opening wide. The camera "
+                 "rises slowly",
+                 "turning a little to one side and back with the music, hair and clothes swinging. The camera sways "
+                 "gently, handheld"],
+    },
+    "dance": {
+        "calm": ["moving softly to the rhythm, the hips and shoulders swaying, the hands drifting. The camera drifts "
+                 "with the singer",
+                 "stepping slowly from side to side with the beat, the arms loose. The camera glides alongside"],
+        "full": ["dancing freely to the beat, the arms and hips moving, coming back round to face the camera. The "
+                 "camera moves with the dance, handheld",
+                 "dancing forward towards the camera, hair swinging, the arms rising. The camera tracks back",
+                 "spinning once and landing facing the camera, singing out. The camera circles quickly"],
+    },
+}
+SINGER_FRAMES = {"close": ("head-and-shoulders", "head-and-shoulders"), "waist": ("waist-up", "waist-up"),
+                 "mixed": ("head-and-shoulders", "waist-up")}
+SINGER_FACES = {
+    "heartfelt": "The expression is serious and heartfelt, lost in the song, and does not smile.",
+    "tender": "The expression is tender and soft, the eyes half closing on the long notes, and does not smile.",
+    "joyful": "The expression is joyful and bright, smiling between the lines.",
+    "fierce": "The expression is fierce and intense, singing with force.",
+}
+
+
+def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, perf: str = "move",
+                  expr: str = "heartfelt", frame: str = "mixed") -> str:
+    """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
+    of the performance and the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves
+    them out)."""
+    who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
+    sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
+    ways = SINGER_MOVES.get(perf, SINGER_MOVES["move"])["full" if full else "calm"]
+    how = ways[move % len(ways)]
+    shot = SINGER_FRAMES.get(frame, SINGER_FRAMES["mixed"])[1 if full else 0]
+    return (f"A {shot} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
+            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])} {SINGER_SKIN}")
+
+
+# LTX smooths a real face shot by shot, younger and softer-skinned: said in the singer's own words what to keep
+SINGER_SKIN = ("The face keeps the exact age, lines and natural skin texture of the first frame, as in an unretouched "
+               "photograph.")
+
+
+STORY_PEOPLE = {
+    "place": "There are no people in the shot.",
+    "singer": "The singer is in the shot, seen from a distance, always moving, never facing the camera.",
+    "people": "People of the place go about their day, never looking at the camera.",
+    # said nothing: the cover may have the singer in it, and posed, hearing music, LTX holds them still, smiling
+    "": "Anyone in the shot keeps moving naturally and does not look at the camera.",
+}
+
+
+def story_prompt(what: str, sung: bool, who: str = "") -> str:
+    """A story shot: the storyline's own words; over a sung line (a cutaway, made from the words alone), no one is in
+    it at all (anyone in shot while LTX hears singing either sings or stands with a fixed smile); over the
+    instrumental stretches, who the text's "Story shots:" line asks for."""
+    who = "place" if sung else who if who in STORY_PEOPLE else ""
+    what = without_people(what) if who == "place" else what.strip()
+    end = what if not what or what[-1] in ".!?" else what + "."
+    return f"{end} {STORY_PEOPLE[who]}".strip()
+
+
+PEOPLE_RE = re.compile(r"\b(?:singers?|she|her|hers|herself|he|him|his|himself|people|persons?|figures?|silhouettes?|"
+                       r"wom[ae]n|m[ae]n|girls?|boys?|crowds?|dancers?|musicians?|someone|somebody|villagers?|"
+                       r"couples?|child(?:ren)?|strangers?|walkers?|passers?-?by|locals|inhabitants|faces?)\b", re.I)
+
+
+def without_people(what: str) -> str:
+    """The storyline's words for a shot with no one in it, leaving out each sentence about someone: a line written
+    for the singer ("The singer walks slowly along the wall") would put them, or a crowd, back in (LTX draws small,
+    distant people badly), whatever "There are no people in the shot" says after it."""
+    sentences = re.split(r"(?<=[.!?])\s+", what.strip())
+    return " ".join(x for x in sentences if x and not PEOPLE_RE.search(x))
+
+
+# ------------------------------------------------------------------------------------------------ pictures
+
+def picture_paths(take_id: str, settings: dict) -> list[Path]:
+    """The clean cover first, then the history pictures a storyboard asked for (each one's clean copy if it has
+    one)."""
+    first = artwork.base_path(take_id) if artwork.base_path(take_id).exists() else artwork.png_path(take_id)
+    out = [first]
+    if settings.get("story") == "pictures":
+        for item in settings.get("pictures") or []:
+            p = artwork.history_dir(take_id) / f"{item}.png"
+            clean = p.with_name(f"{item}.base.png")
+            if clean.is_file():
+                out.append(clean)
+            elif p.is_file():
+                out.append(p)
+    return out
+
+
+def picture_stamp(take_id: str) -> str:
+    """What a render was made from, to tell when the cover has changed since."""
+    parts = []
+    for p in (artwork.png_path(take_id), artwork.base_path(take_id), artwork.overlay_path(take_id)):
+        try:
+            st = p.stat()
+            parts.append(f"{p.name}:{st.st_mtime_ns}:{st.st_size}")
+        except OSError:
+            parts.append(f"{p.name}:-")
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:12]
+
+
+# ------------------------------------------------------------------------------------------------ the video model
+
+LTX_FILES = {
+    "unet": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "vae": "ltx-2.5-video-vae-bf16.safetensors",
+    "text": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",   # Gemma 4 12B with LTX's projection
+    "audio_vae": "ltx-2.5-audio-vae-bf16.safetensors",
+    "upscaler": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+}
+# What LTX draws for each format (a half-size pass, then the x2 upscaler), scaled up to FORMATS afterwards.
+LTX_SIZES = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
+LTX_FPS = 24
+LTX_SEGMENT = 10.0        # seconds per run; a longer stretch is several, each starting from the last one's end
+LTX_NEGATIVE = "pc game, console game, video game, cartoon, childish, ugly"   # not "text": a cover's title is wanted
+
+
+def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> str:
+    """What the video model is told happens: the person's words (less any cue lines), else the picture's own
+    description and movement."""
+    typed = (settings.get("ltx_prompt") or "").strip()
+    if typed:
+        base, _ = parse_cues(typed, sections or [])
+        if base:
+            return base
+    try:
+        words = artwork.words_path(take_id).read_text(encoding="utf-8").strip()
+    except OSError:
+        words = ""
+    # the scene only: the picture's own prompt goes on to its sleeve and border in a later paragraph
+    words = words.split("\n\n")[0].strip()
+    if not words or words.lower().startswith("uploaded"):
+        words = "The scene in the picture."
+    return (f"{words} The scene comes alive with the music: everything in it moves naturally and gently, "
+            "hair and cloth in a soft breeze, light and haze drifting. The camera drifts slowly and steadily, film look.")
+
+
+CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
+SINGER_RE = re.compile(r"^\s*singer\s*:\s*(.+)$", re.I)
+PERFORMANCE_RE = re.compile(r"^\s*performance\s*:\s*(.+)$", re.I)
+STORY_SHOTS_RE = re.compile(r"^\s*story shots\s*:\s*(.+)$", re.I)
+CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 \-]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
+CUE_NEW_AFTER_RE = re.compile(r"^new(?:\s+picture\s+(\d+))?\s*[:\-–]\s*(.+)$", re.I)
+LTX_MIN_PART = 2.0        # seconds: a cue closer than this to the one before moves on to it
+LTX_MAX_PART = 12.0
+LTX_MIN_SHOT = 4.0        # seconds: the shortest shot of singing; a line shorter goes with the next
+
+
+def _section_times(label: str, sections: list) -> list[float]:
+    """Where a cue named by a section starts: every section of that name ("chorus"), or the nth ("chorus 2")."""
+    key = label.strip().lower()
+    exact = [float(sc["start"]) for sc in sections if str(sc.get("name", "")).strip().lower() == key]
+    if exact:
+        return exact
+    m = re.fullmatch(r"(.*?)\s*(\d+)", key)
+    word, nth = (m.group(1), int(m.group(2))) if m else (key, None)
+    if not word:
+        return []
+    # sections named exactly so ("chorus"), else any with it in the name ("chorus" in "big chorus")
+    hits = [float(sc["start"]) for sc in sections if str(sc.get("name", "")).strip().lower() == word] or \
+        [float(sc["start"]) for sc in sections if word in str(sc.get("name", "")).lower()]
+    if nth is not None:
+        return hits[nth - 1:nth] if 0 < nth <= len(hits) else []
+    return hits
+
+
+def cue_sections(sections: list, total: float) -> list[dict[str, Any]]:
+    """The score's sections as the Animate tab offers them for cues: a name that comes more than once is numbered
+    ("chorus 2"), with where each starts and ends."""
+    named = [sc for sc in sections if sc.get("name") and sc["name"] != "silence"]
+    count: dict[str, int] = {}
+    for sc in named:
+        count[sc["name"]] = count.get(sc["name"], 0) + 1
+    seen: dict[str, int] = {}
+    out = []
+    for i, sc in enumerate(named):
+        seen[sc["name"]] = seen.get(sc["name"], 0) + 1
+        cue = f"{sc['name']} {seen[sc['name']]}" if count[sc["name"]] > 1 else sc["name"]
+        end = float(named[i + 1]["start"]) if i + 1 < len(named) else total
+        out.append({"cue": cue, "start": float(sc["start"]), "end": max(end, float(sc["start"]))})
+    return out
+
+
+def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
+    """The description with its cues taken out, and the cues: lines that start with a time in the song ("1:05 they
+    begin to dance"), or with a section of the score ("chorus: the camera rises"); "new" after either starts a new
+    scene ("1:05 new: a wide shot of the city"), and "new picture 2" starts it from the second earlier cover."""
+    base, cues = [], []
+    for line in (text or "").splitlines():
+        if SINGER_RE.match(line) and not _section_times("singer", sections):
+            continue      # the singer goes into the sung parts' prompts (singer_of)
+        if PERFORMANCE_RE.match(line) or STORY_SHOTS_RE.match(line):
+            continue      # read by the plan (performance_of, story_shots_of)
+        m = CUE_TIME_RE.match(line)
+        if m and (m.group(5) or m.group(3)):
+            cues.append({"at": int(m.group(1)) * 60 + float(m.group(2)), "new": bool(m.group(3)), "specific": True,
+                         "picture": int(m.group(4)) if m.group(4) else None, "text": m.group(5).strip()})
+            continue
+        m = CUE_SECTION_RE.match(line)
+        times = _section_times(m.group(1), sections) if m else []
+        if times:
+            # "chorus 2" (or a section named exactly so) wins over "chorus" where both land
+            specific = len(times) == 1 or any(str(sc.get("name", "")).strip().lower() == m.group(1).strip().lower()
+                                              for sc in sections)
+            new, pic, said = bool(m.group(2)), m.group(3), m.group(4).strip()
+            late = CUE_NEW_AFTER_RE.match(said)      # "interlude: new: ..." as well as "interlude new: ..."
+            if not new and late:
+                new, pic, said = True, late.group(1), late.group(2).strip()
+            for at in times:
+                cues.append({"at": at, "new": new, "specific": specific and len(times) == 1,
+                             "picture": int(pic) if pic else None, "text": said})
+            continue
+        base.append(line)
+    cues.sort(key=lambda c: c["at"])
+    return "\n".join(base).strip(), cues
+
+
+def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length: float,
+             lines: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The parts a video is made in: a shot for each sung line and for the stretches between, cut at the cues, none
+    longer than LTX_MAX_PART seconds.  Each has its camera (the singer's or the story's), its frames (LTX counts
+    8k+1, and a part that carries on from its camera's last shot loses its first frame, which is that shot's last),
+    where its sound starts, its prompt, the words sung in it, and whether it starts afresh (and from which picture:
+    "singer", an earlier cover's number, None for the cover, or "none" for a shot made from its words alone).  The frames are counted against the song's own
+    time, so cues stay on time."""
+    base = ltx_prompt(take_id, settings, sections)
+    _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
+    lines = lines or []
+    singer = singer_of(settings.get("ltx_prompt") or "")
+    perf, expr, frame = performance_of(settings.get("ltx_prompt") or "")
+    who = story_shots_of(settings.get("ltx_prompt") or "")
+    cutaways = settings.get("ltx_cutaways")
+    cutaways = cutaways if cutaways in CUTAWAYS else "none" if cutaways is False else "some"
+    end = start + length
+    # the stretch's own cues; one at or before its start sets how it begins
+    begin = {"at": start, "new": True, "picture": None, "text": ""}
+    for c in cues:
+        if c["at"] <= start + 0.05:
+            begin = {**c, "at": start, "new": True, "scene": c["new"]}
+    # a cue that lands in a sung line (a line sung across into a new section) moves to the nearer gap, within reach
+    cues = [{**c, "at": _between_lines(c["at"], lines, c["at"] - 1.5, c["at"] + 1.5)} for c in cues]
+    marks = [begin] + [c for c in cues if start + LTX_MIN_PART <= c["at"] <= end - LTX_MIN_PART]
+    kept = [marks[0]]
+    for c in marks[1:]:
+        if c["at"] - kept[-1]["at"] >= LTX_MIN_PART:
+            kept.append(c)
+        elif len(kept) > 1 and (c.get("specific") or not kept[-1].get("specific")):
+            kept[-1] = {**c, "at": kept[-1]["at"]}     # two cues at one moment: the more particular one
+    # pieces: each cue's stretch cut between every two sung lines (a shot a line), and where it runs past LTX_MAX_PART
+    pieces: list[dict[str, Any]] = []
+    for i, c in enumerate(kept):
+        until = kept[i + 1]["at"] if i + 1 < len(kept) else end
+        if c.get("scene", c["new"]):
+            what = c["text"] or base
+        else:
+            what = f"{base} {c['text']}".strip() if c["text"] else base
+        bounds = _bounds(c["at"], until, lines)
+        for j in range(len(bounds) - 1):
+            pieces.append({"at": bounds[j], "until": bounds[j + 1], "what": what,
+                           "cue_new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None})
+    # Two cameras, and cutaways.  The singer's: sung lines, performed (SINGER_MOVES), each section's first shot starting
+    # afresh from the singer picture and the rest carrying on from its last shot's end, so a face cannot drift for
+    # longer than a section.  The story's: the storyline's shots over the instrumental stretches, carrying on from its
+    # own last shot, and made from its words alone where it shows the place with no one in it (the cover may have the
+    # singer in it).  A cutaway ("some"): one sung line in a section of three or more (its last but one, so the
+    # section opens and closes on the singer); "many": every other line.  A shot of the place with no one in it, made
+    # from its words alone (anyone in shot while LTX hears singing sings, or stands with a fixed smile).  A song with
+    # no lines to time is all story.
+    by_start = sorted(sections, key=lambda sc: float(sc["start"]))
+    section_starts = [float(sc["start"]) for sc in by_start] or [0.0]
+    full_sections = {i for i, sc in enumerate(by_start)
+                     if any(w in str(sc.get("name", "")).lower() for w in ("chorus", "bridge", "hook", "drop"))}
+    for pc in pieces:
+        pc["sung"] = sung_in(pc["at"], pc["until"], lines) if lines else ""
+        mid = (pc["at"] + pc["until"]) / 2
+        pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
+    away: set[int] = set()
+    for sec in {pc["section"] for pc in pieces}:
+        sung = [i for i, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]]
+        if cutaways == "some" and len(sung) >= 3:
+            away.add(sung[-2])
+        elif cutaways == "many":
+            away.update(sung[1::2])
+    parts: list[dict[str, Any]] = []
+    started = {"singer": False, "story": False}
+    story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a sung shot waits for the story
+    last_section, singer_fresh = None, True
+    moves = {"calm": 0, "full": 0}     # each singer shot performs differently from the one before of its energy
+    for i, pc in enumerate(pieces):
+        sung = pc["sung"]
+        if pc["section"] != last_section:
+            last_section, singer_fresh = pc["section"], True
+        if pc["cue_new"]:
+            story_new = {"picture": pc["picture"]}
+        camera = "away" if i in away else "singer" if sung else "story"
+        if camera == "singer":
+            new = singer_fresh or not started["singer"]
+            singer_fresh = False
+            full = pc["section"] in full_sections
+            energy = "full" if full else "calm"
+            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
+                                   perf, expr, frame)
+            moves[energy] += 1
+            picture: Any = "singer"
+        elif camera == "away":
+            new, picture = True, "none"
+            prompt = story_prompt(pc["what"], True)
+        else:
+            new = story_new is not None or not started["story"]
+            picture = story_new["picture"] if story_new else None
+            if picture is None and who == "place":
+                picture = "none"       # no one in it: not from the cover, which may have the singer in it
+            story_new = None
+            prompt = story_prompt(pc["what"], False, who)
+        started[camera] = True
+        parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
+                      "picture": picture if new else None, "sung": sung})
+    # frames: each part ends on the frame the song's time asks for
+    # and its sound from where its first frame lands in the joined video, not from where the part was meant to start:
+    # rounded to 8k+1 frames, the two differ by up to four frames, and a part that carries on starts on a frame
+    # already shown (as much as 170 ms out, which a singer's lips show)
+    made = 0
+    for p in parts:
+        target = round((p["until"] - start) * LTX_FPS)
+        fresh = p["new"] or not made
+        want = target - made - (1 if fresh else 0)
+        k = max(1, round(want / 8))
+        p["frames"] = 8 * k + 1
+        p["audio_at"] = start + max(0, made if fresh else made - 1) / LTX_FPS
+        made += p["frames"] - (0 if fresh else 1)
+        p["new"] = fresh
+    return parts
+
+
+def _bounds(a: float, until: float, lines: list[dict[str, Any]]) -> list[float]:
+    """Where a stretch is cut: in the gap between every two sung lines in it (a short line goes with the next, so
+    no shot of singing is shorter than LTX_MIN_SHOT), and before its first line and after its last where the
+    singing leaves LTX_MIN_PART; then any piece still longer than
+    LTX_MAX_PART in even pieces, moved between lines where one is near enough."""
+    inside = [ln for ln in lines if a < (ln["start"] + ln["end"]) / 2 < until]
+    cuts = []         # (where, the shortest shot it may end)
+    if inside:
+        cuts.append((inside[0]["start"] - 0.1, LTX_MIN_PART))
+        cuts += [((x["end"] + y["start"]) / 2, LTX_MIN_SHOT) for x, y in zip(inside, inside[1:])]
+        cuts.append((inside[-1]["end"] + 0.1, LTX_MIN_PART))
+    bounds = [a]
+    for cut, shortest in sorted(cuts):
+        if cut - bounds[-1] >= shortest and until - cut >= LTX_MIN_PART:
+            bounds.append(cut)
+    bounds.append(until)
+    out = [a]
+    for lo, hi in zip(bounds, bounds[1:]):
+        at = lo
+        while hi - at > LTX_MAX_PART:
+            pieces = math.ceil((hi - at) / LTX_MAX_PART)
+            target = at + (hi - at) / pieces
+            at = _between_lines(target, lines, at + LTX_MIN_PART, min(at + LTX_MAX_PART, hi - LTX_MIN_PART))
+            out.append(at)
+        out.append(hi)
+    return out
+
+
+def singer_picture(take_id: str, settings: dict) -> Path:
+    """The picture the singer's shots start from: an uploaded picture or the earlier cover chosen for it (its clean
+    copy if it has one), else the cover."""
+    hid = settings.get("ltx_singer") or ""
+    if hid.startswith("u:"):
+        up = artwork.pool_path(hid[2:])
+        if up:
+            return up
+    if hid and artwork.HISTORY_ID_RE.match(hid):
+        p = artwork.history_dir(take_id) / f"{hid}.png"
+        clean = p.with_name(f"{hid}.base.png")
+        if clean.is_file():
+            return clean
+        if p.is_file():
+            return p
+    return picture_paths(take_id, {})[0]
+
+
+def picture_for_cue(take_id: str, n: int | None) -> Path:
+    """The picture a new scene starts from: the cover, or the nth earlier cover (as the Storyboard lists them)."""
+    if n:
+        hist = artwork.list_history(take_id)
+        if 0 < n <= len(hist):
+            p = artwork.history_dir(take_id) / f"{hist[n - 1]['id']}.png"
+            clean = p.with_name(f"{hist[n - 1]['id']}.base.png")
+            if clean.is_file():
+                return clean
+            if p.is_file():
+                return p
+    return picture_paths(take_id, {})[0]
+
+
+def ltx_graph(image: str, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
+              strength: float = 0.7, enhance: bool = False, words_only: bool = False) -> dict[str, Any]:
+    """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
+    encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
+    pass; the frames saved as a clip.  `words_only`: from the prompt alone, the picture not used (a cutaway)."""
+    f = LTX_FILES
+    g = {
+        "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
+        "2": ("VAELoader", {"vae_name": f["vae"]}),
+        "3": ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"}),
+        "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
+        "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
+        "10": ("LoadImage", {"image": image}),
+        "11": ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18}),
+        "12": ("LoadAudio", {"audio": audio}),
+        "13": ("LTXVAudioVAEEncode", {"audio": ["12", 0], "audio_vae": ["4", 0]}),
+        "14": ("SolidMask", {"value": 0.0, "width": width, "height": height}),
+        "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
+        "20": ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]}),
+        "21": ("CLIPTextEncode", {"text": LTX_NEGATIVE, "clip": ["3", 0]}),
+        "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
+        "30": ("EmptyLTXVLatentVideo", {"width": width // 2, "height": height // 2, "length": frames, "batch_size": 1}),
+        "31": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0], "strength": strength,
+                                         "bypass": words_only}),
+        "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0], "audio_latent": ["15", 0]}),
+        "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
+        "34": ("RandomNoise", {"noise_seed": seed}),
+        "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
+        "36": ("ManualSigmas", {"sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"}),
+        "37": ("SamplerCustomAdvanced", {"noise": ["34", 0], "guider": ["33", 0], "sampler": ["35", 0],
+                                         "sigmas": ["36", 0], "latent_image": ["32", 0]}),
+        "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
+        "40": ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
+        "41": ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0], "strength": 1.0,
+                                         "bypass": words_only}),
+        "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0], "audio_latent": ["38", 1]}),
+        "43": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
+        "44": ("RandomNoise", {"noise_seed": seed + 1}),
+        "45": ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"}),
+        "46": ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
+                                         "sigmas": ["45", 0], "latent_image": ["42", 0]}),
+        "47": ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]}),
+        "48": ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                  "temporal_size": 64, "temporal_overlap": 16}),
+        "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
+    }
+    if enhance:
+        # LTX's prompt enhancer on the app's Gemma (its own instructions, looking at the part's first frame); what it
+        # wrote comes back through PreviewAny.  The last sentence because it once misspelt a cover's title.
+        g["6"] = ("CLIPLoader", {"clip_name": config.LYRICS_MODEL, "type": "ltxv", "device": "default"})
+        g["7"] = ("TextGenerateLTX2Prompt", {
+            "clip": ["6", 0], "image": ["11", 0], "max_length": 600, "thinking": False, "use_default_template": True,
+            "prompt": prompt.strip() + " Any lettering in the picture stays exactly as it is written.",
+            "sampling_mode": "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.15,
+            "sampling_mode.seed": seed})
+        if words_only:
+            del g["7"][1]["image"]
+        g["8"] = ("PreviewAny", {"source": ["7", 0]})
+        g["20"] = ("CLIPTextEncode", {"text": ["7", 0], "clip": ["3", 0]})
+    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+
+
+def ltx_start(take: dict, job: dict, total: float) -> float:
+    """Where a clip or preview starts: where asked, else the first chorus the score names, else the start."""
+    if job.get("start") is not None:
+        return max(0.0, float(job["start"]))
+    if job["length"] == "full" and not job["preview"]:
+        return 0.0
+    for sec in (timing_of(take.get("abc")) or {}).get("sections") or []:
+        if "chorus" in str(sec.get("name", "")).lower() and float(sec.get("start") or 0) < total - 5:
+            return float(sec["start"])
+    return 0.0
+
+
+# ------------------------------------------------------------------------------------------------ renders
+
+RENDER_NAME_RE = re.compile(r"^(square|vertical|landscape)-(full|clip|preview)$")
+
+
+def render_name(fmt: str, length: str) -> str:
+    return f"{fmt}-{length}"
+
+
+def renders(take_id: str) -> list[dict[str, Any]]:
+    """The videos kept for this take, newest first, each with what it was made from."""
+    out = []
+    stamp = picture_stamp(take_id)
+    current = load_settings(take_id)
+    d = folder(take_id)
+    if not d.is_dir():
+        return out
+    for mp4 in d.glob("*.mp4"):
+        if not RENDER_NAME_RE.match(mp4.stem) or mp4.stem.endswith("-preview"):
+            continue
+        try:
+            meta = json.loads(mp4.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            meta = {}
+        st = mp4.stat()
+        out.append({"name": mp4.stem, "format": meta.get("format"), "length": meta.get("length"),
+                    "seconds": meta.get("seconds"), "start": meta.get("start"), "bytes": st.st_size,
+                    "made": int(st.st_mtime), "v": st.st_mtime_ns,
+                    "stale_picture": meta.get("stamp") != stamp, "stale_settings": meta.get("settings") != current})
+    out.sort(key=lambda r: r["made"], reverse=True)
+    return out
+
+
+def full_render(take_id: str) -> Path | None:
+    """The newest whole-song animation, for the take's video download."""
+    for r in renders(take_id):
+        if r["length"] == "full":
+            return folder(take_id) / f"{r['name']}.mp4"
+    return None
+
+
+def delete_render(take_id: str, name: str) -> bool:
+    if not RENDER_NAME_RE.match(name):
+        return False
+    gone = False
+    for suffix in (".mp4", ".json"):
+        p = folder(take_id) / f"{name}{suffix}"
+        if p.exists():
+            p.unlink()
+            gone = True
+    return gone
+
+
+def forget_take(take_id: str) -> None:
+    """A take deleted for good takes its animations with it."""
+    import shutil
+    shutil.rmtree(folder(take_id), ignore_errors=True)
+
+
+# ------------------------------------------------------------------------------------------------ jobs
+
+def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
+            settings: dict) -> dict[str, Any]:
+    now = time.time()
+    for jid, old in list(JOBS.items()):
+        if old.get("finished") and now - old["finished"] > JOB_KEEP:
+            JOBS.pop(jid, None)
+    job = {"id": uuid.uuid4().hex[:12], "take_id": take_id, "preview": preview, "format": fmt, "length": length,
+           "clip_seconds": clip_seconds, "start": start, "settings": settings, "state": "queued", "progress": 0.0,
+           "error": None, "created": now, "finished": None, "result": None}
+    JOBS[job["id"]] = job
+    return job
+
+
+def job_for(take_id: str) -> dict[str, Any] | None:
+    """The take's newest job that is waiting or running, else its newest finished one."""
+    mine = [j for j in JOBS.values() if j["take_id"] == take_id]
+    if not mine:
+        return None
+    live = [j for j in mine if j["state"] in ("queued", "running")]
+    pick = max(live or mine, key=lambda j: j["created"])
+    return {k: v for k, v in pick.items() if k != "settings"}
+
+
+def busy(take_id: str) -> bool:
+    return any(j["take_id"] == take_id and j["state"] in ("queued", "running") for j in JOBS.values())
+
+
+def fail(job_id: str, message: str) -> None:
+    job = JOBS.get(job_id)
+    if job:
+        job.update(state="failed", error=message, finished=time.time())
+
+
+def spec_for(job: dict, take: dict, uploaded: dict) -> dict[str, Any]:
+    """What the node is asked for."""
+    w, h = FORMATS[job["format"]]
+    if job["preview"]:
+        w, h = int(w * PREVIEW_SCALE) // 2 * 2, int(h * PREVIEW_SCALE) // 2 * 2
+    if job["preview"]:
+        length = PREVIEW_SECONDS
+    elif job["length"] == "clip":
+        length = float(job["clip_seconds"])
+    else:
+        length = None
+    text = load_text_meta(job["take_id"])
+    return {"audio": uploaded["audio"], "pictures": uploaded["pictures"], "text": uploaded.get("text"),
+            "box": text.get("box") or [0, 0, 1, 1], "start": job["start"] if job["length"] != "full" or job["preview"] else 0.0,
+            "length": length, "width": w, "height": h, "fps": 30, "preview": job["preview"],
+            "name": f"anim-{job['id']}", "timing": timing_of(take.get("abc")), "settings": job["settings"]}
+
+
+def text_path(take_id: str) -> Path:
+    return folder(take_id) / "text.png"
+
+
+def load_text_meta(take_id: str) -> dict[str, Any]:
+    try:
+        return json.loads((folder(take_id) / "text.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_text(take_id: str, png: bytes | None, box: list[float] | None) -> None:
+    """The cover's text (and border) as the studio draws it, transparent where the picture shows; or none."""
+    d = folder(take_id)
+    d.mkdir(parents=True, exist_ok=True)
+    if png:
+        if not png.startswith(artwork.PNG_MAGIC) or len(png) > artwork.MAX_IMAGE_BYTES:
+            raise ValueError("the text picture is not a PNG")
+        text_path(take_id).write_bytes(png)
+    else:
+        text_path(take_id).unlink(missing_ok=True)
+    safe_box = [0.0, 0.0, 1.0, 1.0]
+    if box and len(box) == 4:
+        safe_box = [max(0.0, min(1.0, float(v))) for v in box]
+    (d / "text.json").write_text(json.dumps({"box": safe_box}), encoding="utf-8")

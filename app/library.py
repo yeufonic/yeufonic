@@ -777,7 +777,6 @@ def video_copy(src: Path, picture: Path, dest: Path, title: str, lyrics: str | N
                 str(dest)],
                900, progress, seconds)
 
-
 def karaoke_video_mux(
     video_in: Path,
     audio_in: Path,
@@ -819,6 +818,23 @@ def karaoke_video_mux(
         ],
         900,
     )
+
+
+def animation_copy(video: Path, src: Path, dest: Path, title: str, lyrics: str | None, start: float, length: float,
+                   whole: bool, end_fade: float | None = None) -> None:
+    """An animated cover (a video without sound, from the engine) with the take's audio from `start` for `length`
+    seconds: the whole take with its end fade as the player plays it, or a clip faded in and out.  H.264 is copied
+    as the engine wrote it; the audio is AAC."""
+    tags = ["-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}"]
+    if lyrics and whole:
+        tags += ["-metadata", f"lyrics={lyrics}"]
+    if whole:
+        fade = end_fade_filter(src, end_fade)
+    else:
+        fade = ["-af", f"afade=t=in:d=0.3,afade=t=out:st={max(0.0, length - 1.5):.3f}:d=1.5"]
+    run_ffmpeg(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-ss", f"{start:.3f}", "-t", f"{length:.3f}",
+                "-i", str(src), "-map", "0:v", "-map", "1:a", "-c:v", "copy", *fade, "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-map_metadata", "-1", *tags, "-movflags", "+faststart", str(dest)], 600)
 
 # The waveform the player draws.  Computed once on the server from an 8 kHz mono
 # decode, instead of the browser decoding the whole file to float PCM on every play.

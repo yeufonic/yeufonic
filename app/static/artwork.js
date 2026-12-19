@@ -1078,6 +1078,66 @@
     });
   }
 
+  /* An uploaded picture (from any take) as this take's cover, the current one kept in Previous covers. */
+  async function handleUseUpload(id) {
+    if (!S.takeId || !id || S.restoringHistory) { return; }
+    if (isBusyState(S.art && S.art.state)) {
+      setNotice(t('Wait until the new picture is made, then pick a previous cover.'), 'info');
+      return;
+    }
+    await flushOverlaySave();
+    if (!(await okToDropOverlay(t('Discard text and use this picture')))) { return; }
+    cancelOverlaySave();
+    S.restoringHistory = true;
+    paintHistory();
+    try {
+      var art = await window.api('/api/takes/' + encodeURIComponent(S.takeId) + '/art/uploads/' + encodeURIComponent(id), { method: 'POST' });
+      S.imgNonce += 1;
+      S.baseImageUrl = '';
+      S.overlay = emptyOverlay();
+      S.activeLayerId = null;
+      S.overlayDirty = false;
+      S.previewBaseOnly = false;
+      applyArtInfo(art, { syncOverlay: true });
+      await refreshTakesAndSync();
+      setNotice(t('Uploaded cover image.'), 'good');
+    } catch (err) {
+      setNotice(err.message || t('Could not upload image.'), 'bad');
+    } finally {
+      S.restoringHistory = false;
+      paintHistory();
+    }
+  }
+
+  /* Removing an upload takes it from every take's list (a cover already made from it stays), with an Undo. */
+  function handleDeleteUpload(id) {
+    if (!id) { return; }
+    commitUploadDelete();
+    var pending = { id: id, timer: 0 };
+    pending.timer = setTimeout(commitUploadDelete, 9000);
+    S.pendingUpDel = pending;
+    paintHistory();
+    offerUndo(t('Removed an uploaded picture.'), function () {
+      if (S.pendingUpDel !== pending) { return; }
+      clearTimeout(pending.timer);
+      S.pendingUpDel = null;
+      paintHistory();
+    });
+  }
+
+  function commitUploadDelete() {
+    var p = S.pendingUpDel;
+    if (!p) { return; }
+    clearTimeout(p.timer);
+    S.pendingUpDel = null;
+    window.api('/api/art/uploads/' + encodeURIComponent(p.id), { method: 'DELETE' }).then(function (r) {
+      if (S.art) { S.art.uploads = r.items || []; }
+      if (S.open) { paintHistory(); }
+    }).catch(function (err) {
+      if (S.open) { setNotice(err.message || t('Could not remove history item.'), 'bad'); paintHistory(); }
+    });
+  }
+
   function historyDeleteUrl(p) {
     return '/api/takes/' + encodeURIComponent(p.takeId) + '/art/history/' + encodeURIComponent(p.id);
   }
@@ -1589,10 +1649,11 @@
           '<button type="button" id="art-btn-upload" class="ghost small" title="' + escHtml(t('Upload a custom image file')) + '">' + escHtml(t('Upload')) + '</button>' +
           '<button type="button" id="art-btn-download" class="ghost small" title="' + escHtml(t('Download cover PNG')) + '">' + escHtml(t('Download')) + '</button>' +
           '<button type="button" id="art-btn-default" class="ghost small" title="' + escHtml(t('Use the default background')) + '">' + escHtml(t('Default background')) + '</button>' +
-          '<button type="button" id="art-btn-max" class="ghost ed-max-btn" aria-pressed="' + (S.maximized ? 'true' : 'false') + '" title="' + escHtml(t('Expand window')) + '">' +
-            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>' +
+          '<button type="button" id="art-btn-close" class="ghost art-close-btn" title="' + escHtml(t('Close (Esc or A)')) + '">' + escHtml(t('Close')) + '</button>' +
+          '<button type="button" id="art-btn-max" class="ed-tool ed-max-btn" aria-pressed="' + (S.maximized ? 'true' : 'false') + '" title="' + escHtml(S.maximized ? t('Back to the usual size') : t('Fill the window')) + '" aria-label="' + escHtml(S.maximized ? t('Back to the usual size') : t('Fill the window')) + '">' +
+            '<svg class="max-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>' +
+            '<svg class="max-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>' +
           '</button>' +
-          '<button type="button" id="art-btn-close" class="ghost modal-close" title="' + escHtml(t('Close (Esc or A)')) + '" aria-label="' + escHtml(t('Close')) + '">&times;</button>' +
         '</div>' +
       '</div>' +
       '<div class="art-workspace">' +
@@ -1601,6 +1662,7 @@
             '<button type="button" role="tab" class="art-tab" data-art-tab="prompt">' + escHtml(t('Prompt')) + '</button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="text">' + escHtml(t('Text')) + '<span class="art-tab-dot hidden" id="art-text-dot"></span></button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="model">' + escHtml(t('Model')) + '</button>' +
+            '<button type="button" role="tab" class="art-tab hidden" data-art-tab="animate" id="art-tab-animate">' + escHtml(t('Animate')) + '</button>' +
           '</div>' +
           '<div id="art-studio-notice" class="art-notice hidden" aria-live="polite"></div>' +
           '<div class="art-sidebar-body" id="art-sidebar-body"></div>' +
@@ -1627,7 +1689,17 @@
         '</main>' +
       '</div>';
 
+    // What the GPU is doing, as the page's top bar shows it (the studio covers that bar): one pill, put back each
+    // time the studio is built.
+    if (!S.jobPill && typeof window.windowJobPill === 'function') { S.jobPill = window.windowJobPill('art-job'); }
+    var brand = shell.querySelector('.art-brand');
+    if (S.jobPill && brand) { brand.appendChild(S.jobPill); }
+    // And the engine's state, on the right as in the top bar.
+    if (!S.enginePill && typeof window.windowEnginePill === 'function') { S.enginePill = window.windowEnginePill('art-engine'); }
+    var actions = shell.querySelector('.art-top-actions');
+    if (S.enginePill && actions) { actions.insertBefore(S.enginePill, actions.firstChild); }
     wireShellEvents(shell);
+    setupSidebarWidth(shell);
     paintHeaderStatus();
     paintTopActions();
     paintSidebar();
@@ -1700,6 +1772,9 @@
     if (dot) {
       dot.classList.toggle('hidden', !hasActiveOverlay() && !S.overlayDirty);
     }
+    // Animate only for a take with a picture of its own, and only once animate.js is on the page.
+    var anim = document.getElementById('art-tab-animate');
+    if (anim) { anim.classList.toggle('hidden', !(window.ArtAnimate && S.art && S.art.has)); }
   }
 
   function renderPromptTab() {
@@ -2249,15 +2324,63 @@
     paintSidebarTabs();
     var body = document.getElementById('art-sidebar-body');
     if (!body) { return; }
+    if (S.tab === 'animate' && !(window.ArtAnimate && S.art && S.art.has)) { S.tab = 'prompt'; paintSidebarTabs(); }
+    if (S.tab === 'animate') {
+      body.innerHTML = window.ArtAnimate.renderTab(animationContext());
+      window.ArtAnimate.wireTab(body);
+      window.ArtAnimate.paintStage(document.querySelector('#artwork-shell .art-canvas-wrap'));
+      return;
+    }
+    if (window.ArtAnimate) { window.ArtAnimate.leave(); }
     if (S.tab === 'prompt') { body.innerHTML = renderPromptTab(); }
     else if (S.tab === 'text') { body.innerHTML = renderTextTab(); }
     else { body.innerHTML = renderModelTab(); }
     wireSidebarEvents(body);
   }
 
+  /* What the Animate tab (animate.js) needs from the studio. */
+  function animationContext() {
+    return { takeId: S.takeId, hasPicture: Boolean(S.art && S.art.has),
+      coverUrl: '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + ((S.art && S.art.v) || '') };
+  }
+
+  /* The cover's text, and its border when it has one, as a picture of its own (transparent where the picture shows),
+     drawn as the canvas draws it; and the box the picture sits in, as shares of the cover.  The animation lays it over
+     the moving picture unmoved. */
+  function animationTextLayer() {
+    var size = 1024;
+    var border = (S.overlay && S.overlay.border) || 'none';
+    var padX = border !== 'none' ? Math.round(size * 0.068) : 0;
+    var padTop = padX;
+    var padBottom = border === 'offwhite' ? Math.round(size * 0.145) : (border === 'dark' ? Math.round(size * 0.068) : 0);
+    var boxSize = Math.min(size - padX * 2, size - padTop - padBottom);
+    var box = [Math.round((size - boxSize) / 2) / size, padTop / size, boxSize / size, boxSize / size];
+    if (!hasActiveOverlay()) { return { png: null, box: box }; }
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var ctx = c.getContext('2d');
+    if (border !== 'none') {
+      drawComposition(ctx, size, null, false, { border: border, layers: [] }, {});
+      ctx.clearRect(box[0] * size, box[1] * size, boxSize, boxSize);
+    }
+    var words = document.createElement('canvas');
+    words.width = words.height = size;
+    drawComposition(words.getContext('2d'), size, null, false, { border: 'none', layers: S.overlay.layers || [] }, {});
+    ctx.drawImage(words, 0, 0);
+    return { png: c.toDataURL('image/png'), box: box };
+  }
+
   function paintFooterActions() {
     var foot = document.getElementById('art-sidebar-foot');
     if (!foot) { return; }
+    // The Animate tab has its own buttons (Preview, Make the video) in place of Generate.
+    var animating = S.tab === 'animate' && window.ArtAnimate;
+    foot.classList.toggle('art-foot-animate', Boolean(animating));
+    if (animating) {
+      window.ArtAnimate.paintFoot(foot, animationContext());
+      return;
+    }
+    if (window.ArtAnimate) { window.ArtAnimate.hideFoot(); }
     var busy = isBusyState(S.art && S.art.state);
     var saveOv = document.getElementById('art-btn-save-overlay');
     var gen = document.getElementById('art-btn-generate');
@@ -2446,8 +2569,8 @@
     histPeekTimer = setTimeout(function () {
       if (!item.isConnected) { return; }
       var el = histPeekEl();
-      var big = el.querySelector('img');
-      if (big.getAttribute('src') !== img.getAttribute('src')) { big.setAttribute('src', img.getAttribute('src')); }
+      var big = el.querySelector('img'), src = item.dataset.peek || img.getAttribute('src');    // an upload: the whole picture
+      if (big.getAttribute('src') !== src) { big.setAttribute('src', src); }
       var r = item.getBoundingClientRect();
       var vw = window.innerWidth, vh = window.innerHeight, gap = 10, pad = 8;
       var size = Math.max(120, Math.min(360, vw - pad * 2, Math.max(r.top, vh - r.bottom) - gap - pad));
@@ -2470,14 +2593,18 @@
     var items = ((S.art && Array.isArray(S.art.history)) ? S.art.history : []).filter(function (it) {
       return it.id !== pendingId;
     });
+    var pendingUp = S.pendingUpDel ? S.pendingUpDel.id : '';
+    var uploads = ((S.art && Array.isArray(S.art.uploads)) ? S.art.uploads : []).filter(function (it) {
+      return it.id !== pendingUp;
+    });
     var busy = isBusyState(S.art && S.art.state) || S.restoringHistory;
     // Polling repaints every second or so while a picture is made: only rebuild when something changed,
     // so a hovered thumbnail keeps its preview.
-    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; })]);
+    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; }), uploads.map(function (it) { return it.url; })]);
     if (sig === S.histSig && strip.childElementCount) { return; }
     S.histSig = sig;
     hideHistPeek();
-    if (!items.length) {
+    if (!items.length && !uploads.length) {
       strip.innerHTML = '';
       strip.classList.add('hidden');
       return;
@@ -2485,7 +2612,7 @@
     var max = (S.art && S.art.history_max) || 12;
     var itemTitle = busy ? t('Wait until the new picture is made') : t('Restore this cover');
     strip.classList.remove('hidden');
-    strip.innerHTML =
+    strip.innerHTML = (!items.length ? '' :
       '<div class="art-history-head" title="' + escHtml(t('Up to {max} previous covers are kept. When there are more, the oldest goes.', { max: max })) + '">' +
         '<span>' + escHtml(t('Previous covers ({n})', { n: items.length })) + '</span>' +
         (items.length >= max ? '<span class="art-history-full">' + escHtml(t('Full: the next new cover pushes out the oldest')) + '</span>' : '') +
@@ -2499,8 +2626,36 @@
             '</div>' +
           '</div>';
         }).join('') +
-      '</div>';
+      '</div>') +
+      (!uploads.length ? '' :
+      '<div class="art-history-head" title="' + escHtml(t('Every picture uploaded, for any take')) + '">' +
+        '<span>' + escHtml(t('Uploads ({n})', { n: uploads.length })) + '</span>' +
+      '</div>' +
+      '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' +
+        uploads.map(function (it) {
+          return '<div class="art-hist-item" data-up-use="' + escHtml(it.id) + '" data-peek="' + escHtml(it.url) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(busy ? t('Wait until the new picture is made') : (it.name ? it.name + ': ' : '') + t('Use as this cover')) + '">' +
+            '<img src="' + escHtml(it.thumb) + '" alt="' + escHtml(t('Uploaded picture')) + '" loading="lazy">' +
+            '<div class="art-hist-actions">' +
+              '<button type="button" class="art-hist-del" data-up-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from uploads')) + '">&times;</button>' +
+            '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>');
 
+    strip.querySelectorAll('[data-up-use]').forEach(function (b) {
+      b.addEventListener('click', function () { handleUseUpload(this.dataset.upUse); });
+      b.addEventListener('keydown', function (e) {
+        if (e.target !== b || (e.key !== 'Enter' && e.key !== ' ')) { return; }
+        e.preventDefault();
+        handleUseUpload(b.dataset.upUse);
+      });
+    });
+    strip.querySelectorAll('[data-up-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        handleDeleteUpload(this.dataset.upDel);
+      });
+    });
     strip.querySelectorAll('[data-hist-restore]').forEach(function (b) {
       b.addEventListener('click', function () { handleRestoreHistory(this.dataset.histRestore); });
       b.addEventListener('keydown', function (e) {
@@ -2527,6 +2682,56 @@
   }
 
   /* ------------------------------------------------------------ event wiring */
+  // The left column's width: a bar on its right edge drags it wider (for the longer descriptions of the Animate tab),
+  // kept between visits; a double-click puts it back.  Off where the columns stack (narrow windows).
+  var ART_SIDE_KEY = 'yeufonic.artSidebarWidth';
+  var ART_SIDE_MIN = 320;
+  function applySidebarWidth(ws, px) {
+    if (px) { ws.style.setProperty('--art-side', Math.round(px) + 'px'); } else { ws.style.removeProperty('--art-side'); }
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+  }
+  function setupSidebarWidth(shell) {
+    var ws = shell.querySelector('.art-workspace');
+    var side = ws && ws.querySelector('.art-sidebar');
+    if (!side || side.querySelector('.art-side-handle')) { return; }
+    var most = function () { return Math.max(ART_SIDE_MIN, ws.clientWidth - 360); };
+    try {
+      var saved = Number(localStorage.getItem(ART_SIDE_KEY));
+      if (saved >= ART_SIDE_MIN) { ws.style.setProperty('--art-side', Math.round(saved) + 'px'); }
+    } catch (e) {}
+    var handle = document.createElement('div');
+    handle.className = 'art-side-handle';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.title = t('Drag to widen or narrow the columns. Double-click for the usual widths.');
+    handle.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      event.preventDefault();
+      event.stopPropagation();
+      var startX = event.clientX, startW = side.offsetWidth;
+      handle.classList.add('dragging');
+      document.body.classList.add('ed-col-dragging');
+      if (handle.setPointerCapture) { handle.setPointerCapture(event.pointerId); }
+      function move(ev) { applySidebarWidth(ws, Math.max(ART_SIDE_MIN, Math.min(most(), startW + ev.clientX - startX))); }
+      function end() {
+        handle.classList.remove('dragging');
+        document.body.classList.remove('ed-col-dragging');
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        try { localStorage.setItem(ART_SIDE_KEY, String(side.offsetWidth)); } catch (e) {}
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    });
+    handle.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(ART_SIDE_KEY); } catch (e) {}
+      applySidebarWidth(ws, null);
+    });
+    side.appendChild(handle);
+  }
+
   function wireShellEvents(shell) {
     shell.querySelectorAll('[data-art-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -2548,6 +2753,7 @@
         var modal = document.getElementById('artwork-modal');
         if (modal) { modal.classList.toggle('artwork-max', S.maximized); }
         maxBtn.setAttribute('aria-pressed', S.maximized ? 'true' : 'false');
+        maxBtn.title = maxBtn.ariaLabel = S.maximized ? t('Back to the usual size') : t('Fill the window');
         setTimeout(renderCanvas, 30);
       });
     }
@@ -3091,6 +3297,7 @@
     if (S.open && S.takeId !== take.id) {
       await flushOverlaySave();
       if (!(await okToDropOverlay(t('Discard text and switch')))) { return; }
+      stopStageVideo();
       commitHistoryDelete();
     }
     var modal = ensureArtworkModal();
@@ -3200,9 +3407,22 @@
     requestClose();
   }
 
+  /* The Animate stage's video plays its own sound, which the bottom player cannot stop: it stops with the studio. */
+  function stopStageVideo() {
+    var video = document.getElementById('art-anim-video');
+    if (video && !video.paused) { video.pause(); }
+    // A video left full screen in a hidden studio stays in the top layer, and its invisible backdrop takes every
+    // click on the page beneath.  (F11's full screen is the browser's own, not an element's: it stays.)
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(function () {});
+    }
+  }
+
   function close() {
     var modal = document.getElementById('artwork-modal');
+    stopStageVideo();
     commitHistoryDelete();
+    commitUploadDelete();
     hideHistPeek();
     stopPolling();
     // Closed some other way than requestClose: text still waiting is saved on the way out.
@@ -3243,6 +3463,11 @@
     }
     // A removal still waiting out its Undo is carried out when the page goes.
     window.addEventListener('pagehide', function () {
+      var u = S.pendingUpDel;
+      if (u) {
+        S.pendingUpDel = null;
+        try { fetch('/api/art/uploads/' + encodeURIComponent(u.id), { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
+      }
       var p = S.pendingHistDel;
       if (!p) { return; }
       S.pendingHistDel = null;
@@ -3256,7 +3481,19 @@
       escape: handleEscape,
       refresh: refresh,
       payloadForTake: payloadForTake,
-      isOpen: isOpen
+      isOpen: isOpen,
+      animation: {
+        isOpen: isOpen,
+        tab: function () { return S.tab; },
+        repaint: function () { paintSidebar(); paintFooterActions(); },
+        repaintFoot: function () {
+          paintFooterActions();
+          if (S.tab === 'animate' && window.ArtAnimate) {
+            window.ArtAnimate.paintStage(document.querySelector('#artwork-shell .art-canvas-wrap'));
+          }
+        },
+        textLayer: animationTextLayer
+      }
     };
   }
 })();

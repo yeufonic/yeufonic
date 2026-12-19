@@ -15,11 +15,12 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import httpx
 
-from . import artwork, clicktrack, config, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import animation, artwork, clicktrack, config, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -735,6 +736,26 @@ def build_style_graph(record: dict) -> dict:
     }
 
 
+async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperature: float = 0.8,
+                     image: Path | None = None) -> str:
+    """Gemma on the engine answers a prompt (the Lyric drafts model, through ComfyUI's own text nodes), looking at a
+    picture if it is given one."""
+    graph = {
+        "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
+        "2": {"class_type": "TextGenerate", "inputs": {
+            "clip": ["1", 0], "prompt": prompt, "max_length": max_length, "thinking": False,
+            "sampling_mode": "on", "sampling_mode.temperature": temperature, "sampling_mode.top_k": 64,
+            "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05,
+            "sampling_mode.seed": int(time.time()) % 2 ** 31}},
+        "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
+    }
+    if image is not None:
+        graph["4"] = {"class_type": "LoadImage", "inputs": {"image": await _upload(image, f"gemma-{owner}-{uuid.uuid4().hex[:8]}.png")}}
+        graph["2"]["inputs"]["image"] = ["4", 0]
+    job = await _run_graph("art", owner, graph)
+    return extract_text_output(job, "TextGenerate", "PreviewAny") or ""
+
+
 # The pictures read what the engine has (FLUX.2 klein or not) from the engine client held here.
 artwork.engine_options = lambda: getattr(ENGINE, "options", None) or {}
 artwork.gemma_slow = lambda: getattr(ENGINE, "kind", "comfyui") == "comfyui" and bool(getattr(ENGINE, "shares_memory", False))
@@ -1245,6 +1266,8 @@ def fail(kind: str, ref_id: str, message: str) -> None:
                 f" (made with {custom.lstrip(', ').replace(', custom:', '; custom:')})" if custom else "")
     if kind == "art":
         artwork.STATE[ref_id] = {"state": "failed", "error": message}
+    elif kind == "animate":
+        animation.fail(ref_id, message)
     elif kind == "lyrics":
         if ref_id in LYRICS:
             LYRICS[ref_id].update({"status": "failed", "error": message})
@@ -1367,6 +1390,9 @@ async def run_job(kind: str, ref_id: str) -> None:
         return
     if kind == "art":
         await run_art(ref_id, on_gpu=True)
+        return
+    if kind == "animate":
+        await run_animation(ref_id)
         return
     if kind == "voice":
         await run_voice_train(ref_id)
@@ -2530,6 +2556,271 @@ async def _upload(path: Path, name: str) -> str:
     if not result.get("name"):
         raise RuntimeError("the engine did not accept the audio")
     return result["name"]
+
+
+# ------------------------------------------------------------ animated covers (#86)
+def can_animate() -> bool:
+    """Whether the engine has the animated-cover node (a ComfyUI engine built with it)."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("animate"))
+
+
+def can_ltx() -> bool:
+    """Whether the engine can make an animated cover with the video model (LTX-2.5 is installed)."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("ltx"))
+
+
+def start_animation(job: dict) -> None:
+    """Queue an animation behind the song work, in the GPU lane: it never runs beside a render."""
+    QUEUE.put_nowait({"kind": "animate", "id": job["id"]})
+
+
+async def cancel_animation(job_id: str) -> bool:
+    """Stop an animation: one still waiting is dropped when the lane reaches it, one running is cancelled on the
+    engine."""
+    job = animation.JOBS.get(job_id)
+    if not job or job["state"] not in ("queued", "running"):
+        return False
+    if job["state"] == "queued":
+        job.update(state="cancelled", finished=time.time())
+        return True
+    CANCELLED.add(job_id)
+    if CURRENT.get("id") == job_id and CURRENT.get("prompt_id"):
+        await ENGINE.cancel(CURRENT["prompt_id"])
+    return True
+
+
+SINGER_FRAME_AT = (1.5, 3.0, 4.5)     # seconds into a singer shot made from the picture: the next sections' starts
+
+
+async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
+    """A video model's take on the cover (LTX-2.5): the picture cropped to the format, then the stretch of the song
+    made in parts of about LTX_SEGMENT seconds, each hearing its own stretch of the take and starting from the last
+    frame of the one before, joined and scaled to the format.  Returns the silent video and what it covers."""
+    import random
+    take_id, job_id = take["id"], job["id"]
+    total = float(take.get("duration") or 0.0)
+    if total <= 0:
+        probe = await asyncio.to_thread(subprocess.run, ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                                         "-of", "default=nw=1:nk=1", str(staged)],
+                                        capture_output=True, text=True, timeout=60)
+        total = float(probe.stdout.strip() or 0)
+    start = min(animation.ltx_start(take, job, total), max(0.0, total - 2.0))
+    if job["preview"]:
+        length = 5.0
+    elif job["length"] == "clip":
+        length = float(job["clip_seconds"])
+    else:
+        length = total - start
+    length = max(2.0, min(length, total - start))
+    w, h = animation.LTX_SIZES[job["format"]]
+    out_w, out_h = animation.FORMATS[job["format"]]
+    sections = (animation.timing_of(take.get("abc")) or {}).get("sections") or []
+    lines = animation.sung_lines(take.get("abc"), library.sung_words(take.get("kind"), take.get("lyrics")))
+    plan = animation.ltx_plan(take_id, job["settings"], sections, start, length, lines)
+    parts = len(plan)
+    for i, p in enumerate(plan):
+        log.info("animation %s part %d: %.2f-%.2f s, %d frames, %s shot%s%s", job_id, i + 1, p["at"], p["until"],
+                 p["frames"], p["camera"], ", afresh" if p["new"] else "", f', sung: "{p["sung"]}"' if p.get("sung") else "")
+    seed = random.randint(1, 2 ** 31)
+    enhance = bool(job["settings"].get("ltx_enhance")) and artwork.gemma_ready()
+
+    async def picture(i: int, n) -> str:
+        """A new shot's picture (the singer picture, an earlier cover, or the cover), cropped to the format and sent
+        to the engine."""
+        out = work / f"start{i}.png"
+        src = animation.singer_picture(take_id, job["settings"]) if n == "singer" else \
+            animation.picture_for_cue(take_id, None if n == "none" else n)      # "none": unused, the graph wants one
+        # The singer's picture is cut nearer its top where it is taller than the video, so a portrait keeps the face.
+        top = "(ih-oh)/4" if n == "singer" else "(ih-oh)/2"
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
+                                                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                                                 f"crop={w}:{h}:(iw-ow)/2:{top}",
+                                                 str(out)], check=True, capture_output=True, timeout=60)
+        return await _upload(out, f"ltx-{token}-s{i}.png")
+
+    clips: list[Path] = []
+    last: dict[str, str] = {}      # each camera's last frame, on the engine
+    # Where the singer starts afresh (a new section): the singer picture the first time, then frames taken early in
+    # that shot, one a section, then the picture again.  Starting every section from the same picture showed the
+    # same pose again and again; a frame from a shot made from the picture itself is one step from it, early in the
+    # shot before LTX has drifted the face.
+    singer_starts: list[Path] = []
+    for i, part in enumerate(plan):
+        from_picture = False
+        if part["new"] and part["picture"] == "singer" and singer_starts:
+            frame = singer_starts.pop(0)
+            image = await _upload(frame, f"ltx-{token}-f{i}.png")
+            log.info("animation %s part %d: the singer starts from a frame of an earlier shot", job_id, i + 1)
+        elif part["new"] or part["camera"] not in last:
+            image = await picture(i, part["picture"] if part["new"] else None)
+            from_picture = part["new"] and part["picture"] == "singer"
+        else:
+            image = last[part["camera"]]
+        seconds = part["frames"] / animation.LTX_FPS
+        wav = work / f"a{i}.wav"
+        # -t after the input: it limits what is written, so apad (silence past the song's end) stops there
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{part['audio_at']:.3f}",
+                                                 "-i", str(staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
+                                                 "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
+        audio = await _upload(wav, f"ltx-{token}-{i}.wav")
+        graph = animation.ltx_graph(image, audio, part["prompt"], w, h, part["frames"], seed + i, f"ltx-{token}-{i}",
+                                    enhance=enhance, words_only=part["picture"] == "none")
+        job["stage"] = f"Making part {i + 1} of {parts}" if parts > 1 else "Making the video"
+        job["parts_done"], job["parts"] = i, parts      # for the job pill: "3/10"
+
+        async def watch(i: int = i) -> None:
+            while True:
+                await asyncio.sleep(0.7)
+                rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
+                frac = rec.get("frac") or 0.0
+                job["progress"] = round(0.03 + 0.92 * (i + min(frac, 1.0)) / parts, 3)
+
+        watcher = asyncio.create_task(watch())
+        try:
+            result = await _run_graph("animate", job_id, graph)
+        finally:
+            watcher.cancel()
+        if enhance:
+            part["enhanced"] = extract_text_output(result, "PreviewAny") or ""
+            log.info("animation %s part %d: the enhancer wrote: %s", job_id, i + 1, part["enhanced"])
+        outs = _outputs_of(result, ("YeufonicSaveClip",))
+        video = next((o["videos"][0] for o in outs if o.get("videos")), None)
+        end_frame = next((o["images"][0] for o in outs if o.get("images")), None)
+        if not video or not end_frame:
+            raise RuntimeError("the engine made no video")
+        clip = work / f"c{i}.mp4"
+        await ENGINE.download(video, clip)
+        clips.append(clip)
+        if from_picture:
+            seconds_made = part["frames"] / animation.LTX_FPS
+            for k, at in enumerate(t for t in SINGER_FRAME_AT if t < seconds_made - 1.0):
+                grab = work / f"f{i}-{k}.png"
+                done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
+                                                                "-i", str(clip), "-frames:v", "1", str(grab)],
+                                               capture_output=True, timeout=60)
+                if done.returncode == 0 and grab.is_file():
+                    singer_starts.append(grab)
+        if any(not q["new"] and q["camera"] == part["camera"] for q in plan[i + 1:]):
+            frame = work / f"l{i}.png"
+            await ENGINE.download(end_frame, frame)
+            last[part["camera"]] = await _upload(frame, f"ltx-{token}-l{i}.png")
+        _drop_engine_output(video)
+        _drop_engine_output(end_frame)
+
+    # Joined: a part that carries on starts on the frame the one before ended on, so that frame is dropped (a new
+    # scene keeps all of its own); held on its last frame to the full length, and scaled to the format.
+    job["stage"] = "Adding the sound"
+    silent = work / "silent.mp4"
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for c in clips:
+        cmd += ["-i", str(c)]
+    chains = []
+    for i in range(len(clips)):
+        trim = "" if plan[i]["new"] else "trim=start_frame=1,"
+        chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
+    joined = "".join(f"[v{i}]" for i in range(len(clips)))
+    graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
+        f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,fps={animation.LTX_FPS}[out]"
+    cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "medium",
+            "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
+    await asyncio.to_thread(subprocess.run, cmd, check=True, capture_output=True, timeout=1800)
+    return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
+                    "enhanced": enhance,
+                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "camera", "new", "prompt", "sung", "enhanced") if k in p}
+                             for p in plan]}
+
+
+async def _picture_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict, dict]:
+    """The cover moved by the animation node: its silent video, what it made (start, length) and the engine's item."""
+    take_id, job_id = take["id"], job["id"]
+    uploaded = {"audio": await _upload(staged, f"anim-{token}.flac"), "pictures": []}
+    for i, pic in enumerate(animation.picture_paths(take_id, job["settings"])):
+        uploaded["pictures"].append(await _upload(pic, f"anim-{token}-{i}.png"))
+    if animation.text_path(take_id).is_file():
+        uploaded["text"] = await _upload(animation.text_path(take_id), f"anim-{token}-text.png")
+    spec = animation.spec_for(job, dict(take), uploaded)
+    graph = {"1": {"class_type": animation.NODE, "inputs": {"spec": json.dumps(spec)}}}
+    job["stage"] = "Waiting for the GPU"
+
+    async def watch() -> None:
+        while True:
+            await asyncio.sleep(0.7)
+            rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
+            if rec.get("value") is not None:
+                job["progress"] = round(0.03 + 0.9 * (rec.get("frac") or 0.0), 3)
+                job["stage"] = "Drawing the frames"
+            elif CURRENT.get("prompt_id"):
+                job["stage"] = "Reading the beat and the depth"
+
+    watcher = asyncio.create_task(watch())
+    try:
+        result = await _run_graph("animate", job_id, graph)
+    finally:
+        watcher.cancel()
+    outs = _outputs_of(result, (animation.NODE,))
+    item = next((o["videos"][0] for o in outs if o.get("videos")), None)
+    made = next((json.loads(o["animation"][0]) for o in outs if o.get("animation")), {})
+    if not item:
+        raise RuntimeError("the engine made no video")
+    job["stage"] = "Adding the sound"
+    silent = work / "silent.mp4"
+    await ENGINE.download(item, silent)
+    return silent, made, item
+
+
+async def run_animation(job_id: str) -> None:
+    job = animation.JOBS.get(job_id)
+    if not job or job["state"] != "queued":
+        return   # cancelled while it waited
+    take_id = job["take_id"]
+    take = one("SELECT id, title, kind, lyrics, abc, audio_path, end_fade, duration FROM takes WHERE id = ?", (take_id,))
+    if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
+        animation.fail(job_id, "the take has no audio")
+        return
+    job.update(state="running", started=time.time(), progress=0.01, stage="Sending it to the engine")
+    token = job_id
+    config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="anim-", dir=config.WORK_DIR))
+    item = None
+    try:
+        staged = work / "audio.flac"
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", take["audio_path"], "-vn",
+                                                 "-map_metadata", "-1", "-c:a", "flac", str(staged)],
+                                check=True, capture_output=True, timeout=600)
+        if job["settings"].get("engine") == "ltx":
+            silent, made = await _ltx_video(job, dict(take), staged, work, token)
+        else:
+            silent, made, item = await _picture_video(job, dict(take), staged, work, token)
+        name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
+        dest_dir = animation.folder(take_id)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / f"{name}.mp4"
+        partial = dest_dir / f"{name}.part.mp4"
+        start, length = float(made.get("start") or 0.0), float(made.get("length") or 0.0)
+        whole = job["length"] == "full" and not job["preview"]
+        await asyncio.to_thread(library.animation_copy, silent, Path(take["audio_path"]), partial, take["title"] or "",
+                                library.sung_words(take["kind"], take["lyrics"]), start, length, whole,
+                                float(take["end_fade"]) if take["end_fade"] else None)
+        partial.replace(dest)
+        (dest_dir / f"{name}.json").write_text(json.dumps({
+            "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
+            "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
+            "made": time.time(), "engine": made}), encoding="utf-8")
+        job.update(state="done", progress=1.0, finished=time.time(), stage=None,
+                   result={"name": name, "start": start, "seconds": length})
+        log.info("Animated '%s' (%s, %s) in %s", take["title"] or take_id, job["format"],
+                 "preview" if job["preview"] else job["length"], took(time.time() - job["started"]))
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        message = "cancelled" if str(exc) == "cancelled" else str(exc)
+        log.warning("Animating take %s failed: %s", take_id, message)
+        job.update(state="cancelled" if message == "cancelled" else "failed", error=None if message == "cancelled" else message,
+                   finished=time.time(), stage=None)
+    finally:
+        if item:
+            _drop_engine_output(item)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 # ------------------------------------------------------------ stems on the GPU
@@ -3703,6 +3994,8 @@ def unload_when_idle(kind: str = "") -> bool:
         return False
     if kind == "art":   # the next picture goes only when no song is waiting or under way (next_gpu_job)
         return not (ART_WAITING and QUEUE.empty() and not songs_in_flight())
+    if kind == "animate":   # the video model (LTX-2.5) is larger than the card: left loaded, it holds the card idle
+        return QUEUE.empty()
     wanted = ENGINE.shares_memory if setting == "auto" else setting in ("1", "true", "yes", "on")
     return wanted and QUEUE.empty() and not ART_WAITING
 

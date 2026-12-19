@@ -33,6 +33,8 @@ services:
       YEUFONIC_APP_URL: http://127.0.0.1:${APP_PORT:-8090}
       # Optional extra ComfyUI flags (e.g. COMFY_ARGS=--lowvram, from fetch-models.sh --low-vram).
       COMFY_ARGS: "${COMFY_ARGS:-}"
+      # The GPU's video encoder too (NVENC), for animated covers; without it they are encoded on the CPU.
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
     # Localhost only, for debugging and for the optional ComfyUI UI.  The app
     # reaches the engine by service name over the compose network.
     ports:

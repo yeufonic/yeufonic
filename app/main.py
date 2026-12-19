@@ -23,6 +23,7 @@ import logging
 import mimetypes
 import os
 import re
+import base64
 import shutil
 import subprocess
 import tempfile
@@ -46,7 +47,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, animation, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -1683,6 +1684,10 @@ def _job_title(kind: str, ref_id: str) -> str | None:
     if kind == "art":
         row = one("SELECT title FROM takes WHERE id = ?", (ref_id,))
         return f"Picture: {row['title']}" if row else None
+    if kind == "animate":
+        job = animation.JOBS.get(ref_id)
+        row = one("SELECT title FROM takes WHERE id = ?", (job["take_id"],)) if job else None
+        return row["title"] if row else None
     if kind == "voice":
         voice = persona.one(ref_id)
         return voice["name"] if voice else None   # the job's own label says it is a voice
@@ -1786,6 +1791,9 @@ def queue_view() -> list[dict]:
             row = one("SELECT title, transcribe_state AS status FROM sources WHERE id = ?", (job["id"],))
         elif job["kind"] == "art":
             row = {"title": _job_title("art", job["id"]), "status": artwork.info(job["id"])["state"]}
+        elif job["kind"] == "animate":
+            anim = animation.JOBS.get(job["id"])
+            row = {"title": _job_title("animate", job["id"]), "status": anim["state"]} if anim else None
         elif job["kind"] == "voice":
             voice = persona.one(job["id"])
             row = {"title": _job_title("voice", job["id"]),
@@ -2072,6 +2080,10 @@ def _state_payload() -> dict:
         elif current.get("stage"):
             current["label"] = _stage_label_for(CURRENT.get("kind"), current["stage"])
         current["title"] = _job_title(CURRENT["kind"], CURRENT["id"])
+        if CURRENT["kind"] == "animate":      # the video model's parts, each its own engine job: how many are made
+            anim = animation.JOBS.get(CURRENT["id"]) or {}
+            if (anim.get("parts") or 0) > 1:
+                current["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
     elif jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
         stg = jobs.CURRENT_IDENTITY.get("stage") or "Preparing recording"
@@ -3437,8 +3449,66 @@ async def upload_take_art(take_id: str, image: UploadFile = File(...)) -> dict:
     data = await image.read()
     try:
         await asyncio.to_thread(artwork.save_upload, take_id, data)
+        await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")     # for any take, later
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    return artwork.info(take_id)
+
+
+@app.get("/api/art/uploads")
+def art_uploads() -> dict:
+    """Every picture uploaded, for any take."""
+    return {"items": artwork.list_pool()}
+
+
+@app.post("/api/art/uploads")
+async def add_art_upload(image: UploadFile = File(...)) -> dict:
+    """A picture added to the uploads without changing any cover (the Storyboard's singer)."""
+    data = await image.read()
+    try:
+        pool_id = await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"id": pool_id, "items": artwork.list_pool()}
+
+
+@app.get("/api/art/uploads/{pool_id}.png")
+def art_upload_png(pool_id: str, v: str | None = None) -> FileResponse:
+    path = artwork.pool_path(pool_id)
+    if not path:
+        raise HTTPException(404, "no such upload")
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=31536000, immutable" if v else "no-cache"})
+
+
+@app.get("/api/art/uploads/{pool_id}.thumb")
+def art_upload_thumb(pool_id: str, v: str | None = None) -> FileResponse:
+    path = artwork.pool_path(pool_id)
+    thumb = path.with_suffix(".thumb") if path else None
+    if not thumb or not thumb.is_file():
+        raise HTTPException(404, "no such upload")
+    kind = "image/webp" if thumb.read_bytes()[:4] == b"RIFF" else "image/png"
+    return FileResponse(thumb, media_type=kind, headers={"Cache-Control": "max-age=31536000, immutable" if v else "no-cache"})
+
+
+@app.delete("/api/art/uploads/{pool_id}")
+def delete_art_upload(pool_id: str) -> dict:
+    if not artwork.delete_from_pool(pool_id):
+        raise HTTPException(404, "no such upload")
+    return {"items": artwork.list_pool()}
+
+
+@app.post("/api/takes/{take_id}/art/uploads/{pool_id}")
+async def use_art_upload(take_id: str, pool_id: str) -> dict:
+    """An uploaded picture as this take's cover, the previous one kept in its history."""
+    if not one("SELECT id FROM takes WHERE id = ?", (take_id,)):
+        raise HTTPException(404, "no such take")
+    if artwork.busy(take_id):
+        raise HTTPException(409, "this take's picture is being made")
+    path = artwork.pool_path(pool_id)
+    if not path:
+        raise HTTPException(404, "no such upload")
+    await asyncio.to_thread(artwork.save_upload, take_id, path.read_bytes())
+    os.utime(path)          # used: to the front
     return artwork.info(take_id)
 
 
@@ -3491,6 +3561,222 @@ def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
     if not path.exists():
         raise HTTPException(404, "no picture")
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": caching})
+
+
+# ---------------------------------------------------------------- animated covers (#86)
+
+class AnimationRenderIn(BaseModel):
+    preview: bool = False
+    format: str = Field("square", pattern="^(square|vertical|landscape)$")
+    length: str = Field("full", pattern="^(full|clip)$")
+    clip_seconds: int = Field(30, ge=5, le=180)
+    start: float | None = Field(None, ge=0)
+    settings: dict[str, Any] | None = None
+    text_png: str | None = Field(None, max_length=30_000_000)   # the cover's text as the studio draws it, a data URL
+    box: list[float] | None = None
+
+
+def _animation_take(take_id: str):
+    take = one("SELECT id, title, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    return take
+
+
+@app.get("/api/takes/{take_id}/animation")
+def take_animation(take_id: str) -> dict:
+    """The take's animated cover: whether it can be made here, its settings, the videos kept and any job."""
+    take = _animation_take(take_id)
+    has_picture = artwork.png_path(take_id).exists()
+    timing = animation.timing_of(take["abc"])
+    history = [{"id": h["id"], "v": h.get("v"), "digest": h.get("digest")} for h in artwork.list_history(take_id)] \
+        if has_picture else []
+    return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
+            "has_picture": has_picture, "settings": animation.load_settings(take_id), "defaults": animation.DEFAULTS,
+            "renders": animation.renders(take_id), "job": animation.job_for(take_id),
+            "ltx": jobs.can_ltx(), "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
+            "ltx_enhancer": artwork.gemma_ready(),
+            "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
+            "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
+            "cover_digest": (artwork._sha256_file(artwork.png_path(take_id)) or "")[:16] if has_picture else "",
+            "duration": take["duration"],
+            "timing": {k: timing.get(k) for k in ("bpm", "beats_per_bar", "bars", "sections")} if timing else None,
+            "formats": {k: list(v) for k, v in animation.FORMATS.items()}, "clip_seconds": list(animation.CLIP_SECONDS)}
+
+
+def _preview_info(take_id: str) -> dict | None:
+    for fmt in animation.FORMATS:
+        p = animation.folder(take_id) / f"{fmt}-preview.mp4"
+        if p.exists():
+            try:
+                made_from = json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("stamp")
+            except (OSError, ValueError):
+                made_from = None
+            return {"name": f"{fmt}-preview", "format": fmt, "v": p.stat().st_mtime_ns,
+                    "stale_picture": made_from != animation.picture_stamp(take_id)}
+    return None
+
+
+@app.put("/api/takes/{take_id}/animation/settings")
+def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
+    _animation_take(take_id)
+    return {"settings": animation.save_settings(take_id, body)}
+
+
+class StorylineIn(BaseModel):
+    text: str = ""
+    singer: str | None = None      # the singer picture chosen on the page, which may not be saved yet
+    board: dict[str, Any] | None = None     # the Storyboard window's choices, for the storyline to follow
+
+
+class AnimationPlanIn(BaseModel):
+    settings: dict[str, Any] = {}
+
+
+@app.post("/api/takes/{take_id}/animation/plan")
+def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
+    """The shots a whole-song video from the video model would be made in, for these (perhaps unsaved) settings: the
+    sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
+    _animation_take(take_id)
+    take = one("SELECT kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
+    settings = animation.clean_settings(body.settings)
+    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 30)
+    lines = animation.sung_lines(take["abc"], library.sung_words(take["kind"], take["lyrics"]))
+    cues = animation.cue_sections(sections, total)
+    for c in cues:
+        c["sung"] = bool(lines and animation.sung_in(c["start"], c["end"], lines))
+    plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines)
+    return {"sections": cues,
+            "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new")} for p in plan]}
+
+
+@app.post("/api/takes/{take_id}/animation/storyline")
+async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
+    """An LLM writes the video model's description as a storyline: the scene, then a cue for each section of the
+    score.  Gemma on the engine where it is installed, else the external LLM.  Starts from what is in the box (its
+    ideas kept), else the picture's own description."""
+    _animation_take(take_id)
+    gemma = artwork.gemma_ready()
+    if not gemma and not llm.is_external_enabled():
+        raise HTTPException(400, "a storyline is written by Gemma (the Lyric drafts install option) or the external LLM, and neither is set up")
+    take = one("SELECT title, style, kind, lyrics, abc, duration FROM takes WHERE id = ?", (take_id,))
+    sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    cues = animation.cue_sections(sections, float(take["duration"] or 0) or (sections[-1]["start"] + 30 if sections else 0))
+    if not cues:
+        raise HTTPException(400, "this take's score names no sections to write a storyline over")
+    base, _ = animation.parse_cues(body.text or "", sections)
+    # from the Storyboard window the place comes apart, with the other choices: the scene is the picture's own
+    scene = (base if not body.board else "") or animation.ltx_prompt(take_id, {})
+    words = library.sung_words(take["kind"], take["lyrics"])
+    lines = animation.sung_lines(take["abc"], words)
+    if lines:
+        for c in cues:
+            c["sung"] = bool(animation.sung_in(c["start"], c["end"], lines))
+    # Gemma looks at the singer picture (the cover unless another is chosen), so the singer is described as they are
+    settings = animation.load_settings(take_id)
+    if body.singer is not None:
+        settings = animation.clean_settings({**settings, "ltx_singer": body.singer})
+    shown = animation.singer_picture(take_id, settings) if gemma else None
+    seen = ("the singer" if settings.get("ltx_singer") else "the cover, showing the singer") if shown else ""
+    board = animation.clean_board(body.board) if body.board else None
+    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen,
+                                    board)
+    try:
+        if gemma:
+            if jobs.songs_in_flight():
+                raise HTTPException(409, "a song is being made right now: wait for it to finish")
+            text = llm.tidy_storyline(await jobs.gemma_text(take_id, request, max_length=2048, temperature=0.8,
+                                                            image=shown if shown and shown.is_file() else None))
+            writer = "Gemma"
+        else:
+            text = await llm.video_storyline(request)
+            writer = "external LLM"
+    except HTTPException:
+        raise
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so Gemma stopped: try again when it is made") from exc
+    except Exception as exc:  # noqa: BLE001
+        if not gemma:
+            llm.record_alert_from_exception(exc)
+        raise HTTPException(502, f"the storyline could not be written: {exc}") from exc
+    found = animation.parse_cues(text, sections)[1]
+    if not found:
+        log.warning("Storyline for take %s by %s had no section cues: %r", take_id, writer, text[:200])
+        raise HTTPException(502, "the reply had no section cues; try again")
+    log.info("Storyline for '%s' written by %s (%d cues)", take["title"] or take_id, writer, len(found))
+    # for the Storyboard window: the place, the singer and each section's line, apart
+    base_text, _ = animation.parse_cues(text, sections)
+    lines_of = {}
+    for line in text.splitlines():
+        m = animation.CUE_SECTION_RE.match(line)
+        if m and any(c["cue"] == m.group(1).strip().lower() for c in cues):
+            said = m.group(4).strip()
+            late = animation.CUE_NEW_AFTER_RE.match(said)
+            lines_of[m.group(1).strip().lower()] = (late.group(2) if late else said).strip()
+    fill = {"place": base_text.splitlines()[0].strip() if base_text.strip() else "",
+            "singer": animation.singer_of(text), "sections": lines_of}
+    return {"text": text, "cues": len(found), "writer": writer, "fill": fill}
+
+
+@app.post("/api/takes/{take_id}/animation/render")
+def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
+    """Queue a preview (a few seconds, small) or a video of the take's animated cover, in the GPU lane."""
+    _animation_take(take_id)
+    if not artwork.png_path(take_id).exists():
+        raise HTTPException(409, "this take has no picture to animate")
+    if not jobs.can_animate():
+        raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine, rebuilt with this version")
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's animation is already being made")
+    settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
+    if settings.get("engine") == "ltx" and not jobs.can_ltx():
+        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the engine")
+    png = None
+    if body.text_png:
+        try:
+            png = base64.b64decode(body.text_png.split(",", 1)[-1], validate=False)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, "the text picture could not be read") from exc
+    try:
+        animation.save_text(take_id, png, body.box)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    # A preview starts where asked, else where the clip would (the node finds the loudest stretch).
+    job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
+                            clip_seconds=float(body.clip_seconds), start=body.start, settings=settings)
+    jobs.start_animation(job)
+    return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/cancel")
+async def cancel_animation(take_id: str) -> dict:
+    job = animation.job_for(take_id)
+    if not job or not await jobs.cancel_animation(job["id"]):
+        raise HTTPException(409, "nothing is being made for this take")
+    return {"job": animation.job_for(take_id)}
+
+
+@app.get("/api/takes/{take_id}/animation/{name}.mp4")
+def animation_file(take_id: str, name: str, download: bool = False) -> FileResponse:
+    if not animation.RENDER_NAME_RE.match(name):
+        raise HTTPException(404, "no such video")
+    path = animation.folder(take_id) / f"{name}.mp4"
+    if not path.is_file():
+        raise HTTPException(404, "no such video")
+    take = _animation_take(take_id)
+    safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
+    return FileResponse(path, media_type="video/mp4", filename=f"{safe} ({name}).mp4",
+                        content_disposition_type="attachment" if download else "inline",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.delete("/api/takes/{take_id}/animation/{name}")
+def delete_animation(take_id: str, name: str) -> dict:
+    _animation_take(take_id)
+    if not animation.delete_render(take_id, name):
+        raise HTTPException(404, "no such video")
+    return {"renders": animation.renders(take_id)}
 
 
 @app.delete("/api/takes/{take_id}/art")
@@ -7177,11 +7463,12 @@ def _click_style() -> dict:
     return {"accents": setting_value("audio.click_accents") == "on", "subdivide": subdivide}
 
 
-def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None) -> None:
+def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None,
+               animated: bool = False) -> None:
     """The file a Save hands over: the audio in an audio format with its tags, the video with the take's
-    picture, or a beat-tracked click track MP3.  `deep` is a 24-bit source (the rack's mastered render), which a WAV
-    keeps rather than being cut to 16 bits; a FLAC follows its source's depth by itself.  Raises HTTPException 409
-    for a video of a take with no picture."""
+    picture (or animated cover), or a beat-tracked click track MP3.  `deep` is a 24-bit source (the rack's mastered
+    render), which a WAV keeps rather than being cut to 16 bits; a FLAC follows its source's depth by itself.  Raises
+    HTTPException 409 for a video of a take with no picture."""
     if fmt == CLICK_FORMAT:
         try:
             hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
@@ -7190,6 +7477,12 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
             raise HTTPException(400, str(exc)) from None
         return
     words = library.sung_words(take["kind"], take["lyrics"])
+    if fmt == VIDEO_FORMAT and animated:
+        made = animation.full_render(take_id)
+        if not made:
+            raise HTTPException(409, "this take has no animation yet: make one in the Artwork studio's Animate tab")
+        shutil.copyfile(made, out)
+        return
     if fmt == VIDEO_FORMAT:
         shown = artwork.shown_path(take_id, take["parent_id"])   # the picture its card shows
         if not shown:
@@ -7375,6 +7668,7 @@ class PrepareDownloadIn(BaseModel):
     recipe: bool = False
     recording: bool = False
     click: bool = False
+    animated: bool = False   # a video: the take's animated cover (its newest whole-song one) in place of the still
 
 
 @app.post("/api/takes/{take_id}/prepare-download")
@@ -7384,7 +7678,7 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
     take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, duration, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
-    if fmt == VIDEO_FORMAT and not artwork.shown_path(take_id, take["parent_id"]):
+    if fmt == VIDEO_FORMAT and not artwork.shown_path(take_id, take["parent_id"]) and not body.animated:
         raise HTTPException(409, "this take has no picture, so there is no video to make")
     now = time.time()
     for token, old in list(_DOWNLOADS.items()):        # ones never fetched go after an hour
@@ -7411,9 +7705,10 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
 
     async def make() -> None:
         try:
+            use_anim = bool(body.animated and fmt == VIDEO_FORMAT)
             if click_out is not None:
                 await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False,
-                                        lambda f: progress(0.55 * f))
+                                        lambda f: progress(0.55 * f), use_anim)
                 hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
                 try:
                     await asyncio.to_thread(clicktrack.write_click_mp3, Path(take["audio_path"]), click_out,
@@ -7422,7 +7717,8 @@ async def prepare_download(take_id: str, body: PrepareDownloadIn) -> dict:
                 except clicktrack.ClickTrackError as exc:
                     raise HTTPException(400, str(exc)) from None
             else:
-                await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress)
+                await asyncio.to_thread(_save_copy, take_id, take, Path(take["audio_path"]), out, fmt, False, progress,
+                                        use_anim)
             entry.update(state="done", progress=1.0)
         except HTTPException as exc:
             out.unlink(missing_ok=True)

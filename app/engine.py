@@ -165,6 +165,8 @@ JOB_KINDS = [
     ("Yue2Separate", "separate"),
     ("Yue2Hear", "hear"),
     ("Yue2Align", "align"),
+    ("YeufonicAnimate", "animate"),
+    ("YeufonicSaveClip", "animate"),
     ("TextGenerate", "text"),
 ]
 APP_CLIENT_PREFIX = "yeufonic-"
@@ -484,6 +486,11 @@ class Engine:
                         "separate_models": list(combo_options(info, "Yue2Separate", "model")),
                         "hear": "Yue2Hear" in info,
                         "align": "Yue2Align" in info,
+                        "animate": "YeufonicAnimate" in info,
+                        # The video model (LTX-2.5) for animated covers: its model is here and the engine can save it.
+                        "ltx": ("ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" in unets
+                                and "LTXVAudioVAEEncode" in info and "LTXVDualCFGGuider" in info
+                                and "YeufonicSaveClip" in info),
                         # Lyrics are optional: without Gemma or the node, the button is greyed out.
                         "lyrics": "TextGenerate" in info and config.LYRICS_MODEL in text_models,
                         "instrumental": config.INSTRUMENTAL_LORA in loras,
