@@ -564,69 +564,74 @@ def singer_of(text: str) -> str:
 # nothing, LTX keeps a singer standing still, smiling.
 SINGER_MOVES = {
     "still": {
-        "calm": ["standing still, only the head and shoulders moving a little with the music. The camera holds steady",
-                 "standing still, the eyes closing on the long notes. The camera pushes in very slowly"],
-        "full": ["standing still, singing out, the head lifting on the long notes. The camera holds steady",
-                 "standing still, one hand rising a little with the music. The camera pushes in very slowly"],
+        "calm": ["standing still, only the head and shoulders moving naturally with the music. The camera holds steady at the same distance",
+                 "standing still, blinking and breathing naturally between phrases, tilting the head gently with the melody. The camera holds steady without zooming in"],
+        "full": ["standing still, singing out with feeling, the head lifting gently on the long notes. The camera holds steady at the same distance",
+                 "standing still, one hand rising softly with the music, eyes engaged with the lens. The camera holds steady without zooming in"],
     },
     "sway": {
-        "calm": ["swaying gently to the music, the head tilting, hair stirring. The camera drifts slowly",
-                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
-        "full": ["swaying with the beat, the shoulders and arms moving. The camera drifts slowly round in a small arc",
-                 "turning a little to one side and back with the music, hair swinging. The camera sways gently, handheld"],
+        "calm": ["swaying gently to the music, the head tilting subtly, hair stirring. The camera drifts slowly sideways at the same distance",
+                 "glancing slightly aside and back into the lens, the shoulders swaying with the beat. The camera drifts gently sideways without zooming in"],
+        "full": ["swaying with the beat, the shoulders and arms moving naturally. The camera arcs slowly at the same distance",
+                 "turning slightly to one side and back with the music, hair stirring. The camera sways gently, handheld, keeping the same distance"],
     },
     "move": {
-        "calm": ["swaying gently to the music, the head tilting and the shoulders moving, hair stirring. The camera "
-                 "drifts slowly round in a small arc",
-                 "walking slowly forward through the scene. The camera glides back ahead of the singer",
-                 "one hand rising slowly to the chest and falling again, the head turning a little from side to side. "
-                 "The camera pushes in slowly",
-                 "glancing away and back into the lens, the body swaying with the beat. The camera drifts gently sideways"],
-        "full": ["moving with the beat, the shoulders and arms swaying, one hand reaching out towards the camera. The "
-                 "camera circles slowly",
-                 "striding forward through the scene, singing out. The camera tracks back in front of the singer",
-                 "the head lifting on the long notes and coming back to the camera, both arms opening wide. The camera "
-                 "rises slowly",
-                 "turning a little to one side and back with the music, hair and clothes swinging. The camera sways "
-                 "gently, handheld"],
+        "calm": ["swaying gently to the music, the head tilting and the shoulders moving, hair stirring. The camera drifts slowly round in a small arc at the same distance",
+                 "leaning gently with the phrasing, shoulders and head moving naturally. The camera eases back very slightly",
+                 "one hand rising slowly and falling again, the head turning a little from side to side. The camera holds steady at the same distance",
+                 "glancing slightly aside and back into the lens, the body swaying with the beat. The camera drifts gently sideways without zooming in"],
+        "full": ["moving with the beat, the shoulders and arms swaying, one hand gesturing softly with the music. The camera arcs slowly at the same distance",
+                 "singing out expressively with the rhythm, shoulders and head moving freely. The camera eases back gently",
+                 "the head lifting on the long notes and coming back to the camera, shoulders opening with the melody. The camera holds steady at the same distance",
+                 "turning slightly to one side and back with the music, hair stirring. The camera sways gently, handheld, keeping the same distance"],
     },
     "dance": {
-        "calm": ["moving softly to the rhythm, the hips and shoulders swaying, the hands drifting. The camera drifts "
-                 "with the singer",
-                 "stepping slowly from side to side with the beat, the arms loose. The camera glides alongside"],
-        "full": ["dancing freely to the beat, the arms and hips moving, coming back round to face the camera. The "
-                 "camera moves with the dance, handheld",
-                 "dancing forward towards the camera, hair swinging, the arms rising. The camera tracks back",
-                 "spinning once and landing facing the camera, singing out. The camera circles quickly"],
+        "calm": ["moving softly to the rhythm, the shoulders swaying, the hands drifting. The camera drifts steadily alongside at the same distance",
+                 "stepping gently from side to side with the beat, the arms loose. The camera glides alongside without zooming in"],
+        "full": ["dancing freely to the beat, the shoulders and arms moving with the groove, facing the camera. The camera moves with the dance at a steady distance",
+                 "moving energetically with the rhythm, hair stirring, arms lifting with the hook. The camera tracks back slightly",
+                 "turning slightly with the beat and landing facing the camera, singing out. The camera arcs smoothly at the same distance"],
     },
 }
 SINGER_FRAMES = {"close": ("head-and-shoulders", "head-and-shoulders"), "waist": ("waist-up", "waist-up"),
                  "mixed": ("head-and-shoulders", "waist-up")}
 SINGER_FACES = {
     "heartfelt": "The expression is serious and heartfelt, lost in the song, and does not smile.",
-    "tender": "The expression is tender and soft, the eyes half closing on the long notes, and does not smile.",
+    "tender": "The expression is tender and soft, eyes engaged with the camera, and does not smile.",
     "joyful": "The expression is joyful and bright, smiling between the lines.",
     "fierce": "The expression is fierce and intense, singing with force.",
 }
 
 
 def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, perf: str = "move",
-                  expr: str = "heartfelt", frame: str = "mixed") -> str:
+                  expr: str = "heartfelt", frame: str = "mixed", has_portrait: bool = False) -> str:
     """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
     of the performance and the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves
-    them out)."""
+    them out). When `has_portrait` is True, respect the reference portrait's framing, identity and attire."""
     who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
     sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
     ways = SINGER_MOVES.get(perf, SINGER_MOVES["move"])["full" if full else "calm"]
     how = ways[move % len(ways)]
-    shot = SINGER_FRAMES.get(frame, SINGER_FRAMES["mixed"])[1 if full else 0]
-    return (f"A {shot} shot of the singer facing the camera. {who} {sings}, the mouth moving clearly with every word, "
-            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])} {SINGER_SKIN}")
+    if has_portrait:
+        opening = {
+            "close": "Keeping the close framing of the reference image without zooming closer, the singer faces the camera.",
+            "waist": "Keeping the medium framing of the reference image without zooming in, the singer faces the camera.",
+        }.get(frame, "Keeping the framing of the reference image without zooming in, the singer faces the camera.")
+        lock = SINGER_PORTRAIT_LOCK
+    else:
+        shot = SINGER_FRAMES.get(frame, SINGER_FRAMES["mixed"])[1 if full else 0]
+        opening = f"A {shot} shot of the singer facing the camera."
+        lock = SINGER_SKIN
+    return (f"{opening} {who} {sings}, the mouth moving clearly with every word, "
+            f"{how}, the face always in view. {SINGER_FACES.get(expr, SINGER_FACES['heartfelt'])} {lock}")
 
 
-# LTX smooths a real face shot by shot, younger and softer-skinned: said in the singer's own words what to keep
-SINGER_SKIN = ("The face keeps the exact age, lines and natural skin texture of the first frame, as in an unretouched "
-               "photograph.")
+# LTX smooths a real face and drifts attire shot by shot: tell it explicitly what stays locked to the reference frame.
+SINGER_SKIN = ("Keep the exact same person, facial features, age, lines, natural skin texture, hair and clothing of the "
+               "first frame unchanged throughout the shot, as in an unretouched photograph, without zooming closer.")
+SINGER_PORTRAIT_LOCK = ("Keep the exact same person, facial features, age, lines, natural skin texture, hairstyle, "
+                        "clothing, collar, lighting and background of the reference image unchanged throughout the "
+                        "shot, as in an unretouched photograph, without zooming closer.")
 
 
 STORY_PEOPLE = {
@@ -906,12 +911,33 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         mid = (pc["at"] + pc["until"]) / 2
         pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
     away: set[int] = set()
-    for sec in {pc["section"] for pc in pieces}:
-        sung = [i for i, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]]
-        if cutaways == "some" and len(sung) >= 3:
-            away.add(sung[-2])
-        elif cutaways == "many":
-            away.update(sung[1::2])
+    if cutaways in ("some", "many"):
+        # Enforce a natural music-video editing rhythm across the whole song (including across section boundaries):
+        # - "some": at most 2 consecutive singer shots (~12-16 s) before cutting away to the story scene.
+        # - "many": at most 1 singer shot at a time, alternating singer and cutaway on sung stretches.
+        # Prefer landing fresh on the singer right on beat 1 of a chorus/bridge/hook by cutting away just before it.
+        max_consec = 1 if cutaways == "many" else 2
+        chorus_first_sung: set[int] = set()
+        for sec in full_sections:
+            first_i = next((idx for idx, pc in enumerate(pieces) if pc["section"] == sec and pc["sung"]), None)
+            if first_i is not None:
+                chorus_first_sung.add(first_i)
+        consec_singer = 0
+        for idx, pc in enumerate(pieces):
+            if not pc["sung"]:
+                consec_singer = 0
+                continue
+            if consec_singer >= max_consec:
+                if (idx in chorus_first_sung and idx > 0 and pieces[idx - 1]["sung"]
+                        and (idx - 1) not in away and (idx - 1) not in chorus_first_sung):
+                    away.add(idx - 1)
+                    consec_singer = 1
+                else:
+                    away.add(idx)
+                    consec_singer = 0
+            else:
+                consec_singer += 1
+    has_portrait = bool(settings.get("ltx_singer"))
     parts: list[dict[str, Any]] = []
     started = {"singer": False, "story": False}
     story_new: dict[str, Any] | None = None
@@ -934,7 +960,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             full = pc["section"] in full_sections
             energy = "full" if full else "calm"
             prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
-                                   perf, expr, frame)
+                                   perf, expr, frame, has_portrait=has_portrait)
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
@@ -1115,14 +1141,20 @@ def ltx_sizes_for(fmt: str, quality: str = "standard") -> tuple[int, int]:
 
 def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
               strength: float = 0.68, enhance: bool = False, words_only: bool = False,
-              quality: str = "standard", cond_name: str | None = None) -> dict[str, Any]:
+              quality: str = "standard", cond_name: str | None = None,
+              guide_image: str | None = None, guide_strength: float = 0.85) -> dict[str, Any]:
     """LTX-2.5 from a picture and a stretch of audio.
     - `quality="standard"`: half-size pass + x2 latent upscaler + 3-step refining pass.
     - `quality="fast"`: single-pass diffusion directly at (width, height), skipping Stage 2 (~40% faster).
-    - `cond_name`: loads pre-encoded prompt conditioning via YeufonicLoadCond (zero text-encoder VRAM!)."""
+    - `cond_name`: loads pre-encoded prompt conditioning via YeufonicLoadCond (zero text-encoder VRAM!).
+    - `guide_image`: attaches a clean visual reference latent at `latent_idx=-1` (before frame 0) via
+      LTXVAddLatentGuide and strips it with LTXVCropGuides so chained singer shots stay locked to the portrait's
+      face, hair and attire without breaking frame-0 continuity."""
     f = LTX_FILES
     use_img = bool(image and not words_only)
+    use_guide = bool(use_img and guide_image)
     fast = quality == "fast"
+    s1_w, s1_h = (width, height) if fast else (width // 2, height // 2)
     g: dict[str, tuple[str, dict[str, Any]]] = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
         "2": ("VAELoader", {"vae_name": f["vae"]}),
@@ -1133,12 +1165,7 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
         "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
         "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
-        "30": ("EmptyLTXVLatentVideo", {"width": width if fast else width // 2,
-                                        "height": height if fast else height // 2,
-                                        "length": frames, "batch_size": 1}),
-        "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0] if use_img else ["30", 0], "audio_latent": ["15", 0]}),
-        "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
+        "30": ("EmptyLTXVLatentVideo", {"width": s1_w, "height": s1_h, "length": frames, "batch_size": 1}),
         "34": ("RandomNoise", {"noise_seed": seed}),
         "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
         "36": ("ManualSigmas", {"sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"}),
@@ -1153,31 +1180,68 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         g["3"] = ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"})
         g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
 
+    if use_img:
+        g["10"] = ("LoadImage", {"image": image})
+        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+        g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
+                                             "strength": max(strength, 0.85) if fast else strength, "bypass": False})
+
+    if use_guide:
+        g["g0"] = ("LoadImage", {"image": guide_image})
+        g["g1"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": s1_w, "height": s1_h, "crop": "center"})
+        g["g2"] = ("LTXVPreprocess", {"image": ["g1", 0], "img_compression": 18})
+        g["g3"] = ("VAEEncode", {"pixels": ["g2", 0], "vae": ["2", 0]})
+        g["ga1"] = ("LTXVAddLatentGuide", {
+            "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
+            "latent": ["31", 0], "guiding_latent": ["g3", 0],
+            "latent_idx": -1, "strength": float(guide_strength),
+        })
+        g["32"] = ("LTXVConcatAVLatent", {"video_latent": ["ga1", 2], "audio_latent": ["15", 0]})
+        g["33"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga1", 0], "negative": ["ga1", 1],
+                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        g["gc1"] = ("LTXVCropGuides", {"positive": ["ga1", 0], "negative": ["ga1", 1], "latent": ["38", 0]})
+        s1_video_out = ["gc1", 2]
+    else:
+        g["32"] = ("LTXVConcatAVLatent", {"video_latent": ["31", 0] if use_img else ["30", 0], "audio_latent": ["15", 0]})
+        g["33"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        s1_video_out = ["38", 0]
+
     if fast:
-        g["48"] = ("VAEDecodeTiled", {"samples": ["38", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+        g["48"] = ("VAEDecodeTiled", {"samples": s1_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
                                       "temporal_size": 64, "temporal_overlap": 16})
     else:
         g["5"] = ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]})
-        g["40"] = ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]})
-        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]})
-        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        g["40"] = ("LTXVLatentUpsampler", {"samples": s1_video_out, "upscale_model": ["5", 0], "vae": ["2", 0]})
+        if use_img:
+            g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
+                                                 "strength": 1.0, "bypass": False})
+        if use_guide:
+            g["g4"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"})
+            g["g5"] = ("LTXVPreprocess", {"image": ["g4", 0], "img_compression": 18})
+            g["g6"] = ("VAEEncode", {"pixels": ["g5", 0], "vae": ["2", 0]})
+            g["ga2"] = ("LTXVAddLatentGuide", {
+                "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
+                "latent": ["41", 0], "guiding_latent": ["g6", 0],
+                "latent_idx": -1, "strength": min(0.80, float(guide_strength)),
+            })
+            g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["ga2", 2], "audio_latent": ["38", 1]})
+            g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga2", 0], "negative": ["ga2", 1],
+                                             "video_cfg": 1.0, "audio_cfg": 1.0})
+            g["gc2"] = ("LTXVCropGuides", {"positive": ["ga2", 0], "negative": ["ga2", 1], "latent": ["47", 0]})
+            s2_video_out = ["gc2", 2]
+        else:
+            g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]})
+            g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                             "video_cfg": 1.0, "audio_cfg": 1.0})
+            s2_video_out = ["47", 0]
         g["44"] = ("RandomNoise", {"noise_seed": seed + 1})
         g["45"] = ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"})
         g["46"] = ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
                                              "sigmas": ["45", 0], "latent_image": ["42", 0]})
         g["47"] = ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]})
-        g["48"] = ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+        g["48"] = ("VAEDecodeTiled", {"samples": s2_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
                                       "temporal_size": 64, "temporal_overlap": 16})
-
-    if use_img:
-        g["10"] = ("LoadImage", {"image": image})
-        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
-        g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
-                                             "strength": max(strength, 0.8) if fast else strength, "bypass": False})
-        if not fast:
-            g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
-                                                 "strength": 1.0, "bypass": False})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 

@@ -3634,7 +3634,7 @@ def take_animation(take_id: str) -> dict:
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "parts": animation.all_parts_states(take_id),
             "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": cond_cache,
+            "cond_cache": cond_cache, "ltx_guide": jobs.can_ltx_guide(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),

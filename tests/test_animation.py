@@ -211,3 +211,59 @@ def test_parts_state_stays_resumable_when_all_shots_finished_without_final_mp4(c
     (animation.folder(take["id"]) / "landscape-full.mp4").write_bytes(b"final")
     st2 = animation.parts_state(take["id"], "landscape-full")
     assert st2["complete"] is True and st2["resumable"] is False
+
+
+def test_ltx_plan_cutaways_cap_consecutive_singer_shots_and_open_chorus_on_singer(client):
+    take = make_take()
+    artwork.art_dir().mkdir(parents=True, exist_ok=True)
+    artwork.png_path(take["id"]).write_bytes(PNG)
+    sections = [{"name": "verse", "start": 0.0}, {"name": "chorus", "start": 40.0}]
+    lines = [{"start": i * 6.0 + 0.5, "end": i * 6.0 + 5.2, "text": f"line {i}"} for i in range(14)]
+
+    def max_consec(plan):
+        cur = mx = 0
+        for p in plan:
+            if p["camera"] == "singer":
+                cur += 1
+                mx = max(mx, cur)
+            else:
+                cur = 0
+        return mx
+
+    plan_some = animation.ltx_plan(take["id"], {"ltx_cutaways": "some", "ltx_singer": "u:deadbeef01234567"},
+                                   sections, 0.0, 84.0, lines)
+    assert max_consec(plan_some) <= 2
+    assert any(p["camera"] == "away" for p in plan_some)
+    # First shot starting at/after the chorus boundary (40s) opens on the singer
+    chorus_first = next(p for p in plan_some if p["at"] >= 39.0)
+    assert chorus_first["camera"] == "singer" and chorus_first["new"] is True
+    # Portrait-anchored singer prompt avoids camera push-ins and locks clothing/identity
+    singer_prompts = [p["prompt"] for p in plan_some if p["camera"] == "singer"]
+    assert all("pushes in" not in pr.lower() for pr in singer_prompts)
+    assert all("clothing" in pr.lower() and "reference image" in pr.lower() for pr in singer_prompts)
+
+    plan_many = animation.ltx_plan(take["id"], {"ltx_cutaways": "many"}, sections, 0.0, 84.0, lines)
+    assert max_consec(plan_many) <= 1
+
+    plan_none = animation.ltx_plan(take["id"], {"ltx_cutaways": "none"}, sections, 0.0, 84.0, lines)
+    assert not any(p["camera"] == "away" for p in plan_none)
+
+
+def test_ltx_graph_wires_latent_guide_and_crop_in_standard_and_fast_modes():
+    g_std = animation.ltx_graph("start.png", "a.wav", "prompt", 768, 768, 121, 7, "clip",
+                                strength=0.85, quality="standard", guide_image="portrait.png")
+    assert g_std["ga1"]["class_type"] == "LTXVAddLatentGuide"
+    assert g_std["ga1"]["inputs"]["latent_idx"] == -1
+    assert g_std["gc1"]["class_type"] == "LTXVCropGuides"
+    assert g_std["40"]["inputs"]["samples"] == ["gc1", 2]
+    assert g_std["ga2"]["class_type"] == "LTXVAddLatentGuide"
+    assert g_std["ga2"]["inputs"]["latent_idx"] == -1
+    assert g_std["gc2"]["class_type"] == "LTXVCropGuides"
+    assert g_std["48"]["inputs"]["samples"] == ["gc2", 2]
+
+    g_fast = animation.ltx_graph("start.png", "a.wav", "prompt", 512, 512, 121, 7, "clip",
+                                 strength=0.85, quality="fast", guide_image="portrait.png")
+    assert g_fast["ga1"]["class_type"] == "LTXVAddLatentGuide"
+    assert g_fast["gc1"]["class_type"] == "LTXVCropGuides"
+    assert g_fast["48"]["inputs"]["samples"] == ["gc1", 2]
+    assert "ga2" not in g_fast

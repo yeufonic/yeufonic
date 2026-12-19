@@ -31,10 +31,10 @@
   var CAMS = [['auto', 'Auto'], ['in', 'Push in'], ['out', 'Pull back'], ['pan', 'Pan'], ['orbit', 'Orbit'],
     ['crane', 'Crane up'], ['drone', 'Drone'], ['hand', 'Handheld'], ['still', 'Still']];
   var PRESETS = [
-    { id: 'perf', name: 'Performance', perf: 'move', expr: 'heartfelt', frame: 'mixed', who: 'place', cut: 'some', pacing: 'balanced', trans: 'cut' },
+    { id: 'perf', name: 'Performance', perf: 'move', expr: 'heartfelt', frame: 'waist', who: 'place', cut: 'some', pacing: 'balanced', trans: 'cut' },
     { id: 'story', name: 'Story + Cutaways', perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'place', cut: 'many', pacing: 'balanced', trans: 'fade' },
-    { id: 'scenic', name: 'Scenic Visualizer', perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'none', pacing: 'long', trans: 'fade' },
-    { id: 'intimate', name: 'Intimate Close-Up', perf: 'still', expr: 'tender', frame: 'close', who: 'singer', cut: 'none', pacing: 'long', trans: 'fadeblack' }
+    { id: 'scenic', name: 'Scenic Visualizer', perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'many', pacing: 'long', trans: 'fade' },
+    { id: 'intimate', name: 'Intimate Acoustic', perf: 'still', expr: 'tender', frame: 'mixed', who: 'place', cut: 'some', pacing: 'long', trans: 'fadeblack' }
   ];
 
   // What the choices write, in the words the video model reads (and the app's plan reads back: Performance, Story shots)
@@ -49,7 +49,7 @@
   var WHO_TEXT = { place: 'the place only, no people', singer: 'the singer too', people: 'other people' };
 
   var B = { ctx: null, board: null, plan: null, planTimer: null, planAsked: 0, selected: null, busy: false, error: '',
-            undo: null, drawOpen: false, drawing: false, drawPrompt: '', playingAt: null, stopAt: null };
+            undo: null, drawOpen: false, drawing: false, drawPrompt: '', portraitChanged: false, playingAt: null, stopAt: null };
 
   function sbAudio() {
     var el = document.getElementById('sb-audio');
@@ -437,10 +437,15 @@
     var html = '<div class="sb-helpers' + (hand ? ' sb-dim' : '') + '">' + presetBar +
       '<div class="sb-cols">' +
         '<div class="art-group"><div class="art-group-head">' + esc(t('The singer')) + '</div>' + pics + drawBox +
-          '<p class="art-hint">' + esc(t('Each section\'s singing starts from this picture. A head-and-shoulders portrait works best.')) + '</p>' +
+          '<p class="art-hint">' + esc(t('Each singer shot anchors to this picture. A waist-up or mid-shot portrait works best (tight headshots leave less breathing room).')) + '</p>' +
           '<div class="art-field"><label>' + esc(t('Looks')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-looks" maxlength="300" value="' + esc(b.looks) + '" placeholder="' +
-            esc(t('From the picture: Gemma fills this in, or say who sings')) + '"></div>' +
+            esc(t('Leave blank to follow the portrait, or describe who sings')) + '"></div>' +
+          (B.portraitChanged && (b.looks || '').trim()
+            ? '<p class="art-hint anim-singer-tip">' +
+                esc(t('Portrait changed: clear or update Looks so older clothing or appearance text does not fight the new photo.')) +
+                ' <button type="button" class="link" id="sb-clear-looks">' + esc(t('Clear Looks')) + '</button></p>'
+            : '') +
           pick('Performance', chips('perf', PERFS, b.perf)) +
           pick('Expression', chips('expr', EXPRS, b.expr)) +
           pick('Framing', chips('frame', FRAMES, b.frame)) +
@@ -542,11 +547,22 @@
     });
     body.querySelectorAll('[data-sb-singer]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        s.ltx_singer = btn.dataset.sbSinger || '';
-        body.querySelectorAll('[data-sb-singer]').forEach(function (x) { x.classList.toggle('on', x === btn); });
+        var next = btn.dataset.sbSinger || '';
+        if (next !== (s.ltx_singer || '') && (b.looks || '').trim()) { B.portraitChanged = true; }
+        s.ltx_singer = next;
         changed(false);
+        paint();
       });
     });
+    var clearLooks = document.getElementById('sb-clear-looks');
+    if (clearLooks) {
+      clearLooks.addEventListener('click', function () {
+        b.looks = '';
+        B.portraitChanged = false;
+        changed();
+        paint();
+      });
+    }
     var genBtn = document.getElementById('sb-pic-gen');
     if (genBtn) {
       genBtn.addEventListener('click', function () {
@@ -571,6 +587,7 @@
           body: JSON.stringify({ prompt: prText })
         }).then(function (r) {
           B.ctx.data.uploads = r.items || [];
+          if ((b.looks || '').trim()) { B.portraitChanged = true; }
           s.ltx_singer = 'u:' + r.id;
           B.drawOpen = false;
           changed(false);
@@ -598,6 +615,7 @@
         paint();
         B.ctx.api('/api/art/uploads', { method: 'POST', body: fd }).then(function (r) {
           B.ctx.data.uploads = r.items || [];
+          if ((b.looks || '').trim()) { B.portraitChanged = true; }
           s.ltx_singer = 'u:' + r.id;
           changed(false);
         }).catch(function (err) {
@@ -607,7 +625,7 @@
     }
     [['sb-looks', 'looks'], ['sb-place', 'place']].forEach(function (pair) {
       var el = document.getElementById(pair[0]);
-      if (el) { el.addEventListener('input', function () { b[pair[1]] = el.value; changed(); }); }
+      if (el) { el.addEventListener('input', function () { b[pair[1]] = el.value; if (pair[1] === 'looks') { B.portraitChanged = false; } changed(); }); }
     });
     body.querySelectorAll('[data-sb-thing]').forEach(function (btn) {
       btn.addEventListener('click', function () { b.things.splice(Number(btn.dataset.sbThing), 1); changed(); paint(); });
@@ -716,7 +734,8 @@
       .then(function (r) {
         var f = r.fill || {};
         if (!B.board.place.trim() && f.place) { B.board.place = f.place; }
-        if (!B.board.looks.trim() && f.singer) { B.board.looks = f.singer; }
+        if ((!B.board.looks.trim() || B.portraitChanged) && f.singer) { B.board.looks = f.singer; }
+        B.portraitChanged = false;
         Object.keys(f.sections || {}).forEach(function (cue) {
           var sec = B.board.sections[cue] || (B.board.sections[cue] = { text: '', camera: 'auto', new: false });
           sec.text = f.sections[cue];
@@ -759,6 +778,7 @@
     B.ctx = ctx;
     B.plan = null;
     B.selected = null;
+    B.portraitChanged = false;
     B.error = '';
     B.undo = null;
     var s = settings();

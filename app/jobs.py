@@ -2579,6 +2579,11 @@ def can_ltx_cond_cache() -> bool:
     return bool((getattr(ENGINE, "options", None) or {}).get("cond_cache"))
 
 
+def can_ltx_guide() -> bool:
+    """Whether the engine supports LTXVAddLatentGuide/LTXVCropGuides for pre-frame singer portrait anchoring."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("ltx_guide"))
+
+
 async def generate_portrait_to_pool(prompt: str) -> tuple[str, str]:
     """Draw a singer portrait directly into the shared uploads pool (never touching any take's album cover).
     Uses the configured local FLUX/FIBO drawer or external image drawer."""
@@ -2985,7 +2990,8 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
                                   staged: Path, vocal_path: Path | None, pdir: Path, work: Path, token: str,
                                   w: int, h: int, job: dict, image_name: str | None,
                                   total_work: int, work_pos: int,
-                                  quality: str = "standard", cond_name: str | None = None) -> Path:
+                                  quality: str = "standard", cond_name: str | None = None,
+                                  guide_image: str | None = None) -> Path:
     """Render one LTX shot clip, persist its exact raw mp4 + playable preview + end-frame + thumbnail, and update plan.json."""
     job_id = job["id"]
     part = state["parts"][idx]
@@ -2999,11 +3005,21 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
     audio = await _upload(wav, f"ltx-{token}-{idx}.wav")
     use_prompt = (part.get("enhanced") or "").strip() or part["prompt"]
     words_only = part.get("picture") == "none" or not image_name
-    _, _, framing = animation.performance_of(settings.get("ltx_prompt") or "")
-    img_strength = 0.65 if (part.get("camera") == "singer" and framing in ("waist", "mixed")) else 0.72
+    has_singer_pic = bool(settings.get("ltx_singer"))
+    if part.get("camera") == "singer":
+        if has_singer_pic:
+            img_strength = 0.90 if part.get("new", True) else 0.85
+        else:
+            img_strength = 0.82 if not part.get("new", True) else 0.72
+    else:
+        img_strength = 0.72
+    active_guide = guide_image if (guide_image and can_ltx_guide()) else None
+    if active_guide:
+        log.info("animation %s part %d: anchoring chained singer shot to portrait guide (strength=%.2f)",
+                 job_id, idx + 1, img_strength)
     graph = animation.ltx_graph(image_name, audio, use_prompt, w, h, int(part["frames"]), int(part["seed"]),
                                 f"ltx-{token}-{idx}", strength=img_strength, words_only=words_only,
-                                quality=quality, cond_name=cond_name)
+                                quality=quality, cond_name=cond_name, guide_image=active_guide)
     job["stage"] = f"Making shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Making the video"
     job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
     job["target_name"] = name
@@ -3188,15 +3204,23 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     total_work = max(1, len(todo_indices))
     work_pos = 0
     clips: list[Path] = []
-    # Persistent singer identity anchor pool (saved in pdir so resume and re-roll stay locked to the exact same face):
-    # - With an explicit singer portrait (ltx_singer): cycle [portrait, early_frame_0, early_frame_1, ...] captured
-    #   ONLY from the first singer shot so poses vary without compounding drift.
+    # Persistent singer identity anchor:
+    # - With an explicit singer portrait (ltx_singer): ALWAYS start fresh singer shots directly from the crisp original
+    #   portrait (never from drifted generated frames), and anchor chained singer shots to that original portrait via
+    #   LTXVAddLatentGuide (latent_idx=-1) so face, hair and attire never drift across consecutive clips.
     # - Without a singer portrait (cover fallback, often personless): capture settled frames from the second half of
-    #   the first singer shot and cycle ONLY those frames so LTX never resets to an empty cover and invents new people.
+    #   the first singer shot and reuse those so LTX never resets to an empty cover and invents new people.
     has_singer_pic = bool(settings.get("ltx_singer"))
-    singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if pdir.is_dir() else []
+    singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
     singer_cycle = int(state.get("singer_cycle") or 0)
     uploaded_pics: dict[str, str] = {}
+
+    async def _get_singer_portrait() -> str:
+        if "singer" not in uploaded_pics:
+            uploaded_pics["singer"] = await _crop_upload_picture(
+                take_id, settings, "singer", w, h, work, f"ltx-{token}-singer"
+            )
+        return uploaded_pics["singer"]
 
     try:
         for i, part in enumerate(plan):
@@ -3209,28 +3233,34 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
 
             capture_singer_refs = False
             image_name: str | None = None
+            guide_image: str | None = None
             if part.get("picture") == "none":
                 image_name = None
-            elif part["new"] and part.get("picture") == "singer" and singer_refs:
-                slots = len(singer_refs) + (1 if has_singer_pic else 0)
-                slot = singer_cycle % slots
-                singer_cycle += 1
-                state["singer_cycle"] = singer_cycle
-                if has_singer_pic and slot == 0:
-                    if "singer" not in uploaded_pics:
-                        uploaded_pics["singer"] = await _crop_upload_picture(
-                            take_id, settings, "singer", w, h, work, f"ltx-{token}-singer"
-                        )
-                    image_name = uploaded_pics["singer"]
-                else:
-                    ref_file = singer_refs[slot - (1 if has_singer_pic else 0)]
+            elif part["new"] and part.get("picture") == "singer":
+                if has_singer_pic:
+                    image_name = await _get_singer_portrait()
+                elif singer_refs:
+                    ref_file = singer_refs[singer_cycle % len(singer_refs)]
+                    singer_cycle += 1
+                    state["singer_cycle"] = singer_cycle
                     rkey = f"ref:{ref_file.name}"
                     if rkey not in uploaded_pics:
                         uploaded_pics[rkey] = await _upload(ref_file, f"ltx-{token}-{ref_file.name}")
                     image_name = uploaded_pics[rkey]
                     log.info("animation %s part %d: singer locked to %s", job_id, i + 1, ref_file.name)
+                else:
+                    image_name = await _get_singer_portrait()
+                    capture_singer_refs = True
             elif not part["new"] and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
                 image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-l{i}.png")
+                if part.get("camera") == "singer":
+                    if has_singer_pic:
+                        guide_image = await _get_singer_portrait()
+                    elif singer_refs:
+                        rkey = f"ref:{singer_refs[0].name}"
+                        if rkey not in uploaded_pics:
+                            uploaded_pics[rkey] = await _upload(singer_refs[0], f"ltx-{token}-{singer_refs[0].name}")
+                        guide_image = uploaded_pics[rkey]
             else:
                 pic_spec = part.get("picture") if part["new"] else None
                 cache_key = f"{pic_spec}"
@@ -3239,21 +3269,17 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                         take_id, settings, pic_spec, w, h, work, f"ltx-{token}-s{len(uploaded_pics)}"
                     )
                 image_name = uploaded_pics[cache_key]
-                capture_singer_refs = bool(part["new"] and pic_spec == "singer" and not singer_refs)
 
             clip_dest = await _render_single_ltx_part(
                 take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
                 w, h, job, image_name, total_work, work_pos,
-                quality=quality, cond_name=cond_map.get(i),
+                quality=quality, cond_name=cond_map.get(i), guide_image=guide_image,
             )
             work_pos += 1
             clips.append(clip_dest)
             if capture_singer_refs:
                 seconds_made = part["frames"] / animation.LTX_FPS
-                if has_singer_pic:
-                    sample_at = [t for t in SINGER_FRAME_AT if t < seconds_made - 0.8]
-                else:
-                    sample_at = [max(1.5, seconds_made * frac) for frac in (0.60, 0.78, 0.92) if seconds_made * frac < seconds_made - 0.15]
+                sample_at = [max(1.5, seconds_made * frac) for frac in (0.60, 0.78, 0.92) if seconds_made * frac < seconds_made - 0.15]
                 for k, at in enumerate(sample_at):
                     grab = pdir / f"singer-ref-{k}.png"
                     done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
@@ -3266,7 +3292,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                     shutil.copyfile(pdir / part["end_frame"], fallback_ref)
                     singer_refs.append(fallback_ref)
                 if singer_refs:
-                    singer_cycle = 1 if has_singer_pic else 0
+                    singer_cycle = 0
                     state["singer_cycle"] = singer_cycle
                     animation.save_parts_plan(take_id, name, state)
                     log.info("animation %s: locked %d singer reference frame(s) from part %d", job_id, len(singer_refs), i + 1)
@@ -3325,12 +3351,19 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
         raise RuntimeError("cancelled")
 
     image_name: str | None = None
-    singer_refs = sorted(pdir.glob("singer-ref-*.png")) if pdir.is_dir() else []
+    guide_image: str | None = None
+    has_singer_pic = bool(settings.get("ltx_singer"))
+    singer_refs = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
     if part.get("picture") == "none":
         image_name = None
     elif not part.get("new", True) and idx > 0 and (pdir / plan[idx - 1]["end_frame"]).is_file():
         image_name = await _upload(pdir / plan[idx - 1]["end_frame"], f"ltx-{token}-rr-l{idx}.png")
-    elif part.get("picture") == "singer" and singer_refs and (not settings.get("ltx_singer") or idx > 0):
+        if part.get("camera") == "singer":
+            if has_singer_pic:
+                guide_image = await _crop_upload_picture(take_id, settings, "singer", w, h, work, f"ltx-{token}-rr-g{idx}")
+            elif singer_refs:
+                guide_image = await _upload(singer_refs[0], f"ltx-{token}-rr-{singer_refs[0].name}")
+    elif part.get("picture") == "singer" and singer_refs and not has_singer_pic:
         ref_file = singer_refs[idx % len(singer_refs)]
         image_name = await _upload(ref_file, f"ltx-{token}-rr-{ref_file.name}")
     else:
@@ -3339,7 +3372,7 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
 
     await _render_single_ltx_part(
         take_id, name, state, idx, settings, staged, vocal_path, pdir, work, token,
-        w, h, job, image_name, total_work=1, work_pos=0, quality=quality,
+        w, h, job, image_name, total_work=1, work_pos=0, quality=quality, guide_image=guide_image,
     )
     job["stage"] = "Adding the sound"
     job["active_part"] = None

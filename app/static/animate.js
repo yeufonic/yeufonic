@@ -28,6 +28,7 @@
   var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
   var LTX_QUALITIES = [['fast', 'Fast (512p)'], ['standard', 'Standard (768p)']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
+  var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many']];
   var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
     ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
 
@@ -238,6 +239,16 @@
         '<p class="art-hint">' + esc(d.beats_ready
           ? t('Cuts lock onto beat 1 of choruses, bridges and phrases.')
           : t('Beat-tracks the song on render so cuts lock onto beat 1 of sections and phrases.')) + '</p>';
+      if (!d.is_instrumental) {
+        var cutMode = s.ltx_cutaways || 'some';
+        html += '<div class="art-field"><label>' + esc(t('Cutaways')) + '</label>' +
+          seg('ltx_cutaways', LTX_CUTAWAYS, cutMode) + '</div>' +
+          '<p class="art-hint">' + esc(cutMode === 'many'
+            ? t('Alternates brief singer shots with story cutaways on every other phrase.')
+            : cutMode === 'none'
+              ? t('Keeps the camera on the singer throughout sung sections.')
+              : t('Cuts away to the story scene after at most 2 singer shots so it does not linger on close-ups.')) + '</p>';
+      }
       html += '<div class="art-field"><label>' + esc(t('Between scenes')) + '</label>' +
         seg('ltx_transition', LTX_TRANSITIONS, s.ltx_transition || 'cut') + '</div>';
       if ((s.ltx_transition || 'cut') !== 'cut') {
