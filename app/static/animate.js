@@ -565,9 +565,10 @@
     var resumeBanner = '';
     var resumable = ltx && !live ? resumableForTarget() : null;
     if (resumable) {
+      var resumeLabel = resumable.done >= resumable.total ? t('Finish video') : t('Resume');
       resumeBanner = '<div class="anim-resume-bar">' +
         '<span>' + esc(t('{done} of {total} shots saved', { done: resumable.done, total: resumable.total })) + '</span>' +
-        '<button type="button" class="primary small" data-anim-act="resume"' + (can ? '' : ' disabled') + '>' + esc(t('Resume')) + '</button>' +
+        '<button type="button" class="primary small" data-anim-act="resume"' + (can ? '' : ' disabled') + '>' + esc(resumeLabel) + '</button>' +
         '<button type="button" class="ghost small" data-anim-act="discard-parts">' + esc(t('Discard')) + '</button>' +
       '</div>';
     }

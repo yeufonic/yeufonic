@@ -2843,40 +2843,72 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
             chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
         joined = "".join(f"[v{i}]" for i in range(len(clips)))
         graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
-            f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,fps={fps}[out]"
+            f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,setsar=1,fps={fps}[out]"
     else:
         chains = []
         frame_counts = [_probe_video_frames(c, int(plan[i].get("frames") or 1)) for i, c in enumerate(clips)]
         for i in range(len(clips)):
             trim = "" if plan[i].get("new", True) else "trim=start_frame=1,"
             chains.append(
-                f"[{i}:v]{trim}scale={out_w}:{out_h}:flags=lanczos,fps={fps},format=yuv420p,"
-                f"settb=1/{fps},setpts=PTS-STARTPTS[v{i}]"
+                f"[{i}:v]{trim}setpts=PTS-STARTPTS,scale={out_w}:{out_h}:flags=lanczos,setsar=1,"
+                f"fps={fps},format=yuv420p,settb=1/{fps}[v{i}]"
             )
-        cur_label = "v0"
-        cur_frames = frame_counts[0]
+        # Group consecutive hard-cut shots into scenes so each concat restores CFR (fps=24) before xfade
+        # (ffmpeg's concat filter drops stream frame rate to 1/0, which xfade rejects).
+        scenes: list[dict] = [{"indices": [0], "frames": frame_counts[0], "transition": "cut", "overlap": 0}]
         for i in range(1, len(clips)):
             clip_f = frame_counts[i] - (0 if plan[i].get("new", True) else 1)
             ov = int(plan[i].get("overlap") or 0)
             tr = plan[i].get("transition") or "cut"
-            nxt = f"x{i}"
-            if tr != "cut" and ov >= 2 and cur_frames > ov + 2 and clip_f > ov + 2:
+            if tr != "cut" and ov >= 2 and clip_f > ov + 2:
+                scenes.append({"indices": [i], "frames": clip_f, "transition": tr, "overlap": ov})
+            else:
+                scenes[-1]["indices"].append(i)
+                scenes[-1]["frames"] += clip_f
+        scene_labels: list[str] = []
+        for s_idx, sc in enumerate(scenes):
+            if len(sc["indices"]) == 1:
+                scene_labels.append(f"v{sc['indices'][0]}")
+            else:
+                ins = "".join(f"[v{j}]" for j in sc["indices"])
+                lbl = f"s{s_idx}"
+                chains.append(
+                    f"{ins}concat=n={len(sc['indices'])}:v=1:a=0,setpts=PTS-STARTPTS,setsar=1,"
+                    f"fps={fps},settb=1/{fps}[{lbl}]"
+                )
+                scene_labels.append(lbl)
+        cur_label = scene_labels[0]
+        cur_frames = scenes[0]["frames"]
+        for k in range(1, len(scenes)):
+            sc = scenes[k]
+            ov = sc["overlap"]
+            tr = sc["transition"]
+            nxt = f"x{k}"
+            if tr != "cut" and ov >= 2 and cur_frames > ov + 2 and sc["frames"] > ov + 2:
                 dur = ov / float(fps)
                 offset = (cur_frames - ov) / float(fps)
                 chains.append(
-                    f"[{cur_label}][v{i}]xfade=transition={tr}:duration={dur:.6f}:offset={offset:.6f}[{nxt}]"
+                    f"[{cur_label}][{scene_labels[k]}]xfade=transition={tr}:"
+                    f"duration={dur:.6f}:offset={offset:.6f},fps={fps},settb=1/{fps}[{nxt}]"
                 )
-                cur_frames = cur_frames + clip_f - ov
+                cur_frames = cur_frames + sc["frames"] - ov
             else:
-                chains.append(f"[{cur_label}][v{i}]concat=n=2:v=1:a=0,settb=1/{fps}[{nxt}]")
-                cur_frames = cur_frames + clip_f
+                chains.append(
+                    f"[{cur_label}][{scene_labels[k]}]concat=n=2:v=1:a=0,fps={fps},setsar=1,settb=1/{fps}[{nxt}]"
+                )
+                cur_frames = cur_frames + sc["frames"]
             cur_label = nxt
         chains.append(f"[{cur_label}]tpad=stop_mode=clone:stop_duration=2,fps={fps}[out]")
         graph_txt = ";".join(chains)
 
     cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
             "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
-    subprocess.run(cmd, check=True, capture_output=True, timeout=1800)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    if proc.returncode != 0:
+        err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
+        head = "; ".join(err_lines[:2]) if err_lines else f"exit status {proc.returncode}"
+        log.error("ffmpeg concat failed (rc=%d): %s", proc.returncode, " | ".join(err_lines[:6]))
+        raise RuntimeError(f"could not join the video clips ({head})")
 
 
 async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h: int, work: Path, tag: str) -> str:
@@ -3062,7 +3094,6 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                                         capture_output=True, text=True, timeout=60)
         total = float(probe.stdout.strip() or 0)
 
-    vocal_path = await _resolve_ltx_vocal(take, staged, job)
     resumed = None
     if job.get("resume"):
         saved = animation.load_parts_plan(take_id, name)
@@ -3079,9 +3110,14 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         sync_source = state.get("sync_source") or "none"
         beat_locked = bool(state.get("beat_locked"))
         plan = state["parts"]
+        done_now = sum(1 for p in plan if p.get("done") and (pdir / p["clip"]).is_file())
+        vocal_path = await _resolve_ltx_vocal(take, staged, job) if done_now < len(plan) else None
+        vocal_isolated = bool(vocal_path) or bool(state.get("vocal_isolated"))
         log.info("animation %s: resuming %s (%d/%d shots already saved, quality=%s)", job_id, name,
-                 sum(1 for p in plan if p.get("done") and (pdir / p["clip"]).is_file()), len(plan), quality)
+                 done_now, len(plan), quality)
     else:
+        vocal_path = await _resolve_ltx_vocal(take, staged, job)
+        vocal_isolated = bool(vocal_path)
         sync_data = await _ensure_ltx_sync(take, vocal_path, job)
         beats = await _ensure_ltx_beats(take, job)
         beat_locked = bool(beats and (beats.get("downbeats") or beats.get("beats")))
@@ -3144,10 +3180,10 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                  f", {p.get('transition')}" if (p.get("transition") or "cut") != "cut" else "",
                  f', sung: "{p["sung"]}"' if p.get("sung") else "")
 
-    if enhance:
-        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job)
-
     todo_indices = [i for i, p in enumerate(plan) if not (p.get("done") and (pdir / p["clip"]).is_file())]
+    if enhance and todo_indices:
+        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=todo_indices)
+
     cond_map = await _batch_encode_ltx_conds(plan, todo_indices, token, job)
     total_work = max(1, len(todo_indices))
     work_pos = 0
@@ -3244,7 +3280,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     await asyncio.to_thread(_concat_ltx_clips, clips, plan, out_w, out_h, length, silent)
     return silent, {"start": start, "length": length, "parts": parts, "seed": seed, "model": "ltx-2.5",
                     "quality": quality, "transition": transition, "beat_locked": beat_locked,
-                    "enhanced": enhance, "vocal_isolated": bool(vocal_path), "sync_source": sync_source,
+                    "enhanced": enhance, "vocal_isolated": vocal_isolated, "sync_source": sync_source,
                     "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced") if k in p}
                              for p in plan]}
 

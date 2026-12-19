@@ -1339,7 +1339,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "done": done_count,
         "total": total,
         "complete": total > 0 and done_count == total and mp4_exists,
-        "resumable": total > 0 and 0 < done_count < total,
+        "resumable": total > 0 and done_count > 0 and not (done_count == total and mp4_exists),
         "vocal_isolated": bool(data.get("vocal_isolated")),
         "beat_locked": bool(data.get("beat_locked")),
         "quality": data.get("quality") or "standard",

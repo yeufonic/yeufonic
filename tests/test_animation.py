@@ -154,3 +154,60 @@ def test_a_shot_with_no_one_in_it_leaves_out_the_lines_about_someone():
     assert "singer" not in shot and "follows her" not in shot
     assert shot.startswith("Rolling hills at dusk. A drone shot sweeps over the scene.")
     assert "The singer walks" in animation.story_prompt(what, False, "singer")
+
+
+def test_concat_ltx_clips_joins_chained_shots_and_xfade_transitions(tmp_path):
+    """Chained shots (concat) before and after xfade transitions keep constant frame rate and exact duration."""
+    clips = []
+    colors = ["red", "blue", "green", "yellow", "purple"]
+    for idx, col in enumerate(colors):
+        p = tmp_path / f"p{idx:03d}.mp4"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+             "-i", f"color=c={col}:s=128x72:r=24:d=2.041667",
+             "-frames:v", "49", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(p)],
+            check=True,
+        )
+        clips.append(p)
+    # Scene 0: clip 0 (49f) + chained clip 1 (48f) = 97f
+    # Scene 1 (fade, ov=12): clip 2 (49f) -> 97 + 49 - 12 = 134f
+    # Scene 2 (fadeblack, ov=12): clip 3 (49f) + chained clip 4 (48f) = 97f -> 134 + 97 - 12 = 219f
+    plan = [
+        {"frames": 49, "new": True, "transition": "cut", "overlap": 0},
+        {"frames": 49, "new": False, "transition": "cut", "overlap": 0},
+        {"frames": 49, "new": True, "transition": "fade", "overlap": 12},
+        {"frames": 49, "new": True, "transition": "fadeblack", "overlap": 12},
+        {"frames": 49, "new": False, "transition": "cut", "overlap": 0},
+    ]
+    expected_frames = 49 + 48 + 49 - 12 + 49 - 12 + 48
+    out = tmp_path / "silent.mp4"
+    jobs._concat_ltx_clips(clips, plan, 128, 72, expected_frames / 24.0, out)
+    assert out.is_file() and out.stat().st_size > 0
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+         "-show_entries", "stream=nb_read_frames,r_frame_rate,width,height",
+         "-of", "json", str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    info = json.loads(probe.stdout)["streams"][0]
+    assert info["width"] == 128 and info["height"] == 72
+    assert info["r_frame_rate"] == "24/1"
+    assert abs(int(info["nb_read_frames"]) - expected_frames) <= 1
+
+
+def test_parts_state_stays_resumable_when_all_shots_finished_without_final_mp4(client):
+    take = make_take()
+    pdir = animation.parts_dir(take["id"], "landscape-full")
+    pdir.mkdir(parents=True)
+    (pdir / "p000.mp4").write_bytes(b"mp4data")
+    animation.save_parts_plan(take["id"], "landscape-full", {
+        "format": "landscape", "length": "full", "seconds": 5.0,
+        "parts": [{"index": 0, "at": 0.0, "until": 5.0, "frames": 121, "camera": "story", "new": True,
+                   "clip": "p000.mp4", "thumb": "p000.jpg", "done": True}],
+    })
+    st = animation.parts_state(take["id"], "landscape-full")
+    assert st["done"] == 1 and st["total"] == 1
+    assert st["complete"] is False and st["resumable"] is True
+    (animation.folder(take["id"]) / "landscape-full.mp4").write_bytes(b"final")
+    st2 = animation.parts_state(take["id"], "landscape-full")
+    assert st2["complete"] is True and st2["resumable"] is False
