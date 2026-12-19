@@ -26,6 +26,10 @@
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
   var BACKGROUNDS = [['blur', 'Blurred'], ['dark', 'Black'], ['colour', 'Colour']];
   var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
+  var LTX_QUALITIES = [['fast', 'Fast (512p)'], ['standard', 'Standard (768p)']];
+  var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
+  var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
+    ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
 
   var A = {
     takeId: null,
@@ -224,6 +228,21 @@
         html += '<p class="art-hint anim-singer-tip">' +
           esc(t('No singer portrait chosen: open Storyboard to pick or upload one so the singer keeps the same face across shots.')) + '</p>';
       }
+      html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' +
+        seg('ltx_quality', LTX_QUALITIES, s.ltx_quality || 'standard') + '</div>';
+      if ((s.ltx_quality || 'standard') === 'fast') {
+        html += '<p class="art-hint">' + esc(t('Single-pass 512p render (~40% faster, softer detail).')) + '</p>';
+      }
+      html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' +
+        seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>' +
+        '<p class="art-hint">' + esc(d.beats_ready
+          ? t('Cuts lock onto beat 1 of choruses, bridges and phrases.')
+          : t('Beat-tracks the song on render so cuts lock onto beat 1 of sections and phrases.')) + '</p>';
+      html += '<div class="art-field"><label>' + esc(t('Between scenes')) + '</label>' +
+        seg('ltx_transition', LTX_TRANSITIONS, s.ltx_transition || 'cut') + '</div>';
+      if ((s.ltx_transition || 'cut') !== 'cut') {
+        html += '<p class="art-hint">' + esc(t('Transitions overlap cleanly at scene cuts without drifting lip-sync.')) + '</p>';
+      }
       if (!d.is_instrumental) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Isolated vocal for lip-sync')) +
@@ -386,7 +405,11 @@
         if (name === 'format') { A.format = v; }
         else if (name === 'length') { A.length = v; }
         else if (name === 'clip') { A.clipSeconds = Number(v); }
-        else { A.settings[name] = v; saveSoon(); }
+        else {
+          A.settings[name] = v;
+          saveSoon();
+          if (name === 'ltx_quality' || name === 'ltx_pacing') { refreshEstimate(); }
+        }
         repaint();
       });
     });
@@ -399,7 +422,7 @@
       });
     });
     var enhanceBox = body.querySelector('[data-anim-enhance]');
-    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); repaintFoot(); }); }
+    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); refreshEstimate(); repaintFoot(); }); }
     var vocalBox = body.querySelector('[data-anim-vocal]');
     if (vocalBox) { vocalBox.addEventListener('change', function () { A.settings.ltx_vocal_audio = vocalBox.checked; saveSoon(); }); }
     var wordsBox = body.querySelector('[data-anim-words]');
@@ -461,7 +484,21 @@
     'Reading the beat and the depth': 'Reading the beat and the depth', 'Drawing the frames': 'Drawing the frames',
     'Separating the vocal for lip-sync': 'Separating the vocal for lip-sync',
     'Syncing lyrics to the vocal': 'Syncing lyrics to the vocal',
+    'Finding the beats': 'Finding the beats',
     'Adding the sound': 'Adding the sound', 'Making the video': 'Making the video' };
+
+  function refreshEstimate() {
+    if (!A.takeId || !A.settings || A.settings.engine !== 'ltx') { return; }
+    var tid = A.takeId;
+    api(base() + '/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: A.settings }) })
+      .then(function (r) {
+        if (A.takeId !== tid || !A.data) { return; }
+        if (r && r.estimate) { A.data.ltx_estimate = r.estimate; }
+        if (r && typeof r.beat_locked === 'boolean') { A.data.beats_ready = r.beat_locked; }
+        repaintFoot();
+      }).catch(function () {});
+  }
 
   function fmtDurationRange(lowSec, highSec) {
     if (highSec < 120) { return Math.max(1, Math.round(lowSec / 10) * 10) + '–' + Math.max(1, Math.round(highSec / 10) * 10) + ' s'; }
@@ -517,9 +554,12 @@
         status = '<div class="art-foot-hint anim-eta">' +
           esc(t('{n} shots · est. {time} · saved shot by shot', { n: est.parts, time: fmtDurationRange(est.seconds_low, est.seconds_high) })) + '</div>';
       } else if (A.length === 'clip') {
-        var cn = Math.max(1, Math.ceil((A.clipSeconds || 30) / 7));
+        var stepSec = A.settings.ltx_pacing === 'long' ? 11 : (A.settings.ltx_pacing === 'quick' ? 6 : 8.5);
+        var cn = Math.max(1, Math.ceil((A.clipSeconds || 30) / stepSec));
+        var loP = A.settings.ltx_quality === 'fast' ? 30 : 50;
+        var hiP = A.settings.ltx_quality === 'fast' ? 40 : 65;
         status = '<div class="art-foot-hint anim-eta">' +
-          esc(t('~{n} shots · est. {time}', { n: cn, time: fmtDurationRange(cn * 70, cn * 95) })) + '</div>';
+          esc(t('~{n} shots · est. {time}', { n: cn, time: fmtDurationRange(cn * loP, cn * hiP) })) + '</div>';
       }
     }
     var resumeBanner = '';
@@ -545,14 +585,17 @@
     if (box) { box.classList.add('hidden'); }
   }
 
-  function start(preview, resume) {
+  function start(preview, resume, shotOverride) {
     var s = studio();
     if (!s || !A.settings) { return; }
     A.error = '';
     var text = s.textLayer();
-    var startAt = A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0);
+    var startAt = shotOverride && shotOverride.start != null
+      ? Math.max(0, Number(shotOverride.start) || 0)
+      : (A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0));
     var body = { preview: Boolean(preview), resume: Boolean(resume), format: A.format, length: A.length,
       clip_seconds: A.clipSeconds, start: (preview || A.length === 'clip') ? startAt : null,
+      shot_seconds: shotOverride && shotOverride.seconds ? Math.max(2.0, Math.min(30.0, Number(shotOverride.seconds))) : null,
       settings: A.settings, text_png: text.png, box: text.box };
     if (A.saveTimer) { clearTimeout(A.saveTimer); A.saveTimer = null; }
     api(base() + '/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -704,6 +747,8 @@
     var headPills = '';
     if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
     if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
+    if (ps.beat_locked) { headPills += '<span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>'; }
+    if (ps.quality === 'fast') { headPills += '<span class="anim-shot-tag">' + esc(t('Fast 512p')) + '</span>'; }
     var headActs = '';
     if (hasFullVideo) {
       var playingFull = selIdx < 0 && A.playing === ps.name;
@@ -903,7 +948,10 @@
     function go() {
       window.Storyboard.open({
         takeId: A.takeId, data: A.data, settings: function () { return A.settings; },
-        coverUrl: A.cover, save: saveSoon, closed: repaint, api: api
+        coverUrl: A.cover, save: saveSoon,
+        closed: function () { refreshEstimate(); repaint(); },
+        previewShot: function (at, seconds) { start(true, false, { start: at, seconds: seconds }); },
+        api: api
       });
     }
     if (window.Storyboard) { go(); return; }

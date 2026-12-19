@@ -25,8 +25,17 @@
   var WEATHER = [['clear', 'Clear'], ['breeze', 'Breeze'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']];
   var WHO = [['place', 'The place only'], ['singer', 'The singer too'], ['people', 'Other people']];
   var CUTS = [['none', 'None'], ['some', 'Some'], ['many', 'Many']];
+  var PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
+  var TRANS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'], ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
+  var SHOT_CAMS = [['auto', 'Auto'], ['singer', 'Singer'], ['story', 'Story'], ['away', 'Cutaway']];
   var CAMS = [['auto', 'Auto'], ['in', 'Push in'], ['out', 'Pull back'], ['pan', 'Pan'], ['orbit', 'Orbit'],
     ['crane', 'Crane up'], ['drone', 'Drone'], ['hand', 'Handheld'], ['still', 'Still']];
+  var PRESETS = [
+    { id: 'perf', name: 'Performance', perf: 'move', expr: 'heartfelt', frame: 'mixed', who: 'place', cut: 'some', pacing: 'balanced', trans: 'cut' },
+    { id: 'story', name: 'Story + Cutaways', perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'place', cut: 'many', pacing: 'balanced', trans: 'fade' },
+    { id: 'scenic', name: 'Scenic Visualizer', perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'none', pacing: 'long', trans: 'fade' },
+    { id: 'intimate', name: 'Intimate Close-Up', perf: 'still', expr: 'tender', frame: 'close', who: 'singer', cut: 'none', pacing: 'long', trans: 'fadeblack' }
+  ];
 
   // What the choices write, in the words the video model reads (and the app's plan reads back: Performance, Story shots)
   var LIGHT_TEXT = { golden: 'in warm golden-hour light', day: 'in clear daylight', dawn: 'in the soft light of dawn',
@@ -40,7 +49,75 @@
   var WHO_TEXT = { place: 'the place only, no people', singer: 'the singer too', people: 'other people' };
 
   var B = { ctx: null, board: null, plan: null, planTimer: null, planAsked: 0, selected: null, busy: false, error: '',
-            undo: null };
+            undo: null, drawOpen: false, drawing: false, drawPrompt: '', playingAt: null, stopAt: null };
+
+  function sbAudio() {
+    var el = document.getElementById('sb-audio');
+    if (!el) {
+      el = document.createElement('audio');
+      el.id = 'sb-audio';
+      el.preload = 'none';
+      el.addEventListener('timeupdate', function () {
+        if (B.stopAt != null && el.currentTime >= B.stopAt) {
+          el.pause();
+          B.playingAt = null;
+          B.stopAt = null;
+          paintPlayButtons();
+        }
+      });
+      el.addEventListener('ended', function () { B.playingAt = null; B.stopAt = null; paintPlayButtons(); });
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function stopSbAudio() {
+    var el = document.getElementById('sb-audio');
+    if (el && !el.paused) { el.pause(); }
+    B.playingAt = null;
+    B.stopAt = null;
+    paintPlayButtons();
+  }
+
+  function playSbAt(sec, stopAt, key) {
+    var el = sbAudio();
+    if (B.playingAt === key && !el.paused) { stopSbAudio(); return; }
+    var main = document.getElementById('audio');
+    if (main && !main.paused) { main.pause(); }
+    var url = '/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/audio';
+    B.playingAt = key;
+    B.stopAt = stopAt != null ? stopAt : null;
+    var seekAndGo = function () {
+      try { el.currentTime = Math.max(0, Number(sec) || 0); } catch (e) {}
+      el.play().catch(function () {});
+      paintPlayButtons();
+    };
+    if (el.dataset.src !== url) {
+      el.dataset.src = url;
+      el.src = url;
+      el.addEventListener('loadedmetadata', seekAndGo, { once: true });
+      el.load();
+    } else {
+      seekAndGo();
+    }
+  }
+
+  function paintPlayButtons() {
+    document.querySelectorAll('#storyboard-modal [data-sb-play-key]').forEach(function (btn) {
+      var on = B.playingAt === btn.dataset.sbPlayKey;
+      btn.classList.toggle('playing', on);
+      btn.textContent = on ? '❚❚' : '▶';
+    });
+  }
+
+  function fmtEta(est) {
+    if (!est || !est.parts) { return ''; }
+    var lo = Math.max(1, Math.round(est.seconds_low / 60)), hi = Math.max(lo, Math.round(est.seconds_high / 60));
+    var dur = est.seconds_high < 120
+      ? (Math.round(est.seconds_low / 10) * 10 + '–' + Math.round(est.seconds_high / 10) * 10 + ' s')
+      : (lo === hi ? ('~' + lo + ' min') : (lo + '–' + hi + ' min'));
+    return t('{n} shots · est. {time}', { n: est.parts, time: dur });
+  }
 
   function settings() { return B.ctx.settings(); }
   function base() { return '/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/animation'; }
@@ -97,6 +174,11 @@
     var bits = [];
     var place = (b.place || '').trim().replace(/[.\s]+$/, '');
     var light = LIGHT_TEXT[b.light];
+    if (light && place) {
+      // Strip conflicting time-of-day phrases from place when the user picks an explicit Light chip.
+      place = place.replace(/\b(in\s+warm\s+golden[- ]hour\s+light|at\s+golden\s+hour|golden\s+hour|at\s+sunset|at\s+sunrise|at\s+dawn|at\s+dusk|at\s+night|under\s+moonlight|in\s+(?:clear\s+)?daylight|lit\s+by\s+neon)\b/gi, '')
+        .replace(/\s{2,}/g, ' ').replace(/,\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
+    }
     var weather = (b.weather || []).map(function (w) { return WEATHER_TEXT[w]; }).filter(Boolean);
     var first = place;
     if (light) { first = first ? first + ', ' + light : light.charAt(0).toUpperCase() + light.slice(1); }
@@ -113,6 +195,10 @@
     if (!sec) { return ''; }
     var said = (sec.text || '').trim().replace(/[.\s]+$/, '');
     var cam = sec.camera && sec.camera !== 'auto' ? CAM_TEXT[sec.camera] : '';
+    if (cam && said) {
+      // Drop a trailing generic camera sentence from Gemma text so picking a Camera chip does not double up moves.
+      said = said.replace(/\.\s*(The camera|A (?:slow )?(?:drone|crane|dolly|tracking|handheld|panning|orbiting) shot)[^.]*$/i, '').trim();
+    }
     return [said ? said + '.' : '', cam].filter(Boolean).join(' ');
   }
 
@@ -189,26 +275,99 @@
     var parts = partsIn(c), len = Math.max(0.1, c.end - c.start);
     return parts.map(function (x) {
       var p = x.p, sel = B.selected === x.i;
+      var edited = Boolean(p.custom_prompt || (p.custom_camera && p.custom_camera !== 'auto'));
       var what = { singer: t('The singer'), away: t('A cutaway'), story: t('A story shot') }[p.camera] || '';
-      return '<button type="button" class="sb-shot ' + esc(p.camera) + (sel ? ' sel' : '') + '" data-shot="' + x.i + '" style="flex: ' +
-        ((p.until - p.at) / len).toFixed(4) + '" title="' + esc(clock(p.at) + '–' + clock(p.until) + ' · ' + what) + '"></button>';
+      return '<button type="button" class="sb-shot ' + esc(p.camera) + (sel ? ' sel' : '') + (edited ? ' edited' : '') + '" data-shot="' + x.i + '" style="flex: ' +
+        ((p.until - p.at) / len).toFixed(4) + '" title="' + esc(clock(p.at) + '–' + clock(p.until) + ' · ' + what + (edited ? ' (edited)' : '')) + '"></button>';
     }).join('');
   }
 
   function shotHtml(c) {
     var x = partsIn(c).filter(function (y) { return y.i === B.selected; })[0];
     if (!x) { return ''; }
-    var what = { singer: t('The singer'), away: t('A cutaway'), story: t('A story shot') }[x.p.camera] || '';
-    return '<div class="sb-told"><div class="sb-told-head">' + esc(clock(x.p.at) + '–' + clock(x.p.until) + ' · ' + what + ' · ' +
-      t('what the video model is told')) + '</div>' + esc(x.p.prompt) + '</div>';
+    var p = x.p, s = settings(), ov = (s.ltx_overrides && s.ltx_overrides[String(x.i)]) || {};
+    var curCam = ov.camera || 'auto';
+    var hasOv = Boolean((curCam && curCam !== 'auto') || (ov.prompt && ov.prompt.trim()));
+    var what = { singer: t('The singer'), away: t('A cutaway'), story: t('A story shot') }[p.camera] || '';
+    var playKey = 'shot:' + x.i;
+    return '<div class="sb-told" data-shot-panel="' + x.i + '">' +
+      '<div class="sb-told-head">' +
+        '<button type="button" class="ghost small sb-play-btn' + (B.playingAt === playKey ? ' playing' : '') + '" data-sb-play-key="' + playKey + '" data-at="' + p.at.toFixed(3) + '" data-end="' + p.until.toFixed(3) + '" title="' + esc(t('Hear this shot')) + '">' + (B.playingAt === playKey ? '❚❚' : '▶') + '</button>' +
+        '<span>' + esc(t('Shot {n}', { n: x.i + 1 }) + ' · ' + clock(p.at) + '–' + clock(p.until) + ' · ' + what) + '</span>' +
+        (p.sung ? '<em class="sb-told-sung">“' + esc(p.sung) + '”</em>' : '') +
+        '<span class="sb-told-acts">' +
+          (hasOv ? '<button type="button" class="link" data-sb-shot-reset="' + x.i + '">' + esc(t('Reset shot')) + '</button>' : '') +
+          (B.ctx && B.ctx.previewShot && B.ctx.data && B.ctx.data.ltx ? '<button type="button" class="primary small" data-sb-shot-preview="' + x.i + '" data-at="' + p.at.toFixed(3) + '" data-dur="' + (p.until - p.at).toFixed(2) + '">' + esc(t('Preview this shot')) + '</button>' : '') +
+        '</span>' +
+      '</div>' +
+      '<div class="sb-shot-cam-row"><label>' + esc(t('Camera')) + '</label><div class="anim-chips" data-sb-shot-cam="' + x.i + '">' +
+        SHOT_CAMS.map(function (o) {
+          return '<button type="button" class="anim-chip' + (curCam === o[0] ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>';
+        }).join('') +
+      '</div></div>' +
+      '<textarea class="sb-shot-edit" rows="2" maxlength="1200" data-sb-shot-prompt="' + x.i + '">' + esc(p.prompt) + '</textarea>' +
+    '</div>';
   }
 
   function paintBars() {
+    var meta = document.getElementById('sb-plan-meta');
+    if (meta && B.plan) {
+      meta.innerHTML = esc(fmtEta(B.plan.estimate)) +
+        (B.plan.beat_locked ? ' <span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>' : '');
+    }
     sections().forEach(function (c, i) {
       var bar = document.querySelector('#storyboard-modal [data-bar="' + i + '"]');
       if (bar) { bar.innerHTML = barHtml(c); }
       var told = document.querySelector('#storyboard-modal [data-told="' + i + '"]');
-      if (told) { told.innerHTML = shotHtml(c); }
+      if (told) { told.innerHTML = shotHtml(c); wireShotPanel(told); }
+    });
+  }
+
+  function wireShotPanel(container) {
+    if (!container) { return; }
+    container.querySelectorAll('[data-sb-play-key]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        playSbAt(Number(btn.dataset.at), Number(btn.dataset.end), btn.dataset.sbPlayKey);
+      });
+    });
+    container.querySelectorAll('[data-sb-shot-cam]').forEach(function (group) {
+      group.addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-v]');
+        if (!btn) { return; }
+        var idx = String(group.dataset.sbShotCam), s = settings();
+        s.ltx_overrides = s.ltx_overrides || {};
+        var cur = s.ltx_overrides[idx] || { camera: 'auto', prompt: '' };
+        cur.camera = btn.dataset.v;
+        if (cur.camera === 'auto' && !cur.prompt) { delete s.ltx_overrides[idx]; } else { s.ltx_overrides[idx] = cur; }
+        B.ctx.save();
+        askPlan();
+      });
+    });
+    container.querySelectorAll('[data-sb-shot-prompt]').forEach(function (ta) {
+      ta.addEventListener('input', function () {
+        var idx = String(ta.dataset.sbShotPrompt), s = settings();
+        s.ltx_overrides = s.ltx_overrides || {};
+        var cur = s.ltx_overrides[idx] || { camera: 'auto', prompt: '' };
+        cur.prompt = ta.value.trim();
+        if (cur.camera === 'auto' && !cur.prompt) { delete s.ltx_overrides[idx]; } else { s.ltx_overrides[idx] = cur; }
+        B.ctx.save();
+      });
+    });
+    container.querySelectorAll('[data-sb-shot-reset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var s = settings();
+        if (s.ltx_overrides) { delete s.ltx_overrides[String(btn.dataset.sbShotReset)]; }
+        B.ctx.save();
+        askPlan();
+      });
+    });
+    container.querySelectorAll('[data-sb-shot-preview]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var at = Number(btn.dataset.at), dur = Number(btn.dataset.dur);
+        stopSbAudio();
+        close();
+        if (B.ctx && B.ctx.previewShot) { B.ctx.previewShot(at, dur); }
+      });
     });
   }
 
@@ -255,15 +414,29 @@
       }).join('') +
       '<button type="button" class="anim-pic sb-pic-add" id="sb-pic-add" title="' + esc(t('Upload a picture of the singer')) + '">' +
         (B.uploading ? '…' : '+') + '</button>' +
+      (d.can_draw_portrait ? '<button type="button" class="anim-pic sb-pic-gen' + (B.drawOpen ? ' on' : '') + '" id="sb-pic-gen" title="' + esc(t('Draw a singer portrait with AI without changing the album cover')) + '">' +
+        esc(B.drawing ? '…' : t('Draw')) + '</button>' : '') +
       '<input type="file" id="sb-pic-file" accept="image/*" class="hidden"></div>';
+    var drawBox = B.drawOpen ? ('<div class="sb-draw-box">' +
+      '<input type="text" class="sb-line" id="sb-draw-prompt" maxlength="1000" value="' + esc(B.drawPrompt || (b.looks
+        ? ('Head-and-shoulders studio portrait of ' + b.looks + ', shoulders and upper torso visible, soft cinematic lighting, realistic film photography, looking at camera')
+        : 'Head-and-shoulders studio portrait of a singer, shoulders and upper torso visible, soft cinematic lighting, realistic film photography, looking at camera')) + '">' +
+      '<button type="button" class="primary small" id="sb-draw-go"' + (B.drawing ? ' disabled' : '') + '>' + esc(B.drawing ? t('Drawing…') : t('Draw portrait')) + '</button>' +
+    '</div>') : '';
     var things = '<div class="anim-chips sb-things">' + (b.things || []).map(function (x, i) {
       return '<button type="button" class="anim-chip on" data-sb-thing="' + i + '" title="' + esc(t('Remove')) + '">' + esc(x) +
         '<span class="sb-x" aria-hidden="true">×</span></button>';
     }).join('') + '<input type="text" class="sb-thing-new" id="sb-thing-new" maxlength="40" placeholder="' + esc(t('Add…')) + '"></div>';
 
-    var html = '<div class="sb-helpers' + (hand ? ' sb-dim' : '') + '">' +
+    var presetBar = '<div class="sb-presets"><label>' + esc(t('Quick presets')) + '</label><div class="anim-chips">' +
+      PRESETS.map(function (pr) {
+        return '<button type="button" class="anim-chip" data-sb-preset="' + esc(pr.id) + '">' + esc(t(pr.name)) + '</button>';
+      }).join('') + '</div><span class="sb-plan-meta" id="sb-plan-meta">' + esc(fmtEta(B.plan.estimate)) +
+      (B.plan.beat_locked ? ' <span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>' : '') + '</span></div>';
+
+    var html = '<div class="sb-helpers' + (hand ? ' sb-dim' : '') + '">' + presetBar +
       '<div class="sb-cols">' +
-        '<div class="art-group"><div class="art-group-head">' + esc(t('The singer')) + '</div>' + pics +
+        '<div class="art-group"><div class="art-group-head">' + esc(t('The singer')) + '</div>' + pics + drawBox +
           '<p class="art-hint">' + esc(t('Each section\'s singing starts from this picture. A head-and-shoulders portrait works best.')) + '</p>' +
           '<div class="art-field"><label>' + esc(t('Looks')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-looks" maxlength="300" value="' + esc(b.looks) + '" placeholder="' +
@@ -282,6 +455,8 @@
           pick('Things in it', things) +
           pick('Story shots', chips('who', WHO, b.who)) +
           pick('Cutaways', chips('cut', CUTS, s.ltx_cutaways || 'some')) +
+          pick('Pacing', chips('pacing', PACINGS, s.ltx_pacing || 'balanced')) +
+          pick('Transitions', chips('trans', TRANS, s.ltx_transition || 'cut')) +
         '</div>' +
       '</div>' +
       '<div class="art-group"><div class="art-group-head">' + esc(t('Storyboard')) + '</div>';
@@ -298,12 +473,15 @@
     html += '<div class="sb-legend"><span><i class="singer"></i>' + esc(t('Singer')) + '</span>' +
         '<span><i class="away"></i>' + esc(t('Cutaway: the place, no one in it')) + '</span>' +
         '<span><i class="story"></i>' + esc(t('Story')) + '</span>' +
-        '<span class="sb-legend-hint">' + esc(t('Click a shot to see what the video model is told.')) + '</span></div>' +
+        '<span class="sb-legend-hint">' + esc(t('Click any shot bar to hear, edit, flip camera, or preview that shot.')) + '</span></div>' +
       '<div class="sb-cards">' + sections().map(function (c, i) {
         var sec = b.sections[c.cue] || { text: '', camera: 'auto', new: false };
         var kind = c.sung ? (fuller(c.cue) ? t('sung · fuller') : t('sung · calm')) : t('instrumental');
+        var secPlayKey = 'sec:' + i;
         return '<div class="sb-card" data-card="' + i + '">' +
-          '<div class="sb-card-head"><strong>' + esc(c.cue.charAt(0).toUpperCase() + c.cue.slice(1)) + '</strong>' +
+          '<div class="sb-card-head">' +
+            '<button type="button" class="ghost small sb-play-btn' + (B.playingAt === secPlayKey ? ' playing' : '') + '" data-sb-play-key="' + secPlayKey + '" data-at="' + c.start.toFixed(3) + '" data-end="' + c.end.toFixed(3) + '" title="' + esc(t('Hear this section')) + '">' + (B.playingAt === secPlayKey ? '❚❚' : '▶') + '</button>' +
+            '<strong>' + esc(c.cue.charAt(0).toUpperCase() + c.cue.slice(1)) + '</strong>' +
             '<span class="sb-when">' + esc(clock(c.start) + '–' + clock(c.end)) + '</span><span class="sb-kind">' + esc(kind) + '</span></div>' +
           '<div class="sb-bar" data-bar="' + i + '">' + barHtml(c) + '</div>' +
           '<div class="sb-told-wrap" data-told="' + i + '">' + shotHtml(c) + '</div>' +
@@ -332,20 +510,34 @@
 
   function wire(body) {
     var s = settings(), b = B.board;
+    body.querySelectorAll('[data-sb-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var pr = PRESETS.filter(function (x) { return x.id === btn.dataset.sbPreset; })[0];
+        if (!pr) { return; }
+        b.perf = pr.perf; b.expr = pr.expr; b.frame = pr.frame; b.who = pr.who;
+        s.ltx_cutaways = pr.cut; s.ltx_pacing = pr.pacing; s.ltx_transition = pr.trans;
+        s.ltx_hand = false;
+        changed();
+        paint();
+      });
+    });
     body.querySelectorAll('[data-sb-chips]').forEach(function (group) {
       group.addEventListener('click', function (e) {
         var btn = e.target.closest('button[data-v]');
         if (!btn) { return; }
         var key = group.dataset.sbChips, v = btn.dataset.v;
         if (key === 'cut') { s.ltx_cutaways = v; }
+        else if (key === 'pacing') { s.ltx_pacing = v; }
+        else if (key === 'trans') { s.ltx_transition = v; }
         else if (group.dataset.many) {
           var at = b[key].indexOf(v);
           if (at >= 0) { b[key].splice(at, 1); } else { b[key].push(v); }
         } else { b[key] = v; }
+        var curVal = key === 'cut' ? s.ltx_cutaways : key === 'pacing' ? s.ltx_pacing : key === 'trans' ? s.ltx_transition : b[key];
         group.querySelectorAll('button[data-v]').forEach(function (x) {
-          x.classList.toggle('on', group.dataset.many ? b[key].indexOf(x.dataset.v) >= 0 : x.dataset.v === (key === 'cut' ? s.ltx_cutaways : b[key]));
+          x.classList.toggle('on', group.dataset.many ? b[key].indexOf(x.dataset.v) >= 0 : x.dataset.v === curVal);
         });
-        changed();
+        changed(key !== 'pacing' && key !== 'trans');
       });
     });
     body.querySelectorAll('[data-sb-singer]').forEach(function (btn) {
@@ -355,6 +547,44 @@
         changed(false);
       });
     });
+    var genBtn = document.getElementById('sb-pic-gen');
+    if (genBtn) {
+      genBtn.addEventListener('click', function () {
+        B.drawOpen = !B.drawOpen;
+        paint();
+      });
+    }
+    var drawPromptEl = document.getElementById('sb-draw-prompt');
+    if (drawPromptEl) {
+      drawPromptEl.addEventListener('input', function () { B.drawPrompt = drawPromptEl.value; });
+    }
+    var drawGo = document.getElementById('sb-draw-go');
+    if (drawGo) {
+      drawGo.addEventListener('click', function () {
+        var prText = ((drawPromptEl && drawPromptEl.value) || B.drawPrompt || '').trim();
+        if (!prText || B.drawing) { return; }
+        B.drawing = true;
+        B.error = '';
+        paint();
+        B.ctx.api('/api/art/uploads/generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: prText })
+        }).then(function (r) {
+          B.ctx.data.uploads = r.items || [];
+          s.ltx_singer = 'u:' + r.id;
+          B.drawOpen = false;
+          changed(false);
+        }).catch(function (err) {
+          B.error = tr(err.message || t('Could not draw the portrait.'));
+        }).then(function () { B.drawing = false; paint(); });
+      });
+    }
+    body.querySelectorAll('.sb-card-head [data-sb-play-key]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        playSbAt(Number(btn.dataset.at), Number(btn.dataset.end), btn.dataset.sbPlayKey);
+      });
+    });
+    body.querySelectorAll('[data-told]').forEach(function (el) { wireShotPanel(el); });
     var addPic = document.getElementById('sb-pic-add'), picFile = document.getElementById('sb-pic-file');
     if (addPic && picFile) {
       addPic.addEventListener('click', function () { if (!B.uploading) { picFile.click(); } });
@@ -543,6 +773,7 @@
   }
 
   function close() {
+    stopSbAudio();
     var modal = document.getElementById('storyboard-modal');
     if (modal) { modal.classList.add('hidden'); }
     if (B.planTimer) { clearTimeout(B.planTimer); B.planTimer = null; }

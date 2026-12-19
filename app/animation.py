@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, config, forced_align
+from . import aligner, artwork, clicktrack, config, forced_align
 
 NODE = "YeufonicAnimate"
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
@@ -65,6 +65,14 @@ DEFAULTS: dict[str, Any] = {
     # Feed the isolated vocal stem into LTX on singer shots so drums/guitars do not blur lip-sync (full mix is
     # still muxed into the finished video).
     "ltx_vocal_audio": True,
+    # Render quality ("standard": 768p 2-pass with latent upscaler; "fast": 512p 1-pass, ~40% faster).
+    "ltx_quality": "standard",
+    # Cut pacing ("quick": per-line cuts; "balanced": 2-line musical phrases; "long": sustained takes).
+    "ltx_pacing": "balanced",
+    # Transition between scenes ("cut", "fade" dissolve, "fadeblack", "fadewhite" flash, "smoothleft" wipe, "hblur").
+    "ltx_transition": "cut",
+    # Per-shot overrides set in Storyboard: {"3": {"camera": "away", "prompt": "..."}}.
+    "ltx_overrides": {},
     # Cutaways from the singer to the place over sung lines: "none", "some" (one in a section of three or more lines)
     # or "many" (every other line); and the picture the singer's shots start from: an earlier cover's id, or "" for
     # the cover.
@@ -83,6 +91,12 @@ EXPRESSIONS = ("heartfelt", "tender", "joyful", "fierce")
 FRAMINGS = ("close", "waist", "mixed")
 STORY_WHO = ("place", "singer", "people")
 CUTAWAYS = ("none", "some", "many")
+LTX_QUALITIES = ("fast", "standard")
+LTX_PACINGS = ("quick", "balanced", "long")
+LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
+LTX_TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
+LTX_TRANS_FRAMES = {"cut": 0, "fade": 12, "fadeblack": 12, "fadewhite": 8, "smoothleft": 12, "hblur": 12}
+LTX_FAST_SIZES = {"square": (512, 512), "vertical": (448, 768), "landscape": (768, 448)}
 BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
 BOARD_LIGHTS = ("golden", "day", "dawn", "dusk", "night", "neon")
 BOARD_WEATHER = ("clear", "breeze", "mist", "rain", "snow", "storm")
@@ -130,6 +144,22 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
     out["ltx_words"] = raw.get("ltx_words") is not False
     out["ltx_vocal_audio"] = raw.get("ltx_vocal_audio") is not False
+    out["ltx_quality"] = raw.get("ltx_quality") if raw.get("ltx_quality") in LTX_QUALITIES else DEFAULTS["ltx_quality"]
+    out["ltx_pacing"] = raw.get("ltx_pacing") if raw.get("ltx_pacing") in LTX_PACINGS else DEFAULTS["ltx_pacing"]
+    out["ltx_transition"] = raw.get("ltx_transition") if raw.get("ltx_transition") in LTX_TRANSITIONS else DEFAULTS["ltx_transition"]
+    overrides: dict[str, dict[str, Any]] = {}
+    raw_ov = raw.get("ltx_overrides") if isinstance(raw.get("ltx_overrides"), dict) else {}
+    for k, v in raw_ov.items():
+        if len(overrides) >= 120 or not isinstance(v, dict):
+            continue
+        ks = str(k).strip()
+        if not ks.isdigit():
+            continue
+        cam = v.get("camera") if v.get("camera") in ("auto", "singer", "story", "away") else "auto"
+        pr = " ".join(str(v.get("prompt") or "").split())[:1200]
+        if cam != "auto" or pr:
+            overrides[ks] = {"camera": cam, "prompt": pr}
+    out["ltx_overrides"] = overrides
     cut = raw.get("ltx_cutaways")
     out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
     out["ltx_board"] = clean_board(raw.get("ltx_board"))
@@ -244,16 +274,130 @@ def timing_of(abc: str | None) -> dict[str, Any]:
             "bars": bar, "sections": sections}
 
 
-def sections_for_take(abc: str | None, total: float, lines: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """The score's sections when present, else synthetic ~25-30 s parts snapped to gaps between sung lines so takes
-    without an ABC score still get a Storyboard, storyline and cutaways."""
-    sections = (timing_of(abc) or {}).get("sections") or []
-    named = [sc for sc in sections if sc.get("name") and sc["name"] != "silence"]
+def load_cached_beats(audio_path: str | Path | None, abc: str | None = None) -> dict[str, Any] | None:
+    """Read Beat This! cached beats/downbeats (.beats.json) without running inference (returns None if uncached)."""
+    if not audio_path:
+        return None
+    p = Path(audio_path)
+    if not p.is_file():
+        return None
+    cache = clicktrack.beats_cache_path(p)
+    if not cache.is_file():
+        return None
+    try:
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if (saved.get("version") != clicktrack.CACHE_VERSION
+                or saved.get("stamp") != clicktrack._audio_stamp(p)
+                or not isinstance(saved.get("beats"), list)):
+            return None
+        return clicktrack._with_hint({
+            "bpm": float(saved.get("bpm") or 0.0),
+            "beats": saved["beats"],
+            "downbeats": saved.get("downbeats") or [],
+            "duration": float(saved.get("duration") or 0.0),
+        }, clicktrack.parse_abc_bpm(abc))
+    except (OSError, ValueError):
+        return None
+
+
+def _snap_to_grid(t: float, lo: float, hi: float, downbeats: list[float], beats: list[float] | None = None) -> float:
+    """Snap timestamp `t` to the nearest bar downbeat (beat 1) inside [lo, hi], falling back to the nearest beat."""
+    if lo > hi:
+        return t
+    if downbeats:
+        cand = [d for d in downbeats if lo <= d <= hi]
+        if cand:
+            return round(min(cand, key=lambda d: abs(d - t)), 3)
+    if beats:
+        cand = [b for b in beats if lo <= b <= hi]
+        if cand:
+            return round(min(cand, key=lambda b: abs(b - t)), 3)
+    return round(t, 3)
+
+
+def _sync_section_starts(sync: dict[str, Any] | None) -> list[tuple[str, float]]:
+    """Extract ordered (section_base_name, first_line_start) transitions from MMS-FA .sync.json lines."""
+    if not isinstance(sync, dict):
+        return []
+    out: list[tuple[str, float]] = []
+    prev_key = None
+    for ln in sync.get("lines") or []:
+        if not isinstance(ln, dict):
+            continue
+        sec = re.sub(r"\s+\d+$", "", str(ln.get("section") or "").strip().lower())
+        try:
+            st = float(ln.get("start"))
+        except (TypeError, ValueError):
+            continue
+        if sec and sec != prev_key:
+            out.append((sec, st))
+            prev_key = sec
+    return out
+
+
+def sections_for_take(abc: str | None, total: float, lines: list[dict[str, Any]] | None = None, *,
+                      beats: dict[str, Any] | None = None,
+                      sync: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The score's sections aligned to real audio downbeats (via MMS-FA .sync.json section headers + Beat This!
+    downbeats), or synthetic ~28 s beat-snapped parts for takes without an ABC score."""
+    downbeats = [float(d) for d in ((beats or {}).get("downbeats") or [])]
+    all_beats = [float(b) for b in ((beats or {}).get("beats") or [])]
+    bpm = float((beats or {}).get("bpm") or 0.0)
+    bar_est = (4.0 * 60.0 / bpm) if bpm > 20 else 2.2
+
+    raw_sections = (timing_of(abc) or {}).get("sections") or []
+    named = [{"name": sc["name"], "start": float(sc["start"])}
+             for sc in raw_sections if sc.get("name") and sc["name"] != "silence"]
     if named:
-        return named
+        sync_secs = _sync_section_starts(sync)
+        sync_pos = 0
+        aligned: list[dict[str, Any]] = []
+        for idx, sc in enumerate(named):
+            st = float(sc["start"])
+            base_name = re.sub(r"\s+\d+$", "", str(sc["name"]).strip().lower())
+            matched_sync = False
+            # Match ABC sung sections in order against real .sync.json vocal section onsets.
+            for j in range(sync_pos, min(len(sync_secs), sync_pos + 3)):
+                if sync_secs[j][0] == base_name:
+                    vocal_at = sync_secs[j][1]
+                    sync_pos = j + 1
+                    matched_sync = True
+                    # Snap to beat 1 of the bar right at or just before the vocal entrance.
+                    if downbeats:
+                        st = _snap_to_grid(vocal_at - 0.15, max(0.0, vocal_at - bar_est * 1.1),
+                                           vocal_at + 0.35, downbeats, all_beats)
+                    else:
+                        st = max(0.0, round(vocal_at - 0.15, 3))
+                    break
+            if not matched_sync and idx > 0 and downbeats:
+                st = _snap_to_grid(st, max(0.0, st - 1.8), st + 1.8, downbeats, all_beats)
+            if idx == 0 and st < 1.5:
+                st = 0.0
+            if aligned and st <= aligned[-1]["start"] + 1.5:
+                st = round(aligned[-1]["start"] + 2.0, 3)
+            aligned.append({"name": sc["name"], "start": round(st, 3)})
+        return aligned
+
     total = max(0.0, float(total or 0.0))
     if total <= 0:
         return []
+    # If No-score take has labeled sections in .sync.json, build real musical sections from them!
+    sync_secs = _sync_section_starts(sync)
+    if len(sync_secs) >= 2:
+        out: list[dict[str, Any]] = []
+        if sync_secs[0][1] > 4.0:
+            out.append({"name": "intro", "start": 0.0})
+        for sec_name, vocal_at in sync_secs:
+            st = _snap_to_grid(vocal_at - 0.15, max(0.0, vocal_at - bar_est * 1.1),
+                               vocal_at + 0.35, downbeats, all_beats) if downbeats else max(0.0, vocal_at - 0.15)
+            if not out and st < 2.0:
+                st = 0.0
+            if out and st <= out[-1]["start"] + 2.0:
+                continue
+            out.append({"name": sec_name, "start": round(st, 3)})
+        if out:
+            return out
+
     target_len = 28.0
     n = max(1, min(12, round(total / target_len)))
     if n == 1:
@@ -264,6 +408,8 @@ def sections_for_take(abc: str | None, total: float, lines: list[dict[str, Any]]
         at = step * i
         if lines:
             at = _between_lines(at, lines, max(out[-1]["start"] + 8.0, at - 4.0), min(total - 6.0, at + 4.0))
+        if downbeats:
+            at = _snap_to_grid(at, max(out[-1]["start"] + 6.0, at - 2.5), min(total - 4.0, at + 2.5), downbeats, all_beats)
         out.append({"name": f"part {i + 1}", "start": round(at, 2)})
     return out
 
@@ -662,56 +808,95 @@ def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
 
 
 def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length: float,
-             lines: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """The parts a video is made in: a shot for each sung line and for the stretches between, cut at the cues, none
-    longer than LTX_MAX_PART seconds.  Each has its camera (the singer's or the story's), its frames (LTX counts
-    8k+1, and a part that carries on from its camera's last shot loses its first frame, which is that shot's last),
-    where its sound starts, its prompt, the words sung in it, and whether it starts afresh (and from which picture:
-    "singer", an earlier cover's number, None for the cover, or "none" for a shot made from its words alone).  The frames are counted against the song's own
-    time, so cues stay on time."""
+             lines: list[dict[str, Any]] | None = None,
+             beats: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The parts a video is made in: beat-locked cuts aligned to section downbeats (chorus, bridge, verse, solo,
+    outro) and vocal phrase gaps, governed by `ltx_pacing` (quick/balanced/long), `ltx_transition` (zero-drift xfade
+    overlaps), and optional per-shot `ltx_overrides`."""
     base = ltx_prompt(take_id, settings, sections)
     _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
     lines = lines or []
+    downbeats = [float(d) for d in ((beats or {}).get("downbeats") or [])]
+    all_beats = [float(b) for b in ((beats or {}).get("beats") or [])]
     singer = singer_of(settings.get("ltx_prompt") or "")
     perf, expr, frame = performance_of(settings.get("ltx_prompt") or "")
     who = story_shots_of(settings.get("ltx_prompt") or "")
     cutaways = settings.get("ltx_cutaways")
     cutaways = cutaways if cutaways in CUTAWAYS else "none" if cutaways is False else "some"
+    pacing = settings.get("ltx_pacing") if settings.get("ltx_pacing") in LTX_PACINGS else DEFAULTS["ltx_pacing"]
+    min_shot, max_part = LTX_PACING_BOUNDS[pacing]
+    trans = settings.get("ltx_transition") if settings.get("ltx_transition") in LTX_TRANSITIONS else "cut"
+    trans_frames = LTX_TRANS_FRAMES.get(trans, 0)
+    overrides = settings.get("ltx_overrides") if isinstance(settings.get("ltx_overrides"), dict) else {}
     end = start + length
-    # the stretch's own cues; one at or before its start sets how it begins
+
+    # Section boundaries act as musical cut candidates on beat 1 (major shifts always, softer sections under quick/balanced).
+    major_words = ("chorus", "bridge", "hook", "drop", "solo", "outro", "interlude")
+    sec_marks: list[dict[str, Any]] = []
+    for sc in sorted(sections, key=lambda s: float(s["start"])):
+        at = float(sc["start"])
+        if not (start + LTX_MIN_PART <= at <= end - LTX_MIN_PART):
+            continue
+        nm = str(sc.get("name", "")).lower()
+        is_major = any(w in nm for w in major_words)
+        if pacing == "long" and not is_major:
+            continue
+        snapped = _snap_to_grid(at, at - 0.8, at + 0.8, downbeats, all_beats) if downbeats else at
+        # Only dodge out of a lyric word if one is actively spanning this beat; prefer the downbeat just before it.
+        if _inside_line(snapped, lines) is not None:
+            gap = _between_lines(snapped, lines, snapped - 1.5, snapped + 1.5)
+            snapped = _snap_to_grid(gap, gap - 0.45, gap + 0.45, downbeats, all_beats) if downbeats else gap
+        sec_marks.append({"at": snapped, "new": False, "specific": False, "picture": None, "text": "",
+                          "section_cut": True, "major": is_major})
+
+    # The stretch's own cues; one at or before its start sets how it begins.
     begin = {"at": start, "new": True, "picture": None, "text": ""}
     for c in cues:
         if c["at"] <= start + 0.05:
             begin = {**c, "at": start, "new": True, "scene": c["new"]}
-    # a cue that lands in a sung line (a line sung across into a new section) moves to the nearer gap, within reach
-    cues = [{**c, "at": _between_lines(c["at"], lines, c["at"] - 1.5, c["at"] + 1.5)} for c in cues]
-    marks = [begin] + [c for c in cues if start + LTX_MIN_PART <= c["at"] <= end - LTX_MIN_PART]
-    kept = [marks[0]]
-    for c in marks[1:]:
-        if c["at"] - kept[-1]["at"] >= LTX_MIN_PART:
+    # Snap explicit cues to beat 1 when near a downbeat, without cutting through the middle of a sung word.
+    snapped_cues = []
+    for c in cues:
+        at = _between_lines(c["at"], lines, c["at"] - 1.5, c["at"] + 1.5)
+        if downbeats:
+            beat_at = _snap_to_grid(at, at - 0.75, at + 0.75, downbeats, all_beats)
+            if _inside_line(beat_at, lines) is None:
+                at = beat_at
+        snapped_cues.append({**c, "at": at})
+
+    # Merge explicit cues + musical section boundaries, preserving cue text wherever both fall near the same downbeat.
+    raw_marks = sorted(
+        [c for c in snapped_cues if start + LTX_MIN_PART <= c["at"] <= end - LTX_MIN_PART] + sec_marks,
+        key=lambda m: (m["at"], 0 if not m.get("section_cut") else 1),
+    )
+    kept = [begin]
+    for c in raw_marks:
+        min_gap = LTX_MIN_PART if (not c.get("section_cut") or c.get("major")) else min_shot * 0.7
+        if c["at"] - kept[-1]["at"] >= min_gap:
             kept.append(c)
-        elif len(kept) > 1 and (c.get("specific") or not kept[-1].get("specific")):
-            kept[-1] = {**c, "at": kept[-1]["at"]}     # two cues at one moment: the more particular one
-    # pieces: each cue's stretch cut between every two sung lines (a shot a line), and where it runs past LTX_MAX_PART
+        elif len(kept) > 1 and not c.get("section_cut") and (
+            kept[-1].get("section_cut") or c.get("specific") or not kept[-1].get("specific")
+        ):
+            kept[-1] = {**c, "at": kept[-1]["at"]}
+
+    # pieces: each section/cue stretch divided on bar downbeats & lyric phrase gaps according to pacing.
     pieces: list[dict[str, Any]] = []
+    last_what = base
     for i, c in enumerate(kept):
         until = kept[i + 1]["at"] if i + 1 < len(kept) else end
-        if c.get("scene", c["new"]):
+        if c.get("section_cut"):
+            what = last_what
+        elif c.get("scene", c["new"]):
             what = c["text"] or base
+            last_what = what
         else:
             what = f"{base} {c['text']}".strip() if c["text"] else base
-        bounds = _bounds(c["at"], until, lines)
+            last_what = what
+        bounds = _bounds(c["at"], until, lines, downbeats, all_beats, min_shot=min_shot, max_part=max_part)
         for j in range(len(bounds) - 1):
             pieces.append({"at": bounds[j], "until": bounds[j + 1], "what": what,
                            "cue_new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None})
-    # Two cameras, and cutaways.  The singer's: sung lines, performed (SINGER_MOVES), each section's first shot starting
-    # afresh from the singer picture and the rest carrying on from its last shot's end, so a face cannot drift for
-    # longer than a section.  The story's: the storyline's shots over the instrumental stretches, carrying on from its
-    # own last shot, and made from its words alone where it shows the place with no one in it (the cover may have the
-    # singer in it).  A cutaway ("some"): one sung line in a section of three or more (its last but one, so the
-    # section opens and closes on the singer); "many": every other line.  A shot of the place with no one in it, made
-    # from its words alone (anyone in shot while LTX hears singing sings, or stands with a fixed smile).  A song with
-    # no lines to time is all story.
+
     by_start = sorted(sections, key=lambda sc: float(sc["start"]))
     section_starts = [float(sc["start"]) for sc in by_start] or [0.0]
     full_sections = {i for i, sc in enumerate(by_start)
@@ -729,9 +914,9 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             away.update(sung[1::2])
     parts: list[dict[str, Any]] = []
     started = {"singer": False, "story": False}
-    story_new: dict[str, Any] | None = None       # a cue's new scene that landed on a sung shot waits for the story
+    story_new: dict[str, Any] | None = None
     last_section, singer_fresh = None, True
-    moves = {"calm": 0, "full": 0}     # each singer shot performs differently from the one before of its energy
+    moves = {"calm": 0, "full": 0}
     for i, pc in enumerate(pieces):
         sung = pc["sung"]
         if pc["section"] != last_section:
@@ -739,10 +924,11 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if pc["cue_new"]:
             story_new = {"picture": pc["picture"]}
         camera = "away" if i in away else "singer" if sung else "story"
+        ov = overrides.get(str(i)) or {}
+        if ov.get("camera") in ("singer", "story", "away"):
+            camera = ov["camera"]
         prev_camera = parts[-1]["camera"] if parts else None
         if camera == "singer":
-            # Only chain from the immediately preceding shot when it was also the singer; cutting back from a
-            # cutaway or story shot starts afresh rather than resurrecting a pose from seconds earlier.
             new = singer_fresh or prev_camera != "singer"
             singer_fresh = False
             full = pc["section"] in full_sections
@@ -758,52 +944,99 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             new = story_new is not None or prev_camera != "story"
             picture = story_new["picture"] if story_new else None
             if picture is None and who == "place":
-                picture = "none"       # no one in it: not from the cover, which may have the singer in it
+                picture = "none"
             story_new = None
             prompt = story_prompt(pc["what"], False, who)
+        custom_prompt = False
+        if ov.get("prompt"):
+            prompt = ov["prompt"]
+            custom_prompt = True
         started[camera] = True
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
-                      "picture": picture if new else None, "sung": sung})
-    # frames: each part ends on the frame the song's time asks for
-    # and its sound from where its first frame lands in the joined video, not from where the part was meant to start:
-    # rounded to 8k+1 frames, the two differ by up to four frames, and a part that carries on starts on a frame
-    # already shown (as much as 170 ms out, which a singer's lips show)
+                      "picture": picture if new else None, "sung": sung, "custom_prompt": custom_prompt,
+                      "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto"})
+
+    # Zero-drift frame math: every shot ends on the song's exact timeline, and scene cuts with xfade transitions
+    # render `overlap` extra frames ahead of the cut so the dissolve/fade completes right on beat 1 with 0 ms drift.
     made = 0
-    for p in parts:
+    for idx, p in enumerate(parts):
         target = round((p["until"] - start) * LTX_FPS)
         fresh = p["new"] or not made
-        want = target - made - (1 if fresh else 0)
+        if idx == 0:
+            overlap = 0
+        elif fresh:
+            prev_f = parts[idx - 1]["frames"]
+            overlap = min(trans_frames, max(0, prev_f - 12))
+        else:
+            overlap = 1
+        want = target - made + overlap - 1
         k = max(1, round(want / 8))
-        p["frames"] = 8 * k + 1
-        p["audio_at"] = start + max(0, made if fresh else made - 1) / LTX_FPS
-        made += p["frames"] - (0 if fresh else 1)
+        frames = 8 * k + 1
+        if overlap > frames - 12:
+            overlap = max(0, frames - 12) if fresh else 1
+        p["frames"] = frames
+        p["overlap"] = overlap
+        p["transition"] = trans if (idx > 0 and fresh and overlap > 1) else "cut"
+        p["audio_at"] = start + max(0, made - overlap) / LTX_FPS
+        made += p["frames"] - overlap
         p["new"] = fresh
     return parts
 
 
-def _bounds(a: float, until: float, lines: list[dict[str, Any]]) -> list[float]:
-    """Where a stretch is cut: in the gap between every two sung lines in it (a short line goes with the next, so
-    no shot of singing is shorter than LTX_MIN_SHOT), and before its first line and after its last where the
-    singing leaves LTX_MIN_PART; then any piece still longer than
-    LTX_MAX_PART in even pieces, moved between lines where one is near enough."""
+def _bounds(a: float, until: float, lines: list[dict[str, Any]],
+            downbeats: list[float] | None = None, beats: list[float] | None = None, *,
+            min_shot: float = LTX_MIN_SHOT, max_part: float = LTX_MAX_PART) -> list[float]:
+    """Where a stretch is cut: snapped onto bar downbeats (beat 1) inside gaps between sung lines according to
+    `min_shot` and `max_part`; instrumental stretches split cleanly onto bar downbeats."""
+    downbeats = downbeats or []
+    beats = beats or []
     inside = [ln for ln in lines if a < (ln["start"] + ln["end"]) / 2 < until]
-    cuts = []         # (where, the shortest shot it may end)
+    cuts: list[tuple[float, float]] = []
     if inside:
-        cuts.append((inside[0]["start"] - 0.1, LTX_MIN_PART))
-        cuts += [((x["end"] + y["start"]) / 2, LTX_MIN_SHOT) for x, y in zip(inside, inside[1:])]
-        cuts.append((inside[-1]["end"] + 0.1, LTX_MIN_PART))
+        # Before the first sung line: snap to beat 1 right before the vocal enters.
+        pre = inside[0]["start"] - 0.1
+        if downbeats and pre - a >= LTX_MIN_PART:
+            pre = _snap_to_grid(pre, max(a + LTX_MIN_PART, pre - 1.5), inside[0]["start"] + 0.05, downbeats, beats)
+        cuts.append((pre, max(LTX_MIN_PART, min_shot * 0.55)))
+        # Between sung lines: prefer a bar downbeat inside the quiet gap, else nearest beat, else midpoint.
+        for x, y in zip(inside, inside[1:]):
+            mid = (x["end"] + y["start"]) / 2
+            if downbeats or beats:
+                c_at = _snap_to_grid(mid, x["end"] - 0.12, y["start"] + 0.08, downbeats, beats)
+            else:
+                c_at = mid
+            cuts.append((c_at, min_shot))
+        # After the last sung line: snap to the downbeat right after the final phrase finishes.
+        post = inside[-1]["end"] + 0.1
+        if downbeats and until - post >= LTX_MIN_PART:
+            post = _snap_to_grid(post, inside[-1]["end"] - 0.05, min(until - LTX_MIN_PART, post + 1.5), downbeats, beats)
+        cuts.append((post, max(LTX_MIN_PART, min_shot * 0.55)))
+
     bounds = [a]
     for cut, shortest in sorted(cuts):
-        if cut - bounds[-1] >= shortest and until - cut >= LTX_MIN_PART:
+        if cut - bounds[-1] >= shortest and until - cut >= max(LTX_MIN_PART, min_shot * 0.55):
             bounds.append(cut)
     bounds.append(until)
+
     out = [a]
     for lo, hi in zip(bounds, bounds[1:]):
         at = lo
-        while hi - at > LTX_MAX_PART:
-            pieces = math.ceil((hi - at) / LTX_MAX_PART)
+        while hi - at > max_part:
+            pieces = math.ceil((hi - at) / max_part)
             target = at + (hi - at) / pieces
-            at = _between_lines(target, lines, at + LTX_MIN_PART, min(at + LTX_MAX_PART, hi - LTX_MIN_PART))
+            win_lo = at + max(LTX_MIN_PART, min_shot * 0.6)
+            win_hi = min(at + max_part, hi - max(LTX_MIN_PART, min_shot * 0.55))
+            if win_lo > win_hi:
+                break
+            cand = _between_lines(target, lines, win_lo, win_hi)
+            if downbeats or beats:
+                # Snap instrumental/phrase splits onto bar downbeats (without jumping into a sung word).
+                b_lo = max(win_lo, cand - 1.8)
+                b_hi = min(win_hi, cand + 1.8)
+                beat_cand = _snap_to_grid(cand, b_lo, b_hi, downbeats, beats)
+                if _inside_line(beat_cand, lines) is None:
+                    cand = beat_cand
+            at = cand
             out.append(at)
         out.append(hi)
     return out
@@ -861,28 +1094,48 @@ def ltx_enhance_graph(prompt: str, seed: int, image: str | None = None) -> dict[
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
+def ltx_batch_encode_graph(items: list[tuple[str, str]]) -> dict[str, Any]:
+    """Load Gemma 4 12B ONCE and encode every shot prompt into cached .pt files via YeufonicSaveCond, eliminating
+    repeated 14.6 GB text-encoder reloads across multi-shot LTX renders."""
+    g: dict[str, tuple[str, dict[str, Any]]] = {
+        "3": ("CLIPLoader", {"clip_name": LTX_FILES["text"], "type": "ltxv", "device": "default"}),
+    }
+    for idx, (cond_name, prompt_text) in enumerate(items):
+        g[f"e{idx}"] = ("CLIPTextEncode", {"text": prompt_text, "clip": ["3", 0]})
+        g[f"s{idx}"] = ("YeufonicSaveCond", {"conditioning": [f"e{idx}", 0], "name": cond_name})
+    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+
+
+def ltx_sizes_for(fmt: str, quality: str = "standard") -> tuple[int, int]:
+    """Internal LTX diffusion resolution for (format, quality)."""
+    if quality == "fast" and fmt in LTX_FAST_SIZES:
+        return LTX_FAST_SIZES[fmt]
+    return LTX_SIZES[fmt]
+
+
 def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
-              strength: float = 0.7, enhance: bool = False, words_only: bool = False) -> dict[str, Any]:
-    """LTX-2.5 from a picture and a stretch of audio (ComfyUI's LTX-2.5 image-to-video template, with the take's audio
-    encoded and held fixed rather than made): a half-size pass hearing the audio, the x2 upscaler, and a refining
-    pass; the frames saved as a clip.  `words_only`: from the prompt alone, skipping LoadImage/LTXVImgToVideoInplace.
-    Uses ConditioningZeroOut for the negative branch since distilled LTX-2.5 runs at cfg 1.0."""
+              strength: float = 0.68, enhance: bool = False, words_only: bool = False,
+              quality: str = "standard", cond_name: str | None = None) -> dict[str, Any]:
+    """LTX-2.5 from a picture and a stretch of audio.
+    - `quality="standard"`: half-size pass + x2 latent upscaler + 3-step refining pass.
+    - `quality="fast"`: single-pass diffusion directly at (width, height), skipping Stage 2 (~40% faster).
+    - `cond_name`: loads pre-encoded prompt conditioning via YeufonicLoadCond (zero text-encoder VRAM!)."""
     f = LTX_FILES
     use_img = bool(image and not words_only)
+    fast = quality == "fast"
     g: dict[str, tuple[str, dict[str, Any]]] = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
         "2": ("VAELoader", {"vae_name": f["vae"]}),
-        "3": ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"}),
         "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
-        "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
         "12": ("LoadAudio", {"audio": audio}),
         "13": ("LTXVAudioVAEEncode", {"audio": ["12", 0], "audio_vae": ["4", 0]}),
         "14": ("SolidMask", {"value": 0.0, "width": width, "height": height}),
         "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
-        "20": ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]}),
         "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
         "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
-        "30": ("EmptyLTXVLatentVideo", {"width": width // 2, "height": height // 2, "length": frames, "batch_size": 1}),
+        "30": ("EmptyLTXVLatentVideo", {"width": width if fast else width // 2,
+                                        "height": height if fast else height // 2,
+                                        "length": frames, "batch_size": 1}),
         "32": ("LTXVConcatAVLatent", {"video_latent": ["31", 0] if use_img else ["30", 0], "audio_latent": ["15", 0]}),
         "33": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
                                      "video_cfg": 1.0, "audio_cfg": 1.0}),
@@ -892,37 +1145,52 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         "37": ("SamplerCustomAdvanced", {"noise": ["34", 0], "guider": ["33", 0], "sampler": ["35", 0],
                                          "sigmas": ["36", 0], "latent_image": ["32", 0]}),
         "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
-        "40": ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
-        "42": ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]}),
-        "43": ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                     "video_cfg": 1.0, "audio_cfg": 1.0}),
-        "44": ("RandomNoise", {"noise_seed": seed + 1}),
-        "45": ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"}),
-        "46": ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
-                                         "sigmas": ["45", 0], "latent_image": ["42", 0]}),
-        "47": ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]}),
-        "48": ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
-                                  "temporal_size": 64, "temporal_overlap": 16}),
         "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
+    if cond_name:
+        g["20"] = ("YeufonicLoadCond", {"name": cond_name})
+    else:
+        g["3"] = ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"})
+        g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
+
+    if fast:
+        g["48"] = ("VAEDecodeTiled", {"samples": ["38", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                      "temporal_size": 64, "temporal_overlap": 16})
+    else:
+        g["5"] = ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]})
+        g["40"] = ("LTXVLatentUpsampler", {"samples": ["38", 0], "upscale_model": ["5", 0], "vae": ["2", 0]})
+        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]})
+        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        g["44"] = ("RandomNoise", {"noise_seed": seed + 1})
+        g["45"] = ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"})
+        g["46"] = ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
+                                             "sigmas": ["45", 0], "latent_image": ["42", 0]})
+        g["47"] = ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]})
+        g["48"] = ("VAEDecodeTiled", {"samples": ["47", 0], "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                      "temporal_size": 64, "temporal_overlap": 16})
+
     if use_img:
         g["10"] = ("LoadImage", {"image": image})
         g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
         g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
-                                             "strength": strength, "bypass": False})
-        g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
-                                             "strength": 1.0, "bypass": False})
+                                             "strength": max(strength, 0.8) if fast else strength, "bypass": False})
+        if not fast:
+            g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
+                                                 "strength": 1.0, "bypass": False})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
-def ltx_start(take: dict, job: dict, total: float, lines: list[dict[str, Any]] | None = None) -> float:
-    """Where a clip or preview starts: where asked, else the first chorus the score names, else the first sung line
+def ltx_start(take: dict, job: dict, total: float, lines: list[dict[str, Any]] | None = None,
+              sections: list[dict[str, Any]] | None = None) -> float:
+    """Where a clip or preview starts: where asked, else beat 1 of the first chorus, else the first sung line
     (for No score takes), else the start."""
     if job.get("start") is not None:
         return max(0.0, float(job["start"]))
     if job["length"] == "full" and not job["preview"]:
         return 0.0
-    for sec in (timing_of(take.get("abc")) or {}).get("sections") or []:
+    secs = sections if sections is not None else ((timing_of(take.get("abc")) or {}).get("sections") or [])
+    for sec in secs:
         if "chorus" in str(sec.get("name", "")).lower() and float(sec.get("start") or 0) < total - 5:
             return float(sec["start"])
     if lines:
@@ -1073,6 +1341,9 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "complete": total > 0 and done_count == total and mp4_exists,
         "resumable": total > 0 and 0 < done_count < total,
         "vocal_isolated": bool(data.get("vocal_isolated")),
+        "beat_locked": bool(data.get("beat_locked")),
+        "quality": data.get("quality") or "standard",
+        "transition": data.get("transition") or "cut",
         "sync_source": data.get("sync_source") or "none",
         "updated": data.get("updated") or 0,
         "parts": items,
@@ -1092,11 +1363,16 @@ def all_parts_states(take_id: str) -> dict[str, dict[str, Any]]:
     return out
 
 
-def estimate_ltx(parts_count: int, enhance: bool = False) -> dict[str, int]:
-    """Rough render-time estimate in seconds for LTX-2.5 (~75-95 s per shot on a 16 GB GPU)."""
+def estimate_ltx(parts_count: int, quality: str = "standard", enhance: bool = False,
+                 cond_cached: bool = False) -> dict[str, int]:
+    """Rough render-time estimate in seconds calibrated for a 16 GB GPU."""
     n = max(0, int(parts_count))
-    extra = n * 3 if enhance else 0
-    return {"parts": n, "seconds_low": n * 70 + extra, "seconds_high": n * 95 + extra}
+    if quality == "fast":
+        lo_per, hi_per = (28, 38) if cond_cached else (42, 55)
+    else:
+        lo_per, hi_per = (46, 60) if cond_cached else (65, 82)
+    extra = (20 if cond_cached and n > 1 else 0) + (n * 3 if enhance else 0)
+    return {"parts": n, "seconds_low": n * lo_per + extra, "seconds_high": n * hi_per + extra}
 
 
 def forget_take(take_id: str) -> None:
@@ -1109,15 +1385,17 @@ def forget_take(take_id: str) -> None:
 
 def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
             settings: dict, resume: bool = False, reroll_name: str | None = None,
-            reroll_index: int | None = None, reroll_prompt: str | None = None) -> dict[str, Any]:
+            reroll_index: int | None = None, reroll_prompt: str | None = None,
+            shot_seconds: float | None = None) -> dict[str, Any]:
     now = time.time()
     for jid, old in list(JOBS.items()):
         if old.get("finished") and now - old["finished"] > JOB_KEEP:
             JOBS.pop(jid, None)
     job = {"id": uuid.uuid4().hex[:12], "take_id": take_id, "preview": preview, "format": fmt, "length": length,
-           "clip_seconds": clip_seconds, "start": start, "settings": settings, "resume": bool(resume),
-           "reroll_name": reroll_name, "reroll_index": reroll_index, "reroll_prompt": reroll_prompt,
-           "state": "queued", "progress": 0.0, "error": None, "created": now, "finished": None, "result": None}
+           "clip_seconds": clip_seconds, "shot_seconds": shot_seconds, "start": start, "settings": settings,
+           "resume": bool(resume), "reroll_name": reroll_name, "reroll_index": reroll_index,
+           "reroll_prompt": reroll_prompt, "state": "queued", "progress": 0.0, "error": None,
+           "created": now, "finished": None, "result": None}
     JOBS[job["id"]] = job
     return job
 

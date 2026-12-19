@@ -6,16 +6,19 @@ so the app can start the next stretch of the song from where this one ended.
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from pathlib import Path
 
 import numpy as np
+import torch
 from PIL import Image
 
 import folder_paths
 
 log = logging.getLogger(__name__)
 _CLIP_ENCODER: dict[str, list[str]] = {}
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
 
 
 def _clip_encoder_args() -> list[str]:
@@ -30,6 +33,65 @@ def _clip_encoder_args() -> list[str]:
             log.warning("NVENC is not available to the engine; encoding video clips with libx264")
             _CLIP_ENCODER["args"] = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16"]
     return _CLIP_ENCODER["args"]
+
+
+def _cond_dir() -> Path:
+    d = Path(folder_paths.get_output_directory()) / "yeufonic" / "cond"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _to_cpu(obj):
+    if isinstance(obj, torch.Tensor):
+        return obj.detach().cpu()
+    if isinstance(obj, dict):
+        return {k: _to_cpu(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_to_cpu(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_to_cpu(v) for v in obj)
+    return obj
+
+
+class YeufonicSaveCond:
+    """Save an encoded ComfyUI CONDITIONING tensor list to disk so all shot prompts can be batch-encoded once with
+    Gemma 4 12B upfront and loaded without reloading the 14.6 GB text encoder on every LTX shot."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"conditioning": ("CONDITIONING",), "name": ("STRING", {"default": "cond"})}}
+
+    RETURN_TYPES = ()
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "Yeufonic"
+
+    def run(self, conditioning, name):
+        if not _SAFE_NAME_RE.match(name or ""):
+            raise ValueError(f"invalid conditioning cache name: {name!r}")
+        dest = _cond_dir() / f"{name}.pt"
+        tmp = dest.with_suffix(".pt.tmp")
+        torch.save(_to_cpu(conditioning), tmp)
+        tmp.replace(dest)
+        return {"ui": {"cond": [name]}}
+
+
+class YeufonicLoadCond:
+    """Load a pre-encoded ComfyUI CONDITIONING tensor list saved by YeufonicSaveCond."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "cond"})}}
+
+    RETURN_TYPES = ("CONDITIONING",)
+    FUNCTION = "run"
+    CATEGORY = "Yeufonic"
+
+    def run(self, name):
+        if not _SAFE_NAME_RE.match(name or ""):
+            raise ValueError(f"invalid conditioning cache name: {name!r}")
+        src = _cond_dir() / f"{name}.pt"
+        if not src.is_file():
+            raise FileNotFoundError(f"cached conditioning not found: {src.name}")
+        return (torch.load(src, map_location="cpu", weights_only=False),)
 
 
 class YeufonicSaveClip:

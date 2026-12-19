@@ -501,6 +501,7 @@ class Engine:
                         "align": "Yue2Align" in info,
                         "animate": "YeufonicAnimate" in info,
                         "save_clip": "YeufonicSaveClip" in info,
+                        "cond_cache": "YeufonicSaveCond" in info and "YeufonicLoadCond" in info,
                         # The video model (LTX-2.5) for animated covers: all 5 model files and nodes are ready.
                         "ltx": (not ltx_missing and ltx_nodes_ok),
                         "ltx_missing": ltx_missing,

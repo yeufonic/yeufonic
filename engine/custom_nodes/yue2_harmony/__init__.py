@@ -615,13 +615,17 @@ try:
 except Exception:  # noqa: BLE001
     logging.getLogger(__name__).warning("the animated cover node is not available", exc_info=True)
 
-# Saving a video model's clips (LTX-2.5) needs only PIL, numpy and ffmpeg: kept independent of librosa/transformers
-# so WITH_TRAINER=0 engine builds still support LTX-2.5.
+# Saving a video model's clips (LTX-2.5) and caching pre-encoded prompt conditionings need only PIL, numpy, torch
+# and ffmpeg: kept independent of librosa/transformers so WITH_TRAINER=0 engine builds still support LTX-2.5.
 try:
-    from .clip import YeufonicSaveClip
+    from .clip import YeufonicLoadCond, YeufonicSaveClip, YeufonicSaveCond
 
     NODE_CLASS_MAPPINGS["YeufonicSaveClip"] = YeufonicSaveClip
     NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveClip"] = "Yeufonic save a video model's clip"
+    NODE_CLASS_MAPPINGS["YeufonicSaveCond"] = YeufonicSaveCond
+    NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveCond"] = "Yeufonic save conditioning cache"
+    NODE_CLASS_MAPPINGS["YeufonicLoadCond"] = YeufonicLoadCond
+    NODE_DISPLAY_NAME_MAPPINGS["YeufonicLoadCond"] = "Yeufonic load conditioning cache"
 except Exception:  # noqa: BLE001
     logging.getLogger(__name__).warning("the video clip saver node is not available", exc_info=True)
 

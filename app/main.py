@@ -3461,6 +3461,25 @@ def art_uploads() -> dict:
     return {"items": artwork.list_pool()}
 
 
+class PortraitGenerateIn(BaseModel):
+    prompt: str = Field(..., min_length=2, max_length=1500)
+
+
+@app.post("/api/art/uploads/generate")
+async def generate_art_upload(body: PortraitGenerateIn) -> dict:
+    """Draw a singer portrait straight into the shared uploads pool without touching any take's cover."""
+    try:
+        pool_id, painter = await jobs.generate_portrait_to_pool(body.prompt)
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so portrait drawing stopped: try again when it is made") from exc
+    except RuntimeError as exc:
+        code = 409 if "busy" in str(exc).lower() else 400
+        raise HTTPException(code, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"could not draw the portrait: {exc}") from exc
+    return {"id": pool_id, "painter": painter, "items": artwork.list_pool()}
+
+
 @app.post("/api/art/uploads")
 async def add_art_upload(image: UploadFile = File(...)) -> dict:
     """A picture added to the uploads without changing any cover (the Storyboard's singer)."""
@@ -3575,6 +3594,7 @@ class AnimationRenderIn(BaseModel):
     text_png: str | None = Field(None, max_length=30_000_000)   # the cover's text as the studio draws it, a data URL
     box: list[float] | None = None
     resume: bool = False
+    shot_seconds: float | None = Field(None, ge=2.0, le=30.0)
 
 
 class AnimationRerollIn(BaseModel):
@@ -3602,19 +3622,26 @@ def take_animation(take_id: str) -> dict:
     audio_path = Path(take["audio_path"]) if take["audio_path"] else None
     vocal_ready = bool(audio_path and audio_path.is_file() and jobs._find_cached_vocal(take_id, audio_path))
     words = library.sung_words(take["kind"], take["lyrics"])
-    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path)
+    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
+    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path, sync=sync)
+    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
     total = float(take["duration"] or 0.0) or ((timing.get("sections") or [{}])[-1].get("start", 0.0) + 30.0 if timing else 0.0)
-    sections = animation.sections_for_take(take["abc"], total, lines)
-    full_plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines) if total > 0 else []
+    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
+    full_plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines, beats=beats) if total > 0 else []
+    cond_cache = jobs.can_ltx_cond_cache()
     return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "parts": animation.all_parts_states(take_id),
             "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
+            "cond_cache": cond_cache,
+            "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
-            "ltx_estimate": animation.estimate_ltx(len(full_plan), bool(settings.get("ltx_enhance"))),
-            "vocal_ready": vocal_ready, "sync_source": sync_source,
+            "ltx_estimate": animation.estimate_ltx(
+                len(full_plan), quality=settings.get("ltx_quality", "standard"),
+                enhance=bool(settings.get("ltx_enhance")), cond_cached=cond_cache),
+            "vocal_ready": vocal_ready, "beats_ready": bool(beats), "sync_source": sync_source,
             "is_instrumental": take["kind"] == "instrumental",
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
@@ -3659,18 +3686,24 @@ def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
     sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
     take = _animation_take(take_id)
     settings = animation.clean_settings(body.settings)
+    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
     words = library.sung_words(take["kind"], take["lyrics"])
-    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=take["audio_path"])
+    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
+    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path, sync=sync)
+    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
     raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 30)
-    sections = animation.sections_for_take(take["abc"], total, lines)
+    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
     cues = animation.cue_sections(sections, total)
     for c in cues:
         c["sung"] = bool(lines and animation.sung_in(c["start"], c["end"], lines))
-    plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines)
-    return {"sections": cues, "sync_source": sync_source,
-            "estimate": animation.estimate_ltx(len(plan), bool(settings.get("ltx_enhance"))),
-            "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new")} for p in plan]}
+    plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines, beats=beats)
+    return {"sections": cues, "sync_source": sync_source, "beat_locked": bool(beats),
+            "estimate": animation.estimate_ltx(
+                len(plan), quality=settings.get("ltx_quality", "standard"),
+                enhance=bool(settings.get("ltx_enhance")), cond_cached=jobs.can_ltx_cond_cache()),
+            "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "transition",
+                                         "custom_prompt", "custom_camera") if k in p} for p in plan]}
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
@@ -3682,11 +3715,14 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
     if not gemma and not llm.is_external_enabled():
         raise HTTPException(400, "a storyline is written by Gemma (the Lyric drafts install option) or the external LLM, and neither is set up")
     take = one("SELECT title, style, kind, lyrics, abc, audio_path, duration FROM takes WHERE id = ?", (take_id,))
+    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
     words = library.sung_words(take["kind"], take["lyrics"])
-    lines = animation.sung_lines(take["abc"], words, audio_path=take["audio_path"])
+    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
+    lines = animation.sung_lines(take["abc"], words, audio_path=audio_path, sync=sync)
+    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
     raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 0)
-    sections = animation.sections_for_take(take["abc"], total, lines)
+    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
     cues = animation.cue_sections(sections, total)
     if not cues:
         raise HTTPException(400, "this take has no sections or duration to write a storyline over")
@@ -3772,7 +3808,7 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     # A preview starts where asked, else where the clip would (the node finds the loudest stretch).
     job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
                             clip_seconds=float(body.clip_seconds), start=body.start, settings=settings,
-                            resume=body.resume)
+                            resume=body.resume, shot_seconds=body.shot_seconds)
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}
 
