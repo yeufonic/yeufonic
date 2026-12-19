@@ -313,7 +313,9 @@
   width: 14px; height: 14px; border-radius: 50%; background: #f8fafc; border: 2px solid rgba(0, 0, 0, 0.45); cursor: pointer;
 }
 
-html, body { height: 100%; }
+/* Prevent horizontal trackpad overscroll (two-finger swipe) from triggering browser Back/Forward navigation. */
+html, body { height: 100%; overscroll-behavior-x: none; }
+.modal, .anim-shots-row, .art-history-list, .roll-wrap, .roll-canvas-wrap { overscroll-behavior-x: contain; }
 
 body {
   margin: 0;
