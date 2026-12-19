@@ -37,6 +37,8 @@
     clipStart: '',       // '' finds the loudest part
     playing: null,       // the name of the video on the stage
     playingPart: null,   // { name, index, format, v } when auditioning an individual LTX shot
+    playThrough: true,   // when playing a shot, continue automatically up to the last created shot
+    autoPlayNext: false, // kick off playback immediately when advancing or clicking a shot
     rerollDraft: {},     // 'name:index' -> edited prompt text in the inline shot inspector
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
     poll: null,
@@ -638,6 +640,20 @@
             A.playingPart = null;
             A.shotsSig = '';
             repaintFoot();
+          } else if (act === 'toggle-through') {
+            A.playThrough = !A.playThrough;
+            A.shotsSig = '';
+            repaintFoot();
+          } else if (act === 'play-so-far') {
+            var psAll = activePartsState();
+            var firstDone = psAll && (psAll.parts || []).filter(function (x) { return x.done && x.has_clip; })[0];
+            if (firstDone) {
+              A.playThrough = true;
+              A.playingPart = { name: psAll.name, index: firstDone.index, format: psAll.format || 'square', v: firstDone.v };
+              A.autoPlayNext = true;
+              A.shotsSig = '';
+              repaintFoot();
+            }
           } else if (act === 'resume') {
             start(false, true);
           }
@@ -650,6 +666,7 @@
         var p = ps && ps.parts && ps.parts[idx];
         if (!p || !p.has_clip) { return; }
         A.playingPart = { name: name, index: idx, format: ps.format || 'square', v: p.v };
+        A.autoPlayNext = true;
         A.shotsSig = '';
         repaintFoot();
       });
@@ -670,7 +687,7 @@
     var live = jobLive();
     var activeIdx = (live && j.target_name === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
-    var sig = [ps.name, ps.done, ps.total, ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || ''].join('|');
+    var sig = [ps.name, ps.done, ps.total, ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0].join('|');
     if (sig === A.shotsSig) { return; }
     A.shotsSig = sig;
 
@@ -681,6 +698,14 @@
     if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
     if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
     var headActs = '';
+    if (ps.done > 1) {
+      headActs += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through"' +
+        ' title="' + esc(t('Continue playing through each created shot up to the last one')) + '">' + esc(t('Play through')) + '</button>';
+    }
+    if (ps.done >= 1 && selIdx < 0) {
+      headActs += '<button type="button" class="ghost small" data-shot-act="play-so-far">' +
+        esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
+    }
     if (selIdx >= 0 && hasFullVideo) {
       headActs += '<button type="button" class="ghost small" data-shot-act="back">' + esc(t('Full video')) + '</button>';
     }
@@ -733,6 +758,10 @@
       insp;
     var rowEl = dock.querySelector('.anim-shots-row');
     if (rowEl && prevScroll) { rowEl.scrollLeft = prevScroll; }
+    if (rowEl && selIdx >= 0) {
+      var selCard = rowEl.querySelector('.anim-shot-card.selected');
+      if (selCard && selCard.scrollIntoView) { selCard.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }
   }
 
   function paintStage(wrap) {
@@ -747,9 +776,25 @@
       wrap.appendChild(frame);
       // One sound at a time: the video starting pauses the take in the bottom player, and the player starting
       // pauses the video (oneSound, below).
-      frame.querySelector('video').addEventListener('play', function () {
+      var vidEl = frame.querySelector('video');
+      vidEl.addEventListener('play', function () {
         var main = document.getElementById('audio');
         if (main && !main.paused) { main.pause(); }
+      });
+      vidEl.addEventListener('ended', function () {
+        if (!A.playingPart || !A.playThrough || !A.data || !A.data.parts) { return; }
+        var psCur = A.data.parts[A.playingPart.name];
+        if (!psCur || !psCur.parts) { return; }
+        var next = null;
+        for (var k = A.playingPart.index + 1; k < psCur.parts.length; k++) {
+          var cand = psCur.parts[k];
+          if (cand && cand.done && cand.has_clip) { next = cand; break; }
+        }
+        if (!next) { return; }
+        A.playingPart = { name: psCur.name, index: next.index, format: psCur.format || 'square', v: next.v };
+        A.autoPlayNext = true;
+        A.shotsSig = '';
+        repaintFoot();
       });
       oneSound();
     }
@@ -757,7 +802,7 @@
 
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var src = null, fmt = 'square', label = '';
+    var src = null, fmt = 'square', label = '', isPart = false;
 
     if (A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
       var ps = A.data.parts[A.playingPart.name];
@@ -766,6 +811,7 @@
         src = base() + '/parts/' + encodeURIComponent(ps.name) + '/' + sp.index + '.mp4?v=' + sp.v;
         fmt = ps.format || 'square';
         label = t('Shot {n} of {total}', { n: sp.index + 1, total: ps.total });
+        isPart = true;
       }
     }
     if (!src) {
@@ -786,9 +832,14 @@
       if (cover) { cover.classList.remove('hidden'); }
       return;
     }
+    video.loop = !(isPart && A.playThrough);
     if (video.dataset.src !== src) {
       video.dataset.src = src;
       video.src = src;
+    }
+    if (A.autoPlayNext) {
+      A.autoPlayNext = false;
+      video.play().catch(function () {});
     }
     frame.dataset.format = fmt;
     document.getElementById('art-anim-label').textContent = label;
