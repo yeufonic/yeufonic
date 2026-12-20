@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Originele opnamen kunnen niet ter plekke opnieuw worden gerenderd of gepland. Maak in plaats daarvan een cover van de opname.",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI-opnamen hebben een SoundFont nodig om als audio aan de bibliotheek te worden toegevoegd.",
  "Could not render MIDI recording: {exc}": "Kon MIDI-opname niet renderen: {exc}",
- "Could not convert recording to FLAC: {exc}": "Kon opname niet naar FLAC converteren: {exc}"
+ "Could not convert recording to FLAC: {exc}": "Kon opname niet naar FLAC converteren: {exc}",
+ "Minimise": "Minimaliseren",
+ "Reset window": "Venster herstellen"
 }

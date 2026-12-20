@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "원본 녹음은 제자리에서 다시 렌더링하거나 재계획할 수 없습니다. 대신 녹음으로 커버를 만들어 보세요.",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI 녹음을 오디오로 라이브러리에 추가하려면 SoundFont가 필요합니다.",
  "Could not render MIDI recording: {exc}": "MIDI 녹음을 렌더링할 수 없습니다: {exc}",
- "Could not convert recording to FLAC: {exc}": "녹음을 FLAC으로 변환할 수 없습니다: {exc}"
+ "Could not convert recording to FLAC: {exc}": "녹음을 FLAC으로 변환할 수 없습니다: {exc}",
+ "Minimise": "최소화",
+ "Reset window": "창 초기화"
 }

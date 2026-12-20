@@ -143,8 +143,10 @@
     wasmLatencySec: 0, wasmT0: 0, wasmStartPos: 0, wasmPos: 0, handoffFromMain: null,
     wasmLevels: null, wasmMarks: null, wasmLastData: null, wasmLoopKey: '', wasmViewReq: 0, wasmViewInFlight: false, wasmViewQueued: false,
     // The take's mastering, heard on Original and Refined when asked (off at first: the fixes are judged on the
-    // render as it is).  `bus` carries those two to the rack or straight out; Removed never goes through it.
-    bus: null, rackOn: false, rackGraph: null, hasRack: false,
+    // render as it is).  `bus` carries those two through the take's normalisation match (`normGain` + peak guard)
+    // into the rack or straight to `outVol` (the player volume/mute knob); Removed goes straight to `outVol`.
+    bus: null, normIn: null, normShaper: null, normOut: null, outVol: null,
+    rackOn: false, rackGraph: null, rackReqId: 0, hasRack: false,
     // Each take's settings, refine, loop and view as they were left, so going back to a take finds them again.
     kept: {}
   };
@@ -482,52 +484,145 @@
       (which === 'original' ? '' : '&key=' + R.result.key);
   }
 
+  // Transparent peak guard above -1.0 dBFS used only when playback applies positive loudness-normalisation makeup,
+  // matching library.normalise() without altering any sample below -1.0 dBFS (exact unity y = x up to +/-0.891).
+  var NORM_SHAPER_SPAN = 4;
+  var _normGuardCurve = null;
+  function makeNormGuardCurve() {
+    if (_normGuardCurve) { return _normGuardCurve; }
+    var n = 2048 * NORM_SHAPER_SPAN;
+    var curve = new Float32Array(n + 1);
+    var knee = 0.89125;   // -1.0 dBFS
+    var headroom = 0.097; // smooth tanh ceiling approaching -0.1 dBFS
+    for (var i = 0; i <= n; i++) {
+      var x = ((i * 2) / n - 1) * NORM_SHAPER_SPAN;
+      var ax = Math.abs(x);
+      var y = ax <= knee ? x : (x < 0 ? -1 : 1) * (knee + headroom * Math.tanh((ax - knee) / headroom));
+      curve[i] = y / NORM_SHAPER_SPAN;
+    }
+    _normGuardCurve = curve;
+    return curve;
+  }
+
+  // Refine always reads the pre-normalised rendered FLAC so spectral cleanup runs before loudness limiting,
+  // while the main player plays the normalised FLAC. Match that playback gain on Original & Refined so pressing R
+  // (and auditioning through the mastering rack) stays a 1:1 loudness match with the main player.
+  function normPlaybackDb() {
+    var tk = R.take;
+    if (!tk || !tk.normalised) { return 0; }
+    var raw = Number(tk.loudness);
+    var target = tk.normalised_to == null ? -14 : Number(tk.normalised_to);
+    if (!isFinite(raw) || !isFinite(target)) { return 0; }
+    return Math.max(-12, Math.min(12, target - raw));
+  }
+
+  function applyNormBus(atOnce) {
+    if (!R.ctx || !R.bus || !R.normShaper) { return; }
+    var db = normPlaybackDb();
+    var g = Math.abs(db) > 0.01 ? Math.pow(10, db / 20) : 1.0;
+    if (atOnce) {
+      R.bus.gain.setValueAtTime(g, R.ctx.currentTime);
+    } else {
+      R.bus.gain.setTargetAtTime(g, R.ctx.currentTime, 0.015);
+    }
+    var wantGuard = db > 0.05;
+    if (R.normShaper._guarded !== wantGuard) {
+      R.normShaper.curve = wantGuard ? makeNormGuardCurve() : null;
+      R.normShaper._guarded = wantGuard;
+    }
+  }
+
   function ensureCtx() {
     if (R.ctx) { return R.ctx; }
     var C = window.AudioContext || window.webkitAudioContext;
     R.ctx = new C();
+    R.outVol = R.ctx.createGain();
+    R.outVol.gain.value = volume();
+    R.outVol.connect(R.ctx.destination);
+
     R.bus = R.ctx.createGain();
-    R.bus.connect(R.ctx.destination);
+    R.bus.gain.value = 1.0;
+    R.normIn = R.ctx.createGain();
+    R.normIn.gain.value = 1 / NORM_SHAPER_SPAN;
+    R.normShaper = R.ctx.createWaveShaper();
+    R.normShaper.oversample = '2x';
+    R.normShaper.curve = null;
+    R.normShaper._guarded = false;
+    R.normOut = R.ctx.createGain();
+    R.normOut.gain.value = NORM_SHAPER_SPAN;
+
+    R.bus.connect(R.normIn);
+    R.normIn.connect(R.normShaper);
+    R.normShaper.connect(R.normOut);
+    R.normOut.connect(R.outVol);
+
     WHICH.forEach(function (w) {
       var g = R.ctx.createGain();
       g.gain.value = 0;
-      g.connect(w === 'removed' ? R.ctx.destination : R.bus);
+      g.connect(w === 'removed' ? R.outVol : R.bus);
       R.gains[w] = g;
     });
+    applyNormBus(true);
     return R.ctx;
   }
 
-  // Original and Refined through the take's mastering chain (built afresh, so it has the rack's settings as they
-  // are now), or straight out.  Space is left out: it is for headphones, and the take's own file never has it.
+  function teardownRackGraph(graph) {
+    if (!graph) { return; }
+    try {
+      if (graph.chain && typeof graph.chain.applySettings === 'function') {
+        graph.chain.applySettings({ masterBypass: true }, true);
+      }
+    } catch (e) { /* already stopped */ }
+    try { graph.inputNode.disconnect(); } catch (e) {}
+    try { graph.outputNode.disconnect(); } catch (e) {}
+  }
+
+  // Original and Refined through the take's mastering chain (using the same Rust WASM strip or Web Audio engine
+  // as the main player, fed at full normalised level BEFORE the output volume knob), or straight out.
+  // Space is left out: it is for headphones, and the take's own file never has it.
   async function routeRack() {
     ensureCtx();
-    R.bus.disconnect();
-    if (R.rackGraph) {
-      try { R.rackGraph.outputNode.disconnect(); } catch (e) { /* not connected */ }
-      R.rackGraph = null;
-    }
+    applyNormBus(false);
+    var reqId = ++R.rackReqId;
     if (R.rackOn && window.Rack && typeof window.Rack.buildGraph === 'function') {
       try {
         var settings = await window.Rack.resolveSettings(R.take.id);
+        if (reqId !== R.rackReqId) { return; }
         if (settings && R.rackOn) {
           settings = JSON.parse(JSON.stringify(settings));
           if (settings.space) { settings.space.enabled = false; }
+          if (settings.gate) { settings.gate.scListen = false; }
           var graph = window.Rack.buildGraph(R.ctx, settings);
-          if (graph.chain.toneReady) { await graph.chain.toneReady; }
+          var wantWasm = (typeof window.Rack.getDspEngine !== 'function' || window.Rack.getDspEngine() !== 'webaudio');
+          if (wantWasm && graph.chain && typeof graph.chain.ensureWasmStrip === 'function') {
+            await graph.chain.ensureWasmStrip(settings, false, false);
+            if (reqId !== R.rackReqId) { teardownRackGraph(graph); return; }
+            graph.chain.applySettings(settings, true);
+          }
+          if (graph.chain && graph.chain.toneReady) { await graph.chain.toneReady; }
+          if (reqId !== R.rackReqId) { teardownRackGraph(graph); return; }
           if (R.rackOn) {
-            R.bus.disconnect();
-            R.bus.connect(graph.inputNode);
-            graph.outputNode.connect(R.ctx.destination);
+            var old = R.rackGraph;
+            R.normOut.disconnect();
+            R.normOut.connect(graph.inputNode);
+            graph.outputNode.connect(R.outVol);
             R.rackGraph = graph;
+            teardownRackGraph(old);
             return;
           }
+          teardownRackGraph(graph);
         }
       } catch (err) {
+        if (reqId !== R.rackReqId) { return; }
         el('refine-tip').textContent = t('The mastering could not be set up: {message}', { message: err.message });
       }
     }
-    R.bus.disconnect();
-    R.bus.connect(R.ctx.destination);
+    if (reqId !== R.rackReqId) { return; }
+    var prev = R.rackGraph;
+    R.rackGraph = null;
+    R.normOut.disconnect();
+    R.normOut.connect(R.outVol);
+    teardownRackGraph(prev);
   }
 
   // The switch is there only when the take has mastering that changes its sound.
@@ -562,6 +657,8 @@
   }
 
   function volume() {
+    var a = el('audio');
+    if (a && a.muted) { return 0; }
     var v = el('volume');
     return v ? Math.max(0, Math.min(1, Number(v.value) / 100)) : 1;
   }
@@ -574,11 +671,16 @@
   function setGains() {
     if (!R.ctx) { return; }
     var lv = levels();
+    var nowT = R.ctx.currentTime;
+    if (R.outVol) {
+      R.outVol.gain.setTargetAtTime(volume(), nowT, 0.015);
+    }
+    applyNormBus(false);
     WHICH.forEach(function (w) {
-      var g = w === R.which ? volume() : 0;
+      var g = w === R.which ? 1.0 : 0;
       if (g && lv && R.match && w === 'refined') { g *= Math.pow(10, Math.max(-6, Math.min(6, lv.original - lv.refined)) / 20); }
       if (g && R.lift && w === 'removed') { g *= 4; }
-      R.gains[w].gain.setTargetAtTime(g, R.ctx.currentTime, 0.015);
+      R.gains[w].gain.setTargetAtTime(g, nowT, 0.015);
     });
   }
 
@@ -1757,7 +1859,7 @@
       var res = await api('/api/takes/' + encodeURIComponent(R.take.id) + '/refine/' + R.result.key + '/keep', { method: 'POST' });
       if (typeof toast === 'function') { toast(t('Kept as "{title}"', { title: res.title }), 'ok'); }
       // Done here: the new take is chosen in the library, where it plays, saves and masters like any other.
-      close();
+      close({ stopPlayback: true });
       if (typeof loadTakes === 'function') { await loadTakes(); }
       if (typeof selectTake === 'function') {
         try { selectTake(await api('/api/takes/' + encodeURIComponent(res.id))); } catch (e) { /* the list has it */ }
@@ -1804,6 +1906,16 @@
     el('refine-match').addEventListener('change', function () { R.match = this.checked; setGains(); });
     el('refine-lift').addEventListener('change', function () { R.lift = this.checked; setGains(); });
     el('refine-rack').addEventListener('change', function () { R.rackOn = this.checked; routeRack(); });
+    var volEl = el('volume');
+    if (volEl) {
+      volEl.addEventListener('input', function () { if (R.open) { setGains(); } });
+    }
+    var muteEl = el('btn-mute');
+    if (muteEl) {
+      muteEl.addEventListener('click', function () {
+        if (R.open) { setTimeout(setGains, 0); }
+      });
+    }
     el('refine-zoom').addEventListener('change', function () { R.zoom = this.checked; drawSpec(); paintAB(); });
     el('refine-loop-clear').addEventListener('click', clearLoop);
     shell.addEventListener('click', function (event) {
@@ -2167,10 +2279,30 @@
 
   function onKey(event) {
     if (!R.open) { return; }
+    var m = el('refine-modal');
+    if (m && m.classList.contains('wm-minimized')) { return; }
+    if (window.WindowManager && window.WindowManager.topmost() !== 'refine-modal') { return; }
     var target = event.target;
     var typing = target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) && target.type !== 'range' && target.type !== 'checkbox';
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
     if (typing || event.ctrlKey || event.metaKey || event.altKey) { return; }
+    if ((event.key === 'r' || event.key === 'R') && !event.shiftKey && !event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if ((event.key === 'm' || event.key === 'M') && !event.shiftKey && !event.repeat && window.Rack && R.take) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (window.Rack.isOpen && String(window.Rack.currentTakeId) === String(R.take.id)) {
+        window.Rack.toggle();
+      } else {
+        window.Rack.openForTake(R.take);
+      }
+      return;
+    }
+    if (event.key === 'l' || event.key === 'L' || event.key === '?') { return; }
     if (event.code === 'Space' || event.key === ' ') {
       event.preventDefault(); event.stopPropagation();
       if (target && target.tagName === 'BUTTON') { target.blur(); }
@@ -2240,8 +2372,14 @@
     }
     R.take = take;
     R.open = true;
+    applyNormBus(true);
     modal.classList.remove('hidden');
+    if (window.WindowManager) {
+      window.WindowManager.minimize('refine-modal', false);
+      window.WindowManager.bringToFront('refine-modal');
+    }
     document.body.classList.add('refine-open');
+    if (typeof window.paintTakeChiclets === 'function') { window.paintTakeChiclets(); }
     el('refine-take-name').textContent = take.title || '';
     if (!R.presets) {
       try {
@@ -2271,6 +2409,7 @@
     paintSpotsOverlay();
     paintAB();
     findRack();
+    if (R.rackOn) { routeRack(); }
     R.handoffFromMain = sameTakePlaying ? { takeId: take.id, fallbackAt: handoffAt } : null;
     if (WasmRefine.supported()) {
       if (!sameTakePlaying && back && back.loop) {
@@ -2316,7 +2455,49 @@
     }
   }
 
-  function close() {
+  function handoffToMain(take, at) {
+    if (!take || !take.id) { return; }
+    var audio = document.getElementById('audio');
+    if (!audio) { return; }
+    // If main #audio is already playing (e.g. closed before opening handoff finished), leave it running.
+    if (!audio.paused) { return; }
+    var pos = Math.max(0, Number(at) || 0);
+    var takeUrlA = '/api/takes/' + take.id + '/audio';
+    var takeUrlB = '/api/takes/' + encodeURIComponent(take.id) + '/audio';
+    var alreadyLoaded = Boolean(audio.src && (audio.src.indexOf(takeUrlA) !== -1 || audio.src.indexOf(takeUrlB) !== -1));
+    function applySeek() {
+      try {
+        var maxT = isFinite(audio.duration) && audio.duration > 0.1 ? audio.duration - 0.05 : pos;
+        audio.currentTime = Math.max(0, Math.min(pos, maxT));
+      } catch (e) {}
+    }
+    if (alreadyLoaded && audio.readyState >= 1) {
+      applySeek();
+      if (typeof playTake === 'function') {
+        playTake(take.id, take);
+      } else {
+        audio.play().catch(function () {});
+      }
+      return;
+    }
+    if (typeof playTake === 'function') {
+      playTake(take.id, take);
+    }
+    if (pos > 0.05) {
+      if (audio.readyState >= 1) {
+        applySeek();
+      } else {
+        audio.addEventListener('loadedmetadata', applySeek, { once: true });
+      }
+    }
+  }
+
+  function close(opts) {
+    var stopOnly = Boolean(opts && typeof opts === 'object' && opts.stopPlayback);
+    var shouldHandoff = Boolean(R.open && R.playing && R.take && !stopOnly);
+    var handoffTake = shouldHandoff ? R.take : null;
+    var handoffAt = shouldHandoff ? Math.max(0, Number(now()) || 0) : 0;
+
     R.handoffFromMain = null;
     cancelHandoffTimer();
     abortLoopFetch();
@@ -2331,10 +2512,32 @@
     var modal = el('refine-modal');
     if (modal) { modal.classList.add('hidden'); }
     document.body.classList.remove('refine-open');
+    if (shouldHandoff && handoffTake) {
+      handoffToMain(handoffTake, handoffAt);
+    }
+    if (typeof window.paintTakeChiclets === 'function') { window.paintTakeChiclets(); }
     // A take's settings kept or cleared here light its R on the card.
     if (R.changedTakes && typeof loadTakes === 'function') { R.changedTakes = false; loadTakes(); }
   }
 
+  var rackSyncTimer = 0;
+  window.addEventListener('rack:changed', function (ev) {
+    if (!R.open || !R.take) { return; }
+    var tid = ev && ev.detail && ev.detail.takeId;
+    if (tid && String(tid) !== String(R.take.id)) { return; }
+    clearTimeout(rackSyncTimer);
+    rackSyncTimer = setTimeout(function () {
+      if (!R.open || !R.take) { return; }
+      findRack();
+      if (R.rackOn) { routeRack(); }
+    }, 120);
+  });
+
   document.addEventListener('keydown', onKey, true);
-  window.Refine = { openFromTake: openFromTake, close: close, get isOpen() { return R.open; } };
+  window.Refine = {
+    openFromTake: openFromTake,
+    close: close,
+    get isOpen() { return R.open; },
+    get currentTakeId() { return R.take ? R.take.id : null; }
+  };
 })();

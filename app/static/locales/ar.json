@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "لا يمكن إعادة توليد التسجيلات الأصلية أو إعادة تخطيطها في مكانها. أنشئ نسخة غنائية من التسجيل بدلاً من ذلك.",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "تحتاج تسجيلات MIDI إلى ملف SoundFont لإضافتها إلى المكتبة كملف صوتي.",
  "Could not render MIDI recording: {exc}": "تعذّر تحويل تسجيل MIDI إلى صوت: {exc}",
- "Could not convert recording to FLAC: {exc}": "تعذّر تحويل التسجيل إلى FLAC: {exc}"
+ "Could not convert recording to FLAC: {exc}": "تعذّر تحويل التسجيل إلى FLAC: {exc}",
+ "Minimise": "تصغير",
+ "Reset window": "إعادة ضبط النافذة"
 }

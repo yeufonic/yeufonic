@@ -4093,7 +4093,7 @@
         '  <div class="rack-chassis">',
         '    <!-- Top Rack Header -->',
         '    <div class="rack-header">',
-        '      <div class="rack-ears left"><span class="screw"></span><span class="screw"></span></div>',
+        '      <div class="rack-ears left"><span class="screw"></span></div>',
         '      <div class="rack-title-block">',
         '        <span class="rack-drag-grip" title="' + t('Drag to move rack') + '"><svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.4"/><circle cx="8" cy="2" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="14" r="1.4"/><circle cx="8" cy="14" r="1.4"/></svg></span>',
         '        <span class="rack-badge" id="rack-badge">STUDIO</span>',
@@ -4135,7 +4135,7 @@
         '        <button type="button" class="rack-head-btn" id="rack-fit-btn" title="' + t('Show the rack at full size, and scroll it') + '">' + t('Full size') + '</button>',
         '        <button type="button" class="rack-head-btn close-btn" id="rack-close-btn" title="' + t('Close Rack (Esc)') + '">&times;</button>',
         '      </div>',
-        '      <div class="rack-ears right"><span class="screw"></span><span class="screw"></span></div>',
+        '      <div class="rack-ears right"><span class="screw"></span></div>',
         '    </div>',
         '    <div class="rack-bus-bar hidden" id="rack-bus-bar">',
         '      <div class="rack-bus-left">',
@@ -5468,6 +5468,10 @@
           return;
         }
         if (e.key === 'Escape' && self.isOpen) {
+          if (window.WindowManager && window.WindowManager.topmost() !== 'rack-panel' &&
+              !(document.body && document.body.classList.contains('visualizer-open'))) {
+            return;
+          }
           // Standing over the editor, Jam, or Visualizer, the rack is what Escape closes first.
           if (document.body && (document.body.classList.contains('rack-over-editor') ||
               document.body.classList.contains('visualizer-open') ||
@@ -6976,6 +6980,14 @@
     toggle: function (force) {
       var panel = document.getElementById('rack-panel');
       if (!panel) { return; }
+      if (typeof force !== 'boolean' && panel.classList.contains('is-open') && window.WindowManager) {
+        var visOpen = Boolean(document.body && document.body.classList.contains('visualizer-open'));
+        if (panel.classList.contains('wm-minimized') || (!visOpen && window.WindowManager.topmost() !== 'rack-panel')) {
+          window.WindowManager.minimize('rack-panel', false);
+          window.WindowManager.bringToFront('rack-panel');
+          return;
+        }
+      }
       this.isOpen = (typeof force === 'boolean') ? force : !panel.classList.contains('is-open');
       panel.classList.toggle('is-open', this.isOpen);
       if (!this.isOpen) { this.openPresetMenu(false); }
@@ -6986,6 +6998,10 @@
       this.updateTakeCardsUI();
 
       if (this.isOpen) {
+        if (window.WindowManager) {
+          window.WindowManager.minimize('rack-panel', false);
+          window.WindowManager.bringToFront('rack-panel');
+        }
         if (!this.currentTakeId && window.State) {
           var tid = State.playing || State.loadedId || (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
           if (tid && typeof takeById === 'function') {
@@ -7191,6 +7207,9 @@
         State.loadedTake.fx_chain = payload;
       }
       this.updateTakeCardsUI();
+      try {
+        window.dispatchEvent(new CustomEvent('rack:changed', { detail: { takeId: String(takeId) } }));
+      } catch (e) {}
 
       if (this.saveTimer) { clearTimeout(this.saveTimer); }
       this.saveTimer = setTimeout(function () {

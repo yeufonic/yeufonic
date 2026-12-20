@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "原始錄音無法於原位重新算繪或重新編排。請改為基於該錄音製作翻唱。",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI 錄音需要 SoundFont 才能作為音訊新增至庫中。",
  "Could not render MIDI recording: {exc}": "無法算繪 MIDI 錄音：{exc}",
- "Could not convert recording to FLAC: {exc}": "無法將錄音轉換為 FLAC：{exc}"
+ "Could not convert recording to FLAC: {exc}": "無法將錄音轉換為 FLAC：{exc}",
+ "Minimise": "最小化",
+ "Reset window": "重設視窗"
 }

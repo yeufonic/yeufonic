@@ -12123,3 +12123,550 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .take-move.lit-level, .take-move.lit-level:hover { color: var(--info); }
 .ed-tool.on.level, .ed-tool.on.level:hover { color: var(--info); border-color: rgb(var(--info-rgb) / 0.5); background: rgb(var(--info-rgb) / 0.1); }
 .take-move.lit-refine, .take-move.lit-refine:hover { color: var(--accent-b); }
+
+/* ============================================================================
+   DESKTOP WINDOW MANAGER — Synology DSM-style floating, draggable, resizable windows (windows.js)
+   ============================================================================ */
+
+/* Keep main page scrollable while floating non-modal windows are open */
+body:not(.wm-lock-scroll):not(.visualizer-open) {
+  overflow-y: auto !important;
+}
+body.wm-dragging,
+body.wm-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* Global perimeter resize halo cursors */
+html[data-wm-cursor="n"], html[data-wm-cursor="n"] body,
+html[data-wm-cursor="s"], html[data-wm-cursor="s"] body { cursor: ns-resize !important; }
+html[data-wm-cursor="e"], html[data-wm-cursor="e"] body,
+html[data-wm-cursor="w"], html[data-wm-cursor="w"] body { cursor: ew-resize !important; }
+html[data-wm-cursor="nw"], html[data-wm-cursor="nw"] body,
+html[data-wm-cursor="se"], html[data-wm-cursor="se"] body { cursor: nwse-resize !important; }
+html[data-wm-cursor="ne"], html[data-wm-cursor="ne"] body,
+html[data-wm-cursor="sw"], html[data-wm-cursor="sw"] body { cursor: nesw-resize !important; }
+
+/* Tier 1: Modeless floating desktop windows (crisp workspace visible & clickable behind) */
+.modal.wm-tier-floating {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+  bottom: var(--player-h, 77px);
+}
+.modal.wm-tier-floating > .wm-window {
+  pointer-events: auto;
+}
+
+/* Tier 2: Exclusive live audio/mic studios (light unblurred scrim, transport accessible) */
+.modal.wm-tier-studio-scrim {
+  background: rgb(var(--backdrop-rgb) / 0.42);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  bottom: var(--player-h, 77px);
+}
+
+/* Tier 3: Modal alerts & quick pickers (light unblurred scrim so dragged dialogs reveal legible text behind) */
+.modal.wm-tier-modal {
+  background: rgb(var(--backdrop-rgb) / 0.46);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Minimized state (tucked into #wm-dock) */
+.wm-minimized {
+  display: none !important;
+}
+
+/* Managed window chrome, elevation & active focus glow */
+.wm-window {
+  position: relative;
+  overscroll-behavior: contain;
+  box-shadow: 0 20px 56px rgb(var(--shade) / 0.48), 0 4px 16px rgb(var(--shade) / 0.26);
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+.wm-window.wm-focused {
+  border-color: color-mix(in srgb, var(--accent-a) 44%, var(--line));
+  box-shadow: 0 28px 80px rgb(var(--shade) / 0.68), 0 6px 22px rgb(var(--shade) / 0.36),
+    0 0 0 1px color-mix(in srgb, var(--accent-a) 22%, transparent);
+}
+.rack-panel.wm-focused .rack-chassis {
+  box-shadow: 0 26px 76px rgba(0, 0, 0, 0.72),
+    0 0 0 1.5px color-mix(in srgb, var(--accent-a) 55%, rgba(255, 255, 255, 0.16));
+}
+.wm-window.wm-interacting {
+  transition: none !important;
+}
+.logs-panel.wm-window {
+  position: fixed;
+  resize: none;
+}
+
+/* Visual corner resize grip indicator on resizable non-maximized windows */
+.wm-window.wm-resizable:not(.wm-maximized)::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  opacity: 0.36;
+  background-image: linear-gradient(135deg,
+    transparent 42%, currentColor 42%, currentColor 50%,
+    transparent 50%, transparent 66%, currentColor 66%, currentColor 74%,
+    transparent 74%, transparent 88%, currentColor 88%);
+  border-bottom-right-radius: 3px;
+  transition: opacity 120ms ease;
+}
+.wm-window.wm-resizable:not(.wm-maximized):hover::after {
+  opacity: 0.72;
+}
+html[dir="rtl"] .wm-window.wm-resizable:not(.wm-maximized)::after {
+  right: auto;
+  left: 4px;
+  transform: scaleX(-1);
+}
+
+/* Explicit floating placement & sizing */
+.wm-window.wm-placed {
+  position: fixed !important;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: calc(100vh - var(--player-h, 77px) - 8px);
+}
+.wm-window.wm-placed.wm-height-locked {
+  max-height: none !important;
+}
+.wm-window.wm-snapped {
+  border-radius: 10px !important;
+}
+
+/* Unified desktop workspace maximize */
+.modal.wm-host-maximized {
+  padding: 0 !important;
+}
+.wm-window.wm-maximized {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100vw !important;
+  height: calc(100vh - var(--player-h, 77px)) !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+}
+
+/* Expand scrollable bodies cleanly when a dialog is vertically resized or maximized */
+.modal-box.details.wm-height-locked #details-body,
+.modal-box.details.wm-maximized #details-body {
+  flex: 1 1 auto;
+  max-height: none;
+}
+.modal-box.note-box.wm-height-locked textarea,
+.modal-box.note-box.wm-maximized textarea {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+.recorder-modal-box.wm-height-locked .recorder-layout,
+.recorder-modal-box.wm-maximized .recorder-layout {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+/* Titlebar drag affordance, top highlight tint & window control cluster */
+.wm-drag-header {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wm-window > .wm-drag-header {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--panel) 83%, rgb(var(--ink)) 17%) 0%,
+    color-mix(in srgb, var(--panel) 91%, rgb(var(--ink)) 9%) 100%);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, rgb(var(--ink)) 26%);
+  box-shadow: inset 0 1px 0 rgb(var(--ink) / 0.20);
+}
+.wm-window.wm-focused > .wm-drag-header {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent-a) 11%, color-mix(in srgb, var(--panel) 79%, rgb(var(--ink)) 21%)) 0%,
+    color-mix(in srgb, var(--accent-a) 4%, color-mix(in srgb, var(--panel) 89%, rgb(var(--ink)) 11%)) 100%);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-a) 26%, color-mix(in srgb, var(--line) 70%, rgb(var(--ink)) 30%));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-a) 38%, rgb(var(--ink) / 0.34));
+}
+:root[data-theme="light"] .wm-window > .wm-drag-header {
+  background: linear-gradient(180deg, #f5f5fa 0%, var(--card-2) 100%);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+:root[data-theme="light"] .wm-window.wm-focused > .wm-drag-header {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--accent-a) 10%, #ffffff) 0%,
+    color-mix(in srgb, var(--accent-a) 5%, var(--card-2)) 100%);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-a) 24%, var(--line));
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+
+/* Stretch titlebar highlight edge-to-edge on padded dialog & console boxes */
+.modal-box.wm-window:not(.editor):not(.refine-shell):not(.jam-shell):not(.artwork-shell):not(.theme-modal-box) > .wm-drag-header {
+  margin: -16px -18px 4px;
+  padding: 12px 18px;
+  border-radius: 17px 17px 0 0;
+  position: sticky;
+  top: -16px;
+  z-index: 6;
+}
+.modal-box.advanced-box.wm-window > .wm-drag-header {
+  margin: -24px -24px 4px;
+  padding: 14px 24px;
+  top: -24px;
+}
+.modal-box.recorder-modal-box.wm-window > .wm-drag-header {
+  margin: -20px -24px 4px;
+  padding: 14px 24px;
+  top: -20px;
+}
+.logs-panel.wm-window > .wm-drag-header {
+  margin: -14px -18px 10px;
+  padding: 11px 18px;
+  border-radius: 11px 11px 0 0;
+}
+.wm-window.wm-snapped > .wm-drag-header {
+  border-radius: 9px 9px 0 0;
+}
+.wm-window.wm-maximized > .wm-drag-header {
+  border-radius: 0;
+}
+
+.wm-interacting .wm-drag-header {
+  cursor: grabbing !important;
+}
+.wm-drag-header button,
+.wm-drag-header a,
+.wm-drag-header label,
+.wm-drag-header select {
+  cursor: pointer;
+}
+.wm-drag-header input[type="text"],
+.wm-drag-header input[type="search"],
+.wm-drag-header input[type="number"] {
+  cursor: text;
+}
+
+/* Hide legacy disparate window close/maximize buttons replaced by unified circular controls */
+.wm-legacy-ctrl {
+  display: none !important;
+}
+
+/* Ensure top-right alignment across every modal & studio header variant */
+.wm-managed .modal-head > div:first-child,
+.wm-managed .modal-box.about .modal-head > span:first-child {
+  margin-right: auto;
+}
+html[dir="rtl"] .wm-managed .modal-head > div:first-child,
+html[dir="rtl"] .modal-managed .modal-box.about .modal-head > span:first-child,
+html[dir="rtl"] .wm-managed .modal-box.about .modal-head > span:first-child {
+  margin-right: 0;
+  margin-left: auto;
+}
+.wm-managed .recorder-modal-box .modal-head {
+  padding-right: 0;
+}
+#lyrics-modal.wm-managed .modal-head > .wm-win-btns {
+  order: 2;
+}
+#lyrics-modal.wm-managed .modal-head > .modal-tools {
+  order: 3;
+  flex: 1 1 100%;
+}
+.logs-panel.wm-window .logs-header-right {
+  margin-left: auto;
+}
+html[dir="rtl"] .logs-panel.wm-window .logs-header-right {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+/* Standard circular window control cluster (subdued studio luminosity): [Reset] [Amber -] [Green □] [Red ×] */
+.wm-win-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+html[dir="rtl"] .wm-win-btns {
+  margin-left: 0;
+  margin-right: 4px;
+}
+.wm-window:not(.wm-focused) .wm-win-btns,
+.rack-panel:not(.wm-focused) .wm-win-btns {
+  opacity: 0.68;
+}
+.wm-window:not(.wm-focused) .wm-win-btns:hover,
+.rack-panel:not(.wm-focused) .wm-win-btns:hover {
+  opacity: 1;
+}
+.wm-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: none;
+  color: rgba(255, 255, 255, 0.80);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer !important;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 110ms ease, background 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+.wm-ctrl-btn svg {
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+.wm-ctrl-btn.wm-btn-min {
+  background: #a87b24;
+}
+.wm-ctrl-btn.wm-btn-min:not(:disabled):hover {
+  background: #c99630;
+  color: rgba(255, 255, 255, 0.96);
+}
+.wm-ctrl-btn.wm-btn-max {
+  background: #1d7d37;
+}
+.wm-ctrl-btn.wm-btn-max:not(:disabled):hover {
+  background: #259b45;
+  color: rgba(255, 255, 255, 0.96);
+}
+.wm-ctrl-btn.wm-btn-max .max-off,
+.wm-ctrl-btn.wm-btn-max[aria-pressed="true"] .max-on {
+  display: none;
+}
+.wm-ctrl-btn.wm-btn-max[aria-pressed="true"] .max-off {
+  display: block;
+}
+.wm-ctrl-btn.wm-btn-close {
+  background: #a3262a;
+}
+.wm-ctrl-btn.wm-btn-close:not(:disabled):hover {
+  background: #c82e33;
+  color: rgba(255, 255, 255, 0.96);
+}
+.wm-ctrl-btn.wm-btn-reset {
+  background: var(--card-2, rgb(var(--ink) / 0.1));
+  color: var(--muted);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.wm-ctrl-btn.wm-btn-reset:hover {
+  color: var(--text-strong, var(--text));
+  background: var(--card-3, rgb(var(--ink) / 0.16));
+}
+.wm-ctrl-btn:not(:disabled):not(.wm-btn-reset):hover {
+  transform: scale(1.05);
+}
+.wm-ctrl-btn:not(:disabled):active {
+  filter: brightness(0.92);
+  transform: scale(0.94);
+}
+.wm-ctrl-btn:disabled {
+  opacity: 0.26;
+  filter: grayscale(0.45);
+  box-shadow: none;
+  cursor: default !important;
+  pointer-events: none;
+}
+.wm-ctrl-btn.hidden {
+  display: none !important;
+}
+
+/* Container-width responsive reflow when windows are resized narrow or half-screen tiled */
+.modal-box.editor.wm-narrow .ed-cols {
+  grid-template-columns: 1fr;
+}
+.modal-box.editor.wm-narrow .ed-col-handle {
+  display: none;
+}
+.modal-box.score.wm-narrow .score-split {
+  grid-template-columns: 1fr;
+}
+.jam-shell.wm-narrow .jam-console {
+  grid-template-columns: 1fr;
+  overflow-y: auto;
+}
+.jam-shell.wm-narrow .jam-col-handle {
+  display: none;
+}
+.artwork-shell.wm-narrow .art-workspace {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  overflow-y: auto;
+}
+.artwork-shell.wm-narrow .art-sidebar {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+  width: 100% !important;
+  overflow: visible;
+}
+.artwork-shell.wm-narrow .art-side-handle {
+  display: none;
+}
+.refine-shell.wm-narrow .refine-body {
+  grid-template-columns: 1fr;
+  overflow-y: auto;
+}
+.refine-shell.wm-narrow .refine-side {
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+.theme-modal-box.wm-narrow .tm-body {
+  grid-template-columns: 1fr;
+  overflow-y: auto;
+}
+.recorder-modal-box.wm-compact .recorder-layout {
+  grid-template-columns: 1fr;
+  overflow-y: auto;
+}
+.modal-box.wm-compact .identity-detail .grid,
+.modal-box.wm-compact .persona-detail .grid,
+.modal-box.wm-compact .identity-form,
+.modal-box.wm-compact .persona-form {
+  grid-template-columns: 1fr;
+}
+
+/* Aero Edge-Snap Preview Overlay */
+.wm-snap-preview {
+  position: fixed;
+  z-index: 94;
+  pointer-events: none;
+  border-radius: 12px;
+  border: 2px solid rgb(var(--accent-a-rgb) / 0.78);
+  background: rgb(var(--accent-a-rgb) / 0.14);
+  box-shadow: 0 12px 36px rgb(var(--shade) / 0.35), inset 0 0 24px rgb(var(--accent-a-rgb) / 0.12);
+  transition: left 90ms ease, top 90ms ease, width 90ms ease, height 90ms ease;
+}
+.wm-snap-preview.hidden {
+  display: none !important;
+}
+
+/* Floating Multi-Window Switcher & Minimized Window Dock (left-aligned above transport bar) */
+.wm-dock {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--player-h, 77px) + 10px);
+  z-index: 93;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.wm-dock.hidden {
+  display: none !important;
+}
+html[dir="rtl"] .wm-dock {
+  flex-direction: row-reverse;
+}
+.wm-dock-item {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.55);
+  overflow: hidden;
+  max-width: 280px;
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+.wm-dock-item.is-focused {
+  border-color: color-mix(in srgb, var(--accent-a) 68%, var(--line));
+  background: color-mix(in srgb, var(--accent-a) 13%, var(--panel));
+  box-shadow: 0 12px 30px rgb(var(--shade) / 0.62), 0 0 0 1px rgb(var(--accent-a-rgb) / 0.25);
+}
+.wm-dock-item.is-minimized {
+  opacity: 0.82;
+}
+.wm-dock-item.is-minimized:hover {
+  opacity: 1;
+}
+.wm-dock-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong, var(--text));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+}
+.wm-dock-restore:hover {
+  background: rgb(var(--accent-a-rgb) / 0.14);
+}
+.wm-dock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+.wm-dock-item.is-focused .wm-dock-dot {
+  background: var(--accent-a);
+  box-shadow: 0 0 6px rgb(var(--accent-a-rgb) / 0.75);
+}
+.wm-dock-item.is-minimized .wm-dock-dot {
+  background: transparent;
+  border: 1.5px solid var(--muted);
+}
+.wm-dock-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+.wm-dock-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.wm-dock-close:hover {
+  color: #fff;
+  background: rgba(232, 84, 72, 0.88);
+}
+
+/* Keep floating popovers & lightboxes above all managed floating windows (z-index 60..88) */
+.ed-picture-menu,
+.job-panel.floating,
+.endfade-pop {
+  z-index: 115;
+}
+.picture-view {
+  z-index: 120;
+}

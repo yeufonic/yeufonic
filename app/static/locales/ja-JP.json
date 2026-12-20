@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "オリジナル録音はその場で再レンダリングや再プランニングできません。代わりに録音からカバーを作成してください。",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI録音をオーディオとしてライブラリに追加するには SoundFont が必要です。",
  "Could not render MIDI recording: {exc}": "MIDI録音をレンダリングできませんでした: {exc}",
- "Could not convert recording to FLAC: {exc}": "録音をFLACに変換できませんでした: {exc}"
+ "Could not convert recording to FLAC: {exc}": "録音をFLACに変換できませんでした: {exc}",
+ "Minimise": "最小化",
+ "Reset window": "ウィンドウをリセット"
 }

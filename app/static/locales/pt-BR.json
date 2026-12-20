@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Gravações originais não podem ser renderizadas ou replanejadas no local. Em vez disso, crie um cover a partir da gravação.",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "Gravações MIDI precisam de um SoundFont para serem adicionadas à biblioteca como áudio.",
  "Could not render MIDI recording: {exc}": "Não foi possível renderizar a gravação MIDI: {exc}",
- "Could not convert recording to FLAC: {exc}": "Não foi possível converter a gravação para FLAC: {exc}"
+ "Could not convert recording to FLAC: {exc}": "Não foi possível converter a gravação para FLAC: {exc}",
+ "Minimise": "Minimizar",
+ "Reset window": "Redefinir janela"
 }

@@ -4137,5 +4137,7 @@
  "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Оригинальные записи нельзя перерендерить или перепланировать на месте. Вместо этого создайте кавер на основе записи.",
  "MIDI recordings need a SoundFont to be added to the library as audio.": "Для добавления MIDI-записей в библиотеку в виде аудио требуется SoundFont.",
  "Could not render MIDI recording: {exc}": "Не удалось отрендерить MIDI-запись: {exc}",
- "Could not convert recording to FLAC: {exc}": "Не удалось преобразовать запись в FLAC: {exc}"
+ "Could not convert recording to FLAC: {exc}": "Не удалось преобразовать запись в FLAC: {exc}",
+ "Minimise": "Свернуть",
+ "Reset window": "Сбросить окно"
 }
