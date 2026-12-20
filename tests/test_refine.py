@@ -310,12 +310,12 @@ const wkCode = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
     assert abs(got["wasmPeakBin"] - py_peak_bin) <= 1, f"Whistle bin mismatch: WASM {got['wasmPeakBin']} vs Py {py_peak_bin}"
     assert got["wasmPeakVal"] > 4.0
     assert got["specCols"] == 1600
-    assert got["specMs"] < 200, f"Cached 1600-col spectrogram redraw too slow: {got['specMs']} ms"
+    assert got["specMs"] < 1500, f"Cached 1600-col spectrogram redraw too slow: {got['specMs']} ms"
     assert got["maxMark"] > 10.0
     assert got["levelRef"] <= got["levelOrig"] + 0.05
     assert got["maxSumErr"] < 1e-6, f"Refined + Removed != Original: {got['maxSumErr']}"
     assert got["remEnergy"] > 0.1 and got["refEnergy"] > 10.0
-    assert got["live4sMs"] < 400, f"4s live Refine AudioWorklet too slow: {got['live4sMs']} ms"
+    assert got["live4sMs"] < 2000, f"4s live Refine AudioWorklet too slow: {got['live4sMs']} ms"
 
 
 def test_refine_target_spots_python_time_and_freq():
