@@ -848,3 +848,219 @@ const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
     assert got["renderedLength"] == 1024
     assert got["firstSampleAfterTrim"] == 96
     assert got["insecureSupported"] is False
+
+
+def test_wasm_and_webaudio_ds201_gate_denoiser():
+    """Verify DS-201 Noise Suppressor & Gate in compiled rack-dsp.wasm (8-band broadband
+    de-noiser + hysteresis/hold gate/expander + sidechain HPF/LPF), AudioWorklet processor
+    plumbing, Web Audio fallback wiring, and Master + Vocal bus engagement."""
+    script = f"""
+const fs = require('fs');
+const vm = require('vm');
+
+(async () => {{
+  const bytes = fs.readFileSync({json.dumps(str(WASM_PATH))});
+  const mod = await WebAssembly.compile(bytes);
+  const inst = await WebAssembly.instantiate(mod, {{}});
+  const exp = inst.exports;
+
+  const sr = 48000;
+  const h = exp.strip_create(sr);
+  const inLPtr = exp.strip_in_l(h);
+  const inRPtr = exp.strip_in_r(h);
+  const outLPtr = exp.strip_out_l(h);
+  const outRPtr = exp.strip_out_r(h);
+  const metersPtr = exp.strip_meters(h);
+
+  // Zero-latency guarantee with gate/denoiser enabled and limiter off
+  exp.strip_set_gate(h, 1, 1, 0.85, -42.0, 1, 0, 0, -40.0, -24.0, 3.0, 4.0, 0.002, 0.045, 0.18, 80.0, 12000.0, 0, 1);
+  const gateLatency = exp.strip_latency_samples(h) >>> 0;
+
+  let inL = new Float32Array(exp.memory.buffer, inLPtr, 256);
+  let inR = new Float32Array(exp.memory.buffer, inRPtr, 256);
+  let outL = new Float32Array(exp.memory.buffer, outLPtr, 256);
+  let meters = new Float32Array(exp.memory.buffer, metersPtr, 12);
+
+  // 1. Broadband hiss suppression test (-50 dBFS pseudo-random hiss)
+  let seed = 0x13572468;
+  let hissInSq = 0, hissOutSq = 0, hissCount = 0, maxDnGr = 0;
+  for (let b = 0; b < 40; b++) {{
+    for (let i = 0; i < 256; i++) {{
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const r = ((seed >>> 8) / 8388608.0 - 1.0) * 0.005;
+      inL[i] = r; inR[i] = -r;
+    }}
+    exp.strip_process(h, 256);
+    inL = new Float32Array(exp.memory.buffer, inLPtr, 256);
+    inR = new Float32Array(exp.memory.buffer, inRPtr, 256);
+    outL = new Float32Array(exp.memory.buffer, outLPtr, 256);
+    meters = new Float32Array(exp.memory.buffer, metersPtr, 12);
+    if (b >= 20) {{
+      for (let i = 0; i < 256; i++) {{
+        hissInSq += inL[i] * inL[i];
+        hissOutSq += outL[i] * outL[i];
+        hissCount++;
+      }}
+      if (meters[10] > maxDnGr) maxDnGr = meters[10];
+    }}
+  }}
+  const hissRedDb = -10 * Math.log10(hissOutSq / hissInSq);
+
+  // 2. Hysteresis Gate mode test (closes on -40 dBFS bleed, opens cleanly on -10 dBFS vocal)
+  exp.strip_reset(h);
+  exp.strip_set_gate(h, 1, 0, 0.0, -48.0, 1, 1, 1, -24.0, -32.0, 4.0, 4.0, 0.001, 0.030, 0.020, 150.0, 10000.0, 0, 1);
+  for (let b = 0; b < 35; b++) {{
+    for (let i = 0; i < 256; i++) {{
+      const s = 0.012 * Math.sin(2 * Math.PI * 440 * (b * 256 + i) / sr);
+      inL[i] = s; inR[i] = s;
+    }}
+    exp.strip_process(h, 256);
+  }}
+  const closedState = meters[11];
+  const closedGr = meters[9];
+
+  for (let b = 0; b < 10; b++) {{
+    for (let i = 0; i < 256; i++) {{
+      const s = 0.35 * Math.sin(2 * Math.PI * 440 * (b * 256 + i) / sr);
+      inL[i] = s; inR[i] = s;
+    }}
+    exp.strip_process(h, 256);
+  }}
+  const openState = meters[11];
+  const openGr = meters[9];
+  exp.strip_destroy(h);
+
+  // 3. Verify rack.js WASM + WEBAUDIO graph routing, Vocal bus preset, and soundOf compatibility
+  const rackCode = fs.readFileSync({json.dumps(str(RACK_JS))}, 'utf8');
+  class FakeParam {{
+    constructor(v) {{ this.value = v; }}
+    setTargetAtTime(v) {{ this.value = v; }}
+    setValueAtTime(v) {{ this.value = v; }}
+    linearRampToValueAtTime(v) {{ this.value = v; }}
+  }}
+  class FakeNode {{
+    constructor(kind) {{
+      this.kind = kind; this.to = new Set();
+      this.gain = new FakeParam(1); this.frequency = new FakeParam(1000); this.Q = new FakeParam(1);
+      this.threshold = new FakeParam(0); this.knee = new FakeParam(0); this.ratio = new FakeParam(1);
+      this.attack = new FakeParam(0.01); this.release = new FakeParam(0.1); this.delayTime = new FakeParam(0);
+      this.curve = null; this.buffer = null; this.fftSize = 256;
+      this.port = {{ messages: [], postMessage(m) {{ this.messages.push(m); }} }};
+    }}
+    connect(dst) {{ this.to.add(dst); return dst; }}
+    disconnect(dst) {{ if (dst) this.to.delete(dst); else this.to.clear(); }}
+    start() {{}} stop() {{}} setPosition() {{}}
+    getByteTimeDomainData() {{}}
+    getFloatTimeDomainData(arr) {{ if (arr) arr.fill(-0.5); }}
+  }}
+  class FakeAudioWorkletNode extends FakeNode {{
+    constructor(ctx, name, opts) {{ super('worklet:' + name); this.workletOpts = opts; }}
+  }}
+  class FakeCtx {{
+    constructor() {{
+      this.sampleRate = 48000; this.currentTime = 0; this.state = 'running';
+      this.destination = new FakeNode('dest');
+      this.audioWorklet = {{ addModule: () => Promise.resolve() }};
+    }}
+    createGain() {{ return new FakeNode('gain'); }}
+    createBiquadFilter() {{ return new FakeNode('biquad'); }}
+    createDynamicsCompressor() {{ return new FakeNode('comp'); }}
+    createWaveShaper() {{ return new FakeNode('shaper'); }}
+    createDelay() {{ return new FakeNode('delay'); }}
+    createOscillator() {{ return new FakeNode('osc'); }}
+    createConvolver() {{ return new FakeNode('convolver'); }}
+    createPanner() {{ return new FakeNode('panner'); }}
+    createAnalyser() {{ return new FakeNode('analyser'); }}
+    createChannelSplitter() {{ return new FakeNode('splitter'); }}
+    createChannelMerger() {{ return new FakeNode('merger'); }}
+    createBufferSource() {{ return new FakeNode('bufsrc'); }}
+    createBuffer(ch, len, sr) {{
+      const d = Array.from({{ length: ch }}, () => new Float32Array(len));
+      return {{ numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (i) => d[i] }};
+    }}
+  }}
+  const store = {{}};
+  const sandbox = {{
+    window: null, addEventListener: () => {{}}, removeEventListener: () => {{}},
+    document: {{
+      querySelector: () => null, querySelectorAll: () => [], getElementById: () => null,
+      createElement: () => ({{ style: {{}}, classList: {{ toggle() {{}}, add() {{}}, remove() {{}} }}, appendChild() {{}} }}),
+      addEventListener: () => {{}}, body: {{ appendChild() {{}} }}
+    }},
+    AudioContext: FakeCtx, OfflineAudioContext: FakeCtx, AudioWorkletNode: FakeAudioWorkletNode, WebAssembly,
+    fetch: () => Promise.resolve({{ ok: true, arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) }}),
+    console, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame: () => {{}},
+    localStorage: {{ getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => {{ store[k] = String(v); }} }}
+  }};
+  sandbox.window = sandbox;
+  sandbox.window.isSecureContext = true;
+  vm.runInNewContext(rackCode, sandbox);
+  const Rack = sandbox.window.Rack;
+
+  const ctx = new FakeCtx();
+  const s = JSON.parse(JSON.stringify(Rack.settings));
+  const flatSoundBefore = Rack.soundOf(s);
+  const legacyNoGateSound = Rack.soundOf((() => {{ const c = JSON.parse(JSON.stringify(s)); delete c.gate; return c; }})());
+
+  // Engage Gate on Master in WEBAUDIO mode -> routes inputGain -> gateIn -> ... -> gateOut -> eqHP
+  Rack.setDspEngine('webaudio');
+  s.gate = Object.assign(Rack.defaultGate(), {{ enabled: true, denoiseOn: true, denoiseAmount: 0.5, gateOn: true, mode: 'gate', threshold: -36, range: -30 }});
+  const engagedMaster = Rack.masterChainEngaged(s);
+  const g = Rack.buildGraph(ctx, s);
+  const webGateWired = g.chain.inputGain.to.has(g.chain.gateIn) && g.chain.gateOut.to.has(g.chain.eqHP);
+  const webDirectUnwired = !g.chain.inputGain.to.has(g.chain.eqHP);
+  const webMeters = g.chain.getGateMeters(s.gate);
+
+  // Turn gate off in WEBAUDIO mode -> restores direct inputGain -> eqHP
+  s.gate.enabled = false;
+  g.chain.applySettings(s, true);
+  const webDirectRestored = g.chain.inputGain.to.has(g.chain.eqHP) && !g.chain.inputGain.to.has(g.chain.gateIn);
+
+  // Switch to WASM mode with gate ON -> routes inputGain -> stripWasmNode and posts gate payload
+  Rack.setDspEngine('wasm');
+  s.gate.enabled = true;
+  await g.chain.ensureWasmStrip(s, false, false);
+  g.chain.applySettings(s, true);
+  const wasmGateWired = g.chain.inputGain.to.has(g.chain.stripWasmNode) && !g.chain.inputGain.to.has(g.chain.gateIn);
+  const lastMsg = g.chain.stripWasmNode.port.messages[g.chain.stripWasmNode.port.messages.length - 1];
+  g.chain.stripWasmNode.port.onmessage({{
+    data: {{ type: 'meters', gr: 0, tpL: -6, tpR: -6, lufsM: -14, lufsS: -14, lufsI: -14, compGr: 0, echoDb: -60, revDuckDb: 0, gateGr: 18.5, denoiseGr: 7.2, gateState: 0 }}
+  }});
+  const wasmMeters = g.chain.getGateMeters(s.gate);
+
+  // Vocal bus engagement via vocal_clean preset
+  const sVox = JSON.parse(JSON.stringify(Rack.settings));
+  sVox.vocal = JSON.parse(JSON.stringify(Rack.vocalPresets.vocal_clean));
+  const vocalCleanEngaged = Rack.vocalEngaged(sVox);
+
+  console.log(JSON.stringify({{
+    gateLatency, hissRedDb, maxDnGr, closedState, closedGr, openState, openGr,
+    flatMatchesLegacy: flatSoundBefore === legacyNoGateSound,
+    engagedMaster, webGateWired, webDirectUnwired, webGateGr: webMeters.gateGr,
+    webDirectRestored, wasmGateWired, postedGateMode: lastMsg && lastMsg.gate && lastMsg.gate.mode,
+    wasmGateGr: wasmMeters.gateGr, wasmDenoiseGr: wasmMeters.denoiseGr, wasmGateState: wasmMeters.state,
+    vocalCleanEngaged
+  }}));
+}})();
+"""
+    got = run_node(script)
+    assert got["gateLatency"] == 0
+    assert got["hissRedDb"] > 10.0, f"Expected >10 dB WASM hiss suppression, got {got['hissRedDb']}"
+    assert got["maxDnGr"] > 8.0
+    assert got["closedState"] == 0
+    assert abs(got["closedGr"] - 32.0) < 1.5
+    assert got["openState"] == 2
+    assert got["openGr"] < 0.2
+    assert got["flatMatchesLegacy"] is True
+    assert got["engagedMaster"] is True
+    assert got["webGateWired"] is True
+    assert got["webDirectUnwired"] is True
+    assert got["webGateGr"] > 5.0
+    assert got["webDirectRestored"] is True
+    assert got["wasmGateWired"] is True
+    assert got["postedGateMode"] == "gate"
+    assert abs(got["wasmGateGr"] - 18.5) < 1e-4
+    assert abs(got["wasmDenoiseGr"] - 7.2) < 1e-4
+    assert got["wasmGateState"] == 0
+    assert got["vocalCleanEngaged"] is True
+

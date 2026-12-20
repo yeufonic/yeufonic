@@ -76,6 +76,7 @@
  "Customise…": "Customize…",
  "Metre": "Meter",
  "Drifting colour": "Drifting color",
+ "Minimise": "Minimize",
  "Levelling": "Leveling",
  "Analysing": "Analyzing",
  "cancelled": "canceled",
@@ -100,6 +101,5 @@
  "Colour value must be a hex string like #7b5cff": "Color value must be a hex string like #7b5cff",
  "Invalid hex colour: {value}": "Invalid hex color: {value}",
  "nothing is sung in the sections chosen, so there is nothing to harmonise": "nothing is sung in the sections chosen, so there is nothing to harmonize",
- "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize",
- "Minimise": "Minimize"
+ "nothing is sung in this section, so there is nothing to harmonise": "nothing is sung in this section, so there is nothing to harmonize"
 }
