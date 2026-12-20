@@ -437,15 +437,58 @@ def fit(abc: str, lyrics: str) -> tuple[str, dict[str, Any] | None]:
     return ("\n".join(lines) if changed else abc), summary
 
 
-def _members(note: dict[str, Any], octaves: int | None) -> list[tuple[dict[str, Any], int]]:
+def register_of(abc: str) -> str | None:
+    """Which voice register (`male` or `female`) a score's vocal line sits in, or None when it has no vocal notes."""
+    notes = read(abc or "")["notes"]
+    if not notes:
+        return None
+    mean = _mean(notes)
+    if mean <= MALE_TOP:
+        return MALE
+    if mean >= FEMALE_FLOOR:
+        return FEMALE
+    return MALE if mean < (MALE_TOP + FEMALE_FLOOR) / 2.0 else FEMALE
+
+
+def fit_voice(abc: str, voice: str) -> tuple[str, int]:
+    """Move a score's entire Vocal line uniformly by whole octaves so it sits in `voice`'s register
+    (`male` or `female`).  Returns `(abc, octaves_moved)`.  Preserves chords, bar-local accidentals,
+    key signatures, lyric alignment lines (`w:`), and accompaniment voices."""
+    if voice not in (MALE, FEMALE) or not (abc or "").strip():
+        return abc, 0
+    plan = read(abc)
+    notes = plan["notes"]
+    if not notes:
+        return abc, 0
+    moved = _octaves(_mean(notes), voice)
+    if not moved:
+        return abc, 0
+    wanted = {id(note): moved for note in notes}
+    lines = list(plan["lines"])
+    keys = _key_at(lines)
+    by_line: dict[int, list[dict[str, Any]]] = {}
+    for note in notes:
+        by_line.setdefault(note["line"], []).append(note)
+    changed = False
+    for index, line_notes in by_line.items():
+        new = _rewrite(lines[index], line_notes, wanted, keys[index], keep_chords=True)
+        if new != lines[index]:
+            lines[index], changed = new, True
+    return ("\n".join(lines) if changed else abc), (moved if changed else 0)
+
+
+def _members(note: dict[str, Any], octaves: int | None, keep_chords: bool = False) -> list[tuple[dict[str, Any], int]]:
     """The pitches a note is written as, each as (the part it comes from, its octave): as it
-    stands, or, in a cued phrase, its top note alone, moved."""
+    stands, or, in a cued phrase, its top note alone, moved (or every chord member when `keep_chords`)."""
     if octaves is None:
         return [(part, _height(part["letter"], part["marks"])) for part in note["parts"]]
+    if keep_chords:
+        return [(part, _height(part["letter"], part["marks"]) + octaves) for part in note["parts"]]
     return [(note["top"], _height(note["top"]["letter"], note["top"]["marks"]) + octaves)]
 
 
-def _rewrite(line: str, notes: list[dict[str, Any]], wanted: dict[int, int], key: dict[str, int]) -> str:
+def _rewrite(line: str, notes: list[dict[str, Any]], wanted: dict[int, int], key: dict[str, int],
+             keep_chords: bool = False) -> str:
     """One line of the vocal part with its notes moved.  An accidental holds for a pitch in its
     own octave to the end of the bar, so in a bar where anything moves every note is written to
     mean what it meant before; a bar where nothing moves is left exactly as it was."""
@@ -458,11 +501,11 @@ def _rewrite(line: str, notes: list[dict[str, Any]], wanted: dict[int, int], key
         return sorted((part["letter"].upper(), octave) for part, octave in members)
 
     def close() -> None:
-        if any(spelling(_members(n, None)) != spelling(_members(n, wanted.get(id(n)))) for n in bar):
+        if any(spelling(_members(n, None)) != spelling(_members(n, wanted.get(id(n)), keep_chords)) for n in bar):
             shown: dict[tuple[str, int], int] = {}
             for note in bar:
                 out = []
-                for part, octave in _members(note, wanted.get(id(note))):
+                for part, octave in _members(note, wanted.get(id(note)), keep_chords):
                     letter, means = part["letter"].upper(), part["meant"]
                     sign = transpose.SYMBOL[means] if means != shown.get((letter, octave), key.get(letter, 0)) else ""
                     shown[(letter, octave)] = means

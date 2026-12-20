@@ -48,12 +48,12 @@ function paintTakeHighlights() {
   if (typeof selectedTakeId !== 'function' || !document.getElementById('takes')) { return; }
   var activeId = selectedTakeId() || (typeof takeIdInEditor === 'function' ? takeIdInEditor() : '');
   var activeTake = typeof takeById === 'function' ? takeById(activeId) : null;
-  var tone = activeTake ? ({ song: 'tone-song', instrumental: 'tone-inst' }[activeTake.kind] || 'tone-cover') : '';
+  var tone = activeTake ? ({ song: 'tone-song', instrumental: 'tone-inst', recording: 'tone-recording' }[activeTake.kind] || 'tone-cover') : '';
   var cards = document.querySelectorAll('#takes .take');
   Array.prototype.forEach.call(cards, function (card) {
     var isCur = card.dataset.id === activeId;
     card.classList.toggle('editing', isCur);
-    card.classList.remove('tone-song', 'tone-inst', 'tone-cover');
+    card.classList.remove('tone-song', 'tone-inst', 'tone-cover', 'tone-recording');
     if (isCur && tone) {
       card.classList.add(tone);
     }
@@ -117,7 +117,7 @@ var State = { normalising: {}, sources: [], takes: [], options: {}, filter: 'all
 var LAYOUT_KEY = 'yue2.layout';
 var SHEET_KEY = 'yue2.sheet';   // the take panel folded away, or not
 // Set here, before the page is wired, which happens partway through this file.
-var SHEET_KIND = { song: t('Song from a prompt'), cover: t('Cover of a recording'), instrumental: t('Instrumental') };
+var SHEET_KIND = { song: t('Song from a prompt'), cover: t('Cover of a recording'), instrumental: t('Instrumental'), recording: t('Original recording') };
 var Editor = { page: 'song', step: 0 };   // the editor window's page and step
 var WIDTH_KEY = 'yue2.width';
 var SCORE_HIDDEN_KEY = 'yue2.scoreHidden';   // the Score page's Hide: the score's text put away
@@ -145,7 +145,7 @@ function takeFilterKind(take) {
 }
 
 function applyKinds(kinds) {
-  State.kinds = ['song', 'cover', 'instrumental', 'karaoke'].filter(function (kind) { return (kinds || []).indexOf(kind) >= 0; });
+  State.kinds = ['song', 'cover', 'instrumental', 'karaoke', 'recording'].filter(function (kind) { return (kinds || []).indexOf(kind) >= 0; });
   Array.prototype.forEach.call(document.querySelectorAll('.filters [data-takekind]'), function (chip) {
     var on = State.kinds.indexOf(chip.dataset.takekind) >= 0;
     chip.classList.toggle('active', on);
@@ -4169,6 +4169,7 @@ function paintEditorTrainingNotice(training) {
 }
 
 function weakRender(take) {
+  if (!take || take.kind === 'recording') { return false; }
   var limit = State.options && typeof State.options.weak_render_db === 'number' ? State.options.weak_render_db : -24;
   return typeof take.loudness === 'number' && take.loudness < limit;
 }
@@ -4784,8 +4785,8 @@ function jamJobPill() {
 }
 if (typeof window !== 'undefined') { window.jamJobPill = jamJobPill; }
 
-/* The Artwork studio and the Storyboard cover the top bar as well: each asks for its own copy by id, placed in its
-   own header. */
+/* Full-screen windows that cover the top bar (Artwork studio, Storyboard, Visualizer, Voices, Corpora, Refine)
+   ask for their own copies of the job pill and engine pill by id. */
 function windowJobPill(id) {
   var made = $(id);
   if (made || !$('job-card')) { return made; }
@@ -5339,6 +5340,7 @@ function paintSource() {
         : t('Transcribe this recording first to get melody notes to expand'));
   }
   if ($('audition')) { $('audition').disabled = !source; }
+  if ($('source-to-library')) { $('source-to-library').disabled = !source; }
   if ($('source-delete')) { $('source-delete').disabled = !source; }
   if ($('source-tracks')) {
     $('source-tracks').classList.toggle('hidden', !source || !isMidi);
@@ -5395,9 +5397,51 @@ function paintSource() {
       syncEditor();
     }
   }
+  if (window.Rack && typeof window.Rack.syncMasterOriginalBtn === 'function' && window.Rack.currentTake) {
+    window.Rack.syncMasterOriginalBtn(window.Rack.currentTake);
+  }
   followRecordingCap();
   paintInstSource();
 }
+
+async function addSourceToLibrary(sourceId, opts) {
+  var source = sourceId ? sourceById(sourceId) : currentSource();
+  if (!source) { return null; }
+  var btn = opts && opts.button;
+  var prevText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = t('Adding…'); }
+  try {
+    var targetSpace = (State.spaceId && State.spaceId !== 'trash' && State.spaceId !== '__jam__') ? State.spaceId : 'default';
+    var made = await api('/api/takes/from-source/' + encodeURIComponent(source.id), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ space_id: targetSpace })
+    });
+    State.takesRaw = '';
+    await loadTakes();
+    await openTakeInLibrary(made.id);
+    var loaded = takeById(made.id) || made;
+    if (opts && opts.openRack && window.Rack) {
+      hearForRack(loaded);
+      selectTake(loaded);
+      window.Rack.openForTake(loaded);
+    }
+    return loaded;
+  } catch (err) {
+    statusLine(t('Could not add to library: {message}', { message: err.message }), 'bad');
+    return null;
+  } finally {
+    if (btn) {
+      btn.textContent = prevText;
+      btn.disabled = !currentSource();
+    }
+  }
+}
+
+function masterOriginalOf(sourceId) {
+  return addSourceToLibrary(sourceId, { openRack: true });
+}
+window.masterOriginalOf = masterOriginalOf;
 
 /* A score transcribed from a recording can describe a different length of music,
    and then its tempo is wrong: the cover follows the score, so it plays too slow
@@ -7241,6 +7285,21 @@ function voiceDetail(take) {
 }
 
 function detailGroups(take) {
+  if (take.kind === 'recording') {
+    var origSource = take.source_id ? sourceById(take.source_id) : null;
+    var origMade = [[t('Kind'), t('Original')]];
+    if (origSource) { origMade.push([t('Source'), origSource.title || origSource.filename]); }
+    if (take.created_at) { origMade.push([t('Made'), new Date(take.created_at * 1000).toLocaleString()]); }
+    if (take.duration) { origMade.push([t('Length'), secs(take.duration)]); }
+    var origGroups = [[t('Made'), origMade]];
+    if (take.normalised) {
+      var origLevel = take.normalised_to == null ? -14 : take.normalised_to;
+      origGroups.push([t('Sound'), [[t('Normalised to'), (origLevel < 0 ? '\u2212' : '') + Math.abs(origLevel) + ' LUFS']]]);
+    }
+    var origStruct = structureDetails(take);
+    if (origStruct.length) { origGroups.push([t('Structure'), origStruct]); }
+    return origGroups;
+  }
   var yes = function (flag) { return flag ? 'yes' : 'no'; };
   var kind = take.karaoke ? t('Karaoke') : (take.kind === 'song' ? t('Song from a prompt') : (take.kind === 'instrumental' ? t('Instrumental') : t('Cover')));
   var made = [[t('Kind'), kind]];
@@ -8372,7 +8431,7 @@ function saveAsRecordingRow() {
 function paintSaveAsRecording(take) {
   var row = saveAsRecordingRow();
   if (!row) { return; }
-  var ready = Boolean(take && take.status === 'done' && take.has_audio);
+  var ready = Boolean(take && take.status === 'done' && take.has_audio && take.kind !== 'recording');
   row.classList.toggle('hidden', !ready);
   var made = ready && (State.sources || []).filter(function (src) { return src.take_id === take.id; })[0];
   $('save-as-recording-run').disabled = Boolean(made);
@@ -15434,7 +15493,7 @@ function heldBy(take) {
 
 /* The kinds of take a filter shows, in words: "song or cover". */
 function kindWordsOf(kinds) {
-  var words = { song: t('song'), cover: t('cover'), instrumental: t('instrumental'), karaoke: t('karaoke') };
+  var words = { song: t('song'), cover: t('cover'), instrumental: t('instrumental'), karaoke: t('karaoke'), recording: t('original') };
   return kinds.map(function (kind) { return words[kind] || kind; }).join(' ' + t('or') + ' ');
 }
 
@@ -15716,7 +15775,8 @@ function paintTakes() {
     if (take.space_id && take.space_id !== State.spaceId) { meta.push(t('In {spaceName}', { spaceName: spaceName(take.space_id) })); }
     // Found by a search, a take inside another says which: in its own panel that is plain to see.
     if (take.parent_id && State.search) { meta.push(t('Inside {value}', { value: take.parent_title || t('another take') })); }
-    var kindWord = take.karaoke ? t('karaoke') : (take.kind === 'song' ? t('from a prompt') : (take.kind === 'instrumental' ? t('instrumental') : t('cover')));
+    var isOrig = take.kind === 'recording';
+    var kindWord = isOrig ? t('Original') : (take.karaoke ? t('karaoke') : (take.kind === 'song' ? t('from a prompt') : (take.kind === 'instrumental' ? t('instrumental') : t('cover'))));
     meta.push(kindWord);
     // The same three things in short, for a folded card: what it is, how long, how old.
     var shortMeta = [kindWord];
@@ -15727,35 +15787,37 @@ function paintTakes() {
     }
     if (take.duration) { shortMeta.push(secs(take.duration)); }
     if (take.duration) { meta.push(secs(take.duration)); }
-    // The settings that shaped it come first, named, so a card can be read back
-    // as the recipe that made it. Always shown, defaults included, so two cards
-    // can be compared at a glance. A cover's plan is its recording, so Harmony and
-    // Plan are only for takes whose plan was written.
-    var written = take.kind === 'song' || take.kind === 'instrumental';
-    if (written) { meta.push(t('Harmony: {toLowerCase}', { toLowerCase: (HARMONY_WORDS[take.harmony || 0] || HARMONY_WORDS[0]).toLowerCase() })); }
-    var customised = samplingObject(take.sampling) || {};
-    meta.push(t('Interpretation: {name}', { name: (INTERPRETATIONS[take.interpretation] || INTERPRETATIONS.standard).name.toLowerCase() }) +
-      (customised.render ? ' ' + t('(custom)') : ''));
-    // The recorded voice that sang it, by its name as it is now (none once the voice is deleted).
-    var sungBy = take.voice_id && typeof VOICES !== 'undefined' && VOICES.list
-      ? VOICES.list.filter(function (v) { return v.id === take.voice_id; })[0] : null;
-    if (sungBy) { meta.push(t('Voice: {name}', { name: sungBy.name })); }
-    if (written) { meta.push(t('Plan: {value}', { value: take.variety || 'normal' }) + (customised.plan ? ' ' + t('(custom)') : '')); }
-    if (take.style_lora) {
-      var kind = loraKind(take.style_lora);
-      var clip = Number(take.style_lora_clip != null ? take.style_lora_clip : 1).toFixed(2);
-      var model = Number(take.style_lora_model != null ? take.style_lora_model : 1).toFixed(2);
-      var str = (kind === 'planner') ? ' (' + clip + ')'
-              : (kind === 'decoder') ? ' (' + model + ')'
-              : ' (' + clip + '/' + model + ')';
-      meta.push(t('Style: {loraLabel}{str}', { loraLabel: loraLabel(take.style_lora), str: str }));
+    if (!isOrig) {
+      // The settings that shaped it come first, named, so a card can be read back
+      // as the recipe that made it. Always shown, defaults included, so two cards
+      // can be compared at a glance. A cover's plan is its recording, so Harmony and
+      // Plan are only for takes whose plan was written.
+      var written = take.kind === 'song' || take.kind === 'instrumental';
+      if (written) { meta.push(t('Harmony: {toLowerCase}', { toLowerCase: (HARMONY_WORDS[take.harmony || 0] || HARMONY_WORDS[0]).toLowerCase() })); }
+      var customised = samplingObject(take.sampling) || {};
+      meta.push(t('Interpretation: {name}', { name: (INTERPRETATIONS[take.interpretation] || INTERPRETATIONS.standard).name.toLowerCase() }) +
+        (customised.render ? ' ' + t('(custom)') : ''));
+      // The recorded voice that sang it, by its name as it is now (none once the voice is deleted).
+      var sungBy = take.voice_id && typeof VOICES !== 'undefined' && VOICES.list
+        ? VOICES.list.filter(function (v) { return v.id === take.voice_id; })[0] : null;
+      if (sungBy) { meta.push(t('Voice: {name}', { name: sungBy.name })); }
+      if (written) { meta.push(t('Plan: {value}', { value: take.variety || 'normal' }) + (customised.plan ? ' ' + t('(custom)') : '')); }
+      if (take.style_lora) {
+        var kind = loraKind(take.style_lora);
+        var clip = Number(take.style_lora_clip != null ? take.style_lora_clip : 1).toFixed(2);
+        var model = Number(take.style_lora_model != null ? take.style_lora_model : 1).toFixed(2);
+        var str = (kind === 'planner') ? ' (' + clip + ')'
+                : (kind === 'decoder') ? ' (' + model + ')'
+                : ' (' + clip + '/' + model + ')';
+        meta.push(t('Style: {loraLabel}{str}', { loraLabel: loraLabel(take.style_lora), str: str }));
+      }
+      if (take.realaudio) { meta.push('realaudio'); }
+      meta.push('seed ' + take.seed);
+      if (take.sound_seed) { meta.push('voice ' + take.sound_seed); }
+      if (take.mode === 'off') { meta.push(t('no score')); }
+      // Which engine rendered it, where the app recorded one (renders from 0.0.53 on).
+      if (take.engine) { meta.push(t('Engine: {value}', { value: { comfyui: 'ComfyUI', yue2cpp: 'yue2.cpp' }[take.engine] || take.engine })); }
     }
-    if (take.realaudio) { meta.push('realaudio'); }
-    meta.push('seed ' + take.seed);
-    if (take.sound_seed) { meta.push('voice ' + take.sound_seed); }
-    if (take.mode === 'off') { meta.push(t('no score')); }
-    // Which engine rendered it, where the app recorded one (renders from 0.0.53 on).
-    if (take.engine) { meta.push(t('Engine: {value}', { value: { comfyui: 'ComfyUI', yue2cpp: 'yue2.cpp' }[take.engine] || take.engine })); }
     meta.push(age(take.created_at));
     shortMeta.push(age(take.created_at));
     var live = '';
@@ -15890,8 +15952,10 @@ function paintTakes() {
         actions += downloadTile(take);
         actions += tile('stems', 'stems', t('Stems'), 'data-act="stems"' + id,
                         t('Stems — Separate vocals, instruments, drums, and bass tracks'));
-        actions += tile('again', 'again', t('Again'), 'data-act="again"' + id,
-                        t('Again — Re-plan this song with a fresh seed'));
+        if (!isOrig) {
+          actions += tile('again', 'again', t('Again'), 'data-act="again"' + id,
+                          t('Again — Re-plan this song with a fresh seed'));
+        }
         actions += tile('playlist', 'playlist', t('Playlist'), 'data-act="playlist"' + id,
                         t('Add to playlist (P)'));
       }
@@ -15919,18 +15983,20 @@ function paintTakes() {
     // cover retake, where the score in the box belongs to the source.
     if ((selectedTakeId() || takeIdInEditor()) === take.id) {
       // tone-*, not song/cover: a plain .cover class belongs to the 46px tile.
-      classes += ' editing ' + ({ song: 'tone-song', instrumental: 'tone-inst' }[take.kind] || 'tone-cover');
+      classes += ' editing ' + ({ song: 'tone-song', instrumental: 'tone-inst', recording: 'tone-recording' }[take.kind] || 'tone-cover');
     }
-    var coverTip = take.kind === 'song'
-      ? t('Song — written from a prompt')
-      : (take.kind === 'instrumental'
-          ? t('Instrumental — created without vocal tracks')
-          : t('Cover — reimagined from a source recording'));
+    var coverTip = isOrig
+      ? t('Original: uploaded source recording')
+      : (take.kind === 'song'
+          ? t('Song — written from a prompt')
+          : (take.kind === 'instrumental'
+              ? t('Instrumental — created without vocal tracks')
+              : t('Cover — reimagined from a source recording')));
     // The small buttons for what is done now and then.  They sit on the status line, to the right, and not
     // beside the title, which on a narrow card they left room for a letter or two of.  Takes in Trash keep
     // only the three action tiles (play, restore, delete permanently).
     var corner = inTrash ? '' : '<div class="take-corner">' +
-          (take.abc && take.abc.length > 50 && status !== 'queued' && status !== 'running'
+          (!isOrig && take.abc && take.abc.length > 50 && status !== 'queued' && status !== 'running'
             ? '<button class="take-move" data-act="revoice"' + id + ' title="' + t('Sing again — The same score with a new seed. The backing and phrasing come out new; with a style LoRA the voice usually stays close') + '"' +
               ' aria-label="' + t('Sing again') + '">' + icon('voice') + '</button>' +
               (take.parent_id ? '' :
@@ -15980,7 +16046,7 @@ function paintTakes() {
     if (beat) { classes += ' on-beat'; }
     var art = looks ? ' style="' + looks + '"' : '';
     var hasArt = Boolean(take.art);
-    var coverCls = 'cover ' + ({ song: 'grad-song', instrumental: 'grad-inst' }[take.kind] || 'grad-cover') + (hasArt ? ' has-art' : '');
+    var coverCls = 'cover ' + ({ song: 'grad-song', instrumental: 'grad-inst', recording: 'grad-recording' }[take.kind] || 'grad-cover') + (hasArt ? ' has-art' : '');
     var coverTipText = hasArt
       ? t('{value}Album cover (hover or click to view)', { value: take.title ? esc(take.title) + ' \u2014 ' : '' })
       : esc(coverTip);
@@ -16183,7 +16249,7 @@ function artThumb(url) {
 function paintNpCover(take) {
   var el = $('np-cover');
   if (!el) { return; }
-  el.className = 'np-cover ' + ({ song: 'grad-song', instrumental: 'grad-inst' }[(take && take.kind) || ''] || 'grad-cover');
+  el.className = 'np-cover ' + ({ song: 'grad-song', instrumental: 'grad-inst', recording: 'grad-recording' }[(take && take.kind) || ''] || 'grad-cover');
   if (take && take.art) {
     var bg = 'url("' + artThumb(take.art).replace(/"/g, '') + '")';
     if (el.style.backgroundImage !== bg) {
@@ -18228,6 +18294,7 @@ function drawWave() {
 function waveTone() {
   var prefix = wave.kind === 'song' ? '--wave-song'
              : wave.kind === 'instrumental' ? '--wave-inst'
+             : wave.kind === 'recording' ? '--wave-recording'
              : wave.kind === 'cover' ? '--wave-cover'
              : '--wave-default';
   var body = themeColour(prefix + '-body');
@@ -18235,6 +18302,7 @@ function waveTone() {
   if (body && outline) { return { body: body, outline: outline }; }
   if (wave.kind === 'song') { return { body: 'rgba(56, 175, 235, 0.70)', outline: 'rgba(56, 175, 235, 0.28)' }; }
   if (wave.kind === 'instrumental') { return { body: 'rgba(52, 200, 140, 0.70)', outline: 'rgba(52, 200, 140, 0.28)' }; }
+  if (wave.kind === 'recording') { return { body: 'rgba(45, 212, 191, 0.70)', outline: 'rgba(45, 212, 191, 0.28)' }; }
   if (wave.kind === 'cover') { return { body: 'rgba(220, 100, 155, 0.70)', outline: 'rgba(220, 100, 155, 0.28)' }; }
   return { body: 'rgba(167, 139, 250, 0.70)', outline: 'rgba(167, 139, 250, 0.28)' };
 }
@@ -19711,7 +19779,11 @@ function wire() {
     if (event.detail >= 2 || (lastCardClick.id === card.dataset.id && nowClick - lastCardClick.time < 450)) {
       lastCardClick = { time: 0, id: null };
       if (window.getSelection) { window.getSelection().removeAllRanges(); }
-      openEditor(take.status === 'planned' ? 'score' : 'song');
+      if (take.kind === 'recording') {
+        if (window.Rack && take.has_audio) { hearForRack(take); window.Rack.openForTake(take); }
+      } else {
+        openEditor(take.status === 'planned' ? 'score' : 'song');
+      }
       return;
     }
     lastCardClick = { time: nowClick, id: card.dataset.id };
@@ -19728,7 +19800,11 @@ function wire() {
       if (!take || typeof openEditor !== 'function' || !$('editor-modal')) { return; }
       if (window.getSelection) { window.getSelection().removeAllRanges(); }   // the word the double-click picked
       selectTake(take);
-      openEditor(take.status === 'planned' ? 'score' : 'song');
+      if (take.kind === 'recording') {
+        if (window.Rack && take.has_audio) { hearForRack(take); window.Rack.openForTake(take); }
+      } else {
+        openEditor(take.status === 'planned' ? 'score' : 'song');
+      }
       return;
     }
     var id = titleEl.dataset.id || (titleEl.closest('.take') && titleEl.closest('.take').dataset.id);
@@ -19963,6 +20039,11 @@ function wire() {
   $('interpretation').addEventListener('change', paintInterpretation);
   $('lyrics-write').addEventListener('click', openWrite);
   $('audition').addEventListener('click', function () { playRecording(); });
+  if ($('source-to-library')) {
+    $('source-to-library').addEventListener('click', function () {
+      addSourceToLibrary(null, { button: $('source-to-library') });
+    });
+  }
   $('source-lyrics').addEventListener('click', function () {
     hearLyrics().catch(function (err) { statusLine(t('Could not start: {message}', { message: err.message }), 'bad'); });
   });
@@ -20393,6 +20474,7 @@ function wire() {
   });
 
   // A take's job, in the card's title or in Up next: go to the take (or directly to its Animate page for a video).
+  // Listen on #job-panel so clicks also work when the panel is floated under a window's job pill copy.
   $('job-panel').addEventListener('click', function (event) {
     var link = event.target.closest('[data-take]');
     if (!link || !link.dataset.take) { return; }
@@ -21257,7 +21339,10 @@ function sheetHTML(take) {
   } else if (take.status === 'failed') {
     html += '<div class="note bad">' + t('It did not finish{value}', { value: take.error ? ': ' + esc(tr(take.error)) : '.' }) + '</div>';
   }
-  var main = busy ? t('Open') : (take.status === 'planned' || (hasScore && !take.has_audio) ? t('Review the plan and render') : t('Edit and render again'));
+  var isOrig = kind === 'recording';
+  var main = isOrig ? t('Mastering Rack')
+    : (busy ? t('Open') : (take.status === 'planned' || (hasScore && !take.has_audio) ? t('Review the plan and render') : t('Edit and render again')));
+  var mainAct = isOrig ? 'mastering' : (take.status === 'planned' ? 'score' : 'edit');
   var sheetAudio = $('audio');
   var isPlayingThis = Boolean(State.playing === take.id && sheetAudio && !sheetAudio.paused && !sheetAudio.ended);
   var playBtnSvg = isPlayingThis
@@ -21265,7 +21350,7 @@ function sheetHTML(take) {
     : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>';
   var jamBtnSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>';
   html += '<div class="acts"><button type="button" class="primary tone-' + kind + '" data-sheet="' +
-    (take.status === 'planned' ? 'score' : 'edit') + '" title="' + esc(main) + '">' + main + '</button>' +
+    mainAct + '" title="' + esc(main) + '">' + main + '</button>' +
     (take.has_audio ? '<button type="button" class="sheet-act-btn sheet-play-btn' + (isPlayingThis ? ' is-playing' : '') + '" data-sheet="play">' + playBtnSvg +
       '<span class="sheet-play-label"><span class="sheet-play-text">' + (isPlayingThis ? t('Pause') : t('Play')) + '</span>' +
       '<span class="sheet-play-measure" aria-hidden="true">' + t('Play') + '</span>' +
@@ -21273,9 +21358,11 @@ function sheetHTML(take) {
     (take.has_audio ? '<button type="button" class="sheet-act-btn sheet-jam-btn" data-sheet="jam" title="' + t('Open this take in Jam (J)') + '">' + jamBtnSvg + '<span>' + t('Jam') + '</span></button>' : '') +
     '</div>';
 
-  if (kind === 'cover') {
+  if (kind === 'cover' || isOrig) {
     var source = take.source_id ? sourceById(take.source_id) : null;
-    html += sheetBlk('recording') + t('Recording') + '</h3><div class="sheet-facts">' +
+    html += sheetBlk('recording') + t('Recording') +
+      (kind === 'cover' && source ? ' <button type="button" class="link" data-sheet="master-original" title="' + esc(t('Add the original recording to the library and open it in the Mastering Rack')) + '">' + t('Master original') + '</button>' : '') +
+      '</h3><div class="sheet-facts">' +
       (source ? esc(source.title || source.filename || 'a recording') : '<span class="muted">' + t('not in this library any more') + '</span>') + '</div></div>';
   }
   var tags = (take.style || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -21285,23 +21372,29 @@ function sheetHTML(take) {
   }
 
   var sound = [];
-  if (kind !== 'cover') {
-    sound.push([t('Harmony'), HARMONY_WORDS[take.harmony || 0] || t('Familiar')]);
-    sound.push([t('Plan variety'), take.variety || 'normal']);
+  if (!isOrig) {
+    if (kind !== 'cover') {
+      sound.push([t('Harmony'), HARMONY_WORDS[take.harmony || 0] || t('Familiar')]);
+      sound.push([t('Plan variety'), take.variety || 'normal']);
+    }
+    sound.push([t('Interpretation'), (INTERPRETATIONS[take.interpretation] || INTERPRETATIONS.standard).name]);
+    if (take.style_lora) {
+      sound.push([t('Style LoRA'), esc(take.style_lora.replace(/\.safetensors$/, '')) + ' <span class="muted">' + t('(planner {planner}, sound {sound})', { planner: Number(take.style_lora_clip || 0).toFixed(2), sound: Number(take.style_lora_model || 0).toFixed(2) }) + '</span>']);
+    }
+    sound.push([t('Production polish'), take.realaudio ? 'on' : 'off']);
   }
-  sound.push([t('Interpretation'), (INTERPRETATIONS[take.interpretation] || INTERPRETATIONS.standard).name]);
-  if (take.style_lora) {
-    sound.push([t('Style LoRA'), esc(take.style_lora.replace(/\.safetensors$/, '')) + ' <span class="muted">' + t('(planner {planner}, sound {sound})', { planner: Number(take.style_lora_clip || 0).toFixed(2), sound: Number(take.style_lora_model || 0).toFixed(2) }) + '</span>']);
-  }
-  sound.push([t('Production polish'), take.realaudio ? 'on' : 'off']);
   if (take.normalised) {
     var level = take.normalised_to == null ? -14 : take.normalised_to;
     sound.push([t('Normalised'), (level < 0 ? '−' : '') + Math.abs(level) + ' LUFS']);
   }
-  if (take.max_duration) { sound.push([t('Length cap'), secs(take.max_duration)]); }
-  if (take.seed != null) { sound.push([t('Seed'), take.seed]); }
-  html += sheetBlk('sound') + t('Sound') + '</h3><dl class="sheet-pairs">' +
-    sound.map(function (pair) { return '<dt>' + pair[0] + '</dt><dd>' + pair[1] + '</dd>'; }).join('') + '</dl></div>';
+  if (!isOrig) {
+    if (take.max_duration) { sound.push([t('Length cap'), secs(take.max_duration)]); }
+    if (take.seed != null) { sound.push([t('Seed'), take.seed]); }
+  }
+  if (sound.length) {
+    html += sheetBlk('sound') + t('Sound') + '</h3><dl class="sheet-pairs">' +
+      sound.map(function (pair) { return '<dt>' + pair[0] + '</dt><dd>' + pair[1] + '</dd>'; }).join('') + '</dl></div>';
+  }
 
   var lines = (take.lyrics || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
   var isTag = function (line) { return /^\[.*\]$/.test(line); };
@@ -21331,7 +21424,7 @@ function sheetHTML(take) {
         return '<span class="s">' + esc(s.name) + '</span><span class="c">' + esc(s.chords.slice(0, 8).join(' ')) +
           (s.chords.length > 8 ? ' …' : '') + '</span>';
       }).join('') + (facts.sections.length > 10 ? '<span class="s">…</span><span></span>' : '') + '</div></div>';
-  } else {
+  } else if (!isOrig) {
     html += sheetBlk('score') + t('Score') + '</h3><div class="muted small">' + (busy && kind !== 'cover'
       ? t('The plan is being written.') : t('No score yet.')) + '</div></div>';
   }
@@ -22723,6 +22816,8 @@ function wireEditor() {
     var act = button.dataset.sheet;
     if (act === 'play' && take) { togglePlay(take.id); setTimeout(paintSheet, 300); return; }
     if (act === 'jam' && take && window.Jam) { window.Jam.openFromTake(take); return; }
+    if (act === 'mastering' && take && window.Rack) { hearForRack(take); selectTake(take); window.Rack.openForTake(take); return; }
+    if (act === 'master-original' && take && take.source_id) { masterOriginalOf(take.source_id); return; }
     openEditor(act === 'edit' ? 'song' : act);
   });
   $('editor-close').addEventListener('click', closeEditor);
@@ -23010,7 +23105,7 @@ function paintActivePlaylist() {
         '<div class="row-text">' +
           '<div class="row-title-line">' +
             '<span class="row-title" data-act="playlist-open-take" data-id="' + esc(take.id) + '" title="' + t('Click to open in Library') + '">' + esc(take.title) + '</span>' +
-            '<span class="row-badge' + kindClass + '">' + esc(take.kind || 'song') + '</span>' +
+            '<span class="row-badge' + kindClass + '">' + esc(take.kind === 'recording' ? t('Original') : (take.kind || 'song')) + '</span>' +
           '</div>' +
           '<div class="row-style">' + esc(take.style || '') + '</div>' +
         '</div>' +

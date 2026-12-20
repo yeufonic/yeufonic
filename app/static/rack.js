@@ -4099,6 +4099,7 @@
         '        <span class="rack-badge" id="rack-badge">STUDIO</span>',
         '        <strong class="rack-title" id="rack-title">VINTAGE MASTERING RACK</strong>',
         '        <span class="rack-take-label" id="rack-take-name">' + t('No take selected') + '</span>',
+        '        <button type="button" class="rack-head-btn hidden" id="rack-master-original-btn" title="' + t('Add the original recording to the library and open it in the Mastering Rack') + '">' + t('Master original') + '</button>',
         '      </div>',
         '      <div class="rack-header-tools">',
         '        <div class="rack-preset-wrap">',
@@ -5176,6 +5177,19 @@
           var eng = btn.dataset.engine === 'webaudio' ? 'webaudio' : 'wasm';
           if (eng === 'wasm' && !WasmDsp.supported(Engine.ctx)) { return; }
           self.setDspEngine(eng);
+        });
+      }
+
+      // Master original (for Cover takes whose source recording is still in the library)
+      var masterOrigBtn = document.getElementById('rack-master-original-btn');
+      if (masterOrigBtn) {
+        masterOrigBtn.addEventListener('click', function () {
+          var take = self.currentTake;
+          if (!take || !take.source_id || typeof window.masterOriginalOf !== 'function') { return; }
+          masterOrigBtn.disabled = true;
+          Promise.resolve(window.masterOriginalOf(take.source_id)).finally(function () {
+            masterOrigBtn.disabled = false;
+          });
         });
       }
 
@@ -7015,11 +7029,26 @@
       if (typeof paintEdMastering === 'function') { paintEdMastering(); }
     },
 
+    syncMasterOriginalBtn: function (take) {
+      var btn = document.getElementById('rack-master-original-btn');
+      if (!btn) { return; }
+      var hasSource = Boolean(
+        take && take.kind === 'cover' && take.source_id &&
+        window.State && Array.isArray(window.State.sources) &&
+        window.State.sources.some(function (s) { return s.id === take.source_id; })
+      );
+      btn.classList.toggle('hidden', !hasSource);
+      btn.disabled = false;
+    },
+
     openForTake: function (take) {
       if (!take) { return; }
       if (!this.currentTakeId || String(this.currentTakeId) !== String(take.id)) {
         this.flushSave();
         this.onTake(take);
+      } else {
+        this.currentTake = take;
+        this.syncMasterOriginalBtn(take);
       }
       this.toggle(true);
     },
@@ -7032,11 +7061,15 @@
         return;
       }
       if (this.currentTakeId && String(this.currentTakeId) === String(take.id)) {
+        this.currentTake = take;
+        this.syncMasterOriginalBtn(take);
         return;
       }
       this.flushSave();
       this.currentTakeId = take.id;
+      this.currentTake = take;
       this.currentTakeBpm = takeBpmOf(take);
+      this.syncMasterOriginalBtn(take);
       this.stopLiveVocal();
       this.vocalSolo = false;
       this.activeBus = 'master';

@@ -1639,7 +1639,7 @@
     var shell = document.getElementById('artwork-shell');
     if (!shell) { return; }
     var take = S.take || {};
-    var kindClass = { song: 'tone-song', instrumental: 'tone-inst' }[take.kind] || 'tone-cover';
+    var kindClass = { song: 'tone-song', instrumental: 'tone-inst', recording: 'tone-recording' }[take.kind] || 'tone-cover';
     var titleText = take.title ? cleanSongTitle(take.title) || take.title : t('Artwork');
     shell.innerHTML =
       '<div class="art-topbar">' +

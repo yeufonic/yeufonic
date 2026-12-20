@@ -1287,6 +1287,7 @@ class JamRollIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     snippet: bool = True
     lock_score: bool = False
     instrumental: bool = True
+    voice_gender: Literal["male", "female"] | None = None
     style: str = Field(config.DEFAULT_STYLE, max_length=2000)
     lyrics: str = Field("", max_length=20_000)
     brief: str | None = Field(None, max_length=1000)
@@ -2667,6 +2668,10 @@ async def source_from_take(take_id: str) -> dict:
     playing = Path(take["audio_path"]) if take.get("audio_path") else None
     if take.get("status") != "done" or not playing or not playing.is_file():
         raise HTTPException(400, "this take has no audio yet")
+    if take.get("kind") == "recording" and take.get("source_id"):
+        existing_src = one("SELECT * FROM sources WHERE id = ?", (take["source_id"],))
+        if existing_src and Path(existing_src["stored_path"]).is_file():
+            return {**existing_src, "duplicate": True}
     existing = one("SELECT * FROM sources WHERE take_id = ?", (take_id,))
     if existing and Path(existing["stored_path"]).is_file():
         return {**existing, "duplicate": True}
@@ -2706,6 +2711,113 @@ async def source_from_take(take_id: str) -> dict:
     log.info("Made take '%s' (%s) a recording (%s), %s%s", title, take_id, record["id"],
              "with its score" if abc else "to be transcribed", " and words" if words else "")
     return {**record, "duplicate": False}
+
+
+class TakeFromSourceIn(BaseModel):
+    space_id: str | None = None
+
+
+def _transcode_to_flac(src: Path, dest: Path) -> None:
+    """Losslessly convert an uploaded source audio file to FLAC for use as an Original take."""
+    result = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vn", "-map_metadata", "-1", "-c:a", "flac", str(dest)],
+        capture_output=True, text=True, timeout=600,
+    )
+    if result.returncode != 0:
+        msg = (result.stderr or "").strip().splitlines()
+        raise RuntimeError(msg[-1] if msg else f"ffmpeg exited with code {result.returncode}")
+
+
+@app.post("/api/takes/from-source/{source_id}")
+async def take_from_source(source_id: str, body: TakeFromSourceIn | None = None) -> dict:
+    """Bring an uploaded source recording into the library as an Original take (kind='recording') so it can be
+    mastered in the Mastering Rack, refined, separated into stems, given artwork, and added to playlists."""
+    source = one("SELECT * FROM sources WHERE id = ?", (source_id,))
+    if not source:
+        raise HTTPException(404, "no such source")
+    stored = Path(source["stored_path"]) if source.get("stored_path") else None
+    if not stored or not stored.is_file():
+        raise HTTPException(404, "no audio for this source")
+
+    existing = one(
+        "SELECT id, audio_path FROM takes WHERE kind = 'recording' AND source_id = ? AND space_id NOT IN (?, ?) ORDER BY created_at DESC LIMIT 1",
+        (source_id, TRASH_SPACE, JAM_SPACE),
+    )
+    if existing and existing.get("audio_path") and Path(existing["audio_path"]).is_file():
+        return {**get_take(existing["id"]), "duplicate": True}
+
+    wanted_space = body.space_id if body and body.space_id else DEFAULT_SPACE
+    if wanted_space in (TRASH_SPACE, JAM_SPACE) or not one("SELECT 1 FROM spaces WHERE id = ?", (wanted_space,)):
+        wanted_space = DEFAULT_SPACE
+
+    take_id = uuid.uuid4().hex[:12]
+    title = (source.get("title") or Path(source.get("filename") or "Original").stem).strip() or "Original"
+    dest = library.take_audio_path(take_id, title)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    ext = stored.suffix.lower()
+    if ext in (".mid", ".midi"):
+        active_sf2 = soundfonts.get_active_sf2()
+        if not active_sf2 or not (soundfonts.sf2_folder() / active_sf2).is_file():
+            shutil.rmtree(dest.parent, ignore_errors=True)
+            raise HTTPException(400, "MIDI recordings need a SoundFont to be added to the library as audio.")
+        rendered = stored.parent / f"{stored.stem}-{active_sf2}.flac"
+        try:
+            if not rendered.is_file():
+                await _ensure_source_midi_rendered(stored, rendered, active_sf2)
+            try:
+                os.link(rendered, dest)
+            except OSError:
+                await asyncio.to_thread(shutil.copyfile, rendered, dest)
+        except Exception as exc:
+            shutil.rmtree(dest.parent, ignore_errors=True)
+            raise HTTPException(500, f"Could not render MIDI recording: {exc}")
+    elif ext == ".flac":
+        try:
+            os.link(stored, dest)
+        except OSError:
+            await asyncio.to_thread(shutil.copyfile, stored, dest)
+    else:
+        part = dest.with_suffix(".part.flac")
+        try:
+            await asyncio.to_thread(_transcode_to_flac, stored, part)
+            part.replace(dest)
+        except Exception as exc:
+            part.unlink(missing_ok=True)
+            shutil.rmtree(dest.parent, ignore_errors=True)
+            raise HTTPException(500, f"Could not convert recording to FLAC: {exc}")
+
+    clicktrack.copy_beats_cache(stored, dest)
+    forced_align.copy_sync_cache(stored, dest)
+    await asyncio.to_thread(ensure_peaks, dest)
+    duration = source.get("duration") or await asyncio.to_thread(audio_duration, dest)
+    now = time.time()
+    record = {
+        "id": take_id,
+        "kind": "recording",
+        "source_id": source_id,
+        "title": title,
+        "style": "",
+        "lyrics": source.get("lyrics") or "",
+        "abc": source.get("abc") or "",
+        "mode": "full",
+        "seed": 0,
+        "checkpoint": "",
+        "max_duration": max(360.0, float(duration or 0)),
+        "status": "done",
+        "audio_path": str(dest),
+        "duration": duration,
+        "created_at": now,
+        "finished_at": now,
+        "elapsed": 0.0,
+        "space_id": wanted_space,
+        "engine": "original",
+    }
+    columns = list(record)
+    execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
+    library.write_take_note(record, dest)
+    log.info("Added source recording '%s' (%s) to library as Original take (%s)", title, source_id, take_id)
+    return {**get_take(take_id), "duplicate": False}
 
 
 def _sha256_of(path: Path) -> str:
@@ -2917,6 +3029,8 @@ def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
     """A render that was still going at its Length cap and was cut there, though its
     score ended well before: the model never wrote its end, and the take stops
     mid-stream.  A take capped short on purpose, shorter than its score, is not this."""
+    if take.get("kind") == "recording":
+        return False
     duration, cap = take.get("duration"), take.get("max_duration")
     if not duration or not cap or duration < cap - 0.5:
         return False
@@ -2966,7 +3080,7 @@ def list_takes(
         args.extend([TRASH_SPACE, JAM_SPACE])
     if favourite:
         where.append("favourite = 1")
-    wanted = [k for k in kinds.split(",") if k in ("song", "cover", "instrumental", "karaoke")]
+    wanted = [k for k in kinds.split(",") if k in ("song", "cover", "instrumental", "karaoke", "recording")]
     if wanted:
         kind_clauses = []
         for k in wanted:
@@ -2997,10 +3111,10 @@ def list_takes(
     for take in got:
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
         take["harmony_yue2"] = _harmony_yue2(take)
-        est = score.estimate(take.get("abc") or "") if take.get("abc") else None
+        est = score.estimate(take.get("abc") or "") if take.get("abc") and take.get("kind") != "recording" else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
-        take["context_room"] = jobs.context_room(take, planned=est)
-        take["stopped_early"] = not take["context_room"] and score.stopped_early(
+        take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take, planned=est)
+        take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
             take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
         take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         if take.get("prompt_id") and take["status"] == "running":
@@ -3103,8 +3217,8 @@ def get_take(take_id: str) -> dict:
     take["guide_vocal_ready"] = gv_ready
     take["vocal_parts_ready"] = _vocal_parts_info(take)["available"]
     take["ran_to_cap"] = ran_to_cap(take)
-    take["context_room"] = jobs.context_room(take)
-    take["stopped_early"] = not take["context_room"] and score.stopped_early(
+    take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take)
+    take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
         take.get("duration"), take.get("abc"), take.get("max_duration"))
     if take.get("prompt_id") and take["status"] == "running":
         take["live"] = ENGINE.snapshot(take["prompt_id"])
@@ -3178,7 +3292,7 @@ def _vocal_parts_info(take: dict, stem_sets: list[dict] | None = None) -> dict:
                 "gain_db": gain_db,
             }
 
-    sets = (
+    sets = list(
         stem_sets
         if stem_sets is not None
         else rows(
@@ -3186,7 +3300,14 @@ def _vocal_parts_info(take: dict, stem_sets: list[dict] | None = None) -> dict:
             (take["id"],),
         )
     )
-    for item in sets or ():
+    if take.get("kind") == "recording" and take.get("source_id"):
+        sets.extend(
+            rows(
+                "SELECT id, model, fmt, status, folder FROM stem_sets WHERE source_id = ? AND status = 'done' ORDER BY created_at DESC",
+                (take["source_id"],),
+            )
+        )
+    for item in sets:
         if item.get("status") != "done":
             continue
         files = item.get("files") if "files" in item else stem_files(item)
@@ -4331,12 +4452,18 @@ async def jam_roll(body: JamRollIn) -> dict:
         title = (body.title or "").strip() or guess_title(words) or "Jam Pass"
 
     adv = _advanced_of(body)
+    final_abc = _locked_score(locked_abc, adv) if locked_abc else ""
+    if final_abc and kind == "song" and body.voice_gender in (voices.MALE, voices.FEMALE) and not voices.has_cues(words):
+        final_abc, shifted_oct = voices.fit_voice(final_abc, body.voice_gender)
+        if shifted_oct:
+            log.info("Jam: shifted vocal score %+d octave(s) for %s voice on '%s'",
+                     shifted_oct, body.voice_gender, title)
     seed = body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big")
     record = {
         "id": uuid.uuid4().hex[:12],
         "kind": kind,
         "source_id": base_take.get("source_id") if (locked_abc and base_take) else None,
-        "abc": _locked_score(locked_abc, adv) if locked_abc else "",
+        "abc": final_abc,
         "title": title,
         "style": body.style.strip() or config.DEFAULT_STYLE,
         "lyrics": words,
@@ -4772,10 +4899,10 @@ def get_playlist(
     for take in items:
         take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
         take["harmony_yue2"] = _harmony_yue2(take)
-        est = score.estimate(take.get("abc") or "") if take.get("abc") else None
+        est = score.estimate(take.get("abc") or "") if take.get("abc") and take.get("kind") != "recording" else None
         take["ran_to_cap"] = ran_to_cap(take, planned=est)
-        take["context_room"] = jobs.context_room(take, planned=est)
-        take["stopped_early"] = not take["context_room"] and score.stopped_early(
+        take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take, planned=est)
+        take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
             take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
         take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         take["added_at"] = take.get("item_added_at")
@@ -5006,10 +5133,17 @@ def _voice_mix(wanted: dict | None) -> str | None:
     return json.dumps(kept) if kept else None
 
 
+def _refuse_original(take: dict) -> None:
+    """Original recordings brought into the library are not AI-rendered in place."""
+    if take.get("kind") == "recording":
+        raise HTTPException(400, "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.")
+
+
 @app.post("/api/takes/{take_id}/render")
 async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
     """Render a take that already has a score, optionally in another interpretation."""
     take = _idle_take(take_id)
+    _refuse_original(take)
     if take.get("vocal_harmony_from") and not (take.get("audio_path") and Path(take["audio_path"]).exists()):
         return await _harmony_again(take)
     _gpu_free_for_rendering()
@@ -5112,6 +5246,7 @@ async def replan_take(take_id: str, body: ReplanIn | None = None) -> dict:
     """Write a fresh score plan for the same lyrics and style, optionally with a
     different plan variety or harmony."""
     take = _idle_take(take_id)
+    _refuse_original(take)
     # A cover's score is its recording's transcription, unless the planner wrote it around the recording's tune.
     if take.get("source_id") and not take.get("hook_abc"):
         raise HTTPException(400, "this take's score is its recording's transcription, so there is no plan to write again.")
@@ -5188,6 +5323,7 @@ async def revoice(take_id: str) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     if not _scoreless(take):
         if not (take["abc"] or "").strip():
             raise HTTPException(400, "this take has no score to render again. Write a plan first.")
@@ -5753,6 +5889,7 @@ async def instrumental_of_take(take_id: str, body: InstrumentalOfIn | None = Non
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     if take["kind"] == "instrumental":
         raise HTTPException(400, "this take is an instrumental already")
     given = body.abc if body is not None and (body.abc or "").strip() else None
@@ -5786,6 +5923,7 @@ async def new_words(take_id: str, body: WordsIn) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     if take["kind"] == "instrumental":
         raise HTTPException(400, "an instrumental has no words to change")
     words = body.lyrics.replace("\r\n", "\n")
@@ -5848,6 +5986,7 @@ async def rearrange(take_id: str, body: RearrangeIn) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     as_song = take["kind"] == "cover" and body.kind == "song"
     if take["kind"] == "cover" and not as_song:
         raise HTTPException(400, "a cover is made again from its recording, not from a score")
@@ -5910,6 +6049,7 @@ async def variations(take_id: str, body: VariationsIn) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     if not _scoreless(take):
         if not (take["abc"] or "").strip():
             raise HTTPException(400, "this take has no score to render again. Write a plan first.")
@@ -6155,6 +6295,7 @@ async def tries(take_id: str, body: TriesIn) -> dict:
     take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
+    _refuse_original(take)
     if not _scoreless(take):
         if not (take["abc"] or "").strip():
             raise HTTPException(400, "this take has no score to render again. Write a plan first.")
