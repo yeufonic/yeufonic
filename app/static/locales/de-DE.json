@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "ein Teil des Textes wird mit seiner Art und Nummer benannt, etwa chorus 2",
  "a kind of section is named by a word, such as chorus": "eine Art von Teil wird mit einem Wort benannt, etwa chorus",
  "each run of words is the seconds it starts and ends at": "jede Wortfolge besteht aus den Sekunden, an denen sie beginnt und endet",
- "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen"
+ "Accept failed on a socket": "Annehmen einer Verbindung fehlgeschlagen",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Originalaufnahmen anzeigen, die zur Bibliothek hinzugefügt wurden. Mehrere oder keine für alle Arten wählen",
+ "<i></i>Original": "<i></i>Original",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Diese Aufnahme als Original-Take zur Bibliothek hinzufügen, um sie zu mastern, zu verfeinern oder Stems zu trennen",
+ "Add to library": "Zur Bibliothek hinzufügen",
+ "Original recording": "Originalaufnahme",
+ "Adding…": "Wird hinzugefügt…",
+ "Could not add to library: {message}": "Konnte nicht zur Bibliothek hinzugefügt werden: {message}",
+ "original": "Original",
+ "Original: uploaded source recording": "Original: hochgeladene Quellaufnahme",
+ "Add the original recording to the library and open it in the Mastering Rack": "Originalaufnahme zur Bibliothek hinzufügen und im Mastering-Rack öffnen",
+ "Master original": "Original mastern",
+ "ffmpeg exited with code {returncode}": "ffmpeg wurde mit Code {returncode} beendet",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Originalaufnahmen können nicht direkt neu gerendert oder neu geplant werden. Erstelle stattdessen ein Cover aus der Aufnahme.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI-Aufnahmen benötigen einen SoundFont, um als Audio zur Bibliothek hinzugefügt zu werden.",
+ "Could not render MIDI recording: {exc}": "MIDI-Aufnahme konnte nicht gerendert werden: {exc}",
+ "Could not convert recording to FLAC: {exc}": "Aufnahme konnte nicht in FLAC konvertiert werden: {exc}"
 }

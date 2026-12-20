@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "يُسمّى قسم الكلمات بنوعه ورقمه، مثل chorus 2",
  "a kind of section is named by a word, such as chorus": "يُسمّى نوع القسم بكلمة، مثل chorus",
  "each run of words is the seconds it starts and ends at": "كل مقطع كلمات هو الثانية التي يبدأ فيها والتي ينتهي فيها",
- "Accept failed on a socket": "فشل القبول على مقبس"
+ "Accept failed on a socket": "فشل القبول على مقبس",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "إظهار التسجيلات الأصلية المضافة إلى المكتبة. اختر أكثر من نوع، أو لا شيء لكل الأنواع",
+ "<i></i>Original": "<i></i>الأصلي",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "أضف هذا التسجيل إلى المكتبة كمقطع أصلي لتتمكن من معالجته أو تنقيته أو فصل مساراته",
+ "Add to library": "إضافة إلى المكتبة",
+ "Original recording": "تسجيل أصلي",
+ "Adding…": "جارٍ الإضافة…",
+ "Could not add to library: {message}": "تعذّرت الإضافة إلى المكتبة: {message}",
+ "original": "أصلي",
+ "Original: uploaded source recording": "الأصلي: تسجيل مصدر مرفوع",
+ "Add the original recording to the library and open it in the Mastering Rack": "أضف التسجيل الأصلي إلى المكتبة وافتحه في رف المعالجة النهائية",
+ "Master original": "معالجة الأصلي",
+ "ffmpeg exited with code {returncode}": "توقّف ffmpeg برمز الخروج {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "لا يمكن إعادة توليد التسجيلات الأصلية أو إعادة تخطيطها في مكانها. أنشئ نسخة غنائية من التسجيل بدلاً من ذلك.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "تحتاج تسجيلات MIDI إلى ملف SoundFont لإضافتها إلى المكتبة كملف صوتي.",
+ "Could not render MIDI recording: {exc}": "تعذّر تحويل تسجيل MIDI إلى صوت: {exc}",
+ "Could not convert recording to FLAC: {exc}": "تعذّر تحويل التسجيل إلى FLAC: {exc}"
 }

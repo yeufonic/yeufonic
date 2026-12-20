@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "가사 섹션은 종류와 번호로 지정합니다(예: chorus 2)",
  "a kind of section is named by a word, such as chorus": "섹션 종류는 chorus처럼 한 단어로 지정합니다",
  "each run of words is the seconds it starts and ends at": "각 단어 구간은 시작과 끝의 초로 지정합니다",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "라이브러리에 추가된 원본 녹음 표시. 여러 개를 고르거나, 하나도 고르지 않으면 모든 종류",
+ "<i></i>Original": "<i></i>원본",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "이 녹음을 원본 테이크로 라이브러리에 추가하여 마스터링, 다듬기 또는 스템 분리를 할 수 있습니다",
+ "Add to library": "라이브러리에 추가",
+ "Original recording": "원본 녹음",
+ "Adding…": "추가 중…",
+ "Could not add to library: {message}": "라이브러리에 추가할 수 없습니다: {message}",
+ "original": "원본",
+ "Original: uploaded source recording": "원본: 업로드된 소스 녹음",
+ "Add the original recording to the library and open it in the Mastering Rack": "원본 녹음을 라이브러리에 추가하고 마스터링 랙에서 엽니다",
+ "Master original": "원본 마스터링",
+ "ffmpeg exited with code {returncode}": "ffmpeg가 코드 {returncode}(으)로 종료되었습니다",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "원본 녹음은 제자리에서 다시 렌더링하거나 재계획할 수 없습니다. 대신 녹음으로 커버를 만들어 보세요.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI 녹음을 오디오로 라이브러리에 추가하려면 SoundFont가 필요합니다.",
+ "Could not render MIDI recording: {exc}": "MIDI 녹음을 렌더링할 수 없습니다: {exc}",
+ "Could not convert recording to FLAC: {exc}": "녹음을 FLAC으로 변환할 수 없습니다: {exc}"
 }

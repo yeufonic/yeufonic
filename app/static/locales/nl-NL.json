@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "een sectie van de tekst wordt benoemd met soort en nummer, zoals chorus 2",
  "a kind of section is named by a word, such as chorus": "een soort sectie heet naar één woord, zoals chorus",
  "each run of words is the seconds it starts and ends at": "elke reeks woorden is de seconden waarop die begint en eindigt",
- "Accept failed on a socket": "Een verbinding aannemen is mislukt"
+ "Accept failed on a socket": "Een verbinding aannemen is mislukt",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Originele opnamen tonen die aan de bibliotheek zijn toegevoegd. Kies er meer dan één, of geen voor elke soort",
+ "<i></i>Original": "<i></i>Origineel",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Voeg deze opname als Originele take toe aan de bibliotheek zodat je kunt masteren, verfijnen of stems kunt scheiden",
+ "Add to library": "Toevoegen aan bibliotheek",
+ "Original recording": "Originele opname",
+ "Adding…": "Toevoegen…",
+ "Could not add to library: {message}": "Kon niet toevoegen aan bibliotheek: {message}",
+ "original": "origineel",
+ "Original: uploaded source recording": "Origineel: geüploade bronopname",
+ "Add the original recording to the library and open it in the Mastering Rack": "Voeg de originele opname toe aan de bibliotheek en open deze in het Masteringrack",
+ "Master original": "Origineel masteren",
+ "ffmpeg exited with code {returncode}": "ffmpeg is afgesloten met code {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Originele opnamen kunnen niet ter plekke opnieuw worden gerenderd of gepland. Maak in plaats daarvan een cover van de opname.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI-opnamen hebben een SoundFont nodig om als audio aan de bibliotheek te worden toegevoegd.",
+ "Could not render MIDI recording: {exc}": "Kon MIDI-opname niet renderen: {exc}",
+ "Could not convert recording to FLAC: {exc}": "Kon opname niet naar FLAC converteren: {exc}"
 }

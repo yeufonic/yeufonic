@@ -44,10 +44,12 @@
   --song-a: #38bdf8;
   --song-b: #7b5cff;
   --song: var(--song-a);
-  /* Green means an instrumental, amber means a karaoke backing track. */
+  /* Green means an instrumental, amber means a karaoke backing track, teal means an original recording. */
   --inst-a: #a3e635;
   --inst-b: #10b981;
   --karaoke-a: #f59e0b;
+  --recording-a: #2dd4bf;
+  --recording-b: #0d9488;
   --good: #34d399;
   --bad: #f87171;
   --radius: 18px;
@@ -58,6 +60,8 @@
   --wave-song-outline: rgba(56, 175, 235, 0.28);
   --wave-inst-body: rgba(52, 200, 140, 0.70);
   --wave-inst-outline: rgba(52, 200, 140, 0.28);
+  --wave-recording-body: rgba(45, 212, 191, 0.70);
+  --wave-recording-outline: rgba(45, 212, 191, 0.28);
   --wave-default-body: rgba(167, 139, 250, 0.70);
   --wave-default-outline: rgba(167, 139, 250, 0.28);
   /* A card's Inside button, when its take holds takes. */
@@ -123,6 +127,10 @@
   --wave-song-outline: rgba(14, 116, 185, 0.32);
   --wave-inst-body: rgba(15, 135, 90, 0.75);
   --wave-inst-outline: rgba(15, 135, 90, 0.32);
+  --wave-recording-body: rgba(13, 148, 136, 0.75);
+  --wave-recording-outline: rgba(13, 148, 136, 0.32);
+  --recording-a: #0d9488;
+  --recording-b: #0f766e;
   --wave-default-body: rgba(115, 50, 215, 0.75);
   --wave-default-outline: rgba(115, 50, 215, 0.32);
   --lit-take: #c2570c;
@@ -178,6 +186,8 @@
   --wave-song-outline: rgba(65, 175, 230, 0.28);
   --wave-inst-body: rgba(60, 195, 130, 0.70);
   --wave-inst-outline: rgba(60, 195, 130, 0.28);
+  --wave-recording-body: rgba(56, 200, 182, 0.70);
+  --wave-recording-outline: rgba(56, 200, 182, 0.28);
   --wave-default-body: rgba(175, 145, 245, 0.70);
   --wave-default-outline: rgba(175, 145, 245, 0.28);
   --input-bg: #0c0906;
@@ -230,6 +240,8 @@
   --wave-song-outline: rgba(56, 189, 248, 0.45);
   --wave-inst-body: rgba(74, 222, 128, 0.85);
   --wave-inst-outline: rgba(74, 222, 128, 0.45);
+  --wave-recording-body: rgba(45, 212, 191, 0.85);
+  --wave-recording-outline: rgba(45, 212, 191, 0.45);
   --wave-default-body: rgba(167, 139, 250, 0.85);
   --wave-default-outline: rgba(167, 139, 250, 0.45);
   --input-bg: #000000;
@@ -1110,6 +1122,7 @@ button.icon { width: 42px; padding: 8px 0; text-align: center; }
 .np-cover.grad-cover { background: linear-gradient(135deg, var(--cover-a), var(--cover-b)); }
 .np-cover.grad-song { background: linear-gradient(135deg, var(--song-a), var(--song-b)); }
 .np-cover.grad-inst { background: linear-gradient(135deg, var(--inst-a), var(--inst-b)); color: #07140c; }
+.np-cover.grad-recording { background: linear-gradient(135deg, var(--recording-a), var(--recording-b)); color: #041514; }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
 /* A corpus gives one chip per song, so a big one would push the form down the page.
    They sit in a box of their own that scrolls past about five rows; the half row
@@ -2499,6 +2512,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .filters .kinds button[data-takekind="cover"] { --kind: var(--accent-b-rgb); }
 .filters .kinds button[data-takekind="instrumental"] { --kind: 163 230 53; }
 .filters .kinds button[data-takekind="karaoke"] { --kind: 245 158 11; }
+.filters .kinds button[data-takekind="recording"] { --kind: 45 212 191; }
 .filters .kinds button.active { color: #101014; font-weight: 650; background: rgb(var(--kind)); }
 .filters .kinds button.active:hover { color: #101014; background: rgb(var(--kind) / 0.85); }
 .filters .kinds button.active .kind-dot { background: #101014; }
@@ -2509,6 +2523,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .filters .kind-dot.cover { background: var(--cover-a); }
 .filters .kind-dot.inst { background: var(--inst-a); }
 .filters .kind-dot.karaoke { background: var(--karaoke-a); }
+.filters .kind-dot.recording { background: var(--recording-a); }
 /* How the takes are laid out: icons, green while on, as the other text that shows state. */
 .filters .view-tools button { padding: 4px 8px; }
 .filters .view-tools button svg { width: 15px; height: 15px; }
@@ -2599,6 +2614,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .take.playing.editing.tone-song { --take-edge: #38bdf8; --take-glow: 0 0 0 1px rgb(var(--song-a-rgb) / 0.6); }
 .take.playing.editing.tone-cover { --take-edge: #ff4d94; --take-glow: 0 0 0 1px rgb(var(--accent-b-rgb) / 0.6); }
 .take.playing.editing.tone-inst { --take-edge: #a3e635; --take-glow: 0 0 0 1px rgba(163, 230, 53, 0.55); }
+.take.playing.editing.tone-recording { --take-edge: #2dd4bf; --take-glow: 0 0 0 1px rgba(45, 212, 191, 0.55); }
 /* The take that is playing has a wider edge (a 2 px ring outside its border) that pulses: on each beat of its
    score's tempo where it has one (.on-beat: a green flash fading before the next beat), else a slow breath.  Over
    the card's own shadow or the chosen take's ring, which it keeps; its ground and picture stay still. */
@@ -2731,6 +2747,11 @@ label .lora-value:disabled { opacity: 0.6; }
   border: 1px solid rgba(52, 211, 153, 0.32);
   color: rgba(209, 250, 229, 0.94);
 }
+.cover.grad-recording {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.20), rgba(13, 148, 136, 0.20));
+  border: 1px solid rgba(45, 212, 191, 0.34);
+  color: rgba(204, 251, 241, 0.94);
+}
 
 /* Light theme overrides for cover badge */
 :root[data-theme="light"] .cover.grad-cover {
@@ -2748,6 +2769,11 @@ label .lora-value:disabled { opacity: 0.6; }
   border: 1px solid rgba(5, 150, 105, 0.28);
   color: #047857;
 }
+:root[data-theme="light"] .cover.grad-recording {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.18), rgba(13, 148, 136, 0.18));
+  border: 1px solid rgba(13, 148, 136, 0.30);
+  color: #0f766e;
+}
 
 /* High contrast theme overrides for cover badge */
 :root[data-theme="contrast"] .cover.grad-cover {
@@ -2763,6 +2789,11 @@ label .lora-value:disabled { opacity: 0.6; }
 :root[data-theme="contrast"] .cover.grad-inst {
   background: rgba(74, 222, 128, 0.18);
   border: 1px solid #4ade80;
+  color: #fff;
+}
+:root[data-theme="contrast"] .cover.grad-recording {
+  background: rgba(45, 212, 191, 0.18);
+  border: 1px solid #2dd4bf;
   color: #fff;
 }
 /* One line only. The full name is in the tooltip. */
@@ -3297,6 +3328,10 @@ label .lora-value:disabled { opacity: 0.6; }
 .take.editing.tone-inst {
   border-color: #a3e635;
   box-shadow: 0 0 0 1px rgba(163, 230, 53, 0.55), 0 6px 26px rgba(163, 230, 53, 0.16);
+}
+.take.editing.tone-recording {
+  border-color: #2dd4bf;
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.55), 0 6px 26px rgba(45, 212, 191, 0.16);
 }
 /* Instrumental structure builder. */
 .seg { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
@@ -3891,6 +3926,7 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 .take-sheet .kind-song { color: var(--song-a); }
 .take-sheet .kind-cover { color: var(--cover-a); }
 .take-sheet .kind-instrumental { color: var(--inst-a); }
+.take-sheet .kind-recording { color: var(--recording-a); }
 .take-sheet h2 { font-size: 21px; margin: 4px 0; line-height: 1.25; overflow-wrap: anywhere; }
 .take-sheet .meta { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
 .take-sheet .note { font-size: 12.5px; color: var(--warn); background: rgb(var(--warn-rgb) / 0.08);
@@ -3954,6 +3990,7 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 .primary.tone-song { background: linear-gradient(90deg, var(--song-a), var(--song-b)); }
 .primary.tone-cover { background: linear-gradient(90deg, var(--cover-a), var(--cover-b)); }
 .primary.tone-instrumental { background: linear-gradient(90deg, var(--inst-b), var(--inst-a)); color: #07140c; }
+.primary.tone-recording { background: linear-gradient(90deg, var(--recording-b), var(--recording-a)); color: #041514; }
 .sheet-blk { border-top: 1px solid var(--line); padding: 12px 0 6px; }
 .sheet-blk h3 { font-size: 12px; color: var(--text); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
   margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline;
@@ -5389,6 +5426,7 @@ main.view-playlists > .library {
 .row-badge.type-song { color: var(--accent-a); border-color: rgb(var(--accent-a-rgb) / 0.4); }
 .row-badge.type-cover { color: var(--accent-b); border-color: rgb(var(--accent-b-rgb) / 0.4); }
 .row-badge.type-instrumental { color: #10b981; border-color: rgba(16, 185, 129, 0.4); }
+.row-badge.type-recording { color: var(--recording-a); border-color: rgba(45, 212, 191, 0.4); }
 .row-style {
   font-size: 12px;
   color: var(--muted);
@@ -10879,6 +10917,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-bar.tone-song { background: linear-gradient(180deg, var(--song-a), var(--song-b)); }
 .art-bar.tone-cover { background: linear-gradient(180deg, var(--cover-a), var(--cover-b)); }
 .art-bar.tone-inst { background: linear-gradient(180deg, var(--inst-a), var(--inst-b)); }
+.art-bar.tone-recording { background: linear-gradient(180deg, var(--recording-a), var(--recording-b)); }
 .art-heading {
   margin: 0;
   font-size: 16px;

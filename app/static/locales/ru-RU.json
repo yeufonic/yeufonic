@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "часть текста указывается видом и номером, например chorus 2",
  "a kind of section is named by a word, such as chorus": "вид части называется одним словом, например chorus",
  "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца",
- "Accept failed on a socket": "Не удалось принять соединение"
+ "Accept failed on a socket": "Не удалось принять соединение",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Показывать оригинальные записи, добавленные в библиотеку. Выберите несколько или ни одного, чтобы видеть все виды",
+ "<i></i>Original": "<i></i>Оригинал",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Добавить эту запись в библиотеку как оригинальный тейк для мастеринга, очистки или разделения на стемы",
+ "Add to library": "Добавить в библиотеку",
+ "Original recording": "Оригинальная запись",
+ "Adding…": "Добавление…",
+ "Could not add to library: {message}": "Не удалось добавить в библиотеку: {message}",
+ "original": "оригинал",
+ "Original: uploaded source recording": "Оригинал: загруженная исходная запись",
+ "Add the original recording to the library and open it in the Mastering Rack": "Добавить оригинальную запись в библиотеку и открыть её в Мастеринг-рэке",
+ "Master original": "Мастерить оригинал",
+ "ffmpeg exited with code {returncode}": "ffmpeg завершился с кодом {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Оригинальные записи нельзя перерендерить или перепланировать на месте. Вместо этого создайте кавер на основе записи.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "Для добавления MIDI-записей в библиотеку в виде аудио требуется SoundFont.",
+ "Could not render MIDI recording: {exc}": "Не удалось отрендерить MIDI-запись: {exc}",
+ "Could not convert recording to FLAC: {exc}": "Не удалось преобразовать запись в FLAC: {exc}"
 }

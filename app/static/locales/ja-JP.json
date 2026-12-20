@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌詞のセクションは種類と番号で指定します（例: chorus 2）",
  "a kind of section is named by a word, such as chorus": "セクションの種類は chorus のような一語で指定します",
  "each run of words is the seconds it starts and ends at": "各単語範囲は開始と終了の秒数で指定します",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "ライブラリに追加したオリジナル録音を表示。複数選ぶことも、選ばずにすべての種類を表示することもできます",
+ "<i></i>Original": "<i></i>オリジナル",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "この録音をオリジナルテイクとしてライブラリに追加し、マスタリング、リファイン、ステム分離ができるようにします",
+ "Add to library": "ライブラリに追加",
+ "Original recording": "オリジナル録音",
+ "Adding…": "追加中…",
+ "Could not add to library: {message}": "ライブラリに追加できませんでした: {message}",
+ "original": "オリジナル",
+ "Original: uploaded source recording": "オリジナル: アップロードされた元の録音",
+ "Add the original recording to the library and open it in the Mastering Rack": "元の録音をライブラリに追加し、マスタリングラックで開きます",
+ "Master original": "オリジナルをマスタリング",
+ "ffmpeg exited with code {returncode}": "ffmpeg が終了コード {returncode} で終了しました",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "オリジナル録音はその場で再レンダリングや再プランニングできません。代わりに録音からカバーを作成してください。",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI録音をオーディオとしてライブラリに追加するには SoundFont が必要です。",
+ "Could not render MIDI recording: {exc}": "MIDI録音をレンダリングできませんでした: {exc}",
+ "Could not convert recording to FLAC: {exc}": "録音をFLACに変換できませんでした: {exc}"
 }

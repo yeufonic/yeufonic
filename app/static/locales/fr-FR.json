@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "une section des paroles se nomme par son type et son numéro, comme chorus 2",
  "a kind of section is named by a word, such as chorus": "un type de section se nomme d'un mot, comme chorus",
  "each run of words is the seconds it starts and ends at": "chaque suite de mots correspond aux secondes où elle commence et finit",
- "Accept failed on a socket": "Échec de l’acceptation d’une connexion"
+ "Accept failed on a socket": "Échec de l’acceptation d’une connexion",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Afficher les enregistrements originaux ajoutés à la bibliothèque. Choisissez-en plusieurs, ou aucun pour tous les types",
+ "<i></i>Original": "<i></i>Original",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Ajoutez cet enregistrement à la bibliothèque comme prise Originale pour le masteriser, l'affiner ou séparer ses stems",
+ "Add to library": "Ajouter à la bibliothèque",
+ "Original recording": "Enregistrement original",
+ "Adding…": "Ajout en cours…",
+ "Could not add to library: {message}": "Impossible d'ajouter à la bibliothèque : {message}",
+ "original": "original",
+ "Original: uploaded source recording": "Original : enregistrement source importé",
+ "Add the original recording to the library and open it in the Mastering Rack": "Ajoutez l'enregistrement original à la bibliothèque et ouvrez-le dans le Rack de mastering",
+ "Master original": "Masteriser l'original",
+ "ffmpeg exited with code {returncode}": "ffmpeg s'est arrêté avec le code {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Les enregistrements originaux ne peuvent pas être rendus ou replanifiés sur place. Créez plutôt une reprise à partir de l'enregistrement.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "Les enregistrements MIDI nécessitent un SoundFont pour être ajoutés à la bibliothèque en audio.",
+ "Could not render MIDI recording: {exc}": "Impossible de rendre l'enregistrement MIDI : {exc}",
+ "Could not convert recording to FLAC: {exc}": "Impossible de convertir l'enregistrement en FLAC : {exc}"
 }

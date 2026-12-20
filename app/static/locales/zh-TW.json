@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌詞段落以類型和編號指定，例如 chorus 2",
  "a kind of section is named by a word, such as chorus": "段落類型用一個詞表示，例如 chorus",
  "each run of words is the seconds it starts and ends at": "每個詞段由其開始和結束的秒數表示",
- "Accept failed on a socket": "接受連線失敗"
+ "Accept failed on a socket": "接受連線失敗",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "顯示新增至庫中的原始錄音。可多選，不選則顯示所有型別",
+ "<i></i>Original": "<i></i>原始",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "將此錄音作為原始版本新增至庫中，以便進行母帶處理、精修或分軌",
+ "Add to library": "新增至庫",
+ "Original recording": "原始錄音",
+ "Adding…": "正在新增…",
+ "Could not add to library: {message}": "無法新增至庫：{message}",
+ "original": "原始",
+ "Original: uploaded source recording": "原始：上傳的來源錄音",
+ "Add the original recording to the library and open it in the Mastering Rack": "將原始錄音新增至庫中並在母帶處理架中開啟",
+ "Master original": "母帶處理原曲",
+ "ffmpeg exited with code {returncode}": "ffmpeg 結束，錯誤代碼 {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "原始錄音無法於原位重新算繪或重新編排。請改為基於該錄音製作翻唱。",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "MIDI 錄音需要 SoundFont 才能作為音訊新增至庫中。",
+ "Could not render MIDI recording: {exc}": "無法算繪 MIDI 錄音：{exc}",
+ "Could not convert recording to FLAC: {exc}": "無法將錄音轉換為 FLAC：{exc}"
 }

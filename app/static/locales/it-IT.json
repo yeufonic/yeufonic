@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "una sezione del testo si indica con il tipo e il numero, come chorus 2",
  "a kind of section is named by a word, such as chorus": "un tipo di sezione si indica con una parola, come chorus",
  "each run of words is the seconds it starts and ends at": "ogni sequenza di parole è data dai secondi in cui inizia e finisce",
- "Accept failed on a socket": "Accettazione di una connessione non riuscita"
+ "Accept failed on a socket": "Accettazione di una connessione non riuscita",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Mostra registrazioni originali aggiunte alla libreria. Scegline più di uno, o nessuno per tutti i tipi",
+ "<i></i>Original": "<i></i>Originale",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Aggiungi questa registrazione alla libreria come take Originale per poterla masterizzare, rifinire o separare gli stem",
+ "Add to library": "Aggiungi alla libreria",
+ "Original recording": "Registrazione originale",
+ "Adding…": "Aggiunta in corso…",
+ "Could not add to library: {message}": "Impossibile aggiungere alla libreria: {message}",
+ "original": "originale",
+ "Original: uploaded source recording": "Originale: registrazione sorgente caricata",
+ "Add the original recording to the library and open it in the Mastering Rack": "Aggiungi la registrazione originale alla libreria e aprila nel Rack di mastering",
+ "Master original": "Masterizza originale",
+ "ffmpeg exited with code {returncode}": "ffmpeg è terminato con codice {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Le registrazioni originali non possono essere renderizzate o ripianificate sul posto. Crea invece una cover dalla registrazione.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "Le registrazioni MIDI richiedono un SoundFont per essere aggiunte alla libreria come audio.",
+ "Could not render MIDI recording: {exc}": "Impossibile renderizzare la registrazione MIDI: {exc}",
+ "Could not convert recording to FLAC: {exc}": "Impossibile convertire la registrazione in FLAC: {exc}"
 }

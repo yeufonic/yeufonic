@@ -4121,5 +4121,21 @@
  "a section of the words is named by its kind and number, such as chorus 2": "uma secção da letra é indicada pelo tipo e número, como chorus 2",
  "a kind of section is named by a word, such as chorus": "um tipo de secção é nomeado por uma palavra, como chorus",
  "each run of words is the seconds it starts and ends at": "cada trecho de palavras é dado pelos segundos em que começa e termina",
- "Accept failed on a socket": "Falha ao aceitar uma ligação"
+ "Accept failed on a socket": "Falha ao aceitar uma ligação",
+ "Show original recordings added to the library. Pick more than one, or none for every kind": "Mostrar gravações originais adicionadas à biblioteca. Escolha mais de um, ou nenhum para todos os tipos",
+ "<i></i>Original": "<i></i>Original",
+ "Add this recording to the library as an Original take so you can master, refine, or separate stems": "Adicione esta gravação à biblioteca como uma toma Original para poder masterizar, refinar ou separar stems",
+ "Add to library": "Adicionar à biblioteca",
+ "Original recording": "Gravação original",
+ "Adding…": "A adicionar…",
+ "Could not add to library: {message}": "Não foi possível adicionar à biblioteca: {message}",
+ "original": "original",
+ "Original: uploaded source recording": "Original: gravação fonte carregada",
+ "Add the original recording to the library and open it in the Mastering Rack": "Adicione a gravação original à biblioteca e abra-a no Rack de masterização",
+ "Master original": "Masterizar original",
+ "ffmpeg exited with code {returncode}": "ffmpeg terminou com o código {returncode}",
+ "Original recordings cannot be rendered or replanned in place. Make a cover from the recording instead.": "Gravações originais não podem ser renderizadas nem replaneadas no local. Em alternativa, crie um cover a partir da gravação.",
+ "MIDI recordings need a SoundFont to be added to the library as audio.": "As gravações MIDI precisam de um SoundFont para serem adicionadas à biblioteca como áudio.",
+ "Could not render MIDI recording: {exc}": "Não foi possível renderizar a gravação MIDI: {exc}",
+ "Could not convert recording to FLAC: {exc}": "Não foi possível converter a gravação para FLAC: {exc}"
 }
