@@ -1,9 +1,9 @@
 /* =====================================================================
    Yeufonic Mastering Rack AudioWorklet Processors (rack-worklet.js)
    Runs compiled Rust WASM DSP (rack-dsp.wasm) on the Web Audio render thread.
-   - yeufonic-rack-strip: Unified 6-stage mastering strip (1073 -> 7-Band PEQ ->
-     76-LN Comp -> 501 Chorus Echo -> Stereo Imager -> 480L Reverb -> 670 Limiter
-     + ITU-R BS.1770-4 LUFS/dBTP) in a single AudioWorklet hop.
+   - yeufonic-rack-strip: Unified 7-stage mastering strip (DS-201 Noise Suppressor
+     & Gate -> 1073 -> 7-Band PEQ -> 76-LN Comp -> 501 Chorus Echo -> Stereo Imager
+     -> 480L Reverb -> 670 Limiter + ITU-R BS.1770-4 LUFS/dBTP) in a single hop.
    - yeufonic-rack-dsp: Standalone 670 True-Peak Limiter + LUFS meter used
      post-Space when 3D Space HRTF processing is active.
    Zero allocations in process(); synchronous instantiation from pre-compiled
@@ -11,6 +11,12 @@
    ===================================================================== */
 
 'use strict';
+
+var GATE_FOCUS_MAP = {
+  hiss: 0,
+  broad: 1,
+  hum_hiss: 2
+};
 
 var EQ_KIND_MAP = {
   bypass: 0,
@@ -240,6 +246,9 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
     this._compGrPeak = 0;
     this._echoLvlPeak = -60;
     this._revDuckPeak = 0;
+    this._gateGrPeak = 0;
+    this._denoiseGrPeak = 0;
+    this._gateState = 2;
     this._latencySamples = 0;
 
     try {
@@ -288,6 +297,9 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
         self._compGrPeak = 0;
         self._echoLvlPeak = -60;
         self._revDuckPeak = 0;
+        self._gateGrPeak = 0;
+        self._denoiseGrPeak = 0;
+        self._gateState = 2;
       } else if (msg.type === 'resetMeters') {
         self._exports.strip_reset_meters(self._handle);
         self._tpLPeak = -120;
@@ -304,7 +316,7 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
     this._inRView = new Float32Array(buf, this._inRPtr, 512);
     this._outLView = new Float32Array(buf, this._outLPtr, 512);
     this._outRView = new Float32Array(buf, this._outRPtr, 512);
-    this._metersView = new Float32Array(buf, this._metersPtr, 9);
+    this._metersView = new Float32Array(buf, this._metersPtr, 12);
   }
 
   _applyParams(p, snap) {
@@ -312,6 +324,33 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
     var exp = this._exports;
     var h = this._handle;
     var sFlag = snap ? 1 : 0;
+
+    if (p.gate && exp.strip_set_gate) {
+      var gt = p.gate;
+      var focusIdx = GATE_FOCUS_MAP[gt.denoiseFocus] !== undefined ? GATE_FOCUS_MAP[gt.denoiseFocus] : 1;
+      var modeIdx = gt.mode === 'gate' ? 1 : 0;
+      exp.strip_set_gate(
+        h,
+        gt.enabled ? 1 : 0,
+        gt.denoiseOn !== false ? 1 : 0,
+        Number.isFinite(gt.denoiseAmount) ? gt.denoiseAmount : 0.40,
+        Number.isFinite(gt.denoiseFloor) ? gt.denoiseFloor : -48,
+        focusIdx,
+        gt.gateOn !== false ? 1 : 0,
+        modeIdx,
+        Number.isFinite(gt.threshold) ? gt.threshold : -42,
+        Number.isFinite(gt.range) ? gt.range : -24,
+        Number.isFinite(gt.ratio) ? gt.ratio : 3,
+        Number.isFinite(gt.hysteresis) ? gt.hysteresis : 4,
+        Number.isFinite(gt.attack) ? gt.attack : 0.002,
+        Number.isFinite(gt.hold) ? gt.hold : 0.045,
+        Number.isFinite(gt.release) ? gt.release : 0.180,
+        Number.isFinite(gt.scHpf) ? gt.scHpf : 80,
+        Number.isFinite(gt.scLpf) ? gt.scLpf : 12000,
+        gt.scListen ? 1 : 0,
+        sFlag
+      );
+    }
 
     if (p.eq1073) {
       var e = p.eq1073;
@@ -501,6 +540,9 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
       if (m[6] > this._compGrPeak) { this._compGrPeak = m[6]; }
       if (m[7] > this._echoLvlPeak) { this._echoLvlPeak = m[7]; }
       if (m[8] > this._revDuckPeak) { this._revDuckPeak = m[8]; }
+      if (m[9] > this._gateGrPeak) { this._gateGrPeak = m[9]; }
+      if (m[10] > this._denoiseGrPeak) { this._denoiseGrPeak = m[10]; }
+      this._gateState = m[11];
       this._meterTick += 1;
       if (this._meterTick >= 10) {
         this._meterTick = 0;
@@ -514,7 +556,10 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
           lufsI: m[5],
           compGr: this._compGrPeak,
           echoDb: this._echoLvlPeak,
-          revDuckDb: this._revDuckPeak
+          revDuckDb: this._revDuckPeak,
+          gateGr: this._gateGrPeak,
+          denoiseGr: this._denoiseGrPeak,
+          gateState: this._gateState
         });
         this._grPeak = 0;
         this._tpLPeak = -120;
@@ -522,6 +567,8 @@ class YeufonicRackStripProcessor extends AudioWorkletProcessor {
         this._compGrPeak = 0;
         this._echoLvlPeak = -60;
         this._revDuckPeak = 0;
+        this._gateGrPeak = 0;
+        this._denoiseGrPeak = 0;
       }
     }
 

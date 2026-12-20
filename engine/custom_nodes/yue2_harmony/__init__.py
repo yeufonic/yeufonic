@@ -618,7 +618,7 @@ except Exception:  # noqa: BLE001
 # Saving a video model's clips (LTX-2.5) and caching pre-encoded prompt conditionings need only PIL, numpy, torch
 # and ffmpeg: kept independent of librosa/transformers so WITH_TRAINER=0 engine builds still support LTX-2.5.
 try:
-    from .clip import YeufonicLoadCond, YeufonicSaveClip, YeufonicSaveCond
+    from .clip import YeufonicLoadCond, YeufonicLoadLatent, YeufonicSaveClip, YeufonicSaveCond, YeufonicSaveLatent
 
     NODE_CLASS_MAPPINGS["YeufonicSaveClip"] = YeufonicSaveClip
     NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveClip"] = "Yeufonic save a video model's clip"
@@ -626,6 +626,10 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveCond"] = "Yeufonic save conditioning cache"
     NODE_CLASS_MAPPINGS["YeufonicLoadCond"] = YeufonicLoadCond
     NODE_DISPLAY_NAME_MAPPINGS["YeufonicLoadCond"] = "Yeufonic load conditioning cache"
+    NODE_CLASS_MAPPINGS["YeufonicSaveLatent"] = YeufonicSaveLatent
+    NODE_DISPLAY_NAME_MAPPINGS["YeufonicSaveLatent"] = "Yeufonic save Stage-1 latent"
+    NODE_CLASS_MAPPINGS["YeufonicLoadLatent"] = YeufonicLoadLatent
+    NODE_DISPLAY_NAME_MAPPINGS["YeufonicLoadLatent"] = "Yeufonic load Stage-1 latent"
 except Exception:  # noqa: BLE001
     logging.getLogger(__name__).warning("the video clip saver node is not available", exc_info=True)
 

@@ -621,10 +621,12 @@
 
   function spaceOn(s) { return Boolean(s && !s.masterBypass && s.space && s.space.enabled); }
 
-  /* Settings as the take's own file has them: Space out. */
+  /* Settings as the take's own file has them: Space out, and key-listen monitors off. */
   function withoutSpace(s) {
     var copy = JSON.parse(JSON.stringify(s || {}));
     if (copy.space) { copy.space.enabled = false; }
+    if (copy.gate) { copy.gate.scListen = false; }
+    if (copy.vocal && copy.vocal.gate) { copy.vocal.gate.scListen = false; }
     return copy;
   }
 
@@ -1064,6 +1066,179 @@
     return html.join('');
   }
 
+  // ------------------------------------------------------------- DS-201 Noise Suppressor & Gate / Expander
+  var GATE_FOCUSES = ['hiss', 'broad', 'hum_hiss'];
+  var GATE_MODES = ['expander', 'gate'];
+
+  function defaultGate() {
+    return {
+      enabled: false,
+      denoiseOn: true,
+      denoiseAmount: 0.40,
+      denoiseFloor: -48,
+      denoiseFocus: 'broad',
+      gateOn: true,
+      mode: 'expander',
+      threshold: -42,
+      range: -24,
+      ratio: 3,
+      hysteresis: 4,
+      attack: 0.002,
+      hold: 0.045,
+      release: 0.180,
+      scHpf: 80,
+      scLpf: 12000,
+      scListen: false
+    };
+  }
+
+  function gateOf(settings) {
+    var def = defaultGate();
+    var kept = settings && settings.gate && typeof settings.gate === 'object' ? settings.gate : null;
+    if (!kept) { return def; }
+    function clamp(v, lo, hi, fb) {
+      var x = Number(v);
+      return (v === undefined || v === null || isNaN(x)) ? fb : Math.min(hi, Math.max(lo, x));
+    }
+    return {
+      enabled: Boolean(kept.enabled),
+      denoiseOn: kept.denoiseOn === undefined ? def.denoiseOn : Boolean(kept.denoiseOn),
+      denoiseAmount: clamp(kept.denoiseAmount, 0, 1, def.denoiseAmount),
+      denoiseFloor: clamp(kept.denoiseFloor, -75, -20, def.denoiseFloor),
+      denoiseFocus: GATE_FOCUSES.indexOf(kept.denoiseFocus) >= 0 ? kept.denoiseFocus : def.denoiseFocus,
+      gateOn: kept.gateOn === undefined ? def.gateOn : Boolean(kept.gateOn),
+      mode: GATE_MODES.indexOf(kept.mode) >= 0 ? kept.mode : def.mode,
+      threshold: clamp(kept.threshold, -75, -5, def.threshold),
+      range: clamp(kept.range, -80, 0, def.range),
+      ratio: clamp(kept.ratio, 1.5, 20, def.ratio),
+      hysteresis: clamp(kept.hysteresis, 0, 12, def.hysteresis),
+      attack: clamp(kept.attack, 0.0002, 0.050, def.attack),
+      hold: clamp(kept.hold, 0, 0.500, def.hold),
+      release: clamp(kept.release, 0.010, 1.500, def.release),
+      scHpf: clamp(kept.scHpf, 20, 2000, def.scHpf),
+      scLpf: clamp(kept.scLpf, 500, 20000, def.scLpf),
+      scListen: Boolean(kept.scListen)
+    };
+  }
+
+  function gateActive(gt) {
+    if (!gt || !gt.enabled) { return false; }
+    var dn = Boolean(gt.denoiseOn && Number(gt.denoiseAmount) > 0.001);
+    var ga = Boolean(gt.gateOn && Number(gt.range) < -0.05);
+    return Boolean(dn || ga || gt.scListen);
+  }
+
+  var GATE_PRESETS = [
+    { id: 'vocal_cleanup', name: t('Vocal Hiss & Bleed'),
+      denoiseOn: true, denoiseAmount: 0.42, denoiseFloor: -48, denoiseFocus: 'broad',
+      gateOn: true, mode: 'expander', threshold: -40, range: -22, ratio: 3, hysteresis: 4,
+      attack: 0.002, hold: 0.060, release: 0.220, scHpf: 130, scLpf: 8500 },
+    { id: 'vocal_gate', name: t('Tight Vocal Gate'),
+      denoiseOn: true, denoiseAmount: 0.30, denoiseFloor: -50, denoiseFocus: 'hiss',
+      gateOn: true, mode: 'gate', threshold: -36, range: -42, ratio: 6, hysteresis: 5,
+      attack: 0.0015, hold: 0.080, release: 0.200, scHpf: 160, scLpf: 7500 },
+    { id: 'tape_hiss', name: t('Tape & Air Hiss Only'),
+      denoiseOn: true, denoiseAmount: 0.55, denoiseFloor: -46, denoiseFocus: 'hiss',
+      gateOn: false, mode: 'expander', threshold: -45, range: -20, ratio: 2.5, hysteresis: 4,
+      attack: 0.002, hold: 0.045, release: 0.180, scHpf: 80, scLpf: 12000 },
+    { id: 'hum_rumble', name: t('Mains Hum & Room Cleanup'),
+      denoiseOn: true, denoiseAmount: 0.60, denoiseFloor: -45, denoiseFocus: 'hum_hiss',
+      gateOn: true, mode: 'expander', threshold: -46, range: -18, ratio: 2.5, hysteresis: 3,
+      attack: 0.003, hold: 0.050, release: 0.260, scHpf: 90, scLpf: 12000 },
+    { id: 'gentle_master', name: t('Transparent Master Cleanup'),
+      denoiseOn: true, denoiseAmount: 0.32, denoiseFloor: -54, denoiseFocus: 'hiss',
+      gateOn: true, mode: 'expander', threshold: -52, range: -16, ratio: 2, hysteresis: 3,
+      attack: 0.002, hold: 0.080, release: 0.320, scHpf: 60, scLpf: 14000 },
+    { id: 'tight_mix_gate', name: t('Punchy Silence Gate'),
+      denoiseOn: false, denoiseAmount: 0.35, denoiseFloor: -50, denoiseFocus: 'broad',
+      gateOn: true, mode: 'gate', threshold: -38, range: -65, ratio: 10, hysteresis: 4,
+      attack: 0.0008, hold: 0.040, release: 0.120, scHpf: 80, scLpf: 14000 }
+  ];
+  var GATE_PRESETS_BY_ID = {};
+  GATE_PRESETS.forEach(function (p) { GATE_PRESETS_BY_ID[p.id] = p; });
+
+  function gatePresetOf(gt) {
+    var cur = gateOf({ gate: gt });
+    function eqN(a, b) { return Math.abs(Number(a) - Number(b)) < 1e-4; }
+    for (var i = 0; i < GATE_PRESETS.length; i++) {
+      var p = GATE_PRESETS[i];
+      if (cur.denoiseOn === p.denoiseOn && eqN(cur.denoiseAmount, p.denoiseAmount) &&
+          eqN(cur.denoiseFloor, p.denoiseFloor) && cur.denoiseFocus === p.denoiseFocus &&
+          cur.gateOn === p.gateOn && cur.mode === p.mode &&
+          eqN(cur.threshold, p.threshold) && eqN(cur.range, p.range) &&
+          (cur.mode === 'gate' ? eqN(cur.hysteresis, p.hysteresis) : eqN(cur.ratio, p.ratio)) &&
+          eqN(cur.attack, p.attack) && eqN(cur.hold, p.hold) && eqN(cur.release, p.release) &&
+          eqN(cur.scHpf, p.scHpf) && eqN(cur.scLpf, p.scLpf)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  function gatePresetOptionsHtml() {
+    var html = ['<option value="custom">' + escHtml(t('Custom')) + '</option>'];
+    GATE_PRESETS.forEach(function (p) {
+      html.push('<option value="' + escHtml(p.id) + '">' + escHtml(p.name) + '</option>');
+    });
+    return html.join('');
+  }
+
+  /* Sidechain Gate/Expander WaveShaper curve for Web Audio fallback:
+     maps rectified + smoothed envelope in [0, 1] to VCA gain delta in [-1, 0] (added to base gain 1.0). */
+  function makeGateCurve(mode, threshDb, rangeDb, ratio, hystDb) {
+    var n = 2048, curve = new Float32Array(n + 1);
+    var maxAttDb = Math.max(0, Math.min(80, -Number(rangeDb || 0)));
+    var effThDb = Number(threshDb) - (mode === 'gate' ? Number(hystDb || 0) * 0.5 : Number(hystDb || 0) * 0.25);
+    var slope = Math.max(0.5, Number(ratio || 3) - 1.0);
+    for (var i = 0; i <= n; i++) {
+      var env = Math.max(0, (i * 2) / n - 1);
+      if (maxAttDb <= 0.01) {
+        curve[i] = 0;
+      } else if (env <= 1e-5) {
+        curve[i] = Math.pow(10, -maxAttDb / 20) - 1.0;
+      } else {
+        var envDb = 20 * Math.log10(env) + 3.0;
+        if (envDb >= effThDb) {
+          curve[i] = 0;
+        } else {
+          var under = effThDb - envDb;
+          var attDb;
+          if (mode === 'gate') {
+            attDb = Math.min(maxAttDb, under * 10.0);
+          } else {
+            var effUnder = under < 4.0 ? (under * under) / 8.0 : (under - 2.0);
+            attDb = Math.min(maxAttDb, effUnder * slope);
+          }
+          curve[i] = Math.pow(10, -attDb / 20) - 1.0;
+        }
+      }
+    }
+    return curve;
+  }
+
+  /* Dynamic De-Noiser high-shelf lift curve for Web Audio fallback:
+     lifts high-shelf cut (at -maxCutDb) back up to 0 dB whenever HF signal exceeds floorDb. */
+  function makeDenoiseLiftCurve(floorDb, maxCutDb) {
+    var n = 2048, curve = new Float32Array(n + 1);
+    var cut = Math.max(0, Number(maxCutDb || 0));
+    var fDb = Number(floorDb || -48);
+    for (var i = 0; i <= n; i++) {
+      var env = Math.max(0, (i * 2) / n - 1);
+      if (cut <= 0.01 || env <= 1e-6) {
+        curve[i] = 0;
+      } else {
+        var envDb = 20 * Math.log10(env) + 4.5;
+        if (envDb <= fDb) {
+          curve[i] = 0;
+        } else {
+          var over = Math.min(1.0, (envDb - fDb) / 14.0);
+          curve[i] = cut * (over * (2.0 - over));
+        }
+      }
+    }
+    return curve;
+  }
+
   /* Warm asymmetric magnetic-tape saturation curve for the 501 record head & feedback loop. */
   var _tapeCurve = null;
   function makeTapeCurve() {
@@ -1169,6 +1344,7 @@
       bypass: false,
       levelDb: 0,
       backingDb: 0,
+      gate: defaultGate(),
       eq: cloneVal(base.eq),
       peq: defaultPeq(),
       comp: cloneVal(base.comp),
@@ -1185,6 +1361,12 @@
     if (!overrides) { return out; }
     if (overrides.levelDb !== undefined) { out.levelDb = overrides.levelDb; }
     if (overrides.backingDb !== undefined) { out.backingDb = overrides.backingDb; }
+    if (overrides.gate) {
+      var gateBase = overrides.gate.preset && GATE_PRESETS_BY_ID[overrides.gate.preset]
+        ? GATE_PRESETS_BY_ID[overrides.gate.preset]
+        : {};
+      out.gate = gateOf({ gate: Object.assign(defaultGate(), gateBase, overrides.gate) });
+    }
     if (overrides.eq) { Object.assign(out.eq, overrides.eq); }
     if (overrides.comp) { Object.assign(out.comp, overrides.comp); }
     if (overrides.limit) { Object.assign(out.limit, overrides.limit); }
@@ -1214,6 +1396,11 @@
 
   var VOCAL_PRESETS = {
     'default': makeVocalPreset(t('Flat / Transparent')),
+    'vocal_clean': makeVocalPreset(t('Clean & De-Bleed'), {
+      gate: { preset: 'vocal_cleanup', enabled: true },
+      eq: { enabled: true, hp: 80, midFreq: 3200, midGain: 1.0, highGain: 1.5 },
+      comp: { enabled: true, threshold: -20, ratio: 4, attack: 0.010, release: 0.18, makeup: 3.0, mix: 0.85, knee: 10 }
+    }),
     'vocal_present': makeVocalPreset(t('Present & Clear'), {
       eq: { enabled: true, hp: 80, midFreq: 3200, midGain: 1.5, highGain: 2.0 },
       peq: {
@@ -1268,6 +1455,7 @@
       bypass: Boolean(kept.bypass),
       levelDb: clampDb(kept.levelDb, -12, 12),
       backingDb: clampDb(kept.backingDb, -12, 6),
+      gate: gateOf({ gate: kept.gate }),
       eq: Object.assign({}, def.eq, up.eq || {}),
       peq: peqOf({ peq: kept.peq }),
       comp: Object.assign({}, def.comp, up.comp || {}),
@@ -1281,6 +1469,7 @@
   function vocalSubchainSettings(settings) {
     var v = vocalOf(settings);
     return {
+      gate: v.gate,
       eq: v.eq,
       peq: v.peq,
       comp: v.comp,
@@ -1550,6 +1739,7 @@
   }
 
   Object.keys(PRESETS).forEach(function (key) {
+    PRESETS[key].gate = Object.assign(defaultGate(), PRESETS[key].gate || {});
     PRESETS[key].reverb = Object.assign(defaultReverb(), PRESETS[key].reverb || {});
     PRESETS[key].echo = Object.assign(defaultEcho(), PRESETS[key].echo || {});
   });
@@ -1640,6 +1830,7 @@
       var high = eq.highGain !== undefined ? eq.highGain : eq.airGain;
       if (num(eq.hp) > 20 || num(eq.lowGain) !== 0 || num(mid) !== 0 || num(high) !== 0) { return true; }
     }
+    if (gateActive(gateOf(s))) { return true; }
     if (peqActive(peqOf(s))) { return true; }
     if (echoActive(echoOf(s))) { return true; }
     if (reverbActive(reverbOf(s))) { return true; }
@@ -1651,7 +1842,7 @@
   function vocalChainEngaged(v) {
     if (!v || v.bypass) { return false; }
     return masterChainEngaged({
-      eq: v.eq, peq: v.peq, comp: v.comp, echo: v.echo, reverb: v.reverb, limit: v.limit,
+      gate: v.gate, eq: v.eq, peq: v.peq, comp: v.comp, echo: v.echo, reverb: v.reverb, limit: v.limit,
       imager: { enabled: false }, masterBypass: false
     });
   }
@@ -1754,7 +1945,16 @@
                 ec.sync ? null : n(ec.repeatRate, 0.45),
                 n(ec.intensity, 0.4), n(ec.echoVolume, 0.35),
                 n(ec.reverbVolume, 0), n(ec.bass, 0), n(ec.treble, 0)];
-      })(echoOf(s))
+      })(echoOf(s)),
+      // DS-201 Noise Suppressor & Gate: when out or inactive, emits [false] so existing presets match
+      (function (gt) {
+        if (!gateActive(gt)) { return [false]; }
+        return [true, Boolean(gt.denoiseOn), n(gt.denoiseAmount, 0.4), n(gt.denoiseFloor, -48), gt.denoiseFocus,
+                Boolean(gt.gateOn), gt.mode, n(gt.threshold, -42), n(gt.range, -24),
+                gt.mode === 'gate' ? n(gt.hysteresis, 4) : n(gt.ratio, 3),
+                n(gt.attack, 0.002), n(gt.hold, 0.045), n(gt.release, 0.18),
+                n(gt.scHpf, 80), n(gt.scLpf, 12000)];
+      })(gateOf(s))
     ]);
   }
 
@@ -1980,6 +2180,8 @@
 
   function buildStripWasmPayload(s, opts) {
     var o = opts || {};
+    var gt = Object.assign({}, gateOf(s));
+    gt.enabled = gateActive(gt);
     var eqPay = buildEqWasmPayload(s);
     var c = (s && s.comp) || {};
     var cMix = typeof c.mix === 'number' ? c.mix : 1.0;
@@ -1991,6 +2193,7 @@
     var lim = (s && s.limit) || {};
     var runLim = Boolean(o.runLimiter);
     return {
+      gate: gt,
       eq1073: eqPay.eq1073,
       peq: eqPay.peq,
       comp: {
@@ -2031,13 +2234,38 @@
     sourceNode: null,
     inputGain: null,
 
-    // Unified Rust WASM Strip (1073 -> PEQ -> 76-LN -> 501 Echo -> Imager -> 480L -> 670 Limiter)
+    // Unified Rust WASM Strip (DS-201 Gate/Denoiser -> 1073 -> PEQ -> 76-LN -> 501 Echo -> Imager -> 480L -> 670 Limiter)
     stripWasmNode: null,
     stripWasmWetGain: null,
     stripWasmLoading: null,
     stripWasmFailed: false,
     stripUsingWasm: false,
     stripRunLimiter: false,
+
+    // DS-201 Noise Suppressor & Gate (Web Audio fallback + WASM telemetry)
+    gateIn: null,
+    gateOut: null,
+    gateHumHP: null,
+    gateHissShelf: null,
+    gateDnCurve: null,
+    gateDnModGain: null,
+    gateDnAnalyser: null,
+    gateDnCurveKey: null,
+    gateDnMaxCutDb: 0,
+    gateScHP: null,
+    gateScLP: null,
+    gateScEnv: null,
+    gateScCurve: null,
+    gateScModGain: null,
+    gateGrAnalyser: null,
+    gateCurveKey: null,
+    gateVca: null,
+    gateProgGain: null,
+    gateListenGain: null,
+    gateUsingWasm: false,
+    gateWasmGrDb: 0,
+    gateWasmDenoiseDb: 0,
+    gateWasmState: 2,
 
     // 1073 EQ Chain
     eqHP: null,
@@ -2320,6 +2548,108 @@
       this.eqWebGain.connect(eqSum);
       this.eqSum = eqSum;
       eqTail = eqSum;
+
+      // 1b. DS-201 Noise Suppressor & Gate (Web Audio fallback; wired before eqHP only when active in WEBAUDIO mode)
+      this.gateIn = ctx.createGain();
+      this.gateIn.gain.value = 1.0;
+      this.gateHumHP = ctx.createBiquadFilter();
+      this.gateHumHP.type = 'peaking';
+      this.gateHumHP.frequency.value = 55;
+      this.gateHumHP.Q.value = 0.707;
+      this.gateHumHP.gain.value = 0;
+
+      this.gateHissShelf = ctx.createBiquadFilter();
+      this.gateHissShelf.type = 'highshelf';
+      this.gateHissShelf.frequency.value = 3200;
+      this.gateHissShelf.gain.value = 0;
+
+      var gateDnTap = ctx.createBiquadFilter();
+      gateDnTap.type = 'highpass';
+      gateDnTap.frequency.value = 2400;
+      gateDnTap.Q.value = 0.707;
+      var gateDnSum = ctx.createGain();
+      gateDnSum.gain.value = 1.0;
+      gateDnSum.channelCount = 1;
+      gateDnSum.channelCountMode = 'explicit';
+      var gateDnRect = ctx.createWaveShaper();
+      gateDnRect.curve = makeRectifierCurve();
+      var gateDnEnv = ctx.createBiquadFilter();
+      gateDnEnv.type = 'lowpass';
+      gateDnEnv.frequency.value = 26;
+      gateDnEnv.Q.value = -6.02;
+      this.gateDnCurve = ctx.createWaveShaper();
+      this.gateDnCurve.curve = makeDenoiseLiftCurve(-48, 0);
+      this.gateDnCurveKey = '-48|0';
+      this.gateDnMaxCutDb = 0;
+      this.gateDnModGain = ctx.createGain();
+      this.gateDnModGain.gain.value = 0.0;
+      this.gateDnAnalyser = ctx.createAnalyser();
+      this.gateDnAnalyser.fftSize = 256;
+
+      gateDnTap.connect(gateDnSum);
+      gateDnSum.connect(gateDnRect);
+      gateDnRect.connect(gateDnEnv);
+      gateDnEnv.connect(this.gateDnCurve);
+      this.gateDnCurve.connect(this.gateDnModGain);
+      this.gateDnModGain.connect(this.gateHissShelf.gain);
+      this.gateDnModGain.connect(this.gateDnAnalyser);
+
+      this.gateScHP = ctx.createBiquadFilter();
+      this.gateScHP.type = 'highpass';
+      this.gateScHP.frequency.value = 80;
+      this.gateScHP.Q.value = 0.707;
+      this.gateScLP = ctx.createBiquadFilter();
+      this.gateScLP.type = 'lowpass';
+      this.gateScLP.frequency.value = 12000;
+      this.gateScLP.Q.value = 0.707;
+      var gateScSum = ctx.createGain();
+      gateScSum.gain.value = 1.0;
+      gateScSum.channelCount = 1;
+      gateScSum.channelCountMode = 'explicit';
+      var gateScRect = ctx.createWaveShaper();
+      gateScRect.curve = makeRectifierCurve();
+      this.gateScEnv = ctx.createBiquadFilter();
+      this.gateScEnv.type = 'lowpass';
+      this.gateScEnv.frequency.value = 14;
+      this.gateScEnv.Q.value = -6.02;
+      this.gateScCurve = ctx.createWaveShaper();
+      this.gateScCurve.curve = makeGateCurve('expander', -42, -24, 3, 4);
+      this.gateCurveKey = 'expander|-42|-24|3|4';
+      this.gateScModGain = ctx.createGain();
+      this.gateScModGain.gain.value = 0.0;
+      this.gateGrAnalyser = ctx.createAnalyser();
+      this.gateGrAnalyser.fftSize = 256;
+
+      this.gateVca = ctx.createGain();
+      this.gateVca.gain.value = 1.0;
+      this.gateProgGain = ctx.createGain();
+      this.gateProgGain.gain.value = 1.0;
+      this.gateListenGain = ctx.createGain();
+      this.gateListenGain.gain.value = 0.0;
+      this.gateOut = ctx.createGain();
+      this.gateOut.gain.value = 1.0;
+      this.gateUsingWasm = false;
+      this.gateWasmGrDb = 0;
+      this.gateWasmDenoiseDb = 0;
+      this.gateWasmState = 2;
+
+      this.gateIn.connect(this.gateHumHP);
+      this.gateHumHP.connect(gateDnTap);
+      this.gateHumHP.connect(this.gateHissShelf);
+      this.gateHissShelf.connect(this.gateScHP);
+      this.gateScHP.connect(this.gateScLP);
+      this.gateScLP.connect(gateScSum);
+      gateScSum.connect(gateScRect);
+      gateScRect.connect(this.gateScEnv);
+      this.gateScEnv.connect(this.gateScCurve);
+      this.gateScCurve.connect(this.gateScModGain);
+      this.gateScModGain.connect(this.gateVca.gain);
+      this.gateScModGain.connect(this.gateGrAnalyser);
+      this.gateHissShelf.connect(this.gateVca);
+      this.gateVca.connect(this.gateProgGain);
+      this.gateProgGain.connect(this.gateOut);
+      this.gateScLP.connect(this.gateListenGain);
+      this.gateListenGain.connect(this.gateOut);
 
       // Unified Rust WASM strip bypass/wet gain (routes inputGain -> stripWasmNode -> limitSum or reverbSum)
       this.stripWasmWetGain = ctx.createGain();
@@ -2914,8 +3244,8 @@
       this.analyser.connect(destination);
       this.analyser.connect(this.spectrum);
 
-      this._wired = { eqWeb: true };
-      this._wantWired = { eqWeb: true };
+      this._wired = { eqInDirect: true, eqWeb: true };
+      this._wantWired = { eqInDirect: true, eqWeb: true };
       this._unwireTimers = {};
 
       this.isVocalSubchain = Boolean(this.isVocalSubchain);
@@ -2978,6 +3308,9 @@
                 self.compWasmGr = Number(msg.compGr) || 0;
                 self.echoWasmLevelDb = Number.isFinite(msg.echoDb) ? msg.echoDb : -60;
                 self.reverbWasmDuckDb = Number(msg.revDuckDb) || 0;
+                self.gateWasmGrDb = Number(msg.gateGr) || 0;
+                self.gateWasmDenoiseDb = Number(msg.denoiseGr) || 0;
+                self.gateWasmState = Number.isFinite(msg.gateState) ? msg.gateState : 2;
               } else if (msg.type === 'ready' && msg.latencySamples) {
                 self.limitWasmLatency = msg.latencySamples;
               } else if (msg.type === 'error') {
@@ -3327,15 +3660,83 @@
         set(this.peqBands[b].gain, shape.gain);
       }
 
-      // Native Web Audio EQ chain is disconnected whenever the unified WASM strip is active
+      // DS-201 Noise Suppressor & Gate (Unified WASM Strip vs Native Web Audio fallback)
+      var gt = gateOf(s);
+      var gtOn = gateActive(gt);
+      var useGateWasm = Boolean(useStripWasm && gtOn);
+      var useGateWeb = Boolean(!useStripWasm && gtOn);
+      this.gateUsingWasm = useGateWasm;
+      if (this.gateIn) {
+        var dnActiveWeb = Boolean(useGateWeb && gt.denoiseOn && gt.denoiseAmount > 0.001);
+        var humOnWeb = Boolean(dnActiveWeb && gt.denoiseFocus === 'hum_hiss');
+        var wantHumType = humOnWeb ? 'highpass' : 'peaking';
+        if (this.gateHumHP.type !== wantHumType) { this.gateHumHP.type = wantHumType; }
+        set(this.gateHumHP.frequency, 72);
+        set(this.gateHumHP.gain, 0);
+
+        var shelfHz = gt.denoiseFocus === 'hiss' ? 4200 : (gt.denoiseFocus === 'hum_hiss' ? 3200 : 1800);
+        var maxCutDb = dnActiveWeb ? Math.round(gt.denoiseAmount * 160) / 10 : 0;
+        this.gateDnMaxCutDb = maxCutDb;
+        set(this.gateHissShelf.frequency, shelfHz);
+        set(this.gateHissShelf.gain, -maxCutDb);
+        var dnKey = Math.round(gt.denoiseFloor) + '|' + maxCutDb;
+        if (dnActiveWeb && this.gateDnCurveKey !== dnKey) {
+          this.gateDnCurve.curve = makeDenoiseLiftCurve(gt.denoiseFloor, maxCutDb);
+          this.gateDnCurveKey = dnKey;
+        }
+        set(this.gateDnModGain.gain, dnActiveWeb ? 1.0 : 0.0);
+
+        var wantScHpType = gt.scHpf > 22 ? 'highpass' : 'peaking';
+        if (this.gateScHP.type !== wantScHpType) { this.gateScHP.type = wantScHpType; }
+        set(this.gateScHP.frequency, Math.max(20, gt.scHpf));
+        set(this.gateScHP.gain, 0);
+
+        var wantScLpType = gt.scLpf < 19800 ? 'lowpass' : 'peaking';
+        if (this.gateScLP.type !== wantScLpType) { this.gateScLP.type = wantScLpType; }
+        set(this.gateScLP.frequency, Math.min(20000, gt.scLpf));
+        set(this.gateScLP.gain, 0);
+
+        var envTau = Math.max(0.008, (gt.attack * 0.5) + (gt.hold * 0.35) + (gt.release * 0.45));
+        var envHz = Math.max(1.5, Math.min(60, 1 / (2 * Math.PI * envTau)));
+        set(this.gateScEnv.frequency, envHz);
+
+        var gateDynWeb = Boolean(useGateWeb && gt.gateOn && gt.range < -0.05 && !gt.scListen);
+        var gCurveKey = [gt.mode, Math.round(gt.threshold * 2), Math.round(gt.range * 2),
+                         Math.round(gt.ratio * 10), Math.round(gt.hysteresis * 2)].join('|');
+        if (gateDynWeb && this.gateCurveKey !== gCurveKey) {
+          this.gateScCurve.curve = makeGateCurve(gt.mode, gt.threshold, gt.range, gt.ratio, gt.hysteresis);
+          this.gateCurveKey = gCurveKey;
+        }
+        set(this.gateScModGain.gain, gateDynWeb ? 1.0 : 0.0);
+        set(this.gateProgGain.gain, (useGateWeb && gt.scListen) ? 0.0 : 1.0);
+        set(this.gateListenGain.gain, (useGateWeb && gt.scListen) ? 1.0 : 0.0);
+
+        if (!useGateWasm) {
+          this.gateWasmGrDb = 0;
+          this.gateWasmDenoiseDb = 0;
+          this.gateWasmState = 2;
+        }
+      }
+
+      // Native Web Audio Gate + EQ chain is disconnected whenever the unified WASM strip is active
       if (this.eqWebGain) {
         set(this.eqWebGain.gain, useStripWasm ? 0.0 : 1.0);
         var eqSelf = this;
-        this._wire('eqWeb', !useStripWasm, function () {
+        this._wire('eqInDirect', !useStripWasm && !useGateWeb, function () {
           eqSelf._connect(eqSelf.inputGain, eqSelf.eqHP);
-          eqSelf._connect(eqSelf.eqWebGain, eqSelf.eqSum);
         }, function () {
           eqSelf._disconnect(eqSelf.inputGain, eqSelf.eqHP);
+        }, atOnce);
+        this._wire('gateWeb', useGateWeb, function () {
+          eqSelf._connect(eqSelf.inputGain, eqSelf.gateIn);
+          eqSelf._connect(eqSelf.gateOut, eqSelf.eqHP);
+        }, function () {
+          eqSelf._disconnect(eqSelf.inputGain, eqSelf.gateIn);
+          eqSelf._disconnect(eqSelf.gateOut, eqSelf.eqHP);
+        }, atOnce);
+        this._wire('eqWeb', !useStripWasm, function () {
+          eqSelf._connect(eqSelf.eqWebGain, eqSelf.eqSum);
+        }, function () {
           eqSelf._disconnect(eqSelf.eqWebGain, eqSelf.eqSum);
         }, atOnce);
       }
@@ -3831,6 +4232,50 @@
       if (minDelta >= -0.001) { return 0; }
       var g = Math.max(0.1, 1.0 + minDelta);
       return Math.min(18, Math.max(0, -20 * Math.log10(g)));
+    },
+
+    /* Current DS-201 Gate attenuation (dB), Broadband De-Noiser reduction (dB), and Gate state (0=closed, 1=hold, 2=open). */
+    getGateMeters: function (gtCfg) {
+      if (!gtCfg || !gateActive(gtCfg)) {
+        return { gateGr: 0, denoiseGr: 0, state: 2 };
+      }
+      if (this.gateUsingWasm && this.stripWasmNode) {
+        return {
+          gateGr: Math.max(0, Number(this.gateWasmGrDb) || 0),
+          denoiseGr: Math.max(0, Number(this.gateWasmDenoiseDb) || 0),
+          state: Number.isFinite(this.gateWasmState) ? Math.round(this.gateWasmState) : 2
+        };
+      }
+      var gateGr = 0;
+      if (gtCfg.gateOn && gtCfg.range < -0.05 && !gtCfg.scListen &&
+          this.gateGrAnalyser && this.gateGrAnalyser.getFloatTimeDomainData) {
+        if (!this._gateGrBuf || this._gateGrBuf.length !== this.gateGrAnalyser.fftSize) {
+          this._gateGrBuf = new Float32Array(this.gateGrAnalyser.fftSize);
+        }
+        this.gateGrAnalyser.getFloatTimeDomainData(this._gateGrBuf);
+        var minD = 0;
+        for (var i = 0; i < this._gateGrBuf.length; i++) {
+          if (this._gateGrBuf[i] < minD) { minD = this._gateGrBuf[i]; }
+        }
+        if (minD < -0.001) {
+          gateGr = Math.min(80, Math.max(0, -20 * Math.log10(Math.max(1e-4, 1.0 + minD))));
+        }
+      }
+      var dnGr = 0;
+      if (gtCfg.denoiseOn && this.gateDnMaxCutDb > 0.05 &&
+          this.gateDnAnalyser && this.gateDnAnalyser.getFloatTimeDomainData) {
+        if (!this._gateDnBuf || this._gateDnBuf.length !== this.gateDnAnalyser.fftSize) {
+          this._gateDnBuf = new Float32Array(this.gateDnAnalyser.fftSize);
+        }
+        this.gateDnAnalyser.getFloatTimeDomainData(this._gateDnBuf);
+        var maxLift = 0;
+        for (var j = 0; j < this._gateDnBuf.length; j++) {
+          if (this._gateDnBuf[j] > maxLift) { maxLift = this._gateDnBuf[j]; }
+        }
+        dnGr = Math.max(0, this.gateDnMaxCutDb - maxLift);
+      }
+      var st = (!gtCfg.gateOn || gateGr < 0.5) ? 2 : (gateGr < 2.2 ? 1 : 0);
+      return { gateGr: gateGr, denoiseGr: dnGr, state: st };
     }
   };
 
@@ -3863,7 +4308,7 @@
       var v = this.settings && this.settings.vocal;
       if (!v || typeof v !== 'object') {
         this.settings.vocal = defaultVocal();
-      } else if (!v.eq || !v.peq || !v.comp || !v.echo || !v.reverb || !v.limit ||
+      } else if (!v.gate || !v.eq || !v.peq || !v.comp || !v.echo || !v.reverb || !v.limit ||
                  v.levelDb === undefined || v.backingDb === undefined || v.version !== 3) {
         this.settings.vocal = vocalOf(this.settings);
       }
@@ -4202,6 +4647,126 @@
 
         '    <!-- Rack Modules Container -->',
         '    <div class="rack-bay">',
+
+        '      <!-- MODULE 0: DS-201 NOISE SUPPRESSOR & GATE -->',
+        '      <div class="rack-unit unit-gate gate-off" id="unit-gate">',
+        '        <div class="unit-bar">',
+        '          <div class="unit-brand"><span class="screw-mini"></span> DS-201 NOISE SUPPRESSOR &amp; GATE <span class="screw-mini"></span></div>',
+        '          <div class="unit-bar-right gate-bar-tools">',
+        '            <div class="gate-preset-bar" title="' + t('Select DS-201 noise suppressor & gate preset') + '">',
+        '              <button type="button" class="gate-step-btn" id="gate-preset-prev" title="' + t('Previous preset') + '" aria-label="' + t('Previous preset') + '">&#x2039;</button>',
+        '              <select id="gate-preset-select" class="gate-preset-select" aria-label="' + t('Noise suppressor preset') + '">' + gatePresetOptionsHtml() + '</select>',
+        '              <button type="button" class="gate-step-btn" id="gate-preset-next" title="' + t('Next preset') + '" aria-label="' + t('Next preset') + '">&#x203A;</button>',
+        '            </div>',
+        '            <button type="button" class="unit-toggle" id="toggle-gate" title="' + t('Toggle DS-201 Noise Suppressor & Gate in/out') + '"><span class="led"></span> OUT</button>',
+        '          </div>',
+        '        </div>',
+        '        <div class="unit-faceplate gate-faceplate">',
+
+        '          <!-- Bay 1: Broadband De-Noiser -->',
+        '          <div class="gate-sec gate-sec-denoise">',
+        '            <div class="gate-sec-head">',
+        '              <button type="button" class="gate-sub-toggle active" id="gate-btn-denoise" aria-pressed="true" title="' + t('Toggle music-safe broadband de-noiser (continuous hiss, hum & room air)') + '">',
+        '                <span class="gate-ind-led" id="gate-led-denoise"></span><span>' + t('DE-NOISER') + '</span>',
+        '              </button>',
+        '              <div class="gate-seg" role="group" aria-label="' + t('De-noiser spectral focus') + '">',
+        '                <button type="button" class="gate-seg-btn" data-gate-focus="hiss" title="' + t('Hiss: Targets high-frequency tape, mic, and air hiss while leaving bass and mids untouched') + '">' + t('HISS') + '</button>',
+        '                <button type="button" class="gate-seg-btn active" data-gate-focus="broad" title="' + t('Broadband: Cleans room air and stem background noise across the full spectrum') + '">' + t('BROAD') + '</button>',
+        '                <button type="button" class="gate-seg-btn" data-gate-focus="hum_hiss" title="' + t('Hum + Hiss: Targets 50/60 Hz mains hum, rumble, and upper hiss while protecting the vocal core') + '">' + t('HUM+HISS') + '</button>',
+        '              </div>',
+        '            </div>',
+        '            <div class="gate-sec-body">',
+        '              <div class="gate-knob" data-gate-knob="denoiseAmount" title="' + t('Suppress (0-100%): Depth of adaptive broadband noise floor reduction') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('SUPPRESS') + '</span><span class="gate-knob-val">40%</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="denoiseFloor" title="' + t('Floor (-75 to -20 dB): Noise sensitivity ceiling below which steady hiss/hum is suppressed') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('FLOOR') + '</span><span class="gate-knob-val">-48 dB</span>',
+        '              </div>',
+        '              <div class="gate-meter-card" title="' + t('Broadband De-Noiser Reduction (dB)') + '">',
+        '                <div class="gate-meter-top"><span class="gate-meter-lbl">' + t('SUPPRESS') + '</span><span class="gate-meter-val" id="gate-dn-val">0.0 dB</span></div>',
+        '                <div class="gate-led-bar dn-bar" id="gate-dn-leds">',
+        '                  <span class="gate-led-seg" data-db="1"></span><span class="gate-led-seg" data-db="2"></span><span class="gate-led-seg" data-db="4"></span><span class="gate-led-seg" data-db="6"></span><span class="gate-led-seg" data-db="9"></span><span class="gate-led-seg" data-db="12"></span><span class="gate-led-seg" data-db="15"></span><span class="gate-led-seg" data-db="18"></span>',
+        '                </div>',
+        '              </div>',
+        '            </div>',
+        '          </div>',
+
+        '          <!-- Bay 2: Sidechain Key Filter -->',
+        '          <div class="gate-sec gate-sec-key">',
+        '            <div class="gate-sec-head">',
+        '              <span class="gate-sec-title">' + t('KEY FILTER') + '</span>',
+        '              <button type="button" class="gate-listen-btn" id="gate-btn-listen" aria-pressed="false" title="' + t('Key Listen: Solo the filtered sidechain trigger signal to dial in Lo/Hi Cut (never baked into exports)') + '">',
+        '                <span class="led"></span><span>' + t('KEY LISTEN') + '</span>',
+        '              </button>',
+        '            </div>',
+        '            <div class="gate-sec-body">',
+        '              <div class="gate-knob" data-gate-knob="scHpf" title="' + t('Sidechain Lo Cut (20 Hz - 2 kHz): Rejects low kick/bass bleed from falsely opening the gate') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('LO CUT') + '</span><span class="gate-knob-val">80 Hz</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="scLpf" title="' + t('Sidechain Hi Cut (500 Hz - 20 kHz): Rejects hi-hat/cymbal bleed from falsely opening the gate') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('HI CUT') + '</span><span class="gate-knob-val">12 kHz</span>',
+        '              </div>',
+        '            </div>',
+        '          </div>',
+
+        '          <!-- Bay 3: Noise Gate / Downward Expander -->',
+        '          <div class="gate-sec gate-sec-dyn">',
+        '            <div class="gate-sec-head">',
+        '              <div class="gate-dyn-left">',
+        '                <button type="button" class="gate-sub-toggle active" id="gate-btn-gate" aria-pressed="true" title="' + t('Toggle noise gate / downward expander (silences & bleed between phrases)') + '">',
+        '                  <span class="gate-ind-led" id="gate-led-gate"></span><span>' + t('DYNAMICS') + '</span>',
+        '                </button>',
+        '                <div class="gate-seg" role="group" aria-label="' + t('Dynamics mode') + '">',
+        '                  <button type="button" class="gate-seg-btn active" data-gate-mode="expander" title="' + t('Downward Expander: Smooth, natural soft-knee reduction below threshold') + '">' + t('EXPANDER') + '</button>',
+        '                  <button type="button" class="gate-seg-btn" data-gate-mode="gate" title="' + t('Noise Gate: Dual-threshold hysteresis gate for tight silence between phrases') + '">' + t('GATE') + '</button>',
+        '                </div>',
+        '              </div>',
+        '              <div class="gate-traffic" title="' + t('Gate envelope state: Closed (attenuating), Hold, Open (passing audio)') + '">',
+        '                <span class="gate-lamp"><span class="lamp-dot red" id="gate-lamp-closed"></span>' + t('CLOSED') + '</span>',
+        '                <span class="gate-lamp"><span class="lamp-dot amber" id="gate-lamp-hold"></span>' + t('HOLD') + '</span>',
+        '                <span class="gate-lamp"><span class="lamp-dot green" id="gate-lamp-open"></span>' + t('OPEN') + '</span>',
+        '              </div>',
+        '            </div>',
+        '            <div class="gate-sec-body gate-dyn-body">',
+        '              <div class="gate-knob" data-gate-knob="threshold" title="' + t('Threshold (-75 to -5 dB): Signal level above which the gate/expander opens') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('THRESH') + '</span><span class="gate-knob-val">-42 dB</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="range" title="' + t('Range (-80 to 0 dB): Maximum attenuation floor when closed (-20 dB tucks bleed naturally; -80 dB mutes completely)') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('RANGE') + '</span><span class="gate-knob-val">-24 dB</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="slope" id="gate-knob-slope" title="' + t('Expander Ratio (1.5:1 - 20:1) in Expander mode, or Close Hysteresis (0 - 12 dB) in Gate mode') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name" id="gate-slope-lbl">' + t('RATIO') + '</span><span class="gate-knob-val">3:1</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="attack" title="' + t('Attack (0.2 - 50 ms): How fast the gate opens on incoming transients') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('ATTACK') + '</span><span class="gate-knob-val">2.0 ms</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="hold" title="' + t('Hold (0 - 500 ms): Keeps the gate open after signal drops to preserve natural note tails') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('HOLD') + '</span><span class="gate-knob-val">45 ms</span>',
+        '              </div>',
+        '              <div class="gate-knob" data-gate-knob="release" title="' + t('Release (10 ms - 1.5 s): Smooth decay rate from open to the Range floor') + '">',
+        '                <div class="gate-knob-dial"><div class="gate-knob-cap"></div><div class="gate-knob-ptr"></div></div>',
+        '                <span class="gate-knob-name">' + t('RELEASE') + '</span><span class="gate-knob-val">180 ms</span>',
+        '              </div>',
+        '              <div class="gate-meter-card" title="' + t('Gate / Expander Attenuation (dB)') + '">',
+        '                <div class="gate-meter-top"><span class="gate-meter-lbl">' + t('ATTEN') + '</span><span class="gate-meter-val amber" id="gate-gr-val">0.0 dB</span></div>',
+        '                <div class="gate-led-bar gr-bar" id="gate-gr-leds">',
+        '                  <span class="gate-led-seg" data-db="1"></span><span class="gate-led-seg" data-db="3"></span><span class="gate-led-seg" data-db="6"></span><span class="gate-led-seg" data-db="10"></span><span class="gate-led-seg" data-db="15"></span><span class="gate-led-seg" data-db="20"></span><span class="gate-led-seg" data-db="30"></span><span class="gate-led-seg" data-db="45"></span>',
+        '                </div>',
+        '              </div>',
+        '            </div>',
+        '          </div>',
+
+        '        </div>',
+        '      </div>',
 
         '      <!-- MODULE 1: 1073 EQUALIZER (No company name/logo) -->',
         '      <div class="rack-unit unit-eq unit-1073" id="unit-eq">',
@@ -5336,7 +5901,8 @@
         });
       }
 
-      // 501 Chorus Echo & 480L Mastering Reverb
+      // DS-201 Noise Suppressor & Gate, 501 Chorus Echo & 480L Mastering Reverb
+      this.bindGate();
       this.bindEcho();
       this.bindReverb();
 
@@ -5729,6 +6295,7 @@
         });
       }
 
+      this.syncGate();
       this.syncEcho();
       this.syncReverb();
       this.syncPeq();
@@ -5763,6 +6330,285 @@
           btn.title = 'Rust WASM Unified AudioWorklet DSP';
         }
         btn.classList.toggle('on', btn.dataset.engine === activeEng);
+      });
+    },
+
+    // ------------------------------------------------------------- DS-201 Noise Suppressor & Gate UI
+    gateState: function (mutate) {
+      var target = mutate ? this.busTarget() : this.busRead();
+      var gt = gateOf(target);
+      if (mutate) { target.gate = gt; }
+      return gt;
+    },
+
+    gateChanged: function (engage) {
+      var gt = this.gateState(true);
+      if (engage && !gt.enabled) { gt.enabled = true; }
+      Engine.applySettings(this.settings);
+      this.syncVocal();
+      this.syncVocalBar();
+      this.syncGate();
+      this.debouncedSave();
+    },
+
+    applyGatePreset: function (id) {
+      var p = GATE_PRESETS_BY_ID[id];
+      if (!p) { return; }
+      var cur = this.gateState(true);
+      var target = this.busTarget();
+      target.gate = gateOf({ gate: Object.assign(defaultGate(), p, { enabled: true, scListen: Boolean(cur.scListen) }) });
+      this.gateChanged(true);
+    },
+
+    stepGatePreset: function (delta) {
+      var gt = this.gateState(false);
+      var matched = gatePresetOf(gt);
+      var idx = matched ? GATE_PRESETS.indexOf(matched) : (delta > 0 ? -1 : 0);
+      var next = (idx + delta + GATE_PRESETS.length) % GATE_PRESETS.length;
+      this.applyGatePreset(GATE_PRESETS[next].id);
+    },
+
+    gateKnobNormOf: function (key, gt) {
+      function lin(v, lo, hi) { return Math.max(0, Math.min(1, (Number(v) - lo) / (hi - lo))); }
+      function log(v, lo, hi) { return Math.max(0, Math.min(1, Math.log(Math.max(lo, Number(v)) / lo) / Math.log(hi / lo))); }
+      switch (key) {
+        case 'denoiseAmount': return lin(gt.denoiseAmount, 0, 1);
+        case 'denoiseFloor':  return lin(gt.denoiseFloor, -75, -20);
+        case 'scHpf':         return log(gt.scHpf, 20, 2000);
+        case 'scLpf':         return log(gt.scLpf, 500, 20000);
+        case 'threshold':     return lin(gt.threshold, -75, -5);
+        case 'range':         return lin(gt.range, -80, 0);
+        case 'slope':         return gt.mode === 'gate' ? lin(gt.hysteresis, 0, 12) : log(gt.ratio, 1.5, 20);
+        case 'attack':        return log(gt.attack, 0.0002, 0.050);
+        case 'hold':          return Math.pow(Math.max(0, Math.min(1, gt.hold / 0.500)), 1 / 1.6);
+        case 'release':       return log(gt.release, 0.010, 1.500);
+        default:              return 0.5;
+      }
+    },
+
+    gateApplyKnobNorm: function (key, gt, norm) {
+      var u = Math.max(0, Math.min(1, norm));
+      function snap(v, step) { return Math.round(v / step) * step; }
+      switch (key) {
+        case 'denoiseAmount': gt.denoiseAmount = Math.round(u * 100) / 100; break;
+        case 'denoiseFloor':  gt.denoiseFloor = snap(-75 + u * 55, 0.5); break;
+        case 'scHpf':         gt.scHpf = Math.round(20 * Math.pow(2000 / 20, u)); break;
+        case 'scLpf':         gt.scLpf = Math.round(500 * Math.pow(20000 / 500, u)); break;
+        case 'threshold':     gt.threshold = snap(-75 + u * 70, 0.5); break;
+        case 'range':         gt.range = snap(-80 + u * 80, 0.5); break;
+        case 'slope':
+          if (gt.mode === 'gate') {
+            gt.hysteresis = snap(u * 12, 0.5);
+          } else {
+            var r = 1.5 * Math.pow(20 / 1.5, u);
+            gt.ratio = r >= 10 ? Math.round(r) : (Math.round(r * 10) / 10);
+          }
+          break;
+        case 'attack':        gt.attack = Math.round(0.0002 * Math.pow(0.050 / 0.0002, u) * 10000) / 10000; break;
+        case 'hold':          gt.hold = Math.round(Math.pow(u, 1.6) * 500) / 1000; break;
+        case 'release':       gt.release = Math.round(0.010 * Math.pow(1.500 / 0.010, u) * 1000) / 1000; break;
+      }
+    },
+
+    gateFmtKnob: function (key, gt) {
+      function fmtDb(v) { var x = Math.round(v * 10) / 10; return (x % 1 ? x.toFixed(1) : String(x)) + ' dB'; }
+      switch (key) {
+        case 'denoiseAmount': return Math.round(gt.denoiseAmount * 100) + '%';
+        case 'denoiseFloor':  return fmtDb(gt.denoiseFloor);
+        case 'scHpf':         return gt.scHpf <= 22 ? 'OFF' : (gt.scHpf >= 1000 ? (Math.round(gt.scHpf / 10) / 100) + ' kHz' : Math.round(gt.scHpf) + ' Hz');
+        case 'scLpf':         return gt.scLpf >= 19800 ? 'OFF' : (gt.scLpf >= 1000 ? (Math.round(gt.scLpf / 100) / 10) + ' kHz' : Math.round(gt.scLpf) + ' Hz');
+        case 'threshold':     return fmtDb(gt.threshold);
+        case 'range':         return fmtDb(gt.range);
+        case 'slope':
+          if (gt.mode === 'gate') { return fmtDb(gt.hysteresis); }
+          var r = gt.ratio >= 10 ? Math.round(gt.ratio) : (Math.round(gt.ratio * 10) / 10);
+          return r + ':1';
+        case 'attack':
+          var ams = gt.attack * 1000;
+          return (ams < 2 ? ams.toFixed(1) : Math.round(ams)) + ' ms';
+        case 'hold':          return Math.round(gt.hold * 1000) + ' ms';
+        case 'release':       return gt.release >= 1.0 ? gt.release.toFixed(2) + ' s' : Math.round(gt.release * 1000) + ' ms';
+        default:              return '';
+      }
+    },
+
+    bindGate: function () {
+      var self = this;
+      var unit = document.getElementById('unit-gate');
+      if (!unit) { return; }
+
+      var toggle = document.getElementById('toggle-gate');
+      if (toggle) {
+        toggle.addEventListener('click', function () {
+          var gt = self.gateState(true);
+          gt.enabled = !gt.enabled;
+          if (!gt.enabled) { gt.scListen = false; }
+          self.gateChanged(false);
+        });
+      }
+
+      var presetSel = document.getElementById('gate-preset-select');
+      if (presetSel) {
+        presetSel.addEventListener('change', function () {
+          if (GATE_PRESETS_BY_ID[this.value]) {
+            self.applyGatePreset(this.value);
+          }
+        });
+      }
+      var prevBtn = document.getElementById('gate-preset-prev');
+      if (prevBtn) { prevBtn.addEventListener('click', function () { self.stepGatePreset(-1); }); }
+      var nextBtn = document.getElementById('gate-preset-next');
+      if (nextBtn) { nextBtn.addEventListener('click', function () { self.stepGatePreset(1); }); }
+
+      var dnBtn = document.getElementById('gate-btn-denoise');
+      if (dnBtn) {
+        dnBtn.addEventListener('click', function () {
+          var gt = self.gateState(true);
+          gt.denoiseOn = !gt.denoiseOn;
+          self.gateChanged(gt.denoiseOn);
+        });
+      }
+
+      var gaBtn = document.getElementById('gate-btn-gate');
+      if (gaBtn) {
+        gaBtn.addEventListener('click', function () {
+          var gt = self.gateState(true);
+          gt.gateOn = !gt.gateOn;
+          self.gateChanged(gt.gateOn);
+        });
+      }
+
+      var listenBtn = document.getElementById('gate-btn-listen');
+      if (listenBtn) {
+        listenBtn.addEventListener('click', function () {
+          var gt = self.gateState(true);
+          gt.scListen = !gt.scListen;
+          self.gateChanged(gt.scListen);
+        });
+      }
+
+      Array.prototype.forEach.call(unit.querySelectorAll('[data-gate-focus]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var f = btn.dataset.gateFocus;
+          if (GATE_FOCUSES.indexOf(f) < 0) { return; }
+          var gt = self.gateState(true);
+          gt.denoiseFocus = f;
+          gt.denoiseOn = true;
+          self.gateChanged(true);
+        });
+      });
+
+      Array.prototype.forEach.call(unit.querySelectorAll('[data-gate-mode]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var m = btn.dataset.gateMode;
+          if (GATE_MODES.indexOf(m) < 0) { return; }
+          var gt = self.gateState(true);
+          gt.mode = m;
+          gt.gateOn = true;
+          self.gateChanged(true);
+        });
+      });
+
+      Array.prototype.forEach.call(unit.querySelectorAll('.gate-knob'), function (wrap) {
+        var key = wrap.dataset.gateKnob;
+        if (!key) { return; }
+        var start = null;
+        wrap.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0) { return; }
+          e.preventDefault();
+          Engine.resume();
+          var gt = self.gateState(false);
+          start = { y: e.clientY, norm: self.gateKnobNormOf(key, gt) };
+          document.body.classList.add('knob-dragging');
+          try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+        wrap.addEventListener('pointermove', function (e) {
+          if (!start) { return; }
+          var sens = e.shiftKey ? 700 : 180;
+          var gt = self.gateState(true);
+          self.gateApplyKnobNorm(key, gt, start.norm + (start.y - e.clientY) / sens);
+          if (key === 'denoiseAmount' || key === 'denoiseFloor') { gt.denoiseOn = true; }
+          if (key === 'threshold' || key === 'range' || key === 'slope') { gt.gateOn = true; }
+          self.gateChanged(true);
+        });
+        function dropGateKnob(e) {
+          if (!start) { return; }
+          start = null;
+          document.body.classList.remove('knob-dragging');
+          try { wrap.releasePointerCapture(e.pointerId); } catch (err) {}
+        }
+        wrap.addEventListener('pointerup', dropGateKnob);
+        wrap.addEventListener('pointercancel', dropGateKnob);
+
+        wrap.addEventListener('dblclick', function (e) {
+          e.preventDefault();
+          var gt = self.gateState(true);
+          var def = defaultGate();
+          if (key === 'slope') {
+            if (gt.mode === 'gate') { gt.hysteresis = def.hysteresis; } else { gt.ratio = def.ratio; }
+          } else {
+            gt[key] = def[key];
+          }
+          self.gateChanged(false);
+        });
+      });
+    },
+
+    syncGate: function () {
+      var unit = document.getElementById('unit-gate');
+      if (!unit) { return; }
+      var self = this;
+      var gt = this.gateState(false);
+
+      var toggle = document.getElementById('toggle-gate');
+      if (toggle) {
+        toggle.classList.toggle('on', gt.enabled);
+        toggle.innerHTML = '<span class="led"></span> ' + (gt.enabled ? 'IN' : 'OUT');
+      }
+      unit.classList.toggle('gate-off', !gt.enabled);
+      unit.classList.toggle('denoise-disabled', !gt.denoiseOn);
+      unit.classList.toggle('dynamics-disabled', !gt.gateOn);
+
+      var presetSel = document.getElementById('gate-preset-select');
+      if (presetSel) {
+        var matched = gatePresetOf(gt);
+        presetSel.value = matched ? matched.id : 'custom';
+      }
+
+      var dnBtn = document.getElementById('gate-btn-denoise');
+      var dnLed = document.getElementById('gate-led-denoise');
+      if (dnBtn) { dnBtn.classList.toggle('active', gt.denoiseOn); dnBtn.setAttribute('aria-pressed', gt.denoiseOn ? 'true' : 'false'); }
+      if (dnLed) { dnLed.classList.toggle('on', Boolean(gt.enabled && gt.denoiseOn)); }
+
+      var gaBtn = document.getElementById('gate-btn-gate');
+      var gaLed = document.getElementById('gate-led-gate');
+      if (gaBtn) { gaBtn.classList.toggle('active', gt.gateOn); gaBtn.setAttribute('aria-pressed', gt.gateOn ? 'true' : 'false'); }
+      if (gaLed) { gaLed.classList.toggle('on', Boolean(gt.enabled && gt.gateOn)); }
+
+      var listenBtn = document.getElementById('gate-btn-listen');
+      if (listenBtn) {
+        listenBtn.classList.toggle('active', Boolean(gt.scListen));
+        listenBtn.setAttribute('aria-pressed', gt.scListen ? 'true' : 'false');
+      }
+
+      Array.prototype.forEach.call(unit.querySelectorAll('[data-gate-focus]'), function (btn) {
+        btn.classList.toggle('active', btn.dataset.gateFocus === gt.denoiseFocus);
+      });
+      Array.prototype.forEach.call(unit.querySelectorAll('[data-gate-mode]'), function (btn) {
+        btn.classList.toggle('active', btn.dataset.gateMode === gt.mode);
+      });
+
+      var slopeLbl = document.getElementById('gate-slope-lbl');
+      if (slopeLbl) { slopeLbl.textContent = gt.mode === 'gate' ? t('HYST') : t('RATIO'); }
+
+      Array.prototype.forEach.call(unit.querySelectorAll('.gate-knob'), function (wrap) {
+        var key = wrap.dataset.gateKnob;
+        if (!key) { return; }
+        var norm = self.gateKnobNormOf(key, gt);
+        var dial = wrap.querySelector('.gate-knob-dial');
+        if (dial) { dial.style.transform = 'rotate(' + (-135 + norm * 270) + 'deg)'; }
+        var valEl = wrap.querySelector('.gate-knob-val');
+        if (valEl) { valEl.textContent = self.gateFmtKnob(key, gt); }
       });
     },
 
@@ -7282,6 +8128,13 @@
     reverbPresetOf: reverbPresetOf,
     make480Impulse: make480Impulse,
     makeDuckCurve: makeDuckCurve,
+    defaultGate: defaultGate,
+    gateOf: gateOf,
+    gateActive: gateActive,
+    gatePresets: GATE_PRESETS,
+    gatePresetOf: gatePresetOf,
+    makeGateCurve: makeGateCurve,
+    makeDenoiseLiftCurve: makeDenoiseLiftCurve,
     defaultEcho: defaultEcho,
     echoOf: echoOf,
     echoActive: echoActive,
@@ -8261,6 +9114,43 @@
         var busBypassed = self.activeBus === 'vocal'
           ? Boolean(self.settings.masterBypass || activeCfg.bypass)
           : Boolean(self.settings.masterBypass);
+
+        // 0. DS-201 Broadband De-Noiser & Gate / Expander Metering
+        var gateDnLeds = document.querySelectorAll('#gate-dn-leds .gate-led-seg');
+        var gateGrLeds = document.querySelectorAll('#gate-gr-leds .gate-led-seg');
+        if (gateDnLeds.length || gateGrLeds.length) {
+          var gtNow = gateOf(activeCfg);
+          var gtActive = Boolean(!busBypassed && gateActive(gtNow) && meterEngine && meterEngine.getGateMeters);
+          var gm = gtActive ? meterEngine.getGateMeters(gtNow) : { gateGr: 0, denoiseGr: 0, state: 2 };
+          var smoothDn = self._gateDnDisplay || 0;
+          smoothDn = gm.denoiseGr > smoothDn ? gm.denoiseGr : smoothDn * 0.85;
+          if (smoothDn < 0.05) { smoothDn = 0; }
+          self._gateDnDisplay = smoothDn;
+
+          var smoothGateGr = self._gateGrDisplay || 0;
+          smoothGateGr = gm.gateGr > smoothGateGr ? gm.gateGr : smoothGateGr * 0.85;
+          if (smoothGateGr < 0.05) { smoothGateGr = 0; }
+          self._gateGrDisplay = smoothGateGr;
+
+          Array.prototype.forEach.call(gateDnLeds, function (seg) {
+            seg.classList.toggle('lit', gtActive && gtNow.denoiseOn && smoothDn >= Number(seg.dataset.db));
+          });
+          Array.prototype.forEach.call(gateGrLeds, function (seg) {
+            seg.classList.toggle('lit', gtActive && gtNow.gateOn && smoothGateGr >= Number(seg.dataset.db));
+          });
+          var dnValEl = document.getElementById('gate-dn-val');
+          if (dnValEl) { dnValEl.textContent = (gtActive && gtNow.denoiseOn && smoothDn > 0.05) ? ('-' + smoothDn.toFixed(1) + ' dB') : '0.0 dB'; }
+          var grGateValEl = document.getElementById('gate-gr-val');
+          if (grGateValEl) { grGateValEl.textContent = (gtActive && gtNow.gateOn && smoothGateGr > 0.05) ? ('-' + smoothGateGr.toFixed(1) + ' dB') : '0.0 dB'; }
+
+          var lampClosed = document.getElementById('gate-lamp-closed');
+          var lampHold = document.getElementById('gate-lamp-hold');
+          var lampOpen = document.getElementById('gate-lamp-open');
+          var showLamps = Boolean(gtActive && gtNow.gateOn && gtNow.range < -0.05);
+          if (lampClosed) { lampClosed.classList.toggle('on', showLamps && gm.state === 0); }
+          if (lampHold) { lampHold.classList.toggle('on', showLamps && gm.state === 1); }
+          if (lampOpen) { lampOpen.classList.toggle('on', showLamps && gm.state === 2); }
+        }
 
         // 1. Draw 1073-DPX Output Meter & Telemetry
         if (meterEngine && meterEngine.analyser) {

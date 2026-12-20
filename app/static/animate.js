@@ -26,7 +26,7 @@
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
   var BACKGROUNDS = [['blur', 'Blurred'], ['dark', 'Black'], ['colour', 'Colour']];
   var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
-  var LTX_QUALITIES = [['fast', 'Fast (512p)'], ['standard', 'Standard (768p)']];
+  var LTX_QUALITIES = [['draft', 'Draft (384p)'], ['standard', 'High quality (768p)']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
   var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many']];
   var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
@@ -235,10 +235,11 @@
         html += '<p class="art-hint anim-singer-tip">' +
           esc(t('No singer portrait chosen: open Storyboard to pick or upload one so the singer keeps the same face across shots.')) + '</p>';
       }
+      var curQ = (s.ltx_quality === 'fast' || s.ltx_quality === 'draft') ? 'draft' : 'standard';
       html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' +
-        seg('ltx_quality', LTX_QUALITIES, s.ltx_quality || 'standard') + '</div>';
-      if ((s.ltx_quality || 'standard') === 'fast') {
-        html += '<p class="art-hint">' + esc(t('Single-pass 512p render (~40% faster, softer detail).')) + '</p>';
+        seg('ltx_quality', LTX_QUALITIES, curQ) + '</div>';
+      if (curQ === 'draft') {
+        html += '<p class="art-hint">' + esc(t('Fast Stage-1 384p preview (~3–4× faster, lowest GPU load). Review shots, re-roll any you want to change, then click Upgrade to High Quality to sharpen the exact same video to 768p.')) + '</p>';
       }
       html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' +
         seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>' +
@@ -398,11 +399,15 @@
       '<div class="art-group-head">' + esc(t('Videos')) + '</div>' +
       list.map(function (r) {
         var what = (names[r.format] || r.format) + ' · ' + (r.length === 'clip' ? t('{n} s clip', { n: Math.round(r.seconds || 0) }) : t('whole song'));
+        var psVid = A.data && A.data.parts && A.data.parts[r.name];
+        var isDraftVid = r.quality === 'draft' || Boolean(psVid && psVid.can_upgrade);
         var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : '');
         return '<div class="anim-video' + (A.playing === r.name ? ' playing' : '') + '">' +
-          '<button type="button" class="link anim-video-name" data-anim-play="' + esc(r.name) + '">' + esc(what) + '</button>' +
+          '<button type="button" class="link anim-video-name" data-anim-play="' + esc(r.name) + '">' + esc(what) +
+            (isDraftVid ? ' <span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>' : '') + '</button>' +
           '<span class="anim-video-meta">' + esc(when(r.made)) + (stale ? ' · <em>' + esc(stale) + '</em>' : '') + '</span>' +
           '<span class="anim-video-acts">' +
+            (psVid && psVid.can_upgrade && !jobLive() ? '<button type="button" class="primary small" data-anim-upgrade="' + esc(r.name) + '" title="' + esc(t('Sharpen this approved draft to 768p')) + '">' + esc(t('Upgrade HQ')) + '</button>' : '') +
             '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(r.name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
             '<button type="button" class="ghost small" data-anim-del="' + esc(r.name) + '" title="' + esc(t('Delete this video')) + '">&times;</button>' +
           '</span>' +
@@ -480,6 +485,9 @@
     body.querySelectorAll('[data-anim-play]').forEach(function (b) {
       b.addEventListener('click', function () { A.playing = b.dataset.animPlay; A.playingPart = null; A.shotsSig = ''; repaint(); });
     });
+    body.querySelectorAll('[data-anim-upgrade]').forEach(function (b) {
+      b.addEventListener('click', function () { upgradeVideo(b.dataset.animUpgrade); });
+    });
     body.querySelectorAll('[data-anim-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         var name = b.dataset.animDel;
@@ -532,6 +540,13 @@
     return cur && cur.resumable ? cur : null;
   }
 
+  function upgradeableForTarget() {
+    var parts = A.data && A.data.parts;
+    if (!parts) { return null; }
+    var cur = parts[currentTargetName()];
+    return cur && cur.can_upgrade ? cur : null;
+  }
+
   function paintFoot(foot, ctx) {
     var box = document.getElementById('art-anim-foot');
     if (!box) {
@@ -545,6 +560,7 @@
         if (b.dataset.animAct === 'preview') { start(true, false); }
         if (b.dataset.animAct === 'render') { start(false, false); }
         if (b.dataset.animAct === 'resume') { start(false, true); }
+        if (b.dataset.animAct === 'upgrade') { upgradeVideo(b.dataset.name || currentTargetName()); }
         if (b.dataset.animAct === 'discard-parts') { discardParts(currentTargetName()); }
         if (b.dataset.animAct === 'stop') { stop(); }
       });
@@ -566,6 +582,7 @@
     } else if (A.error) {
       status = '<div class="art-foot-hint anim-error">' + esc(A.error) + '</div>';
     } else if (ltx && can) {
+      var isDraft = A.settings.ltx_quality === 'draft' || A.settings.ltx_quality === 'fast';
       if (A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
         var est = d.ltx_estimate;
         status = '<div class="art-foot-hint anim-eta">' +
@@ -573,20 +590,30 @@
       } else if (A.length === 'clip') {
         var stepSec = A.settings.ltx_pacing === 'long' ? 11 : (A.settings.ltx_pacing === 'quick' ? 6 : 8.5);
         var cn = Math.max(1, Math.ceil((A.clipSeconds || 30) / stepSec));
-        var loP = A.settings.ltx_quality === 'fast' ? 30 : 50;
-        var hiP = A.settings.ltx_quality === 'fast' ? 40 : 65;
+        var loP = isDraft ? 16 : 48;
+        var hiP = isDraft ? 24 : 64;
         status = '<div class="art-foot-hint anim-eta">' +
           esc(t('~{n} shots · est. {time}', { n: cn, time: fmtDurationRange(cn * loP, cn * hiP) })) + '</div>';
       }
     }
     var resumeBanner = '';
     var resumable = ltx && !live ? resumableForTarget() : null;
+    var upgradeable = ltx && !live && !resumable ? upgradeableForTarget() : null;
     if (resumable) {
       var resumeLabel = resumable.done >= resumable.total ? t('Finish video') : t('Resume');
       resumeBanner = '<div class="anim-resume-bar">' +
         '<span>' + esc(t('{done} of {total} shots saved', { done: resumable.done, total: resumable.total })) + '</span>' +
         '<button type="button" class="primary small" data-anim-act="resume"' + (can ? '' : ' disabled') + '>' + esc(resumeLabel) + '</button>' +
         '<button type="button" class="ghost small" data-anim-act="discard-parts">' + esc(t('Discard')) + '</button>' +
+      '</div>';
+    } else if (upgradeable) {
+      var upText = upgradeable.hq_done > 0
+        ? t('{done} of {total} shots upgraded', { done: upgradeable.hq_done, total: upgradeable.total })
+        : t('Draft ready ({total} shots)', { total: upgradeable.total });
+      var upBtn = upgradeable.hq_done > 0 ? t('Resume High Quality') : t('Upgrade to High Quality');
+      resumeBanner = '<div class="anim-resume-bar anim-upgrade-bar">' +
+        '<span>' + esc(upText) + '</span>' +
+        '<button type="button" class="primary small" data-anim-act="upgrade" data-name="' + esc(upgradeable.name) + '"' + (can ? '' : ' disabled') + '>' + esc(upBtn) + '</button>' +
       '</div>';
     }
     var what = A.length === 'clip' ? t('Make the {n} s clip', { n: A.clipSeconds }) : t('Make the video');
@@ -649,6 +676,18 @@
       .catch(function (err) { A.error = err.message || String(err); repaint(); });
   }
 
+  function upgradeVideo(name) {
+    A.error = '';
+    api(base() + '/upgrade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) })
+      .then(function (r) {
+        A.data.job = r.job;
+        A.shotsSig = '';
+        schedulePoll();
+        repaint();
+      })
+      .catch(function (err) { A.error = err.message || String(err); repaint(); });
+  }
+
   function stop() {
     api(base() + '/cancel', { method: 'POST' }).then(function (r) { A.data.job = r.job; A.shotsSig = ''; repaint(); })
       .catch(function (err) { A.error = err.message; repaint(); });
@@ -659,6 +698,7 @@
   function liveTargetName(j) {
     if (!j) { return ''; }
     if (j.target_name) { return j.target_name; }
+    if (j.upgrade_name) { return j.upgrade_name; }
     if (j.reroll_name) { return j.reroll_name; }
     if (j.format) { return j.format + '-' + (j.preview ? 'preview' : (j.length || 'full')); }
     return '';
@@ -733,6 +773,8 @@
             }
           } else if (act === 'resume') {
             start(false, true);
+          } else if (act === 'upgrade') {
+            upgradeVideo(btn.dataset.name || (activePartsState() && activePartsState().name));
           }
           return;
         }
@@ -764,7 +806,8 @@
     var live = jobLive();
     var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
-    var sig = [ps.name, ps.done, ps.total, ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0].join('|');
+    var sig = [ps.name, ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0,
+      ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0].join('|');
     if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
 
@@ -772,15 +815,31 @@
     var fullRec = (A.data.renders || []).filter(function (r) { return r.name === ps.name; })[0] ||
       (A.data.preview && A.data.preview.name === ps.name ? A.data.preview : null);
     var hasFullVideo = Boolean(fullRec);
+    var isUpgrading = Boolean(ps.upgrading || (live && j && j.upgrade_name === ps.name));
     var headPills = '';
     if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
     if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
     if (ps.beat_locked) { headPills += '<span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>'; }
-    if (ps.quality === 'fast') { headPills += '<span class="anim-shot-tag">' + esc(t('Fast 512p')) + '</span>'; }
+    if (isUpgrading) {
+      headPills += '<span class="anim-shot-tag anim-shot-tag-hq">' + esc(t('Upgrading {done}/{total}', { done: ps.hq_done || 0, total: ps.total })) + '</span>';
+    } else if (ps.quality === 'draft') {
+      headPills += '<span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft 384p')) + '</span>';
+    } else {
+      headPills += '<span class="anim-shot-tag">' + esc(t('768p')) + '</span>';
+    }
     var headActs = '';
+    if (!live && ps.can_upgrade) {
+      var upLabel = (ps.hq_done || 0) > 0
+        ? t('Resume High Quality ({done}/{total})', { done: ps.hq_done, total: ps.total })
+        : t('Upgrade to High Quality');
+      headActs += '<button type="button" class="primary small" data-shot-act="upgrade" data-name="' + esc(ps.name) + '"' +
+        ' title="' + esc(t('Sharpen these exact approved shots to 768p without re-running Stage 1')) + '">' +
+        esc(upLabel) + '</button>';
+    }
     if (hasFullVideo) {
       var playingFull = selIdx < 0 && A.playing === ps.name;
-      headActs += '<button type="button" class="' + (playingFull ? 'ghost' : 'primary') + ' small" data-shot-act="back" data-name="' + esc(ps.name) + '">' +
+      var fullBtnCls = (playingFull || (!live && ps.can_upgrade)) ? 'ghost' : 'primary';
+      headActs += '<button type="button" class="' + fullBtnCls + ' small" data-shot-act="back" data-name="' + esc(ps.name) + '">' +
         esc(t('Play full video')) + '</button>';
       headActs += '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' +
         esc(t('Download')) + '</a>';
@@ -797,6 +856,7 @@
       headActs += '<button type="button" class="primary small" data-shot-act="resume">' + esc(t('Resume')) + '</button>';
     }
 
+    var showHqBadges = isUpgrading || (ps.can_upgrade && (ps.hq_done || 0) > 0);
     var cards = ps.parts.map(function (p) {
       var isSel = selIdx === p.index;
       var isAct = activeIdx === p.index;
@@ -804,9 +864,11 @@
       var thumb = p.done && p.has_thumb
         ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + '/' + p.index + '.jpg?v=' + p.v + '" alt="" loading="lazy">'
         : '<span class="anim-shot-ph">' + esc(isAct ? t('Rendering…') : ('#' + (p.index + 1))) + '</span>';
+      var hqBadge = (showHqBadges && p.done && p.quality === 'standard')
+        ? '<span class="anim-shot-hq">HQ</span>' : '';
       return '<button type="button" class="' + cls + '" data-name="' + esc(ps.name) + '" data-shot-idx="' + p.index + '" data-done="' + (p.done ? '1' : '0') + '"' +
         ' title="' + esc((p.sung || p.prompt || '').slice(0, 140)) + '">' +
-        '<span class="anim-shot-thumb">' + thumb + '<span class="anim-shot-num">' + (p.index + 1) + '</span></span>' +
+        '<span class="anim-shot-thumb">' + thumb + '<span class="anim-shot-num">' + (p.index + 1) + '</span>' + hqBadge + '</span>' +
         '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(camLabels[p.camera] || p.camera) + '</span> ' +
         esc(clock(p.at)) + '</span>' +
       '</button>';

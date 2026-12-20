@@ -3788,6 +3788,10 @@ class AnimationRerollIn(BaseModel):
     prompt: str | None = Field(None, max_length=2000)
 
 
+class AnimationUpgradeIn(BaseModel):
+    name: str = Field(..., max_length=32)
+
+
 def _animation_take(take_id: str):
     take = one("SELECT id, title, kind, lyrics, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
     if not take:
@@ -3820,6 +3824,7 @@ def take_animation(take_id: str) -> dict:
             "parts": animation.all_parts_states(take_id),
             "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": cond_cache, "ltx_guide": jobs.can_ltx_guide(),
+            "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
@@ -4019,6 +4024,37 @@ def reroll_animation_shot(take_id: str, body: AnimationRerollIn) -> dict:
         take_id, preview=preview, fmt=fmt, length=length_kind,
         clip_seconds=float(state.get("seconds") or 30.0), start=state.get("start"),
         settings=settings, reroll_name=body.name, reroll_index=body.index, reroll_prompt=body.prompt,
+    )
+    jobs.start_animation(job)
+    return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/upgrade")
+def upgrade_animation(take_id: str, body: AnimationUpgradeIn) -> dict:
+    """Upgrade a completed Draft LTX video to High Quality (768p) via Stage-2 latent refinement."""
+    _animation_take(take_id)
+    if not animation.RENDER_NAME_RE.match(body.name):
+        raise HTTPException(404, "no such video")
+    if not jobs.can_ltx():
+        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's animation is already being made")
+    state = animation.load_parts_plan(take_id, body.name)
+    if not state or not state.get("parts"):
+        raise HTTPException(404, "no saved draft shots found to upgrade")
+    st = animation.parts_state(take_id, body.name)
+    if not st or st["done"] < st["total"]:
+        raise HTTPException(409, "finish all draft shots before upgrading to high quality")
+    if not st["can_upgrade"]:
+        raise HTTPException(409, "this video is already high quality")
+    settings = animation.load_settings(take_id)
+    fmt = state.get("format") or "square"
+    length_kind = "clip" if state.get("length") == "clip" else "full"
+    preview = state.get("length") == "preview"
+    job = animation.new_job(
+        take_id, preview=preview, fmt=fmt, length=length_kind,
+        clip_seconds=float(state.get("seconds") or 30.0), start=state.get("start"),
+        settings=settings, upgrade_name=body.name,
     )
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}

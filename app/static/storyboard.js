@@ -16,7 +16,8 @@
   }
 
   var PERFS = [['still', 'Still'], ['sway', 'Sway'], ['move', 'Move'], ['dance', 'Dance']];
-  var EXPRS = [['heartfelt', 'Heartfelt'], ['tender', 'Tender'], ['joyful', 'Joyful'], ['fierce', 'Fierce']];
+  var EXPRS = [['neutral', 'Neutral'], ['heartfelt', 'Heartfelt'], ['tender', 'Tender'], ['wistful', 'Wistful'],
+    ['joyful', 'Joyful'], ['playful', 'Playful'], ['fierce', 'Fierce'], ['brooding', 'Brooding']];
   var FRAMES = [['close', 'Close'], ['waist', 'Waist up'], ['mixed', 'Mixed']];
   var MOODS = [['dreamy', 'Dreamy'], ['euphoric', 'Euphoric'], ['peaceful', 'Peaceful'], ['romantic', 'Romantic'],
     ['melancholy', 'Melancholy'], ['mysterious', 'Mysterious'], ['tense', 'Tense'], ['epic', 'Epic']];
@@ -401,16 +402,18 @@
     var earlier = (d.history || []).filter(function (h) { return !(h.digest && pooled[h.digest]) || s.ltx_singer === h.id; });
     var uploads = (d.uploads || []).filter(function (u) { return u.id !== d.cover_digest || s.ltx_singer === 'u:' + u.id; });
     var pics = '<div class="anim-pics">' +
-      '<button type="button" class="anim-pic' + (!s.ltx_singer ? ' on' : '') + '" data-sb-singer="" title="' + esc(t('The cover')) + '">' +
+      '<button type="button" class="anim-pic' + (!s.ltx_singer ? ' on' : '') + '" data-sb-singer="" data-sb-full="' + esc(B.ctx.coverUrl) + '" data-sb-label="' + esc(t('The cover')) + '" title="' + esc(t('The cover')) + '">' +
         '<img src="' + esc(B.ctx.coverUrl) + '" alt=""></button>' +
       earlier.map(function (h) {
-        return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-sb-singer="' + esc(h.id) + '">' +
-          '<img src="/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') +
-          '" alt="" loading="lazy"></button>';
+        var hUrl = '/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '');
+        return '<button type="button" class="anim-pic' + (s.ltx_singer === h.id ? ' on' : '') + '" data-sb-singer="' + esc(h.id) + '" data-sb-full="' + hUrl + '" data-sb-label="' + esc(t('Earlier cover')) + '">' +
+          '<img src="' + hUrl + '" alt="" loading="lazy"></button>';
       }).join('') +
       uploads.map(function (u) {
+        var uLabel = u.name || t('Uploaded picture');
         return '<button type="button" class="anim-pic' + (s.ltx_singer === 'u:' + u.id ? ' on' : '') + '" data-sb-singer="u:' + esc(u.id) +
-          '" title="' + esc(u.name || t('Uploaded picture')) + '"><img src="' + esc(u.thumb) + '" alt="" loading="lazy"></button>';
+          '" data-sb-full="' + esc(u.url || u.thumb) + '" data-sb-label="' + esc(uLabel) +
+          '" title="' + esc(uLabel) + '"><img src="' + esc(u.thumb) + '" alt="" loading="lazy"></button>';
       }).join('') +
       '<button type="button" class="anim-pic sb-pic-add" id="sb-pic-add" title="' + esc(t('Upload a picture of the singer')) + '">' +
         (B.uploading ? '…' : '+') + '</button>' +
@@ -418,9 +421,9 @@
         esc(B.drawing ? '…' : t('Draw')) + '</button>' : '') +
       '<input type="file" id="sb-pic-file" accept="image/*" class="hidden"></div>';
     var drawBox = B.drawOpen ? ('<div class="sb-draw-box">' +
-      '<input type="text" class="sb-line" id="sb-draw-prompt" maxlength="1000" value="' + esc(B.drawPrompt || (b.looks
+      '<textarea rows="2" class="sb-line" id="sb-draw-prompt" maxlength="1000">' + esc(B.drawPrompt || (b.looks
         ? ('Head-and-shoulders studio portrait of ' + b.looks + ', shoulders and upper torso visible, soft cinematic lighting, realistic film photography, looking at camera')
-        : 'Head-and-shoulders studio portrait of a singer, shoulders and upper torso visible, soft cinematic lighting, realistic film photography, looking at camera')) + '">' +
+        : 'Head-and-shoulders studio portrait of a singer, shoulders and upper torso visible, soft cinematic lighting, realistic film photography, looking at camera')) + '</textarea>' +
       '<button type="button" class="primary small" id="sb-draw-go"' + (B.drawing ? ' disabled' : '') + '>' + esc(B.drawing ? t('Drawing…') : t('Draw portrait')) + '</button>' +
     '</div>') : '';
     var things = '<div class="anim-chips sb-things">' + (b.things || []).map(function (x, i) {
@@ -547,12 +550,17 @@
     });
     body.querySelectorAll('[data-sb-singer]').forEach(function (btn) {
       btn.addEventListener('click', function () {
+        hidePicZoom();
         var next = btn.dataset.sbSinger || '';
         if (next !== (s.ltx_singer || '') && (b.looks || '').trim()) { B.portraitChanged = true; }
         s.ltx_singer = next;
         changed(false);
         paint();
       });
+      btn.addEventListener('mouseenter', function () { showPicZoom(btn); });
+      btn.addEventListener('mouseleave', hidePicZoom);
+      btn.addEventListener('focus', function () { showPicZoom(btn); });
+      btn.addEventListener('blur', hidePicZoom);
     });
     var clearLooks = document.getElementById('sb-clear-looks');
     if (clearLooks) {
@@ -747,6 +755,64 @@
       .then(function () { B.busy = false; paint(); });
   }
 
+  /* ------------------------------------------------------------ hover zoom */
+
+  function ensurePicZoom() {
+    var z = document.getElementById('sb-pic-zoom');
+    if (z) { return z; }
+    z = document.createElement('div');
+    z.id = 'sb-pic-zoom';
+    z.className = 'sb-pic-zoom';
+    z.setAttribute('aria-hidden', 'true');
+    z.innerHTML = '<div class="sb-pic-zoom-frame"><img alt=""></div><div class="sb-pic-zoom-cap"></div>';
+    document.body.appendChild(z);
+    return z;
+  }
+
+  function showPicZoom(btn) {
+    if (!btn) { return; }
+    var thumbImg = btn.querySelector('img');
+    var full = btn.dataset.sbFull || (thumbImg && thumbImg.src) || '';
+    if (!full) { return; }
+    var z = ensurePicZoom();
+    var frame = z.querySelector('.sb-pic-zoom-frame');
+    var img = z.querySelector('img');
+    var cap = z.querySelector('.sb-pic-zoom-cap');
+    var thumbSrc = (thumbImg && thumbImg.currentSrc) || (thumbImg && thumbImg.src) || full;
+    frame.style.backgroundImage = 'url("' + thumbSrc.replace(/"/g, '%22') + '")';
+    if (img.getAttribute('src') !== full) { img.src = full; }
+    var label = btn.dataset.sbLabel || '';
+    cap.textContent = label;
+    cap.classList.toggle('hidden', !label);
+
+    var r = btn.getBoundingClientRect();
+    var boxW = 268;
+    var boxH = label ? 296 : 268;
+    var pad = 12;
+    var vw = window.innerWidth || 1280;
+    var vh = window.innerHeight || 800;
+
+    // Prefer placing right beside the thumbnail so the thumbnail itself stays clickable and unobstructed
+    var left = r.right + pad;
+    if (left + boxW > vw - pad) {
+      left = r.left - boxW - pad;
+    }
+    if (left < pad) {
+      left = Math.max(pad, Math.min(vw - boxW - pad, r.left + r.width / 2 - boxW / 2));
+    }
+    var top = r.top + r.height / 2 - boxH / 2;
+    top = Math.max(pad, Math.min(vh - boxH - pad, top));
+
+    z.style.left = Math.round(left) + 'px';
+    z.style.top = Math.round(top) + 'px';
+    z.classList.add('is-open');
+  }
+
+  function hidePicZoom() {
+    var z = document.getElementById('sb-pic-zoom');
+    if (z) { z.classList.remove('is-open'); }
+  }
+
   /* ------------------------------------------------------------ the window */
 
   function shell() {
@@ -771,6 +837,7 @@
     if (engine) { modal.querySelector('.modal-head').insertBefore(engine, modal.querySelector('#sb-close')); }
     modal.addEventListener('mousedown', function (e) { if (e.target === modal) { close(); } });
     modal.querySelector('#sb-close').addEventListener('click', close);
+    modal.querySelector('.sb-body').addEventListener('scroll', hidePicZoom, { passive: true });
     return modal;
   }
 
@@ -793,6 +860,7 @@
   }
 
   function close() {
+    hidePicZoom();
     stopSbAudio();
     var modal = document.getElementById('storyboard-modal');
     if (modal) { modal.classList.add('hidden'); }

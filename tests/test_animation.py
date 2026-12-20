@@ -249,7 +249,7 @@ def test_ltx_plan_cutaways_cap_consecutive_singer_shots_and_open_chorus_on_singe
     assert not any(p["camera"] == "away" for p in plan_none)
 
 
-def test_ltx_graph_wires_latent_guide_and_crop_in_standard_and_fast_modes():
+def test_ltx_graph_wires_latent_guide_and_crop_in_standard_draft_and_upgrade_modes():
     g_std = animation.ltx_graph("start.png", "a.wav", "prompt", 768, 768, 121, 7, "clip",
                                 strength=0.85, quality="standard", guide_image="portrait.png")
     assert g_std["ga1"]["class_type"] == "LTXVAddLatentGuide"
@@ -261,12 +261,99 @@ def test_ltx_graph_wires_latent_guide_and_crop_in_standard_and_fast_modes():
     assert g_std["gc2"]["class_type"] == "LTXVCropGuides"
     assert g_std["48"]["inputs"]["samples"] == ["gc2", 2]
 
-    g_fast = animation.ltx_graph("start.png", "a.wav", "prompt", 512, 512, 121, 7, "clip",
-                                 strength=0.85, quality="fast", guide_image="portrait.png")
-    assert g_fast["ga1"]["class_type"] == "LTXVAddLatentGuide"
-    assert g_fast["gc1"]["class_type"] == "LTXVCropGuides"
-    assert g_fast["48"]["inputs"]["samples"] == ["gc1", 2]
-    assert "ga2" not in g_fast
+    assert animation.ltx_sizes_for("square", "draft") == (384, 384)
+    assert animation.ltx_sizes_for("landscape", "draft") == (512, 288)
+    assert animation.ltx_sizes_for("vertical", "draft") == (288, 512)
+    assert animation.clean_settings({"ltx_quality": "fast"})["ltx_quality"] == "draft"
+
+    g_draft = animation.ltx_graph("start.png", "a.wav", "prompt", 384, 384, 121, 7, "clip",
+                                  strength=0.85, quality="draft", guide_image="portrait.png",
+                                  save_latent="ltx-tok-0-s1")
+    assert g_draft["ga1"]["class_type"] == "LTXVAddLatentGuide"
+    assert g_draft["gc1"]["class_type"] == "LTXVCropGuides"
+    assert g_draft["48"]["inputs"]["samples"] == ["gc1", 2]
+    assert g_draft["50"]["class_type"] == "YeufonicSaveLatent"
+    assert g_draft["50"]["inputs"]["video_latent"] == ["gc1", 2]
+    assert g_draft["50"]["inputs"]["audio_latent"] == ["38", 1]
+    assert g_draft["50"]["inputs"]["name"] == "ltx-tok-0-s1"
+    assert "40" not in g_draft and "ga2" not in g_draft
+
+    g_up = animation.ltx_upgrade_graph("ltx-tok-0-s1.pt", "start.png", "prompt", 768, 768, 7, "clip-hq",
+                                       cond_name="c-tok-0", guide_image="portrait.png")
+    assert g_up["6"]["class_type"] == "YeufonicLoadLatent"
+    assert g_up["6"]["inputs"]["name"] == "ltx-tok-0-s1.pt"
+    assert g_up["20"]["class_type"] == "YeufonicLoadCond"
+    assert g_up["40"]["class_type"] == "LTXVLatentUpsampler"
+    assert g_up["40"]["inputs"]["samples"] == ["6", 0]
+    assert g_up["41"]["inputs"]["strength"] == 1.0
+    assert g_up["ga2"]["class_type"] == "LTXVAddLatentGuide"
+    assert g_up["42"]["inputs"]["audio_latent"] == ["6", 1]
+    assert g_up["gc2"]["class_type"] == "LTXVCropGuides"
+    assert g_up["48"]["inputs"]["samples"] == ["gc2", 2]
+    assert "12" not in g_up and "13" not in g_up and "30" not in g_up
+
+
+def test_draft_parts_state_and_upgrade_endpoint(client, monkeypatch):
+    monkeypatch.setitem(jobs.ENGINE.options, "ltx", True)
+    take = make_take()
+    pdir = animation.parts_dir(take["id"], "square-full")
+    pdir.mkdir(parents=True)
+    (pdir / "p000.mp4").write_bytes(b"draft0")
+    (pdir / "p000-s1.pt").write_bytes(b"lat0")
+    (pdir / "p001.mp4").write_bytes(b"draft1")
+    (pdir / "p001-s1.pt").write_bytes(b"lat1")
+    animation.save_parts_plan(take["id"], "square-full", {
+        "format": "square", "length": "full", "quality": "draft", "seconds": 10.0,
+        "parts": [
+            {"index": 0, "at": 0.0, "until": 5.0, "frames": 121, "camera": "story", "new": True,
+             "clip": "p000.mp4", "thumb": "p000.jpg", "latent": "p000-s1.pt", "done": True, "quality": "draft"},
+            {"index": 1, "at": 5.0, "until": 10.0, "frames": 121, "camera": "singer", "new": True,
+             "clip": "p001.mp4", "thumb": "p001.jpg", "latent": "p001-s1.pt", "done": False, "quality": "draft"},
+        ],
+    })
+    st_inc = animation.parts_state(take["id"], "square-full")
+    assert st_inc["can_upgrade"] is False and st_inc["resumable"] is True
+    assert client.post(f"/api/takes/{take['id']}/animation/upgrade", json={"name": "square-full"}).status_code == 409
+
+    # Mark second draft shot done + final draft mp4 written -> upgradeable
+    plan = animation.load_parts_plan(take["id"], "square-full")
+    plan["parts"][1]["done"] = True
+    animation.save_parts_plan(take["id"], "square-full", plan)
+    (animation.folder(take["id"]) / "square-full.mp4").write_bytes(b"draft-full")
+    st_ready = animation.parts_state(take["id"], "square-full")
+    assert st_ready["can_upgrade"] is True and st_ready["has_latents"] is True and st_ready["hq_done"] == 0
+
+    res = client.post(f"/api/takes/{take['id']}/animation/upgrade", json={"name": "square-full"})
+    assert res.status_code == 200
+    job = res.json()["job"]
+    assert job["upgrade_name"] == "square-full" and job["state"] == "queued"
+    assert jobs.QUEUE.get_nowait() == {"kind": "animate", "id": job["id"]}
+    animation.JOBS.pop(job["id"], None)
+
+    # Partial upgrade (shot 0 HQ, shot 1 still Draft) remains upgradeable with hq_done=1
+    plan["upgrading"] = True
+    plan["parts"][0]["quality"] = "standard"
+    animation.save_parts_plan(take["id"], "square-full", plan)
+    st_mid = animation.parts_state(take["id"], "square-full")
+    assert st_mid["can_upgrade"] is True and st_mid["upgrading"] is True and st_mid["hq_done"] == 1
+
+    # All shots HQ -> no longer upgradeable
+    plan["quality"] = "standard"
+    plan.pop("upgrading", None)
+    plan["parts"][1]["quality"] = "standard"
+    animation.save_parts_plan(take["id"], "square-full", plan)
+    st_hq = animation.parts_state(take["id"], "square-full")
+    assert st_hq["can_upgrade"] is False and st_hq["hq_done"] == 2
+    assert client.post(f"/api/takes/{take['id']}/animation/upgrade", json={"name": "square-full"}).status_code == 409
+
+
+def test_storyboard_expression_options_include_neutral():
+    for expr in ("neutral", "heartfelt", "tender", "wistful", "joyful", "playful", "fierce", "brooding"):
+        assert expr in animation.EXPRESSIONS
+        perf, got_expr, frame = animation.performance_of(f"Performance: move, {expr}, mixed framing.")
+        assert (perf, got_expr, frame) == ("move", expr, "mixed")
+        prompt = animation.singer_prompt("hello world", "a singer", expr=expr)
+        assert animation.SINGER_FACES[expr] in prompt
 
 
 def test_state_reports_running_video_job_with_take_id_even_between_shots(client):

@@ -65,7 +65,8 @@ DEFAULTS: dict[str, Any] = {
     # Feed the isolated vocal stem into LTX on singer shots so drums/guitars do not blur lip-sync (full mix is
     # still muxed into the finished video).
     "ltx_vocal_audio": True,
-    # Render quality ("standard": 768p 2-pass with latent upscaler; "fast": 512p 1-pass, ~40% faster).
+    # Render quality ("standard": 768p 2-stage with latent upscaler; "draft": 384p Stage 1 only with saved latents
+    # for 1-click upgrade to High Quality).
     "ltx_quality": "standard",
     # Cut pacing ("quick": per-line cuts; "balanced": 2-line musical phrases; "long": sustained takes).
     "ltx_pacing": "balanced",
@@ -87,16 +88,16 @@ DEFAULTS: dict[str, Any] = {
 # The storyboard's words: what the window offers, and what the plan reads from the text's "Performance:" and
 # "Story shots:" lines (so the text alone says it all, for anyone who writes it by hand).
 PERFORMANCES = ("still", "sway", "move", "dance")
-EXPRESSIONS = ("heartfelt", "tender", "joyful", "fierce")
+EXPRESSIONS = ("neutral", "heartfelt", "tender", "wistful", "joyful", "playful", "fierce", "brooding")
 FRAMINGS = ("close", "waist", "mixed")
 STORY_WHO = ("place", "singer", "people")
 CUTAWAYS = ("none", "some", "many")
-LTX_QUALITIES = ("fast", "standard")
+LTX_QUALITIES = ("draft", "standard")
 LTX_PACINGS = ("quick", "balanced", "long")
 LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
 LTX_TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
 LTX_TRANS_FRAMES = {"cut": 0, "fade": 12, "fadeblack": 12, "fadewhite": 8, "smoothleft": 12, "hblur": 12}
-LTX_FAST_SIZES = {"square": (512, 512), "vertical": (448, 768), "landscape": (768, 448)}
+LTX_DRAFT_SIZES = {"square": (384, 384), "vertical": (288, 512), "landscape": (512, 288)}
 BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
 BOARD_LIGHTS = ("golden", "day", "dawn", "dusk", "night", "neon")
 BOARD_WEATHER = ("clear", "breeze", "mist", "rain", "snow", "storm")
@@ -144,7 +145,10 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
     out["ltx_words"] = raw.get("ltx_words") is not False
     out["ltx_vocal_audio"] = raw.get("ltx_vocal_audio") is not False
-    out["ltx_quality"] = raw.get("ltx_quality") if raw.get("ltx_quality") in LTX_QUALITIES else DEFAULTS["ltx_quality"]
+    q = raw.get("ltx_quality")
+    if q == "fast":
+        q = "draft"
+    out["ltx_quality"] = q if q in LTX_QUALITIES else DEFAULTS["ltx_quality"]
     out["ltx_pacing"] = raw.get("ltx_pacing") if raw.get("ltx_pacing") in LTX_PACINGS else DEFAULTS["ltx_pacing"]
     out["ltx_transition"] = raw.get("ltx_transition") if raw.get("ltx_transition") in LTX_TRANSITIONS else DEFAULTS["ltx_transition"]
     overrides: dict[str, dict[str, Any]] = {}
@@ -596,10 +600,14 @@ SINGER_MOVES = {
 SINGER_FRAMES = {"close": ("head-and-shoulders", "head-and-shoulders"), "waist": ("waist-up", "waist-up"),
                  "mixed": ("head-and-shoulders", "waist-up")}
 SINGER_FACES = {
+    "neutral": "The expression is calm and neutral, relaxed and composed, singing naturally without exaggerated emotion.",
     "heartfelt": "The expression is serious and heartfelt, lost in the song, and does not smile.",
     "tender": "The expression is tender and soft, eyes engaged with the camera, and does not smile.",
+    "wistful": "The expression is wistful and reflective, a distant gaze softened by memory, and does not smile.",
     "joyful": "The expression is joyful and bright, smiling between the lines.",
+    "playful": "The expression is playful and teasing, with a slight smirk and lively eyes.",
     "fierce": "The expression is fierce and intense, singing with force.",
+    "brooding": "The expression is dark and brooding, intense quiet stare, and does not smile.",
 }
 
 
@@ -1134,18 +1142,21 @@ def ltx_batch_encode_graph(items: list[tuple[str, str]]) -> dict[str, Any]:
 
 def ltx_sizes_for(fmt: str, quality: str = "standard") -> tuple[int, int]:
     """Internal LTX diffusion resolution for (format, quality)."""
-    if quality == "fast" and fmt in LTX_FAST_SIZES:
-        return LTX_FAST_SIZES[fmt]
+    if quality in ("draft", "fast") and fmt in LTX_DRAFT_SIZES:
+        return LTX_DRAFT_SIZES[fmt]
     return LTX_SIZES[fmt]
 
 
 def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
               strength: float = 0.68, enhance: bool = False, words_only: bool = False,
               quality: str = "standard", cond_name: str | None = None,
-              guide_image: str | None = None, guide_strength: float = 0.85) -> dict[str, Any]:
+              guide_image: str | None = None, guide_strength: float = 0.85,
+              save_latent: str | None = None) -> dict[str, Any]:
     """LTX-2.5 from a picture and a stretch of audio.
-    - `quality="standard"`: half-size pass + x2 latent upscaler + 3-step refining pass.
-    - `quality="fast"`: single-pass diffusion directly at (width, height), skipping Stage 2 (~40% faster).
+    - `quality="standard"`: half-size Stage 1 + x2 latent upscaler + 3-step high-res Stage 2.
+    - `quality="draft"`: Stage 1 only at (width, height) = half of LTX_SIZES (~3-4x faster, lowest GPU load);
+      when `save_latent` is given, also writes the Stage-1 video + audio latents via YeufonicSaveLatent so the
+      approved Draft can be upgraded 1-to-1 to High Quality with `ltx_upgrade_graph`.
     - `cond_name`: loads pre-encoded prompt conditioning via YeufonicLoadCond (zero text-encoder VRAM!).
     - `guide_image`: attaches a clean visual reference latent at `latent_idx=-1` (before frame 0) via
       LTXVAddLatentGuide and strips it with LTXVCropGuides so chained singer shots stay locked to the portrait's
@@ -1153,15 +1164,15 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
     f = LTX_FILES
     use_img = bool(image and not words_only)
     use_guide = bool(use_img and guide_image)
-    fast = quality == "fast"
-    s1_w, s1_h = (width, height) if fast else (width // 2, height // 2)
+    draft = quality in ("draft", "fast")
+    s1_w, s1_h = (width, height) if draft else (width // 2, height // 2)
     g: dict[str, tuple[str, dict[str, Any]]] = {
         "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
         "2": ("VAELoader", {"vae_name": f["vae"]}),
         "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
         "12": ("LoadAudio", {"audio": audio}),
         "13": ("LTXVAudioVAEEncode", {"audio": ["12", 0], "audio_vae": ["4", 0]}),
-        "14": ("SolidMask", {"value": 0.0, "width": width, "height": height}),
+        "14": ("SolidMask", {"value": 0.0, "width": s1_w, "height": s1_h}),
         "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
         "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
         "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
@@ -1184,7 +1195,7 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         g["10"] = ("LoadImage", {"image": image})
         g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
         g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
-                                             "strength": max(strength, 0.85) if fast else strength, "bypass": False})
+                                             "strength": strength, "bypass": False})
 
     if use_guide:
         g["g0"] = ("LoadImage", {"image": guide_image})
@@ -1207,7 +1218,13 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
                                          "video_cfg": 1.0, "audio_cfg": 1.0})
         s1_video_out = ["38", 0]
 
-    if fast:
+    if draft:
+        if save_latent:
+            g["50"] = ("YeufonicSaveLatent", {
+                "video_latent": s1_video_out,
+                "audio_latent": ["38", 1],
+                "name": save_latent,
+            })
         g["48"] = ("VAEDecodeTiled", {"samples": s1_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
                                       "temporal_size": 64, "temporal_overlap": 16})
     else:
@@ -1242,6 +1259,68 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         g["47"] = ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]})
         g["48"] = ("VAEDecodeTiled", {"samples": s2_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
                                       "temporal_size": 64, "temporal_overlap": 16})
+    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+
+
+def ltx_upgrade_graph(latent_file: str, image: str | None, prompt: str, width: int, height: int, seed: int, name: str,
+                      words_only: bool = False, cond_name: str | None = None,
+                      guide_image: str | None = None, guide_strength: float = 0.85) -> dict[str, Any]:
+    """Stage-2-only LTX-2.5 upgrade graph: loads a shot's saved Stage-1 video + audio latents from `latent_file`,
+    applies the x2 spatial latent upscaler, anchors the crisp full-resolution starting frame and optional portrait
+    guide, runs the 3 high-res refining steps, and decodes the 768p clip without re-running Stage 1."""
+    f = LTX_FILES
+    use_img = bool(image and not words_only)
+    use_guide = bool(use_img and guide_image)
+    g: dict[str, tuple[str, dict[str, Any]]] = {
+        "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
+        "2": ("VAELoader", {"vae_name": f["vae"]}),
+        "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
+        "6": ("YeufonicLoadLatent", {"name": latent_file}),
+        "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
+        "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
+        "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
+        "40": ("LTXVLatentUpsampler", {"samples": ["6", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
+        "44": ("RandomNoise", {"noise_seed": seed + 1}),
+        "45": ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"}),
+        "46": ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
+                                         "sigmas": ["45", 0], "latent_image": ["42", 0]}),
+        "47": ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]}),
+        "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
+    }
+    if cond_name:
+        g["20"] = ("YeufonicLoadCond", {"name": cond_name})
+    else:
+        g["3"] = ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"})
+        g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
+
+    if use_img:
+        g["10"] = ("LoadImage", {"image": image})
+        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+        g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
+                                             "strength": 1.0, "bypass": False})
+
+    if use_guide:
+        g["g0"] = ("LoadImage", {"image": guide_image})
+        g["g4"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"})
+        g["g5"] = ("LTXVPreprocess", {"image": ["g4", 0], "img_compression": 18})
+        g["g6"] = ("VAEEncode", {"pixels": ["g5", 0], "vae": ["2", 0]})
+        g["ga2"] = ("LTXVAddLatentGuide", {
+            "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
+            "latent": ["41", 0], "guiding_latent": ["g6", 0],
+            "latent_idx": -1, "strength": min(0.80, float(guide_strength)),
+        })
+        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["ga2", 2], "audio_latent": ["6", 1]})
+        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga2", 0], "negative": ["ga2", 1],
+                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        g["gc2"] = ("LTXVCropGuides", {"positive": ["ga2", 0], "negative": ["ga2", 1], "latent": ["47", 0]})
+        s2_video_out = ["gc2", 2]
+    else:
+        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["6", 1]})
+        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                         "video_cfg": 1.0, "audio_cfg": 1.0})
+        s2_video_out = ["47", 0]
+    g["48"] = ("VAEDecodeTiled", {"samples": s2_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                  "temporal_size": 64, "temporal_overlap": 16})
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
@@ -1290,10 +1369,15 @@ def renders(take_id: str) -> list[dict[str, Any]]:
         except (OSError, ValueError):
             meta = {}
         st = mp4.stat()
+        eng_q = (meta.get("engine") or {}).get("quality")
+        render_q = "draft" if eng_q in ("draft", "fast") else eng_q
+        cur_cmp = {k: v for k, v in current.items() if k != "ltx_quality"}
+        meta_s = meta.get("settings")
+        meta_cmp = {k: v for k, v in meta_s.items() if k != "ltx_quality"} if isinstance(meta_s, dict) else meta_s
         out.append({"name": mp4.stem, "format": meta.get("format"), "length": meta.get("length"),
                     "seconds": meta.get("seconds"), "start": meta.get("start"), "bytes": st.st_size,
-                    "made": int(st.st_mtime), "v": st.st_mtime_ns,
-                    "stale_picture": meta.get("stamp") != stamp, "stale_settings": meta.get("settings") != current})
+                    "made": int(st.st_mtime), "v": st.st_mtime_ns, "quality": render_q,
+                    "stale_picture": meta.get("stamp") != stamp, "stale_settings": meta_cmp != cur_cmp})
     out.sort(key=lambda r: r["made"], reverse=True)
     return out
 
@@ -1367,16 +1451,28 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
     if not data:
         return None
     d = parts_dir(take_id, name)
+    plan_q = "draft" if data.get("quality") in ("draft", "fast") else "standard"
+    upgrading = bool(data.get("upgrading"))
     items = []
     done_count = 0
+    hq_done = 0
+    latents_ready = 0
     for idx, p in enumerate(data.get("parts") or []):
         clip_path = d / (p.get("clip") or f"p{idx:03d}.mp4")
         thumb_path = d / (p.get("thumb") or f"p{idx:03d}.jpg")
+        latent_path = d / (p.get("latent") or f"p{idx:03d}-s1.pt")
         has_clip = clip_path.is_file() and clip_path.stat().st_size > 0
         has_thumb = thumb_path.is_file() and thumb_path.stat().st_size > 0
+        has_latent = latent_path.is_file() and latent_path.stat().st_size > 0
         is_done = bool(p.get("done")) and has_clip
+        raw_pq = p.get("quality")
+        part_q = "draft" if raw_pq in ("draft", "fast") else (raw_pq or plan_q)
         if is_done:
             done_count += 1
+            if part_q == "standard":
+                hq_done += 1
+            if has_latent:
+                latents_ready += 1
         items.append({
             "index": idx,
             "at": p.get("at", 0.0),
@@ -1388,12 +1484,15 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "prompt": p.get("prompt") or "",
             "enhanced": p.get("enhanced") or "",
             "done": is_done,
+            "quality": part_q,
             "has_clip": has_clip,
             "has_thumb": has_thumb,
+            "has_latent": has_latent,
             "v": clip_path.stat().st_mtime_ns if has_clip else 0,
         })
     total = len(items)
     mp4_exists = (folder(take_id) / f"{name}.mp4").is_file()
+    can_upgrade = total > 0 and done_count == total and (plan_q == "draft" or upgrading) and hq_done < total
     return {
         "name": name,
         "format": data.get("format"),
@@ -1401,12 +1500,16 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "start": data.get("start", 0.0),
         "seconds": data.get("seconds", 0.0),
         "done": done_count,
+        "hq_done": hq_done,
         "total": total,
         "complete": total > 0 and done_count == total and mp4_exists,
         "resumable": total > 0 and done_count > 0 and not (done_count == total and mp4_exists),
+        "can_upgrade": can_upgrade,
+        "upgrading": upgrading,
+        "has_latents": total > 0 and latents_ready == total,
         "vocal_isolated": bool(data.get("vocal_isolated")),
         "beat_locked": bool(data.get("beat_locked")),
-        "quality": data.get("quality") or "standard",
+        "quality": plan_q,
         "transition": data.get("transition") or "cut",
         "sync_source": data.get("sync_source") or "none",
         "updated": data.get("updated") or 0,
@@ -1431,10 +1534,12 @@ def estimate_ltx(parts_count: int, quality: str = "standard", enhance: bool = Fa
                  cond_cached: bool = False) -> dict[str, int]:
     """Rough render-time estimate in seconds calibrated for a 16 GB GPU."""
     n = max(0, int(parts_count))
-    if quality == "fast":
-        lo_per, hi_per = (28, 38) if cond_cached else (42, 55)
+    if quality in ("draft", "fast"):
+        lo_per, hi_per = (15, 22) if cond_cached else (28, 38)
+    elif quality == "upgrade":
+        lo_per, hi_per = (32, 44) if cond_cached else (45, 58)
     else:
-        lo_per, hi_per = (46, 60) if cond_cached else (65, 82)
+        lo_per, hi_per = (46, 62) if cond_cached else (65, 82)
     extra = (20 if cond_cached and n > 1 else 0) + (n * 3 if enhance else 0)
     return {"parts": n, "seconds_low": n * lo_per + extra, "seconds_high": n * hi_per + extra}
 
@@ -1450,7 +1555,7 @@ def forget_take(take_id: str) -> None:
 def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
             settings: dict, resume: bool = False, reroll_name: str | None = None,
             reroll_index: int | None = None, reroll_prompt: str | None = None,
-            shot_seconds: float | None = None) -> dict[str, Any]:
+            shot_seconds: float | None = None, upgrade_name: str | None = None) -> dict[str, Any]:
     now = time.time()
     for jid, old in list(JOBS.items()):
         if old.get("finished") and now - old["finished"] > JOB_KEEP:
@@ -1458,8 +1563,8 @@ def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds:
     job = {"id": uuid.uuid4().hex[:12], "take_id": take_id, "preview": preview, "format": fmt, "length": length,
            "clip_seconds": clip_seconds, "shot_seconds": shot_seconds, "start": start, "settings": settings,
            "resume": bool(resume), "reroll_name": reroll_name, "reroll_index": reroll_index,
-           "reroll_prompt": reroll_prompt, "state": "queued", "progress": 0.0, "error": None,
-           "created": now, "finished": None, "result": None}
+           "reroll_prompt": reroll_prompt, "upgrade_name": upgrade_name, "state": "queued", "progress": 0.0,
+           "error": None, "created": now, "finished": None, "result": None}
     JOBS[job["id"]] = job
     return job
 

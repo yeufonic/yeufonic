@@ -472,3 +472,24 @@ const wkCode = fs.readFileSync({json.dumps(str(worklet_path))}, 'utf8');
     assert got["remIn"] > 100.0 and got["remOut"] < 0.01, f"Live worklet spot gating failed: {got}"
 
 
+def test_refine_playback_norm_and_wasm_rack_routing():
+    """Verify refine.js matches normalised take loudness (with transparent -1 dBFS peak guard),
+    applies player volume/mute AFTER the mastering rack, and initializes the Rust WASM strip
+    when 'Through the mastering' is enabled."""
+    from pathlib import Path
+    js_path = Path(__file__).resolve().parent.parent / "app" / "static" / "refine.js"
+    code = js_path.read_text(encoding="utf-8")
+    assert "function normPlaybackDb()" in code
+    assert "function makeNormGuardCurve()" in code
+    assert "R.outVol = R.ctx.createGain()" in code
+    assert "R.normOut.connect(graph.inputNode)" in code
+    assert "graph.outputNode.connect(R.outVol)" in code
+    assert "graph.chain.ensureWasmStrip(settings, false, false)" in code
+    assert "volEl.addEventListener('input'" in code
+    assert "muteEl.addEventListener('click'" in code
+    assert "function handoffToMain(take, at)" in code
+    assert "handoffToMain(handoffTake, handoffAt)" in code
+    assert "close({ stopPlayback: true })" in code
+
+
+

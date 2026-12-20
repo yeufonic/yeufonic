@@ -8,6 +8,7 @@
 pub mod comp;
 pub mod echo;
 pub mod eq;
+pub mod gate;
 pub mod imager;
 pub mod limiter;
 pub mod lufs;
@@ -18,6 +19,7 @@ pub mod reverb;
 use comp::Comp76;
 use echo::Echo501;
 use eq::{EqEngine, FilterKind};
+use gate::GateDenoiser;
 use imager::Imager2420;
 use limiter::Limiter670;
 use lufs::LufsMeter;
@@ -887,8 +889,9 @@ pub struct StripDsp {
     tmp_r: [f32; MAX_BLOCK_FRAMES],
     out_l: [f32; MAX_BLOCK_FRAMES],
     out_r: [f32; MAX_BLOCK_FRAMES],
-    /// [lim_gr, tp_l, tp_r, lufs_m, lufs_s, lufs_i, comp_gr, echo_lvl_db, rev_duck_db]
-    meters: [f32; 9],
+    /// [lim_gr, tp_l, tp_r, lufs_m, lufs_s, lufs_i, comp_gr, echo_lvl_db, rev_duck_db, gate_gr_db, denoise_gr_db, gate_state]
+    meters: [f32; 12],
+    gate: GateDenoiser,
     eq: EqEngine,
     comp: Comp76,
     echo: Echo501,
@@ -908,7 +911,10 @@ impl StripDsp {
             tmp_r: [0.0; MAX_BLOCK_FRAMES],
             out_l: [0.0; MAX_BLOCK_FRAMES],
             out_r: [0.0; MAX_BLOCK_FRAMES],
-            meters: [0.0, -120.0, -120.0, -120.0, -120.0, -120.0, 0.0, -60.0, 0.0],
+            meters: [
+                0.0, -120.0, -120.0, -120.0, -120.0, -120.0, 0.0, -60.0, 0.0, 0.0, 0.0, 2.0,
+            ],
+            gate: GateDenoiser::new(sample_rate),
             eq: EqEngine::new(sample_rate),
             comp: Comp76::new(sample_rate),
             echo: Echo501::new(sample_rate),
@@ -921,6 +927,7 @@ impl StripDsp {
     }
 
     pub fn reset(&mut self) {
+        self.gate.reset();
         self.eq.reset();
         self.comp.reset();
         self.echo.reset();
@@ -928,7 +935,9 @@ impl StripDsp {
         self.reverb.reset();
         self.limiter.reset();
         self.lufs.reset();
-        self.meters = [0.0, -120.0, -120.0, -120.0, -120.0, -120.0, 0.0, -60.0, 0.0];
+        self.meters = [
+            0.0, -120.0, -120.0, -120.0, -120.0, -120.0, 0.0, -60.0, 0.0, 0.0, 0.0, 2.0,
+        ];
     }
 
     pub fn reset_meters(&mut self) {
@@ -942,9 +951,12 @@ impl StripDsp {
 
     pub fn process(&mut self, frames: usize) {
         let n = frames.min(MAX_BLOCK_FRAMES);
-        // 1. 1073 EQ + 7-Band PEQ (in -> tmp)
+        // 0. DS-201 Noise Suppressor & Gate / Expander (in -> out)
+        self.gate
+            .process(&self.in_l, &self.in_r, &mut self.out_l, &mut self.out_r, n);
+        // 1. 1073 EQ + 7-Band PEQ (out -> tmp)
         self.eq
-            .process(&self.in_l, &self.in_r, &mut self.tmp_l, &mut self.tmp_r, n);
+            .process(&self.out_l, &self.out_r, &mut self.tmp_l, &mut self.tmp_r, n);
         // 2. 76-LN FET Compressor (tmp -> out)
         self.comp
             .process(&self.tmp_l, &self.tmp_r, &mut self.out_l, &mut self.out_r, n);
@@ -981,6 +993,9 @@ impl StripDsp {
         self.meters[6] = self.comp.gr_db();
         self.meters[7] = self.echo.level_db();
         self.meters[8] = self.reverb.duck_db();
+        self.meters[9] = self.gate.gate_gr_db();
+        self.meters[10] = self.gate.denoise_gr_db();
+        self.meters[11] = self.gate.gate_state();
     }
 }
 
@@ -1065,6 +1080,53 @@ pub unsafe extern "C" fn strip_latency_samples(ptr: *mut StripDsp) -> u32 {
         }
     } else {
         0
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn strip_set_gate(
+    ptr: *mut StripDsp,
+    enabled: i32,
+    denoise_on: i32,
+    denoise_amount: f32,
+    denoise_floor_db: f32,
+    denoise_focus: i32,
+    gate_on: i32,
+    gate_mode: i32,
+    threshold_db: f32,
+    range_db: f32,
+    ratio: f32,
+    hysteresis_db: f32,
+    attack_sec: f32,
+    hold_sec: f32,
+    release_sec: f32,
+    sc_hpf_hz: f32,
+    sc_lpf_hz: f32,
+    sc_listen: i32,
+    snap: i32,
+) {
+    if let Some(eng) = ptr.as_mut() {
+        eng.gate.set_params(
+            enabled != 0,
+            denoise_on != 0,
+            denoise_amount,
+            denoise_floor_db,
+            denoise_focus,
+            gate_on != 0,
+            gate_mode,
+            threshold_db,
+            range_db,
+            ratio,
+            hysteresis_db,
+            attack_sec,
+            hold_sec,
+            release_sec,
+            sc_hpf_hz,
+            sc_lpf_hz,
+            sc_listen != 0,
+            snap != 0,
+        );
     }
 }
 
@@ -1687,6 +1749,10 @@ mod tests {
         let mut s = StripDsp::new(sr);
         // Without limiter running, latency is 0 and signal passes cleanly
         assert_eq!(if s.run_limiter { s.limiter.latency_samples() } else { 0 }, 0);
+        s.gate.set_params(
+            true, true, 0.4, -52.0, 1, true, 0, -40.0, -24.0, 3.0, 4.0, 0.002, 0.04, 0.15, 80.0,
+            12000.0, false, true,
+        );
         s.eq.set_1073(true, 40.0, 60.0, 2.0, 1600.0, 0.0, 2.0, false, 0.0, true);
         s.comp.set_params(true, -18.0, 4.0, 6.0, 0.005, 0.15, 2.0, 1.0, true);
         s.echo.set_params(

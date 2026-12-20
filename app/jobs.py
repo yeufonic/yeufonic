@@ -2589,6 +2589,17 @@ def can_ltx_guide() -> bool:
     return bool((getattr(ENGINE, "options", None) or {}).get("ltx_guide"))
 
 
+def can_ltx_latent_cache() -> bool:
+    """Whether the engine supports YeufonicSaveLatent/YeufonicLoadLatent for Draft -> High Quality Stage-2 upgrade."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("ltx_latent_cache"))
+
+
+def _norm_ltx_quality(q: str | None) -> str:
+    if q in ("draft", "fast"):
+        return "draft"
+    return "standard"
+
+
 async def generate_portrait_to_pool(prompt: str) -> tuple[str, str]:
     """Draw a singer portrait directly into the shared uploads pool (never touching any take's album cover).
     Uses the configured local FLUX/FIBO drawer or external image drawer."""
@@ -3018,13 +3029,16 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
             img_strength = 0.82 if not part.get("new", True) else 0.72
     else:
         img_strength = 0.72
+    quality = _norm_ltx_quality(quality)
+    save_lat = f"ltx-{token}-{idx}-s1" if (quality == "draft" and can_ltx_latent_cache()) else None
     active_guide = guide_image if (guide_image and can_ltx_guide()) else None
     if active_guide:
         log.info("animation %s part %d: anchoring chained singer shot to portrait guide (strength=%.2f)",
                  job_id, idx + 1, img_strength)
     graph = animation.ltx_graph(image_name, audio, use_prompt, w, h, int(part["frames"]), int(part["seed"]),
                                 f"ltx-{token}-{idx}", strength=img_strength, words_only=words_only,
-                                quality=quality, cond_name=cond_name, guide_image=active_guide)
+                                quality=quality, cond_name=cond_name, guide_image=active_guide,
+                                save_latent=save_lat)
     job["stage"] = f"Making shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Making the video"
     job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
     job["target_name"] = name
@@ -3058,6 +3072,17 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
     end_tmp.replace(end_dest)
     _drop_engine_output(video)
     _drop_engine_output(end_frame)
+    if save_lat:
+        lat_outs = _outputs_of(result, ("YeufonicSaveLatent",))
+        lat_item = next((o["latents"][0] for o in lat_outs if o.get("latents")), None)
+        if lat_item:
+            lat_name = part.get("latent") or f"p{idx:03d}-s1.pt"
+            lat_dest = pdir / lat_name
+            lat_tmp = lat_dest.with_suffix(".part.pt")
+            await ENGINE.download(lat_item, lat_tmp)
+            lat_tmp.replace(lat_dest)
+            _drop_engine_output(lat_item)
+            part["latent"] = lat_name
     # Sanity-check frame count against plan so any unexpected drift is immediately visible in logs.
     try:
         probe = await asyncio.to_thread(
@@ -3089,7 +3114,88 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
         play_tmp.unlink(missing_ok=True)
     await asyncio.to_thread(_make_shot_thumb, clip_dest, pdir / part["thumb"])
     part["done"] = True
+    part["quality"] = quality
     part["vocal_isolated"] = use_vocal
+    animation.save_parts_plan(take_id, name, state)
+    return clip_dest
+
+
+async def _upgrade_single_ltx_part(take_id: str, name: str, state: dict, idx: int, settings: dict,
+                                   staged: Path, vocal_path: Path | None, pdir: Path, work: Path, token: str,
+                                   w: int, h: int, job: dict, image_name: str | None,
+                                   total_work: int, work_pos: int, cond_name: str | None = None,
+                                   guide_image: str | None = None) -> Path:
+    """Upgrade one Draft shot to High Quality (768p) using its saved Stage-1 latent (Stage 2 only).
+    Falls back cleanly to a full Standard render with the exact same seed/prompt if no Stage-1 latent exists."""
+    job_id = job["id"]
+    part = state["parts"][idx]
+    latent_path = pdir / (part.get("latent") or f"p{idx:03d}-s1.pt")
+    if not (latent_path.is_file() and latent_path.stat().st_size > 0 and can_ltx_latent_cache()):
+        log.info("animation %s part %d: no Stage-1 latent available, rendering full High Quality with same seed",
+                 job_id, idx + 1)
+        return await _render_single_ltx_part(
+            take_id, name, state, idx, settings, staged, vocal_path, pdir, work, token,
+            w, h, job, image_name, total_work, work_pos,
+            quality="standard", cond_name=cond_name, guide_image=guide_image,
+        )
+
+    seconds = part["frames"] / animation.LTX_FPS
+    latent_file = await _upload(latent_path, f"ltx-{token}-{idx}-s1.pt")
+    use_prompt = (part.get("enhanced") or "").strip() or part["prompt"]
+    words_only = part.get("picture") == "none" or not image_name
+    active_guide = guide_image if (guide_image and can_ltx_guide()) else None
+    graph = animation.ltx_upgrade_graph(
+        latent_file, image_name, use_prompt, w, h, int(part["seed"]), f"ltx-{token}-hq-{idx}",
+        words_only=words_only, cond_name=cond_name, guide_image=active_guide,
+    )
+    job["stage"] = f"Upgrading shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Upgrading to High Quality"
+    job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
+    job["target_name"] = name
+
+    async def watch() -> None:
+        while True:
+            await asyncio.sleep(0.7)
+            rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
+            frac = rec.get("frac") or 0.0
+            job["progress"] = round(0.05 + 0.89 * (work_pos + min(frac, 1.0)) / max(1, total_work), 3)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        result = await _run_ltx_part_with_retry(job_id, graph)
+    finally:
+        watcher.cancel()
+    outs = _outputs_of(result, ("YeufonicSaveClip",))
+    video = next((o["videos"][0] for o in outs if o.get("videos")), None)
+    end_frame = next((o["images"][0] for o in outs if o.get("images")), None)
+    if not video or not end_frame:
+        raise RuntimeError("the engine made no video")
+    pdir.mkdir(parents=True, exist_ok=True)
+    clip_dest = pdir / part["clip"]
+    clip_tmp = clip_dest.with_suffix(".part.mp4")
+    end_dest = pdir / part["end_frame"]
+    end_tmp = end_dest.with_suffix(".part.png")
+    await ENGINE.download(video, clip_tmp)
+    await ENGINE.download(end_frame, end_tmp)
+    clip_tmp.replace(clip_dest)
+    end_tmp.replace(end_dest)
+    _drop_engine_output(video)
+    _drop_engine_output(end_frame)
+    play_dest = pdir / f"p{idx:03d}-play.mp4"
+    play_tmp = pdir / f"p{idx:03d}-play.part.mp4"
+    mux = await asyncio.to_thread(
+        subprocess.run,
+        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_dest), "-ss", f"{part['audio_at']:.3f}",
+         "-t", f"{seconds + 0.25:.3f}", "-i", str(staged), "-map", "0:v:0", "-map", "1:a:0",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(play_tmp)],
+        capture_output=True, timeout=60,
+    )
+    if mux.returncode == 0 and play_tmp.is_file() and play_tmp.stat().st_size > 0:
+        play_tmp.replace(play_dest)
+    else:
+        play_tmp.unlink(missing_ok=True)
+    await asyncio.to_thread(_make_shot_thumb, clip_dest, pdir / part["thumb"])
+    part["done"] = True
+    part["quality"] = "standard"
     animation.save_parts_plan(take_id, name, state)
     return clip_dest
 
@@ -3103,7 +3209,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     settings = job["settings"]
     name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
     pdir = animation.parts_dir(take_id, name)
-    quality = settings.get("ltx_quality") if settings.get("ltx_quality") in animation.LTX_QUALITIES else "standard"
+    quality = _norm_ltx_quality(settings.get("ltx_quality"))
     transition = settings.get("ltx_transition") if settings.get("ltx_transition") in animation.LTX_TRANSITIONS else "cut"
     out_w, out_h = animation.FORMATS[job["format"]]
     enhance = bool(settings.get("ltx_enhance")) and artwork.gemma_ready()
@@ -3123,7 +3229,7 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
 
     if resumed is not None:
         state = resumed
-        quality = state.get("quality") or quality
+        quality = _norm_ltx_quality(state.get("quality") or quality)
         transition = state.get("transition") or transition
         start = float(state.get("start") or 0.0)
         length = float(state.get("seconds") or 0.0)
@@ -3167,10 +3273,12 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                 "index": i,
                 "seed": seed + i,
                 "done": False,
+                "quality": quality,
                 "enhanced": "",
                 "clip": f"p{i:03d}.mp4",
                 "end_frame": f"p{i:03d}-end.png",
                 "thumb": f"p{i:03d}.jpg",
+                "latent": f"p{i:03d}-s1.pt",
             })
         animation.delete_parts(take_id, name)
         state = {
@@ -3334,13 +3442,13 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
 
     settings = job["settings"]
     fmt = state.get("format") or job["format"]
-    quality = state.get("quality") or settings.get("ltx_quality") or "standard"
+    part = plan[idx]
+    quality = _norm_ltx_quality(part.get("quality") or state.get("quality") or settings.get("ltx_quality"))
     job["format"] = fmt
     job["length"] = "clip" if state.get("length") == "clip" else "full"
     job["preview"] = state.get("length") == "preview"
     w, h = animation.ltx_sizes_for(fmt, quality)
     out_w, out_h = animation.FORMATS[fmt]
-    part = plan[idx]
     if job.get("reroll_prompt") is not None:
         cleaned = " ".join(str(job["reroll_prompt"]).split())[:2000]
         if cleaned:
@@ -3388,6 +3496,160 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
     await asyncio.to_thread(_concat_ltx_clips, clips, plan, out_w, out_h, length, silent)
     return silent, {"start": start, "length": length, "parts": len(plan), "seed": state.get("seed"),
                     "model": "ltx-2.5", "quality": quality, "transition": state.get("transition") or "cut",
+                    "beat_locked": bool(state.get("beat_locked")), "enhanced": bool(state.get("enhanced")),
+                    "vocal_isolated": bool(state.get("vocal_isolated") or vocal_path),
+                    "sync_source": state.get("sync_source") or "none",
+                    "plan": [{k: p[k] for k in ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced") if k in p}
+                             for p in plan]}
+
+
+async def _ltx_upgrade(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict]:
+    """Upgrade a completed Draft LTX video to High Quality (768p) using each shot's saved Stage-1 latent
+    (Stage 2 only: x2 upscaler + 3-step high-res refine).  Resumes cleanly if interrupted mid-upgrade."""
+    take_id, job_id = take["id"], job["id"]
+    name = job["upgrade_name"]
+    state = animation.load_parts_plan(take_id, name)
+    if not state or not state.get("parts"):
+        raise RuntimeError("saved draft shots for this video were not found")
+    pdir = animation.parts_dir(take_id, name)
+    plan = state["parts"]
+    for idx, p in enumerate(plan):
+        if not (p.get("done") and (pdir / p["clip"]).is_file()):
+            raise RuntimeError("finish all draft shots before upgrading to high quality")
+
+    settings = job["settings"]
+    fmt = state.get("format") or job["format"]
+    job["format"] = fmt
+    job["length"] = "clip" if state.get("length") == "clip" else "full"
+    job["preview"] = state.get("length") == "preview"
+    w, h = animation.ltx_sizes_for(fmt, "standard")
+    out_w, out_h = animation.FORMATS[fmt]
+
+    state["upgrading"] = True
+    animation.save_parts_plan(take_id, name, state)
+
+    todo_indices = [
+        i for i, p in enumerate(plan)
+        if not (p.get("quality") == "standard" and (pdir / p["clip"]).is_file())
+    ]
+    needs_fallback_vocal = any(
+        plan[i].get("camera") == "singer"
+        and not (
+            (pdir / (plan[i].get("latent") or f"p{i:03d}-s1.pt")).is_file()
+            and can_ltx_latent_cache()
+        )
+        for i in todo_indices
+    )
+    vocal_path = await _resolve_ltx_vocal(take, staged, job) if needs_fallback_vocal else None
+    cond_map = await _batch_encode_ltx_conds(plan, todo_indices, token, job)
+
+    has_singer_pic = bool(settings.get("ltx_singer"))
+    first_singer_idx = next((idx for idx, p in enumerate(plan) if p.get("picture") == "singer"), None)
+    singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
+    singer_cycle = 0
+    uploaded_pics: dict[str, str] = {}
+
+    async def _get_singer_portrait() -> str:
+        if "singer" not in uploaded_pics:
+            uploaded_pics["singer"] = await _crop_upload_picture(
+                take_id, settings, "singer", w, h, work, f"ltx-{token}-hq-singer"
+            )
+        return uploaded_pics["singer"]
+
+    todo_set = set(todo_indices)
+    total_work = max(1, len(todo_indices))
+    work_pos = 0
+    clips: list[Path] = []
+
+    try:
+        for i, part in enumerate(plan):
+            if job_id in CANCELLED:
+                raise RuntimeError("cancelled")
+            clip_path = pdir / part["clip"]
+            if i not in todo_set:
+                if not has_singer_pic and part.get("new") and part.get("picture") == "singer" and i != first_singer_idx:
+                    singer_cycle += 1
+                clips.append(clip_path)
+                continue
+
+            recapture_singer_refs = False
+            image_name: str | None = None
+            guide_image: str | None = None
+            if part.get("picture") == "none":
+                image_name = None
+            elif part.get("new", True) and part.get("picture") == "singer":
+                if has_singer_pic:
+                    image_name = await _get_singer_portrait()
+                elif i == first_singer_idx or not singer_refs:
+                    image_name = await _get_singer_portrait()
+                    recapture_singer_refs = True
+                else:
+                    ref_file = singer_refs[singer_cycle % len(singer_refs)]
+                    singer_cycle += 1
+                    rkey = f"ref:{ref_file.name}"
+                    if rkey not in uploaded_pics:
+                        uploaded_pics[rkey] = await _upload(ref_file, f"ltx-{token}-hq-{ref_file.name}")
+                    image_name = uploaded_pics[rkey]
+            elif not part.get("new", True) and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
+                image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-hq-l{i}.png")
+                if part.get("camera") == "singer":
+                    if has_singer_pic:
+                        guide_image = await _get_singer_portrait()
+                    elif singer_refs:
+                        rkey = f"ref:{singer_refs[0].name}"
+                        if rkey not in uploaded_pics:
+                            uploaded_pics[rkey] = await _upload(singer_refs[0], f"ltx-{token}-hq-{singer_refs[0].name}")
+                        guide_image = uploaded_pics[rkey]
+            else:
+                pic_spec = part.get("picture") if part.get("new", True) else None
+                cache_key = f"{pic_spec}"
+                if cache_key not in uploaded_pics:
+                    uploaded_pics[cache_key] = await _crop_upload_picture(
+                        take_id, settings, pic_spec, w, h, work, f"ltx-{token}-hq-s{len(uploaded_pics)}"
+                    )
+                image_name = uploaded_pics[cache_key]
+
+            clip_dest = await _upgrade_single_ltx_part(
+                take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
+                w, h, job, image_name, total_work, work_pos,
+                cond_name=cond_map.get(i), guide_image=guide_image,
+            )
+            work_pos += 1
+            clips.append(clip_dest)
+            if recapture_singer_refs:
+                seconds_made = part["frames"] / animation.LTX_FPS
+                sample_at = [max(1.5, seconds_made * frac) for frac in (0.60, 0.78, 0.92) if seconds_made * frac < seconds_made - 0.15]
+                new_refs: list[Path] = []
+                for k, at in enumerate(sample_at):
+                    grab = pdir / f"singer-ref-{k}.png"
+                    done = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}",
+                                                                    "-i", str(clip_dest), "-frames:v", "1", str(grab)],
+                                                   capture_output=True, timeout=60)
+                    if done.returncode == 0 and grab.is_file() and grab.stat().st_size > 0:
+                        new_refs.append(grab)
+                if new_refs:
+                    singer_refs = new_refs
+                    for rk in [k for k in uploaded_pics if k.startswith("ref:")]:
+                        uploaded_pics.pop(rk, None)
+                    log.info("animation %s: refreshed %d high-res singer reference frame(s) from upgraded part %d",
+                             job_id, len(singer_refs), i + 1)
+    finally:
+        if cond_map:
+            _cleanup_cond_cache(token)
+
+    state["quality"] = "standard"
+    state.pop("upgrading", None)
+    animation.save_parts_plan(take_id, name, state)
+
+    job["stage"] = "Adding the sound"
+    job["active_part"] = None
+    start = float(state.get("start") or 0.0)
+    length = float(state.get("seconds") or 0.0)
+    silent = work / "silent.mp4"
+    await asyncio.to_thread(_concat_ltx_clips, clips, plan, out_w, out_h, length, silent)
+    return silent, {"start": start, "length": length, "parts": len(plan), "seed": state.get("seed"),
+                    "model": "ltx-2.5", "quality": "standard", "upgraded": True,
+                    "transition": state.get("transition") or "cut",
                     "beat_locked": bool(state.get("beat_locked")), "enhanced": bool(state.get("enhanced")),
                     "vocal_isolated": bool(state.get("vocal_isolated") or vocal_path),
                     "sync_source": state.get("sync_source") or "none",
@@ -3452,7 +3714,10 @@ async def run_animation(job_id: str) -> None:
         await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", take["audio_path"], "-vn",
                                                  "-map_metadata", "-1", "-c:a", "flac", str(staged)],
                                 check=True, capture_output=True, timeout=600)
-        if job.get("reroll_name") and job.get("reroll_index") is not None:
+        if job.get("upgrade_name"):
+            silent, made = await _ltx_upgrade(job, dict(take), staged, work, token)
+            name = job["upgrade_name"]
+        elif job.get("reroll_name") and job.get("reroll_index") is not None:
             silent, made = await _ltx_reroll(job, dict(take), staged, work, token)
             name = job["reroll_name"]
         elif job["settings"].get("engine") == "ltx":

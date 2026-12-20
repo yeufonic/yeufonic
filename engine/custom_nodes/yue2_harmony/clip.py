@@ -94,6 +94,61 @@ class YeufonicLoadCond:
         return (torch.load(src, map_location="cpu", weights_only=False),)
 
 
+class YeufonicSaveLatent:
+    """Save Stage-1 LTX video + audio LATENT dicts to the output folder so a completed Draft can be upgraded to
+    High Quality (Stage 2 only) with a 1-to-1 match and no repeated Stage-1 compute."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "video_latent": ("LATENT",),
+            "audio_latent": ("LATENT",),
+            "name": ("STRING", {"default": "latent"}),
+        }}
+
+    RETURN_TYPES = ()
+    FUNCTION = "run"
+    OUTPUT_NODE = True
+    CATEGORY = "Yeufonic"
+
+    def run(self, video_latent, audio_latent, name):
+        if not _SAFE_NAME_RE.match(name or ""):
+            raise ValueError(f"invalid latent cache name: {name!r}")
+        out_dir = Path(folder_paths.get_output_directory()) / "yeufonic"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        fname = name if name.endswith(".pt") else f"{name}.pt"
+        dest = out_dir / fname
+        tmp = dest.with_suffix(".pt.tmp")
+        torch.save({"video": _to_cpu(video_latent), "audio": _to_cpu(audio_latent)}, tmp)
+        tmp.replace(dest)
+        return {"ui": {"latents": [{"filename": dest.name, "subfolder": "yeufonic", "type": "output"}]}}
+
+
+class YeufonicLoadLatent:
+    """Load Stage-1 LTX video + audio LATENT dicts uploaded to the ComfyUI input folder for Stage-2 HQ upgrade."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "latent.pt"})}}
+
+    RETURN_TYPES = ("LATENT", "LATENT")
+    RETURN_NAMES = ("video_latent", "audio_latent")
+    FUNCTION = "run"
+    CATEGORY = "Yeufonic"
+
+    def run(self, name):
+        if not _SAFE_NAME_RE.match(name or "") or ".." in name:
+            raise ValueError(f"invalid latent file name: {name!r}")
+        in_dir = Path(folder_paths.get_input_directory())
+        src = in_dir / name
+        if not src.is_file() and not name.endswith(".pt"):
+            src = in_dir / f"{name}.pt"
+        if not src.is_file():
+            raise FileNotFoundError(f"cached latent not found: {src.name}")
+        payload = torch.load(src, map_location="cpu", weights_only=False)
+        if not isinstance(payload, dict) or "video" not in payload or "audio" not in payload:
+            raise ValueError(f"malformed latent file: {src.name}")
+        return (payload["video"], payload["audio"])
+
+
 class YeufonicSaveClip:
     @classmethod
     def INPUT_TYPES(cls):
