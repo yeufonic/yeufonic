@@ -1589,10 +1589,11 @@
           '<button type="button" id="art-btn-upload" class="ghost small" title="' + escHtml(t('Upload a custom image file')) + '">' + escHtml(t('Upload')) + '</button>' +
           '<button type="button" id="art-btn-download" class="ghost small" title="' + escHtml(t('Download cover PNG')) + '">' + escHtml(t('Download')) + '</button>' +
           '<button type="button" id="art-btn-default" class="ghost small" title="' + escHtml(t('Use the default background')) + '">' + escHtml(t('Default background')) + '</button>' +
-          '<button type="button" id="art-btn-max" class="ghost ed-max-btn" aria-pressed="' + (S.maximized ? 'true' : 'false') + '" title="' + escHtml(t('Expand window')) + '">' +
-            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>' +
+          '<button type="button" id="art-btn-close" class="ghost art-close-btn" title="' + escHtml(t('Close (Esc or A)')) + '">' + escHtml(t('Close')) + '</button>' +
+          '<button type="button" id="art-btn-max" class="ed-tool ed-max-btn" aria-pressed="' + (S.maximized ? 'true' : 'false') + '" title="' + escHtml(S.maximized ? t('Back to the usual size') : t('Fill the window')) + '" aria-label="' + escHtml(S.maximized ? t('Back to the usual size') : t('Fill the window')) + '">' +
+            '<svg class="max-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>' +
+            '<svg class="max-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>' +
           '</button>' +
-          '<button type="button" id="art-btn-close" class="ghost modal-close" title="' + escHtml(t('Close (Esc or A)')) + '" aria-label="' + escHtml(t('Close')) + '">&times;</button>' +
         '</div>' +
       '</div>' +
       '<div class="art-workspace">' +
@@ -1627,7 +1628,17 @@
         '</main>' +
       '</div>';
 
+    // What the GPU is doing, as the page's top bar shows it (the studio covers that bar): one pill, put back each
+    // time the studio is built.
+    if (!S.jobPill && typeof window.windowJobPill === 'function') { S.jobPill = window.windowJobPill('art-job'); }
+    var brand = shell.querySelector('.art-brand');
+    if (S.jobPill && brand) { brand.appendChild(S.jobPill); }
+    // And the engine's state, on the right as in the top bar.
+    if (!S.enginePill && typeof window.windowEnginePill === 'function') { S.enginePill = window.windowEnginePill('art-engine'); }
+    var actions = shell.querySelector('.art-top-actions');
+    if (S.enginePill && actions) { actions.insertBefore(S.enginePill, actions.firstChild); }
     wireShellEvents(shell);
+    setupSidebarWidth(shell);
     paintHeaderStatus();
     paintTopActions();
     paintSidebar();
@@ -2527,6 +2538,56 @@
   }
 
   /* ------------------------------------------------------------ event wiring */
+  // The left column's width: a bar on its right edge drags it wider, kept between visits;
+  // a double-click puts it back. Off where the columns stack (narrow windows).
+  var ART_SIDE_KEY = 'yeufonic.artSidebarWidth';
+  var ART_SIDE_MIN = 320;
+  function applySidebarWidth(ws, px) {
+    if (px) { ws.style.setProperty('--art-side', Math.round(px) + 'px'); } else { ws.style.removeProperty('--art-side'); }
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+  }
+  function setupSidebarWidth(shell) {
+    var ws = shell.querySelector('.art-workspace');
+    var side = ws && ws.querySelector('.art-sidebar');
+    if (!side || side.querySelector('.art-side-handle')) { return; }
+    var most = function () { return Math.max(ART_SIDE_MIN, ws.clientWidth - 360); };
+    try {
+      var saved = Number(localStorage.getItem(ART_SIDE_KEY));
+      if (saved >= ART_SIDE_MIN) { ws.style.setProperty('--art-side', Math.round(saved) + 'px'); }
+    } catch (e) {}
+    var handle = document.createElement('div');
+    handle.className = 'art-side-handle';
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.title = t('Drag to widen or narrow the columns. Double-click for the usual widths.');
+    handle.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      event.preventDefault();
+      event.stopPropagation();
+      var startX = event.clientX, startW = side.offsetWidth;
+      handle.classList.add('dragging');
+      document.body.classList.add('ed-col-dragging');
+      if (handle.setPointerCapture) { handle.setPointerCapture(event.pointerId); }
+      function move(ev) { applySidebarWidth(ws, Math.max(ART_SIDE_MIN, Math.min(most(), startW + ev.clientX - startX))); }
+      function end() {
+        handle.classList.remove('dragging');
+        document.body.classList.remove('ed-col-dragging');
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        try { localStorage.setItem(ART_SIDE_KEY, String(side.offsetWidth)); } catch (e) {}
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    });
+    handle.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(ART_SIDE_KEY); } catch (e) {}
+      applySidebarWidth(ws, null);
+    });
+    side.appendChild(handle);
+  }
+
   function wireShellEvents(shell) {
     shell.querySelectorAll('[data-art-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -2548,6 +2609,7 @@
         var modal = document.getElementById('artwork-modal');
         if (modal) { modal.classList.toggle('artwork-max', S.maximized); }
         maxBtn.setAttribute('aria-pressed', S.maximized ? 'true' : 'false');
+        maxBtn.title = maxBtn.ariaLabel = S.maximized ? t('Back to the usual size') : t('Fill the window');
         setTimeout(renderCanvas, 30);
       });
     }

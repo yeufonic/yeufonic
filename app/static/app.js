@@ -4734,6 +4734,35 @@ function jamJobPill() {
 }
 if (typeof window !== 'undefined') { window.jamJobPill = jamJobPill; }
 
+/* Full-screen windows that cover the top bar ask for their own copies of the job pill and engine pill by id. */
+function windowJobPill(id) {
+  var made = $(id);
+  if (made || !$('job-card')) { return made; }
+  made = jobPillCopy(id, 'win-job');
+  paintOneJobPill(made);
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowJobPill = windowJobPill; }
+
+/* The top bar's engine pill ("Engine ready · 2 GB free"), copied for a window that covers the bar: its colour, words
+   and hover text follow the real one. */
+function windowEnginePill(id) {
+  var made = $(id);
+  var source = $('engine-pill');
+  if (made || !source) { return made; }
+  made = document.createElement('div');
+  made.id = id;
+  var mirror = function () {
+    made.className = source.className + ' win-engine';
+    made.textContent = source.textContent;
+    made.title = source.title;
+  };
+  new MutationObserver(mirror).observe(source, { attributes: true, attributeFilter: ['class', 'title'], childList: true, characterData: true, subtree: true });
+  mirror();
+  return made;
+}
+if (typeof window !== 'undefined') { window.windowEnginePill = windowEnginePill; }
+
 /* A copy of the top bar's job pill for a window that covers it: the same line, time and bar, shown while the pill
    is (and `skip` does not say otherwise).  A click opens the queue under it, over the window. */
 function jobPillCopy(id, cls, skip) {
@@ -4769,13 +4798,16 @@ function jobPillCopy(id, cls, skip) {
 }
 
 function paintEditorJobPill() {
-  [editorJobPill(), scoreJobPill(), $('jam-job')].forEach(function (pill) {
-    if (!pill) { return; }
-    pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
-    pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
-    pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
-    if (pill.mirror) { pill.mirror(); }
-  });
+  [editorJobPill(), scoreJobPill(), $('jam-job'), $('art-job'),
+   $('refine-job'), $('vis-job'), $('voices-job'), $('identities-job')].forEach(paintOneJobPill);
+}
+
+function paintOneJobPill(pill) {
+  if (!pill) { return; }
+  pill.querySelector('.job-pill-text').textContent = $('job-pill-text').textContent;
+  pill.querySelector('.job-pill-time').textContent = $('job-pill-time').textContent;
+  pill.querySelector('.job-pill-bar > span').style.width = $('job-pill-fill').style.width;
+  if (pill.mirror) { pill.mirror(); }
 }
 
 function closeJobPanel() {
@@ -4792,6 +4824,19 @@ function closeJobPanel() {
 
 function wireJobPill() {
   if (!$('job-pill')) { return; }
+  var visBar = document.querySelector('#visualizer-modal .vis-topbar');
+  if (visBar && !$('vis-job')) {
+    var vp = windowJobPill('vis-job');
+    var visInfo = visBar.querySelector('.vis-track-info');
+    if (vp) { visBar.insertBefore(vp, visInfo ? visInfo.nextSibling : null); }
+  }
+  [['voices-heading', 'voices-job'], ['identities-heading', 'identities-job']].forEach(function (pair) {
+    var head = $(pair[0]);
+    if (head && !$(pair[1])) {
+      var p = windowJobPill(pair[1]);
+      if (p) { head.insertAdjacentElement('afterend', p); }
+    }
+  });
   $('job-pill').addEventListener('click', function () {
     var open = $('job-panel').classList.contains('hidden');
     $('job-panel').classList.toggle('hidden', !open);
@@ -4799,7 +4844,7 @@ function wireJobPill() {
   });
   document.addEventListener('mousedown', function (event) {
     var inside = $('job-card').contains(event.target) || $('job-panel').contains(event.target) ||
-      Boolean(event.target.closest && event.target.closest('.ed-job'));
+      Boolean(event.target.closest && event.target.closest('.ed-job, .win-job, .jam-job'));
     if (!inside) { closeJobPanel(); }
   });
   // Open under the editor's pill, the panel is out of its card: Escape closes it before the editor sees the key.
@@ -20251,7 +20296,8 @@ function wire() {
   });
 
   // A take's job, in the card's title or in Up next: go to the take, in whichever space it is in.
-  $('job-card').addEventListener('click', function (event) {
+  // Listen on #job-panel so clicks also work when the panel is floated under a window's job pill copy.
+  $('job-panel').addEventListener('click', function (event) {
     var link = event.target.closest('[data-take]');
     if (link && link.dataset.take) { closeJobPanel(); openTakeInLibrary(link.dataset.take); }
   });
@@ -24779,9 +24825,49 @@ function wireInfoTips() {
   window.addEventListener('resize', closeTip);
 }
 
+/* Prevent accidental browser Back/Forward navigation from two-finger horizontal trackpad swipes.
+   CSS overscroll-behavior-x: none alone does not stop horizontal wheel overscroll in every browser
+   when body is overflow: hidden or when a fast flick overshoots an inner horizontal scroll strip. */
+function wireSwipeNavGuard() {
+  window.addEventListener('wheel', function (e) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || !e.deltaX) { return; }
+    if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) { return; }
+    var el = e.target && e.target.nodeType === 1 ? e.target : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      var maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll > 1) {
+        var cs = window.getComputedStyle(el);
+        if (cs.overflowX === 'auto' || cs.overflowX === 'scroll') {
+          var rtl = cs.direction === 'rtl';
+          var minX = rtl ? -maxScroll : 0;
+          var maxX = rtl ? 0 : maxScroll;
+          var cur = el.scrollLeft;
+          if (e.deltaX < 0 && cur > minX + 0.5) {
+            if (cur + e.deltaX <= minX) {
+              el.scrollLeft = minX;
+              e.preventDefault();
+            }
+            return;
+          }
+          if (e.deltaX > 0 && cur < maxX - 0.5) {
+            if (cur + e.deltaX >= maxX) {
+              el.scrollLeft = maxX;
+              e.preventDefault();
+            }
+            return;
+          }
+        }
+      }
+      el = el.parentElement;
+    }
+    e.preventDefault();
+  }, { passive: false });
+}
+
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function () { wireInfoTips(); wireVoices(); });
+  document.addEventListener('DOMContentLoaded', function () { wireInfoTips(); wireVoices(); wireSwipeNavGuard(); });
 } else {
   wireInfoTips();
   wireVoices();
+  wireSwipeNavGuard();
 }

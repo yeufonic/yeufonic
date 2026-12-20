@@ -313,7 +313,9 @@
   width: 14px; height: 14px; border-radius: 50%; background: #f8fafc; border: 2px solid rgba(0, 0, 0, 0.45); cursor: pointer;
 }
 
-html, body { height: 100%; }
+/* Prevent horizontal trackpad overscroll (two-finger swipe) from triggering browser Back/Forward navigation. */
+html, body { height: 100%; overscroll-behavior-x: none; }
+.modal, .art-history-list, .roll-wrap, .roll-canvas-wrap { overscroll-behavior-x: contain; }
 
 body {
   margin: 0;
@@ -3017,12 +3019,18 @@ label .lora-value:disabled { opacity: 0.6; }
 .ed-job.hidden { display: none; }
 /* The score window's copy sits left, beside the heading, as the editor's does: the space that pushes the window's
    buttons right goes after it rather than after the heading. */
-#score-job { margin-right: auto; }
-.modal-head strong:has(+ #score-job:not(.hidden)) { margin-right: 0; }
+#score-job, #voices-job, #identities-job, #refine-job { margin-right: auto; }
+.modal-head strong:has(+ #score-job:not(.hidden)),
+.modal-head strong:has(+ .win-job:not(.hidden)) { margin-right: 0; }
 /* Jam's copy of the job pill, beside the Seed's name: what the engine is doing outside the Jam. */
 .jam-job-slot { display: inline-flex; margin-left: 14px; min-width: 0; }
 .jam-job { min-width: 90px; max-width: 320px; font-size: 12.5px; padding: 5px 11px; }
 .jam-job.hidden { display: none; }
+.win-job { min-width: 90px; max-width: 320px; font-size: 12.5px; padding: 5px 11px; margin-left: 10px; flex: 0 1 auto; }
+.win-job.hidden { display: none; }
+.win-engine { flex: 0 0 auto; white-space: nowrap; margin-right: 6px; }
+.art-close-btn { padding: 7px 14px; }
+#art-btn-max { margin-left: 0; }
 /* How far it has got: a line along the pill's foot. */
 .job-pill-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgb(var(--ink) / 0.06); }
 .job-pill-bar > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-a), var(--accent-b)); transition: width 0.5s ease; }
@@ -10879,7 +10887,8 @@ body.artwork-open #settings-modal { z-index: 68; }
 }
 .art-take-name {
   font-size: 13.5px;
-  color: var(--muted);
+  font-weight: 650;
+  color: var(--text);
   max-width: 30ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10917,11 +10926,12 @@ body.artwork-open #settings-modal { z-index: 68; }
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 390px minmax(0, 1fr);
+  grid-template-columns: var(--art-side, 390px) minmax(0, 1fr);
 }
 
 /* Left sidebar */
 .art-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -11620,8 +11630,14 @@ body.artwork-open #settings-modal { z-index: 68; }
     overflow: visible;
   }
   .art-sidebar-body { overflow: visible; }
+  .art-side-handle { display: none; }
   .art-canvas-frame { width: min(100%, 380px); }
 }
+
+/* The bar on the Artwork studio's left column that drags it wider (setupSidebarWidth in artwork.js) */
+.art-side-handle { position: absolute; top: 0; bottom: 0; right: -7px; width: 14px; cursor: col-resize; z-index: 3; touch-action: none; }
+.art-side-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; border-radius: 1px; background: transparent; transition: background 0.15s; }
+.art-side-handle:hover::after, .art-side-handle.dragging::after { background: rgb(var(--ink) / 0.25); }
 
 /* Use on other takes: the takes of this take's space, each with a box, ticked to begin with. */
 .art-apply-panel { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
