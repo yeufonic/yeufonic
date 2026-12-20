@@ -362,3 +362,54 @@ def test_jam_custom_vocal_tone_dropdown_and_persistence():
     assert "instrumental" in got["inst"] and "falsetto" not in got["inst"]
     assert {"text": "+ Falsetto", "cls": "add"} in got["addDiff"]
     assert {"text": "\u2212 Falsetto", "cls": "rem"} in got["remDiff"]
+
+
+MALE_SCORE = (
+    "X:1\nT:Harbor\nM:4/4\nL:1/8\nQ:1/4=96\n"
+    "V: Vocal clef=treble\nV: Ins clef=treble\nK:Bb\n"
+    "% verse\n"
+    "V: Vocal\n"
+    "\"Bb\"F2 B,2 C2 D2 | \"Eb\"E2 D2 C2 B,2 | \"F\"F2 G2 A2 B2 | \"Bb\"F4 z4 |\n"
+    "w: Lan- terns on the | pier glow- ing in | the rain to- night | now |\n"
+    "\"Bb\"F2 B,2 C2 D2 | \"Eb\"E2 D2 C2 B,2 | \"F\"F2 G2 A2 F2 | \"Bb\"B,4 z4 |\n"
+    "w: sil- ver on the | tide drif- ting in | to o- pen sea | here |\n"
+    "V: Ins\n"
+    "B2 d2 f2 d2 | e2 g2 b2 g2 | f2 a2 c'2 a2 | B4 z4 |\n"
+    "B2 d2 f2 d2 | e2 g2 b2 g2 | f2 a2 c'2 a2 | B4 z4 |\n"
+)
+
+
+def test_jam_roll_shifts_locked_score_vocal_register_for_chosen_gender(client):
+    from app import voices
+
+    lyrics_text = "[verse]\nLanterns on the pier\nglowing in the rain tonight now\nsilver on the tide\ndrifting into open sea here"
+    orig = make_take(kind="recording", title="Harbor", style="", seed=0, abc=MALE_SCORE,
+                     lyrics=lyrics_text)
+    assert voices.register_of(MALE_SCORE) == voices.MALE
+
+    # Asking Jam for a female voice shifts the locked Vocal line up +1 octave while keeping w: and V: Ins intact.
+    fem = roll(client, base_take_id=orig["id"], lock_score=True, instrumental=False,
+               voice_gender="female", style="female vocal, indie pop",
+               lyrics=lyrics_text)
+    assert voices.register_of(fem["abc"]) == voices.FEMALE
+    assert "w: Lan- terns on the | pier glow- ing in | the rain to- night | now |" in fem["abc"]
+    assert "B2 d2 f2 d2 | e2 g2 b2 g2 | f2 a2 c'2 a2 | B4 z4 |" in fem["abc"]
+
+    # Idempotent when building another female pass on top of the female pass.
+    fem2 = roll(client, base_take_id=fem["id"], lock_score=True, instrumental=False,
+                voice_gender="female", style="female vocal, afro-cuban jazz",
+                lyrics=lyrics_text)
+    assert fem2["abc"] == fem["abc"]
+
+    # Switching back to male shifts the Vocal line back down into the male register.
+    male = roll(client, base_take_id=fem["id"], lock_score=True, instrumental=False,
+                voice_gender="male", style="male vocal, indie pop",
+                lyrics=lyrics_text)
+    assert voices.register_of(male["abc"]) == voices.MALE
+
+    # Explicit lyric voice cues keep control instead of being overwritten by voice_gender.
+    cued = roll(client, base_take_id=orig["id"], lock_score=True, instrumental=False,
+                voice_gender="female", style="female vocal, indie pop",
+                lyrics="[verse]\n[male]\nLanterns on the pier\nglowing in the rain")
+    assert voices.register_of(cued["abc"]) == voices.MALE
+

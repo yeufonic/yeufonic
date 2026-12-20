@@ -1286,6 +1286,7 @@ class JamRollIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     snippet: bool = True
     lock_score: bool = False
     instrumental: bool = True
+    voice_gender: Literal["male", "female"] | None = None
     style: str = Field(config.DEFAULT_STYLE, max_length=2000)
     lyrics: str = Field("", max_length=20_000)
     brief: str | None = Field(None, max_length=1000)
@@ -3975,12 +3976,18 @@ async def jam_roll(body: JamRollIn) -> dict:
         title = (body.title or "").strip() or guess_title(words) or "Jam Pass"
 
     adv = _advanced_of(body)
+    final_abc = _locked_score(locked_abc, adv) if locked_abc else ""
+    if final_abc and kind == "song" and body.voice_gender in (voices.MALE, voices.FEMALE) and not voices.has_cues(words):
+        final_abc, shifted_oct = voices.fit_voice(final_abc, body.voice_gender)
+        if shifted_oct:
+            log.info("Jam: shifted vocal score %+d octave(s) for %s voice on '%s'",
+                     shifted_oct, body.voice_gender, title)
     seed = body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big")
     record = {
         "id": uuid.uuid4().hex[:12],
         "kind": kind,
         "source_id": base_take.get("source_id") if (locked_abc and base_take) else None,
-        "abc": _locked_score(locked_abc, adv) if locked_abc else "",
+        "abc": final_abc,
         "title": title,
         "style": body.style.strip() or config.DEFAULT_STYLE,
         "lyrics": words,

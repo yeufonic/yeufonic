@@ -1463,11 +1463,41 @@
     return Math.min(BPM_MAX, Math.max(BPM_MIN, bpm));
   }
 
+  function vocalRegisterOfAbc(abc) {
+    if (!abc || typeof abc !== 'string') { return null; }
+    var base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    var voice = '', sum = 0, count = 0;
+    var lines = abc.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line || line.charAt(0) === '%') { continue; }
+      if (line.indexOf('V:') === 0) {
+        voice = (line.slice(2).trim().split(/\s+/)[0]) || '';
+        continue;
+      }
+      if (/^[A-Za-z]:/.test(line) || voice !== 'Vocal') { continue; }
+      var clean = line.replace(/"(?:[^"\\]|\\.)*"|![^!\n]*!|\[[A-Za-z]:[^\]]*\]|%.*$/g, '');
+      var re = /([A-Ga-g])([,']*)/g, m;
+      while ((m = re.exec(clean)) !== null) {
+        var letter = m[1], marks = m[2] || '';
+        var oct = (letter === letter.toUpperCase() ? 4 : 5);
+        for (var j = 0; j < marks.length; j++) { oct += marks.charAt(j) === "'" ? 1 : -1; }
+        sum += 12 * (oct + 1) + base[letter.toUpperCase()];
+        count += 1;
+      }
+    }
+    if (!count) { return null; }
+    return (sum / count) < 70.5 ? 'male' : 'female';
+  }
+
   function vocalsOfTake(take) {
     if (!take) { return ''; }
     if (take.kind === 'instrumental') { return 'instrumental'; }
     if (take.voice_id) { return 'voice'; }
-    return /\bmale vocal/i.test(take.style || '') && !/female/i.test(take.style || '') ? 'male' : 'female';
+    var style = take.style || '';
+    if (/\bfemale\b/i.test(style)) { return 'female'; }
+    if (/\bmale\b/i.test(style)) { return 'male'; }
+    return vocalRegisterOfAbc(take.abc) || 'female';
   }
 
   function seedFromTake(take) {
@@ -1504,7 +1534,7 @@
     JamState.feelOpen = false;
     JamState.holdSeed = true;
     JamState.seedNormalise = Boolean(take.normalise);
-    JamState.seedRealaudio = take.realaudio == null ? true : Boolean(take.realaudio);
+    JamState.seedRealaudio = (take.kind === 'recording' || take.realaudio == null) ? true : Boolean(take.realaudio);
     JamState.seedKind = take.kind || '';
     JamState.styleLora = take.style_lora || '';
     JamState.styleLoraModel = take.style_lora_model != null ? Number(take.style_lora_model) : 0.7;
@@ -1521,7 +1551,7 @@
       stage: '',
       hasAudio: Boolean(take.has_audio),
       hasScore: Boolean(take.abc && take.abc.trim()),
-      seed: take.seed,
+      seed: take.kind === 'recording' ? null : take.seed,
       samplerSteps: take.sampler_steps,
       duration: take.duration || 0,
       snapshot: snap,
@@ -1742,6 +1772,7 @@
       base_take_id: baseScorePass ? baseScorePass.id : null,
       lock_score: Boolean(baseScorePass),
       instrumental: snap.vocals === 'instrumental',
+      voice_gender: (snap.vocals === 'male' || snap.vocals === 'female') ? snap.vocals : null,
       style: styleText,
       lyrics: snap.vocals === 'instrumental' ? '' : lyricsText,
       structure: snap.vocals === 'instrumental' && !baseScorePass ? (JamState.seedStructure || '') : '',
@@ -1767,10 +1798,11 @@
     // A Full Song of a pass is that pass made whole: its seed and its sampler steps, so it plays as the pass did.
     if (basePass && opts.basePassId && basePass.seed != null) { payload.seed = basePass.seed; }
     // Same seed: the pass is made with its base's seed, so what differs is what was changed.  The dice beside Roll
-    // asks for a new one this once, everything else held.
+    // asks for a new one this once, everything else held.  An Original take's placeholder seed 0 is never held.
     else if (JamState.holdSeed && !opts.newSeed) {
       var seedOf = baseScorePass || from;
-      if (seedOf && seedOf.seed != null) { payload.seed = seedOf.seed; }
+      var dummyOrigSeed = JamState.seedKind === 'recording' && seedOf && seedOf.seed === 0;
+      if (seedOf && seedOf.seed != null && !dummyOrigSeed) { payload.seed = seedOf.seed; }
     }
 
     try {
@@ -3437,6 +3469,11 @@
       if (take.space_id && take.space_id !== 'trash' && take.space_id !== '__jam__') { JamState.spaceId = take.space_id; }
       var seedPass = JamState.passes.find(isSeedPass);
       if (seedPass && take.title) { seedPass.title = take.title; }
+      if (take.kind === 'recording') {
+        JamState.seedKind = 'recording';
+        JamState.seedRealaudio = true;
+        if (seedPass && seedPass.seed === 0) { seedPass.seed = null; }
+      }
     };
     if (JamState.sessionKey === key && JamState.passes.length && ownSeed()) {
       syncSeedIdentity();
