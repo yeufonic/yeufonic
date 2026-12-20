@@ -144,6 +144,7 @@ trained in the app. They play on that page, and the MP3s can be downloaded.
 - **Cover a recording.** Upload a song, transcribe it once, edit the melody and chords, render.
   Or pick a song from one of your corpora: its analysis already has the score and the words.
   Or one of your own takes (Save → **Use as a recording**), with its score and words, in no extra space.
+  You can also bring any uploaded recording straight into the library as an **Original** take (**Add to library**, or **Master original** on any cover) to process it in the Mastering Rack, Refine, Stems, Jam, or Playlists.
   A video file works too: its sound is kept as the recording.
   The transcription is cached per recording, so re-rendering skips straight to the music.
 - **Hear what the recording sings.** A cover needs lyrics. **Extract lyrics** separates the vocal,
