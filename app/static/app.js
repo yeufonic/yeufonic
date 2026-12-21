@@ -18703,7 +18703,15 @@ function wireTransport() {
   }
   if ($('btn-fx-rack')) {
     $('btn-fx-rack').addEventListener('click', function () {
-      if (window.Rack) { window.Rack.toggle(); }
+      if (!window.Rack) { return; }
+      if (window.Refine && window.Refine.isOpen && window.Refine.currentTakeId) {
+        var rTake = takeById(window.Refine.currentTakeId);
+        if (rTake && (!window.Rack.isOpen || String(window.Rack.currentTakeId) !== String(rTake.id))) {
+          window.Rack.openForTake(rTake);
+          return;
+        }
+      }
+      window.Rack.toggle();
     });
   }
   if ($('ed-btn-mastering')) { $('ed-btn-mastering').addEventListener('click', toggleEdMastering); }
@@ -21191,6 +21199,16 @@ function wire() {
       // The button last pressed is let go of: left with the focus, space would press it again as well,
       // which for the window's Mastering button shut the rack.
       if (tag === 'BUTTON') { focus.blur(); }
+      if (window.Refine && window.Refine.isOpen) {
+        var refModal = $('refine-modal');
+        var refVisible = Boolean(refModal && !refModal.classList.contains('wm-minimized'));
+        var rackTopSame = Boolean(window.WindowManager && window.WindowManager.topmost() === 'rack-panel' &&
+          window.Rack && String(window.Rack.currentTakeId) === String(window.Refine.currentTakeId));
+        if (window.Refine.isPlaying || (refVisible && rackTopSame)) {
+          window.Refine.togglePlay();
+          return;
+        }
+      }
       $('btn-play').click();
     }
     // Shift and an arrow: the previous or next take, through the playlist in the Playlists view, else the list.
@@ -22302,6 +22320,9 @@ function stopOtherAudio(except) {
       if (typeof paintTransport === 'function') { paintTransport(); }
       if (typeof paintAudition === 'function') { paintAudition(); }
     }
+  }
+  if (except !== 'refine' && window.Refine && window.Refine.isPlaying && typeof window.Refine.pause === 'function') {
+    window.Refine.pause();
   }
   if (except !== 'harmony' && typeof stopVocalHarmonyAudition === 'function') {
     stopVocalHarmonyAudition();

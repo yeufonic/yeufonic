@@ -1529,9 +1529,15 @@
           typeof window.scoreView === 'function' && window.scoreView() === 'roll');
         if (k === 'm' && !inPianoRoll && window.Rack) {
           var mRec = registry['rack-panel'];
+          var refineTake = (window.Refine && window.Refine.isOpen && window.Refine.currentTakeId &&
+            typeof window.takeById === 'function') ? window.takeById(window.Refine.currentTakeId) : null;
           if (window.Rack.isOpen && mRec && isHostOpen(mRec)) {
             ev.preventDefault();
             ev.stopImmediatePropagation();
+            if (refineTake && String(window.Rack.currentTakeId) !== String(refineTake.id)) {
+              window.Rack.openForTake(refineTake);
+              return;
+            }
             if (mRec.minimized || curTop !== mRec) {
               setMinimized(mRec, false);
               bringToFront('rack-panel');

@@ -1970,6 +1970,67 @@
     return { inputNode: entry, outputNode: out, chain: chain };
   }
 
+  /* Standalone Vocal + Backing mixer on any AudioContext (e.g. Refine's live AudioContext),
+     reusing the exact same vocal sub-chain (WASM or Web Audio) and gain matching as Engine. */
+  function buildVocalMixer(ctx) {
+    var vIn = ctx.createGain();
+    var vOut = ctx.createGain();
+    var vChain = Object.create(Engine);
+    vChain.ctx = ctx;
+    vChain.isVocalSubchain = true;
+    vChain.build(ctx, vIn, vOut);
+    var vGain = ctx.createGain();
+    var bIn = ctx.createGain();
+    var bGain = ctx.createGain();
+    var sum = ctx.createGain();
+    var matchGain = ctx.createGain();
+    var outGain = ctx.createGain();
+    outGain.gain.value = 0.0;
+    vOut.connect(vGain);
+    vGain.connect(sum);
+    bIn.connect(bGain);
+    bGain.connect(sum);
+    sum.connect(matchGain);
+    matchGain.connect(outGain);
+    return {
+      ctx: ctx,
+      vocalIn: vIn,
+      backingIn: bIn,
+      vocalGain: vGain,
+      backingGain: bGain,
+      matchGain: matchGain,
+      outputNode: outGain,
+      chain: vChain,
+      applySettings: function (s, solo, matchDb, active, atOnce) {
+        var now = ctx.currentTime, ramp = 0.02;
+        function set(param, val) {
+          if (atOnce) { param.value = val; } else { param.setTargetAtTime(val, now, ramp); }
+        }
+        var vCfg = vocalOf(s);
+        vChain.applySettings(vocalSubchainSettings(s), atOnce);
+        set(vGain.gain, Math.pow(10, (Number(vCfg.levelDb) || 0) / 20));
+        set(bGain.gain, solo ? 0.0 : Math.pow(10, (Number(vCfg.backingDb) || 0) / 20));
+        set(matchGain.gain, Math.pow(10, (Number(matchDb) || 0) / 20));
+        set(outGain.gain, active ? 1.0 : 0.0);
+      },
+      ensureWasm: function (s) {
+        return vChain.ensureWasmStrip(vocalSubchainSettings(s), false, false);
+      },
+      teardown: function () {
+        try { vChain.applySettings({ masterBypass: true }, true); } catch (e) {}
+        try {
+          if (vChain.stripWasmNode) {
+            vChain.stripWasmNode.disconnect();
+            if (vChain.stripWasmNode.port) { vChain.stripWasmNode.port.onmessage = null; }
+          }
+        } catch (e) {}
+        try { vIn.disconnect(); } catch (e) {}
+        try { bIn.disconnect(); } catch (e) {}
+        try { outGain.disconnect(); } catch (e) {}
+      }
+    };
+  }
+
   // ------------------------------------------------------------- Rust WASM AudioWorklet Loader
   var WasmDsp = (function () {
     var query = '';
@@ -5593,6 +5654,11 @@
             Engine.vocalSolo = self.vocalSolo;
             self.syncVocal();
             self.syncVocalBar();
+            try {
+              window.dispatchEvent(new CustomEvent('rack:changed', {
+                detail: { takeId: self.currentTakeId ? String(self.currentTakeId) : null }
+              }));
+            } catch (e) {}
           });
         }
         var vocalStemsBtn = document.getElementById('rack-vocal-make-stems');
@@ -6318,6 +6384,11 @@
       Engine.applySettings(this.settings);
       this.syncVocal();
       this.drawPeq();
+      try {
+        window.dispatchEvent(new CustomEvent('rack:changed', {
+          detail: { takeId: this.currentTakeId ? String(this.currentTakeId) : null, engineChanged: true }
+        }));
+      } catch (e) {}
     },
 
     syncDspEngineUI: function () {
@@ -7849,7 +7920,10 @@
           window.WindowManager.bringToFront('rack-panel');
         }
         if (!this.currentTakeId && window.State) {
-          var tid = State.playing || State.loadedId || (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
+          var tid = State.playing ||
+            (window.Refine && window.Refine.isOpen ? window.Refine.currentTakeId : null) ||
+            State.loadedId ||
+            (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
           if (tid && typeof takeById === 'function') {
             var t = takeById(tid);
             if (t) { this.onTake(t); }
@@ -7865,6 +7939,11 @@
         if (!this.animFrame) {
           this.startMeterLoop();
         }
+        try {
+          window.dispatchEvent(new CustomEvent('rack:changed', {
+            detail: { takeId: this.currentTakeId ? String(this.currentTakeId) : null }
+          }));
+        } catch (e) {}
       } else {
         if (this.animFrame) {
           cancelAnimationFrame(this.animFrame);
@@ -8030,7 +8109,10 @@
       var self = this;
       this.syncPresetSelect();
       if (!this.currentTakeId && window.State) {
-        var tid = State.playing || State.loadedId || (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
+        var tid = State.playing ||
+          (window.Refine && window.Refine.isOpen ? window.Refine.currentTakeId : null) ||
+          State.loadedId ||
+          (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
         if (tid) {
           self.currentTakeId = tid;
           var tObj = (typeof takeById === 'function') ? takeById(tid) : null;
@@ -8163,6 +8245,15 @@
     takeBpmOf: takeBpmOf,
     makeSpringImpulse: makeSpringImpulse,
     buildGraph: buildMasteringDspGraph,     // the chain on any context, for renders and for checks
+    buildVocalMixer: buildVocalMixer,
+    getVocalParts: function (takeId) {
+      var p = this.vocalPlayer;
+      if (p && String(p.takeId) === String(takeId) && p.info && p.info.available && p.vocalBuffer) {
+        return { info: p.info, vocalBuffer: p.vocalBuffer, backingBuffers: p.backingBuffers || [] };
+      }
+      return null;
+    },
+    isVocalSolo: function () { return Boolean(this.vocalSolo); },
     wasmDsp: WasmDsp,
     nodeMakeupDb: nodeMakeupDb,
     defaultPeq: defaultPeq,
@@ -8674,6 +8765,11 @@
         Engine.vocalReady = true;
         self.syncVocal();
         self.syncVocalBar();
+        try {
+          window.dispatchEvent(new CustomEvent('rack:changed', {
+            detail: { takeId: String(takeId) }
+          }));
+        } catch (e) {}
       }).catch(function (err) {
         if (player.takeId !== takeId) { return; }
         player.loading = null;

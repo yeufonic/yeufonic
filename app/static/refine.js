@@ -146,7 +146,8 @@
     // render as it is).  `bus` carries those two through the take's normalisation match (`normGain` + peak guard)
     // into the rack or straight to `outVol` (the player volume/mute knob); Removed goes straight to `outVol`.
     bus: null, normIn: null, normShaper: null, normOut: null, outVol: null,
-    rackOn: false, rackGraph: null, rackReqId: 0, hasRack: false,
+    origMixGain: null, vocalMixer: null, vocalParts: null, vocalLoading: null, vocalSources: [], vocalActive: false,
+    rackOn: false, rackUserTouched: false, rackGraph: null, rackReqId: 0, rackBuilding: null, hasRack: false,
     // Each take's settings, refine, loop and view as they were left, so going back to a take finds them again.
     kept: {}
   };
@@ -518,7 +519,9 @@
 
   function applyNormBus(atOnce) {
     if (!R.ctx || !R.bus || !R.normShaper) { return; }
-    var db = normPlaybackDb();
+    // When the Vocal bus feeds R.wasmWorklet directly, vocalMatchGain already matches the take's
+    // normalisation 1:1 (identical to Engine in rack.js), so leave the post-worklet norm bus at unity.
+    var db = R.vocalActive ? 0 : normPlaybackDb();
     var g = Math.abs(db) > 0.01 ? Math.pow(10, db / 20) : 1.0;
     if (atOnce) {
       R.bus.gain.setValueAtTime(g, R.ctx.currentTime);
@@ -539,6 +542,9 @@
     R.outVol = R.ctx.createGain();
     R.outVol.gain.value = volume();
     R.outVol.connect(R.ctx.destination);
+
+    R.origMixGain = R.ctx.createGain();
+    R.origMixGain.gain.value = 1.0;
 
     R.bus = R.ctx.createGain();
     R.bus.gain.value = 1.0;
@@ -573,66 +579,337 @@
         graph.chain.applySettings({ masterBypass: true }, true);
       }
     } catch (e) { /* already stopped */ }
+    try {
+      if (graph.chain && graph.chain.stripWasmNode) {
+        graph.chain.stripWasmNode.disconnect();
+        if (graph.chain.stripWasmNode.port) { graph.chain.stripWasmNode.port.onmessage = null; }
+      }
+    } catch (e) {}
+    try {
+      if (graph.chain && graph.chain.limitWasmNode) {
+        graph.chain.limitWasmNode.disconnect();
+        if (graph.chain.limitWasmNode.port) { graph.chain.limitWasmNode.port.onmessage = null; }
+      }
+    } catch (e) {}
     try { graph.inputNode.disconnect(); } catch (e) {}
     try { graph.outputNode.disconnect(); } catch (e) {}
   }
 
+  function rackOpenOnThisTake() {
+    return Boolean(
+      R.take && window.Rack && window.Rack.isOpen &&
+      window.Rack.currentTakeId != null &&
+      String(window.Rack.currentTakeId) === String(R.take.id)
+    );
+  }
+
+  function prepareRackSettings(raw) {
+    if (!raw || typeof raw !== 'object') { return null; }
+    var settings = JSON.parse(JSON.stringify(raw));
+    if (settings.space) { settings.space.enabled = false; }
+    return settings;
+  }
+
+  function stopVocalSources() {
+    if (!R.vocalSources || !R.vocalSources.length) { return; }
+    R.vocalSources.forEach(function (src) {
+      try { src.stop(); } catch (e) {}
+      try { src.disconnect(); } catch (e) {}
+    });
+    R.vocalSources = [];
+  }
+
+  function teardownVocalMixer() {
+    stopVocalSources();
+    if (R.vocalMixer) {
+      try { R.vocalMixer.teardown(); } catch (e) {}
+      R.vocalMixer = null;
+    }
+    R.vocalActive = false;
+    if (R.origMixGain && R.ctx) {
+      R.origMixGain.gain.setValueAtTime(1.0, R.ctx.currentTime);
+    }
+  }
+
+  function spawnVocalSources(when, startAt, total) {
+    stopVocalSources();
+    if (!R.vocalMixer || !R.vocalParts || !R.vocalParts.vocalBuffer || !R.ctx) { return; }
+    var loopOn = Boolean(R.loop);
+    var lStart = loopOn ? Math.max(0, Math.min(total, R.loop.start)) : 0;
+    var lEnd = loopOn ? Math.max(lStart + 0.05, Math.min(total, R.loop.end)) : 0;
+    var list = [];
+    function spawn(buf, dest) {
+      if (!buf) { return; }
+      var s = R.ctx.createBufferSource();
+      s.buffer = buf;
+      if (loopOn) {
+        s.loop = true;
+        s.loopStart = lStart;
+        s.loopEnd = Math.min(buf.duration || lEnd, lEnd);
+      } else {
+        s.loop = false;
+      }
+      s.connect(dest);
+      if (startAt < (buf.duration || 0)) {
+        s.start(when, Math.max(0, startAt));
+      }
+      list.push(s);
+    }
+    spawn(R.vocalParts.vocalBuffer, R.vocalMixer.vocalIn);
+    (R.vocalParts.backingBuffers || []).forEach(function (b) { spawn(b, R.vocalMixer.backingIn); });
+    R.vocalSources = list;
+  }
+
+  function ensureVocalParts(takeId) {
+    if (!takeId) { return Promise.resolve(null); }
+    if (R.vocalParts && String(R.vocalParts.takeId) === String(takeId)) {
+      return Promise.resolve(R.vocalParts);
+    }
+    var ctx = ensureCtx();
+    // Reuse already-decoded AudioBuffers from Mastering Rack instantaneously when available.
+    if (window.Rack && typeof window.Rack.getVocalParts === 'function') {
+      var shared = window.Rack.getVocalParts(takeId);
+      if (shared && shared.vocalBuffer && shared.vocalBuffer.sampleRate === ctx.sampleRate) {
+        R.vocalParts = {
+          takeId: takeId,
+          info: shared.info,
+          vocalBuffer: shared.vocalBuffer,
+          backingBuffers: shared.backingBuffers || []
+        };
+        return Promise.resolve(R.vocalParts);
+      }
+    }
+    if (R.vocalLoading && String(R.vocalLoading.takeId) === String(takeId)) {
+      return R.vocalLoading.promise;
+    }
+    var p = fetch('/api/takes/' + encodeURIComponent(takeId) + '/vocal-parts')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (info) {
+        if (!info || !info.available || !info.vocal_url) {
+          var empty = { takeId: takeId, info: info || { available: false }, vocalBuffer: null, backingBuffers: [] };
+          if (R.take && String(R.take.id) === String(takeId)) { R.vocalParts = empty; }
+          return empty;
+        }
+        var urls = [info.vocal_url].concat(info.backing_urls || []);
+        return Promise.all(urls.map(function (u) {
+          return fetch(u).then(function (res) {
+            if (!res.ok) { throw new Error('Vocal stem fetch failed'); }
+            return res.arrayBuffer();
+          }).then(function (ab) { return ctx.decodeAudioData(ab); });
+        })).then(function (decoded) {
+          var loaded = { takeId: takeId, info: info, vocalBuffer: decoded[0], backingBuffers: decoded.slice(1) };
+          if (R.take && String(R.take.id) === String(takeId)) { R.vocalParts = loaded; }
+          return loaded;
+        });
+      })
+      .catch(function () { return null; })
+      .finally(function () {
+        if (R.vocalLoading && R.vocalLoading.promise === p) { R.vocalLoading = null; }
+      });
+    R.vocalLoading = { takeId: takeId, promise: p };
+    return p;
+  }
+
+  function setOrigMixActive(useVocal, atOnce) {
+    R.vocalActive = Boolean(useVocal);
+    if (R.origMixGain && R.ctx) {
+      var g = R.vocalActive ? 0.0 : 1.0;
+      if (atOnce) { R.origMixGain.gain.setValueAtTime(g, R.ctx.currentTime); }
+      else { R.origMixGain.gain.setTargetAtTime(g, R.ctx.currentTime, 0.02); }
+    }
+    applyNormBus(atOnce);
+  }
+
+  function vocalWantedFor(settings) {
+    if (!R.rackOn || !R.wasmMode || !settings || settings.masterBypass) { return false; }
+    var solo = Boolean(window.Rack && typeof window.Rack.isVocalSolo === 'function' && window.Rack.isVocalSolo());
+    var engaged = Boolean(window.Rack && typeof window.Rack.vocalEngaged === 'function' && window.Rack.vocalEngaged(settings));
+    return Boolean(engaged || solo);
+  }
+
+  async function syncVocalRouting(settings, atOnce) {
+    if (!R.take || !R.ctx) {
+      setOrigMixActive(false, true);
+      return;
+    }
+    var wantVocal = vocalWantedFor(settings);
+    var solo = Boolean(window.Rack && typeof window.Rack.isVocalSolo === 'function' && window.Rack.isVocalSolo());
+    if (!wantVocal || !window.Rack || typeof window.Rack.buildVocalMixer !== 'function') {
+      if (R.vocalMixer && settings) {
+        var matchDbOff = (R.vocalParts && R.vocalParts.info && Number(R.vocalParts.info.gain_db)) || 0;
+        R.vocalMixer.applySettings(settings, false, matchDbOff, false, atOnce);
+      } else if (R.vocalMixer && R.vocalMixer.outputNode) {
+        R.vocalMixer.outputNode.gain.setTargetAtTime(0.0, R.ctx.currentTime, 0.02);
+      }
+      setOrigMixActive(false, atOnce);
+      return;
+    }
+
+    var takeId = R.take.id;
+    var parts = (R.vocalParts && String(R.vocalParts.takeId) === String(takeId)) ? R.vocalParts : null;
+    if (!parts) {
+      // Check synchronous shared cache first (0 ms when Mastering Rack already decoded vocal stems).
+      if (typeof window.Rack.getVocalParts === 'function') {
+        var shared = window.Rack.getVocalParts(takeId);
+        if (shared && shared.vocalBuffer && shared.vocalBuffer.sampleRate === R.ctx.sampleRate) {
+          parts = { takeId: takeId, info: shared.info, vocalBuffer: shared.vocalBuffer, backingBuffers: shared.backingBuffers || [] };
+          R.vocalParts = parts;
+        }
+      }
+    }
+    if (!parts) {
+      parts = await ensureVocalParts(takeId);
+      if (!R.open || !R.take || String(R.take.id) !== String(takeId) || !R.rackOn) { return; }
+      var newestRaw = (typeof window.Rack.settingsFor === 'function' && window.Rack.settingsFor(takeId)) || settings;
+      settings = prepareRackSettings(newestRaw) || settings;
+      solo = Boolean(window.Rack && typeof window.Rack.isVocalSolo === 'function' && window.Rack.isVocalSolo());
+      if (!vocalWantedFor(settings)) {
+        setOrigMixActive(false, false);
+        return;
+      }
+    }
+    if (!parts || !parts.vocalBuffer) {
+      setOrigMixActive(false, atOnce);
+      return;
+    }
+
+    if (!R.vocalMixer || R.vocalMixer.ctx !== R.ctx) {
+      teardownVocalMixer();
+      R.vocalMixer = window.Rack.buildVocalMixer(R.ctx);
+      if (R.wasmWorklet) {
+        try { R.vocalMixer.outputNode.connect(R.wasmWorklet); } catch (e) {}
+      }
+    }
+    var wantWasm = (typeof window.Rack.getDspEngine !== 'function' || window.Rack.getDspEngine() !== 'webaudio');
+    if (wantWasm && R.vocalMixer.chain && !R.vocalMixer.chain.stripWasmNode && !R.vocalMixer.chain.stripWasmFailed) {
+      await R.vocalMixer.ensureWasm(settings);
+      if (!R.open || !R.take || String(R.take.id) !== String(takeId) || !R.rackOn || !R.vocalMixer) { return; }
+      var latestRaw = (typeof window.Rack.settingsFor === 'function' && window.Rack.settingsFor(takeId)) || settings;
+      settings = prepareRackSettings(latestRaw) || settings;
+      solo = Boolean(window.Rack && typeof window.Rack.isVocalSolo === 'function' && window.Rack.isVocalSolo());
+    }
+    var matchDb = (parts.info && Number(parts.info.gain_db)) || 0;
+    R.vocalMixer.applySettings(settings, solo, matchDb, true, atOnce);
+    setOrigMixActive(true, atOnce);
+    if (R.playing && R.wasmSrc && !R.vocalSources.length) {
+      startWasmSource(now());
+    }
+  }
+
   // Original and Refined through the take's mastering chain (using the same Rust WASM strip or Web Audio engine
   // as the main player, fed at full normalised level BEFORE the output volume knob), or straight out.
-  // Space is left out: it is for headphones, and the take's own file never has it.
-  async function routeRack() {
+  // When the Vocal bus is engaged, separated vocal + backing stems run through the Vocal sub-chain and
+  // feed Refine's worklet so Vocal faders, Solo, and Vocal modules respond live alongside the Master chain.
+  async function routeRack(liveSettings) {
     ensureCtx();
-    applyNormBus(false);
-    var reqId = ++R.rackReqId;
-    if (R.rackOn && window.Rack && typeof window.Rack.buildGraph === 'function') {
-      try {
-        var settings = await window.Rack.resolveSettings(R.take.id);
-        if (reqId !== R.rackReqId) { return; }
-        if (settings && R.rackOn) {
-          settings = JSON.parse(JSON.stringify(settings));
-          if (settings.space) { settings.space.enabled = false; }
-          if (settings.gate) { settings.gate.scListen = false; }
-          var graph = window.Rack.buildGraph(R.ctx, settings);
-          var wantWasm = (typeof window.Rack.getDspEngine !== 'function' || window.Rack.getDspEngine() !== 'webaudio');
-          if (wantWasm && graph.chain && typeof graph.chain.ensureWasmStrip === 'function') {
-            await graph.chain.ensureWasmStrip(settings, false, false);
-            if (reqId !== R.rackReqId) { teardownRackGraph(graph); return; }
-            graph.chain.applySettings(settings, true);
-          }
-          if (graph.chain && graph.chain.toneReady) { await graph.chain.toneReady; }
-          if (reqId !== R.rackReqId) { teardownRackGraph(graph); return; }
-          if (R.rackOn) {
-            var old = R.rackGraph;
-            R.normOut.disconnect();
-            R.normOut.connect(graph.inputNode);
-            graph.outputNode.connect(R.outVol);
-            R.rackGraph = graph;
-            teardownRackGraph(old);
-            return;
-          }
-          teardownRackGraph(graph);
+    if (!R.rackOn || !R.take || !window.Rack || typeof window.Rack.buildGraph !== 'function') {
+      R.rackReqId++;
+      R.rackBuilding = null;
+      await syncVocalRouting(null, false);
+      var prev = R.rackGraph;
+      R.rackGraph = null;
+      R.normOut.disconnect();
+      R.normOut.connect(R.outVol);
+      teardownRackGraph(prev);
+      return;
+    }
+
+    var raw = liveSettings;
+    if (!raw && typeof window.Rack.settingsFor === 'function') {
+      raw = window.Rack.settingsFor(R.take.id);
+    }
+    // Fast synchronous in-place update when the graph is already live on R.ctx.
+    if (R.rackGraph && R.rackGraph.chain && R.rackGraph.chain.ctx === R.ctx && raw) {
+      var livePrep = prepareRackSettings(raw);
+      if (livePrep) {
+        var wantWasmLive = (typeof window.Rack.getDspEngine !== 'function' || window.Rack.getDspEngine() !== 'webaudio');
+        if (wantWasmLive && !R.rackGraph.chain.stripWasmNode && !R.rackGraph.chain.stripWasmFailed &&
+            typeof R.rackGraph.chain.ensureWasmStrip === 'function') {
+          var liveReq = ++R.rackReqId;
+          await R.rackGraph.chain.ensureWasmStrip(livePrep, false, false);
+          if (liveReq !== R.rackReqId || !R.rackOn || !R.rackGraph) { return; }
+          var newest = (typeof window.Rack.settingsFor === 'function' && window.Rack.settingsFor(R.take.id)) || raw;
+          livePrep = prepareRackSettings(newest) || livePrep;
         }
+        R.rackGraph.chain.applySettings(livePrep, false);
+        syncVocalRouting(livePrep, false);
+        return;
+      }
+    }
+
+    // If an initial graph build is already in flight, let it finish and apply the newest settings.
+    if (R.rackBuilding) { return; }
+
+    var reqId = ++R.rackReqId;
+    var takeId = R.take.id;
+    var buildJob = (async function () {
+      try {
+        var fetched = raw;
+        if (!fetched && typeof window.Rack.resolveSettings === 'function') {
+          fetched = await window.Rack.resolveSettings(takeId);
+          if (reqId !== R.rackReqId || !R.rackOn || !R.take || R.take.id !== takeId) { return; }
+        }
+        var settings = prepareRackSettings(fetched);
+        if (!settings || !R.rackOn) {
+          await syncVocalRouting(null, true);
+          var prevOff = R.rackGraph;
+          R.rackGraph = null;
+          R.normOut.disconnect();
+          R.normOut.connect(R.outVol);
+          teardownRackGraph(prevOff);
+          return;
+        }
+        var graph = window.Rack.buildGraph(R.ctx, settings);
+        var wantWasm = (typeof window.Rack.getDspEngine !== 'function' || window.Rack.getDspEngine() !== 'webaudio');
+        var initJobs = [];
+        if (wantWasm && graph.chain && typeof graph.chain.ensureWasmStrip === 'function') {
+          initJobs.push(graph.chain.ensureWasmStrip(settings, false, false));
+        }
+        initJobs.push(syncVocalRouting(settings, true));
+        await Promise.all(initJobs);
+        if (reqId !== R.rackReqId || !R.rackOn || !R.take || R.take.id !== takeId) { teardownRackGraph(graph); return; }
+        // Pull the very latest settings in case the user dragged a knob during async init.
+        var latestRaw = (typeof window.Rack.settingsFor === 'function' && window.Rack.settingsFor(takeId)) || fetched;
+        var latestPrep = prepareRackSettings(latestRaw) || settings;
+        graph.chain.applySettings(latestPrep, true);
+        if (reqId !== R.rackReqId || !R.rackOn || !R.take || R.take.id !== takeId) { teardownRackGraph(graph); return; }
+        var old = R.rackGraph;
+        R.normOut.disconnect();
+        R.normOut.connect(graph.inputNode);
+        graph.outputNode.connect(R.outVol);
+        R.rackGraph = graph;
+        teardownRackGraph(old);
       } catch (err) {
         if (reqId !== R.rackReqId) { return; }
         el('refine-tip').textContent = t('The mastering could not be set up: {message}', { message: err.message });
+      } finally {
+        if (R.rackBuilding === buildJob) { R.rackBuilding = null; }
       }
-    }
-    if (reqId !== R.rackReqId) { return; }
-    var prev = R.rackGraph;
-    R.rackGraph = null;
-    R.normOut.disconnect();
-    R.normOut.connect(R.outVol);
-    teardownRackGraph(prev);
+    })();
+    R.rackBuilding = buildJob;
+    await buildJob;
   }
 
-  // The switch is there only when the take has mastering that changes its sound.
-  async function findRack() {
+  // The switch is shown whenever the take has active mastering or the Mastering Rack is open on this take.
+  // When preserveChecked is true (live Mastering Rack edits, bypass toggles, or resets), never silently
+  // uncheck the user's "Through the mastering" toggle behind their back.
+  async function findRack(preserveChecked) {
     var take = R.take, has = false;
-    try { has = Boolean(window.Rack && window.Rack.hasActiveMasteringAsync && await window.Rack.hasActiveMasteringAsync(take.id)); } catch (e) { has = false; }
+    if (!take) { return; }
+    var rackOpenHere = rackOpenOnThisTake();
+    try {
+      if (window.Rack && typeof window.Rack.hasActiveMastering === 'function' && window.Rack.hasActiveMastering(take.id)) {
+        has = true;
+      } else if (window.Rack && window.Rack.hasActiveMasteringAsync) {
+        has = Boolean(await window.Rack.hasActiveMasteringAsync(take.id));
+      }
+    } catch (e) { has = false; }
     if (take !== R.take) { return; }
+    rackOpenHere = rackOpenOnThisTake();
     R.hasRack = has;
-    el('refine-rack-box').classList.toggle('hidden', !has);
-    if (!has && R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
+    var showBox = Boolean(has || rackOpenHere || (preserveChecked && R.rackOn));
+    el('refine-rack-box').classList.toggle('hidden', !showBox);
+    if (!showBox && R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
   }
 
   // The whole song plays from three media elements, each through its own gain; a loop, from buffers through the same.
@@ -707,6 +984,7 @@
   }
 
   function stopWasmSource() {
+    stopVocalSources();
     if (R.wasmSrc) {
       var old = R.wasmSrc;
       R.wasmSrc = null;
@@ -754,9 +1032,10 @@
         }
       };
     }
-    src.connect(R.wasmWorklet);
+    src.connect(R.origMixGain || R.wasmWorklet);
     var when = R.ctx.currentTime + 0.015;
     src.start(when, startAt);
+    spawnVocalSources(when, startAt, total);
     R.wasmSrc = src;
     R.wasmT0 = when;
     R.wasmStartPos = startAt;
@@ -1335,11 +1614,24 @@
     });
   }
 
-  function completeMainHandoff() {
+  async function completeMainHandoff() {
     var ho = R.handoffFromMain;
     if (!ho || !R.open || !R.take || R.take.id !== ho.takeId) {
       R.handoffFromMain = null;
       return;
+    }
+    // Wait for any in-flight mastering/vocal chain initialization while main #audio keeps playing
+    // seamlessly, so the handoff matches Master + Vocal balance 1:1 with zero level jump.
+    if (R.rackOn && (R.rackBuilding || R.vocalLoading)) {
+      try {
+        await Promise.all([
+          R.rackBuilding || Promise.resolve(),
+          R.vocalLoading ? R.vocalLoading.promise : Promise.resolve()
+        ]);
+      } catch (e) {}
+      if (!R.handoffFromMain || R.handoffFromMain !== ho || !R.open || !R.take || R.take.id !== ho.takeId) {
+        return;
+      }
     }
     R.handoffFromMain = null;
     cancelHandoffTimer();
@@ -1449,6 +1741,10 @@
         node.connect(R.gains.original, 0);
         node.connect(R.gains.refined, 1);
         node.connect(R.gains.removed, 2);
+        if (R.origMixGain) { R.origMixGain.connect(node); }
+        if (R.vocalMixer && R.vocalMixer.outputNode) {
+          try { R.vocalMixer.outputNode.connect(node); } catch (e) {}
+        }
         R.wasmLatencySec = (12 * 512) / (ctx.sampleRate || 48000);
         if (node.port) {
           node.port.onmessage = function (ev) {
@@ -1905,7 +2201,7 @@
     });
     el('refine-match').addEventListener('change', function () { R.match = this.checked; setGains(); });
     el('refine-lift').addEventListener('change', function () { R.lift = this.checked; setGains(); });
-    el('refine-rack').addEventListener('change', function () { R.rackOn = this.checked; routeRack(); });
+    el('refine-rack').addEventListener('change', function () { R.rackUserTouched = true; R.rackOn = this.checked; routeRack(); });
     var volEl = el('volume');
     if (volEl) {
       volEl.addEventListener('input', function () { if (R.open) { setGains(); } });
@@ -2359,7 +2655,10 @@
       R.result = null; R.specCache = {}; R.specCacheKeys = []; R.which = 'original'; R.loop = null; R.bufs = null; R.bufLevels = null;
       R.songSeconds = 0; R.loopPaused = 0; R.wasmPos = 0;
       R.spots = []; R.selectedSpotId = null; R.dragSpot = null;
+      R.vocalParts = null; R.vocalLoading = null;
+      teardownVocalMixer();
       el('refine-said').textContent = '';
+      R.rackUserTouched = false;
       if (R.rackOn) { R.rackOn = false; el('refine-rack').checked = false; routeRack(); }
       back = R.kept[take.id] || null;
       if (back) {
@@ -2372,6 +2671,11 @@
     }
     R.take = take;
     R.open = true;
+    // If the Mastering Rack is already open on another take, keep it aligned to Refine's take without stealing focus.
+    if (window.Rack && window.Rack.isOpen && String(window.Rack.currentTakeId) !== String(take.id) &&
+        typeof window.Rack.onTake === 'function') {
+      window.Rack.onTake(take);
+    }
     applyNormBus(true);
     modal.classList.remove('hidden');
     if (window.WindowManager) {
@@ -2408,7 +2712,18 @@
     paintLoopBar();
     paintSpotsOverlay();
     paintAB();
-    findRack();
+    var rackEngagedNow = Boolean(window.Rack && (
+      (typeof window.Rack.hasActiveMastering === 'function' && window.Rack.hasActiveMastering(take.id)) ||
+      (typeof window.Rack.isVocalSolo === 'function' && window.Rack.isVocalSolo() && rackOpenOnThisTake())
+    ));
+    // If entering Refine while this take is playing with active mastering (or while Mastering Rack is open on it),
+    // automatically enable "Through the mastering" so playback hands over with zero level or tonal jump.
+    if (!R.rackUserTouched && !R.rackOn && rackEngagedNow && (sameTakePlaying || rackOpenOnThisTake())) {
+      R.rackOn = true;
+      el('refine-rack').checked = true;
+    }
+    R.wasmMode = WasmRefine.supported();
+    findRack(R.rackOn);
     if (R.rackOn) { routeRack(); }
     R.handoffFromMain = sameTakePlaying ? { takeId: take.id, fallbackAt: handoffAt } : null;
     if (WasmRefine.supported()) {
@@ -2520,24 +2835,24 @@
     if (R.changedTakes && typeof loadTakes === 'function') { R.changedTakes = false; loadTakes(); }
   }
 
-  var rackSyncTimer = 0;
   window.addEventListener('rack:changed', function (ev) {
     if (!R.open || !R.take) { return; }
     var tid = ev && ev.detail && ev.detail.takeId;
     if (tid && String(tid) !== String(R.take.id)) { return; }
-    clearTimeout(rackSyncTimer);
-    rackSyncTimer = setTimeout(function () {
-      if (!R.open || !R.take) { return; }
-      findRack();
-      if (R.rackOn) { routeRack(); }
-    }, 120);
+    var liveSettings = (window.Rack && typeof window.Rack.settingsFor === 'function')
+      ? window.Rack.settingsFor(R.take.id) : null;
+    findRack(true);
+    if (R.rackOn) { routeRack(liveSettings); }
   });
 
   document.addEventListener('keydown', onKey, true);
   window.Refine = {
     openFromTake: openFromTake,
     close: close,
+    pause: pause,
+    togglePlay: function () { if (R.playing) { pause(); } else { play(); } },
     get isOpen() { return R.open; },
+    get isPlaying() { return R.playing; },
     get currentTakeId() { return R.take ? R.take.id : null; }
   };
 })();
