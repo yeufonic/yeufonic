@@ -3449,6 +3449,10 @@
     JamState.open = true;
     JamState.passChoice = null;       // each Jam starts at the length in Settings
     modal.classList.remove('hidden');
+    if (window.WindowManager) {
+      window.WindowManager.minimize('jam-modal', false);
+      window.WindowManager.bringToFront('jam-modal');
+    }
     document.body.classList.add('jam-open');
     if (typeof window.syncPlayerHeight === 'function') { window.syncPlayerHeight(); }
     // A Jam is the take's own, a take inside another included: keyed by its mother, opening one showed the
@@ -3587,6 +3591,10 @@
     resume: resume,
     close: close,
     isOpen: isOpen,
+    currentTakeId: function () {
+      var seed = JamState.passes.find(isSeedPass);
+      return seed ? seed.id : null;
+    },
     cookingId: function () { return JamState.cookingId || null; },
     handleKey: handleKey,
     onTransportChange: onTransportChange,

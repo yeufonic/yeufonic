@@ -7475,7 +7475,7 @@ function closeHotkeys() {
 function toggleHotkeys() {
   var modal = $('hotkeys-modal');
   if (!modal) { return; }
-  if (modal.classList.contains('hidden')) {
+  if (modal.classList.contains('hidden') || modal.classList.contains('wm-minimized')) {
     openHotkeys();
   } else {
     closeHotkeys();
@@ -17038,9 +17038,15 @@ function paintTakeChiclets() {
   var ref = $('btn-refine-take');
   if (!jam || !art) { return; }
   var take = hotkeyTake();
-  jam.classList.toggle('hidden', !take);
-  if (ref) { ref.classList.toggle('hidden', !take); }
-  art.classList.toggle('hidden', !take);
+  var jamOpen = Boolean(window.Jam && window.Jam.isOpen());
+  var refOpen = Boolean(window.Refine && window.Refine.isOpen);
+  var artOpen = Boolean(window.ArtworkStudio && window.ArtworkStudio.isOpen());
+  jam.classList.toggle('hidden', !take && !jamOpen);
+  if (ref) {
+    ref.classList.toggle('hidden', !take && !refOpen);
+    ref.classList.toggle('lit', Boolean((take && take.refined) || refOpen));
+  }
+  art.classList.toggle('hidden', !take && !artOpen);
   if (clk) { clk.classList.toggle('hidden', !take); }
   if (!take) { return; }
   var jammed = jamPasses(take.id) > 0;
@@ -18032,6 +18038,11 @@ function toggleEdMastering() {
   var rack = window.Rack;
   if (!take || !take.has_audio || !rack) { return; }
   if (rack.isOpen && Editor.rackUp && String(rack.currentTakeId) === String(take.id)) {
+    if (window.WindowManager && window.WindowManager.topmost() !== 'rack-panel') {
+      window.WindowManager.minimize('rack-panel', false);
+      window.WindowManager.bringToFront('rack-panel');
+      return;
+    }
     rack.toggle(false);
     return;
   }
@@ -18733,6 +18744,18 @@ function wireTransport() {
     $('btn-jam-take').addEventListener('click', function () {
       this.blur();
       var take = hotkeyTake();
+      if (window.Jam && window.Jam.isOpen() && (!take || (typeof window.Jam.currentTakeId === 'function' && String(window.Jam.currentTakeId()) === String(take.id)))) {
+        if (window.WindowManager) {
+          var jSt = window.WindowManager.state('jam-modal');
+          if ((jSt && jSt.minimized) || window.WindowManager.topmost() !== 'jam-modal') {
+            window.WindowManager.minimize('jam-modal', false);
+            window.WindowManager.bringToFront('jam-modal');
+            return;
+          }
+        }
+        window.Jam.close();
+        return;
+      }
       if (!take) { return; }
       if (!take.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
       if (window.Jam) { window.Jam.openFromTake(take); }
@@ -18742,6 +18765,18 @@ function wireTransport() {
     $('btn-refine-take').addEventListener('click', function () {
       this.blur();
       var take = hotkeyTake();
+      if (window.Refine && window.Refine.isOpen && (!take || String(window.Refine.currentTakeId) === String(take.id))) {
+        if (window.WindowManager) {
+          var rSt = window.WindowManager.state('refine-modal');
+          if ((rSt && rSt.minimized) || window.WindowManager.topmost() !== 'refine-modal') {
+            window.WindowManager.minimize('refine-modal', false);
+            window.WindowManager.bringToFront('refine-modal');
+            return;
+          }
+        }
+        window.Refine.close();
+        return;
+      }
       if (!take) { return; }
       if (!take.has_audio) { statusLine(t('This take has no sound yet.'), 'bad'); return; }
       if (window.Refine) { window.Refine.openFromTake(take); }
@@ -18751,7 +18786,10 @@ function wireTransport() {
     $('btn-art-take').addEventListener('click', function () {
       this.blur();
       var take = hotkeyTake();
-      if (take && window.ArtworkStudio) { window.ArtworkStudio.toggleForTake(take); }
+      if (window.ArtworkStudio) {
+        if (take) { window.ArtworkStudio.toggleForTake(take); }
+        else if (window.ArtworkStudio.isOpen()) { window.ArtworkStudio.toggleForTake(null); }
+      }
     });
   }
   if ($('btn-click-take')) {
@@ -18762,7 +18800,15 @@ function wireTransport() {
   }
   if ($('btn-fx-rack')) {
     $('btn-fx-rack').addEventListener('click', function () {
-      if (window.Rack) { window.Rack.toggle(); }
+      if (!window.Rack) { return; }
+      if (window.Refine && window.Refine.isOpen && window.Refine.currentTakeId) {
+        var rTake = takeById(window.Refine.currentTakeId);
+        if (rTake && (!window.Rack.isOpen || String(window.Rack.currentTakeId) !== String(rTake.id))) {
+          window.Rack.openForTake(rTake);
+          return;
+        }
+      }
+      window.Rack.toggle();
     });
   }
   if ($('ed-btn-mastering')) { $('ed-btn-mastering').addEventListener('click', toggleEdMastering); }
@@ -19222,11 +19268,13 @@ function openLogsModal() {
   LogsState.open = true;
   var panel = $('logs-panel');
   if (panel) {
-    panel.style.left = '';
-    panel.style.right = '';
-    panel.style.top = '';
-    panel.style.bottom = '';
-    panel.style.width = '';
+    if (!window.WindowManager) {
+      panel.style.left = '';
+      panel.style.right = '';
+      panel.style.top = '';
+      panel.style.bottom = '';
+      panel.style.width = '';
+    }
     panel.classList.remove('hidden');
   }
   if ($('open-logs')) { $('open-logs').classList.add('active'); }
@@ -19378,6 +19426,7 @@ function wireLogs() {
   // The log panel floats above every window, so Escape closes it first and nothing under it: caught on the
   // way down, before the rack's and the page's own Escape listeners hear it.
   window.addEventListener('keydown', function (event) {
+    if (window.WindowManager) { return; }
     if (event.key !== 'Escape' || !LogsState.open) { return; }
     event.preventDefault();
     event.stopPropagation();
@@ -19431,12 +19480,13 @@ function wireLogs() {
       }, 250);
     });
   }
-  // Dragging support for moving the logs window anywhere on screen
+  // Dragging & 8-way resizing is handled by WindowManager (windows.js); fallback mouse drag when standalone
   var head = $('logs-panel') ? $('logs-panel').querySelector('.logs-head') : null;
   var box = $('logs-panel');
-  if (head && box) {
+  if (head && box && !window.WindowManager) {
     var isDragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
     head.addEventListener('mousedown', function (e) {
+      if (window.WindowManager) { return; }
       if (e.target.closest('button, input, a, select, label')) { return; }
       isDragging = true;
       var rect = box.getBoundingClientRect();
@@ -20356,7 +20406,22 @@ function wire() {
     }
     if (act === 'refine') {
       var refineTake = takeById(id);
-      if (refineTake && window.Refine) { selectTake(refineTake); window.Refine.openFromTake(refineTake); }
+      if (refineTake && window.Refine) {
+        selectTake(refineTake);
+        if (window.Refine.isOpen && String(window.Refine.currentTakeId) === String(refineTake.id)) {
+          if (window.WindowManager) {
+            var rfSt = window.WindowManager.state('refine-modal');
+            if ((rfSt && rfSt.minimized) || window.WindowManager.topmost() !== 'refine-modal') {
+              window.WindowManager.minimize('refine-modal', false);
+              window.WindowManager.bringToFront('refine-modal');
+              return;
+            }
+          }
+          window.Refine.close();
+          return;
+        }
+        window.Refine.openFromTake(refineTake);
+      }
       return;
     }
     if (act === 'jam') {
@@ -20969,16 +21034,20 @@ function wire() {
       return;
     }
 
-    if (window.Jam && window.Jam.isOpen() &&
+    if (window.Jam && window.Jam.isOpen() && !($('jam-modal') && $('jam-modal').classList.contains('wm-minimized')) &&
         !(window.Visualizer && window.Visualizer.isOpen) &&
-        document.querySelectorAll('.modal:not(.hidden)').length === 1) {
+        (!window.WindowManager ? document.querySelectorAll('.modal:not(.hidden)').length === 1 : window.WindowManager.topmost() === 'jam-modal')) {
       if (window.Jam.handleKey(event)) { event.preventDefault(); return; }
     }
-    if (compareOpen()) { if (compareKey(event)) { event.preventDefault(); } return; }
+    if (compareOpen() && (!window.WindowManager || window.WindowManager.topmost() === 'compare-modal')) {
+      if (compareKey(event)) { event.preventDefault(); }
+      return;
+    }
 
     // Undo and redo of the score, from either box or score editor modal.
     var focus = document.activeElement;
-    var inScoreModal = $('score-modal') && !$('score-modal').classList.contains('hidden');
+    var inScoreModal = $('score-modal') && !$('score-modal').classList.contains('hidden') &&
+      (!window.WindowManager || window.WindowManager.topmost() === 'score-modal');
     var inScore = focus === $('abc') || focus === $('score-big') || inScoreModal;
     if (inScore && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -20999,7 +21068,18 @@ function wire() {
     if (inScoreModal && scoreView() === 'roll') {
       var rollTag = (focus && focus.tagName) || '';
       if (rollTag !== 'INPUT' && rollTag !== 'TEXTAREA' && rollTag !== 'SELECT') {
-        if (event.code === 'Space') {
+        // R opens Refine from the editor when not typing or blocked by Picture View / Visualizer.
+    if (inEditor && (event.key === 'r' || event.key === 'R') && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat &&
+        !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen)) {
+      var edTakeR = editorTake();
+      if (edTakeR && edTakeR.has_audio && window.Refine) {
+        event.preventDefault();
+        window.Refine.openFromTake(edTakeR);
+        return;
+      }
+    }
+    if (event.code === 'Space') {
           event.preventDefault();
           if (window.PianoRoll) { window.PianoRoll.togglePlay(); }
           return;
@@ -21155,6 +21235,7 @@ function wire() {
       return;
     }
     // A opens/closes Artwork Studio from the editor or toggles it closed when already open.
+    var artMin = Boolean($('artwork-modal') && $('artwork-modal').classList.contains('wm-minimized'));
     var artBlocked = Boolean($('picture-view') || (window.Visualizer && window.Visualizer.isOpen) ||
       Array.prototype.some.call(document.querySelectorAll('.modal:not(.hidden)'), function (m) {
         return m.id !== 'artwork-modal' && m.id !== 'editor-modal' && m.id !== 'jam-modal';
@@ -21163,7 +21244,8 @@ function wire() {
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat && !artBlocked) {
       if (window.ArtworkStudio && window.ArtworkStudio.isOpen()) {
         event.preventDefault();
-        window.ArtworkStudio.close();
+        if (artMin && window.WindowManager) { window.WindowManager.minimize('artwork-modal', false); }
+        else { window.ArtworkStudio.close(); }
         return;
       }
       if (editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1) {
@@ -21179,7 +21261,7 @@ function wire() {
     // typing is already left alone above.  Any other window in front keeps them, and the letter keys are the main page's only.
     var rackOverEditor = Editor.rackUp && editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;
     var inEditor = editorOpen() && document.querySelectorAll('.modal:not(.hidden)').length === 1;
-    var inArtwork = Boolean(window.ArtworkStudio && window.ArtworkStudio.isOpen() && !artBlocked);
+    var inArtwork = Boolean(window.ArtworkStudio && window.ArtworkStudio.isOpen() && !artMin && !artBlocked);
     if (!inEditor && !inArtwork && document.querySelector('.modal:not(.hidden)')) { return; }
     // M opens/closes the Mastering Rack from the editor (when not typing or blocked by Picture View / Visualizer).
     if (inEditor && (event.key === 'm' || event.key === 'M') && !event.shiftKey &&
@@ -21187,13 +21269,29 @@ function wire() {
         !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen)) {
       if (window.Rack && window.Rack.isOpen) {
         event.preventDefault();
-        window.Rack.toggle(false);
+        if (window.WindowManager && window.WindowManager.topmost() !== 'rack-panel') {
+          window.WindowManager.minimize('rack-panel', false);
+          window.WindowManager.bringToFront('rack-panel');
+        } else {
+          window.Rack.toggle(false);
+        }
         return;
       }
       var edTakeM = editorTake();
       if (edTakeM && edTakeM.has_audio && window.Rack) {
         event.preventDefault();
         toggleEdMastering();
+        return;
+      }
+    }
+    // R opens Refine from the editor when not typing or blocked by Picture View / Visualizer.
+    if (inEditor && (event.key === 'r' || event.key === 'R') && !event.shiftKey &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat &&
+        !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen)) {
+      var edTakeR = editorTake();
+      if (edTakeR && edTakeR.has_audio && window.Refine) {
+        event.preventDefault();
+        window.Refine.openFromTake(edTakeR);
         return;
       }
     }
@@ -21204,6 +21302,16 @@ function wire() {
       if (tag === 'BUTTON') { focus.blur(); }
       // The Artwork studio's Animate tab with a video on its stage: space is the video's.
       if (inArtwork && window.ArtAnimate && typeof window.ArtAnimate.toggleVideo === 'function' && window.ArtAnimate.toggleVideo()) { return; }
+      if (window.Refine && window.Refine.isOpen) {
+        var refModal = $('refine-modal');
+        var refVisible = Boolean(refModal && !refModal.classList.contains('wm-minimized'));
+        var rackTopSame = Boolean(window.WindowManager && window.WindowManager.topmost() === 'rack-panel' &&
+          window.Rack && String(window.Rack.currentTakeId) === String(window.Refine.currentTakeId));
+        if (window.Refine.isPlaying || (refVisible && rackTopSame)) {
+          window.Refine.togglePlay();
+          return;
+        }
+      }
       $('btn-play').click();
     }
     // Shift and an arrow: the previous or next take, through the playlist in the Playlists view, else the list.
@@ -22315,6 +22423,9 @@ function stopOtherAudio(except) {
       if (typeof paintTransport === 'function') { paintTransport(); }
       if (typeof paintAudition === 'function') { paintAudition(); }
     }
+  }
+  if (except !== 'refine' && window.Refine && window.Refine.isPlaying && typeof window.Refine.pause === 'function') {
+    window.Refine.pause();
   }
   if (except !== 'harmony' && typeof stopVocalHarmonyAudition === 'function') {
     stopVocalHarmonyAudition();

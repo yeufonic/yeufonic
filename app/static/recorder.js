@@ -192,9 +192,12 @@
     bindDOM: function () {
       var self = this;
 
-      // Global Space bar toggle when recorder modal is open
+      // Global Space bar toggle when recorder modal is open and focused
       window.addEventListener('keydown', function (e) {
         if (!self.isOpen) { return; }
+        var recModal = document.getElementById('recorder-modal');
+        if (recModal && recModal.classList.contains('wm-minimized')) { return; }
+        if (window.WindowManager && window.WindowManager.topmost() !== 'recorder-modal') { return; }
         // Don't intercept if user is typing in an input
         var tag = (e.target && e.target.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') { return; }

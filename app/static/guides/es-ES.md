@@ -383,18 +383,24 @@ etiqueta sin líneas debajo, como `[Interlude]`, es un pasaje instrumental.
   [Ajustes avanzados](#advanced-settings).
 - **Masterización** (el botón a su izquierda, o pulsa **M**, cuando la toma tiene sonido) abre el rack de masterización sobre el editor para la toma que contiene. El botón está en verde mientras el rack cambia cómo suena la toma. Cambia entre los buses **Master** y **Voz** en la barra bajo la cabecera para moldear toda la mezcla o procesar la voz aislada por separado con controles en directo de **Nivel de la voz** (-12 a +12 dB), **Fondo** (-12 a +6 dB) y **Solo** únicamente en reproducción (las tomas con voz grabada, incluidas las tomas con armonía vocal, conservan automáticamente sus mitades de voz y acompañamiento previas a la mezcla; las demás tomas cantadas usan stems separados u ofrecen **Crear stems**). Los módulos del rack, en orden:
 
-  1. Un ecualizador estilo 1073
-  2. Un ecualizador paramétrico
-  3. Un compresor
-  4. **501 Chorus Echo** (abajo)
-  5. Un ampliador estéreo (bus Master)
-  6. **Reverb de mastering 480L** (abajo)
-  7. **Espacio 3D** (bus Master, abajo)
-  8. Un limitador
+  1. **Supresor de ruido y puerta DS-201** (abajo)
+  2. Un ecualizador estilo 1073
+  3. Un ecualizador paramétrico
+  4. Un compresor
+  5. **501 Chorus Echo** (abajo)
+  6. Un ampliador estéreo (bus Master)
+  7. **Reverb de mastering 480L** (abajo)
+  8. **Espacio 3D** (bus Master, abajo)
+  9. Un limitador
 
   Cada módulo se pliega a su barra con la flecha de su izquierda, y la toma recuerda cuáles están plegados. Los mandos y faders se ajustan haciendo clic y arrastrando en vertical (**Mayús** para control fino, doble clic para restablecer), de modo que el desplazamiento con dos dedos en el trackpad siempre recorre el rack con limpieza.
 
-  **Motor DSP (`WEBAUDIO | WASM`).** El selector de la cabecera del rack viene en **WASM** por defecto y ejecuta toda la cadena de mastering (ecualizador 1073 y paramétrico de 7 bandas en 64 bits con sobremuestreo 2x, compresor FET 76-LN de latencia cero, 501 Chorus Echo, ampliador estéreo vintage, reverb algorítmica 480L y limitador brickwall true-peak 670 con sobremuestreo 4x y medición LUFS y true-peak ITU-R BS.1770-4) dentro de una única pasada AudioWorklet en Rust WebAssembly. Puedes volver a **WEBAUDIO** en cualquier momento para comparar; sobre HTTP remoto sin cifrar (donde los navegadores desactivan AudioWorklet), el rack recurre automáticamente a Web Audio.
+  **Motor DSP (`WEBAUDIO | WASM`).** El selector de la cabecera del rack viene en **WASM** por defecto y ejecuta toda la cadena de mastering (supresor de ruido y puerta DS-201, ecualizador 1073 y paramétrico de 7 bandas en 64 bits con sobremuestreo 2x, compresor FET 76-LN de latencia cero, 501 Chorus Echo, ampliador estéreo vintage, reverb algorítmica 480L y limitador brickwall true-peak 670 con sobremuestreo 4x y medición LUFS y true-peak ITU-R BS.1770-4) dentro de una única pasada AudioWorklet en Rust WebAssembly. Puedes volver a **WEBAUDIO** en cualquier momento para comparar; sobre HTTP remoto sin cifrar (donde los navegadores desactivan AudioWorklet), el rack recurre automáticamente a Web Audio.
+
+- **Supresor de ruido y puerta DS-201**, el primero de la cadena tanto en el bus Master como en el bus Voz (tanto en WASM como en Web Audio), combina dos etapas independientes de control de ruido con 6 preajustes de fábrica:
+  - **DE-NOISER:** un reductor de ruido adaptativo de banda ancha respetuoso con la música para siseo continuo, zumbido y aire de sala, con modos de enfoque **BROAD** (espectro completo), **HISS** (siseo de alta frecuencia de cinta, micrófono y aire) y **HUM+HISS** (zumbido de red de 50/60 Hz, retumbo y siseo agudo protegiendo el núcleo de la voz), profundidad **SUPPRESS** (`0-100%`), techo de sensibilidad **FLOOR** (de `-75` a `-20 dB`) y un medidor LED en directo de reducción en dB.
+  - **KEY FILTER:** moldea la señal de disparo sidechain con **LO CUT** (de `20 Hz` a `2 kHz`, para rechazar la filtración de bombo y bajo) y **HI CUT** (de `500 Hz` a `20 kHz`, para rechazar la filtración de charles y platos), además de **KEY LISTEN** solo en escucha directa para aislar la señal filtrada mientras ajustas los cortes (nunca se graba en las exportaciones).
+  - **DYNAMICS:** alterna entre un **EXPANDER** descendente suave de curva blanda y una puerta **GATE** con histéresis de doble umbral, con **THRESH**, **RATIO / HYST**, **RANGE** (suelo de atenuación de `-80` a `0 dB`), **ATTACK**, **HOLD**, **RELEASE**, testigos luminosos tipo semáforo **CLOSED / HOLD / OPEN** y un medidor de atenuación en directo.
 
   **El ecualizador paramétrico.** Cada una de sus siete bandas es un punto en la gráfica:
 
@@ -1405,7 +1411,9 @@ zip. En cualquier conjunto de stems terminado que incluya un stem `instruments`,
 Un render neuronal puede dejar artefactos en su sonido: chirridos y gorjeos cortos, un silbido fino sobre toda la
 canción, un brillo vidrioso en los agudos, un manto de siseo. **Refinar** los quita de una toma. Ábrelo con el botón
 **R** de la tarjeta de la toma, la **R** junto a la **J** en el reproductor, o la tecla **R**. Si esa toma ya está
-sonando en el reproductor principal, Refinar toma el relevo de la reproducción sin cortes en la posición actual.
+sonando en el reproductor principal, Refinar toma el relevo de la reproducción sin cortes en la posición actual, y
+cerrar Refinar mientras está reproduciendo (**R**, **Esc** o el botón de cierre) devuelve la reproducción sin cortes al
+transporte principal.
 
 - **De oído:** activa los problemas que oyes y ajusta cuánto actúa cada corrección. Por encima del 100 % una corrección
   va más allá de lo previsto, para que oigas lo que atrapa. **Canción completa** tiene cuatro preajustes, Suave,
@@ -1419,8 +1427,11 @@ sonando en el reproductor principal, Refinar toma el relevo de la reproducción 
   dibujado) y los interruptores de encendido/apagado en la lista **Cortes dirigidos** de la barra lateral.
 - **Original, Refinado y Quitado** (teclas 1, 2 y 3) suenan a la par, así que cambiar entre ellos es instantáneo.
   Quitado es solo lo que se quitó: si la voz o la batería se oyen claras en él, las correcciones son demasiado fuertes.
-  **Mismo volumen** reproduce Original y Refinado al mismo nivel, y **Subir Quitado** reproduce Quitado 12 dB más alto.
-  En una toma con mastering, **Con el mastering** reproduce Original y Refinado a través de su rack de mastering.
+  Refinar iguala 1:1 la sonoridad de reproducción normalizada de la toma (con una protección de picos transparente a
+  -1 dBFS) para que entrar o salir de Refinar no produzca ningún salto de volumen. **Mismo volumen** reproduce Original
+  y Refinado al mismo nivel, y **Subir Quitado** reproduce Quitado 12 dB más alto. En una toma con mastering, **Con el
+  mastering** reproduce Original y Refinado a través de la cadena de mastering activa en Rust WASM o Web Audio y se
+  actualiza en directo cuando ajustas controles en una ventana abierta del Rack de masterización de la misma toma.
 - **Transporte y atajos:** los botones junto a Reproducir y los atajos de teclado coinciden con los del reproductor
   principal: **Espacio** reproduce o pausa, **Inicio** vuelve al principio del bucle activo, del recuadro seleccionado o
   de la toma, **Fin** salta al final, las flechas **Izquierda / Derecha** retroceden o avanzan 10 segundos (**Mayús +
@@ -1809,6 +1820,15 @@ Haz clic en **Listas** en la barra superior para pasar a la vista Listas.
 - **Atajos en las listas:** los atajos propios de las tomas se ignoran en la vista Listas para evitar cambios involuntarios, salvo **M** (rack de masterización), que actúa sobre la pista que suena o está cargada, además de los controles de transporte habituales (**Espacio**, flechas, **?** y **L**).
 - **Reproducción continua y aleatoria:** haz clic en **Reproducir** en la cabecera de la lista para escuchar desde la pista 1, o en **Aleatorio** para un orden aleatorio. La reproducción pasa automáticamente a la siguiente pista de la lista cuando termina cada canción.
 
+### Ventanas de escritorio {#desktop-windows}
+
+Cada editor, estudio y cuadro de diálogo de utilidades (Editor, Editor de partitura, Jam, Estudio de artwork, Refinar, Grabador, Rack de masterización, Constructor de temas personalizados, Registros del sistema, Configuración, Almacenamiento y más) se comporta como una ventana de escritorio flotante sobre la barra persistente del reproductor:
+
+- **Mover y redimensionar:** arrastra cualquier ventana por su barra de título superior resaltada, o redimensiónala desde cualquiera de los ocho bordes y esquinas. Los espacios de trabajo de varias columnas se reorganizan automáticamente al estrecharse.
+- **Acoplar y maximizar:** arrastra una ventana al borde izquierdo o derecho de la pantalla para acoplarla a media anchura, arrástrala al borde superior (o haz doble clic en su barra de título) para maximizarla sobre el reproductor, y aparta una ventana maximizada o acoplada para restaurar su tamaño anterior.
+- **Controles de ventana uniformes:** cada ventana tiene tres botones circulares en su esquina superior derecha: **Minimizar** (`-` ámbar), **Maximizar / Restaurar** (`□` verde) y **Cerrar** (`×` rojo). Cuando una ventana se ha movido o redimensionado, aparece junto a ellos un pequeño icono de **Restablecer** para restaurar su colocación predeterminada; las posiciones y tamaños se recuerdan automáticamente en el almacenamiento del navegador.
+- **Cambio entre varias ventanas:** varias ventanas (como **Refinar** y el **Rack de masterización**, o el **Editor** y el **Editor de partitura**) pueden permanecer abiertas a la vez. Hacer clic en cualquier parte de una ventana la trae al frente, y justo encima del reproductor aparece una barra de cambio de ventanas alineada a la izquierda siempre que haya dos o más ventanas abiertas o alguna esté minimizada (haz clic en una pestaña en segundo plano o minimizada para traerla al frente, o haz clic en la pestaña activa para minimizarla). Pulsar **M**, **R**, **J**, **A** o **L** (o hacer clic en el botón correspondiente de la barra del reproductor) trae primero al frente una ventana ya abierta en segundo plano y la cierra al volver a pulsarlo mientras está delante.
+
 ### Atajos de teclado {#hot-keys}
 
 En la página principal, las teclas sueltas actúan sobre la **toma elegida**: la del panel izquierdo. Haz clic en su tarjeta para
@@ -1825,7 +1845,7 @@ de estado que dice por qué.
 | M | abrir el rack de masterización de la toma (funciona en la biblioteca, las listas de reproducción, el editor, Jam y el visualizador); otra vez para cerrarlo |
 | E | abrir la toma en el editor |
 | J | abrir la toma en Jam |
-| R | abrir la toma en Refinar |
+| R | abrir la toma en Refinar (trae Refinar al frente si está abierto detrás de otra ventana, o lo cierra cuando está delante) |
 | A | abrir el estudio de artwork de la toma; otra vez para cerrarlo |
 | I | los detalles de la toma: todo aquello con lo que se hizo, en palabras, con **Copiar** |
 | N | normalizar la toma, o deshacerlo si está normalizada |

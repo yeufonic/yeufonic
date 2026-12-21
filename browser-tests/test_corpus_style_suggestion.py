@@ -48,7 +48,7 @@ def test_a_style_suggestion_goes_into_a_new_song_or_the_style_list(page, app_ser
     page.wait_for_selector("#editor-modal:not(.hidden)")
     assert page.input_value("#style") == HINT
     assert page.locator("#identities-modal").is_hidden()      # the corpus window gave way to the editor
-    page.click("#editor-close")
+    page.click("#editor-modal .wm-btn-close")
 
     page.evaluate("async id => { await openIdentities(); return showIdentity(id); }", corpus_id)
     page.click(f'[data-open="{song_id}"]')

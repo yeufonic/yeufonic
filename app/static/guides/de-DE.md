@@ -383,18 +383,24 @@ Tag ohne Zeilen darunter, wie `[Interlude]`, ist eine instrumentale Passage.
   [Erweiterte Einstellungen](#advanced-settings).
 - **Mastering** (die Schaltfläche links davon, oder drücke **M**, wenn der Take Klang hat) öffnet das Mastering-Rack über dem Editor für den Take darin. Die Schaltfläche ist grün, solange das Rack verändert, wie der Take klingt. Wechsle in der Leiste unter der Kopfzeile zwischen den Bussen **Master** und **Gesang**, um den gesamten Mix zu formen oder den isolierten Gesang separat mit Live-Reglern für **Gesangspegel** (-12 bis +12 dB), **Hinterlegung** (-12 bis +6 dB) und einem reinen Live-**Solo**-Schalter zu bearbeiten (Takes mit aufgenommener Stimme, einschließlich Takes mit Gesangsharmonie, behalten ihre Gesangs- und Begleithälften vor dem Mix automatisch; andere gesungene Takes nutzen getrennte Stems oder bieten **Stems erstellen** an). Die Module des Racks, der Reihe nach:
 
-  1. Ein EQ im Stil des 1073
-  2. Ein parametrischer Equalizer
-  3. Ein Kompressor
-  4. **501 Chorus Echo** (unten)
-  5. Ein Stereo-Imager (Master-Bus)
-  6. **480L Mastering-Reverb** (unten)
-  7. **3D-Raum** (Master-Bus, unten)
-  8. Ein Limiter
+  1. **DS-201 Rauschunterdrückung & Gate** (unten)
+  2. Ein EQ im Stil des 1073
+  3. Ein parametrischer Equalizer
+  4. Ein Kompressor
+  5. **501 Chorus Echo** (unten)
+  6. Ein Stereo-Imager (Master-Bus)
+  7. **480L Mastering-Reverb** (unten)
+  8. **3D-Raum** (Master-Bus, unten)
+  9. Ein Limiter
 
   Jedes Modul klappt mit dem Pfeil links auf seine Leiste zusammen, und der Take merkt sich, welche eingeklappt sind. Drehregler und Fader werden durch vertikales Klicken und Ziehen eingestellt (**Umschalt** für Feinsteuerung, Doppelklick zum Zurücksetzen), damit Zwei-Finger-Scrollen auf dem Trackpad immer sauber durch das Rack scrollt.
 
-  **DSP-Engine (`WEBAUDIO | WASM`).** Der Schalter in der Kopfzeile des Racks steht standardmäßig auf **WASM**, das den kompletten Mastering-Kanalzug (2x-überabgetasteter 64-Bit-1073- und 7-Band-EQ, latenzfreier 76-LN-FET-Kompressor, 501 Chorus Echo, Vintage Stereo-Imager, algorithmischer 480L-Hall sowie 4x-überabgetasteter 670-True-Peak-Brickwall-Limiter mit LUFS- und True-Peak-Messung nach ITU-R BS.1770-4) in einem einzigen Rust-WebAssembly-AudioWorklet-Durchgang ausführt. Du kannst jederzeit zum Vergleichen zurück auf **WEBAUDIO** schalten; über unverschlüsseltes Remote-HTTP (wo Browser AudioWorklet deaktivieren) fällt das Rack automatisch auf Web Audio zurück.
+  **DSP-Engine (`WEBAUDIO | WASM`).** Der Schalter in der Kopfzeile des Racks steht standardmäßig auf **WASM**, das den kompletten Mastering-Kanalzug (DS-201 Rauschunterdrückung & Gate, 2x-überabgetasteter 64-Bit-1073- und 7-Band-EQ, latenzfreier 76-LN-FET-Kompressor, 501 Chorus Echo, Vintage Stereo-Imager, algorithmischer 480L-Hall sowie 4x-überabgetasteter 670-True-Peak-Brickwall-Limiter mit LUFS- und True-Peak-Messung nach ITU-R BS.1770-4) in einem einzigen Rust-WebAssembly-AudioWorklet-Durchgang ausführt. Du kannst jederzeit zum Vergleichen zurück auf **WEBAUDIO** schalten; über unverschlüsseltes Remote-HTTP (wo Browser AudioWorklet deaktivieren) fällt das Rack automatisch auf Web Audio zurück.
+
+- **DS-201 Rauschunterdrückung & Gate**, an erster Stelle der Kette sowohl auf dem Master- als auch auf dem Gesangs-Bus (in WASM und Web Audio), kombiniert zwei unabhängige Stufen zur Rauschkontrolle mit 6 Werks-Presets:
+  - **DE-NOISER:** ein musikschonender adaptiver Breitband-Entrauscher gegen dauerhaftes Rauschen, Brummen und Raumluft, mit den Fokusmodi **BROAD** (volles Spektrum), **HISS** (hochfrequentes Band-, Mikrofon- und Luftrauschen) und **HUM+HISS** (50/60-Hz-Netzbrummen, Rumpeln und Höhenrauschen bei gleichzeitigem Schutz des Gesangskerns), **SUPPRESS**-Tiefe (`0-100%`), **FLOOR**-Empfindlichkeitsobergrenze (`-75` bis `-20 dB`) und einer Live-LED-Anzeige für die dB-Reduktion.
+  - **KEY FILTER:** formt das Sidechain-Triggersignal mit **LO CUT** (`20 Hz` bis `2 kHz`, um Kick-/Bass-Übersprechen auszublenden) und **HI CUT** (`500 Hz` bis `20 kHz`, um Hi-Hat-/Becken-Übersprechen auszublenden), plus reinem Live-**KEY LISTEN**, um das gefilterte Triggersignal beim Einstellen der Filter allein abzuhören (wird nie in Exporte eingerechnet).
+  - **DYNAMICS:** schaltet zwischen einem weichen Soft-Knee-Abwärts-**EXPANDER** und einem Doppel-Schwellenwert-Hysterese-**GATE** um, mit **THRESH**, **RATIO / HYST**, **RANGE** (`-80` bis `0 dB` Absenkungsuntergrenze), **ATTACK**, **HOLD**, **RELEASE**, Ampel-Leuchten für **CLOSED / HOLD / OPEN** und einer Live-Absenkungsanzeige.
 
   **Der parametrische Equalizer.** Jedes seiner sieben Bänder ist ein Punkt im Diagramm:
 
@@ -1408,7 +1414,9 @@ Zip herunterladen. Klicke bei jedem fertigen Stem-Satz mit einem `instruments`-S
 Ein neuronaler Render kann Artefakte in seinem Klang hinterlassen: kurzes Quietschen und Zirpen, ein dünnes Pfeifen über
 dem ganzen Song, ein gläsernes Schimmern in den Höhen, einen Rauschschleier. **Verfeinern** entfernt sie aus einem Take.
 Öffne es mit der Schaltfläche **R** auf der Karte des Takes, dem **R** neben **J** im Player oder der Taste **R**. Wenn
-dieser Take bereits im Hauptplayer läuft, übernimmt Verfeinern die Wiedergabe nahtlos an der aktuellen Position.
+dieser Take bereits im Hauptplayer läuft, übernimmt Verfeinern die Wiedergabe nahtlos an der aktuellen Position, und
+das Schließen von Verfeinern während der Wiedergabe (**R**, **Esc** oder die Schließen-Schaltfläche) übergibt die
+Wiedergabe nahtlos an den Haupttransport zurück.
 
 - **Nach Gehör:** Schalte die Probleme ein, die du hörst, und stelle ein, wie stark jede Korrektur wirkt. Über 100 % geht
   eine Korrektur weiter als vorgesehen, damit du hörst, was sie erfasst. **Ganzer Song** hat vier Voreinstellungen, Sanft, Ausgewogen, Fest und Extrem, die die Regler unter Nach Gehör setzen, zum Feinabstimmen.
@@ -1421,8 +1429,11 @@ dieser Take bereits im Hauptplayer läuft, übernimmt Verfeinern die Wiedergabe 
   und Ein-/Aus-Schalter in der Liste **Gezielte Absenkungen** in der Seitenleiste fein ein.
 - **Original, Verfeinert und Entfernt** (Tasten 1, 2 und 3) laufen synchron, sodass das Umschalten sofort geht. Entfernt
   ist nur das, was herausgenommen wurde: Sind Stimme oder Schlagzeug darin deutlich, sind die Korrekturen zu stark.
-  **Gleiche Lautheit** spielt Original und Verfeinert gleich laut, **Entfernt anheben** spielt Entfernt 12 dB lauter.
-  Bei einem Take mit Mastering spielt **Mit Mastering** Original und Verfeinert über sein Mastering-Rack.
+  Verfeinern gleicht die normalisierte Wiedergabelautheit des Takes 1:1 an (mit einem transparenten -1-dBFS-Spitzenschutz),
+  sodass beim Öffnen oder Schließen von Verfeinern kein Lautstärkesprung entsteht. **Gleiche Lautheit** spielt Original
+  und Verfeinert gleich laut, **Entfernt anheben** spielt Entfernt 12 dB lauter. Bei einem Take mit Mastering spielt
+  **Mit Mastering** Original und Verfeinert über die aktive Rust-WASM- oder Web-Audio-Mastering-Kette ab und aktualisiert
+  sich live, wenn du Regler in einem geöffneten Mastering-Rack-Fenster desselben Takes verstellst.
 - **Transport und Tastenkürzel:** Die Schaltflächen neben Abspielen und die Tastenkürzel entsprechen dem Hauptplayer:
   **Leertaste** startet oder pausiert, **Pos1** springt an den Anfang der aktiven Schleife, des gewählten Zielbereichs
   oder des Takes, **Ende** springt ans Ende, **Pfeil links / rechts** springen 10 Sekunden zurück oder vor
@@ -1812,6 +1823,15 @@ Klicke **Playlists** in der oberen Leiste, um zur Ansicht Playlists zu wechseln.
 - **Tastenkürzel in Playlists:** Take-spezifische Tasten werden in der Ansicht Playlists ignoriert, um ungewollte Änderungen zu vermeiden, außer **M** (Mastering-Rack), das auf den gerade spielenden oder geladenen Track wirkt, neben den üblichen Transporttasten (**Leertaste**, Pfeile, **?** und **L**).
 - **Durchgehendes Abspielen und Zufall:** Klicke **Abspielen** im Kopf der Playlist, um ab Track 1 zu hören, oder **Zufallswiedergabe** für zufällige Reihenfolge. Das Abspielen geht automatisch zum nächsten Track der Playlist weiter, wenn ein Song endet.
 
+### Desktop-Fenster {#desktop-windows}
+
+Jeder Editor, jedes Studio und jedes Werkzeugfenster (Editor, Partitureditor, Jam, Artwork-Studio, Verfeinern, Rekorder, Mastering-Rack, Custom Theme Builder, Systemprotokolle, Einstellungen, Speicher und mehr) verhält sich wie ein frei schwebendes Desktop-Fenster über der dauerhaften Player-Leiste:
+
+- **Verschieben und Größe ändern:** Ziehe ein beliebiges Fenster an seiner hervorgehobenen oberen Titelleiste oder ändere seine Größe an einer der acht Kanten und Ecken. Mehrspaltige Arbeitsbereiche ordnen sich automatisch neu an, wenn sie schmaler gezogen werden.
+- **Andocken und maximieren:** Ziehe ein Fenster an den linken oder rechten Bildschirmrand, um es auf halbe Breite anzudocken, ziehe es an den oberen Rand (oder doppelklicke auf seine Titelleiste), um es über dem Player zu maximieren, und ziehe ein maximiertes oder angedocktes Fenster weg, um seine vorherige Größe wiederherzustellen.
+- **Einheitliche Fenstersteuerungen:** Jedes Fenster hat drei runde Schaltflächen in der oberen rechten Ecke: **Minimieren** (bernsteinfarbenes `-`), **Maximieren / Wiederherstellen** (grünes `□`) und **Schließen** (rotes `×`). Sobald ein Fenster verschoben oder in der Größe geändert wurde, erscheint daneben ein kleines **Zurücksetzen**-Symbol, um die Standardposition wiederherzustellen; Positionen und Größen werden automatisch im Browser-Speicher gemerkt.
+- **Wechsel zwischen mehreren Fenstern:** Mehrere Fenster (etwa **Verfeinern** und das **Mastering-Rack** oder **Editor** und **Partitureditor**) können gleichzeitig geöffnet bleiben. Ein Klick an eine beliebige Stelle in einem Fenster holt es nach vorn, und direkt über dem Player erscheint eine linksbündige Fensterleiste, sobald zwei oder mehr Fenster geöffnet sind oder ein Fenster minimiert ist (klicke auf einen Hintergrund- oder minimierten Tab, um ihn nach vorn zu holen, oder klicke auf den aktiven Tab, um ihn zu minimieren). Ein Druck auf **M**, **R**, **J**, **A** oder **L** (oder ein Klick auf die passende Schaltfläche in der Player-Leiste) holt ein bereits im Hintergrund geöffnetes Fenster zuerst nach vorn und schließt es erst beim erneuten Drücken im Vordergrund.
+
 ### Tastenkürzel {#hot-keys}
 
 Auf der Hauptseite wirken einzelne Tasten auf den **gewählten Take**: den im linken Bereich. Klicke seine Karte, um
@@ -1828,7 +1848,7 @@ leiste, die sagt, warum.
 | M | das Mastering-Rack für den Take öffnen (funktioniert in der Bibliothek, in Playlists, im Editor, in Jam und im Visualizer); erneut, um es zu schließen |
 | E | den Take im Editor öffnen |
 | J | den Take in Jam öffnen |
-| R | den Take in Verfeinern öffnen |
+| R | den Take in Verfeinern öffnen (holt Verfeinern nach vorn, wenn es hinter einem anderen Fenster geöffnet ist, oder schließt es im Vordergrund) |
 | A | das Artwork-Studio des Takes öffnen; nochmals zum Schließen |
 | I | die Details des Takes: alles, womit er gemacht wurde, in Worten, mit **Kopieren** |
 | N | den Take normalisieren oder es rückgängig machen, wenn er normalisiert ist |

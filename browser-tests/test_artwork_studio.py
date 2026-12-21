@@ -248,7 +248,7 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
     page.locator(".art-hist-del").first.click()
     page.wait_for_function(f"(n) => ({shown})() === n", arg=count - 1)
     assert len(art(app_server, song["id"])["history"]) == count
-    page.click("#art-btn-close")
+    page.click("#artwork-modal .wm-btn-close")
     page.wait_for_function("() => !window.ArtworkStudio.isOpen()")
     wait_art(app_server, song["id"], lambda a: len(a["history"]) == count - 1)
 

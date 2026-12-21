@@ -492,4 +492,42 @@ def test_refine_playback_norm_and_wasm_rack_routing():
     assert "close({ stopPlayback: true })" in code
 
 
+def test_refine_live_mastering_rack_sync_and_coexistence():
+    """Verify Mastering Rack tweaks apply in-place to Refine's live mastering chain without
+    rebuilding or dropping 'Through the mastering' on bypass/reset, and that Refine + Rack
+    stay synced on the same take without overlapping playback."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "app" / "static"
+    refine_js = (root / "refine.js").read_text(encoding="utf-8")
+    rack_js = (root / "rack.js").read_text(encoding="utf-8")
+    app_js = (root / "app.js").read_text(encoding="utf-8")
+    win_js = (root / "windows.js").read_text(encoding="utf-8")
+
+    # Refine updates an already-built mastering graph in-place without tearing it down
+    assert "R.rackGraph.chain.applySettings(livePrep, false)" in refine_js
+    assert "function rackOpenOnThisTake()" in refine_js
+    assert "findRack(true)" in refine_js
+    assert "R.rackBuilding" in refine_js
+    # Full Vocal bus parity (vocal/backing faders, Solo, vocal strip) runs live inside Refine
+    assert "function buildVocalMixer(ctx)" in rack_js
+    assert "buildVocalMixer: buildVocalMixer" in rack_js
+    assert "getVocalParts:" in rack_js
+    assert "isVocalSolo:" in rack_js
+    assert "async function syncVocalRouting(settings, atOnce)" in refine_js
+    assert "function spawnVocalSources(when, startAt, total)" in refine_js
+    assert "R.origMixGain" in refine_js
+    assert "R.rackUserTouched" in refine_js
+    # Live DS-201 Key Listen is preserved during live Refine auditioning
+    assert "settings.gate.scListen = false" not in refine_js
+    # Refine exposes pause/togglePlay/isPlaying so main transport & Space never double-play
+    assert "pause: pause," in refine_js
+    assert "togglePlay:" in refine_js
+    assert "get isPlaying()" in refine_js
+    # Rack notifies Refine on DSP engine switch and panel open
+    assert "engineChanged: true" in rack_js
+    # stopOtherAudio pauses Refine when another audio source starts
+    assert "except !== 'refine' && window.Refine && window.Refine.isPlaying" in app_js
+    # M hotkey and transport M chiclet align Mastering Rack to Refine's take when Refine is open
+    assert "window.Refine.currentTakeId" in app_js
+    assert "window.Refine.currentTakeId" in win_js
 

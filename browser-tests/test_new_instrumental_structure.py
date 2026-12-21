@@ -14,7 +14,7 @@ def test_a_new_instrumental_starts_from_the_usual_sections(page, app_server):
       STRUCTURE.sections = Array.from({ length: 23 }, () => ({ name: 'chorus', seconds: 25 }));
       paintStructure(); saveForm();
     }""")
-    page.click("#editor-close")
+    page.click("#editor-modal .wm-btn-close")
     page.reload()
     open_new(page, "Instrumental")
     shape = page.evaluate("() => [STRUCTURE.kind, STRUCTURE.sections.map(s => s.name).join(',')]")

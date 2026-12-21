@@ -8,8 +8,8 @@ from helpers import open_new  # noqa: E402
 
 def test_a_long_structure_does_not_cover_the_lyrics_checkboxes(page, app_server):
     open_new(page, "Cover")
-    page.click("#editor-max")
-    page.wait_for_function("() => document.getElementById('editor-max').getAttribute('aria-pressed') === 'true'")
+    page.click("#editor-modal .wm-btn-max")
+    page.wait_for_function("() => document.querySelector('#editor-modal .wm-btn-max').getAttribute('aria-pressed') === 'true'")
     # A cover's sections from its recording's score: a long list, as a transcribed song gives, and the cue switch.
     page.evaluate("""() => {
       document.getElementById('lyrics').value = '[Verse]\\n' + 'a line of words\\n'.repeat(30);

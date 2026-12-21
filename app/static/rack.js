@@ -1970,6 +1970,67 @@
     return { inputNode: entry, outputNode: out, chain: chain };
   }
 
+  /* Standalone Vocal + Backing mixer on any AudioContext (e.g. Refine's live AudioContext),
+     reusing the exact same vocal sub-chain (WASM or Web Audio) and gain matching as Engine. */
+  function buildVocalMixer(ctx) {
+    var vIn = ctx.createGain();
+    var vOut = ctx.createGain();
+    var vChain = Object.create(Engine);
+    vChain.ctx = ctx;
+    vChain.isVocalSubchain = true;
+    vChain.build(ctx, vIn, vOut);
+    var vGain = ctx.createGain();
+    var bIn = ctx.createGain();
+    var bGain = ctx.createGain();
+    var sum = ctx.createGain();
+    var matchGain = ctx.createGain();
+    var outGain = ctx.createGain();
+    outGain.gain.value = 0.0;
+    vOut.connect(vGain);
+    vGain.connect(sum);
+    bIn.connect(bGain);
+    bGain.connect(sum);
+    sum.connect(matchGain);
+    matchGain.connect(outGain);
+    return {
+      ctx: ctx,
+      vocalIn: vIn,
+      backingIn: bIn,
+      vocalGain: vGain,
+      backingGain: bGain,
+      matchGain: matchGain,
+      outputNode: outGain,
+      chain: vChain,
+      applySettings: function (s, solo, matchDb, active, atOnce) {
+        var now = ctx.currentTime, ramp = 0.02;
+        function set(param, val) {
+          if (atOnce) { param.value = val; } else { param.setTargetAtTime(val, now, ramp); }
+        }
+        var vCfg = vocalOf(s);
+        vChain.applySettings(vocalSubchainSettings(s), atOnce);
+        set(vGain.gain, Math.pow(10, (Number(vCfg.levelDb) || 0) / 20));
+        set(bGain.gain, solo ? 0.0 : Math.pow(10, (Number(vCfg.backingDb) || 0) / 20));
+        set(matchGain.gain, Math.pow(10, (Number(matchDb) || 0) / 20));
+        set(outGain.gain, active ? 1.0 : 0.0);
+      },
+      ensureWasm: function (s) {
+        return vChain.ensureWasmStrip(vocalSubchainSettings(s), false, false);
+      },
+      teardown: function () {
+        try { vChain.applySettings({ masterBypass: true }, true); } catch (e) {}
+        try {
+          if (vChain.stripWasmNode) {
+            vChain.stripWasmNode.disconnect();
+            if (vChain.stripWasmNode.port) { vChain.stripWasmNode.port.onmessage = null; }
+          }
+        } catch (e) {}
+        try { vIn.disconnect(); } catch (e) {}
+        try { bIn.disconnect(); } catch (e) {}
+        try { outGain.disconnect(); } catch (e) {}
+      }
+    };
+  }
+
   // ------------------------------------------------------------- Rust WASM AudioWorklet Loader
   var WasmDsp = (function () {
     var query = '';
@@ -4538,7 +4599,7 @@
         '  <div class="rack-chassis">',
         '    <!-- Top Rack Header -->',
         '    <div class="rack-header">',
-        '      <div class="rack-ears left"><span class="screw"></span><span class="screw"></span></div>',
+        '      <div class="rack-ears left"><span class="screw"></span></div>',
         '      <div class="rack-title-block">',
         '        <span class="rack-drag-grip" title="' + t('Drag to move rack') + '"><svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.4"/><circle cx="8" cy="2" r="1.4"/><circle cx="2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="2" cy="14" r="1.4"/><circle cx="8" cy="14" r="1.4"/></svg></span>',
         '        <span class="rack-badge" id="rack-badge">STUDIO</span>',
@@ -4580,7 +4641,7 @@
         '        <button type="button" class="rack-head-btn" id="rack-fit-btn" title="' + t('Show the rack at full size, and scroll it') + '">' + t('Full size') + '</button>',
         '        <button type="button" class="rack-head-btn close-btn" id="rack-close-btn" title="' + t('Close Rack (Esc)') + '">&times;</button>',
         '      </div>',
-        '      <div class="rack-ears right"><span class="screw"></span><span class="screw"></span></div>',
+        '      <div class="rack-ears right"><span class="screw"></span></div>',
         '    </div>',
         '    <div class="rack-bus-bar hidden" id="rack-bus-bar">',
         '      <div class="rack-bus-left">',
@@ -5593,6 +5654,11 @@
             Engine.vocalSolo = self.vocalSolo;
             self.syncVocal();
             self.syncVocalBar();
+            try {
+              window.dispatchEvent(new CustomEvent('rack:changed', {
+                detail: { takeId: self.currentTakeId ? String(self.currentTakeId) : null }
+              }));
+            } catch (e) {}
           });
         }
         var vocalStemsBtn = document.getElementById('rack-vocal-make-stems');
@@ -6034,6 +6100,10 @@
           return;
         }
         if (e.key === 'Escape' && self.isOpen) {
+          if (window.WindowManager && window.WindowManager.topmost() !== 'rack-panel' &&
+              !(document.body && document.body.classList.contains('visualizer-open'))) {
+            return;
+          }
           // Standing over the editor, Jam, or Visualizer, the rack is what Escape closes first.
           if (document.body && (document.body.classList.contains('rack-over-editor') ||
               document.body.classList.contains('visualizer-open') ||
@@ -6314,6 +6384,11 @@
       Engine.applySettings(this.settings);
       this.syncVocal();
       this.drawPeq();
+      try {
+        window.dispatchEvent(new CustomEvent('rack:changed', {
+          detail: { takeId: this.currentTakeId ? String(this.currentTakeId) : null, engineChanged: true }
+        }));
+      } catch (e) {}
     },
 
     syncDspEngineUI: function () {
@@ -7822,6 +7897,14 @@
     toggle: function (force) {
       var panel = document.getElementById('rack-panel');
       if (!panel) { return; }
+      if (typeof force !== 'boolean' && panel.classList.contains('is-open') && window.WindowManager) {
+        var visOpen = Boolean(document.body && document.body.classList.contains('visualizer-open'));
+        if (panel.classList.contains('wm-minimized') || (!visOpen && window.WindowManager.topmost() !== 'rack-panel')) {
+          window.WindowManager.minimize('rack-panel', false);
+          window.WindowManager.bringToFront('rack-panel');
+          return;
+        }
+      }
       this.isOpen = (typeof force === 'boolean') ? force : !panel.classList.contains('is-open');
       panel.classList.toggle('is-open', this.isOpen);
       if (!this.isOpen) { this.openPresetMenu(false); }
@@ -7832,8 +7915,15 @@
       this.updateTakeCardsUI();
 
       if (this.isOpen) {
+        if (window.WindowManager) {
+          window.WindowManager.minimize('rack-panel', false);
+          window.WindowManager.bringToFront('rack-panel');
+        }
         if (!this.currentTakeId && window.State) {
-          var tid = State.playing || State.loadedId || (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
+          var tid = State.playing ||
+            (window.Refine && window.Refine.isOpen ? window.Refine.currentTakeId : null) ||
+            State.loadedId ||
+            (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
           if (tid && typeof takeById === 'function') {
             var t = takeById(tid);
             if (t) { this.onTake(t); }
@@ -7849,6 +7939,11 @@
         if (!this.animFrame) {
           this.startMeterLoop();
         }
+        try {
+          window.dispatchEvent(new CustomEvent('rack:changed', {
+            detail: { takeId: this.currentTakeId ? String(this.currentTakeId) : null }
+          }));
+        } catch (e) {}
       } else {
         if (this.animFrame) {
           cancelAnimationFrame(this.animFrame);
@@ -8014,7 +8109,10 @@
       var self = this;
       this.syncPresetSelect();
       if (!this.currentTakeId && window.State) {
-        var tid = State.playing || State.loadedId || (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
+        var tid = State.playing ||
+          (window.Refine && window.Refine.isOpen ? window.Refine.currentTakeId : null) ||
+          State.loadedId ||
+          (typeof selectedTakeId === 'function' ? selectedTakeId() : null);
         if (tid) {
           self.currentTakeId = tid;
           var tObj = (typeof takeById === 'function') ? takeById(tid) : null;
@@ -8037,6 +8135,9 @@
         State.loadedTake.fx_chain = payload;
       }
       this.updateTakeCardsUI();
+      try {
+        window.dispatchEvent(new CustomEvent('rack:changed', { detail: { takeId: String(takeId) } }));
+      } catch (e) {}
 
       if (this.saveTimer) { clearTimeout(this.saveTimer); }
       this.saveTimer = setTimeout(function () {
@@ -8144,6 +8245,15 @@
     takeBpmOf: takeBpmOf,
     makeSpringImpulse: makeSpringImpulse,
     buildGraph: buildMasteringDspGraph,     // the chain on any context, for renders and for checks
+    buildVocalMixer: buildVocalMixer,
+    getVocalParts: function (takeId) {
+      var p = this.vocalPlayer;
+      if (p && String(p.takeId) === String(takeId) && p.info && p.info.available && p.vocalBuffer) {
+        return { info: p.info, vocalBuffer: p.vocalBuffer, backingBuffers: p.backingBuffers || [] };
+      }
+      return null;
+    },
+    isVocalSolo: function () { return Boolean(this.vocalSolo); },
     wasmDsp: WasmDsp,
     nodeMakeupDb: nodeMakeupDb,
     defaultPeq: defaultPeq,
@@ -8655,6 +8765,11 @@
         Engine.vocalReady = true;
         self.syncVocal();
         self.syncVocalBar();
+        try {
+          window.dispatchEvent(new CustomEvent('rack:changed', {
+            detail: { takeId: String(takeId) }
+          }));
+        } catch (e) {}
       }).catch(function (err) {
         if (player.takeId !== takeId) { return; }
         player.loading = null;

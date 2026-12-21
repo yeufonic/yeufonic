@@ -34,7 +34,7 @@ def test_a_song_with_no_score_greys_out_what_steers_a_plan_and_is_sung_at_once(p
 def test_no_score_is_for_songs_only(page, app_server):
     open_new(page, "Song")
     page.select_option("#mode", "off")
-    page.click("#editor-close")
+    page.click("#editor-modal .wm-btn-close")
     open_new(page, "Cover")
     assert page.evaluate("() => document.getElementById('mode').value") == "full"
     assert page.evaluate("() => document.getElementById('mode-off').hidden") is True

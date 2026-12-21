@@ -3460,6 +3460,14 @@
   function toggleForTake(takeOrId) {
     var tid = typeof takeOrId === 'string' ? takeOrId : (takeOrId && takeOrId.id);
     if (S.open && (!tid || S.takeId === tid)) {
+      if (window.WindowManager) {
+        var st = window.WindowManager.state('artwork-modal');
+        if ((st && st.minimized) || window.WindowManager.topmost() !== 'artwork-modal') {
+          window.WindowManager.minimize('artwork-modal', false);
+          window.WindowManager.bringToFront('artwork-modal');
+          return;
+        }
+      }
       requestClose();
       return;
     }

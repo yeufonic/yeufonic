@@ -153,7 +153,7 @@ def test_a_pass_is_rolled_built_on_and_kept_out_of_the_library(page, app_server)
     page.click('#lyrics-modal-write')
     page.wait_for_selector('#write-modal:not(.hidden) #write-caution:not(.hidden)')
     assert "Plan & Roll" in page.locator('#write-caution').inner_text()
-    page.click('#write-close')
+    page.click('#write-modal .wm-btn-close')
     page.click('#lyrics-close')
 
     # Esc closes it.

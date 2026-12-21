@@ -855,6 +855,10 @@
       Object.keys(fresh).forEach(function (k) { if (B.board[k] == null) { B.board[k] = fresh[k]; } });
     }
     shell().classList.remove('hidden');
+    if (window.WindowManager) {
+      window.WindowManager.minimize('storyboard-modal', false);
+      window.WindowManager.bringToFront('storyboard-modal');
+    }
     paint();
     askPlan();
   }

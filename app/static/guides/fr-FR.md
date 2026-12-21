@@ -382,18 +382,24 @@ tag sans ligne en dessous, comme `[Interlude]`, est un passage instrumental.
   [Réglages avancés](#advanced-settings).
 - **Mastering** (le bouton à sa gauche, ou appuyez sur **M**, quand la prise a du son) ouvre le rack de mastering au-dessus de l'éditeur pour la prise qu'il contient. Le bouton est vert tant que le rack change le son de la prise. Basculez entre les bus **Master** et **Chant** dans la barre sous l'en-tête pour sculpter tout le mix ou traiter la voix isolée séparément avec les réglages en direct **Niveau du chant** (-12 à +12 dB), **Fond** (-12 à +6 dB) et **Solo** (écoute en direct uniquement ; les prises avec voix enregistrée, y compris celles avec harmonie vocale, conservent automatiquement leurs moitiés voix et accompagnement d'avant le mix, tandis que les autres prises chantées utilisent des stems séparés ou proposent **Créer les stems**). Les modules du rack, dans l'ordre :
 
-  1. Un égaliseur de type 1073
-  2. Un égaliseur paramétrique
-  3. Un compresseur
-  4. **501 Chorus Echo** (plus bas)
-  5. Un élargisseur stéréo (bus Master)
-  6. **Réverbération de mastering 480L** (plus bas)
-  7. **Espace 3D** (bus Master, plus bas)
-  8. Un limiteur
+  1. **Réducteur de bruit et gate DS-201** (plus bas)
+  2. Un égaliseur de type 1073
+  3. Un égaliseur paramétrique
+  4. Un compresseur
+  5. **501 Chorus Echo** (plus bas)
+  6. Un élargisseur stéréo (bus Master)
+  7. **Réverbération de mastering 480L** (plus bas)
+  8. **Espace 3D** (bus Master, plus bas)
+  9. Un limiteur
 
   Chaque module se replie sur sa barre avec la flèche à sa gauche, et la prise retient lesquels sont repliés. Les potentiomètres et faders s'ajustent par cliquer-glisser vertical (**Maj** pour un réglage fin, double-clic pour réinitialiser) afin que le défilement à deux doigts au pavé tactile fasse toujours défiler le rack proprement.
 
-  **Moteur DSP (`WEBAUDIO | WASM`).** Le sélecteur dans l'en-tête du rack est réglé par défaut sur **WASM**, qui exécute toute la tranche de mastering (égaliseur 1073 et paramétrique 7 bandes 64 bits à suréchantillonnage 2x, compresseur FET 76-LN sans latence, 501 Chorus Echo, élargisseur stéréo vintage, réverbération algorithmique 480L et limiteur brickwall true-peak 670 à suréchantillonnage 4x avec mesure LUFS et true-peak ITU-R BS.1770-4) en une seule passe AudioWorklet Rust WebAssembly. Revenez sur **WEBAUDIO** à tout moment pour comparer ; en HTTP distant non chiffré (où les navigateurs désactivent AudioWorklet), le rack bascule automatiquement sur Web Audio.
+  **Moteur DSP (`WEBAUDIO | WASM`).** Le sélecteur dans l'en-tête du rack est réglé par défaut sur **WASM**, qui exécute toute la tranche de mastering (réducteur de bruit et gate DS-201, égaliseur 1073 et paramétrique 7 bandes 64 bits à suréchantillonnage 2x, compresseur FET 76-LN sans latence, 501 Chorus Echo, élargisseur stéréo vintage, réverbération algorithmique 480L et limiteur brickwall true-peak 670 à suréchantillonnage 4x avec mesure LUFS et true-peak ITU-R BS.1770-4) en une seule passe AudioWorklet Rust WebAssembly. Revenez sur **WEBAUDIO** à tout moment pour comparer ; en HTTP distant non chiffré (où les navigateurs désactivent AudioWorklet), le rack bascule automatiquement sur Web Audio.
+
+- **Réducteur de bruit et gate DS-201**, premier maillon de la chaîne sur les bus Master et Chant (en WASM comme en Web Audio), associe deux étages indépendants de contrôle du bruit avec 6 préréglages d'usine :
+  - **DE-NOISER :** un réducteur de bruit adaptatif large bande respectueux de la musique pour le souffle continu, le ronflement et l'air de pièce, avec les modes de ciblage **BROAD** (spectre complet), **HISS** (souffle haute fréquence de bande, de micro et d'air) et **HUM+HISS** (ronflement secteur 50/60 Hz, grondement et souffle dans le haut du spectre tout en protégeant le cœur de la voix), la profondeur **SUPPRESS** (`0-100%`), le plafond de sensibilité **FLOOR** (`-75` à `-20 dB`) et un vumètre LED de réduction en dB en direct.
+  - **KEY FILTER :** façonne le signal de déclenchement sidechain avec **LO CUT** (`20 Hz` à `2 kHz`, pour rejeter la repisse de grosse caisse et de basse) et **HI CUT** (`500 Hz` à `20 kHz`, pour rejeter la repisse de charleston et de cymbales), plus **KEY LISTEN** en écoute directe uniquement pour isoler le signal filtré pendant le réglage des coupures (jamais intégré aux exports).
+  - **DYNAMICS :** bascule entre un **EXPANDER** descendant progressif à coude doux et un **GATE** à hystérésis à double seuil, avec **THRESH**, **RATIO / HYST**, **RANGE** (plancher d'atténuation de `-80` à `0 dB`), **ATTACK**, **HOLD**, **RELEASE**, les voyants tricolores **CLOSED / HOLD / OPEN** et un vumètre d'atténuation en direct.
 
   **L'égaliseur paramétrique.** Chacune de ses sept bandes est un point sur le graphique :
 
@@ -1411,7 +1417,8 @@ Un rendu neuronal peut laisser des artefacts dans son son : de courts couinement
 toute la chanson, un scintillement vitreux dans les aigus, un voile de souffle. **Affiner** les retire d’une prise.
 Ouvrez-le avec le bouton **R** de la carte de la prise, le **R** à côté de **J** dans le lecteur, ou la touche **R**. Si
 cette prise est déjà en cours de lecture dans le lecteur principal, Affiner reprend la lecture sans coupure à la position
-courante.
+courante, et fermer Affiner pendant la lecture (**R**, **Échap** ou le bouton de fermeture) rend la lecture sans coupure
+au transport principal.
 
 - **À l’oreille :** activez les problèmes que vous entendez et réglez la force de chaque correction. Au-delà de 100 %,
   une correction va plus loin que prévu, pour entendre ce qu’elle attrape. **Chanson entière** propose quatre préréglages, Douce, Équilibré, Ferme et Extrême, qui règlent les curseurs de À l’oreille pour les ajuster ensuite.
@@ -1425,8 +1432,11 @@ courante.
   latérale.
 - **Original, Affiné et Retiré** (touches 1, 2 et 3) jouent en phase, donc passer de l’un à l’autre est instantané.
   Retiré n’est que ce qui a été enlevé : si la voix ou la batterie y sont nettes, les corrections sont trop fortes.
-  **Même volume** joue Original et Affiné au même niveau, et **Amplifier Retiré** joue Retiré 12 dB plus fort. Sur une
-  prise avec mastering, **Avec le mastering** joue Original et Affiné à travers son rack de mastering.
+  Affiner s’aligne 1:1 sur le volume de lecture normalisé de la prise (avec une protection de crête transparente à
+  -1 dBFS) afin qu’ouvrir ou fermer Affiner ne provoque aucun saut de volume. **Même volume** joue Original et Affiné au
+  même niveau, et **Amplifier Retiré** joue Retiré 12 dB plus fort. Sur une prise avec mastering, **Avec le mastering**
+  joue Original et Affiné à travers la chaîne de mastering active Rust WASM ou Web Audio et se met à jour en direct
+  lorsque vous ajustez les réglages dans une fenêtre du Rack de mastering ouverte sur la même prise.
 - **Transport et raccourcis :** les boutons à côté de Lire et les raccourcis clavier correspondent à ceux du lecteur
   principal : **Espace** lance ou met en pause, **Début** revient au début de la boucle active, du cadre cible sélectionné
   ou de la prise, **Fin** saute à la fin, les flèches **Gauche / Droite** reculent ou avancent de 10 secondes (**Maj +
@@ -1815,6 +1825,15 @@ Cliquez sur **Playlists** dans la barre du haut pour passer à la vue Playlists.
 - **Raccourcis dans les playlists :** les raccourcis propres aux prises sont ignorés dans la vue Playlists pour éviter des modifications involontaires, sauf **M** (rack de mastering), qui agit sur la piste en lecture ou chargée, en plus des commandes de transport habituelles (**Espace**, flèches, **?** et **L**).
 - **Lecture continue et aléatoire :** cliquez sur **Lire** dans l’en-tête de la playlist pour écouter depuis la piste 1, ou sur **Aléatoire** pour un ordre aléatoire. La lecture passe automatiquement à la piste suivante de la playlist à la fin de chaque chanson.
 
+### Fenêtres de bureau {#desktop-windows}
+
+Chaque éditeur, studio et boîte de dialogue utilitaire (Éditeur, Éditeur de partition, Jam, Studio artwork, Affiner, Enregistreur, Rack de mastering, Custom Theme Builder, Journaux système, Paramètres, Stockage, et plus encore) se comporte comme une fenêtre de bureau flottante au-dessus de la barre de lecture persistante :
+
+- **Déplacer et redimensionner :** faites glisser n’importe quelle fenêtre par sa barre de titre supérieure mise en évidence, ou redimensionnez-la depuis l’un des huit bords et coins. Les espaces de travail à plusieurs colonnes se réorganisent automatiquement lorsqu’ils sont rétrécis.
+- **Ancrer et agrandir :** faites glisser une fenêtre vers le bord gauche ou droit de l’écran pour l’ancrer à demi-largeur, faites-la glisser vers le bord supérieur (ou double-cliquez sur sa barre de titre) pour l’agrandir au-dessus du lecteur, et éloignez une fenêtre agrandie ou ancrée pour restaurer sa taille précédente.
+- **Commandes de fenêtre uniformes :** chaque fenêtre dispose de trois boutons ronds dans son coin supérieur droit : **Réduire** (`-` ambre), **Agrandir / Restaurer** (`□` vert) et **Fermer** (`×` rouge). Dès qu’une fenêtre a été déplacée ou redimensionnée, une petite icône **Réinitialiser** apparaît à côté d’eux pour rétablir sa disposition par défaut ; les positions et tailles sont mémorisées automatiquement dans le stockage du navigateur.
+- **Navigation entre plusieurs fenêtres :** plusieurs fenêtres (comme **Affiner** et le **Rack de mastering**, ou l’**Éditeur** et l’**Éditeur de partition**) peuvent rester ouvertes ensemble. Cliquer n’importe où dans une fenêtre la met au premier plan, et une barre de basculement de fenêtres alignée à gauche apparaît juste au-dessus du lecteur dès que deux fenêtres ou plus sont ouvertes ou qu’une fenêtre est réduite (cliquez sur un onglet en arrière-plan ou réduit pour le mettre au premier plan, ou cliquez sur l’onglet actif pour le réduire). Appuyer sur **M**, **R**, **J**, **A** ou **L** (ou cliquer sur le bouton correspondant de la barre de lecture) met d’abord au premier plan une fenêtre déjà ouverte en arrière-plan, puis la ferme lors d’un nouvel appui lorsqu’elle est au premier plan.
+
 ### Raccourcis clavier {#hot-keys}
 
 Sur la page principale, des touches seules agissent sur la **prise choisie** : celle du panneau de gauche. Cliquez sur sa carte pour
@@ -1831,7 +1850,7 @@ d’état qui dit pourquoi.
 | M | ouvrir le rack de mastering de la prise (fonctionne dans la bibliothèque, les playlists, l’éditeur, Jam et le visualiseur) ; à nouveau pour le fermer |
 | E | ouvrir la prise dans l’éditeur |
 | J | ouvrir la prise dans Jam |
-| R | ouvrir la prise dans Affiner |
+| R | ouvrir la prise dans Affiner (met Affiner au premier plan s’il est ouvert derrière une autre fenêtre, ou le ferme s’il est au premier plan) |
 | A | ouvrir le studio artwork de la prise ; à nouveau pour le fermer |
 | I | les détails de la prise : tout ce avec quoi elle a été faite, en mots, avec **Copier** |
 | N | normaliser la prise, ou annuler si elle est normalisée |
