@@ -422,18 +422,24 @@ tag with no lines under it, such as `[Interlude]`, is an instrumental passage.
 - **Mastering** (the button to its left, or press **M**, when the take has sound) opens the mastering rack over the editor for the
   take in it. The button is green while the rack changes how the take sounds. Switch between **Master** and **Vocal** buses in the bar under the header to shape the whole mix or process the isolated vocal separately with live **Vocal level** (-12 to +12 dB), **Backing** (-12 to +6 dB), and live-only **Solo** controls (recorded-voice takes, including takes with vocal harmony, keep their pre-mix vocal and backing halves automatically; other sung takes use separated stems or offer **Make stems**). The rack's modules, in order:
 
-  1. A 1073-style EQ
-  2. A parametric equalizer
-  3. A compressor
-  4. **501 Chorus Echo** (below)
-  5. A stereo imager (Master bus)
-  6. **480L Mastering Reverb** (below)
-  7. **3D Space** (Master bus, below)
-  8. A limiter
+  1. **DS-201 Noise Suppressor & Gate** (below)
+  2. A 1073-style EQ
+  3. A parametric equalizer
+  4. A compressor
+  5. **501 Chorus Echo** (below)
+  6. A stereo imager (Master bus)
+  7. **480L Mastering Reverb** (below)
+  8. **3D Space** (Master bus, below)
+  9. A limiter
 
   Each module folds to its bar with the arrow at its left, and the take keeps which are folded. Knobs and faders adjust by vertical click-drag (**Shift** for fine control, double-click to reset) so two-finger trackpad scrolling always scrolls the rack cleanly.
 
-  **DSP engine (`WEBAUDIO | WASM`).** The switch in the rack header defaults to **WASM**, which runs the full mastering strip (2x-oversampled 64-bit 1073 and 7-band EQ, zero-latency 76-LN FET compressor, 501 Chorus Echo, Vintage Stereo Imager, algorithmic 480L reverb, and 4x-oversampled 670 true-peak brickwall limiter with ITU-R BS.1770-4 LUFS and true-peak metering) inside a single Rust WebAssembly AudioWorklet pass. Switch back to **WEBAUDIO** at any time to compare; over plain remote HTTP (where browsers disable AudioWorklet), the rack falls back to Web Audio automatically.
+  **DSP engine (`WEBAUDIO | WASM`).** The switch in the rack header defaults to **WASM**, which runs the full mastering strip (DS-201 Noise Suppressor & Gate, 2x-oversampled 64-bit 1073 and 7-band EQ, zero-latency 76-LN FET compressor, 501 Chorus Echo, Vintage Stereo Imager, algorithmic 480L reverb, and 4x-oversampled 670 true-peak brickwall limiter with ITU-R BS.1770-4 LUFS and true-peak metering) inside a single Rust WebAssembly AudioWorklet pass. Switch back to **WEBAUDIO** at any time to compare; over plain remote HTTP (where browsers disable AudioWorklet), the rack falls back to Web Audio automatically.
+
+- **DS-201 Noise Suppressor & Gate**, first in the chain on both the Master and Vocal buses (in both WASM and Web Audio), combines two independent noise-control stages with 6 factory presets:
+  - **DE-NOISER:** a music-safe adaptive broadband de-noiser for continuous hiss, hum, and room air, with **BROAD** (full spectrum), **HISS** (high-frequency tape, mic, and air hiss), and **HUM+HISS** (50/60 Hz mains hum, rumble, and upper hiss while protecting the vocal core) focus modes, **SUPPRESS** depth (`0-100%`), **FLOOR** sensitivity ceiling (`-75` to `-20 dB`), and a live dB reduction LED meter.
+  - **KEY FILTER:** shapes the sidechain trigger signal with **LO CUT** (`20 Hz` to `2 kHz`, rejecting kick/bass bleed) and **HI CUT** (`500 Hz` to `20 kHz`, rejecting hi-hat/cymbal bleed), plus live-only **KEY LISTEN** to solo the filtered trigger signal while dialling in cuts (never baked into exports).
+  - **DYNAMICS:** switches between a smooth soft-knee downward **EXPANDER** and a dual-threshold hysteresis **GATE**, with **THRESH**, **RATIO / HYST**, **RANGE** (`-80` to `0 dB` attenuation floor), **ATTACK**, **HOLD**, **RELEASE**, **CLOSED / HOLD / OPEN** traffic-light lamps, and a live attenuation meter.
 
   **The parametric equalizer.** Each of its seven bands is a dot on the graph:
 
@@ -1586,7 +1592,8 @@ a zip. On any finished stem set with an `instruments` stem, click **Make karaoke
 A neural render can leave artefacts in its sound: short squeaks and chirps, a thin whistle over the whole song, a
 glassy shimmer in the top end, a wash of hiss. **Refine** cleans them out of a take. Open it with the **R** button on
 the take's card, the **R** beside **J** in the player, or the **R** key. If that take is already playing in the main
-player, Refine hands playback over seamlessly at the current position.
+player, Refine hands playback over seamlessly at the current position, and closing Refine while playing (**R**, **Esc**,
+or the close button) hands playback seamlessly back to the main transport.
 
 - **By ear:** turn on the problems you hear and set how hard each fix works. Past 100% a fix goes further than it
   should, so you can hear what it catches. **Whole song** has four presets, Gentle, Balanced, Firm and Extreme, which set the
@@ -1598,9 +1605,11 @@ player, Refine hands playback over seamlessly at the current position.
   fine-tune exact **Lo / Hi Hz**, **Depth** (0 to -36 dB), **All** (apply across the whole song instead of just the drawn
   time range), and on/off toggles in the **Targeted cuts** list in the sidebar.
 - **Original, Refined and Removed** (keys 1, 2 and 3) play in step, so switching between them is instant. Removed is
-  only what was taken out: if the voice or the drums are clear in it, the fixes are too strong. **Same loudness**
-  plays Original and Refined at the same level, and **Lift Removed** plays Removed 12 dB louder. On a take with
-  mastering, **Through the mastering** plays Original and Refined through its mastering rack.
+  only what was taken out: if the voice or the drums are clear in it, the fixes are too strong. Refine matches the
+  take's normalised playback loudness 1:1 (with a transparent -1 dBFS peak guard) so entering or exiting Refine has no
+  volume jump. **Same loudness** plays Original and Refined at the same level, and **Lift Removed** plays Removed 12 dB
+  louder. On a take with mastering, **Through the mastering** plays Original and Refined through the active Rust WASM or
+  Web Audio mastering chain and updates live when you adjust controls in an open Mastering Rack window on the same take.
 - **Transport and shortcuts:** buttons beside Play and keyboard shortcuts match the main player: **Space** plays or
   pauses, **Home** returns to the start of the active loop, selected target box, or take, **End** jumps to the end,
   **Left / Right** arrows jump back or forward 10 seconds (**Shift + Arrow** for 2-second steps), and **Up / Down**
@@ -2098,6 +2107,15 @@ Click **Playlists** in the top bar to switch to the Playlists view.
 - **Hot Keys in Playlists:** Take-specific hot keys are ignored in the Playlists view to prevent unintentional modifications, except for **M** (Mastering Rack), which operates on the currently playing or loaded track alongside standard transport controls (**Space**, arrows, **?**, and **L**).
 - **Continuous Playback & Shuffle:** Click **Play** on the playlist header to listen from track 1, or click **Shuffle** to play in randomised order. Playback advances automatically to the next track in the playlist when each song finishes.
 
+### Desktop windows
+
+Every editor, studio, and utility dialog (Editor, Score Editor, Jam, Artwork Studio, Refine, Recorder, Mastering Rack, Theme Builder, System Logs, Settings, Storage, and more) behaves as a floating desktop window above the persistent player bar:
+
+- **Move and resize:** drag any window by its highlighted top titlebar, or resize it from any of the eight edges and corners. Multi-column workspaces automatically reflow when narrowed.
+- **Snap and maximise:** drag a window to the left or right screen edge to snap it to half-width, drag it to the top edge (or double-click its titlebar) to maximise it above the player, and drag a maximised or snapped window away to restore its previous size.
+- **Uniform window controls:** every window has three circular buttons in its top-right corner: **Minimise** (amber `-`), **Maximise / Restore** (green `□`), and **Close** (red `×`). Whenever a window has been moved or resized, a small **Reset** icon appears beside them to restore its default placement; positions and sizes are remembered automatically in browser storage.
+- **Multi-window switching:** multiple windows (such as **Refine** and the **Mastering Rack**, or the **Editor** and **Score Editor**) can stay open together. Clicking anywhere inside a window brings it to the front, and a left-aligned window switcher bar appears just above the player whenever two or more windows are open or any window is minimised (click a background or minimised tab to bring it forward, or click the active tab to minimise it). Pressing **M**, **R**, **J**, **A**, or **L** (or clicking the matching player bar button) brings an already-open background window to the front first and closes it when pressed again while in front.
+
 ### Hot keys
 
 On the main page, single keys act on the **chosen take**: the one in the left panel. Click its card to
@@ -2114,7 +2132,7 @@ bar saying why.
 | M | open the mastering rack for the take (works in the library, playlists, editor, Jam, and Visualizer); again to close it |
 | E | open the take in the editor |
 | J | open the take in Jam |
-| R | open the take in Refine |
+| R | open the take in Refine (brings Refine to the front if open behind another window, or closes it when in front) |
 | A | open the take's Artwork studio; again to close it |
 | I | the take's details: everything it was made with, in words, with **Copy** |
 | N | normalise the take, or undo it if it is normalised |

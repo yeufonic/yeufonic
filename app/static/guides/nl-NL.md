@@ -382,18 +382,24 @@ tag zonder regels eronder, zoals `[Interlude]`, is een instrumentale passage.
   [Geavanceerde instellingen](#advanced-settings).
 - **Mastering** (de knop links ervan, of druk op **M**, als de take geluid heeft) opent het masteringrack boven de editor voor de take die erin staat. De knop is groen zolang het rack verandert hoe de take klinkt. Wissel in de balk onder de kop tussen de bussen **Master** en **Zang** om de hele mix vorm te geven of de geïsoleerde zang apart te bewerken met live bediening voor **Zangniveau** (-12 tot +12 dB), **Achtergrond** (-12 tot +6 dB) en een uitsluitend live **Solo**-knop (takes met een opgenomen stem, inclusief takes met vocale harmonie, bewaren hun zang- en begeleidingshelft van vóór de mix automatisch; andere gezongen takes gebruiken gescheiden stems of bieden **Stems maken** aan). De modules van het rack, op volgorde:
 
-  1. Een EQ in 1073-stijl
-  2. Een parametrische equalizer
-  3. Een compressor
-  4. **501 Chorus Echo** (hieronder)
-  5. Een stereo-imager (Master-bus)
-  6. **480L Mastering Reverb** (hieronder)
-  7. **3D-ruimte** (Master-bus, hieronder)
-  8. Een limiter
+  1. **DS-201 Ruisonderdrukker & Gate** (hieronder)
+  2. Een EQ in 1073-stijl
+  3. Een parametrische equalizer
+  4. Een compressor
+  5. **501 Chorus Echo** (hieronder)
+  6. Een stereo-imager (Master-bus)
+  7. **480L Mastering Reverb** (hieronder)
+  8. **3D-ruimte** (Master-bus, hieronder)
+  9. Een limiter
 
   Elke module klapt in tot zijn balk met de pijl links ervan, en de take onthoudt welke ingeklapt zijn. Draaiknoppen en faders stel je in door verticaal te klikken en slepen (**Shift** voor fijnafstemming, dubbelklik om te resetten), zodat scrollen met twee vingers op het trackpad het rack altijd soepel laat scrollen.
 
-  **DSP-engine (`WEBAUDIO | WASM`).** De schakelaar in de kop van het rack staat standaard op **WASM**, dat de volledige masteringstrip (2x-overbemonsterde 64-bits 1073- en 7-bands EQ, zero-latency 76-LN FET-compressor, 501 Chorus Echo, Vintage Stereo Imager, algoritmische 480L-reverb en 4x-overbemonsterde 670 true-peak brickwall-limiter met ITU-R BS.1770-4 LUFS- en true-peak-meting) in één enkele Rust WebAssembly AudioWorklet-doorgang draait. Schakel op elk moment terug naar **WEBAUDIO** om te vergelijken; via onversleutelde externe HTTP (waar browsers AudioWorklet uitschakelen) valt het rack automatisch terug op Web Audio.
+  **DSP-engine (`WEBAUDIO | WASM`).** De schakelaar in de kop van het rack staat standaard op **WASM**, dat de volledige masteringstrip (DS-201 Ruisonderdrukker & Gate, 2x-overbemonsterde 64-bits 1073- en 7-bands EQ, zero-latency 76-LN FET-compressor, 501 Chorus Echo, Vintage Stereo Imager, algoritmische 480L-reverb en 4x-overbemonsterde 670 true-peak brickwall-limiter met ITU-R BS.1770-4 LUFS- en true-peak-meting) in één enkele Rust WebAssembly AudioWorklet-doorgang draait. Schakel op elk moment terug naar **WEBAUDIO** om te vergelijken; via onversleutelde externe HTTP (waar browsers AudioWorklet uitschakelen) valt het rack automatisch terug op Web Audio.
+
+- **DS-201 Ruisonderdrukker & Gate**, als eerste in de keten op zowel de Master- als de Zang-bus (in zowel WASM als Web Audio), combineert twee onafhankelijke trappen voor ruisbeheersing met 6 fabriekspresets:
+  - **DE-NOISER:** een muziekveilige adaptieve breedband-ruisonderdrukker voor aanhoudende ruis, brom en ruimtelucht, met de focusmodi **BROAD** (volledig spectrum), **HISS** (hoogfrequente band-, microfoon- en luchtruis) en **HUM+HISS** (50/60 Hz netbrom, gerommel en hoge ruis met behoud van de zangkern), **SUPPRESS**-diepte (`0-100%`), **FLOOR**-gevoeligheidsgrens (`-75` tot `-20 dB`) en een live LED-meter voor de dB-reductie.
+  - **KEY FILTER:** vormt het sidechain-triggersignaal met **LO CUT** (`20 Hz` tot `2 kHz`, om kick- en basoverspraak weg te filteren) en **HI CUT** (`500 Hz` tot `20 kHz`, om hi-hat- en bekkenoverspraak weg te filteren), plus uitsluitend live **KEY LISTEN** om het gefilterde triggersignaal solo te beluisteren tijdens het afstellen van de filters (wordt nooit mee-geëxporteerd).
+  - **DYNAMICS:** schakelt tussen een soepele soft-knee neerwaartse **EXPANDER** en een **GATE** met dubbele drempelwaarde en hysterese, met **THRESH**, **RATIO / HYST**, **RANGE** (`-80` tot `0 dB` verzwakkingsvloer), **ATTACK**, **HOLD**, **RELEASE**, verkeerslichtlampjes voor **CLOSED / HOLD / OPEN** en een live verzwakkingsmeter.
 
   **De parametrische equalizer.** Elk van zijn zeven banden is een punt in de grafiek:
 
@@ -1407,7 +1413,8 @@ zip gedownload. Klik op elke voltooide stem-set met een `instruments`-stem op **
 Een neurale render kan artefacten in zijn geluid achterlaten: korte piepjes en tjilpjes, een dunne fluittoon over het
 hele nummer, een glazige glinstering in het hoog, een waas van ruis. **Verfijnen** haalt ze uit een take. Open het met
 de knop **R** op de kaart van de take, de **R** naast **J** in de speler, of de toets **R**. Als die take al speelt in
-de hoofdspeler, neemt Verfijnen het afspelen naadloos over op de huidige positie.
+de hoofdspeler, neemt Verfijnen het afspelen naadloos over op de huidige positie, en het sluiten van Verfijnen tijdens
+het afspelen (**R**, **Esc** of de sluitknop) geeft het afspelen naadloos terug aan het hoofdtransport.
 
 - **Op gehoor:** zet de problemen aan die je hoort en stel in hoe sterk elke correctie werkt. Boven 100% gaat een
   correctie verder dan bedoeld, zodat je hoort wat ze pakt. **Heel nummer** heeft vier voorinstellingen, Zacht, Gebalanceerd, Stevig en Extreem, die de schuiven bij Op gehoor zetten om daar verder af te stemmen.
@@ -1419,9 +1426,12 @@ de hoofdspeler, neemt Verfijnen het afspelen naadloos over op de huidige positie
   **Diepte** (0 tot -36 dB), **Alle** (toepassen op het hele nummer in plaats van alleen het getekende tijdbereik) en
   aan/uit-schakelaars fijn af in de lijst **Gerichte cuts** in de zijbalk.
 - **Origineel, Verfijnd en Verwijderd** (toetsen 1, 2 en 3) spelen gelijk op, dus wisselen gaat meteen. Verwijderd is
-  alleen wat eruit is gehaald: zijn de stem of de drums daarin duidelijk, dan zijn de correcties te sterk.
-  **Zelfde luidheid** speelt Origineel en Verfijnd even luid, en **Verwijderd versterken** speelt Verwijderd 12 dB
-  luider. Bij een take met mastering speelt **Met mastering** Origineel en Verfijnd door zijn masteringrack.
+  alleen wat eruit is gehaald: zijn de stem of de drums daarin duidelijk, dan zijn de correcties te sterk. Verfijnen
+  volgt de genormaliseerde afspeelluidheid van de take 1:1 (met een transparante piekbegrenzer op -1 dBFS), zodat openen
+  of sluiten van Verfijnen geen volumesprong geeft. **Zelfde luidheid** speelt Origineel en Verfijnd even luid, en
+  **Verwijderd versterken** speelt Verwijderd 12 dB luider. Bij een take met mastering speelt **Met mastering** Origineel
+  en Verfijnd door de actieve Rust WASM- of Web Audio-masteringketen en werkt live bij wanneer je regelaars verstelt in
+  een geopend Masteringrack-venster van dezelfde take.
 - **Transport en sneltoetsen:** de knoppen naast Afspelen en de sneltoetsen komen overeen met de hoofdspeler: **Spatie**
   speelt af of pauzeert, **Home** gaat terug naar het begin van de actieve lus, het geselecteerde doelkader of de take,
   **End** springt naar het einde, **Pijl links / rechts** springen 10 seconden terug of vooruit (**Shift + Pijl** in
@@ -1811,6 +1821,15 @@ Klik op **Afspeellijsten** in de bovenbalk om naar de weergave Afspeellijsten te
 - **Sneltoetsen in afspeellijsten:** de eigen sneltoetsen van takes worden in de weergave Afspeellijsten genegeerd om onbedoelde wijzigingen te voorkomen, behalve **M** (masteringrack), dat werkt op de spelende of geladen track, naast de gewone transportknoppen (**Spatie**, pijltjes, **?** en **L**).
 - **Doorlopend en willekeurig afspelen:** klik op **Afspelen** in de kop van de lijst om vanaf track 1 te luisteren, of op **Willekeurig** voor een willekeurige volgorde. Het afspelen gaat automatisch door naar de volgende track van de lijst als elk nummer afloopt.
 
+### Desktopvensters {#desktop-windows}
+
+Elke editor, studio en hulpprogramma-dialoog (Editor, Partituureditor, Jam, Artworkstudio, Verfijnen, Recorder, Masteringrack, Custom Theme Builder, Systeemlogs, Instellingen, Opslag en meer) gedraagt zich als een zwevend desktopvenster boven de vaste spelerbalk:
+
+- **Verplaatsen en formaat wijzigen:** sleep elk venster aan de gemarkeerde bovenste titelbalk, of wijzig het formaat vanaf een van de acht randen en hoeken. Werkruimtes met meerdere kolommen herschikken zich automatisch wanneer ze smaller worden gemaakt.
+- **Vastklikken en maximaliseren:** sleep een venster naar de linker- of rechterrand van het scherm om het op halve breedte vast te klikken, sleep het naar de bovenrand (of dubbelklik op de titelbalk) om het boven de speler te maximaliseren, en sleep een gemaximaliseerd of vastgeklikt venster weg om het vorige formaat te herstellen.
+- **Uniforme vensterknoppen:** elk venster heeft drie ronde knoppen in de rechterbovenhoek: **Minimaliseren** (amberkleurige `-`), **Maximaliseren / Herstellen** (groene `□`) en **Sluiten** (rode `×`). Zodra een venster is verplaatst of van formaat veranderd, verschijnt ernaast een klein **Reset**-pictogram om de standaardpositie te herstellen; posities en formaten worden automatisch onthouden in de browseropslag.
+- **Schakelen tussen meerdere vensters:** meerdere vensters (zoals **Verfijnen** en het **Masteringrack**, of de **Editor** en **Partituureditor**) kunnen tegelijk open blijven staan. Overal in een venster klikken haalt het naar voren, en direct boven de speler verschijnt een links uitgelijnde vensterbalk zodra twee of meer vensters open zijn of er een venster geminimaliseerd is (klik op een tab op de achtergrond of een geminimaliseerde tab om die naar voren te halen, of klik op de actieve tab om hem te minimaliseren). Drukken op **M**, **R**, **J**, **A** of **L** (of klikken op de bijbehorende knop in de spelerbalk) haalt een al geopend achtergrondvenster eerst naar voren en sluit het pas bij een tweede druk wanneer het op de voorgrond staat.
+
 ### Sneltoetsen {#hot-keys}
 
 Op de hoofdpagina werken losse toetsen op de **gekozen take**: die in het linkerpaneel. Klik op zijn kaart om
@@ -1827,7 +1846,7 @@ statusbalk die zegt waarom.
 | M | het masteringrack van de take openen (werkt in de bibliotheek, afspeellijsten, de editor, Jam en de visualizer); nog eens om het te sluiten |
 | E | de take in de editor openen |
 | J | de take in Jam openen |
-| R | de take in Verfijnen openen |
+| R | de take in Verfijnen openen (haalt Verfijnen naar voren als het achter een ander venster openstaat, of sluit het wanneer het op de voorgrond staat) |
 | A | de artworkstudio van de take openen; nogmaals om te sluiten |
 | I | de details van de take: alles waarmee hij gemaakt is, in woorden, met **Kopiëren** |
 | N | de take normaliseren, of dat ongedaan maken als hij genormaliseerd is |

@@ -382,18 +382,24 @@ tag senza righe sotto, come `[Interlude]`, è un passaggio strumentale.
   [Impostazioni avanzate](#advanced-settings).
 - **Mastering** (il pulsante alla sua sinistra, oppure premi **M**, quando il take ha suono) apre il rack di mastering sopra l'editor per il take che contiene. Il pulsante è verde finché il rack cambia il suono del take. Passa tra i bus **Master** e **Voce** nella barra sotto l'intestazione per modellare l'intero mix o elaborare separatamente la voce isolata con i controlli live **Livello della voce** (da -12 a +12 dB), **Sfondo** (da -12 a +6 dB) e **Solo** solo in ascolto (i take con voce registrata, inclusi i take con armonia vocale, conservano automaticamente le loro metà voce e base prima del mix; gli altri take cantati usano stem separati oppure offrono **Crea gli stem**). I moduli del rack, in ordine:
 
-  1. Un EQ in stile 1073
-  2. Un equalizzatore parametrico
-  3. Un compressore
-  4. **501 Chorus Echo** (sotto)
-  5. Un allargatore stereo (bus Master)
-  6. **Riverbero di mastering 480L** (sotto)
-  7. **Spazio 3D** (bus Master, sotto)
-  8. Un limitatore
+  1. **Soppressore di rumore e gate DS-201** (sotto)
+  2. Un EQ in stile 1073
+  3. Un equalizzatore parametrico
+  4. Un compressore
+  5. **501 Chorus Echo** (sotto)
+  6. Un allargatore stereo (bus Master)
+  7. **Riverbero di mastering 480L** (sotto)
+  8. **Spazio 3D** (bus Master, sotto)
+  9. Un limitatore
 
   Ogni modulo si ripiega sulla sua barra con la freccia a sinistra, e il take ricorda quali sono ripiegati. Manopole e fader si regolano facendo clic e trascinando in verticale (**Maiusc** per il controllo fine, doppio clic per ripristinare), così lo scorrimento a due dita sul trackpad scorre sempre il rack in modo pulito.
 
-  **Motore DSP (`WEBAUDIO | WASM`).** Il selettore nell'intestazione del rack è impostato per impostazione predefinita su **WASM**, che esegue l'intera catena di mastering (EQ 1073 e parametrico a 7 bande a 64 bit con oversampling 2x, compressore FET 76-LN a latenza zero, 501 Chorus Echo, Vintage Stereo Imager, riverbero algoritmico 480L e limiter brickwall true-peak 670 con oversampling 4x e misurazione LUFS e true-peak ITU-R BS.1770-4) in un singolo passaggio AudioWorklet Rust WebAssembly. Puoi tornare a **WEBAUDIO** in qualsiasi momento per confrontare; su HTTP remoto in chiaro (dove i browser disattivano AudioWorklet), il rack ripiega automaticamente su Web Audio.
+  **Motore DSP (`WEBAUDIO | WASM`).** Il selettore nell'intestazione del rack è impostato per impostazione predefinita su **WASM**, che esegue l'intera catena di mastering (soppressore di rumore e gate DS-201, EQ 1073 e parametrico a 7 bande a 64 bit con oversampling 2x, compressore FET 76-LN a latenza zero, 501 Chorus Echo, Vintage Stereo Imager, riverbero algoritmico 480L e limiter brickwall true-peak 670 con oversampling 4x e misurazione LUFS e true-peak ITU-R BS.1770-4) in un singolo passaggio AudioWorklet Rust WebAssembly. Puoi tornare a **WEBAUDIO** in qualsiasi momento per confrontare; su HTTP remoto in chiaro (dove i browser disattivano AudioWorklet), il rack ripiega automaticamente su Web Audio.
+
+- **Soppressore di rumore e gate DS-201**, primo nella catena sia sul bus Master sia sul bus Voce (sia in WASM sia in Web Audio), combina due stadi indipendenti di controllo del rumore con 6 preset di fabbrica:
+  - **DE-NOISER:** un riduttore di rumore adattivo a banda larga rispettoso della musica per fruscio continuo, ronzio e aria ambientale, con modalità di intervento **BROAD** (spettro completo), **HISS** (fruscio ad alta frequenza di nastro, microfono e aria) e **HUM+HISS** (ronzio di rete a 50/60 Hz, rombo e fruscio in alto proteggendo il nucleo vocale), profondità **SUPPRESS** (`0-100%`), soglia di sensibilità **FLOOR** (da `-75` a `-20 dB`) e un misuratore LED live della riduzione in dB.
+  - **KEY FILTER:** modella il segnale di trigger sidechain con **LO CUT** (da `20 Hz` a `2 kHz`, per escludere il rientro di cassa e basso) e **HI CUT** (da `500 Hz` a `20 kHz`, per escludere il rientro di hi-hat e piatti), più **KEY LISTEN** solo in ascolto live per isolare il segnale filtrato mentre regoli i tagli (mai impresso nelle esportazioni).
+  - **DYNAMICS:** passa da un **EXPANDER** discendente fluido a ginocchio morbido a un **GATE** con isteresi a doppia soglia, con **THRESH**, **RATIO / HYST**, **RANGE** (limite di attenuazione da `-80` a `0 dB`), **ATTACK**, **HOLD**, **RELEASE**, spie a semaforo **CLOSED / HOLD / OPEN** e un misuratore live di attenuazione.
 
   **L'equalizzatore parametrico.** Ognuna delle sue sette bande è un punto sul grafico:
 
@@ -1404,7 +1410,9 @@ zip. Su qualsiasi set di stem completato con uno stem `instruments`, fai clic su
 Un render neurale può lasciare artefatti nel suono: brevi squittii e cinguettii, un fischio sottile su tutta la canzone,
 un luccichio vetroso negli acuti, un velo di fruscio. **Rifinisci** li toglie da un take. Aprilo con il pulsante **R**
 sulla scheda del take, la **R** accanto alla **J** nel lettore, o il tasto **R**. Se quel take è già in riproduzione nel
-lettore principale, Rifinisci prende in carico la riproduzione senza interruzioni dalla posizione corrente.
+lettore principale, Rifinisci prende in carico la riproduzione senza interruzioni dalla posizione corrente, e chiudere
+Rifinisci durante la riproduzione (**R**, **Esc** o il pulsante di chiusura) restituisce la riproduzione senza
+interruzioni al trasporto principale.
 
 - **A orecchio:** attiva i problemi che senti e regola quanto agisce ogni correzione. Oltre il 100% una correzione va
   più in là del previsto, così senti cosa prende. **Brano completo** ha quattro preset, Delicata, Bilanciato, Salda ed Estrema,
@@ -1418,9 +1426,12 @@ lettore principale, Rifinisci prende in carico la riproduzione senza interruzion
   all’intervallo di tempo tracciato) e gli interruttori on/off nell’elenco **Tagli mirati** nella barra laterale.
 - **Originale, Rifinito e Rimosso** (tasti 1, 2 e 3) suonano in sincronia, quindi passare dall’uno all’altro è
   immediato. Rimosso è solo ciò che è stato tolto: se voce o batteria vi si sentono chiaramente, le correzioni sono
-  troppo forti. **Stessa intensità** riproduce Originale e Rifinito allo stesso livello, e **Alza Rimosso** riproduce
-  Rimosso 12 dB più forte. Su un take con mastering, **Con il mastering** riproduce Originale e Rifinito attraverso il
-  suo rack di mastering.
+  troppo forti. Rifinisci eguaglia 1:1 il volume di riproduzione normalizzato del take (con una protezione di picco
+  trasparente a -1 dBFS) così aprire o chiudere Rifinisci non provoca salti di volume. **Stessa intensità** riproduce
+  Originale e Rifinito allo stesso livello, e **Alza Rimosso** riproduce Rimosso 12 dB più forte. Su un take con
+  mastering, **Con il mastering** riproduce Originale e Rifinito attraverso la catena di mastering attiva Rust WASM o
+  Web Audio e si aggiorna dal vivo quando regoli i controlli in una finestra del Rack di mastering aperta sullo stesso
+  take.
 - **Trasporto e scorciatoie:** i pulsanti accanto a Riproduci e le scorciatoie da tastiera corrispondono al lettore
   principale: **Spazio** riproduce o mette in pausa, **Inizio** torna all’inizio del loop attivo, del riquadro selezionato
   o del take, **Fine** salta alla fine, le frecce **Sinistra / Destra** saltano indietro o avanti di 10 secondi
@@ -1809,6 +1820,15 @@ Clicca **Playlist** nella barra in alto per passare alla vista Playlist.
 - **Scorciatoie nelle playlist:** le scorciatoie proprie dei take vengono ignorate nella vista Playlist per evitare modifiche involontarie, tranne **M** (rack di mastering), che agisce sulla traccia in riproduzione o caricata, oltre ai normali controlli di trasporto (**Spazio**, frecce, **?** e **L**).
 - **Riproduzione continua e casuale:** clicca **Riproduci** nell'intestazione della playlist per ascoltare dalla traccia 1, o **Casuale** per un ordine casuale. La riproduzione passa automaticamente alla traccia successiva della playlist quando finisce ogni canzone.
 
+### Finestre desktop {#desktop-windows}
+
+Ogni editor, studio e finestra di utilità (Editor, Editor della partitura, Jam, Studio artwork, Rifinisci, Registratore, Rack di mastering, Creatore di temi personalizzati, Log di sistema, Impostazioni, Spazio su disco e altro) si comporta come una finestra desktop mobile sopra la barra del lettore sempre visibile:
+
+- **Sposta e ridimensiona:** trascina qualsiasi finestra dalla barra del titolo superiore evidenziata, oppure ridimensionala da uno qualsiasi degli otto bordi e angoli. Le aree di lavoro a più colonne si ridispongono automaticamente quando vengono strette.
+- **Aggancia e massimizza:** trascina una finestra sul bordo sinistro o destro dello schermo per agganciarla a metà larghezza, trascinala sul bordo superiore (o fai doppio clic sulla barra del titolo) per massimizzarla sopra il lettore, e trascina via una finestra massimizzata o agganciata per ripristinarne le dimensioni precedenti.
+- **Controlli finestra uniformi:** ogni finestra ha tre pulsanti circolari nell'angolo in alto a destra: **Riduci a icona** (`-` ambra), **Massimizza / Ripristina** (`□` verde) e **Chiudi** (`×` rosso). Quando una finestra viene spostata o ridimensionata, accanto ad essi compare una piccola icona **Reimposta** per ripristinare la posizione predefinita; posizioni e dimensioni vengono ricordate automaticamente nella memoria del browser.
+- **Passaggio tra più finestre:** più finestre (come **Rifinisci** e il **Rack di mastering**, oppure **Editor** ed **Editor della partitura**) possono restare aperte insieme. Fare clic in qualsiasi punto di una finestra la porta in primo piano, e una barra di selezione delle finestre allineata a sinistra appare subito sopra il lettore quando sono aperte due o più finestre o quando una finestra è ridotta a icona (fai clic su una scheda in secondo piano o ridotta a icona per portarla avanti, o fai clic sulla scheda attiva per ridurla a icona). Premere **M**, **R**, **J**, **A** o **L** (o fare clic sul relativo pulsante nella barra del lettore) porta prima in primo piano una finestra già aperta in secondo piano e la chiude se premuto di nuovo mentre è davanti.
+
 ### Scorciatoie da tastiera {#hot-keys}
 
 Nella pagina principale, i singoli tasti agiscono sul **take scelto**: quello del pannello di sinistra. Clicca la sua scheda per
@@ -1825,7 +1845,7 @@ di stato che dice perché.
 | M | apri il rack di mastering del take (funziona nella libreria, nelle playlist, nell'editor, in Jam e nel visualizzatore); di nuovo per chiuderlo |
 | E | apri il take nell'editor |
 | J | apri il take in Jam |
-| R | apri il take in Rifinisci |
+| R | apri il take in Rifinisci (porta Rifinisci in primo piano se aperto dietro un'altra finestra, o lo chiude quando è davanti) |
 | A | apri lo studio artwork del take; di nuovo per chiuderlo |
 | I | i dettagli del take: tutto ciò con cui è stato fatto, a parole, con **Copia** |
 | N | normalizza il take, o annulla se è normalizzato |

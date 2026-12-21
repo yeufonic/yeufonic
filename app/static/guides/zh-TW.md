@@ -282,18 +282,24 @@ Carry me over, carry me home
   [高階設定](#advanced-settings)。
 - <strong>母帶</strong>（它左邊的按鈕，或按 <strong>M</strong>，版本有聲音時出現）會在編輯器上方開啟該版本的母帶處理架。處理架改變版本聲音時，按鈕呈綠色。在標題列下方的條帶中切換 <strong>母帶</strong> 與 <strong>人聲</strong> 匯流排，既可塑形整體混音，也可單獨處理分離出的人聲，並搭配即時的 <strong>人聲音量</strong>（-12 至 +12 dB）、<strong>襯底</strong>（-12 至 +6 dB）與僅限即時監聽的 <strong>獨奏</strong> 控制項（錄製音色產生的版本，包含帶有人聲和聲的版本，會自動保留混音前的人聲與伴奏兩半；其他帶人聲的版本會使用分離後的分軌，或提供 <strong>產生分軌</strong> 按鈕）。處理架的模組依次為：
 
-  1. 1073 風格均衡器
-  2. 參量均衡器
-  3. 壓縮器
-  4. <strong>501 Chorus Echo</strong>（見下文）
-  5. 立體聲擴展器（母帶匯流排）
-  6. <strong>480L 母帶殘響</strong>（見下文）
-  7. <strong>3D 空間</strong>（母帶匯流排，見下文）
-  8. 限制器
+  1. <strong>DS-201 降噪與雜訊閘</strong>（見下文）
+  2. 1073 風格均衡器
+  3. 參量均衡器
+  4. 壓縮器
+  5. <strong>501 Chorus Echo</strong>（見下文）
+  6. 立體聲擴展器（母帶匯流排）
+  7. <strong>480L 母帶殘響</strong>（見下文）
+  8. <strong>3D 空間</strong>（母帶匯流排，見下文）
+  9. 限制器
 
   每個模組都可以用左側的箭頭摺疊成一條，版本會記住哪些被摺疊。旋鈕與推桿透過垂直點按拖曳調整（按住 <strong>Shift</strong> 進行微調，雙擊重設），因此雙指觸控板捲動始終能順暢捲動整個處理架。
 
-  <strong>DSP 引擎（<code>WEBAUDIO | WASM</code>）。</strong> 處理架頂部的切換開關預設為 <strong>WASM</strong>，在單一 Rust WebAssembly AudioWorklet 通道中執行完整的母帶處理鏈（2 倍過取樣 64 位元 1073 與 7 段均衡器、零延遲 76-LN FET 壓縮器、501 Chorus Echo、Vintage Stereo Imager 立體聲擴展器、演算法型 480L 殘響，以及附 ITU-R BS.1770-4 LUFS 與真峰值表頭的 4 倍過取樣 670 真峰值磚牆限制器）。你可以隨時切回 <strong>WEBAUDIO</strong> 進行比較；在明文遠端 HTTP 環境下（瀏覽器會停用 AudioWorklet），處理架會自動回退至 Web Audio。
+  <strong>DSP 引擎（<code>WEBAUDIO | WASM</code>）。</strong> 處理架頂部的切換開關預設為 <strong>WASM</strong>，在單一 Rust WebAssembly AudioWorklet 通道中執行完整的母帶處理鏈（DS-201 降噪與雜訊閘、2 倍過取樣 64 位元 1073 與 7 段均衡器、零延遲 76-LN FET 壓縮器、501 Chorus Echo、Vintage Stereo Imager 立體聲擴展器、演算法型 480L 殘響，以及附 ITU-R BS.1770-4 LUFS 與真峰值表頭的 4 倍過取樣 670 真峰值磚牆限制器）。你可以隨時切回 <strong>WEBAUDIO</strong> 進行比較；在明文遠端 HTTP 環境下（瀏覽器會停用 AudioWorklet），處理架會自動回退至 Web Audio。
+
+- <strong>DS-201 降噪與雜訊閘</strong>位於母帶匯流排與人聲匯流排處理鏈的最前端（同時支援 WASM 與 Web Audio），結合了兩級獨立的雜訊控制模組與 6 個原廠預設：
+  - <strong>DE-NOISER：</strong>對音樂友善的自適應寬頻降噪器，用於消除持續的嘶聲、嗡鳴與房間底噪，提供 <strong>BROAD</strong>（全頻譜）、<strong>HISS</strong>（高頻磁帶、麥克風與空氣嘶聲）與 <strong>HUM+HISS</strong>（50/60 Hz 電源交流聲、低頻隆隆聲與高頻嘶聲，同時保護人聲核心）三種聚焦模式，配備 <strong>SUPPRESS</strong> 抑制深度（`0-100%`）、<strong>FLOOR</strong> 靈敏度上限（`-75` 至 `-20 dB`）與即時 dB 衰減 LED 表頭。
+  - <strong>KEY FILTER：</strong>使用 <strong>LO CUT</strong>（`20 Hz` 至 `2 kHz`，濾除底鼓與貝斯串音）與 <strong>HI CUT</strong>（`500 Hz` 至 `20 kHz`，濾除踩鈸與鈸片串音）塑形側鏈觸發訊號，並附僅限即時監聽的 <strong>KEY LISTEN</strong> 開關，方便在調整切頻時獨奏濾波後的觸發訊號（絕不烘焙進匯出檔案）。
+  - <strong>DYNAMICS：</strong>可在滑順軟拐點向下擴展器 <strong>EXPANDER</strong> 與雙門檻遲滯雜訊閘 <strong>GATE</strong> 之間切換，配備 <strong>THRESH</strong>、<strong>RATIO / HYST</strong>、<strong>RANGE</strong>（`-80` 至 `0 dB` 衰減下限）、<strong>ATTACK</strong>、<strong>HOLD</strong>、<strong>RELEASE</strong>、<strong>CLOSED / HOLD / OPEN</strong> 三色狀態燈以及即時衰減表頭。
 
   <strong>參量均衡器。</strong> 它的七個頻段各是圖上的一個點：
 
@@ -1074,11 +1080,11 @@ narrative, yé-yé, female leads, waltz meters.
 
 ## 精修 {#refine}
 
-神經網路算繪可能在聲音裡留下偽影：短促的尖叫聲和啁啾、籠罩整首歌的一道細細哨音、高頻裡玻璃般的閃爍、一層嘶聲。<strong>精修</strong>會把它們從版本中清除。用版本卡片上的 <strong>R</strong> 按鈕、播放器裡 <strong>J</strong> 旁邊的 <strong>R</strong>，或按 <strong>R</strong> 鍵開啟。如果該版本已在主播放器中播放，精修會在目前位置無縫接管播放。
+神經網路算繪可能在聲音裡留下偽影：短促的尖叫聲和啁啾、籠罩整首歌的一道細細哨音、高頻裡玻璃般的閃爍、一層嘶聲。<strong>精修</strong>會把它們從版本中清除。用版本卡片上的 <strong>R</strong> 按鈕、播放器裡 <strong>J</strong> 旁邊的 <strong>R</strong>，或按 <strong>R</strong> 鍵開啟。如果該版本已在主播放器中播放，精修會在目前位置無縫接管播放；在播放期間關閉精修（按 <strong>R</strong>、<strong>Esc</strong> 或點選關閉按鈕）時，播放也會無縫交回主播放器走帶列。
 
 - <strong>憑耳朵：</strong>開啟你聽到的問題，並設定每項修正的力度。超過 100% 時修正會比預期更深，讓你聽出它抓住了什麼。<strong>整首歌</strong>有四個預設：寬鬆、平衡、適中和極端，它們會設定「憑耳朵」中的滑桿，供你再微調。
 - <strong>定向削減：</strong>若想在不影響混音其餘部分的前提下，去除特定時間段與頻段內刺耳的音調或共振，可將頻譜圖上方的工具膠囊從<strong>循環</strong>切換為<strong>目標區</strong>（或隨時按住 <strong>Shift</strong> 拖曳），並在該區域上畫一個矩形。每個版本最多可放置 16 個目標框。拖曳頻譜圖上矩形框的任意邊緣可調整其頻率或時間範圍，即時試聽時拖曳矩形本身可重新定位，也可以在側邊欄的<strong>定向削減</strong>清單中精確微調 <strong>Lo / Hi Hz</strong>、<strong>縱深</strong>（0 至 -36 dB）、<strong>全部</strong>（套用於整首歌，而不僅限於所畫時間範圍）以及開關狀態。
-- <strong>原始、精修後和去除部分</strong>（按鍵 1、2、3）同步播放，所以切換是即時的。去除部分只包含被拿掉的聲音：如果其中能清楚聽到人聲或鼓，修正就太強了。<strong>相同響度</strong>以同一音量播放原始和精修後，<strong>提高去除部分</strong>把去除部分提高 12 dB 播放。對有母帶處理的版本，<strong>經過母帶處理</strong>會讓原始和精修後經過它的母帶處理機架播放。
+- <strong>原始、精修後和去除部分</strong>（按鍵 1、2、3）同步播放，所以切換是即時的。去除部分只包含被拿掉的聲音：如果其中能清楚聽到人聲或鼓，修正就太強了。精修會 1:1 匹配版本標準化後的播放響度（並附透明的 -1 dBFS 峰值保護），因此進入或退出精修時不會出現音量跳變。<strong>相同響度</strong>以同一音量播放原始和精修後，<strong>提高去除部分</strong>把去除部分提高 12 dB 播放。對有母帶處理的版本，<strong>經過母帶處理</strong>會讓原始和精修後透過目前啟用的 Rust WASM 或 Web Audio 母帶處理鏈播放，並在你調整同一版本開啟中的母帶處理架視窗控制項時即時更新。
 - <strong>播放控制與快速鍵：</strong>「播放」旁的按鈕和鍵盤快速鍵與主播放器一致：<strong>空格鍵</strong>播放或暫停，<strong>Home</strong> 返回目前循環、所選目標框或版本的開頭，<strong>End</strong> 跳到結尾，<strong>左 / 右</strong>方向鍵後退或前進 10 秒（<strong>Shift + 方向鍵</strong>以 2 秒步進），<strong>上 / 下</strong>方向鍵調整音量。點擊<strong>去除量</strong>條上的任意位置可直接跳到歌曲對應處。
 - <strong>頻譜圖</strong>顯示你正在聽的版本，下方的<strong>去除量</strong>條帶標出去除最多的位置。聲道、頻率刻度、範圍、下限和顏色都可以更改。在<strong>循環</strong>模式下，在頻譜圖上拖曳可循環播放一段：循環會隨你更改設定即時更新，圖像也會放大到這一段。<strong>整首歌</strong>清除循環。
 - 精修作用於算繪出來的原樣版本，在母帶處理和響度標準化之前。版本會保留自己的滑桿與目標區設定，有設定時它的 <strong>R</strong> 會亮起。
@@ -1401,6 +1407,15 @@ Checkpoints 是在編輯器中點選的：如果那裡開啟著一個版本，�
 - <strong>播放列表中的快捷鍵：</strong>為避免誤改，版本自身的快捷鍵在播放列表檢視中會被忽略，但 **M**（母帶處理架）除外，它作用於正在播放或已載入的曲目；常規的走帶按鍵（**空格**、方向鍵、**?** 和 **L**）也照常可用。
 - <strong>連續播放和隨機播放：</strong>點選播放列表標題區的**播放**從第 1 首開始聽，或點選**隨機播放**隨機播放。每首歌結束後，會自動播放播放列表中的下一首。
 
+### 桌面視窗 {#desktop-windows}
+
+每個編輯器、工作室與工具對話框（編輯器、樂譜編輯器、Jam、封面工作室、精修、錄音器、母帶處理架、自訂主題建置器、系統日誌、設定、儲存等）都表現為懸浮在底部常駐播放列上方的桌面視窗：
+
+- <strong>移動與縮放：</strong>拖曳任意視窗頂部高亮的標題列即可移動，或從四周的八條邊與角拖曳縮放。多欄工作區在變窄時會自動重新排布。
+- <strong>貼靠與最大化：</strong>將視窗拖至螢幕左邊緣或右邊緣可貼靠為半寬，拖至頂部邊緣（或雙擊標題列）可在播放列上方最大化，將已最大化或貼靠的視窗拖離原位即可恢復先前尺寸。
+- <strong>統一的視窗控制項：</strong>每個視窗右上角都有三個圓形按鈕：<strong>最小化</strong>（琥珀色 `-`）、<strong>最大化 / 還原</strong>（綠色 `□`）與 <strong>關閉</strong>（紅色 `×`）。每當視窗被移動或調整大小後，它們旁邊會出現一個小小的 <strong>重設</strong> 圖示以恢復預設位置；視窗的位置與尺寸會自動儲存在瀏覽器儲存空間中。
+- <strong>多視窗切換：</strong>多個視窗（例如 <strong>精修</strong> 與 <strong>母帶處理架</strong>，或 <strong>編輯器</strong> 與 <strong>樂譜編輯器</strong>）可以同時保持開啟。點選視窗內任意位置即可將其置頂；只要同時開啟兩個以上視窗，或有任何視窗處於最小化狀態，播放列正上方就會出現一條靠左對齊的視窗切換列（點選背景或最小化的分頁可將其調到前景，點選目前啟用的分頁可將其最小化）。按下 <strong>M</strong>、<strong>R</strong>、<strong>J</strong>、<strong>A</strong> 或 <strong>L</strong>（或點選播放列中對應的按鈕）會先將已在背景開啟的視窗置頂，在視窗處於前景時再按一次則將其關閉。
+
 ### 鍵盤快捷鍵 {#hot-keys}
 
 在主頁面上，單個按鍵作用於**所選版本**：左側面板裡的那個。點選它的卡片即可選中它。每個按鍵都和它的按鈕作用相同，所以會刪除東西的按鍵會先詢問；版本無法執行某個按鍵的請求時（例如沒有樂譜的版本做變奏），狀態列中會留下一行說明原因。
@@ -1414,7 +1429,7 @@ Checkpoints 是在編輯器中點選的：如果那裡開啟著一個版本，�
 | M | 開啟版本的母帶處理架（在庫、播放列表、編輯器、Jam 與視覺化中均可用）；再按一次關閉 |
 | E | 在編輯器中開啟版本 |
 | J | 在 Jam 中開啟版本 |
-| R | 在精修中開啟版本 |
+| R | 在精修中開啟版本（若精修已在其他視窗後方開啟，則先將其置頂；處於前景時再按一次則關閉） |
 | A | 開啟版本的封面工作室；再按一次關閉 |
 | I | 版本詳情：它的一切製作引數，以文字列出，並帶有**複製** |
 | N | 標準化版本，若已標準化則撤銷 |
