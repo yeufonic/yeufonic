@@ -52,7 +52,7 @@ def test_a_new_instrumental_after_one_from_a_recording_starts_clean(page, app_se
     open_new(page, "Instrumental")
     page.set_input_files("#file", str(path))
     page.wait_for_function("() => document.getElementById('source-select').value", timeout=30000)
-    page.click("#editor-close")
+    page.click("#editor-modal .wm-btn-close")
     open_new(page, "Instrumental")
     assert page.evaluate("() => document.getElementById('source-select').value") == ""
     assert page.locator("#structure-kind").is_visible()

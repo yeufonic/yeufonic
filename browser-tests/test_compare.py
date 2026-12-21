@@ -38,5 +38,5 @@ def test_a_switch_moves_the_gains_and_restarts_nothing(page, app_server):
     page.wait_for_timeout(300)
     assert page.evaluate("() => comparePosition()") == held
 
-    page.click("#compare-close")
+    page.click("#compare-modal .wm-btn-close")
     assert page.evaluate("() => COMPARE.ctx") is None

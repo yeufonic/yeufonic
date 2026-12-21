@@ -25,7 +25,7 @@ def drag(page, index, dx):
 def test_the_columns_can_be_widened_kept_and_put_back(page, app_server):
     page.evaluate("() => localStorage.removeItem('yue2.editorColumns')")
     open_new(page, "Song")
-    page.click("#editor-max")
+    page.click("#editor-modal .wm-btn-max")
     usual = page.evaluate(WIDTHS)
     assert page.locator(".ed-cols > .ed-col-handle").count() == 2
 

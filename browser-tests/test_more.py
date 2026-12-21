@@ -158,7 +158,7 @@ def test_a_setting_is_kept(page, app_server):
     while next(x for x in api(app_server, "/api/settings")["settings"] if x["key"] == "art.prompt")["value"] != words.strip():
         assert time.time() < deadline, "your own prompt was not saved"
         time.sleep(0.3)
-    page.click("#settings-close")
+    page.click("#settings-modal .wm-btn-close")
     page.wait_for_selector("#settings-modal", state="hidden")
 
 
