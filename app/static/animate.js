@@ -31,7 +31,7 @@
   var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
     ['story', 'Story', 'Scenes between the lines'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
     ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
-    ['party', 'House party', 'Friends, mischief, fast cuts'], ['heartbreak', 'Heartbreak', 'Quiet rooms, small things']];
+    ['party', 'House party', 'Friends, mischief, dancing'], ['heartbreak', 'Heartbreak', 'Quiet rooms, small things']];
 
   var A = {
     takeId: null,

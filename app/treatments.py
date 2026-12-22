@@ -63,7 +63,7 @@ TREATMENTS: dict[str, dict[str, Any]] = {
         "cartoon": True,     # one scene is drawn as a cartoon, for a surprise
         "glance": True,      # and in about every other video, somebody in one scene grins into the camera
         # seconds a scene is held, where the song is calm and where it is full
-        "rhythm": {"calm": (3.0, 4.6), "full": (2.4, 3.4)},
+        "rhythm": {"calm": (5.0, 8.0), "full": (4.0, 6.0)},      # half this was jarring
         "moves": {"calm": ("bouncing on the beat, shoulders loose, the party carrying on behind. The camera is handheld and lively at the same distance",
                            "dancing on the spot, one hand waving to the beat, friends moving about behind. The camera bobs with the music at the same distance"),
                   "full": ("dancing hard, arms up, jumping with the beat, the whole room dancing behind. The handheld camera shakes with the beat at the same distance",
