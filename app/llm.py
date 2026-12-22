@@ -636,68 +636,79 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     return "\n".join(x for x in parts if x)
 
 
-def treatment_story_request(treatment: dict[str, Any], title: str, lyrics_text: str, sections: list[dict[str, Any]],
-                            place: str = "", looks: str = "", picture: str = "") -> str:
-    """The storyline of a video with a treatment: its own story shape told through this song's words.  Answered in the
-    same form as storyline_request."""
+def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
+                            sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "") -> str:
+    """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
+    same form as storyline_request.  `place`: where the person has set it, if they have."""
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
         for s in sections)
     return "\n".join(x for x in [
         f"You are {treatment['director']}. Write the story of a music video for an AI video model.",
-        f"It is set here, all of it: {place or treatment['world']}",
+        f"Song title: {title}" if title else "",
+        f"Lyrics:\n{lyrics_text.strip()[:2400]}" if lyrics_text and lyrics_text.strip() else "",
+        "\nPlots to choose from:\n" + "\n".join(f"- {p}" for p in plots),
+        "Take the one that suits these words best and make it this song's own: its place, its people and what happens "
+        "come from what the words are about.",
+        f"It is set here, all of it: {place}" if place else "",
         f"How it feels: {treatment['energy']}",
         f"Never show: {treatment['avoid']}.",
         f"The attached picture is {picture}. Use it only to say what the singer looks like." if picture else "",
-        f"Song title: {title}" if title else "",
-        f"Lyrics:\n{lyrics_text.strip()[:2400]}" if lyrics_text and lyrics_text.strip() else "",
         f"\nThe sections in order, and what each is for:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
-        "First line: the place, its light and its colours in one sentence.\n"
+        "First line: the place, its light and its three main colours, in one sentence of at most 25 words, with no people in it.\n"
         + (f"Second line: 'Singer: ' then {looks or 'the singer in one sentence: visible features and clothes, inventing nothing'}.\n"
            if picture or looks else "Second line: Singer: none\n")
         + "Then one line for each section in order: its name exactly as listed, a colon, then 20 to 40 words in the present "
-        "tense saying who does what there. Each is a different thing happening in a different spot, and borrows an object, "
-        "an action or a feeling from the words sung there. People are busy with each other or with something in their "
-        "hands; nobody sings in these scenes or looks at the camera. No written words or signs.",
+        "tense saying what happens there. In every section something happens that moves the plot on, "
+        "not only a mood or more dancing, and it comes to an end in the last. It has two main people, called by the same few words every time, saying their hair and clothes (such as 'the bearded man in a green "
+        "cardigan'); both are grown up and about the same age, and neither is the singer. Nobody sings or looks at the camera. No written words or signs.",
     ] if x)
 
 
 def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, shots: list[dict[str, Any]],
-                            looks: str = "") -> str:
-    """The shots of a video with a treatment.  Each comes with one from the treatment's stock, to be bent to the words
-    sung there: left to itself an LLM writes every video the same few shots.  Answered as shot_director_request is."""
-    lines, seen = [], set()
+                            story: list[tuple[str, str]], prior: list[str] | None = None) -> str:
+    """The scenes of a video with a treatment.  Each is told what kind of shot to be, since left to itself an LLM writes
+    every video the same few; some are to picture the words sung there.  Answered as shot_director_request is."""
+    lines = []
     for sh in shots:
         n, sec = int(sh["index"]), sh.get("section_cue") or "scene"
         length = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
         sung = " ".join(str(sh.get("sung") or "").split())[:160]
-        words_ = f' | sung here: "{sung}"' if sung else ""
         if sh.get("fixed"):
             continue
         if sh.get("continues") is not None:
-            lines.append(f"- SHOT {n} [GOES ON FROM SHOT {int(sh['continues'])}] ({sec}, {length:.0f}s){words_}")
+            lines.append(f"- SHOT {n} [GOES ON FROM SHOT {int(sh['continues'])}] ({sec}, {length:.0f}s)")
             continue
-        again = " (used already: other people, another room)" if sh.get("stock") in seen else ""
-        seen.add(sh.get("stock"))
-        lines.append(f"- SHOT {n} ({sec}, {length:.0f}s) | start from: {sh.get('stock')}{again}{words_}")
+        # one or the other: told both, it kept to the kind of shot and lost the words
+        lines.append(f"- SHOT {n} ({sec}, {length:.0f}s): " + (
+            f'PICTURE THESE WORDS: "{sung}"' if sung and sh.get("pictures_words") else
+            sh.get("kind") or "medium shot of one clear action"))
     return "\n".join(x for x in [
         f"You are {treatment['director']}, writing the shot list of a music video for an AI video model.",
-        f"It is set here, all of it: {place or treatment['world']}",
+        f"Song title: {title}" if title else "",
+        f"The place: {place}",
         f"How it feels: {treatment['energy']}",
         f"Never show: {treatment['avoid']}.",
-        f"The singer, wherever one of the people is the singer: {looks.strip()[:200]}" if looks and looks.strip() else "",
-        f"Song title: {title}" if title else "",
-        "\nThe shots:\n" + "\n".join(lines),
+        "\nThe story:\n" + "\n".join(f"- {cue}: {text}" for cue, text in story if text) if any(t for _, t in story) else "",
+        "\nShots written already (do not repeat them):\n" + "\n".join(prior[-8:]) if prior else "",
+        "\nThe shots to write, each with the kind of shot it is or the words it pictures:\n" + "\n".join(lines),
         "\nRules:\n"
-        "1. One line for every shot, in this form and nothing else: SHOT <number>: <25 to 45 words, present tense>\n"
-        "2. Keep the action, the framing and the camera move of the shot you start from. Change one thing in it, an object, "
-        "a gesture or what somebody is holding, so that it answers the words sung there. Where nothing fits, leave it as it is.\n"
-        "3. The action is already under way in the first instant, and simple enough to be seen in the seconds given.\n"
-        "4. A shot that GOES ON stays in the same place with the same people, and the same action goes a step further, with no cut.\n"
-        "5. People look at each other or at what they are doing, never at the camera, and nobody sings.\n"
-        "6. No written words, signs or logos.",
+        "1. One line for every shot, in this form and nothing else: SHOT <number>: <20 to 40 words, present tense>\n"
+        "2. Start with the framing. Then who or what is seen, doing one simple thing already under way, in which corner of the "
+        "place, in what light and colour. End with one small camera move.\n"
+        "3. Each shot is drawn by somebody who has read nothing else: say what the people look like and wear every time, in "
+        "the story's own words, and never 'the same' or 'again'.\n"
+        "4. One or two people in a shot, never more. Others are only silhouettes or out of focus behind. No lifting, tumbling, "
+        "fighting, piles of people or many hands.\n"
+        "5. A shot tells its section's part of the story. Where it says PICTURE THESE WORDS, show the "
+        "thing or the action they name, as it would really happen in this place, so that somebody hearing the line sees the link. "
+        "Words about singing, shouting or music are shown by what they do to things and people, never by an open mouth. "
+        "Never show a thing nobody would have there, and never put one in a dancer's hands because it is sung.\n"
+        "6. No two shots show the same thing.\n"
+        "7. A shot that GOES ON stays with the same people in the same spot and takes the same action one step further, with no cut.\n"
+        "8. Nobody sings or looks at the camera. No written words, signs, labels or logos.",
     ] if x)
 
 

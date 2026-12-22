@@ -852,13 +852,26 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
 
 
 # A still in an illustrated or animated world is asked for as one, not as a photograph.
-STYLIZED_RE = re.compile(r"\b(?:illustrat|animat|cartoon|comic|anime|cel[- ]shad|hand[- ]drawn|graphic novel|"
-                         r"paint(?:ing|erly)|watercolou?r|inked)", re.I)
+# Only the words for that: "slipping comically" once turned a photographed kitchen into a drawn one.
+STYLIZED_RE = re.compile(r"\b(?:illustrat(?:ed|ions?|ive)|animat(?:ion|ed (?:film|style|world|series|look))|cartoons?|"
+                         r"comics?(?= (?:books?|strips?|style|art|panels?))|anime|cel[- ]shad\w*|hand[- ]drawn|graphic novel|"
+                         r"painterly|(?:oil |digital )paintings? style|watercolou?rs?|inked)\b", re.I)
 STILL_PEOPLE = {
     "place": "There are no people in the frame.",
     "singer": "Anyone in the picture is caught in the middle of what they are doing, looking at that and not at the camera.",
     "people": "Everyone is caught in the middle of what they are doing, looking at that or at each other and not at the camera.",
 }
+
+
+NO_WRITING = "Nothing in the picture has writing on it."
+
+
+def treatment_still_prompt(what: str, film: str) -> str:
+    """The picture a treatment's scene opens on.  Its words say their own place and light: with the video's whole world
+    after them every shot was drawn as that, a close-up as much as the rest."""
+    what = sanitize_signage(what)
+    return " ".join(x for x in ["" if STYLIZED_RE.search(what) else film, what if what.endswith((".", "!", "?")) else what + ".",
+                                "Nobody is looking at the camera." if PEOPLE_RE.search(what) else "", NO_WRITING] if x)
 
 
 def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", mood: str = "", film: str = "") -> str:
@@ -877,7 +890,9 @@ def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", moo
     if who == "singer" and looks and PEOPLE_RE.search(body):
         parts.append(f"If the singer appears, they look like this: {looks}.")
     parts.append(STILL_PEOPLE.get(who, "There are no people facing the camera."))
-    parts.append("Clothes, walls, packets and vehicles are plain and unlabelled.")
+    # Lettering comes out as nonsense.  Not said by naming what would carry it: "packets and vehicles are plain" put
+    # cereal boxes and parked cars in every room.
+    parts.append(NO_WRITING)
     return " ".join(parts)
 
 
@@ -1739,10 +1754,21 @@ def treatment_move(settings: dict, perf: str, k: int, full: bool) -> str:
     return treatments.move(name, k, full) if name and perf == LOOKS[name]["board"]["perf"] else ""
 
 
+def angles_for(settings: dict) -> str:
+    """What a treatment's angles of the singer are drawn for: the treatment, the singer and the story's place."""
+    if not settings.get("ltx_treatment"):
+        return ""
+    place = str((settings.get("ltx_board") or {}).get("place") or "")
+    return f"{settings['ltx_treatment']}:{settings.get('ltx_singer') or ''}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
+
+
 def placed_singer(settings: dict) -> bool:
-    """Whether the angles show this singer in this treatment's own world."""
-    return bool(settings.get("ltx_treatment") and settings.get("ltx_singer_angles")
-                and settings.get("ltx_angles_for") == f"{settings['ltx_treatment']}:{settings.get('ltx_singer') or ''}")
+    """Whether the angles show this singer in this treatment's own world.  In an earlier place of its story they still
+    do: only a new story draws them again."""
+    if not (settings.get("ltx_treatment") and settings.get("ltx_singer_angles")):
+        return False
+    drawn, now = str(settings.get("ltx_angles_for") or ""), angles_for(settings).rsplit(":", 1)[0]
+    return now in (drawn, drawn.rsplit(":", 1)[0])
 
 
 def singer_angles(settings: dict) -> int:
