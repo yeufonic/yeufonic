@@ -701,7 +701,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "3. Each shot is drawn by somebody who has read nothing else: say what the people look like and wear every time, in "
         "the story's own words, and never 'the same' or 'again'.\n"
         "4. One or two people in a shot, never more. Others are only silhouettes or out of focus behind. No lifting, tumbling, "
-        "fighting, piles of people or many hands.\n"
+        "fighting, piles of people or many hands. Arms stay close to the body or hold something, never waved, raised or flung out.\n"
         "5. A shot tells its section's part of the story. Where it says PICTURE THESE WORDS, show the "
         "thing or the action they name, as it would really happen in this place, so that somebody hearing the line sees the link. "
         "Words about singing, shouting or music are shown by what they do to things and people, never by an open mouth. "

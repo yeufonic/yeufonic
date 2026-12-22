@@ -169,6 +169,30 @@ def test_a_shot_made_again_takes_the_ones_that_carry_on_from_it_and_can_go_back(
     assert len(engine.graphs) - made == 1 + len(linked)
 
 
+def test_a_scene_made_again_as_it_is_opens_on_a_new_picture(client, engine, take, monkeypatch):
+    drawn = []
+
+    async def draw(tag, words, refs, **_):
+        drawn.append(words)
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    run(client, take, settings=settings(ltx_treatment="party", ltx_auto_shots=True))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    scene = next(i for i, p in enumerate(plan) if str(p["picture"]).startswith("part:"))
+    still = animation.parts_dir(take["id"], "square-full") / f"p{scene:03d}-kf.png"
+    was, before = still.read_bytes(), len(drawn)
+    run(client, take, "shot", name="square-full", index=scene)
+    now = animation.load_parts_plan(take["id"], "square-full")["parts"][scene]
+    assert len(drawn) == before + 1 and still.read_bytes() != was and now["prompt"] == plan[scene]["prompt"]
+    run(client, take, "shot", name="square-full", index=scene, restore=now["attempts"][-1]["n"])
+    assert still.read_bytes() == was
+    engine.fail_on = rf"-{scene}$"
+    run(client, take, "shot", expect="failed", name="square-full", index=scene)
+    assert still.read_bytes() == was and shots(take)["complete"]
+
+
 def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, take):
     run(client, take, settings=settings())
     plan = animation.load_parts_plan(take["id"], "square-full")

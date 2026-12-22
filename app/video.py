@@ -780,7 +780,9 @@ class Film:
             who = "people" if part.get("custom_prompt") and world["who"] == "place" and animation.PEOPLE_RE.search(what) \
                 else world["who"]
             try:
-                ask = animation.treatment_still_prompt(what, film) if film and not part.get("custom_prompt") else \
+                # a few typed words need the video's place added; a whole description has its own
+                ask = animation.treatment_still_prompt(what, film) \
+                    if film and not (part.get("custom_prompt") and len(what.split()) < 12) else \
                     animation.still_prompt(what, world["place"], who, world["looks"], film=film)
                 png, _ = await draw_still(f"still-{job['id']}-{i}", ask, [],
                                           width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
@@ -1227,6 +1229,10 @@ async def _change_shot(film: Film, edit: dict[str, Any]) -> None:
                 and str(part.get("picture") or "none").startswith(("none", "part:"))
             if text and fresh and artwork.flux2_ref_ready():
                 await film._draw_stills([i], _world(film.take_id, film.settings))
+        elif part.get("new", True) and part["camera"] != "singer" and str(part.get("picture")).startswith("part:") \
+                and artwork.flux2_ref_ready():
+            # as it is, but from a new picture: a third arm is in the picture, so every clip opened on it has one
+            await film._draw_stills([i], _world(film.take_id, film.settings))
         film.save()
         if not edit.get("still_only"):
             todo = [i, *[j for j in was_made if j != i]]

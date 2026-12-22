@@ -901,7 +901,7 @@ def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", moo
 PEOPLE_RE = re.compile(
     r"\b(?:singers?|she|her|hers|herself|he|him|his|himself|people|persons?|"
     r"wom[ae]n|m[ae]n|girls?|boys?|crowds?|dancers?|musicians?|someone|somebody|villagers?|"
-    r"couples?|child(?:ren)?|strangers?|walkers?|passers?-?by|locals|inhabitants|"
+    r"couples?|friends?|child(?:ren)?|strangers?|walkers?|passers?-?by|locals|inhabitants|"
     r"(?:human|shadowy|dark|lone|distant|hooded|walking|standing)\s+(?:figures?|silhouettes?)|"
     r"(?:human|expressive|weathered|smiling|crying|singer'?s)\s+faces?)\b",
     re.I,
