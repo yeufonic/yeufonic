@@ -300,7 +300,7 @@ def test_video_checkpoints_engine_outputs_and_unused_stills(client, library, mon
     assert vids[t2]["title"] == "Draft Song" and vids[t2]["renders"] == 3000
 
     # Active video render blocks engine & video cleanup
-    job = animation.new_job(t1, preview=False, fmt="landscape", length="full", clip_seconds=30.0, start=None, settings={"engine": "ltx"})
+    job = animation.new_job(t1, preview=False, fmt="landscape", length="full", clip_seconds=30.0, start=None, settings={})
     job["state"] = "running"
     try:
         busy = storage.Busy()

@@ -602,19 +602,6 @@ try:
 except Exception:  # noqa: BLE001
     pass
 
-# A take's cover moving in time with the take (#86): needs librosa and transformers, which the engine has; without
-# them the node is not there and the app does not offer moving-picture animation.
-try:
-    import librosa  # noqa: F401
-    import transformers  # noqa: F401
-
-    from .animate import YeufonicAnimate
-
-    NODE_CLASS_MAPPINGS["YeufonicAnimate"] = YeufonicAnimate
-    NODE_DISPLAY_NAME_MAPPINGS["YeufonicAnimate"] = "Yeufonic animated cover"
-except Exception:  # noqa: BLE001
-    logging.getLogger(__name__).warning("the animated cover node is not available", exc_info=True)
-
 # Saving a video model's clips (LTX-2.5) and caching pre-encoded prompt conditionings need only PIL, numpy, torch
 # and ffmpeg: kept independent of librosa/transformers so WITH_TRAINER=0 engine builds still support LTX-2.5.
 try:

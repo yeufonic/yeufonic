@@ -806,7 +806,7 @@ def forget(take_id: str) -> None:
                  drawn_path(take_id), words_path(take_id), plain_path(take_id), thumb_path(take_id)):
         path.unlink(missing_ok=True)
     shutil.rmtree(history_dir(take_id), ignore_errors=True)
-    shutil.rmtree(art_dir() / "anim" / take_id, ignore_errors=True)   # its animated covers (animation.py)
+    shutil.rmtree(art_dir() / "anim" / take_id, ignore_errors=True)   # its music videos (animation.py)
 
 
 def to_default(take_id: str) -> None:

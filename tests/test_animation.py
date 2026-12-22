@@ -1,4 +1,4 @@
-"""Animated covers (#86): the score's timing for the engine's node, the settings kept per take, what is queued,
+"""Music videos (#86): the score's timing, the settings kept per take, what is queued,
 and the video a Save hands over."""
 import json
 import subprocess
@@ -77,46 +77,40 @@ def test_six_eight_counts_its_bars_in_dotted_beats():
 def test_settings_are_kept_within_their_limits(client):
     take = make_take()
     got = client.put(f"/api/takes/{take['id']}/animation/settings", json={
-        "motion": 400, "camera": "spin", "story": "shots", "shot_bars": 3, "transition": "flash",
-        "elements": [{"kind": "snow", "amount": 70}, {"kind": "snow", "amount": 10}, {"kind": "lasers", "amount": 90}],
-        "pictures": ["ok-id", "../bad"]}).json()["settings"]
-    assert got["motion"] == 100 and got["camera"] == "drift" and got["story"] == "shots"
-    assert got["shot_bars"] == 0 and got["transition"] == "flash"
-    assert got["elements"] == [{"kind": "snow", "amount": 70}] and got["pictures"] == ["ok-id"]
+        "ltx_quality": "huge", "ltx_pacing": "quick", "ltx_singer": "../bad", "ltx_rhythm_seed": -4,
+        "camera": "drift", "engine": "picture"}).json()["settings"]
+    assert got["ltx_quality"] == "standard" and got["ltx_pacing"] == "quick" and got["ltx_singer"] == ""
+    assert got["ltx_rhythm_seed"] == 0
+    # what a moving cover was made with, from before there was only the music video, is let go
+    assert set(got) == set(animation.DEFAULTS)
     assert client.get(f"/api/takes/{take['id']}/animation").json()["settings"] == got
 
 
-def test_a_take_without_a_picture_or_an_engine_node_cannot_be_animated(client, monkeypatch):
+def test_a_take_without_a_picture_or_the_video_model_gets_no_video(client):
     take = make_take(abc=SCORE)
     info = client.get(f"/api/takes/{take['id']}/animation").json()
-    assert info["available"] is False and info["has_picture"] is False and info["timing"]["bars"] == 10
+    assert info["ltx"] is False and info["has_picture"] is False and info["timing"]["bars"] == 10
     assert client.post(f"/api/takes/{take['id']}/animation/render", json={}).status_code == 409
     artwork.art_dir().mkdir(parents=True, exist_ok=True)
     artwork.png_path(take["id"]).write_bytes(PNG)
     got = client.post(f"/api/takes/{take['id']}/animation/render", json={})
-    assert got.status_code == 409 and "ComfyUI" in got.json()["detail"]
+    assert got.status_code == 409 and "LTX-2.5" in got.json()["detail"]
 
 
-def test_a_render_is_queued_in_the_gpu_lane_with_the_covers_text(client, monkeypatch):
-    monkeypatch.setitem(jobs.ENGINE.options, "animate", True)
+def test_a_video_is_queued_in_the_gpu_lane(client, monkeypatch):
+    monkeypatch.setitem(jobs.ENGINE.options, "ltx", True)
     take = make_take(abc=SCORE)
     artwork.art_dir().mkdir(parents=True, exist_ok=True)
     artwork.png_path(take["id"]).write_bytes(PNG)
     got = client.post(f"/api/takes/{take['id']}/animation/render", json={
-        "format": "vertical", "length": "clip", "clip_seconds": 15, "settings": {"motion": 10},
-        "text_png": "data:image/png;base64," + __import__("base64").b64encode(PNG).decode(), "box": [0.1, 0.1, 0.8, 0.8]})
+        "format": "vertical", "length": "clip", "clip_seconds": 15, "settings": {"ltx_pacing": "long"}})
     assert got.status_code == 200
     job = got.json()["job"]
     assert job["state"] == "queued" and job["format"] == "vertical" and job["length"] == "clip"
     assert jobs.QUEUE.get_nowait() == {"kind": "animate", "id": job["id"]}
-    assert animation.text_path(take["id"]).read_bytes() == PNG
-    assert animation.load_settings(take["id"])["motion"] == 10
+    assert animation.load_settings(take["id"])["ltx_pacing"] == "long"
     # one at a time for a take
     assert client.post(f"/api/takes/{take['id']}/animation/render", json={}).status_code == 409
-    # the spec the node is sent: a clip of 15 seconds, the loudest found by the node, at vertical size
-    spec = animation.spec_for(animation.JOBS[job["id"]], dict(take), {"audio": "a.flac", "pictures": ["p.png"], "text": "t.png"})
-    assert (spec["width"], spec["height"]) == (1080, 1920) and spec["length"] == 15.0 and spec["start"] is None
-    assert spec["box"] == [0.1, 0.1, 0.8, 0.8] and spec["timing"]["bars"] == 10
     # Stop takes it out before the lane reaches it
     assert client.post(f"/api/takes/{take['id']}/animation/cancel").json()["job"]["state"] == "cancelled"
 
@@ -306,7 +300,7 @@ def test_chained_singer_shots_skip_conflicting_preframe_guide_and_cap_hops():
     take = make_take()
     lines = [{"start": float(i * 4), "end": float(i * 4 + 3.5), "text": f"line {i}"} for i in range(10)]
     sections = [{"name": "verse 1", "start": 0.0, "end": 40.0}]
-    settings = animation.clean_settings({"engine": "ltx", "ltx_cutaways": "none", "ltx_pacing": "quick",
+    settings = animation.clean_settings({"ltx_cutaways": "none", "ltx_pacing": "quick",
                                          "ltx_singer": "u:fake"})
     parts = animation.ltx_plan(take["id"], settings, sections, 0.0, 40.0, lines)
     singer_parts = [p for p in parts if p["camera"] == "singer"]
@@ -386,7 +380,7 @@ def test_storyboard_expression_options_include_neutral():
 def test_state_reports_running_video_job_with_take_id_even_between_shots(client):
     take = make_take(title="Neon Skyline")
     job = animation.new_job(take["id"], preview=False, fmt="landscape", length="full",
-                            clip_seconds=30.0, start=None, settings={"engine": "ltx"})
+                            clip_seconds=30.0, start=None, settings={})
     job.update(state="running", started=time.time() - 12.0, progress=0.35,
                stage="Making shot 4 of 12", parts_done=3, parts=12)
     try:
@@ -437,7 +431,6 @@ def test_multi_angle_singer_section_keyframes_and_broll_prompts():
     a5, a6, a7, a8 = (f"u:{i:016x}" for i in range(5, 9))
     kf1, kf2 = "u:aaaaaaaaaaaaaaaa", "u:bbbbbbbbbbbbbbbb"
     s = animation.clean_settings({
-        "engine": "ltx",
         "ltx_singer": a1,
         "ltx_singer_angles": [a1, a2, a3, a2, a4, a5, a6, a7, a8],
         "ltx_section_pics": {"Chorus 1": kf1, "Bridge": kf2, "bad": "invalid/../../path"},
@@ -623,7 +616,6 @@ def test_upload_pool_metadata_backfill_and_safe_pruning(client):
 
     # Reference port_id, kf_used, ang_used, and legacy_id in t1 settings
     animation.save_settings(t1["id"], {
-        "engine": "ltx",
         "ltx_singer": f"u:{port_id}",
         "ltx_singer_angles": [f"u:{ang_used}"],
         "ltx_section_pics": {"chorus 1": f"u:{kf_used}", "bridge": f"u:{legacy_id}"},
@@ -672,7 +664,7 @@ def test_quick_pacing_breaks_long_instrumentals_and_auto_directs_private_stills(
     take = make_take(title="Static Test")
     kf_intro = "u:1111111111111111"
     s = animation.clean_settings({
-        "engine": "ltx", "ltx_pacing": "quick", "ltx_cutaways": "many", "ltx_auto_shots": True,
+        "ltx_pacing": "quick", "ltx_cutaways": "many", "ltx_auto_shots": True,
         "ltx_section_pics": {"intro": kf_intro},
         "ltx_board": {"place": "Indigo twilight city on 35mm film.", "who": "place",
                       "sections": {"intro": {"text": "Brutalist apartment facade.", "camera": "auto", "new": False, "picture": kf_intro}}},
@@ -777,7 +769,7 @@ def test_organic_rhythm_breaks_ping_pong_supports_holds_and_shuffles_seeds(clien
     saw_away_hold = False
     saw_singer_hold = False
     for seed in (0, 1, 2, 3, 4, 5):
-        s = animation.clean_settings({"engine": "ltx", "ltx_cutaways": "many", "ltx_pacing": "quick", "ltx_rhythm_seed": seed})
+        s = animation.clean_settings({"ltx_cutaways": "many", "ltx_pacing": "quick", "ltx_rhythm_seed": seed})
         parts = animation.ltx_plan(take["id"], s, sections, 0.0, 144.0, lines)
         cams = tuple((p["camera"], p["new"]) for p in parts)
         patterns.add(cams)
@@ -840,7 +832,7 @@ def test_director_cuts_parser_endpoint_and_two_beat_continuous_auto_direct(clien
     # Apply director cuts to ltx_plan and verify Shot 2 is a chained continuous cutaway (new=False, picture=None)
     # while a manual override on Shot 3 wins over director cuts.
     s = animation.clean_settings({
-        "engine": "ltx", "ltx_cutaways": "many", "ltx_pacing": "quick", "ltx_auto_shots": True,
+        "ltx_cutaways": "many", "ltx_pacing": "quick", "ltx_auto_shots": True,
         "ltx_director_cuts": parsed,
         "ltx_overrides": {"3": {"camera": "singer", "prompt": ""}},
         "ltx_board": {"place": "Indigo twilight 35mm cinema.", "who": "place",
@@ -904,7 +896,7 @@ def test_nine_frame_momentum_tail_plan_graph_extract_and_concat(tmp_path):
         {"start": 6.4, "end": 11.5, "text": "A delivery van glides past the neon signs"},
     ]
     s = animation.clean_settings({
-        "engine": "ltx", "ltx_cutaways": "many", "ltx_pacing": "quick",
+        "ltx_cutaways": "many", "ltx_pacing": "quick",
         "ltx_director_cuts": {"0": {"camera": "away", "hold": False}, "1": {"camera": "away", "hold": True}},
         "ltx_board": {"looks": "2D illustrated cyborg", "looksFor": "u:eb3d59fb6855406d"},
     })

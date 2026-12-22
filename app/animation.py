@@ -1,10 +1,8 @@
-"""A take's cover set moving in time with the take (#86): the settings, the renders kept, and what the engine's
-YeufonicAnimate node is asked for.  The engine draws the frames on the GPU (engine/custom_nodes/yue2_harmony/
-animate.py); the app adds the take's audio and keeps the video.
+"""A take's music video (#86): the settings, the plan of its shots, what the video model (LTX-2.5) is asked for, and the
+videos kept.  video.py makes them; the engine draws the frames on the GPU and the app adds the take's audio.
 
-Kept per take in data/art/anim/<take id>/: settings.json, the renders (<format>-<length>.mp4, each with a .json
-saying what it was made from), and the browser's picture of the cover's text (text.png, with the box the picture
-sits in when the cover has a border)."""
+Kept per take in data/art/anim/<take id>/: settings.json, the videos (<format>-<length>.mp4, each with a .json saying
+what it was made from), the shots of each (parts/), and the videos set aside for a newer one (versions/)."""
 from __future__ import annotations
 
 import hashlib
@@ -25,45 +23,10 @@ from .db import get_setting
 
 log = logging.getLogger("yue2.animation")
 
-NODE = "YeufonicAnimate"
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
-PREVIEW_SCALE = 0.5
-PREVIEW_SECONDS = 8.0
 CLIP_SECONDS = (15, 30, 60)
-CAMERAS = ("drift", "push", "orbit", "still")
-STORIES = ("one", "shots", "pictures")
-TRANSITIONS = ("fade", "cut", "flash", "zoom")
-BACKGROUNDS = ("blur", "dark", "colour")
-WINDS = ("right", "left", "up", "down", "swirl")
-ELEMENTS = ("dust", "snow", "rain", "embers", "fireflies", "bokeh", "leaks", "grain", "vignette")
-MAX_PICTURES = 8
-ENGINES = ("picture", "ltx")
 
 DEFAULTS: dict[str, Any] = {
-    "camera": "drift",
-    "motion": 15,        # how far the camera moves
-    "speed": 30,         # how quickly: a slow cycle of 32 bars at 0, 4 bars at 100
-    "pulse": 40,         # the push and light on each beat
-    "depth": 50,         # how much nearer things move than far ones
-    "story": "one",      # one picture and one move; shots framed from it; or a picture per shot
-    "shot_bars": 0,      # 0: a new shot at each section; else every so many bars as well
-    "transition": "fade",
-    "pictures": [],      # for "pictures": the history items, in order, after the cover
-    "elements": [],      # [{"kind": "dust", "amount": 50}, ...]
-    "react": 60,         # how much the elements follow the beat
-    "scale": 0,          # the cover's size in a vertical or landscape frame: 0 fits the short side, 100 fills
-    "position": 50,      # and where it sits along the long side
-    "background": "blur",
-    # The living picture: parts of it moving by themselves (the far distance flowing, the middle swaying, cloud
-    # shadows crossing what is near), surging on the beat.
-    "life_sky": 60,
-    "life_sway": 30,
-    "life_shadows": 30,
-    "life_beat": 50,
-    "wind": "right",
-    # How it is made: "picture" moves the cover itself (the node above); "ltx" has a video model (LTX-2.5) make a
-    # video from the cover and the take's audio, from what ltx_prompt says happens.
-    "engine": "picture",
     "ltx_prompt": "",
     # LTX's prompt enhancer (on trial): Gemma rewrites each part's words in LTX's caption style, seeing its first frame.
     "ltx_enhance": False,
@@ -143,23 +106,6 @@ def _num(value, lo: float, hi: float, default: float) -> float:
 def clean_settings(raw: dict | None) -> dict[str, Any]:
     raw = raw or {}
     out = dict(DEFAULTS)
-    for key in ("motion", "speed", "pulse", "depth", "react", "scale", "position", "life_sky", "life_sway", "life_shadows",
-                "life_beat"):
-        out[key] = round(_num(raw.get(key), 0, 100, DEFAULTS[key]))
-    out["camera"] = raw.get("camera") if raw.get("camera") in CAMERAS else DEFAULTS["camera"]
-    out["story"] = raw.get("story") if raw.get("story") in STORIES else DEFAULTS["story"]
-    out["transition"] = raw.get("transition") if raw.get("transition") in TRANSITIONS else DEFAULTS["transition"]
-    out["background"] = raw.get("background") if raw.get("background") in BACKGROUNDS else DEFAULTS["background"]
-    out["wind"] = raw.get("wind") if raw.get("wind") in WINDS else DEFAULTS["wind"]
-    out["shot_bars"] = int(raw.get("shot_bars")) if str(raw.get("shot_bars")) in ("0", "2", "4", "8", "16") else 0
-    pics = raw.get("pictures") if isinstance(raw.get("pictures"), list) else []
-    out["pictures"] = [p for p in pics if isinstance(p, str) and artwork.HISTORY_ID_RE.match(p)][:MAX_PICTURES - 1]
-    elements = []
-    for item in raw.get("elements") if isinstance(raw.get("elements"), list) else []:
-        if isinstance(item, dict) and item.get("kind") in ELEMENTS and item["kind"] not in {e["kind"] for e in elements}:
-            elements.append({"kind": item["kind"], "amount": round(_num(item.get("amount"), 0, 100, 50))})
-    out["elements"] = elements
-    out["engine"] = raw.get("engine") if raw.get("engine") in ENGINES else DEFAULTS["engine"]
     out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:8000]    # a storyline over a dozen sections runs to 4,000
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
     out["ltx_auto_shots"] = raw.get("ltx_auto_shots") is not False
@@ -963,20 +909,10 @@ def without_people(what: str) -> str:
 
 # ------------------------------------------------------------------------------------------------ pictures
 
-def picture_paths(take_id: str, settings: dict) -> list[Path]:
-    """The clean cover first, then the history pictures a storyboard asked for (each one's clean copy if it has
-    one)."""
-    first = artwork.base_path(take_id) if artwork.base_path(take_id).exists() else artwork.png_path(take_id)
-    out = [first]
-    if settings.get("story") == "pictures":
-        for item in settings.get("pictures") or []:
-            p = artwork.history_dir(take_id) / f"{item}.png"
-            clean = p.with_name(f"{item}.base.png")
-            if clean.is_file():
-                out.append(clean)
-            elif p.is_file():
-                out.append(p)
-    return out
+def cover_picture(take_id: str) -> Path:
+    """The clean cover: without the text and border the studio put on it, when it has a copy like that."""
+    clean = artwork.base_path(take_id)
+    return clean if clean.exists() else artwork.png_path(take_id)
 
 
 def picture_stamp(take_id: str) -> str:
@@ -1753,7 +1689,7 @@ def resolve_picture_spec(take_id: str, spec: Any) -> Path:
             return clean
         if p.is_file():
             return p
-    return picture_paths(take_id, {})[0]
+    return cover_picture(take_id)
 
 
 def singer_angle_pictures(take_id: str, settings: dict) -> list[Path]:
@@ -1772,7 +1708,7 @@ def singer_picture(take_id: str, settings: dict) -> Path:
     """The picture the singer's shots start from: an uploaded picture or the earlier cover chosen for it (its clean
     copy if it has one), else the cover."""
     hid = settings.get("ltx_singer") or ""
-    return resolve_picture_spec(take_id, hid) if hid else picture_paths(take_id, {})[0]
+    return resolve_picture_spec(take_id, hid) if hid else cover_picture(take_id)
 
 
 def picture_for_cue(take_id: str, n: int | None) -> Path:
@@ -1786,7 +1722,7 @@ def picture_for_cue(take_id: str, n: int | None) -> Path:
                 return clean
             if p.is_file():
                 return p
-    return picture_paths(take_id, {})[0]
+    return cover_picture(take_id)
 
 
 def ltx_enhance_graph(prompt: str, seed: int, image: str | None = None) -> dict[str, Any]:
@@ -1959,12 +1895,10 @@ def render_name(fmt: str, length: str) -> str:
 
 
 def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
-    """The settings a video of this engine is made from: the other engine's, the quality (an upgrade changes it) and
-    how the storyline came to be written do not make a video out of date."""
-    full = clean_settings(settings)
-    ltx = full["engine"] == "ltx"
+    """The settings a video is made from: its quality (an upgrade changes it) and how the storyline came to be written
+    do not make it out of date."""
     apart = {"ltx_quality", "ltx_hand", "ltx_board"}
-    return {k: v for k, v in full.items() if k.startswith("ltx_") == ltx and k not in apart}
+    return {k: v for k, v in clean_settings(settings).items() if k not in apart}
 
 
 def renders(take_id: str) -> list[dict[str, Any]]:
@@ -1986,8 +1920,7 @@ def renders(take_id: str) -> list[dict[str, Any]]:
         eng_q = (meta.get("engine") or {}).get("quality")
         render_q = "draft" if eng_q in ("draft", "fast") else eng_q
         made_with = meta.get("settings")
-        same = isinstance(made_with, dict) and _made_from(made_with) == _made_from(
-            {**current, "engine": made_with.get("engine")})
+        same = isinstance(made_with, dict) and _made_from(made_with) == _made_from(current)
         out.append({"name": mp4.stem, "format": meta.get("format"), "length": meta.get("length"),
                     "seconds": meta.get("seconds"), "start": meta.get("start"), "bytes": st.st_size,
                     "made": int(st.st_mtime), "v": st.st_mtime_ns, "quality": render_q,
@@ -2472,48 +2405,3 @@ def fail(job_id: str, message: str) -> None:
     job = JOBS.get(job_id)
     if job:
         job.update(state="failed", error=message, finished=time.time())
-
-
-def spec_for(job: dict, take: dict, uploaded: dict) -> dict[str, Any]:
-    """What the node is asked for."""
-    w, h = FORMATS[job["format"]]
-    if job["preview"]:
-        w, h = int(w * PREVIEW_SCALE) // 2 * 2, int(h * PREVIEW_SCALE) // 2 * 2
-    if job["preview"]:
-        length = PREVIEW_SECONDS
-    elif job["length"] == "clip":
-        length = float(job["clip_seconds"])
-    else:
-        length = None
-    text = load_text_meta(job["take_id"])
-    return {"audio": uploaded["audio"], "pictures": uploaded["pictures"], "text": uploaded.get("text"),
-            "box": text.get("box") or [0, 0, 1, 1], "start": job["start"] if job["length"] != "full" or job["preview"] else 0.0,
-            "length": length, "width": w, "height": h, "fps": 30, "preview": job["preview"],
-            "name": f"anim-{job['id']}", "timing": timing_of(take.get("abc")), "settings": job["settings"]}
-
-
-def text_path(take_id: str) -> Path:
-    return folder(take_id) / "text.png"
-
-
-def load_text_meta(take_id: str) -> dict[str, Any]:
-    try:
-        return json.loads((folder(take_id) / "text.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def save_text(take_id: str, png: bytes | None, box: list[float] | None) -> None:
-    """The cover's text (and border) as the studio draws it, transparent where the picture shows; or none."""
-    d = folder(take_id)
-    d.mkdir(parents=True, exist_ok=True)
-    if png:
-        if not png.startswith(artwork.PNG_MAGIC) or len(png) > artwork.MAX_IMAGE_BYTES:
-            raise ValueError("the text picture is not a PNG")
-        text_path(take_id).write_bytes(png)
-    else:
-        text_path(take_id).unlink(missing_ok=True)
-    safe_box = [0.0, 0.0, 1.0, 1.0]
-    if box and len(box) == 4:
-        safe_box = [max(0.0, min(1.0, float(v))) for v in box]
-    (d / "text.json").write_text(json.dumps({"box": safe_box}), encoding="utf-8")

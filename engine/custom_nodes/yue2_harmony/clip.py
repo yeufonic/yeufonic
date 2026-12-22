@@ -24,8 +24,7 @@ _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
 
 
 def _clip_encoder_args() -> list[str]:
-    """High-quality intermediate clip encoder (NVENC when reachable, else libx264), without depending on animate.py's
-    librosa/transformers imports so WITH_TRAINER=0 builds still work."""
+    """High-quality intermediate clip encoder (NVENC when reachable, else libx264)."""
     if "args" not in _CLIP_ENCODER:
         try:
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.2", "-c:v", "h264_nvenc",

@@ -2377,32 +2377,6 @@
       coverUrl: '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + ((S.art && S.art.v) || '') };
   }
 
-  /* The cover's text, and its border when it has one, as a picture of its own (transparent where the picture shows),
-     drawn as the canvas draws it; and the box the picture sits in, as shares of the cover.  The animation lays it over
-     the moving picture unmoved. */
-  function animationTextLayer() {
-    var size = 1024;
-    var border = (S.overlay && S.overlay.border) || 'none';
-    var padX = border !== 'none' ? Math.round(size * 0.068) : 0;
-    var padTop = padX;
-    var padBottom = border === 'offwhite' ? Math.round(size * 0.145) : (border === 'dark' ? Math.round(size * 0.068) : 0);
-    var boxSize = Math.min(size - padX * 2, size - padTop - padBottom);
-    var box = [Math.round((size - boxSize) / 2) / size, padTop / size, boxSize / size, boxSize / size];
-    if (!hasActiveOverlay()) { return { png: null, box: box }; }
-    var c = document.createElement('canvas');
-    c.width = c.height = size;
-    var ctx = c.getContext('2d');
-    if (border !== 'none') {
-      drawComposition(ctx, size, null, false, { border: border, layers: [] }, {});
-      ctx.clearRect(box[0] * size, box[1] * size, boxSize, boxSize);
-    }
-    var words = document.createElement('canvas');
-    words.width = words.height = size;
-    drawComposition(words.getContext('2d'), size, null, false, { border: 'none', layers: S.overlay.layers || [] }, {});
-    ctx.drawImage(words, 0, 0);
-    return { png: c.toDataURL('image/png'), box: box };
-  }
-
   function paintFooterActions() {
     var foot = document.getElementById('art-sidebar-foot');
     if (!foot) { return; }
@@ -3614,8 +3588,7 @@
           if (S.tab === 'animate' && window.ArtAnimate) {
             window.ArtAnimate.paintStage(document.querySelector('#artwork-shell .art-canvas-wrap'));
           }
-        },
-        textLayer: animationTextLayer
+        }
       }
     };
   }

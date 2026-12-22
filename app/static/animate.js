@@ -1,11 +1,10 @@
-/* The Artwork studio's Animate tab (#86): a music video of the take, or its cover moving in time with it.
+/* The Artwork studio's Animate tab (#86): a music video of the take.
 
-   The music video (the video model) has a short way: who is in it, a look and a shape, then a look over the scenes
-   before any of it is made.  Everything else sits behind More control, with the Storyboard window (storyboard.js).
-   The moving cover is drawn from the picture itself (YeufonicAnimate).  Either way the engine draws the frames on the
-   GPU and the app adds the sound; the shots, the videos kept and the earlier ones are shown on the stage and listed
-   here.  artwork.js owns the studio; it calls in here to paint the tab, its foot and the stage, and hands over what
-   only it knows: the take, its picture and the cover's text, drawn as a picture of its own. */
+   There is a short way: who is in it, a look and a shape, then a look over the scenes before any of it is made.
+   Everything else sits behind More control, with the Storyboard window (storyboard.js).  The engine draws the frames
+   on the GPU and the app adds the sound; the shots, the videos kept and the earlier ones are shown on the stage and
+   listed here.  artwork.js owns the studio; it calls in here to paint the tab, its foot and the stage, and hands over
+   what only it knows: the take and its picture. */
 (function () {
   'use strict';
 
@@ -22,15 +21,7 @@
     });
   }
 
-  var CAMERAS = [['drift', 'Drift'], ['push', 'Push in'], ['orbit', 'Orbit'], ['still', 'Still']];
-  var STORIES = [['one', 'One shot'], ['shots', 'Shots'], ['pictures', 'Pictures']];
-  var TRANSITIONS = [['fade', 'Fade'], ['cut', 'Cut'], ['flash', 'Flash'], ['zoom', 'Zoom']];
-  var SHOT_BARS = [[0, 'At each section'], [2, 'Every 2 bars'], [4, 'Every 4 bars'], [8, 'Every 8 bars'], [16, 'Every 16 bars']];
-  var ELEMENTS = [['dust', 'Dust'], ['snow', 'Snow'], ['rain', 'Rain'], ['embers', 'Embers'], ['fireflies', 'Fireflies'],
-    ['bokeh', 'Bokeh'], ['leaks', 'Light leaks'], ['grain', 'Film grain'], ['vignette', 'Vignette']];
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
-  var BACKGROUNDS = [['blur', 'Blurred'], ['dark', 'Black'], ['colour', 'Colour']];
-  var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
   var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
   var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
@@ -58,7 +49,6 @@
     scenes: null,        // the name of the planned video whose scenes are being looked over
     more: false,         // More control is open
     quick: null,         // the short way's answers: { who, singer, describe, look }
-    want: '',            // the take the studio is being opened for a music video of
     uploading: false,
     shotDraft: {},       // 'name:index' -> what was typed for a shot
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
@@ -92,10 +82,9 @@
     return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
   }
 
-  // An app from before the short way (this script can be newer than the app until it is restarted)
-  function current() { return Boolean(A.data && A.data.looks); }
-  function isLtx() { return Boolean(A.settings && A.settings.engine === 'ltx'); }
-  function quickMode() { return isLtx() && current() && !A.more; }
+  // False with an app from before this script (it can be newer than the app until that is restarted)
+  function current() { return Boolean(A.data && A.data.looks && !('available' in A.data)); }
+  function quickMode() { return !A.more; }
 
   function load(takeId) {
     flushSave();
@@ -111,7 +100,6 @@
       A.scenes = null;
       A.quick = null;
       A.shotDraft = {};
-     
       A.shotsSig = '';
       A.error = '';
     }
@@ -120,8 +108,6 @@
       if (A.takeId !== takeId) { return; }
       A.data = data;
       if (!A.settings) { A.settings = data.settings; }
-      if (A.want === takeId) { A.settings.engine = 'ltx'; }
-      A.want = '';
       A.loading = false;
       // Sync target shape/length with a live render so returning to the tab immediately shows its progress & strip.
       if (jobLive() && !data.job.task) {
@@ -129,7 +115,7 @@
         if (!data.job.preview && (data.job.length === 'full' || data.job.length === 'clip')) { A.length = data.job.length; }
       } else if (!A.formatPicked && data.renders && data.renders.length && data.renders[0].format) {
         A.format = data.renders[0].format;
-      } else if (!A.formatPicked && isLtx()) {
+      } else if (!A.formatPicked) {
         A.format = 'landscape';
       }
       A.shotsSig = '';
@@ -173,7 +159,7 @@
     var takeId = A.takeId;
     A.poll = setTimeout(function () {
       var before = A.data && A.data.job;
-      api(base() + (current() ? '/progress' : '')).then(function (data) {
+      api(base() + '/progress').then(function (data) {
         if (A.takeId !== takeId || !A.data) { return; }
         var j = data.job;
         A.data.job = j;
@@ -282,14 +268,6 @@
     }).join('') + '</div>';
   }
 
-  function slider(key, label, value, hint) {
-    return '<div class="art-slider-row anim-slider" title="' + esc(hint || '') + '">' +
-      '<label for="anim-' + key + '">' + esc(label) + '</label>' +
-      '<input type="range" id="anim-' + key + '" data-anim-range="' + key + '" min="0" max="100" step="1" value="' + esc(value) + '">' +
-      '<span class="art-val" id="anim-' + key + '-val">' + esc(value) + '</span>' +
-    '</div>';
-  }
-
   function renderTab(ctx) {
     // Asked again each time the tab is opened: the cover may have changed since (a new picture, or new text).
     if (ctx.takeId !== A.takeId || !A.entered || A.cover !== ctx.coverUrl || (!A.data && !A.loading)) {
@@ -298,132 +276,45 @@
       load(ctx.takeId);
     }
     if (!ctx.hasPicture) {
-      return '<p class="art-hint anim-empty">' + esc(t('Animation moves the cover: make or upload a picture first.')) + '</p>';
+      return '<p class="art-hint anim-empty">' + esc(t('The video starts from the cover: make or upload a picture first.')) + '</p>';
     }
     if (!A.data) {
       return A.error ? '<p class="art-hint anim-error">' + esc(A.error) + '</p>' : '<p class="art-hint">' + esc(t('Loading…')) + '</p>';
     }
     var d = A.data, s = A.settings;
     var html = '';
-    var ltx = s.engine === 'ltx';
+    if (!current()) {
+      return '<div class="art-notice-inline">' + esc(t('Yeufonic was updated: restart it to finish, then open this again.')) + '</div>';
+    }
     if (d.engine_kind !== 'comfyui') {
-      html += '<div class="art-notice-inline anim-unavailable">' + esc(t('Animation requires the ComfyUI engine.')) + '</div>';
-    } else if (!ltx && !d.available) {
-      html += '<div class="art-notice-inline anim-unavailable">' + esc(t('The moving-picture animation node is not loaded in the ComfyUI engine.')) + '</div>';
+      return '<div class="art-notice-inline anim-unavailable">' + esc(t('Music videos need the ComfyUI engine.')) + '</div>' + renderVideos();
     }
-    if (ltx && !d.looks) {
-      html += '<div class="art-notice-inline">' + esc(t('Yeufonic was updated: restart it to finish, then open this again.')) + '</div>';
-    }
-    html += seg('engine', [['ltx', 'Music video'], ['picture', 'Moving cover']], s.engine || 'picture');
-    if (ltx && !d.ltx) {
+    if (!d.ltx) {
       var missing = d.ltx_missing || [];
-      html += '<p class="art-hint anim-error">' + esc(missing.length
+      return '<p class="art-hint anim-error">' + esc(missing.length
         ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
-        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>';
+        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>' + renderVideos();
     }
-    if (ltx && d.looks && jobLive() && d.job.prepare) {
+    if (jobLive() && d.job.prepare) {
       // What it is writing is what the controls would change
-      return html + '<p class="art-hint">' + esc(t('The story is being written and the scenes drawn. Then you can look them over before the video is made.')) + '</p>' + renderVideos();
+      return '<p class="art-hint">' + esc(t('The story is being written and the scenes drawn. Then you can look them over before the video is made.')) + '</p>' + renderVideos();
     }
-    if (ltx && d.looks) {
-      if (!A.more) { html += renderQuick(ctx); }
-      html += '<button type="button" class="link anim-more" data-anim-more aria-expanded="' + A.more + '">' +
-        esc(A.more ? t('Back to the short way') : t('More control')) + '</button>';
-      if (!A.more) { return html + renderVideos(); }
-    }
-    html += renderTiming(d, ltx) + renderVideos();
-    if (ltx) { html += renderVideoControls(d, s); }
-
-    if (!ltx) {
-    // Living picture
-    html += '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Living picture')) + '</div>' +
-      slider('life_sky', t('Sky flow'), s.life_sky, t('The far distance (sky, sea) flowing along the wind')) +
-      '<div class="art-field"><label>' + esc(t('Wind')) + '</label>' + seg('wind', WINDS, s.wind) + '</div>' +
-      slider('life_sway', t('Sway'), s.life_sway, t('The middle distance swaying, as in a breeze')) +
-      slider('life_shadows', t('Shadows'), s.life_shadows, t('Soft cloud shadows crossing what is near')) +
-      slider('life_beat', t('Surge'), s.life_beat, t('How much the movement quickens on each beat')) +
-    '</div>';
-
-    // Camera
-    html += '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Camera')) + '</div>' +
-      seg('camera', CAMERAS, s.camera) +
-      slider('motion', t('Movement'), s.motion, t('How far the camera moves')) +
-      slider('speed', t('Speed'), s.speed, t('How quickly it moves: slow cycles of many bars, or a few')) +
-      slider('pulse', t('Beat'), s.pulse, t('The push and lift of light on each beat')) +
-      slider('depth', t('Depth'), s.depth, t('How much nearer things move than far ones')) +
-    '</div>';
-
-    // Storyboard
-    html += '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Storyboard')) + '</div>' +
-      seg('story', STORIES, s.story) +
-      '<p class="art-hint">' + esc(s.story === 'one' ? t('The whole cover with one slow move.')
-        : s.story === 'shots' ? t('Shots framed from the cover (wide, close on what is nearest, the distance, either side), changing on the downbeat.')
-        : t('A picture per shot, from the cover and the earlier covers you pick below, changing on the downbeat.')) + '</p>';
-    if (s.story !== 'one') {
-      html += '<div class="art-field"><label for="anim-shot-bars">' + esc(t('New shot')) + '</label>' +
-        '<select id="anim-shot-bars">' + SHOT_BARS.map(function (o) {
-          return '<option value="' + o[0] + '"' + (Number(s.shot_bars) === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>';
-        }).join('') + '</select></div>' +
-        '<div class="art-field"><label>' + esc(t('Between shots')) + '</label>' + seg('transition', TRANSITIONS, s.transition) + '</div>';
-    }
-    if (s.story === 'pictures') {
-      var hist = d.history || [];
-      if (!hist.length) {
-        html += '<p class="art-hint">' + esc(t('This take has no earlier covers yet: generate a few on the Prompt tab and they appear here.')) + '</p>';
-      } else {
-        html += '<div class="anim-pics">' +
-          '<div class="anim-pic first" title="' + esc(t('The cover')) + '"><img src="' + esc(ctx.coverUrl) + '" alt=""><span class="anim-pic-n">1</span></div>' +
-          hist.map(function (h) {
-            var at = (s.pictures || []).indexOf(h.id);
-            return '<button type="button" class="anim-pic' + (at >= 0 ? ' on' : '') + '" data-anim-pic="' + esc(h.id) + '">' +
-              '<img src="/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(h.id) + '.png?v=' + esc(h.v || '') + '" alt="" loading="lazy">' +
-              (at >= 0 ? '<span class="anim-pic-n">' + (at + 2) + '</span>' : '') + '</button>';
-          }).join('') + '</div>' +
-          '<p class="art-hint">' + esc(t('Tick earlier covers to use them, in the order you tick them.')) + '</p>';
-      }
-    }
-    html += '</div>';
-
-    // Elements
-    var on = {};
-    (s.elements || []).forEach(function (e) { on[e.kind] = e.amount; });
-    html += '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Elements')) + '</div>' +
-      '<div class="anim-chips">' + ELEMENTS.map(function (e) {
-        return '<button type="button" class="anim-chip' + (on[e[0]] != null ? ' on' : '') + '" data-anim-el="' + e[0] + '">' + esc(t(e[1])) + '</button>';
-      }).join('') + '</div>' +
-      (s.elements || []).map(function (e) {
-        var label = (ELEMENTS.filter(function (x) { return x[0] === e.kind; })[0] || [0, e.kind])[1];
-        return '<div class="art-slider-row anim-slider">' +
-          '<label for="anim-el-' + e.kind + '">' + esc(t(label)) + '</label>' +
-          '<input type="range" id="anim-el-' + e.kind + '" data-anim-el-amount="' + e.kind + '" min="0" max="100" step="1" value="' + esc(e.amount) + '">' +
-          '<span class="art-val" id="anim-el-' + e.kind + '-val">' + esc(e.amount) + '</span></div>';
-      }).join('') +
-      ((s.elements || []).some(function (e) { return ['grain', 'vignette', 'rain'].indexOf(e.kind) < 0; })
-        ? slider('react', t('On the beat'), s.react, t('How much the elements brighten on each beat')) : '') +
-      '<p class="art-hint">' + esc(t('Particles sit at depths of their own, so something near the camera hides those behind it.')) + '</p>' +
-    '</div>';
-
-    }   // the moving picture's own settings
+    if (!A.more) { html += renderQuick(ctx); }
+    html += '<button type="button" class="link anim-more" data-anim-more aria-expanded="' + A.more + '">' +
+      esc(A.more ? t('Back to the short way') : t('More control')) + '</button>';
+    if (!A.more) { return html + renderVideos(); }
+    html += renderTiming(d) + renderVideos() + renderVideoControls(d, s);
 
     // Video
     html += '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Video')) + '</div>' +
       seg('format', FORMATS, A.format);
-    if (A.format !== 'square' && !ltx) {
-      html += slider('scale', t('Size'), s.scale, t('0 fits the cover across the frame; 100 fills it, cropping the sides')) +
-        slider('position', t('Position'), s.position, A.format === 'vertical' ? t('Where the cover sits, top to bottom') : t('Where the cover sits, left to right')) +
-        '<div class="art-field"><label>' + esc(t('Background')) + '</label>' + seg('background', BACKGROUNDS, s.background) + '</div>';
-    }
     html += '<div class="art-field"><label>' + esc(t('Length')) + '</label>' +
       seg('length', [['full', 'Whole song'], ['clip', 'Clip']], A.length) + '</div>';
     if (A.length === 'clip') {
       html += '<div class="anim-clip-row">' +
         seg('clip', (d.clip_seconds || [15, 30, 60]).map(function (n) { return [n, n + ' s']; }), A.clipSeconds) +
-        '<label class="anim-clip-start">' + esc(t('from')) + ' <input type="number" id="anim-clip-start" min="0" step="1" placeholder="' + esc(t('loudest')) + '" value="' + esc(A.clipStart) + '"> s</label>' +
+        '<label class="anim-clip-start">' + esc(t('from')) + ' <input type="number" id="anim-clip-start" min="0" step="1" placeholder="' + esc(t('first chorus')) + '" value="' + esc(A.clipStart) + '"> s</label>' +
       '</div>';
     }
     html += '</div>';
@@ -431,9 +322,9 @@
     return html;
   }
 
-  function renderTiming(d, ltx) {
+  function renderTiming(d) {
     var timing = d.timing, line;
-    if (ltx && d.sync_source === 'sync') {
+    if (d.sync_source === 'sync') {
       line = t('Timing: synced directly to the vocal waveform.');
     } else if (timing && timing.bpm) {
       line = t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.',
@@ -651,14 +542,6 @@
         repaint();
       });
     });
-    body.querySelectorAll('[data-anim-range]').forEach(function (input) {
-      input.addEventListener('input', function () {
-        A.settings[input.dataset.animRange] = Number(input.value);
-        var val = document.getElementById('anim-' + input.dataset.animRange + '-val');
-        if (val) { val.textContent = input.value; }
-        saveSoon();
-      });
-    });
     var autoShotsBox = body.querySelector('[data-anim-autoshots]');
     if (autoShotsBox) { autoShotsBox.addEventListener('change', function () { A.settings.ltx_auto_shots = autoShotsBox.checked; saveSoon(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
@@ -684,35 +567,6 @@
     wireQuick(body);
     var boardBtn = body.querySelector('[data-anim-board]');
     if (boardBtn) { boardBtn.addEventListener('click', openBoard); }
-    var bars = body.querySelector('#anim-shot-bars');
-    if (bars) { bars.addEventListener('change', function () { A.settings.shot_bars = Number(bars.value); saveSoon(); }); }
-    body.querySelectorAll('[data-anim-pic]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var id = b.dataset.animPic, list = (A.settings.pictures || []).slice(), at = list.indexOf(id);
-        if (at >= 0) { list.splice(at, 1); } else if (list.length < 7) { list.push(id); }
-        A.settings.pictures = list;
-        saveSoon();
-        repaint();
-      });
-    });
-    body.querySelectorAll('[data-anim-el]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var kind = b.dataset.animEl, list = (A.settings.elements || []).slice();
-        var at = list.map(function (e) { return e.kind; }).indexOf(kind);
-        if (at >= 0) { list.splice(at, 1); } else { list.push({ kind: kind, amount: 50 }); }
-        A.settings.elements = list;
-        saveSoon();
-        repaint();
-      });
-    });
-    body.querySelectorAll('[data-anim-el-amount]').forEach(function (input) {
-      input.addEventListener('input', function () {
-        (A.settings.elements || []).forEach(function (e) { if (e.kind === input.dataset.animElAmount) { e.amount = Number(input.value); } });
-        var val = document.getElementById('anim-el-' + input.dataset.animElAmount + '-val');
-        if (val) { val.textContent = input.value; }
-        saveSoon();
-      });
-    });
     var start = body.querySelector('#anim-clip-start');
     if (start) { start.addEventListener('input', function () { A.clipStart = start.value; }); }
     body.querySelectorAll('[data-anim-play]').forEach(function (b) {
@@ -758,7 +612,6 @@
     A.playingPart = null;
     A.playingVersion = null;
     A.scenes = null;
-   
     A.shotsSig = '';
     repaint();
   }
@@ -805,7 +658,7 @@
   /* ------------------------------------------------------------ the foot: Preview, Make video, progress */
 
   function refreshEstimate() {
-    if (!A.takeId || !A.settings || A.settings.engine !== 'ltx') { return; }
+    if (!A.takeId || !A.settings) { return; }
     var tid = A.takeId;
     api(base() + '/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ settings: A.settings }) })
@@ -829,7 +682,7 @@
 
   // The video whose shots are on the stage, for the foot to say what comes next for it
   function filmShown() {
-    var ps = isLtx() ? activePartsState() : null;
+    var ps = activePartsState();
     return ps && ps.length !== 'preview' ? ps : null;
   }
 
@@ -887,8 +740,8 @@
     }
     box.classList.remove('hidden');
     var d = A.data, j = d && d.job;
-    var live = jobLive(), ltx = isLtx();
-    var can = Boolean(d && (ltx ? d.ltx : d.available) && ctx.hasPicture && !live && !A.sending);
+    var live = jobLive();
+    var can = Boolean(d && d.ltx && current() && ctx.hasPicture && !live && !A.sending);
     var status = '';
     if (live) {
       var pct = j.state === 'running' ? Math.round((j.progress || 0) * 100) : 0;
@@ -899,14 +752,14 @@
       status = '<div class="art-foot-hint anim-error" role="alert">' + esc(A.error) + '</div>';
     } else if (j && j.state === 'failed') {
       status = '<div class="art-foot-hint anim-error" role="alert">' + esc(t('Could not make it: {message}', { message: tr(j.error || '') })) + '</div>';
-    } else if (j && j.state === 'cancelled' && ltx && !j.task) {
+    } else if (j && j.state === 'cancelled' && !j.task) {
       status = '<div class="art-foot-hint">' + esc(t('Stopped. The shots already made are kept.')) + '</div>';
-    } else if (ltx && can && A.more && A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
+    } else if (can && A.more && A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
       var time = about(d.ltx_estimate);
       status = '<div class="art-foot-hint anim-eta">' + esc(time ? t('{n} shots, about {time}', { n: d.ltx_estimate.parts, time: time })
         : tn(d.ltx_estimate.parts, '{n} shot', '{n} shots')) + '</div>';
     }
-    var next = ltx && !live ? nextStep(can) : '';
+    var next = !live ? nextStep(can) : '';
     var buttons;
     if (d && quickMode()) {
       buttons = live ? '' : '<div class="anim-foot-row one"><button type="button" class="' + (next ? 'ghost' : 'primary art-generate-btn') + '" data-anim-act="quick"' +
@@ -958,24 +811,23 @@
   function start(preview, shot) {
     var s = studio();
     if (!s || !A.settings) { return; }
-    var text = s.textLayer();
     var startAt = shot ? Math.max(0, Number(shot.start) || 0) : (A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0));
     A.scenes = null;
     A.unsaved = null;       // sent with it
     send('/render', { preview: Boolean(preview), format: A.format, length: A.length, clip_seconds: A.clipSeconds,
       start: (preview || A.length === 'clip') ? startAt : null,
       shot_seconds: shot && shot.seconds ? Math.max(2, Math.min(30, Number(shot.seconds))) : null,
-      settings: A.settings, text_png: text.png, box: text.box });
+      settings: A.settings });
   }
 
   // Go on with a video as it was planned: it keeps the settings and pictures it began with
   function resume(ps) {
     var s = studio();
     if (!s || !ps) { return; }
-    var text = s.textLayer(), clip = ps.length === 'clip';
+    var clip = ps.length === 'clip';
     A.playingPart = null;
     send('/render', { preview: ps.length === 'preview', resume: true, format: ps.format, length: clip ? 'clip' : 'full',
-      clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null, text_png: text.png, box: text.box });
+      clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null });
   }
 
   function startQuick() {
@@ -997,7 +849,6 @@
   }
 
   function changeShot(name, index, change) {
-   
     send('/shot', Object.assign({ name: name, index: index }, change));
   }
 
@@ -1026,12 +877,9 @@
     if (A.scenes && d.parts[A.scenes]) { return d.parts[A.scenes]; }
     if (A.playingPart && d.parts[A.playingPart.name]) { return d.parts[A.playingPart.name]; }
     if (A.playing) { return d.parts[A.playing] || null; }
-    if (isLtx()) {
-      var names = Object.keys(d.parts);
-      names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
-      return names.length ? d.parts[names[0]] : null;
-    }
-    return null;
+    var names = Object.keys(d.parts);
+    names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
+    return names.length ? d.parts[names[0]] : null;
   }
 
   function shotAct(btn, dock, stage) {
@@ -1060,7 +908,7 @@
 
   // The words a shot is made from, as they are shown to be changed: what happens in it where that is known by itself,
   // or all of it (always, under More control)
-  function wordsOf(sp) { return (!A.more && current() && sp.text) || sp.prompt || ''; }
+  function wordsOf(sp) { return (!A.more && sp.text) || sp.prompt || ''; }
 
   // What was typed for a shot, if it says something else than the shot does now
   function typedFor(name, sp) {
@@ -1071,7 +919,7 @@
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
-    var can = !live && current(), acts = '', go = '';
+    var can = !live, acts = '', go = '';
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
@@ -1179,7 +1027,7 @@
     if (board) { pills = '<span class="art-hint">' + esc(t('Each shot opens on its picture. Click one to change it.')) + '</span>'; }
     else if (isUpgrading) { pills = '<span class="anim-shot-tag anim-shot-tag-hq">' + esc(t('High quality {done}/{total}', { done: ps.hq_done || 0, total: ps.total })) + '</span>'; }
     else if (ps.quality === 'draft') { pills = '<span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }
-    if (!board && !live && ps.done && selIdx < 0 && current()) { pills += '<span class="art-hint">' + esc(t('Click a shot to change it.')) + '</span>'; }
+    if (!board && !live && ps.done && selIdx < 0) { pills += '<span class="art-hint">' + esc(t('Click a shot to change it.')) + '</span>'; }
     var acts = '';
     if (ps.done > 1) {
       acts += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through" aria-pressed="' + A.playThrough + '"' +
@@ -1388,10 +1236,6 @@
     leave: leaveStage,
     hasVideo: hasVideo,
     toggleVideo: toggleVideo,
-    // The studio is about to open for a music video, rather than for whichever kind was made last
-    wantVideo: function (takeId) {
-      if (A.takeId === takeId && A.settings) { A.settings.engine = 'ltx'; repaint(); } else { A.want = takeId; }
-    },
     reload: function () { if (A.takeId) { load(A.takeId); } }
   };
 })();

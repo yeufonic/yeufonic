@@ -822,7 +822,7 @@ def karaoke_video_mux(
 
 def animation_copy(video: Path, src: Path, dest: Path, title: str, lyrics: str | None, start: float, length: float,
                    whole: bool, end_fade: float | None = None) -> None:
-    """An animated cover (a video without sound, from the engine) with the take's audio from `start` for `length`
+    """A music video (one without sound, from the engine) with the take's audio from `start` for `length`
     seconds: the whole take with its end fade as the player plays it, or a clip faded in and out.  H.264 is copied
     as the engine wrote it; the audio is AAC."""
     tags = ["-metadata", f"title={title}", "-metadata", f"comment={MADE_WITH}"]

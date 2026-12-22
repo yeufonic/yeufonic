@@ -23,7 +23,6 @@ import logging
 import mimetypes
 import os
 import re
-import base64
 import shutil
 import subprocess
 import tempfile
@@ -3812,8 +3811,6 @@ class AnimationRenderIn(BaseModel):
     clip_seconds: int = Field(30, ge=5, le=180)
     start: float | None = Field(None, ge=0)
     settings: dict[str, Any] | None = None
-    text_png: str | None = Field(None, max_length=30_000_000)   # the cover's text as the studio draws it, a data URL
-    box: list[float] | None = None
     resume: bool = False
     shot_seconds: float | None = Field(None, ge=2.0, le=30.0)
 
@@ -3872,7 +3869,7 @@ def _animation_take(take_id: str):
 
 @app.get("/api/takes/{take_id}/animation")
 def take_animation(take_id: str) -> dict:
-    """The take's animated cover: whether it can be made here, its settings, the videos kept, checkpointed shots and any job."""
+    """The take's music video: whether one can be made here, its settings, the videos kept, checkpointed shots and any job."""
     take = _animation_take(take_id)
     has_picture = artwork.png_path(take_id).exists()
     timing = animation.timing_of(take["abc"])
@@ -3882,7 +3879,7 @@ def take_animation(take_id: str) -> dict:
     audio_path = Path(take["audio_path"]) if take["audio_path"] else None
     vocal_ready = bool(audio_path and audio_path.is_file() and video.cached_vocal(take_id, audio_path))
     song = video.song_of(take)
-    return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
+    return {"engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id),
@@ -4047,27 +4044,14 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
 
 @app.post("/api/takes/{take_id}/animation/render")
 def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
-    """Queue a preview (a few seconds, small) or a video of the take's animated cover, in the GPU lane."""
+    """Queue a preview (a few seconds, small) or the take's music video, in the GPU lane."""
     _animation_take(take_id)
     if not artwork.png_path(take_id).exists():
         raise HTTPException(409, "this take has no picture to animate")
+    _needs_video_model()
     _not_busy(take_id)
     settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
-    if settings.get("engine") == "ltx":
-        _needs_video_model()
-    elif not jobs.can_animate():
-        raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine with the animation node")
-    png = None
-    if body.text_png:
-        try:
-            png = base64.b64decode(body.text_png.split(",", 1)[-1], validate=False)
-        except (ValueError, TypeError) as exc:
-            raise HTTPException(400, "the text picture could not be read") from exc
-    try:
-        animation.save_text(take_id, png, body.box)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    # A preview starts where asked, else where the clip would (the node finds the loudest stretch).
+    # A preview starts where asked, else where the clip would (the first chorus).
     job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
                             clip_seconds=float(body.clip_seconds), start=body.start, settings=settings,
                             resume=body.resume, shot_seconds=body.shot_seconds)
@@ -4118,7 +4102,7 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
     if body.who == "draw" and artwork.resolve_drawer(None) == "none":
         raise HTTPException(400, "no image generator is set up yet")
     now = animation.load_settings(take_id)
-    settings = {**now, "engine": "ltx"}
+    settings = dict(now)
     if body.look != "keep":
         look = animation.LOOKS[body.look]
         # a new story: changes made to single shots of the last one have nothing to belong to

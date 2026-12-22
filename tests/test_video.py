@@ -100,7 +100,7 @@ def run(client, take, path="render", expect="done", **body):
 
 
 def settings(**kw):
-    return {"engine": "ltx", "ltx_quality": "draft", "ltx_pacing": "quick", "ltx_cutaways": "some", "ltx_auto_shots": False,
+    return {"ltx_quality": "draft", "ltx_pacing": "quick", "ltx_cutaways": "some", "ltx_auto_shots": False,
             "ltx_board": {"perf": "move", "place": "A harbour at night"}, "ltx_prompt": "A harbour at night.", **kw}
 
 
@@ -348,20 +348,6 @@ def test_scene_pictures_are_kept_as_they_are_drawn(client, engine, take, monkeyp
     told = client.get(f"/api/animation/jobs/{done['id']}").json()["job"]
     assert told["state"] == "failed" and "work" not in told
     assert client.get("/api/animation/jobs/none").status_code == 404
-
-
-def test_the_moving_cover_sets_a_music_video_aside(client, engine, take, monkeypatch):
-    run(client, take, settings=settings())
-    monkeypatch.setitem(jobs.ENGINE.options, "animate", True)
-
-    async def picture(job, take_, staged, work, token):
-        out = work / "silent.mp4"
-        await engine.download({"clip": 240}, out)
-        return out, {"start": 0.0, "length": 10.0}, None
-
-    monkeypatch.setattr(jobs, "_picture_video", picture)
-    run(client, take, settings={"engine": "picture"})
-    assert shots(take) is None and animation.versions(take["id"])["square-full"][0]["has_video"]
 
 
 def test_the_boards_text_reads_back_as_the_same_choices():

@@ -2596,14 +2596,9 @@ async def _upload(path: Path, name: str) -> str:
     return result["name"]
 
 
-# ------------------------------------------------------------ animated covers (#86)
-def can_animate() -> bool:
-    """Whether the engine has the animated-cover node (a ComfyUI engine built with it)."""
-    return bool((getattr(ENGINE, "options", None) or {}).get("animate"))
-
-
+# ------------------------------------------------------------ music videos (#86)
 def can_ltx() -> bool:
-    """Whether the engine can make an animated cover with the video model (all 5 LTX-2.5 files and nodes installed)."""
+    """Whether the engine can make a music video (all 5 LTX-2.5 files and nodes installed)."""
     return bool((getattr(ENGINE, "options", None) or {}).get("ltx"))
 
 
@@ -2663,44 +2658,6 @@ async def cancel_animation(job_id: str) -> bool:
     return True
 
 
-async def _picture_video(job: dict, take: dict, staged: Path, work: Path, token: str) -> tuple[Path, dict, dict]:
-    """The cover moved by the animation node: its silent video, what it made (start, length) and the engine's item."""
-    take_id, job_id = take["id"], job["id"]
-    uploaded = {"audio": await _upload(staged, f"anim-{token}.flac"), "pictures": []}
-    for i, pic in enumerate(animation.picture_paths(take_id, job["settings"])):
-        uploaded["pictures"].append(await _upload(pic, f"anim-{token}-{i}.png"))
-    if animation.text_path(take_id).is_file():
-        uploaded["text"] = await _upload(animation.text_path(take_id), f"anim-{token}-text.png")
-    spec = animation.spec_for(job, dict(take), uploaded)
-    graph = {"1": {"class_type": animation.NODE, "inputs": {"spec": json.dumps(spec)}}}
-    job["stage"] = "Waiting for the GPU"
-
-    async def watch() -> None:
-        while True:
-            await asyncio.sleep(0.7)
-            rec = ENGINE.progress.get(CURRENT.get("prompt_id") or "") or {}
-            if rec.get("value") is not None:
-                job["progress"] = round(0.03 + 0.9 * (rec.get("frac") or 0.0), 3)
-                job["stage"] = "Drawing the frames"
-            elif CURRENT.get("prompt_id"):
-                job["stage"] = "Reading the beat and the depth"
-
-    watcher = asyncio.create_task(watch())
-    try:
-        result = await _run_graph("animate", job_id, graph)
-    finally:
-        watcher.cancel()
-    outs = _outputs_of(result, (animation.NODE,))
-    item = next((o["videos"][0] for o in outs if o.get("videos")), None)
-    made = next((json.loads(o["animation"][0]) for o in outs if o.get("animation")), {})
-    if not item:
-        raise RuntimeError("the engine made no video")
-    job["stage"] = "Adding the sound"
-    silent = work / "silent.mp4"
-    await ENGINE.download(item, silent)
-    return silent, made, item
-
-
 async def run_animation(job_id: str) -> None:
     from . import video     # which needs this module
 
@@ -2746,40 +2703,27 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
     await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", take["audio_path"], "-vn",
                                              "-map_metadata", "-1", "-c:a", "flac", str(staged)],
                             check=True, capture_output=True, timeout=600)
-    item = None
-    films = bool(job.get("upgrade_name") or job.get("edit") or job["settings"].get("engine") == "ltx")
-    try:
-        if films:
-            name, silent, made = await video.make(job, dict(take), staged, work)
-            if silent is None:       # planned, or a shot changed in a video still being made: nothing to join yet
-                return {"name": name, "prepared": bool(job.get("prepare"))}
-        else:
-            silent, made, item = await _picture_video(job, dict(take), staged, work, job["id"])
-            name = animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
-        dest_dir = animation.folder(take_id)
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        partial = dest_dir / f"{name}.part.mp4"
-        start, length = float(made.get("start") or 0.0), float(made.get("length") or 0.0)
-        await asyncio.to_thread(library.animation_copy, silent, Path(take["audio_path"]), partial, take["title"] or "",
-                                library.sung_words(take["kind"], take["lyrics"]), start, length,
-                                job["length"] == "full" and not job["preview"],
-                                float(take["end_fade"]) if take["end_fade"] else None)
-        if not films:                # a moving picture taking a music video's place sets it aside first
-            animation.keep_version(take_id, name)
-        partial.replace(dest_dir / f"{name}.mp4")
-        (dest_dir / f"{name}.json").write_text(json.dumps({
-            "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
-            "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
-            "made": time.time(), "engine": made}), encoding="utf-8")
-        if films:
-            video.joined(take_id, name, made["film"])
-            if get_setting("storage.video_checkpoints", "keep") == "remove" and made["quality"] == "standard" and not job["preview"]:
-                animation.delete_parts(take_id, name)
-        log.info("Animated '%s' (%s) in %s", take["title"] or take_id, name, took(time.time() - started))
-        return {"name": name, "start": start, "seconds": length}
-    finally:
-        if item:
-            _drop_engine_output(item)
+    name, silent, made = await video.make(job, dict(take), staged, work)
+    if silent is None:       # planned, or a shot changed in a video still being made: nothing to join yet
+        return {"name": name, "prepared": bool(job.get("prepare"))}
+    dest_dir = animation.folder(take_id)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    partial = dest_dir / f"{name}.part.mp4"
+    start, length = float(made.get("start") or 0.0), float(made.get("length") or 0.0)
+    await asyncio.to_thread(library.animation_copy, silent, Path(take["audio_path"]), partial, take["title"] or "",
+                            library.sung_words(take["kind"], take["lyrics"]), start, length,
+                            job["length"] == "full" and not job["preview"],
+                            float(take["end_fade"]) if take["end_fade"] else None)
+    partial.replace(dest_dir / f"{name}.mp4")
+    (dest_dir / f"{name}.json").write_text(json.dumps({
+        "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
+        "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
+        "made": time.time(), "engine": made}), encoding="utf-8")
+    video.joined(take_id, name, made["film"])
+    if get_setting("storage.video_checkpoints", "keep") == "remove" and made["quality"] == "standard" and not job["preview"]:
+        animation.delete_parts(take_id, name)
+    log.info("Animated '%s' (%s) in %s", take["title"] or take_id, name, took(time.time() - started))
+    return {"name": name, "start": start, "seconds": length}
 
 
 # ------------------------------------------------------------ stems on the GPU

@@ -1408,7 +1408,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     shown, seen = None, ""
     if artwork.gemma_ready():
         singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
-        shown = animation.singer_picture(take_id, settings) if singer else animation.picture_paths(take_id, {})[0]
+        shown = animation.singer_picture(take_id, settings) if singer else animation.cover_picture(take_id)
         seen = "the cover picture showing the surroundings and visual world" if not singer else \
             "the singer" if settings["ltx_singer"] else "the cover, showing the singer"
         shown = shown if shown.is_file() else None

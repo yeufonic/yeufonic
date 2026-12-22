@@ -12402,21 +12402,15 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   border-radius: 999px; padding: 4px 11px; font-size: 12.5px; cursor: pointer;
 }
 .anim-chip.on { background: rgb(var(--accent-a-rgb) / 0.16); border-color: rgb(var(--accent-a-rgb) / 0.55); color: var(--text-strong); }
-.anim-slider { grid-template-columns: 92px 1fr 30px; }
 .anim-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
 .anim-pic { position: relative; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--card); cursor: pointer; aspect-ratio: 1 / 1; transition: border-color 120ms ease, transform 120ms ease; }
 .anim-pic img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.62; transition: opacity 120ms ease; }
 .anim-pic:hover img { opacity: 1; }
-.anim-pic:hover:not(.first) { border-color: rgb(var(--accent-a-rgb) / 0.55); }
-.anim-pic.on, .anim-pic.first { border-color: var(--accent-a); }
-.anim-pic.on img, .anim-pic.first img { opacity: 1; }
-.anim-pic.first { cursor: default; }
+.anim-pic:hover { border-color: rgb(var(--accent-a-rgb) / 0.55); }
+.anim-pic.on { border-color: var(--accent-a); }
+.anim-pic.on img { opacity: 1; }
 .sb-pic-add { border: 2px dashed var(--line, rgba(127,127,127,0.4)); background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
 .sb-pic-add:hover { color: var(--text); border-color: var(--accent-a); }
-.anim-pic-n {
-  position: absolute; top: 3px; left: 3px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
-  background: var(--accent-a); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
-}
 .anim-clip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .anim-clip-start { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .anim-clip-start input { width: 76px; }

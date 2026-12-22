@@ -4708,7 +4708,7 @@ function viewingAnimateTake(takeId) {
     !(window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()));
 }
 
-async function openTakeAnimate(takeId, video) {
+async function openTakeAnimate(takeId) {
   if (!takeId || !window.ArtworkStudio || typeof window.ArtworkStudio.openForTake !== 'function') { return; }
   closeJobPanel();
   if (window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()) { window.Storyboard.close(); }
@@ -4724,7 +4724,6 @@ async function openTakeAnimate(takeId, video) {
     try { take = await api('/api/takes/' + encodeURIComponent(takeId)); } catch (err) { take = null; }
   }
   if (!take) { return; }
-  if (video && window.ArtAnimate) { window.ArtAnimate.wantVideo(takeId); }
   window.ArtworkStudio.openForTake(take, 'animate');
 }
 if (typeof window !== 'undefined') { window.openTakeAnimate = openTakeAnimate; }
@@ -18011,7 +18010,7 @@ async function paintPictureMenu(takeId) {
         }
         return;
       }
-      if (kind === 'video') { closePictureMenu(); openTakeAnimate(takeId, true); return; }
+      if (kind === 'video') { closePictureMenu(); openTakeAnimate(takeId); return; }
       var make = kind === 'make' || kind === 'make-own';
       var style = null;
       if (kind === 'make-own') {
@@ -20425,7 +20424,7 @@ function wire() {
       }
       loadTakes();
     }
-    if (act === 'music-video') { openTakeAnimate(id, true); return; }
+    if (act === 'music-video') { openTakeAnimate(id); return; }
     if (act === 'refine') {
       var refineTake = takeById(id);
       if (refineTake && window.Refine) {
