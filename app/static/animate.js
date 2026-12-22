@@ -61,7 +61,6 @@
     want: '',            // the take the studio is being opened for a music video of
     uploading: false,
     shotDraft: {},       // 'name:index' -> what was typed for a shot
-    describing: '',      // 'name:index' of the shot whose words are open
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
     poll: null,
     saveTimer: null,
@@ -112,7 +111,7 @@
       A.scenes = null;
       A.quick = null;
       A.shotDraft = {};
-      A.describing = '';
+     
       A.shotsSig = '';
       A.error = '';
     }
@@ -206,7 +205,7 @@
         A.playing = name;   // what was just made goes on the stage
         if (j.edit) { A.playingPart = { name: name, index: j.edit.index }; }
       }
-      if (j.edit) { delete A.shotDraft[name + ':' + j.edit.index]; A.describing = ''; }
+      if (j.edit) { delete A.shotDraft[name + ':' + j.edit.index]; }
     }
     if (before && before.prepare) { A.unsaved = null; A.settings = null; A.quick = null; }     // the short way fills in the Storyboard
     load(A.takeId);
@@ -759,7 +758,7 @@
     A.playingPart = null;
     A.playingVersion = null;
     A.scenes = null;
-    A.describing = '';
+   
     A.shotsSig = '';
     repaint();
   }
@@ -998,7 +997,7 @@
   }
 
   function changeShot(name, index, change) {
-    A.describing = '';
+   
     send('/shot', Object.assign({ name: name, index: index }, change));
   }
 
@@ -1040,19 +1039,13 @@
     var name = btn.dataset.name || (ps && ps.name), index = Number(btn.dataset.index);
     var again = function () { A.shotsSig = ''; repaintFoot(); };
     if (act === 'back') { show(name); A.autoPlayNext = true; again(); }
-    else if (act === 'again') { changeShot(name, index, ps.prepared ? { still_only: true } : {}); }
+    else if (act === 'again') {
+      var typed = typedFor(name, ps.parts[index]);
+      changeShot(name, index, Object.assign(typed ? { prompt: typed } : {}, ps.prepared ? { still_only: true } : {}));
+    }
     else if (act === 'singer' || act === 'scene') { changeShot(name, index, { camera: act, still_only: Boolean(ps.prepared) }); }
-    else if (act === 'describe') {
-      var key = name + ':' + index;
-      A.describing = A.describing === key ? '' : key;
-      again();
-      var box = dock.querySelector('.anim-shot-prompt');
-      if (box) { box.focus(); }
-    } else if (act === 'describe-go') {
-      var ta = dock.querySelector('.anim-shot-prompt');
-      if (ta && ta.value.trim()) { changeShot(name, index, { prompt: ta.value.trim(), still_only: Boolean(ps.prepared) }); }
-    } else if (act === 'restore') { changeShot(name, index, { restore: Number(btn.dataset.n) }); }
-    else if (act === 'close-insp') { A.playingPart = null; A.describing = ''; again(); }
+    else if (act === 'restore') { changeShot(name, index, { restore: Number(btn.dataset.n) }); }
+    else if (act === 'close-insp') { A.playingPart = null; again(); }
     else if (act === 'toggle-through') { A.playThrough = !A.playThrough; again(); }
     else if (act === 'play-so-far') {
       var first = ps && ps.parts.filter(function (x) { return x.done && x.has_clip; })[0];
@@ -1065,25 +1058,32 @@
     }
   }
 
-  // The words a shot is made from, as they are shown to be changed: what happens in it, or under More control all of it
-  function wordsOf(sp) { return A.more || !current() ? sp.prompt : (sp.text || ''); }
+  // The words a shot is made from, as they are shown to be changed: what happens in it where that is known by itself,
+  // or all of it (always, under More control)
+  function wordsOf(sp) { return (!A.more && current() && sp.text) || sp.prompt || ''; }
+
+  // What was typed for a shot, if it says something else than the shot does now
+  function typedFor(name, sp) {
+    var typed = String(A.shotDraft[name + ':' + sp.index] || '').trim();
+    return typed && typed !== wordsOf(sp).trim() ? typed : '';
+  }
 
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
-    var open = A.describing === key;
-    var acts = '';
+    var can = !live && current(), acts = '', go = '';
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
-    if (!live && current()) {
-      if (!ps.prepared) { acts += act('again', t('Try this shot again'), 'primary'); }
-      else if (sp.camera !== 'singer' && sp.new) { acts += act('again', t('Draw another picture'), 'primary'); }
+    if (can) {
       if (sp.camera === 'singer') { acts += act('scene', t('Show a scene')); }
       else if (sp.sung && !nobody) { acts += act('singer', t('Show the singer')); }
-      if (!ps.prepared || sp.camera !== 'singer') { acts += act('describe', t('Describe it differently'), open ? 'ghost on' : 'ghost', ' aria-expanded="' + open + '"'); }
       var last = !ps.prepared && (sp.attempts || []).slice(-1)[0];
       if (last) { acts += act('restore', t('Go back to the last one'), 'ghost', ' data-n="' + last.n + '"'); }
+      // Before the video is made, a shot with no picture of its own has only its words to change
+      var wordsOnly = ps.prepared && (sp.camera === 'singer' || !sp.new);
+      go = act('again', !ps.prepared ? t('Make this shot again') : wordsOnly ? t('Use these words') : t('Draw this again'), 'primary',
+        wordsOnly ? ' data-needs-words' + (typedFor(ps.name, sp) ? '' : ' disabled') : '');
     }
     var carried = sp.linked || [];
     return '<div class="anim-shot-insp">' +
@@ -1094,11 +1094,11 @@
           '<button type="button" class="ghost small" data-shot-act="close-insp" title="' + esc(t('Close')) + '" aria-label="' + esc(t('Close')) + '">&times;</button>' +
         '</span>' +
       '</div>' +
-      (!open && sp.text && sp.camera !== 'singer' ? '<p class="art-hint">' + esc(sp.text) + '</p>' : '') +
-      (carried.length && acts ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
-      (open ? '<div class="anim-shot-words"><textarea class="anim-shot-prompt" data-key="' + esc(key) + '" rows="' + (A.more ? 5 : 2) + '" maxlength="2000" aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
-          esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' +
-        act('describe-go', ps.prepared ? t('Draw this') : t('Make this'), 'primary') + '</div>' : '') +
+      '<div class="anim-shot-words"><textarea class="anim-shot-prompt" data-key="' + esc(key) + '" rows="3" maxlength="2000"' + (can ? '' : ' readonly') +
+        ' aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
+        esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' + go + '</div>' +
+      (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
+      (carried.length && can ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
     '</div>';
   }
 
@@ -1139,14 +1139,17 @@
         var p = ps && ps.parts && ps.parts[Number(card.dataset.shotIdx)];
         if (!p || !(p.has_clip || ps.prepared)) { return; }
         A.playingPart = { name: ps.name, index: p.index };
-        A.describing = '';
+       
         A.autoPlayNext = p.has_clip;
         A.shotsSig = '';
         repaintFoot();
       });
       dock.addEventListener('input', function (e) {
         var ta = e.target.closest('.anim-shot-prompt');
-        if (ta) { A.shotDraft[ta.dataset.key] = ta.value; }
+        if (!ta) { return; }
+        A.shotDraft[ta.dataset.key] = ta.value;
+        var needs = dock.querySelector('[data-needs-words]'), ps = activePartsState();
+        if (needs && ps) { needs.disabled = !typedFor(ps.name, ps.parts[Number(needs.dataset.index)]); }
       });
     }
     var ps = activePartsState();
@@ -1165,7 +1168,7 @@
     var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
     var sig = [ps.name, ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
-      ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0, A.describing, A.more ? 1 : 0].join('|');
+      ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0, A.more ? 1 : 0].join('|');
     if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
 
@@ -1176,6 +1179,7 @@
     if (board) { pills = '<span class="art-hint">' + esc(t('Each shot opens on its picture. Click one to change it.')) + '</span>'; }
     else if (isUpgrading) { pills = '<span class="anim-shot-tag anim-shot-tag-hq">' + esc(t('High quality {done}/{total}', { done: ps.hq_done || 0, total: ps.total })) + '</span>'; }
     else if (ps.quality === 'draft') { pills = '<span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }
+    if (!board && !live && ps.done && selIdx < 0 && current()) { pills += '<span class="art-hint">' + esc(t('Click a shot to change it.')) + '</span>'; }
     var acts = '';
     if (ps.done > 1) {
       acts += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through" aria-pressed="' + A.playThrough + '"' +
