@@ -403,7 +403,7 @@ def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
             "_paths": fin_parts, "blocked": "a video is being made" if busy.animating else None,
             "what": "Per-shot clips, audio-muxed shot previews, end frames and private stills kept beside finished "
                     "high-quality videos so individual shots can be re-rolled.",
-            "consequence": "Your finished full videos stay completely intact and keep playing in Animate and Visualizer. "
+            "consequence": "Your finished full videos stay completely intact and keep playing in the Video tab and the Visualizer. "
                            "You can no longer re-roll single shots inside those finished videos without rendering fresh.",
         })
     if draft_parts:

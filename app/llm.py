@@ -533,7 +533,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       board: dict[str, Any] | None = None) -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, the singer as they look, then a cue line per section saying what the story/B-roll shots
-    show, in the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
+    show, in the form the Video tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
     actual sung lyrics so visuals echo concrete lyric imagery while strictly preserving the coherent surroundings,
     lighting, and photographic look of the video's world."""
     board = board or {}

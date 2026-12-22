@@ -4085,7 +4085,7 @@ var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Tra
   identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), animate: t('Video'), voice: t('Recorded voice') };
 
 /* The take a job is for, where it is one of the app's own: a plan, a render, a picture, or a video. Its title in the
-   job card goes to that take (or straight to its Animate page for a video). */
+   job card goes to that take (or straight to its Video tab for a video). */
 var TAKE_JOBS = ['render', 'plan', 'art', 'animate'];
 function jobTake(item) {
   if (!item || item.outside || TAKE_JOBS.indexOf(item.kind) < 0) { return ''; }
@@ -8345,7 +8345,7 @@ function openSaveModal(take) {
     clickRow.classList.toggle('hidden', !hasAudio);
     $('save-click').checked = hasAudio && Boolean(last.click);
   }
-  // A video can be the take's animated cover (the Artwork studio's Animate tab), once it has a whole-song one.
+  // A video can be the take's music video (the Artwork studio's Video tab), once it has a whole-song one.
   var animRow = saveAnimatedRow();
   if (animRow) {
     animRow.classList.add('hidden');
@@ -8494,8 +8494,8 @@ function saveAnimatedRow() {
   row = document.createElement('label');
   row.id = 'save-animated-row';
   row.className = 'check save-animated hidden';
-  row.innerHTML = '<input type="checkbox" id="save-animated"> <span>' + esc(t('with the animation')) + '</span>';
-  row.title = t('The cover as animated in the Artwork studio (its newest whole-song video), in place of the still picture');
+  row.innerHTML = '<input type="checkbox" id="save-animated"> <span>' + esc(t('with the music video')) + '</span>';
+  row.title = t('The newest whole-song video from the Artwork studio, in place of the still picture');
   choices.insertAdjacentElement('afterend', row);
   $('save-animated').addEventListener('change', paintSaveChoice);
   return row;
@@ -8535,7 +8535,7 @@ function paintSaveChoice() {
   }
   if (!note) { return; }
   note.textContent = c.fmt === 'karaoke-mp4' ? t('Karaoke MP4 video rendered with synced lyrics, animated background, song title, and countdown timer.')
-    : c.animated ? t('The song with its animated cover, as an MP4 video.')
+    : c.animated ? t('The song with its music video, as an MP4.')
     : c.fmt === 'daw' && c.click ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the click track, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.fmt === 'daw' ? t('One zip for a DAW: the take as a 24-bit WAV, its stems if it has them, the score as MIDI and ABC, a chord chart with the tempo and key, and the recipe.')
     : c.click && c.fmt && !/^space-/.test(c.fmt) && c.recording ? t('The audio, the click track, the take’s recipe and its recording, in one zip.')
@@ -20559,7 +20559,7 @@ function wire() {
     openTakeInLibrary(id);
   });
 
-  // A take's job, in the card's title or in Up next: go to the take (or directly to its Animate page for a video).
+  // A take's job, in the card's title or in Up next: go to the take (or directly to its Video tab for a video).
   // Listen on #job-panel so clicks also work when the panel is floated under a window's job pill copy.
   $('job-panel').addEventListener('click', function (event) {
     var link = event.target.closest('[data-take]');
@@ -21321,7 +21321,7 @@ function wire() {
       // The button last pressed is let go of: left with the focus, space would press it again as well,
       // which for the window's Mastering button shut the rack.
       if (tag === 'BUTTON') { focus.blur(); }
-      // The Artwork studio's Animate tab with a video on its stage: space is the video's.
+      // The Artwork studio's Video tab with a video on its stage: space is the video's.
       if (inArtwork && window.ArtAnimate && typeof window.ArtAnimate.toggleVideo === 'function' && window.ArtAnimate.toggleVideo()) { return; }
       if (window.Refine && window.Refine.isOpen) {
         var refModal = $('refine-modal');

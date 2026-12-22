@@ -12385,7 +12385,7 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .ed-tool.on.level, .ed-tool.on.level:hover { color: var(--info); border-color: rgb(var(--info-rgb) / 0.5); background: rgb(var(--info-rgb) / 0.1); }
 .take-move.lit-refine, .take-move.lit-refine:hover { color: var(--accent-b); }
 
-/* ---- Artwork studio: Animate tab (#86) ---- */
+/* ---- Artwork studio: Video tab (#86) ---- */
 .art-tab.hidden { display: none; }
 .art-sidebar-foot.art-foot-animate > :not(.art-anim-foot) { display: none; }
 .art-anim-foot { display: flex; flex-direction: column; gap: 8px; }
@@ -12588,7 +12588,7 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-notice { margin: 0; }
 
 /* ============================================================================
-   STORYBOARD — the video model's window, opened from the Animate tab (storyboard.js)
+   STORYBOARD — the video model's window, opened from the Video tab (storyboard.js)
    ============================================================================ */
 .anim-board-sum { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line);
   border-radius: 10px; background: var(--card); }

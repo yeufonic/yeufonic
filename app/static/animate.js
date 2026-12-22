@@ -1,4 +1,4 @@
-/* The Artwork studio's Animate tab (#86): a music video of the take.
+/* The Artwork studio's Video tab (#86): a music video of the take.
 
    There is a short way: who is in it, a look and a shape, then a look over the scenes before any of it is made.
    Everything else sits behind More control, with the Storyboard window (storyboard.js).  The engine draws the frames
@@ -127,7 +127,7 @@
         });
       }
       if (A.scenes && !(data.parts[A.scenes] && data.parts[A.scenes].prepared)) { A.scenes = null; }
-      // Show the newest finished video (or preview) on the stage automatically when opening Animate.
+      // Show the newest finished video (or preview) on the stage automatically when opening the tab.
       if (A.playing && !hasRenderOrPreview(data, A.playing)) { A.playing = null; }
       if (!A.playing) {
         if (data.renders && data.renders.length) { A.playing = data.renders[0].name; }

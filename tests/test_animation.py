@@ -126,7 +126,7 @@ def test_the_video_save_can_hand_over_the_animation(client, tmp_path):
         if state["state"] != "working":
             break
         time.sleep(0.05)
-    assert state["state"] == "failed" and "no animation" in state["error"]
+    assert state["state"] == "failed" and "no video" in state["error"]
 
     # a whole-song render kept for the take is what the video becomes
     folder = animation.folder(take["id"])

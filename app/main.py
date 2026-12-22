@@ -4047,7 +4047,7 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     """Queue a preview (a few seconds, small) or the take's music video, in the GPU lane."""
     _animation_take(take_id)
     if not artwork.png_path(take_id).exists():
-        raise HTTPException(409, "this take has no picture to animate")
+        raise HTTPException(409, "this take has no picture to start from")
     _needs_video_model()
     _not_busy(take_id)
     settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
@@ -4063,7 +4063,7 @@ def _not_busy(take_id: str) -> None:
     job = animation.job_for(take_id) if animation.busy(take_id) else None
     if job:
         raise HTTPException(409, f"wait for the Storyboard to finish {job['task']}" if job.get("task")
-                            else "this take's animation is already being made")
+                            else "this take's video is already being made")
 
 
 def _needs_video_model() -> None:
@@ -4167,7 +4167,7 @@ def restore_animation_version(take_id: str, name: str, version: str) -> dict:
     """Bring back an earlier video, setting aside the one it replaces."""
     _animation_take(take_id)
     if animation.busy(take_id):
-        raise HTTPException(409, "this take's animation is being made")
+        raise HTTPException(409, "this take's video is being made")
     if not animation.restore_version(take_id, name, version):
         raise HTTPException(404, "no such version")
     return take_animation(take_id)
@@ -4196,7 +4196,7 @@ def delete_animation_parts(take_id: str, name: str) -> dict:
     if not animation.RENDER_NAME_RE.match(name):
         raise HTTPException(404, "no such saved shots")
     if animation.busy(take_id):
-        raise HTTPException(409, "cannot discard shots while an animation is being made")
+        raise HTTPException(409, "cannot discard shots while a video is being made")
     animation.delete_parts(take_id, name)
     return {"parts": animation.all_parts_states(take_id)}
 
@@ -7985,7 +7985,7 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
     if fmt == VIDEO_FORMAT and animated:
         made = animation.full_render(take_id)
         if not made:
-            raise HTTPException(409, "this take has no animation yet: make one in the Artwork studio's Animate tab")
+            raise HTTPException(409, "this take has no video yet: make one in the Artwork studio's Video tab")
         end_fade = _end_fade_of(take)
         if deep or end_fade:
             library.remux_animation_audio(made, src, out, take["title"] or "", words, end_fade=end_fade)

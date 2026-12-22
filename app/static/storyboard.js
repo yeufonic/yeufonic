@@ -1,4 +1,4 @@
-/* The Storyboard window (#86), opened from the Animate tab when the video model makes the video: a few choices about
+/* The Storyboard window (#86), opened from the Video tab when the video model makes the video: a few choices about
    the singer and the story, a card for each section of the song, and the text they write (ltx_prompt), which the
    video is made from.  The choices are kept in the settings (ltx_board) and write the text afresh as they change;
    once the text is edited by hand (ltx_hand) they step aside until asked back.  Each section's bar shows the shots

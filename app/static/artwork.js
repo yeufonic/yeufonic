@@ -1695,7 +1695,7 @@
             '<button type="button" role="tab" class="art-tab" data-art-tab="prompt">' + escHtml(t('Prompt')) + '</button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="text">' + escHtml(t('Text')) + '<span class="art-tab-dot hidden" id="art-text-dot"></span></button>' +
             '<button type="button" role="tab" class="art-tab" data-art-tab="model">' + escHtml(t('Model')) + '</button>' +
-            '<button type="button" role="tab" class="art-tab hidden" data-art-tab="animate" id="art-tab-animate">' + escHtml(t('Animate')) + '</button>' +
+            '<button type="button" role="tab" class="art-tab hidden" data-art-tab="animate" id="art-tab-animate">' + escHtml(t('Video')) + '</button>' +
           '</div>' +
           '<div id="art-studio-notice" class="art-notice hidden" aria-live="polite"></div>' +
           '<div class="art-sidebar-body" id="art-sidebar-body"></div>' +
@@ -2371,7 +2371,7 @@
     wireSidebarEvents(body);
   }
 
-  /* What the Animate tab (animate.js) needs from the studio. */
+  /* What the Video tab (animate.js) needs from the studio. */
   function animationContext() {
     return { takeId: S.takeId, hasPicture: Boolean(S.art && S.art.has),
       coverUrl: '/api/takes/' + encodeURIComponent(S.takeId) + '/art.png?v=' + ((S.art && S.art.v) || '') };
@@ -2380,7 +2380,7 @@
   function paintFooterActions() {
     var foot = document.getElementById('art-sidebar-foot');
     if (!foot) { return; }
-    // The Animate tab has its own buttons (Preview, Make the video) in place of Generate.
+    // The Video tab has its own buttons (Preview, Make the video) in place of Generate.
     var animating = S.tab === 'animate' && window.ArtAnimate;
     foot.classList.toggle('art-foot-animate', Boolean(animating));
     if (animating) {
@@ -2756,7 +2756,7 @@
   }
 
   /* ------------------------------------------------------------ event wiring */
-  // The left column's width: a bar on its right edge drags it wider (for the longer descriptions of the Animate tab),
+  // The left column's width: a bar on its right edge drags it wider (for the longer descriptions of the Video tab),
   // kept between visits; a double-click puts it back.  Off where the columns stack (narrow windows).
   var ART_SIDE_KEY = 'yeufonic.artSidebarWidth';
   var ART_SIDE_MIN = 320;

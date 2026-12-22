@@ -992,7 +992,7 @@ def _section_times(label: str, sections: list) -> list[float]:
 
 
 def cue_sections(sections: list, total: float) -> list[dict[str, Any]]:
-    """The score's sections as the Animate tab offers them for cues: a name that comes more than once is numbered
+    """The score's sections as the Video tab offers them for cues: a name that comes more than once is numbered
     ("chorus 2"), with where each starts and ends."""
     named = [sc for sc in sections if sc.get("name") and sc["name"] != "silence"]
     count: dict[str, int] = {}

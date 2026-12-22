@@ -2441,7 +2441,7 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
     a verse.
     
     With `notes_out`, the Vocal notes are added to it as they were given words: each with its tick, length and
-    syllable, and whether the syllable opens or closes its line (the Animate tab times the sung lines from them).
+    syllable, and whether the syllable opens or closes its line (the Video tab times the sung lines from them).
     """
     if not abc_text or not lyrics_text or not lyrics_text.strip():
         return abc_text
