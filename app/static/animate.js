@@ -1076,8 +1076,8 @@
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
     if (can) {
-      if (sp.camera === 'singer') { acts += act('scene', t('Show a scene')); }
-      else if (sp.sung && !nobody) { acts += act('singer', t('Show the singer')); }
+      if (sp.camera === 'singer') { acts += act('scene', t('Change to a scene')); }
+      else if (sp.sung && !nobody) { acts += act('singer', t('Change to the singer')); }
       var last = !ps.prepared && (sp.attempts || []).slice(-1)[0];
       if (last) { acts += act('restore', t('Go back to the last one'), 'ghost', ' data-n="' + last.n + '"'); }
       // Before the video is made, a shot with no picture of its own has only its words to change
