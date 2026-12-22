@@ -27,7 +27,7 @@ TREATMENTS: dict[str, dict[str, Any]] = {
         "director": "a director of warm, lively party videos",
         "world": "A house party at night, coloured bulbs and mirror ball light in pink, amber and blue, rich warm colour",
         "look": "Film still, realistic photograph, joyful party mood, rich warm colour, strings of small coloured lights blurred in the background, natural skin.",
-        "avoid": "empty streets, mist, rain, lone figures, anyone walking away, gloom, packed crowds seen close",
+        "avoid": "empty streets, mist, rain, lone figures, anyone walking away, gloom, packed crowds seen close, plastic cups or stacks of cups",
         "energy": "Joyful and funny. People laugh, dance, play and make mischief, always in the middle of something. The camera is handheld and close to one or two people at a time.",
         "arc": {"i": "the party getting going", "v": "small funny moments between one or two friends",
                 "c": "dancing at full tilt", "b": "a breather outside or on the stairs", "o": "the morning after, the last ones up"},
