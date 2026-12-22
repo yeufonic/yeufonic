@@ -59,6 +59,9 @@
     isOpen: false,
     currentTake: null,
     mode: 'yeufonic', // 'yeufonic' is the fresh install's default; 'wave', 'aurora', 'cosmic', ...
+    lastNonVideoMode: 'yeufonic',
+    videoCache: {},
+    videoLastSyncAt: 0,
     artMode: 'sleeve', // 'sleeve', 'aura', 'off'
     showLyrics: true,
     miniEnabled: true,
@@ -157,7 +160,12 @@
     loadSettings: function () {
       try {
         var savedMode = localStorage.getItem('yue2.vis.mode');
-        if (savedMode) { this.mode = savedMode; }
+        if (savedMode) {
+          this.mode = savedMode;
+          if (savedMode !== 'video') { this.lastNonVideoMode = savedMode; }
+        }
+        var savedFallback = localStorage.getItem('yue2.vis.lastNonVideoMode');
+        if (savedFallback && savedFallback !== 'video') { this.lastNonVideoMode = savedFallback; }
         var savedArt = localStorage.getItem('yue2.vis.artMode');
         if (savedArt) { this.artMode = savedArt; }
         var savedLyrics = localStorage.getItem('yue2.vis.lyrics');
@@ -174,6 +182,9 @@
     saveSettings: function (which) {
       try {
         localStorage.setItem('yue2.vis.mode', this.mode);
+        if (this.lastNonVideoMode && this.lastNonVideoMode !== 'video') {
+          localStorage.setItem('yue2.vis.lastNonVideoMode', this.lastNonVideoMode);
+        }
         localStorage.setItem('yue2.vis.artMode', this.artMode);
         localStorage.setItem('yue2.vis.lyrics', this.showLyrics ? '1' : '0');
         localStorage.setItem('yue2.vis.mini', this.miniEnabled ? '1' : '0');
@@ -405,10 +416,24 @@
           canvas.addEventListener('click', function (e) {
             if ($('vis-picture-menu')) { self.closePictureMenu(); return; }
             if (e.target === canvas) {
-              if ((self.mode === 'yeufonic' || self.mode === 'artwork' || self.mode === 'karaoke') && self.seekWaveStrip(e)) { return; }
+              var eff = self.effectiveMode();
+              if ((eff === 'yeufonic' || eff === 'artwork' || eff === 'karaoke') && self.seekWaveStrip(e)) { return; }
               var playBtn = $('btn-play');
               if (playBtn) { playBtn.click(); }
             }
+          });
+        }
+        var visVideo = $('vis-video');
+        if (visVideo) {
+          visVideo.addEventListener('click', function (e) {
+            if ($('vis-picture-menu')) { self.closePictureMenu(); return; }
+            if (e.target === visVideo) {
+              var playBtn = $('btn-play');
+              if (playBtn) { playBtn.click(); }
+            }
+          });
+          visVideo.addEventListener('loadedmetadata', function () {
+            if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
           });
         }
       }
@@ -428,12 +453,24 @@
         audio.addEventListener('play', function () {
           self.ensureAudioNode();
           self.startMini();
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
         });
         audio.addEventListener('pause', function () {
           self.renderMiniFrame(performance.now());
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
         });
         audio.addEventListener('ended', function () {
           self.renderMiniFrame(performance.now());
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
+        });
+        audio.addEventListener('seeking', function () {
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
+        });
+        audio.addEventListener('seeked', function () {
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
+        });
+        audio.addEventListener('ratechange', function () {
+          if (self.isOpen && self.effectiveMode() === 'video') { self.syncVideo(true); }
         });
         audio.addEventListener('timeupdate', function () {
           if (self.isOpen && self.hasTimings) { self.updateLyrics(audio.currentTime); }
@@ -462,13 +499,16 @@
         this.ensureAudioNode();
         this.resizeFull();
         this.updateTakeInfo();
+        this.ensureTakeVideo(this.currentTake, true);
         this.updateButtonsState();
         this.updateKaraokeMatchButton();
         this.ensureDirectSync(this.currentTake);
         this.updateSyncAudioButton();
         this.syncGuideVocal();
+        this.syncVideo(true);
         this.startFull();
       } else {
+        this.stopVideo();
         this.stopGuideVocal();
         this.stopSyncPolling();
         this.closePictureMenu();
@@ -773,22 +813,121 @@
       this.pictureMenuAction(take.id, 'make');
     },
 
+    activeVideoUrl: function () {
+      var take = this.currentTake;
+      if (!take || !take.id) { return null; }
+      if (Object.prototype.hasOwnProperty.call(this.videoCache, take.id)) {
+        return this.videoCache[take.id] || null;
+      }
+      return take.video || null;
+    },
+
+    effectiveMode: function () {
+      if (this.mode === 'video') {
+        return this.activeVideoUrl() ? 'video' : (this.lastNonVideoMode || 'yeufonic');
+      }
+      return this.mode;
+    },
+
+    ensureTakeVideo: function (take, force) {
+      if (!take || !take.id) { return; }
+      var id = take.id;
+      if (!force && Object.prototype.hasOwnProperty.call(this.videoCache, id)) { return; }
+      var self = this;
+      fetch('/api/takes/' + encodeURIComponent(id) + '/animation').then(function (r) {
+        return r.ok ? r.json() : null;
+      }).then(function (d) {
+        if (!d) { return; }
+        var full = (d.renders || []).filter(function (x) { return x.length === 'full'; })[0];
+        var url = full ? ('/api/takes/' + encodeURIComponent(id) + '/animation/' + encodeURIComponent(full.name) + '.mp4?v=' + encodeURIComponent(full.v || full.made || '')) : null;
+        var prev = self.videoCache[id];
+        self.videoCache[id] = url;
+        if (self.currentTake && self.currentTake.id === id) {
+          self.currentTake.video = url;
+          if (self.isOpen && prev !== url) {
+            self.updateButtonsState();
+            self.updateArtworkDisplay();
+            self.updateLyricsDisplay();
+            self.syncVideo(true);
+          }
+        }
+      }).catch(function () {});
+    },
+
+    stopVideo: function () {
+      var v = $('vis-video');
+      if (!v) { return; }
+      if (!v.paused) { try { v.pause(); } catch (e) {} }
+      v.classList.add('hidden');
+    },
+
+    syncVideo: function (forceSeek) {
+      var v = $('vis-video');
+      if (!v) { return; }
+      var url = this.activeVideoUrl();
+      if (!this.isOpen || this.effectiveMode() !== 'video' || !url) {
+        this.stopVideo();
+        return;
+      }
+      v.muted = true;
+      v.classList.remove('hidden');
+      if (this.frontLayer && this.frontLayer.style.display !== 'none') {
+        this.frontLayer.style.display = 'none';
+      }
+      if (v.dataset.src !== url) {
+        v.dataset.src = url;
+        v.src = url;
+        v.load();
+      }
+      var audio = $('audio');
+      if (!audio) { return; }
+      var rate = audio.playbackRate || 1;
+      if (Math.abs((v.playbackRate || 1) - rate) > 0.01) {
+        try { v.playbackRate = rate; } catch (e) {}
+      }
+      var target = Math.max(0, Number(audio.currentTime) || 0);
+      var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      var clamped = dur ? Math.min(target, Math.max(0, dur - 0.04)) : target;
+      var now = performance.now();
+      var drift = Math.abs((v.currentTime || 0) - clamped);
+      if (v.readyState >= 1) {
+        if (audio.paused || audio.ended) {
+          if (!v.paused) { try { v.pause(); } catch (e) {} }
+          if (drift > 0.08 && (forceSeek || now - this.videoLastSyncAt > 180)) {
+            this.videoLastSyncAt = now;
+            try { v.currentTime = clamped; } catch (e) {}
+          }
+        } else {
+          if ((forceSeek && drift > 0.08) || (drift > 0.25 && now - this.videoLastSyncAt > 450)) {
+            this.videoLastSyncAt = now;
+            try { v.currentTime = clamped; } catch (e) {}
+          }
+          if (v.paused && !v.seeking && (!dur || clamped < dur - 0.08)) {
+            v.play().catch(function () {});
+          }
+        }
+      }
+    },
+
     setMode: function (mode) {
       if (!mode || this.mode === mode) { return; }
+      if (mode === 'video' && !this.activeVideoUrl()) { return; }
       this.mode = mode;
+      if (mode !== 'video') { this.lastNonVideoMode = mode; }
       this.nonePainted = null;   // another scene has drawn over None's still picture
       this.saveSettings('mode');
       this.updateButtonsState();
-      this.updateArtworkDisplay();   // the Artwork and Karaoke scenes draw the stage themselves, so the sleeve steps aside
+      this.updateArtworkDisplay();   // the Artwork, Karaoke and Video scenes draw the stage themselves, so the sleeve steps aside
       this.updateLyricsDisplay();    // Karaoke draws its own full-stage lyrics, so the side sheet steps aside
       this.updateKaraokeMatchButton();
-      if (mode !== 'karaoke') { this.stopGuideVocal(); } else { this.syncGuideVocal(); }
-      if (mode === 'karaoke' && this.currentTake && this.currentTake.id) {
+      if (this.effectiveMode() !== 'karaoke') { this.stopGuideVocal(); } else { this.syncGuideVocal(); }
+      if (this.effectiveMode() === 'karaoke' && this.currentTake && this.currentTake.id) {
         this.ensureDirectSync(this.currentTake);
         if (!this.hasTimings) {
           this.ensureTakeDetails(this.currentTake, true);
         }
       }
+      this.syncVideo(true);
       this.updateSyncAudioButton();
     },
 
@@ -813,24 +952,27 @@
     updateButtonsState: function () {
       var modal = $('visualizer-modal');
       if (!modal) { return; }
+      var hasVid = Boolean(this.activeVideoUrl());
+      var eff = this.effectiveMode();
+      var vidBtn = $('vis-mode-video');
+      if (vidBtn) { vidBtn.classList.toggle('hidden', !hasVid); }
       var modeBtns = modal.querySelectorAll('.vis-mode-btn');
-      var self = this;
       Array.prototype.forEach.call(modeBtns, function (btn) {
-        btn.classList.toggle('active', btn.dataset.mode === self.mode);
+        btn.classList.toggle('active', btn.dataset.mode === eff);
       });
 
       var artBtn = $('vis-btn-art');
       if (artBtn) {
         artBtn.textContent = t('Artwork: {value}', { value: this.artMode === 'sleeve' ? t('Sleeve') : (this.artMode === 'aura' ? t('Aura') : t('Off')) });
         artBtn.classList.toggle('active', this.artMode !== 'off');
-        artBtn.style.display = (this.mode === 'artwork' || this.mode === 'karaoke') ? 'none' : '';
+        artBtn.style.display = (eff === 'artwork' || eff === 'karaoke' || eff === 'video') ? 'none' : '';
       }
 
       var lyricsBtn = $('vis-btn-lyrics');
       if (lyricsBtn) {
         lyricsBtn.textContent = t('Lyrics: {value}', { value: this.showLyrics ? t('On') : t('Off') });
         lyricsBtn.classList.toggle('active', this.showLyrics);
-        lyricsBtn.style.display = this.mode === 'karaoke' ? 'none' : '';
+        lyricsBtn.style.display = eff === 'karaoke' ? 'none' : '';
       }
 
       this.updateGuideVocalButton();
@@ -1029,7 +1171,7 @@
 
     updateGuideVocalButton: function () {
       var url = this.activeGuideVocalUrl();
-      var show = Boolean(this.mode === 'karaoke' && url);
+      var show = Boolean(this.effectiveMode() === 'karaoke' && url);
       var btn = $('vis-btn-guide-vocal') || (show ? this.ensureGuideVocalButton() : null);
       if (!btn) { return; }
       var wrap = $('vis-guide-wrap');
@@ -1323,6 +1465,7 @@
                    this.currentTake.abc === take.abc &&
                    this.currentTake.duration === take.duration &&
                    this.currentTake.art === take.art &&
+                   this.currentTake.video === take.video &&
                    Boolean(this.currentTake.has_guide_vocal) === Boolean(take.has_guide_vocal) &&
                    Boolean(this.currentTake.guide_vocal_ready) === Boolean(take.guide_vocal_ready);
       this.currentTake = take || null;
@@ -1357,10 +1500,13 @@
         }
       }
       if (this.isOpen) {
+        this.ensureTakeVideo(this.currentTake, prevId !== (this.currentTake && this.currentTake.id));
         this.updateTakeInfo();
+        this.updateButtonsState();
         this.updateKaraokeMatchButton();
         this.updateGuideVocalButton();
         this.updateSyncAudioButton();
+        this.syncVideo(true);
       }
     },
 
@@ -1401,12 +1547,12 @@
     },
 
     updateKaraokeMatchButton: function () {
-      var btn = $('vis-karaoke-match-btn') || (this.isOpen && this.mode === 'karaoke' ? this.ensureKaraokeMatchButton() : null);
+      var btn = $('vis-karaoke-match-btn') || (this.isOpen && this.effectiveMode() === 'karaoke' ? this.ensureKaraokeMatchButton() : null);
       if (!btn) { return; }
       var take = this.currentTake;
       var canMatch = Boolean(
         this.isOpen &&
-        this.mode === 'karaoke' &&
+        this.effectiveMode() === 'karaoke' &&
         !this.hasTimings &&
         take && take.id &&
         take.lyrics && String(take.lyrics).trim() &&
@@ -1754,7 +1900,7 @@
     updateSyncAudioButton: function () {
       var take = this.currentTake;
       var info = (take && take.id) ? this.syncCache[take.id] : null;
-      var show = Boolean(this.mode === 'karaoke' && take && take.id && info && (info.can_sync || info.has || info.running));
+      var show = Boolean(this.effectiveMode() === 'karaoke' && take && take.id && info && (info.can_sync || info.has || info.running));
       var btn = $('vis-btn-sync-audio') || (show ? this.ensureSyncAudioButton() : null);
       if (!btn) { return; }
       btn.style.display = show ? '' : 'none';
@@ -2022,7 +2168,8 @@
       var take = this.currentTake;
       var artUrl = take && take.art ? take.art : null;
 
-      if (!artUrl || this.artMode === 'off' || this.mode === 'artwork' || this.mode === 'none' || this.mode === 'karaoke') {
+      var eff = this.effectiveMode();
+      if (!artUrl || this.artMode === 'off' || eff === 'artwork' || eff === 'none' || eff === 'karaoke' || eff === 'video') {
         wrap.classList.add('hidden');
         if (aura) {
           aura.classList.add('hidden');
@@ -2184,7 +2331,7 @@
       var list = $('vis-lyrics-list');
       if (!wrap || !list) { return; }
 
-      if (this.mode === 'karaoke' || !this.showLyrics || !this.lyricsLines.length) {
+      if (this.effectiveMode() === 'karaoke' || !this.showLyrics || !this.lyricsLines.length) {
         wrap.classList.add('hidden');
         return;
       }
@@ -2328,6 +2475,13 @@
         this.updateLyrics(audio.currentTime);
       }
 
+      var effMode = this.effectiveMode();
+      if (effMode === 'video') {
+        this.syncVideo(false);
+        return;
+      }
+      this.stopVideo();
+
       var canvas = $('visualizer-canvas');
       if (!canvas) { return; }
       var ctx = canvas.getContext('2d');
@@ -2343,7 +2497,7 @@
 
       // Mandala, Grid, Liquid and Bars lie over the take's breathing picture where it has one: drawn on a layer of their
       // own, so their trails fade to clear rather than to dark, and Liquid's feedback carries only its own shapes.
-      var overArt = OVER_ART[this.mode] ? this.loadArtScene(this.currentTake) : null;
+      var overArt = OVER_ART[effMode] ? this.loadArtScene(this.currentTake) : null;
       var target = ctx;
       if (overArt) {
         var backOver = this.drawArtBackdrop(ctx, w, h, now, overArt, this.currentTake);
@@ -2367,7 +2521,7 @@
       ctx.restore();
 
       // Dynamic reactive transform, 3D tilt, and wandering on Vinyl Sleeve (None and Karaoke show neither)
-      if (this.mode !== 'none' && this.mode !== 'karaoke') { this.applyArtworkDynamics(now); }
+      if (effMode !== 'none' && effMode !== 'karaoke') { this.applyArtworkDynamics(now); }
     },
 
     /* The layer a scene draws on over the picture: the canvas's own size, cleared when the scene or the size
@@ -2399,7 +2553,7 @@
     },
 
     renderScene: function (ctx, w, h, now) {
-      switch (this.mode) {
+      switch (this.effectiveMode()) {
         case 'yeufonic':
           this.renderYeufonic(ctx, w, h, now);
           break;

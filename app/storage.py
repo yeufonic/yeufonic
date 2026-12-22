@@ -22,7 +22,9 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import artwork, config, loras
+import httpx
+
+from . import animation, artwork, config, loras
 from .db import JAM_SPACE, TRASH_SPACE, execute, one, rows
 from .library import inside, remove_tree, take_folder
 
@@ -33,8 +35,10 @@ MIN_AGE = 600
 
 # The working copies a corpus song gets while it is analysed (see jobs.py), and nothing else.
 WORKING_COPY = re.compile(r"^(engine-copy.*|style-clip\.wav)$")
-# What the app uploads to the engine for a corpus song.
-UPLOAD = re.compile(r"^identity-[0-9a-f]+-.+$")
+# Temporary files the app uploads to the engine's input folder (corpus analysis, stems, LTX, Gemma, angles, align).
+UPLOAD = re.compile(
+    r"^(?:identity|ltx|gemma|ang|kf|autokf|align|stems|persona|ref)-[0-9a-zA-Z_-]+\.[a-z0-9]{2,5}$"
+)
 # The folder a training run stages its set in, inside the engine's input folder.
 STAGED = re.compile(r"^lora-([0-9a-f]{12})$")
 
@@ -94,6 +98,7 @@ class Busy:
             """SELECT 1 FROM identity_songs WHERE score_state IN ('queued', 'running')
                OR style_state IN ('queued', 'running') OR vocals_state IN ('queued', 'running')
                OR lyrics_state IN ('queued', 'running') LIMIT 1"""))
+        self.animating = any(j.get("state") in ("queued", "running") for j in animation.JOBS.values())
 
     def corpus(self, identity_id: str) -> str | None:
         if identity_id in self.training:
@@ -107,6 +112,8 @@ class Busy:
             return "a LoRA is training"
         if self.analysing:
             return "songs are being analysed"
+        if self.animating:
+            return "a video is being made"
         return None
 
 
@@ -156,6 +163,82 @@ def _engine_uploads() -> list[Path]:
     return [p for p in root.iterdir() if p.is_file() and UPLOAD.match(p.name) and _old_enough(p)]
 
 
+def _tree_old_enough(path: Path) -> bool:
+    if path.is_file():
+        return _old_enough(path)
+    if path.is_dir():
+        has_files = False
+        try:
+            for entry in path.rglob("*"):
+                if entry.is_file():
+                    has_files = True
+                    if not _old_enough(entry):
+                        return False
+        except OSError:
+            return False
+        return has_files or _old_enough(path)
+    return False
+
+
+def _engine_output_leftovers() -> list[Path]:
+    """Stale files & folders Yeufonic wrote into ENGINE_OUTPUT_DIR/yeufonic (stems duplicates, LTX cond caches,
+    finished render copies). Strictly scoped to the `yeufonic/` subfolder and older than MIN_AGE."""
+    root = config.ENGINE_OUTPUT_DIR
+    if not root or not root.is_dir():
+        return []
+    own = root / "yeufonic"
+    if not own.is_dir():
+        return []
+    found: list[Path] = []
+    for p in own.iterdir():
+        if p.name in ("engine-fault.json", "engine-start.json"):
+            continue
+        if p.is_dir() and p.name == "cond":
+            for cf in p.iterdir():
+                if cf.is_file() and _old_enough(cf):
+                    found.append(cf)
+        elif p.is_dir() and p.name.startswith("stems-"):
+            if _tree_old_enough(p):
+                found.append(p)
+        elif p.is_file() and _old_enough(p):
+            found.append(p)
+    return found
+
+
+def _video_parts_paths() -> tuple[list[Path], list[Path]]:
+    """Split LTX per-shot `parts/<name>/` directories into (finished_hq_parts, draft_or_incomplete_parts)."""
+    finished: list[Path] = []
+    draft_or_partial: list[Path] = []
+    anim_root = artwork.art_dir() / "anim"
+    if not anim_root.is_dir():
+        return finished, draft_or_partial
+    for take_dir in sorted(anim_root.iterdir()):
+        if not take_dir.is_dir():
+            continue
+        parts_root = take_dir / "parts"
+        if not parts_root.is_dir():
+            continue
+        tid = take_dir.name
+        for pdir in sorted(parts_root.iterdir()):
+            if not pdir.is_dir():
+                continue
+            rname = pdir.name
+            final_mp4 = take_dir / f"{rname}.mp4"
+            st = animation.parts_state(tid, rname)
+            is_finished_hq = bool(
+                final_mp4.is_file()
+                and st
+                and not st.get("can_upgrade")
+                and not st.get("resumable")
+                and st.get("quality") != "draft"
+            )
+            if is_finished_hq:
+                finished.append(pdir)
+            else:
+                draft_or_partial.append(pdir)
+    return finished, draft_or_partial
+
+
 def _staged_training_copies() -> list[Path]:
     """The engine's copies of training sets for runs that have ended."""
     root = config.ENGINE_INPUT_DIR
@@ -183,7 +266,8 @@ def _trash_paths(space_id: str = TRASH_SPACE) -> tuple[int, list[Path]]:
         if folder.exists() and inside(folder, config.TAKES_DIR) and folder not in seen:
             seen.add(folder)
             paths.append(folder)
-        for art_path in (artwork.png_path(take["id"]), artwork.drawn_path(take["id"])):
+        for art_path in (artwork.png_path(take["id"]), artwork.drawn_path(take["id"]),
+                         artwork.history_dir(take["id"]), animation.folder(take["id"])):
             if art_path.exists() and inside(art_path, config.DATA_DIR) and art_path not in seen:
                 seen.add(art_path)
                 paths.append(art_path)
@@ -268,9 +352,53 @@ def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
         out.append({
             "id": "engine-uploads", "title": "Copies already uploaded to the engine",
             "bytes": size, "files": count, "_paths": paths, "blocked": busy.anywhere(),
-            "what": "The engine keeps whatever the app uploads to it in its own input folder. These are the "
-                    "corpus song copies it was sent for transcription and style description.",
+            "what": "The engine keeps whatever the app uploads to it in its own input folder: corpus songs, "
+                    "stems, LTX audio/frame clips, Gemma images, and portrait references.",
             "consequence": "Nothing you will notice. The app uploads again whenever it needs to.",
+        })
+
+    paths = _engine_output_leftovers()
+    if paths:
+        out.append({
+            "id": "engine-outputs", "title": "Engine output leftovers and LTX caches",
+            "bytes": sum(tree(p)[0] for p in paths), "files": sum(tree(p)[1] for p in paths),
+            "_paths": paths, "blocked": busy.anywhere(),
+            "what": "Temporary copies left inside the engine's output/yeufonic folder: separated stem folders "
+                    "already copied back to your library, orphaned LTX prompt caches, and old render copies.",
+            "consequence": "Nothing you will notice. Your takes, stems, artwork and rendered videos in Yeufonic are untouched.",
+        })
+
+    unused_stills = artwork.list_unused_pool_paths(kinds=("keyframe", "angle"))
+    if unused_stills:
+        size, count = _sum(unused_stills)
+        out.append({
+            "id": "unused-video-stills", "title": "Unused generated video stills in Uploads",
+            "bytes": size, "files": count, "_paths": unused_stills,
+            "blocked": "a video is being made" if busy.animating else None,
+            "what": "Auto-generated Storyboard keyframes and singer angles that are no longer referenced by any take.",
+            "consequence": "Nothing you will notice. Your uploaded photos, drawn portraits, and stills used by any take are untouched.",
+        })
+
+    fin_parts, draft_parts = _video_parts_paths()
+    if fin_parts:
+        out.append({
+            "id": "video-checkpoints", "title": "Video shot checkpoints (finished videos)",
+            "bytes": sum(tree(p)[0] for p in fin_parts), "files": sum(tree(p)[1] for p in fin_parts),
+            "_paths": fin_parts, "blocked": "a video is being made" if busy.animating else None,
+            "what": "Per-shot clips, audio-muxed shot previews, end frames and private stills kept beside finished "
+                    "high-quality videos so individual shots can be re-rolled.",
+            "consequence": "Your finished full videos stay completely intact and keep playing in Animate and Visualizer. "
+                           "You can no longer re-roll single shots inside those finished videos without rendering fresh.",
+        })
+    if draft_parts:
+        out.append({
+            "id": "video-draft-parts", "title": "Draft upgrade latents and incomplete video parts",
+            "bytes": sum(tree(p)[0] for p in draft_parts), "files": sum(tree(p)[1] for p in draft_parts),
+            "_paths": draft_parts, "blocked": "a video is being made" if busy.animating else None,
+            "what": "Saved Stage-1 Draft latents (used to upgrade a Draft video to High Quality) and partial clips "
+                    "from paused or cancelled renders.",
+            "consequence": "Draft videos can no longer be upgraded directly to High Quality (you will need to render "
+                           "a new High Quality video), and incomplete renders will start over instead of resuming.",
         })
 
     paths = _staged_training_copies()
@@ -398,6 +526,8 @@ def areas() -> list[dict]:
         ("Recordings", "Recordings you loaded to cover or transcribe. A voice that uses one points at it here "
                        "rather than keeping a copy.", tree(config.SOURCES_DIR)),
         ("Stems", "Stems you have separated and kept.", tree(config.STEMS_DIR)),
+        ("Artwork & Videos", "Album covers, cover history, uploaded portraits, rendered music videos and their "
+                             "per-shot checkpoints.", tree(artwork.art_dir())),
         ("Voices", "Each recorded voice's model, the recordings made or uploaded for it, and what it learned from "
                    "(listed above). Delete a voice, or its recordings, on the Voices page.", tree(data / "voices")),
         ("LoRAs", "Finished LoRAs, and the checkpoints training saved along the way (listed above). Remove "
@@ -409,13 +539,49 @@ def areas() -> list[dict]:
     out.append(("The engine's working folders", "What the engine was sent and what it wrote on the way. Mostly "
                 "copies the app has taken back.", (inbox[0] + outbox[0], inbox[1] + outbox[1])))
     counted = sum(tree(p)[0] for p in (config.TAKES_DIR, data / "identities", config.SOURCES_DIR, config.STEMS_DIR,
-                                       data / "voices"))
+                                       artwork.art_dir(), data / "voices"))
     whole = tree(data)
     out.append(("Everything else here", "The database, logs and temporary files.",
                 (max(0, whole[0] - counted), max(0, whole[1]))))
     result = [{"name": n, "note": note, "bytes": b, "files": f} for n, note, (b, f) in out]
-    result[5]["checkpoint_bytes"] = mark_bytes
+    for entry in result:
+        if entry["name"] == "LoRAs":
+            entry["checkpoint_bytes"] = mark_bytes
+            break
     return result
+
+
+def videos() -> list[dict]:
+    """Per take with animated videos or shot checkpoints: where the video space is."""
+    anim_root = artwork.art_dir() / "anim"
+    if not anim_root.is_dir():
+        return []
+    titles = {str(r["id"]): str(r["title"] or "") for r in rows("SELECT id, title FROM takes")}
+    out: list[dict] = []
+    for take_dir in anim_root.iterdir():
+        if not take_dir.is_dir():
+            continue
+        tid = take_dir.name
+        renders_bytes = renders_count = 0
+        for mp4 in take_dir.glob("*.mp4"):
+            if mp4.is_file():
+                try:
+                    renders_bytes += mp4.stat().st_size
+                    renders_count += 1
+                except OSError:
+                    pass
+        parts_bytes, _ = tree(take_dir / "parts")
+        if renders_bytes == 0 and parts_bytes == 0:
+            continue
+        out.append({
+            "id": tid,
+            "title": titles.get(tid) or tid,
+            "renders": renders_bytes,
+            "checkpoints": parts_bytes,
+            "videos": renders_count,
+        })
+    out.sort(key=lambda v: v["renders"] + v["checkpoints"], reverse=True)
+    return out
 
 
 def corpora(lora_base: Callable[[dict], str]) -> list[dict]:
@@ -448,18 +614,48 @@ def scan(busy: Busy, lora_base: Callable[[dict], str]) -> dict:
         "disk": free,
         "areas": areas(),
         "corpora": corpora(lora_base),
+        "videos": videos(),
         "items": [{k: v for k, v in item.items() if not k.startswith("_")} for item in found],
         "reclaimable": sum(i.get("saves", i["bytes"]) for i in found if not i["blocked"]),
     }
 
 
-def _remove_item(item: dict) -> int:
-    """Remove one item's files; return the bytes freed."""
+def _engine_cleanup(scope: str, rel_paths: list[str]) -> bool:
+    """Ask the engine container to remove paths inside its own output/yeufonic or input folder when the
+    app container lacks filesystem write permission (e.g. legacy root-owned subfolders)."""
+    if not rel_paths or not config.ENGINE_URL:
+        return False
+    try:
+        resp = httpx.post(
+            f"{config.ENGINE_URL.rstrip('/')}/yeufonic/cleanup",
+            json={"scope": scope, "paths": rel_paths},
+            timeout=60.0,
+        )
+        return resp.status_code == 200
+    except Exception as exc:  # noqa: BLE001
+        log.warning("could not ask the engine to tidy %s (%d path(s)): %s", scope, len(rel_paths), exc)
+        return False
+
+
+def _remove_local(path: Path) -> None:
+    """Best-effort local removal without raising OSError."""
+    try:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _remove_item(item: dict) -> tuple[int, list[Path]]:
+    """Remove one item's files; return (bytes_actually_freed, paths_that_could_not_be_removed)."""
     freed = 0
+    failed: list[Path] = []
     if "_names" in item:
         root = loras.folder()
         if not root:
-            return 0
+            return 0, []
         for name in item["_names"]:
             try:
                 size = (root / name).stat().st_size
@@ -467,16 +663,52 @@ def _remove_item(item: dict) -> int:
                 freed += size
             except (OSError, ValueError) as exc:
                 log.warning("could not remove checkpoint %s: %s", name, exc)
-        return freed
+                failed.append(root / name)
+        return freed, failed
+
+    eng_out = (config.ENGINE_OUTPUT_DIR / "yeufonic") if config.ENGINE_OUTPUT_DIR else None
+    eng_in = config.ENGINE_INPUT_DIR
+    allowed = [config.DATA_DIR]
+    if eng_in:
+        allowed.append(eng_in)
+    if eng_out:
+        allowed.append(eng_out)
+
+    retry_engine: dict[str, list[tuple[Path, str, int]]] = {"output": [], "input": []}
     for path in item["_paths"]:
-        allowed = [config.DATA_DIR] + ([config.ENGINE_INPUT_DIR] if config.ENGINE_INPUT_DIR else [])
         if not any(inside(path, root) for root in allowed):
             log.warning("refusing to remove %s: not in a folder this app owns", path)
             continue
-        size = tree(path)[0]
-        remove_tree(path)
-        freed += size
-    return freed
+        before = tree(path)[0]
+        _remove_local(path)
+        after = tree(path)[0] if path.exists() else 0
+        freed += max(0, before - after)
+        if not path.exists():
+            continue
+        if eng_out and inside(path, eng_out):
+            rel = path.resolve().relative_to(eng_out.resolve()).as_posix()
+            retry_engine["output"].append((path, rel, after))
+        elif eng_in and inside(path, eng_in):
+            rel = path.resolve().relative_to(eng_in.resolve()).as_posix()
+            retry_engine["input"].append((path, rel, after))
+        else:
+            log.warning("could not remove %s: permission denied or file in use", path)
+            failed.append(path)
+
+    for scope, pending in retry_engine.items():
+        if not pending:
+            continue
+        _engine_cleanup(scope, [rel for _, rel, _ in pending])
+        for path, _, before_retry in pending:
+            after_retry = tree(path)[0] if path.exists() else 0
+            freed += max(0, before_retry - after_retry)
+            if path.exists():
+                failed.append(path)
+
+    if failed:
+        log.warning("Storage: %d path(s) in %s could not be removed (first: %s)",
+                    len(failed), item.get("id"), failed[0])
+    return freed, failed
 
 
 def reclaim(ids: list[str], busy: Busy, lora_base: Callable[[dict], str]) -> dict:
@@ -503,14 +735,22 @@ def reclaim(ids: list[str], busy: Busy, lora_base: Callable[[dict], str]) -> dic
                 execute(f"DELETE FROM stem_sets WHERE take_id IN ({marks})", tuple(part))
                 execute(f"DELETE FROM playlist_items WHERE take_id IN ({marks})", tuple(part))
             execute("DELETE FROM takes WHERE space_id = ?", (space_id,))
-            got = _remove_item(item)
+            got, failed = _remove_item(item)
             for tid in trashed_ids:
                 artwork.forget(tid)
         else:
-            got = _remove_item(item)
+            got, failed = _remove_item(item)
         freed += got
-        removed.append({"id": item_id, "bytes": got})
-        if item_id.startswith("training-set:"):
+        if got > 0 or not failed:
+            removed.append({"id": item_id, "bytes": got})
+        if failed:
+            if item_id in ("engine-outputs", "engine-uploads", "engine-training-copies"):
+                reason = (f"{item['title']}: {len(failed)} item(s) are owned by the engine container and could not "
+                          f"be removed (rebuild and restart the engine to update folder permissions)")
+            else:
+                reason = f"{item['title']}: {len(failed)} item(s) could not be removed due to permissions"
+            skipped.append({"id": item_id, "reason": reason})
+        if item_id.startswith("training-set:") and not failed:
             # The corpus no longer has a set written: the window says so, and Export is offered.
             execute("UPDATE identities SET exported_at = NULL, export_dir = NULL WHERE id = ?", (item["corpus"],))
         log.info("Storage: removed %s (%s)", item["title"], human(got))

@@ -501,8 +501,76 @@ def pool_path(pool_id: str) -> Path | None:
     return p if p.is_file() else None
 
 
-def add_to_pool(data: bytes, name: str = "") -> str:
-    """An uploaded picture kept in the pool (as the cover's PNG), with a small copy for the strips; the same picture
+POOL_KINDS = ("upload", "portrait", "angle", "keyframe")
+
+
+def _infer_pool_kind(name: str, meta_kind: str = "", is_singer: bool = False) -> str:
+    if meta_kind in POOL_KINDS:
+        return meta_kind
+    low = (name or "").strip().lower()
+    if low.startswith("keyframe ·") or low.startswith("keyframe -"):
+        return "keyframe"
+    if low.startswith("singer ·") or low.startswith("singer -"):
+        return "angle"
+    if is_singer:
+        return "portrait"
+    return "upload"
+
+
+def _referenced_pool_map() -> tuple[dict[str, set[str]], set[str]]:
+    """Scan animation settings across all takes to find every referenced `u:<pool_id>` (for safe pruning and backfill)."""
+    refs: dict[str, set[str]] = {}
+    singers: set[str] = set()
+    anim_root = art_dir() / "anim"
+    if not anim_root.is_dir():
+        return refs, singers
+
+    def mark(spec: Any, take_id: str, as_singer: bool = False) -> None:
+        if isinstance(spec, str) and spec.startswith("u:"):
+            pid = spec[2:].strip()
+            if POOL_ID_RE.match(pid):
+                refs.setdefault(pid, set()).add(take_id)
+                if as_singer:
+                    singers.add(pid)
+
+    for sfile in anim_root.glob("*/settings.json"):
+        tid = sfile.parent.name
+        data = _read_json(sfile)
+        if not isinstance(data, dict):
+            continue
+        mark(data.get("ltx_singer"), tid, as_singer=True)
+        for item in (data.get("ltx_singer_angles") or []):
+            mark(item, tid)
+        for val in (data.get("ltx_section_pics") or {}).values():
+            mark(val, tid)
+        board_secs = (data.get("ltx_board") or {}).get("sections") or {}
+        if isinstance(board_secs, dict):
+            for sec in board_secs.values():
+                if isinstance(sec, dict):
+                    mark(sec.get("picture"), tid)
+    # Also scan cover history metadata digests so legacy uploaded covers backfill their owning take_id.
+    hist_root = art_dir() / "history"
+    if hist_root.is_dir():
+        for hfile in hist_root.glob("*/*.json"):
+            tid = hfile.parent.name
+            meta = _read_json(hfile)
+            if isinstance(meta, dict):
+                dig = str(meta.get("digest") or "")[:16]
+                if POOL_ID_RE.match(dig):
+                    refs.setdefault(dig, set()).add(tid)
+    return refs, singers
+
+
+def _take_title_map() -> dict[str, str]:
+    try:
+        from . import db
+        return {str(r["id"]): str(r["title"] or "") for r in db.rows("SELECT id, title FROM takes")}
+    except Exception:  # noqa: BLE001 - unit tests without DB initialized
+        return {}
+
+
+def add_to_pool(data: bytes, name: str = "", *, take_id: str = "", kind: str = "upload") -> str:
+    """An uploaded or generated picture kept in the pool (as PNG + webp thumb + metadata sidecar); the same picture
     twice is kept once.  Returns its id."""
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise ValueError("invalid image size")
@@ -512,9 +580,12 @@ def add_to_pool(data: bytes, name: str = "") -> str:
     except Exception as exc:  # noqa: BLE001
         raise ValueError("invalid image file") from exc
     pool_id = _sha256_bytes(encoded)[:16]
+    clean_kind = kind if kind in POOL_KINDS else "upload"
+    clean_tid = str(take_id or "").strip()[:64]
     d = pool_dir()
     d.mkdir(parents=True, exist_ok=True)
     png = d / f"{pool_id}.png"
+    meta_p = d / f"{pool_id}.json"
     if not png.is_file():
         _atomic_write_bytes(png, encoded)
         small = shrink(rgba)
@@ -523,24 +594,114 @@ def add_to_pool(data: bytes, name: str = "") -> str:
         except Exception:  # noqa: BLE001 - no libwebp: a small PNG
             thumb = b""
         _atomic_write_bytes(d / f"{pool_id}.thumb", thumb or png_bytes(small))
-        _atomic_write_text(d / f"{pool_id}.json", json.dumps({"name": (name or "")[:200], "w": int(rgba.shape[1]),
-                                                              "h": int(rgba.shape[0])}))
+        _atomic_write_text(meta_p, json.dumps({
+            "name": (name or "")[:200], "w": int(rgba.shape[1]), "h": int(rgba.shape[0]),
+            "kind": clean_kind, "take_id": clean_tid,
+        }))
     else:
         os.utime(png)       # uploaded again: to the front
+        meta = _read_json(meta_p) or {}
+        changed = False
+        if clean_tid and not meta.get("take_id"):
+            meta["take_id"] = clean_tid
+            changed = True
+        if clean_kind != "upload" and meta.get("kind") in (None, "", "upload"):
+            meta["kind"] = clean_kind
+            changed = True
+        if changed:
+            _atomic_write_text(meta_p, json.dumps(meta))
     return pool_id
 
 
-def list_pool() -> list[dict[str, Any]]:
-    """The uploaded pictures, newest first."""
+def list_pool(take_titles: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """The pool pictures, newest first, enriched with take_id, take_title, kind, and in_use (backfilling legacy sidecars)."""
     out = []
-    for p in sorted(pool_dir().glob("*.png"), key=lambda q: q.stat().st_mtime, reverse=True) if pool_dir().is_dir() else []:
+    if not pool_dir().is_dir():
+        return out
+    refs, singer_ids = _referenced_pool_map()
+    titles = take_titles if take_titles is not None else _take_title_map()
+    for p in sorted(pool_dir().glob("*.png"), key=lambda q: q.stat().st_mtime, reverse=True):
         if not POOL_ID_RE.match(p.stem):
             continue
-        meta = _read_json(p.with_suffix(".json")) or {}
+        meta_p = p.with_suffix(".json")
+        meta = _read_json(meta_p) or {}
+        name = meta.get("name") or ""
+        kind = _infer_pool_kind(name, str(meta.get("kind") or ""), is_singer=p.stem in singer_ids)
+        tid = str(meta.get("take_id") or "")
+        ref_tids = sorted(refs.get(p.stem) or ())
+        if not tid and ref_tids:
+            tid = ref_tids[0]
+        if meta.get("kind") != kind or (tid and meta.get("take_id") != tid):
+            meta["kind"] = kind
+            if tid:
+                meta["take_id"] = tid
+            try:
+                _atomic_write_text(meta_p, json.dumps(meta))
+            except OSError:
+                pass
         v = int(p.stat().st_mtime)
-        out.append({"id": p.stem, "v": v, "name": meta.get("name") or "", "w": meta.get("w"), "h": meta.get("h"),
-                    "url": f"/api/art/uploads/{p.stem}.png?v={v}", "thumb": f"/api/art/uploads/{p.stem}.thumb?v={v}"})
+        out.append({
+            "id": p.stem, "v": v, "name": name, "w": meta.get("w"), "h": meta.get("h"),
+            "kind": kind, "take_id": tid, "take_title": titles.get(tid, "") if tid else "",
+            "in_use": bool(ref_tids),
+            "url": f"/api/art/uploads/{p.stem}.png?v={v}", "thumb": f"/api/art/uploads/{p.stem}.thumb?v={v}",
+        })
     return out
+
+
+def list_unused_pool_paths(*, take_id: str = "", kinds: tuple[str, ...] = ("keyframe", "angle"),
+                           exclude: set[str] | None = None) -> list[Path]:
+    """Return all files (.png, .thumb, .json) of unreferenced auto-generated stills (`keyframe` / `angle`) in the pool."""
+    if not pool_dir().is_dir():
+        return []
+    allowed = {k for k in kinds if k in POOL_KINDS}
+    if not allowed:
+        return []
+    refs, singer_ids = _referenced_pool_map()
+    skip = set(exclude or ())
+    found: list[Path] = []
+    for p in sorted(pool_dir().glob("*.png")):
+        pid = p.stem
+        if not POOL_ID_RE.match(pid) or pid in refs or pid in skip:
+            continue
+        meta = _read_json(p.with_suffix(".json")) or {}
+        kind = _infer_pool_kind(meta.get("name") or "", str(meta.get("kind") or ""), is_singer=pid in singer_ids)
+        if kind not in allowed:
+            continue
+        if take_id and str(meta.get("take_id") or "") != take_id:
+            continue
+        for suffix in (".png", ".thumb", ".json"):
+            cand = pool_dir() / f"{pid}{suffix}"
+            if cand.is_file():
+                found.append(cand)
+    return found
+
+
+def prune_pool_unused(*, take_id: str = "", kinds: tuple[str, ...] = ("keyframe", "angle"),
+                      exclude: set[str] | None = None) -> int:
+    """Remove unreferenced auto-generated stills (`keyframe` / `angle`) from the pool. Never deletes images still
+    referenced by any take's animation settings, and never touches user `upload` / `portrait` images by default."""
+    if not pool_dir().is_dir():
+        return 0
+    allowed = {k for k in kinds if k in POOL_KINDS}
+    if not allowed:
+        return 0
+    refs, singer_ids = _referenced_pool_map()
+    skip = set(exclude or ())
+    removed = 0
+    for p in list(pool_dir().glob("*.png")):
+        pid = p.stem
+        if not POOL_ID_RE.match(pid) or pid in refs or pid in skip:
+            continue
+        meta = _read_json(p.with_suffix(".json")) or {}
+        kind = _infer_pool_kind(meta.get("name") or "", str(meta.get("kind") or ""), is_singer=pid in singer_ids)
+        if kind not in allowed:
+            continue
+        if take_id and str(meta.get("take_id") or "") != take_id:
+            continue
+        if delete_from_pool(pid):
+            removed += 1
+    return removed
 
 
 def delete_from_pool(pool_id: str) -> bool:
@@ -1244,6 +1405,69 @@ def klein_files() -> tuple[str, str]:
         model, encoder = (engine_options() or {})["klein"][size]
         return model, encoder
     return config.PICTURE_MODEL, config.PICTURE_TEXT
+
+
+def flux2_ref_ready() -> bool:
+    """Whether FLUX.2 Klein (9B or 4B) with ComfyUI ReferenceLatent is available for consistent angle/keyframe edits."""
+    opts = engine_options() or {}
+    if opts.get("flux2_ref"):
+        return True
+    have = opts.get("klein") or {}
+    return any(k in have for k in ("9b", "4b"))
+
+
+def flux2_ref_files() -> tuple[str, str] | None:
+    """Return (unet, text_encoder) for FLUX.2 Klein reference-guided generation, preferring 9B over 4B."""
+    have = (engine_options() or {}).get("klein") or {}
+    for size in ("9b", "4b"):
+        if size in have:
+            return tuple(have[size])
+    return None
+
+
+def reference_picture_graph(description: str, ref_images: list[str], seed: int, prefix: str,
+                            width: int = 1024, height: int = 1024) -> dict:
+    """FLUX.2 Klein (9B preferred, else 4B) with chained ReferenceLatent conditioning so generated camera angles
+    and section keyframes strictly preserve the singer's likeness/attire and/or the cover's surroundings and style."""
+    pair = flux2_ref_files()
+    if not pair:
+        raise RuntimeError("FLUX.2 Klein (4B or 9B) is required for reference-anchored image generation")
+    model, encoder = pair
+    w = max(512, min(1280, (int(width) // 16) * 16))
+    h = max(512, min(1280, (int(height) // 16) * 16))
+    g: dict[str, dict[str, Any]] = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": model, "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": encoder, "type": "flux2"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": config.PICTURE_VAE}},
+        "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": description}},
+        "5": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["4", 0]}},
+    }
+    pos_ref: list[Any] = ["4", 0]
+    neg_ref: list[Any] = ["5", 0]
+    for idx, img_name in enumerate(ref_images[:3]):
+        if not img_name:
+            continue
+        li, sc, enc, rp, rn = f"r{idx}l", f"r{idx}s", f"r{idx}e", f"r{idx}p", f"r{idx}n"
+        g[li] = {"class_type": "LoadImage", "inputs": {"image": img_name}}
+        g[sc] = {"class_type": "ImageScaleToTotalPixels", "inputs": {
+            "image": [li, 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 16,
+        }}
+        g[enc] = {"class_type": "VAEEncode", "inputs": {"pixels": [sc, 0], "vae": ["3", 0]}}
+        g[rp] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": pos_ref, "latent": [enc, 0]}}
+        g[rn] = {"class_type": "ReferenceLatent", "inputs": {"conditioning": neg_ref, "latent": [enc, 0]}}
+        pos_ref = [rp, 0]
+        neg_ref = [rn, 0]
+    g["6"] = {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}}
+    g["7"] = {"class_type": "Flux2Scheduler", "inputs": {"steps": LOCAL_STEPS, "width": w, "height": h}}
+    g["8"] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}
+    g["9"] = {"class_type": "RandomNoise", "inputs": {"noise_seed": int(seed)}}
+    g["10"] = {"class_type": "CFGGuider", "inputs": {"model": ["1", 0], "positive": pos_ref, "negative": neg_ref, "cfg": 1.0}}
+    g["11"] = {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["9", 0], "guider": ["10", 0],
+                                                                 "sampler": ["8", 0], "sigmas": ["7", 0],
+                                                                 "latent_image": ["6", 0]}}
+    g["12"] = {"class_type": "VAEDecode", "inputs": {"samples": ["11", 0], "vae": ["3", 0]}}
+    g["13"] = {"class_type": "SaveImage", "inputs": {"images": ["12", 0], "filename_prefix": prefix}}
+    return g
 
 
 def resolve_klein_files(opts: dict[str, Any] | None = None) -> tuple[str, str]:

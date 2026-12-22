@@ -532,24 +532,27 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       sections: list[dict[str, Any]], current: str = "", picture: str = "",
                       board: dict[str, Any] | None = None) -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
-    the scene in one line, the singer as they look, then a cue line per section saying what the story shots show, in
-    the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").  The singer's own shots are the app's.
-    `picture` says what the picture Gemma is shown is ("the cover", "the singer"); "" when it sees none.  The take's
-    title, style and words, and the picture's description: never an artist.  `board`: the Storyboard window's choices
-    (mood, light, weather, things, who the instrumental shots show, the place and the singer as the person put them,
-    and each section's chosen camera), for the storyline to follow."""
+    the scene in one line, the singer as they look, then a cue line per section saying what the story/B-roll shots
+    show, in the form the Animate tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
+    actual sung lyrics so visuals echo concrete lyric imagery while strictly preserving the coherent surroundings,
+    lighting, and photographic look of the video's world."""
     board = board or {}
     chosen_cam = {cue for cue, sec in (board.get("sections") or {}).items() if sec.get("camera", "auto") != "auto"}
+    has_sung = any(s.get("sung") for s in sections)
 
     def kind(s: dict) -> str:
-        return {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "") + \
-            (", its camera move is chosen: do not describe the camera" if s["cue"] in chosen_cam else "")
+        base_k = {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "")
+        cam_k = ", its camera move is chosen: do not describe the camera" if s["cue"] in chosen_cam else ""
+        words = " ".join(str(s.get("words") or "").split())[:220]
+        lyric_k = f' (lyrics sung here: "{words}")' if words else ""
+        return base_k + cam_k + lyric_k
+
     listing = "\n".join(f"- {s['cue']} ({s['start']:.0f}s to {s['end']:.0f}s, {s['end'] - s['start']:.0f} seconds{kind(s)})"
                         for s in sections)
     wanted = []
     if board.get("place"):
         wanted.append(f"The place, as the person puts it: {board['place']}")
-    if board.get("looks"):
+    if board.get("looks") and has_sung:
         wanted.append(f"The singer, as the person puts it: {board['looks']}")
     if board.get("mood"):
         wanted.append("Mood: " + ", ".join(board["mood"]))
@@ -560,53 +563,86 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         wanted.append("Weather: " + ", ".join(board["weather"]))
     if board.get("things"):
         wanted.append("Things to show in the story: " + ", ".join(board["things"]))
-    who = board.get("who") or "singer"
-    people = {
-        "place": "In an instrumental section the shot has no people in it either. ",
-        "people": "In an instrumental section people of the place may be in the shot, going about their day, never "
-                  "looking at the camera; the singer is not. ",
-    }.get(who, "In an instrumental section the singer may be in the shot, seen from a distance or from behind and "
-               "always doing something (walking, turning away, reaching out), never standing still facing the camera "
-               "and never a close-up. ")
+    who = board.get("who") or ("singer" if has_sung else "place")
+    if has_sung:
+        people = {
+            "place": "Keep people out of story and cutaway shots: focus on evocative places, objects, weather, "
+                     "vehicles, shadows, reflections, windows, and details from the song's world. ",
+            "people": "Figures or hands may appear naturally in story and cutaway shots (seen from behind, in "
+                      "silhouette, at a distance, or close-up hands/feet, never facing the camera and never "
+                      "speaking or singing). ",
+        }.get(who, "The singer or a companion may appear naturally in occasional story shots seen from behind, in "
+                   "wide distance, in silhouette, or as close-up hands/movement (never looking at the camera or "
+                   "mouthing words in story shots). ")
+        opening = (
+            "You are a cinematic indie music video director writing a multi-scene narrative storyboard for an AI video model.\n"
+            "The video alternates between performance shots of the singer (handled automatically) and cinematic narrative / "
+            "B-roll scenes that YOU write for every section of the song.\n"
+            "NARRATIVE & LYRIC SPIRIT: Build a genuine visual story across the song's sections that reflects the mood, "
+            "spirit, and unfolding story of the lyrics. For sung sections, weave in vivid visual moments inspired by what "
+            "is actually being sung right then (not a rigid word-for-word literal slideshow, but the emotional spirit plus "
+            "concrete visual imagery from those lines: a specific place, object, weather, gesture, vehicle, window, or "
+            "reflection mentioned in that section).\n"
+            "COHESION WITHOUT REPETITION: Unify the entire video through ONE shared visual style, geographical atmosphere, "
+            "time of day, colour palette, and 35mm film look (established in Line 1) so every shot belongs to the same "
+            "movie, while giving EACH section its own genuinely different location angle, subject, and narrative moment. "
+            "NEVER keep repeating the album cover's exact composition or zooming into the same cover objects across sections."
+        )
+    else:
+        people = {
+            "place": "Keep the shots free of people, focusing on evocative places, objects, motion, light, weather, and scale. ",
+            "people": "Figures may appear naturally in the distance, in silhouette, or from behind without looking at the lens. ",
+        }.get(who, "Focus on cinematic movement, lighting shifts, close-up details, and atmospheric vistas. ")
+        opening = (
+            "You are a cinematic music video director writing a cohesive multi-scene visual journey for an INSTRUMENTAL track.\n"
+            "There is no singer. Every section is a distinct visual chapter building a clear dramatic arc across the piece "
+            "(opening wide establish -> intimate textures & details -> rising motion -> climactic spectacle -> quiet "
+            "contrast -> closing pullback).\n"
+            "COHESION WITHOUT REPETITION: Unify the entire video through ONE shared visual world, colour palette, lighting "
+            "mood, and film look (established in Line 1), while giving each section its own genuinely different vantage "
+            "point, subject, and scene rather than repeating the same static cover view."
+        )
     parts = [
-        "You are a music video director writing shot descriptions for an AI video model.",
-        "Write a storyline for a music video made by an image-to-video model from the song's cover picture. "
-        "The video cuts between kinds of shot. The singer's shots, head and shoulders singing to the camera, are made "
-        "for you. The story shots are yours to write: over the instrumental sections, and short cutaways from the "
-        "singer in the sung sections.",
+        opening,
         f"\nThe attached picture is {picture}." if picture else "",
-        f"\nThe cover picture: {scene.strip()}",
+        (f"\nAlbum cover art (use ONLY as loose inspiration for colour palette, lighting mood, and photographic style; "
+         f"DO NOT repeat its exact objects in every section, build a real story from the song instead): {scene.strip()}")
+        if (has_sung and scene.strip()) else (f"\nThe cover picture (visual world & palette inspiration): {scene.strip()}" if scene.strip() else ""),
         f"Song title: {title}" if title else "",
         f"Musical style: {style}" if style else "",
-        f"Lyrics:\n{lyrics_text.strip()[:3000]}" if lyrics_text and lyrics_text.strip() else "",
-        f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if current.strip() else "",
+        f"Full lyrics (for overarching narrative and theme):\n{lyrics_text.strip()[:2400]}" if (has_sung and lyrics_text and lyrics_text.strip()) else "",
+        f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if (current.strip() and not board) else "",
         ("\nThe person's choices for the video (follow them):\n" + "\n".join(wanted)) if wanted else "",
         f"\nThe sections, in order:\n{listing}",
-        "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
-        "Line 1: the place, its light and its look as they are in the picture, in one paragraph on one line, with no "
-        "people in it (the singer is the next line).\n"
-        "Line 2: 'Singer: ' then the person who sings the song, in one sentence: age, hair, face, clothes, "
-        + ("exactly as they look in the attached picture" if picture else "only as the cover picture's description gives them")
-        + ", inventing nothing (the same person all through the video); or 'Singer: none' for a video with no singer.\n"
-        "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then what "
-        "the story shots in that section show: '<section>: <what happens>'.\n"
-        "Rules for each section's line: present tense, 30 to 60 words, concrete visible movement and one camera move "
-        "(none where its camera is chosen); "
-        "the energy follows the music (quiet sections calm, choruses fuller); the place carries on from section to "
-        "section, and the story builds. In a sung section the shot has no people in it at all: the place, light, "
-        "weather, animals and things moving. " + people +
-        "Do not write the singer's own shots or the lyrics. No on-screen text. "
-        "At most two sections may cut to a different shot or place: write those as '<section> new: <a full "
-        "description of the new shot and its place>', since that section's story starts afresh from the cover.",
+        "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets, do NOT write the words 'Line 1:' or 'Line 2:'):\n"
+        "First line: ONE concise sentence describing the shared visual world, geographical setting, lighting, colour "
+        "palette, and 35mm film look that unifies all scenes (do NOT list specific static cover props to repeat, and "
+        "no people).\n"
+        + ("Second line: 'Singer: ' then the singer as they appear, in one sentence: key visible features and attire, "
+           + ("exactly as they look in the attached picture" if picture else "only as the song's world suggests them")
+           + ", inventing nothing (the same appearance and attire all through the video).\n"
+           if has_sung else "Second line: Singer: none\n")
+        + "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then a "
+        "vivid standalone narrative scene for that section: '<section>: <what happens>'.\n"
+        "Rules for each section's line: present tense, 30 to 60 words, concrete visible subject, setting, and movement "
+        "plus one camera move (none where its camera is chosen). Make EVERY section a clearly distinct narrative scene, "
+        "location, or visual subject within the shared world and film look from the first line, capturing the spirit of "
+        "the song and visually echoing key imagery from the lyrics sung in that section. Match energy to the music "
+        "(quiet verses/bridges intimate and observational; choruses/climaxes wider and more dynamic). " + people
+        + "Do not write front-facing lip-sync shots. Keep neon light tubes, colored light bars, geometric neon fixtures, "
+        "streetlamps, and glowing reflections whenever they fit the mood, but NEVER put text-bearing signage (no neon "
+        "signs, street signs, billboards, posters, graffiti, shop lettering, or license plates) in any scene; describe "
+        "unlabeled glowing light fixtures and bare weathered walls instead.",
     ]
     return "\n".join(x for x in parts if x)
 
 
 def tidy_storyline(reply: str) -> str:
-    """A storyline reply as lines: bullets, numbering, bold and code fences taken off."""
+    """A storyline reply as lines: bullets, numbering, bold, 'Line N:' labels and code fences taken off."""
     lines = []
     for line in (reply or "").replace("\r", "").splitlines():
         line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).replace("**", "").strip()
+        line = re.sub(r"^\s*Line\s+\d+\s*:\s*", "", line, flags=re.I).strip()
         if line and not line.startswith("```"):
             lines.append(line)
     return "\n".join(lines)
@@ -616,6 +652,238 @@ async def video_storyline(request: str) -> str:
     """The storyline from the external LLM."""
     reply = await chat_complete([{"role": "user", "content": request}], temperature=0.8, max_tokens=4096, timeout=180)
     return tidy_storyline(reply)
+
+
+def director_cuts_request(title: str, style: str, shots: list[dict[str, Any]],
+                          cutaways: str = "some", style_world: str = "") -> str:
+    """Ask Gemma (or the external LLM) to act as the music-video editor and choose SINGER, CUTAWAY, or HOLD
+    (stay continuously in the previous cutaway scene with no cut) for every sung shot based on the lyrics."""
+    lines = []
+    for sh in shots:
+        idx = int(sh["index"])
+        sec = sh.get("section_cue") or "scene"
+        dur = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
+        lyrics = " ".join(str(sh.get("sung") or "").split())[:160]
+        if lyrics:
+            lines.append(f'- SHOT {idx} ({sec}, {dur:.0f}s) | lyrics: "{lyrics}"')
+        else:
+            lines.append(f"- SHOT {idx} ({sec}, instrumental, {dur:.0f}s) [FIXED STORY]")
+
+    if cutaways == "many":
+        balance = (
+            "Cutaway balance is MANY (story-forward): assign roughly 55-65% of sung shots to CUTAWAY (and HOLDs after "
+            "CUTAWAY) and 35-45% to SINGER (and occasional HOLDs after SINGER). Mix punchy 1-line cuts with frequent "
+            "unbroken 2-line takes (CUTAWAY then HOLD, or occasionally SINGER then HOLD) so shot lengths vary strongly "
+            "between 6s single lines and 14-16s continuous two-line holds."
+        )
+    else:
+        balance = (
+            "Cutaway balance is SOME (balanced): assign roughly 50-60% of sung shots to SINGER and 40-50% to CUTAWAY. "
+            "Frequently use HOLD right after SINGER or CUTAWAY (about 40% of transitions) so many shots stretch "
+            "unbroken across two full sung lines (14-16s / 8 bars) instead of cutting every line."
+        )
+
+    parts = [
+        "You are an acclaimed music video editor choosing the camera cut rhythm and shot lengths for a song.",
+        f"Song title: {title}" if title else "",
+        f"Musical style: {style}" if style else "",
+        f"Visual world: {style_world.strip()[:260]}" if style_world and style_world.strip() else "",
+        "\nTimeline in chronological order:\n" + "\n".join(lines),
+        "\nLabels you may assign to sung shots:\n"
+        "- SINGER: cut to the singer performing the line on camera.\n"
+        "- CUTAWAY: cut to a fresh visual scene reflecting the lyrics.\n"
+        "- HOLD: stay continuously on the PREVIOUS shot with NO cut (works after SINGER for a continuous 2-line "
+        "singer take, OR after CUTAWAY for a continuous 2-line visual scene!). Only use HOLD inside the SAME section, "
+        "and never use two HOLDs in a row.\n"
+        "\nRules:\n"
+        "1. Output ONLY lines for sung shots (skip [FIXED STORY] instrumental shots), in exact format:\n"
+        "   SHOT <number>: SINGER\n"
+        "   SHOT <number>: CUTAWAY\n"
+        "   SHOT <number>: HOLD\n"
+        "2. Break predictability and metronomic cuts! NEVER cut on every single line. Contrast short single-line cuts "
+        "with sustained 2-line HOLDs (aim for 35-50% of transitions to be HOLDs across the song).\n"
+        "3. Use 2-line story stretches (CUTAWAY followed by HOLD) where consecutive lyrics build vivid imagery, and "
+        "2-line singer holds (SINGER followed by HOLD) on emotional vocal stretches or choruses.\n"
+        "4. Match the words: vivid environmental/visual imagery fits CUTAWAY/HOLD; intimate personal confession, "
+        "emotional climaxes, and main chorus hooks fit SINGER (usually land on SINGER at the start of Chorus 1).\n"
+        f"5. {balance}\n"
+        "6. Output ONLY the `SHOT <n>: <LABEL>` lines, with no headings, markdown, or explanation.",
+    ]
+    return "\n".join(x for x in parts if x)
+
+
+def parse_director_cuts(reply: str, sung_indices: set[int], section_of: dict[int, str],
+                        cutaways: str = "some") -> dict[str, dict[str, Any]]:
+    """Parse 'SHOT <n>: SINGER | CUTAWAY | HOLD' lines into validated ltx_director_cuts entries.
+    HOLD inherits the previous shot's camera ('singer' or 'away') inside the same section for an unbroken 2-line take."""
+    raw_map: dict[int, str] = {}
+    for raw in (reply or "").replace("\r", "").splitlines():
+        line = re.sub(r"^\s*(?:[-*•])\s+", "", raw).replace("**", "").strip()
+        if not line or line.startswith("```"):
+            continue
+        m = re.match(r"^(?:SHOT\s*)?(\d+)\s*[:\-–]\s*([A-Za-z_ ]+)", line, re.I)
+        if not m:
+            continue
+        idx = int(m.group(1))
+        if idx not in sung_indices:
+            continue
+        tok = m.group(2).strip().upper()
+        if tok.startswith("SINGER"):
+            raw_map[idx] = "singer"
+        elif tok.startswith("HOLD"):
+            raw_map[idx] = "hold"
+        elif tok.startswith(("CUTAWAY", "AWAY", "STORY")):
+            raw_map[idx] = "away"
+
+    if not raw_map or (len(sung_indices) >= 4 and len(raw_map) < max(2, int(len(sung_indices) * 0.4))):
+        return {}
+
+    out: dict[str, dict[str, Any]] = {}
+    consec_away = 0
+    consec_singer = 0
+    consec_hold = 0
+    max_away = 3 if cutaways == "many" else 2
+    max_singer = 2
+    for idx in sorted(raw_map):
+        kind = raw_map[idx]
+        prev = out.get(str(idx - 1))
+        same_sec = bool(prev and section_of.get(idx) == section_of.get(idx - 1))
+        if kind == "hold":
+            if same_sec and consec_hold < 1:
+                prev_cam = prev["camera"]
+                if prev_cam == "singer" and consec_singer < max_singer:
+                    out[str(idx)] = {"camera": "singer", "hold": True}
+                    consec_singer += 1
+                    consec_away = 0
+                    consec_hold += 1
+                    continue
+                if prev_cam == "away" and consec_away < max_away:
+                    out[str(idx)] = {"camera": "away", "hold": True}
+                    consec_away += 1
+                    consec_singer = 0
+                    consec_hold += 1
+                    continue
+            # Invalid/capped HOLD falls back cleanly to a fresh cut
+            kind = "singer" if consec_away >= max_away else "away"
+        if kind == "away":
+            if consec_away >= max_away:
+                out[str(idx)] = {"camera": "singer", "hold": False}
+                consec_singer = 1
+                consec_away = 0
+                consec_hold = 0
+            else:
+                out[str(idx)] = {"camera": "away", "hold": False}
+                consec_away += 1
+                consec_singer = 0
+                consec_hold = 0
+        else:
+            if consec_singer >= max_singer:
+                out[str(idx)] = {"camera": "away", "hold": False}
+                consec_away = 1
+                consec_singer = 0
+                consec_hold = 0
+            else:
+                out[str(idx)] = {"camera": "singer", "hold": False}
+                consec_singer += 1
+                consec_away = 0
+                consec_hold = 0
+
+    cams = {v["camera"] for v in out.values()}
+    if len(sung_indices) >= 4 and len(cams) < 2:
+        return {}
+    return out
+
+
+def shot_director_request(style_world: str, title: str, style: str, shots: list[dict[str, Any]],
+                          who: str = "place", looks: str = "",
+                          prior_context: list[str] | None = None) -> str:
+    """Ask Gemma (or the external LLM) to expand repeated section cutaways and multi-shot instrumental stretches into
+    unique, non-repeating cinematic shot descriptions unified under the shared `style_world` film look."""
+    people = {
+        "place": "Strictly NO people in any shot: focus on architecture, streets, weather, interiors, objects, "
+                 "reflections, machinery, vehicles, shadows, and textures.",
+        "people": "Background figures, silhouettes, or hands/feet may appear naturally, always seen from behind or at "
+                  "a distance, never facing the camera and never speaking or singing.",
+    }.get(who, (f"The singer ({looks.strip()[:160]}) or a companion may appear occasionally from behind, in silhouette, "
+                f"at a distance, or as close-up hands/movement, never facing the camera or singing.")
+          if looks and looks.strip() else
+          "Figures may appear occasionally from behind, in silhouette, at a distance, or as close-up hands/movement, "
+          "never facing the camera or singing.")
+    lines = []
+    for sh in shots:
+        idx = int(sh["index"])
+        sec = sh.get("section_cue") or "scene"
+        cam = "cutaway" if sh.get("camera") == "away" else "instrumental/story"
+        dur = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
+        lyrics = " ".join(str(sh.get("sung") or "").split())[:160]
+        base_idea = " ".join(str(sh.get("seed_idea") or "").split())[:220]
+        continues = sh.get("continues")
+        if sh.get("fixed"):
+            lines.append(f"- SHOT {idx} [ALREADY FILMED, DO NOT REWRITE OR REPEAT]: ({sec}, {cam}) {base_idea}")
+        elif continues is not None:
+            extra = [f'lyrics sung here: "{lyrics}"'] if lyrics else []
+            tail = (" | " + " ; ".join(extra)) if extra else ""
+            lines.append(f"- SHOT {idx} [WRITE CONTINUATION OF SHOT {int(continues)}]: ({sec}, {cam}, {dur:.0f}s){tail}")
+        else:
+            extra = []
+            if lyrics:
+                extra.append(f'lyrics sung here (PRIMARY VISUAL CUE): "{lyrics}"')
+            elif base_idea:
+                extra.append(f'chapter mood/theme: "{base_idea}"')
+            tail = (" | " + " ; ".join(extra)) if extra else ""
+            lines.append(f"- SHOT {idx} [WRITE NEW]: ({sec}, {cam}, {dur:.0f}s){tail}")
+
+    parts = [
+        "You are a cinematic music video director writing a non-repeating shot list for an AI video model.",
+        "Every shot marked [WRITE NEW] needs its OWN genuinely distinct visual subject, location angle, camera framing, "
+        "and motion so the video NEVER recycles the same still image or scene twice. Every shot marked "
+        "[WRITE CONTINUATION OF SHOT N] MUST also be written: it continues the EXACT SAME uninterrupted scene from "
+        "SHOT N with NO cut, moving forward in the exact same direction.",
+        f"\nShared visual world, palette, lighting and 35mm film look (keep ALL shots visually unified inside this exact film): "
+        f"{style_world.strip()[:420] or 'Cinematic 35mm film photography with cohesive palette and lighting.'}",
+        f"Song title: {title}" if title else "",
+        f"Musical style: {style}" if style else "",
+        ("\nAlready filmed earlier in the video (do not repeat these subjects):\n" + "\n".join(prior_context[-6:]))
+        if prior_context else "",
+        "\nShots in chronological order:\n" + "\n".join(lines),
+        "\nRules:\n"
+        "1. Output ONE line for EVERY shot marked [WRITE NEW] or [WRITE CONTINUATION OF SHOT N], in the exact format:\n"
+        "   SHOT <number>: <30 to 50 word vivid present-tense shot description with concrete visible subject, setting, "
+        "natural movement, and one camera move>\n"
+        "2. Do NOT output lines for [ALREADY FILMED] shots, headings, markdown, or commentary.\n"
+        "3. ZERO repetition on [WRITE NEW] shots: every [WRITE NEW] shot MUST show a different subject, vantage point, "
+        "or action from every [ALREADY FILMED] shot and from every other [WRITE NEW] shot. Vary shot scale strongly "
+        "(macro detail, low angle, moving vehicle/street, interior window, reflection, architectural wide, overhead, tracking).\n"
+        "4. LYRIC GROUNDING: When a cutaway shot gives `lyrics sung here`, build the visual image directly from the "
+        "concrete nouns, action, or emotion of THOSE EXACT WORDS within the shared film world (do NOT fall back to "
+        "objects from an earlier shot). When no lyrics are given (instrumental), build pure visual progression.\n"
+        "5. CONTINUOUS HOLDS: On every shot marked [WRITE CONTINUATION OF SHOT N], you MUST output a SHOT <number>: "
+        "line that stays in the EXACT SAME location, lighting, and objects as SHOT N with NO cut, keeping every moving "
+        "vehicle, figure, and camera move travelling forward in the exact same direction (never reversing), while "
+        "evolving the framing or atmosphere for the next line.\n"
+        f"6. {people}\n"
+        "7. Keep neon light tubes, colored light strips, geometric neon fixtures, and reflections whenever they fit "
+        "the mood, but NEVER describe text-bearing signage (no neon signs, street signs, billboards, posters, graffiti, "
+        "shop lettering, or license plates) and no front-facing singing; use glowing light bars and bare weathered surfaces.",
+    ]
+    return "\n".join(x for x in parts if x)
+
+
+def parse_shot_director(reply: str, allowed_indices: set[int]) -> dict[int, str]:
+    """Parse 'SHOT <n>: <description>' lines from the per-shot director reply."""
+    out: dict[int, str] = {}
+    for raw in (reply or "").replace("\r", "").splitlines():
+        line = re.sub(r"^\s*(?:[-*•])\s+", "", raw).replace("**", "").strip()
+        if not line or line.startswith("```"):
+            continue
+        m = re.match(r"^(?:SHOT\s*)?(\d+)\s*(?:\[[^\]]*\])?\s*[:\-–]\s*(.+)$", line, re.I)
+        if not m:
+            continue
+        idx = int(m.group(1))
+        desc = " ".join(m.group(2).split()).strip()
+        if idx in allowed_indices and len(desc) >= 15:
+            out[idx] = desc[:600]
+    return out
 
 
 # The tags a corpus draft may use: YuE2's own section names.

@@ -213,6 +213,7 @@
     take: null,
     art: null,
     tab: 'prompt',
+    uploadsFilter: 'take',
     promptMode: 'guided',
     guided: {
       useDefaultStyle: true,
@@ -1127,6 +1128,23 @@
       clearTimeout(pending.timer);
       S.pendingUpDel = null;
       paintHistory();
+    });
+  }
+
+  function handlePruneUploads() {
+    window.api('/api/art/uploads/prune', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    }).then(function (r) {
+      if (S.art) { S.art.uploads = r.items || []; }
+      S.histSig = '';
+      if (S.open) { paintHistory(); }
+      var n = Number(r && r.removed) || 0;
+      if (window.toast) {
+        window.toast(n > 0 ? t('Removed {n} unused video stills.', { n: n }) : t('No unused video stills to remove.'), 'good');
+      }
+    }).catch(function (err) {
+      if (S.open) { setNotice(err.message || t('Could not clean up unused stills.'), 'bad'); }
     });
   }
 
@@ -2602,10 +2620,16 @@
     var uploads = ((S.art && Array.isArray(S.art.uploads)) ? S.art.uploads : []).filter(function (it) {
       return it.id !== pendingUp;
     });
+    var userUploads = uploads.filter(function (it) { return it.kind !== 'keyframe' && it.kind !== 'angle'; });
+    var videoStills = uploads.filter(function (it) { return it.kind === 'keyframe' || it.kind === 'angle'; });
+    var unusedVideo = videoStills.filter(function (it) { return !it.in_use; }).length;
+    var thisTakeUploads = userUploads.filter(function (it) { return it.take_id && it.take_id === S.takeId; });
+    var filter = S.uploadsFilter || 'take';
+    if (filter === 'video' && !videoStills.length) { filter = 'take'; S.uploadsFilter = 'take'; }
     var busy = isBusyState(S.art && S.art.state) || S.restoringHistory;
     // Polling repaints every second or so while a picture is made: only rebuild when something changed,
     // so a hovered thumbnail keeps its preview.
-    var sig = JSON.stringify([S.takeId, busy, items.map(function (it) { return it.url; }), uploads.map(function (it) { return it.url; })]);
+    var sig = JSON.stringify([S.takeId, busy, filter, unusedVideo, items.map(function (it) { return it.url; }), uploads.map(function (it) { return it.url + ':' + (it.take_id || '') + ':' + (it.kind || ''); })]);
     if (sig === S.histSig && strip.childElementCount) { return; }
     S.histSig = sig;
     hideHistPeek();
@@ -2616,6 +2640,70 @@
     }
     var max = (S.art && S.art.history_max) || 12;
     var itemTitle = busy ? t('Wait until the new picture is made') : t('Restore this cover');
+    function upCardHtml(it) {
+      return '<div class="art-hist-item" data-up-use="' + escHtml(it.id) + '" data-peek="' + escHtml(it.url) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(busy ? t('Wait until the new picture is made') : (it.name ? it.name + ': ' : '') + t('Use as this cover')) + '">' +
+        '<img src="' + escHtml(it.thumb) + '" alt="' + escHtml(t('Uploaded picture')) + '" loading="lazy">' +
+        '<div class="art-hist-actions">' +
+          '<button type="button" class="art-hist-del" data-up-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from uploads')) + '">&times;</button>' +
+        '</div>' +
+      '</div>';
+    }
+    function groupedUploadsHtml(list) {
+      var order = [], byKey = {};
+      list.forEach(function (it) {
+        var key = it.take_id === S.takeId ? '__cur__' : (it.take_id || '__shared__');
+        if (!byKey[key]) {
+          var lbl = key === '__cur__' ? t('This take') : (key === '__shared__' ? t('Shared') : (it.take_title || t('Other take')));
+          byKey[key] = { key: key, label: lbl, items: [] };
+          order.push(key);
+        }
+        byKey[key].items.push(it);
+      });
+      // Put This take first, then other takes, then Shared
+      order.sort(function (a, b) {
+        if (a === '__cur__') { return -1; }
+        if (b === '__cur__') { return 1; }
+        if (a === '__shared__') { return 1; }
+        if (b === '__shared__') { return -1; }
+        return 0;
+      });
+      if (order.length <= 1) {
+        return '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' + list.map(upCardHtml).join('') + '</div>';
+      }
+      return '<div class="art-history-list art-up-grouped' + (busy ? ' is-busy' : '') + '">' +
+        order.map(function (k) {
+          var g = byKey[k];
+          return '<div class="art-up-group">' +
+            '<span class="art-up-group-label" title="' + escHtml(g.label) + '">' + escHtml(g.label) + '</span>' +
+            '<div class="art-up-group-row">' + g.items.map(upCardHtml).join('') + '</div>' +
+          '</div>';
+        }).join('') +
+      '</div>';
+    }
+    var visibleUploads = filter === 'take' ? thisTakeUploads : (filter === 'video' ? videoStills : userUploads);
+    var uploadsBodyHtml = !uploads.length ? '' : (
+      '<div class="art-history-head art-up-head">' +
+        '<span>' + escHtml(t('Uploads')) + '</span>' +
+        '<div class="art-up-tabs">' +
+          '<button type="button" class="art-up-tab' + (filter === 'take' ? ' on' : '') + '" data-up-filter="take">' +
+            escHtml(t('This take ({n})', { n: thisTakeUploads.length })) + '</button>' +
+          '<button type="button" class="art-up-tab' + (filter === 'all' ? ' on' : '') + '" data-up-filter="all">' +
+            escHtml(t('All takes ({n})', { n: userUploads.length })) + '</button>' +
+          (videoStills.length ? '<button type="button" class="art-up-tab' + (filter === 'video' ? ' on' : '') + '" data-up-filter="video">' +
+            escHtml(t('Video stills ({n})', { n: videoStills.length })) + '</button>' : '') +
+        '</div>' +
+        (unusedVideo > 0 ? '<button type="button" class="link art-up-prune" id="art-up-prune" title="' +
+          escHtml(t('Delete auto-generated keyframes and angles that are no longer used by any take')) + '">' +
+          escHtml(t('Clean up unused ({n})', { n: unusedVideo })) + '</button>' : '') +
+      '</div>' +
+      (visibleUploads.length
+        ? (filter === 'take'
+            ? '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' + visibleUploads.map(upCardHtml).join('') + '</div>'
+            : groupedUploadsHtml(visibleUploads))
+        : '<div class="art-up-empty">' + escHtml(filter === 'take'
+            ? t('No uploads for this take yet. Switch to All takes to reuse from another take.')
+            : t('No images in this view.')) + '</div>')
+    );
     strip.classList.remove('hidden');
     strip.innerHTML = (!items.length ? '' :
       '<div class="art-history-head" title="' + escHtml(t('Up to {max} previous covers are kept. When there are more, the oldest goes.', { max: max })) + '">' +
@@ -2631,22 +2719,19 @@
             '</div>' +
           '</div>';
         }).join('') +
-      '</div>') +
-      (!uploads.length ? '' :
-      '<div class="art-history-head" title="' + escHtml(t('Every picture uploaded, for any take')) + '">' +
-        '<span>' + escHtml(t('Uploads ({n})', { n: uploads.length })) + '</span>' +
-      '</div>' +
-      '<div class="art-history-list' + (busy ? ' is-busy' : '') + '">' +
-        uploads.map(function (it) {
-          return '<div class="art-hist-item" data-up-use="' + escHtml(it.id) + '" data-peek="' + escHtml(it.url) + '" role="button" tabindex="0" aria-disabled="' + (busy ? 'true' : 'false') + '" title="' + escHtml(busy ? t('Wait until the new picture is made') : (it.name ? it.name + ': ' : '') + t('Use as this cover')) + '">' +
-            '<img src="' + escHtml(it.thumb) + '" alt="' + escHtml(t('Uploaded picture')) + '" loading="lazy">' +
-            '<div class="art-hist-actions">' +
-              '<button type="button" class="art-hist-del" data-up-del="' + escHtml(it.id) + '" title="' + escHtml(t('Remove from uploads')) + '">&times;</button>' +
-            '</div>' +
-          '</div>';
-        }).join('') +
-      '</div>');
+      '</div>') + uploadsBodyHtml;
 
+    strip.querySelectorAll('[data-up-filter]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        S.uploadsFilter = this.dataset.upFilter || 'take';
+        S.histSig = '';
+        paintHistory();
+      });
+    });
+    var pruneBtn = strip.querySelector('#art-up-prune');
+    if (pruneBtn) {
+      pruneBtn.addEventListener('click', handlePruneUploads);
+    }
     strip.querySelectorAll('[data-up-use]').forEach(function (b) {
       b.addEventListener('click', function () { handleUseUpload(this.dataset.upUse); });
       b.addEventListener('keydown', function (e) {

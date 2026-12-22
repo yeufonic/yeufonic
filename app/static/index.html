@@ -741,6 +741,8 @@
     <section class="storage-section">
       <h3>Where the space is</h3>
       <div id="storage-areas"></div>
+      <h4>Videos</h4>
+      <div id="storage-videos"></div>
       <h4>Corpora</h4>
       <div id="storage-corpora"></div>
     </section>
@@ -1931,6 +1933,7 @@
 
 <div id="visualizer-modal" class="visualizer-modal hidden" role="dialog" aria-modal="true" aria-label="Visualizer">
   <canvas id="visualizer-canvas" class="visualizer-canvas"></canvas>
+  <video id="vis-video" class="vis-video hidden" muted playsinline preload="auto"></video>
   <div id="vis-art-aura" class="vis-art-aura hidden"></div>
   
   <div class="vis-ui-container">
@@ -1952,6 +1955,7 @@
         <button type="button" class="vis-mode-btn" data-mode="bars">Bars</button>
         <button type="button" class="vis-mode-btn" data-mode="karaoke" title="Sing-along karaoke lyrics">Karaoke</button>
         <button type="button" class="vis-mode-btn" data-mode="artwork" title="The take's picture, full size">Artwork</button>
+        <button type="button" id="vis-mode-video" class="vis-mode-btn hidden" data-mode="video" title="Play this take's rendered music video">Video</button>
         <button type="button" class="vis-mode-btn" data-mode="none" title="The take's picture, still">None</button>
       </div>
 

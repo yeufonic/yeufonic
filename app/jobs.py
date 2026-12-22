@@ -749,11 +749,17 @@ async def gemma_text(owner: str, prompt: str, max_length: int = 1024, temperatur
             "sampling_mode.seed": int(time.time()) % 2 ** 31}},
         "3": {"class_type": "PreviewAny", "inputs": {"source": ["2", 0]}},
     }
+    uploaded_img = ""
     if image is not None:
-        graph["4"] = {"class_type": "LoadImage", "inputs": {"image": await _upload(image, f"gemma-{owner}-{uuid.uuid4().hex[:8]}.png")}}
+        uploaded_img = await _upload(image, f"gemma-{owner}-{uuid.uuid4().hex[:8]}.png")
+        graph["4"] = {"class_type": "LoadImage", "inputs": {"image": uploaded_img}}
         graph["2"]["inputs"]["image"] = ["4", 0]
-    job = await _run_graph("art", owner, graph)
-    return extract_text_output(job, "TextGenerate", "PreviewAny") or ""
+    try:
+        job = await _run_graph("art", owner, graph)
+        return extract_text_output(job, "TextGenerate", "PreviewAny") or ""
+    finally:
+        if uploaded_img:
+            _drop_engine_inputs(uploaded_img)
 
 
 # The pictures read what the engine has (FLUX.2 klein or not) from the engine client held here.
@@ -1940,6 +1946,20 @@ def _drop_engine_output(item: dict) -> None:
             log.warning("could not remove the engine's copy %s: %s", path, exc)
 
 
+def _drop_engine_inputs(*patterns: str) -> None:
+    """Remove temporary files uploaded to ENGINE_INPUT_DIR once a job no longer needs them."""
+    root = config.ENGINE_INPUT_DIR
+    if not root or not root.is_dir():
+        return
+    for pat in patterns:
+        if not pat:
+            continue
+        for p in root.glob(pat):
+            if inside(p, root) and p.is_file():
+                with contextlib.suppress(OSError):
+                    p.unlink()
+
+
 async def cancel_take(take: dict) -> None:
     """Stop a take's job, queued or running.  A queued job is skipped when the
     worker reaches it, because its status is no longer 'queued'."""
@@ -2594,14 +2614,221 @@ def can_ltx_latent_cache() -> bool:
     return bool((getattr(ENGINE, "options", None) or {}).get("ltx_latent_cache"))
 
 
+def can_ltx_clip_frames() -> bool:
+    """Whether the engine supports YeufonicLoadClipFrames for 9-frame momentum-preserving chained continuations."""
+    return bool((getattr(ENGINE, "options", None) or {}).get("ltx_clip_frames"))
+
+
 def _norm_ltx_quality(q: str | None) -> str:
     if q in ("draft", "fast"):
         return "draft"
     return "standard"
 
 
-async def generate_portrait_to_pool(prompt: str) -> tuple[str, str]:
-    """Draw a singer portrait directly into the shared uploads pool (never touching any take's album cover).
+FLUX2_REF_SIZES = {"square": (1024, 1024), "landscape": (1152, 640), "vertical": (640, 1152)}
+
+
+async def _draw_with_refs_on_engine(tag: str, description: str, uploaded_refs: list[str],
+                                    width: int = 1024, height: int = 1024,
+                                    seed: int | None = None) -> tuple[bytes, str]:
+    """Draw a reference-anchored still via FLUX.2 Klein ReferenceLatent when available (preserving face/attire
+    and/or surroundings across shots), falling back to the standard local or external drawer otherwise."""
+    used_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2**31
+    if artwork.flux2_ref_ready():
+        graph = artwork.reference_picture_graph(
+            description, uploaded_refs, used_seed, f"yeufonic/ref-{tag}", width=width, height=height
+        )
+        job = await _run_graph("art", tag, graph)
+        item = next((out["images"][0] for out in _outputs_of(job, ("SaveImage",)) if out.get("images")), None)
+        if not item:
+            raise RuntimeError("the engine drew no picture")
+        config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+        dest = config.WORK_DIR / f"ref-{tag}.png"
+        try:
+            await ENGINE.download(item, dest)
+            data = await asyncio.to_thread(dest.read_bytes)
+        finally:
+            dest.unlink(missing_ok=True)
+            _drop_engine_output(item)
+        pair = artwork.flux2_ref_files()
+        painter = "FLUX.2 Klein 9B" if (pair and "9b" in pair[0].lower()) else "FLUX.2 Klein 4B"
+        return data, painter
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "local":
+        return await _draw_on_engine(tag, description, as_given=True, seed=used_seed), artwork.resolve_klein_name(None)
+    if drawer == "external":
+        return await artwork.draw(description, as_given=True), artwork.resolve_image_model(None)
+    raise RuntimeError("no image generator is set up yet")
+
+
+SINGER_ANGLE_SPECS = (
+    ("Medium-close",
+     "Reframe the exact same scene and subject from the reference image as a comfortable chest-up medium-close "
+     "camera shot with generous headroom above the head (not a tight extreme close-up). Keep the exact same person, "
+     "face, eyes, head, surface details, attire or bare skin, props, expression, colour grading, lighting, and exact "
+     "background environment from the reference image completely unchanged, adding no new features or accessories. "
+     "Only move the camera moderately closer with shallow depth of field."),
+    ("3/4 side",
+     "Reframe the exact same scene and subject from the reference image from a distinct three-quarter side camera "
+     "angle, waist-up framing with generous headroom, subject angled 30 degrees to the side while glancing toward "
+     "the camera. Keep the exact same person, face, eyes, head, surface details, attire or bare skin, props, "
+     "expression, colour grading, lighting, and exact background environment from the reference image completely "
+     "unchanged, adding no new features or accessories. Only move the camera to a side three-quarter angle."),
+    ("Wide angle",
+     "Reframe the exact same scene and subject from the reference image from a much wider environmental camera "
+     "distance showing full upper body and noticeably more of the exact same room or surroundings on both sides and "
+     "above. Keep the exact same person, face, eyes, head, surface details, attire or bare skin, props, expression, "
+     "colour grading, lighting, and exact background environment from the reference image completely unchanged, "
+     "adding no new features or accessories. Only pull the camera well back."),
+)
+
+
+async def generate_singer_angles(take_id: str, singer_spec: str = "", place_hint: str = "",
+                                 looks_hint: str = "", fmt: str = "square") -> tuple[list[str], str]:
+    """Generate 3 consistent companion camera angles anchored purely to the selected singer portrait via FLUX.2 Klein
+    ReferenceLatent so verses, choruses and bridges cut between real camera setups without changing the singer or
+    overriding their actual portrait with stale cover/place text."""
+    if songs_in_flight() or any(j.get("state") == "running" for j in animation.JOBS.values()):
+        raise RuntimeError("the GPU is busy right now: wait until the current job finishes")
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "none" and not artwork.flux2_ref_ready():
+        raise RuntimeError("no image generator is set up yet")
+    settings = animation.load_settings(take_id)
+    if singer_spec:
+        settings = animation.clean_settings({**settings, "ltx_singer": singer_spec})
+    src = animation.singer_picture(take_id, settings)
+    if not src.is_file():
+        raise RuntimeError("pick or draw a singer portrait first")
+    w, h = FLUX2_REF_SIZES.get(fmt, (1024, 1024))
+    token = os.urandom(4).hex()
+    uploaded_refs: list[str] = []
+    if artwork.flux2_ref_ready():
+        uploaded_refs.append(await _upload(src, f"ang-{token}-ref.png"))
+    # Only fall back to text hints when ReferenceLatent is unavailable; with a reference latent, stale Looks or
+    # cover-derived Place text contradicts the portrait (e.g. moving an indoor portrait into a desert or adding clothes).
+    fallback_tail = ""
+    if not uploaded_refs:
+        if looks_hint and looks_hint.strip():
+            fallback_tail += f" Subject details: {looks_hint.strip()[:260]}."
+        if place_hint and place_hint.strip():
+            fallback_tail += f" Same surroundings: {place_hint.strip()[:260]}."
+    angles: list[str] = []
+    painter = "FLUX.2 Klein"
+    base_seed = int(time.time() * 1000) % 2**30
+    try:
+        for idx, (label, tmpl) in enumerate(SINGER_ANGLE_SPECS):
+            prompt = f"{tmpl}{fallback_tail}"
+            png, painter = await _draw_with_refs_on_engine(
+                f"ang-{token}-{idx}", prompt, uploaded_refs, width=w, height=h, seed=base_seed + idx * 17
+            )
+            pool_id = artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle")
+            angles.append(f"u:{pool_id}")
+    finally:
+        _drop_engine_inputs(f"ang-{token}-*")
+    # Persist new angles immediately so replaced orphan angles for this take can be pruned cleanly.
+    cur_settings = animation.load_settings(take_id)
+    if singer_spec:
+        cur_settings["ltx_singer"] = singer_spec
+    cur_settings["ltx_singer_angles"] = angles
+    animation.save_settings(take_id, cur_settings)
+    pruned = artwork.prune_pool_unused(take_id=take_id, kinds=("angle",),
+                                       exclude={a[2:] for a in angles if a.startswith("u:")})
+    log.info("Generated %d consistent singer angles for take %s with %s (pruned %d replaced)",
+             len(angles), take_id, painter, pruned)
+    return angles, painter
+
+
+async def generate_section_keyframes(take_id: str, sections_list: list[dict[str, Any]],
+                                     place_hint: str = "", looks_hint: str = "", singer_spec: str = "",
+                                     who: str = "place", fmt: str = "square") -> tuple[dict[str, str], str]:
+    """Generate fresh, distinct narrative keyframe stills for one or more storyboard sections via FLUX.2 Klein
+    text-to-image unified by Line 1's shared visual style/palette/lighting (never spatial-cloning the album cover)."""
+    if songs_in_flight() or any(j.get("state") == "running" for j in animation.JOBS.values()):
+        raise RuntimeError("the GPU is busy right now: wait until the current job finishes")
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "none" and not artwork.flux2_ref_ready():
+        raise RuntimeError("no image generator is set up yet")
+    if not sections_list:
+        raise RuntimeError("no sections provided for keyframe generation")
+    w, h = FLUX2_REF_SIZES.get(fmt, (1024, 1024))
+    token = os.urandom(4).hex()
+
+    style_clean = animation.sanitize_signage(
+        re.sub(r"^\s*Line\s+\d+\s*:\s*", "", " ".join(str(place_hint or "").split()), flags=re.I)[:360]
+    )
+    looks_clean = " ".join(str(looks_hint or "").split())[:220]
+    who_rule = {
+        "place": "There are no people in the frame.",
+        "singer": "If the singer appears in the shot, show them from behind, in silhouette, or from a wide distance "
+                  "within the scene, never looking at the camera.",
+        "people": "Any people visible are seen from behind, in silhouette, at a distance, or close-up hands/feet, "
+                  "never facing the camera.",
+    }.get(who, "There are no people facing the camera.")
+
+    out: dict[str, str] = {}
+    painter = "FLUX.2 Klein"
+    base_seed = int(time.time() * 1000) % 2**30
+    for idx, item in enumerate(sections_list[:20]):
+        cue = str(item.get("cue") or "").strip().lower()
+        if not cue:
+            continue
+        sec_text = animation.sanitize_signage(" ".join(str(item.get("text") or "").split())[:520])
+        words = " ".join(str(item.get("words") or "").split())[:180]
+        body = sec_text or (f'Atmospheric cinematic scene capturing the spirit of: "{words}".' if words else style_clean)
+        if not body:
+            body = "A cinematic narrative film still."
+        is_stylized = bool(re.search(
+            r"\b(?:illustrat|animat|cartoon|comic|anime|cel[- ]shad|hand[- ]drawn|graphic novel|paint(?:ing|erly)|watercolor|inked)\b",
+            f"{style_clean} {body}", re.I,
+        ))
+        opener = (
+            "Visual keyframe matching the exact illustration or animation art style of the shared world."
+            if is_stylized else
+            "Cinematic 35mm film still, realistic unretouched photography, natural depth of field."
+        )
+        parts = [
+            opener,
+            body if body.endswith((".", "!", "?")) else body + ".",
+        ]
+        if style_clean and style_clean.lower() not in body.lower():
+            parts.append(f"Shared film look, palette and atmosphere: {style_clean}.")
+        if words and not sec_text:
+            parts.append(f'Visual mood inspired by the lyric: "{words}".')
+        if who == "singer" and looks_clean and animation.PEOPLE_RE.search(body):
+            parts.append(f"If the singer appears, match their appearance and attire ({looks_clean}) seen from behind or at a distance.")
+        parts.append(who_rule)
+        parts.append("Bare unlabeled architectural surfaces, plain unbranded walls and vehicles, abstract glowing light fixtures with clean blank surfaces and softly out-of-focus background.")
+        prompt = " ".join(parts)
+        png, painter = await _draw_with_refs_on_engine(
+            f"kf-{token}-{idx}", prompt, [], width=w, height=h, seed=base_seed + idx * 29
+        )
+        pool_id = artwork.add_to_pool(png, name=f"Keyframe · {cue}", take_id=take_id, kind="keyframe")
+        out[cue] = f"u:{pool_id}"
+    if out:
+        cur_settings = animation.load_settings(take_id)
+        merged_pics = {**(cur_settings.get("ltx_section_pics") or {}), **out}
+        cur_settings["ltx_section_pics"] = merged_pics
+        board = dict(cur_settings.get("ltx_board") or {})
+        if board:
+            secs = dict(board.get("sections") or {})
+            for cue, ref in out.items():
+                sec_entry = dict(secs.get(cue) or {"text": "", "camera": "auto", "new": False})
+                sec_entry["picture"] = ref
+                secs[cue] = sec_entry
+            board["sections"] = secs
+            cur_settings["ltx_board"] = board
+        animation.save_settings(take_id, cur_settings)
+        pruned = artwork.prune_pool_unused(take_id=take_id, kinds=("keyframe",),
+                                           exclude={v[2:] for v in out.values() if v.startswith("u:")})
+    else:
+        pruned = 0
+    log.info("Generated %d narrative section keyframe(s) for take %s with %s (pruned %d replaced)",
+             len(out), take_id, painter, pruned)
+    return out, painter
+
+
+async def generate_portrait_to_pool(prompt: str, *, take_id: str = "", kind: str = "portrait") -> tuple[str, str]:
+    """Draw a singer portrait or scene still directly into the shared uploads pool (never touching any take's cover).
     Uses the configured local FLUX/FIBO drawer or external image drawer."""
     clean_prompt = " ".join(str(prompt or "").split())[:1500]
     if not clean_prompt:
@@ -2618,8 +2845,8 @@ async def generate_portrait_to_pool(prompt: str) -> tuple[str, str]:
     else:
         drawn = await artwork.draw(clean_prompt, as_given=True)
         painter = artwork.resolve_image_model(None)
-    pool_id = artwork.add_to_pool(drawn, name=clean_prompt[:60])
-    log.info("Generated singer portrait %s with %s", pool_id, painter)
+    pool_id = artwork.add_to_pool(drawn, name=clean_prompt[:60], take_id=take_id, kind=kind)
+    log.info("Generated pool image %s (%s) with %s", pool_id, kind, painter)
     return pool_id, painter
 
 
@@ -2844,6 +3071,27 @@ async def _batch_encode_ltx_conds(plan: list[dict], todo_indices: list[int], tok
         return {}
 
 
+def _extract_clip_tail(clip_path: Path, count: int, w: int, h: int, dest: Path) -> bool:
+    """Extract the exact last `count` frames of `clip_path` into a short high-quality mp4 so the next chained LTX
+    shot inherits true 3D velocity and direction instead of reversing motion from a single static end frame."""
+    if count <= 1 or not clip_path.is_file():
+        return False
+    total = _probe_video_frames(clip_path, 0)
+    if total < count:
+        return False
+    start_idx = max(0, total - count)
+    res = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_path),
+         "-vf", f"trim=start_frame={start_idx},setpts=PTS-STARTPTS,"
+                f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={w}:{h}:(iw-ow)/2:(ih-oh)/2",
+         "-frames:v", str(count), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
+         "-pix_fmt", "yuv420p", "-an", str(dest)],
+        capture_output=True, timeout=60,
+    )
+    return res.returncode == 0 and dest.is_file() and dest.stat().st_size > 0
+
+
 def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path) -> None:
     """Join completed LTX part clips (with exact xfade transitions on scene cuts when requested, or fast concat for
     hard cuts) and scale to target output size with zero A/V drift."""
@@ -2852,7 +3100,8 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
         cmd += ["-i", str(c)]
 
     has_xfade = any(
-        i > 0 and (plan[i].get("transition") or "cut") != "cut" and int(plan[i].get("overlap") or 0) >= 2
+        i > 0 and plan[i].get("new", True) and (plan[i].get("transition") or "cut") != "cut"
+        and int(plan[i].get("overlap") or 0) >= 2
         for i in range(len(clips))
     )
     fps = animation.LTX_FPS
@@ -2860,7 +3109,8 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
     if not has_xfade or len(clips) == 1:
         chains = []
         for i in range(len(clips)):
-            trim = "" if plan[i].get("new", True) else "trim=start_frame=1,"
+            trim_n = 0 if plan[i].get("new", True) else max(1, int(plan[i].get("overlap") or 1))
+            trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
             chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
         joined = "".join(f"[v{i}]" for i in range(len(clips)))
         graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
@@ -2869,7 +3119,8 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
         chains = []
         frame_counts = [_probe_video_frames(c, int(plan[i].get("frames") or 1)) for i, c in enumerate(clips)]
         for i in range(len(clips)):
-            trim = "" if plan[i].get("new", True) else "trim=start_frame=1,"
+            trim_n = 0 if plan[i].get("new", True) else max(1, int(plan[i].get("overlap") or 1))
+            trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
             chains.append(
                 f"[{i}:v]{trim}setpts=PTS-STARTPTS,scale={out_w}:{out_h}:flags=lanczos,setsar=1,"
                 f"fps={fps},format=yuv420p,settb=1/{fps}[v{i}]"
@@ -2878,10 +3129,11 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
         # (ffmpeg's concat filter drops stream frame rate to 1/0, which xfade rejects).
         scenes: list[dict] = [{"indices": [0], "frames": frame_counts[0], "transition": "cut", "overlap": 0}]
         for i in range(1, len(clips)):
-            clip_f = frame_counts[i] - (0 if plan[i].get("new", True) else 1)
+            trim_n = 0 if plan[i].get("new", True) else max(1, int(plan[i].get("overlap") or 1))
+            clip_f = frame_counts[i] - trim_n
             ov = int(plan[i].get("overlap") or 0)
             tr = plan[i].get("transition") or "cut"
-            if tr != "cut" and ov >= 2 and clip_f > ov + 2:
+            if plan[i].get("new", True) and tr != "cut" and ov >= 2 and clip_f > ov + 2:
                 scenes.append({"indices": [i], "frames": clip_f, "transition": tr, "overlap": ov})
             else:
                 scenes[-1]["indices"].append(i)
@@ -2932,12 +3184,31 @@ def _concat_ltx_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: in
         raise RuntimeError(f"could not join the video clips ({head})")
 
 
-async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h: int, work: Path, tag: str) -> str:
-    """Crop the singer picture, an earlier cover, or the cover to (w, h) and upload to the engine."""
+async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h: int, work: Path, tag: str,
+                               pdir: Path | None = None) -> str:
+    """Crop a singer portrait/angle, section keyframe, private per-shot still, earlier cover, or the cover to (w, h)
+    and upload to the engine."""
     out = work / f"{tag}.png"
-    src = animation.singer_picture(take_id, settings) if pic_spec == "singer" else \
-        animation.picture_for_cue(take_id, None if pic_spec == "none" else pic_spec)
-    top = "(ih-oh)/3" if pic_spec == "singer" else "(ih-oh)/2"
+    is_singer = False
+    if pic_spec == "singer":
+        src = animation.singer_picture(take_id, settings)
+        is_singer = True
+    elif isinstance(pic_spec, str) and pic_spec.startswith("singer:"):
+        angles = animation.singer_angle_pictures(take_id, settings)
+        try:
+            aidx = int(pic_spec.split(":", 1)[1])
+        except ValueError:
+            aidx = 0
+        src = angles[aidx % len(angles)] if angles else animation.singer_picture(take_id, settings)
+        is_singer = True
+    elif isinstance(pic_spec, str) and pic_spec.startswith("part:") and pdir is not None:
+        cand = pdir / Path(pic_spec[5:]).name
+        src = cand if cand.is_file() else animation.picture_for_cue(take_id, None)
+    elif isinstance(pic_spec, str) and (pic_spec == "cover" or pic_spec.startswith("u:") or artwork.HISTORY_ID_RE.match(pic_spec)):
+        src = animation.resolve_picture_spec(take_id, pic_spec)
+    else:
+        src = animation.picture_for_cue(take_id, None if pic_spec == "none" else pic_spec)
+    top = "(ih-oh)/5" if is_singer else "(ih-oh)/2"
     await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
                                              f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
                                              f"crop={w}:{h}:(iw-ow)/2:{top}",
@@ -2945,8 +3216,256 @@ async def _crop_upload_picture(take_id: str, settings: dict, pic_spec, w: int, h
     return await _upload(out, f"{tag}.png")
 
 
+async def direct_ltx_cuts(take_id: str, settings: dict, plan: list[dict[str, Any]],
+                          title: str = "", style: str = "") -> tuple[dict[str, dict[str, Any]], str]:
+    """Ask Gemma (or external LLM) to choose SINGER / CUTAWAY / HOLD for every sung shot in `plan` based on the
+    lyrics and narrative flow. Returns (director_cuts_map, writer_name)."""
+    cutaways = settings.get("ltx_cutaways")
+    if cutaways not in ("some", "many"):
+        return {}, ""
+    sung_indices = {i for i, p in enumerate(plan) if p.get("sung")}
+    if len(sung_indices) < 2:
+        return {}, ""
+    gemma_ok = artwork.gemma_ready()
+    ext_ok = llm.is_external_enabled()
+    if not gemma_ok and not ext_ok:
+        raise RuntimeError("Gemma (Lyric drafts install option) or an external LLM is required to direct cuts")
+    board = settings.get("ltx_board") or {}
+    style_world = re.sub(r"^\s*Line\s+\d+\s*:\s*", "", " ".join(str(board.get("place") or "").split()), flags=re.I)[:260]
+    shots = [{
+        "index": i,
+        "section_cue": p.get("section_cue") or "",
+        "at": p.get("at", 0.0),
+        "until": p.get("until", 0.0),
+        "sung": p.get("sung") or "",
+    } for i, p in enumerate(plan)]
+    section_of = {i: str(p.get("section_cue") or "") for i, p in enumerate(plan)}
+    req = llm.director_cuts_request(title, style, shots, cutaways=cutaways, style_world=style_world)
+    if gemma_ok:
+        if songs_in_flight():
+            raise RuntimeError("a song is being made right now: wait for it to finish")
+        reply = await gemma_text(take_id, req, max_length=1024, temperature=0.85)
+        writer = "Gemma"
+    else:
+        reply = await llm.video_storyline(req)
+        writer = "external LLM"
+    parsed = llm.parse_director_cuts(reply, sung_indices, section_of, cutaways=cutaways)
+    if not parsed:
+        raise RuntimeError("the editor reply did not produce a usable cut list; try again")
+    return parsed, writer
+
+
+async def _auto_direct_ltx_shots(take: dict, name: str, state: dict, settings: dict, pdir: Path,
+                                 token: str, job: dict) -> None:
+    """Expand cutaways, 2-line continuous scene holds, and multi-shot instrumental stretches into unique,
+    lyric-grounded per-shot visual beats via Gemma (or external LLM), then auto-draw private FLUX.2 Klein stills
+    for fresh shots stored in `pdir` (never cluttering uploads) before LTX-2.5 loads."""
+    take_id, job_id = take["id"], job["id"]
+    plan = state["parts"]
+    board = settings.get("ltx_board") or {}
+    board_secs = board.get("sections") if isinstance(board.get("sections"), dict) else {}
+    raw_place = (board.get("place") or "").strip()
+    if not raw_place:
+        raw_place = (animation.parse_cues(settings.get("ltx_prompt") or "", [])[0] or "").splitlines()[0].strip() if (settings.get("ltx_prompt") or "").strip() else ""
+    if not raw_place:
+        raw_place = animation.ltx_prompt(take_id, {}).split("\n")[0].strip()
+    style_world = re.sub(r"^\s*Line\s+\d+\s*:\s*", "", " ".join(raw_place.split()), flags=re.I)[:360]
+    who = animation.story_shots_of(settings.get("ltx_prompt") or "") or (board.get("who") if board.get("who") in animation.STORY_WHO else "") or "place"
+    looks = " ".join(str((board.get("looks") or animation.singer_of(settings.get("ltx_prompt") or "") or "")).split())[:220]
+
+    # Classify every story/cutaway shot:
+    # - Fresh fixed shots (already have a dedicated keyframe or custom prompt): context only ([ALREADY FILMED]).
+    # - Fresh open shots: need their own unique lyric-grounded visual beat + private FLUX.2 still ([WRITE NEW]).
+    # - Chained holds (away OR story with new=False): need a continuous evolution prompt ([CONTINUES SHOT N])
+    #   so multi-clip unbroken takes keep evolving smoothly without drawing a redundant still.
+    shot_specs: list[dict[str, Any]] = []
+    target_indices: list[int] = []
+    for p in plan:
+        cam = p.get("camera")
+        if cam not in ("story", "away"):
+            continue
+        idx = int(p["index"])
+        is_cont = (not p.get("new") and idx > 0 and plan[idx - 1].get("camera") in ("away", "story"))
+        if not p.get("new") and not is_cont:
+            continue
+        sec_cue = str(p.get("section_cue") or "").strip().lower()
+        sec_idea = str((board_secs.get(sec_cue) or {}).get("text") or "").strip() if isinstance(board_secs.get(sec_cue), dict) else ""
+        pic = p.get("picture")
+        has_fixed_pic = isinstance(pic, str) and pic not in ("", "none", "singer") and not pic.startswith("part:")
+        is_fixed = bool(p.get("custom_prompt") or (not is_cont and (has_fixed_pic or (idx == 0 and pic is None))))
+        shot_specs.append({
+            "index": idx,
+            "section_cue": sec_cue,
+            "camera": cam,
+            "at": p["at"],
+            "until": p["until"],
+            "sung": p.get("sung") or "",
+            "seed_idea": sec_idea or p.get("prompt") or "",
+            "fixed": is_fixed,
+            "continues": (idx - 1) if (is_cont and not is_fixed) else None,
+        })
+        if not is_fixed:
+            target_indices.append(idx)
+
+    if not target_indices:
+        state["shots_directed"] = True
+        animation.save_parts_plan(take_id, name, state)
+        return
+
+    # Phase 1: Per-shot LLM directing (batches of up to 18 open shots; never split a [CONTINUES SHOT N] from N).
+    undirected = [i for i in target_indices if not plan[i].get("shot_directed")]
+    gemma_ok = artwork.gemma_ready()
+    ext_ok = llm.is_external_enabled()
+    if undirected and (gemma_ok or ext_ok):
+        job["stage"] = f"Directing {len(undirected)} unique shots"
+        job["progress"] = 0.02
+        prior_context: list[str] = []
+        directed_total = 0
+        chunk: list[dict[str, Any]] = []
+        chunk_new = 0
+        chunks: list[list[dict[str, Any]]] = []
+        for sp_pos, sp in enumerate(shot_specs):
+            if not sp["fixed"] and sp["index"] not in undirected:
+                prior_context.append(f"SHOT {sp['index']}: {plan[sp['index']].get('shot_text') or plan[sp['index']]['prompt'][:140]}")
+                continue
+            chunk.append(sp)
+            if not sp["fixed"]:
+                chunk_new += 1
+                next_continues_here = (
+                    sp_pos + 1 < len(shot_specs)
+                    and shot_specs[sp_pos + 1].get("continues") == sp["index"]
+                )
+                if chunk_new >= 18 and not next_continues_here:
+                    chunks.append(chunk)
+                    chunk = []
+                    chunk_new = 0
+        if chunk and any(not x["fixed"] for x in chunk):
+            chunks.append(chunk)
+
+        for b_idx, batch in enumerate(chunks):
+            if job_id in CANCELLED:
+                raise RuntimeError("cancelled")
+            allowed = {int(x["index"]) for x in batch if not x["fixed"]}
+            req = llm.shot_director_request(
+                style_world, take.get("title") or "", take.get("style") or "",
+                batch, who=who, looks=looks, prior_context=prior_context,
+            )
+            try:
+                if gemma_ok:
+                    reply = await gemma_text(take_id, req, max_length=2400, temperature=0.82)
+                else:
+                    reply = await llm.video_storyline(req)
+                parsed = llm.parse_shot_director(reply, allowed)
+            except Exception as exc:  # noqa: BLE001
+                if job_id in CANCELLED or "cancelled" in str(exc).lower():
+                    raise
+                log.warning("animation %s: per-shot director batch %d failed (%s), continuing", job_id, b_idx + 1, exc)
+                parsed = {}
+            for idx, desc in parsed.items():
+                plan[idx]["shot_text"] = desc
+                plan[idx]["shot_directed"] = True
+                plan[idx]["prompt"] = animation.story_prompt(desc, plan[idx]["camera"] == "away", who)
+                plan[idx]["enhanced"] = ""
+                prior_context.append(f"SHOT {idx}: {desc[:160]}")
+                directed_total += 1
+            animation.save_parts_plan(take_id, name, state)
+        # Propagate each previous shot's prompt to any undirected immediately chained continuation (story or away),
+        # adding an explicit forward-motion continuation cue so LTX keeps momentum instead of restarting or reversing.
+        cont_prefix = "Continuing smoothly from the previous moment in the exact same direction of motion without cutting or reversing. "
+        for i in range(1, len(plan)):
+            if (not plan[i].get("new") and not plan[i].get("custom_prompt")
+                    and not plan[i].get("shot_directed")
+                    and plan[i].get("camera") in ("story", "away")):
+                base_p = plan[i - 1]["prompt"] if plan[i - 1].get("shot_directed") else plan[i]["prompt"]
+                if not base_p.startswith(cont_prefix):
+                    plan[i]["prompt"] = cont_prefix + base_p
+                else:
+                    plan[i]["prompt"] = base_p
+                plan[i]["enhanced"] = ""
+        animation.save_parts_plan(take_id, name, state)
+        log.info("animation %s: directed %d/%d unique story/cutaway shots", job_id, directed_total, len(undirected))
+        if gemma_ok:
+            with contextlib.suppress(Exception):
+                await ENGINE.free()
+
+    # Phase 2 (Option A): Auto-draw private FLUX.2 Klein stills ONLY for fresh open shots (new=True) inside `pdir`.
+    # Chained continuous holds (new=False) start directly from the previous clip's rendered end frame.
+    still_targets = [
+        i for i in target_indices
+        if plan[i].get("new") and (
+            plan[i].get("picture") == "none" or (
+                isinstance(plan[i].get("picture"), str) and plan[i]["picture"].startswith("part:")
+                and not (pdir / Path(plan[i]["picture"][5:]).name).is_file()
+            )
+        )
+    ]
+    if still_targets and artwork.flux2_ref_ready():
+        pdir.mkdir(parents=True, exist_ok=True)
+        w_kf, h_kf = FLUX2_REF_SIZES.get(job["format"], (1024, 1024))
+        who_rule = {
+            "place": "There are no people in the frame.",
+            "singer": "If the singer appears in the shot, show them from behind, in silhouette, or from a wide distance "
+                      "within the scene, never looking at the camera.",
+            "people": "Any people visible are seen from behind, in silhouette, at a distance, or close-up hands/feet, "
+                      "never facing the camera.",
+        }.get(who, "There are no people facing the camera.")
+        drawn_count = 0
+        for pos, idx in enumerate(still_targets):
+            if job_id in CANCELLED:
+                raise RuntimeError("cancelled")
+            part = plan[idx]
+            job["stage"] = f"Drawing shot still {pos + 1} of {len(still_targets)}"
+            job["progress"] = round(0.02 + 0.03 * (pos / max(1, len(still_targets))), 3)
+            body = animation.sanitize_signage((part.get("shot_text") or "").strip() or (part.get("prompt") or "").strip())
+            clean_world = animation.sanitize_signage(style_world)
+            is_stylized = bool(re.search(
+                r"\b(?:illustrat|animat|cartoon|comic|anime|cel[- ]shad|hand[- ]drawn|graphic novel|paint(?:ing|erly)|watercolor|inked)\b",
+                f"{clean_world} {body}", re.I,
+            ))
+            opener = (
+                "Visual keyframe matching the exact illustration or animation art style of the shared world."
+                if is_stylized else
+                "Cinematic 35mm film still, realistic unretouched photography, natural depth of field."
+            )
+            parts_p = [
+                opener,
+                body if body.endswith((".", "!", "?")) else body + ".",
+            ]
+            if clean_world and clean_world.lower() not in body.lower():
+                parts_p.append(f"Shared film look, palette and atmosphere: {clean_world}.")
+            if who == "singer" and looks and animation.PEOPLE_RE.search(body):
+                parts_p.append(f"If the singer appears, match their appearance and attire ({looks}) seen from behind or at a distance.")
+            parts_p.append(who_rule)
+            parts_p.append("Bare unlabeled architectural surfaces, plain unbranded walls and vehicles, abstract glowing light fixtures with clean blank surfaces and softly out-of-focus background.")
+            kf_prompt = " ".join(parts_p)
+            try:
+                png, _ = await _draw_with_refs_on_engine(
+                    f"autokf-{token}-{idx}", kf_prompt, [], width=w_kf, height=h_kf,
+                    seed=int(part.get("seed") or (idx + 1)) % 2**30,
+                )
+                kf_name = f"p{idx:03d}-kf.png"
+                kf_dest = pdir / kf_name
+                kf_tmp = kf_dest.with_suffix(".part.png")
+                await asyncio.to_thread(kf_tmp.write_bytes, png)
+                kf_tmp.replace(kf_dest)
+                part["picture"] = f"part:{kf_name}"
+                drawn_count += 1
+                animation.save_parts_plan(take_id, name, state)
+            except Exception as exc:  # noqa: BLE001
+                if job_id in CANCELLED or "cancelled" in str(exc).lower():
+                    raise
+                log.warning("animation %s: auto-still for shot %d failed (%s), falling back to T2V", job_id, idx + 1, exc)
+        log.info("animation %s: drew %d/%d private per-shot stills in %s", job_id, drawn_count, len(still_targets), pdir.name)
+        with contextlib.suppress(Exception):
+            await ENGINE.free()
+
+    state["shots_directed"] = True
+    animation.save_parts_plan(take_id, name, state)
+
+
 async def _enhance_ltx_prompts(take_id: str, name: str, state: dict, settings: dict, w: int, h: int,
-                               work: Path, token: str, job: dict, indices: list[int] | None = None) -> None:
+                               work: Path, token: str, job: dict, indices: list[int] | None = None,
+                               pdir: Path | None = None) -> None:
     """Run Gemma prompt enhancement once upfront in a standalone 7.6 GB pass for story/cutaway shots, persist results
     to plan.json, and free Gemma from VRAM before loading LTX-2.5.  Singer shots intentionally skip Gemma rewriting:
     their hand-tuned lip-sync prompt stays sharper and avoids Gemma inventing conflicting ages/hair or cover text."""
@@ -2963,12 +3482,12 @@ async def _enhance_ltx_prompts(take_id: str, name: str, state: dict, settings: d
             raise RuntimeError("cancelled")
         part = plan[i]
         img_name = None
-        if part.get("picture") != "none":
+        if part.get("new") and part.get("picture") != "none":
             pic_key = str(part.get("picture") or "cover")
             if pic_key not in pic_cache:
                 pic_spec = None if pic_key == "cover" else part.get("picture")
                 pic_cache[pic_key] = await _crop_upload_picture(
-                    take_id, settings, pic_spec, w, h, work, f"ltx-{token}-enh-{len(pic_cache)}"
+                    take_id, settings, pic_spec, w, h, work, f"ltx-{token}-enh-{len(pic_cache)}", pdir=pdir
                 )
             img_name = pic_cache[pic_key]
         job["stage"] = f"Enhancing prompt {pos + 1} of {len(targets)}" if len(targets) > 1 else "Enhancing prompt"
@@ -3007,7 +3526,7 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
                                   w: int, h: int, job: dict, image_name: str | None,
                                   total_work: int, work_pos: int,
                                   quality: str = "standard", cond_name: str | None = None,
-                                  guide_image: str | None = None) -> Path:
+                                  guide_image: str | None = None, tail_video: str | None = None) -> Path:
     """Render one LTX shot clip, persist its exact raw mp4 + playable preview + end-frame + thumbnail, and update plan.json."""
     job_id = job["id"]
     part = state["parts"][idx]
@@ -3020,13 +3539,19 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
                                              "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
     audio = await _upload(wav, f"ltx-{token}-{idx}.wav")
     use_prompt = (part.get("enhanced") or "").strip() or part["prompt"]
-    words_only = part.get("picture") == "none" or not image_name
+    words_only = part.get("picture") == "none" or (not image_name and not tail_video)
     has_singer_pic = bool(settings.get("ltx_singer"))
-    if part.get("camera") == "singer":
+    if tail_video:
+        # Multi-frame motion-momentum tail: lock both prefix latent chunks tightly so moving objects/camera keep velocity.
+        img_strength = 0.95
+    elif part.get("camera") == "singer":
         if has_singer_pic:
             img_strength = 0.90 if part.get("new", True) else 0.85
         else:
             img_strength = 0.82 if not part.get("new", True) else 0.72
+    elif isinstance(part.get("picture"), str) and part.get("picture") not in ("", "none", "singer"):
+        # Per-section keyframe image: hold scene/world strongly at frame 0 while leaving headroom for lively LTX motion.
+        img_strength = 0.78
     else:
         img_strength = 0.72
     quality = _norm_ltx_quality(quality)
@@ -3038,7 +3563,7 @@ async def _render_single_ltx_part(take_id: str, name: str, state: dict, idx: int
     graph = animation.ltx_graph(image_name, audio, use_prompt, w, h, int(part["frames"]), int(part["seed"]),
                                 f"ltx-{token}-{idx}", strength=img_strength, words_only=words_only,
                                 quality=quality, cond_name=cond_name, guide_image=active_guide,
-                                save_latent=save_lat)
+                                save_latent=save_lat, tail_video=tail_video)
     job["stage"] = f"Making shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Making the video"
     job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
     job["target_name"] = name
@@ -3124,7 +3649,7 @@ async def _upgrade_single_ltx_part(take_id: str, name: str, state: dict, idx: in
                                    staged: Path, vocal_path: Path | None, pdir: Path, work: Path, token: str,
                                    w: int, h: int, job: dict, image_name: str | None,
                                    total_work: int, work_pos: int, cond_name: str | None = None,
-                                   guide_image: str | None = None) -> Path:
+                                   guide_image: str | None = None, tail_video: str | None = None) -> Path:
     """Upgrade one Draft shot to High Quality (768p) using its saved Stage-1 latent (Stage 2 only).
     Falls back cleanly to a full Standard render with the exact same seed/prompt if no Stage-1 latent exists."""
     job_id = job["id"]
@@ -3136,17 +3661,17 @@ async def _upgrade_single_ltx_part(take_id: str, name: str, state: dict, idx: in
         return await _render_single_ltx_part(
             take_id, name, state, idx, settings, staged, vocal_path, pdir, work, token,
             w, h, job, image_name, total_work, work_pos,
-            quality="standard", cond_name=cond_name, guide_image=guide_image,
+            quality="standard", cond_name=cond_name, guide_image=guide_image, tail_video=tail_video,
         )
 
     seconds = part["frames"] / animation.LTX_FPS
     latent_file = await _upload(latent_path, f"ltx-{token}-{idx}-s1.pt")
     use_prompt = (part.get("enhanced") or "").strip() or part["prompt"]
-    words_only = part.get("picture") == "none" or not image_name
+    words_only = part.get("picture") == "none" or (not image_name and not tail_video)
     active_guide = guide_image if (guide_image and can_ltx_guide()) else None
     graph = animation.ltx_upgrade_graph(
         latent_file, image_name, use_prompt, w, h, int(part["seed"]), f"ltx-{token}-hq-{idx}",
-        words_only=words_only, cond_name=cond_name, guide_image=active_guide,
+        words_only=words_only, cond_name=cond_name, guide_image=active_guide, tail_video=tail_video,
     )
     job["stage"] = f"Upgrading shot {idx + 1} of {len(state['parts'])}" if len(state["parts"]) > 1 else "Upgrading to High Quality"
     job["parts_done"], job["parts"], job["active_part"] = idx, len(state["parts"]), idx
@@ -3264,7 +3789,9 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
         else:
             length = total - start
         length = max(2.0, min(length, total - start))
-        raw_plan = animation.ltx_plan(take_id, settings, sections, start, length, lines, beats=beats)
+        chain_ov = animation.LTX_CHAIN_OVERLAP if can_ltx_clip_frames() else 1
+        raw_plan = animation.ltx_plan(take_id, settings, sections, start, length, lines, beats=beats,
+                                      chain_overlap=chain_ov)
         seed = random.randint(1, 2 ** 31)
         plan = []
         for i, p in enumerate(raw_plan):
@@ -3310,8 +3837,10 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                  f', sung: "{p["sung"]}"' if p.get("sung") else "")
 
     todo_indices = [i for i, p in enumerate(plan) if not (p.get("done") and (pdir / p["clip"]).is_file())]
+    if settings.get("ltx_auto_shots", True) and not state.get("shots_directed") and not job.get("preview") and todo_indices:
+        await _auto_direct_ltx_shots(take, name, state, settings, pdir, token, job)
     if enhance and todo_indices:
-        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=todo_indices)
+        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=todo_indices, pdir=pdir)
 
     cond_map = await _batch_encode_ltx_conds(plan, todo_indices, token, job)
     total_work = max(1, len(todo_indices))
@@ -3319,21 +3848,23 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
     clips: list[Path] = []
     # Persistent singer identity anchor:
     # - With an explicit singer portrait (ltx_singer): ALWAYS start fresh singer shots directly from the crisp original
-    #   portrait (never from drifted generated frames), and anchor chained singer shots to that original portrait via
-    #   LTXVAddLatentGuide (latent_idx=-1) so face, hair and attire never drift across consecutive clips.
+    #   portrait (never from drifted generated frames). Chained singer shots (new=False, capped to 1 hop in ltx_plan)
+    #   anchor Frame 0 cleanly to the previous clip's end frame without a conflicting latent_idx=-1 portrait guide
+    #   (which collides with frame 0's framing in 3D RoPE attention and corrupts frames 1..8 into monochrome ghosts).
     # - Without a singer portrait (cover fallback, often personless): capture settled frames from the second half of
     #   the first singer shot and reuse those so LTX never resets to an empty cover and invents new people.
-    has_singer_pic = bool(settings.get("ltx_singer"))
+    has_singer_pic = bool(settings.get("ltx_singer") or settings.get("ltx_singer_angles"))
     singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
     singer_cycle = int(state.get("singer_cycle") or 0)
     uploaded_pics: dict[str, str] = {}
 
-    async def _get_singer_portrait() -> str:
-        if "singer" not in uploaded_pics:
-            uploaded_pics["singer"] = await _crop_upload_picture(
-                take_id, settings, "singer", w, h, work, f"ltx-{token}-singer"
+    async def _get_singer_portrait(angle_idx: int = 0) -> str:
+        key = f"singer:{angle_idx}"
+        if key not in uploaded_pics:
+            uploaded_pics[key] = await _crop_upload_picture(
+                take_id, settings, key, w, h, work, f"ltx-{token}-singer-{angle_idx}"
             )
-        return uploaded_pics["singer"]
+        return uploaded_pics[key]
 
     try:
         for i, part in enumerate(plan):
@@ -3346,12 +3877,13 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
 
             capture_singer_refs = False
             image_name: str | None = None
+            tail_video: str | None = None
             guide_image: str | None = None
             if part.get("picture") == "none":
                 image_name = None
             elif part["new"] and part.get("picture") == "singer":
                 if has_singer_pic:
-                    image_name = await _get_singer_portrait()
+                    image_name = await _get_singer_portrait(int(part.get("singer_angle_idx") or 0))
                 elif singer_refs:
                     ref_file = singer_refs[singer_cycle % len(singer_refs)]
                     singer_cycle += 1
@@ -3362,31 +3894,30 @@ async def _ltx_video(job: dict, take: dict, staged: Path, work: Path, token: str
                     image_name = uploaded_pics[rkey]
                     log.info("animation %s part %d: singer locked to %s", job_id, i + 1, ref_file.name)
                 else:
-                    image_name = await _get_singer_portrait()
+                    image_name = await _get_singer_portrait(0)
                     capture_singer_refs = True
-            elif not part["new"] and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
-                image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-l{i}.png")
-                if part.get("camera") == "singer":
-                    if has_singer_pic:
-                        guide_image = await _get_singer_portrait()
-                    elif singer_refs:
-                        rkey = f"ref:{singer_refs[0].name}"
-                        if rkey not in uploaded_pics:
-                            uploaded_pics[rkey] = await _upload(singer_refs[0], f"ltx-{token}-{singer_refs[0].name}")
-                        guide_image = uploaded_pics[rkey]
+            elif not part["new"] and i > 0:
+                ov_n = int(part.get("overlap") or 1)
+                prev_clip = pdir / plan[i - 1]["clip"]
+                if ov_n > 1 and can_ltx_clip_frames() and prev_clip.is_file():
+                    tail_local = work / f"tail-{i}.mp4"
+                    if await asyncio.to_thread(_extract_clip_tail, prev_clip, ov_n, w, h, tail_local):
+                        tail_video = await _upload(tail_local, f"ltx-{token}-tail{i}.mp4")
+                if not tail_video and (pdir / plan[i - 1]["end_frame"]).is_file():
+                    image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-l{i}.png")
             else:
                 pic_spec = part.get("picture") if part["new"] else None
                 cache_key = f"{pic_spec}"
                 if cache_key not in uploaded_pics:
                     uploaded_pics[cache_key] = await _crop_upload_picture(
-                        take_id, settings, pic_spec, w, h, work, f"ltx-{token}-s{len(uploaded_pics)}"
+                        take_id, settings, pic_spec, w, h, work, f"ltx-{token}-s{len(uploaded_pics)}", pdir=pdir
                     )
                 image_name = uploaded_pics[cache_key]
 
             clip_dest = await _render_single_ltx_part(
                 take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
                 w, h, job, image_name, total_work, work_pos,
-                quality=quality, cond_name=cond_map.get(i), guide_image=guide_image,
+                quality=quality, cond_name=cond_map.get(i), guide_image=guide_image, tail_video=tail_video,
             )
             work_pos += 1
             clips.append(clip_dest)
@@ -3453,39 +3984,62 @@ async def _ltx_reroll(job: dict, take: dict, staged: Path, work: Path, token: st
         cleaned = " ".join(str(job["reroll_prompt"]).split())[:2000]
         if cleaned:
             part["prompt"] = cleaned
+            part["shot_text"] = cleaned
             part["enhanced"] = ""
+            # If this shot used a private auto-drawn still and the user rewrote its prompt, redraw the private still too.
+            if isinstance(part.get("picture"), str) and part["picture"].startswith("part:") and artwork.flux2_ref_ready():
+                w_kf, h_kf = FLUX2_REF_SIZES.get(fmt, (1024, 1024))
+                try:
+                    rr_body = animation.sanitize_signage(cleaned)
+                    png, _ = await _draw_with_refs_on_engine(
+                        f"autokf-rr-{token}-{idx}",
+                        f"Cinematic 35mm film still, realistic photography. {rr_body} Bare unlabeled architectural surfaces and clean blank walls.",
+                        [], width=w_kf, height=h_kf, seed=int(part["seed"]) % 2**30,
+                    )
+                    kf_dest = pdir / Path(part["picture"][5:]).name
+                    await asyncio.to_thread(kf_dest.write_bytes, png)
+                    with contextlib.suppress(Exception):
+                        await ENGINE.free()
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("animation %s reroll shot %d still redraw failed: %s", job_id, idx + 1, exc)
     part["seed"] = random.randint(1, 2 ** 31)
     enhance = bool(settings.get("ltx_enhance")) and artwork.gemma_ready() and not (part.get("enhanced") or "").strip()
 
     vocal_path = await _resolve_ltx_vocal(take, staged, job) if part.get("camera") == "singer" else None
     if enhance:
-        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=[idx])
+        await _enhance_ltx_prompts(take_id, name, state, settings, w, h, work, token, job, indices=[idx], pdir=pdir)
     if job_id in CANCELLED:
         raise RuntimeError("cancelled")
 
     image_name: str | None = None
+    tail_video: str | None = None
     guide_image: str | None = None
-    has_singer_pic = bool(settings.get("ltx_singer"))
+    has_singer_pic = bool(settings.get("ltx_singer") or settings.get("ltx_singer_angles"))
     singer_refs = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
     if part.get("picture") == "none":
         image_name = None
-    elif not part.get("new", True) and idx > 0 and (pdir / plan[idx - 1]["end_frame"]).is_file():
-        image_name = await _upload(pdir / plan[idx - 1]["end_frame"], f"ltx-{token}-rr-l{idx}.png")
-        if part.get("camera") == "singer":
-            if has_singer_pic:
-                guide_image = await _crop_upload_picture(take_id, settings, "singer", w, h, work, f"ltx-{token}-rr-g{idx}")
-            elif singer_refs:
-                guide_image = await _upload(singer_refs[0], f"ltx-{token}-rr-{singer_refs[0].name}")
+    elif not part.get("new", True) and idx > 0:
+        ov_n = int(part.get("overlap") or 1)
+        prev_clip = pdir / plan[idx - 1]["clip"]
+        if ov_n > 1 and can_ltx_clip_frames() and prev_clip.is_file():
+            tail_local = work / f"rr-tail-{idx}.mp4"
+            if await asyncio.to_thread(_extract_clip_tail, prev_clip, ov_n, w, h, tail_local):
+                tail_video = await _upload(tail_local, f"ltx-{token}-rr-tail{idx}.mp4")
+        if not tail_video and (pdir / plan[idx - 1]["end_frame"]).is_file():
+            image_name = await _upload(pdir / plan[idx - 1]["end_frame"], f"ltx-{token}-rr-l{idx}.png")
+    elif part.get("picture") == "singer" and has_singer_pic:
+        aidx = int(part.get("singer_angle_idx") or 0)
+        image_name = await _crop_upload_picture(take_id, settings, f"singer:{aidx}", w, h, work, f"ltx-{token}-rr-s{idx}")
     elif part.get("picture") == "singer" and singer_refs and not has_singer_pic:
         ref_file = singer_refs[idx % len(singer_refs)]
         image_name = await _upload(ref_file, f"ltx-{token}-rr-{ref_file.name}")
     else:
         pic_spec = part.get("picture") if part.get("new", True) else None
-        image_name = await _crop_upload_picture(take_id, settings, pic_spec, w, h, work, f"ltx-{token}-rr-s{idx}")
+        image_name = await _crop_upload_picture(take_id, settings, pic_spec, w, h, work, f"ltx-{token}-rr-s{idx}", pdir=pdir)
 
     await _render_single_ltx_part(
         take_id, name, state, idx, settings, staged, vocal_path, pdir, work, token,
-        w, h, job, image_name, total_work=1, work_pos=0, quality=quality, guide_image=guide_image,
+        w, h, job, image_name, total_work=1, work_pos=0, quality=quality, guide_image=guide_image, tail_video=tail_video,
     )
     job["stage"] = "Adding the sound"
     job["active_part"] = None
@@ -3543,18 +4097,19 @@ async def _ltx_upgrade(job: dict, take: dict, staged: Path, work: Path, token: s
     vocal_path = await _resolve_ltx_vocal(take, staged, job) if needs_fallback_vocal else None
     cond_map = await _batch_encode_ltx_conds(plan, todo_indices, token, job)
 
-    has_singer_pic = bool(settings.get("ltx_singer"))
+    has_singer_pic = bool(settings.get("ltx_singer") or settings.get("ltx_singer_angles"))
     first_singer_idx = next((idx for idx, p in enumerate(plan) if p.get("picture") == "singer"), None)
     singer_refs: list[Path] = sorted(pdir.glob("singer-ref-*.png")) if (not has_singer_pic and pdir.is_dir()) else []
     singer_cycle = 0
     uploaded_pics: dict[str, str] = {}
 
-    async def _get_singer_portrait() -> str:
-        if "singer" not in uploaded_pics:
-            uploaded_pics["singer"] = await _crop_upload_picture(
-                take_id, settings, "singer", w, h, work, f"ltx-{token}-hq-singer"
+    async def _get_singer_portrait(angle_idx: int = 0) -> str:
+        key = f"singer:{angle_idx}"
+        if key not in uploaded_pics:
+            uploaded_pics[key] = await _crop_upload_picture(
+                take_id, settings, key, w, h, work, f"ltx-{token}-hq-singer-{angle_idx}"
             )
-        return uploaded_pics["singer"]
+        return uploaded_pics[key]
 
     todo_set = set(todo_indices)
     total_work = max(1, len(todo_indices))
@@ -3574,14 +4129,15 @@ async def _ltx_upgrade(job: dict, take: dict, staged: Path, work: Path, token: s
 
             recapture_singer_refs = False
             image_name: str | None = None
+            tail_video: str | None = None
             guide_image: str | None = None
             if part.get("picture") == "none":
                 image_name = None
             elif part.get("new", True) and part.get("picture") == "singer":
                 if has_singer_pic:
-                    image_name = await _get_singer_portrait()
+                    image_name = await _get_singer_portrait(int(part.get("singer_angle_idx") or 0))
                 elif i == first_singer_idx or not singer_refs:
-                    image_name = await _get_singer_portrait()
+                    image_name = await _get_singer_portrait(0)
                     recapture_singer_refs = True
                 else:
                     ref_file = singer_refs[singer_cycle % len(singer_refs)]
@@ -3590,29 +4146,28 @@ async def _ltx_upgrade(job: dict, take: dict, staged: Path, work: Path, token: s
                     if rkey not in uploaded_pics:
                         uploaded_pics[rkey] = await _upload(ref_file, f"ltx-{token}-hq-{ref_file.name}")
                     image_name = uploaded_pics[rkey]
-            elif not part.get("new", True) and i > 0 and (pdir / plan[i - 1]["end_frame"]).is_file():
-                image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-hq-l{i}.png")
-                if part.get("camera") == "singer":
-                    if has_singer_pic:
-                        guide_image = await _get_singer_portrait()
-                    elif singer_refs:
-                        rkey = f"ref:{singer_refs[0].name}"
-                        if rkey not in uploaded_pics:
-                            uploaded_pics[rkey] = await _upload(singer_refs[0], f"ltx-{token}-hq-{singer_refs[0].name}")
-                        guide_image = uploaded_pics[rkey]
+            elif not part.get("new", True) and i > 0:
+                ov_n = int(part.get("overlap") or 1)
+                prev_clip = pdir / plan[i - 1]["clip"]
+                if ov_n > 1 and can_ltx_clip_frames() and prev_clip.is_file():
+                    tail_local = work / f"hq-tail-{i}.mp4"
+                    if await asyncio.to_thread(_extract_clip_tail, prev_clip, ov_n, w, h, tail_local):
+                        tail_video = await _upload(tail_local, f"ltx-{token}-hq-tail{i}.mp4")
+                if not tail_video and (pdir / plan[i - 1]["end_frame"]).is_file():
+                    image_name = await _upload(pdir / plan[i - 1]["end_frame"], f"ltx-{token}-hq-l{i}.png")
             else:
                 pic_spec = part.get("picture") if part.get("new", True) else None
                 cache_key = f"{pic_spec}"
                 if cache_key not in uploaded_pics:
                     uploaded_pics[cache_key] = await _crop_upload_picture(
-                        take_id, settings, pic_spec, w, h, work, f"ltx-{token}-hq-s{len(uploaded_pics)}"
+                        take_id, settings, pic_spec, w, h, work, f"ltx-{token}-hq-s{len(uploaded_pics)}", pdir=pdir
                     )
                 image_name = uploaded_pics[cache_key]
 
             clip_dest = await _upgrade_single_ltx_part(
                 take_id, name, state, i, settings, staged, vocal_path, pdir, work, token,
                 w, h, job, image_name, total_work, work_pos,
-                cond_name=cond_map.get(i), guide_image=guide_image,
+                cond_name=cond_map.get(i), guide_image=guide_image, tail_video=tail_video,
             )
             work_pos += 1
             clips.append(clip_dest)
@@ -3740,6 +4295,10 @@ async def run_animation(job_id: str) -> None:
             "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
             "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
             "made": time.time(), "engine": made}), encoding="utf-8")
+        if (get_setting("storage.video_checkpoints", "keep") == "remove"
+                and made.get("model") == "ltx-2.5" and made.get("quality") == "standard"
+                and not job["preview"]):
+            animation.delete_parts(take_id, name)
         job.update(state="done", progress=1.0, finished=time.time(), stage=None, active_part=None,
                    result={"name": name, "start": start, "seconds": length})
         log.info("Animated '%s' (%s, %s) in %s", take["title"] or take_id, job["format"],
@@ -3755,6 +4314,7 @@ async def run_animation(job_id: str) -> None:
         CANCELLED.discard(job_id)
         if item:
             _drop_engine_output(item)
+        _drop_engine_inputs(f"ltx-{token}-*", f"anim-{token}-*")
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -4088,6 +4648,11 @@ async def _separate_on_engine(src: Path, dest_dir: Path, model: str, wanted: lis
     finally:
         if prompt_id:
             ENGINE.forget(prompt_id)
+        _drop_engine_inputs(f"stems-{token}.*")
+        if config.ENGINE_OUTPUT_DIR:
+            out_dir = config.ENGINE_OUTPUT_DIR / "yeufonic" / f"stems-{token}"
+            if inside(out_dir, config.ENGINE_OUTPUT_DIR / "yeufonic") and out_dir.is_dir():
+                shutil.rmtree(out_dir, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
 
 

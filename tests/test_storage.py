@@ -243,3 +243,171 @@ def test_the_route_refuses_while_songs_are_being_analysed(client, library):
                VALUES('s9', 'c1', 'b.mp3', 'B', 'x', 30, 1, 'running', 1)""")
     assert client.post("/api/storage/compress-vocals").status_code == 409
     assert client.get("/api/storage/compress-vocals").json()["state"] in ("idle", "done", "stopped", "failed")
+
+
+def test_video_checkpoints_engine_outputs_and_unused_stills(client, library, monkeypatch):
+    import json
+    import numpy as np
+    from app import animation, artwork
+
+    monkeypatch.setattr(config, "ENGINE_OUTPUT_DIR", library / "engine-output")
+    # Engine input: LTX/Gemma/stems files are ours; someone else's file stays untouched
+    _file(library / "engine-input" / "ltx-abc123-0.wav", 4000)
+    _file(library / "engine-input" / "gemma-take1-deadbeef.png", 1500)
+    _file(library / "engine-input" / "stems-9988.flac", 2500)
+
+    # Engine output: yeufonic/cond, yeufonic/stems-*, stale render inside yeufonic/; fault + non-yeufonic stay safe
+    _file(library / "engine-output" / "yeufonic" / "cond" / "c-tok-0.pt", 5000)
+    _file(library / "engine-output" / "yeufonic" / "stems-deadbeef" / "vocals.flac", 6000)
+    _file(library / "engine-output" / "yeufonic" / "old-render.flac", 2000)
+    _file(library / "engine-output" / "yeufonic" / "engine-fault.json", 100)
+    _file(library / "engine-output" / "other-user-folder" / "keep.png", 3000)
+
+    # Video takes: t1 has finished HQ video + parts; t2 has draft video + latents
+    from conftest import make_take
+    t1 = make_take(title="HQ Song")["id"]
+    t2 = make_take(title="Draft Song")["id"]
+    hq_mp4 = _file(animation.folder(t1) / "landscape-full.mp4", 12000)
+    hq_part = _file(animation.parts_dir(t1, "landscape-full") / "p000.mp4", 4500)
+    animation.save_parts_plan(t1, "landscape-full", {
+        "format": "landscape", "length": "full", "quality": "standard", "seconds": 10.0,
+        "parts": [{"index": 0, "done": True, "quality": "standard", "clip": "p000.mp4"}],
+    })
+    dr_mp4 = _file(animation.folder(t2) / "square-full.mp4", 3000)
+    dr_lat = _file(animation.parts_dir(t2, "square-full") / "p000-s1.pt", 2200)
+    _file(animation.parts_dir(t2, "square-full") / "p000.mp4", 1800)
+    animation.save_parts_plan(t2, "square-full", {
+        "format": "square", "length": "full", "quality": "draft", "seconds": 10.0,
+        "parts": [{"index": 0, "done": True, "quality": "draft", "clip": "p000.mp4", "latent": "p000-s1.pt"}],
+    })
+
+    # Uploads pool: 1 user upload (safe) + 1 unused generated keyframe (reclaimable)
+    png1 = artwork.png_bytes(np.full((8, 8, 4), 100, dtype=np.uint8))
+    png2 = artwork.png_bytes(np.full((8, 8, 4), 200, dtype=np.uint8))
+    up_id = artwork.add_to_pool(png1, name="my-cover.png", take_id=t1, kind="upload")
+    kf_id = artwork.add_to_pool(png2, name="Keyframe · intro", take_id=t1, kind="keyframe")
+
+    report = storage.scan(storage.Busy(), base)
+    found = by_id(report)
+    assert found["engine-uploads"]["bytes"] == 3000 + 4000 + 1500 + 2500
+    assert found["engine-outputs"]["bytes"] == 5000 + 6000 + 2000
+    assert found["unused-video-stills"]["bytes"] > 0
+    assert found["video-checkpoints"]["bytes"] >= 4500
+    assert found["video-draft-parts"]["bytes"] >= 4000
+    assert any(a["name"] == "Artwork & Videos" and a["bytes"] > 0 for a in report["areas"])
+    vids = {v["id"]: v for v in report["videos"]}
+    assert vids[t1]["title"] == "HQ Song" and vids[t1]["renders"] == 12000 and vids[t1]["checkpoints"] >= 4500
+    assert vids[t2]["title"] == "Draft Song" and vids[t2]["renders"] == 3000
+
+    # Active video render blocks engine & video cleanup
+    job = animation.new_job(t1, preview=False, fmt="landscape", length="full", clip_seconds=30.0, start=None, settings={"engine": "ltx"})
+    job["state"] = "running"
+    try:
+        busy = storage.Busy()
+        blocked_map = by_id(storage.scan(busy, base))
+        assert "video" in (blocked_map["video-checkpoints"]["blocked"] or "")
+        assert "video" in (blocked_map["engine-outputs"]["blocked"] or "")
+        res_b = storage.reclaim(["video-checkpoints", "engine-outputs"], busy, base)
+        assert res_b["freed"] == 0 and len(res_b["skipped"]) == 2
+    finally:
+        animation.JOBS.pop(job["id"], None)
+
+    # Reclaiming frees leftovers & finished checkpoints while keeping final MP4s, Draft latents, user uploads & fault
+    res = storage.reclaim(["engine-uploads", "engine-outputs", "unused-video-stills", "video-checkpoints"],
+                          storage.Busy(), base)
+    assert res["freed"] > 0 and not res["skipped"]
+    assert hq_mp4.is_file() and not hq_part.exists()
+    assert dr_mp4.is_file() and dr_lat.is_file()
+    assert (library / "engine-input" / "someones-own-file.wav").is_file()
+    assert (library / "engine-output" / "yeufonic" / "engine-fault.json").is_file()
+    assert (library / "engine-output" / "other-user-folder" / "keep.png").is_file()
+    assert artwork.pool_path(up_id) is not None and artwork.pool_path(kf_id) is None
+
+    from app.main import setting_value
+    assert setting_value("storage.video_checkpoints") == "keep"
+
+
+def test_permission_error_falls_back_to_engine_and_never_500s(client, library, monkeypatch):
+    monkeypatch.setattr(config, "ENGINE_OUTPUT_DIR", library / "engine-output")
+    cond_file = _file(library / "engine-output" / "yeufonic" / "cond" / "c-tok-0.pt", 5000)
+    stems_dir = library / "engine-output" / "yeufonic" / "stems-deadbeef"
+    _file(stems_dir / "vocals.flac", 6000)
+    # Simulate non-root app unable to delete root-owned engine-output files locally,
+    # while working-copies remain locally removable.
+    orig_remove = storage._remove_local
+
+    def block_engine(path):
+        if "engine-output" in str(path):
+            return
+        orig_remove(path)
+
+    monkeypatch.setattr(storage, "_remove_local", block_engine)
+
+    # Case 1: engine cleanup endpoint unavailable -> HTTP 200, frees working-copies, reports skipped cleanly
+    monkeypatch.setattr(storage, "_engine_cleanup", lambda scope, rels: False)
+    resp = client.post("/api/storage/reclaim", json={"ids": ["working-copies", "engine-outputs"]})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["freed"] == 14700
+    assert len(body["skipped"]) == 1 and body["skipped"][0]["id"] == "engine-outputs"
+    assert cond_file.is_file() and stems_dir.is_dir()
+
+    # Case 2: engine cleanup endpoint succeeds -> removes engine files and reports exact freed bytes
+    calls = []
+
+    def fake_engine_cleanup(scope, rels):
+        calls.append((scope, sorted(rels)))
+        root = (library / "engine-output" / "yeufonic") if scope == "output" else (library / "engine-input")
+        for rel in rels:
+            orig_remove(root / rel)
+        return True
+
+    monkeypatch.setattr(storage, "_engine_cleanup", fake_engine_cleanup)
+    resp2 = client.post("/api/storage/reclaim", json={"ids": ["engine-outputs"]})
+    assert resp2.status_code == 200
+    body2 = resp2.json()
+    assert body2["freed"] == 11000 and not body2["skipped"]
+    assert not cond_file.exists() and not stems_dir.exists()
+    assert calls == [("output", ["cond/c-tok-0.pt", "stems-deadbeef"])]
+
+
+def test_engine_watch_cleanup_paths_rejects_escapes_and_protected(tmp_path, monkeypatch):
+    import importlib.util
+    import sys
+    import types
+
+    out_dir = tmp_path / "output"
+    in_dir = tmp_path / "input"
+    own = out_dir / "yeufonic"
+    f_cond = _file(own / "cond" / "c-1.pt", 100)
+    f_stems = _file(own / "stems-abc" / "vocals.flac", 200)
+    f_fault = _file(own / "engine-fault.json", 50)
+    f_start = _file(own / "engine-start.json", 50)
+    f_outside = _file(out_dir / "keep.png", 300)
+    link_escape = own / "escape.png"
+    link_escape.symlink_to(f_outside)
+
+    fake_fp = types.SimpleNamespace(
+        get_output_directory=lambda: str(out_dir),
+        get_input_directory=lambda: str(in_dir),
+    )
+    monkeypatch.setitem(sys.modules, "folder_paths", fake_fp)
+    spec = importlib.util.spec_from_file_location("yeufonic_watch_test", "engine/custom_nodes/yue2_harmony/watch.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    removed, failed = mod._cleanup_paths("output", [
+        "cond/c-1.pt",
+        "stems-abc",
+        "engine-fault.json",
+        "engine-start.json",
+        "../keep.png",
+        "/etc/passwd",
+        "escape.png",
+    ])
+    assert set(removed) == {"cond/c-1.pt", "stems-abc"}
+    assert set(failed) == {"engine-fault.json", "engine-start.json", "../keep.png", "/etc/passwd", "escape.png"}
+    assert not f_cond.exists() and not f_stems.parent.exists()
+    assert f_fault.is_file() and f_start.is_file() and f_outside.is_file() and link_escape.is_symlink()
+
+

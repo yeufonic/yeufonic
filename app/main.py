@@ -457,6 +457,20 @@ SETTINGS_SPEC: list[dict] = [
                 "the corpus can train again, which takes a few minutes. LoRAs already trained are not affected.",
     },
     {
+        "key": "storage.video_checkpoints",
+        "section": "storage",
+        "label": "Video shot checkpoints",
+        "type": "select",
+        "default": "keep",
+        "options": [
+            {"value": "keep", "label": "Keep them (allows re-rolling single shots)"},
+            {"value": "remove", "label": "Remove once a full-quality video finishes"},
+        ],
+        "help": "LTX videos keep raw per-shot clips, previews and private stills beside the finished MP4 so you can "
+                "re-roll one shot without re-rendering the whole video. Removing them automatically after a finished "
+                "High Quality render saves 200 to 600 MB per video. Draft latents are always kept until upgraded.",
+    },
+    {
         "key": "storage.voice_heard",
         "section": "storage",
         "label": "What a voice learned from",
@@ -3023,6 +3037,8 @@ def _attach_stem_sets(takes: list[dict]) -> None:
         take["has_guide_vocal"] = has_gv
         take["guide_vocal_ready"] = gv_ready
         take["vocal_parts_ready"] = _vocal_parts_info(take, by_take[take["id"]])["available"]
+        vid = animation.full_render_info(take["id"])
+        take["video"] = vid["url"] if vid else None
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -3216,6 +3232,8 @@ def get_take(take_id: str) -> dict:
     take["has_guide_vocal"] = has_gv
     take["guide_vocal_ready"] = gv_ready
     take["vocal_parts_ready"] = _vocal_parts_info(take)["available"]
+    vid = animation.full_render_info(take_id)
+    take["video"] = vid["url"] if vid else None
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take)
     take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
@@ -3634,7 +3652,7 @@ async def upload_take_art(take_id: str, image: UploadFile = File(...)) -> dict:
     data = await image.read()
     try:
         await asyncio.to_thread(artwork.save_upload, take_id, data)
-        await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")     # for any take, later
+        await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "", take_id=take_id, kind="upload")
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return artwork.info(take_id)
@@ -3648,13 +3666,17 @@ def art_uploads() -> dict:
 
 class PortraitGenerateIn(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=1500)
+    take_id: str = ""
+    kind: str = "portrait"
 
 
 @app.post("/api/art/uploads/generate")
 async def generate_art_upload(body: PortraitGenerateIn) -> dict:
-    """Draw a singer portrait straight into the shared uploads pool without touching any take's cover."""
+    """Draw a singer portrait or still straight into the shared uploads pool without touching any take's cover."""
     try:
-        pool_id, painter = await jobs.generate_portrait_to_pool(body.prompt)
+        pool_id, painter = await jobs.generate_portrait_to_pool(
+            body.prompt, take_id=body.take_id, kind=body.kind if body.kind in artwork.POOL_KINDS else "portrait"
+        )
     except jobs.ArtYielded as exc:
         raise HTTPException(409, "a song needed the GPU, so portrait drawing stopped: try again when it is made") from exc
     except RuntimeError as exc:
@@ -3666,14 +3688,28 @@ async def generate_art_upload(body: PortraitGenerateIn) -> dict:
 
 
 @app.post("/api/art/uploads")
-async def add_art_upload(image: UploadFile = File(...)) -> dict:
-    """A picture added to the uploads without changing any cover (the Storyboard's singer)."""
+async def add_art_upload(image: UploadFile = File(...), take_id: str = Form(""), kind: str = Form("upload")) -> dict:
+    """A picture added to the uploads without changing any cover (the Storyboard's singer or scene still)."""
     data = await image.read()
     try:
-        pool_id = await asyncio.to_thread(artwork.add_to_pool, data, image.filename or "")
+        pool_id = await asyncio.to_thread(
+            artwork.add_to_pool, data, image.filename or "", take_id=take_id, kind=kind
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"id": pool_id, "items": artwork.list_pool()}
+
+
+class PoolPruneIn(BaseModel):
+    take_id: str = ""
+
+
+@app.post("/api/art/uploads/prune")
+def prune_art_uploads(body: PoolPruneIn | None = None) -> dict:
+    """Remove unreferenced auto-generated video stills (keyframes & singer angles) from the uploads pool."""
+    tid = (body.take_id if body else "") or ""
+    removed = artwork.prune_pool_unused(take_id=tid, kinds=("keyframe", "angle"))
+    return {"removed": removed, "items": artwork.list_pool()}
 
 
 @app.get("/api/art/uploads/{pool_id}.png")
@@ -3826,6 +3862,7 @@ def take_animation(take_id: str) -> dict:
             "cond_cache": cond_cache, "ltx_guide": jobs.can_ltx_guide(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
+            "flux2_ref": artwork.flux2_ref_ready(),
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
             "ltx_estimate": animation.estimate_ltx(
@@ -3864,6 +3901,7 @@ class StorylineIn(BaseModel):
     text: str = ""
     singer: str | None = None      # the singer picture chosen on the page, which may not be saved yet
     board: dict[str, Any] | None = None     # the Storyboard window's choices, for the storyline to follow
+    settings: dict[str, Any] | None = None  # live pacing/cutaways so Director's Cut matches the visible timeline
 
 
 class AnimationPlanIn(BaseModel):
@@ -3886,14 +3924,112 @@ def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
     sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
     cues = animation.cue_sections(sections, total)
     for c in cues:
-        c["sung"] = bool(lines and animation.sung_in(c["start"], c["end"], lines))
+        sung_here = animation.sung_in(c["start"], c["end"], lines) if lines else ""
+        c["sung"] = bool(sung_here)
+        c["words"] = sung_here[:180]
     plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines, beats=beats)
     return {"sections": cues, "sync_source": sync_source, "beat_locked": bool(beats),
+            "scenes": sum(1 for p in plan if p.get("new")),
+            "director_cut_active": bool(settings.get("ltx_director_cuts") and settings.get("ltx_cutaways") in ("some", "many")),
             "estimate": animation.estimate_ltx(
                 len(plan), quality=settings.get("ltx_quality", "standard"),
                 enhance=bool(settings.get("ltx_enhance")), cond_cached=jobs.can_ltx_cond_cache()),
             "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "transition",
-                                         "custom_prompt", "custom_camera") if k in p} for p in plan]}
+                                         "section_cue", "singer_angle_idx", "picture", "director_cut",
+                                         "custom_hold", "custom_prompt", "custom_camera") if k in p} for p in plan]}
+
+
+@app.post("/api/takes/{take_id}/animation/direct-cuts")
+async def animation_direct_cuts(take_id: str, body: AnimationPlanIn) -> dict:
+    """Ask Gemma (or external LLM) to pick SINGER / CUTAWAY / HOLD cuts for every sung shot from the lyrics."""
+    take = _animation_take(take_id)
+    merged = {**animation.load_settings(take_id), **(body.settings or {})}
+    settings = animation.clean_settings(merged)
+    if settings.get("ltx_cutaways") not in ("some", "many"):
+        raise HTTPException(400, "turn Cutaways to Some or Many first")
+    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
+    words = library.sung_words(take["kind"], take["lyrics"])
+    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
+    lines = animation.sung_lines(take["abc"], words, audio_path=audio_path, sync=sync)
+    if not lines:
+        raise HTTPException(400, "this take has no sung lyrics to cut between singer and story")
+    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
+    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 30)
+    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
+    clean_for_plan = {**settings, "ltx_director_cuts": {}}
+    plan = animation.ltx_plan(take_id, clean_for_plan, sections, 0.0, total, lines, beats=beats)
+    try:
+        cuts, writer = await jobs.direct_ltx_cuts(
+            take_id, clean_for_plan, plan, title=take["title"] or "", style=take["style"] or ""
+        )
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so Gemma stopped: try again when it is made") from exc
+    except RuntimeError as exc:
+        code = 409 if "right now" in str(exc).lower() else 400
+        raise HTTPException(code, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"could not direct cuts: {exc}") from exc
+    holds = sum(1 for v in cuts.values() if v.get("hold"))
+    log.info("Director's cut for '%s' by %s (%d sung shots, %d continuous holds)",
+             take["title"] or take_id, writer, len(cuts), holds)
+    return {"director_cuts": cuts, "writer": writer, "count": len(cuts), "holds": holds}
+
+
+class SingerAnglesIn(BaseModel):
+    singer: str = ""
+    place: str = ""
+    looks: str = ""
+    format: str = "square"
+
+
+@app.post("/api/takes/{take_id}/animation/singer-angles")
+async def animation_singer_angles(take_id: str, body: SingerAnglesIn) -> dict:
+    """Generate 3 consistent companion camera angles of the selected singer portrait via FLUX.2 Klein ReferenceLatent."""
+    _animation_take(take_id)
+    fmt = body.format if body.format in animation.FORMATS else "square"
+    try:
+        angles, painter = await jobs.generate_singer_angles(
+            take_id, singer_spec=body.singer, place_hint=body.place, looks_hint=body.looks, fmt=fmt
+        )
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so angle generation stopped: try again when it is made") from exc
+    except RuntimeError as exc:
+        code = 409 if "busy" in str(exc).lower() else 400
+        raise HTTPException(code, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"could not generate singer angles: {exc}") from exc
+    return {"angles": angles, "painter": painter, "items": artwork.list_pool()}
+
+
+class KeyframesIn(BaseModel):
+    sections: list[dict[str, Any]] = Field(default_factory=list)
+    place: str = ""
+    looks: str = ""
+    singer: str = ""
+    who: str = "place"
+    format: str = "square"
+
+
+@app.post("/api/takes/{take_id}/animation/keyframes")
+async def animation_keyframes(take_id: str, body: KeyframesIn) -> dict:
+    """Generate world-consistent keyframe images for one or more storyboard sections anchored to the cover/world."""
+    _animation_take(take_id)
+    fmt = body.format if body.format in animation.FORMATS else "square"
+    who = body.who if body.who in animation.STORY_WHO else "place"
+    try:
+        section_pics, painter = await jobs.generate_section_keyframes(
+            take_id, body.sections, place_hint=body.place, looks_hint=body.looks,
+            singer_spec=body.singer, who=who, fmt=fmt
+        )
+    except jobs.ArtYielded as exc:
+        raise HTTPException(409, "a song needed the GPU, so keyframe drawing stopped: try again when it is made") from exc
+    except RuntimeError as exc:
+        code = 409 if "busy" in str(exc).lower() else 400
+        raise HTTPException(code, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"could not draw section keyframes: {exc}") from exc
+    return {"section_pics": section_pics, "painter": painter, "items": artwork.list_pool()}
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
@@ -3919,15 +4055,23 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
     base, _ = animation.parse_cues(body.text or "", sections)
     # from the Storyboard window the place comes apart, with the other choices: the scene is the picture's own
     scene = (base if not body.board else "") or animation.ltx_prompt(take_id, {})
-    if lines:
-        for c in cues:
-            c["sung"] = bool(animation.sung_in(c["start"], c["end"], lines))
-    # Gemma looks at the singer picture (the cover unless another is chosen), so the singer is described as they are
+    for c in cues:
+        sung_here = animation.sung_in(c["start"], c["end"], lines) if lines else ""
+        c["sung"] = bool(sung_here)
+        c["words"] = sung_here[:220]
+    # Gemma looks at the singer picture (for sung songs) or the cover picture (for instrumentals)
     settings = animation.load_settings(take_id)
     if body.singer is not None:
         settings = animation.clean_settings({**settings, "ltx_singer": body.singer})
-    shown = animation.singer_picture(take_id, settings) if gemma else None
-    seen = ("the singer" if settings.get("ltx_singer") else "the cover, showing the singer") if shown else ""
+    if gemma:
+        if lines:
+            shown = animation.singer_picture(take_id, settings)
+            seen = "the singer" if settings.get("ltx_singer") else "the cover, showing the singer"
+        else:
+            shown = animation.picture_paths(take_id, {})[0]
+            seen = "the cover picture showing the surroundings and visual world"
+    else:
+        shown, seen = None, ""
     board = animation.clean_board(body.board) if body.board else None
     request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen,
                                     board)
@@ -3965,7 +4109,20 @@ async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
             lines_of[m.group(1).strip().lower()] = (late.group(2) if late else said).strip()
     fill = {"place": base_text.splitlines()[0].strip() if base_text.strip() else "",
             "singer": animation.singer_of(text), "sections": lines_of}
-    return {"text": text, "cues": len(found), "writer": writer, "fill": fill}
+    # While the LLM is already warm, also generate a lyric-driven Director's Cut for sung tracks (best-effort).
+    director_cuts: dict[str, dict[str, Any]] = {}
+    live_settings = animation.clean_settings({**settings, **(body.settings or {})})
+    if lines and live_settings.get("ltx_cutaways") in ("some", "many"):
+        try:
+            plan_for_cuts = animation.ltx_plan(
+                take_id, {**live_settings, "ltx_director_cuts": {}}, sections, 0.0, total, lines, beats=beats
+            )
+            director_cuts, _ = await jobs.direct_ltx_cuts(
+                take_id, live_settings, plan_for_cuts, title=take["title"] or "", style=take["style"] or ""
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Storyline director's cut skipped for '%s': %s", take["title"] or take_id, exc)
+    return {"text": text, "cues": len(found), "writer": writer, "fill": fill, "director_cuts": director_cuts}
 
 
 @app.post("/api/takes/{take_id}/animation/render")

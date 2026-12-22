@@ -503,6 +503,7 @@ class Engine:
                         "save_clip": "YeufonicSaveClip" in info,
                         "cond_cache": "YeufonicSaveCond" in info and "YeufonicLoadCond" in info,
                         "ltx_latent_cache": "YeufonicSaveLatent" in info and "YeufonicLoadLatent" in info,
+                        "ltx_clip_frames": "YeufonicLoadClipFrames" in info,
                         "ltx_guide": "LTXVAddLatentGuide" in info and "LTXVCropGuides" in info,
                         # The video model (LTX-2.5) for animated covers: all 5 model files and nodes are ready.
                         "ltx": (not ltx_missing and ltx_nodes_ok),
@@ -517,6 +518,7 @@ class Engine:
                         # Take pictures drawn here: klein (FLUX.2 4B or 9B, FLUX 3, FIBO 2.0) and its parts, and the nodes for them.
                         "pictures": bool(klein),
                         "klein": klein,
+                        "flux2_ref": ("ReferenceLatent" in info) and any(k in klein for k in ("9b", "4b")),
                         # FIBO 2.0's turbo add-on: with it FIBO draws in a few steps, without it at Dev's own fifty.
                         "fibo2_turbo": config.PICTURE_FIBO2_TURBO in combo_options(info, "LoraLoaderModelOnly", "lora_name"),
                         "loras": loras}

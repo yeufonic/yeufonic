@@ -7578,7 +7578,7 @@ function sizeText(bytes) {
 }
 
 // Items that cost the person nothing they would notice: the ones the button ticks.
-var STORAGE_FREE_IDS = ['working-copies', 'engine-uploads', 'engine-training-copies'];
+var STORAGE_FREE_IDS = ['working-copies', 'engine-uploads', 'engine-outputs', 'engine-training-copies', 'unused-video-stills'];
 
 async function openStorage() {
   $('settings-modal').classList.add('hidden');
@@ -7653,6 +7653,16 @@ function paintStorage() {
       '<span class="storage-bar"><i style="width:' + Math.max(1, Math.round(100 * area.bytes / biggest)) + '%"></i></span>' +
       '<span style="text-align:right">' + sizeText(area.bytes) + '</span><small>' + esc(tr(area.note)) + '</small></div>';
   }).join('');
+
+  if ($('storage-videos')) {
+    var vids = report.videos || [];
+    $('storage-videos').innerHTML = vids.length ?
+      '<table class="storage-table"><tr><th>' + t('Take') + '</th><th>' + t('Videos') + '</th><th>' + t('Finished MP4s') + '</th>' +
+      '<th>' + t('Shot checkpoints') + '</th><th>' + t('Total') + '</th></tr>' + vids.map(function (v) {
+        return '<tr><td>' + esc(v.title) + '</td><td>' + v.videos + '</td><td>' + sizeText(v.renders) +
+          '</td><td>' + sizeText(v.checkpoints) + '</td><td>' + sizeText(v.renders + v.checkpoints) + '</td></tr>';
+      }).join('') + '</table>' : '<p class="hint">' + t('No rendered videos yet.') + '</p>';
+  }
 
   $('storage-corpora').innerHTML = report.corpora.length ?
     '<table class="storage-table"><tr><th>' + t('Corpus') + '</th><th>' + t('Songs and vocals') + '</th><th>' + t('Working copies') + '</th>' +

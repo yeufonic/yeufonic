@@ -13,13 +13,17 @@ can say what happened to the job it lost.
 ComfyUI's "To see the GUI go to" at start-up sends people to the engine's own page.
 When YEUFONIC_APP_URL is set, the line gives the app's address instead.
 """
+import asyncio
 import json
 import logging
 import os
+import shutil
 import threading
 import time
+from pathlib import Path
 
 FAULT = "engine-fault.json"
+PROTECTED_OUTPUT = {"engine-fault.json", "engine-start.json"}
 
 
 def out_of_memory(exc):
@@ -142,6 +146,69 @@ def _get_gpu_utilization():
     return None
 
 
+def _cleanup_paths(scope, rel_paths):
+    """Remove specific relative paths under output/yeufonic or input on the app's behalf.
+    Strictly refuses absolute paths, '..' segments, symlinks, protected status files, or anything
+    resolving outside the scoped folder."""
+    import folder_paths
+
+    if scope == "output":
+        base = os.path.realpath(os.path.join(folder_paths.get_output_directory(), "yeufonic"))
+    elif scope == "input":
+        base = os.path.realpath(folder_paths.get_input_directory())
+    else:
+        return None, None
+    removed, failed = [], []
+    if not os.path.isdir(base):
+        return removed, failed
+    for rel in rel_paths:
+        if not isinstance(rel, str) or not rel or "\x00" in rel or os.path.isabs(rel):
+            failed.append(str(rel))
+            continue
+        parts = Path(rel).parts
+        if not parts or ".." in parts:
+            failed.append(rel)
+            continue
+        if scope == "output" and len(parts) == 1 and parts[0] in PROTECTED_OUTPUT:
+            failed.append(rel)
+            continue
+        candidate = os.path.join(base, *parts)
+        if os.path.islink(candidate):
+            failed.append(rel)
+            continue
+        target = os.path.realpath(candidate)
+        try:
+            if target == base or os.path.commonpath([base, target]) != base:
+                failed.append(rel)
+                continue
+        except ValueError:
+            failed.append(rel)
+            continue
+        if not os.path.exists(target):
+            removed.append(rel)
+            continue
+        try:
+            if os.path.isdir(target):
+                shutil.rmtree(target)
+            else:
+                os.unlink(target)
+            removed.append(rel)
+        except OSError:
+            failed.append(rel)
+    return removed, failed
+
+
+def _open_up_shared_dirs():
+    """Open up legacy root-owned subfolders under output/yeufonic so the non-root app user can tidy them."""
+    try:
+        from .perms import open_up
+        own = os.path.join(output_folder(), "yeufonic")
+        if os.path.isdir(own):
+            open_up(own)
+    except Exception:
+        pass
+
+
 def install_routes():
     try:
         import server
@@ -151,6 +218,19 @@ def install_routes():
             @prompt_server.routes.get("/yeufonic/gpu_stats")
             async def gpu_stats(request):
                 return web.json_response({"utilization": _get_gpu_utilization()})
+
+            @prompt_server.routes.post("/yeufonic/cleanup")
+            async def cleanup(request):
+                try:
+                    data = await request.json()
+                except Exception:
+                    return web.json_response({"error": "invalid json"}, status=400)
+                scope = data.get("scope") if isinstance(data, dict) else None
+                paths = data.get("paths") if isinstance(data, dict) else None
+                if scope not in ("output", "input") or not isinstance(paths, list):
+                    return web.json_response({"error": "invalid scope or paths"}, status=400)
+                removed, failed = await asyncio.to_thread(_cleanup_paths, scope, paths)
+                return web.json_response({"removed": removed, "failed": failed})
     except Exception:
         pass
 
@@ -159,5 +239,6 @@ def install():
     threading.excepthook = job_thread_died
     logging.getLogger().addFilter(PointAtYeufonic())
     install_routes()
+    threading.Thread(target=_open_up_shared_dirs, name="yeufonic-perms", daemon=True).start()
 
 

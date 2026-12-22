@@ -5,7 +5,9 @@ so the app can start the next stretch of the song from where this one ended.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -38,6 +40,11 @@ def _clip_encoder_args() -> list[str]:
 def _cond_dir() -> Path:
     d = Path(folder_paths.get_output_directory()) / "yeufonic" / "cond"
     d.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        with contextlib.suppress(OSError):
+            os.chmod(d.parent, 0o777)
+        with contextlib.suppress(OSError):
+            os.chmod(d, 0o777)
     return d
 
 
@@ -71,6 +78,9 @@ class YeufonicSaveCond:
         dest = _cond_dir() / f"{name}.pt"
         tmp = dest.with_suffix(".pt.tmp")
         torch.save(_to_cpu(conditioning), tmp)
+        if os.name == "posix":
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, 0o666)
         tmp.replace(dest)
         return {"ui": {"cond": [name]}}
 
@@ -119,6 +129,9 @@ class YeufonicSaveLatent:
         dest = out_dir / fname
         tmp = dest.with_suffix(".pt.tmp")
         torch.save({"video": _to_cpu(video_latent), "audio": _to_cpu(audio_latent)}, tmp)
+        if os.name == "posix":
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, 0o666)
         tmp.replace(dest)
         return {"ui": {"latents": [{"filename": dest.name, "subfolder": "yeufonic", "type": "output"}]}}
 
@@ -149,6 +162,45 @@ class YeufonicLoadLatent:
         return (payload["video"], payload["audio"])
 
 
+class YeufonicLoadClipFrames:
+    """Load a short multi-frame clip tail uploaded to ComfyUI's input folder as an IMAGE batch [N, H, W, 3].
+    Passing the last 9 frames (1 + 8, two causal VAE latent chunks = 0.375 s) of the preceding shot into
+    LTXVImgToVideoInplace carries exact 3D velocity and motion direction across chained holds so moving
+    vehicles and camera pans continue forward instead of reversing from a single static frame."""
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"name": ("STRING", {"default": "tail.mp4"})}}
+
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("images",)
+    FUNCTION = "run"
+    CATEGORY = "Yeufonic"
+
+    def run(self, name):
+        if not _SAFE_NAME_RE.match(name or "") or ".." in name:
+            raise ValueError(f"invalid clip tail file name: {name!r}")
+        src = Path(folder_paths.get_input_directory()) / name
+        if not src.is_file():
+            raise FileNotFoundError(f"clip tail not found: {src.name}")
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(src)],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        wh = probe.stdout.strip().splitlines()[0].split("x")
+        w, h = int(wh[0]), int(wh[1])
+        dec = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(src), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, timeout=60, check=True,
+        )
+        frame_bytes = w * h * 3
+        n = len(dec.stdout) // frame_bytes
+        if n <= 0:
+            raise RuntimeError(f"decoded zero frames from {src.name}")
+        arr = np.frombuffer(dec.stdout[:n * frame_bytes], dtype=np.uint8).reshape(n, h, w, 3).copy()
+        return (torch.from_numpy(arr).float() / 255.0,)
+
+
 class YeufonicSaveClip:
     @classmethod
     def INPUT_TYPES(cls):
@@ -174,6 +226,10 @@ class YeufonicSaveClip:
             raise RuntimeError(f"could not encode the clip: {err.decode(errors='replace')[-300:]}")
         last = out_dir / f"{name}-last.png"
         Image.fromarray(frames[-1]).save(last)
+        if os.name == "posix":
+            for p in (video, last):
+                with contextlib.suppress(OSError):
+                    os.chmod(p, 0o666)
         return {"ui": {"videos": [{"filename": video.name, "subfolder": "yeufonic", "type": "output"}],
                        "images": [{"filename": last.name, "subfolder": "yeufonic", "type": "output"}],
                        "clip": [f"{n}"]}}

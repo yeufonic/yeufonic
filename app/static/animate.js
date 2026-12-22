@@ -37,6 +37,7 @@
     data: null,          // GET /animation
     settings: null,
     format: 'square',
+    formatPicked: false,
     length: 'full',
     clipSeconds: 30,
     clipStart: '',       // '' finds the loudest part
@@ -70,6 +71,7 @@
       A.takeId = takeId;
       A.data = null;
       A.settings = null;
+      A.formatPicked = false;
       A.playing = null;
       A.playingPart = null;
       A.rerollDraft = {};
@@ -86,6 +88,8 @@
       if (jobLive()) {
         if (data.job.format) { A.format = data.job.format; }
         if (!data.job.preview && (data.job.length === 'full' || data.job.length === 'clip')) { A.length = data.job.length; }
+      } else if (!A.formatPicked && data.renders && data.renders.length && data.renders[0].format) {
+        A.format = data.renders[0].format;
       }
       A.shotsSig = '';
       // Show the newest finished video (or preview) on the stage automatically when opening Animate.
@@ -223,12 +227,18 @@
       }
       // What happens in it is set in the Storyboard window: here, the start of the text it writes
       var said = (s.ltx_prompt || '').split('\n').filter(function (l) { return l.trim(); });
+      var angleCount = Array.isArray(s.ltx_singer_angles) ? s.ltx_singer_angles.length : 0;
+      var kfCount = s.ltx_section_pics ? Object.keys(s.ltx_section_pics).length : 0;
+      var extras = [];
+      if (!d.is_instrumental && angleCount > 0) { extras.push(t('{n} singer angles', { n: angleCount + 1 })); }
+      if (kfCount > 0) { extras.push(t('{n} section keyframes', { n: kfCount })); }
       html += '<p class="art-hint">' + esc(t('LTX-2.5 makes a video from the cover, hearing the take.')) + '</p>' +
         '<div class="anim-board-sum">' +
           '<div class="anim-board-said">' + (said.length
             ? said.slice(0, 3).map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('') +
               (said.length > 3 ? '<span class="anim-board-more">' + esc(t('and {n} more lines', { n: said.length - 3 })) + '</span>' : '')
-            : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') + '</div>' +
+            : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') +
+            (extras.length ? '<span class="anim-board-extras">' + esc(extras.join(' · ')) + '</span>' : '') + '</div>' +
           '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
         '</div>';
       if (!d.is_instrumental && !s.ltx_singer) {
@@ -251,10 +261,10 @@
         html += '<div class="art-field"><label>' + esc(t('Cutaways')) + '</label>' +
           seg('ltx_cutaways', LTX_CUTAWAYS, cutMode) + '</div>' +
           '<p class="art-hint">' + esc(cutMode === 'many'
-            ? t('Alternates brief singer shots with story cutaways on every other phrase.')
+            ? t('Story-forward rhythm mixing punchy singer shots with 1-2 line cutaway holds. Shuffle or direct cuts in Storyboard.')
             : cutMode === 'none'
               ? t('Keeps the camera on the singer throughout sung sections.')
-              : t('Cuts away to the story scene after at most 2 singer shots so it does not linger on close-ups.')) + '</p>';
+              : t('Organic mix of 1-2 line singer runs and story cutaways, including occasional 2-line continuous scene holds.')) + '</p>';
       }
       html += '<div class="art-field"><label>' + esc(t('Between scenes')) + '</label>' +
         seg('ltx_transition', LTX_TRANSITIONS, s.ltx_transition || 'cut') + '</div>';
@@ -269,10 +279,17 @@
           '<input type="checkbox" data-anim-vocal' + (s.ltx_vocal_audio !== false ? ' checked' : '') + '>' +
           '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       }
+      if (d.storyline || d.flux2_ref) {
+        html += '<label class="art-toggle">' +
+          '<span class="art-toggle-text"><strong>' + esc(t('Auto-direct every shot')) + '</strong>' +
+          '<small>' + esc(t('Gemma gives each repeated cutaway and multi-shot instrumental cut its own distinct visual beat and draws a fresh private still before LTX loads, so no scene repeats inside a section.')) + '</small></span>' +
+          '<input type="checkbox" data-anim-autoshots' + (s.ltx_auto_shots !== false ? ' checked' : '') + '>' +
+          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+      }
       if (d.ltx_enhancer) {
         html += '<label class="art-toggle">' +
           '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
-          '<small>' + esc(t('Gemma enriches story and cutaway shots upfront before LTX loads. Singer shots keep their lip-sync prompt.')) + '</small></span>' +
+          '<small>' + esc(t('Leave off when Auto-direct every shot is on (Gemma already writes full shot prompts). Best for short manual cues with Auto-direct off; singer shots always keep their lip-sync prompt.')) + '</small></span>' +
           '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
           '<span class="art-toggle-track" aria-hidden="true"></span></label>';
       }
@@ -424,11 +441,12 @@
         var b = e.target.closest('button[data-v]');
         if (!b) { return; }
         var name = group.dataset.animSeg, v = b.dataset.v;
-        if (name === 'format') { A.format = v; }
+        if (name === 'format') { A.format = v; A.formatPicked = true; }
         else if (name === 'length') { A.length = v; }
         else if (name === 'clip') { A.clipSeconds = Number(v); }
         else {
           A.settings[name] = v;
+          if (name === 'ltx_cutaways' || name === 'ltx_pacing') { A.settings.ltx_director_cuts = {}; }
           saveSoon();
           if (name === 'ltx_quality' || name === 'ltx_pacing') { refreshEstimate(); }
         }
@@ -443,6 +461,8 @@
         saveSoon();
       });
     });
+    var autoShotsBox = body.querySelector('[data-anim-autoshots]');
+    if (autoShotsBox) { autoShotsBox.addEventListener('change', function () { A.settings.ltx_auto_shots = autoShotsBox.checked; saveSoon(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
     if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); refreshEstimate(); repaintFoot(); }); }
     var vocalBox = body.querySelector('[data-anim-vocal]');
@@ -1039,6 +1059,7 @@
     function go() {
       window.Storyboard.open({
         takeId: A.takeId, data: A.data, settings: function () { return A.settings; },
+        format: function () { return A.format || 'square'; },
         coverUrl: A.cover, save: saveSoon,
         closed: function () { refreshEstimate(); repaint(); },
         previewShot: function (at, seconds) { start(true, false, { start: at, seconds: seconds }); },

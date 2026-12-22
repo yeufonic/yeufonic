@@ -68,6 +68,10 @@ def wait() -> None:
 
 
 def main(argv: list[str]) -> None:
+    # The engine runs as root while the app container and host user run non-root; create shared
+    # output/input folders and files writable by all so the app can tidy its own stems, caches and clips.
+    if os.name == "posix":
+        os.umask(0o000)
     command = list(argv) if argv else ["python", "main.py", "--listen", "0.0.0.0", "--port", "8188"]
     extra = os.environ.get("COMFY_ARGS", "").strip()
     if extra:
