@@ -61,6 +61,7 @@ TREATMENTS: dict[str, dict[str, Any]] = {
             ("io", "wide shot of the place itself, one person small in it or nobody"),
         ),
         "cartoon": True,     # one scene is drawn as a cartoon, for a surprise
+        "glance": True,      # and in about every other video, somebody in one scene grins into the camera
         # seconds a scene is held, where the song is calm and where it is full
         "rhythm": {"calm": (3.0, 4.6), "full": (2.4, 3.4)},
         "moves": {"calm": ("bouncing on the beat, shoulders loose, the party carrying on behind. The camera is handheld and lively at the same distance",
@@ -226,6 +227,8 @@ def framing(name: str, k: int) -> str:
 
 
 CARTOON = "Bright hand-drawn cartoon, bold outlines, flat colours: "
+# Lips closed: a face with nothing to do but look into the lens is one LTX makes sing.
+GLANCE = " Caught by the camera, they grin straight into the lens, lips closed."
 
 # Bodies packed together are what comes out wrong; as silhouettes, or a blur behind, they do not.
 CROWD_RE = re.compile(r"\b(?:crowds?|crowded|everyone|everybody|throngs?|groups?|dozens|packed|guests|partygoers|"
@@ -236,6 +239,12 @@ SOFT_RE = re.compile(r"\b(?:silhouett\w*|blurr?\w*|out of focus|(?:un|de)focus\w
 def drawable(text: str) -> bool:
     """Whether a scene an LLM wrote can be drawn: not a crowd seen close."""
     return not CROWD_RE.search(text) or bool(SOFT_RE.search(text))
+
+
+def can_glance(text: str) -> bool:
+    """Whether a scene has a face near enough to grin into the camera."""
+    return bool(re.search(r"\b(?:friends?|m[ae]n|wom[ae]n|person|people|couple)\b", text, re.I)) \
+        and bool(re.match(r"medium|close-up (?:from|of (?:a|one|two) (?:face|friend|man|woman))", text, re.I)) and not SOFT_RE.search(text)
 
 
 def plots(name: str, n: int = 3) -> list[str]:

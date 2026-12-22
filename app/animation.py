@@ -803,6 +803,9 @@ STORY_PEOPLE = {
     "people": "Everyone is busy with what they are doing and with each other, looking at that and never at the camera, not singing.",
     "": "Anyone visible is busy with what they are doing, looking at that and never at the camera, not singing.",
 }
+# A scene whose own words have somebody look into the lens, which wins over telling them not to.
+LENS_RE = re.compile(r"(?<!not )(?<!never )(?<!nobody )(?<!without )\b(?:look|grin|smil|wink|glanc|star|wav|pos)\w*(?: \w+){0,3} "
+                     r"(?:into|at|for|to) the (?:lens|camera)\b", re.I)
 WORLD_CONSISTENCY = "Keep the same visual style, colour palette, lighting and film look of the first frame throughout the shot."
 
 
@@ -846,7 +849,7 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
         tail = STORY_PEOPLE["place"]
     else:
         what = what.strip()
-        tail = STORY_PEOPLE[who_clean]
+        tail = "Nobody sings or talks." if LENS_RE.search(what) else STORY_PEOPLE[who_clean]
     end = what if not what or what[-1] in ".!?" else what + "."
     return f"{end} {tail} {WORLD_CONSISTENCY}".strip()
 
@@ -871,7 +874,7 @@ def treatment_still_prompt(what: str, film: str) -> str:
     after them every shot was drawn as that, a close-up as much as the rest."""
     what = sanitize_signage(what)
     return " ".join(x for x in ["" if STYLIZED_RE.search(what) else film, what if what.endswith((".", "!", "?")) else what + ".",
-                                "Nobody is looking at the camera." if PEOPLE_RE.search(what) else "", NO_WRITING] if x)
+                                "Nobody is looking at the camera." if PEOPLE_RE.search(what) and not LENS_RE.search(what) else "", NO_WRITING] if x)
 
 
 def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", mood: str = "", film: str = "") -> str:
@@ -889,7 +892,8 @@ def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", moo
         parts.append(f'Visual mood inspired by the lyric: "{mood}".')
     if who == "singer" and looks and PEOPLE_RE.search(body):
         parts.append(f"If the singer appears, they look like this: {looks}.")
-    parts.append(STILL_PEOPLE.get(who, "There are no people facing the camera."))
+    if not LENS_RE.search(body):
+        parts.append(STILL_PEOPLE.get(who, "There are no people facing the camera."))
     # Lettering comes out as nonsense.  Not said by naming what would carry it: "packets and vehicles are plain" put
     # cereal boxes and parked cars in every room.
     parts.append(NO_WRITING)

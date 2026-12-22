@@ -692,6 +692,13 @@ class Film:
             text = treatments.CARTOON + text if plan[i].get("cartoon") else text
             plan[i].update(shot_text=text, shot_directed=True, enhanced="",
                            prompt=animation.story_prompt(text, plan[i]["camera"] == "away", world["who"]))
+        dice = random.Random(int(self.state.get("seed") or 0) + 1)
+        if treatment and treatment.get("glance") and world["who"] != "place" and len(fresh) >= 12 and dice.random() < 0.5:
+            could = [i for i in fresh[3:-2] if not plan[i].get("cartoon") and treatments.can_glance(plan[i].get("shot_text") or "")]
+            if could:
+                p = plan[dice.choice(could)]
+                p["shot_text"] += treatments.GLANCE
+                p["prompt"] = animation.story_prompt(p["shot_text"], p["camera"] == "away", world["who"])
         for i in open_:
             p = plan[i]
             if i and not p.get("new") and not p.get("shot_directed"):
