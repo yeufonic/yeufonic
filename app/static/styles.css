@@ -12549,6 +12549,50 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   border-radius: 6px; border: 1px solid var(--input-border, var(--line)); background: var(--bg); color: var(--text);
 }
 
+/* The short way to a music video: who, a look, a shape */
+.art-seg-pill.anim-seg[data-anim-seg="quick_who"] { width: auto; grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.anim-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.anim-look {
+  display: flex; flex-direction: column; gap: 2px; padding: 5px 5px 7px; text-align: left; cursor: pointer; font: inherit;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
+}
+.anim-look:hover { border-color: rgb(var(--accent-a-rgb) / 0.55); }
+.anim-look.on { border-color: var(--accent-a); background: rgb(var(--accent-a-rgb) / 0.12); }
+.anim-look.wide { width: 100%; padding: 8px 10px; }
+.anim-look strong { font-size: 12.5px; color: var(--text-strong); padding: 0 3px; }
+.anim-look small { font-size: 11px; line-height: 1.3; color: var(--muted); padding: 0 3px; overflow: hidden; text-overflow: ellipsis; }
+.anim-look-art { height: 46px; border-radius: 7px; margin-bottom: 4px; background-size: cover; background-position: center; }
+.look-performance { background-image: radial-gradient(circle at 50% 34%, #ffe2b0 0 9%, transparent 10%), radial-gradient(ellipse at 50% 100%, #1b1030 0 32%, transparent 33%), linear-gradient(160deg, #6a2c8f, #d9573f); }
+.look-story { background-image: linear-gradient(90deg, #2c5f7c 0 32%, #0d0d12 32% 34%, #d08a3c 34% 66%, #0d0d12 66% 68%, #4c7a45 68%); }
+.look-dreamy { background-image: radial-gradient(circle at 70% 30%, #fff1cf, transparent 45%), linear-gradient(150deg, #f3b69a, #c79ad6 60%, #9fb6e8); }
+.look-neon { background-image: linear-gradient(90deg, transparent 18%, #ff3fa4 18% 21%, transparent 21% 55%, #29e0ff 55% 58%, transparent 58% 80%, #ffd23f 80% 82%, transparent 82%), linear-gradient(180deg, #120a2a, #2b1055 60%, #0a2a4a); }
+.look-country { background-image: linear-gradient(180deg, #8ec5e8 0 48%, #f1d38a 48% 56%, #7fa14b 56% 78%, #55752f 78%); }
+.anim-more { align-self: flex-start; font-size: 12.5px; }
+.anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
+.anim-foot-row.one { grid-template-columns: 1fr; }
+.anim-video.old .anim-video-name { font-weight: 500; font-size: 12.5px; }
+.take-move.lit-video, .take-move.lit-video:hover { color: var(--accent-a); }
+
+/* A planned video's scenes, looked over before it is made: they fill the stage */
+.art-stage.art-stage-scenes .art-canvas-wrap { display: none; }
+.art-anim-shots.scenes { flex: 1 1 0; min-height: 0; }
+.art-anim-shots.scenes .anim-shots-row {
+  flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px;
+  align-content: start; overflow: hidden auto;
+}
+.art-anim-shots.scenes .anim-shot-card { width: auto; }
+.art-anim-shots.scenes .anim-shot-thumb { height: auto; aspect-ratio: 16 / 9; }
+.art-anim-shots.scenes[data-format="square"] .anim-shot-thumb { aspect-ratio: 1; }
+.art-anim-shots.scenes[data-format="vertical"] .anim-shot-thumb { aspect-ratio: 9 / 16; }
+.art-anim-shots.scenes[data-format="vertical"] .anim-shots-row { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.anim-shot-thumb.waiting img { opacity: 0.4; filter: grayscale(0.7); }
+.anim-shot-says { font-size: 11.5px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.anim-shot-now { position: absolute; inset: auto 0 0 0; padding: 2px 4px; font-size: 10px; font-weight: 600; text-align: center; color: #fff; background: rgba(0, 0, 0, 0.6); }
+.anim-shot-words { display: flex; align-items: flex-end; gap: 8px; }
+.anim-shot-words > button { flex: none; }
+.anim-notice { margin: 0; }
+
 /* ============================================================================
    STORYBOARD — the video model's window, opened from the Animate tab (storyboard.js)
    ============================================================================ */
@@ -12580,6 +12624,11 @@ button.ghost.anim-board-btn:hover { background: rgb(var(--accent-a-rgb) / 0.16);
 .sb-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--muted); }
 .sb-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .sb-legend-hint { margin-left: auto; }
+/* A Storyboard job: how far it has got */
+.sb-job-line:empty { display: none; }
+.sb-job-line { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.sb-job-line .anim-progress { flex: 1 1 120px; max-width: 280px; }
+.sb-job-line .art-hint { margin: 0; }
 .sb-cards { display: flex; flex-direction: column; gap: 8px; }
 .sb-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .sb-card-head { display: flex; align-items: baseline; gap: 10px; }
@@ -12683,7 +12732,7 @@ button.ghost.anim-board-btn:hover { background: rgb(var(--accent-a-rgb) / 0.16);
   font-size: 11.5px; font-weight: 600; color: var(--accent-b, var(--accent-a));
   padding: 2px 8px; border-radius: 999px; background: rgb(var(--accent-b-rgb) / 0.14);
 }
-.sb-info-msg { color: var(--accent-b, var(--accent-a)); margin: 2px 0 0; }
+.sb-info-msg { color: var(--text); margin: 2px 0 0; }
 .sb-lyric-snip {
   font-size: 11.5px; font-style: italic; color: var(--muted); opacity: 0.9;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px;

@@ -834,12 +834,11 @@
       var id = take.id;
       if (!force && Object.prototype.hasOwnProperty.call(this.videoCache, id)) { return; }
       var self = this;
-      fetch('/api/takes/' + encodeURIComponent(id) + '/animation').then(function (r) {
+      fetch('/api/takes/' + encodeURIComponent(id)).then(function (r) {
         return r.ok ? r.json() : null;
       }).then(function (d) {
         if (!d) { return; }
-        var full = (d.renders || []).filter(function (x) { return x.length === 'full'; })[0];
-        var url = full ? ('/api/takes/' + encodeURIComponent(id) + '/animation/' + encodeURIComponent(full.name) + '.mp4?v=' + encodeURIComponent(full.v || full.made || '')) : null;
+        var url = d.video || null;
         var prev = self.videoCache[id];
         self.videoCache[id] = url;
         if (self.currentTake && self.currentTake.id === id) {

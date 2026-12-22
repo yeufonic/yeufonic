@@ -373,3 +373,25 @@ def test_the_boards_text_reads_back_as_the_same_choices():
     assert animation.story_shots_of(text) == "people" and animation.singer_of(text) == "a tall man"
     base, cues = animation.parse_cues(text, [{"name": "verse 1", "start": 3.0}])
     assert base.startswith("A pier, at dusk, with a gentle breeze and rain falling.") and cues[0]["new"] and cues[0]["text"] == "Gulls."
+
+
+def test_two_whole_videos_can_be_swapped_and_each_keeps_its_own_shots(client, engine, take):
+    """The video set aside keeps what it says about itself when the next one is written in its place."""
+    run(client, take, settings=settings())
+    first = animation.film_of(take["id"], "square-full")
+    run(client, take, settings=settings())
+    second = animation.film_of(take["id"], "square-full")
+    kept = client.get(f"/api/takes/{take['id']}/animation").json()["versions"]["square-full"]
+    assert first != second and [v["current"] for v in kept] == [False]
+    back = client.post(f"/api/takes/{take['id']}/animation/versions/square-full/{kept[0]['id']}/restore").json()
+    assert animation.film_of(take["id"], "square-full") == first and back["parts"]["square-full"]["complete"]
+    assert [v["current"] for v in back["versions"]["square-full"]] == [False]
+
+
+def test_a_picture_another_take_uses_is_deleted_only_when_that_is_meant(client, take):
+    other = make_take(title="Second song")
+    pid = artwork.add_to_pool(artwork.png_bytes(np.full((32, 32, 4), 120, dtype=np.uint8)), name="singer", take_id=other["id"], kind="portrait")
+    animation.save_settings(other["id"], {**animation.DEFAULTS, "ltx_singer": f"u:{pid}"})
+    assert next(u for u in artwork.list_pool() if u["id"] == pid)["used_by"] == [other["id"]]
+    assert client.delete(f"/api/art/uploads/{pid}", params={"take_id": take["id"]}).status_code == 409
+    assert client.delete(f"/api/art/uploads/{pid}", params={"take_id": take["id"], "force": True}).status_code == 200

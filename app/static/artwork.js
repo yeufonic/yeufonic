@@ -749,6 +749,7 @@
     if (art && isBusyState(art.state) && S.open && !S.pollTimer) { schedulePolling(); }
     if (S.pendingTab) {
       if (S.pendingTab === 'animate' && S.art && S.art.has && window.ArtAnimate) { S.tab = 'animate'; }
+      else if (S.pendingTab === 'animate') { setNotice(t('Make or add a picture first: the video starts from it.'), 'info'); }
       else if (S.pendingTab === 'prompt' || S.pendingTab === 'text' || S.pendingTab === 'model') { S.tab = S.pendingTab; }
       S.pendingTab = null;
     }
@@ -1116,8 +1117,17 @@
   }
 
   /* Removing an upload takes it from every take's list (a cover already made from it stays), with an Undo. */
-  function handleDeleteUpload(id) {
+  async function handleDeleteUpload(id) {
     if (!id) { return; }
+    var up = ((S.art && S.art.uploads) || []).filter(function (u) { return u.id === id; })[0] || {};
+    var others = (up.used_by || []).filter(function (x) { return x !== S.takeId; }).length;
+    if (others && typeof window.confirmModal === 'function') {
+      var ok = await window.confirmModal({
+        title: t('Delete this picture?'), confirmText: t('Delete'), danger: true,
+        message: tn(others, 'Another take uses it too: its next video would go without it.', '{n} other takes use it too: their next videos would go without it.')
+      });
+      if (!ok) { return; }
+    }
     commitUploadDelete();
     var pending = { id: id, timer: 0 };
     pending.timer = setTimeout(commitUploadDelete, 9000);
@@ -1153,7 +1163,7 @@
     if (!p) { return; }
     clearTimeout(p.timer);
     S.pendingUpDel = null;
-    window.api('/api/art/uploads/' + encodeURIComponent(p.id), { method: 'DELETE' }).then(function (r) {
+    window.api('/api/art/uploads/' + encodeURIComponent(p.id) + '?force=true', { method: 'DELETE' }).then(function (r) {
       if (S.art) { S.art.uploads = r.items || []; }
       if (S.open) { paintHistory(); }
     }).catch(function (err) {
@@ -3578,7 +3588,7 @@
       var u = S.pendingUpDel;
       if (u) {
         S.pendingUpDel = null;
-        try { fetch('/api/art/uploads/' + encodeURIComponent(u.id), { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
+        try { fetch('/api/art/uploads/' + encodeURIComponent(u.id) + '?force=true', { method: 'DELETE', keepalive: true }); } catch (err) { /* ignore */ }
       }
       var p = S.pendingHistDel;
       if (!p) { return; }

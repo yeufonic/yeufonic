@@ -101,7 +101,7 @@ class YeufonicLoadCond:
         src = _cond_dir() / f"{name}.pt"
         if not src.is_file():
             raise FileNotFoundError(f"cached conditioning not found: {src.name}")
-        return (torch.load(src, map_location="cpu", weights_only=False),)
+        return (torch.load(src, map_location="cpu", weights_only=True),)
 
 
 class YeufonicSaveLatent:
@@ -156,7 +156,7 @@ class YeufonicLoadLatent:
             src = in_dir / f"{name}.pt"
         if not src.is_file():
             raise FileNotFoundError(f"cached latent not found: {src.name}")
-        payload = torch.load(src, map_location="cpu", weights_only=False)
+        payload = torch.load(src, map_location="cpu", weights_only=True)
         if not isinstance(payload, dict) or "video" not in payload or "audio" not in payload:
             raise ValueError(f"malformed latent file: {src.name}")
         return (payload["video"], payload["audio"])

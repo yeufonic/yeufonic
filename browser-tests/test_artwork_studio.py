@@ -238,7 +238,7 @@ def test_previous_covers_restore_remove_and_the_default_background(page, app_ser
 
     # Removing a previous cover can be undone; closing the studio carries the removal out.
     count = len(art(app_server, song["id"])["history"])
-    shown = "() => document.querySelectorAll('.art-hist-item').length"
+    shown = "() => document.querySelectorAll('.art-hist-item:not([data-up-use])').length"
     page.locator(".art-hist-item").first.hover()
     page.locator(".art-hist-del").first.click()
     page.wait_for_function(f"(n) => ({shown})() === n", arg=count - 1)

@@ -2261,6 +2261,7 @@ def _state_payload() -> dict:
             "lyrics_available": bool(llm.is_external_enabled() or ENGINE.options.get("lyrics", False)),
             "llm_provider": llm.get_config()["provider"],
             "instrumental_available": ENGINE.options.get("instrumental", False),
+            "music_video": jobs.can_ltx(),
             "realaudio": ENGINE.options.get("realaudio", False),
             "loras": None,      # filled in by state(), with its tag
             "harmony_steps": HARMONY_STEPS,
@@ -3726,7 +3727,11 @@ def art_upload_thumb(pool_id: str, v: str | None = None) -> FileResponse:
 
 
 @app.delete("/api/art/uploads/{pool_id}")
-def delete_art_upload(pool_id: str) -> dict:
+def delete_art_upload(pool_id: str, take_id: str = "", force: bool = False) -> dict:
+    """Delete an uploaded or drawn picture.  One that other takes' videos use goes only when that is meant (`force`)."""
+    others = artwork.pool_users(pool_id) - {take_id}
+    if others and not force:
+        raise HTTPException(409, "other takes use this picture")
     if not artwork.delete_from_pool(pool_id):
         raise HTTPException(404, "no such upload")
     return {"items": artwork.list_pool()}

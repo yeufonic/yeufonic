@@ -2128,11 +2128,14 @@ def keep_version(take_id: str, name: str, spare: str | None = None) -> str | Non
     if is_joined(take_id, name, plan):
         for suffix in (".mp4", ".json"):
             src = folder(take_id) / f"{name}{suffix}"
-            if src.is_file():
-                try:
-                    os.link(src, dest / f"video{suffix}")
-                except OSError:
-                    shutil.copy2(src, dest / f"video{suffix}")
+            if not src.is_file():
+                continue
+            try:
+                if suffix == ".json":      # written over in place by the next video, so never shared with it
+                    raise OSError
+                os.link(src, dest / f"video{suffix}")
+            except OSError:
+                shutil.copy2(src, dest / f"video{suffix}")
     d.replace(dest / "parts")
     kept = sorted((p for p in root.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)), key=lambda p: p.name)
     for old in [p for p in kept if p.name not in (spare, vid)][:max(0, len(kept) - KEEP_VERSIONS)]:
@@ -2162,6 +2165,8 @@ def versions(take_id: str) -> dict[str, list[dict[str, Any]]]:
             out.setdefault(sub.name, []).append({
                 "id": d.name, "made": int(plan.get("updated") or d.stat().st_mtime), "shots": len(shots),
                 "done": sum(1 for p in shots if p.get("done")), "quality": plan.get("quality") or "standard",
+                # still the video the take has, until the new shots are joined into theirs
+                "current": bool(plan.get("film")) and plan["film"] == film_of(take_id, sub.name),
                 "has_video": video.is_file(), "v": video.stat().st_mtime_ns if video.is_file() else 0})
     return out
 
@@ -2373,6 +2378,9 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "prepared": prepared and done_count == 0,
         "notices": data.get("notices") or [],
         "can_upgrade": can_upgrade,
+        "left": estimate_ltx([p for p, it in zip(data["parts"], items) if not it["done"]], plan_q),
+        "upgrade_left": estimate_ltx([p for p, it in zip(data["parts"], items) if it["quality"] != "standard"], "upgrade")
+        if can_upgrade else None,
         "upgrading": upgrading,
         "has_latents": total > 0 and latents_ready == total,
         "vocal_isolated": bool(data.get("vocal_isolated")),

@@ -561,6 +561,11 @@ def _referenced_pool_map() -> tuple[dict[str, set[str]], set[str]]:
     return refs, singers
 
 
+def pool_users(pool_id: str) -> set[str]:
+    """The takes whose video or earlier covers use this picture."""
+    return _referenced_pool_map()[0].get(pool_id) or set()
+
+
 def _take_title_map() -> dict[str, str]:
     try:
         from . import db
@@ -643,7 +648,7 @@ def list_pool(take_titles: dict[str, str] | None = None) -> list[dict[str, Any]]
         out.append({
             "id": p.stem, "v": v, "name": name, "w": meta.get("w"), "h": meta.get("h"),
             "kind": kind, "take_id": tid, "take_title": titles.get(tid, "") if tid else "",
-            "in_use": bool(ref_tids),
+            "in_use": bool(ref_tids), "used_by": ref_tids,
             "url": f"/api/art/uploads/{p.stem}.png?v={v}", "thumb": f"/api/art/uploads/{p.stem}.thumb?v={v}",
         })
     return out

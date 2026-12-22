@@ -9,6 +9,7 @@
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   };
   var tr = (window._I18N && window._I18N.tr) || function (s) { return s; };
+  var tn = (window._I18N && window._I18N.tn) || function (n, one, many) { return t(n === 1 ? one : many, { n: n }); };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -26,15 +27,15 @@
   var WEATHER = [['clear', 'Clear'], ['breeze', 'Breeze'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']];
   var WHO = [['place', 'The place only'], ['singer', 'The singer too'], ['people', 'Other people']];
   var WHO_INST = [['place', 'The place only'], ['people', 'Background figures']];
-  var CUTS = [['none', 'None'], ['some', 'Some'], ['many', 'Many']];
+  var CUTS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
   var PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
   var TRANS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'], ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
-  var SHOT_CAMS = [['auto', 'Auto'], ['singer', 'Singer'], ['story', 'Story'], ['away', 'Cutaway']];
+  var SHOT_CAMS = [['auto', 'Auto'], ['singer', 'Singer'], ['away', 'Scene']];
   var CAMS = [['auto', 'Auto'], ['in', 'Push in'], ['out', 'Pull back'], ['pan', 'Pan'], ['orbit', 'Orbit'],
     ['crane', 'Crane up'], ['drone', 'Drone'], ['hand', 'Handheld'], ['still', 'Still']];
   var PRESETS = [
     { id: 'perf', name: 'Performance', perf: 'move', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'some', pacing: 'balanced', trans: 'cut' },
-    { id: 'story', name: 'Story + Cutaways', perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'many', pacing: 'balanced', trans: 'fade' },
+    { id: 'story', name: 'Story', perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'many', pacing: 'balanced', trans: 'fade' },
     { id: 'scenic', name: 'Scenic Visualizer', perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'many', pacing: 'long', trans: 'fade' },
     { id: 'intimate', name: 'Intimate Acoustic', perf: 'still', expr: 'tender', frame: 'mixed', who: 'singer', cut: 'some', pacing: 'long', trans: 'fadeblack' }
   ];
@@ -58,6 +59,7 @@
   var B = { ctx: null, board: null, plan: null, planTimer: null, planAsked: 0, selected: null, busy: false, error: '',
             undo: null, drawOpen: false, drawing: false, drawPrompt: '', portraitChanged: false, playingAt: null, stopAt: null,
             anglesBusy: false, kfBusy: false, kfCueBusy: null, kfPickerCue: null, infoMsg: '', cutsBusy: false,
+            job: null,
             picScope: 'take', kfScope: 'take', pruning: false };
 
   function sbAudio() {
@@ -119,17 +121,88 @@
     });
   }
 
-  function fmtEta(est, scenes) {
+  function fmtEta(est) {
     if (!est || !est.parts) { return ''; }
+    if (est.seconds_low == null) { return tn(est.parts, '{n} shot', '{n} shots'); }
     var lo = Math.max(1, Math.round(est.seconds_low / 60)), hi = Math.max(lo, Math.round(est.seconds_high / 60));
     var dur = est.seconds_high < 120
       ? (Math.round(est.seconds_low / 10) * 10 + '–' + Math.round(est.seconds_high / 10) * 10 + ' s')
       : (lo === hi ? ('~' + lo + ' min') : (lo + '–' + hi + ' min'));
-    if (scenes && scenes < est.parts) {
-      return t('{scenes} scenes ({n} clips) · est. {time}', { scenes: scenes, n: est.parts, time: dur });
-    }
-    return t('{n} shots · est. {time}', { n: est.parts, time: dur });
+    return t('{n} shots, about {time}', { n: est.parts, time: dur });
   }
+
+  /* ------------------------------------------------------------ the jobs asked for here */
+
+  /* Start one of the Storyboard's jobs and hand its result to `done`, with the settings and choices of the take it was
+     asked for: another take's Storyboard may be open by the time it is ready.  `busy` is the flag that says so on the
+     page; `done` and `told` answer whether the text is to be written afresh. */
+  function run(path, body, busy, value, done, failMessage, told) {
+    var ctx = B.ctx, board = B.board, secs = sections(), inst = isInstrumental(), seen = '';
+    B[busy] = value || true;
+    B.error = '';
+    B.infoMsg = '';
+    B.job = null;
+    paint();
+    function here() { return Boolean(B.ctx && B.ctx.takeId === ctx.takeId); }
+    function put(change, result) {
+      var mine = here(), c = mine ? B.ctx : ctx, b = (mine && B.board) || board, s = c.settings(), said = B.infoMsg;
+      var rewrite = change(result, s, b);
+      s.ltx_board = b;
+      if (rewrite && !s.ltx_hand) { s.ltx_prompt = textOf(b, secs, inst); }
+      if (!mine) { B.infoMsg = said; }
+      c.save();
+    }
+    function pictures() {
+      return ctx.api('/api/art/uploads').then(function (r) { if (here()) { B.ctx.data.uploads = r.items || []; } })
+        .catch(function () { /* they show at the next opening */ });
+    }
+    return ctx.task(path, body, function (job) {
+      var so = told && job.state === 'running' && job.so_far ? JSON.stringify(job.so_far) : '';
+      if (so && so !== seen) {
+        seen = so;
+        put(told, job.so_far);
+        pictures().then(function () { if (here() && isOpen()) { paint(); } });
+      }
+      if (here()) { B.job = job; paintJob(); }
+    }).then(function (result) {
+      put(done, result);
+      return pictures();
+    }).catch(function (err) {
+      if (!here()) { return; }
+      if (err.stopped) { B.infoMsg = t('Stopped.'); } else { B.error = tr(err.message || failMessage); }
+    }).then(function () {
+      if (!here()) { return; }
+      B[busy] = busy === 'kfCueBusy' ? null : false;
+      B.job = null;
+      if (isOpen()) { var box = document.getElementById('sb-text'); if (box) { box.value = settings().ltx_prompt || ''; } askPlan(); }
+      paint();
+    });
+  }
+
+  function jobSays() {
+    var j = B.job, pct = j.state === 'running' ? Math.round((j.progress || 0) * 100) : 0;
+    return { width: pct + '%', text: j.state === 'queued' ? t('Waiting for the GPU') : tr(j.stage || '') || t('Working') };
+  }
+
+  function jobHtml() {
+    if (!B.job) { return ''; }
+    var says = jobSays();
+    return '<div class="anim-progress"><div class="anim-progress-bar" style="width:' + says.width + '"></div></div>' +
+      '<span class="art-hint">' + esc(says.text) + '</span>' +
+      '<button type="button" class="link" data-sb-stop>' + esc(t('Stop')) + '</button>';
+  }
+
+  // Only what changes, so Stop is not taken from under the pointer
+  function paintJob() {
+    var el = document.getElementById('sb-job-line'), bar = el && el.querySelector('.anim-progress-bar');
+    if (!el) { return; }
+    if (!B.job || !bar) { el.innerHTML = jobHtml(); return; }
+    var says = jobSays();
+    bar.style.width = says.width;
+    el.querySelector('.art-hint').textContent = says.text;
+  }
+
+  function anyBusy() { return Boolean(B.busy || B.kfBusy || B.kfCueBusy || B.anglesBusy || B.cutsBusy || B.drawing); }
 
   function settings() { return B.ctx.settings(); }
   function base() { return '/api/takes/' + encodeURIComponent(B.ctx.takeId) + '/animation'; }
@@ -221,15 +294,15 @@
     return [said ? said + '.' : '', cam].filter(Boolean).join(' ');
   }
 
-  function textOf(b) {
+  function textOf(b, secs, inst) {
     var out = [];
-    var isInst = isInstrumental();
+    var isInst = inst === undefined ? isInstrumental() : inst;
     var scene = sceneLine(b);
     if (scene) { out.push(scene); }
     if (!isInst && (b.looks || '').trim()) { out.push('Singer: ' + b.looks.trim().replace(/\.$/, '') + '.'); }
     if (!isInst) { out.push('Performance: ' + b.perf + ', ' + b.expr + ', ' + FRAME_TEXT[b.frame] + '.'); }
     out.push('Story shots: ' + WHO_TEXT[b.who] + '.');
-    sections().forEach(function (c) {
+    (secs || sections()).forEach(function (c) {
       var sec = b.sections[c.cue], line = sectionLine(sec);
       if (line) { out.push(c.cue + (sec.new ? ' new' : '') + ': ' + line); }
     });
@@ -255,8 +328,9 @@
     });
   }
 
-  function setSectionPicture(cue, ref) {
-    var s = settings(), b = B.board;
+  function setSectionPicture(cue, ref, s, b) {
+    s = s || settings();
+    b = b || B.board;
     if (!b) { return; }
     b.sections = b.sections || {};
     if (!b.sections[cue]) { b.sections[cue] = { text: '', camera: 'auto', new: false }; }
@@ -401,8 +475,13 @@
         body: JSON.stringify({ settings: settings() }) })
         .then(function (plan) {
           if (n !== B.planAsked || !isOpen()) { return; }
-          var first = !B.plan;
+          var first = !B.plan, was = B.plan && B.selected != null && B.plan.parts[B.selected];
           B.plan = plan;
+          if (was) {      // the same moment of the song, whatever number it has now
+            var mid = (was.at + was.until) / 2, at = -1;
+            plan.parts.forEach(function (p, i) { if (mid >= p.at && mid < p.until) { at = i; } });
+            B.selected = at >= 0 ? at : null;
+          }
           if (first) { firstPlan(); } else { paintBars(); }
         })
         .catch(function (err) { B.error = tr(err.message || String(err)); paint(); });
@@ -441,32 +520,49 @@
       var edited = Boolean(p.custom_prompt || (p.custom_camera && p.custom_camera !== 'auto') || typeof p.custom_hold === 'boolean');
       var cont = Boolean(!p.new && pos > 0);
       var nextCont = Boolean(pos + 1 < parts.length && !parts[pos + 1].p.new);
-      var what = { singer: t('The singer'), away: t('A cutaway'), story: t('A story shot') }[p.camera] || '';
-      var tip = clock(p.at) + '–' + clock(p.until) + ' · ' + what + (cont ? ' · ' + t('continues scene') : '') + (edited ? ' (' + t('edited') + ')' : '');
+      var what = { singer: t('The singer'), away: t('A scene'), story: t('A scene') }[p.camera] || '';
+      var tip = clock(p.at) + '–' + clock(p.until) + ' · ' + what + (cont ? ' · ' + t('carries on from the last shot') : '') + (edited ? ' (' + t('edited') + ')' : '');
       return '<button type="button" class="sb-shot ' + esc(p.camera) + (sel ? ' sel' : '') + (edited ? ' edited' : '') +
         (cont ? ' cont' : '') + (nextCont ? ' has-cont' : '') + '" data-shot="' + x.i + '" style="flex: ' +
         ((p.until - p.at) / len).toFixed(4) + '" title="' + esc(tip) + '"></button>';
     }).join('');
   }
 
+  // A change to a shot is kept under the shot's place in the song, so it stays with those words when the cuts move
+  function editKey(p, i) { return p.edit || String(i); }
+
+  function changeShot(i, change) {
+    var s = settings(), p = B.plan && B.plan.parts[i];
+    if (!p) { return; }
+    var key = editKey(p, i), cur = Object.assign({ camera: 'auto', prompt: '' }, (s.ltx_overrides || {})[key]);
+    s.ltx_overrides = s.ltx_overrides || {};
+    change(cur);
+    if ((cur.camera || 'auto') === 'auto' && !cur.prompt && typeof cur.hold !== 'boolean') { delete s.ltx_overrides[key]; }
+    else {
+      if (p.edit) { cur.at = p.at; cur.until = p.until; cur.sung = p.sung || ''; }
+      s.ltx_overrides[key] = cur;
+    }
+    B.ctx.save();
+  }
+
   function shotHtml(c) {
     var x = partsIn(c).filter(function (y) { return y.i === B.selected; })[0];
     if (!x) { return ''; }
-    var p = x.p, s = settings(), ov = (s.ltx_overrides && s.ltx_overrides[String(x.i)]) || {};
+    var p = x.p, s = settings(), key = editKey(p, x.i), ov = (s.ltx_overrides && s.ltx_overrides[key]) || {};
     var curCam = ov.camera || 'auto';
     var hasOv = Boolean((curCam && curCam !== 'auto') || (ov.prompt && ov.prompt.trim()) || typeof ov.hold === 'boolean');
-    var what = { singer: t('The singer'), away: t('A cutaway'), story: t('A story shot') }[p.camera] || '';
+    var what = { singer: t('The singer'), away: t('A scene'), story: t('A scene') }[p.camera] || '';
     var extrasTag = '';
     if (p.camera === 'singer' && (s.ltx_singer_angles || []).length > 0) {
       extrasTag += ' <span class="anim-shot-tag">' + esc(t('Angle {n}', { n: (p.singer_angle_idx || 0) + 1 })) + '</span>';
     } else if (p.camera !== 'singer' && p.picture && p.picture !== 'cover' && p.picture !== 'none') {
-      extrasTag += ' <span class="anim-shot-tag">' + esc(t('Keyframe')) + '</span>';
+      extrasTag += ' <span class="anim-shot-tag">' + esc(t('Scene picture')) + '</span>';
     }
     if (!p.new) {
-      extrasTag += ' <span class="anim-shot-tag">' + esc(t('Continues scene')) + '</span>';
+      extrasTag += ' <span class="anim-shot-tag">' + esc(t('Carries on')) + '</span>';
     }
     if (p.director_cut && (!ov.camera || ov.camera === 'auto')) {
-      extrasTag += ' <span class="anim-shot-tag">' + esc(t("Director's cut")) + '</span>';
+      extrasTag += ' <span class="anim-shot-tag">' + esc(t('Chosen for you')) + '</span>';
     }
     var allParts = (B.plan && B.plan.parts) || [];
     var prevPart = x.i > 0 ? allParts[x.i - 1] : null;
@@ -484,30 +580,44 @@
       '</div>' +
       '<div class="sb-shot-cam-row"><label>' + esc(t('Camera')) + '</label><div class="anim-chips" data-sb-shot-cam="' + x.i + '">' +
         SHOT_CAMS.map(function (o) {
-          return '<button type="button" class="anim-chip' + (curCam === o[0] ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>';
+          return '<button type="button" class="anim-chip' + (curCam === o[0] || (o[0] === 'away' && curCam === 'story') ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>';
         }).join('') +
       '</div>' +
       (canToggleHold
         ? '<label class="sb-new sb-shot-hold"><input type="checkbox" data-sb-shot-hold="' + x.i + '"' + (!p.new ? ' checked' : '') + '> ' +
-          esc(t('Hold previous scene (no cut)')) + '</label>'
+          esc(t('Carry on from the last shot')) + '</label>'
         : '') +
       '</div>' +
-      '<textarea class="sb-shot-edit" rows="2" maxlength="1200" data-sb-shot-prompt="' + x.i + '">' + esc(p.prompt) + '</textarea>' +
+      '<textarea class="sb-shot-edit" rows="2" maxlength="1200" data-sb-shot-prompt="' + x.i + '">' + esc(ov.prompt || p.prompt) + '</textarea>' +
     '</div>';
   }
 
   function paintBars() {
     var meta = document.getElementById('sb-plan-meta');
     if (meta && B.plan) {
-      meta.innerHTML = esc(fmtEta(B.plan.estimate, B.plan.scenes)) +
-        (B.plan.beat_locked ? ' <span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>' : '');
+      meta.textContent = fmtEta(B.plan.estimate);
     }
+    paintLost();
     sections().forEach(function (c, i) {
       var bar = document.querySelector('#storyboard-modal [data-bar="' + i + '"]');
       if (bar) { bar.innerHTML = barHtml(c); }
       var told = document.querySelector('#storyboard-modal [data-told="' + i + '"]');
       if (told) { told.innerHTML = shotHtml(c); wireShotPanel(told); }
     });
+  }
+
+  // Changes to single shots that no shot takes any more: said, and taken out only when asked
+  function lostHtml() {
+    var lost = (B.plan && B.plan.lost_edits) || [];
+    if (!lost.length) { return ''; }
+    return '<p class="art-hint anim-singer-tip">' + esc(t('Changes made to single shots at {times} no longer match a shot, so the video leaves them out.', {
+      times: lost.map(function (e) { return e.at == null ? '?' : clock(e.at); }).join(', ') })) +
+      ' <button type="button" class="link" data-sb-lost>' + esc(t('Remove them')) + '</button></p>';
+  }
+
+  function paintLost() {
+    var el = document.getElementById('sb-lost');
+    if (el) { el.innerHTML = lostHtml(); }
   }
 
   function wireShotPanel(container) {
@@ -521,40 +631,25 @@
       group.addEventListener('click', function (e) {
         var btn = e.target.closest('button[data-v]');
         if (!btn) { return; }
-        var idx = String(group.dataset.sbShotCam), s = settings();
-        s.ltx_overrides = s.ltx_overrides || {};
-        var cur = s.ltx_overrides[idx] || { camera: 'auto', prompt: '' };
-        cur.camera = btn.dataset.v;
-        if (cur.camera === 'auto' && !cur.prompt && typeof cur.hold !== 'boolean') { delete s.ltx_overrides[idx]; } else { s.ltx_overrides[idx] = cur; }
-        B.ctx.save();
+        changeShot(Number(group.dataset.sbShotCam), function (cur) { cur.camera = btn.dataset.v; });
         askPlan();
       });
     });
     container.querySelectorAll('[data-sb-shot-hold]').forEach(function (cb) {
       cb.addEventListener('change', function () {
-        var idx = String(cb.dataset.sbShotHold), s = settings();
-        s.ltx_overrides = s.ltx_overrides || {};
-        var cur = s.ltx_overrides[idx] || { camera: 'auto', prompt: '' };
-        cur.hold = Boolean(cb.checked);
-        s.ltx_overrides[idx] = cur;
-        B.ctx.save();
+        changeShot(Number(cb.dataset.sbShotHold), function (cur) { cur.hold = Boolean(cb.checked); });
         askPlan();
       });
     });
     container.querySelectorAll('[data-sb-shot-prompt]').forEach(function (ta) {
       ta.addEventListener('input', function () {
-        var idx = String(ta.dataset.sbShotPrompt), s = settings();
-        s.ltx_overrides = s.ltx_overrides || {};
-        var cur = s.ltx_overrides[idx] || { camera: 'auto', prompt: '' };
-        cur.prompt = ta.value.trim();
-        if (cur.camera === 'auto' && !cur.prompt && typeof cur.hold !== 'boolean') { delete s.ltx_overrides[idx]; } else { s.ltx_overrides[idx] = cur; }
-        B.ctx.save();
+        changeShot(Number(ta.dataset.sbShotPrompt), function (cur) { cur.prompt = ta.value.trim(); });
       });
     });
     container.querySelectorAll('[data-sb-shot-reset]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var s = settings();
-        if (s.ltx_overrides) { delete s.ltx_overrides[String(btn.dataset.sbShotReset)]; }
+        var i = Number(btn.dataset.sbShotReset), s = settings(), p = B.plan.parts[i];
+        if (s.ltx_overrides && p) { delete s.ltx_overrides[editKey(p, i)]; }
         B.ctx.save();
         askPlan();
       });
@@ -680,35 +775,34 @@
     var presetBar = '<div class="sb-presets"><label>' + esc(t('Quick presets')) + '</label><div class="anim-chips">' +
       activePresets.map(function (pr) {
         return '<button type="button" class="anim-chip" data-sb-preset="' + esc(pr.id) + '">' + esc(t(pr.name)) + '</button>';
-      }).join('') + '</div><span class="sb-plan-meta" id="sb-plan-meta">' + esc(fmtEta(B.plan.estimate, B.plan.scenes)) +
-      (B.plan.beat_locked ? ' <span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>' : '') + '</span></div>';
+      }).join('') + '</div><span class="sb-plan-meta" id="sb-plan-meta">' + esc(fmtEta(B.plan.estimate)) + '</span></div>';
 
     var pruneLink = unusedN > 0
       ? '<button type="button" class="link sb-prune-link" id="sb-prune-unused"' + (B.pruning ? ' disabled' : '') +
-          ' title="' + esc(t('Delete auto-generated keyframes and angles that are no longer used by any take')) + '">' +
+          ' title="' + esc(t('Delete drawn scenes and angles no take uses')) + '">' +
           esc(B.pruning ? t('Cleaning…') : t('Clean up {n} unused', { n: unusedN })) + '</button>'
       : '';
     var leftCard = isInst
       ? ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The world')) + '</span>' + scopePills + '</div>' + pics + drawBox +
           (pruneLink ? '<div class="sb-angles-bar">' + pruneLink + '</div>' : '') +
-          '<p class="art-hint">' + esc(t('Instrumental track: every section builds a visual chapter anchored to the cover\'s surroundings, palette and lighting (★). Upload or draw extra stills here, or use Draw keyframes below to create distinct world-consistent scenes per section.')) + '</p>' +
+          '<p class="art-hint">' + esc(t('The scenes keep to the world of the cover (★). Add or draw more pictures here to use for a section below.')) + '</p>' +
         '</div>')
       : ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The singer')) + '</span>' + scopePills + '</div>' + pics + drawBox +
           (canRefDraw || angles.length > 0 || pruneLink ? '<div class="sb-angles-bar">' +
-            (canRefDraw ? '<button type="button" class="ghost small" id="sb-gen-angles"' + (B.anglesBusy || B.kfBusy || B.drawing ? ' disabled' : '') +
-              ' title="' + esc(t('Draw matching Medium-close, 3/4 side, and Wide camera setups of this exact singer')) + '">' +
-              esc(B.anglesBusy ? t('Generating 3 angles…') : t('Generate 3 angles')) + '</button>' : '') +
+            (canRefDraw ? '<button type="button" class="ghost small" id="sb-gen-angles"' + (anyBusy() ? ' disabled' : '') +
+              ' title="' + esc(t('The same singer closer, from the side and from further away')) + '">' +
+              esc(B.anglesBusy ? t('Drawing…') : t('Draw 3 more angles')) + '</button>' : '') +
             (angles.length > 0 ? '<span class="sb-angle-count">' + esc(t('{n} angles active', { n: angles.length + 1 })) + '</span>' +
               '<button type="button" class="link" id="sb-clear-angles">' + esc(t('Clear extra angles')) + '</button>' : '') +
             pruneLink +
           '</div>' : '') +
-          '<p class="art-hint">' + esc(t('Click a photo for the main portrait (1). Use + on up to 4 more photos or click Generate 3 angles so verses, choruses and bridges cut between consistent camera setups of the same singer.')) + '</p>' +
+          '<p class="art-hint">' + esc(t('Click a photo for the singer (1). More angles of the same person, added with + or drawn, give the video more than one camera.')) + '</p>' +
           '<div class="art-field"><label>' + esc(t('Looks')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-looks" maxlength="300" value="' + esc(b.looks) + '" placeholder="' +
             esc(t('Leave blank to follow the portrait, or describe who sings')) + '"></div>' +
           ((B.portraitChanged || ((s.ltx_singer || '') && b.looksFor !== (s.ltx_singer || ''))) && (b.looks || '').trim()
             ? '<p class="art-hint anim-singer-tip">' +
-                esc(t('Looks may be from an older portrait: clear it (or click Fill in with Gemma) so it does not fight this singer image.')) +
+                esc(t('This may describe another singer picture.')) +
                 ' <button type="button" class="link" id="sb-clear-looks">' + esc(t('Clear Looks')) + '</button></p>'
             : '') +
           pick('Performance', chips('perf', PERFS, b.perf)) +
@@ -719,63 +813,56 @@
     var secs = sections();
     var assignedKfCount = secs.filter(function (c) { return Boolean(sectionPictureOf(c.cue)); }).length;
     var missingKfCount = Math.max(0, secs.length - assignedKfCount);
-    var kfBtnLabel = B.kfBusy ? t('Drawing keyframes…')
-      : (missingKfCount > 0 && assignedKfCount > 0 ? t('Draw missing keyframes ({n})', { n: missingKfCount })
-        : (assignedKfCount === secs.length && secs.length > 0 ? t('Redraw keyframes') : t('Draw keyframes')));
-
-    var awayLegend = b.who === 'place'
-      ? t('Cutaway: the place, no one in it')
-      : b.who === 'people'
-        ? t('Cutaway: B-roll in the same world (background figures)')
-        : t('Cutaway: B-roll in the same world (details / singer from behind)');
+    var kfBtnLabel = B.kfBusy ? t('Drawing…')
+      : (missingKfCount > 0 && assignedKfCount > 0 ? t('Draw the missing pictures ({n})', { n: missingKfCount })
+        : (assignedKfCount === secs.length && secs.length > 0 ? t('Draw the scenes again') : t('Draw the scenes')));
 
     var html = '<div class="sb-helpers' + (hand ? ' sb-dim' : '') + '">' + presetBar +
       '<div class="sb-cols">' +
         leftCard +
         '<div class="art-group"><div class="art-group-head">' + esc(t('The story')) + '</div>' +
-          '<div class="art-field"><label>' + esc(t('World & film look')) + '</label>' +
+          '<div class="art-field"><label>' + esc(t('Where it is set and how it looks')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-place" maxlength="600" value="' + esc(b.place) + '" placeholder="' +
-            esc(t('Shared setting, lighting and film look across all scenes (Gemma fills this in)')) + '"></div>' +
+            esc(t('A seaside town at the end of summer, shot on film')) + '"></div>' +
           pick('Mood', chips('mood', MOODS, b.mood, true)) +
           pick('Light', chips('light', LIGHTS, b.light)) +
           pick('Weather', chips('weather', WEATHER, b.weather, true)) +
           pick('Things in it', things) +
-          pick('Story shots', chips('who', isInst ? WHO_INST : WHO, isInst && b.who === 'singer' ? 'place' : b.who)) +
-          (isInst ? '' : pick('Cutaways', chips('cut', CUTS, s.ltx_cutaways || 'some'))) +
+          pick('In the scenes', chips('who', isInst ? WHO_INST : WHO, isInst && b.who === 'singer' ? 'place' : b.who)) +
+          (isInst ? '' : pick('Scenes without the singer', chips('cut', CUTS, s.ltx_cutaways || 'some'))) +
           pick('Pacing', chips('pacing', PACINGS, s.ltx_pacing || 'balanced')) +
           pick('Transitions', chips('trans', TRANS, s.ltx_transition || 'cut')) +
         '</div>' +
       '</div>' +
       '<div class="art-group"><div class="art-group-head">' + esc(t('Storyboard')) + '</div>';
-    var showCutTools = !isInst && (s.ltx_cutaways || 'some') !== 'none';
-    var anyBusy = B.busy || B.kfBusy || B.anglesBusy || B.cutsBusy;
+    var showCuts = ['some', 'many'].indexOf(s.ltx_cutaways || 'some') >= 0;
+    var busyNow = anyBusy();
+    var showCutTools = !isInst && showCuts;
+    html += '<div id="sb-lost">' + lostHtml() + '</div>';
     if (d.storyline || canRefDraw || showCutTools) {
       html += '<div class="anim-story-row">' +
-        (d.storyline ? '<button type="button" class="ghost small" id="sb-fill"' + (anyBusy ? ' disabled' : '') + '>' +
-          esc(B.busy ? t('Writing…') : t('Fill in with Gemma')) + '</button>' : '') +
-        (showCutTools && d.storyline ? '<button type="button" class="ghost small" id="sb-direct-cuts"' + (anyBusy ? ' disabled' : '') +
-          ' title="' + esc(t('Let Gemma pick Singer, Cutaway and continuous 2-line Hold cuts from the lyrics')) + '">' +
-          esc(B.cutsBusy ? t('Directing cuts…') : t('Direct cuts')) + '</button>' : '') +
-        (showCutTools ? '<button type="button" class="ghost small" id="sb-shuffle-cuts"' + (anyBusy ? ' disabled' : '') +
-          ' title="' + esc(t('Roll a fresh organic mix of 1-line and 2-line singer/cutaway runs on the timeline')) + '">' +
+        (d.storyline ? '<button type="button" class="ghost small" id="sb-fill"' + (busyNow ? ' disabled' : '') + '>' +
+          esc(B.busy ? t('Writing…') : t('Write the story for me')) + '</button>' : '') +
+        (showCutTools && d.storyline ? '<button type="button" class="ghost small" id="sb-direct-cuts"' + (busyNow ? ' disabled' : '') +
+          ' title="' + esc(t('Choose the singer or a scene for each line, from the words')) + '">' +
+          esc(B.cutsBusy ? t('Choosing…') : t('Choose the cuts for me')) + '</button>' : '') +
+        (showCutTools ? '<button type="button" class="ghost small" id="sb-shuffle-cuts"' + (busyNow ? ' disabled' : '') +
+          ' title="' + esc(t('Another mix of singer and scenes')) + '">' +
           esc(t('Shuffle cuts')) + '</button>' : '') +
-        (canRefDraw ? '<button type="button" class="ghost small" id="sb-draw-kfs"' + (anyBusy || B.kfCueBusy ? ' disabled' : '') +
-          ' title="' + esc(t('Draw world-consistent keyframe stills for each section anchored to the cover\'s surroundings and palette')) + '">' +
+        (canRefDraw ? '<button type="button" class="ghost small" id="sb-draw-kfs"' + (busyNow ? ' disabled' : '') +
+          ' title="' + esc(t('Draw a picture for each section, for its scenes to open on')) + '">' +
           esc(kfBtnLabel) + '</button>' : '') +
-        (assignedKfCount > 0 && !B.kfBusy ? '<button type="button" class="link" id="sb-clear-kfs">' + esc(t('Clear keyframes')) + '</button>' : '') +
+        (assignedKfCount > 0 && !B.kfBusy ? '<button type="button" class="link" id="sb-clear-kfs">' + esc(t('Clear scene pictures')) + '</button>' : '') +
         (B.undo && !B.busy && !B.cutsBusy ? '<button type="button" class="link" id="sb-undo">' + esc(t('Undo')) + '</button>' : '') +
-        '<span class="art-hint">' + esc(d.storyline === 'gemma'
-          ? (isInst
-              ? t('Gemma plans each chapter\'s visual arc from the cover and mood. Draw keyframes to anchor each section in the same world.')
-              : t('Gemma writes lyric-matched scenes and picks organic 1-2 line holds. Shuffle cuts to re-roll the edit rhythm any time.'))
-          : t('The external LLM writes each section\'s line from your choices and lyrics. Draw keyframes to anchor each section in the same world.')) + '</span></div>' +
+        '</div>' + (d.storyline ? '' : '<p class="art-hint">' + esc(t('Writing the story needs the Lyric drafts model or an external LLM.')) + '</p>') +
+        '<div class="sb-job-line" id="sb-job-line" role="status">' + jobHtml() + '</div>' +
         (B.infoMsg ? '<p class="art-hint sb-info-msg">' + esc(B.infoMsg) + '</p>' : '') +
         (B.error ? '<p class="art-hint anim-error">' + esc(B.error) + '</p>' : '');
     }
     html += '<div class="sb-legend">' +
-        (isInst ? '' : '<span><i class="singer"></i>' + esc(t('Singer')) + '</span><span><i class="away"></i>' + esc(awayLegend) + '</span>') +
-        '<span><i class="story"></i>' + esc(t('Story')) + '</span>' +
-        '<span class="sb-legend-hint">' + esc(t('Click any shot bar to hear, edit, flip camera, or preview that shot.')) + '</span></div>' +
+        (isInst ? '' : '<span><i class="singer"></i>' + esc(t('Singer')) + '</span><span><i class="away"></i>' + esc(t('Scene, while they sing')) + '</span>') +
+        '<span><i class="story"></i>' + esc(t('Scene')) + '</span>' +
+        '<span class="sb-legend-hint">' + esc(t('Click any shot to hear, change or preview it.')) + '</span></div>' +
       '<div class="sb-cards">' + secs.map(function (c, i) {
         var sec = b.sections[c.cue] || { text: '', camera: 'auto', new: false };
         var kind = c.sung ? (fuller(c.cue) ? t('sung · fuller') : t('sung · calm')) : t('instrumental');
@@ -786,9 +873,9 @@
         var drawingThis = B.kfCueBusy === c.cue;
         var ph = c.sung
           ? (b.who === 'place'
-              ? t('What the cutaways show (the place, no one in it). Gemma matches imagery from the lyrics, or describe it yourself.')
-              : t('What the B-roll cutaways show in the same world (details, wide views, silhouettes). Gemma matches imagery from the lyrics, or describe it yourself.'))
-          : t('What happens in this chapter within the same world. Gemma fills this in, or describe it yourself.');
+              ? t('What the scenes show here: the place, with no one in it')
+              : t('What the scenes show here'))
+          : t('What happens here');
         var pickerHtml = '';
         if (pickerOpen) {
           var kfScope = B.kfScope || 'take';
@@ -807,7 +894,7 @@
               }).join('') + '</div>';
           pickerHtml = '<div class="sb-kf-picker" data-sb-kf-picker="' + i + '">' +
             '<div class="sb-kf-picker-head">' +
-              '<span class="sb-kf-picker-label">' + esc(t('Pick keyframe for {sec}', { sec: c.cue })) + '</span>' +
+              '<span class="sb-kf-picker-label">' + esc(t('A picture for {sec}', { sec: c.cue })) + '</span>' +
               '<div class="sb-scope-pills" data-sb-kf-scope>' +
                 '<button type="button" class="sb-scope-pill' + (kfScope === 'take' ? ' on' : '') + '" data-v="take">' + esc(t('This take')) + '</button>' +
                 '<button type="button" class="sb-scope-pill' + (kfScope === 'all' ? ' on' : '') + '" data-v="all">' + esc(t('All takes')) + '</button>' +
@@ -828,14 +915,14 @@
               '<div class="sb-kf-thumb-wrap">' +
                 '<button type="button" class="sb-kf-thumb' + (kfPic ? ' has-pic' : '') + '" data-sb-kf-pick="' + i + '"' +
                   (kfPic ? (' data-sb-full="' + esc(kfPic.full) + '" data-sb-label="' + esc(c.cue + ' · ' + kfPic.label) + '"') : '') +
-                  ' title="' + esc(kfPic ? t('Section keyframe (click to change)') : t('Using cover automatically (click to pick or draw a keyframe)')) + '">' +
+                  ' title="' + esc(kfPic ? t('This section\'s picture (click to change)') : t('No picture of its own (click to pick one)')) + '">' +
                   (kfPic ? ('<img src="' + esc(kfPic.thumb) + '" alt="" loading="lazy">') : ('<span>' + esc(t('Auto')) + '<small>' + esc(t('cover')) + '</small></span>')) +
                 '</button>' +
                 (kfPic ? '<button type="button" class="sb-kf-clear-badge" data-sb-kf-clear="' + i + '" title="' + esc(t('Reset to cover')) + '">&times;</button>' : '') +
               '</div>' +
               '<div class="sb-kf-acts">' +
                 (canRefDraw ? '<button type="button" class="ghost small sb-kf-btn" data-sb-kf-draw="' + i + '"' +
-                  (drawingThis || B.kfBusy || B.anglesBusy ? ' disabled' : '') + ' title="' + esc(t('Draw a narrative keyframe for this section')) + '">' +
+                  (busyNow ? ' disabled' : '') + ' title="' + esc(t('Draw a picture for this section')) + '">' +
                   esc(drawingThis ? '…' : t('Draw')) + '</button>' : '') +
                 '<button type="button" class="ghost small sb-kf-btn' + (pickerOpen ? ' on' : '') + '" data-sb-kf-pick="' + i + '">' +
                   esc(pickerOpen ? t('Done') : t('Pick')) + '</button>' +
@@ -848,7 +935,6 @@
               '<textarea class="sb-card-text" rows="2" maxlength="600" data-sb-text="' + i + '" placeholder="' + esc(ph) + '">' + esc(sec.text) + '</textarea>' +
               '<div class="sb-card-foot">' +
                 '<label class="sb-new"><input type="checkbox" data-sb-new="' + i + '"' + (sec.new ? ' checked' : '') + '> ' + esc(t('New scene')) + '</label>' +
-                (kfPic ? '<span class="sb-kf-active-note">' + esc(t('Anchored to section keyframe')) + '</span>' : '') +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -869,6 +955,20 @@
 
   /* ------------------------------------------------------------ wiring */
 
+  // A new picture of the singer: what was written about the last one's looks would only argue with it
+  function newSinger(ref, s, b) {
+    var had = Boolean((b.looks || '').trim()) && ref !== (s.ltx_singer || '');
+    s.ltx_singer = ref;
+    if (Array.isArray(s.ltx_singer_angles)) { s.ltx_singer_angles = s.ltx_singer_angles.filter(function (a) { return a !== ref; }); }
+    B.portraitChanged = false;
+    if (had) {
+      b.looks = '';
+      b.looksFor = ref;
+      B.infoMsg = t('Looks was cleared: it described the singer before.');
+    }
+    return had;
+  }
+
   function wire(body) {
     var s = settings(), b = B.board, isInst = isInstrumental();
     var activePresets = isInst ? INST_PRESETS : PRESETS;
@@ -876,12 +976,12 @@
       btn.addEventListener('click', function () {
         var pr = activePresets.filter(function (x) { return x.id === btn.dataset.sbPreset; })[0];
         if (!pr) { return; }
+        remember();
         if (pr.perf) { b.perf = pr.perf; }
         if (pr.expr) { b.expr = pr.expr; }
         if (pr.frame) { b.frame = pr.frame; }
         if (pr.who) { b.who = pr.who; }
-        if (pr.cut) { s.ltx_cutaways = pr.cut; s.ltx_director_cuts = {}; }
-        if (s.ltx_pacing !== pr.pacing) { s.ltx_director_cuts = {}; }
+        if (pr.cut && pr.cut !== s.ltx_cutaways) { s.ltx_cutaways = pr.cut; s.ltx_director_cuts = {}; }
         s.ltx_pacing = pr.pacing; s.ltx_transition = pr.trans;
         s.ltx_hand = false;
         changed();
@@ -894,7 +994,7 @@
         if (!btn) { return; }
         var key = group.dataset.sbChips, v = btn.dataset.v;
         if (key === 'cut') { s.ltx_cutaways = v; s.ltx_director_cuts = {}; }
-        else if (key === 'pacing') { s.ltx_pacing = v; s.ltx_director_cuts = {}; }
+        else if (key === 'pacing') { s.ltx_pacing = v; }
         else if (key === 'trans') { s.ltx_transition = v; }
         else if (group.dataset.many) {
           var at = b[key].indexOf(v);
@@ -911,19 +1011,7 @@
     body.querySelectorAll('[data-sb-singer]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         hidePicZoom();
-        var next = btn.dataset.sbSinger || '';
-        var hadLooks = Boolean(next !== (s.ltx_singer || '') && (b.looks || '').trim());
-        s.ltx_singer = next;
-        if (hadLooks) {
-          b.looks = '';
-          b.looksFor = next;
-          B.portraitChanged = false;
-          B.infoMsg = t('Cleared Looks to match the new singer portrait. Leave blank to follow the portrait, or click Fill in with Gemma.');
-        }
-        if (Array.isArray(s.ltx_singer_angles)) {
-          s.ltx_singer_angles = s.ltx_singer_angles.filter(function (a) { return a !== next; });
-        }
-        changed(hadLooks);
+        changed(newSinger(btn.dataset.sbSinger || '', s, b));
         paint();
       });
       btn.addEventListener('mouseenter', function () { showPicZoom(btn); });
@@ -974,7 +1062,17 @@
         var pid = btn.dataset.sbPicDel;
         if (!pid) { return; }
         var ref = 'u:' + pid;
-        B.ctx.api('/api/art/uploads/' + encodeURIComponent(pid), { method: 'DELETE' }).then(function (r) {
+        var up = (B.ctx.data.uploads || []).filter(function (u) { return u.id === pid; })[0] || {};
+        var others = (up.used_by || []).filter(function (id) { return id !== B.ctx.takeId; }).length;
+        var asked = typeof window.confirmModal === 'function' ? window.confirmModal({
+          title: t('Delete this picture?'), confirmText: t('Delete'), danger: true,
+          message: others ? tn(others, 'Another take uses it too: its next video would go without it.', '{n} other takes use it too: their next videos would go without it.')
+            : t('It is deleted for good.')
+        }) : Promise.resolve(true);
+        asked.then(function (yes) {
+          if (!yes) { throw null; }
+          return B.ctx.api('/api/art/uploads/' + encodeURIComponent(pid) + '?force=true', { method: 'DELETE' });
+        }).then(function (r) {
           B.ctx.data.uploads = r.items || [];
           if (s.ltx_singer === ref) { s.ltx_singer = ''; }
           if (Array.isArray(s.ltx_singer_angles)) {
@@ -988,6 +1086,7 @@
           changed(false);
           paint();
         }).catch(function (err) {
+          if (!err) { return; }      // kept
           B.error = tr(err.message || t('Could not delete the image.'));
           paint();
         });
@@ -1136,32 +1235,12 @@
     if (drawGo) {
       drawGo.addEventListener('click', function () {
         var prText = ((drawPromptEl && drawPromptEl.value) || B.drawPrompt || '').trim();
-        if (!prText || B.drawing) { return; }
-        B.drawing = true;
-        B.error = '';
-        paint();
-        B.ctx.api('/api/art/uploads/generate', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: prText, take_id: B.ctx.takeId || '', kind: isInst ? 'upload' : 'portrait' })
-        }).then(function (r) {
-          B.ctx.data.uploads = r.items || [];
-          var clearedLooks = false;
-          if (!isInst) {
-            var nextRef = 'u:' + r.id;
-            if ((b.looks || '').trim()) {
-              b.looks = '';
-              b.looksFor = nextRef;
-              clearedLooks = true;
-              B.infoMsg = t('Cleared Looks to match the new singer portrait.');
-            }
-            s.ltx_singer = nextRef;
-            B.portraitChanged = false;
-          }
-          B.drawOpen = false;
-          changed(clearedLooks);
-        }).catch(function (err) {
-          B.error = tr(err.message || t('Could not draw the picture.'));
-        }).then(function () { B.drawing = false; paint(); });
+        if (!prText || anyBusy()) { return; }
+        run('/api/art/uploads/generate', { prompt: prText, take_id: B.ctx.takeId || '', kind: isInst ? 'upload' : 'portrait' }, 'drawing', true,
+          function (r, s, b) {
+            B.drawOpen = false;
+            return isInst ? false : newSinger('u:' + r.id, s, b);
+          }, t('Could not draw the picture.'));
       });
     }
     body.querySelectorAll('.sb-card-head [data-sb-play-key]').forEach(function (btn) {
@@ -1181,25 +1260,16 @@
         fd.append('image', f, f.name || 'singer.png');
         fd.append('take_id', B.ctx.takeId || '');
         fd.append('kind', isInst ? 'upload' : 'portrait');
+        var ctx = B.ctx;
         B.uploading = true;
+        B.error = '';
         paint();
-        B.ctx.api('/api/art/uploads', { method: 'POST', body: fd }).then(function (r) {
+        ctx.api('/api/art/uploads', { method: 'POST', body: fd }).then(function (r) {
+          if (B.ctx.takeId !== ctx.takeId) { return; }
           B.ctx.data.uploads = r.items || [];
-          var clearedLooks = false;
-          if (!isInst) {
-            var nextRef = 'u:' + r.id;
-            if ((b.looks || '').trim()) {
-              b.looks = '';
-              b.looksFor = nextRef;
-              clearedLooks = true;
-              B.infoMsg = t('Cleared Looks to match the new singer portrait.');
-            }
-            s.ltx_singer = nextRef;
-            B.portraitChanged = false;
-          }
-          changed(clearedLooks);
+          if (!isInst) { changed(newSinger('u:' + r.id, settings(), B.board)); }
         }).catch(function (err) {
-          window.toast && window.toast(err.message || t('Could not upload the picture.'), 'bad');
+          B.error = tr(err.message || t('Could not upload the picture.'));
         }).then(function () { B.uploading = false; paint(); });
       });
     }
@@ -1250,6 +1320,24 @@
         paintBars();
       });
     });
+    var jobLine = document.getElementById('sb-job-line');
+    if (jobLine) {
+      jobLine.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-sb-stop]');
+        if (!btn || !B.job) { return; }
+        btn.disabled = true;
+        B.ctx.stopTask(B.job.id).catch(function () { /* it had finished */ });
+      });
+    }
+    var lostLine = document.getElementById('sb-lost');
+    if (lostLine) {
+      lostLine.addEventListener('click', function (e) {
+        if (!e.target.closest('[data-sb-lost]')) { return; }
+        ((B.plan && B.plan.lost_edits) || []).forEach(function (x) { delete (s.ltx_overrides || {})[x.key]; });
+        B.ctx.save();
+        askPlan();
+      });
+    }
     var fill = document.getElementById('sb-fill');
     if (fill) { fill.addEventListener('click', fillIn); }
     var dirCutsBtn = document.getElementById('sb-direct-cuts');
@@ -1261,12 +1349,11 @@
       undo.addEventListener('click', function () {
         var u = B.undo;
         B.undo = null;
+        if (!u || u.takeId !== B.ctx.takeId) { return; }
         B.board = u.board;
-        s.ltx_hand = u.hand;
-        s.ltx_prompt = u.text;
+        Object.keys(u.was).forEach(function (k) { if (u.was[k] === undefined) { delete s[k]; } else { s[k] = u.was[k]; } });
         s.ltx_board = B.board;
-        if ('director_cuts' in u) { s.ltx_director_cuts = u.director_cuts; }
-        if ('rhythm_seed' in u) { s.ltx_rhythm_seed = u.rhythm_seed; }
+        B.infoMsg = '';
         B.ctx.save();
         askPlan();
         paint();
@@ -1307,180 +1394,105 @@
     paint();
   }
 
+  // What Undo goes back to
+  var KEPT = ['ltx_director_cuts', 'ltx_rhythm_seed', 'ltx_cutaways', 'ltx_pacing', 'ltx_transition', 'ltx_prompt', 'ltx_hand'];
+
+  function remember() {
+    var s = settings(), was = {};
+    KEPT.forEach(function (k) { was[k] = s[k] === undefined ? undefined : JSON.parse(JSON.stringify(s[k])); });
+    B.undo = { takeId: B.ctx.takeId, board: JSON.parse(JSON.stringify(B.board)), was: was };
+  }
+
   function shuffleCuts() {
     var s = settings();
-    B.undo = {
-      board: JSON.parse(JSON.stringify(B.board)), hand: Boolean(s.ltx_hand), text: s.ltx_prompt || '',
-      director_cuts: JSON.parse(JSON.stringify(s.ltx_director_cuts || {})),
-      rhythm_seed: Number(s.ltx_rhythm_seed || 0)
-    };
+    remember();
     var next = Math.floor(Math.random() * 1000000000) + 1;
     if (next === Number(s.ltx_rhythm_seed || 0)) { next += 1; }
     s.ltx_rhythm_seed = next;
     s.ltx_director_cuts = {};
     B.error = '';
-    B.infoMsg = t('Shuffled edit rhythm. Click any shot bar to inspect or tweak.');
+    B.infoMsg = t('New cuts. Click any shot to change it.');
     B.ctx.save();
     askPlan();
     paint();
   }
 
   function directCuts() {
-    if (B.cutsBusy || B.busy || B.kfBusy || B.anglesBusy) { return; }
-    var s = settings();
-    B.undo = {
-      board: JSON.parse(JSON.stringify(B.board)), hand: Boolean(s.ltx_hand), text: s.ltx_prompt || '',
-      director_cuts: JSON.parse(JSON.stringify(s.ltx_director_cuts || {})),
-      rhythm_seed: Number(s.ltx_rhythm_seed || 0)
-    };
-    B.cutsBusy = true;
-    B.error = '';
-    B.infoMsg = '';
-    paint();
-    B.ctx.api(base() + '/direct-cuts', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ settings: s })
-    }).then(function (r) {
+    if (anyBusy()) { return; }
+    remember();
+    run(base() + '/direct-cuts', { settings: settings() }, 'cutsBusy', true, function (r, s) {
       s.ltx_director_cuts = r.director_cuts || {};
-      B.infoMsg = r.holds > 0
-        ? t("{writer} directed {n} sung cuts ({h} continuous 2-line holds).", { writer: r.writer || 'Gemma', n: r.count || 0, h: r.holds })
-        : t("{writer} directed {n} sung cuts from the lyrics.", { writer: r.writer || 'Gemma', n: r.count || 0 });
-      B.ctx.save();
-      askPlan();
-    }).catch(function (err) {
-      B.error = tr(err.message || String(err));
-      B.undo = null;
-    }).then(function () {
-      B.cutsBusy = false;
-      paint();
-    });
+      B.infoMsg = tn(r.count || 0, '{n} sung line given its shot. Click any shot to change it.', '{n} sung lines given their shots. Click any shot to change it.');
+      return false;
+    }, t('The cuts could not be chosen.'));
   }
 
-  // Gemma (or the external LLM) writes each section's line from the choices; the place and the singer too where
-  // they are empty.  What was there can be had back (Undo).
+  // The LLM writes each section's line from the choices; the place and the singer too where they are empty.  What was
+  // there can be had back (Undo).
   function fillIn() {
-    var s = settings();
-    B.undo = {
-      board: JSON.parse(JSON.stringify(B.board)), hand: Boolean(s.ltx_hand), text: s.ltx_prompt || '',
-      director_cuts: JSON.parse(JSON.stringify(s.ltx_director_cuts || {})),
-      rhythm_seed: Number(s.ltx_rhythm_seed || 0)
-    };
-    B.busy = true;
-    B.error = '';
-    paint();
+    if (anyBusy()) { return; }
+    var s = settings(), placeEdited = B.placeEdited, portraitChanged = B.portraitChanged, inst = isInstrumental();
+    remember();
     var sendBoard = JSON.parse(JSON.stringify(B.board));
-    if (!B.placeEdited || /^line\s+\d+\s*:/i.test((sendBoard.place || '').trim())) {
-      sendBoard.place = '';
-    }
-    B.ctx.api(base() + '/storyline', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: textOf(B.board), singer: isInstrumental() ? '' : (s.ltx_singer || ''), board: sendBoard, settings: s }) })
-      .then(function (r) {
-        var f = r.fill || {};
-        if (f.place && (!B.board.place.trim() || /^line\s+\d+\s*:/i.test(B.board.place.trim()) || !B.placeEdited)) {
-          B.board.place = f.place.replace(/^line\s+\d+\s*:\s*/i, '');
+    if (!placeEdited || /^line\s+\d+\s*:/i.test((sendBoard.place || '').trim())) { sendBoard.place = ''; }
+    run(base() + '/storyline', { text: textOf(B.board), singer: inst ? '' : (s.ltx_singer || ''), board: sendBoard, settings: s }, 'busy', true,
+      function (r, s, b) {
+        var f = r.fill || {}, singer = s.ltx_singer || '';
+        if (f.place && (!b.place.trim() || /^line\s+\d+\s*:/i.test(b.place.trim()) || !placeEdited)) {
+          b.place = f.place.replace(/^line\s+\d+\s*:\s*/i, '');
         }
-        var curSinger = s.ltx_singer || '';
-        var staleLooks = Boolean(curSinger && (!B.board.looksFor || B.board.looksFor !== curSinger));
-        if (!isInstrumental() && (!B.board.looks.trim() || B.portraitChanged || staleLooks) && f.singer) {
-          B.board.looks = f.singer;
-          B.board.looksFor = curSinger;
+        var staleLooks = Boolean(singer && (!b.looksFor || b.looksFor !== singer));
+        if (!inst && (!b.looks.trim() || portraitChanged || staleLooks) && f.singer) {
+          b.looks = f.singer;
+          b.looksFor = singer;
         }
         B.portraitChanged = false;
         Object.keys(f.sections || {}).forEach(function (cue) {
-          var sec = B.board.sections[cue] || (B.board.sections[cue] = { text: '', camera: 'auto', new: false });
+          var sec = b.sections[cue] || (b.sections[cue] = { text: '', camera: 'auto', new: false });
           sec.text = f.sections[cue];
         });
-        if (r.director_cuts && Object.keys(r.director_cuts).length) {
-          s.ltx_director_cuts = r.director_cuts;
-          var holds = Object.keys(r.director_cuts).filter(function (k) { return r.director_cuts[k].hold; }).length;
-          B.infoMsg = holds > 0
-            ? t("Storyline and Director's Cut ready ({h} continuous 2-line holds).", { h: holds })
-            : t("Storyline and Director's Cut ready.");
-        } else {
-          B.infoMsg = '';
-        }
+        if (r.director_cuts && Object.keys(r.director_cuts).length) { s.ltx_director_cuts = r.director_cuts; }
+        B.infoMsg = t('The story is written. Change any of it below.');
         s.ltx_hand = false;
-        changed();
-      })
-      .catch(function (err) { B.error = tr(err.message || String(err)); B.undo = null; })
-      .then(function () { B.busy = false; paint(); });
+        return true;
+      }, t('The story could not be written.'));
   }
 
   function generateSingerAngles() {
-    if (B.anglesBusy || B.kfBusy || B.drawing) { return; }
-    var s = settings(), b = B.board || {};
-    B.anglesBusy = true;
-    B.error = '';
-    B.infoMsg = '';
-    paint();
-    B.ctx.api(base() + '/singer-angles', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        singer: s.ltx_singer || '',
-        place: b.place || '',
-        looks: b.looks || '',
-        format: activeFormat()
-      })
-    }).then(function (r) {
-      if (r.items) { B.ctx.data.uploads = r.items; }
-      s.ltx_singer_angles = (r.angles || []).slice(0, 4);
-      B.infoMsg = t('Generated {n} matching camera angles with {painter}.', {
-        n: s.ltx_singer_angles.length, painter: r.painter || 'FLUX.2 Klein'
-      });
-      changed(false);
-    }).catch(function (err) {
-      B.error = tr(err.message || t('Could not generate singer angles.'));
-    }).then(function () {
-      B.anglesBusy = false;
-      paint();
-    });
+    if (anyBusy()) { return; }
+    var s = settings(), b = B.board || {}, singer = s.ltx_singer || '';
+    run(base() + '/singer-angles', { singer: singer, place: b.place || '', looks: b.looks || '', format: activeFormat() }, 'anglesBusy', true,
+      function (r, s) {
+        if ((s.ltx_singer || '') !== singer) {
+          B.infoMsg = t('The angles are of the singer picked before: they are with your pictures.');
+          return false;
+        }
+        s.ltx_singer_angles = (r.angles || []).slice(0, 4);
+        B.infoMsg = t('Drew {n} more angles of the singer.', { n: s.ltx_singer_angles.length });
+        return false;
+      }, t('Could not generate singer angles.'));
   }
 
   function drawKeyframesFor(secList, single) {
-    if (!secList || !secList.length || B.kfBusy || B.kfCueBusy || B.anglesBusy) { return; }
-    var s = settings(), b = B.board || {};
-    var isInst = isInstrumental();
-    if (single) { B.kfCueBusy = secList[0].cue; } else { B.kfBusy = true; }
-    B.error = '';
-    B.infoMsg = '';
-    paint();
-    var payloadSections = secList.map(function (c) {
-      var sec = (b.sections && b.sections[c.cue]) || {};
-      return { cue: c.cue, text: sec.text || '', words: c.words || '' };
-    });
-    B.ctx.api(base() + '/keyframes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sections: payloadSections,
-        place: b.place || '',
-        looks: isInst ? '' : (b.looks || ''),
-        singer: isInst ? '' : (s.ltx_singer || ''),
-        who: isInst && b.who === 'singer' ? 'place' : (b.who || 'place'),
-        format: activeFormat()
-      })
-    }).then(function (r) {
-      if (r.items) { B.ctx.data.uploads = r.items; }
-      var pics = r.section_pics || {};
-      var count = 0;
-      Object.keys(pics).forEach(function (cue) {
-        if (pics[cue]) {
-          setSectionPicture(cue, pics[cue]);
-          count += 1;
-        }
-      });
-      if (count > 0) {
-        B.infoMsg = count === 1
-          ? t('Drew a world-consistent keyframe for {sec} with {painter}.', { sec: secList[0].cue, painter: r.painter || 'FLUX.2 Klein' })
-          : t('Drew {n} world-consistent section keyframes with {painter}.', { n: count, painter: r.painter || 'FLUX.2 Klein' });
-      }
-      changed(false);
-    }).catch(function (err) {
-      B.error = tr(err.message || t('Could not draw section keyframes.'));
-    }).then(function () {
-      B.kfBusy = false;
-      B.kfCueBusy = null;
-      paint();
-    });
+    if (!secList || !secList.length || anyBusy()) { return; }
+    var s = settings(), b = B.board || {}, isInst = isInstrumental();
+    function pin(r, s, b) {
+      Object.keys(r.section_pics || {}).forEach(function (cue) { setSectionPicture(cue, r.section_pics[cue], s, b); });
+      return false;
+    }
+    run(base() + '/keyframes', {
+      sections: secList.map(function (c) {
+        var sec = (b.sections && b.sections[c.cue]) || {};
+        return { cue: c.cue, text: sec.text || '', words: c.words || '' };
+      }),
+      place: b.place || '', looks: isInst ? '' : (b.looks || ''), singer: isInst ? '' : (s.ltx_singer || ''),
+      who: isInst && b.who === 'singer' ? 'place' : (b.who || 'place'), format: activeFormat()
+    }, single ? 'kfCueBusy' : 'kfBusy', single ? secList[0].cue : true, function (r, s, b) {
+      pin(r, s, b);
+      var n = Object.keys(r.section_pics || {}).length;
+      B.infoMsg = tn(n, 'Drew {n} scene picture.', 'Drew {n} scene pictures.');
+      return false;
+    }, t('Could not draw the scene pictures.'), pin);
   }
 
   /* ------------------------------------------------------------ hover zoom */
@@ -1554,7 +1566,7 @@
     modal.setAttribute('aria-label', t('Storyboard'));
     modal.innerHTML = '<div class="modal-box storyboard-shell">' +
       '<div class="modal-head"><strong>' + esc(t('Storyboard')) + '</strong>' +
-        '<span class="art-hint sb-head-hint">' + esc(t('Choose a little, or a lot: the video is made from the text at the bottom, which your choices write.')) + '</span>' +
+        '<span class="art-hint sb-head-hint">' + esc(t('Choose as little or as much as you like.')) + '</span>' +
         '<button type="button" class="ghost art-close-btn" id="sb-close" title="' + esc(t('Close (Esc)')) + '">' + esc(t('Close')) + '</button></div>' +
       '<div class="sb-body"></div></div>';
     document.body.appendChild(modal);
@@ -1570,6 +1582,12 @@
   }
 
   function open(ctx) {
+    if (!B.ctx || B.ctx.takeId !== ctx.takeId) {      // another take's jobs go on, but are not this one's
+      B.busy = B.drawing = B.anglesBusy = B.kfBusy = B.cutsBusy = false;
+      B.kfCueBusy = B.job = null;
+      B.drawOpen = false;
+      B.drawPrompt = '';
+    }
     B.ctx = ctx;
     B.plan = null;
     B.selected = null;

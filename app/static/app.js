@@ -450,7 +450,9 @@ async function pollState() {
     }
     var pill = $('engine-pill');
     var engine = data.engine;
+    var hadVideo = Boolean((State.options || {}).music_video);
     State.options = data.options || {};
+    if (Boolean(State.options.music_video) !== hadVideo && $('takes')) { paintTakes(); }     // the cards' Music video button
     State.training = data.training || null;
     State.currentJob = data.current || null;
     State.gpu = engine.online ? engine.gpu || null : null;
@@ -4706,7 +4708,7 @@ function viewingAnimateTake(takeId) {
     !(window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()));
 }
 
-async function openTakeAnimate(takeId) {
+async function openTakeAnimate(takeId, video) {
   if (!takeId || !window.ArtworkStudio || typeof window.ArtworkStudio.openForTake !== 'function') { return; }
   closeJobPanel();
   if (window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()) { window.Storyboard.close(); }
@@ -4722,6 +4724,7 @@ async function openTakeAnimate(takeId) {
     try { take = await api('/api/takes/' + encodeURIComponent(takeId)); } catch (err) { take = null; }
   }
   if (!take) { return; }
+  if (video && window.ArtAnimate) { window.ArtAnimate.wantVideo(takeId); }
   window.ArtworkStudio.openForTake(take, 'animate');
 }
 if (typeof window !== 'undefined') { window.openTakeAnimate = openTakeAnimate; }
@@ -15081,6 +15084,7 @@ var ICONS = {
   dice: '<path d="M12 2.8l7.8 4.5v9.4L12 21.2l-7.8-4.5V7.3z"/><path d="M4.2 7.3L12 12l7.8-4.7M12 12v9.2"/><circle cx="12" cy="7.55" r="1.05" fill="currentColor" stroke="none"/><circle cx="7.4" cy="12.9" r="1.05" fill="currentColor" stroke="none"/><circle cx="9.5" cy="16.3" r="1.05" fill="currentColor" stroke="none"/><circle cx="14.6" cy="13" r="1.05" fill="currentColor" stroke="none"/><circle cx="16.6" cy="15.4" r="1.05" fill="currentColor" stroke="none"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><circle cx="12" cy="7.9" r="0.6" fill="currentColor"/>',
   mastering: '<circle cx="12" cy="12" r="8.5"/><path d="M8 15.5V8.5l4 3.8 4-3.8v7"/>',
+  video: '<rect x="3.5" y="6" width="11.5" height="12" rx="2.2"/><path d="M15 10.6l5.5-3v8.8l-5.5-3"/>',
   refine: '<circle cx="12" cy="12" r="8.5"/><path d="M9.3 15.8V8.2h3.4a2.3 2.3 0 0 1 0 4.6H9.3m3.2 0l2.6 3"/>',
   level: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   inside: '<rect x="3.5" y="9" width="17" height="11" rx="2"/><path d="M6 6.2h12M8.5 3.5h7"/>',
@@ -16040,6 +16044,11 @@ function paintTakes() {
             ? '<button class="take-move' + (take.refined ? ' lit-refine' : '') + '" data-act="refine"' + id + ' title="' +
               (take.refined ? t('Refine (R) — This take has Refine settings. Open them') : t('Refine (R) — Clean up render artefacts: squeaks, whistles, shimmer and hiss')) + '"' +
               ' aria-label="' + t('Refine') + '">' + icon('refine') + '</button>'
+            : '') +
+          (status === 'done' && take.has_audio && !take.parent_id && State.options.music_video
+            ? '<button class="take-move' + (take.video ? ' lit-video' : '') + '" data-act="music-video"' + id + ' title="' +
+              (take.video ? t('Music video: this take has one. Open it') : t('Music video: make one for this take')) + '"' +
+              ' aria-label="' + t('Music video') + '">' + icon('video') + '</button>'
             : '') +
           '<button class="take-move" data-act="details"' + id + ' title="' + t('Details (I) — What this take was made with') + '" aria-label="' + t('Details') + '">' +
             icon('info') + '</button>' +
@@ -17982,6 +17991,7 @@ async function paintPictureMenu(takeId) {
   menu.innerHTML = ((take.art ? '<img class="ed-picture-thumb" src="' + esc(artThumb(take.art)) + '" alt="' + t('The take\'s picture') + '" title="' + t('Show the whole picture') + '" role="button" tabindex="0">' : '') +
     (note ? '<p class="ed-picture-note' + (art.state === 'failed' ? ' bad' : '') + '">' + esc(note) + '</p>' : '')) +
     '<button type="button" role="menuitem" data-pic="studio">' + t('Artwork studio (A)') + '</button>' +
+    (State.options.music_video ? '<button type="button" role="menuitem" data-pic="video">' + t('Music video') + '</button>' : '') +
     '<button type="button" role="menuitem" data-pic="make"' + (making || !State.canDraw ? ' disabled' : '') + '>' + t('Make a new picture') + '</button>' +
     '<button type="button" role="menuitem" data-pic="make-own"' + (making || !State.canDraw ? ' disabled' : '') + '>' + t('Make a new picture with a new prompt') + '</button>' +
     '<button type="button" role="menuitem" data-pic="plain"' + (making || art.plain ? ' disabled' : '') + '>' + t('Use the default background') + '</button>';
@@ -18001,6 +18011,7 @@ async function paintPictureMenu(takeId) {
         }
         return;
       }
+      if (kind === 'video') { closePictureMenu(); openTakeAnimate(takeId, true); return; }
       var make = kind === 'make' || kind === 'make-own';
       var style = null;
       if (kind === 'make-own') {
@@ -20414,6 +20425,7 @@ function wire() {
       }
       loadTakes();
     }
+    if (act === 'music-video') { openTakeAnimate(id, true); return; }
     if (act === 'refine') {
       var refineTake = takeById(id);
       if (refineTake && window.Refine) {

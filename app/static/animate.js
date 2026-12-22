@@ -1,15 +1,20 @@
-/* The Artwork studio's Animate tab (#86): the take's cover moving in time with the take.
+/* The Artwork studio's Animate tab (#86): a music video of the take, or its cover moving in time with it.
 
-   The engine draws the frames on the GPU (YeufonicAnimate) and the app adds the sound.  This tab holds the settings
-   (saved for the take as they change), asks for a short Preview or a whole video, shows it on the stage, and lists the
-   videos kept.  artwork.js owns the studio; it calls in here to paint the tab, its foot and the stage, and hands over
-   what only it knows: the take, its picture and the cover's text, drawn as a picture of its own. */
+   The music video (the video model) has a short way: who is in it, a look and a shape, then a look over the scenes
+   before any of it is made.  Everything else sits behind More control, with the Storyboard window (storyboard.js).
+   The moving cover is drawn from the picture itself (YeufonicAnimate).  Either way the engine draws the frames on the
+   GPU and the app adds the sound; the shots, the videos kept and the earlier ones are shown on the stage and listed
+   here.  artwork.js owns the studio; it calls in here to paint the tab, its foot and the stage, and hands over what
+   only it knows: the take, its picture and the cover's text, drawn as a picture of its own. */
 (function () {
   'use strict';
 
   var t = (window._I18N && window._I18N.t) || function (s, vars) {
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   };
+
+  var tr = (window._I18N && window._I18N.tr) || function (s) { return s; };
+  var tn = (window._I18N && window._I18N.tn) || function (n, one, many) { return t(n === 1 ? one : many, { n: n }); };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -26,11 +31,15 @@
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
   var BACKGROUNDS = [['blur', 'Blurred'], ['dark', 'Black'], ['colour', 'Colour']];
   var WINDS = [['right', '→'], ['left', '←'], ['up', '↑'], ['down', '↓'], ['swirl', 'Swirl']];
-  var LTX_QUALITIES = [['draft', 'Draft (384p)'], ['standard', 'High quality (768p)']];
+  var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
-  var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many']];
+  var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
   var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
     ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
+  // The short way's looks (animation.LOOKS has what each one sets)
+  var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
+    ['story', 'Story', 'Scenes between the lines'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
+    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light']];
 
   var A = {
     takeId: null,
@@ -45,13 +54,23 @@
     playingPart: null,   // { name, index, format, v } when auditioning an individual LTX shot
     playThrough: true,   // when playing a shot, continue automatically up to the last created shot
     autoPlayNext: false, // kick off playback immediately when advancing or clicking a shot
-    rerollDraft: {},     // 'name:index' -> edited prompt text in the inline shot inspector
+    playingVersion: null,   // { name, id, v, format } while an earlier video is on the stage
+    scenes: null,        // the name of the planned video whose scenes are being looked over
+    more: false,         // More control is open
+    quick: null,         // the short way's answers: { who, singer, describe, look }
+    want: '',            // the take the studio is being opened for a music video of
+    uploading: false,
+    shotDraft: {},       // 'name:index' -> what was typed for a shot
+    describing: '',      // 'name:index' of the shot whose words are open
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
     poll: null,
     saveTimer: null,
+    unsaved: null,       // { takeId, settings } not yet sent
     loading: false,
     error: ''
   };
+
+  try { A.more = localStorage.getItem('yeufonic-video-more') === '1'; } catch (e) { /* closed each time */ }
 
   function studio() { return window.ArtworkStudio && window.ArtworkStudio.animation; }
 
@@ -66,15 +85,34 @@
 
   function base() { return '/api/takes/' + encodeURIComponent(A.takeId) + '/animation'; }
 
+  function ask(o) {
+    return typeof window.confirmModal === 'function' ? window.confirmModal(o) : Promise.resolve(window.confirm(o.message));
+  }
+
+  function post(path, body) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  }
+
+  // An app from before the short way (this script can be newer than the app until it is restarted)
+  function current() { return Boolean(A.data && A.data.looks); }
+  function isLtx() { return Boolean(A.settings && A.settings.engine === 'ltx'); }
+  function quickMode() { return isLtx() && current() && !A.more; }
+
   function load(takeId) {
+    flushSave();
     if (takeId !== A.takeId) {
       A.takeId = takeId;
       A.data = null;
       A.settings = null;
+      A.format = 'square';
       A.formatPicked = false;
       A.playing = null;
       A.playingPart = null;
-      A.rerollDraft = {};
+      A.playingVersion = null;
+      A.scenes = null;
+      A.quick = null;
+      A.shotDraft = {};
+      A.describing = '';
       A.shotsSig = '';
       A.error = '';
     }
@@ -83,15 +121,27 @@
       if (A.takeId !== takeId) { return; }
       A.data = data;
       if (!A.settings) { A.settings = data.settings; }
+      if (A.want === takeId) { A.settings.engine = 'ltx'; }
+      A.want = '';
       A.loading = false;
       // Sync target shape/length with a live render so returning to the tab immediately shows its progress & strip.
-      if (jobLive()) {
+      if (jobLive() && !data.job.task) {
         if (data.job.format) { A.format = data.job.format; }
         if (!data.job.preview && (data.job.length === 'full' || data.job.length === 'clip')) { A.length = data.job.length; }
       } else if (!A.formatPicked && data.renders && data.renders.length && data.renders[0].format) {
         A.format = data.renders[0].format;
+      } else if (!A.formatPicked && isLtx()) {
+        A.format = 'landscape';
       }
       A.shotsSig = '';
+      // A video planned and not yet made shows its scenes, unless something newer is there to watch
+      if (!A.scenes && !A.playing) {
+        var newest = data.renders && data.renders.length ? data.renders[0].made : 0;
+        Object.keys(data.parts || {}).forEach(function (n) {
+          if (data.parts[n].prepared && data.parts[n].updated > newest) { A.scenes = n; A.format = data.parts[n].format || A.format; }
+        });
+      }
+      if (A.scenes && !(data.parts[A.scenes] && data.parts[A.scenes].prepared)) { A.scenes = null; }
       // Show the newest finished video (or preview) on the stage automatically when opening Animate.
       if (A.playing && !hasRenderOrPreview(data, A.playing)) { A.playing = null; }
       if (!A.playing) {
@@ -101,8 +151,9 @@
       schedulePoll();
       repaint();
     }).catch(function (err) {
+      if (A.takeId !== takeId) { return; }
       A.loading = false;
-      A.error = err.message || String(err);
+      A.error = tr(err.message || String(err));
       repaint();
     });
   }
@@ -120,22 +171,45 @@
   function schedulePoll() {
     if (A.poll) { clearTimeout(A.poll); A.poll = null; }
     if (!jobLive() || !isShown()) { return; }
+    var takeId = A.takeId;
     A.poll = setTimeout(function () {
       var before = A.data && A.data.job;
-      api(base()).then(function (data) {
-        A.data = data;
+      api(base() + (current() ? '/progress' : '')).then(function (data) {
+        if (A.takeId !== takeId || !A.data) { return; }
         var j = data.job;
-        var ended = before && j && j.id === before.id && j.state !== before.state && j.state !== 'running';
-        if (ended && j.state === 'done' && j.result) {
-          A.playing = j.result.name;   // what was just made goes on the stage
-          A.playingPart = null;
-          A.shotsSig = '';
+        A.data.job = j;
+        Object.keys(data.parts || {}).forEach(function (n) {
+          if (data.parts[n]) { A.data.parts = A.data.parts || {}; A.data.parts[n] = data.parts[n]; }
+        });
+        // Another job of this take's that waited its turn is followed like the first
+        if (!before || (j && j.id === before.id && (j.state === 'queued' || j.state === 'running'))) {
+          schedulePoll();
+          repaintFoot();       // painting the whole tab would take a slider out of hand
+          return;
         }
-        schedulePoll();
-        // Only the foot and live shot strip while it runs: painting the whole tab would take a slider out of hand.
-        if (ended) { repaint(); } else { repaintFoot(); }
-      }).catch(function () { schedulePoll(); });
+        jobEnded(before, j);
+      }).catch(function () { if (A.takeId === takeId) { schedulePoll(); } });
     }, 1200);
+  }
+
+  function jobEnded(before, j) {
+    if (j && j.state === 'done' && !j.task) {
+      var name = (j.result && j.result.name) || j.target_name || '';
+      var ps = A.data.parts && A.data.parts[name];
+      A.playingPart = null;
+      A.playingVersion = null;
+      if (ps && ps.prepared) {
+        A.scenes = name;
+        if (j.edit) { A.playingPart = { name: name, index: j.edit.index }; }
+      } else if (name) {
+        A.scenes = null;
+        A.playing = name;   // what was just made goes on the stage
+        if (j.edit) { A.playingPart = { name: name, index: j.edit.index }; }
+      }
+      if (j.edit) { delete A.shotDraft[name + ':' + j.edit.index]; A.describing = ''; }
+    }
+    if (before && before.prepare) { A.unsaved = null; A.settings = null; A.quick = null; }     // the short way fills in the Storyboard
+    load(A.takeId);
   }
 
   function isShown() {
@@ -155,13 +229,51 @@
 
   function saveSoon() {
     if (A.saveTimer) { clearTimeout(A.saveTimer); }
-    A.saveTimer = setTimeout(function () {
-      A.saveTimer = null;
-      api(base() + '/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(A.settings) })
-        .then(function (r) { if (A.data) { A.data.settings = r.settings; } })
-        .catch(function () { /* the render sends the settings again */ });
-    }, 500);
+    A.unsaved = { takeId: A.takeId, settings: A.settings };
+    A.saveTimer = setTimeout(flushSave, 500);
   }
+
+  function flushSave() {
+    if (A.saveTimer) { clearTimeout(A.saveTimer); A.saveTimer = null; }
+    var u = A.unsaved;
+    A.unsaved = null;
+    return u && u.settings ? saveNow(u.takeId, u.settings) : Promise.resolve();
+  }
+
+  function saveNow(takeId, settings) {
+    return api('/api/takes/' + encodeURIComponent(takeId) + '/animation/settings',
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
+      .then(function (r) { if (A.data && A.takeId === takeId) { A.data.settings = r.settings; } })
+      .catch(function (err) {
+        if (A.takeId === takeId && isShown()) { A.error = t('Could not save the settings: {message}', { message: tr(err.message) }); repaintFoot(); }
+      });
+  }
+
+  /* One of the Storyboard's jobs (a picture, the angles, the scenes, the cuts, the story): asked for, then followed
+     to its result.  `told` hears of each change on the way.  An app from before these were jobs answers at once. */
+  function runTask(path, body, told) {
+    return post(path, body).then(function (r) {
+      if (!r.job) { return r; }
+      return new Promise(function (done, failed) {
+        var misses = 0;
+        (function look(job) {
+          if (told) { told(job); }
+          if (job.state === 'done') { done(job.result || {}); return; }
+          if (job.state === 'cancelled') { var stopped = new Error(t('Stopped')); stopped.stopped = true; failed(stopped); return; }
+          if (job.state === 'failed') { failed(new Error(job.error || t('It could not be made.'))); return; }
+          setTimeout(function next() {
+            api('/api/animation/jobs/' + encodeURIComponent(job.id)).then(function (x) { misses = 0; look(x.job); })
+              .catch(function (err) {
+                misses += 1;
+                if (misses > 20) { failed(err); } else { setTimeout(next, 1500); }
+              });
+          }, 900);
+        })(r.job);
+      });
+    });
+  }
+
+  function stopTask(id) { return post('/api/animation/jobs/' + encodeURIComponent(id) + '/cancel'); }
 
   /* ------------------------------------------------------------ the tab */
 
@@ -200,106 +312,28 @@
     } else if (!ltx && !d.available) {
       html += '<div class="art-notice-inline anim-unavailable">' + esc(t('The moving-picture animation node is not loaded in the ComfyUI engine.')) + '</div>';
     }
-    var timing = d.timing;
-    var timingLine = '';
-    if (ltx && d.sync_source === 'sync') {
-      timingLine = t('Timing: synced directly to the vocal waveform.');
-    } else if (timing && timing.bpm) {
-      timingLine = t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.',
-        { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 });
-    } else {
-      timingLine = t('In time with the take: the tempo and beats come from the audio.');
+    if (ltx && !d.looks) {
+      html += '<div class="art-notice-inline">' + esc(t('Yeufonic was updated: restart it to finish, then open this again.')) + '</div>';
     }
-    html += '<p class="art-hint anim-timing">' + esc(timingLine) + '</p>';
-
-    html += renderVideos();
-
-    // How it is made: the cover moved by itself, or a video model's take on it
-    html += '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Made by')) + '</div>' +
-      seg('engine', [['picture', 'Moving picture'], ['ltx', 'Video model']], s.engine || 'picture');
-    if (ltx) {
-      if (!d.ltx) {
-        var missing = d.ltx_missing || [];
-        html += '<p class="art-hint anim-error">' + esc(missing.length
-          ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
-          : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>';
-      }
-      // What happens in it is set in the Storyboard window: here, the start of the text it writes
-      var said = (s.ltx_prompt || '').split('\n').filter(function (l) { return l.trim(); });
-      var angleCount = Array.isArray(s.ltx_singer_angles) ? s.ltx_singer_angles.length : 0;
-      var kfCount = s.ltx_section_pics ? Object.keys(s.ltx_section_pics).length : 0;
-      var extras = [];
-      if (!d.is_instrumental && angleCount > 0) { extras.push(t('{n} singer angles', { n: angleCount + 1 })); }
-      if (kfCount > 0) { extras.push(t('{n} section keyframes', { n: kfCount })); }
-      html += '<p class="art-hint">' + esc(t('LTX-2.5 makes a video from the cover, hearing the take.')) + '</p>' +
-        '<div class="anim-board-sum">' +
-          '<div class="anim-board-said">' + (said.length
-            ? said.slice(0, 3).map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('') +
-              (said.length > 3 ? '<span class="anim-board-more">' + esc(t('and {n} more lines', { n: said.length - 3 })) + '</span>' : '')
-            : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') +
-            (extras.length ? '<span class="anim-board-extras">' + esc(extras.join(' · ')) + '</span>' : '') + '</div>' +
-          '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
-        '</div>';
-      if (!d.is_instrumental && !s.ltx_singer) {
-        html += '<p class="art-hint anim-singer-tip">' +
-          esc(t('No singer portrait chosen: open Storyboard to pick or upload one so the singer keeps the same face across shots.')) + '</p>';
-      }
-      var curQ = (s.ltx_quality === 'fast' || s.ltx_quality === 'draft') ? 'draft' : 'standard';
-      html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' +
-        seg('ltx_quality', LTX_QUALITIES, curQ) + '</div>';
-      if (curQ === 'draft') {
-        html += '<p class="art-hint">' + esc(t('Fast Stage-1 384p preview (~3–4× faster, lowest GPU load). Review shots, re-roll any you want to change, then click Upgrade to High Quality to sharpen the exact same video to 768p.')) + '</p>';
-      }
-      html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' +
-        seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>' +
-        '<p class="art-hint">' + esc(d.beats_ready
-          ? t('Cuts lock onto beat 1 of choruses, bridges and phrases.')
-          : t('Beat-tracks the song on render so cuts lock onto beat 1 of sections and phrases.')) + '</p>';
-      if (!d.is_instrumental) {
-        var cutMode = s.ltx_cutaways || 'some';
-        html += '<div class="art-field"><label>' + esc(t('Cutaways')) + '</label>' +
-          seg('ltx_cutaways', LTX_CUTAWAYS, cutMode) + '</div>' +
-          '<p class="art-hint">' + esc(cutMode === 'many'
-            ? t('Story-forward rhythm mixing punchy singer shots with 1-2 line cutaway holds. Shuffle or direct cuts in Storyboard.')
-            : cutMode === 'none'
-              ? t('Keeps the camera on the singer throughout sung sections.')
-              : t('Organic mix of 1-2 line singer runs and story cutaways, including occasional 2-line continuous scene holds.')) + '</p>';
-      }
-      html += '<div class="art-field"><label>' + esc(t('Between scenes')) + '</label>' +
-        seg('ltx_transition', LTX_TRANSITIONS, s.ltx_transition || 'cut') + '</div>';
-      if ((s.ltx_transition || 'cut') !== 'cut') {
-        html += '<p class="art-hint">' + esc(t('Transitions overlap cleanly at scene cuts without drifting lip-sync.')) + '</p>';
-      }
-      if (!d.is_instrumental) {
-        html += '<label class="art-toggle">' +
-          '<span class="art-toggle-text"><strong>' + esc(t('Isolated vocal for lip-sync')) +
-          (d.vocal_ready ? ' <span class="anim-pill-ok">' + esc(t('ready')) + '</span>' : '') + '</strong>' +
-          '<small>' + esc(t('Feeds the separated lead vocal into LTX on singer shots so drums and instruments do not blur the lips. The full mix stays in the video.')) + '</small></span>' +
-          '<input type="checkbox" data-anim-vocal' + (s.ltx_vocal_audio !== false ? ' checked' : '') + '>' +
-          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
-      }
-      if (d.storyline || d.flux2_ref) {
-        html += '<label class="art-toggle">' +
-          '<span class="art-toggle-text"><strong>' + esc(t('Auto-direct every shot')) + '</strong>' +
-          '<small>' + esc(t('Gemma gives each repeated cutaway and multi-shot instrumental cut its own distinct visual beat and draws a fresh private still before LTX loads, so no scene repeats inside a section.')) + '</small></span>' +
-          '<input type="checkbox" data-anim-autoshots' + (s.ltx_auto_shots !== false ? ' checked' : '') + '>' +
-          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
-      }
-      if (d.ltx_enhancer) {
-        html += '<label class="art-toggle">' +
-          '<span class="art-toggle-text"><strong>' + esc(t('Prompt enhancer')) + '</strong>' +
-          '<small>' + esc(t('Leave off when Auto-direct every shot is on (Gemma already writes full shot prompts). Best for short manual cues with Auto-direct off; singer shots always keep their lip-sync prompt.')) + '</small></span>' +
-          '<input type="checkbox" data-anim-enhance' + (s.ltx_enhance ? ' checked' : '') + '>' +
-          '<span class="art-toggle-track" aria-hidden="true"></span></label>';
-      }
-      html += '<label class="art-toggle">' +
-        '<span class="art-toggle-text"><strong>' + esc(t('Sung words')) + '</strong>' +
-        '<small>' + esc(t('Each part is told the words sung in it, for the singer\'s lips to follow.')) + '</small></span>' +
-        '<input type="checkbox" data-anim-words' + (s.ltx_words !== false ? ' checked' : '') + '>' +
-        '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+    html += seg('engine', [['ltx', 'Music video'], ['picture', 'Moving cover']], s.engine || 'picture');
+    if (ltx && !d.ltx) {
+      var missing = d.ltx_missing || [];
+      html += '<p class="art-hint anim-error">' + esc(missing.length
+        ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
+        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>';
     }
-    html += '</div>';
+    if (ltx && d.looks && jobLive() && d.job.prepare) {
+      // What it is writing is what the controls would change
+      return html + '<p class="art-hint">' + esc(t('The story is being written and the scenes drawn. Then you can look them over before the video is made.')) + '</p>' + renderVideos();
+    }
+    if (ltx && d.looks) {
+      if (!A.more) { html += renderQuick(ctx); }
+      html += '<button type="button" class="link anim-more" data-anim-more aria-expanded="' + A.more + '">' +
+        esc(A.more ? t('Back to the short way') : t('More control')) + '</button>';
+      if (!A.more) { return html + renderVideos(); }
+    }
+    html += renderTiming(d, ltx) + renderVideos();
+    if (ltx) { html += renderVideoControls(d, s); }
 
     if (!ltx) {
     // Living picture
@@ -398,6 +432,144 @@
     return html;
   }
 
+  function renderTiming(d, ltx) {
+    var timing = d.timing, line;
+    if (ltx && d.sync_source === 'sync') {
+      line = t('Timing: synced directly to the vocal waveform.');
+    } else if (timing && timing.bpm) {
+      line = t('In time with the take: {bpm} bpm, {sections} sections from the score, and the beats in the audio.',
+        { bpm: Math.round(timing.bpm), sections: (timing.sections || []).length || 1 });
+    } else {
+      line = t('In time with the take: the tempo and beats come from the audio.');
+    }
+    return '<p class="art-hint anim-timing">' + esc(line) + '</p>';
+  }
+
+  /* The short way: three questions. */
+  function quickNow() {
+    var s = A.settings, d = A.data;
+    if (!A.quick) {
+      var has = Boolean(s.ltx_singer);
+      A.quick = { who: d.is_instrumental || s.ltx_cutaways === 'all' ? 'nobody' : (has ? 'picture' : 'cover'),
+        singer: s.ltx_singer || '', describe: '', look: (s.ltx_prompt || '').trim() ? 'keep' : 'cover' };
+    }
+    return A.quick;
+  }
+
+  function pictureUrl(spec) {
+    if (!spec) { return ''; }
+    if (spec.indexOf('u:') === 0) {
+      var up = ((A.data && A.data.uploads) || []).filter(function (u) { return 'u:' + u.id === spec; })[0];
+      return up ? up.thumb : '';
+    }
+    return '/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(spec) + '.png';
+  }
+
+  function portraits(chosen) {
+    var all = ((A.data && A.data.uploads) || []).filter(function (u) { return u.kind === 'portrait' || u.kind === 'upload' || !u.kind; });
+    var mine = all.filter(function (u) { return u.take_id === A.takeId; });
+    var rest = all.filter(function (u) { return u.take_id !== A.takeId; });
+    var list = mine.concat(rest).map(function (u) { return 'u:' + u.id; });
+    if (chosen && pictureUrl(chosen)) { list = [chosen].concat(list.filter(function (x) { return x !== chosen; })); }
+    return list.slice(0, 11);
+  }
+
+  function renderQuick(ctx) {
+    var d = A.data, q = quickNow();
+    var html = '';
+    if (!d.is_instrumental) {
+      var who = [['picture', 'A photo']];
+      if (d.can_draw_portrait) { who.push(['draw', 'Draw someone']); }
+      who.push(['cover', 'As on the cover'], ['nobody', 'No one']);
+      html += '<div class="art-group"><div class="art-group-head">' + esc(t('Who is singing?')) + '</div>' + seg('quick_who', who, q.who);
+      if (q.who === 'picture') {
+        html += '<div class="anim-pics">' +
+          '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
+          portraits(q.singer).map(function (spec) {
+            return '<button type="button" class="anim-pic' + (q.singer === spec ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + (q.singer === spec) + '">' +
+              '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>';
+          }).join('') + '</div>' +
+          '<input type="file" class="hidden" accept="image/*" data-quick-file>' +
+          (q.singer ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
+      } else if (q.who === 'draw') {
+        html += '<textarea class="art-textarea" rows="2" maxlength="1500" data-quick-describe placeholder="' +
+          esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>';
+      } else if (q.who === 'nobody') {
+        html += '<p class="art-hint">' + esc(t('Only places and scenes, all the way through.')) + '</p>';
+      }
+      html += '</div>';
+    }
+    var looks = LOOKS.filter(function (l) { return d.looks.indexOf(l[0]) >= 0; });
+    html += '<div class="art-group"><div class="art-group-head">' + esc(t('What should it look like?')) + '</div><div class="anim-looks">' +
+      looks.map(function (l) {
+        return '<button type="button" class="anim-look' + (q.look === l[0] ? ' on' : '') + '" data-quick-look="' + l[0] + '" aria-pressed="' + (q.look === l[0]) + '">' +
+          '<span class="anim-look-art look-' + l[0] + '"' + (l[0] === 'cover' ? ' style="background-image:url(&quot;' + esc(ctx.coverUrl) + '&quot;)"' : '') + '></span>' +
+          '<strong>' + esc(t(l[1])) + '</strong><small>' + esc(t(l[2])) + '</small></button>';
+      }).join('') + '</div>' +
+      ((A.settings.ltx_prompt || '').trim()
+        ? '<button type="button" class="anim-look wide' + (q.look === 'keep' ? ' on' : '') + '" data-quick-look="keep" aria-pressed="' + (q.look === 'keep') + '">' +
+          '<strong>' + esc(t('Keep my storyboard')) + '</strong><small>' + esc((A.settings.ltx_prompt || '').trim().split('\n')[0].slice(0, 90)) + '</small></button>'
+        : '') + '</div>' +
+      '<div class="art-group"><div class="art-group-head">' + esc(t('What shape?')) + '</div>' +
+        seg('format', [['landscape', 'Landscape'], ['vertical', 'Vertical'], ['square', 'Square']], A.format) + '</div>';
+    return html;
+  }
+
+  /* Everything the video model can be told, behind More control. */
+  function toggle(attr, title, small, on, extra) {
+    return '<label class="art-toggle"><span class="art-toggle-text"><strong>' + esc(title) + (extra || '') + '</strong>' +
+      '<small>' + esc(small) + '</small></span><input type="checkbox" ' + attr + (on ? ' checked' : '') + '>' +
+      '<span class="art-toggle-track" aria-hidden="true"></span></label>';
+  }
+
+  function renderVideoControls(d, s) {
+    var said = (s.ltx_prompt || '').split('\n').filter(function (l) { return l.trim(); });
+    var angleCount = Array.isArray(s.ltx_singer_angles) ? s.ltx_singer_angles.length : 0;
+    var kfCount = s.ltx_section_pics ? Object.keys(s.ltx_section_pics).length : 0;
+    var extras = [];
+    if (!d.is_instrumental && angleCount > 0) { extras.push(t('{n} singer angles', { n: angleCount + 1 })); }
+    if (kfCount > 0) { extras.push(t('{n} scene pictures', { n: kfCount })); }
+    var html = '<div class="art-group">' +
+      '<div class="anim-board-sum">' +
+        '<div class="anim-board-said">' + (said.length
+          ? said.slice(0, 3).map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('') +
+            (said.length > 3 ? '<span class="anim-board-more">' + esc(t('and {n} more lines', { n: said.length - 3 })) + '</span>' : '')
+          : '<span class="anim-board-more">' + esc(t('Nothing set yet: the video follows the picture.')) + '</span>') +
+          (extras.length ? '<span class="anim-board-extras">' + esc(extras.join(' · ')) + '</span>' : '') + '</div>' +
+        '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
+      '</div>';
+    var curQ = (s.ltx_quality === 'fast' || s.ltx_quality === 'draft') ? 'draft' : 'standard';
+    html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' + seg('ltx_quality', LTX_QUALITIES, curQ) + '</div>';
+    if (curQ === 'draft') {
+      html += '<p class="art-hint">' + esc(t('Small and quick, to judge the shots. Change any, then finish the same video in high quality.')) + '</p>';
+    }
+    html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' + seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>';
+    if (!d.is_instrumental) {
+      html += '<div class="art-field"><label>' + esc(t('Scenes without the singer')) + '</label>' +
+        seg('ltx_cutaways', LTX_CUTAWAYS, s.ltx_cutaways || 'some') + '</div>';
+    }
+    html += '<div class="art-field"><label for="anim-ltx-transition">' + esc(t('Between scenes')) + '</label>' +
+      '<select id="anim-ltx-transition">' + LTX_TRANSITIONS.map(function (o) {
+        return '<option value="' + o[0] + '"' + ((s.ltx_transition || 'cut') === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>';
+      }).join('') + '</select></div>';
+    html += '<details class="anim-advanced"' + (A.advanced ? ' open' : '') + '><summary>' + esc(t('Advanced')) + '</summary>';
+    if (!d.is_instrumental) {
+      html += toggle('data-anim-vocal', t('Isolated vocal for lip-sync'),
+        t('The singer\'s lips follow the vocal on its own, without the instruments. The video keeps the full mix.'), s.ltx_vocal_audio !== false,
+        d.vocal_ready ? ' <span class="anim-pill-ok">' + esc(t('ready')) + '</span>' : '') +
+        toggle('data-anim-words', t('Sung words'), t('Each shot is told the words sung in it, for the singer\'s lips to follow.'), s.ltx_words !== false);
+    }
+    if (d.storyline || d.flux2_ref) {
+      html += toggle('data-anim-autoshots', t('A different scene in every shot'),
+        t('Writes and draws each scene afresh, so none repeats inside a section.'), s.ltx_auto_shots !== false);
+    }
+    if (d.ltx_enhancer) {
+      html += toggle('data-anim-enhance', t('Prompt enhancer'),
+        t('Rewrites short descriptions for the video model. Best with the one above off.'), s.ltx_enhance);
+    }
+    return html + '</details></div>';
+  }
+
   function clock(sec) {
     var n = Math.max(0, Math.round(Number(sec) || 0));
     return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
@@ -408,31 +580,57 @@
     catch (e) { return ''; }
   }
 
+  var SHAPES = { square: 'Square', vertical: 'Vertical', landscape: 'Landscape' };
+
+  function videoTitle(format, length, seconds) {
+    return t(SHAPES[format] || format || '') + ' · ' + (length === 'clip' ? t('{n} s clip', { n: Math.round(seconds || 0) }) : t('whole song'));
+  }
+
+  function draftTag() { return ' <span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }
+
   function renderVideos() {
-    var list = (A.data && A.data.renders) || [];
-    if (!list.length) { return ''; }
-    var names = { square: t('Square'), vertical: t('Vertical'), landscape: t('Landscape') };
+    var list = (A.data && A.data.renders) || [], old = (A.data && A.data.versions) || {};
+    var names = list.map(function (r) { return r.name; });
+    Object.keys(old).forEach(function (n) { if (names.indexOf(n) < 0 && old[n].length) { names.push(n); } });
+    if (!names.length) { return ''; }
+    var live = jobLive();
     return '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Videos')) + '</div>' +
-      list.map(function (r) {
-        var what = (names[r.format] || r.format) + ' · ' + (r.length === 'clip' ? t('{n} s clip', { n: Math.round(r.seconds || 0) }) : t('whole song'));
-        var psVid = A.data && A.data.parts && A.data.parts[r.name];
-        var isDraftVid = r.quality === 'draft' || Boolean(psVid && psVid.can_upgrade);
-        var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : '');
-        return '<div class="anim-video' + (A.playing === r.name ? ' playing' : '') + '">' +
-          '<button type="button" class="link anim-video-name" data-anim-play="' + esc(r.name) + '">' + esc(what) +
-            (isDraftVid ? ' <span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>' : '') + '</button>' +
-          '<span class="anim-video-meta">' + esc(when(r.made)) + (stale ? ' · <em>' + esc(stale) + '</em>' : '') + '</span>' +
-          '<span class="anim-video-acts">' +
-            (psVid && psVid.can_upgrade && !jobLive() ? '<button type="button" class="primary small" data-anim-upgrade="' + esc(r.name) + '" title="' + esc(t('Sharpen this approved draft to 768p')) + '">' + esc(t('Upgrade HQ')) + '</button>' : '') +
-            '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(r.name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
-            '<button type="button" class="ghost small" data-anim-del="' + esc(r.name) + '" title="' + esc(t('Delete this video')) + '">&times;</button>' +
-          '</span>' +
-        '</div>';
-      }).join('') +
-      '<p class="art-hint">' + esc(t('A new video replaces the one of the same shape and length: download any you want to keep.')) + ' ' +
-        esc(t('The newest whole-song video is the one the take’s Save → Video can use.')) + '</p>' +
-    '</div>';
+      names.map(function (name) {
+        var r = list.filter(function (x) { return x.name === name; })[0], html = '';
+        if (r) {
+          var ps = A.data.parts && A.data.parts[name];
+          var isDraft = r.quality === 'draft' || Boolean(ps && ps.can_upgrade);
+          var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : '');
+          // A new one has been planned in its place: until that is made, this one can still be gone back to
+          var its = (old[name] || []).filter(function (v) { return v.current; })[0];
+          html = '<div class="anim-video' + (A.playing === name && !A.playingVersion ? ' playing' : '') + '">' +
+            '<button type="button" class="link anim-video-name" data-anim-play="' + esc(name) + '">' + esc(videoTitle(r.format, r.length, r.seconds)) + (isDraft ? draftTag() : '') + '</button>' +
+            '<span class="anim-video-meta">' + esc(when(r.made)) + (stale ? ' · <em>' + esc(stale) + '</em>' : '') + '</span>' +
+            '<span class="anim-video-acts">' +
+              (its ? '<button type="button" class="ghost small" data-ver-back data-name="' + esc(name) + '" data-id="' + esc(its.id) + '"' + (live ? ' disabled' : '') +
+                ' title="' + esc(t('Go back to this video, in place of the new one')) + '">' + esc(t('Bring back')) + '</button>' : '') +
+              '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
+              '<button type="button" class="ghost small" data-anim-del="' + esc(name) + '"' + (live ? ' disabled' : '') + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
+            '</span></div>';
+        }
+        (old[name] || []).forEach(function (v) {
+          if (r && v.current) { return; }      // the row above
+          var at = name.split('-'), on = A.playingVersion && A.playingVersion.name === name && A.playingVersion.id === v.id;
+          var what = t('Earlier') + ' · ' + (r ? when(v.made) : videoTitle(at[0], at[1], 0));
+          var ids = ' data-name="' + esc(name) + '" data-id="' + esc(v.id) + '"';
+          html += '<div class="anim-video old' + (on ? ' playing' : '') + '">' +
+            (v.has_video ? '<button type="button" class="link anim-video-name" data-ver-play' + ids + '>' + esc(what) + '</button>'
+              : '<span class="anim-video-name">' + esc(what) + '</span>') +
+            '<span class="anim-video-meta">' + esc(v.done < v.shots ? t('{done} of {total} shots made', { done: v.done, total: v.shots }) : tn(v.shots, '{n} shot', '{n} shots')) +
+              (v.quality === 'draft' ? ' · ' + esc(t('Draft')) : '') + '</span>' +
+            '<span class="anim-video-acts">' +
+              '<button type="button" class="ghost small" data-ver-back' + ids + (live ? ' disabled' : '') + ' title="' + esc(t('Swap it with the video there now')) + '">' + esc(t('Bring back')) + '</button>' +
+              '<button type="button" class="ghost small" data-ver-del' + ids + (live ? ' disabled' : '') + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
+            '</span></div>';
+        });
+        return html;
+      }).join('') + '</div>';
   }
 
   function wireTab(body) {
@@ -442,11 +640,12 @@
         if (!b) { return; }
         var name = group.dataset.animSeg, v = b.dataset.v;
         if (name === 'format') { A.format = v; A.formatPicked = true; }
+        else if (name === 'quick_who') { quickNow().who = v; }
         else if (name === 'length') { A.length = v; }
         else if (name === 'clip') { A.clipSeconds = Number(v); }
         else {
           A.settings[name] = v;
-          if (name === 'ltx_cutaways' || name === 'ltx_pacing') { A.settings.ltx_director_cuts = {}; }
+          if (name === 'ltx_cutaways') { A.settings.ltx_director_cuts = {}; }   // how many was asked for again
           saveSoon();
           if (name === 'ltx_quality' || name === 'ltx_pacing') { refreshEstimate(); }
         }
@@ -469,6 +668,21 @@
     if (vocalBox) { vocalBox.addEventListener('change', function () { A.settings.ltx_vocal_audio = vocalBox.checked; saveSoon(); }); }
     var wordsBox = body.querySelector('[data-anim-words]');
     if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
+    var transition = body.querySelector('#anim-ltx-transition');
+    if (transition) { transition.addEventListener('change', function () { A.settings.ltx_transition = transition.value; saveSoon(); }); }
+    var advanced = body.querySelector('.anim-advanced');
+    if (advanced) { advanced.addEventListener('toggle', function () { A.advanced = advanced.open; }); }
+    var more = body.querySelector('[data-anim-more]');
+    if (more) {
+      more.addEventListener('click', function () {
+        A.more = !A.more;
+        try { localStorage.setItem('yeufonic-video-more', A.more ? '1' : '0'); } catch (e) { /* asked again next time */ }
+        A.quick = null;
+        A.shotsSig = '';
+        repaint();
+      });
+    }
+    wireQuick(body);
     var boardBtn = body.querySelector('[data-anim-board]');
     if (boardBtn) { boardBtn.addEventListener('click', openBoard); }
     var bars = body.querySelector('#anim-shot-bars');
@@ -503,34 +717,93 @@
     var start = body.querySelector('#anim-clip-start');
     if (start) { start.addEventListener('input', function () { A.clipStart = start.value; }); }
     body.querySelectorAll('[data-anim-play]').forEach(function (b) {
-      b.addEventListener('click', function () { A.playing = b.dataset.animPlay; A.playingPart = null; A.shotsSig = ''; repaint(); });
-    });
-    body.querySelectorAll('[data-anim-upgrade]').forEach(function (b) {
-      b.addEventListener('click', function () { upgradeVideo(b.dataset.animUpgrade); });
+      b.addEventListener('click', function () { show(b.dataset.animPlay); });
     });
     body.querySelectorAll('[data-anim-del]').forEach(function (b) {
+      b.addEventListener('click', function () { deleteVideo(b.dataset.animDel); });
+    });
+    body.querySelectorAll('[data-ver-play]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var name = b.dataset.animDel;
-        api(base() + '/' + encodeURIComponent(name), { method: 'DELETE' }).then(function (r) {
-          A.data.renders = r.renders;
-          if (A.data.parts) { delete A.data.parts[name]; }
-          if (A.playing === name) { A.playing = A.data.preview ? A.data.preview.name : null; }
-          if (A.playingPart && A.playingPart.name === name) { A.playingPart = null; }
-          A.shotsSig = '';
-          repaint();
-        }).catch(function (err) { A.error = err.message; repaint(); });
+        var v = version(b.dataset.name, b.dataset.id);
+        show(null);
+        A.playingVersion = { name: b.dataset.name, id: b.dataset.id, v: v ? v.v : 0, format: b.dataset.name.split('-')[0] };
+        repaint();
+      });
+    });
+    body.querySelectorAll('[data-ver-back]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        post(base() + '/versions/' + encodeURIComponent(b.dataset.name) + '/' + encodeURIComponent(b.dataset.id) + '/restore')
+          .then(function () { show(b.dataset.name); load(A.takeId); }).catch(failed);
+      });
+    });
+    body.querySelectorAll('[data-ver-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ask({ title: t('Delete this video?'), message: t('The earlier video and its shots are deleted for good.'), confirmText: t('Delete'), danger: true }).then(function (yes) {
+          if (!yes) { return; }
+          api(base() + '/versions/' + encodeURIComponent(b.dataset.name) + '/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' })
+            .then(function (r) { A.data.versions = r.versions; A.playingVersion = null; repaint(); }).catch(failed);
+        });
       });
     });
   }
 
-  /* ------------------------------------------------------------ the foot: Preview, Make video, progress */
+  function failed(err) { A.error = tr(err.message || String(err)); repaint(); }
 
-  var STAGES = { 'Sending it to the engine': 'Sending it to the engine', 'Waiting for the GPU': 'Waiting for the GPU',
-    'Reading the beat and the depth': 'Reading the beat and the depth', 'Drawing the frames': 'Drawing the frames',
-    'Separating the vocal for lip-sync': 'Separating the vocal for lip-sync',
-    'Syncing lyrics to the vocal': 'Syncing lyrics to the vocal',
-    'Finding the beats': 'Finding the beats',
-    'Adding the sound': 'Adding the sound', 'Making the video': 'Making the video' };
+  function version(name, id) {
+    return ((A.data.versions || {})[name] || []).filter(function (v) { return v.id === id; })[0];
+  }
+
+  // Put a video on the stage
+  function show(name) {
+    A.playing = name;
+    A.playingPart = null;
+    A.playingVersion = null;
+    A.scenes = null;
+    A.describing = '';
+    A.shotsSig = '';
+    repaint();
+  }
+
+  function deleteVideo(name) {
+    ask({ title: t('Delete this video?'), message: t('The video and its shots are deleted for good. Earlier ones stay.'), confirmText: t('Delete'), danger: true }).then(function (yes) {
+      if (!yes) { return; }
+      api(base() + '/' + encodeURIComponent(name), { method: 'DELETE' }).then(function () {
+        if (A.playing === name) { A.playing = null; }
+        A.playingPart = null;
+        load(A.takeId);
+      }).catch(failed);
+    });
+  }
+
+  function wireQuick(body) {
+    body.querySelectorAll('[data-quick-look]').forEach(function (b) {
+      b.addEventListener('click', function () { quickNow().look = b.dataset.quickLook; repaint(); });
+    });
+    body.querySelectorAll('[data-quick-singer]').forEach(function (b) {
+      b.addEventListener('click', function () { quickNow().singer = b.dataset.quickSinger; repaint(); });
+    });
+    var describe = body.querySelector('[data-quick-describe]');
+    if (describe) { describe.addEventListener('input', function () { quickNow().describe = describe.value; repaintFoot(); }); }
+    var add = body.querySelector('[data-quick-add]'), file = body.querySelector('[data-quick-file]');
+    if (!add || !file) { return; }
+    add.addEventListener('click', function () { if (!A.uploading) { file.click(); } });
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0], takeId = A.takeId, q = quickNow();
+      if (!f) { return; }
+      var form = new FormData();
+      form.append('image', f, f.name || 'singer.png');
+      form.append('take_id', takeId);
+      form.append('kind', 'portrait');
+      A.uploading = true;
+      repaint();
+      api('/api/art/uploads', { method: 'POST', body: form }).then(function (r) {
+        if (A.takeId === takeId && A.data) { A.data.uploads = r.items || []; }
+        q.singer = 'u:' + r.id;
+      }).catch(function (err) { A.error = tr(err.message); }).then(function () { A.uploading = false; repaint(); });
+    });
+  }
+
+  /* ------------------------------------------------------------ the foot: Preview, Make video, progress */
 
   function refreshEstimate() {
     if (!A.takeId || !A.settings || A.settings.engine !== 'ltx') { return; }
@@ -551,20 +824,46 @@
     return lo === hi ? ('~' + lo + ' min') : (lo + '–' + hi + ' min');
   }
 
-  function currentTargetName() { return A.format + '-' + A.length; }
-
-  function resumableForTarget() {
-    var parts = A.data && A.data.parts;
-    if (!parts) { return null; }
-    var cur = parts[currentTargetName()];
-    return cur && cur.resumable ? cur : null;
+  function about(est) {
+    return est && est.seconds_low != null ? fmtDurationRange(est.seconds_low, est.seconds_high) : '';
   }
 
-  function upgradeableForTarget() {
-    var parts = A.data && A.data.parts;
-    if (!parts) { return null; }
-    var cur = parts[currentTargetName()];
-    return cur && cur.can_upgrade ? cur : null;
+  // The video whose shots are on the stage, for the foot to say what comes next for it
+  function filmShown() {
+    var ps = isLtx() ? activePartsState() : null;
+    return ps && ps.length !== 'preview' ? ps : null;
+  }
+
+  function banner(text, buttons) {
+    return '<div class="anim-resume-bar"><span>' + esc(text) + '</span>' + buttons + '</div>';
+  }
+
+  function nextStep(can) {
+    var ps = filmShown();
+    if (!ps || A.playingVersion) { return ''; }
+    var off = can ? '' : ' disabled', time;
+    if (ps.prepared) {
+      time = about(ps.left);
+      return banner(time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : tn(ps.total, '{n} shot', '{n} shots'),
+        '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(t('Looks good')) + '</button>');
+    }
+    if (ps.resumable) {
+      return banner(t('{done} of {total} shots made', { done: ps.done, total: ps.total }),
+        '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(ps.done >= ps.total ? t('Finish video') : t('Carry on')) + '</button>' +
+        '<button type="button" class="ghost small" data-anim-act="discard-parts" data-name="' + esc(ps.name) + '">' + esc(t('Discard')) + '</button>');
+    }
+    if (ps.can_upgrade) {
+      time = about(ps.upgrade_left);
+      return banner(ps.hq_done > 0 ? t('{done} of {total} shots finished', { done: ps.hq_done, total: ps.total })
+          : (time ? t('Happy with it? About {time} more', { time: time }) : t('Happy with it?')),
+        '<button type="button" class="primary small" data-anim-act="upgrade" data-name="' + esc(ps.name) + '"' + off + '>' + esc(t('Finish in high quality')) + '</button>');
+    }
+    return '';
+  }
+
+  function quickReady() {
+    var q = quickNow();
+    return A.data.is_instrumental || (q.who === 'picture' ? Boolean(q.singer) : q.who === 'draw' ? q.describe.trim().length > 1 : true);
   }
 
   function paintFoot(foot, ctx) {
@@ -577,72 +876,59 @@
       box.addEventListener('click', function (e) {
         var b = e.target.closest('[data-anim-act]');
         if (!b || b.disabled) { return; }
-        if (b.dataset.animAct === 'preview') { start(true, false); }
-        if (b.dataset.animAct === 'render') { start(false, false); }
-        if (b.dataset.animAct === 'resume') { start(false, true); }
-        if (b.dataset.animAct === 'upgrade') { upgradeVideo(b.dataset.name || currentTargetName()); }
-        if (b.dataset.animAct === 'discard-parts') { discardParts(currentTargetName()); }
-        if (b.dataset.animAct === 'stop') { stop(); }
+        var act = b.dataset.animAct;
+        if (act === 'preview') { start(true); }
+        if (act === 'render') { start(false); }
+        if (act === 'quick') { startQuick(); }
+        if (act === 'resume') { resume(filmShown()); }
+        if (act === 'upgrade') { upgradeVideo(b.dataset.name); }
+        if (act === 'discard-parts') { discardParts(b.dataset.name); }
+        if (act === 'stop') { stop(); }
       });
     }
     box.classList.remove('hidden');
     var d = A.data, j = d && d.job;
-    var live = jobLive();
-    var ltx = Boolean(A.settings && A.settings.engine === 'ltx');
-    var engineReady = ltx ? Boolean(d && d.ltx) : Boolean(d && d.available);
-    var can = Boolean(d && engineReady && ctx.hasPicture && !live);
+    var live = jobLive(), ltx = isLtx();
+    var can = Boolean(d && (ltx ? d.ltx : d.available) && ctx.hasPicture && !live && !A.sending);
     var status = '';
     if (live) {
       var pct = j.state === 'running' ? Math.round((j.progress || 0) * 100) : 0;
-      status = '<div class="anim-progress"><div class="anim-progress-bar" style="width:' + pct + '%"></div></div>' +
-        '<div class="art-foot-hint">' + esc(j.state === 'queued' ? t('Waiting for the GPU') : t(STAGES[j.stage] || j.stage || 'Working')) +
-        (j.state === 'running' && pct ? ' · ' + pct + '%' : '') + ' · <button type="button" class="link" data-anim-act="stop">' + esc(t('Stop')) + '</button></div>';
-    } else if (j && j.state === 'failed') {
-      status = '<div class="art-foot-hint anim-error">' + esc(t('Could not animate it: {message}', { message: j.error || '' })) + '</div>';
+      var doing = (j.state === 'queued' ? t('Waiting for the GPU') : tr(j.stage || '') || t('Working')) + (pct ? ' · ' + pct + '%' : '');
+      status = '<div class="anim-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><div class="anim-progress-bar" style="width:' + pct + '%"></div></div>' +
+        '<div class="art-foot-hint"><span class="anim-doing">' + esc(doing) + '</span> · <button type="button" class="link" data-anim-act="stop">' + esc(t('Stop')) + '</button></div>';
     } else if (A.error) {
-      status = '<div class="art-foot-hint anim-error">' + esc(A.error) + '</div>';
-    } else if (ltx && can) {
-      var isDraft = A.settings.ltx_quality === 'draft' || A.settings.ltx_quality === 'fast';
-      if (A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
-        var est = d.ltx_estimate;
-        status = '<div class="art-foot-hint anim-eta">' +
-          esc(t('{n} shots · est. {time} · saved shot by shot', { n: est.parts, time: fmtDurationRange(est.seconds_low, est.seconds_high) })) + '</div>';
-      } else if (A.length === 'clip') {
-        var stepSec = A.settings.ltx_pacing === 'long' ? 11 : (A.settings.ltx_pacing === 'quick' ? 6 : 8.5);
-        var cn = Math.max(1, Math.ceil((A.clipSeconds || 30) / stepSec));
-        var loP = isDraft ? 16 : 48;
-        var hiP = isDraft ? 24 : 64;
-        status = '<div class="art-foot-hint anim-eta">' +
-          esc(t('~{n} shots · est. {time}', { n: cn, time: fmtDurationRange(cn * loP, cn * hiP) })) + '</div>';
-      }
+      status = '<div class="art-foot-hint anim-error" role="alert">' + esc(A.error) + '</div>';
+    } else if (j && j.state === 'failed') {
+      status = '<div class="art-foot-hint anim-error" role="alert">' + esc(t('Could not make it: {message}', { message: tr(j.error || '') })) + '</div>';
+    } else if (j && j.state === 'cancelled' && ltx && !j.task) {
+      status = '<div class="art-foot-hint">' + esc(t('Stopped. The shots already made are kept.')) + '</div>';
+    } else if (ltx && can && A.more && A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
+      var time = about(d.ltx_estimate);
+      status = '<div class="art-foot-hint anim-eta">' + esc(time ? t('{n} shots, about {time}', { n: d.ltx_estimate.parts, time: time })
+        : tn(d.ltx_estimate.parts, '{n} shot', '{n} shots')) + '</div>';
     }
-    var resumeBanner = '';
-    var resumable = ltx && !live ? resumableForTarget() : null;
-    var upgradeable = ltx && !live && !resumable ? upgradeableForTarget() : null;
-    if (resumable) {
-      var resumeLabel = resumable.done >= resumable.total ? t('Finish video') : t('Resume');
-      resumeBanner = '<div class="anim-resume-bar">' +
-        '<span>' + esc(t('{done} of {total} shots saved', { done: resumable.done, total: resumable.total })) + '</span>' +
-        '<button type="button" class="primary small" data-anim-act="resume"' + (can ? '' : ' disabled') + '>' + esc(resumeLabel) + '</button>' +
-        '<button type="button" class="ghost small" data-anim-act="discard-parts">' + esc(t('Discard')) + '</button>' +
-      '</div>';
-    } else if (upgradeable) {
-      var upText = upgradeable.hq_done > 0
-        ? t('{done} of {total} shots upgraded', { done: upgradeable.hq_done, total: upgradeable.total })
-        : t('Draft ready ({total} shots)', { total: upgradeable.total });
-      var upBtn = upgradeable.hq_done > 0 ? t('Resume High Quality') : t('Upgrade to High Quality');
-      resumeBanner = '<div class="anim-resume-bar anim-upgrade-bar">' +
-        '<span>' + esc(upText) + '</span>' +
-        '<button type="button" class="primary small" data-anim-act="upgrade" data-name="' + esc(upgradeable.name) + '"' + (can ? '' : ' disabled') + '>' + esc(upBtn) + '</button>' +
-      '</div>';
-    }
-    var what = A.length === 'clip' ? t('Make the {n} s clip', { n: A.clipSeconds }) : t('Make the video');
-    box.innerHTML =
-      resumeBanner +
-      '<div class="anim-foot-row">' +
+    var next = ltx && !live ? nextStep(can) : '';
+    var buttons;
+    if (d && quickMode()) {
+      buttons = live ? '' : '<div class="anim-foot-row one"><button type="button" class="' + (next ? 'ghost' : 'primary art-generate-btn') + '" data-anim-act="quick"' +
+        (can && quickReady() ? '' : ' disabled') + '>' + esc(next || (d.renders || []).length ? t('Make a new video') : t('Make my video')) + '</button></div>';
+    } else {
+      var what = A.length === 'clip' ? t('Make the {n} s clip', { n: A.clipSeconds }) : t('Make the video');
+      buttons = '<div class="anim-foot-row">' +
         '<button type="button" class="ghost" data-anim-act="preview"' + (can ? '' : ' disabled') + ' title="' + esc(t('A few seconds, small, to judge the settings')) + '">' + esc(t('Preview')) + '</button>' +
-        '<button type="button" class="primary art-generate-btn" data-anim-act="render"' + (can ? '' : ' disabled') + '>' + esc(what) + '</button>' +
-      '</div>' + status;
+        '<button type="button" class="' + (next ? 'ghost' : 'primary art-generate-btn') + '" data-anim-act="render"' + (can ? '' : ' disabled') + '>' + esc(what) + '</button>' +
+      '</div>';
+    }
+    // While it runs only the bar and the words change, so Stop is not taken from under the pointer
+    var frame = next + buttons + (live ? 'live' : status), bar = box.querySelector('.anim-progress');
+    if (box.dataset.frame !== frame || (live && !bar)) {
+      box.dataset.frame = frame;
+      box.innerHTML = next + buttons + status;
+    } else if (live) {
+      bar.setAttribute('aria-valuenow', pct);
+      bar.firstChild.style.width = pct + '%';
+      box.querySelector('.anim-doing').textContent = doing;
+    }
   }
 
   function hideFoot() {
@@ -650,98 +936,190 @@
     if (box) { box.classList.add('hidden'); }
   }
 
-  function start(preview, resume, shotOverride) {
+  // Ask for a video job, and follow it
+  function send(path, body) {
+    if (A.sending) { return; }
+    var takeId = A.takeId;
+    A.sending = true;
+    A.error = '';
+    var to = base() + path;
+    return flushSave().then(function () { return post(to, body); }).then(function (r) {
+      A.sending = false;
+      if (A.takeId !== takeId || !A.data) { return; }
+      A.data.job = r.job;
+      A.shotsSig = '';
+      schedulePoll();
+      repaint();
+    }).catch(function (err) {
+      A.sending = false;
+      if (A.takeId === takeId) { failed(err); }
+    });
+  }
+
+  function start(preview, shot) {
     var s = studio();
     if (!s || !A.settings) { return; }
-    A.error = '';
     var text = s.textLayer();
-    var startAt = shotOverride && shotOverride.start != null
-      ? Math.max(0, Number(shotOverride.start) || 0)
-      : (A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0));
-    var body = { preview: Boolean(preview), resume: Boolean(resume), format: A.format, length: A.length,
-      clip_seconds: A.clipSeconds, start: (preview || A.length === 'clip') ? startAt : null,
-      shot_seconds: shotOverride && shotOverride.seconds ? Math.max(2.0, Math.min(30.0, Number(shotOverride.seconds))) : null,
-      settings: A.settings, text_png: text.png, box: text.box };
-    if (A.saveTimer) { clearTimeout(A.saveTimer); A.saveTimer = null; }
-    api(base() + '/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) {
-        A.data.job = r.job;
-        A.shotsSig = '';
-        schedulePoll();
-        repaintFoot();
-      })
-      .catch(function (err) { A.error = err.message || String(err); repaint(); });
+    var startAt = shot ? Math.max(0, Number(shot.start) || 0) : (A.clipStart === '' ? null : Math.max(0, Number(A.clipStart) || 0));
+    A.scenes = null;
+    A.unsaved = null;       // sent with it
+    send('/render', { preview: Boolean(preview), format: A.format, length: A.length, clip_seconds: A.clipSeconds,
+      start: (preview || A.length === 'clip') ? startAt : null,
+      shot_seconds: shot && shot.seconds ? Math.max(2, Math.min(30, Number(shot.seconds))) : null,
+      settings: A.settings, text_png: text.png, box: text.box });
+  }
+
+  // Go on with a video as it was planned: it keeps the settings and pictures it began with
+  function resume(ps) {
+    var s = studio();
+    if (!s || !ps) { return; }
+    var text = s.textLayer(), clip = ps.length === 'clip';
+    A.playingPart = null;
+    send('/render', { preview: ps.length === 'preview', resume: true, format: ps.format, length: clip ? 'clip' : 'full',
+      clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null, text_png: text.png, box: text.box });
+  }
+
+  function startQuick() {
+    var q = quickNow();
+    A.playingPart = null;
+    send('/quick', { who: A.data.is_instrumental ? 'nobody' : q.who, singer: q.who === 'picture' ? q.singer : '',
+      describe: q.who === 'draw' ? q.describe : '', look: q.look, format: A.format });
   }
 
   function discardParts(name) {
-    api(base() + '/parts/' + encodeURIComponent(name), { method: 'DELETE' }).then(function (r) {
-      if (A.data) { A.data.parts = r.parts || {}; }
-      if (A.playingPart && A.playingPart.name === name) { A.playingPart = null; }
-      A.shotsSig = '';
-      repaint();
-    }).catch(function (err) { A.error = err.message; repaint(); });
+    ask({ title: t('Discard these shots?'), message: t('The shots made so far for this video are deleted.'), confirmText: t('Discard'), danger: true }).then(function (yes) {
+      if (!yes) { return; }
+      api(base() + '/parts/' + encodeURIComponent(name), { method: 'DELETE' }).then(function () {
+        A.playingPart = null;
+        A.scenes = null;
+        load(A.takeId);
+      }).catch(failed);
+    });
   }
 
-  function rerollShot(name, index, promptText) {
-    A.error = '';
-    var body = { name: name, index: index };
-    if (promptText != null && promptText.trim()) { body.prompt = promptText.trim(); }
-    api(base() + '/reroll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) {
-        A.data.job = r.job;
-        A.shotsSig = '';
-        schedulePoll();
-        repaintFoot();
-      })
-      .catch(function (err) { A.error = err.message || String(err); repaint(); });
+  function changeShot(name, index, change) {
+    A.describing = '';
+    send('/shot', Object.assign({ name: name, index: index }, change));
   }
 
-  function upgradeVideo(name) {
-    A.error = '';
-    api(base() + '/upgrade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) })
-      .then(function (r) {
-        A.data.job = r.job;
-        A.shotsSig = '';
-        schedulePoll();
-        repaint();
-      })
-      .catch(function (err) { A.error = err.message || String(err); repaint(); });
-  }
+  function upgradeVideo(name) { A.playingPart = null; send('/upgrade', { name: name }); }
 
   function stop() {
-    api(base() + '/cancel', { method: 'POST' }).then(function (r) { A.data.job = r.job; A.shotsSig = ''; repaint(); })
-      .catch(function (err) { A.error = err.message; repaint(); });
+    post(base() + '/cancel').then(function (r) { A.data.job = r.job; load(A.takeId); }).catch(failed);
   }
 
   /* ------------------------------------------------------------ the stage: video + live LTX shots strip */
 
   function liveTargetName(j) {
-    if (!j) { return ''; }
+    if (!j || j.task) { return ''; }
     if (j.target_name) { return j.target_name; }
     if (j.upgrade_name) { return j.upgrade_name; }
-    if (j.reroll_name) { return j.reroll_name; }
+    if (j.edit) { return j.edit.name; }
     if (j.format) { return j.format + '-' + (j.preview ? 'preview' : (j.length || 'full')); }
     return '';
   }
 
   function activePartsState() {
     var d = A.data;
-    if (!d || !d.parts) { return null; }
-    var j = d.job;
-    var liveTarget = jobLive() ? liveTargetName(j) : '';
+    if (!d || !d.parts || A.playingVersion) { return null; }
+    var liveTarget = jobLive() ? liveTargetName(d.job) : '';
     if (liveTarget && d.parts[liveTarget]) { return d.parts[liveTarget]; }
+    if (A.scenes && d.parts[A.scenes]) { return d.parts[A.scenes]; }
     if (A.playingPart && d.parts[A.playingPart.name]) { return d.parts[A.playingPart.name]; }
-    if (A.playing && d.parts[A.playing]) { return d.parts[A.playing]; }
-    var cur = currentTargetName();
-    if (d.parts[cur]) { return d.parts[cur]; }
-    if (A.settings && A.settings.engine === 'ltx') {
+    if (A.playing) { return d.parts[A.playing] || null; }
+    if (isLtx()) {
       var names = Object.keys(d.parts);
-      if (names.length) {
-        names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
-        return d.parts[names[0]];
-      }
+      names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
+      return names.length ? d.parts[names[0]] : null;
     }
     return null;
+  }
+
+  function shotAct(btn, dock, stage) {
+    var act = btn.dataset.shotAct, ps = activePartsState();
+    var name = btn.dataset.name || (ps && ps.name), index = Number(btn.dataset.index);
+    var again = function () { A.shotsSig = ''; repaintFoot(); };
+    if (act === 'back') { show(name); A.autoPlayNext = true; again(); }
+    else if (act === 'again') { changeShot(name, index, ps.prepared ? { still_only: true } : {}); }
+    else if (act === 'singer' || act === 'scene') { changeShot(name, index, { camera: act, still_only: Boolean(ps.prepared) }); }
+    else if (act === 'describe') {
+      var key = name + ':' + index;
+      A.describing = A.describing === key ? '' : key;
+      again();
+      var box = dock.querySelector('.anim-shot-prompt');
+      if (box) { box.focus(); }
+    } else if (act === 'describe-go') {
+      var ta = dock.querySelector('.anim-shot-prompt');
+      if (ta && ta.value.trim()) { changeShot(name, index, { prompt: ta.value.trim(), still_only: Boolean(ps.prepared) }); }
+    } else if (act === 'restore') { changeShot(name, index, { restore: Number(btn.dataset.n) }); }
+    else if (act === 'close-insp') { A.playingPart = null; A.describing = ''; again(); }
+    else if (act === 'toggle-through') { A.playThrough = !A.playThrough; again(); }
+    else if (act === 'play-so-far') {
+      var first = ps && ps.parts.filter(function (x) { return x.done && x.has_clip; })[0];
+      if (first) {
+        A.playThrough = true;
+        A.playingPart = { name: ps.name, index: first.index };
+        A.autoPlayNext = true;
+        again();
+      }
+    }
+  }
+
+  // The words a shot is made from, as they are shown to be changed: what happens in it, or under More control all of it
+  function wordsOf(sp) { return A.more || !current() ? sp.prompt : (sp.text || ''); }
+
+  function shotPanel(ps, sp, live) {
+    var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
+    var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
+    var open = A.describing === key;
+    var acts = '';
+    function act(name, text, cls, more) {
+      return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
+    }
+    if (!live && current()) {
+      if (!ps.prepared) { acts += act('again', t('Try this shot again'), 'primary'); }
+      else if (sp.camera !== 'singer' && sp.new) { acts += act('again', t('Draw another picture'), 'primary'); }
+      if (sp.camera === 'singer') { acts += act('scene', t('Show a scene')); }
+      else if (sp.sung && !nobody) { acts += act('singer', t('Show the singer')); }
+      if (!ps.prepared || sp.camera !== 'singer') { acts += act('describe', t('Describe it differently'), open ? 'ghost on' : 'ghost', ' aria-expanded="' + open + '"'); }
+      var last = !ps.prepared && (sp.attempts || []).slice(-1)[0];
+      if (last) { acts += act('restore', t('Go back to the last one'), 'ghost', ' data-n="' + last.n + '"'); }
+    }
+    var carried = sp.linked || [];
+    return '<div class="anim-shot-insp">' +
+      '<div class="anim-shot-insp-head">' +
+        '<strong>' + esc(t('Shot {n}', { n: sp.index + 1 })) + ' · ' + esc(clock(sp.at)) + '–' + esc(clock(sp.until)) + '</strong>' +
+        (sp.sung ? '<span class="anim-shot-sung">“' + esc(sp.sung) + '”</span>' : '') +
+        '<span class="anim-shot-insp-acts">' + acts +
+          '<button type="button" class="ghost small" data-shot-act="close-insp" title="' + esc(t('Close')) + '" aria-label="' + esc(t('Close')) + '">&times;</button>' +
+        '</span>' +
+      '</div>' +
+      (!open && sp.text && sp.camera !== 'singer' ? '<p class="art-hint">' + esc(sp.text) + '</p>' : '') +
+      (carried.length && acts ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
+      (open ? '<div class="anim-shot-words"><textarea class="anim-shot-prompt" data-key="' + esc(key) + '" rows="' + (A.more ? 5 : 2) + '" maxlength="2000" aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
+          esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' +
+        act('describe-go', ps.prepared ? t('Draw this') : t('Make this'), 'primary') + '</div>' : '') +
+    '</div>';
+  }
+
+  function shotCard(ps, p, activeIdx, selIdx, hqBadges) {
+    var isAct = activeIdx === p.index;
+    var pick = p.done || ps.prepared;
+    var src = p.done && p.has_thumb ? '/' + p.index + '.jpg?v=' + p.v : (p.still ? '/' + p.index + '/picture?v=' + ps.updated : '');
+    var kinds = { singer: t('Singer'), story: t('Scene'), away: t('Scene') };
+    return '<button type="button" class="anim-shot-card' + (pick ? ' done' : '') + (selIdx === p.index ? ' selected' : '') + (isAct ? ' active' : '') + '"' +
+      ' data-name="' + esc(ps.name) + '" data-shot-idx="' + p.index + '"' + (pick ? '' : ' aria-disabled="true"') +
+      ' title="' + esc((p.sung || p.text || '').slice(0, 140)) + '">' +
+      '<span class="anim-shot-thumb' + (src && !p.done && !ps.prepared ? ' waiting' : '') + '">' +
+        (src ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + esc(src) + '" alt="" loading="lazy">'
+          : '<span class="anim-shot-ph">' + esc(!p.new ? t('Carries on') : '#' + (p.index + 1)) + '</span>') +
+        (isAct ? '<span class="anim-shot-now">' + esc(t('Making…')) + '</span>' : '') +
+        '<span class="anim-shot-num">' + (p.index + 1) + '</span>' +
+        (hqBadges && p.done && p.quality === 'standard' ? '<span class="anim-shot-hq">HQ</span>' : '') + '</span>' +
+      '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(kinds[p.camera] || p.camera) + '</span> ' +
+      esc(clock(p.at)) + '</span>' +
+      (ps.prepared && (p.sung || p.text) ? '<span class="anim-shot-says">' + esc(p.sung ? '“' + p.sung + '”' : p.text) + '</span>' : '') +
+    '</button>';
   }
 
   function paintShots(stage) {
@@ -755,179 +1133,77 @@
       stage.appendChild(dock);
       dock.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-shot-act]');
-        if (btn) {
-          var act = btn.dataset.shotAct;
-          if (act === 'back') {
-            var fullName = btn.dataset.name || (activePartsState() && activePartsState().name);
-            A.playingPart = null;
-            if (fullName) { A.playing = fullName; }
-            A.autoPlayNext = true;
-            A.shotsSig = '';
-            repaint();
-          } else if (act === 'reroll') {
-            var rn = btn.dataset.name, ri = Number(btn.dataset.index);
-            var ta = dock.querySelector('.anim-shot-prompt');
-            rerollShot(rn, ri, ta ? ta.value : null);
-          } else if (act === 'reset-prompt') {
-            var key = btn.dataset.name + ':' + btn.dataset.index;
-            delete A.rerollDraft[key];
-            A.shotsSig = '';
-            paintShots(stage);
-          } else if (act === 'close-insp') {
-            A.playingPart = null;
-            A.shotsSig = '';
-            repaintFoot();
-          } else if (act === 'toggle-through') {
-            A.playThrough = !A.playThrough;
-            A.shotsSig = '';
-            repaintFoot();
-          } else if (act === 'play-so-far') {
-            var psAll = activePartsState();
-            var firstDone = psAll && (psAll.parts || []).filter(function (x) { return x.done && x.has_clip; })[0];
-            if (firstDone) {
-              A.playThrough = true;
-              A.playingPart = { name: psAll.name, index: firstDone.index, format: psAll.format || 'square', v: firstDone.v };
-              A.autoPlayNext = true;
-              A.shotsSig = '';
-              repaintFoot();
-            }
-          } else if (act === 'resume') {
-            start(false, true);
-          } else if (act === 'upgrade') {
-            upgradeVideo(btn.dataset.name || (activePartsState() && activePartsState().name));
-          }
-          return;
-        }
+        if (btn) { shotAct(btn, dock, stage); return; }
         var card = e.target.closest('[data-shot-idx]');
-        if (!card || card.dataset.done !== '1') { return; }
-        var name = card.dataset.name, idx = Number(card.dataset.shotIdx);
-        var ps = A.data && A.data.parts && A.data.parts[name];
-        var p = ps && ps.parts && ps.parts[idx];
-        if (!p || !p.has_clip) { return; }
-        A.playingPart = { name: name, index: idx, format: ps.format || 'square', v: p.v };
-        A.autoPlayNext = true;
+        var ps = card && A.data && A.data.parts && A.data.parts[card.dataset.name];
+        var p = ps && ps.parts && ps.parts[Number(card.dataset.shotIdx)];
+        if (!p || !(p.has_clip || ps.prepared)) { return; }
+        A.playingPart = { name: ps.name, index: p.index };
+        A.describing = '';
+        A.autoPlayNext = p.has_clip;
         A.shotsSig = '';
         repaintFoot();
       });
       dock.addEventListener('input', function (e) {
         var ta = e.target.closest('.anim-shot-prompt');
-        if (!ta) { return; }
-        A.rerollDraft[ta.dataset.key] = ta.value;
+        if (ta) { A.shotDraft[ta.dataset.key] = ta.value; }
       });
     }
     var ps = activePartsState();
+    var j = A.data && A.data.job, live = jobLive();
+    // Nothing of it made yet: its scenes fill the stage
+    var board = Boolean(ps && ps.prepared);
+    stage.classList.toggle('art-stage-scenes', board);
+    dock.classList.toggle('scenes', board);
+    dock.dataset.format = (ps && ps.format) || 'square';
     if (!ps || !ps.parts || !ps.parts.length) {
       dock.classList.add('hidden');
       A.shotsSig = '';
       return;
     }
     dock.classList.remove('hidden');
-    var j = A.data && A.data.job;
-    var live = jobLive();
     var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
-    var sig = [ps.name, ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0,
-      ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0].join('|');
+    var sig = [ps.name, ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
+      ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0, A.describing, A.more ? 1 : 0].join('|');
     if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
 
-    var camLabels = { singer: t('Singer'), story: t('Story'), away: t('Cutaway') };
     var fullRec = (A.data.renders || []).filter(function (r) { return r.name === ps.name; })[0] ||
       (A.data.preview && A.data.preview.name === ps.name ? A.data.preview : null);
-    var hasFullVideo = Boolean(fullRec);
     var isUpgrading = Boolean(ps.upgrading || (live && j && j.upgrade_name === ps.name));
-    var headPills = '';
-    if (ps.vocal_isolated) { headPills += '<span class="anim-shot-tag">' + esc(t('Isolated vocal')) + '</span>'; }
-    if (ps.sync_source === 'sync') { headPills += '<span class="anim-shot-tag">' + esc(t('Vocal sync')) + '</span>'; }
-    if (ps.beat_locked) { headPills += '<span class="anim-shot-tag">' + esc(t('Beat-locked')) + '</span>'; }
-    if (isUpgrading) {
-      headPills += '<span class="anim-shot-tag anim-shot-tag-hq">' + esc(t('Upgrading {done}/{total}', { done: ps.hq_done || 0, total: ps.total })) + '</span>';
-    } else if (ps.quality === 'draft') {
-      headPills += '<span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft 384p')) + '</span>';
-    } else {
-      headPills += '<span class="anim-shot-tag">' + esc(t('768p')) + '</span>';
-    }
-    var headActs = '';
-    if (!live && ps.can_upgrade) {
-      var upLabel = (ps.hq_done || 0) > 0
-        ? t('Resume High Quality ({done}/{total})', { done: ps.hq_done, total: ps.total })
-        : t('Upgrade to High Quality');
-      headActs += '<button type="button" class="primary small" data-shot-act="upgrade" data-name="' + esc(ps.name) + '"' +
-        ' title="' + esc(t('Sharpen these exact approved shots to 768p without re-running Stage 1')) + '">' +
-        esc(upLabel) + '</button>';
-    }
-    if (hasFullVideo) {
-      var playingFull = selIdx < 0 && A.playing === ps.name;
-      var fullBtnCls = (playingFull || (!live && ps.can_upgrade)) ? 'ghost' : 'primary';
-      headActs += '<button type="button" class="' + fullBtnCls + ' small" data-shot-act="back" data-name="' + esc(ps.name) + '">' +
-        esc(t('Play full video')) + '</button>';
-      headActs += '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' +
-        esc(t('Download')) + '</a>';
-    }
+    var pills = '';
+    if (board) { pills = '<span class="art-hint">' + esc(t('Each shot opens on its picture. Click one to change it.')) + '</span>'; }
+    else if (isUpgrading) { pills = '<span class="anim-shot-tag anim-shot-tag-hq">' + esc(t('High quality {done}/{total}', { done: ps.hq_done || 0, total: ps.total })) + '</span>'; }
+    else if (ps.quality === 'draft') { pills = '<span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }
+    var acts = '';
     if (ps.done > 1) {
-      headActs += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through"' +
+      acts += '<button type="button" class="anim-chip' + (A.playThrough ? ' on' : '') + '" data-shot-act="toggle-through" aria-pressed="' + A.playThrough + '"' +
         ' title="' + esc(t('Continue playing through each created shot up to the last one')) + '">' + esc(t('Play through')) + '</button>';
     }
-    if (ps.done >= 1 && selIdx < 0 && !hasFullVideo) {
-      headActs += '<button type="button" class="ghost small" data-shot-act="play-so-far">' +
-        esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
+    if (fullRec) {
+      acts += '<button type="button" class="ghost small" data-shot-act="back" data-name="' + esc(ps.name) + '">' + esc(t('Play full video')) + '</button>' +
+        '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' + esc(t('Download')) + '</a>';
+    } else if (ps.done >= 1 && selIdx < 0) {
+      acts += '<button type="button" class="ghost small" data-shot-act="play-so-far">' + esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
     }
-    if (!live && ps.resumable) {
-      headActs += '<button type="button" class="primary small" data-shot-act="resume">' + esc(t('Resume')) + '</button>';
-    }
+    var hqBadges = isUpgrading || (ps.can_upgrade && (ps.hq_done || 0) > 0);
+    var cards = ps.parts.map(function (p) { return shotCard(ps, p, activeIdx, selIdx, hqBadges); }).join('');
+    var sel = selIdx >= 0 ? ps.parts[selIdx] : null;
+    var insp = sel && (sel.done || board) ? shotPanel(ps, sel, live) : '';
+    var notes = (ps.complete ? [] : ps.notices || []).map(function (n) { return '<p class="art-hint anim-notice">' + esc(tr(n)) + '</p>'; }).join('');
 
-    var showHqBadges = isUpgrading || (ps.can_upgrade && (ps.hq_done || 0) > 0);
-    var cards = ps.parts.map(function (p) {
-      var isSel = selIdx === p.index;
-      var isAct = activeIdx === p.index;
-      var cls = 'anim-shot-card' + (p.done ? ' done' : '') + (isSel ? ' selected' : '') + (isAct ? ' active' : '');
-      var thumb = p.done && p.has_thumb
-        ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + '/' + p.index + '.jpg?v=' + p.v + '" alt="" loading="lazy">'
-        : '<span class="anim-shot-ph">' + esc(isAct ? t('Rendering…') : ('#' + (p.index + 1))) + '</span>';
-      var hqBadge = (showHqBadges && p.done && p.quality === 'standard')
-        ? '<span class="anim-shot-hq">HQ</span>' : '';
-      return '<button type="button" class="' + cls + '" data-name="' + esc(ps.name) + '" data-shot-idx="' + p.index + '" data-done="' + (p.done ? '1' : '0') + '"' +
-        ' title="' + esc((p.sung || p.prompt || '').slice(0, 140)) + '">' +
-        '<span class="anim-shot-thumb">' + thumb + '<span class="anim-shot-num">' + (p.index + 1) + '</span>' + hqBadge + '</span>' +
-        '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(camLabels[p.camera] || p.camera) + '</span> ' +
-        esc(clock(p.at)) + '</span>' +
-      '</button>';
-    }).join('');
-
-    var insp = '';
-    if (selIdx >= 0 && ps.parts[selIdx] && ps.parts[selIdx].done) {
-      var sp = ps.parts[selIdx];
-      var dkey = ps.name + ':' + sp.index;
-      var draftVal = dkey in A.rerollDraft ? A.rerollDraft[dkey] : sp.prompt;
-      insp = '<div class="anim-shot-insp">' +
-        '<div class="anim-shot-insp-head">' +
-          '<strong>' + esc(t('Shot {n}', { n: sp.index + 1 })) + ' · ' + esc(clock(sp.at)) + '–' + esc(clock(sp.until)) + ' · ' + esc(camLabels[sp.camera] || sp.camera) + '</strong>' +
-          (sp.sung ? '<span class="anim-shot-sung">“' + esc(sp.sung) + '”</span>' : '') +
-          '<span class="anim-shot-insp-acts">' +
-            (!live && ps.complete ? '<button type="button" class="primary small" data-shot-act="reroll" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '">' + esc(t('Re-roll this shot')) + '</button>' : '') +
-            (dkey in A.rerollDraft ? '<button type="button" class="ghost small" data-shot-act="reset-prompt" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '">' + esc(t('Reset')) + '</button>' : '') +
-            '<button type="button" class="ghost small" data-shot-act="close-insp" title="' + esc(t('Close')) + '">&times;</button>' +
-          '</span>' +
-        '</div>' +
-        '<textarea class="anim-shot-prompt" data-key="' + esc(dkey) + '" rows="2"' + (live || !ps.complete ? ' readonly' : '') + '>' + esc(draftVal) + '</textarea>' +
-      '</div>';
-    }
-
-    var prevScroll = (dock.querySelector('.anim-shots-row') || {}).scrollLeft || 0;
+    var before = dock.querySelector('.anim-shots-row') || {}, left = before.scrollLeft || 0, top = before.scrollTop || 0;
     dock.innerHTML =
       '<div class="anim-shots-head">' +
-        '<span class="anim-shots-title">' + esc(t('Shots ({done}/{total})', { done: ps.done, total: ps.total })) + '</span>' +
-        headPills +
-        '<span class="anim-shots-acts">' + headActs + '</span>' +
-      '</div>' +
-      '<div class="anim-shots-row">' + cards + '</div>' +
-      insp;
+        '<span class="anim-shots-title">' + esc(board ? t('The scenes') : t('Shots ({done}/{total})', { done: ps.done, total: ps.total })) + '</span>' +
+        pills + '<span class="anim-shots-acts">' + acts + '</span>' +
+      '</div>' + notes + '<div class="anim-shots-row">' + cards + '</div>' + insp;
     var rowEl = dock.querySelector('.anim-shots-row');
-    if (rowEl && prevScroll) { rowEl.scrollLeft = prevScroll; }
-    if (rowEl && selIdx >= 0) {
-      var selCard = rowEl.querySelector('.anim-shot-card.selected');
-      if (selCard && selCard.scrollIntoView) { selCard.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-    }
+    rowEl.scrollLeft = left;
+    rowEl.scrollTop = top;
+    var at = rowEl.querySelector('.anim-shot-card.selected') || rowEl.querySelector('.anim-shot-card.active');
+    if (at && at.scrollIntoView) { at.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   }
 
   function paintStage(wrap) {
@@ -958,7 +1234,7 @@
           if (cand && cand.done && cand.has_clip) { next = cand; break; }
         }
         if (!next) { return; }
-        A.playingPart = { name: psCur.name, index: next.index, format: psCur.format || 'square', v: next.v };
+        A.playingPart = { name: psCur.name, index: next.index };
         A.autoPlayNext = true;
         A.shotsSig = '';
         repaintFoot();
@@ -981,7 +1257,13 @@
         isPart = true;
       }
     }
-    if (!src) {
+    if (!src && A.playingVersion) {
+      var pv = A.playingVersion;
+      src = base() + '/versions/' + encodeURIComponent(pv.name) + '/' + encodeURIComponent(pv.id) + '.mp4?v=' + pv.v;
+      fmt = pv.format;
+      label = t('Earlier video');
+    }
+    if (!src && !A.scenes) {
       var name = A.playing;
       var info = null;
       if (name && A.data) {
@@ -995,6 +1277,7 @@
       }
     }
     if (!src) {
+      if (!video.paused) { video.pause(); }
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
       return;
@@ -1035,13 +1318,14 @@
   }
 
   function leaveStage() {
+    flushSave();
     A.entered = false;
     A.shotsSig = '';
     var frame = document.getElementById('art-anim-frame');
     var shots = document.getElementById('art-anim-shots');
     var cover = document.getElementById('art-canvas-frame');
     var stage = document.querySelector('#artwork-shell .art-stage');
-    if (stage) { stage.classList.remove('art-stage-animate'); }
+    if (stage) { stage.classList.remove('art-stage-animate', 'art-stage-scenes'); }
     if (frame) {
       frame.classList.add('hidden');
       var video = document.getElementById('art-anim-video');
@@ -1056,14 +1340,24 @@
   /* The Storyboard window (storyboard.js, loaded the first time it is asked for): it changes A.settings and saves
      them through here, and the tab shows the start of what it wrote when it closes. */
   function openBoard() {
+    var takeId = A.takeId, mine = A.settings;
+    // The take the window was opened for, whatever the studio shows by the time something it asked for is ready
+    function settings() {
+      if (A.takeId === takeId && A.settings) { mine = A.settings; }
+      return mine;
+    }
     function go() {
       window.Storyboard.open({
-        takeId: A.takeId, data: A.data, settings: function () { return A.settings; },
+        takeId: takeId, data: A.data, settings: settings,
         format: function () { return A.format || 'square'; },
-        coverUrl: A.cover, save: saveSoon,
-        closed: function () { refreshEstimate(); repaint(); },
-        previewShot: function (at, seconds) { start(true, false, { start: at, seconds: seconds }); },
-        api: api
+        coverUrl: A.cover,
+        save: function () {
+          settings();
+          if (A.takeId === takeId) { saveSoon(); } else { saveNow(takeId, mine); }
+        },
+        closed: function () { flushSave(); A.quick = null; refreshEstimate(); repaint(); },
+        previewShot: function (at, seconds) { if (A.takeId === takeId) { start(true, { start: at, seconds: seconds }); } },
+        api: api, task: runTask, stopTask: stopTask
       });
     }
     if (window.Storyboard) { go(); return; }
@@ -1071,14 +1365,14 @@
     var tag = document.createElement('script');
     tag.src = '/static/storyboard.js' + (own && own.src.indexOf('?') >= 0 ? own.src.slice(own.src.indexOf('?')) : '');
     tag.onload = go;
+    tag.onerror = function () { tag.remove(); failed(new Error(t('The Storyboard could not be opened.'))); };
     document.head.appendChild(tag);
   }
 
-  /* What the Save window asks: whether the take has a whole-song animation for its video. */
+  /* What the Save window asks: whether the take has a whole-song video. */
   function hasVideo(takeId) {
-    return api('/api/takes/' + encodeURIComponent(takeId) + '/animation').then(function (d) {
-      return (d.renders || []).some(function (r) { return r.length === 'full'; });
-    }).catch(function () { return false; });
+    return api('/api/takes/' + encodeURIComponent(takeId)).then(function (take) { return Boolean(take.video); })
+      .catch(function () { return false; });
   }
 
   window.ArtAnimate = {
@@ -1090,6 +1384,10 @@
     leave: leaveStage,
     hasVideo: hasVideo,
     toggleVideo: toggleVideo,
+    // The studio is about to open for a music video, rather than for whichever kind was made last
+    wantVideo: function (takeId) {
+      if (A.takeId === takeId && A.settings) { A.settings.engine = 'ltx'; repaint(); } else { A.want = takeId; }
+    },
     reload: function () { if (A.takeId) { load(A.takeId); } }
   };
 })();
