@@ -85,7 +85,7 @@
       tier: 'floating', headSel: '.modal-head', minW: 580, minH: 420, autoHeight: false, dynamicShell: true,
       titleFn: function () { return t('Storyboard'); },
       closeFn: function () {
-        var btn = document.getElementById('sb-close');
+        var btn = document.getElementById('sb-cancel');
         if (btn) { btn.click(); }
       }
     },
@@ -802,7 +802,6 @@
     '#editor-close', '#editor-max',
     '#score-maximize', '#score-close',
     '#art-btn-close', '#art-btn-max',
-    '#sb-close',
     '[data-jam-act="close"]', '#jam-max',
     '#refine-close',
     '[data-tm-act="close"]',

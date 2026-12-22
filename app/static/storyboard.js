@@ -1568,16 +1568,24 @@
     modal.innerHTML = '<div class="modal-box storyboard-shell">' +
       '<div class="modal-head"><strong>' + esc(t('Storyboard')) + '</strong>' +
         '<span class="art-hint sb-head-hint">' + esc(t('Choose as little or as much as you like.')) + '</span>' +
-        '<button type="button" class="ghost art-close-btn" id="sb-close" title="' + esc(t('Close (Esc)')) + '">' + esc(t('Close')) + '</button></div>' +
+        '<button type="button" class="ghost" id="sb-cancel" title="' + esc(t('Leave the storyboard as it was')) + '">' + esc(t('Cancel')) + '</button>' +
+        '<button type="button" class="primary" id="sb-use">' + esc(t('Use this')) + '</button></div>' +
       '<div class="sb-body"></div></div>';
     document.body.appendChild(modal);
     // What the GPU is doing, as the page's top bar shows it (the window covers that bar).
     var pill = typeof window.windowJobPill === 'function' ? window.windowJobPill('sb-job') : null;
     if (pill) { modal.querySelector('.modal-head').insertBefore(pill, modal.querySelector('.sb-head-hint')); }
     var engine = typeof window.windowEnginePill === 'function' ? window.windowEnginePill('sb-engine') : null;
-    if (engine) { modal.querySelector('.modal-head').insertBefore(engine, modal.querySelector('#sb-close')); }
-    modal.addEventListener('mousedown', function (e) { if (e.target === modal) { close(); } });
-    modal.querySelector('#sb-close').addEventListener('click', close);
+    if (engine) { modal.querySelector('.modal-head').insertBefore(engine, modal.querySelector('#sb-cancel')); }
+    modal.addEventListener('mousedown', function (e) { if (e.target === modal) { leave(); } });
+    modal.querySelector('#sb-cancel').addEventListener('click', leave);
+    modal.querySelector('#sb-use').addEventListener('click', close);
+    // What there was before the first thing done here: opening it can fill in a first storyboard by itself
+    ['pointerdown', 'keydown'].forEach(function (what) {
+      modal.addEventListener(what, function () {
+        if (B.touched == null && B.ctx && B.plan) { B.touched = JSON.stringify(settings()); }
+      }, true);
+    });
     modal.querySelector('.sb-body').addEventListener('scroll', hidePicZoom, { passive: true });
     return modal;
   }
@@ -1601,6 +1609,8 @@
     B.kfScope = 'take';
     B.undo = null;
     var s = settings();
+    B.before = JSON.stringify(s);
+    B.touched = null;
     B.board = s.ltx_board && Object.keys(s.ltx_board).length ? JSON.parse(JSON.stringify(s.ltx_board)) : null;
     if (B.board) {
       var fresh = freshBoard();
@@ -1625,6 +1635,21 @@
     if (B.ctx && B.ctx.closed) { B.ctx.closed(); }
   }
 
+  // Cancel, Esc and the window's x: everything goes back to how it was, asked first where something was changed
+  function leave() {
+    var changed = B.touched != null && B.touched !== JSON.stringify(settings());
+    var ctx = B.ctx, before = B.before;
+    (!changed || typeof window.confirmModal !== 'function' ? Promise.resolve(true) : window.confirmModal({
+      title: t('Discard your changes?'), message: t('The storyboard goes back to how it was when you opened it.'),
+      confirmText: t('Discard'), cancelText: t('Keep editing'), danger: true
+    })).then(function (yes) {
+      if (!yes || B.ctx !== ctx || !isOpen()) { return; }
+      if (B.job && ctx.stopTask) { ctx.stopTask(B.job.id).catch(function () { /* it had finished */ }); }
+      ctx.restore(JSON.parse(before));
+      close();
+    });
+  }
+
   // Esc: a text box lets go of the focus first, so typing then Esc doesn't close the window.
   function escape(event) {
     var modal = document.getElementById('storyboard-modal');
@@ -1634,7 +1659,7 @@
       el.blur();
       return;
     }
-    close();
+    leave();
   }
 
   window.Storyboard = { open: open, close: close, isOpen: isOpen, escape: escape };

@@ -1,7 +1,7 @@
 /* The Artwork studio's Video tab (#86): a music video of the take.
 
-   There is a short way: who is in it, a look and a shape, then a look over the scenes before any of it is made.
-   Everything else sits behind More control, with the Storyboard window (storyboard.js).  The engine draws the frames
+   Guided takes one step at a time: the singer, the look, the story, its scenes, the video.  Full control has every
+   setting on one page, with the Storyboard window (storyboard.js).  The engine draws the frames
    on the GPU and the app adds the sound; the shots, the videos kept and the earlier ones are shown on the stage and
    listed here.  artwork.js owns the studio; it calls in here to paint the tab, its foot and the stage, and hands over
    what only it knows: the take and its picture. */
@@ -27,7 +27,7 @@
   var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
   var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
     ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
-  // The short way's looks (animation.LOOKS has what each one sets)
+  // Guided's looks (animation.LOOKS has what each one sets)
   var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
     ['story', 'Story', 'Scenes between the lines'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
     ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
@@ -48,8 +48,14 @@
     autoPlayNext: false, // kick off playback immediately when advancing or clicking a shot
     playingVersion: null,   // { name, id, v, format } while an earlier video is on the stage
     scenes: null,        // the name of the planned video whose scenes are being looked over
-    more: false,         // More control is open
-    quick: null,         // the short way's answers: { who, singer, describe, look }
+    more: false,         // Full control, not Guided
+    step: null,          // Guided: the step on screen (null works it out from what there is)
+    quick: null,         // Guided's answers not yet used: { who, singer, describe, look }
+    edited: false,       // something the scenes come from was changed since they were last asked about
+    storyEdited: false,  // ...and it was the story: its text is written again when it is saved
+    mine: false,         // the story on screen was changed by hand: asked about before another is written over it
+    drawing: '',         // what the singer's picture being drawn says
+    note: '',            // why there is no story
     uploading: false,
     shotDraft: {},       // 'name:index' -> what was typed for a shot
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
@@ -60,7 +66,7 @@
     error: ''
   };
 
-  try { A.more = localStorage.getItem('yeufonic-video-more') === '1'; } catch (e) { /* closed each time */ }
+  try { A.more = localStorage.getItem('yeufonic-video-more') === '1'; } catch (e) { /* Guided each time */ }
 
   function studio() { return window.ArtworkStudio && window.ArtworkStudio.animation; }
 
@@ -84,8 +90,7 @@
   }
 
   // False with an app from before this script (it can be newer than the app until that is restarted)
-  function current() { return Boolean(A.data && A.data.looks && !('available' in A.data)); }
-  function quickMode() { return !A.more; }
+  function current() { return Boolean(A.data && A.data.look_settings); }
 
   function load(takeId) {
     flushSave();
@@ -100,6 +105,9 @@
       A.playingVersion = null;
       A.scenes = null;
       A.quick = null;
+      A.step = null;
+      A.mine = false;
+      A.note = A.drawing = '';
       A.shotDraft = {};
       A.shotsSig = '';
       A.error = '';
@@ -108,6 +116,7 @@
     return api(base()).then(function (data) {
       if (A.takeId !== takeId) { return; }
       A.data = data;
+      A.edited = false;
       if (!A.settings) { A.settings = data.settings; }
       A.loading = false;
       // Sync target shape/length with a live render so returning to the tab immediately shows its progress & strip.
@@ -179,6 +188,11 @@
   }
 
   function jobEnded(before, j) {
+    A.step = null;
+    if (before && before.stop_at === 'story' && j && j.id === before.id) {
+      A.note = ((j.result && j.result.notices) || [])[0] || '';
+      if (j.state === 'done') { A.step = 'story'; }
+    }
     if (j && j.state === 'done' && !j.task) {
       var name = (j.result && j.result.name) || j.target_name || '';
       var ps = A.data.parts && A.data.parts[name];
@@ -194,7 +208,7 @@
       }
       if (j.edit) { delete A.shotDraft[name + ':' + j.edit.index]; }
     }
-    if (before && before.prepare) { A.unsaved = null; A.settings = null; A.quick = null; }     // the short way fills in the Storyboard
+    if (before && before.prepare) { A.unsaved = null; A.settings = null; A.quick = null; }     // it wrote the story into them
     load(A.takeId);
   }
 
@@ -215,7 +229,7 @@
 
   function saveSoon() {
     if (A.saveTimer) { clearTimeout(A.saveTimer); }
-    A.unsaved = { takeId: A.takeId, settings: A.settings };
+    A.unsaved = { takeId: A.takeId, settings: A.settings, story: A.storyEdited };
     A.saveTimer = setTimeout(flushSave, 500);
   }
 
@@ -223,13 +237,22 @@
     if (A.saveTimer) { clearTimeout(A.saveTimer); A.saveTimer = null; }
     var u = A.unsaved;
     A.unsaved = null;
-    return u && u.settings ? saveNow(u.takeId, u.settings) : Promise.resolve();
+    A.storyEdited = false;
+    return u && u.settings ? saveNow(u.takeId, u.settings, u.story) : Promise.resolve();
   }
 
-  function saveNow(takeId, settings) {
-    return api('/api/takes/' + encodeURIComponent(takeId) + '/animation/settings',
+  function saveNow(takeId, settings, story) {
+    return api('/api/takes/' + encodeURIComponent(takeId) + '/animation/settings' + (story ? '?story=true' : ''),
       { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
-      .then(function (r) { if (A.data && A.takeId === takeId) { A.data.settings = r.settings; } })
+      .then(function (r) {
+        if (story && settings && !settings.ltx_hand) { settings.ltx_prompt = r.settings.ltx_prompt; }
+        if (!A.data || A.takeId !== takeId) { return; }
+        A.data.settings = r.settings;
+        Object.keys(r.stale || {}).forEach(function (n) { if ((A.data.parts || {})[n]) { Object.assign(A.data.parts[n], r.stale[n]); } });
+        if (!A.unsaved) { A.edited = false; }
+        paintSteps();
+        repaintFoot();
+      })
       .catch(function (err) {
         if (A.takeId === takeId && isShown()) { A.error = t('Could not save the settings: {message}', { message: tr(err.message) }); repaintFoot(); }
       });
@@ -296,14 +319,13 @@
         ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
         : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>' + renderVideos();
     }
-    if (jobLive() && d.job.prepare) {
+    html += renderMode();
+    if (guided()) { return html + renderGuided(ctx); }
+    html += renderChanged();
+    if (jobStep() && d.job.prepare) {
       // What it is writing is what the controls would change
-      return '<p class="art-hint">' + esc(t('The story is being written and the scenes drawn. Then you can look them over before the video is made.')) + '</p>' + renderVideos();
+      return html + hint(t('The story is being written or its scenes drawn.')) + renderVideos();
     }
-    if (!A.more) { html += renderQuick(ctx); }
-    html += '<button type="button" class="link anim-more" data-anim-more aria-expanded="' + A.more + '">' +
-      esc(A.more ? t('Back to the short way') : t('More control')) + '</button>';
-    if (!A.more) { return html + renderVideos(); }
     html += renderTiming(d) + renderVideos() + renderVideoControls(d, s);
 
     // Video
@@ -336,13 +358,10 @@
     return '<p class="art-hint anim-timing">' + esc(line) + '</p>';
   }
 
-  /* The short way: three questions. */
   function quickNow() {
-    var s = A.settings, d = A.data;
     if (!A.quick) {
-      var has = Boolean(s.ltx_singer);
-      A.quick = { who: d.is_instrumental || s.ltx_cutaways === 'all' ? 'nobody' : (has ? 'picture' : 'cover'),
-        singer: s.ltx_singer || '', describe: '', look: (s.ltx_prompt || '').trim() ? 'keep' : 'cover' };
+      A.quick = { who: savedWho(), singer: A.settings.ltx_singer || '', describe: '',
+        look: hasStory() ? (A.settings.ltx_look || 'keep') : 'cover' };
     }
     return A.quick;
   }
@@ -365,31 +384,35 @@
     return list.slice(0, 11);
   }
 
-  function renderQuick(ctx) {
+  function renderSinger() {
     var d = A.data, q = quickNow();
     var html = '';
-    if (!d.is_instrumental) {
-      var who = [['picture', 'A photo']];
-      if (d.can_draw_portrait) { who.push(['draw', 'Draw someone']); }
-      who.push(['cover', 'As on the cover'], ['nobody', 'No one']);
-      html += '<div class="art-group"><div class="art-group-head">' + esc(t('Who is singing?')) + '</div>' + seg('quick_who', who, q.who);
-      if (q.who === 'picture') {
-        html += '<div class="anim-pics">' +
-          '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
-          portraits(q.singer).map(function (spec) {
-            return '<button type="button" class="anim-pic' + (q.singer === spec ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + (q.singer === spec) + '">' +
-              '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>';
-          }).join('') + '</div>' +
-          '<input type="file" class="hidden" accept="image/*" data-quick-file>' +
-          (q.singer ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
-      } else if (q.who === 'draw') {
-        html += '<textarea class="art-textarea" rows="2" maxlength="1500" data-quick-describe placeholder="' +
-          esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>';
-      } else if (q.who === 'nobody') {
-        html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
-      }
-      html += '</div>';
+    var who = [['picture', 'A photo']];
+    if (d.can_draw_portrait) { who.push(['draw', 'Draw someone']); }
+    who.push(['cover', 'As on the cover'], ['nobody', 'No one']);
+    html += '<div class="art-group"><div class="art-group-head">' + esc(t('Who is singing?')) + '</div>' + seg('quick_who', who, q.who);
+    if (q.who === 'picture') {
+      html += '<div class="anim-pics">' +
+        '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
+        portraits(q.singer).map(function (spec) {
+          return '<button type="button" class="anim-pic' + (q.singer === spec ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + (q.singer === spec) + '">' +
+            '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>';
+        }).join('') + '</div>' +
+        '<input type="file" class="hidden" accept="image/*" data-quick-file>' +
+        (q.singer ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
+    } else if (q.who === 'draw') {
+      html += '<textarea class="art-textarea" rows="2" maxlength="1500" data-quick-describe placeholder="' +
+        esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
+        '<div class="anim-story-row"><button type="button" class="ghost small" data-quick-draw' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') + '>' + esc(t('Draw')) + '</button>' +
+        '<span class="art-hint" data-quick-drawing>' + esc(A.drawing) + '</span></div>';
+    } else if (q.who === 'nobody') {
+      html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
     }
+    return html + '</div>';
+  }
+
+  function renderLook(ctx) {
+    var d = A.data, q = quickNow(), html = '';
     var looks = LOOKS.filter(function (l) { return d.looks.indexOf(l[0]) >= 0; });
     html += '<div class="art-group"><div class="art-group-head">' + esc(t('What should it look like?')) + '</div><div class="anim-looks">' +
       looks.map(function (l) {
@@ -397,16 +420,370 @@
           '<span class="anim-look-art look-' + l[0] + '"' + (l[0] === 'cover' ? ' style="background-image:url(&quot;' + esc(ctx.coverUrl) + '&quot;)"' : '') + '></span>' +
           '<strong>' + esc(t(l[1])) + '</strong><small>' + esc(t(l[2])) + '</small></button>';
       }).join('') + '</div>' +
-      ((A.settings.ltx_prompt || '').trim()
+      (hasStory() && !A.settings.ltx_look
         ? '<button type="button" class="anim-look wide' + (q.look === 'keep' ? ' on' : '') + '" data-quick-look="keep" aria-pressed="' + (q.look === 'keep') + '">' +
-          '<strong>' + esc(t('Keep my storyboard')) + '</strong><small>' + esc((A.settings.ltx_prompt || '').trim().split('\n')[0].slice(0, 90)) + '</small></button>'
+          '<strong>' + esc(t('Keep the story I have')) + '</strong><small>' + esc((A.settings.ltx_prompt || '').trim().split('\n')[0].slice(0, 90)) + '</small></button>'
         : '') + '</div>' +
       '<div class="art-group"><div class="art-group-head">' + esc(t('What shape?')) + '</div>' +
         seg('format', [['landscape', 'Landscape'], ['vertical', 'Vertical'], ['square', 'Square']], A.format) + '</div>';
     return html;
   }
 
-  /* Everything the video model can be told, behind More control. */
+  /* ------------------------------------------------------------ Guided: one step at a time
+
+     The step shown follows from what there is: a story, its scenes drawn, a video.  A step is open once the one before
+     it has something to show, going back to one changes nothing by itself, and only its own button does.  What was
+     set in Full control and still counts is named on every step (renderChanged). */
+
+  var STEPS = [['singer', 'Singer'], ['look', 'Look'], ['story', 'Story'], ['scenes', 'Scenes'], ['video', 'Video']];
+
+  function guided() { return !A.more; }
+
+  function steps() { return STEPS.filter(function (x) { return x[0] !== 'singer' || !A.data.is_instrumental; }); }
+
+  function hasStory() { return Boolean((A.settings.ltx_prompt || '').trim()); }
+
+  // The whole-song video of the shape chosen: its shots, its file, and whether they are from before the latest changes
+  function film() {
+    var d = A.data, name = A.format + '-full', ps = (d.parts || {})[name] || null;
+    var rec = (d.renders || []).filter(function (r) { return r.name === name; })[0] || null;
+    return { name: name, ps: ps, rec: rec, ready: Boolean(ps && ps.prepared), begun: Boolean(ps && ps.done > 0),
+      old: Boolean((ps || rec) && (A.edited || (ps ? ps.stale : rec.stale_settings))) };
+  }
+
+  function anyVideo() {
+    var d = A.data;
+    return Boolean(film().begun || (d.renders || []).length || d.preview || Object.keys(d.versions || {}).some(function (n) { return d.versions[n].length; }));
+  }
+
+  function canGo(step) {
+    if (step === 'story') { return hasStory(); }
+    if (step === 'scenes') { return film().ready; }
+    return step === 'video' ? anyVideo() : true;
+  }
+
+  function firstStep() {
+    var f = film();
+    if (f.ps && f.ps.new_story && hasStory()) { return 'story'; }
+    if (f.ready) { return 'scenes'; }
+    return anyVideo() ? 'video' : hasStory() ? 'story' : steps()[0][0];
+  }
+
+  // The step a job is the work of; '' for the Storyboard's own jobs
+  function jobStep() {
+    var j = A.data && A.data.job;
+    if (!jobLive() || j.task) { return ''; }
+    if (j.prepare) { return j.stop_at === 'story' ? 'story' : 'scenes'; }
+    var ps = j.edit && A.data.parts && A.data.parts[j.edit.name];
+    return ps && ps.prepared ? 'scenes' : 'video';
+  }
+
+  function stepNow() {
+    if (!A.data || !A.settings) { return ''; }
+    var busy = jobStep();
+    if (busy) { return busy; }
+    if (!A.step || !canGo(A.step) || (A.step === 'singer' && A.data.is_instrumental)) { A.step = firstStep(); }
+    return A.step;
+  }
+
+  function goTo(step) {
+    if (stepNow() === 'singer') { useSinger(); }
+    A.quick = null;          // a look picked and not used is not kept
+    A.step = step;
+    A.error = '';
+    A.playingPart = null;
+    A.playingVersion = null;
+    A.shotsSig = '';
+    repaint();
+  }
+
+  // What the stage has on it in Guided: the scenes, the video, or nothing but the cover
+  function setStage() {
+    if (!guided() || !A.data || !A.settings) { return true; }
+    var step = stepNow(), f = film();
+    if (step === 'scenes') { A.scenes = f.ready ? f.name : null; return true; }
+    A.scenes = null;
+    return step === 'video';
+  }
+
+  function savedWho() {
+    var s = A.settings;
+    return A.data.is_instrumental || s.ltx_cutaways === 'all' ? 'nobody' : (s.ltx_singer ? 'picture' : 'cover');
+  }
+
+  // The answer to "Who is singing?" is kept as soon as the step is left
+  function useSinger() {
+    var q = quickNow(), s = A.settings;
+    if (A.data.is_instrumental || !singerReady()) { return; }
+    var singer = q.who === 'picture' ? q.singer : q.who === 'cover' ? '' : (s.ltx_singer || '');
+    var nobody = q.who === 'nobody';
+    if (singer === (s.ltx_singer || '') && nobody === (s.ltx_cutaways === 'all')) { return; }
+    if (singer !== (s.ltx_singer || '')) {
+      s.ltx_singer = singer;
+      s.ltx_singer_angles = [];
+      if (s.ltx_board && s.ltx_board.looks) { s.ltx_board.looks = ''; }      // it says what the last one looks like
+    }
+    if (nobody !== (s.ltx_cutaways === 'all')) {
+      s.ltx_cutaways = nobody ? 'all' : usual('ltx_cutaways');
+      s.ltx_director_cuts = {};
+    }
+    edited(true);
+  }
+
+  // The story, or what it goes by, was changed: the text the video follows is written again from it, by the app
+  function edited(story) {
+    A.edited = true;
+    A.storyEdited = A.storyEdited || Boolean(story);
+    saveSoon();
+    paintSteps();
+  }
+
+  function renderMode() {
+    return '<div class="art-seg-pill compact anim-seg anim-mode" role="group" aria-label="' + esc(t('How to make it')) + '">' +
+      [[false, 'Guided'], [true, 'Full control']].map(function (o) {
+        return '<button type="button" class="art-seg-btn' + (A.more === o[0] ? ' active' : '') + '" data-anim-mode="' + (o[0] ? 'full' : 'guided') + '" aria-pressed="' + (A.more === o[0]) + '">' + esc(t(o[1])) + '</button>';
+      }).join('') + '</div>';
+  }
+
+  function renderSteps() {
+    var now = stepNow(), busy = jobStep(), f = film();
+    var done = { singer: hasStory(), look: hasStory(), story: Boolean(f.ready || f.begun || f.rec) && !f.old,
+      scenes: (f.begun || Boolean(f.rec && !f.ready)) && !f.old, video: Boolean(f.rec && !f.ready && !(f.ps && (f.ps.resumable || f.ps.can_upgrade))) && !f.old };
+    return steps().map(function (x, i) {
+      var id = x[0], open = busy ? id === busy : canGo(id);
+      var old = f.old && !busy && (id === 'scenes' ? f.ready || f.begun : id === 'video' && (f.begun || f.rec));
+      var why = old ? t('From before your changes') : id === 'scenes' && f.begun ? t('Its scenes are shots now: change them under Video') : '';
+      return '<li class="anim-step' + (id === now ? ' now' : '') + (done[id] ? ' done' : '') + (old ? ' old' : '') + '">' +
+        '<button type="button" data-anim-step="' + id + '"' + (open ? '' : ' disabled') + (id === now ? ' aria-current="step"' : '') + (why ? ' title="' + esc(why) + '"' : '') + '>' +
+          '<span class="anim-step-n" aria-hidden="true">' + (done[id] && id !== now ? '✓' : i + 1) + '</span>' + esc(t(x[1])) + '</button></li>';
+    }).join('');
+  }
+
+  // By themselves, so a box being typed in is left alone
+  function paintSteps() {
+    var el = document.querySelector('.anim-steps');
+    if (el && guided() && A.data && A.settings) { el.innerHTML = renderSteps(); }
+  }
+
+  // What a setting is when it is left alone: what the story's look sets, or the app's own
+  function usual(key) {
+    var look = (A.data.look_settings || {})[A.settings.ltx_look] || {};
+    return look[key] != null ? look[key] : (A.data.defaults || {})[key];
+  }
+
+  function named(options, v) { var hit = options.filter(function (o) { return o[0] === v; })[0]; return hit ? t(hit[1]) : String(v); }
+
+  // Everything set in Full control or the Storyboard that is not as usual: [key, what to call it]
+  function changedList() {
+    var s = A.settings, out = [], inst = A.data.is_instrumental, shots = Object.keys(s.ltx_overrides || {}).length, pics = Object.keys(s.ltx_section_pics || {}).length;
+    if (s.ltx_pacing !== usual('ltx_pacing')) { out.push(['ltx_pacing', t('Pacing') + ': ' + named(LTX_PACINGS, s.ltx_pacing)]); }
+    if (!inst && s.ltx_cutaways !== 'all' && s.ltx_cutaways !== usual('ltx_cutaways')) { out.push(['ltx_cutaways', t('Scenes without the singer') + ': ' + named(LTX_CUTAWAYS, s.ltx_cutaways)]); }
+    if (s.ltx_transition !== usual('ltx_transition')) { out.push(['ltx_transition', t('Between scenes') + ': ' + named(LTX_TRANSITIONS, s.ltx_transition)]); }
+    if (!inst && s.ltx_vocal_audio === false) { out.push(['ltx_vocal_audio', t('Isolated vocal: off')]); }
+    if (!inst && s.ltx_words === false) { out.push(['ltx_words', t('Sung words: off')]); }
+    if (s.ltx_auto_shots === false) { out.push(['ltx_auto_shots', t('A different scene in every shot: off')]); }
+    if (s.ltx_enhance) { out.push(['ltx_enhance', t('Prompt enhancer: on')]); }
+    if (s.ltx_rhythm_seed) { out.push(['ltx_rhythm_seed', t('Shuffled cuts')]); }
+    if (shots) { out.push(['ltx_overrides', tn(shots, '{n} shot set by hand', '{n} shots set by hand')]); }
+    if (pics) { out.push(['ltx_section_pics', tn(pics, '{n} scene picture chosen', '{n} scene pictures chosen')]); }
+    if (s.ltx_hand) { out.push(['ltx_hand', t('Story edited as text')]); }
+    return out;
+  }
+
+  function renderChanged() {
+    var list = changedList();
+    if (!list.length) { return guided() ? '' : '<p class="art-hint">' + esc(t('Every setting is as usual.')) + '</p>'; }
+    return '<div class="anim-changed"><span>' + esc(guided() ? t('Set in Full control:') : t('Changed:')) + '</span>' +
+      list.map(function (x) {
+        return '<button type="button" class="anim-chip" data-anim-reset="' + x[0] + '" title="' + esc(t('Put it back as usual')) + '"' + (jobLive() ? ' disabled' : '') + '>' + esc(x[1]) + ' <span aria-hidden="true">&times;</span></button>';
+      }).join('') +
+      (list.length > 1 ? '<button type="button" class="link" data-anim-reset="all"' + (jobLive() ? ' disabled' : '') + '>' + esc(t('Reset all')) + '</button>' : '') + '</div>';
+  }
+
+  function resetChanged(key) {
+    var keys = key === 'all' ? changedList().map(function (x) { return x[0]; }) : [key];
+    var typed = keys.filter(function (k) { return k === 'ltx_overrides' || k === 'ltx_section_pics' || k === 'ltx_hand'; }).length;
+    (typed ? ask({ title: t('Put it back as usual?'), message: t('What you wrote or chose there is lost. Videos already made are kept.'), confirmText: t('Reset'), danger: true }) : Promise.resolve(true))
+      .then(function (yes) {
+        if (!yes) { return; }
+        var s = A.settings;
+        keys.forEach(function (k) {
+          s[k] = k === 'ltx_overrides' || k === 'ltx_section_pics' ? {} : k === 'ltx_pacing' || k === 'ltx_cutaways' || k === 'ltx_transition' ? usual(k) : (A.data.defaults || {})[k];
+          if (k === 'ltx_cutaways') { s.ltx_director_cuts = {}; }
+          if (k === 'ltx_section_pics') {
+            Object.keys((s.ltx_board || {}).sections || {}).forEach(function (cue) { delete s.ltx_board.sections[cue].picture; });
+          }
+        });
+        edited(keys.indexOf('ltx_hand') >= 0);
+        refreshEstimate();
+        repaint();
+      });
+  }
+
+  function renderGuided(ctx) {
+    var step = stepNow(), busy = jobStep(), html = '<ol class="anim-steps">' + renderSteps() + '</ol>' + renderChanged();
+    if (step === 'singer') { return html + renderSinger(); }
+    if (step === 'look') { return html + renderLook(ctx); }
+    if (step === 'story') { return html + (busy ? hint(t('Writing the story. Then you can read it and change anything.')) : renderStory()); }
+    if (step === 'scenes') { return html + renderScenes(busy); }
+    return html + renderVideoStep(busy) + renderVideos();
+  }
+
+  function hint(text) { return '<p class="art-hint">' + esc(text) + '</p>'; }
+
+  function renderScenes(busy) {
+    var f = film(), ps = f.ps;
+    if (busy && A.data.job.edit) { return hint(t('Changing the scene…')); }
+    if (busy) { return hint(t('Drawing a picture for every scene. Then you can look them over before the video is made.')); }
+    return '<div class="art-group"><div class="art-group-head">' + esc(tn(ps.total, '{n} scene', '{n} scenes')) + '</div>' +
+      hint(t('Look them over. Click one to draw it again or change what happens in it.')) +
+      (f.old ? '<p class="art-notice-inline">' + esc(t('These scenes are from before your changes.')) + '</p>' : '') + '</div>';
+  }
+
+  function renderVideoStep(busy) {
+    var f = film(), ps = f.ps, says;
+    if (busy) { return hint(A.data.job.preview ? '' : t('You can watch each shot as soon as it is made.')); }
+    if (f.ready && f.rec) { says = t('This is the last video. New scenes are waiting under Scenes.'); }
+    else if (ps && ps.done && ps.done < ps.total) { says = t('Not finished yet. The shots made so far can be watched and changed.'); }
+    else if (ps && ps.can_upgrade) { says = t('This is a draft. Click any shot to change it, then finish it in high quality.'); }
+    else if (ps && ps.done) { says = t('Your video is ready. Click any shot to change it.'); }
+    return (says ? hint(says) : '') + (f.old && !f.ready ? '<p class="art-notice-inline">' + esc(t('This video is from before your changes. Draw the scenes again to use them.')) + '</p>' : '');
+  }
+
+  function renderStory() {
+    var s = A.settings, secs = (s.ltx_board && s.ltx_board.sections) || {};
+    var html = (A.note ? '<p class="art-notice-inline">' + esc(tr(A.note)) + '</p>' : '');
+    if (s.ltx_hand || !s.ltx_board || !Object.keys(s.ltx_board).length) {
+      return html + '<div class="art-group"><textarea class="art-textarea" rows="16" maxlength="8000" data-story-text aria-label="' + esc(t('The story')) + '">' + esc(s.ltx_prompt || '') + '</textarea></div>';
+    }
+    var cues = (A.data.cues || []).slice();
+    Object.keys(secs).forEach(function (c) { if (cues.indexOf(c) < 0) { cues.push(c); } });
+    function box(label, attr, value, max) {
+      return '<label class="anim-story"><span>' + esc(label) + '</span><textarea class="art-textarea" rows="' + Math.max(2, Math.min(5, Math.ceil(value.length / 48))) + '" maxlength="' + max + '" ' + attr + '>' + esc(value) + '</textarea></label>';
+    }
+    return html + '<div class="art-group">' + hint(t('Change anything you like. Each scene is drawn from this.')) +
+      box(t('Where it is'), 'data-story-place', s.ltx_board.place || '', 600) +
+      cues.map(function (c) { return box(c, 'data-story-cue="' + esc(c) + '"', (secs[c] || {}).text || '', 600); }).join('') + '</div>';
+  }
+
+  function wireGuided(body) {
+    body.querySelectorAll('[data-anim-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var full = b.dataset.animMode === 'full';
+        if (full === A.more) { return; }
+        if (!full) { A.step = null; } else if (A.data && stepNow() === 'singer') { useSinger(); }
+        A.more = full;
+        try { localStorage.setItem('yeufonic-video-more', full ? '1' : '0'); } catch (e) { /* asked again next time */ }
+        A.quick = null;
+        A.scenes = film().ready && full ? film().name : null;
+        A.playingPart = null;
+        A.shotsSig = '';
+        repaint();
+      });
+    });
+    var bar = body.querySelector('.anim-steps');
+    if (bar) {
+      bar.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-anim-step]');
+        if (b && !b.disabled && b.dataset.animStep !== stepNow()) { goTo(b.dataset.animStep); }
+      });
+    }
+    body.querySelectorAll('[data-anim-reset]').forEach(function (b) {
+      b.addEventListener('click', function () { resetChanged(b.dataset.animReset); });
+    });
+    var place = body.querySelector('[data-story-place]'), text = body.querySelector('[data-story-text]');
+    if (place) { place.addEventListener('input', function () { A.settings.ltx_board.place = place.value; A.mine = true; edited(true); repaintFoot(); }); }
+    if (text) { text.addEventListener('input', function () { A.settings.ltx_prompt = text.value; A.settings.ltx_hand = true; A.mine = true; edited(false); repaintFoot(); }); }
+    body.querySelectorAll('[data-story-cue]').forEach(function (ta) {
+      ta.addEventListener('input', function () {
+        var b = A.settings.ltx_board, cue = ta.dataset.storyCue;
+        if (!b.sections) { b.sections = {}; }
+        b.sections[cue] = Object.assign({ camera: 'auto', 'new': false }, b.sections[cue], { text: ta.value });
+        A.mine = true;
+        edited(true);
+        repaintFoot();
+      });
+    });
+    var draw = body.querySelector('[data-quick-draw]');
+    if (draw) { draw.addEventListener('click', drawSinger); }
+  }
+
+  function drawSinger() {
+    var q = quickNow(), takeId = A.takeId, words = q.describe.trim();
+    if (A.drawing || words.length < 2) { return; }
+    A.drawing = t('Working');
+    A.error = '';
+    repaint();
+    runTask('/api/art/uploads/generate', { prompt: words, take_id: takeId, kind: 'portrait' }, function (job) {
+      var says = job.state === 'queued' ? t('Waiting for the GPU') : tr(job.stage || '') || t('Working');
+      if (A.takeId !== takeId || says === A.drawing) { return; }
+      A.drawing = says;
+      var el = document.querySelector('[data-quick-drawing]');
+      if (el) { el.textContent = says; }
+    }).then(function (r) {
+      return api('/api/art/uploads').then(function (got) {
+        if (A.takeId !== takeId || !A.data) { return; }
+        A.data.uploads = got.items || [];
+        q.who = 'picture';
+        q.singer = 'u:' + r.id;
+        q.describe = '';
+      });
+    }).catch(function (err) { if (A.takeId === takeId) { A.error = tr(err.message); } })
+      .then(function () { A.drawing = ''; repaint(); });
+  }
+
+  function singerReady() {
+    var q = quickNow();
+    return A.data.is_instrumental || (q.who === 'picture' ? Boolean(q.singer) : q.who !== 'draw');
+  }
+
+  // The look the story there is was written for, while that is the one picked
+  function sameLook() { var q = quickNow(); return hasStory() && (q.look === 'keep' || q.look === A.settings.ltx_look); }
+
+  // The step's buttons: { say, main: [act, text], side: [act, text] }
+  function guidedButtons() {
+    var step = stepNow(), f = film(), ps = f.ps, time;
+    var kept = f.begun || f.rec ? t('The video you have is kept.') : '';
+    if (step === 'singer') { return { main: ['go-look', t('Next: the look')], off: !singerReady() }; }
+    if (step === 'look') {
+      return sameLook() ? { main: ['go-story', t('Next: the story')] } :
+        { main: ['write', t('Write the story')], say: hasStory() ? t('A new look writes a new story in place of this one.') + (kept ? ' ' + kept : '') : '' };
+    }
+    if (step === 'story') {
+      var side = A.settings.ltx_look ? ['write', t('Write another')] : null;
+      return f.ready && !f.old ? { main: ['go-scenes', t('Next: the scenes')], side: side } :
+        { main: ['draw', t('Draw the scenes')], side: side, say: kept };
+    }
+    if (step === 'scenes') {
+      time = about(ps.left);
+      var make = ['resume', ps.quality === 'draft' ? t('Make a draft') : t('Make the video')];
+      var say = time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : '';
+      return f.old ? { main: ['draw', t('Draw them again')], side: ['resume', t('Use them anyway')], say: say } :
+        { main: make, side: ['draw', t('Draw them again')], say: say };
+    }
+    if (ps && ps.resumable && ps.done > 0) {
+      return { main: ['resume', ps.done >= ps.total ? t('Finish video') : t('Carry on')], side: ['discard-parts', t('Discard')], say: t('{done} of {total} shots made', { done: ps.done, total: ps.total }) };
+    }
+    if (ps && ps.can_upgrade) {
+      time = about(ps.upgrade_left);
+      return { main: ['upgrade', t('Finish in high quality')], side: ['go-start', t('Start another')],
+        say: ps.hq_done > 0 ? t('{done} of {total} shots finished', { done: ps.hq_done, total: ps.total }) : (time ? t('Happy with it? About {time} more', { time: time }) : '') };
+    }
+    if (f.old && !f.ready && hasStory()) { return { main: ['draw', t('Draw the scenes')], side: ['go-start', t('Start another')], say: kept }; }
+    return f.ready ? { main: ['go-scenes', t('Go to the scenes')] } : { main: ['go-start', t('Start another')], say: kept };
+  }
+
+  function paintGuidedButtons(can) {
+    var b = guidedButtons(), name = esc(film().name);
+    function button(x, cls, off) {
+      var moves = x[0].indexOf('go-') === 0;
+      return '<button type="button" class="' + cls + '" data-anim-act="' + x[0] + '" data-name="' + name + '"' + ((moves ? !jobLive() : can) && !off ? '' : ' disabled') + '>' + esc(x[1]) + '</button>';
+    }
+    return (b.say ? '<div class="art-foot-hint">' + esc(b.say) + '</div>' : '') +
+      '<div class="anim-foot-row' + (b.side ? '' : ' one') + '">' + (b.side ? button(b.side, 'ghost') : '') + button(b.main, 'primary art-generate-btn', b.off) + '</div>';
+  }
+
+  /* Everything the video model can be told: Full control. */
   function toggle(attr, title, small, on, extra) {
     return '<label class="art-toggle"><span class="art-toggle-text"><strong>' + esc(title) + (extra || '') + '</strong>' +
       '<small>' + esc(small) + '</small></span><input type="checkbox" ' + attr + (on ? ' checked' : '') + '>' +
@@ -544,27 +921,18 @@
       });
     });
     var autoShotsBox = body.querySelector('[data-anim-autoshots]');
-    if (autoShotsBox) { autoShotsBox.addEventListener('change', function () { A.settings.ltx_auto_shots = autoShotsBox.checked; saveSoon(); }); }
+    if (autoShotsBox) { autoShotsBox.addEventListener('change', function () { A.settings.ltx_auto_shots = autoShotsBox.checked; saveSoon(); repaint(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
-    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); refreshEstimate(); repaintFoot(); }); }
+    if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); refreshEstimate(); repaint(); }); }
     var vocalBox = body.querySelector('[data-anim-vocal]');
-    if (vocalBox) { vocalBox.addEventListener('change', function () { A.settings.ltx_vocal_audio = vocalBox.checked; saveSoon(); }); }
+    if (vocalBox) { vocalBox.addEventListener('change', function () { A.settings.ltx_vocal_audio = vocalBox.checked; saveSoon(); repaint(); }); }
     var wordsBox = body.querySelector('[data-anim-words]');
-    if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); }); }
+    if (wordsBox) { wordsBox.addEventListener('change', function () { A.settings.ltx_words = wordsBox.checked; saveSoon(); repaint(); }); }
     var transition = body.querySelector('#anim-ltx-transition');
-    if (transition) { transition.addEventListener('change', function () { A.settings.ltx_transition = transition.value; saveSoon(); }); }
+    if (transition) { transition.addEventListener('change', function () { A.settings.ltx_transition = transition.value; saveSoon(); repaint(); }); }
     var advanced = body.querySelector('.anim-advanced');
     if (advanced) { advanced.addEventListener('toggle', function () { A.advanced = advanced.open; }); }
-    var more = body.querySelector('[data-anim-more]');
-    if (more) {
-      more.addEventListener('click', function () {
-        A.more = !A.more;
-        try { localStorage.setItem('yeufonic-video-more', A.more ? '1' : '0'); } catch (e) { /* asked again next time */ }
-        A.quick = null;
-        A.shotsSig = '';
-        repaint();
-      });
-    }
+    wireGuided(body);
     wireQuick(body);
     var boardBtn = body.querySelector('[data-anim-board]');
     if (boardBtn) { boardBtn.addEventListener('click', openBoard); }
@@ -636,7 +1004,11 @@
       b.addEventListener('click', function () { quickNow().singer = b.dataset.quickSinger; repaint(); });
     });
     var describe = body.querySelector('[data-quick-describe]');
-    if (describe) { describe.addEventListener('input', function () { quickNow().describe = describe.value; repaintFoot(); }); }
+    if (describe) { describe.addEventListener('input', function () {
+      quickNow().describe = describe.value;
+      var go = body.querySelector('[data-quick-draw]');
+      if (go) { go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2; }
+    }); }
     var add = body.querySelector('[data-quick-add]'), file = body.querySelector('[data-quick-file]');
     if (!add || !file) { return; }
     add.addEventListener('click', function () { if (!A.uploading) { file.click(); } });
@@ -714,11 +1086,6 @@
     return '';
   }
 
-  function quickReady() {
-    var q = quickNow();
-    return A.data.is_instrumental || (q.who === 'picture' ? Boolean(q.singer) : q.who === 'draw' ? q.describe.trim().length > 1 : true);
-  }
-
   function paintFoot(foot, ctx) {
     var box = document.getElementById('art-anim-foot');
     if (!box) {
@@ -732,7 +1099,9 @@
         var act = b.dataset.animAct;
         if (act === 'preview') { start(true); }
         if (act === 'render') { start(false); }
-        if (act === 'quick') { startQuick(); }
+        if (act === 'write') { writeStory(stepNow() === 'story' ? A.settings.ltx_look : quickNow().look); }
+        if (act === 'draw') { startQuick('scenes', 'keep'); }
+        if (act.indexOf('go-') === 0) { goTo(act === 'go-start' ? steps()[0][0] : act.slice(3)); }
         if (act === 'resume') { resume(filmShown()); }
         if (act === 'upgrade') { upgradeVideo(b.dataset.name); }
         if (act === 'discard-parts') { discardParts(b.dataset.name); }
@@ -754,7 +1123,7 @@
     } else if (j && j.state === 'failed') {
       status = '<div class="art-foot-hint anim-error" role="alert">' + esc(t('Could not make it: {message}', { message: tr(j.error || '') })) + '</div>';
     } else if (j && j.state === 'cancelled' && !j.task) {
-      status = '<div class="art-foot-hint">' + esc(t('Stopped. The shots already made are kept.')) + '</div>';
+      status = '<div class="art-foot-hint">' + esc(j.prepare ? t('Stopped.') : t('Stopped. The shots already made are kept.')) + '</div>';
     } else if (can && A.more && A.length === 'full' && d.ltx_estimate && d.ltx_estimate.parts) {
       var time = about(d.ltx_estimate);
       status = '<div class="art-foot-hint anim-eta">' + esc(time ? t('{n} shots, about {time}', { n: d.ltx_estimate.parts, time: time })
@@ -762,9 +1131,9 @@
     }
     var next = !live ? nextStep(can) : '';
     var buttons;
-    if (d && quickMode()) {
-      buttons = live ? '' : '<div class="anim-foot-row one"><button type="button" class="' + (next ? 'ghost' : 'primary art-generate-btn') + '" data-anim-act="quick"' +
-        (can && quickReady() ? '' : ' disabled') + '>' + esc(next || (d.renders || []).length ? t('Make a new video') : t('Make my video')) + '</button></div>';
+    if (d && A.settings && guided()) {
+      next = '';
+      buttons = live || !current() || !d.ltx || !ctx.hasPicture ? '' : paintGuidedButtons(can);
     } else {
       var what = A.length === 'clip' ? t('Make the {n} s clip', { n: A.clipSeconds }) : t('Make the video');
       buttons = '<div class="anim-foot-row">' +
@@ -831,11 +1200,17 @@
       clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null });
   }
 
-  function startQuick() {
-    var q = quickNow();
+  // Guided's jobs: write a story in this look, or draw the scenes of the one there is
+  function startQuick(until, look) {
+    var who = savedWho();
     A.playingPart = null;
-    send('/quick', { who: A.data.is_instrumental ? 'nobody' : q.who, singer: q.who === 'picture' ? q.singer : '',
-      describe: q.who === 'draw' ? q.describe : '', look: q.look, format: A.format });
+    A.note = '';
+    send('/quick', { who: who, singer: who === 'picture' ? A.settings.ltx_singer : '', look: look, format: A.format, stop_at: until });
+  }
+
+  function writeStory(look) {
+    (A.mine ? ask({ title: t('Write a new story?'), message: t('It takes the place of this one, with the changes you made to it.'), confirmText: t('Write it') }) : Promise.resolve(true))
+      .then(function (yes) { if (yes) { A.mine = false; startQuick('story', look); } });
   }
 
   function discardParts(name) {
@@ -877,6 +1252,7 @@
     if (liveTarget && d.parts[liveTarget]) { return d.parts[liveTarget]; }
     if (A.scenes && d.parts[A.scenes]) { return d.parts[A.scenes]; }
     if (A.playingPart && d.parts[A.playingPart.name]) { return d.parts[A.playingPart.name]; }
+    if (guided() && film().begun && (!A.playing || !d.parts[A.playing])) { return film().ps; }
     if (A.playing) { return d.parts[A.playing] || null; }
     var names = Object.keys(d.parts);
     names.sort(function (a, b) { return (d.parts[b].updated || 0) - (d.parts[a].updated || 0); });
@@ -908,7 +1284,7 @@
   }
 
   // The words a shot is made from, as they are shown to be changed: what happens in it where that is known by itself,
-  // or all of it (always, under More control)
+  // or all of it (always, in Full control)
   function wordsOf(sp) { return (!A.more && sp.text) || sp.prompt || ''; }
 
   // What was typed for a shot, if it says something else than the shot does now
@@ -1001,7 +1377,7 @@
         if (needs && ps) { needs.disabled = !typedFor(ps.name, ps.parts[Number(needs.dataset.index)]); }
       });
     }
-    var ps = activePartsState();
+    var ps = setStage() ? activePartsState() : null;
     var j = A.data && A.data.job, live = jobLive();
     // Nothing of it made yet: its scenes fill the stage
     var board = Boolean(ps && ps.prepared);
@@ -1098,9 +1474,9 @@
 
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var src = null, fmt = 'square', label = '', isPart = false;
+    var src = null, fmt = 'square', label = '', isPart = false, on = setStage();
 
-    if (A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
+    if (on && A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
       var ps = A.data.parts[A.playingPart.name];
       var sp = ps.parts && ps.parts[A.playingPart.index];
       if (sp && sp.has_clip) {
@@ -1110,13 +1486,13 @@
         isPart = true;
       }
     }
-    if (!src && A.playingVersion) {
+    if (on && !src && A.playingVersion) {
       var pv = A.playingVersion;
       src = base() + '/versions/' + encodeURIComponent(pv.name) + '/' + encodeURIComponent(pv.id) + '.mp4?v=' + pv.v;
       fmt = pv.format;
       label = t('Earlier video');
     }
-    if (!src && !A.scenes) {
+    if (on && !src && !A.scenes) {
       var name = A.playing;
       var info = null;
       if (name && A.data) {
@@ -1207,6 +1583,10 @@
         save: function () {
           settings();
           if (A.takeId === takeId) { saveSoon(); } else { saveNow(takeId, mine); }
+        },
+        restore: function (was) {
+          mine = was;
+          if (A.takeId === takeId) { A.settings = was; saveSoon(); } else { saveNow(takeId, was); }
         },
         closed: function () { flushSave(); A.quick = null; refreshEstimate(); repaint(); },
         previewShot: function (at, seconds) { if (A.takeId === takeId) { start(true, { start: at, seconds: seconds }); } },

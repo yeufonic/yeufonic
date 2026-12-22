@@ -12543,7 +12543,30 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   border-radius: 6px; border: 1px solid var(--input-border, var(--line)); background: var(--bg); color: var(--text);
 }
 
-/* The short way to a music video: who, a look, a shape */
+#sb-use { width: auto; margin: 0; padding: 7px 16px; font-size: 13px; min-height: 0; }
+.anim-foot-row > .art-generate-btn { margin: 0; }
+
+/* Guided: the steps, and what was set in Full control */
+.anim-mode { width: 100%; }
+.anim-steps { list-style: none; margin: 0; padding: 0; display: flex; }
+.anim-step { flex: 1 1 0; min-width: 0; position: relative; }
+.anim-step + .anim-step::before { content: ""; position: absolute; top: 12px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 1px; background: var(--line); }
+.anim-step.done + .anim-step::before { background: rgb(var(--accent-a-rgb) / 0.55); }
+.anim-step button { width: 100%; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.anim-step button:disabled { cursor: default; opacity: 0.5; }
+.anim-step-n { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line); background: var(--card); color: var(--muted); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.anim-step button:not(:disabled):hover { color: var(--text-strong); }
+.anim-step.done .anim-step-n { border-color: rgb(var(--accent-a-rgb) / 0.55); color: var(--accent-a); }
+.anim-step.old .anim-step-n { border-color: rgb(var(--warn-rgb) / 0.7); color: var(--warn); }
+.anim-step.now button { color: var(--text-strong); opacity: 1; }
+.anim-step.now .anim-step-n { border-color: var(--accent-a); background: rgb(var(--accent-a-rgb) / 0.2); color: var(--text-strong); }
+.anim-changed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.anim-changed .anim-chip { font-size: 11.5px; padding: 3px 9px; color: var(--text); }
+.anim-story { display: flex; flex-direction: column; gap: 4px; }
+.anim-story > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.anim-story > span::first-letter { text-transform: uppercase; }
+
+/* Who sings, a look, a shape */
 .art-seg-pill.anim-seg[data-anim-seg="quick_who"] { width: auto; grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 .anim-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .anim-look {
@@ -12563,7 +12586,6 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .look-country { background-image: linear-gradient(180deg, #8ec5e8 0 48%, #f1d38a 48% 56%, #7fa14b 56% 78%, #55752f 78%); }
 .look-party { background-image: radial-gradient(circle at 14% 24%, #ffd23f 0 5%, transparent 6%), radial-gradient(circle at 36% 34%, #ff5a5f 0 5%, transparent 6%), radial-gradient(circle at 60% 32%, #35d07f 0 5%, transparent 6%), radial-gradient(circle at 84% 22%, #4cc9f0 0 5%, transparent 6%), radial-gradient(ellipse at 50% 120%, #fff3d6 0 40%, transparent 72%), linear-gradient(160deg, #e0457b, #f08a24); }
 .look-heartbreak { background-image: linear-gradient(90deg, transparent 47%, #cfc4b2 47% 53%, transparent 53%), linear-gradient(100deg, #b9a994 0 24%, #eef3f6 24% 76%, #c9baa6 76%); }
-.anim-more { align-self: flex-start; font-size: 12.5px; }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }

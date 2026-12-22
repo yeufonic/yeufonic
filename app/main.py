@@ -3831,6 +3831,7 @@ class QuickVideoIn(BaseModel):
     describe: str = Field("", max_length=1500)    # for "draw"
     look: str = Field("cover", max_length=20)     # one of animation.LOOKS, or "keep" for the Storyboard as it is
     format: str = Field("landscape", pattern="^(square|vertical|landscape)$")
+    stop_at: str = Field("scenes", pattern="^(story|scenes)$")     # what to look over next: the story, or its scenes drawn
 
 
 class AnimationUpgradeIn(BaseModel):
@@ -3883,7 +3884,9 @@ def take_animation(take_id: str) -> dict:
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id),
-            "looks": list(animation.LOOKS), "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
+            "looks": list(animation.LOOKS),
+            "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
+            "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": jobs.can_ltx_cond_cache(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
@@ -3924,9 +3927,11 @@ def take_animation_progress(take_id: str) -> dict:
 
 
 @app.put("/api/takes/{take_id}/animation/settings")
-def put_animation_settings(take_id: str, body: dict[str, Any]) -> dict:
-    _animation_take(take_id)
-    return {"settings": animation.save_settings(take_id, body)}
+def put_animation_settings(take_id: str, body: dict[str, Any], story: bool = False) -> dict:
+    """`story`: the story's pieces (ltx_board) were changed, so the text the video follows is written again from them."""
+    take = _animation_take(take_id)
+    saved = animation.save_settings(take_id, video.with_story_text(take, body) if story else body)
+    return {"settings": saved, "stale": animation.stale(take_id, saved)}
 
 
 class StorylineIn(BaseModel):
@@ -4088,8 +4093,9 @@ def _saved_video_job(take_id: str, name: str, **what: Any) -> dict:
 
 @app.post("/api/takes/{take_id}/animation/quick")
 def quick_video(take_id: str, body: QuickVideoIn) -> dict:
-    """The short way to a music video: who is in it, a look and a shape.  The story is written, the scenes planned and
-    their pictures drawn; then it waits to be looked over before any of the video is made."""
+    """A music video, a step at a time (Guided): who is in it, a look and a shape.  The story is written, the scenes planned and
+    their pictures drawn; then it waits to be looked over before any of the video is made.  With `stop_at` "story" it
+    waits as soon as the story is written."""
     _animation_take(take_id)
     if not artwork.png_path(take_id).exists():
         raise HTTPException(409, "this take has no picture to start from")
@@ -4104,7 +4110,7 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
     now = animation.load_settings(take_id)
     settings = dict(now)
     if body.look != "keep":
-        look = {"ltx_treatment": "", **animation.LOOKS[body.look]}
+        look = {"ltx_treatment": "", "ltx_look": body.look, **animation.LOOKS[body.look]}
         # a new story: changes made to single shots of the last one have nothing to belong to
         settings.update({k: v for k, v in look.items() if k != "board"}, ltx_board=animation.clean_board({"perf": "move", **look["board"]}),
                         ltx_overrides={}, ltx_director_cuts={}, ltx_section_pics={})
@@ -4119,9 +4125,11 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
         singer = body.singer if body.who == "picture" else ""
         if singer != now["ltx_singer"]:
             settings.update(ltx_singer=singer, ltx_singer_angles=[])
+            if body.look == "keep" and settings.get("ltx_board"):     # it says what the last singer looks like
+                settings["ltx_board"] = {**settings["ltx_board"], "looks": ""}
     settings = animation.save_settings(take_id, settings)
     job = animation.new_job(take_id, preview=False, fmt=body.format, length="full", clip_seconds=30.0, start=None,
-                            settings=settings, prepare=True,
+                            settings=settings, prepare=True, stop_at=body.stop_at,
                             quick={"describe": body.describe.strip() if body.who == "draw" else "",
                                    "keep_story": body.look == "keep"})
     jobs.start_animation(job)

@@ -314,6 +314,29 @@ def test_the_short_way_plans_draws_and_waits_then_is_made(client, engine, take, 
     assert shots(take, "landscape-full")["complete"] and len(engine.graphs) == state["total"]
 
 
+def test_the_story_can_be_read_and_changed_before_its_scenes_are_drawn(client, engine, take, monkeypatch):
+    async def gemma(_owner, prompt, **_):
+        return "A stone harbour under lanterns.\nverse: Boats rocking at their moorings.\nchorus: The whole quay lit up."
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    run(client, take, "quick", who="cover", look="neon", format="landscape", stop_at="story")
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_look"] == "neon" and "Boats rocking" in kept["ltx_prompt"] and not shots(take, "landscape-full")
+    where = f"/api/takes/{take['id']}/animation/settings"
+    kept["ltx_board"]["sections"]["verse"]["text"] = "A dog steals the cake"
+    saved = client.put(where + "?story=true", json=kept).json()["settings"]
+    assert "verse: A dog steals the cake." in saved["ltx_prompt"] and "Boats" not in saved["ltx_prompt"]
+    run(client, take, "quick", who="cover", look="keep", format="landscape")
+    drawn = shots(take, "landscape-full")
+    assert drawn["prepared"] and not drawn["stale"] and "dog steals" in animation.load_settings(take["id"])["ltx_prompt"]
+    saved["ltx_board"]["place"] = "A village hall"
+    assert client.put(where + "?story=true", json=saved).json()["stale"]["landscape-full"]["new_story"]
+    assert shots(take, "landscape-full")["stale"] and shots(take, "landscape-full")["new_story"]
+    by_hand = {**saved, "ltx_hand": True, "ltx_prompt": "Mine."}
+    assert client.put(where + "?story=true", json=by_hand).json()["settings"]["ltx_prompt"] == "Mine."
+
+
 def test_the_short_way_without_an_llm_or_a_singer(client, engine, take):
     run(client, take, "quick", who="nobody", look="dreamy", format="square")
     state = shots(take)

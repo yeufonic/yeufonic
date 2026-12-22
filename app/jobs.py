@@ -2705,7 +2705,8 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
                             check=True, capture_output=True, timeout=600)
     name, silent, made = await video.make(job, dict(take), staged, work)
     if silent is None:       # planned, or a shot changed in a video still being made: nothing to join yet
-        return {"name": name, "prepared": bool(job.get("prepare"))}
+        return {"name": name, "prepared": bool(job.get("prepare")),
+                "notices": [] if name else list(job.get("notices") or [])}
     dest_dir = animation.folder(take_id)
     dest_dir.mkdir(parents=True, exist_ok=True)
     partial = dest_dir / f"{name}.part.mp4"

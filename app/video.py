@@ -1020,6 +1020,10 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
     state = animation.load_parts_plan(take["id"], name) if (saved or job.get("resume")) else None
     if saved and not state:
         raise RuntimeError("the shots of this video were not found")
+    if job.get("quick") and job.get("stop_at") == "story":
+        job["spans"] = {**PLANNING, "singer": (0.0, 0.3), "story": (0.3, 1.0)}
+        await _quick_start(job, take)
+        return "", None, {}
     if state:
         if "film" not in state and animation.is_joined(take["id"], name, state):
             _mark_joined(take["id"], name, state)
@@ -1259,10 +1263,21 @@ async def _change_shot(film: Film, edit: dict[str, Any]) -> None:
         raise
 
 
-# ------------------------------------------------------------------------------------------------ the short way
+# ------------------------------------------------------------------------------------------------ Guided
+
+def with_story_text(take: Any, settings: dict[str, Any]) -> dict[str, Any]:
+    """The settings with the story's text written from its pieces, unless the text was edited by hand."""
+    settings = animation.clean_settings(settings)
+    if settings["ltx_board"] and not settings["ltx_hand"]:
+        song = song_of(take)
+        cues = [c["cue"] for c in song.cues]
+        cues += [cue for cue in settings["ltx_board"]["sections"] if cue not in cues]
+        settings["ltx_prompt"] = animation.board_text(settings["ltx_board"], cues, not song.lines)
+    return settings
+
 
 async def _quick_start(job: dict, take: dict) -> None:
-    """The short way to a video: from who is in it and a look, write the story and draw the singer's angles, into the
+    """What Guided asks for: from who is in it and a look, write the story and draw the singer's angles, into the
     same Storyboard a person would fill in by hand."""
     quick, take_id = job["quick"], take["id"]
     settings = animation.clean_settings(job["settings"])
@@ -1299,7 +1314,12 @@ async def _quick_start(job: dict, take: dict) -> None:
                 "are the look's own." if settings["ltx_treatment"] else "follow the cover instead."))
         settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.lines), ltx_hand=False)
         await _free()
+    else:
+        settings = with_story_text(take, settings)
     settings = animation.clean_settings(settings)
+    if job.get("stop_at") == "story":
+        job["settings"] = animation.save_settings(take_id, settings)
+        return
     placed = animation.angles_for(settings)
     if settings["ltx_angles_for"] != placed and settings["ltx_cutaways"] != "all" and artwork.flux2_ref_ready():      # the singer belongs in another world now
         settings["ltx_singer_angles"] = []
@@ -1315,7 +1335,7 @@ async def _quick_start(job: dict, take: dict) -> None:
                 raise
             log.warning("Video of take %s: the singer's other angles could not be drawn (%s)", take_id, exc)
         await _free()
-    # a video made the short way starts as a quick draft; the quality chosen under More control is left as it is
+    # a video made in Guided starts as a quick draft; the quality chosen in Full control is left as it is
     settings["ltx_quality"] = "draft" if jobs.can_ltx_latent_cache() else settings["ltx_quality"]
     job["settings"] = animation.clean_settings(settings)
 

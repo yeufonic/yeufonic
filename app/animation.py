@@ -64,6 +64,8 @@ DEFAULTS: dict[str, Any] = {
     "ltx_angles_for": "",
     # The kind of video (treatments.TREATMENTS), or "": its stock of shots, its rhythm and its look.
     "ltx_treatment": "",
+    # The look the story was written for (LOOKS), "" where it was not written from one.
+    "ltx_look": "",
     # Optional per-section world-consistent keyframe pictures: {"intro": "u:<id>", "chorus 1": "cover", ...}.
     "ltx_section_pics": {},
     # The storyboard's choices (the Storyboard window), which write ltx_prompt; ltx_hand: the text was edited by hand
@@ -169,6 +171,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
+    out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
     raw_spics = raw.get("ltx_section_pics") if isinstance(raw.get("ltx_section_pics"), dict) else {}
     sec_pics: dict[str, str] = {}
@@ -292,7 +295,7 @@ def clean_board(raw: Any) -> dict[str, Any]:
             "sections": sections}
 
 
-# The looks the short way to a video offers: what each sets in the Storyboard, where it can be changed afterwards.
+# The looks Guided offers: what each sets in the Storyboard, where it can be changed afterwards.
 LOOKS: dict[str, dict[str, Any]] = {
     "cover": {"board": {}, "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "cut"},
     "performance": {"board": {"perf": "move", "who": "place"}, "ltx_cutaways": "some", "ltx_pacing": "balanced",
@@ -1986,8 +1989,20 @@ def render_name(fmt: str, length: str) -> str:
 def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
     """The settings a video is made from: its quality (an upgrade changes it) and how the storyline came to be written
     do not make it out of date."""
-    apart = {"ltx_quality", "ltx_hand", "ltx_board"}
+    apart = {"ltx_quality", "ltx_hand", "ltx_board", "ltx_look"}
     return {k: v for k, v in clean_settings(settings).items() if k not in apart}
+
+
+def out_of_date(data: dict[str, Any], current: dict[str, Any]) -> dict[str, bool]:
+    """Whether the settings have changed since these shots were planned, and whether the story itself has."""
+    was, now = _made_from(data.get("settings")), _made_from(current)
+    return {"stale": was != now, "new_story": was["ltx_prompt"] != now["ltx_prompt"]}
+
+
+def stale(take_id: str, current: dict[str, Any]) -> dict[str, dict[str, bool]]:
+    """out_of_date for each video of the take with its shots kept, by name."""
+    names = [p.name for p in (folder(take_id) / "parts").glob("*") if RENDER_NAME_RE.match(p.name)]
+    return {name: out_of_date(data, current) for name in names if (data := load_parts_plan(take_id, name))}
 
 
 def renders(take_id: str) -> list[dict[str, Any]]:
@@ -2411,6 +2426,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "transition": data.get("transition") or "cut",
         "sync_source": data.get("sync_source") or "none",
         "updated": data.get("updated") or 0,
+        **out_of_date(data, load_settings(take_id)),
         "parts": items,
     }
 
