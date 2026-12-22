@@ -12561,6 +12561,8 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .look-dreamy { background-image: radial-gradient(circle at 70% 30%, #fff1cf, transparent 45%), linear-gradient(150deg, #f3b69a, #c79ad6 60%, #9fb6e8); }
 .look-neon { background-image: linear-gradient(90deg, transparent 18%, #ff3fa4 18% 21%, transparent 21% 55%, #29e0ff 55% 58%, transparent 58% 80%, #ffd23f 80% 82%, transparent 82%), linear-gradient(180deg, #120a2a, #2b1055 60%, #0a2a4a); }
 .look-country { background-image: linear-gradient(180deg, #8ec5e8 0 48%, #f1d38a 48% 56%, #7fa14b 56% 78%, #55752f 78%); }
+.look-party { background-image: radial-gradient(circle at 14% 24%, #ffd23f 0 5%, transparent 6%), radial-gradient(circle at 36% 34%, #ff5a5f 0 5%, transparent 6%), radial-gradient(circle at 60% 32%, #35d07f 0 5%, transparent 6%), radial-gradient(circle at 84% 22%, #4cc9f0 0 5%, transparent 6%), radial-gradient(ellipse at 50% 120%, #fff3d6 0 40%, transparent 72%), linear-gradient(160deg, #e0457b, #f08a24); }
+.look-heartbreak { background-image: linear-gradient(90deg, transparent 47%, #cfc4b2 47% 53%, transparent 53%), linear-gradient(100deg, #b9a994 0 24%, #eef3f6 24% 76%, #c9baa6 76%); }
 .anim-more { align-self: flex-start; font-size: 12.5px; }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }

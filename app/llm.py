@@ -566,16 +566,16 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     who = board.get("who") or ("singer" if has_sung else "place")
     if has_sung:
         people = {
-            "place": "Keep people out of story and cutaway shots: focus on evocative places, objects, weather, "
-                     "vehicles, shadows, reflections, windows, and details from the song's world. ",
-            "people": "Figures or hands may appear naturally in story and cutaway shots (seen from behind, in "
-                      "silhouette, at a distance, or close-up hands/feet, never facing the camera and never "
-                      "speaking or singing). ",
-        }.get(who, "The singer or a companion may appear naturally in occasional story shots seen from behind, in "
-                   "wide distance, in silhouette, or as close-up hands/movement (never looking at the camera or "
-                   "mouthing words in story shots). ")
+            "place": "Keep people out of story and cutaway shots: focus on places, objects in use, animals, "
+                     "vehicles, weather and details from the song's world. ",
+            "people": "People may appear in story and cutaway shots, faces and all, as long as they are busy doing "
+                      "something with their hands or with each other (never looking at the camera, never singing). ",
+        }.get(who, "The singer or a companion may appear in some story shots, faces and all, as long as they are busy "
+                   "doing something (never looking at the camera or mouthing words there). ")
+        people += ("Give every scene something that happens. Never a lone figure walking away from the camera, and no "
+                   "mist, empty streets or bleak weather unless the lyrics or the person's choices ask for them. ")
         opening = (
-            "You are a cinematic indie music video director writing a multi-scene narrative storyboard for an AI video model.\n"
+            "You are a music video director writing a multi-scene narrative storyboard for an AI video model.\n"
             "The video alternates between performance shots of the singer (handled automatically) and cinematic narrative / "
             "B-roll scenes that YOU write for every section of the song.\n"
             "NARRATIVE & LYRIC SPIRIT: Build a genuine visual story across the song's sections that reflects the mood, "
@@ -584,14 +584,14 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
             "concrete visual imagery from those lines: a specific place, object, weather, gesture, vehicle, window, or "
             "reflection mentioned in that section).\n"
             "COHESION WITHOUT REPETITION: Unify the entire video through ONE shared visual style, geographical atmosphere, "
-            "time of day, colour palette, and 35mm film look (established in Line 1) so every shot belongs to the same "
+            "time of day, colour palette, and film look (established in Line 1) so every shot belongs to the same "
             "movie, while giving EACH section its own genuinely different location angle, subject, and narrative moment. "
             "NEVER keep repeating the album cover's exact composition or zooming into the same cover objects across sections."
         )
     else:
         people = {
             "place": "Keep the shots free of people, focusing on evocative places, objects, motion, light, weather, and scale. ",
-            "people": "Figures may appear naturally in the distance, in silhouette, or from behind without looking at the lens. ",
+            "people": "People may appear, faces and all, as long as they are busy doing something and not looking at the lens. ",
         }.get(who, "Focus on cinematic movement, lighting shifts, close-up details, and atmospheric vistas. ")
         opening = (
             "You are a cinematic music video director writing a cohesive multi-scene visual journey for an INSTRUMENTAL track.\n"
@@ -616,7 +616,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets, do NOT write the words 'Line 1:' or 'Line 2:'):\n"
         "First line: ONE concise sentence describing the shared visual world, geographical setting, lighting, colour "
-        "palette, and 35mm film look that unifies all scenes (do NOT list specific static cover props to repeat, and "
+        "palette, and film look that unifies all scenes (do NOT list specific static cover props to repeat, and "
         "no people).\n"
         + ("Second line: 'Singer: ' then the singer as they appear, in one sentence: key visible features and attire, "
            + ("exactly as they look in the attached picture" if picture else "only as the song's world suggests them")
@@ -629,12 +629,76 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         "location, or visual subject within the shared world and film look from the first line, capturing the spirit of "
         "the song and visually echoing key imagery from the lyrics sung in that section. Match energy to the music "
         "(quiet verses/bridges intimate and observational; choruses/climaxes wider and more dynamic). " + people
-        + "Do not write front-facing lip-sync shots. Keep neon light tubes, colored light bars, geometric neon fixtures, "
-        "streetlamps, and glowing reflections whenever they fit the mood, but NEVER put text-bearing signage (no neon "
+        + "Do not write front-facing lip-sync shots. NEVER put text-bearing signage (no neon "
         "signs, street signs, billboards, posters, graffiti, shop lettering, or license plates) in any scene; describe "
-        "unlabeled glowing light fixtures and bare weathered walls instead.",
+        "plain lights and plain walls instead.",
     ]
     return "\n".join(x for x in parts if x)
+
+
+def treatment_story_request(treatment: dict[str, Any], title: str, lyrics_text: str, sections: list[dict[str, Any]],
+                            place: str = "", looks: str = "", picture: str = "") -> str:
+    """The storyline of a video with a treatment: its own story shape told through this song's words.  Answered in the
+    same form as storyline_request."""
+    listing = "\n".join(
+        f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
+        + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
+        for s in sections)
+    return "\n".join(x for x in [
+        f"You are {treatment['director']}. Write the story of a music video for an AI video model.",
+        f"It is set here, all of it: {place or treatment['world']}",
+        f"How it feels: {treatment['energy']}",
+        f"Never show: {treatment['avoid']}.",
+        f"The attached picture is {picture}. Use it only to say what the singer looks like." if picture else "",
+        f"Song title: {title}" if title else "",
+        f"Lyrics:\n{lyrics_text.strip()[:2400]}" if lyrics_text and lyrics_text.strip() else "",
+        f"\nThe sections in order, and what each is for:\n{listing}",
+        "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
+        "First line: the place, its light and its colours in one sentence.\n"
+        + (f"Second line: 'Singer: ' then {looks or 'the singer in one sentence: visible features and clothes, inventing nothing'}.\n"
+           if picture or looks else "Second line: Singer: none\n")
+        + "Then one line for each section in order: its name exactly as listed, a colon, then 20 to 40 words in the present "
+        "tense saying who does what there. Each is a different thing happening in a different spot, and borrows an object, "
+        "an action or a feeling from the words sung there. People are busy with each other or with something in their "
+        "hands; nobody sings in these scenes or looks at the camera. No written words or signs.",
+    ] if x)
+
+
+def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, shots: list[dict[str, Any]],
+                            looks: str = "") -> str:
+    """The shots of a video with a treatment.  Each comes with one from the treatment's stock, to be bent to the words
+    sung there: left to itself an LLM writes every video the same few shots.  Answered as shot_director_request is."""
+    lines, seen = [], set()
+    for sh in shots:
+        n, sec = int(sh["index"]), sh.get("section_cue") or "scene"
+        length = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
+        sung = " ".join(str(sh.get("sung") or "").split())[:160]
+        words_ = f' | sung here: "{sung}"' if sung else ""
+        if sh.get("fixed"):
+            continue
+        if sh.get("continues") is not None:
+            lines.append(f"- SHOT {n} [GOES ON FROM SHOT {int(sh['continues'])}] ({sec}, {length:.0f}s){words_}")
+            continue
+        again = " (used already: other people, another room)" if sh.get("stock") in seen else ""
+        seen.add(sh.get("stock"))
+        lines.append(f"- SHOT {n} ({sec}, {length:.0f}s) | start from: {sh.get('stock')}{again}{words_}")
+    return "\n".join(x for x in [
+        f"You are {treatment['director']}, writing the shot list of a music video for an AI video model.",
+        f"It is set here, all of it: {place or treatment['world']}",
+        f"How it feels: {treatment['energy']}",
+        f"Never show: {treatment['avoid']}.",
+        f"The singer, wherever one of the people is the singer: {looks.strip()[:200]}" if looks and looks.strip() else "",
+        f"Song title: {title}" if title else "",
+        "\nThe shots:\n" + "\n".join(lines),
+        "\nRules:\n"
+        "1. One line for every shot, in this form and nothing else: SHOT <number>: <25 to 45 words, present tense>\n"
+        "2. Keep the action, the framing and the camera move of the shot you start from. Change one thing in it, an object, "
+        "a gesture or what somebody is holding, so that it answers the words sung there. Where nothing fits, leave it as it is.\n"
+        "3. The action is already under way in the first instant, and simple enough to be seen in the seconds given.\n"
+        "4. A shot that GOES ON stays in the same place with the same people, and the same action goes a step further, with no cut.\n"
+        "5. People look at each other or at what they are doing, never at the camera, and nobody sings.\n"
+        "6. No written words, signs or logos.",
+    ] if x)
 
 
 def tidy_storyline(reply: str) -> str:
@@ -800,15 +864,13 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
     """Ask Gemma (or the external LLM) to expand repeated section cutaways and multi-shot instrumental stretches into
     unique, non-repeating cinematic shot descriptions unified under the shared `style_world` film look."""
     people = {
-        "place": "Strictly NO people in any shot: focus on architecture, streets, weather, interiors, objects, "
-                 "reflections, machinery, vehicles, shadows, and textures.",
-        "people": "Background figures, silhouettes, or hands/feet may appear naturally, always seen from behind or at "
-                  "a distance, never facing the camera and never speaking or singing.",
-    }.get(who, (f"The singer ({looks.strip()[:160]}) or a companion may appear occasionally from behind, in silhouette, "
-                f"at a distance, or as close-up hands/movement, never facing the camera or singing.")
-          if looks and looks.strip() else
-          "Figures may appear occasionally from behind, in silhouette, at a distance, or as close-up hands/movement, "
-          "never facing the camera or singing.")
+        "place": "Strictly NO people in any shot: focus on places, interiors, objects in use, animals, vehicles, "
+                 "machinery, weather and light.",
+        "people": "People may appear in any shot, faces and all, as long as they are busy doing something with their "
+                  "hands or with each other. They never look at the camera and never sing.",
+    }.get(who, ((f"The singer ({looks.strip()[:160]})" if looks and looks.strip() else "The singer")
+                + " or a companion may appear in some shots, faces and all, as long as they are busy doing something. "
+                  "They never look at the camera and never sing."))
     lines = []
     for sh in shots:
         idx = int(sh["index"])
@@ -839,8 +901,8 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
         "and motion so the video NEVER recycles the same still image or scene twice. Every shot marked "
         "[WRITE CONTINUATION OF SHOT N] MUST also be written: it continues the EXACT SAME uninterrupted scene from "
         "SHOT N with NO cut, moving forward in the exact same direction.",
-        f"\nShared visual world, palette, lighting and 35mm film look (keep ALL shots visually unified inside this exact film): "
-        f"{style_world.strip()[:420] or 'Cinematic 35mm film photography with cohesive palette and lighting.'}",
+        f"\nShared visual world, palette, lighting and film look (keep ALL shots visually unified inside this exact film): "
+        f"{style_world.strip()[:420] or 'Film photography with one palette and light.'}",
         f"Song title: {title}" if title else "",
         f"Musical style: {style}" if style else "",
         ("\nAlready filmed earlier in the video (do not repeat these subjects):\n" + "\n".join(prior_context[-6:]))
@@ -853,7 +915,9 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
         "2. Do NOT output lines for [ALREADY FILMED] shots, headings, markdown, or commentary.\n"
         "3. ZERO repetition on [WRITE NEW] shots: every [WRITE NEW] shot MUST show a different subject, vantage point, "
         "or action from every [ALREADY FILMED] shot and from every other [WRITE NEW] shot. Vary shot scale strongly "
-        "(macro detail, low angle, moving vehicle/street, interior window, reflection, architectural wide, overhead, tracking).\n"
+        "(macro detail, low angle, overhead, wide, medium, tracking, handheld) and give every shot something that HAPPENS. "
+        "Never a lone figure walking away from the camera, and no mist, empty streets or bleak weather unless the lyrics "
+        "or the shared world ask for them.\n"
         "4. LYRIC GROUNDING: When a cutaway shot gives `lyrics sung here`, build the visual image directly from the "
         "concrete nouns, action, or emotion of THOSE EXACT WORDS within the shared film world (do NOT fall back to "
         "objects from an earlier shot). When no lyrics are given (instrumental), build pure visual progression.\n"
@@ -862,9 +926,8 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
         "vehicle, figure, and camera move travelling forward in the exact same direction (never reversing), while "
         "evolving the framing or atmosphere for the next line.\n"
         f"6. {people}\n"
-        "7. Keep neon light tubes, colored light strips, geometric neon fixtures, and reflections whenever they fit "
-        "the mood, but NEVER describe text-bearing signage (no neon signs, street signs, billboards, posters, graffiti, "
-        "shop lettering, or license plates) and no front-facing singing; use glowing light bars and bare weathered surfaces.",
+        "7. NEVER describe text-bearing signage (no neon signs, street signs, billboards, posters, graffiti, shop "
+        "lettering, or license plates) and nobody singing; plain lights and plain surfaces instead.",
     ]
     return "\n".join(x for x in parts if x)
 

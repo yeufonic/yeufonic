@@ -4104,14 +4104,15 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
     now = animation.load_settings(take_id)
     settings = dict(now)
     if body.look != "keep":
-        look = animation.LOOKS[body.look]
+        look = {"ltx_treatment": "", **animation.LOOKS[body.look]}
         # a new story: changes made to single shots of the last one have nothing to belong to
         settings.update({k: v for k, v in look.items() if k != "board"}, ltx_board=animation.clean_board({"perf": "move", **look["board"]}),
                         ltx_overrides={}, ltx_director_cuts={}, ltx_section_pics={})
     if body.who == "nobody":
         settings["ltx_cutaways"] = "all"
         if settings.get("ltx_board"):
-            settings["ltx_board"] = {**settings["ltx_board"], "who": "place", "looks": ""}
+            # a treatment is about its people, whether or not one of them sings
+            settings["ltx_board"] = {**settings["ltx_board"], "who": "people" if settings["ltx_treatment"] else "place", "looks": ""}
     elif settings.get("ltx_cutaways") == "all":
         settings["ltx_cutaways"] = "some"
     if body.who in ("picture", "cover"):

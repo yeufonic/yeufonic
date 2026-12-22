@@ -30,7 +30,8 @@
   // The short way's looks (animation.LOOKS has what each one sets)
   var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
     ['story', 'Story', 'Scenes between the lines'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
-    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light']];
+    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
+    ['party', 'House party', 'Friends, flash and fast cuts'], ['heartbreak', 'Heartbreak', 'Quiet rooms, small things']];
 
   var A = {
     takeId: null,
@@ -385,7 +386,7 @@
         html += '<textarea class="art-textarea" rows="2" maxlength="1500" data-quick-describe placeholder="' +
           esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>';
       } else if (q.who === 'nobody') {
-        html += '<p class="art-hint">' + esc(t('Only places and scenes, all the way through.')) + '</p>';
+        html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
       }
       html += '</div>';
     }

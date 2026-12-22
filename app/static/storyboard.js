@@ -1468,6 +1468,7 @@
           return false;
         }
         s.ltx_singer_angles = (r.angles || []).slice(0, 4);
+        s.ltx_angles_for = r.angles_for || '';
         B.infoMsg = t('Drew {n} more angles of the singer.', { n: s.ltx_singer_angles.length });
         return false;
       }, t('Could not generate singer angles.'));

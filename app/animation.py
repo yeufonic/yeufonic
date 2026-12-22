@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, clicktrack, config, forced_align
+from . import aligner, artwork, clicktrack, config, forced_align, treatments
 from .db import get_setting
 
 log = logging.getLogger("yue2.animation")
@@ -59,6 +59,11 @@ DEFAULTS: dict[str, Any] = {
     "ltx_singer": "",
     # Additional consistent singer camera-angle pictures (pool "u:<id>" or history ids) cycled across verses/choruses.
     "ltx_singer_angles": [],
+    # Which treatment and singer the angles were drawn for ("party:u:<id>"): the singer placed in its world, so the
+    # shots use only those and not the picture they came from (placed_singer).
+    "ltx_angles_for": "",
+    # The kind of video (treatments.TREATMENTS), or "": its stock of shots, its rhythm and its look.
+    "ltx_treatment": "",
     # Optional per-section world-consistent keyframe pictures: {"intro": "u:<id>", "chorus 1": "cover", ...}.
     "ltx_section_pics": {},
     # The storyboard's choices (the Storyboard window), which write ltx_prompt; ltx_hand: the text was edited by hand
@@ -163,6 +168,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
         if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < 6:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
+    out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
+    out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
     raw_spics = raw.get("ltx_section_pics") if isinstance(raw.get("ltx_section_pics"), dict) else {}
     sec_pics: dict[str, str] = {}
     for k, v in raw_spics.items():
@@ -299,6 +306,11 @@ LOOKS: dict[str, dict[str, Any]] = {
     "country": {"board": {"mood": ["peaceful"], "light": "golden", "weather": ["breeze"],
                           "place": "Open countryside, fields and hills under a wide sky"},
                 "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "fade"},
+    "party": {"board": {"perf": "dance", "expr": "joyful", "who": "people", "place": treatments.TREATMENTS["party"]["world"]},
+              "ltx_cutaways": "many", "ltx_pacing": "quick", "ltx_transition": "cut", "ltx_treatment": "party"},
+    "heartbreak": {"board": {"perf": "still", "expr": "wistful", "who": "singer",
+                             "place": treatments.TREATMENTS["heartbreak"]["world"]},
+                   "ltx_cutaways": "many", "ltx_pacing": "long", "ltx_transition": "cut", "ltx_treatment": "heartbreak"},
 }
 
 # What the Storyboard's choices write, in the words the video model reads (storyboard.js writes the same).
@@ -786,10 +798,10 @@ SINGER_PORTRAIT_LOCK = ("Keep the exact same visual medium and art style (such a
 
 STORY_PEOPLE = {
     "place": "There are no people in the shot.",
-    "singer": "The singer may appear from a distance, from behind, or in silhouette, always moving naturally and never facing the camera or speaking.",
-    "people": "Background figures or hands/silhouettes go about their movement naturally, seen from behind or at a distance, never looking at the camera and never speaking.",
-    # said nothing: keep any visible figures natural and non-facing so LTX never freezes them into a posed smile
-    "": "Anyone visible moves naturally in silhouette, from behind, or at a distance, never looking at the camera and never speaking.",
+    # Faces are welcome where they are busy: it is a face looking into the lens with nothing to do that LTX makes sing.
+    "singer": "The singer, if seen, is busy with what they are doing, looking at that and never at the camera, not singing.",
+    "people": "Everyone is busy with what they are doing and with each other, looking at that and never at the camera, not singing.",
+    "": "Anyone visible is busy with what they are doing, looking at that and never at the camera, not singing.",
 }
 WORLD_CONSISTENCY = "Keep the same visual style, colour palette, lighting and film look of the first frame throughout the shot."
 
@@ -799,12 +811,12 @@ WORLD_CONSISTENCY = "Keep the same visual style, colour palette, lighting and fi
 _SIGNAGE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bneon\s+sign(?:s|age)?\b", re.I), "glowing neon light tubes"),
     (re.compile(r"\b(?:shopfront|storefront|shop|store)\s+signs?\b", re.I), "illuminated dark glass windows"),
-    (re.compile(r"\b(?:street|road|traffic|highway|exit|alley)\s+signs?\b", re.I), "weathered streetlamps"),
-    (re.compile(r"\bbillboards?\b", re.I), "towering dark facades"),
-    (re.compile(r"\bgraffiti[- ]covered\b", re.I), "weather-stained"),
-    (re.compile(r"\bgraffiti(?:\s+tags?)?\b", re.I), "peeling weathered paint"),
-    (re.compile(r"\b(?:wall\s+|torn\s+|faded\s+)?posters?\b", re.I), "weathered wall patches"),
-    (re.compile(r"\blicense\s+plates?\b", re.I), "blank dark bumpers"),
+    (re.compile(r"\b(?:street|road|traffic|highway|exit|alley)\s+signs?\b", re.I), "streetlamps"),
+    (re.compile(r"\bbillboards?\b", re.I), "plain facades"),
+    (re.compile(r"\bgraffiti[- ]covered\b", re.I), "painted"),
+    (re.compile(r"\bgraffiti(?:\s+tags?)?\b", re.I), "bright plain paint"),
+    (re.compile(r"\b(?:wall\s+|torn\s+|faded\s+)?posters?\b", re.I), "patches of plain wall"),
+    (re.compile(r"\blicense\s+plates?\b", re.I), "plain bumpers"),
     (re.compile(r"\bsignage\b", re.I), "glowing light fixtures"),
     (re.compile(r"\b(flickering|glowing|hanging|rusted|faded|lit|illuminated|broken|old)\s+signs?\b", re.I),
      r"\1 light fixtures"),
@@ -825,17 +837,13 @@ def sanitize_signage(text: str) -> str:
 def story_prompt(what: str, sung: bool, who: str = "") -> str:
     """A story/B-roll shot: uses the storyline's concrete visual imagery while strictly maintaining world/lighting
     consistency. Strips people when 'place' ('The place only') is chosen or on unspecified sung cutaways; when
-    'singer' or 'people' is chosen, allows cinematic non-facing B-roll (silhouettes, hands, walking away, wide
-    figures) without triggering bystander lip-sync."""
+    'singer' or 'people' is chosen, people may be seen from any side as long as they are busy with something, which
+    is what keeps a bystander from mouthing the words."""
     who_clean = who if who in STORY_PEOPLE else ""
     what = sanitize_signage(what)
     if who_clean == "place" or (sung and not who_clean):
         what = without_people(what)
         tail = STORY_PEOPLE["place"]
-    elif sung:
-        what = what.strip()
-        tail = ("Any person visible is seen from behind, in silhouette, at a distance, or as close-up hands/feet, "
-                "never facing the camera and never speaking or singing.")
     else:
         what = what.strip()
         tail = STORY_PEOPLE[who_clean]
@@ -848,30 +856,28 @@ STYLIZED_RE = re.compile(r"\b(?:illustrat|animat|cartoon|comic|anime|cel[- ]shad
                          r"paint(?:ing|erly)|watercolou?r|inked)", re.I)
 STILL_PEOPLE = {
     "place": "There are no people in the frame.",
-    "singer": "If the singer appears in the shot, show them from behind, in silhouette, or from a wide distance "
-              "within the scene, never looking at the camera.",
-    "people": "Any people visible are seen from behind, in silhouette, at a distance, or close-up hands/feet, "
-              "never facing the camera.",
+    "singer": "Anyone in the picture is caught in the middle of what they are doing, looking at that and not at the camera.",
+    "people": "Everyone is caught in the middle of what they are doing, looking at that or at each other and not at the camera.",
 }
 
 
-def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", mood: str = "") -> str:
+def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", mood: str = "", film: str = "") -> str:
     """What the picture a scene opens on is drawn from: what it shows, in the video's shared world (its style, its
-    colours, who may be in it).  `mood`: the words sung there, where nothing says what the scene shows."""
+    colours, who may be in it).  `mood`: the words sung there, where nothing says what the scene shows; `film`: how a
+    treatment's pictures look, in place of the usual film still."""
     world, body = sanitize_signage(world), sanitize_signage(what)
     parts = ["Visual keyframe matching the exact illustration or animation art style of the shared world."
              if STYLIZED_RE.search(f"{world} {body}") else
-             "Cinematic 35mm film still, realistic unretouched photography, natural depth of field.",
+             film or "Film still, realistic unretouched photography, natural depth of field.",
              body if body.endswith((".", "!", "?")) else body + "."]
     if world and world.lower() not in body.lower():
         parts.append(f"Shared film look, palette and atmosphere: {world}.")
     if mood:
         parts.append(f'Visual mood inspired by the lyric: "{mood}".')
     if who == "singer" and looks and PEOPLE_RE.search(body):
-        parts.append(f"If the singer appears, match their appearance and attire ({looks}) seen from behind or at a distance.")
+        parts.append(f"If the singer appears, they look like this: {looks}.")
     parts.append(STILL_PEOPLE.get(who, "There are no people facing the camera."))
-    parts.append("Bare unlabeled architectural surfaces, plain unbranded walls and vehicles, abstract glowing light "
-                 "fixtures with clean blank surfaces and softly out-of-focus background.")
+    parts.append("Clothes, walls, packets and vehicles are plain and unlabelled.")
     return " ".join(parts)
 
 
@@ -958,8 +964,8 @@ def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> st
     words = words.split("\n\n")[0].strip()
     if not words or words.lower().startswith("uploaded"):
         words = "The scene in the picture."
-    return (f"{words} The scene comes alive with the music: everything in it moves naturally and gently, "
-            "subtle ambient motion in a soft breeze, light and haze drifting. The camera drifts slowly and steadily, film look.")
+    return (f"{words} The scene comes alive with the music: everything in it moves naturally, and the camera moves "
+            "with it.")
 
 
 CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
@@ -1412,7 +1418,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     for k, sec in ((settings.get("ltx_board") or {}).get("sections") or {}).items():
         if isinstance(k, str) and isinstance(sec, dict) and sec.get("picture"):
             sec_pics[k.strip().lower()] = str(sec["picture"])
-    singer_angle_count = 1 + len(settings.get("ltx_singer_angles") or [])
+    singer_angle_count = singer_angles(settings)
     full_sections = {i for i, sc in enumerate(by_start)
                      if any(w in str(sc.get("name", "")).lower() for w in ("chorus", "bridge", "hook", "drop"))}
     for pc in pieces:
@@ -1425,14 +1431,21 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     chosen = settings.get("ltx_director_cuts") if isinstance(settings.get("ltx_director_cuts"), dict) else {}
     dcuts = {str(i): chosen[k] for i, k in place_edits(chosen, pieces).items()}
     rhythm_seed = int(settings.get("ltx_rhythm_seed") or 0)
+    treatment = treatments.get(settings.get("ltx_treatment"))
     away, away_hold, singer_hold = _plan_sung_rhythm(
         take_id, pieces, full_sections, cutaways,
         pacing=pacing,
         rhythm_seed=rhythm_seed,
         director_cuts=dcuts,
     )
+    for i, pc in enumerate(pieces):
+        pc.update(away=i in away, away_hold=i in away_hold, singer_hold=i in singer_hold, chosen=str(i) in dcuts)
+    if treatment:
+        pieces = _cut_scenes(pieces, settings["ltx_treatment"], pacing, {i: (overrides.get(k) or {}).get("camera")
+                                                                        for i, k in edits.items()}, lines, downbeats, all_beats)
+        edits = place_edits(overrides, pieces)
     story_rng = random.Random(int(hashlib.sha1(f"{take_id}:story:{rhythm_seed}".encode()).hexdigest()[:12], 16))
-    has_portrait = bool(settings.get("ltx_singer"))
+    has_portrait = bool(settings.get("ltx_singer")) or placed_singer(settings)
     parts: list[dict[str, Any]] = []
     story_new: dict[str, Any] | None = None
     last_section, singer_fresh, singer_chain, story_chain, away_chain = None, True, 0, 0, 0
@@ -1446,7 +1459,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             last_section, singer_fresh = pc["section"], True
         if pc["cue_new"]:
             story_new = {"picture": pc["picture"]}
-        camera = "away" if i in away else "singer" if sung else "story"
+        camera = "away" if pc["away"] else "singer" if sung else "story"
         ov = overrides.get(edits.get(i, "")) or {}
         if ov.get("camera") in ("singer", "story", "away"):
             camera = ov["camera"]
@@ -1461,7 +1474,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             if isinstance(ov.get("hold"), bool):
                 new = not (ov["hold"] and can_hold_singer)
             elif can_hold_singer:
-                want_s_hold = (i in singer_hold) or (cutaways == "none") or (singer_angle_count <= 1)
+                want_s_hold = pc["singer_hold"] or (cutaways == "none") or (singer_angle_count <= 1)
                 new = not want_s_hold
             else:
                 new = True
@@ -1476,11 +1489,12 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                     singer_angle_idx = singer_fresh_idx % singer_angle_count
                 singer_fresh_idx += 1
             prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
-                                   perf, expr, frame, has_portrait=has_portrait)
+                                   perf, expr, frame, has_portrait=has_portrait,
+                                   how=treatment_move(settings, perf, moves[energy], full))
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
-            want_hold = ov["hold"] if isinstance(ov.get("hold"), bool) else (i in away_hold)
+            want_hold = ov["hold"] if isinstance(ov.get("hold"), bool) else pc["away_hold"]
             max_away_hops = 2 if pacing == "long" else 1
             can_hold = bool(want_hold and prev_camera in ("away", "story") and away_chain < max_away_hops and not pc["cue_new"])
             new = not can_hold
@@ -1503,7 +1517,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             if isinstance(ov.get("hold"), bool):
                 can_hold = bool(ov["hold"] and prev_camera in ("story", "away") and story_chain < max_story_chain + 1)
                 new = not can_hold
-            elif story_new is not None or prev_camera != "story" or fresh_sec_pic or story_chain >= max_story_chain:
+            elif story_new is not None or prev_camera != "story" or fresh_sec_pic or story_chain >= max_story_chain \
+                    or pc.get("cut"):
                 new = True
             else:
                 # Organic instrumental shot lengths: mix 1-clip cuts with 2-to-3-clip unbroken continuous sweeps
@@ -1522,7 +1537,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                     used_sec_pics.add(sec_cue)
                 elif story_new and story_new.get("picture"):
                     picture = story_new["picture"]
-                elif len(parts) == 0 and who != "place" and not sec_pic:
+                elif len(parts) == 0 and who != "place" and not sec_pic and not treatment:
                     picture = None
                 else:
                     picture = "none"
@@ -1537,11 +1552,37 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
                       "picture": picture if new else None, "sung": sung, "custom_prompt": custom_prompt,
                       "section_cue": sec_cue, "singer_angle_idx": singer_angle_idx, "edit": edits.get(i),
-                      "director_cut": bool(str(i) in dcuts and cutaways in ("some", "many")),
+                      "director_cut": bool(pc["chosen"] and cutaways in ("some", "many")),
                       "custom_hold": ov.get("hold") if isinstance(ov.get("hold"), bool) else None,
                       "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto"})
 
     return _fit_frames(parts, settings, start, chain_overlap)
+
+
+def _cut_scenes(pieces: list[dict[str, Any]], treatment: str, pacing: str, cameras: dict[int, str | None],
+                lines: list[dict[str, Any]], downbeats: list[float], beats: list[float]) -> list[dict[str, Any]]:
+    """The scenes cut to a treatment's own rhythm, on the beat.  Nobody sings in one, so a cut need not wait for the
+    end of a line; the singer's shots stay whole."""
+    out: list[dict[str, Any]] = []
+    for i, pc in enumerate(pieces):
+        held = treatments.rhythm(treatment, pacing, pc["section_cue"])
+        camera = cameras.get(i) if cameras.get(i) in ("singer", "away", "story") else \
+            "away" if pc["away"] else "singer" if pc["sung"] else "story"
+        length = pc["until"] - pc["at"]
+        n = min(max(round(length / (sum(held) / 2)), math.ceil(length / held[1])), int((length + 0.01) / LTX_MIN_PART)) \
+            if held and camera != "singer" else 1
+        if n < 2:
+            out.append(pc)
+            continue
+        at = [pc["at"]]
+        for k in range(1, n):
+            lo, hi = at[-1] + LTX_MIN_PART, pc["until"] - LTX_MIN_PART * (n - k)
+            aim = max(lo, min(hi, at[-1] + (pc["until"] - at[-1]) / (n - k + 1)))
+            at.append(_snap_to_grid(aim, max(lo, aim - 0.6), min(hi, aim + 0.6), [], beats or downbeats))
+        for k, (a, b) in enumerate(zip(at, at[1:] + [pc["until"]])):
+            out.append({**pc, "at": a, "until": b, "sung": sung_in(a, b, lines) if lines else "", "cut": True,
+                        "away": pc["away"] or (camera != "singer" and bool(pc["sung"])), "away_hold": False, "cue_new": pc["cue_new"] and not k, "picture": None if k else pc["picture"]})
+    return out
 
 
 def _stretch_of(whole: list[dict[str, Any]], settings: dict, start: float, length: float,
@@ -1692,16 +1733,34 @@ def resolve_picture_spec(take_id: str, spec: Any) -> Path:
     return cover_picture(take_id)
 
 
+def treatment_move(settings: dict, perf: str, k: int, full: bool) -> str:
+    """The treatment's own way to perform, unless another was chosen in the Storyboard."""
+    name = settings.get("ltx_treatment") or ""
+    return treatments.move(name, k, full) if name and perf == LOOKS[name]["board"]["perf"] else ""
+
+
+def placed_singer(settings: dict) -> bool:
+    """Whether the angles show this singer in this treatment's own world."""
+    return bool(settings.get("ltx_treatment") and settings.get("ltx_singer_angles")
+                and settings.get("ltx_angles_for") == f"{settings['ltx_treatment']}:{settings.get('ltx_singer') or ''}")
+
+
+def singer_angles(settings: dict) -> int:
+    """How many pictures of the singer the shots go round."""
+    return len(settings.get("ltx_singer_angles") or []) + (0 if placed_singer(settings) else 1)
+
+
 def singer_angle_pictures(take_id: str, settings: dict) -> list[Path]:
-    """Return the primary singer portrait followed by any configured companion singer angles."""
-    out = [singer_picture(take_id, settings)]
-    seen = {str(out[0])}
+    """The singer's picture and the other angles; only the angles where they place the singer in the video's world."""
+    first = singer_picture(take_id, settings)
+    out = [] if placed_singer(settings) else [first]
+    seen = {str(first)}
     for ref in settings.get("ltx_singer_angles") or []:
         p = resolve_picture_spec(take_id, ref)
         if p.is_file() and str(p) not in seen:
             out.append(p)
             seen.add(str(p))
-    return out
+    return out or [first]
 
 
 def singer_picture(take_id: str, settings: dict) -> Path:

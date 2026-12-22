@@ -468,7 +468,7 @@ def test_multi_angle_singer_section_keyframes_and_broll_prompts():
     # Cutaway B-roll preserves human action when who != 'place', strips people when who == 'place'
     raw = "A silhouette of a woman walks across the wet bridge. Rain ripples in a puddle."
     broll_singer = animation.story_prompt(raw, sung=True, who="singer")
-    assert "silhouette" in broll_singer and "never facing the camera" in broll_singer
+    assert "silhouette" in broll_singer and "never at the camera" in broll_singer
     assert animation.WORLD_CONSISTENCY in broll_singer
     broll_place = animation.story_prompt(raw, sung=True, who="place")
     assert "woman" not in broll_place and "Rain ripples" in broll_place and "no people" in broll_place.lower()
@@ -949,7 +949,7 @@ def test_sanitize_signage_keeps_neon_atmosphere_and_preserves_explicit_quotes():
     raw = "A rainy drive through graffiti-covered alleyways lit by flickering neon signs, billboards, and street signs."
     clean = animation.sanitize_signage(raw)
     assert "neon light tubes" in clean.lower()
-    assert "weather-stained" in clean.lower()
+    assert "painted alleyways" in clean.lower()
     assert "sign" not in clean.lower() and "graffiti" not in clean.lower() and "billboard" not in clean.lower()
 
     # story_prompt applies sanitization automatically
