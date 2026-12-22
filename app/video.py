@@ -1,0 +1,1442 @@
+"""Music videos: a take's video made by the video model (LTX-2.5), run in the GPU lane.
+
+A video is planned as shots (animation.ltx_plan), each kept on disk as it is made, with a plan.json that says how it
+was made: the settings and pictures it started from are kept there too, so a shot made again, a video carried on or
+finished in high quality later looks like the rest of it, whatever has been changed in the Storyboard since.
+
+`make` runs a video job: a new one, one carried on, one finished in high quality, or a change to one shot.  The other
+jobs here (`draw_angles`, `draw_scenes`, `draw_portrait`, `write_storyline`, `choose_cuts`) are what the Storyboard
+asks for; they run in the same lane, so they wait their turn behind a song rather than being refused."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import random
+import re
+import shutil
+import subprocess
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import animation, artwork, clicktrack, config, forced_align, jobs, library, llm, stems
+from .db import bump_average
+
+log = logging.getLogger("yue2.video")
+
+
+# ------------------------------------------------------------------------------------------------ the song
+
+@dataclass
+class Song:
+    """When things happen in a take: what a video is cut to."""
+    words: str
+    lines: list[dict[str, Any]]
+    sync_source: str
+    beats: dict[str, Any] | None
+    total: float
+    sections: list[dict[str, Any]]
+    cues: list[dict[str, Any]]      # the sections as the Storyboard names them, each with the words sung in it
+
+
+def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, total: float | None = None) -> Song:
+    """What is known of the take's timing now (nothing is worked out: `sync` and `beats` where they just were)."""
+    audio = Path(take["audio_path"]) if take["audio_path"] else None
+    audio = audio if audio and audio.is_file() else None
+    words = library.sung_words(take["kind"], take["lyrics"])
+    sync = sync or (forced_align.load_sync(audio, words) if audio and words else None)
+    lines, source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio, sync=sync)
+    beats = beats or (animation.load_cached_beats(audio, take["abc"]) if audio else None)
+    scored = (animation.timing_of(take["abc"]) or {}).get("sections") or []
+    total = float(total or take["duration"] or 0) or (scored[-1]["start"] + 30.0 if scored else 0.0)
+    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync) if total else []
+    cues = animation.cue_sections(sections, total)
+    for c in cues:
+        sung = animation.sung_in(c["start"], c["end"], lines) if lines else ""
+        c["sung"], c["words"] = bool(sung), sung[:220]
+    return Song(words, lines, source, beats, total, sections, cues)
+
+
+def plan_of(take_id: str, settings: dict, song: Song) -> list[dict[str, Any]]:
+    """The whole song's shots, for these settings."""
+    if song.total <= 0:
+        return []
+    return animation.ltx_plan(take_id, settings, song.sections, 0.0, song.total, song.lines, beats=song.beats)
+
+
+# ------------------------------------------------------------------------------------------------ telling how it goes
+
+def _tell(job: dict, stage: str, part: float = 0.0) -> None:
+    """What the job is doing, and how far through this stretch of it (job["span"]: from where to where)."""
+    lo, hi = job.get("span") or (0.0, 1.0)
+    job["stage"] = stage
+    job["progress"] = round(lo + (hi - lo) * max(0.0, min(1.0, part)), 3)
+
+
+def _check(job: dict) -> None:
+    if job["id"] in jobs.CANCELLED:
+        raise RuntimeError("cancelled")
+
+
+def _stopped(job: dict, exc: Exception) -> bool:
+    return job["id"] in jobs.CANCELLED or str(exc) == "cancelled"
+
+
+async def _free() -> None:
+    """Let the last model go before the next is loaded: two of them do not fit."""
+    with contextlib.suppress(Exception):
+        await jobs.ENGINE.free()
+
+
+# ------------------------------------------------------------------------------------------------ getting ready
+
+def cached_vocal(take_id: str, audio_path: Path) -> Path | None:
+    """Return an existing isolated vocal file for this take if one is already on disk, avoiding redundant separation."""
+    vp = jobs.voice_parts_folder(audio_path) / "vocal.flac"
+    if vp.is_file() and vp.stat().st_size > 0:
+        return vp
+    hp = jobs.harmony_parts(audio_path) / "vocal.flac"
+    if hp.is_file() and hp.stat().st_size > 0:
+        return hp
+    lp = library.vocal_path(audio_path)
+    if lp.is_file() and lp.stat().st_size > 0:
+        return lp
+    cached = animation.folder(take_id) / "vocal.flac"
+    stamp_file = animation.folder(take_id) / "vocal.json"
+    if cached.is_file() and stamp_file.is_file():
+        try:
+            st = audio_path.stat()
+            saved = json.loads(stamp_file.read_text(encoding="utf-8"))
+            if saved.get("stamp") == [int(st.st_size), int(st.st_mtime_ns)]:
+                return cached
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def _vocal_model() -> str:
+    """Prefer RoFormer Karaoke (lead vocal only) -> BS-RoFormer -> Demucs for isolating vocals for lip-sync."""
+    for candidate in ("roformer_karaoke", "bs_roformer"):
+        if not stems.missing_roformer_checkpoints(candidate) and jobs._can_separate_on_engine(candidate):
+            return candidate
+    return "htdemucs"
+
+
+async def lead_vocal(take: dict, staged: Path, job: dict) -> Path | None:
+    """Ensure a clean isolated vocal stem exists for LTX lip-sync conditioning on singer shots.
+    Reuses recorded-voice or cached stems when present, else separates once on the GPU and caches beside animations."""
+    if take.get("kind") == "instrumental" or not job["settings"].get("ltx_vocal_audio", True):
+        return None
+    take_id, job_id = take["id"], job["id"]
+    audio_path = Path(take["audio_path"])
+    existing = cached_vocal(take_id, audio_path)
+    if existing:
+        log.info("animation %s: reusing isolated vocal %s for lip-sync", job_id, existing.name)
+        return existing
+    if job_id in jobs.CANCELLED:
+        raise RuntimeError("cancelled")
+    model = _vocal_model()
+    _tell(job, "Separating the vocal", 0.1)
+    dest_dir = animation.folder(take_id) / ".vocal-tmp"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        done = await jobs.separate_stems(staged, dest_dir, model, ["vocals"], "flac", work_root=config.WORK_DIR)
+        got = Path((done.get("stems") or {}).get("vocals") or "")
+        if got.is_file() and got.stat().st_size > 0:
+            final_vocal = animation.folder(take_id) / "vocal.flac"
+            got.replace(final_vocal)
+            st = audio_path.stat()
+            (animation.folder(take_id) / "vocal.json").write_text(
+                json.dumps({"stamp": [int(st.st_size), int(st.st_mtime_ns)], "model": model}),
+                encoding="utf-8",
+            )
+            log.info("animation %s: isolated vocal with %s (%s)", job_id, model, done.get("device"))
+            return final_vocal
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("animation %s: vocal separation failed (%s), using full mix", job_id, exc)
+    finally:
+        shutil.rmtree(dest_dir, ignore_errors=True)
+    return None
+
+
+async def lyric_sync(take: dict, vocal_path: Path | None, job: dict) -> dict | None:
+    """Return cached MMS-FA lyric alignment (.sync.json), or run it on GPU once when lyrics and a vocal stem exist."""
+    words = library.sung_words(take.get("kind"), take.get("lyrics"))
+    if not words:
+        return None
+    audio_path = Path(take["audio_path"])
+    cached = forced_align.load_sync(audio_path, words)
+    if cached:
+        return cached
+    if not vocal_path or not vocal_path.is_file():
+        return None
+    if not (jobs._engine_can("align") or forced_align.model_downloaded()):
+        return None
+    if job["id"] in jobs.CANCELLED:
+        raise RuntimeError("cancelled")
+    _tell(job, "Timing the words to the voice", 0.5)
+    try:
+        res = await jobs.align_lyrics(vocal_path, words)
+        if res and res.get("lines"):
+            forced_align.save_sync(audio_path, words, res)
+            log.info("animation %s: synced %d lyric lines via %s", job["id"], len(res["lines"]), res.get("engine"))
+            return res
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("animation %s: lyric sync failed (%s), falling back to score timing", job["id"], exc)
+    return None
+
+
+async def song_beats(take: dict, job: dict) -> dict | None:
+    """Return cached or freshly detected Beat This! beats/downbeats so shot cuts lock onto beat 1 of sections."""
+    audio_path = Path(take["audio_path"])
+    cached = animation.load_cached_beats(audio_path, take.get("abc"))
+    if cached:
+        return cached
+    if job["id"] in jobs.CANCELLED:
+        raise RuntimeError("cancelled")
+    _tell(job, "Finding the beats", 0.8)
+    try:
+        hint = clicktrack.parse_abc_bpm(take.get("abc"))
+        beats = await asyncio.to_thread(clicktrack.detect_beats, audio_path, None, hint)
+        log.info("animation %s: beat-tracked %.1f BPM (%d downbeats)", job["id"],
+                 float(beats.get("bpm") or 0), len(beats.get("downbeats") or []))
+        return beats
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("animation %s: beat detection failed (%s), falling back to phrase timing", job["id"], exc)
+    return None
+
+
+def shot_thumb(clip: Path, dest: Path) -> None:
+    """Save a small JPEG thumbnail from a finished LTX shot clip for the live shots strip."""
+    tmp = dest.with_suffix(".tmp.jpg")
+    for at in ("0.5", "0.0"):
+        res = subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", at, "-i", str(clip), "-frames:v", "1",
+             "-vf", "scale=320:-2", "-q:v", "4", str(tmp)],
+            capture_output=True, timeout=30,
+        )
+        if res.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+            tmp.replace(dest)
+            return
+    tmp.unlink(missing_ok=True)
+
+
+def frames_in(clip: Path, fallback: int) -> int:
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets",
+             "-show_entries", "stream=nb_read_packets", "-of", "default=nw=1:nk=1", str(clip)],
+            capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+        n = int(out or 0)
+        return n if n > 0 else fallback
+    except Exception:  # noqa: BLE001
+        return fallback
+
+
+def drop_encoded(token: str) -> None:
+    """Remove temporary pre-encoded conditioning .pt files from the shared engine output folder."""
+    if not config.ENGINE_OUTPUT_DIR:
+        return
+    cond_dir = config.ENGINE_OUTPUT_DIR / "yeufonic" / "cond"
+    if not cond_dir.is_dir():
+        return
+    for p in cond_dir.glob(f"c-{token}-*.pt"):
+        with contextlib.suppress(OSError):
+            p.unlink()
+
+
+async def encode_prompts(plan: list[dict], todo_indices: list[int], token: str, job: dict) -> dict[int, str]:
+    """Encode all pending shot prompts in ONE Gemma 4 12B pass and evict the 14.6 GB text encoder before LTX diffusion."""
+    if not jobs.can_ltx_cond_cache() or len(todo_indices) < 2:
+        return {}
+    job_id = job["id"]
+    if job_id in jobs.CANCELLED:
+        raise RuntimeError("cancelled")
+    items = []
+    mapping: dict[int, str] = {}
+    for idx in todo_indices:
+        cname = f"c-{token}-{idx}"
+        prompt_text = (plan[idx].get("enhanced") or "").strip() or plan[idx]["prompt"]
+        items.append((cname, prompt_text))
+        mapping[idx] = cname
+    _tell(job, "Reading the shots")
+    try:
+        graph = animation.ltx_batch_encode_graph(items)
+        await jobs._run_graph("animate", job_id, graph)
+        log.info("animation %s: batch-encoded %d prompts with Gemma 4 12B upfront", job_id, len(items))
+        with contextlib.suppress(Exception):
+            await jobs.ENGINE.free()
+        return mapping
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        if job_id in jobs.CANCELLED or "cancelled" in str(exc).lower():
+            raise
+        log.warning("animation %s: batch prompt encoding failed (%s), encoding per shot instead", job_id, exc)
+        drop_encoded(token)
+        return {}
+
+
+def clip_tail(clip_path: Path, count: int, w: int, h: int, dest: Path) -> bool:
+    """Extract the exact last `count` frames of `clip_path` into a short high-quality mp4 so the next chained LTX
+    shot inherits true 3D velocity and direction instead of reversing motion from a single static end frame."""
+    if count <= 1 or not clip_path.is_file():
+        return False
+    total = frames_in(clip_path, 0)
+    if total < count:
+        return False
+    start_idx = max(0, total - count)
+    res = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(clip_path),
+         "-vf", f"trim=start_frame={start_idx},setpts=PTS-STARTPTS,"
+                f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={w}:{h}:(iw-ow)/2:(ih-oh)/2",
+         "-frames:v", str(count), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
+         "-pix_fmt", "yuv420p", "-an", str(dest)],
+        capture_output=True, timeout=60,
+    )
+    return res.returncode == 0 and dest.is_file() and dest.stat().st_size > 0
+
+
+def _lead_in(part: dict) -> int:
+    """How many of a clip's first frames repeat the end of the shot before, and are cut off."""
+    if part.get("trim"):
+        return int(part["trim"])
+    return 0 if part.get("new", True) else max(1, int(part.get("overlap") or 1))
+
+
+def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path) -> None:
+    """Join completed LTX part clips (with exact xfade transitions on scene cuts when requested, or fast concat for
+    hard cuts) and scale to target output size with zero A/V drift."""
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for c in clips:
+        cmd += ["-i", str(c)]
+
+    has_xfade = any(
+        i > 0 and plan[i].get("new", True) and (plan[i].get("transition") or "cut") != "cut"
+        and int(plan[i].get("overlap") or 0) >= 2
+        for i in range(len(clips))
+    )
+    fps = animation.LTX_FPS
+
+    if not has_xfade or len(clips) == 1:
+        chains = []
+        for i in range(len(clips)):
+            trim_n = _lead_in(plan[i])
+            trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
+            chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
+        joined = "".join(f"[v{i}]" for i in range(len(clips)))
+        graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
+            f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,setsar=1,fps={fps}[out]"
+    else:
+        chains = []
+        frame_counts = [frames_in(c, int(plan[i].get("frames") or 1)) for i, c in enumerate(clips)]
+        for i in range(len(clips)):
+            trim_n = _lead_in(plan[i])
+            trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
+            chains.append(
+                f"[{i}:v]{trim}setpts=PTS-STARTPTS,scale={out_w}:{out_h}:flags=lanczos,setsar=1,"
+                f"fps={fps},format=yuv420p,settb=1/{fps}[v{i}]"
+            )
+        # Group consecutive hard-cut shots into scenes so each concat restores CFR (fps=24) before xfade
+        # (ffmpeg's concat filter drops stream frame rate to 1/0, which xfade rejects).
+        scenes: list[dict] = [{"indices": [0], "frames": frame_counts[0], "transition": "cut", "overlap": 0}]
+        for i in range(1, len(clips)):
+            trim_n = _lead_in(plan[i])
+            clip_f = frame_counts[i] - trim_n
+            ov = int(plan[i].get("overlap") or 0)
+            tr = plan[i].get("transition") or "cut"
+            if plan[i].get("new", True) and tr != "cut" and ov >= 2 and clip_f > ov + 2:
+                scenes.append({"indices": [i], "frames": clip_f, "transition": tr, "overlap": ov})
+            else:
+                scenes[-1]["indices"].append(i)
+                scenes[-1]["frames"] += clip_f
+        scene_labels: list[str] = []
+        for s_idx, sc in enumerate(scenes):
+            if len(sc["indices"]) == 1:
+                scene_labels.append(f"v{sc['indices'][0]}")
+            else:
+                ins = "".join(f"[v{j}]" for j in sc["indices"])
+                lbl = f"s{s_idx}"
+                chains.append(
+                    f"{ins}concat=n={len(sc['indices'])}:v=1:a=0,setpts=PTS-STARTPTS,setsar=1,"
+                    f"fps={fps},settb=1/{fps}[{lbl}]"
+                )
+                scene_labels.append(lbl)
+        cur_label = scene_labels[0]
+        cur_frames = scenes[0]["frames"]
+        for k in range(1, len(scenes)):
+            sc = scenes[k]
+            ov = sc["overlap"]
+            tr = sc["transition"]
+            nxt = f"x{k}"
+            if tr != "cut" and ov >= 2 and cur_frames > ov + 2 and sc["frames"] > ov + 2:
+                dur = ov / float(fps)
+                offset = (cur_frames - ov) / float(fps)
+                chains.append(
+                    f"[{cur_label}][{scene_labels[k]}]xfade=transition={tr}:"
+                    f"duration={dur:.6f}:offset={offset:.6f},fps={fps},settb=1/{fps}[{nxt}]"
+                )
+                cur_frames = cur_frames + sc["frames"] - ov
+            else:
+                chains.append(
+                    f"[{cur_label}][{scene_labels[k]}]concat=n=2:v=1:a=0,fps={fps},setsar=1,settb=1/{fps}[{nxt}]"
+                )
+                cur_frames = cur_frames + sc["frames"]
+            cur_label = nxt
+        chains.append(f"[{cur_label}]tpad=stop_mode=clone:stop_duration=2,fps={fps}[out]")
+        graph_txt = ";".join(chains)
+
+    cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
+            "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    if proc.returncode != 0:
+        err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
+        head = "; ".join(err_lines[:2]) if err_lines else f"exit status {proc.returncode}"
+        log.error("ffmpeg concat failed (rc=%d): %s", proc.returncode, " | ".join(err_lines[:6]))
+        raise RuntimeError(f"could not join the video clips ({head})")
+
+
+STILL_SIZES = {"square": (1024, 1024), "landscape": (1152, 640), "vertical": (640, 1152)}
+
+
+async def draw_still(tag: str, description: str, uploaded_refs: list[str],
+                                    width: int = 1024, height: int = 1024,
+                                    seed: int | None = None) -> tuple[bytes, str]:
+    """Draw a reference-anchored still via FLUX.2 Klein ReferenceLatent when available (preserving face/attire
+    and/or surroundings across shots), falling back to the standard local or external drawer otherwise."""
+    used_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2**31
+    if artwork.flux2_ref_ready():
+        graph = artwork.reference_picture_graph(
+            description, uploaded_refs, used_seed, f"yeufonic/ref-{tag}", width=width, height=height
+        )
+        job = await jobs._run_graph("art", tag, graph)
+        item = next((out["images"][0] for out in jobs._outputs_of(job, ("SaveImage",)) if out.get("images")), None)
+        if not item:
+            raise RuntimeError("the engine drew no picture")
+        config.WORK_DIR.mkdir(parents=True, exist_ok=True)
+        dest = config.WORK_DIR / f"ref-{tag}.png"
+        try:
+            await jobs.ENGINE.download(item, dest)
+            data = await asyncio.to_thread(dest.read_bytes)
+        finally:
+            dest.unlink(missing_ok=True)
+            jobs._drop_engine_output(item)
+        pair = artwork.flux2_ref_files()
+        painter = "FLUX.2 Klein 9B" if (pair and "9b" in pair[0].lower()) else "FLUX.2 Klein 4B"
+        return data, painter
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "local":
+        return await jobs._draw_on_engine(tag, description, as_given=True, seed=used_seed), artwork.resolve_klein_name(None)
+    if drawer == "external":
+        return await artwork.draw(description, as_given=True), artwork.resolve_image_model(None)
+    raise RuntimeError("no image generator is set up yet")
+
+
+SINGER_ANGLES = (
+    ("Medium-close",
+     "Reframe the exact same scene and subject from the reference image as a comfortable chest-up medium-close "
+     "camera shot with generous headroom above the head (not a tight extreme close-up). Keep the exact same person, "
+     "face, eyes, head, surface details, attire or bare skin, props, expression, colour grading, lighting, and exact "
+     "background environment from the reference image completely unchanged, adding no new features or accessories. "
+     "Only move the camera moderately closer with shallow depth of field."),
+    ("3/4 side",
+     "Reframe the exact same scene and subject from the reference image from a distinct three-quarter side camera "
+     "angle, waist-up framing with generous headroom, subject angled 30 degrees to the side while glancing toward "
+     "the camera. Keep the exact same person, face, eyes, head, surface details, attire or bare skin, props, "
+     "expression, colour grading, lighting, and exact background environment from the reference image completely "
+     "unchanged, adding no new features or accessories. Only move the camera to a side three-quarter angle."),
+    ("Wide angle",
+     "Reframe the exact same scene and subject from the reference image from a much wider environmental camera "
+     "distance showing full upper body and noticeably more of the exact same room or surroundings on both sides and "
+     "above. Keep the exact same person, face, eyes, head, surface details, attire or bare skin, props, expression, "
+     "colour grading, lighting, and exact background environment from the reference image completely unchanged, "
+     "adding no new features or accessories. Only pull the camera well back."),
+)
+
+
+# ------------------------------------------------------------------------------------------------ what the shots share
+
+CONTINUES = ("Continuing smoothly from the previous moment in the exact same direction of motion without cutting or "
+             "reversing. ")
+
+
+def _plain_line(text: str, cap: int) -> str:
+    return re.sub(r"^\s*Line\s+\d+\s*:\s*", "", " ".join(str(text or "").split()), flags=re.I)[:cap]
+
+
+def _world(take_id: str, settings: dict) -> dict[str, str]:
+    """The world every scene of a video shares: where it is set and how it looks, who may be seen, the singer's looks."""
+    board = settings.get("ltx_board") or {}
+    typed = (settings.get("ltx_prompt") or "").strip()
+    place = (board.get("place") or "").strip()
+    if not place and typed:
+        place = (animation.parse_cues(typed, [])[0].splitlines() or [""])[0]
+    place = place or animation.ltx_prompt(take_id, {}).split("\n")[0]
+    who = animation.story_shots_of(typed) or board.get("who")
+    return {"place": _plain_line(place, 360), "who": who if who in animation.STORY_WHO else "place",
+            "looks": _plain_line(board.get("looks") or animation.singer_of(typed), 220)}
+
+
+def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]:
+    """The picture a shot opens on as it is now, and whether the one chosen for it is gone."""
+    spec = part.get("picture")
+    if spec == "singer":
+        angles = animation.singer_angle_pictures(take_id, settings)
+        return (angles[int(part.get("singer_angle_idx") or 0) % len(angles)],
+                animation.picture_missing(take_id, settings.get("ltx_singer")))
+    if isinstance(spec, str) and (spec == "cover" or spec.startswith("u:") or artwork.HISTORY_ID_RE.match(spec)):
+        return animation.resolve_picture_spec(take_id, spec), animation.picture_missing(take_id, spec)
+    return animation.picture_for_cue(take_id, spec if isinstance(spec, int) else None), False
+
+
+# ------------------------------------------------------------------------------------------------ one video
+
+class Film:
+    """A video being made: its plan, and how each of its shots is."""
+
+    def __init__(self, job: dict, take: dict, staged: Path, work: Path, name: str, state: dict[str, Any]):
+        self.job, self.take, self.staged, self.work, self.name, self.state = job, take, staged, work, name, state
+        self.take_id = take["id"]
+        self.dir = animation.parts_dir(self.take_id, name)
+        # A plan from before settings were kept in it is made with the ones there are now.
+        self.settings = animation.clean_settings(state.get("settings") or job["settings"])
+        job["settings"] = self.settings
+        job["target_name"] = name
+        self.format = state.get("format") or job["format"]
+        self.vocal: Path | None = None
+        self._sent: dict[str, str] = {}
+        self._n = 0
+
+    @property
+    def plan(self) -> list[dict[str, Any]]:
+        return self.state["parts"]
+
+    def save(self) -> None:
+        animation.save_parts_plan(self.take_id, self.name, self.state)
+
+    def notice(self, text: str) -> None:
+        """Something the person should know about how this video was made: logged, and kept for the page."""
+        log.warning("Video of take %s (%s): %s", self.take_id, self.name, text)
+        kept = self.state.setdefault("notices", [])
+        if text not in kept:
+            kept.append(text)
+
+    def made(self, i: int) -> bool:
+        clip = self.dir / self.plan[i]["clip"]
+        return bool(self.plan[i].get("done") and clip.is_file() and clip.stat().st_size > 0)
+
+    def missing(self) -> list[int]:
+        return [i for i in range(len(self.plan)) if not self.made(i)]
+
+    def quality_of(self, i: int) -> str:
+        return jobs.video_quality(self.plan[i].get("quality") or self.state.get("quality"))
+
+    # ---- pictures
+
+    @property
+    def has_singer(self) -> bool:
+        return bool(self.settings.get("ltx_singer") or self.settings.get("ltx_singer_angles"))
+
+    def keep_picture(self, part: dict) -> Path:
+        """This video's own copy of the picture a shot opens on."""
+        kept = self.state.setdefault("pictures", {})
+        key = animation.picture_key(part)
+        have = self.dir / kept[key] if kept.get(key) else None
+        if have and have.is_file():
+            return have
+        src, gone = _live_picture(self.take_id, self.settings, part)
+        if gone:
+            self.notice("A picture chosen for this video has been deleted, so the cover was used in its place.")
+        self.dir.mkdir(parents=True, exist_ok=True)
+        dest = self.dir / f"pic-{len(kept)}{src.suffix or '.png'}"
+        shutil.copyfile(src, dest)
+        kept[key] = dest.name
+        return dest
+
+    def keep_pictures(self) -> None:
+        for part in self.plan:
+            spec = part.get("picture")
+            if part.get("new", True) and spec != "none" and not str(spec).startswith("part:"):
+                self.keep_picture(part)
+
+    def _singer_shots(self) -> list[int]:
+        return [i for i, p in enumerate(self.plan) if p.get("new", True) and p.get("picture") == "singer"]
+
+    def _singer_frames(self) -> list[Path]:
+        return sorted(self.dir.glob("singer-ref-*.png"))
+
+    def opens_on(self, i: int) -> Path | None:
+        """The picture a fresh shot opens on; None where it is made from its words alone."""
+        part = self.plan[i]
+        spec = part.get("picture")
+        if spec == "none":
+            return None
+        if isinstance(spec, str) and spec.startswith("part:"):
+            still = self.dir / Path(spec[5:]).name
+            if still.is_file():
+                return still
+            log.warning("Video of take %s: the still of shot %d is gone, so it is made from its words", self.take_id, i + 1)
+            return None
+        if spec == "singer" and not self.has_singer:
+            # No picture of the singer: whoever the first singing shot shows is the singer from then on.
+            before = part.get("opened")
+            if before and (self.dir / before).is_file():
+                return self.dir / before
+            frames = self._singer_frames()
+            if frames:
+                return frames[max(0, self._singer_shots().index(i) - 1) % len(frames)]
+        return self.keep_picture(part)
+
+    async def _send(self, src: Path, w: int, h: int, singer: bool) -> str:
+        """A picture on the engine, cut to the shot's shape (a singer's from nearer the top, to keep the head)."""
+        key = f"{src.name}:{src.stat().st_mtime_ns}:{w}x{h}:{singer}"
+        if key not in self._sent:
+            self._n += 1
+            out = self.work / f"open-{self._n}.png"
+            top = "(ih-oh)/5" if singer else "(ih-oh)/2"
+            await asyncio.to_thread(subprocess.run, [
+                "ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf",
+                f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}:(iw-ow)/2:{top}",
+                str(out)], check=True, capture_output=True, timeout=60)
+            self._sent[key] = await jobs._upload(out, f"ltx-{self.job['id']}-open{self._n}.png")
+        return self._sent[key]
+
+    async def opening(self, i: int, w: int, h: int) -> tuple[str | None, str | None]:
+        """What a shot opens on, on the engine: a picture, or the end of the shot it carries on from."""
+        part = self.plan[i]
+        if part.get("new", True) or i == 0:
+            src = self.opens_on(i)
+            if not src:
+                return None, None
+            part["opened"] = src.name
+            return await self._send(src, w, h, part.get("picture") == "singer"), None
+        before = self.plan[i - 1]
+        clip, overlap = self.dir / before["clip"], int(part.get("overlap") or 1)
+        if overlap > 1 and jobs.can_ltx_clip_frames() and clip.is_file():
+            tail = self.work / f"tail-{i}.mp4"
+            if await asyncio.to_thread(clip_tail, clip, overlap, w, h, tail):
+                return None, await jobs._upload(tail, f"ltx-{self.job['id']}-tail{i}.mp4")
+        end = self.dir / before["end_frame"]
+        if end.is_file():
+            return await jobs._upload(end, f"ltx-{self.job['id']}-end{i}.png"), None
+        return None, None
+
+    # ---- the words
+
+    async def direct(self, only: set[int] | None = None) -> None:
+        """Give every scene its own picture of the words sung there: a line for each from the LLM, and a still for
+        each fresh one to open on, drawn before the video model is loaded.  A scene that carries on from the last gets
+        a line that carries on, and no still.  Scenes with a picture or words of their own are left alone."""
+        plan, settings = self.plan, self.settings
+        world = _world(self.take_id, settings)
+        sections = (settings.get("ltx_board") or {}).get("sections") or {}
+        shots, open_ = [], []
+        for i, p in enumerate(plan):
+            if p.get("camera") not in ("story", "away"):
+                continue
+            carries_on = not p.get("new") and i > 0 and plan[i - 1].get("camera") in ("away", "story")
+            if not p.get("new") and not carries_on:
+                continue
+            cue = str(p.get("section_cue") or "").strip().lower()
+            pic = p.get("picture")
+            own_picture = isinstance(pic, (str, int)) and pic not in ("", "none", "singer") and not str(pic).startswith("part:")
+            fixed = bool(p.get("custom_prompt") or (only is not None and i not in only)
+                         or (not carries_on and (own_picture or (i == 0 and pic is None))))
+            idea = str((sections.get(cue) or {}).get("text") or "").strip()
+            shots.append({"index": i, "section_cue": cue, "camera": p["camera"], "at": p["at"], "until": p["until"],
+                          "sung": p.get("sung") or "", "fixed": fixed,
+                          "seed_idea": idea or p.get("shot_text") or p.get("prompt") or "",
+                          "continues": (i - 1) if (carries_on and not fixed) else None})
+            if not fixed:
+                open_.append(i)
+        undirected = [i for i in open_ if not plan[i].get("shot_directed")]
+        if undirected and (artwork.gemma_ready() or llm.is_external_enabled()):
+            await self._write_scenes(shots, set(undirected), world)
+        for i in open_:
+            p = plan[i]
+            if i and not p.get("new") and not p.get("shot_directed"):
+                told = plan[i - 1].get("shot_directed") or plan[i - 1].get("custom_prompt")
+                base = plan[i - 1]["prompt"] if told else p["prompt"]
+                p["prompt"] = base if base.startswith(CONTINUES) else CONTINUES + base
+                p["enhanced"] = ""
+        self.save()
+        want = [i for i in open_ if plan[i].get("new") and (
+            plan[i].get("picture") == "none"
+            or (str(plan[i].get("picture")).startswith("part:") and not self.opens_on(i)))]
+        if want and artwork.flux2_ref_ready():
+            await self._draw_stills(want, world)
+
+    async def _write_scenes(self, shots: list[dict], undirected: set[int], world: dict[str, str]) -> None:
+        """A line for each scene, up to eighteen asked for at once (a scene and one that carries on from it together)."""
+        job, plan = self.job, self.plan
+        job["span"] = job["spans"]["direct"]
+        told, batches, batch, new = [], [], [], 0
+        for n, shot in enumerate(shots):
+            i = shot["index"]
+            if not shot["fixed"] and i not in undirected:
+                told.append(f"SHOT {i}: {plan[i].get('shot_text') or plan[i]['prompt'][:140]}")
+                continue
+            batch.append(shot)
+            if not shot["fixed"]:
+                new += 1
+                followed = n + 1 < len(shots) and shots[n + 1].get("continues") == i
+                if new >= 18 and not followed:
+                    batches.append(batch)
+                    batch, new = [], 0
+        if new:
+            batches.append(batch)
+        done, gemma = 0, artwork.gemma_ready()
+        for k, batch in enumerate(batches):
+            _check(job)
+            _tell(job, "Writing the scenes", k / len(batches))
+            ask = llm.shot_director_request(world["place"], self.take.get("title") or "", self.take.get("style") or "",
+                                            batch, who=world["who"], looks=world["looks"], prior_context=told)
+            try:
+                reply = await (jobs.gemma_text(self.take_id, ask, max_length=2400, temperature=0.82) if gemma
+                               else llm.video_storyline(ask))
+                written = llm.parse_shot_director(reply, {s["index"] for s in batch if not s["fixed"]})
+            except Exception as exc:  # noqa: BLE001
+                if _stopped(job, exc):
+                    raise
+                log.warning("Video of take %s: writing scenes %d of %d failed (%s), so they keep their section's words",
+                            self.take_id, k + 1, len(batches), exc)
+                written = {}
+            for i, text in written.items():
+                plan[i].update(shot_text=text, shot_directed=True, enhanced="",
+                               prompt=animation.story_prompt(text, plan[i]["camera"] == "away", world["who"]))
+                told.append(f"SHOT {i}: {text[:160]}")
+                done += 1
+            self.save()
+        log.info("Video of take %s: wrote %d of %d scenes", self.take_id, done, len(undirected))
+        if done < len(undirected):
+            self.notice("Some scenes could not be written one by one, so they share their section's description.")
+        if gemma:
+            await _free()
+
+    async def _draw_stills(self, want: list[int], world: dict[str, str]) -> None:
+        job, drawn = self.job, 0
+        job["span"] = job["spans"]["stills"]
+        w, h = STILL_SIZES.get(self.format, (1024, 1024))
+        for n, i in enumerate(want):
+            _check(job)
+            _tell(job, f"Drawing scene {n + 1} of {len(want)}", n / len(want))
+            part = self.plan[i]
+            what = (part.get("shot_text") or part.get("prompt") or "").strip()
+            # words typed for this one shot win over who the storyline lets into the scenes
+            who = "people" if part.get("custom_prompt") and world["who"] == "place" and animation.PEOPLE_RE.search(what) \
+                else world["who"]
+            try:
+                png, _ = await draw_still(f"still-{job['id']}-{i}",
+                                          animation.still_prompt(what, world["place"], who, world["looks"]), [],
+                                          width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
+            except Exception as exc:  # noqa: BLE001
+                if _stopped(job, exc):
+                    raise
+                log.warning("Video of take %s: the still of shot %d could not be drawn (%s), so it is made from its words",
+                            self.take_id, i + 1, exc)
+                continue
+            dest = self.dir / f"p{i:03d}-kf.png"
+            part_file = dest.with_suffix(".part.png")
+            self.dir.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(part_file.write_bytes, png)
+            part_file.replace(dest)
+            part["picture"] = f"part:{dest.name}"
+            drawn += 1
+            self.save()
+        log.info("Video of take %s: drew %d of %d scene stills", self.take_id, drawn, len(want))
+        if drawn < len(want):
+            self.notice("Some scene pictures could not be drawn, so those shots were made from their words alone.")
+        await _free()
+
+    async def enhance(self, indices: list[int]) -> None:
+        """Gemma rewrites the scenes' words in the video model's caption style.  Not the singer's: that wording is
+        tuned for the lips, and rewriting it invents ages and hair."""
+        if not (self.settings.get("ltx_enhance") and artwork.gemma_ready()):
+            return
+        todo = [i for i in indices if self.plan[i].get("camera") != "singer" and not self.plan[i].get("enhanced")]
+        w, h = animation.ltx_sizes_for(self.format, "standard")
+        for n, i in enumerate(todo):
+            _check(self.job)
+            _tell(self.job, "Polishing the scenes", n / len(todo))
+            part, image = self.plan[i], None
+            if part.get("new", True):
+                image, _ = await self.opening(i, w, h)
+            got = await jobs._run_graph("animate", self.job["id"],
+                                        animation.ltx_enhance_graph(part["prompt"], int(part["seed"]), image=image))
+            part["enhanced"] = (jobs.extract_text_output(got, "PreviewAny") or "").strip()
+            self.save()
+        if todo:
+            await _free()
+
+    # ---- the shots
+
+    def _from_draft(self, i: int) -> Path | None:
+        """A draft shot's saved first pass, which its high-quality version is made from."""
+        p = self.dir / (self.plan[i].get("latent") or f"p{i:03d}-s1.pt")
+        return p if jobs.can_ltx_latent_cache() and p.is_file() and p.stat().st_size > 0 else None
+
+    async def shoot_all(self, indices: list[int], upgrade: bool = False) -> None:
+        """Make these shots, in order."""
+        if any(self.plan[i].get("camera") == "singer" and not (upgrade and self._from_draft(i)) for i in indices) \
+                and self.vocal is None:
+            self.vocal = await lead_vocal(self.take, self.staged, self.job)
+        self.job["span"] = self.job["spans"]["encode"]
+        encoded = await encode_prompts(self.plan, indices, self.job["id"], self.job)
+        try:
+            for n, i in enumerate(indices):
+                _check(self.job)
+                await self.shoot(i, n, len(indices), encoded.get(i), upgrade)
+        finally:
+            if encoded:
+                drop_encoded(self.job["id"])
+
+    async def shoot(self, i: int, n: int, of: int, encoded: str | None, upgrade: bool) -> None:
+        """Make one shot, and keep it: the clip exactly as the engine wrote it (not a frame lost, so the joined video
+        stays in time), its last frame, a small picture and a copy with the sound to play."""
+        job, part, began = self.job, self.plan[i], time.time()
+        token = f"ltx-{job['id']}-{i}"
+        quality = "standard" if upgrade else self.quality_of(i)
+        w, h = animation.ltx_sizes_for(self.format, quality)
+        seconds = part["frames"] / animation.LTX_FPS
+        singer = part.get("camera") == "singer"
+        no_singer_yet = singer and part.get("new", True) and not self.has_singer \
+            and (not self._singer_frames() or (upgrade and i == self._singer_shots()[0]))
+        image, tail = await self.opening(i, w, h)
+        said = (part.get("enhanced") or "").strip() or part["prompt"]
+        latent = self._from_draft(i) if upgrade else None
+        keeps_latent = quality == "draft" and jobs.can_ltx_latent_cache()
+        if latent:
+            graph = animation.ltx_upgrade_graph(await jobs._upload(latent, f"{token}-s1.pt"), image, said,
+                                                int(part["seed"]), token, cond_name=encoded, tail_video=tail)
+        else:
+            alone = bool(self.vocal and singer and self.settings.get("ltx_vocal_audio", True))
+            wav = self.work / f"a{i}.wav"
+            await asyncio.to_thread(subprocess.run, [
+                "ffmpeg", "-v", "error", "-y", "-ss", f"{part['audio_at']:.3f}", "-i",
+                str(self.vocal if alone else self.staged), "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000",
+                "-af", "apad", str(wav)], check=True, capture_output=True, timeout=120)
+            graph = animation.ltx_graph(image, await jobs._upload(wav, f"{token}.wav"), said, w, h, int(part["frames"]),
+                                        int(part["seed"]), token, strength=self._hold(part, bool(tail)),
+                                        quality=quality, cond_name=encoded,
+                                        save_latent=f"{token}-s1" if keeps_latent else None, tail_video=tail)
+            part["vocal_isolated"] = alone
+        job["span"] = job["spans"]["shoot"]
+        doing = "Finishing" if upgrade else "Making"
+        _tell(job, f"{doing} shot {i + 1} of {len(self.plan)}" if len(self.plan) > 1 else f"{doing} the video", n / of)
+        job.update(parts_done=n, parts=of, active_part=i)
+        result = await self._run(graph, n, of)
+        await self._keep(i, result, quality, seconds, keeps_latent and not latent)
+        if n or animation.shot_seconds_known("upgrade" if latent else quality) is None:   # the first loads the model
+            bump_average("video_upgrade" if latent else f"video_{quality}", (time.time() - began) * 10 / seconds)
+        if no_singer_yet:
+            await self._keep_singer(i, seconds)
+
+    def _hold(self, part: dict, on_tail: bool) -> float:
+        """How closely a shot holds to the picture it opens on: a carried-on one tightly, to keep things moving as they
+        were; the singer's own picture closely; a scene's still loosely, to leave it room to move."""
+        fresh = part.get("new", True)
+        if on_tail:
+            return 0.95
+        if part.get("camera") == "singer":
+            return (0.90 if fresh else 0.85) if self.settings.get("ltx_singer") else (0.72 if fresh else 0.82)
+        return 0.78 if isinstance(part.get("picture"), str) and part["picture"] not in ("", "none") else 0.72
+
+    async def _run(self, graph: dict, n: int, of: int) -> dict:
+        """The engine makes a shot; one that ran out of memory is tried once more with the engine cleared."""
+        job = self.job
+
+        async def watch() -> None:
+            while True:
+                await asyncio.sleep(0.7)
+                frac = (jobs.ENGINE.progress.get(jobs.CURRENT.get("prompt_id") or "") or {}).get("frac") or 0.0
+                _tell(job, job["stage"], (n + min(frac, 1.0)) / of)
+
+        watcher = asyncio.create_task(watch())
+        try:
+            try:
+                return await jobs._run_graph("animate", job["id"], graph)
+            except RuntimeError as exc:
+                if _stopped(job, exc) or not re.search(r"out of memory|\boom\b", str(exc), re.I):
+                    raise
+                log.warning("Video of take %s: out of GPU memory, so the engine is cleared and the shot tried again", self.take_id)
+                await _free()
+                await asyncio.sleep(1.5)
+                return await jobs._run_graph("animate", job["id"], graph)
+        finally:
+            watcher.cancel()
+
+    async def _fetch(self, item: dict, dest: Path) -> None:
+        part_file = dest.with_name(f"{dest.stem}.part{dest.suffix}")
+        await jobs.ENGINE.download(item, part_file)
+        part_file.replace(dest)
+        jobs._drop_engine_output(item)
+
+    async def _keep(self, i: int, result: dict, quality: str, seconds: float, latent: bool) -> None:
+        part = self.plan[i]
+        outs = jobs._outputs_of(result, ("YeufonicSaveClip",))
+        video = next((o["videos"][0] for o in outs if o.get("videos")), None)
+        end = next((o["images"][0] for o in outs if o.get("images")), None)
+        if not video or not end:
+            raise RuntimeError("the engine made no video")
+        self.dir.mkdir(parents=True, exist_ok=True)
+        clip = self.dir / part["clip"]
+        await self._fetch(end, self.dir / part["end_frame"])
+        await self._fetch(video, clip)
+        if latent:
+            item = next((o["latents"][0] for o in jobs._outputs_of(result, ("YeufonicSaveLatent",)) if o.get("latents")), None)
+            if item:
+                part["latent"] = part.get("latent") or f"p{i:03d}-s1.pt"
+                await self._fetch(item, self.dir / part["latent"])
+        got = await asyncio.to_thread(frames_in, clip, 0)
+        if got and got != int(part["frames"]):
+            log.warning("Video of take %s: shot %d has %d frames where %d were asked for", self.take_id, i + 1, got, part["frames"])
+        play = self.dir / f"p{i:03d}-play.mp4"
+        part_file = play.with_suffix(".part.mp4")
+        # the sound runs past the picture, so -shortest cuts the sound and not the last frames
+        mux = await asyncio.to_thread(subprocess.run, [
+            "ffmpeg", "-v", "error", "-y", "-i", str(clip), "-ss", f"{part['audio_at']:.3f}", "-t", f"{seconds + 0.25:.3f}",
+            "-i", str(self.staged), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-shortest", "-movflags", "+faststart", str(part_file)], capture_output=True, timeout=60)
+        if mux.returncode == 0 and part_file.is_file() and part_file.stat().st_size > 0:
+            part_file.replace(play)
+        else:
+            part_file.unlink(missing_ok=True)
+        await asyncio.to_thread(shot_thumb, clip, self.dir / part["thumb"])
+        part.update(done=True, quality=quality)
+        self.save()
+
+    async def _keep_singer(self, i: int, seconds: float) -> None:
+        """Frames of whoever the first singing shot shows, from late in it once they have settled, for the later ones
+        to open on."""
+        clip, got = self.dir / self.plan[i]["clip"], 0
+        for k, at in enumerate(max(1.5, seconds * f) for f in (0.60, 0.78, 0.92) if seconds * f < seconds - 0.15):
+            made = await asyncio.to_thread(subprocess.run, [
+                "ffmpeg", "-v", "error", "-y", "-ss", f"{at:.2f}", "-i", str(clip), "-frames:v", "1",
+                str(self.dir / f"singer-ref-{k}.png")], capture_output=True, timeout=60)
+            got += made.returncode == 0
+        if not got and not self._singer_frames() and (self.dir / self.plan[i]["end_frame"]).is_file():
+            shutil.copyfile(self.dir / self.plan[i]["end_frame"], self.dir / "singer-ref-0.png")
+
+    # ---- the video
+
+    async def join(self) -> tuple[Path, dict[str, Any]]:
+        """The shots as one silent video, and what it was made from."""
+        job, state = self.job, self.state
+        job["span"] = (0.95, 1.0)
+        _tell(job, "Putting it together")
+        job["active_part"] = None
+        out = self.work / "silent.mp4"
+        length = float(state["seconds"])
+        await asyncio.to_thread(join_clips, [self.dir / p["clip"] for p in self.plan], self.plan,
+                                *animation.FORMATS[self.format], length, out)
+        keys = ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced")
+        return out, {"start": float(state.get("start") or 0.0), "length": length, "parts": len(self.plan),
+                     "film": uuid.uuid4().hex[:12], "seed": state.get("seed"), "model": "ltx-2.5",
+                     "quality": jobs.video_quality(state.get("quality")), "transition": state.get("transition") or "cut",
+                     "beat_locked": bool(state.get("beat_locked")), "enhanced": bool(self.settings.get("ltx_enhance")),
+                     "vocal_isolated": bool(state.get("vocal_isolated")), "sync_source": state.get("sync_source") or "none",
+                     "plan": [{k: p[k] for k in keys if k in p} for p in self.plan]}
+
+
+# ------------------------------------------------------------------------------------------------ a video job
+
+# How much of the bar each stretch of a job has: a video spends nearly all of it on the shots, one only planned on
+# the scenes and their pictures.
+MAKING = {"story": (0.0, 0.01), "singer": (0.01, 0.02), "ready": (0.0, 0.02), "direct": (0.02, 0.03),
+          "stills": (0.03, 0.05), "encode": (0.05, 0.055), "shoot": (0.055, 0.95)}
+PLANNING = {**MAKING, "story": (0.0, 0.2), "singer": (0.2, 0.4), "ready": (0.4, 0.5), "direct": (0.5, 0.65),
+            "stills": (0.65, 1.0)}
+
+
+async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Path | None, dict[str, Any]]:
+    """Run a video job: the video's name, the silent video (None where nothing was joined) and what it was made from."""
+    job["spans"] = PLANNING if job.get("prepare") else MAKING
+    saved = job.get("upgrade_name") or (job.get("edit") or {}).get("name")
+    name = saved or animation.render_name(job["format"], "preview" if job["preview"] else job["length"])
+    state = animation.load_parts_plan(take["id"], name) if (saved or job.get("resume")) else None
+    if saved and not state:
+        raise RuntimeError("the shots of this video were not found")
+    if state:
+        if "film" not in state and animation.is_joined(take["id"], name, state):
+            _mark_joined(take["id"], name, state)
+        job["format"] = state.get("format") or job["format"]
+        job["length"] = "clip" if state.get("length") == "clip" else "full"
+        job["preview"] = state.get("length") == "preview"
+        film = Film(job, take, staged, work, name, state)
+    else:
+        film = await _plan_film(job, take, staged, work, name)
+    if job.get("edit"):
+        await _change_shot(film, job["edit"])
+    elif job.get("upgrade_name"):
+        if film.missing():
+            raise RuntimeError("finish all of the shots before making it in high quality")
+        film.state["upgrading"] = True
+        film.save()
+        await film.shoot_all([i for i in range(len(film.plan)) if film.quality_of(i) != "standard"], upgrade=True)
+        film.state["quality"] = "standard"
+        film.state.pop("upgrading", None)
+        film.save()
+    else:
+        todo = film.missing()
+        if todo and not film.state.get("shots_directed"):
+            if film.settings.get("ltx_auto_shots", True) and (not job["preview"] or job.get("shot_seconds")):
+                await film.direct()
+            film.state.update(shots_directed=True, prepared=True)
+            film.save()
+        if job.get("prepare"):
+            return name, None, {}
+        await film.enhance(todo)
+        await film.shoot_all(todo)
+    if film.missing():
+        return name, None, {}
+    silent, made = await film.join()
+    return name, silent, made
+
+
+async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str) -> Film:
+    """A new video, planned to the song: the words timed to the voice, the beats found, the shots cut to both.  The
+    last video of this shape is set aside only once the new plan is ready to take its place."""
+    take_id = take["id"]
+    if job.get("quick"):
+        await _quick_start(job, take)
+    settings = job["settings"]
+    job["span"] = job["spans"]["ready"]
+    total = float(take.get("duration") or 0.0) or float(library.audio_duration(staged) or 0.0)
+    if total <= 0:
+        raise RuntimeError("the take's length could not be read")
+    vocal = await lead_vocal(take, staged, job)
+    sync = await lyric_sync(take, vocal, job)
+    beats = await song_beats(take, job)
+    await _free()
+    song = song_of(take, sync=sync, beats=beats, total=total)
+    start = min(animation.ltx_start(take, job, total, lines=song.lines, sections=song.sections), max(0.0, total - 2.0))
+    length = float(job.get("shot_seconds") or 5.0) if job["preview"] else \
+        float(job["clip_seconds"]) if job["length"] == "clip" else total - start
+    length = max(2.0, min(length, total - start))
+    quality, seed = jobs.video_quality(settings.get("ltx_quality")), random.randint(1, 2 ** 31 - 1000)
+    plan = animation.ltx_plan(take_id, settings, song.sections, start, length, song.lines, beats=song.beats,
+                              chain_overlap=animation.LTX_CHAIN_OVERLAP if jobs.can_ltx_clip_frames() else 1, total=total)
+    state = {
+        "version": 2, "name": name, "format": job["format"], "length": "preview" if job["preview"] else job["length"],
+        "quality": quality, "transition": settings.get("ltx_transition") or "cut", "pacing": settings.get("ltx_pacing"),
+        "start": start, "seconds": length, "seed": seed, "stamp": animation.picture_stamp(take_id), "film": None,
+        "vocal_isolated": bool(vocal), "beat_locked": bool(beats and (beats.get("downbeats") or beats.get("beats"))),
+        "sync_source": song.sync_source, "settings": settings, "notices": list(job.get("notices") or []),
+        "parts": [{**p, "index": i, "seed": seed + i, "done": False, "quality": quality, "enhanced": "",
+                   "clip": f"p{i:03d}.mp4", "end_frame": f"p{i:03d}-end.png", "thumb": f"p{i:03d}.jpg",
+                   "latent": f"p{i:03d}-s1.pt"} for i, p in enumerate(plan)]}
+    if job["preview"]:
+        animation.delete_parts(take_id, name)
+    else:
+        animation.keep_version(take_id, name)
+    film = Film(job, take, staged, work, name, state)
+    film.vocal = vocal
+    lost = animation.lost_edits(settings, plan) if job["length"] == "full" and not job["preview"] else []
+    if lost:
+        film.notice("Some changes made to single shots no longer match any shot, so they were left out.")
+    film.keep_pictures()
+    film.save()
+    log.info("Video of take %s (%s): %d shots over %.1f s, %d of them the singer", take_id, name, len(plan), length,
+             sum(1 for p in plan if p["camera"] == "singer"))
+    return film
+
+
+def _mark_joined(take_id: str, name: str, state: dict[str, Any]) -> None:
+    """A video joined before shots and video said which belonged to which: say so now, before its shots change."""
+    about = animation.folder(take_id) / f"{name}.json"
+    try:
+        meta = json.loads(about.read_text(encoding="utf-8"))
+        state["film"] = uuid.uuid4().hex[:12]
+        meta["engine"] = {**(meta.get("engine") or {}), "film": state["film"]}
+        about.write_text(json.dumps(meta), encoding="utf-8")
+    except (OSError, ValueError):
+        state.pop("film", None)
+
+
+def joined(take_id: str, name: str, film: str) -> None:
+    """The video on disk is these shots: said in the plan once the file is in place, so a stop before that joins again."""
+    state = animation.load_parts_plan(take_id, name)
+    if state:
+        state["film"] = film
+        animation.save_parts_plan(take_id, name, state)
+
+
+# ------------------------------------------------------------------------------------------------ changing one shot
+
+def _tuned_for_singing(text: str) -> bool:
+    return "Keep the exact same visual medium" in text
+
+
+def _reword(film: Film, part: dict, text: str) -> None:
+    """The person's own words for a shot.  What keeps the shot like the rest of the video is added to them, unless
+    they are the whole description with that already in it."""
+    if part["camera"] == "singer":
+        prompt = text if _tuned_for_singing(text) else _singer_words(film, part, how=text)
+    else:
+        prompt = text if animation.WORLD_CONSISTENCY in text else \
+            f"{text if text[-1] in '.!?' else text + '.'} {animation.WORLD_CONSISTENCY}"
+    part.update(prompt=prompt, shot_text=text, enhanced="", custom_prompt=True, shot_directed=False)
+
+
+def _singer_words(film: Film, part: dict, how: str = "") -> str:
+    typed = film.settings.get("ltx_prompt") or ""
+    perf, expr, frame = animation.performance_of(typed)
+    return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
+                                   animation.singer_of(typed), int(part.get("index") or 0),
+                                   "chorus" in str(part.get("section_cue") or ""), perf, expr, frame,
+                                   has_portrait=bool(film.settings.get("ltx_singer")), how=how)
+
+
+def _open_afresh(part: dict) -> None:
+    """A shot that carried on from the last becomes one of its own.  It keeps its length: the frames that would have
+    overlapped the last shot are cut off when the video is joined."""
+    if not part.get("new", True):
+        part["trim"] = max(1, int(part.get("overlap") or 1))
+        part.update(new=True, transition="cut")
+
+
+def _show(film: Film, group: list[int], camera: str) -> None:
+    """Turn a shot, and those that carry on from it, to the singer or to a scene."""
+    plan, hops = film.plan, 0
+    angles = 1 + len(film.settings.get("ltx_singer_angles") or [])
+    for j in group:
+        part = plan[j]
+        sings = camera == "singer" and bool(part.get("sung"))
+        if j == group[0] or (camera == "singer" and (not sings or hops >= 1 or plan[j - 1]["camera"] != "singer")):
+            _open_afresh(part)
+        part.pop("opened", None)
+        part.update(custom_prompt=False, shot_directed=False, enhanced="")
+        if sings:
+            hops = 0 if part["new"] else hops + 1
+            part.update(camera="singer", picture="singer" if part["new"] else None,
+                        singer_angle_idx=sum(1 for k in film._singer_shots() if k < j) % angles)
+            part.pop("shot_text", None)
+            part["prompt"] = _singer_words(film, part)
+        else:
+            sections = (film.settings.get("ltx_board") or {}).get("sections") or {}
+            idea = (sections.get(str(part.get("section_cue") or "").lower()) or {}).get("text") \
+                or animation.ltx_prompt(film.take_id, film.settings)
+            part.update(camera="away" if part.get("sung") else "story", picture="none" if part["new"] else None,
+                        prompt=animation.story_prompt(idea, bool(part.get("sung")), _world(film.take_id, film.settings)["who"]))
+            part.pop("shot_text", None)
+
+
+async def _change_shot(film: Film, edit: dict[str, Any]) -> None:
+    """Make one shot again, or bring back how it was.  The shots that carry straight on from it are made again too,
+    since they start from its last moment.  If it fails or is stopped, everything goes back as it was."""
+    i, plan = int(edit["index"]), film.plan
+    if not 0 <= i < len(plan):
+        raise RuntimeError("that shot was not found")
+    batch = uuid.uuid4().hex[:8]
+    if edit.get("restore") is not None:
+        hit = next((a for a in plan[i].get("attempts") or [] if a["n"] == int(edit["restore"])), None)
+        if not hit:
+            raise RuntimeError("that version of the shot is no longer kept")
+        for j, part in enumerate(plan):
+            old = next((a for a in part.get("attempts") or [] if a["batch"] == hit["batch"]), None)
+            if old and not animation.bring_back(film.dir, part, j, old["n"], batch):
+                raise RuntimeError("that version of the shot is no longer kept")
+        film.save()
+        return
+    group = [i, *animation.linked_after(plan, i)]
+    before = {j: json.loads(json.dumps(plan[j])) for j in group}
+    was_made = [j for j in group if film.made(j)]
+    camera, text = edit.get("camera"), " ".join(str(edit.get("prompt") or "").split())[:2000]
+    if camera == "singer" and not plan[i].get("sung"):
+        raise RuntimeError("no one sings in this shot")
+    try:
+        if not edit.get("still_only"):
+            for j in was_made:
+                animation.set_aside(film.dir, plan[j], j, batch)
+        if camera:
+            _show(film, group, camera)
+        elif text:
+            for j in group[1:]:
+                if plan[j]["camera"] != "singer":
+                    plan[j].update(shot_directed=False, custom_prompt=False)
+        part = plan[i]
+        part["seed"] = random.randint(1, 2 ** 31 - 1000)
+        part.pop("opened", None)
+        if text:
+            _reword(film, part, text)
+        if (camera or text) or edit.get("still_only"):
+            if str(part.get("picture")).startswith("part:"):
+                (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
+            film.save()
+            await film.direct(only={j for j in group if plan[j]["camera"] != "singer" and (j != i or not text)})
+            fresh = part.get("new", True) and part["camera"] != "singer" \
+                and str(part.get("picture") or "none").startswith(("none", "part:"))
+            if text and fresh and artwork.flux2_ref_ready():
+                await film._draw_stills([i], _world(film.take_id, film.settings))
+        film.save()
+        if not edit.get("still_only"):
+            todo = [i, *[j for j in was_made if j != i]]
+            await film.enhance(todo)
+            await film.shoot_all(todo)
+    except BaseException as exc:
+        for j in group:
+            tried = next((a for a in plan[j].get("attempts") or [] if a["batch"] == batch), None)
+            if tried:
+                animation.bring_back(film.dir, plan[j], j, tried["n"])
+            else:
+                plan[j].clear()
+                plan[j].update(before[j])
+        film.save()
+        if not isinstance(exc, asyncio.CancelledError):
+            log.warning("Video of take %s: shot %d was not made again (%s), so it is back as it was", film.take_id, i + 1, exc)
+        raise
+
+
+# ------------------------------------------------------------------------------------------------ the short way
+
+async def _quick_start(job: dict, take: dict) -> None:
+    """The short way to a video: from who is in it and a look, write the story and draw the singer's angles, into the
+    same Storyboard a person would fill in by hand."""
+    quick, take_id = job["quick"], take["id"]
+    settings = animation.clean_settings(job["settings"])
+    if quick.get("describe"):
+        job["span"] = job["spans"]["singer"]
+        _tell(job, "Drawing the singer")
+        made = await draw_portrait(job, quick["describe"], take_id)
+        settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[])
+    job["span"] = job["spans"]["story"]
+    if not quick.get("keep_story"):
+        board = dict(settings.get("ltx_board") or animation.clean_board({"perf": "move"}))
+        _tell(job, "Writing the story")
+        song = song_of(take)
+        cues = [c["cue"] for c in song.cues]
+        try:
+            if not (artwork.gemma_ready() or llm.is_external_enabled()):
+                raise LookupError
+            told = await write_storyline(job, take_id, board=board, settings=settings)
+            fill = told["fill"]
+            board.update(place=fill["place"] or board.get("place") or "")
+            if fill["singer"] and not board.get("looks"):
+                board["looks"] = fill["singer"]
+            board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
+            settings["ltx_director_cuts"] = told["director_cuts"]
+        except LookupError:
+            job.setdefault("notices", []).append("No story was written: that needs the Lyric drafts model or an external LLM. "
+                                                 "The scenes follow the cover instead.")
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("Video of take %s: the story could not be written (%s), so the scenes follow the cover", take_id, exc)
+            job.setdefault("notices", []).append("The story could not be written, so the scenes follow the cover instead.")
+        settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.lines), ltx_hand=False)
+        await _free()
+    settings = animation.save_settings(take_id, settings)
+    if settings["ltx_singer"] and not settings["ltx_singer_angles"] and settings["ltx_cutaways"] != "all" \
+            and artwork.flux2_ref_ready():
+        job["span"] = job["spans"]["singer"]
+        try:
+            settings["ltx_singer_angles"] = (await draw_angles(job, take_id, settings["ltx_singer"], fmt=job["format"]))["angles"]
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("Video of take %s: the singer's other angles could not be drawn (%s)", take_id, exc)
+        await _free()
+    # a video made the short way starts as a quick draft; the quality chosen under More control is left as it is
+    settings["ltx_quality"] = "draft" if jobs.can_ltx_latent_cache() else settings["ltx_quality"]
+    job["settings"] = animation.clean_settings(settings)
+
+
+# ------------------------------------------------------------------------------------------------ what the Storyboard asks for
+
+async def draw_portrait(job: dict, prompt: str, take_id: str = "", kind: str = "portrait") -> dict[str, Any]:
+    """Draw a singer or a scene from a description, into the uploads (never onto a take's cover)."""
+    words = " ".join(str(prompt or "").split())[:1500]
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "local":
+        png = await jobs._draw_on_engine(f"portrait-{job['id']}", words, as_given=True)
+        painter = artwork.resolve_klein_name(None)
+    elif drawer == "external":
+        png, painter = await artwork.draw(words, as_given=True), artwork.resolve_image_model(None)
+    else:
+        raise RuntimeError("no image generator is set up yet")
+    pool_id = artwork.add_to_pool(png, name=words[:60], take_id=take_id, kind=kind)
+    log.info("Drew %s %s with %s", kind, pool_id, painter)
+    return {"id": pool_id, "painter": painter}
+
+
+async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = "", looks: str = "",
+                      fmt: str = "square") -> dict[str, Any]:
+    """The singer's picture from three more camera positions, for the shots to cut between.  With FLUX.2 klein they are
+    drawn from the picture itself; another drawer has only the words to go by."""
+    settings = animation.clean_settings({**animation.load_settings(take_id), **({"ltx_singer": singer} if singer else {})})
+    src = animation.singer_picture(take_id, settings)
+    if not src.is_file():
+        raise RuntimeError("pick or draw a singer portrait first")
+    w, h = STILL_SIZES.get(fmt, (1024, 1024))
+    refs, told = [], ""
+    if artwork.flux2_ref_ready():
+        refs = [await jobs._upload(src, f"ang-{job['id']}-ref.png")]
+    else:       # with the picture to go by, words about the place or the clothes would only contradict it
+        told = (f" Subject details: {looks.strip()[:260]}." if looks.strip() else "") + \
+            (f" Same surroundings: {place.strip()[:260]}." if place.strip() else "")
+    angles, painter, seed = [], "", int(time.time() * 1000) % 2 ** 30
+    try:
+        for n, (label, how) in enumerate(SINGER_ANGLES):
+            _check(job)
+            _tell(job, f"Drawing the singer, angle {n + 1} of {len(SINGER_ANGLES)}", n / len(SINGER_ANGLES))
+            png, painter = await draw_still(f"ang-{job['id']}-{n}", how + told, refs, width=w, height=h, seed=seed + n * 17)
+            angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
+    except Exception:
+        # what was drawn is worth having where there was nothing before; a full set is not swapped for part of one
+        if angles and not animation.load_settings(take_id).get("ltx_singer_angles"):
+            _save_angles(take_id, singer, angles)
+        raise
+    finally:
+        jobs._drop_engine_inputs(f"ang-{job['id']}-*")
+    _save_angles(take_id, singer, angles)
+    log.info("Drew %d angles of the singer for take %s with %s", len(angles), take_id, painter)
+    return {"angles": angles, "painter": painter, "singer": singer}
+
+
+def _save_angles(take_id: str, singer: str, angles: list[str]) -> None:
+    now = animation.load_settings(take_id)
+    if singer and now["ltx_singer"] not in ("", singer):
+        log.warning("Take %s has another singer picture now, so the angles drawn stay in the uploads", take_id)
+        return
+    animation.save_settings(take_id, {**now, "ltx_singer": singer or now["ltx_singer"], "ltx_singer_angles": angles})
+    artwork.prune_pool_unused(take_id=take_id, kinds=("angle",), exclude={a[2:] for a in angles})
+
+
+async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], place: str = "", looks: str = "",
+                      who: str = "place", fmt: str = "square") -> dict[str, Any]:
+    """A picture for each of these sections' scenes, in the video's shared world.  Each is kept as it is drawn."""
+    w, h = STILL_SIZES.get(fmt, (1024, 1024))
+    world, looks = _plain_line(place, 360), _plain_line(looks, 220)
+    todo = [s for s in sections[:20] if str(s.get("cue") or "").strip()]
+    drawn: dict[str, str] = {}
+    painter, seed = "", int(time.time() * 1000) % 2 ** 30
+    job["so_far"] = {"section_pics": drawn}
+    for n, item in enumerate(todo):
+        _check(job)
+        _tell(job, f"Drawing scene {n + 1} of {len(todo)}", n / len(todo))
+        cue = str(item["cue"]).strip().lower()
+        text = " ".join(str(item.get("text") or "").split())[:520]
+        sung = " ".join(str(item.get("words") or "").split())[:180]
+        what = text or (f'Atmospheric cinematic scene capturing the spirit of: "{sung}".' if sung else world) \
+            or "A cinematic narrative film still."
+        png, painter = await draw_still(f"kf-{job['id']}-{n}",
+                                        animation.still_prompt(what, world, who, looks, mood="" if text else sung), [],
+                                        width=w, height=h, seed=seed + n * 29)
+        ref = "u:" + artwork.add_to_pool(png, name=f"Keyframe · {cue}", take_id=take_id, kind="keyframe")
+        drawn[cue] = ref
+        now = animation.load_settings(take_id)
+        now["ltx_section_pics"] = {**now["ltx_section_pics"], cue: ref}
+        if now["ltx_board"]:
+            kept = now["ltx_board"].setdefault("sections", {})
+            kept[cue] = {**(kept.get(cue) or {"text": "", "camera": "auto", "new": False}), "picture": ref}
+        animation.save_settings(take_id, now)
+    artwork.prune_pool_unused(take_id=take_id, kinds=("keyframe",), exclude={v[2:] for v in drawn.values()})
+    log.info("Drew %d scene pictures for take %s with %s", len(drawn), take_id, painter)
+    return {"section_pics": drawn, "painter": painter}
+
+
+async def _ask(owner: str, prompt: str, **gemma: Any) -> tuple[str, str]:
+    """The LLM's answer and who gave it: Gemma on the engine where it is installed, else the external one."""
+    if artwork.gemma_ready():
+        return await jobs.gemma_text(owner, prompt, **gemma), "Gemma"
+    if not llm.is_external_enabled():
+        raise RuntimeError("this needs Gemma (the Lyric drafts install option) or an external LLM, and neither is set up")
+    try:
+        return await llm.video_storyline(prompt), "external LLM"
+    except Exception as exc:  # noqa: BLE001
+        llm.record_alert_from_exception(exc)
+        raise
+
+
+async def choose_cuts(job: dict, take_id: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """The LLM chooses, line by line, the singer, a scene, or to stay on the shot before."""
+    take = _take(take_id)
+    settings = animation.clean_settings({**settings, "ltx_director_cuts": {}})
+    plan = plan_of(take_id, settings, song_of(take))
+    sung = {i for i, p in enumerate(plan) if p.get("sung")}
+    if len(sung) < 2 or settings["ltx_cutaways"] not in ("some", "many"):
+        return {"director_cuts": {}, "writer": "", "count": 0, "holds": 0}
+    _tell(job, "Choosing the cuts", 0.1)
+    ask = llm.director_cuts_request(
+        take["title"] or "", take["style"] or "",
+        [{"index": i, **{k: p.get(k) or "" for k in ("section_cue", "sung")}, "at": p["at"], "until": p["until"]}
+         for i, p in enumerate(plan)],
+        cutaways=settings["ltx_cutaways"], style_world=_plain_line((settings["ltx_board"] or {}).get("place") or "", 260))
+    reply, writer = await _ask(take_id, ask, max_length=1024, temperature=0.85)
+    chosen = llm.parse_director_cuts(reply, sung, {i: str(p.get("section_cue") or "") for i, p in enumerate(plan)},
+                                     cutaways=settings["ltx_cutaways"])
+    if not chosen:
+        raise RuntimeError("the reply had no cuts in it; try again")
+    cuts = {animation.edit_key(plan[int(i)]): {**v, **{k: plan[int(i)][k] for k in ("at", "until", "sung")}}
+            for i, v in chosen.items()}
+    holds = sum(1 for v in cuts.values() if v.get("hold"))
+    log.info("Cuts for take %s chosen by %s: %d sung shots, %d carrying on", take_id, writer, len(cuts), holds)
+    return {"director_cuts": cuts, "writer": writer, "count": len(cuts), "holds": holds}
+
+
+def _take(take_id: str) -> dict[str, Any]:
+    take = jobs.one("SELECT id, title, style, kind, lyrics, abc, audio_path, duration FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise RuntimeError("the take is gone")
+    return dict(take)
+
+
+async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[str, Any] | None = None,
+                          settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The LLM writes the video's story: where it is set, the singer, and a line for each section of the song.  Gemma
+    looks at the singer's picture for it, or at the cover for an instrumental."""
+    take = _take(take_id)
+    song = song_of(take)
+    if not song.cues:
+        raise RuntimeError("this take has no sections or length to write a story over")
+    settings = animation.clean_settings({**animation.load_settings(take_id), **(settings or {})})
+    base, _ = animation.parse_cues(text, song.sections)
+    # from the Storyboard the place comes apart, with the other choices: the scene is the picture's own
+    scene = (base if not board else "") or animation.ltx_prompt(take_id, {})
+    shown, seen = None, ""
+    if artwork.gemma_ready():
+        singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
+        shown = animation.singer_picture(take_id, settings) if singer else animation.picture_paths(take_id, {})[0]
+        seen = "the cover picture showing the surroundings and visual world" if not singer else \
+            "the singer" if settings["ltx_singer"] else "the cover, showing the singer"
+        shown = shown if shown.is_file() else None
+    _tell(job, "Writing the story", 0.05)
+    reply, writer = await _ask(take_id, llm.storyline_request(
+        scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
+        animation.clean_board(board) if board else None), max_length=2048, temperature=0.8, image=shown)
+    told = llm.tidy_storyline(reply)
+    base, found = animation.parse_cues(told, song.sections)
+    if not found:
+        log.warning("The story for take %s by %s had no sections in it: %r", take_id, writer, told[:200])
+        raise RuntimeError("the reply had no story for the sections in it; try again")
+    named = {c["cue"] for c in song.cues}
+    lines = {}
+    for line in told.splitlines():
+        m = animation.CUE_SECTION_RE.match(line)
+        if m and m.group(1).strip().lower() in named:
+            late = animation.CUE_NEW_AFTER_RE.match(m.group(4).strip())
+            lines[m.group(1).strip().lower()] = (late.group(2) if late else m.group(4)).strip()
+    log.info("Story for take %s written by %s (%d sections)", take_id, writer, len(found))
+    out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {},
+           "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": animation.singer_of(told),
+                    "sections": lines}}
+    if song.lines and settings["ltx_cutaways"] in ("some", "many"):     # the LLM is loaded: have it choose the cuts too
+        try:
+            out["director_cuts"] = (await choose_cuts(job, take_id, settings))["director_cuts"]
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("The cuts for take %s were not chosen by the LLM (%s): they follow the song", take_id, exc)
+    return out

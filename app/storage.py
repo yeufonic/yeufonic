@@ -239,6 +239,12 @@ def _video_parts_paths() -> tuple[list[Path], list[Path]]:
     return finished, draft_or_partial
 
 
+def _video_version_paths() -> list[Path]:
+    """The videos set aside when a new one was made, shots and all."""
+    root = artwork.art_dir() / "anim"
+    return sorted(p for p in root.glob("*/versions/*/*") if p.is_dir()) if root.is_dir() else []
+
+
 def _staged_training_copies() -> list[Path]:
     """The engine's copies of training sets for runs that have ended."""
     root = config.ENGINE_INPUT_DIR
@@ -377,6 +383,16 @@ def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
             "blocked": "a video is being made" if busy.animating else None,
             "what": "Auto-generated Storyboard keyframes and singer angles that are no longer referenced by any take.",
             "consequence": "Nothing you will notice. Your uploaded photos, drawn portraits, and stills used by any take are untouched.",
+        })
+
+    earlier = _video_version_paths()
+    if earlier:
+        out.append({
+            "id": "video-versions", "title": "Earlier versions of music videos",
+            "bytes": sum(tree(p)[0] for p in earlier), "files": sum(tree(p)[1] for p in earlier),
+            "_paths": earlier, "blocked": "a video is being made" if busy.animating else None,
+            "what": "Videos set aside when a new one of the same shape was made, with their shots.",
+            "consequence": "You can no longer go back to them. The videos you have now are untouched.",
         })
 
     fin_parts, draft_parts = _video_parts_paths()
@@ -570,7 +586,7 @@ def videos() -> list[dict]:
                     renders_count += 1
                 except OSError:
                     pass
-        parts_bytes, _ = tree(take_dir / "parts")
+        parts_bytes = tree(take_dir / "parts")[0] + tree(take_dir / "versions")[0]
         if renders_bytes == 0 and parts_bytes == 0:
             continue
         out.append({

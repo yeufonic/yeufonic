@@ -47,7 +47,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, animation, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, vocalharmony, voices, writtenharmony
+from . import aligner, animation, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept
@@ -3672,19 +3672,14 @@ class PortraitGenerateIn(BaseModel):
 
 @app.post("/api/art/uploads/generate")
 async def generate_art_upload(body: PortraitGenerateIn) -> dict:
-    """Draw a singer portrait or still straight into the shared uploads pool without touching any take's cover."""
-    try:
-        pool_id, painter = await jobs.generate_portrait_to_pool(
-            body.prompt, take_id=body.take_id, kind=body.kind if body.kind in artwork.POOL_KINDS else "portrait"
-        )
-    except jobs.ArtYielded as exc:
-        raise HTTPException(409, "a song needed the GPU, so portrait drawing stopped: try again when it is made") from exc
-    except RuntimeError as exc:
-        code = 409 if "busy" in str(exc).lower() else 400
-        raise HTTPException(code, str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"could not draw the portrait: {exc}") from exc
-    return {"id": pool_id, "painter": painter, "items": artwork.list_pool()}
+    """Draw a singer portrait or still straight into the shared uploads, without touching any take's cover: a job, whose
+    result names the picture."""
+    drawer = artwork.resolve_drawer(None)
+    if drawer == "none":
+        raise HTTPException(400, "no image generator is set up yet")
+    kind = body.kind if body.kind in artwork.POOL_KINDS else "portrait"
+    return _video_task(body.take_id, "drawing the picture", drawer == "local",
+                       lambda job: video.draw_portrait(job, body.prompt, body.take_id, kind))
 
 
 @app.post("/api/art/uploads")
@@ -3818,14 +3813,49 @@ class AnimationRenderIn(BaseModel):
     shot_seconds: float | None = Field(None, ge=2.0, le=30.0)
 
 
-class AnimationRerollIn(BaseModel):
+class AnimationShotIn(BaseModel):
+    """A change to one shot of a saved video."""
     name: str = Field(..., max_length=32)
     index: int = Field(..., ge=0, le=500)
     prompt: str | None = Field(None, max_length=2000)
+    camera: str | None = Field(None, pattern="^(singer|scene)$")
+    restore: int | None = Field(None, ge=1)       # one of the shot's earlier versions, brought back
+    still_only: bool = False                      # only its picture: the video is not made yet
+
+
+class QuickVideoIn(BaseModel):
+    who: str = Field("cover", pattern="^(picture|draw|cover|nobody)$")
+    singer: str = Field("", max_length=60)        # for "picture": an upload or an earlier cover
+    describe: str = Field("", max_length=1500)    # for "draw"
+    look: str = Field("cover", max_length=20)     # one of animation.LOOKS, or "keep" for the Storyboard as it is
+    format: str = Field("landscape", pattern="^(square|vertical|landscape)$")
 
 
 class AnimationUpgradeIn(BaseModel):
     name: str = Field(..., max_length=32)
+
+
+def _video_task(take_id: str, what: str, gpu: bool, work: Any) -> dict:
+    """Start one of the Storyboard's jobs: it waits its turn in the GPU lane, or starts at once if it needs no GPU."""
+    job = animation.new_job(take_id, preview=False, fmt="square", length="full", clip_seconds=0, start=None, settings={},
+                            task=what, work=work)
+    jobs.start_animation(job, gpu)
+    return {"job": animation.public_job(job)}
+
+
+@app.get("/api/animation/jobs/{job_id}")
+def animation_job(job_id: str) -> dict:
+    job = animation.JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "no such job")
+    return {"job": animation.public_job(job)}
+
+
+@app.post("/api/animation/jobs/{job_id}/cancel")
+async def cancel_animation_job(job_id: str) -> dict:
+    if not await jobs.cancel_animation(job_id):
+        raise HTTPException(409, "it is not running")
+    return {"job": animation.public_job(animation.JOBS[job_id])}
 
 
 def _animation_take(take_id: str):
@@ -3845,30 +3875,21 @@ def take_animation(take_id: str) -> dict:
     history = [{"id": h["id"], "v": h.get("v"), "digest": h.get("digest")} for h in artwork.list_history(take_id)] \
         if has_picture else []
     audio_path = Path(take["audio_path"]) if take["audio_path"] else None
-    vocal_ready = bool(audio_path and audio_path.is_file() and jobs._find_cached_vocal(take_id, audio_path))
-    words = library.sung_words(take["kind"], take["lyrics"])
-    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
-    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path, sync=sync)
-    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
-    total = float(take["duration"] or 0.0) or ((timing.get("sections") or [{}])[-1].get("start", 0.0) + 30.0 if timing else 0.0)
-    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
-    full_plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines, beats=beats) if total > 0 else []
-    cond_cache = jobs.can_ltx_cond_cache()
+    vocal_ready = bool(audio_path and audio_path.is_file() and video.cached_vocal(take_id, audio_path))
+    song = video.song_of(take)
     return {"available": jobs.can_animate(), "engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
-            "parts": animation.all_parts_states(take_id),
-            "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": cond_cache, "ltx_guide": jobs.can_ltx_guide(),
+            "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id),
+            "looks": list(animation.LOOKS), "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
+            "cond_cache": jobs.can_ltx_cond_cache(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "flux2_ref": artwork.flux2_ref_ready(),
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
-            "ltx_estimate": animation.estimate_ltx(
-                len(full_plan), quality=settings.get("ltx_quality", "standard"),
-                enhance=bool(settings.get("ltx_enhance")), cond_cached=cond_cache),
-            "vocal_ready": vocal_ready, "beats_ready": bool(beats), "sync_source": sync_source,
+            "ltx_estimate": animation.estimate_ltx(video.plan_of(take_id, settings, song), settings["ltx_quality"]),
+            "vocal_ready": vocal_ready, "beats_ready": bool(song.beats), "sync_source": song.sync_source,
             "is_instrumental": take["kind"] == "instrumental",
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
@@ -3879,16 +3900,25 @@ def take_animation(take_id: str) -> dict:
 
 
 def _preview_info(take_id: str) -> dict | None:
-    for fmt in animation.FORMATS:
-        p = animation.folder(take_id) / f"{fmt}-preview.mp4"
-        if p.exists():
-            try:
-                made_from = json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("stamp")
-            except (OSError, ValueError):
-                made_from = None
-            return {"name": f"{fmt}-preview", "format": fmt, "v": p.stat().st_mtime_ns,
-                    "stale_picture": made_from != animation.picture_stamp(take_id)}
-    return None
+    """The newest preview made, of any shape."""
+    made = [(p.stat().st_mtime_ns, fmt, p) for fmt in animation.FORMATS
+            if (p := animation.folder(take_id) / f"{fmt}-preview.mp4").is_file()]
+    if not made:
+        return None
+    v, fmt, p = max(made)
+    try:
+        made_from = json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("stamp")
+    except (OSError, ValueError):
+        made_from = None
+    return {"name": f"{fmt}-preview", "format": fmt, "v": v, "stale_picture": made_from != animation.picture_stamp(take_id)}
+
+
+@app.get("/api/takes/{take_id}/animation/progress")
+def take_animation_progress(take_id: str) -> dict:
+    """What the page asks for while a job runs: the job, and the shots of the video it is making."""
+    job = animation.job_for(take_id)
+    name = (job or {}).get("target_name")
+    return {"job": job, "parts": {name: animation.parts_state(take_id, name)} if name else {}}
 
 
 @app.put("/api/takes/{take_id}/animation/settings")
@@ -3914,66 +3944,40 @@ def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
     sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
     take = _animation_take(take_id)
     settings = animation.clean_settings(body.settings)
-    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
-    words = library.sung_words(take["kind"], take["lyrics"])
-    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
-    lines, sync_source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio_path, sync=sync)
-    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
-    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
-    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 30)
-    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
-    cues = animation.cue_sections(sections, total)
-    for c in cues:
-        sung_here = animation.sung_in(c["start"], c["end"], lines) if lines else ""
-        c["sung"] = bool(sung_here)
-        c["words"] = sung_here[:180]
-    plan = animation.ltx_plan(take_id, settings, sections, 0.0, total, lines, beats=beats)
-    return {"sections": cues, "sync_source": sync_source, "beat_locked": bool(beats),
+    song = video.song_of(take)
+    plan = video.plan_of(take_id, settings, song)
+    return {"sections": song.cues, "sync_source": song.sync_source, "beat_locked": bool(song.beats),
             "scenes": sum(1 for p in plan if p.get("new")),
             "director_cut_active": bool(settings.get("ltx_director_cuts") and settings.get("ltx_cutaways") in ("some", "many")),
-            "estimate": animation.estimate_ltx(
-                len(plan), quality=settings.get("ltx_quality", "standard"),
-                enhance=bool(settings.get("ltx_enhance")), cond_cached=jobs.can_ltx_cond_cache()),
-            "parts": [{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "transition",
-                                         "section_cue", "singer_angle_idx", "picture", "director_cut",
-                                         "custom_hold", "custom_prompt", "custom_camera") if k in p} for p in plan]}
+            "estimate": animation.estimate_ltx(plan, settings["ltx_quality"]),
+            "lost_edits": animation.lost_edits(settings, plan),
+            "parts": [{**{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "transition",
+                                            "section_cue", "singer_angle_idx", "picture", "director_cut",
+                                            "custom_hold", "custom_prompt", "custom_camera") if k in p},
+                       # the name a change to this shot is kept under: the one it has, or the one a first change takes
+                       "edit": p.get("edit") or animation.edit_key(p)} for p in plan]}
+
+
+def _llm_needed() -> bool:
+    """Whether the LLM that writes for the videos needs the GPU; refused where there is none."""
+    if artwork.gemma_ready():
+        return True
+    if llm.is_external_enabled():
+        return False
+    raise HTTPException(400, "this needs Gemma (the Lyric drafts install option) or an external LLM, and neither is set up")
 
 
 @app.post("/api/takes/{take_id}/animation/direct-cuts")
 async def animation_direct_cuts(take_id: str, body: AnimationPlanIn) -> dict:
-    """Ask Gemma (or external LLM) to pick SINGER / CUTAWAY / HOLD cuts for every sung shot from the lyrics."""
+    """The LLM chooses the singer, a scene or staying on the last shot for every line sung: a job, with the cuts as
+    its result."""
     take = _animation_take(take_id)
-    merged = {**animation.load_settings(take_id), **(body.settings or {})}
-    settings = animation.clean_settings(merged)
+    settings = animation.clean_settings({**animation.load_settings(take_id), **(body.settings or {})})
     if settings.get("ltx_cutaways") not in ("some", "many"):
         raise HTTPException(400, "turn Cutaways to Some or Many first")
-    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
-    words = library.sung_words(take["kind"], take["lyrics"])
-    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
-    lines = animation.sung_lines(take["abc"], words, audio_path=audio_path, sync=sync)
-    if not lines:
+    if not video.song_of(take).lines:
         raise HTTPException(400, "this take has no sung lyrics to cut between singer and story")
-    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
-    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
-    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 30)
-    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
-    clean_for_plan = {**settings, "ltx_director_cuts": {}}
-    plan = animation.ltx_plan(take_id, clean_for_plan, sections, 0.0, total, lines, beats=beats)
-    try:
-        cuts, writer = await jobs.direct_ltx_cuts(
-            take_id, clean_for_plan, plan, title=take["title"] or "", style=take["style"] or ""
-        )
-    except jobs.ArtYielded as exc:
-        raise HTTPException(409, "a song needed the GPU, so Gemma stopped: try again when it is made") from exc
-    except RuntimeError as exc:
-        code = 409 if "right now" in str(exc).lower() else 400
-        raise HTTPException(code, str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"could not direct cuts: {exc}") from exc
-    holds = sum(1 for v in cuts.values() if v.get("hold"))
-    log.info("Director's cut for '%s' by %s (%d sung shots, %d continuous holds)",
-             take["title"] or take_id, writer, len(cuts), holds)
-    return {"director_cuts": cuts, "writer": writer, "count": len(cuts), "holds": holds}
+    return _video_task(take_id, "choosing the cuts", _llm_needed(), lambda job: video.choose_cuts(job, take_id, settings))
 
 
 class SingerAnglesIn(BaseModel):
@@ -3983,23 +3987,23 @@ class SingerAnglesIn(BaseModel):
     format: str = "square"
 
 
+def _drawer_needed() -> bool:
+    """Whether drawing a scene or an angle needs the GPU; refused where nothing can draw."""
+    drawer = artwork.resolve_drawer(None)
+    if artwork.flux2_ref_ready() or drawer == "local":
+        return True
+    if drawer == "none":
+        raise HTTPException(400, "no image generator is set up yet")
+    return False
+
+
 @app.post("/api/takes/{take_id}/animation/singer-angles")
 async def animation_singer_angles(take_id: str, body: SingerAnglesIn) -> dict:
-    """Generate 3 consistent companion camera angles of the selected singer portrait via FLUX.2 Klein ReferenceLatent."""
+    """Draw the singer's picture from three more camera positions: a job, with the angles as its result."""
     _animation_take(take_id)
     fmt = body.format if body.format in animation.FORMATS else "square"
-    try:
-        angles, painter = await jobs.generate_singer_angles(
-            take_id, singer_spec=body.singer, place_hint=body.place, looks_hint=body.looks, fmt=fmt
-        )
-    except jobs.ArtYielded as exc:
-        raise HTTPException(409, "a song needed the GPU, so angle generation stopped: try again when it is made") from exc
-    except RuntimeError as exc:
-        code = 409 if "busy" in str(exc).lower() else 400
-        raise HTTPException(code, str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"could not generate singer angles: {exc}") from exc
-    return {"angles": angles, "painter": painter, "items": artwork.list_pool()}
+    return _video_task(take_id, "drawing the singer", _drawer_needed(), lambda job: video.draw_angles(
+        job, take_id, body.singer, place=body.place, looks=body.looks, fmt=fmt))
 
 
 class KeyframesIn(BaseModel):
@@ -4013,116 +4017,27 @@ class KeyframesIn(BaseModel):
 
 @app.post("/api/takes/{take_id}/animation/keyframes")
 async def animation_keyframes(take_id: str, body: KeyframesIn) -> dict:
-    """Generate world-consistent keyframe images for one or more storyboard sections anchored to the cover/world."""
+    """Draw a picture for each of these sections' scenes: a job, with them as its result (and, as each is drawn, so far)."""
     _animation_take(take_id)
+    if not body.sections:
+        raise HTTPException(400, "no sections were given to draw")
     fmt = body.format if body.format in animation.FORMATS else "square"
     who = body.who if body.who in animation.STORY_WHO else "place"
-    try:
-        section_pics, painter = await jobs.generate_section_keyframes(
-            take_id, body.sections, place_hint=body.place, looks_hint=body.looks,
-            singer_spec=body.singer, who=who, fmt=fmt
-        )
-    except jobs.ArtYielded as exc:
-        raise HTTPException(409, "a song needed the GPU, so keyframe drawing stopped: try again when it is made") from exc
-    except RuntimeError as exc:
-        code = 409 if "busy" in str(exc).lower() else 400
-        raise HTTPException(code, str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f"could not draw section keyframes: {exc}") from exc
-    return {"section_pics": section_pics, "painter": painter, "items": artwork.list_pool()}
+    return _video_task(take_id, "drawing the scenes", _drawer_needed(), lambda job: video.draw_scenes(
+        job, take_id, body.sections, place=body.place, looks=body.looks, who=who, fmt=fmt))
 
 
 @app.post("/api/takes/{take_id}/animation/storyline")
 async def animation_storyline(take_id: str, body: StorylineIn) -> dict:
-    """An LLM writes the video model's description as a storyline: the scene, then a cue for each section of the
-    score (or synthetic time sections for takes without a score).  Gemma on the engine where installed, else external LLM."""
-    _animation_take(take_id)
-    gemma = artwork.gemma_ready()
-    if not gemma and not llm.is_external_enabled():
-        raise HTTPException(400, "a storyline is written by Gemma (the Lyric drafts install option) or the external LLM, and neither is set up")
-    take = one("SELECT title, style, kind, lyrics, abc, audio_path, duration FROM takes WHERE id = ?", (take_id,))
-    audio_path = Path(take["audio_path"]) if take["audio_path"] else None
-    words = library.sung_words(take["kind"], take["lyrics"])
-    sync = forced_align.load_sync(audio_path, words) if (audio_path and audio_path.is_file() and words) else None
-    lines = animation.sung_lines(take["abc"], words, audio_path=audio_path, sync=sync)
-    beats = animation.load_cached_beats(audio_path, take["abc"]) if (audio_path and audio_path.is_file()) else None
-    raw_sections = (animation.timing_of(take["abc"]) or {}).get("sections") or []
-    total = float(take["duration"] or 0) or (raw_sections[-1]["start"] + 30 if raw_sections else 0)
-    sections = animation.sections_for_take(take["abc"], total, lines, beats=beats, sync=sync)
-    cues = animation.cue_sections(sections, total)
-    if not cues:
+    """An LLM writes the video's story: the scene, then a line for each section of the song.  A job, with the text and
+    its pieces as the result."""
+    take = _animation_take(take_id)
+    gpu = _llm_needed()
+    if not video.song_of(take).cues:
         raise HTTPException(400, "this take has no sections or duration to write a storyline over")
-    base, _ = animation.parse_cues(body.text or "", sections)
-    # from the Storyboard window the place comes apart, with the other choices: the scene is the picture's own
-    scene = (base if not body.board else "") or animation.ltx_prompt(take_id, {})
-    for c in cues:
-        sung_here = animation.sung_in(c["start"], c["end"], lines) if lines else ""
-        c["sung"] = bool(sung_here)
-        c["words"] = sung_here[:220]
-    # Gemma looks at the singer picture (for sung songs) or the cover picture (for instrumentals)
-    settings = animation.load_settings(take_id)
-    if body.singer is not None:
-        settings = animation.clean_settings({**settings, "ltx_singer": body.singer})
-    if gemma:
-        if lines:
-            shown = animation.singer_picture(take_id, settings)
-            seen = "the singer" if settings.get("ltx_singer") else "the cover, showing the singer"
-        else:
-            shown = animation.picture_paths(take_id, {})[0]
-            seen = "the cover picture showing the surroundings and visual world"
-    else:
-        shown, seen = None, ""
-    board = animation.clean_board(body.board) if body.board else None
-    request = llm.storyline_request(scene, take["title"] or "", take["style"] or "", words, cues, body.text or "", seen,
-                                    board)
-    try:
-        if gemma:
-            if jobs.songs_in_flight():
-                raise HTTPException(409, "a song is being made right now: wait for it to finish")
-            text = llm.tidy_storyline(await jobs.gemma_text(take_id, request, max_length=2048, temperature=0.8,
-                                                            image=shown if shown and shown.is_file() else None))
-            writer = "Gemma"
-        else:
-            text = await llm.video_storyline(request)
-            writer = "external LLM"
-    except HTTPException:
-        raise
-    except jobs.ArtYielded as exc:
-        raise HTTPException(409, "a song needed the GPU, so Gemma stopped: try again when it is made") from exc
-    except Exception as exc:  # noqa: BLE001
-        if not gemma:
-            llm.record_alert_from_exception(exc)
-        raise HTTPException(502, f"the storyline could not be written: {exc}") from exc
-    found = animation.parse_cues(text, sections)[1]
-    if not found:
-        log.warning("Storyline for take %s by %s had no section cues: %r", take_id, writer, text[:200])
-        raise HTTPException(502, "the reply had no section cues; try again")
-    log.info("Storyline for '%s' written by %s (%d cues)", take["title"] or take_id, writer, len(found))
-    # for the Storyboard window: the place, the singer and each section's line, apart
-    base_text, _ = animation.parse_cues(text, sections)
-    lines_of = {}
-    for line in text.splitlines():
-        m = animation.CUE_SECTION_RE.match(line)
-        if m and any(c["cue"] == m.group(1).strip().lower() for c in cues):
-            said = m.group(4).strip()
-            late = animation.CUE_NEW_AFTER_RE.match(said)
-            lines_of[m.group(1).strip().lower()] = (late.group(2) if late else said).strip()
-    fill = {"place": base_text.splitlines()[0].strip() if base_text.strip() else "",
-            "singer": animation.singer_of(text), "sections": lines_of}
-    # While the LLM is already warm, also generate a lyric-driven Director's Cut for sung tracks (best-effort).
-    director_cuts: dict[str, dict[str, Any]] = {}
-    live_settings = animation.clean_settings({**settings, **(body.settings or {})})
-    if lines and live_settings.get("ltx_cutaways") in ("some", "many"):
-        try:
-            plan_for_cuts = animation.ltx_plan(
-                take_id, {**live_settings, "ltx_director_cuts": {}}, sections, 0.0, total, lines, beats=beats
-            )
-            director_cuts, _ = await jobs.direct_ltx_cuts(
-                take_id, live_settings, plan_for_cuts, title=take["title"] or "", style=take["style"] or ""
-            )
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Storyline director's cut skipped for '%s': %s", take["title"] or take_id, exc)
-    return {"text": text, "cues": len(found), "writer": writer, "fill": fill, "director_cuts": director_cuts}
+    settings = {**(body.settings or {}), **({"ltx_singer": body.singer} if body.singer is not None else {})}
+    return _video_task(take_id, "writing the story", gpu, lambda job: video.write_storyline(
+        job, take_id, text=body.text or "", board=body.board, settings=settings))
 
 
 @app.post("/api/takes/{take_id}/animation/render")
@@ -4131,15 +4046,10 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     _animation_take(take_id)
     if not artwork.png_path(take_id).exists():
         raise HTTPException(409, "this take has no picture to animate")
-    if animation.busy(take_id):
-        raise HTTPException(409, "this take's animation is already being made")
+    _not_busy(take_id)
     settings = animation.save_settings(take_id, body.settings) if body.settings is not None else animation.load_settings(take_id)
     if settings.get("engine") == "ltx":
-        if not jobs.can_ltx():
-            missing = jobs.ltx_missing()
-            if missing:
-                raise HTTPException(409, f"the video model (LTX-2.5) is missing files in the engine: {', '.join(missing)}")
-            raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
+        _needs_video_model()
     elif not jobs.can_animate():
         raise HTTPException(409, "the engine cannot animate covers: it needs the ComfyUI engine with the animation node")
     png = None
@@ -4160,30 +4070,88 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     return {"job": animation.job_for(take_id)}
 
 
-@app.post("/api/takes/{take_id}/animation/reroll")
-def reroll_animation_shot(take_id: str, body: AnimationRerollIn) -> dict:
-    """Re-render a single shot inside a saved LTX video (with a new seed and optional edited prompt) and re-assemble."""
-    _animation_take(take_id)
-    if not animation.RENDER_NAME_RE.match(body.name):
-        raise HTTPException(404, "no such video")
-    if not jobs.can_ltx():
-        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
-    if animation.busy(take_id):
-        raise HTTPException(409, "this take's animation is already being made")
-    state = animation.load_parts_plan(take_id, body.name)
-    if not state or not (0 <= body.index < len(state.get("parts") or [])):
-        raise HTTPException(404, "no saved shot found to re-roll")
-    settings = animation.load_settings(take_id)
-    fmt = state.get("format") or "square"
-    length_kind = "clip" if state.get("length") == "clip" else "full"
-    preview = state.get("length") == "preview"
+def _not_busy(take_id: str) -> None:
+    job = animation.job_for(take_id) if animation.busy(take_id) else None
+    if job:
+        raise HTTPException(409, f"wait for the Storyboard to finish {job['task']}" if job.get("task")
+                            else "this take's animation is already being made")
+
+
+def _needs_video_model() -> None:
+    if jobs.can_ltx():
+        return
+    missing = jobs.ltx_missing()
+    if missing:
+        raise HTTPException(409, f"the video model (LTX-2.5) is missing files in the engine: {', '.join(missing)}")
+    raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
+
+
+def _saved_video_job(take_id: str, name: str, **what: Any) -> dict:
+    """Start a job on a video whose shots are kept."""
+    state = animation.load_parts_plan(take_id, name)
     job = animation.new_job(
-        take_id, preview=preview, fmt=fmt, length=length_kind,
-        clip_seconds=float(state.get("seconds") or 30.0), start=state.get("start"),
-        settings=settings, reroll_name=body.name, reroll_index=body.index, reroll_prompt=body.prompt,
-    )
+        take_id, preview=state.get("length") == "preview", fmt=state.get("format") or "square",
+        length="clip" if state.get("length") == "clip" else "full", clip_seconds=float(state.get("seconds") or 30.0),
+        start=state.get("start"), settings=animation.load_settings(take_id), **what)
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/quick")
+def quick_video(take_id: str, body: QuickVideoIn) -> dict:
+    """The short way to a music video: who is in it, a look and a shape.  The story is written, the scenes planned and
+    their pictures drawn; then it waits to be looked over before any of the video is made."""
+    _animation_take(take_id)
+    if not artwork.png_path(take_id).exists():
+        raise HTTPException(409, "this take has no picture to start from")
+    _needs_video_model()
+    _not_busy(take_id)
+    if body.look != "keep" and body.look not in animation.LOOKS:
+        raise HTTPException(400, "no such look")
+    if body.who == "draw" and not body.describe.strip():
+        raise HTTPException(400, "say what the singer looks like")
+    if body.who == "draw" and artwork.resolve_drawer(None) == "none":
+        raise HTTPException(400, "no image generator is set up yet")
+    now = animation.load_settings(take_id)
+    settings = {**now, "engine": "ltx"}
+    if body.look != "keep":
+        look = animation.LOOKS[body.look]
+        # a new story: changes made to single shots of the last one have nothing to belong to
+        settings.update({k: v for k, v in look.items() if k != "board"}, ltx_board=animation.clean_board({"perf": "move", **look["board"]}),
+                        ltx_overrides={}, ltx_director_cuts={}, ltx_section_pics={})
+    if body.who == "nobody":
+        settings["ltx_cutaways"] = "all"
+        if settings.get("ltx_board"):
+            settings["ltx_board"] = {**settings["ltx_board"], "who": "place", "looks": ""}
+    elif settings.get("ltx_cutaways") == "all":
+        settings["ltx_cutaways"] = "some"
+    if body.who in ("picture", "cover"):
+        singer = body.singer if body.who == "picture" else ""
+        if singer != now["ltx_singer"]:
+            settings.update(ltx_singer=singer, ltx_singer_angles=[])
+    settings = animation.save_settings(take_id, settings)
+    job = animation.new_job(take_id, preview=False, fmt=body.format, length="full", clip_seconds=30.0, start=None,
+                            settings=settings, prepare=True,
+                            quick={"describe": body.describe.strip() if body.who == "draw" else "",
+                                   "keep_story": body.look == "keep"})
+    jobs.start_animation(job)
+    return {"job": animation.job_for(take_id)}
+
+
+@app.post("/api/takes/{take_id}/animation/shot")
+def change_animation_shot(take_id: str, body: AnimationShotIn) -> dict:
+    """Make one shot of a saved video again (as it is, in other words, or turned to the singer or to a scene), or
+    bring back an earlier version of it."""
+    _animation_take(take_id)
+    state = animation.load_parts_plan(take_id, body.name)
+    if not state or body.index >= len(state["parts"]):
+        raise HTTPException(404, "no saved shot found to change")
+    if body.restore is None:
+        _needs_video_model()
+    _not_busy(take_id)
+    if body.camera == "singer" and not state["parts"][body.index].get("sung"):
+        raise HTTPException(400, "no one sings in this shot")
+    return _saved_video_job(take_id, body.name, edit=body.model_dump())
 
 
 @app.post("/api/takes/{take_id}/animation/upgrade")
@@ -4192,10 +4160,8 @@ def upgrade_animation(take_id: str, body: AnimationUpgradeIn) -> dict:
     _animation_take(take_id)
     if not animation.RENDER_NAME_RE.match(body.name):
         raise HTTPException(404, "no such video")
-    if not jobs.can_ltx():
-        raise HTTPException(409, "the video model (LTX-2.5) is not installed in the ComfyUI engine")
-    if animation.busy(take_id):
-        raise HTTPException(409, "this take's animation is already being made")
+    _needs_video_model()
+    _not_busy(take_id)
     state = animation.load_parts_plan(take_id, body.name)
     if not state or not state.get("parts"):
         raise HTTPException(404, "no saved draft shots found to upgrade")
@@ -4204,17 +4170,34 @@ def upgrade_animation(take_id: str, body: AnimationUpgradeIn) -> dict:
         raise HTTPException(409, "finish all draft shots before upgrading to high quality")
     if not st["can_upgrade"]:
         raise HTTPException(409, "this video is already high quality")
-    settings = animation.load_settings(take_id)
-    fmt = state.get("format") or "square"
-    length_kind = "clip" if state.get("length") == "clip" else "full"
-    preview = state.get("length") == "preview"
-    job = animation.new_job(
-        take_id, preview=preview, fmt=fmt, length=length_kind,
-        clip_seconds=float(state.get("seconds") or 30.0), start=state.get("start"),
-        settings=settings, upgrade_name=body.name,
-    )
-    jobs.start_animation(job)
-    return {"job": animation.job_for(take_id)}
+    return _saved_video_job(take_id, body.name, upgrade_name=body.name)
+
+
+@app.post("/api/takes/{take_id}/animation/versions/{name}/{version}/restore")
+def restore_animation_version(take_id: str, name: str, version: str) -> dict:
+    """Bring back an earlier video, setting aside the one it replaces."""
+    _animation_take(take_id)
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's animation is being made")
+    if not animation.restore_version(take_id, name, version):
+        raise HTTPException(404, "no such version")
+    return take_animation(take_id)
+
+
+@app.delete("/api/takes/{take_id}/animation/versions/{name}/{version}")
+def delete_animation_version(take_id: str, name: str, version: str) -> dict:
+    _animation_take(take_id)
+    if not animation.delete_version(take_id, name, version):
+        raise HTTPException(404, "no such version")
+    return {"versions": animation.versions(take_id)}
+
+
+@app.get("/api/takes/{take_id}/animation/versions/{name}/{version}.mp4")
+def animation_version_file(take_id: str, name: str, version: str) -> FileResponse:
+    path = animation.version_video(take_id, name, version)
+    if not path:
+        raise HTTPException(404, "no such version")
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
 
 
 @app.delete("/api/takes/{take_id}/animation/parts/{name}")
@@ -4240,6 +4223,15 @@ def animation_part_clip(take_id: str, name: str, index: int) -> FileResponse:
         raise HTTPException(404, "no such shot")
     _animation_take(take_id)
     return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/takes/{take_id}/animation/parts/{name}/{index}/picture")
+def animation_part_picture(take_id: str, name: str, index: int) -> FileResponse:
+    """The picture a shot opens on, to look over before the shot is made."""
+    path = animation.shot_picture(take_id, name, index)
+    if not path:
+        raise HTTPException(404, "this shot has no picture of its own")
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/takes/{take_id}/animation/parts/{name}/{index}.jpg")

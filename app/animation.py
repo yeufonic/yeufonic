@@ -9,15 +9,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
+import os
 import random
 import re
+import shutil
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 from . import aligner, artwork, clicktrack, config, forced_align
+from .db import get_setting
+
+log = logging.getLogger("yue2.animation")
 
 NODE = "YeufonicAnimate"
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
@@ -75,13 +81,16 @@ DEFAULTS: dict[str, Any] = {
     "ltx_pacing": "balanced",
     # Transition between scenes ("cut", "fade" dissolve, "fadeblack", "fadewhite" flash, "smoothleft" wipe, "hblur").
     "ltx_transition": "cut",
-    # Per-shot overrides set in Storyboard: {"3": {"camera": "away", "prompt": "...", "hold": True}}.
+    # Changes to single shots, made in the Storyboard: {"s68900": {"camera": "away", "prompt": "...", "hold": True,
+    # "at": 68.9, "until": 80.1, "sung": "..."}}.  Each keeps the place in the song it was made at (place_edits),
+    # so it stays with that moment when the cuts move.
     "ltx_overrides": {},
     # Seed for organic cut rhythm (0 derives a stable seed from take_id; Shuffle cuts bumps it).
     "ltx_rhythm_seed": 0,
-    # Optional Gemma Director's Cut per-shot camera/hold choices: {"4": {"camera": "away", "hold": False}, ...}.
+    # Optional Gemma Director's Cut per-shot camera/hold choices, kept to their place in the same way.
     "ltx_director_cuts": {},
-    # Cutaways from the singer to the place over sung lines: "none", "some", or "many"; and the picture the singer's
+    # Cutaways from the singer to the place over sung lines: "none", "some", "many", or "all" (the singer is never
+    # shown); and the picture the singer's
     # shots start from: an earlier cover's id, or "" for the cover.
     "ltx_cutaways": "some",
     "ltx_singer": "",
@@ -101,7 +110,7 @@ PERFORMANCES = ("still", "sway", "move", "dance")
 EXPRESSIONS = ("neutral", "heartfelt", "tender", "wistful", "joyful", "playful", "fierce", "brooding")
 FRAMINGS = ("close", "waist", "mixed")
 STORY_WHO = ("place", "singer", "people")
-CUTAWAYS = ("none", "some", "many")
+CUTAWAYS = ("none", "some", "many", "all")
 LTX_QUALITIES = ("draft", "standard")
 LTX_PACINGS = ("quick", "balanced", "long")
 LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
@@ -168,13 +177,13 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
         if len(overrides) >= 120 or not isinstance(v, dict):
             continue
         ks = str(k).strip()
-        if not ks.isdigit():
+        if not EDIT_KEY_RE.match(ks):
             continue
         cam = v.get("camera") if v.get("camera") in ("auto", "singer", "story", "away") else "auto"
         pr = " ".join(str(v.get("prompt") or "").split())[:1200]
         hold = v.get("hold") if isinstance(v.get("hold"), bool) else None
         if cam != "auto" or pr or hold is not None:
-            entry: dict[str, Any] = {"camera": cam, "prompt": pr}
+            entry: dict[str, Any] = {"camera": cam, "prompt": pr, **_clean_place(v)}
             if hold is not None:
                 entry["hold"] = hold
             overrides[ks] = entry
@@ -190,11 +199,11 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
         if len(dcuts) >= 160 or not isinstance(v, dict):
             continue
         ks = str(k).strip()
-        if not ks.isdigit():
+        if not EDIT_KEY_RE.match(ks):
             continue
         cam = v.get("camera")
         if cam in ("singer", "away", "story"):
-            dcuts[ks] = {"camera": cam, "hold": bool(v.get("hold"))}
+            dcuts[ks] = {"camera": cam, "hold": bool(v.get("hold")), **_clean_place(v)}
     out["ltx_director_cuts"] = dcuts
     cut = raw.get("ltx_cutaways")
     out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
@@ -217,6 +226,66 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
                 sec_pics[k.strip().lower()] = ref
     out["ltx_section_pics"] = sec_pics
     return out
+
+
+EDIT_KEY_RE = re.compile(r"^s?\d{1,9}$")
+
+
+def _clean_place(value: dict[str, Any]) -> dict[str, Any]:
+    """The place in the song a change to a shot was made at, as it is kept; {} for one from before places were kept."""
+    try:
+        at, until = float(value["at"]), float(value["until"])
+    except (KeyError, TypeError, ValueError):
+        return {}
+    if not (0 <= at < until < 36000):
+        return {}
+    return {"at": round(at, 3), "until": round(until, 3), "sung": " ".join(str(value.get("sung") or "").split())[:300]}
+
+
+def edit_key(shot: dict[str, Any]) -> str:
+    """The name a change to this shot is kept under."""
+    return f"s{round(float(shot['at']) * 1000)}"
+
+
+def place_edits(edits: dict[str, Any], shots: list[dict[str, Any]]) -> dict[int, str]:
+    """Which shot each kept change belongs to: {shot index: the change's key}.
+
+    A change belongs to a moment of the song, not to a number in a list: the shot it covers most of, or, where the
+    line sung has moved a little (the words timed against the voice since), the shot that sings the same words.  Of
+    two that would land on one shot the closer has it, and the other is left out (lost_edits tells the page).  A
+    change from before places were kept has only its number."""
+    found: list[tuple[float, int, str]] = []
+    for key, entry in edits.items():
+        if not isinstance(entry, dict):
+            continue
+        if "at" not in entry:
+            if key.isdigit() and int(key) < len(shots):
+                found.append((1e6, int(key), key))
+            continue
+        sung = str(entry.get("sung") or "").lower()
+        middle = (entry["at"] + entry["until"]) / 2
+        best: tuple[float, int] | None = None
+        for i, shot in enumerate(shots):
+            over = min(entry["until"], shot["until"]) - max(entry["at"], shot["at"])
+            near = abs((shot["at"] + shot["until"]) / 2 - middle)
+            score = max(0.0, over)
+            if sung and near < 12 and " ".join(str(shot.get("sung") or "").split())[:300].lower() == sung:
+                score += 100 - near
+            if score > 0.25 and (best is None or score > best[0]):
+                best = (score, i)
+        if best:
+            found.append((best[0], best[1], key))
+    placed: dict[int, str] = {}
+    for _, i, key in sorted(found, key=lambda f: (-f[0], f[1], f[2])):
+        placed.setdefault(i, key)
+    return placed
+
+
+def lost_edits(settings: dict[str, Any], plan: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The changes no shot of a whole-song plan took, for the page to say so."""
+    used = {p.get("edit") for p in plan}
+    return [{"key": k, "at": v.get("at"), "prompt": v.get("prompt") or "", "camera": v.get("camera") or "auto"}
+            for k, v in (settings.get("ltx_overrides") or {}).items() if k not in used]
 
 
 def _clean_pic_ref(value: Any, *, allow_cover: bool = False) -> str:
@@ -268,6 +337,65 @@ def clean_board(raw: Any) -> dict[str, Any]:
             "weather": some("weather", BOARD_WEATHER),
             "things": [text(x, 40) for x in things if isinstance(x, str) and x.strip()][:8],
             "sections": sections}
+
+
+# The looks the short way to a video offers: what each sets in the Storyboard, where it can be changed afterwards.
+LOOKS: dict[str, dict[str, Any]] = {
+    "cover": {"board": {}, "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "cut"},
+    "performance": {"board": {"perf": "move", "who": "place"}, "ltx_cutaways": "some", "ltx_pacing": "balanced",
+                    "ltx_transition": "cut"},
+    "story": {"board": {"who": "singer"}, "ltx_cutaways": "many", "ltx_pacing": "balanced", "ltx_transition": "cut"},
+    "dreamy": {"board": {"perf": "sway", "expr": "tender", "mood": ["dreamy"], "light": "golden", "weather": ["mist"]},
+               "ltx_cutaways": "some", "ltx_pacing": "long", "ltx_transition": "fade"},
+    "neon": {"board": {"expr": "brooding", "light": "neon", "weather": ["rain"],
+                       "place": "A city at night, wet streets, neon light reflected everywhere"},
+             "ltx_cutaways": "some", "ltx_pacing": "quick", "ltx_transition": "cut"},
+    "country": {"board": {"mood": ["peaceful"], "light": "golden", "weather": ["breeze"],
+                          "place": "Open countryside, fields and hills under a wide sky"},
+                "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "fade"},
+}
+
+# What the Storyboard's choices write, in the words the video model reads (storyboard.js writes the same).
+_LIGHT_TEXT = {"golden": "in warm golden-hour light", "day": "in clear daylight", "dawn": "in the soft light of dawn",
+               "dusk": "at dusk", "night": "at night, under moonlight", "neon": "lit by neon"}
+_WEATHER_TEXT = {"clear": "a clear sky", "breeze": "a gentle breeze", "mist": "drifting mist", "rain": "rain falling",
+                 "snow": "snow falling", "storm": "storm clouds gathering"}
+_FRAME_TEXT = {"close": "close framing", "waist": "waist-up framing", "mixed": "mixed framing"}
+_WHO_TEXT = {"place": "the place only, no people", "singer": "the singer too", "people": "other people"}
+
+
+def _listed(items: list[str]) -> str:
+    return "".join(items) if len(items) < 2 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def board_text(board: dict[str, Any], cues: list[str], instrumental: bool = False) -> str:
+    """The storyline text the Storyboard's choices write."""
+    b = clean_board(board or {"perf": "move"})
+    out = []
+    scene = b["place"].strip().rstrip(". ")
+    if b["light"]:
+        scene = f"{scene}, {_LIGHT_TEXT[b['light']]}" if scene else _LIGHT_TEXT[b["light"]].capitalize()
+    if b["weather"]:
+        falls = _listed([_WEATHER_TEXT[w] for w in b["weather"]])
+        scene = f"{scene}, with {falls}" if scene else f"With {falls}"
+    bits = [scene + "."] if scene else []
+    if b["mood"]:
+        bits.append(f"The mood is {_listed(b['mood'])}.")
+    if b["things"]:
+        bits.append(f"In the scene: {_listed(b['things'])}.")
+    if bits:
+        out.append(" ".join(bits))
+    if not instrumental:
+        if b["looks"].strip():
+            out.append(f"Singer: {b['looks'].strip().rstrip('.')}.")
+        out.append(f"Performance: {b['perf']}, {b['expr']}, {_FRAME_TEXT[b['frame']]}.")
+    out.append(f"Story shots: {_WHO_TEXT[b['who']]}.")
+    for cue in cues:
+        sec = b["sections"].get(cue) or {}
+        said = (sec.get("text") or "").strip().rstrip(". ")
+        if said:
+            out.append(f"{cue}{' new' if sec.get('new') else ''}: {said}.")
+    return "\n".join(out)
 
 
 def load_settings(take_id: str) -> dict[str, Any]:
@@ -677,14 +805,14 @@ SINGER_FACES = {
 
 
 def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, perf: str = "move",
-                  expr: str = "heartfelt", frame: str = "mixed", has_portrait: bool = False) -> str:
+                  expr: str = "heartfelt", frame: str = "mixed", has_portrait: bool = False, how: str = "") -> str:
     """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
-    of the performance and the section's energy (SINGER_MOVES); the words in quotes as LTX reads speech ("" leaves
-    them out). When `has_portrait` is True, respect the reference portrait's framing, identity and attire."""
+    of the performance and the section's energy (SINGER_MOVES); or as `how` says; the words in quotes as LTX
+    reads speech ("" leaves them out). When `has_portrait` is True, respect the reference portrait's framing, identity and attire."""
     who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
     sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
     ways = SINGER_MOVES.get(perf, SINGER_MOVES["move"])["full" if full else "calm"]
-    how = ways[move % len(ways)]
+    how = how.strip().rstrip(".") or ways[move % len(ways)]
     if has_portrait:
         opening = {
             "close": "Keeping the close framing of the reference image without zooming closer, the singer faces the camera.",
@@ -769,6 +897,38 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
     return f"{end} {tail} {WORLD_CONSISTENCY}".strip()
 
 
+# A still in an illustrated or animated world is asked for as one, not as a photograph.
+STYLIZED_RE = re.compile(r"\b(?:illustrat|animat|cartoon|comic|anime|cel[- ]shad|hand[- ]drawn|graphic novel|"
+                         r"paint(?:ing|erly)|watercolou?r|inked)", re.I)
+STILL_PEOPLE = {
+    "place": "There are no people in the frame.",
+    "singer": "If the singer appears in the shot, show them from behind, in silhouette, or from a wide distance "
+              "within the scene, never looking at the camera.",
+    "people": "Any people visible are seen from behind, in silhouette, at a distance, or close-up hands/feet, "
+              "never facing the camera.",
+}
+
+
+def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", mood: str = "") -> str:
+    """What the picture a scene opens on is drawn from: what it shows, in the video's shared world (its style, its
+    colours, who may be in it).  `mood`: the words sung there, where nothing says what the scene shows."""
+    world, body = sanitize_signage(world), sanitize_signage(what)
+    parts = ["Visual keyframe matching the exact illustration or animation art style of the shared world."
+             if STYLIZED_RE.search(f"{world} {body}") else
+             "Cinematic 35mm film still, realistic unretouched photography, natural depth of field.",
+             body if body.endswith((".", "!", "?")) else body + "."]
+    if world and world.lower() not in body.lower():
+        parts.append(f"Shared film look, palette and atmosphere: {world}.")
+    if mood:
+        parts.append(f'Visual mood inspired by the lyric: "{mood}".')
+    if who == "singer" and looks and PEOPLE_RE.search(body):
+        parts.append(f"If the singer appears, match their appearance and attire ({looks}) seen from behind or at a distance.")
+    parts.append(STILL_PEOPLE.get(who, "There are no people facing the camera."))
+    parts.append("Bare unlabeled architectural surfaces, plain unbranded walls and vehicles, abstract glowing light "
+                 "fixtures with clean blank surfaces and softly out-of-focus background.")
+    return " ".join(parts)
+
+
 # Match actual human/character references while avoiding false positives on architectural/atmospheric words
 # like "brick face", "clock face", "silhouette of the docked vessels", or "warped silhouette of the exterior gloom".
 PEOPLE_RE = re.compile(
@@ -844,8 +1004,6 @@ LTX_FILES = {
 LTX_SIZES = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
 LTX_FPS = 24
 LTX_CHAIN_OVERLAP = 9     # 1 + 8 frames (2 causal VAE latent chunks = 0.375 s) to preserve velocity across chained holds
-LTX_SEGMENT = 10.0        # seconds per run; a longer stretch is several, each starting from the last one's end
-LTX_NEGATIVE = "pc game, console game, video game, cartoon, childish, ugly"   # not "text": a cover's title is wanted
 
 
 def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> str:
@@ -979,6 +1137,20 @@ def _lyric_imagery_score(text: str) -> float:
     return max(-1.0, min(1.0, raw))
 
 
+def _all_away(take_id: str, pieces: list[dict[str, Any]], pacing: str,
+              rhythm_seed: int) -> tuple[set[int], set[int], set[int]]:
+    """A song with no singer shown: every sung shot is a scene, some of them carrying on from the one before."""
+    rng = random.Random(int(hashlib.sha1(f"{take_id}:all:{rhythm_seed}".encode()).hexdigest()[:12], 16))
+    chance = {"quick": 0.25, "balanced": 0.4, "long": 0.55}.get(pacing, 0.4)
+    away = {i for i, pc in enumerate(pieces) if pc["sung"]}
+    hold: set[int] = set()
+    for i in sorted(away):
+        if (i - 1) in away and (i - 1) not in hold and pieces[i]["section"] == pieces[i - 1]["section"] \
+                and rng.random() < chance:
+            hold.add(i)
+    return away, hold, set()
+
+
 def _plan_sung_rhythm(
     take_id: str,
     pieces: list[dict[str, Any]],
@@ -999,6 +1171,8 @@ def _plan_sung_rhythm(
          - Occasional 3-line cutaway arcs under balanced/long pacing.
          - Punchy 1-line single cuts interspersed so clip durations contrast noticeably across every section.
     """
+    if cutaways == "all":
+        return _all_away(take_id, pieces, pacing, rhythm_seed)
     if cutaways not in ("some", "many"):
         return set(), set(), set()
 
@@ -1193,10 +1367,16 @@ def _plan_sung_rhythm(
 def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length: float,
              lines: list[dict[str, Any]] | None = None,
              beats: dict[str, Any] | None = None,
-             chain_overlap: int = 1) -> list[dict[str, Any]]:
+             chain_overlap: int = 1, total: float | None = None) -> list[dict[str, Any]]:
     """The parts a video is made in: beat-locked cuts aligned to section downbeats (chorus, bridge, verse, solo,
     outro) and vocal phrase gaps, governed by `ltx_pacing` (quick/balanced/long), `ltx_transition` (zero-drift xfade
-    overlaps), and optional per-shot `ltx_overrides`."""
+    overlaps), and optional per-shot `ltx_overrides`.
+
+    With `total` (the song's length) a stretch of it, a clip or a preview, is cut out of the whole song's plan, so it
+    shows the shots the whole video would have there rather than ones planned for the stretch by itself."""
+    if total and (start > 0.01 or length < total - 0.01):
+        whole = ltx_plan(take_id, settings, sections, 0.0, total, lines, beats, chain_overlap)
+        return _stretch_of(whole, settings, start, length, lines or [], chain_overlap)
     base = ltx_prompt(take_id, settings, sections)
     _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
     lines = lines or []
@@ -1209,9 +1389,6 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     cutaways = cutaways if cutaways in CUTAWAYS else "none" if cutaways is False else "some"
     pacing = settings.get("ltx_pacing") if settings.get("ltx_pacing") in LTX_PACINGS else DEFAULTS["ltx_pacing"]
     min_shot, max_part = LTX_PACING_BOUNDS[pacing]
-    trans = settings.get("ltx_transition") if settings.get("ltx_transition") in LTX_TRANSITIONS else "cut"
-    trans_frames = LTX_TRANS_FRAMES.get(trans, 0)
-    overrides = settings.get("ltx_overrides") if isinstance(settings.get("ltx_overrides"), dict) else {}
     end = start + length
 
     # Section boundaries act as musical cut candidates on beat 1 (major shifts always, softer sections under quick/balanced).
@@ -1307,7 +1484,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         mid = (pc["at"] + pc["until"]) / 2
         pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
         pc["section_cue"] = section_cues[pc["section"]] if pc["section"] < len(section_cues) else ""
-    dcuts = settings.get("ltx_director_cuts") if isinstance(settings.get("ltx_director_cuts"), dict) else {}
+    overrides = settings.get("ltx_overrides") if isinstance(settings.get("ltx_overrides"), dict) else {}
+    edits = place_edits(overrides, pieces)
+    chosen = settings.get("ltx_director_cuts") if isinstance(settings.get("ltx_director_cuts"), dict) else {}
+    dcuts = {str(i): chosen[k] for i, k in place_edits(chosen, pieces).items()}
     rhythm_seed = int(settings.get("ltx_rhythm_seed") or 0)
     away, away_hold, singer_hold = _plan_sung_rhythm(
         take_id, pieces, full_sections, cutaways,
@@ -1318,7 +1498,6 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     story_rng = random.Random(int(hashlib.sha1(f"{take_id}:story:{rhythm_seed}".encode()).hexdigest()[:12], 16))
     has_portrait = bool(settings.get("ltx_singer"))
     parts: list[dict[str, Any]] = []
-    started = {"singer": False, "story": False}
     story_new: dict[str, Any] | None = None
     last_section, singer_fresh, singer_chain, story_chain, away_chain = None, True, 0, 0, 0
     max_story_chain = {"quick": 2, "balanced": 3, "long": 3}.get(pacing, 3)
@@ -1332,7 +1511,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if pc["cue_new"]:
             story_new = {"picture": pc["picture"]}
         camera = "away" if i in away else "singer" if sung else "story"
-        ov = overrides.get(str(i)) or {}
+        ov = overrides.get(edits.get(i, "")) or {}
         if ov.get("camera") in ("singer", "story", "away"):
             camera = ov["camera"]
         prev_camera = parts[-1]["camera"] if parts else None
@@ -1419,14 +1598,48 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if ov.get("prompt"):
             prompt = ov["prompt"]
             custom_prompt = True
-        started[camera] = True
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
                       "picture": picture if new else None, "sung": sung, "custom_prompt": custom_prompt,
-                      "section_cue": sec_cue, "singer_angle_idx": singer_angle_idx,
+                      "section_cue": sec_cue, "singer_angle_idx": singer_angle_idx, "edit": edits.get(i),
                       "director_cut": bool(str(i) in dcuts and cutaways in ("some", "many")),
                       "custom_hold": ov.get("hold") if isinstance(ov.get("hold"), bool) else None,
                       "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto"})
 
+    return _fit_frames(parts, settings, start, chain_overlap)
+
+
+def _stretch_of(whole: list[dict[str, Any]], settings: dict, start: float, length: float,
+                lines: list[dict[str, Any]], chain_overlap: int) -> list[dict[str, Any]]:
+    """A stretch of a whole song's plan as a plan of its own: its first shot opens afresh, on what the scene it
+    belongs to opened on, and a sliver of a shot at either end goes to its neighbour."""
+    end = start + length
+    inside = [i for i, p in enumerate(whole) if min(end, p["until"]) - max(start, p["at"]) > 0.01]
+    while len(inside) > 1 and min(end, whole[inside[0]]["until"]) - start < LTX_MIN_PART:
+        inside.pop(0)
+    while len(inside) > 1 and end - whole[inside[-1]]["at"] < LTX_MIN_PART:
+        inside.pop()
+    out = []
+    for i in inside:
+        p = dict(whole[i])
+        if not out:
+            head = i
+            while head > 0 and not whole[head]["new"]:
+                head -= 1
+            p.update(at=start, new=True, picture=whole[head]["picture"], singer_angle_idx=whole[head]["singer_angle_idx"])
+        if i == inside[-1]:
+            p["until"] = end
+        heard = sung_in(p["at"], p["until"], lines) if lines else ""
+        if heard and p["sung"] and heard != p["sung"] and not p["custom_prompt"]:
+            p["prompt"] = p["prompt"].replace(p["sung"], heard)
+            p["sung"] = heard
+        out.append(p)
+    return _fit_frames(out, settings, start, chain_overlap)
+
+
+def _fit_frames(parts: list[dict[str, Any]], settings: dict, start: float, chain_overlap: int) -> list[dict[str, Any]]:
+    """How many frames each shot is, and where it starts hearing the song."""
+    trans = settings.get("ltx_transition") if settings.get("ltx_transition") in LTX_TRANSITIONS else "cut"
+    trans_frames = LTX_TRANS_FRAMES.get(trans, 0)
     # Zero-drift frame math: every shot ends on the song's exact timeline. Scene cuts with xfade transitions render
     # `overlap` extra frames ahead of the cut, and chained continuations (new=False) render `chain_overlap` (9 frames
     # = 1+8 = 2 causal VAE latents) overlapping the previous clip's tail so LTX inherits exact object/camera velocity.
@@ -1514,6 +1727,14 @@ def _bounds(a: float, until: float, lines: list[dict[str, Any]],
             out.append(at)
         out.append(hi)
     return out
+
+
+def picture_missing(take_id: str, spec: Any) -> bool:
+    """Whether a picture chosen for a video is gone (deleted since), so that the cover stands in for it."""
+    s = str(spec or "").strip()
+    if s.startswith("u:"):
+        return artwork.pool_path(s[2:]) is None
+    return bool(artwork.HISTORY_ID_RE.match(s)) and not (artwork.history_dir(take_id) / f"{s}.png").is_file()
 
 
 def resolve_picture_spec(take_id: str, spec: Any) -> Path:
@@ -1607,36 +1828,73 @@ def ltx_sizes_for(fmt: str, quality: str = "standard") -> tuple[int, int]:
     return LTX_SIZES[fmt]
 
 
+def _ltx_common(g: dict, prompt: str, cond_name: str | None, image: str | None, tail_video: str | None) -> None:
+    """What both graphs start with: the prompt (encoded before, or here) and the picture or clip a shot opens on."""
+    if cond_name:
+        g["20"] = ("YeufonicLoadCond", {"name": cond_name})
+    else:
+        g["3"] = ("CLIPLoader", {"clip_name": LTX_FILES["text"], "type": "ltxv", "device": "default"})
+        g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
+    g["21"] = ("ConditioningZeroOut", {"conditioning": ["20", 0]})
+    g["22"] = ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)})
+    if tail_video or image:
+        g["10"] = ("YeufonicLoadClipFrames", {"name": tail_video}) if tail_video else ("LoadImage", {"image": image})
+        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+
+
+def _ltx_guider(video: list, audio: list) -> tuple[tuple[str, dict], tuple[str, dict]]:
+    """The joined picture and sound a pass works on, and its guider (at cfg 1, as the distilled model wants)."""
+    return (("LTXVConcatAVLatent", {"video_latent": video, "audio_latent": audio}),
+            ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
+                                   "video_cfg": 1.0, "audio_cfg": 1.0}))
+
+
+def _ltx_second_pass(g: dict, video: list, audio: list, opens_on_picture: bool, seed: int) -> list:
+    """The high-quality pass: the first pass's picture doubled in size, its first frames set to the picture again at
+    full size, and three refining steps.  Gives the finished latent."""
+    g["5"] = ("LatentUpscaleModelLoader", {"model_name": LTX_FILES["upscaler"]})
+    g["40"] = ("LTXVLatentUpsampler", {"samples": video, "upscale_model": ["5", 0], "vae": ["2", 0]})
+    if opens_on_picture:
+        g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
+                                             "strength": 1.0, "bypass": False})
+    g["42"], g["43"] = _ltx_guider(["41", 0] if opens_on_picture else ["40", 0], audio)
+    g["44"] = ("RandomNoise", {"noise_seed": seed + 1})
+    g["45"] = ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"})
+    g["46"] = ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
+                                         "sigmas": ["45", 0], "latent_image": ["42", 0]})
+    g["47"] = ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]})
+    return ["47", 0]
+
+
+def _ltx_finish(g: dict, video: list, name: str) -> dict[str, Any]:
+    g["48"] = ("VAEDecodeTiled", {"samples": video, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
+                                  "temporal_size": 64, "temporal_overlap": 16})
+    g["49"] = ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name})
+    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+
+
 def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: int, frames: int, seed: int, name: str,
-              strength: float = 0.68, enhance: bool = False, words_only: bool = False,
-              quality: str = "standard", cond_name: str | None = None,
-              guide_image: str | None = None, guide_strength: float = 0.85,
+              strength: float = 0.68, quality: str = "standard", cond_name: str | None = None,
               save_latent: str | None = None, tail_video: str | None = None) -> dict[str, Any]:
-    """LTX-2.5 from a picture (or multi-frame clip tail) and a stretch of audio.
+    """LTX-2.5 from a picture (or multi-frame clip tail) and a stretch of audio; from the words alone with neither.
     - `quality="standard"`: half-size Stage 1 + x2 latent upscaler + 3-step high-res Stage 2.
     - `quality="draft"`: Stage 1 only at (width, height) = half of LTX_SIZES (~3-4x faster, lowest GPU load);
       when `save_latent` is given, also writes the Stage-1 video + audio latents via YeufonicSaveLatent so the
       approved Draft can be upgraded 1-to-1 to High Quality with `ltx_upgrade_graph`.
     - `cond_name`: loads pre-encoded prompt conditioning via YeufonicLoadCond (zero text-encoder VRAM!).
     - `tail_video`: loads a 9-frame mp4 tail via YeufonicLoadClipFrames so chained continuations inherit exact
-      3D velocity and motion direction from the preceding clip instead of reversing from a single still frame.
-    - `guide_image`: attaches a clean visual reference latent at `latent_idx=-1` (before frame 0) via
-      LTXVAddLatentGuide and strips it with LTXVCropGuides."""
-    f = LTX_FILES
-    use_img = bool((image or tail_video) and not words_only)
-    use_guide = bool(use_img and guide_image)
+      3D velocity and motion direction from the preceding clip instead of reversing from a single still frame."""
+    on_picture = bool(image or tail_video)
     draft = quality in ("draft", "fast")
     s1_w, s1_h = (width, height) if draft else (width // 2, height // 2)
     g: dict[str, tuple[str, dict[str, Any]]] = {
-        "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
-        "2": ("VAELoader", {"vae_name": f["vae"]}),
-        "4": ("VAELoader", {"vae_name": f["audio_vae"]}),
+        "1": ("UNETLoader", {"unet_name": LTX_FILES["unet"], "weight_dtype": "default"}),
+        "2": ("VAELoader", {"vae_name": LTX_FILES["vae"]}),
+        "4": ("VAELoader", {"vae_name": LTX_FILES["audio_vae"]}),
         "12": ("LoadAudio", {"audio": audio}),
         "13": ("LTXVAudioVAEEncode", {"audio": ["12", 0], "audio_vae": ["4", 0]}),
         "14": ("SolidMask", {"value": 0.0, "width": s1_w, "height": s1_h}),
         "15": ("SetLatentNoiseMask", {"samples": ["13", 0], "mask": ["14", 0]}),
-        "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
-        "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
         "30": ("EmptyLTXVLatentVideo", {"width": s1_w, "height": s1_h, "length": frames, "batch_size": 1}),
         "34": ("RandomNoise", {"noise_seed": seed}),
         "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
@@ -1644,152 +1902,31 @@ def ltx_graph(image: str | None, audio: str, prompt: str, width: int, height: in
         "37": ("SamplerCustomAdvanced", {"noise": ["34", 0], "guider": ["33", 0], "sampler": ["35", 0],
                                          "sigmas": ["36", 0], "latent_image": ["32", 0]}),
         "38": ("LTXVSeparateAVLatent", {"av_latent": ["37", 0]}),
-        "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
-    if cond_name:
-        g["20"] = ("YeufonicLoadCond", {"name": cond_name})
-    else:
-        g["3"] = ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"})
-        g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
-
-    if use_img:
-        if tail_video:
-            g["10"] = ("YeufonicLoadClipFrames", {"name": tail_video})
-        else:
-            g["10"] = ("LoadImage", {"image": image})
-        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
+    _ltx_common(g, prompt, cond_name, image, tail_video)
+    if on_picture:
         g["31"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["30", 0],
                                              "strength": strength, "bypass": False})
-
-    if use_guide:
-        g["g0"] = ("LoadImage", {"image": guide_image})
-        g["g1"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": s1_w, "height": s1_h, "crop": "center"})
-        g["g2"] = ("LTXVPreprocess", {"image": ["g1", 0], "img_compression": 18})
-        g["g3"] = ("VAEEncode", {"pixels": ["g2", 0], "vae": ["2", 0]})
-        g["ga1"] = ("LTXVAddLatentGuide", {
-            "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
-            "latent": ["31", 0], "guiding_latent": ["g3", 0],
-            "latent_idx": -1, "strength": float(guide_strength),
-        })
-        g["32"] = ("LTXVConcatAVLatent", {"video_latent": ["ga1", 2], "audio_latent": ["15", 0]})
-        g["33"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga1", 0], "negative": ["ga1", 1],
-                                         "video_cfg": 1.0, "audio_cfg": 1.0})
-        g["gc1"] = ("LTXVCropGuides", {"positive": ["ga1", 0], "negative": ["ga1", 1], "latent": ["38", 0]})
-        s1_video_out = ["gc1", 2]
-    else:
-        g["32"] = ("LTXVConcatAVLatent", {"video_latent": ["31", 0] if use_img else ["30", 0], "audio_latent": ["15", 0]})
-        g["33"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                         "video_cfg": 1.0, "audio_cfg": 1.0})
-        s1_video_out = ["38", 0]
-
-    if draft:
-        if save_latent:
-            g["50"] = ("YeufonicSaveLatent", {
-                "video_latent": s1_video_out,
-                "audio_latent": ["38", 1],
-                "name": save_latent,
-            })
-        g["48"] = ("VAEDecodeTiled", {"samples": s1_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
-                                      "temporal_size": 64, "temporal_overlap": 16})
-    else:
-        g["5"] = ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]})
-        g["40"] = ("LTXVLatentUpsampler", {"samples": s1_video_out, "upscale_model": ["5", 0], "vae": ["2", 0]})
-        if use_img:
-            g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
-                                                 "strength": 1.0, "bypass": False})
-        if use_guide:
-            g["g4"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"})
-            g["g5"] = ("LTXVPreprocess", {"image": ["g4", 0], "img_compression": 18})
-            g["g6"] = ("VAEEncode", {"pixels": ["g5", 0], "vae": ["2", 0]})
-            g["ga2"] = ("LTXVAddLatentGuide", {
-                "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
-                "latent": ["41", 0], "guiding_latent": ["g6", 0],
-                "latent_idx": -1, "strength": min(0.80, float(guide_strength)),
-            })
-            g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["ga2", 2], "audio_latent": ["38", 1]})
-            g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga2", 0], "negative": ["ga2", 1],
-                                             "video_cfg": 1.0, "audio_cfg": 1.0})
-            g["gc2"] = ("LTXVCropGuides", {"positive": ["ga2", 0], "negative": ["ga2", 1], "latent": ["47", 0]})
-            s2_video_out = ["gc2", 2]
-        else:
-            g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["38", 1]})
-            g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                             "video_cfg": 1.0, "audio_cfg": 1.0})
-            s2_video_out = ["47", 0]
-        g["44"] = ("RandomNoise", {"noise_seed": seed + 1})
-        g["45"] = ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"})
-        g["46"] = ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
-                                             "sigmas": ["45", 0], "latent_image": ["42", 0]})
-        g["47"] = ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]})
-        g["48"] = ("VAEDecodeTiled", {"samples": s2_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
-                                      "temporal_size": 64, "temporal_overlap": 16})
-    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+    g["32"], g["33"] = _ltx_guider(["31", 0] if on_picture else ["30", 0], ["15", 0])
+    if not draft:
+        return _ltx_finish(g, _ltx_second_pass(g, ["38", 0], ["38", 1], on_picture, seed), name)
+    if save_latent:
+        g["50"] = ("YeufonicSaveLatent", {"video_latent": ["38", 0], "audio_latent": ["38", 1], "name": save_latent})
+    return _ltx_finish(g, ["38", 0], name)
 
 
-def ltx_upgrade_graph(latent_file: str, image: str | None, prompt: str, width: int, height: int, seed: int, name: str,
-                      words_only: bool = False, cond_name: str | None = None,
-                      guide_image: str | None = None, guide_strength: float = 0.85,
-                      tail_video: str | None = None) -> dict[str, Any]:
-    """Stage-2-only LTX-2.5 upgrade graph: loads a shot's saved Stage-1 video + audio latents from `latent_file`,
-    applies the x2 spatial latent upscaler, anchors the crisp full-resolution starting frame (or 9-frame tail) and
-    optional portrait guide, runs the 3 high-res refining steps, and decodes the 768p clip without re-running Stage 1."""
-    f = LTX_FILES
-    use_img = bool((image or tail_video) and not words_only)
-    use_guide = bool(use_img and guide_image)
+def ltx_upgrade_graph(latent_file: str, image: str | None, prompt: str, seed: int, name: str,
+                      cond_name: str | None = None, tail_video: str | None = None) -> dict[str, Any]:
+    """Stage-2-only LTX-2.5 upgrade graph: loads a shot's saved Stage-1 video + audio latents from `latent_file` and
+    runs the high-quality pass on them, without re-running Stage 1."""
     g: dict[str, tuple[str, dict[str, Any]]] = {
-        "1": ("UNETLoader", {"unet_name": f["unet"], "weight_dtype": "default"}),
-        "2": ("VAELoader", {"vae_name": f["vae"]}),
-        "5": ("LatentUpscaleModelLoader", {"model_name": f["upscaler"]}),
+        "1": ("UNETLoader", {"unet_name": LTX_FILES["unet"], "weight_dtype": "default"}),
+        "2": ("VAELoader", {"vae_name": LTX_FILES["vae"]}),
         "6": ("YeufonicLoadLatent", {"name": latent_file}),
-        "21": ("ConditioningZeroOut", {"conditioning": ["20", 0]}),
-        "22": ("LTXVConditioning", {"positive": ["20", 0], "negative": ["21", 0], "frame_rate": float(LTX_FPS)}),
         "35": ("KSamplerSelect", {"sampler_name": "euler_ancestral"}),
-        "40": ("LTXVLatentUpsampler", {"samples": ["6", 0], "upscale_model": ["5", 0], "vae": ["2", 0]}),
-        "44": ("RandomNoise", {"noise_seed": seed + 1}),
-        "45": ("ManualSigmas", {"sigmas": "0.85, 0.7250, 0.4219, 0.0"}),
-        "46": ("SamplerCustomAdvanced", {"noise": ["44", 0], "guider": ["43", 0], "sampler": ["35", 0],
-                                         "sigmas": ["45", 0], "latent_image": ["42", 0]}),
-        "47": ("LTXVSeparateAVLatent", {"av_latent": ["46", 0]}),
-        "49": ("YeufonicSaveClip", {"images": ["48", 0], "fps": float(LTX_FPS), "name": name}),
     }
-    if cond_name:
-        g["20"] = ("YeufonicLoadCond", {"name": cond_name})
-    else:
-        g["3"] = ("CLIPLoader", {"clip_name": f["text"], "type": "ltxv", "device": "default"})
-        g["20"] = ("CLIPTextEncode", {"text": prompt, "clip": ["3", 0]})
-
-    if use_img:
-        if tail_video:
-            g["10"] = ("YeufonicLoadClipFrames", {"name": tail_video})
-        else:
-            g["10"] = ("LoadImage", {"image": image})
-        g["11"] = ("LTXVPreprocess", {"image": ["10", 0], "img_compression": 18})
-        g["41"] = ("LTXVImgToVideoInplace", {"vae": ["2", 0], "image": ["11", 0], "latent": ["40", 0],
-                                             "strength": 1.0, "bypass": False})
-
-    if use_guide:
-        g["g0"] = ("LoadImage", {"image": guide_image})
-        g["g4"] = ("ImageScale", {"image": ["g0", 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "center"})
-        g["g5"] = ("LTXVPreprocess", {"image": ["g4", 0], "img_compression": 18})
-        g["g6"] = ("VAEEncode", {"pixels": ["g5", 0], "vae": ["2", 0]})
-        g["ga2"] = ("LTXVAddLatentGuide", {
-            "positive": ["22", 0], "negative": ["22", 1], "vae": ["2", 0],
-            "latent": ["41", 0], "guiding_latent": ["g6", 0],
-            "latent_idx": -1, "strength": min(0.80, float(guide_strength)),
-        })
-        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["ga2", 2], "audio_latent": ["6", 1]})
-        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["ga2", 0], "negative": ["ga2", 1],
-                                         "video_cfg": 1.0, "audio_cfg": 1.0})
-        g["gc2"] = ("LTXVCropGuides", {"positive": ["ga2", 0], "negative": ["ga2", 1], "latent": ["47", 0]})
-        s2_video_out = ["gc2", 2]
-    else:
-        g["42"] = ("LTXVConcatAVLatent", {"video_latent": ["41", 0] if use_img else ["40", 0], "audio_latent": ["6", 1]})
-        g["43"] = ("LTXVDualCFGGuider", {"model": ["1", 0], "positive": ["22", 0], "negative": ["22", 1],
-                                         "video_cfg": 1.0, "audio_cfg": 1.0})
-        s2_video_out = ["47", 0]
-    g["48"] = ("VAEDecodeTiled", {"samples": s2_video_out, "vae": ["2", 0], "tile_size": 512, "overlap": 64,
-                                  "temporal_size": 64, "temporal_overlap": 16})
-    return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
+    _ltx_common(g, prompt, cond_name, image, tail_video)
+    return _ltx_finish(g, _ltx_second_pass(g, ["6", 0], ["6", 1], bool(image or tail_video), seed), name)
 
 
 def ltx_start(take: dict, job: dict, total: float, lines: list[dict[str, Any]] | None = None,
@@ -1821,6 +1958,15 @@ def render_name(fmt: str, length: str) -> str:
     return f"{fmt}-{length}"
 
 
+def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
+    """The settings a video of this engine is made from: the other engine's, the quality (an upgrade changes it) and
+    how the storyline came to be written do not make a video out of date."""
+    full = clean_settings(settings)
+    ltx = full["engine"] == "ltx"
+    apart = {"ltx_quality", "ltx_hand", "ltx_board"}
+    return {k: v for k, v in full.items() if k.startswith("ltx_") == ltx and k not in apart}
+
+
 def renders(take_id: str) -> list[dict[str, Any]]:
     """The videos kept for this take, newest first, each with what it was made from."""
     out = []
@@ -1839,13 +1985,13 @@ def renders(take_id: str) -> list[dict[str, Any]]:
         st = mp4.stat()
         eng_q = (meta.get("engine") or {}).get("quality")
         render_q = "draft" if eng_q in ("draft", "fast") else eng_q
-        cur_cmp = {k: v for k, v in current.items() if k != "ltx_quality"}
-        meta_s = meta.get("settings")
-        meta_cmp = {k: v for k, v in meta_s.items() if k != "ltx_quality"} if isinstance(meta_s, dict) else meta_s
+        made_with = meta.get("settings")
+        same = isinstance(made_with, dict) and _made_from(made_with) == _made_from(
+            {**current, "engine": made_with.get("engine")})
         out.append({"name": mp4.stem, "format": meta.get("format"), "length": meta.get("length"),
                     "seconds": meta.get("seconds"), "start": meta.get("start"), "bytes": st.st_size,
                     "made": int(st.st_mtime), "v": st.st_mtime_ns, "quality": render_q,
-                    "stale_picture": meta.get("stamp") != stamp, "stale_settings": meta_cmp != cur_cmp})
+                    "stale_picture": meta.get("stamp") != stamp, "stale_settings": not same})
     out.sort(key=lambda r: r["made"], reverse=True)
     return out
 
@@ -1925,12 +2071,235 @@ def save_parts_plan(take_id: str, name: str, data: dict[str, Any]) -> Path:
 def delete_parts(take_id: str, name: str) -> bool:
     if not RENDER_NAME_RE.match(name):
         return False
-    import shutil
     d = parts_dir(take_id, name)
     if d.is_dir():
         shutil.rmtree(d, ignore_errors=True)
         return True
     return False
+
+
+# ---- earlier versions: a new video sets the last one of its shape aside whole, shots and all
+
+KEEP_VERSIONS = 3
+VERSION_ID_RE = re.compile(r"^\d{8}-\d{6}(?:-\d{1,3})?$")
+
+
+def versions_dir(take_id: str, name: str) -> Path:
+    return folder(take_id) / "versions" / name
+
+
+def film_of(take_id: str, name: str) -> str | None:
+    """Which set of shots the video on disk was joined from (join gives each its own mark); None for a moving
+    picture or a video from before the marks."""
+    try:
+        meta = json.loads((folder(take_id) / f"{name}.json").read_text(encoding="utf-8"))
+        return (meta.get("engine") or {}).get("film") or None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def is_joined(take_id: str, name: str, plan: dict[str, Any]) -> bool:
+    """Whether the video on disk is these shots, joined."""
+    mp4 = folder(take_id) / f"{name}.mp4"
+    if not mp4.is_file():
+        return False
+    if "film" in plan:
+        return bool(plan["film"]) and plan["film"] == film_of(take_id, name)
+    return True     # both from before the marks
+
+
+def keep_version(take_id: str, name: str, spare: str | None = None) -> str | None:
+    """Set these shots aside (with the video they were joined into) to make room for new ones; shots of which none
+    was made are let go.  The oldest beyond KEEP_VERSIONS goes, but never `spare`."""
+    plan = load_parts_plan(take_id, name)
+    d = parts_dir(take_id, name)
+    if not plan or not any(p.get("done") and (d / (p.get("clip") or "")).is_file() for p in plan["parts"]):
+        delete_parts(take_id, name)
+        return None
+    root = versions_dir(take_id, name)
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    vid, n = stamp, 1
+    while (root / vid).exists():
+        n += 1
+        vid = f"{stamp}-{n}"
+    dest = root / vid
+    dest.mkdir()
+    if is_joined(take_id, name, plan):
+        for suffix in (".mp4", ".json"):
+            src = folder(take_id) / f"{name}{suffix}"
+            if src.is_file():
+                try:
+                    os.link(src, dest / f"video{suffix}")
+                except OSError:
+                    shutil.copy2(src, dest / f"video{suffix}")
+    d.replace(dest / "parts")
+    kept = sorted((p for p in root.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)), key=lambda p: p.name)
+    for old in [p for p in kept if p.name not in (spare, vid)][:max(0, len(kept) - KEEP_VERSIONS)]:
+        log.info("An earlier version of take %s's %s video (%s) makes room: %d are kept", take_id, name, old.name,
+                 KEEP_VERSIONS)
+        shutil.rmtree(old, ignore_errors=True)
+    return vid
+
+
+def versions(take_id: str) -> dict[str, list[dict[str, Any]]]:
+    """The videos set aside, by shape and length, newest first."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    root = folder(take_id) / "versions"
+    if not root.is_dir():
+        return out
+    for sub in sorted(root.iterdir()):
+        if not sub.is_dir() or not RENDER_NAME_RE.match(sub.name):
+            continue
+        for d in sorted((p for p in sub.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)),
+                        key=lambda p: p.name, reverse=True):
+            try:
+                plan = json.loads((d / "parts" / "plan.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            shots = plan.get("parts") or []
+            video = d / "video.mp4"
+            out.setdefault(sub.name, []).append({
+                "id": d.name, "made": int(plan.get("updated") or d.stat().st_mtime), "shots": len(shots),
+                "done": sum(1 for p in shots if p.get("done")), "quality": plan.get("quality") or "standard",
+                "has_video": video.is_file(), "v": video.stat().st_mtime_ns if video.is_file() else 0})
+    return out
+
+
+def version_video(take_id: str, name: str, vid: str) -> Path | None:
+    if not RENDER_NAME_RE.match(name) or not VERSION_ID_RE.match(vid):
+        return None
+    p = versions_dir(take_id, name) / vid / "video.mp4"
+    return p if p.is_file() else None
+
+
+def restore_version(take_id: str, name: str, vid: str) -> bool:
+    """Bring an earlier version back; the one it replaces is set aside in its turn."""
+    if not RENDER_NAME_RE.match(name) or not VERSION_ID_RE.match(vid):
+        return False
+    src = versions_dir(take_id, name) / vid
+    if not (src / "parts" / "plan.json").is_file():
+        return False
+    keep_version(take_id, name, spare=vid)
+    parts_dir(take_id, name).parent.mkdir(parents=True, exist_ok=True)
+    (src / "parts").replace(parts_dir(take_id, name))
+    for suffix in (".mp4", ".json"):
+        if (src / f"video{suffix}").is_file():
+            (src / f"video{suffix}").replace(folder(take_id) / f"{name}{suffix}")
+    shutil.rmtree(src, ignore_errors=True)
+    return True
+
+
+def delete_version(take_id: str, name: str, vid: str) -> bool:
+    if not RENDER_NAME_RE.match(name) or not VERSION_ID_RE.match(vid):
+        return False
+    d = versions_dir(take_id, name) / vid
+    if not d.is_dir():
+        return False
+    shutil.rmtree(d, ignore_errors=True)
+    return True
+
+
+# ---- attempts: a shot made again keeps what it was, to go back to
+
+KEEP_ATTEMPTS = 4
+_ATTEMPT_WORDS = ("prompt", "shot_text", "enhanced", "custom_prompt", "shot_directed", "seed", "quality", "camera",
+                  "picture", "new", "trim", "singer_angle_idx", "transition", "opened")
+
+
+def _shot_files(part: dict[str, Any], idx: int) -> dict[str, str]:
+    """A shot's files, by what each is."""
+    out = {"clip": part.get("clip") or f"p{idx:03d}.mp4", "end_frame": part.get("end_frame") or f"p{idx:03d}-end.png",
+           "thumb": part.get("thumb") or f"p{idx:03d}.jpg", "latent": part.get("latent") or f"p{idx:03d}-s1.pt",
+           "play": f"p{idx:03d}-play.mp4", "still": f"p{idx:03d}-kf.png"}
+    return out
+
+
+def set_aside(d: Path, part: dict[str, Any], idx: int, batch: str) -> None:
+    """Move a finished shot out of the way as an attempt.  `batch` names the attempts set aside together: shots that
+    carry on from one another go back together."""
+    n = part["tries"] = int(part.get("tries") or 0) + 1
+    held = {}
+    for what, name in _shot_files(part, idx).items():
+        src = d / name
+        if src.is_file():
+            held[what] = f"p{idx:03d}-a{n}{src.suffix if what in ('clip', 'latent', 'thumb') else '-' + what + src.suffix}"
+            if what == "still":
+                shutil.copy2(src, d / held[what])      # the shot made next may open on the same still
+            else:
+                src.replace(d / held[what])
+    part["attempts"] = [*(part.get("attempts") or []), {
+        "n": n, "batch": batch, "made": time.time(), "files": held,
+        "was": {k: part[k] for k in _ATTEMPT_WORDS if k in part}}]
+    part["done"] = False
+    while len(part["attempts"]) > KEEP_ATTEMPTS:
+        for name in part["attempts"].pop(0)["files"].values():
+            (d / name).unlink(missing_ok=True)
+
+
+def bring_back(d: Path, part: dict[str, Any], idx: int, n: int, batch: str | None = None) -> bool:
+    """Put attempt n back as the shot, taking it off the list.  With `batch`, the shot it replaces is set aside in its
+    turn; without, that is let go."""
+    hit = next((a for a in part.get("attempts") or [] if a["n"] == n), None)
+    if not hit or not (d / (hit["files"].get("clip") or "?")).is_file():
+        return False
+    part["attempts"] = [a for a in part["attempts"] if a["n"] != n]
+    if batch and part.get("done"):
+        set_aside(d, part, idx, batch)
+    names = _shot_files(part, idx)
+    for what, name in names.items():
+        held = hit["files"].get(what)
+        if held and (d / held).is_file():
+            (d / held).replace(d / name)
+        elif what != "still":
+            (d / name).unlink(missing_ok=True)      # nothing of the shot it replaces is left behind
+    for k in _ATTEMPT_WORDS:
+        part.pop(k, None)
+    part.update(hit["was"])
+    part["done"] = True
+    return True
+
+
+def linked_after(plan: list[dict[str, Any]], idx: int) -> list[int]:
+    """The shots that carry straight on from this one, which a new version of it would leave behind."""
+    out = []
+    for j in range(idx + 1, len(plan)):
+        if plan[j].get("new", True):
+            break
+        out.append(j)
+    return out
+
+
+def shot_picture(take_id: str, name: str, idx: int) -> Path | None:
+    """The picture a shot opens on, for the page to show before the shot is made; None where it has none of its own
+    (it carries on from the shot before, or is made from its words)."""
+    data = load_parts_plan(take_id, name)
+    if not data or not 0 <= idx < len(data["parts"]):
+        return None
+    part = data["parts"][idx]
+    return picture_of(take_id, data, part) if part.get("new", True) else None
+
+
+def picture_of(take_id: str, plan: dict[str, Any], part: dict[str, Any]) -> Path | None:
+    spec = part.get("picture")
+    if spec == "none":
+        return None
+    d = parts_dir(take_id, plan.get("name") or "")
+    if isinstance(spec, str) and spec.startswith("part:"):
+        p = d / Path(spec[5:]).name
+        return p if p.is_file() else None
+    kept = (plan.get("pictures") or {}).get(picture_key(part))
+    if kept and (d / Path(kept).name).is_file():
+        return d / Path(kept).name
+    return None
+
+
+def picture_key(part: dict[str, Any]) -> str:
+    """The name a plan keeps a shot's opening picture under."""
+    spec = part.get("picture")
+    if spec == "singer":
+        return f"singer:{int(part.get('singer_angle_idx') or 0)}"
+    return "cover" if spec in (None, "") else str(spec)
 
 
 def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
@@ -1970,8 +2339,15 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "new": bool(p.get("new")),
             "sung": p.get("sung") or "",
             "prompt": p.get("prompt") or "",
-            "enhanced": p.get("enhanced") or "",
+            "text": p.get("shot_text") or "",
+            "custom": bool(p.get("custom_prompt")),
             "done": is_done,
+            "linked": linked_after(data["parts"], idx),
+            "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),
+            "attempts": [{"n": a["n"], "made": int(a.get("made") or 0), "camera": (a.get("was") or {}).get("camera"),
+                          "with": sum(1 for q in data["parts"] for b in q.get("attempts") or []
+                                      if b["batch"] == a["batch"])}
+                         for a in p.get("attempts") or []],
             "quality": part_q,
             "has_clip": has_clip,
             "has_thumb": has_thumb,
@@ -1979,7 +2355,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "v": clip_path.stat().st_mtime_ns if has_clip else 0,
         })
     total = len(items)
-    mp4_exists = (folder(take_id) / f"{name}.mp4").is_file()
+    joined = is_joined(take_id, name, data)
+    prepared = bool(data.get("prepared"))
     can_upgrade = total > 0 and done_count == total and (plan_q == "draft" or upgrading) and hq_done < total
     return {
         "name": name,
@@ -1990,8 +2367,11 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "done": done_count,
         "hq_done": hq_done,
         "total": total,
-        "complete": total > 0 and done_count == total and mp4_exists,
-        "resumable": total > 0 and done_count > 0 and not (done_count == total and mp4_exists),
+        "complete": total > 0 and done_count == total and joined,
+        "resumable": total > 0 and not (done_count == total and joined),
+        # planned, its scenes drawn, waiting to be looked over before any of it is made
+        "prepared": prepared and done_count == 0,
+        "notices": data.get("notices") or [],
         "can_upgrade": can_upgrade,
         "upgrading": upgrading,
         "has_latents": total > 0 and latents_ready == total,
@@ -2018,53 +2398,62 @@ def all_parts_states(take_id: str) -> dict[str, dict[str, Any]]:
     return out
 
 
-def estimate_ltx(parts_count: int, quality: str = "standard", enhance: bool = False,
-                 cond_cached: bool = False) -> dict[str, int]:
-    """Rough render-time estimate in seconds calibrated for a 16 GB GPU."""
-    n = max(0, int(parts_count))
-    if quality in ("draft", "fast"):
-        lo_per, hi_per = (15, 22) if cond_cached else (28, 38)
-    elif quality == "upgrade":
-        lo_per, hi_per = (32, 44) if cond_cached else (45, 58)
-    else:
-        lo_per, hi_per = (46, 62) if cond_cached else (65, 82)
-    extra = (20 if cond_cached and n > 1 else 0) + (n * 3 if enhance else 0)
-    return {"parts": n, "seconds_low": n * lo_per + extra, "seconds_high": n * hi_per + extra}
+def shot_seconds_known(quality: str) -> float | None:
+    """How long this computer has taken to make ten seconds of video at this quality ("draft", "standard" or
+    "upgrade"), from the shots made so far; None before the first."""
+    try:
+        return float(get_setting(f"avg_video_{quality}_seconds") or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def estimate_ltx(plan: list[dict[str, Any]], quality: str = "standard") -> dict[str, Any]:
+    """How many shots, and about how long they take here, learnt from the shots made before; no time until one has
+    been."""
+    known = shot_seconds_known("draft" if quality in ("draft", "fast") else quality)
+    out: dict[str, Any] = {"parts": len(plan)}
+    if known and plan:
+        whole = sum(int(p.get("frames") or 0) for p in plan) / LTX_FPS / 10 * known
+        out.update(seconds_low=round(whole * 0.85), seconds_high=round(whole * 1.25))
+    return out
 
 
 def forget_take(take_id: str) -> None:
     """A take deleted for good takes its animations with it."""
-    import shutil
     shutil.rmtree(folder(take_id), ignore_errors=True)
 
 
 # ------------------------------------------------------------------------------------------------ jobs
 
 def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
-            settings: dict, resume: bool = False, reroll_name: str | None = None,
-            reroll_index: int | None = None, reroll_prompt: str | None = None,
-            shot_seconds: float | None = None, upgrade_name: str | None = None) -> dict[str, Any]:
+            settings: dict, resume: bool = False, shot_seconds: float | None = None, upgrade_name: str | None = None, **more: Any) -> dict[str, Any]:
+    """A job for the GPU lane.  `more`: `prepare` (plan a video and draw its scenes, but make none of it), `quick`
+    (write the story first), `edit` (a change to one shot of a saved plan), and `work`, for a job that is not a video:
+    what to run, given the job."""
     now = time.time()
     for jid, old in list(JOBS.items()):
         if old.get("finished") and now - old["finished"] > JOB_KEEP:
             JOBS.pop(jid, None)
     job = {"id": uuid.uuid4().hex[:12], "take_id": take_id, "preview": preview, "format": fmt, "length": length,
            "clip_seconds": clip_seconds, "shot_seconds": shot_seconds, "start": start, "settings": settings,
-           "resume": bool(resume), "reroll_name": reroll_name, "reroll_index": reroll_index,
-           "reroll_prompt": reroll_prompt, "upgrade_name": upgrade_name, "state": "queued", "progress": 0.0,
-           "error": None, "created": now, "finished": None, "result": None}
+           "resume": bool(resume), "upgrade_name": upgrade_name, "state": "queued", "progress": 0.0,
+           "error": None, "created": now, "finished": None, "result": None, **more}
     JOBS[job["id"]] = job
     return job
 
 
 def job_for(take_id: str) -> dict[str, Any] | None:
-    """The take's newest job that is waiting or running, else its newest finished one."""
+    """The take's job that is running, else its newest waiting one, else its newest finished one."""
     mine = [j for j in JOBS.values() if j["take_id"] == take_id]
     if not mine:
         return None
     live = [j for j in mine if j["state"] in ("queued", "running")]
-    pick = max(live or mine, key=lambda j: j["created"])
-    return {k: v for k, v in pick.items() if k != "settings"}
+    pick = max(live or mine, key=lambda j: (j["state"] == "running", j["created"]))
+    return public_job(pick)
+
+
+def public_job(job: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in job.items() if k not in ("settings", "work", "quick", "span", "spans", "notices")}
 
 
 def busy(take_id: str) -> bool:

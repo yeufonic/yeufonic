@@ -4,9 +4,30 @@ import json
 import subprocess
 import time
 
-from app import animation, artwork, jobs
+from app import animation, artwork, jobs, video
 
 from conftest import make_take, tone
+
+
+def finish(response):
+    """Run the job a Storyboard request started, as the GPU lane would, and give its result."""
+    import asyncio
+    assert response.status_code == 200, response.text
+    job = response.json()["job"]
+    asyncio.run(jobs.run_animation(job["id"]))
+    done = animation.JOBS[job["id"]]
+    assert done["state"] == "done", done["error"]
+    return done["result"]
+
+
+def film_of(take, state, settings, job, folder):
+    """Direct a plan's scenes, as a video job does before its first shot."""
+    import asyncio
+    job.update(take_id=take["id"], settings=settings, spans=video.MAKING)
+    film = video.Film(job, dict(take), folder / "a.flac", folder, "landscape-full", {**state, "settings": settings})
+    state.update(film.state)
+    film.state = state
+    asyncio.run(film.direct())
 
 SCORE = """X:1
 T:
@@ -181,7 +202,7 @@ def test_concat_ltx_clips_joins_chained_shots_and_xfade_transitions(tmp_path):
     ]
     expected_frames = 49 + 48 + 49 - 12 + 49 - 12 + 48
     out = tmp_path / "silent.mp4"
-    jobs._concat_ltx_clips(clips, plan, 128, 72, expected_frames / 24.0, out)
+    video.join_clips(clips, plan, 128, 72, expected_frames / 24.0, out)
     assert out.is_file() and out.stat().st_size > 0
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
@@ -250,48 +271,31 @@ def test_ltx_plan_cutaways_cap_consecutive_singer_shots_and_open_chorus_on_singe
     assert not any(p["camera"] == "away" for p in plan_none)
 
 
-def test_ltx_graph_wires_latent_guide_and_crop_in_standard_draft_and_upgrade_modes():
-    g_std = animation.ltx_graph("start.png", "a.wav", "prompt", 768, 768, 121, 7, "clip",
-                                strength=0.85, quality="standard", guide_image="portrait.png")
-    assert g_std["ga1"]["class_type"] == "LTXVAddLatentGuide"
-    assert g_std["ga1"]["inputs"]["latent_idx"] == -1
-    assert g_std["gc1"]["class_type"] == "LTXVCropGuides"
-    assert g_std["40"]["inputs"]["samples"] == ["gc1", 2]
-    assert g_std["ga2"]["class_type"] == "LTXVAddLatentGuide"
-    assert g_std["ga2"]["inputs"]["latent_idx"] == -1
-    assert g_std["gc2"]["class_type"] == "LTXVCropGuides"
-    assert g_std["48"]["inputs"]["samples"] == ["gc2", 2]
+def test_ltx_graph_in_standard_draft_and_upgrade_modes():
+    std = animation.ltx_graph("start.png", "a.wav", "prompt", 768, 768, 121, 7, "clip", strength=0.85)
+    assert std["32"]["inputs"]["video_latent"] == ["31", 0] and std["31"]["inputs"]["strength"] == 0.85
+    assert std["40"]["inputs"]["samples"] == ["38", 0] and std["42"]["inputs"]["video_latent"] == ["41", 0]
+    assert std["48"]["inputs"]["samples"] == ["47", 0] and std["30"]["inputs"]["width"] == 384
 
     assert animation.ltx_sizes_for("square", "draft") == (384, 384)
     assert animation.ltx_sizes_for("landscape", "draft") == (512, 288)
     assert animation.ltx_sizes_for("vertical", "draft") == (288, 512)
     assert animation.clean_settings({"ltx_quality": "fast"})["ltx_quality"] == "draft"
 
-    g_draft = animation.ltx_graph("start.png", "a.wav", "prompt", 384, 384, 121, 7, "clip",
-                                  strength=0.85, quality="draft", guide_image="portrait.png",
-                                  save_latent="ltx-tok-0-s1")
-    assert g_draft["ga1"]["class_type"] == "LTXVAddLatentGuide"
-    assert g_draft["gc1"]["class_type"] == "LTXVCropGuides"
-    assert g_draft["48"]["inputs"]["samples"] == ["gc1", 2]
-    assert g_draft["50"]["class_type"] == "YeufonicSaveLatent"
-    assert g_draft["50"]["inputs"]["video_latent"] == ["gc1", 2]
-    assert g_draft["50"]["inputs"]["audio_latent"] == ["38", 1]
-    assert g_draft["50"]["inputs"]["name"] == "ltx-tok-0-s1"
-    assert "40" not in g_draft and "ga2" not in g_draft
+    draft = animation.ltx_graph("start.png", "a.wav", "prompt", 384, 384, 121, 7, "clip", quality="draft",
+                                save_latent="ltx-tok-0-s1")
+    assert draft["50"]["class_type"] == "YeufonicSaveLatent"
+    assert draft["50"]["inputs"] == {"video_latent": ["38", 0], "audio_latent": ["38", 1], "name": "ltx-tok-0-s1"}
+    assert draft["48"]["inputs"]["samples"] == ["38", 0] and "40" not in draft and "41" not in draft
 
-    g_up = animation.ltx_upgrade_graph("ltx-tok-0-s1.pt", "start.png", "prompt", 768, 768, 7, "clip-hq",
-                                       cond_name="c-tok-0", guide_image="portrait.png")
-    assert g_up["6"]["class_type"] == "YeufonicLoadLatent"
-    assert g_up["6"]["inputs"]["name"] == "ltx-tok-0-s1.pt"
-    assert g_up["20"]["class_type"] == "YeufonicLoadCond"
-    assert g_up["40"]["class_type"] == "LTXVLatentUpsampler"
-    assert g_up["40"]["inputs"]["samples"] == ["6", 0]
-    assert g_up["41"]["inputs"]["strength"] == 1.0
-    assert g_up["ga2"]["class_type"] == "LTXVAddLatentGuide"
-    assert g_up["42"]["inputs"]["audio_latent"] == ["6", 1]
-    assert g_up["gc2"]["class_type"] == "LTXVCropGuides"
-    assert g_up["48"]["inputs"]["samples"] == ["gc2", 2]
-    assert "12" not in g_up and "13" not in g_up and "30" not in g_up
+    words = animation.ltx_graph(None, "a.wav", "prompt", 768, 768, 121, 7, "clip")
+    assert "10" not in words and "31" not in words and words["42"]["inputs"]["video_latent"] == ["40", 0]
+
+    up = animation.ltx_upgrade_graph("ltx-tok-0-s1.pt", "start.png", "prompt", 7, "clip-hq", cond_name="c-tok-0")
+    assert up["6"]["inputs"]["name"] == "ltx-tok-0-s1.pt" and up["20"]["class_type"] == "YeufonicLoadCond"
+    assert up["40"]["inputs"]["samples"] == ["6", 0] and up["41"]["inputs"]["strength"] == 1.0
+    assert up["42"]["inputs"]["audio_latent"] == ["6", 1] and up["48"]["inputs"]["samples"] == ["47", 0]
+    assert "12" not in up and "13" not in up and "30" not in up
 
 
 def test_chained_singer_shots_skip_conflicting_preframe_guide_and_cap_hops():
@@ -299,10 +303,6 @@ def test_chained_singer_shots_skip_conflicting_preframe_guide_and_cap_hops():
     (which collides with frame 0's end-frame in 3D RoPE attention and corrupts frames 1..8), and
     long singer stretches with cutaways='none' cap chained hops to 1 before re-anchoring cleanly."""
     from pathlib import Path
-    jobs_src = (Path(__file__).resolve().parent.parent / "app" / "jobs.py").read_text(encoding="utf-8")
-    assert "guide_image = await _get_singer_portrait()" not in jobs_src
-    assert "ltx-{token}-rr-g{idx}" not in jobs_src
-
     take = make_take()
     lines = [{"start": float(i * 4), "end": float(i * 4 + 3.5), "text": f"line {i}"} for i in range(10)]
     sections = [{"name": "verse 1", "start": 0.0, "end": 40.0}]
@@ -447,7 +447,7 @@ def test_multi_angle_singer_section_keyframes_and_broll_prompts():
     assert s["ltx_singer_angles"] == [a2, a3, a4, a5, a6, a7]
     assert s["ltx_section_pics"] == {"chorus 1": kf1, "bridge": kf2}
 
-    take = make_take()
+    take = make_take(id="0123456789ab")      # the cuts are shuffled by the take's id
     sections = [
         {"name": "verse 1", "start": 0.0, "end": 12.0},
         {"name": "chorus 1", "start": 12.0, "end": 26.0},
@@ -540,14 +540,13 @@ def test_singer_angles_and_keyframes_endpoints(client, monkeypatch):
         return png_1x1, "FLUX.2 Klein"
 
     monkeypatch.setattr(jobs, "_upload", fake_upload)
-    monkeypatch.setattr(jobs, "_draw_with_refs_on_engine", fake_draw_refs)
+    monkeypatch.setattr(video, "draw_still", fake_draw_refs)
 
     res_ang = client.post(
         f"/api/takes/{take['id']}/animation/singer-angles",
         json={"singer": "", "place": "wet neon harbour", "looks": "red coat", "format": "landscape"},
     )
-    assert res_ang.status_code == 200, res_ang.text
-    body_ang = res_ang.json()
+    body_ang = finish(res_ang)
     assert len(body_ang["angles"]) == 3
     assert all(a.startswith("u:") for a in body_ang["angles"])
     assert body_ang["painter"] == "FLUX.2 Klein"
@@ -571,8 +570,7 @@ def test_singer_angles_and_keyframes_endpoints(client, monkeypatch):
             "format": "square",
         },
     )
-    assert res_kf.status_code == 200, res_kf.text
-    body_kf = res_kf.json()
+    body_kf = finish(res_kf)
     assert set(body_kf["section_pics"].keys()) == {"verse 1", "chorus 1"}
     assert len(drawn_calls) == 2
     # Section keyframes generate fresh narrative compositions (0 ReferenceLatent refs so they never clone the album cover)
@@ -592,10 +590,10 @@ def test_singer_prompts_and_angle_templates_never_invent_hair_or_accessories():
                                                 has_portrait=has_p).lower()
                     for word in forbidden:
                         assert word not in p, f"found {word!r} in singer_prompt ({perf}, full={full}, move={move}): {p}"
-    for label, tmpl in jobs.SINGER_ANGLE_SPECS:
+    for label, tmpl in video.SINGER_ANGLES:
         low = tmpl.lower()
         for word in forbidden + ("warm rim light", "natural light", "sky"):
-            assert word not in low, f"found {word!r} in SINGER_ANGLE_SPECS[{label!r}]: {tmpl}"
+            assert word not in low, f"found {word!r} in SINGER_ANGLES[{label!r}]: {tmpl}"
 
 
 def test_upload_pool_metadata_backfill_and_safe_pruning(client):
@@ -714,12 +712,11 @@ def test_quick_pacing_breaks_long_instrumentals_and_auto_directs_private_stills(
         return None
 
     monkeypatch.setattr(jobs, "gemma_text", fake_gemma)
-    monkeypatch.setattr(jobs, "_draw_with_refs_on_engine", fake_draw)
+    monkeypatch.setattr(video, "draw_still", fake_draw)
     monkeypatch.setattr(jobs.ENGINE, "free", fake_free)
 
     job = {"id": "j1", "format": "landscape", "stage": "", "progress": 0.0}
-    asyncio.run(jobs._auto_direct_ltx_shots(dict(take), "landscape-full", state, s, pdir, "tok", job))
-    assert state["shots_directed"] is True
+    film_of(take, state, s, job, pdir)
     assert state["parts"][0]["picture"] == kf_intro
     for i in range(1, len(parts)):
         assert state["parts"][i]["shot_directed"] is True
@@ -883,11 +880,11 @@ def test_director_cuts_parser_endpoint_and_two_beat_continuous_auto_direct(clien
         return None
 
     monkeypatch.setattr(jobs, "gemma_text", fake_gemma)
-    monkeypatch.setattr(jobs, "_draw_with_refs_on_engine", fake_draw)
+    monkeypatch.setattr(video, "draw_still", fake_draw)
     monkeypatch.setattr(jobs.ENGINE, "free", fake_free)
 
     job = {"id": "j2", "format": "landscape", "stage": "", "progress": 0.0}
-    asyncio.run(jobs._auto_direct_ltx_shots(dict(take), "landscape-full", state, s, pdir, "tok2", job))
+    film_of(take, state, s, job, pdir)
     assert seen_prompts and "PRIMARY VISUAL CUE" in seen_prompts[0]
     assert "Condensation on glass" not in seen_prompts[0]  # section summary must not overpower sung cutaway lyric!
     assert "SHOT 2 [WRITE CONTINUATION OF SHOT 1]" in seen_prompts[0]
@@ -925,7 +922,7 @@ def test_nine_frame_momentum_tail_plan_graph_extract_and_concat(tmp_path):
                             strength=0.95, quality="standard", tail_video="tail.mp4")
     assert g["10"] == {"class_type": "YeufonicLoadClipFrames", "inputs": {"name": "tail.mp4"}}
     assert g["31"]["inputs"]["strength"] == 0.95 and g["41"]["inputs"]["strength"] == 1.0
-    gu = animation.ltx_upgrade_graph("s1.pt", None, "prompt", 1024, 576, 7, "clip-hq", tail_video="tail.mp4")
+    gu = animation.ltx_upgrade_graph("s1.pt", None, "prompt", 7, "clip-hq", tail_video="tail.mp4")
     assert gu["10"] == {"class_type": "YeufonicLoadClipFrames", "inputs": {"name": "tail.mp4"}}
 
     # 3. _extract_clip_tail extracts exactly 9 frames and _concat_ltx_clips trims start_frame=9 with exact total frames
@@ -940,8 +937,8 @@ def test_nine_frame_momentum_tail_plan_graph_extract_and_concat(tmp_path):
         )
         clips.append(p)
     tail_out = tmp_path / "tail9.mp4"
-    assert jobs._extract_clip_tail(clips[0], 9, 128, 72, tail_out) is True
-    assert jobs._probe_video_frames(tail_out, 0) == 9
+    assert video.clip_tail(clips[0], 9, 128, 72, tail_out) is True
+    assert video.frames_in(tail_out, 0) == 9
 
     # Scene 0: clip 0 (49f) + chained clip 1 (49f, overlap=9 -> 40f new) = 89f
     # Scene 1 (fade, ov=12): clip 2 (49f) -> 89 + 49 - 12 = 126f
@@ -951,9 +948,9 @@ def test_nine_frame_momentum_tail_plan_graph_extract_and_concat(tmp_path):
         {"frames": 49, "new": True, "transition": "fade", "overlap": 12},
     ]
     out_mp4 = tmp_path / "joined.mp4"
-    jobs._concat_ltx_clips(clips, plan_concat, 128, 72, 126 / 24.0, out_mp4)
+    video.join_clips(clips, plan_concat, 128, 72, 126 / 24.0, out_mp4)
     assert out_mp4.is_file()
-    assert abs(jobs._probe_video_frames(out_mp4, 0) - 126) <= 1
+    assert abs(video.frames_in(out_mp4, 0) - 126) <= 1
 
 
 def test_sanitize_signage_keeps_neon_atmosphere_and_preserves_explicit_quotes():

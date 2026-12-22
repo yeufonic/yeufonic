@@ -1,101 +1,375 @@
-"""Video both ways: a take saved as an MP4 showing its picture, for messaging apps that send a video as one, and a
-video brought in as a recording, of which only the sound is kept."""
+"""Music videos end to end, with an engine that makes plain coloured clips: made, stopped and carried on, a shot
+made again or brought back, finished in high quality, set aside for a new one, and the Storyboard's own jobs."""
+import asyncio
 import json
+import re
 import subprocess
 
-from app import artwork
+import numpy as np
+import pytest
+
+from app import animation, artwork, forced_align, jobs, video
 
 from conftest import make_take, tone
 
-
-def picture(take_id, size="320x200", alpha=False):
-    """A picture for the take, as the app keeps one."""
-    path = artwork.png_path(take_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    source = f"color=c=orange:s={size}" + (",format=rgba,colorchannelmixer=aa=0.5" if alpha else "")
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source, "-frames:v", "1", str(path)], check=True)
-    return path
+LINES = [("lanterns glow upon the harbour", 1.0, 5.0), ("i hear you calling me tonight", 6.0, 10.0),
+         ("rain falls along the empty road", 11.0, 15.0), ("hold me until the morning", 16.0, 20.0),
+         ("ships are sailing out to sea", 21.0, 25.0), ("stay with me a while", 26.0, 30.0)]
+SECONDS = 36.0
 
 
-def streams(content: bytes, tmp_path) -> dict:
-    path = tmp_path / "got.mp4"
-    path.write_bytes(content)
-    out = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", "-show_format", str(path)],
-                         capture_output=True, text=True).stdout
-    return json.loads(out)
+class Engine:
+    """What the engine was asked for, and the clips it makes."""
+
+    def __init__(self):
+        self.graphs, self.uploads, self.stop_after, self.fail_on, self.job = [], {}, None, None, None
+
+    async def upload(self, path, name):
+        self.uploads[name] = path.read_bytes()
+        return name
+
+    async def run(self, kind, ref_id, graph):
+        nodes = {v["class_type"]: v["inputs"] for v in graph.values()}
+        if "YeufonicSaveClip" not in nodes:
+            return {"outputs": {}}
+        if self.fail_on and re.search(self.fail_on, nodes["YeufonicSaveClip"]["name"]):
+            raise RuntimeError("engine error: no")
+        self.graphs.append(nodes)
+        upgrade = "YeufonicLoadLatent" in nodes
+        frames = int(self.uploads[nodes["YeufonicLoadLatent"]["name"]]) if upgrade else nodes["EmptyLTXVLatentVideo"]["length"]
+        out = {"videos": [{"clip": frames}], "images": [{"still": True}]}
+        if self.stop_after and len(self.graphs) >= self.stop_after:
+            jobs.CANCELLED.add(ref_id)
+        saves = {"latents": [{"latent": frames}]} if "YeufonicSaveLatent" in nodes else {}
+        return {"clip": out, "latent": saves}
+
+    async def download(self, item, dest):
+        if "latent" in item:
+            dest.write_text(str(item["latent"]))
+        elif "still" in item:
+            dest.write_bytes(artwork.png_bytes(np.zeros((8, 8, 4), dtype=np.uint8)))
+        else:
+            shade = f"0x{len(self.graphs) * 7 % 256:02x}{len(self.graphs) * 31 % 256:02x}40"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={shade}:s=64x36:r=24:d=60",
+                            "-frames:v", str(item["clip"]), "-c:v", "libx264", "-preset", "ultrafast", str(dest)], check=True)
 
 
-def test_a_take_with_a_picture_saves_as_a_video_of_the_song(client, tmp_path):
-    take = make_take(title="Paper Lanterns", lyrics="[Verse]\nPaper lanterns on the tide",
-                     audio_path=str(tone(tmp_path / "take.flac", 3.0)))
-    picture(take["id"], size="321x201", alpha=True)   # odd sizes and see-through parts, as an older picture has
+@pytest.fixture
+def engine(client, monkeypatch):
+    fake = Engine()
+    monkeypatch.setattr(jobs, "_run_graph", fake.run)
+    monkeypatch.setattr(jobs, "_upload", fake.upload)
+    monkeypatch.setattr(jobs.ENGINE, "download", fake.download)
+    monkeypatch.setattr(jobs, "_outputs_of", lambda got, kinds: [got.get("latent" if "Latent" in kinds[0] else "clip") or {}])
+    monkeypatch.setattr(jobs, "_drop_engine_output", lambda item: None)
+    for option in ("ltx", "ltx_latent_cache", "ltx_clip_frames"):
+        monkeypatch.setitem(jobs.ENGINE.options, option, True)
 
-    got = client.get(f"/api/takes/{take['id']}/audio?download=1&format=mp4")
-    assert got.status_code == 200
-    assert got.headers["content-type"] == "video/mp4" and "Paper%20Lanterns.mp4" in got.headers["content-disposition"]
-    info = streams(got.content, tmp_path)
-    kinds = {s["codec_type"]: s for s in info["streams"]}
-    assert kinds["video"]["codec_name"] == "h264" and kinds["video"]["pix_fmt"] == "yuv420p"
-    assert (kinds["video"]["width"], kinds["video"]["height"]) == (320, 200)
-    assert kinds["audio"]["codec_name"] == "aac"
-    assert abs(float(info["format"]["duration"]) - 3.0) < 0.2   # as long as the song, not the picture's loop
-    assert info["format"]["tags"]["title"] == "Paper Lanterns"
+    async def nothing(*args, **kw):
+        return None
 
-
-def test_a_take_inside_another_uses_the_picture_its_card_shows(client, tmp_path):
-    outer = make_take(title="Outer", audio_path=str(tone(tmp_path / "outer.flac", 1.0)))
-    inner = make_take(title="Inner", parent_id=outer["id"], audio_path=str(tone(tmp_path / "inner.flac", 1.0)))
-    picture(outer["id"])
-    got = client.get(f"/api/takes/{inner['id']}/audio?download=1&format=mp4")
-    assert got.status_code == 200 and got.headers["content-type"] == "video/mp4"
+    monkeypatch.setattr(jobs.ENGINE, "free", nothing)
+    monkeypatch.setattr(animation, "FORMATS", {"square": (64, 64), "vertical": (36, 64), "landscape": (64, 36)})
+    monkeypatch.setattr(video, "lead_vocal", nothing)
+    monkeypatch.setattr(video, "song_beats", nothing)
+    return fake
 
 
-def test_no_picture_means_no_video(client, tmp_path):
-    take = make_take(title="Plain", audio_path=str(tone(tmp_path / "plain.flac", 1.0)))
-    got = client.get(f"/api/takes/{take['id']}/audio?download=1&format=mp4")
-    assert got.status_code == 409 and "no picture" in got.json()["detail"]
-    picture(take["id"])
-    artwork.plain_path(take["id"]).touch()   # put back to the default background: no picture is shown
-    assert client.get(f"/api/takes/{take['id']}/audio?download=1&format=mp4").status_code == 409
-    assert client.get(f"/api/takes/{take['id']}/audio?download=1&format=avi").status_code == 400
+@pytest.fixture
+def take(client, tmp_path):
+    words = "[verse 1]\n" + "\n".join(t for t, _, _ in LINES[:3]) + "\n[chorus 1]\n" + "\n".join(t for t, _, _ in LINES[3:])
+    song = tone(tmp_path / "takes" / "song.flac", SECONDS)
+    made = make_take(title="Harbour lights", lyrics=words, audio_path=str(song), duration=SECONDS)
+    artwork.png_path(made["id"]).parent.mkdir(parents=True, exist_ok=True)
+    artwork.png_path(made["id"]).write_bytes(artwork.png_bytes(np.full((64, 64, 4), 90, dtype=np.uint8)))
+    from app import library
+    forced_align.save_sync(song, library.sung_words("song", words), {"lines": [
+        {"text": t, "start": a, "end": b, "section": "verse 1" if n < 3 else "chorus 1", "words": []}
+        for n, (t, a, b) in enumerate(LINES)]})
+    return made
 
 
-def test_a_mastered_save_can_be_a_video_too(client, tmp_path):
-    take = make_take(title="Mastered", audio_path=str(tone(tmp_path / "m.flac", 1.0)))
-    picture(take["id"])
-    wav = tone(tmp_path / "rendered.wav", 1.0)
-    got = client.post(f"/api/takes/{take['id']}/export-mastered?format=mp4",
-                      files={"audio_file": ("master.wav", wav.read_bytes(), "audio/wav")})
-    assert got.status_code == 200 and got.headers["content-type"] == "video/mp4"
-    assert {s["codec_name"] for s in streams(got.content, tmp_path)["streams"]} == {"h264", "aac"}
-
-
-def video(path, sound=True, seconds=2.0):
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s=160x120:d={seconds}"]
-    if sound:
-        cmd += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", "-c:a", "aac"]
-    subprocess.run(cmd + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-shortest", str(path)], check=True)
-    return path
-
-
-def test_a_video_brought_in_as_a_recording_keeps_only_its_sound(client, tmp_path):
-    clip = video(tmp_path / "Garden Party.mp4")
-    got = client.post("/api/sources", files={"file": ("Garden Party.mp4", clip.read_bytes(), "video/mp4")})
+def run(client, take, path="render", expect="done", **body):
+    got = client.post(f"/api/takes/{take['id']}/animation/{path}", json=body)
     assert got.status_code == 200, got.text
-    source = got.json()
-    assert source["title"] == "Garden Party" and source["stored_path"].endswith(".flac")
-    assert abs(source["duration"] - 2.0) < 0.2
-    kept = subprocess.run(["ffprobe", "-v", "quiet", "-show_entries", "stream=codec_name", "-of", "csv=p=0",
-                           source["stored_path"]], capture_output=True, text=True).stdout.split()
-    assert kept == ["flac"]
-
-    # The same video again is the same recording.
-    again = client.post("/api/sources", files={"file": ("Garden Party.mp4", clip.read_bytes(), "video/mp4")}).json()
-    assert again["duplicate"] and again["id"] == source["id"]
+    job = got.json()["job"]
+    asyncio.run(jobs.run_animation(job["id"]))
+    done = animation.JOBS[job["id"]]
+    assert done["state"] == expect, (done["state"], done["error"])
+    return done
 
 
-def test_a_video_with_no_sound_is_refused(client, tmp_path):
-    clip = video(tmp_path / "silent.mp4", sound=False)
-    got = client.post("/api/sources", files={"file": ("silent.mp4", clip.read_bytes(), "video/mp4")})
-    assert got.status_code == 400 and "no sound" in got.json()["detail"]
-    assert client.get("/api/sources").json() == [] or all(s["title"] != "silent" for s in client.get("/api/sources").json())
+def settings(**kw):
+    return {"engine": "ltx", "ltx_quality": "draft", "ltx_pacing": "quick", "ltx_cutaways": "some", "ltx_auto_shots": False,
+            "ltx_board": {"perf": "move", "place": "A harbour at night"}, "ltx_prompt": "A harbour at night.", **kw}
+
+
+def shots(take, name="square-full"):
+    return animation.parts_state(take["id"], name)
+
+
+def test_a_video_is_made_and_its_length_is_the_songs(client, engine, take):
+    run(client, take, settings=settings())
+    state = shots(take)
+    assert state["complete"] and state["done"] == state["total"] >= 4 and not state["resumable"]
+    mp4 = animation.folder(take["id"]) / "square-full.mp4"
+    assert abs(video.frames_in(mp4, 0) - SECONDS * 24) <= 8
+    plan = animation.load_parts_plan(take["id"], "square-full")
+    assert plan["film"] and plan["film"] == animation.film_of(take["id"], "square-full")
+    assert client.get(f"/api/takes/{take['id']}/animation").json()["renders"][0]["stale_settings"] is False
+
+
+def test_a_stopped_video_carries_on_with_the_settings_it_started_with(client, engine, take):
+    engine.stop_after = 2
+    run(client, take, expect="cancelled", settings=settings())
+    state = shots(take)
+    assert state["resumable"] and state["done"] == 2
+    before = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    engine.stop_after, made = None, len(engine.graphs)
+    run(client, take, resume=True, settings=settings(ltx_quality="standard", ltx_pacing="long", ltx_prompt="A desert."))
+    after = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    assert [p["at"] for p in after] == [p["at"] for p in before]
+    assert len(engine.graphs) - made == len(after) - 2 and shots(take)["quality"] == "draft"
+    # and it says so where the settings chosen now differ from the ones it was made with
+    assert client.get(f"/api/takes/{take['id']}/animation").json()["renders"][0]["stale_settings"] is True
+
+
+def test_a_new_video_sets_the_last_aside_and_it_can_be_brought_back(client, engine, take):
+    run(client, take, settings=settings())
+    first = animation.load_parts_plan(take["id"], "square-full")
+    engine.stop_after = len(engine.graphs) + 1
+    run(client, take, expect="cancelled", settings=settings(ltx_pacing="long"))
+    kept = animation.versions(take["id"])["square-full"]
+    assert len(kept) == 1 and kept[0]["has_video"] and kept[0]["done"] == kept[0]["shots"]
+    assert client.get(f"/api/takes/{take['id']}/animation/versions/square-full/{kept[0]['id']}.mp4").status_code == 200
+    # the video on disk is still the first one, and the shots being made know it is not theirs
+    assert shots(take)["complete"] is False
+    back = client.post(f"/api/takes/{take['id']}/animation/versions/square-full/{kept[0]['id']}/restore")
+    assert back.status_code == 200 and shots(take)["complete"]
+    assert animation.load_parts_plan(take["id"], "square-full")["film"] == first["film"]
+    assert len(animation.versions(take["id"])["square-full"]) == 1      # the one it replaced, one shot in
+
+
+def test_a_shot_made_again_takes_the_ones_that_carry_on_from_it_and_can_go_back(client, engine, take):
+    run(client, take, settings=settings(ltx_cutaways="none"))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    head = next(i for i in range(len(plan) - 1) if plan[i]["new"] and not plan[i + 1]["new"])
+    linked = animation.linked_after(plan, head)
+    folder = animation.parts_dir(take["id"], "square-full")
+    was = {i: (folder / plan[i]["clip"]).read_bytes() for i in (head, *linked)}
+    made = len(engine.graphs)
+    run(client, take, "shot", name="square-full", index=head)
+    assert len(engine.graphs) - made == 1 + len(linked) and shots(take)["complete"]
+    assert all((folder / plan[i]["clip"]).read_bytes() != was[i] for i in was)
+    tried = shots(take)["parts"][head]["attempts"]
+    assert len(tried) == 1 and tried[0]["with"] == 1 + len(linked)
+    run(client, take, "shot", name="square-full", index=head, restore=tried[0]["n"])
+    assert all((folder / plan[i]["clip"]).read_bytes() == was[i] for i in was)
+    assert shots(take)["complete"] and len(shots(take)["parts"][head]["attempts"]) == 1     # and back again the same way
+    assert len(engine.graphs) - made == 1 + len(linked)
+
+
+def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, take):
+    run(client, take, settings=settings())
+    plan = animation.load_parts_plan(take["id"], "square-full")
+    folder = animation.parts_dir(take["id"], "square-full")
+    was = (folder / "p001.mp4").read_bytes()
+    engine.fail_on = r"-1$"
+    done = run(client, take, "shot", expect="failed", name="square-full", index=1, prompt="A lighthouse turning slowly")
+    assert "engine error" in done["error"]
+    now = animation.load_parts_plan(take["id"], "square-full")
+    assert now["parts"][1]["prompt"] == plan["parts"][1]["prompt"] and now["parts"][1]["seed"] == plan["parts"][1]["seed"]
+    assert (folder / "p001.mp4").read_bytes() == was and shots(take)["complete"]
+
+
+def test_a_shot_can_be_turned_to_a_scene_or_to_the_singer_without_moving_the_rest(client, engine, take):
+    run(client, take, settings=settings(ltx_cutaways="none"))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    held = next(i for i, p in enumerate(plan) if not p["new"] and p["camera"] == "singer")
+    run(client, take, "shot", name="square-full", index=held, camera="scene", prompt="A lighthouse turning slowly")
+    now = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    assert now[held]["camera"] == "away" and now[held]["new"] and now[held]["trim"] == plan[held]["overlap"]
+    assert now[held]["prompt"].startswith("A lighthouse turning slowly.")
+    mp4 = animation.folder(take["id"]) / "square-full.mp4"
+    assert abs(video.frames_in(mp4, 0) - SECONDS * 24) <= 8
+    run(client, take, "shot", name="square-full", index=held, camera="singer")
+    now = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    assert now[held]["camera"] == "singer" and now[held]["picture"] == "singer" and now[held]["sung"] in now[held]["prompt"]
+    assert abs(video.frames_in(mp4, 0) - SECONDS * 24) <= 8
+    silent = next((i for i, p in enumerate(now) if not p["sung"]), None)
+    if silent is not None:
+        assert client.post(f"/api/takes/{take['id']}/animation/shot",
+                           json={"name": "square-full", "index": silent, "camera": "singer"}).status_code == 400
+
+
+def test_a_draft_is_finished_from_its_saved_first_pass(client, engine, take):
+    run(client, take, settings=settings())
+    assert shots(take)["can_upgrade"]
+    made = len(engine.graphs)
+    run(client, take, "upgrade", name="square-full")
+    asked = engine.graphs[made:]
+    assert len(asked) == shots(take)["total"] and all("YeufonicLoadLatent" in g for g in asked)
+    assert shots(take)["quality"] == "standard" and not shots(take)["can_upgrade"] and shots(take)["complete"]
+    assert client.get(f"/api/takes/{take['id']}/animation").json()["renders"][0]["stale_settings"] is False
+
+
+def test_a_video_keeps_its_own_copy_of_the_pictures_it_opens_on(client, engine, take):
+    singer = artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 200, dtype=np.uint8)), "me", kind="upload")
+    engine.stop_after = 1
+    run(client, take, expect="cancelled", settings=settings(ltx_singer=f"u:{singer}", ltx_cutaways="none"))
+    artwork.delete_from_pool(singer)
+    engine.stop_after = None
+    run(client, take, resume=True)
+    plan = animation.load_parts_plan(take["id"], "square-full")
+    assert not plan["notices"] and "singer:0" in plan["pictures"]
+    run(client, take, settings=settings(ltx_singer=f"u:{singer}", ltx_cutaways="none"))
+    assert any("deleted" in n for n in shots(take)["notices"])      # a new one has to do without, and says so
+
+
+def test_changes_to_a_shot_stay_with_their_place_in_the_song(take):
+    song = video.song_of(take)
+    plan = video.plan_of(take["id"], animation.clean_settings(settings()), song)
+    i = next(n for n, p in enumerate(plan) if p["sung"] and n)
+    p = plan[i]
+    edit = {animation.edit_key(p): {"camera": "away", "prompt": "Mine", "at": p["at"], "until": p["until"], "sung": p["sung"]}}
+    for change in ({}, {"ltx_pacing": "long"}, {"ltx_rhythm_seed": 9}, {"ltx_cutaways": "many"}):
+        now = video.plan_of(take["id"], animation.clean_settings(settings(ltx_overrides=edit, **change)), song)
+        mine = [q for q in now if q["prompt"] == "Mine"]
+        assert len(mine) == 1 and mine[0]["at"] < p["until"] and mine[0]["until"] > p["at"], change
+        assert not animation.lost_edits({"ltx_overrides": edit}, now)
+    far = {"s900000": {"camera": "auto", "prompt": "Gone", "at": 900.0, "until": 905.0, "sung": ""}}
+    now = video.plan_of(take["id"], animation.clean_settings(settings(ltx_overrides=far)), song)
+    assert [e["key"] for e in animation.lost_edits({"ltx_overrides": far}, now)] == ["s900000"]
+
+
+def test_a_preview_shows_the_shot_the_whole_video_would_have_there(client, engine, take):
+    chosen = animation.clean_settings(settings(ltx_cutaways="many"))
+    whole = video.plan_of(take["id"], chosen, video.song_of(take))
+    for p in whole:
+        got = animation.ltx_plan(take["id"], chosen, video.song_of(take).sections, p["at"], p["until"] - p["at"],
+                                 video.song_of(take).lines, total=SECONDS)
+        assert len(got) == 1 and got[0]["camera"] == p["camera"] and got[0]["new"]
+    clip = animation.ltx_plan(take["id"], chosen, video.song_of(take).sections, 7.0, 15.0, video.song_of(take).lines, total=SECONDS)
+    inner = {round(p["at"], 2) for p in clip[1:]}
+    assert inner <= {round(p["at"], 2) for p in whole} and clip[0]["at"] == 7.0 and clip[-1]["until"] == 22.0
+
+
+def test_the_short_way_plans_draws_and_waits_then_is_made(client, engine, take, monkeypatch):
+    png = artwork.png_bytes(np.zeros((16, 16, 4), dtype=np.uint8))
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+
+    async def gemma(owner, prompt, **kw):
+        if "music video editor" in prompt:
+            return "\n".join(f"SHOT {n}: {'CUTAWAY' if n % 2 else 'SINGER'}" for n in range(12))
+        if "SHOT 0" in prompt or "SHOT 1" in prompt:
+            return "\n".join(f"SHOT {n}: Waves number {n} against the stone harbour wall." for n in range(20))
+        return ("A stone harbour under lanterns.\nSinger: a woman in a grey coat.\nverse: Boats rocking at their moorings.\n"
+                "chorus: The harbour mouth opening to the sea.")
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        return png, "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="cover", look="neon", format="landscape")
+    assert not engine.graphs
+    state = shots(take, "landscape-full")
+    assert state["prepared"] and state["resumable"] and state["quality"] == "draft"
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_board"]["place"] == "A stone harbour under lanterns." and kept["ltx_board"]["light"] == "neon"
+    assert "verse: Boats rocking at their moorings." in kept["ltx_prompt"] and kept["ltx_quality"] == "standard"
+    assert kept["ltx_director_cuts"] and all(k.startswith("s") for k in kept["ltx_director_cuts"])
+    scene = next(p for p in state["parts"] if p["still"] and p["camera"] != "singer")
+    where = f"/api/takes/{take['id']}/animation/parts/landscape-full/{scene['index']}/picture"
+    assert client.get(where).status_code == 200
+    run(client, take, "shot", name="landscape-full", index=scene["index"], prompt="A man mending nets", still_only=True)
+    state = shots(take, "landscape-full")
+    assert state["prepared"] and state["parts"][scene["index"]]["text"] == "A man mending nets" and not engine.graphs
+    run(client, take, resume=True, format="landscape")
+    assert shots(take, "landscape-full")["complete"] and len(engine.graphs) == state["total"]
+
+
+def test_the_short_way_without_an_llm_or_a_singer(client, engine, take):
+    run(client, take, "quick", who="nobody", look="dreamy", format="square")
+    state = shots(take)
+    assert state["prepared"] and all(p["camera"] != "singer" for p in state["parts"])
+    assert any("No story was written" in n for n in state["notices"])
+    for bad in ({"look": "none such"}, {"who": "draw"}, {"who": "someone"}):
+        assert client.post(f"/api/takes/{take['id']}/animation/quick", json=bad).status_code in (400, 422)
+
+
+def test_a_video_jobs_own_drawing_is_part_of_it(monkeypatch):
+    """A story or a picture asked for on the way: Stop reaches it, and a song that comes in does not push it aside."""
+    seen = []
+
+    async def submit(graph):
+        return "p1"
+
+    async def wait(kind, ref_id, prompt_id):
+        seen.append((kind, ref_id))
+        return "done", {"status": {"status_str": "success"}}
+
+    monkeypatch.setattr(jobs.ENGINE, "submit", submit)
+    monkeypatch.setattr(jobs, "_wait_for", wait)
+
+    async def go():
+        await jobs._run_graph("art", "take", {})
+        held = jobs.LANE_JOB.set("video")
+        try:
+            await jobs._run_graph("art", "take", {})
+            jobs.CANCELLED.add("video")
+            with pytest.raises(RuntimeError, match="cancelled"):
+                await jobs._run_graph("art", "take", {})
+            assert "video" in jobs.CANCELLED        # the job's own end clears it, not one of its steps
+        finally:
+            jobs.LANE_JOB.reset(held)
+            jobs.CANCELLED.discard("video")
+
+    asyncio.run(go())
+    assert seen == [("art", "take"), ("animate", "video")]
+
+
+def test_scene_pictures_are_kept_as_they_are_drawn(client, engine, take, monkeypatch):
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    drawn = []
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        if drawn:
+            raise RuntimeError("the engine drew no picture")
+        drawn.append(prompt)
+        return artwork.png_bytes(np.zeros((16, 16, 4), dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    done = run(client, take, "keyframes", expect="failed",
+               sections=[{"cue": "verse 1", "text": "Boats"}, {"cue": "chorus 1", "text": "The sea"}])
+    assert list(done["so_far"]["section_pics"]) == ["verse 1"]
+    assert list(animation.load_settings(take["id"])["ltx_section_pics"]) == ["verse 1"]
+    told = client.get(f"/api/animation/jobs/{done['id']}").json()["job"]
+    assert told["state"] == "failed" and "work" not in told
+    assert client.get("/api/animation/jobs/none").status_code == 404
+
+
+def test_the_moving_cover_sets_a_music_video_aside(client, engine, take, monkeypatch):
+    run(client, take, settings=settings())
+    monkeypatch.setitem(jobs.ENGINE.options, "animate", True)
+
+    async def picture(job, take_, staged, work, token):
+        out = work / "silent.mp4"
+        await engine.download({"clip": 240}, out)
+        return out, {"start": 0.0, "length": 10.0}, None
+
+    monkeypatch.setattr(jobs, "_picture_video", picture)
+    run(client, take, settings={"engine": "picture"})
+    assert shots(take) is None and animation.versions(take["id"])["square-full"][0]["has_video"]
+
+
+def test_the_boards_text_reads_back_as_the_same_choices():
+    board = animation.clean_board({"perf": "sway", "expr": "tender", "frame": "close", "who": "people", "place": "A pier.",
+                                   "light": "dusk", "weather": ["rain", "breeze"], "mood": ["dreamy"], "looks": "a tall man",
+                                   "sections": {"verse 1": {"text": "Gulls.", "new": True}}})
+    text = animation.board_text(board, ["verse 1", "chorus 1"])
+    assert animation.performance_of(text) == ("sway", "tender", "close")
+    assert animation.story_shots_of(text) == "people" and animation.singer_of(text) == "a tall man"
+    base, cues = animation.parse_cues(text, [{"name": "verse 1", "start": 3.0}])
+    assert base.startswith("A pier, at dusk, with a gentle breeze and rain falling.") and cues[0]["new"] and cues[0]["text"] == "Gulls."
