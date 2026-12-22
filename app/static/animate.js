@@ -576,6 +576,7 @@
   // Everything set in Full control or the Storyboard that is not as usual: [key, what to call it]
   function changedList() {
     var s = A.settings, out = [], inst = A.data.is_instrumental, shots = Object.keys(s.ltx_overrides || {}).length, pics = Object.keys(s.ltx_section_pics || {}).length;
+    if (s.ltx_quality !== usual('ltx_quality')) { out.push(['ltx_quality', t('Quality') + ': ' + named(LTX_QUALITIES, s.ltx_quality)]); }
     if (s.ltx_pacing !== usual('ltx_pacing')) { out.push(['ltx_pacing', t('Pacing') + ': ' + named(LTX_PACINGS, s.ltx_pacing)]); }
     if (!inst && s.ltx_cutaways !== 'all' && s.ltx_cutaways !== usual('ltx_cutaways')) { out.push(['ltx_cutaways', t('Scenes without the singer') + ': ' + named(LTX_CUTAWAYS, s.ltx_cutaways)]); }
     if (s.ltx_transition !== usual('ltx_transition')) { out.push(['ltx_transition', t('Between scenes') + ': ' + named(LTX_TRANSITIONS, s.ltx_transition)]); }

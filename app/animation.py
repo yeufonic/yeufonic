@@ -2355,11 +2355,20 @@ def picture_key(part: dict[str, Any]) -> str:
     return "cover" if spec in (None, "") else str(spec)
 
 
+def quality_as_chosen(take_id: str, data: dict[str, Any]) -> None:
+    """Scenes drawn and waiting are made in the quality chosen now, not the one there was when they were planned."""
+    if data.get("prepared") and not any(p.get("done") for p in data.get("parts") or []):
+        data["quality"] = load_settings(take_id)["ltx_quality"]
+        for p in data["parts"]:
+            p["quality"] = data["quality"]
+
+
 def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
     """Public summary of saved LTX checkpointed parts for one render target (for live strip, resume and re-roll)."""
     data = load_parts_plan(take_id, name)
     if not data:
         return None
+    quality_as_chosen(take_id, data)
     d = parts_dir(take_id, name)
     plan_q = "draft" if data.get("quality") in ("draft", "fast") else "standard"
     upgrading = bool(data.get("upgrading"))

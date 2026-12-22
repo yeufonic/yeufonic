@@ -1069,6 +1069,8 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
     if state:
         if "film" not in state and animation.is_joined(take["id"], name, state):
             _mark_joined(take["id"], name, state)
+        if job.get("resume"):
+            animation.quality_as_chosen(take["id"], state)
         job["format"] = state.get("format") or job["format"]
         job["length"] = "clip" if state.get("length") == "clip" else "full"
         job["preview"] = state.get("length") == "preview"
@@ -1380,8 +1382,6 @@ async def _quick_start(job: dict, take: dict) -> None:
                 raise
             log.warning("Video of take %s: the singer's other angles could not be drawn (%s)", take_id, exc)
         await _free()
-    # a video made in Guided starts as a quick draft; the quality chosen in Full control is left as it is
-    settings["ltx_quality"] = "draft" if jobs.can_ltx_latent_cache() else settings["ltx_quality"]
     job["settings"] = animation.clean_settings(settings)
 
 

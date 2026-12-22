@@ -299,7 +299,7 @@ def test_the_short_way_plans_draws_and_waits_then_is_made(client, engine, take, 
     run(client, take, "quick", who="cover", look="neon", format="landscape")
     assert not engine.graphs
     state = shots(take, "landscape-full")
-    assert state["prepared"] and state["resumable"] and state["quality"] == "draft"
+    assert state["prepared"] and state["resumable"] and state["quality"] == "standard"
     kept = animation.load_settings(take["id"])
     assert kept["ltx_board"]["place"] == "A stone harbour under lanterns." and kept["ltx_board"]["light"] == "neon"
     assert "verse: Boats rocking at their moorings." in kept["ltx_prompt"] and kept["ltx_quality"] == "standard"
@@ -310,8 +310,12 @@ def test_the_short_way_plans_draws_and_waits_then_is_made(client, engine, take, 
     run(client, take, "shot", name="landscape-full", index=scene["index"], prompt="A man mending nets", still_only=True)
     state = shots(take, "landscape-full")
     assert state["prepared"] and state["parts"][scene["index"]]["text"] == "A man mending nets" and not engine.graphs
+    animation.save_settings(take["id"], {**animation.load_settings(take["id"]), "ltx_quality": "draft"})
+    assert shots(take, "landscape-full")["quality"] == "draft"       # chosen in Full control since
+    animation.save_settings(take["id"], {**animation.load_settings(take["id"]), "ltx_quality": "standard"})
     run(client, take, resume=True, format="landscape")
-    assert shots(take, "landscape-full")["complete"] and len(engine.graphs) == state["total"]
+    made = shots(take, "landscape-full")
+    assert made["complete"] and made["quality"] == "standard" and not made["can_upgrade"] and len(engine.graphs) == state["total"]
 
 
 def test_the_story_can_be_read_and_changed_before_its_scenes_are_drawn(client, engine, take, monkeypatch):
