@@ -137,14 +137,14 @@ TREATMENTS: dict[str, dict[str, Any]] = {
             "Someone mends the bicycle the other left behind, and rides it at last.",
         ),
         "kinds": (
-            ("ivcbo", "close-up of one object from this place and what a hand does with it"),
+            ("ivcbo", "close-up of one object from this place and what one hand does with it"),
             ("ivbo", "wide shot of one spot with nobody in it and one small thing moving"),
             ("vb", "medium shot from the side of the main person at one quiet job"),
             ("v", "close-up of one thing the other person left behind"),
             ("vo", "close-up of light, water, steam or cloth moving"),
             ("c", "medium shot of the couple together, doing one ordinary happy thing"),
             ("c", "close-up of the couple, faces near each other, seen from the side"),
-            ("c", "close-up of the couple's hands or one small thing they share"),
+            ("c", "close-up of one small thing the couple share, nobody touching it"),
             ("cb", "medium shot of the couple laughing, sitting close together"),
             ("b", "medium shot from the side of the main person stopping what they are doing"),
         ),
@@ -172,7 +172,7 @@ TREATMENTS: dict[str, dict[str, Any]] = {
             ("v", "Close-up of rain running down a window pane, a small warm lamp out of focus in the room behind. The camera is still."),
             ("vb", "Close-up of an open book on a bed cover, an old photograph of two people at the seaside lying between the pages. The camera holds close."),
             ("c", "Medium shot of a couple cooking side by side in a tiny kitchen, she holds out a spoon for him to taste, both smiling. The camera is close among the pans."),
-            ("c", "Close-up of two hands resting one on top of the other on a wooden table, warm low sun behind. The camera is very close."),
+            ("c", "Close-up of two full mugs side by side on a wooden table, steam rising from both, warm low sun behind. The camera is very close."),
             ("c", "Medium shot of a couple sitting on the floor of an empty room, leaning against each other and laughing, cardboard boxes around them. The camera sits on the floor with them."),
             ("c", "Medium shot of a couple dancing slowly in a kitchen, foreheads together, late sun behind them. The camera turns gently with them."),
             ("c", "Close-up of a woman asleep with her head on a man's shoulder on a sofa, late sun on both. The camera is close and still."),
@@ -239,6 +239,52 @@ SOFT_RE = re.compile(r"\b(?:silhouett\w*|blurr?\w*|out of focus|(?:un|de)focus\w
 def drawable(text: str) -> bool:
     """Whether a scene an LLM wrote can be drawn: not a crowd seen close."""
     return not CROWD_RE.search(text) or bool(SOFT_RE.search(text))
+
+
+# From a close-up, a camera that pulls back has LTX make up everything that was not in the picture: a hand held on a
+# sofa turned out to be nobody's.
+WIDENS_RE = re.compile(r"[,.;]?\s*(?:and |as |while |with )?(?:the camera |then )?(?:an? )?(?:\w+(?:, | ))?(?:\w+ )?(?:pull(?:s|ing)?[ -]?(?:back|out|away)|zoom(?:s|ing)? out|"
+                       r"dolly(?:ing)? (?:back|out)|widen(?:s|ing)?)\b[^.;]*", re.I)
+
+
+def steady(text: str) -> str:
+    """A close-up's words with the camera kept still where it was to pull back."""
+    if not re.match(r"(?:an? )?(?:extreme |very |medium )?(?:close|macro)", text, re.I) or not WIDENS_RE.search(text):
+        return text
+    kept = re.sub(r"[,.;]?\s*(?:the camera |then )?(?:an? )?(?:(?:very|extremely|barely|slow\w*|gentl\w+|subtl\w+|gradual\w*|slight\w*)[ ,]*)+$", "",
+                  WIDENS_RE.sub("", text).rstrip(" ,;."), flags=re.I)
+    return kept.rstrip(" ,;.") + ". The camera is still."
+
+
+HANDS_RE = re.compile(r"\b(?:hands?|fingers?|fingertips?|wrists?|palms?|sleeves?)\b", re.I)
+
+
+def handled_alone(text: str, people: list[str]) -> bool:
+    """Not a close-up of two people's hands: those come out with one too many, or one that is nobody's."""
+    close = re.match(r"(?:an? )?(?:\w+ ){0,2}(?:close|macro)", text, re.I)
+    return not (close and HANDS_RE.search(text) and (len(seen_in(people, text)) > 1 or re.search(r"\b(?:their|joined|each other's)\b", text, re.I)))
+
+
+def main_people(people: str) -> list[str]:
+    """The two main people as the story describes them, one by one."""
+    return [p.strip(" .") for p in (people or "").split(";") if p.strip(" .")][:2]
+
+
+def seen_in(people: list[str], text: str) -> list[str]:
+    """Which of the main people a scene shows, by how it names them or what they wear."""
+    said = set(re.findall(r"[a-z]+", text.lower()))
+    if re.search(r"\bsilhouett", text, re.I):
+        return []
+    if re.search(r"\b(?:the (?:couple|two)|a couple|both of them)\b", text, re.I):
+        return people
+    names = [re.split(r" (?:with|in|wearing)\b|,", p, maxsplit=1)[0].split()[-1:] for p in people]
+    out = []
+    for p, name in zip(people, names):
+        looks = set(re.findall(r"[a-z]+", p.lower())) - {"the", "a", "an", "in", "with", "and", "of", "wearing", "hair"}
+        named = name and names.count(name) == 1 and re.search(rf"\bthe {re.escape(name[0])}\b", text, re.I)
+        if named or len(looks & said) >= max(2, len(looks) * 0.6):
+            out.append(p)
+    return out
 
 
 def can_glance(text: str) -> bool:

@@ -8,7 +8,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from app import animation, artwork, forced_align, jobs, video
+from app import animation, artwork, forced_align, jobs, treatments, video
 
 from conftest import make_take, tone
 
@@ -335,6 +335,40 @@ def test_the_story_can_be_read_and_changed_before_its_scenes_are_drawn(client, e
     assert shots(take, "landscape-full")["stale"] and shots(take, "landscape-full")["new_story"]
     by_hand = {**saved, "ltx_hand": True, "ltx_prompt": "Mine."}
     assert client.put(where + "?story=true", json=by_hand).json()["settings"]["ltx_prompt"] == "Mine."
+
+
+def test_a_storys_people_are_drawn_once_and_every_scene_with_them_from_that(client, engine, take, monkeypatch):
+    png, asked = artwork.png_bytes(np.zeros((16, 16, 4), dtype=np.uint8)), []
+
+    async def gemma(_owner, prompt, **_):
+        if "SHOT 0" in prompt or "SHOT 1" in prompt:
+            return "\n".join(f"SHOT {n}: " + ("Medium shot of the man in a green cardigan at a stove." if n % 2 else
+                                              "Close-up of a kettle, steam rising, a slow pull back.") for n in range(40))
+        return ("A small kitchen.\nSinger: none\nPeople: the woman in a yellow coat; the man in a green cardigan.\n"
+                "verse: The man cooks.\nchorus: The woman laughs.")
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        asked.append((tag.split("-")[0], prompt, refs))
+        return png, "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="nobody", look="heartbreak", format="landscape")
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_board"]["people"].startswith("the woman in a yellow coat; the man") and "\nPeople: the woman" in kept["ltx_prompt"]
+    assert [kind for kind, _, _ in asked].count("people") == 1
+    stills = [(prompt, refs) for kind, prompt, refs in asked if kind == "still"]
+    assert stills and all(bool(refs) == ("cardigan" in prompt) for prompt, refs in stills)
+    assert not any("pull back" in prompt for prompt, _ in stills)
+
+
+def test_two_peoples_hands_close_up_are_not_filmed():
+    people = treatments.main_people("the woman in a yellow coat; the man in a green cardigan")
+    for text, good in (("Close-up on their joined hands on a cushion", False), ("Medium shot of their joined hands", True),
+                       ("Close-up of the man's hand on a cup", True), ("Close-up of the woman's fingers on the man's sleeve", False)):
+        assert treatments.handled_alone(text, people) is good, text
 
 
 def test_the_short_way_without_an_llm_or_a_singer(client, engine, take):

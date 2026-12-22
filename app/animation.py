@@ -288,7 +288,7 @@ def clean_board(raw: Any) -> dict[str, Any]:
     return {"perf": one("perf", PERFORMANCES, "move"), "expr": one("expr", EXPRESSIONS, "heartfelt"),
             "frame": one("frame", FRAMINGS, "mixed"), "who": one("who", STORY_WHO, "place"),
             "looks": text(raw.get("looks"), 300), "looksFor": _clean_pic_ref(raw.get("looksFor")),
-            "place": text(raw.get("place"), 600),
+            "place": text(raw.get("place"), 600), "people": text(raw.get("people"), 400),
             "mood": some("mood", BOARD_MOODS), "light": one("light", BOARD_LIGHTS, ""),
             "weather": some("weather", BOARD_WEATHER),
             "things": [text(x, 40) for x in things if isinstance(x, str) and x.strip()][:8],
@@ -350,6 +350,8 @@ def board_text(board: dict[str, Any], cues: list[str], instrumental: bool = Fals
         if b["looks"].strip():
             out.append(f"Singer: {b['looks'].strip().rstrip('.')}.")
         out.append(f"Performance: {b['perf']}, {b['expr']}, {_FRAME_TEXT[b['frame']]}.")
+    if b["people"].strip():
+        out.append(f"People: {b['people'].strip().rstrip('.')}.")
     out.append(f"Story shots: {_WHO_TEXT[b['who']]}.")
     for cue in cues:
         sec = b["sections"].get(cue) or {}
@@ -716,6 +718,12 @@ def singer_of(text: str) -> str:
     return ""
 
 
+def main_people_of(text: str) -> str:
+    """The story's two main people as it describes them ("People: ...; ..."); "" for none."""
+    found = next((m for line in (text or "").splitlines() if (m := MAIN_PEOPLE_RE.match(line))), None)
+    return found.group(1).strip().rstrip(".") if found else ""
+
+
 # How the singer performs, a different way each shot: the face always large and turned to the camera (where it was
 # small, in profile or turned away, LTX made no singing and let the face change), the body, hands and camera moving.
 # By the performance asked for (still, sway, move, dance), calm for verses and fuller for choruses and bridges.  Told
@@ -992,6 +1000,7 @@ def ltx_prompt(take_id: str, settings: dict, sections: list | None = None) -> st
 
 CUE_TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2}(?:\.\d+)?)\s*[-–:]?\s*(?:(new)(?:\s+picture\s+(\d+))?\s*[:\-–]?\s*)?(.*)$", re.I)
 SINGER_RE = re.compile(r"^\s*singer\s*:\s*(.+)$", re.I)
+MAIN_PEOPLE_RE = re.compile(r"^\s*people\s*:\s*(.+)$", re.I)
 PERFORMANCE_RE = re.compile(r"^\s*performance\s*:\s*(.+)$", re.I)
 STORY_SHOTS_RE = re.compile(r"^\s*story shots\s*:\s*(.+)$", re.I)
 CUE_SECTION_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 \-]{0,30}?)\s*(?:(new)(?:\s+picture\s+(\d+))?)?\s*:\s*(.+)$", re.I)
@@ -1044,7 +1053,7 @@ def parse_cues(text: str, sections: list) -> tuple[str, list[dict[str, Any]]]:
     for line in (text or "").splitlines():
         if SINGER_RE.match(line) and not _section_times("singer", sections):
             continue      # the singer goes into the sung parts' prompts (singer_of)
-        if PERFORMANCE_RE.match(line) or STORY_SHOTS_RE.match(line):
+        if PERFORMANCE_RE.match(line) or STORY_SHOTS_RE.match(line) or MAIN_PEOPLE_RE.match(line):
             continue      # read by the plan (performance_of, story_shots_of)
         m = CUE_TIME_RE.match(line)
         if m and (m.group(5) or m.group(3)):
@@ -1516,7 +1525,9 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
-            want_hold = ov["hold"] if isinstance(ov.get("hold"), bool) else pc["away_hold"]
+            # a treatment's scenes each open on a picture of their own: carried on into another framing, LTX made up
+            # whoever the last one had not shown
+            want_hold = ov["hold"] if isinstance(ov.get("hold"), bool) else pc["away_hold"] and not treatment
             max_away_hops = 2 if pacing == "long" else 1
             can_hold = bool(want_hold and prev_camera in ("away", "story") and away_chain < max_away_hops and not pc["cue_new"])
             new = not can_hold
@@ -1540,7 +1551,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                 can_hold = bool(ov["hold"] and prev_camera in ("story", "away") and story_chain < max_story_chain + 1)
                 new = not can_hold
             elif story_new is not None or prev_camera != "story" or fresh_sec_pic or story_chain >= max_story_chain \
-                    or pc.get("cut"):
+                    or treatment:
                 new = True
             else:
                 # Organic instrumental shot lengths: mix 1-clip cuts with 2-to-3-clip unbroken continuous sweeps

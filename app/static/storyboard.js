@@ -225,7 +225,7 @@
   /* ------------------------------------------------------------ the choices and the text */
 
   function freshBoard() {
-    return { perf: 'move', expr: 'heartfelt', frame: 'mixed', who: 'place', looks: '', place: '', mood: [], light: '',
+    return { perf: 'move', expr: 'heartfelt', frame: 'mixed', who: 'place', looks: '', place: '', people: '', mood: [], light: '',
              weather: [], things: [], sections: {} };
   }
 
@@ -240,6 +240,7 @@
       if (!l) { return; }
       if (/^\d{1,2}:\d{2}/.test(l)) { b.lost = true; return; }
       if ((m = /^singer\s*:\s*(.+)$/i.exec(l))) { b.looks = m[1].trim().replace(/\.$/, ''); return; }
+      if ((m = /^people\s*:\s*(.+)$/i.exec(l))) { b.people = m[1].trim().replace(/\.$/, ''); return; }
       if ((m = /^performance\s*:\s*(.+)$/i.exec(l))) {
         var w = m[1].toLowerCase().match(/[a-z]+/g) || [];
         PERFS.forEach(function (o) { if (w.indexOf(o[0]) >= 0) { b.perf = o[0]; } });
@@ -301,6 +302,7 @@
     if (scene) { out.push(scene); }
     if (!isInst && (b.looks || '').trim()) { out.push('Singer: ' + b.looks.trim().replace(/\.$/, '') + '.'); }
     if (!isInst) { out.push('Performance: ' + b.perf + ', ' + b.expr + ', ' + FRAME_TEXT[b.frame] + '.'); }
+    if ((b.people || '').trim()) { out.push('People: ' + b.people.trim().replace(/\.$/, '') + '.'); }
     out.push('Story shots: ' + WHO_TEXT[b.who] + '.');
     (secs || sections()).forEach(function (c) {
       var sec = b.sections[c.cue], line = sectionLine(sec);
@@ -824,6 +826,8 @@
           '<div class="art-field"><label>' + esc(t('Where it is set and how it looks')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-place" maxlength="600" value="' + esc(b.place) + '" placeholder="' +
             esc(t('A seaside town at the end of summer, shot on film')) + '"></div>' +
+          (s.ltx_treatment ? '<div class="art-field"><label>' + esc(t('The people in it')) + '</label>' +
+            '<input type="text" class="sb-line" id="sb-people" maxlength="400" value="' + esc(b.people || '') + '"></div>' : '') +
           pick('Mood', chips('mood', MOODS, b.mood, true)) +
           pick('Light', chips('light', LIGHTS, b.light)) +
           pick('Weather', chips('weather', WEATHER, b.weather, true)) +
@@ -1273,7 +1277,7 @@
         }).then(function () { B.uploading = false; paint(); });
       });
     }
-    [['sb-looks', 'looks'], ['sb-place', 'place']].forEach(function (pair) {
+    [['sb-looks', 'looks'], ['sb-place', 'place'], ['sb-people', 'people']].forEach(function (pair) {
       var el = document.getElementById(pair[0]);
       if (el) { el.addEventListener('input', function () { b[pair[1]] = el.value; if (pair[1] === 'looks') { B.portraitChanged = false; b.looksFor = s.ltx_singer || ''; } if (pair[1] === 'place') { B.placeEdited = Boolean(el.value.trim()); } changed(); }); }
     });
@@ -1447,6 +1451,7 @@
           b.looksFor = singer;
         }
         B.portraitChanged = false;
+        b.people = f.people || '';
         Object.keys(f.sections || {}).forEach(function (cue) {
           var sec = b.sections[cue] || (b.sections[cue] = { text: '', camera: 'auto', new: false });
           sec.text = f.sections[cue];

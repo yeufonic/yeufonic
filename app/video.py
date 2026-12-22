@@ -478,6 +478,12 @@ CONTINUES = ("Continuing smoothly from the previous moment in the exact same dir
              "reversing. ")
 
 
+SAME_PEOPLE = ("The people are the two in the reference image, with the same faces, hair, beard or none, build and clothes, in a "
+               "new place, pose, expression and light. ")
+SAME_PERSON = ("{who} is the person in the reference image, with the same face, hair, beard or none, build and clothes, in a new "
+               "place, pose, expression and light. ")
+
+
 def _plain_line(text: str, cap: int) -> str:
     return re.sub(r"^\s*Line\s+\d+\s*:\s*", "", " ".join(str(text or "").split()), flags=re.I)[:cap]
 
@@ -492,7 +498,8 @@ def _world(take_id: str, settings: dict) -> dict[str, str]:
     place = place or animation.ltx_prompt(take_id, {}).split("\n")[0]
     who = animation.story_shots_of(typed) or board.get("who")
     return {"place": _plain_line(place, 360), "who": who if who in animation.STORY_WHO else "place",
-            "looks": _plain_line(board.get("looks") or animation.singer_of(typed), 220)}
+            "looks": _plain_line(board.get("looks") or animation.singer_of(typed), 220),
+            "people": _plain_line(board.get("people") or animation.main_people_of(typed), 400)}
 
 
 def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]:
@@ -740,7 +747,7 @@ class Film:
             ask = llm.treatment_shots_request(
                 treatments.TREATMENTS[name], world["place"], title, batch,
                 [(cue, str(sec.get("text") or "")) for cue, sec in (self.settings.get("ltx_board") or {}).get("sections", {}).items()
-                 if cue in {s["section_cue"] for s in batch}], prior=told) if name else \
+                 if cue in {s["section_cue"] for s in batch}], prior=told, people=world["people"]) if name else \
                 llm.shot_director_request(world["place"], title, style, batch, who=world["who"], looks=world["looks"],
                                           prior_context=told)
             try:
@@ -754,10 +761,12 @@ class Film:
                             self.take_id, k + 1, len(batches), exc)
                 written = {}
             for i, text in written.items():
-                if name and not treatments.drawable(text):
-                    log.warning("Video of take %s: scene %d has a crowd in it, so it is one from the look's own stock: %r",
+                if name and not (treatments.drawable(text) and treatments.handled_alone(text, treatments.main_people(world["people"]))):
+                    log.warning("Video of take %s: scene %d has a crowd or two people's hands in it, so it is one from the look's own stock: %r",
                                 self.take_id, i + 1, text[:120])
                     continue
+                if name:
+                    text = treatments.steady(text)
                 if plan[i].get("cartoon"):
                     text = treatments.CARTOON + text
                 plan[i].update(shot_text=text, shot_directed=True, enhanced="",
@@ -773,11 +782,36 @@ class Film:
         if gemma:
             await _free()
 
+    async def _likeness(self, people: list[str], shown: list[str], place: str, film: str) -> str:
+        """The story's main people drawn once, for every scene they are in to be drawn from: from words alone they were
+        somebody else in each.  Kept with the shots, so one made again has the same people.  On the engine: both, or the
+        half with the one a scene shows (sent both, it drew the other as well, or the same one twice)."""
+        told, kept = "; ".join([*people, place]), self.dir / "people.png"
+        if not kept.is_file() or self.state.get("people") != told:
+            ask = f"{film} " + (f"On the left {people[0]}, on the right {people[1]}, standing side by side with a clear gap between them"
+                                if len(people) > 1 else f"{people[0]}, standing") \
+                  + f", seen from the waist up, heads turned a little to one side, looking past the camera, relaxed, lips closed. Behind them, out of focus: {place} " + animation.NO_WRITING
+            png, _ = await draw_still(f"people-{self.job['id']}", ask, [], width=1280, height=720,
+                                      seed=int(self.state.get("seed") or 1) % 2 ** 30)
+            self.dir.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(kept.write_bytes, png)
+            self.state["people"] = told
+            self.save()
+        if len(shown) == len(people):
+            return await jobs._upload(kept, f"ltx-{self.job['id']}-people.png")
+        n = people.index(shown[0])
+        half = self.work / f"person-{n}.png"
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(kept), "-vf", f"crop=iw/2:ih:{n}*iw/2:0", str(half)],
+                                check=True, capture_output=True, timeout=60)
+        return await jobs._upload(half, f"ltx-{self.job['id']}-person{n}.png")
+
     async def _draw_stills(self, want: list[int], world: dict[str, str]) -> None:
         job, drawn = self.job, 0
         job["span"] = job["spans"]["stills"]
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
         film = (treatments.get(self.settings.get("ltx_treatment")) or {}).get("look", "")
+        people: list[str] = treatments.main_people(world["people"]) if film else []
+        likeness: dict[str, str] = {}
         for n, i in enumerate(want):
             _check(job)
             _tell(job, f"Drawing scene {n + 1} of {len(want)}", n / len(want))
@@ -791,7 +825,15 @@ class Film:
                 ask = animation.treatment_still_prompt(what, film) \
                     if film and not (part.get("custom_prompt") and len(what.split()) < 12) else \
                     animation.still_prompt(what, world["place"], who, world["looks"], film=film)
-                png, _ = await draw_still(f"still-{job['id']}-{i}", ask, [],
+                refs = []
+                shown = treatments.seen_in(people, what) if not part.get("cartoon") else []
+                if shown:
+                    key = "; ".join(shown)
+                    if key not in likeness:
+                        likeness[key] = await self._likeness(people, shown, world["place"], film)
+                    refs = [likeness[key]]
+                    ask = (SAME_PEOPLE if len(shown) > 1 else SAME_PERSON.format(who=shown[0][0].upper() + shown[0][1:])) + ask
+                png, _ = await draw_still(f"still-{job['id']}-{i}", ask, refs,
                                           width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
             except Exception as exc:  # noqa: BLE001
                 if _stopped(job, exc):
@@ -1298,6 +1340,9 @@ async def _quick_start(job: dict, take: dict) -> None:
             told = await write_storyline(job, take_id, board=board, settings=settings)
             fill = told["fill"]
             board.update(place=fill["place"] or board.get("place") or "")
+            board["people"] = fill["people"]
+            if settings["ltx_treatment"] and not fill["people"]:
+                log.warning("The story for take %s does not say what its people look like: they may change from scene to scene", take_id)
             if fill["singer"] and not board.get("looks"):
                 board["looks"] = fill["singer"]
             board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
@@ -1534,6 +1579,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     log.info("Story for take %s written by %s (%d sections)", take_id, writer, len(found))
     out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {},
            "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": animation.singer_of(told),
+                    "people": animation.main_people_of(told) if treatment else "",
                     "sections": lines}}
     if song.lines and settings["ltx_cutaways"] in ("some", "many"):     # the LLM is loaded: have it choose the cuts too
         try:

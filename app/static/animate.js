@@ -663,6 +663,7 @@
     }
     return html + '<div class="art-group">' + hint(t('Change anything you like. Each scene is drawn from this.')) +
       box(t('Where it is'), 'data-story-place', s.ltx_board.place || '', 600) +
+      (s.ltx_treatment ? box(t('The people in it'), 'data-story-people', s.ltx_board.people || '', 400) : '') +
       cues.map(function (c) { return box(c, 'data-story-cue="' + esc(c) + '"', (secs[c] || {}).text || '', 600); }).join('') + '</div>';
   }
 
@@ -693,6 +694,8 @@
     });
     var place = body.querySelector('[data-story-place]'), text = body.querySelector('[data-story-text]');
     if (place) { place.addEventListener('input', function () { A.settings.ltx_board.place = place.value; A.mine = true; edited(true); repaintFoot(); }); }
+    var people = body.querySelector('[data-story-people]');
+    if (people) { people.addEventListener('input', function () { A.settings.ltx_board.people = people.value; A.mine = true; edited(true); repaintFoot(); }); }
     if (text) { text.addEventListener('input', function () { A.settings.ltx_prompt = text.value; A.settings.ltx_hand = true; A.mine = true; edited(false); repaintFoot(); }); }
     body.querySelectorAll('[data-story-cue]').forEach(function (ta) {
       ta.addEventListener('input', function () {
