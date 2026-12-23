@@ -518,3 +518,75 @@ def test_a_picture_another_take_uses_is_deleted_only_when_that_is_meant(client, 
     assert next(u for u in artwork.list_pool() if u["id"] == pid)["used_by"] == [other["id"]]
     assert client.delete(f"/api/art/uploads/{pid}", params={"take_id": take["id"]}).status_code == 409
     assert client.delete(f"/api/art/uploads/{pid}", params={"take_id": take["id"], "force": True}).status_code == 200
+
+
+def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):
+    drawn = []
+
+    async def draw(tag, words, refs, **_):
+        drawn.append((words, refs))
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    first, guest = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait")
+                    for v in (200, 120))
+    run(client, take, settings=settings(ltx_singer=first, ltx_cutaways="none",
+                                        ltx_prompt="A harbour at night.\nSinger: a woman with red hair."))
+    load = lambda: animation.load_parts_plan(take["id"], "square-full")      # noqa: E731
+    plan = load()["parts"]
+    folder = animation.parts_dir(take["id"], "square-full")
+    head = next(i for i in range(len(plan) - 1) if plan[i]["new"] and not plan[i + 1]["new"])
+    linked = animation.linked_after(plan, head)
+    assert "red hair" in plan[head]["prompt"]
+    # one shot, and those that carry on from it
+    run(client, take, "shots", name="square-full", changes=[{"index": head, "singer": guest}])
+    now = load()["parts"]
+    assert {i for i, p in enumerate(now) if p.get("singer") == guest} == {head, *linked} and shots(take)["complete"]
+    assert len(drawn) == 3 and all("A harbour at night" in words and refs for words, refs in drawn)
+    assert now[head]["opened"].startswith("cast-") and (folder / now[head]["opened"]).is_file()
+    assert all("red hair" not in now[i]["prompt"] and now[i]["sung"] in now[i]["prompt"] for i in (head, *linked))
+    assert [now[i]["new"] for i in linked] == [False] * len(linked)
+    # made again it keeps them, and nobody is drawn again; back it goes to the first
+    run(client, take, "shots", name="square-full", changes=[{"index": head, "prompt": "She turns to the window"}])
+    now = load()["parts"][head]
+    assert len(drawn) == 3 and now["singer"] == guest and "turns to the window" in now["prompt"] and "red hair" not in now["prompt"]
+    for _ in range(2):
+        run(client, take, "shot", name="square-full", index=head, restore=load()["parts"][head]["attempts"][0]["n"])
+        if not load()["parts"][head].get("singer"):
+            break
+    assert load()["parts"][head]["prompt"] == plan[head]["prompt"] and "singer" not in load()["parts"][head]
+    # one that carried on opens afresh when only it changes; all of them keep carrying on
+    run(client, take, "shots", name="square-full", changes=[{"index": linked[0], "singer": guest}])
+    now = load()["parts"]
+    assert now[linked[0]]["new"] and now[linked[0]]["picture"] == "singer" and "singer" not in now[head]
+    news = [p["new"] for p in now]
+    run(client, take, "shots", name="square-full", changes=[{"index": i, "singer": guest} for i, p in enumerate(now) if p["camera"] == "singer"])
+    now = load()["parts"]
+    assert all(p["singer"] == guest for p in now if p["camera"] == "singer") and [p["new"] for p in now] == news and len(drawn) == 3
+    # a scene turned to the singer has the one the others have
+    run(client, take, "shot", name="square-full", index=head, camera="scene")
+    assert "singer" not in load()["parts"][head]
+    run(client, take, "shot", name="square-full", index=head, camera="singer")
+    assert load()["parts"][head]["singer"] == guest and shots(take)["complete"]
+    assert abs(video.frames_in(animation.folder(take["id"]) / "square-full.mp4", 0) - SECONDS * 24) <= 8
+    for wrong in ({"singer": "u:gone"}, {"singer": guest, "camera": "scene"}):
+        assert client.post(f"/api/takes/{take['id']}/animation/shots",
+                           json={"name": "square-full", "changes": [{"index": 0, **wrong}]}).status_code == 400
+
+
+def test_a_new_singer_that_cannot_be_drawn_changes_nothing(client, engine, take, monkeypatch):
+    async def draw(*_, **__):
+        raise RuntimeError("engine error: no")
+
+    guest = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 120, dtype=np.uint8)), "p", kind="portrait")
+    run(client, take, settings=settings(ltx_cutaways="none"))
+    was, made = animation.load_parts_plan(take["id"], "square-full")["parts"], len(engine.graphs)
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    run(client, take, "shots", expect="failed", name="square-full", changes=[{"index": 0, "singer": guest}])
+    assert animation.load_parts_plan(take["id"], "square-full")["parts"] == was and shots(take)["complete"]
+    assert len(engine.graphs) == made
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: False)      # nothing to draw them with: their picture as it is
+    run(client, take, "shots", name="square-full", changes=[{"index": 0, "singer": guest}])
+    assert animation.load_parts_plan(take["id"], "square-full")["parts"][0]["opened"].startswith("cast-")

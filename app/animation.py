@@ -162,11 +162,11 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_cutaways"] = cut if cut in CUTAWAYS else "none" if cut is False else "some"    # it was a switch
     out["ltx_board"] = clean_board(raw.get("ltx_board"))
     out["ltx_hand"] = raw.get("ltx_hand") is True
-    out["ltx_singer"] = _clean_pic_ref(raw.get("ltx_singer"))
+    out["ltx_singer"] = clean_picture(raw.get("ltx_singer"))
     raw_angles = raw.get("ltx_singer_angles") if isinstance(raw.get("ltx_singer_angles"), list) else []
     angles: list[str] = []
     for item in raw_angles:
-        ref = _clean_pic_ref(item)
+        ref = clean_picture(item)
         if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < 6:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
@@ -177,7 +177,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     sec_pics: dict[str, str] = {}
     for k, v in raw_spics.items():
         if isinstance(k, str) and len(k) <= 40 and len(sec_pics) < 40:
-            ref = _clean_pic_ref(v, allow_cover=True)
+            ref = clean_picture(v, allow_cover=True)
             if ref:
                 sec_pics[k.strip().lower()] = ref
     out["ltx_section_pics"] = sec_pics
@@ -244,7 +244,7 @@ def lost_edits(settings: dict[str, Any], plan: list[dict[str, Any]]) -> list[dic
             for k, v in (settings.get("ltx_overrides") or {}).items() if k not in used]
 
 
-def _clean_pic_ref(value: Any, *, allow_cover: bool = False) -> str:
+def clean_picture(value: Any, *, allow_cover: bool = False) -> str:
     if not isinstance(value, str):
         return ""
     s = value.strip()
@@ -281,13 +281,13 @@ def clean_board(raw: Any) -> dict[str, Any]:
                 "camera": sec.get("camera") if sec.get("camera") in BOARD_CAMERAS else "auto",
                 "new": sec.get("new") is True,
             }
-            pic_ref = _clean_pic_ref(sec.get("picture"), allow_cover=True)
+            pic_ref = clean_picture(sec.get("picture"), allow_cover=True)
             if pic_ref:
                 entry["picture"] = pic_ref
             sections[cue] = entry
     return {"perf": one("perf", PERFORMANCES, "move"), "expr": one("expr", EXPRESSIONS, "heartfelt"),
             "frame": one("frame", FRAMINGS, "mixed"), "who": one("who", STORY_WHO, "place"),
-            "looks": text(raw.get("looks"), 300), "looksFor": _clean_pic_ref(raw.get("looksFor")),
+            "looks": text(raw.get("looks"), 300), "looksFor": clean_picture(raw.get("looksFor")),
             "place": text(raw.get("place"), 600), "people": text(raw.get("people"), 400),
             "mood": some("mood", BOARD_MOODS), "light": one("light", BOARD_LIGHTS, ""),
             "weather": some("weather", BOARD_WEATHER),
@@ -2257,7 +2257,7 @@ def delete_version(take_id: str, name: str, vid: str) -> bool:
 
 KEEP_ATTEMPTS = 4
 _ATTEMPT_WORDS = ("prompt", "shot_text", "enhanced", "custom_prompt", "shot_directed", "seed", "quality", "camera",
-                  "picture", "new", "trim", "singer_angle_idx", "transition", "opened")
+                  "picture", "new", "trim", "singer", "singer_angle_idx", "transition", "opened")
 
 
 def _shot_files(part: dict[str, Any], idx: int) -> dict[str, str]:
@@ -2341,10 +2341,19 @@ def picture_of(take_id: str, plan: dict[str, Any], part: dict[str, Any]) -> Path
     if isinstance(spec, str) and spec.startswith("part:"):
         p = d / Path(spec[5:]).name
         return p if p.is_file() else None
+    if part.get("singer"):
+        return cast_picture(d, plan, part)
     kept = (plan.get("pictures") or {}).get(picture_key(part))
     if kept and (d / Path(kept).name).is_file():
         return d / Path(kept).name
     return None
+
+
+def cast_picture(d: Path, plan: dict[str, Any], part: dict[str, Any]) -> Path | None:
+    """The picture a shot given a singer of its own opens on: one of those drawn of them for this video."""
+    names = (plan.get("singers") or {}).get(part.get("singer") or "") or []
+    p = d / Path(names[int(part.get("singer_angle_idx") or 0) % len(names)]).name if names else None
+    return p if p and p.is_file() else None
 
 
 def picture_key(part: dict[str, Any]) -> str:
@@ -2403,6 +2412,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "prompt": p.get("prompt") or "",
             "text": p.get("shot_text") or "",
             "custom": bool(p.get("custom_prompt")),
+            "singer": p.get("singer") or "",
             "done": is_done,
             "linked": linked_after(data["parts"], idx),
             "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),

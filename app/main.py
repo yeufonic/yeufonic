@@ -3820,6 +3820,7 @@ class ShotChange(BaseModel):
     index: int = Field(..., ge=0, le=500)
     prompt: str | None = Field(None, max_length=2000)
     camera: str | None = Field(None, pattern="^(singer|scene)$")
+    singer: str | None = Field(None, max_length=60)       # an upload or an earlier cover: someone else sings it
     restore: int | None = Field(None, ge=1)       # one of the shot's earlier versions, brought back
 
 
@@ -3895,7 +3896,7 @@ def take_animation(take_id: str) -> dict:
             "looks": list(animation.LOOKS),
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True,
+            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True,
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "flux2_ref": artwork.flux2_ref_ready(),
@@ -4169,8 +4170,14 @@ def _change_shots(take_id: str, name: str, changes: list[ShotChange], still_only
     _not_busy(take_id)
     if any(c.camera == "singer" and c.restore is None and not state["parts"][c.index].get("sung") for c in changes):
         raise HTTPException(400, "no one sings in this shot")
+    for c in changes:
+        if c.singer and c.restore is None:
+            if c.camera == "scene" or (not c.camera and state["parts"][c.index].get("camera") != "singer"):
+                raise HTTPException(400, "only a shot of the singer can have another singer")
+            if not animation.clean_picture(c.singer) or animation.picture_missing(take_id, c.singer):
+                raise HTTPException(400, "that picture was not found")
     return _saved_video_job(take_id, name, edit={"name": name, "still_only": still_only, "changes": [
-        c.model_dump(include={"index", "prompt", "camera", "restore"}) for c in changes]})
+        c.model_dump(include={"index", "prompt", "camera", "singer", "restore"}) for c in changes]})
 
 
 @app.post("/api/takes/{take_id}/animation/upgrade")

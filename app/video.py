@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -469,6 +470,8 @@ SINGER_ANGLES = (
 PLACED_SINGER = ("The exact same person as in the reference image, with the same face, hair, build, clothes and "
                  "accessories, now {where}, in this place: {place}. {framing}, facing the camera, lips closed and relaxed, with room above the "
                  "head. The lighting on them is that of the new place. {look} " + animation.NO_WRITING)
+PLACED_ANYWHERE = (("Close", "standing there"), ("Leaning", "leaning on something that belongs there"),
+                   ("Wide", "standing with the place opening out behind them"))
 PLACED_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Wider shot from the thighs up, more of the place around them")
 
 
@@ -564,6 +567,11 @@ class Film:
 
     def keep_picture(self, part: dict) -> Path:
         """This video's own copy of the picture a shot opens on."""
+        if part.get("singer"):
+            if shown := animation.cast_picture(self.dir, self.state, part):
+                return shown
+            self.notice("The pictures of a shot's own singer are gone, so it has the singer of the rest.")
+            part.pop("singer")
         kept = self.state.setdefault("pictures", {})
         key = animation.picture_key(part)
         have = self.dir / kept[key] if kept.get(key) else None
@@ -602,7 +610,7 @@ class Film:
                 return still
             log.warning("Video of take %s: the still of shot %d is gone, so it is made from its words", self.take_id, i + 1)
             return None
-        if spec == "singer" and not self.has_singer:
+        if spec == "singer" and not part.get("singer") and not self.has_singer:
             # No picture of the singer: whoever the first singing shot shows is the singer from then on.
             before = part.get("opened")
             if before and (self.dir / before).is_file():
@@ -905,7 +913,7 @@ class Film:
         w, h = animation.ltx_sizes_for(self.format, quality)
         seconds = part["frames"] / animation.LTX_FPS
         singer = part.get("camera") == "singer"
-        no_singer_yet = singer and part.get("new", True) and not self.has_singer \
+        no_singer_yet = singer and part.get("new", True) and not part.get("singer") and not self.has_singer \
             and (not self._singer_frames() or (upgrade and i == self._singer_shots()[0]))
         image, tail = await self.opening(i, w, h)
         said = (part.get("enhanced") or "").strip() or part["prompt"]
@@ -944,7 +952,7 @@ class Film:
         if on_tail:
             return 0.95
         if part.get("camera") == "singer":
-            return (0.90 if fresh else 0.85) if self.has_singer else (0.72 if fresh else 0.82)
+            return (0.90 if fresh else 0.85) if part.get("singer") or self.has_singer else (0.72 if fresh else 0.82)
         return 0.78 if isinstance(part.get("picture"), str) and part["picture"] not in ("", "none") else 0.72
 
     async def _run(self, graph: dict, n: int, of: int) -> dict:
@@ -1009,6 +1017,31 @@ class Film:
             part_file.unlink(missing_ok=True)
         await asyncio.to_thread(shot_thumb, clip, self.dir / part["thumb"])
         part.update(done=True, quality=quality)
+        self.save()
+
+    async def cast(self, spec: str, again: bool = False) -> None:
+        """Pictures of someone else to sing in this video, drawn from theirs into its setting and kept with it.  They
+        are drawn once, so every shot given to them shows the same person, unless they are asked for `again`."""
+        singers = self.state.setdefault("singers", {})
+        if singers.get(spec) and not again and all((self.dir / n).is_file() for n in singers[spec]):
+            return
+        if animation.picture_missing(self.take_id, spec):
+            raise RuntimeError("that picture was not found")
+        src, tag, names = animation.resolve_picture_spec(self.take_id, spec), uuid.uuid4().hex[:8], []
+
+        def keep(_label: str, png: bytes) -> None:
+            names.append(f"cast-{tag}-{len(names)}.png")
+            (self.dir / names[-1]).write_bytes(png)
+
+        if artwork.flux2_ref_ready():
+            self.job["span"] = self.job["spans"]["singer"]
+            await _draw_singer(self.job, self.take_id, self.settings, src, self.format, keep, place=True)
+            await _free()
+        else:
+            log.warning("Video of take %s: there is no FLUX.2 klein to draw the new singer into its setting, so their "
+                        "picture is used as it is", self.take_id)
+            keep("", src.read_bytes())
+        singers[spec] = names
         self.save()
 
     async def _keep_singer(self, i: int, seconds: float) -> None:
@@ -1193,10 +1226,11 @@ def _reword(film: Film, part: dict, text: str) -> None:
 def _singer_words(film: Film, part: dict, how: str = "") -> str:
     typed = film.settings.get("ltx_prompt") or ""
     perf, expr, frame = animation.performance_of(typed)
+    own = bool(part.get("singer"))       # the story's words are about the singer of the rest
     return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
-                                   animation.singer_of(typed), int(part.get("index") or 0),
+                                   "" if own else animation.singer_of(typed), int(part.get("index") or 0),
                                    "chorus" in str(part.get("section_cue") or ""), perf, expr, frame,
-                                   has_portrait=bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings),
+                                   has_portrait=own or bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings),
                                    how=how or animation.treatment_move(film.settings, perf, int(part.get("index") or 0),
                                                                        "chorus" in str(part.get("section_cue") or "")))
 
@@ -1209,10 +1243,39 @@ def _open_afresh(part: dict) -> None:
         part.update(new=True, transition="cut")
 
 
+def _angle(film: Film, j: int) -> int:
+    """Which picture of its singer a shot opens on: the next after the shot of them before it."""
+    who = film.plan[j].get("singer")
+    before = sum(1 for k in film._singer_shots() if k < j and film.plan[k].get("singer") == who)
+    return before if who else before % animation.singer_angles(film.settings)
+
+
+def _recast(film: Film, group: list[int], singer: str) -> None:
+    """Give a shot, and those that carry on from it, to another singer.  One that carried on from someone else opens
+    afresh, on a picture of the new one."""
+    plan, i = film.plan, group[0]
+    if not plan[i].get("new", True) and plan[i - 1].get("singer") != singer:
+        _open_afresh(plan[i])
+        plan[i]["picture"] = "singer"
+    for j in group:
+        part = plan[j]
+        if part["camera"] != "singer":
+            break
+        part.update(singer=singer, enhanced="")
+        part["singer_angle_idx"] = _angle(film, j)
+        typed = part.get("shot_text") or "" if part.get("custom_prompt") else ""
+        if typed and not _tuned_for_singing(typed):
+            part["prompt"] = _singer_words(film, part, how=typed)
+        elif not part.get("custom_prompt"):
+            part["prompt"] = _singer_words(film, part)
+
+
 def _show(film: Film, group: list[int], camera: str) -> None:
-    """Turn a shot, and those that carry on from it, to the singer or to a scene."""
+    """Turn a shot, and those that carry on from it, to the singer or to a scene.  The singer is whoever sings most of
+    the other shots."""
     plan, hops = film.plan, 0
-    angles = animation.singer_angles(film.settings)
+    singing = Counter(p.get("singer") or "" for j, p in enumerate(plan) if p["camera"] == "singer" and j not in group)
+    usual = singing.most_common(1)[0][0] if singing else ""
     for j in group:
         part = plan[j]
         sings = camera == "singer" and bool(part.get("sung"))
@@ -1221,11 +1284,14 @@ def _show(film: Film, group: list[int], camera: str) -> None:
         part.pop("opened", None)
         part.pop("stock", None)
         part.pop("cartoon", None)
+        part.pop("singer", None)
         part.update(custom_prompt=False, shot_directed=False, enhanced="")
         if sings:
             hops = 0 if part["new"] else hops + 1
-            part.update(camera="singer", picture="singer" if part["new"] else None,
-                        singer_angle_idx=sum(1 for k in film._singer_shots() if k < j) % angles)
+            part.update(camera="singer", picture="singer" if part["new"] else None)
+            if usual:
+                part["singer"] = usual
+            part["singer_angle_idx"] = _angle(film, j)
             part.pop("shot_text", None)
             part["prompt"] = _singer_words(film, part)
         else:
@@ -1268,8 +1334,12 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
     changes = sorted(edit["changes"], key=lambda c: c["index"])
     if any(not 0 <= c["index"] < len(plan) for c in changes):
         raise RuntimeError("that shot was not found")
+    asked = [c for c in changes if c.get("singer") and c.get("restore") is None]
+    for singer in dict.fromkeys(c["singer"] for c in asked):
+        # asked for again on shots that are all theirs already, they are drawn anew
+        await film.cast(singer, again=all(plan[c["index"]].get("singer") == singer for c in asked if c["singer"] == singer))
     _bring_back_shots(film, [c for c in changes if c.get("restore") is not None])
-    changes = [{"index": c["index"], "camera": c.get("camera"), "text": " ".join(str(c.get("prompt") or "").split())[:2000],
+    changes = [{"index": c["index"], "camera": c.get("camera"), "singer": c.get("singer"), "text": " ".join(str(c.get("prompt") or "").split())[:2000],
                 "group": [c["index"], *animation.linked_after(plan, c["index"])]} for c in changes if c.get("restore") is None]
     if any(c["camera"] == "singer" and not plan[c["index"]].get("sung") for c in changes):
         raise RuntimeError("no one sings in this shot")
@@ -1289,7 +1359,9 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             i, part, camera, text = c["index"], plan[c["index"]], c["camera"], c["text"]
             if camera:
                 _show(film, c["group"], camera)
-            elif text:
+            if c["singer"]:
+                _recast(film, c["group"], c["singer"])
+            elif text and not camera:
                 for j in c["group"][1:]:
                     if plan[j]["camera"] != "singer":
                         plan[j].update(shot_directed=False, custom_prompt=False)
@@ -1439,6 +1511,30 @@ async def draw_portrait(job: dict, prompt: str, take_id: str = "", kind: str = "
     return {"id": pool_id, "painter": painter}
 
 
+async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: str, keep: Any, told: str = "",
+                       place: bool = False) -> str:
+    """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
+    in the world of any other video; else as in the picture, from other camera positions.  Who drew them."""
+    w, h = STILL_SIZES.get(fmt, (1024, 1024))
+    refs = [await jobs._upload(src, f"ang-{job['id']}-ref.png")] if artwork.flux2_ref_ready() else []
+    treatment = treatments.get(settings.get("ltx_treatment")) if refs else None
+    wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
+    if treatment or (place and refs):
+        where_all = _world(take_id, settings)["place"].rstrip(".")
+        wanted = tuple((label, PLACED_SINGER.format(framing=framing, where=where, place=where_all,
+                                                    look=(treatment or {}).get("look", "")))
+                       for (label, where), framing in zip(treatment["singer"] if treatment else PLACED_ANYWHERE, PLACED_FRAMINGS))
+    try:
+        for n, (label, how) in enumerate(wanted):
+            _check(job)
+            _tell(job, f"Drawing the singer, angle {n + 1} of {len(wanted)}", n / len(wanted))
+            png, painter = await draw_still(f"ang-{job['id']}-{n}", how + told, refs, width=w, height=h, seed=seed + n * 17)
+            keep(label, png)
+    finally:
+        jobs._drop_engine_inputs(f"ang-{job['id']}-*")
+    return painter
+
+
 async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = "", looks: str = "",
                       fmt: str = "square") -> dict[str, Any]:
     """The singer's picture from three more camera positions, for the shots to cut between.  With FLUX.2 klein they are
@@ -1447,34 +1543,23 @@ async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = ""
     src = animation.singer_picture(take_id, settings)
     if not src.is_file():
         raise RuntimeError("pick or draw a singer portrait first")
-    w, h = STILL_SIZES.get(fmt, (1024, 1024))
-    refs, told = [], ""
-    if artwork.flux2_ref_ready():
-        refs = [await jobs._upload(src, f"ang-{job['id']}-ref.png")]
-    else:       # with the picture to go by, words about the place or the clothes would only contradict it
+    told = ""
+    if not artwork.flux2_ref_ready():       # with the picture to go by, words about the place or the clothes would only contradict it
         told = (f" Subject details: {looks.strip()[:260]}." if looks.strip() else "") + \
             (f" Same surroundings: {place.strip()[:260]}." if place.strip() else "")
-    treatment = treatments.get(settings.get("ltx_treatment")) if refs else None
-    wanted, placed = SINGER_ANGLES, ""
-    if treatment:
-        placed = animation.angles_for(settings)
-        where_all = _world(take_id, settings)["place"].rstrip(".")
-        wanted = tuple((label, PLACED_SINGER.format(framing=framing, where=where, place=where_all, look=treatment["look"]))
-                       for (label, where), framing in zip(treatment["singer"], PLACED_FRAMINGS))
-    angles, painter, seed = [], "", int(time.time() * 1000) % 2 ** 30
+    placed = animation.angles_for(settings) if artwork.flux2_ref_ready() else ""
+    angles: list[str] = []
+
+    def keep(label: str, png: bytes) -> None:
+        angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
+
     try:
-        for n, (label, how) in enumerate(wanted):
-            _check(job)
-            _tell(job, f"Drawing the singer, angle {n + 1} of {len(wanted)}", n / len(wanted))
-            png, painter = await draw_still(f"ang-{job['id']}-{n}", how + told, refs, width=w, height=h, seed=seed + n * 17)
-            angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
+        painter = await _draw_singer(job, take_id, settings, src, fmt, keep, told)
     except Exception:
         # what was drawn is worth having where there was nothing before; a full set is not swapped for part of one
         if angles and not animation.load_settings(take_id).get("ltx_singer_angles"):
             _save_angles(take_id, singer, angles, placed)
         raise
-    finally:
-        jobs._drop_engine_inputs(f"ang-{job['id']}-*")
     _save_angles(take_id, singer, angles, placed)
     log.info("Drew %d angles of the singer for take %s with %s", len(angles), take_id, painter)
     return {"angles": angles, "painter": painter, "singer": singer, "angles_for": placed}

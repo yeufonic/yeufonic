@@ -91,7 +91,7 @@
   }
 
   // False with an app from before this script (it can be newer than the app until that is restarted)
-  function current() { return Boolean(A.data && A.data.shot_lists); }
+  function current() { return Boolean(A.data && A.data.shot_singer); }
 
   function load(takeId) {
     flushSave();
@@ -111,6 +111,7 @@
       A.note = A.drawing = '';
       A.shotDraft = {};
       A.changes = {};
+      A.recast = null;
       A.shotsSig = '';
       A.error = '';
     }
@@ -1019,19 +1020,25 @@
     if (!add || !file) { return; }
     add.addEventListener('click', function () { if (!A.uploading) { file.click(); } });
     file.addEventListener('change', function () {
-      var f = file.files && file.files[0], takeId = A.takeId, q = quickNow();
-      if (!f) { return; }
-      var form = new FormData();
-      form.append('image', f, f.name || 'singer.png');
-      form.append('take_id', takeId);
-      form.append('kind', 'portrait');
-      A.uploading = true;
-      repaint();
-      api('/api/art/uploads', { method: 'POST', body: form }).then(function (r) {
-        if (A.takeId === takeId && A.data) { A.data.uploads = r.items || []; }
-        q.singer = 'u:' + r.id;
-      }).catch(function (err) { A.error = tr(err.message); }).then(function () { A.uploading = false; repaint(); });
+      var q = quickNow();
+      addPhoto(file.files && file.files[0], function (spec) { q.singer = spec; });
     });
+  }
+
+  // A photo of a singer, into the uploads
+  function addPhoto(f, then) {
+    var takeId = A.takeId;
+    if (!f) { return; }
+    var form = new FormData(), paint = function () { A.shotsSig = ''; repaint(); };
+    form.append('image', f, f.name || 'singer.png');
+    form.append('take_id', takeId);
+    form.append('kind', 'portrait');
+    A.uploading = true;
+    A.error = '';
+    paint();
+    api('/api/art/uploads', { method: 'POST', body: form }).then(function (r) {
+      if (A.takeId === takeId && A.data) { A.data.uploads = r.items || []; then('u:' + r.id); }
+    }).catch(function (err) { A.error = tr(err.message); }).then(function () { A.uploading = false; paint(); });
   }
 
   /* ------------------------------------------------------------ the foot: Preview, Make video, progress */
@@ -1260,7 +1267,7 @@
 
   function makeChanges(ps) {
     var changes = picked(ps).map(function (c) {
-      return { index: c.index, camera: c.camera || null, restore: c.restore || null,
+      return { index: c.index, camera: c.camera || null, singer: c.singer || null, restore: c.restore || null,
         prompt: c.restore ? null : typedFor(ps.name, ps.parts[c.index]) || null };
     });
     if (changes.length) { send('/shots', { name: ps.name, changes: changes }); }
@@ -1310,6 +1317,31 @@
     else if (act === 'singer' || act === 'scene') {
       if (ps.prepared) { redrawShot(name, index, { camera: act }); } else { pick({ camera: act }); }
     }
+    else if (act === 'recast') {
+      A.recast = A.recast && A.recast.key === name + ':' + index ? null
+        : { key: name + ':' + index, singer: (A.changes[name + ':' + index] || {}).singer || ps.parts[index].singer || '' };
+      again();
+    }
+    else if (act === 'recast-pic') { A.recast.singer = btn.dataset.spec; again(); }
+    else if (act === 'recast-add') {
+      if (A.uploading) { return; }
+      var file = document.createElement('input'), open = A.recast;
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], function (spec) { open.singer = spec; }); });
+      file.click();
+    }
+    else if (act === 'recast-one') { pick({ singer: A.recast.singer }); A.recast = null; again(); }
+    else if (act === 'recast-all') {
+      ps.parts.forEach(function (p) {
+        var key = name + ':' + p.index, had = A.changes[key];
+        // one already going back, or turning to a scene, is left to that
+        if (p.camera !== 'singer' || !p.has_clip || (p.index !== index && had && (had.restore || had.camera))) { return; }
+        A.changes[key] = { index: p.index, v: p.v, singer: A.recast.singer };
+      });
+      A.recast = null;
+      again();
+    }
     else if (act === 'restore') { pick({ restore: Number(btn.dataset.n) }); }
     else if (act === 'unpick') { delete A.changes[name + ':' + index]; again(); }
     else if (act === 'unpick-all') { picked(ps).forEach(function (c) { delete A.changes[name + ':' + c.index]; }); again(); }
@@ -1340,11 +1372,15 @@
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
+    var casting = Boolean(!live && !ps.prepared && sp.camera === 'singer' && A.recast && A.recast.key === key);
     var can = !live, acts = '', go = '', mine = !ps.prepared && !live && A.changes[key];
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
     if (can) {
+      if (sp.camera === 'singer' && !ps.prepared) {
+        acts += act('recast', t('Change the singer'), casting ? 'ghost on' : 'ghost', ' aria-expanded="' + casting + '"');
+      }
       if (sp.camera === 'singer') { acts += act('scene', t('Change to a scene')); }
       else if (sp.sung && !nobody) { acts += act('singer', t('Change to the singer')); }
       var last = !ps.prepared && (sp.attempts || []).slice(-1)[0];
@@ -1367,11 +1403,25 @@
       '<div class="anim-shot-words"><textarea class="anim-shot-prompt" data-key="' + esc(key) + '" rows="3" maxlength="2000"' + (can ? '' : ' readonly') +
         ' aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
         esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' + go + '</div>' +
+      (casting ? castPanel(act) : '') +
       (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
-      (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.camera === 'singer' ? t('This shot will be the singer.')
+      (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.singer ? t('This shot will have the new singer.') : mine.camera === 'singer' ? t('This shot will be the singer.')
         : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +
       (carried.length && can && !(mine && mine.restore) ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
     '</div>';
+  }
+
+  // Someone else to sing: their picture, then for this shot or for all of the singer's
+  function castPanel(act) {
+    var spec = A.recast.singer, off = spec && !A.uploading ? '' : ' disabled';
+    return '<div class="anim-pics anim-recast">' +
+        '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
+        portraits(spec).map(function (s) {
+          return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
+            '<img src="' + esc(pictureUrl(s)) + '" alt="" loading="lazy"></button>';
+        }).join('') + '</div>' +
+      '<div class="anim-story-row">' + act('recast-one', t('This shot'), 'ghost', off) + act('recast-all', t('All the singer\'s shots'), 'ghost', off) +
+        '<span class="art-hint">' + esc(spec ? (A.data.flux2_ref ? t('They are drawn into the video\'s setting first.') : '') : t('Add or pick a clear photo of a face.')) + '</span></div>';
   }
 
   function shotCard(ps, p, activeIdx, selIdx, hqBadges, changes) {
