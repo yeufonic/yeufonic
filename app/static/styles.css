@@ -6373,6 +6373,14 @@ body.visualizer-open .rack-panel.is-open { z-index: 960; visibility: visible; }
   opacity: 0.5;
 }
 
+/* Where the Video scene is in the song (visualizer.js wireVideoNav; the line is the Video tab player's, .vp-line) */
+.vis-nav { display: none; align-items: center; gap: 12px; width: min(100%, 1100px); margin: 0 auto 10px; padding: 4px 14px 4px 8px; box-sizing: border-box;
+  border-radius: 12px; background: rgba(7, 7, 13, 0.6); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums;
+  pointer-events: auto; user-select: none; transition: opacity 0.3s ease; }
+.vis-video-on .vis-nav { display: flex; }
+.vis-nav .vp-line { flex: 1; }
+.visualizer-modal.idle:not(.vis-nav-shown):not(.vis-nav-held) .vis-nav { opacity: 0; pointer-events: none; }
+
 .vis-bottom-hint {
   text-align: center;
   font-size: 12px;

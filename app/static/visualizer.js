@@ -398,6 +398,8 @@
           });
         });
 
+        this.wireVideoNav(modal);
+
         // Hide controls on mouse idle
         var idleTimer = null;
         modal.addEventListener('mousemove', function () {
@@ -406,7 +408,7 @@
           idleTimer = setTimeout(function () {
             var guideWrap = $('vis-guide-wrap');
             var guideBusy = Boolean(self.guideFaderDragging || (guideWrap && guideWrap.matches && guideWrap.matches(':hover')));
-            if (self.isOpen && !$('vis-picture-menu') && !$('picstyle-modal') && !guideBusy) { modal.classList.add('idle'); }
+            if (self.isOpen && !$('vis-picture-menu') && !$('picstyle-modal') && !guideBusy && !modal.querySelector('.vis-nav:hover, .vis-nav .dragging')) { modal.classList.add('idle'); }
           }, 3200);
         });
 
@@ -533,6 +535,96 @@
         if (modal.requestFullscreen) { modal.requestFullscreen().catch(function () {}); }
       } else {
         if (document.exitFullscreen) { document.exitFullscreen().catch(function () {}); }
+      }
+    },
+
+    /* Where the Video scene is in the song, along the foot of the screen, and a way to go anywhere in it.  It goes
+       away with the other controls, but the keys that move or stop the video bring it back by itself. */
+    wireVideoNav: function (modal) {
+      var hint = modal.querySelector('.vis-bottom-hint'), audio = $('audio');
+      if (!hint || !audio || $('vis-nav')) { return; }
+      var nav = document.createElement('div');
+      nav.id = 'vis-nav';
+      nav.className = 'vis-nav';
+      nav.dir = 'ltr';
+      nav.innerHTML = '<button type="button" class="vp-btn"></button><span class="vis-nav-now"></span>' +
+        '<div class="vp-line" role="slider" aria-valuemin="0"><div class="vp-track"><i class="vp-done"></i></div><i class="vp-knob"></i><span class="vp-tip"></span></div>' +
+        '<span class="vis-nav-all"></span>';
+      hint.parentNode.insertBefore(nav, hint);
+      var line = nav.querySelector('.vp-line'), tip = nav.querySelector('.vp-tip'), self = this, held = false;
+      line.setAttribute('aria-label', t('Position'));
+      function share(e) {
+        var r = line.getBoundingClientRect(), at = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+        tip.textContent = self.navClock(at * (isFinite(audio.duration) ? audio.duration : 0));
+        tip.style.left = (at * 100) + '%';
+        return at;
+      }
+      function go(at, done) {
+        if (!isFinite(audio.duration) || !audio.duration) { return; }
+        self.navWant = Math.min(audio.duration - 0.05, at * audio.duration);
+        // one move at a time while it is dragged: the next goes to wherever it has got to
+        if (done || !audio.seeking) { audio.currentTime = self.navWant; }
+        if (done) { self.navWant = null; }
+        self.paintVideoNav();
+      }
+      line.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) { return; }
+        held = true;
+        if (line.setPointerCapture) { line.setPointerCapture(e.pointerId); }
+        line.classList.add('dragging');
+        go(share(e), false);
+      });
+      line.addEventListener('pointermove', function (e) { var at = share(e); if (held) { go(at, false); } });
+      ['pointerup', 'pointercancel'].forEach(function (name) {
+        line.addEventListener(name, function (e) {
+          if (!held) { return; }
+          held = false;
+          line.classList.remove('dragging');
+          go(share(e), true);
+        });
+      });
+      nav.addEventListener('mousedown', function (e) { e.preventDefault(); });       // the keys stay the page's
+      nav.querySelector('button').addEventListener('click', function () {
+        var play = $('btn-play');
+        if (play) { play.click(); }
+      });
+      var gone = 0;
+      document.addEventListener('keydown', function (e) {
+        if (!self.isOpen || self.effectiveMode() !== 'video' || !(e.code === 'Space' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { return; }
+        modal.classList.add('vis-nav-shown');
+        clearTimeout(gone);
+        gone = setTimeout(function () { modal.classList.remove('vis-nav-shown'); }, 2500);
+      }, true);
+    },
+
+    navWant: null,
+    navClock: function (sec) {
+      var n = Math.max(0, Math.floor(Number(sec) || 0));
+      return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+    },
+
+    paintVideoNav: function () {
+      var nav = $('vis-nav'), audio = $('audio');
+      if (!nav || !audio) { return; }
+      var len = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      var now = this.navWant == null ? audio.currentTime || 0 : this.navWant;
+      var at = (len ? Math.min(100, now / len * 100) : 0).toFixed(2) + '%', stopped = audio.paused || audio.ended;
+      var sig = [at, len, stopped].join();
+      if (nav.dataset.sig === sig) { return; }
+      nav.dataset.sig = sig;
+      nav.querySelector('.vp-done').style.width = nav.querySelector('.vp-knob').style.left = at;
+      nav.querySelector('.vis-nav-now').textContent = this.navClock(now);
+      nav.querySelector('.vis-nav-all').textContent = this.navClock(len);
+      var line = nav.querySelector('.vp-line'), btn = nav.querySelector('button'), name = stopped ? t('Play') : t('Pause');
+      line.setAttribute('aria-valuemax', String(Math.round(len)));
+      line.setAttribute('aria-valuenow', String(Math.round(now)));
+      line.setAttribute('aria-valuetext', this.navClock(now) + ' / ' + this.navClock(len));
+      // stopped, it stays: that is when one looks where one is
+      $('visualizer-modal').classList.toggle('vis-nav-held', stopped);
+      if (btn.title !== name) {
+        btn.title = name;
+        btn.setAttribute('aria-label', name);
+        btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (stopped ? 'M8 5v14l11-7z' : 'M7 5h4v14H7zM13 5h4v14h-4z') + '"/></svg>';
       }
     },
 
@@ -953,6 +1045,7 @@
       if (!modal) { return; }
       var hasVid = Boolean(this.activeVideoUrl());
       var eff = this.effectiveMode();
+      modal.classList.toggle('vis-video-on', eff === 'video');
       var vidBtn = $('vis-mode-video');
       if (vidBtn) { vidBtn.classList.toggle('hidden', !hasVid); }
       var modeBtns = modal.querySelectorAll('.vis-mode-btn');
@@ -2477,6 +2570,7 @@
       var effMode = this.effectiveMode();
       if (effMode === 'video') {
         this.syncVideo(false);
+        this.paintVideoNav();
         return;
       }
       this.stopVideo();
