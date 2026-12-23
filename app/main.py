@@ -783,6 +783,7 @@ SETTINGS_SPEC: list[dict] = [
             {"value": "bars", "label": "Hi-Fi Studio Bars"},
             {"value": "karaoke", "label": "Karaoke (sing-along lyrics)"},
             {"value": "artwork", "label": "Artwork (the take's picture)"},
+            {"value": "video", "label": "Video (the take's music video)"},
             {"value": "none", "label": "None (the take's picture, still)"},
         ],
         "help": "The default visualizer scene for the full-screen visualizer.",

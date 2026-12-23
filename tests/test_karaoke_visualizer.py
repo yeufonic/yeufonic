@@ -229,10 +229,11 @@ def test_karaoke_visualizer_mode_setting_and_toolbar(client):
     html = INDEX_HTML.read_text(encoding="utf-8")
     assert 'data-mode="karaoke"' in html
 
-    res = client.put("/api/settings", json={"key": "appearance.visualizer_mode", "value": "karaoke"})
-    assert res.status_code == 200
-    saved = {item["key"]: item["value"] for item in res.json()["settings"]}
-    assert saved["appearance.visualizer_mode"] == "karaoke"
+    for mode in ("karaoke", "video"):
+        res = client.put("/api/settings", json={"key": "appearance.visualizer_mode", "value": mode})
+        assert res.status_code == 200
+        saved = {item["key"]: item["value"] for item in res.json()["settings"]}
+        assert saved["appearance.visualizer_mode"] == mode
 
 
 def test_direct_waveform_sync_overrides_abc_and_ignores_beat_remap():
