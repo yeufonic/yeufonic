@@ -650,7 +650,7 @@ def test_a_few_words_about_a_singer_are_written_out_by_the_llm_set_for_pictures(
     path, body = "/api/art/uploads/enrich", {"prompt": "a cartoon guitarist, cap says HARBOUR"}
 
     def enrich(words, there=True):
-        monkeypatch.setattr(video, "get_setting", lambda *_: words)
+        monkeypatch.setattr(artwork, "get_setting", lambda key, *_: words if key == "art.words" else "")
         monkeypatch.setattr(artwork, "external_api_configured", lambda: there)
         job = client.post(path, json=body).json()["job"]
         if animation.JOBS[job["id"]]["state"] == "queued":
@@ -666,7 +666,7 @@ def test_a_few_words_about_a_singer_are_written_out_by_the_llm_set_for_pictures(
     assert video.enricher()["id"] == "external"
     monkeypatch.setattr(video.llm, "_SESSION_LOCAL_ONLY", True)
     assert video.enricher()["id"] == "gemma"
-    monkeypatch.setattr(video, "get_setting", lambda *_: "take")
+    monkeypatch.setattr(artwork, "get_setting", lambda *_: "take")
     assert video.enricher() is None and client.post(path, json=body).status_code == 400
     assert video.llm.tidy_singer_prompt("Sorry.") == "" and len(video.llm.tidy_singer_prompt("One more word here. " * 200)) <= 1500
     asked.clear()

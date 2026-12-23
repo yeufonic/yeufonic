@@ -839,6 +839,12 @@ def external_api_configured() -> bool:
     return any(host in url for host in ("localhost", "127.0.0.1", "host.docker.internal"))
 
 
+def external_describes() -> bool:
+    """Whether the external LLM can be asked for an image prompt: it is set up, and not paused for this session.  Which
+    LLM writes the lyrics (llm.provider) has no say in it, as it has none in who draws."""
+    return not llm.is_session_local_only() and (llm.is_external_enabled() or external_api_configured())
+
+
 def describer() -> str:
     """Who writes the image prompt: "gemma" (Gemma on the engine), "external" (the external LLM) or "take" (no LLM:
     a description made from the take itself).  The default, "auto", is Gemma where it is installed (and quick: not
@@ -849,7 +855,7 @@ def describer() -> str:
     if chosen == "take":
         return "take"
     if chosen == "external":
-        if llm.is_external_enabled() and not external_words_failed():
+        if external_describes() and not external_words_failed():
             return "external"
     if chosen != "local" and gemma_slow():
         return "take"
@@ -1596,7 +1602,7 @@ def words_passed_over() -> str | None:
         return None
     if llm.is_session_local_only():
         return "the external LLM is paused for this session (Resume in Settings)"
-    if not llm.is_external_enabled():
+    if not external_describes():
         return "the external LLM is not set up"
     if external_words_failed():
         return (f"it failed {time.time() - _EXTERNAL_WORDS_FAILED_AT:.0f} s ago and is not asked again for "

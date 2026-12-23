@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from . import animation, artwork, clicktrack, config, forced_align, jobs, library, llm, stems, treatments
-from .db import bump_average, get_setting
+from .db import bump_average
 
 log = logging.getLogger("yue2.video")
 
@@ -1610,18 +1610,16 @@ async def draw_portrait(job: dict, prompt: str, take_id: str = "", kind: str = "
 def enricher() -> dict[str, str] | None:
     """Who writes out a few words about a singer in full: whoever Settings has describing the take pictures, or None
     where that is no LLM.  The external one chosen but not there falls back to Gemma, as it does for those."""
-    chosen = (get_setting("art.words", "auto") or "auto").strip().lower()
-    if chosen == "external" and llm.is_session_local_only():
-        chosen = "local"
-    who = artwork.resolve_describer({"describer": chosen})
+    who = artwork.describer()
     return {"id": who, "name": llm.get_config()["model"] if who == "external" else "Gemma"} if who != "take" else None
 
 
 async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
     """A few words about a singer written out as a full prompt, for the person to read and change before it is drawn."""
     _tell(job, "Writing the description")
-    if who == "gemma" and get_setting("art.words", "auto") == "external":
-        log.warning("The external LLM is not there, so Gemma writes the singer's description")
+    passed_over = artwork.words_passed_over()
+    if passed_over:
+        log.warning("The singer's description is not written by the external LLM, as %s; Gemma writes it instead", passed_over)
     ask = llm.singer_prompt_request(" ".join(prompt.split())[:1500])
     if who == "external":
         reply = await llm.chat_complete([{"role": "user", "content": ask}], temperature=0.7, max_tokens=4096, timeout=120)

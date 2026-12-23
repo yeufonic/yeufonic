@@ -441,6 +441,18 @@ def test_left_to_choose_a_picture_is_described_by_gemma_where_it_is_installed(mo
     assert artwork.describer() == "take"
 
 
+def test_the_external_llm_describes_pictures_when_only_that_is_set_to_it(monkeypatch):
+    """Lyrics written by Gemma do not keep the external LLM from describing pictures, where it is chosen and set up."""
+    external()
+    monkeypatch.setattr(artwork, "engine_options", lambda: {"lyrics": True})
+    set_setting("llm.provider", "local")
+    assert artwork.describer() == "gemma"                             # not chosen: nothing is sent out
+    set_setting("art.words", "external")
+    assert artwork.describer() == "external" and artwork.words_passed_over() is None
+    set_setting("llm.api_key", "")
+    assert artwork.describer() == "gemma" and "not set up" in artwork.words_passed_over()
+
+
 def test_on_a_mac_comfyui_gemma_describes_only_when_chosen(monkeypatch):
     """ComfyUI's Gemma runs on the CPU on a Mac (minutes a description, every job behind it waiting), so the default
     and the external LLM's fallback describe from the take itself there; Gemma chosen outright is kept."""
