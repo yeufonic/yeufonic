@@ -7548,6 +7548,16 @@ document.addEventListener('fullscreenchange', function () {
   }
 });
 
+// With Escape locked the browser leaves it to the page, so one thing shown full screen (a video) is taken out of it
+// here, before any window hears the key and closes.  The app's own full screen is not: Escape works in it as usual.
+window.addEventListener('keydown', function (event) {
+  var shown = document.fullscreenElement;
+  if (event.key !== 'Escape' || !shown || shown === document.documentElement) { return; }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  document.exitFullscreen().catch(function () {});
+}, true);
+
 function closeBrandMenu() {
   var menu = $('brand-menu');
   if (menu) { menu.classList.add('hidden'); }
