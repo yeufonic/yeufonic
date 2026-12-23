@@ -12656,6 +12656,14 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .look-country { background-image: linear-gradient(180deg, #8ec5e8 0 48%, #f1d38a 48% 56%, #7fa14b 56% 78%, #55752f 78%); }
 .look-party { background-image: radial-gradient(circle at 14% 24%, #ffd23f 0 5%, transparent 6%), radial-gradient(circle at 36% 34%, #ff5a5f 0 5%, transparent 6%), radial-gradient(circle at 60% 32%, #35d07f 0 5%, transparent 6%), radial-gradient(circle at 84% 22%, #4cc9f0 0 5%, transparent 6%), radial-gradient(ellipse at 50% 120%, #fff3d6 0 40%, transparent 72%), linear-gradient(160deg, #e0457b, #f08a24); }
 .look-heartbreak { background-image: linear-gradient(90deg, transparent 47%, #cfc4b2 47% 53%, transparent 53%), linear-gradient(100deg, #b9a994 0 24%, #eef3f6 24% 76%, #c9baa6 76%); }
+.look-animation { background-image: radial-gradient(circle at 30% 42%, #fff 0 11%, #16161d 11% 14%, transparent 15%), radial-gradient(circle at 62% 42%, #fff 0 11%, #16161d 11% 14%, transparent 15%), linear-gradient(100deg, #ffcf33 0 48%, #16161d 48% 50%, #ff5c4d 50%); }
+.look-anime { background-image: radial-gradient(circle at 24% 88%, #fff 0 20%, transparent 21%), radial-gradient(circle at 46% 98%, #fff 0 26%, transparent 27%), radial-gradient(circle at 74% 92%, #ffe9f0 0 20%, transparent 21%), linear-gradient(180deg, #2f7fe0, #8fd0ff 70%); }
+.look-storybook { background-image: radial-gradient(circle at 78% 26%, #ffe08a 0 10%, transparent 11%), radial-gradient(ellipse at 20% 110%, #2f5d50 0 46%, transparent 47%), radial-gradient(ellipse at 80% 118%, #5b8a5a 0 52%, transparent 53%), linear-gradient(180deg, #e8b98a, #f4e3c4); }
+.look-tiny { background-image: linear-gradient(90deg, transparent 12%, #c8553d 12% 26%, transparent 26% 34%, #e9c46a 34% 50%, transparent 50% 60%, #4f8a8b 60% 76%, transparent 76%), linear-gradient(180deg, #f3dfc1 0 38%, transparent 38% 78%, #8a6240 78%), linear-gradient(#f3dfc1, #f3dfc1); }
+.look-love { background-image: radial-gradient(circle at 41% 52%, rgb(255 122 122 / 0.85) 0 20%, transparent 21%), radial-gradient(circle at 59% 52%, rgb(255 196 92 / 0.85) 0 20%, transparent 21%), linear-gradient(150deg, #ffe3cf, #f7b7a3); }
+.look-roadtrip { background-image: linear-gradient(90deg, transparent 49%, #f6e27a 49% 51%, transparent 51%), linear-gradient(180deg, transparent 52%, #4a4a52 52%), linear-gradient(180deg, #ffb35c, #f07a4b 52%, transparent 52%); }
+.look-home { background-image: radial-gradient(circle at 92% 18%, rgb(255 214 140 / 0.9), transparent 42%), linear-gradient(180deg, #9fc4bd 0 52%, #e3b778 52% 72%, #b9793f 72%); }
+.look-mystery { background-image: repeating-linear-gradient(172deg, #0c0c0e 0 7px, #b9b9bd 7px 10px), linear-gradient(#0c0c0e, #0c0c0e); }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }

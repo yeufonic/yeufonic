@@ -29,9 +29,13 @@
     ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
   // Guided's looks (animation.LOOKS has what each one sets)
   var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
-    ['story', 'Story', 'Scenes between the lines'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
-    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
-    ['party', 'House party', 'Friends, mischief, dancing'], ['heartbreak', 'Heartbreak', 'Quiet rooms, small things']];
+    ['story', 'Story', 'A short film with the singer in it'], ['animation', 'Animation', 'A cartoon, singer and all'],
+    ['anime', 'Anime', 'Big skies, big feelings'], ['storybook', 'Storybook', 'A painted tale'],
+    ['tiny', 'Tiny world', 'Little handmade models'], ['love', 'Love story', 'Two people, from the start'],
+    ['heartbreak', 'Heartbreak', 'Quiet rooms, small things'], ['party', 'House party', 'Friends, mischief, dancing'],
+    ['roadtrip', 'Road trip', 'An old car and odd stops'], ['home', 'Home movies', 'Faded family film'],
+    ['mystery', 'Mystery', 'Black and white, with a twist'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
+    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light']];
 
   var A = {
     takeId: null,

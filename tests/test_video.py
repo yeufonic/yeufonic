@@ -454,6 +454,44 @@ def test_a_story_has_the_singer_in_it_from_their_own_picture(client, engine, tak
     assert stills and all(len(refs) == ("clock" in prompt) + 2 * ("lid" in prompt) for prompt, refs in stills)
 
 
+@pytest.mark.parametrize("look, place, style", [
+    ("animation", "A lock keeper's cottage, drawn as a loose comic strip with rough lines", "drawn as a loose comic strip with rough lines"),
+    ("anime", "A lock keeper's cottage", "anime"), ("tiny", "A town of tin", "miniature set"), ("mystery", "A cottage at night", "Black-and-white")])
+def test_a_look_is_in_every_picture_of_its_video(client, engine, take, monkeypatch, look, place, style):
+    red = np.zeros((40, 80, 4), dtype=np.uint8)
+    red[..., 0], red[..., 3] = 220, 255
+    asked, told = [], []
+    people = "the wooden fox in a red scarf; the tin owl in a blue hat" if look == "tiny" else "the woman in a yellow coat"
+
+    async def gemma(owner, prompt, **_):
+        told.append(prompt)
+        if "SHOT" in prompt:
+            who = "the wooden fox in a red scarf" if look == "tiny" else "the singer"
+            thing = "hand-drawn clock" if "Art styles" in told[0] else "clock"      # the words of one scene do not undo the look
+            return "\n".join(f"SHOT {n}: Medium shot of {who} winding a {thing}" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
+        return f"{place}.\nSinger: a man in a grey coat.\nPeople: {people}.\nverse: A key is found.\nchorus: The lock opens."
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        asked.append((tag.split("-")[0], prompt, refs))
+        return artwork.png_bytes(red), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="cover", look=look, format="landscape")
+    assert ("Art styles" in told[0]) == bool(treatments.TREATMENTS[look].get("styles"))
+    stills = [(prompt, refs) for kind, prompt, refs in asked if kind == "still"]
+    assert stills and all(style in prompt and len(refs) == 1 for prompt, refs in stills)
+    styles = {treatments.drawn_as(prompt) for _, prompt, _ in asked}
+    assert len(styles) == 1
+    singer = [prompt for kind, prompt, _ in asked if kind == "ang"]
+    assert singer and all(("redrawn in that style" in p) == bool(treatments.TREATMENTS[look].get("styles")) for p in singer)
+    shot = next(animation.parts_dir(take["id"], "landscape-full").glob("p*-kf.png"))
+    r, g, b = (int(x) for x in artwork.decode(shot.read_bytes())[5, 5, :3])
+    assert (abs(r - g) < 3 and abs(g - b) < 3) == (look == "mystery")
+
+
 def test_no_look_tells_every_song_the_same_story():
     for look, made in animation.LOOKS.items():
         name = made.get("ltx_treatment")

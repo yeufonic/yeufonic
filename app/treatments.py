@@ -22,6 +22,8 @@ import random
 import re
 from typing import Any, Callable
 
+from . import looks
+
 TREATMENTS: dict[str, dict[str, Any]] = {
     # A short film with the singer in it.  It has no place, stock or plot of its own: the place is the song's, and the
     # plots are only shapes for a story to take.  Where nobody sings, two people are cast as in the others.
@@ -237,6 +239,9 @@ TREATMENTS: dict[str, dict[str, Any]] = {
 }
 
 
+TREATMENTS.update(looks.LOOKS)
+
+
 def get(name: Any) -> dict[str, Any] | None:
     return TREATMENTS.get(name) if isinstance(name, str) else None
 
@@ -304,9 +309,29 @@ PLACE_KINDS = (
 
 
 def ways(look: Any, key: str, n: int = 3) -> list[str]:
-    """A few of a look's places ("places") or of what could run through it ("threads"); none for a look without."""
-    stock = (WAYS.get(look) or {}).get(key) or ()
+    """A few of a look's places ("places"), of what could run through it ("threads") or of how it could be drawn
+    ("styles"); none for a look without."""
+    stock = (WAYS.get(look) or get(look) or {}).get(key) or ()
     return random.sample(stock, min(n, len(stock)))
+
+
+STYLE_RE = re.compile(r"\bdrawn as (?:an? )?[^.;\n]+", re.I)
+
+
+def drawn_as(place: str) -> str:
+    """How the story's place says the video is drawn ("drawn as a ..."), or ""."""
+    said = STYLE_RE.search(place or "")
+    return said.group(0).strip(" ,") if said and not re.search(r"photo|realis|live.action", said.group(0), re.I) else ""
+
+
+def film_look(name: Any, place: str) -> str:
+    """How a treatment's pictures look.  One that is drawn, or whose singer is a drawing, takes the style its story's
+    place names; where it names none, one of its own, the same for every picture of the video."""
+    treatment = get(name) or {}
+    look, styles, said = treatment.get("look", ""), treatment.get("styles"), drawn_as(place)
+    if styles:
+        return f"{look}, {said or styles[sum((place or '').encode()) % len(styles)]}. Not a photograph."
+    return f"Still from an animated film, {said}. Not a photograph." if said and treatment.get("stars") else look
 
 
 def part_of(cue: str) -> str:

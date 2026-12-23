@@ -641,9 +641,19 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
 
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
                             sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
-                            stars: bool = False) -> str:
+                            stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None) -> str:
     """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
-    same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it."""
+    same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it.
+    `places`, `styles`: a few to choose from of where it could be set and how it could be drawn."""
+    first = f"First line: the place, its light and {treatment.get('colours') or 'its three main colours'}, in one sentence of at most 25 words, with no people in it"
+    if styles:
+        first += ", which ends with a comma and the art style, in exactly the words listed ('drawn as ...')"
+        if picture:
+            first += ". Where the attached picture is itself a drawing and not a photograph, that is instead 'drawn as ' and the art style of the picture, in at most 12 words" \
+                if treatment["look"] == "Still from an animated film" else ""
+    elif picture and stars:
+        first += (". Only where the attached picture is a drawing and not a photograph, it ends with a comma, 'drawn as ' and the "
+                  "art style of the picture, in at most 12 words")
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
@@ -655,16 +665,19 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         "\nPlots to choose from:\n" + "\n".join(f"- {p}" for p in plots),
         "Take the one that suits these words best and make it this song's own: its place, its people and what happens "
         "come from what the words are about.",
-        f"It is set here, all of it: {place}" if place else "",
+        f"It is set here, all of it: {place}" if place else
+        ("\nPlaces it could be. Take the one that suits these words best and make it this song's own:\n" + "\n".join(f"- {x}" for x in places)) if places else "",
+        ("\nArt styles it could be in. Take the one that suits these words best:\n" + "\n".join(f"- {x}" for x in styles)) if styles else "",
         f"How it feels: {treatment['energy']}",
         f"Never show: {treatment['avoid']}.",
         f"The attached picture is {picture}. Use it only to say what the singer looks like." if picture else "",
         f"\nThe sections in order, and what each is for:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
-        "First line: the place, its light and its three main colours, in one sentence of at most 25 words, with no people in it.\n"
+        + first + ".\n"
         + (f"Second line: 'Singer: ' then {looks or 'the singer in one sentence: visible features and clothes, inventing nothing'}.\n"
            if picture or looks else "Second line: Singer: none\n")
-        + ("Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
+        + (treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
+           "Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
            "plain piece of clothing with its colour (such as 'People: the woman with short grey hair in a yellow raincoat'), grown up. "
            "Where the singer is alone in it, 'People: none'.\n" if stars else
            "Third line: 'People: ' then the story's two main people, with a semicolon between them: what each is called, then "
@@ -675,8 +688,8 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         "not only a mood or more dancing, and it comes to an end in the last. "
         + ("The main person of the story is the singer, who is always called 'the singer', and never said to look like anything. The other "
            "person is called by the same two or three words every time. " if stars else
-           "The two main people are called by the same two or three words "
-           "every time (such as 'the woman'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs.",
+           f"The two main {'characters' if treatment.get('models') else 'people'} are called by the same two or three words "
+           f"every time (such as 'the {'fox' if treatment.get('models') else 'woman'}'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs.",
     ] if x)
 
 
@@ -722,6 +735,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "fighting, piles of people or many hands. Arms stay close to the body or hold something, never waved, raised or flung out. "
         "A close-up of a hand shows one hand of one person, its sleeve in the picture, doing one plain thing: never hands joined, "
         "nor two people holding one thing.\n"
+        + ("There are no people and no hands at all: the two are little models, each always 'it'.\n" if treatment.get("models") else "") +
         "5. A shot tells its section's part of the story. Where it says PICTURE THESE WORDS, show the "
         "thing or the action they name, as it would really happen in this place, so that somebody hearing the line sees the link. "
         "Words about singing, shouting or music are shown by what they do to things and people, never by an open mouth. "

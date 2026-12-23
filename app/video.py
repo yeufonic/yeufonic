@@ -518,9 +518,28 @@ def _stars(settings: dict) -> bool:
 def _film_look(settings: dict, world: dict[str, str]) -> str:
     """How a treatment's pictures look: as it says, unless a story of any world at all is set in a drawn one."""
     treatment = treatments.get(settings.get("ltx_treatment")) or {}
-    if treatment.get("stars") and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
+    if treatment.get("stars") and not treatment.get("styles") and not treatments.drawn_as(world["place"]) and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
         return f"In exactly the art style of this world: {world['place'].rstrip('.')}."
-    return treatment.get("look", "")
+    return treatments.film_look(settings.get("ltx_treatment"), world["place"])
+
+
+def _toned(png: bytes, settings: dict) -> bytes:
+    """A drawn picture in black and white, where the look is: asked for in words, a red coat stays red."""
+    if not (treatments.get(settings.get("ltx_treatment")) or {}).get("grey"):
+        return png
+    made = subprocess.run(["ffmpeg", "-v", "error", "-f", "image2pipe", "-i", "-", "-vf", "format=gray,format=rgb24", "-frames:v", "1",
+                           "-c:v", "png", "-f", "image2pipe", "-"], input=png, capture_output=True, timeout=60)
+    if made.returncode or not made.stdout:
+        log.warning("A picture could not be made black and white, so it keeps its colour: %s", made.stderr.decode(errors="replace")[-200:])
+        return png
+    return made.stdout
+
+
+def _as_models(text: str) -> str:
+    """The words for a scene's people, where its characters are little models."""
+    return text.replace("the same faces, hair, beard or none, build and clothes", "the same shapes, materials, colours and clothes") \
+        .replace("the same face, hair, beard or none, build and clothes", "the same shape, materials, colours and clothes") \
+        .replace("is the person in", "is the model in").replace("The people are the two", "The models are the two")
 
 
 def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]:
@@ -830,11 +849,13 @@ class Film:
         half with the one a scene shows (sent both, it drew the other as well, or the same one twice)."""
         told, kept = "; ".join([*people, place]), self.dir / "people.png"
         if not kept.is_file() or self.state.get("people") != told:
+            models = (treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")
             ask = f"{film} " + (f"On the left {people[0]}, on the right {people[1]}, standing side by side with a clear gap between them"
                                 if len(people) > 1 else f"{people[0]}, standing") \
-                  + f", seen from the waist up, heads turned a little to one side, looking past the camera, relaxed, lips closed. Behind them, out of focus: {place} " + animation.NO_WRITING
+                  + (", each seen whole" if models else ", seen from the waist up, heads turned a little to one side, looking past the camera, relaxed, lips closed") + f". Behind them, out of focus: {place} " + animation.NO_WRITING
             png, _ = await draw_still(f"people-{self.job['id']}", ask, [], width=1280, height=720,
                                       seed=int(self.state.get("seed") or 1) % 2 ** 30)
+            png = await asyncio.to_thread(_toned, png, self.settings)
             self.dir.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(kept.write_bytes, png)
             self.state["people"] = told
@@ -852,7 +873,12 @@ class Film:
         job["span"] = job["spans"]["stills"]
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
         film = _film_look(self.settings, world)
-        star = animation.singer_picture(self.take_id, self.settings) if _stars(self.settings) and artwork.flux2_ref_ready() else None
+        models, drawn_film = bool((treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")), animation.STYLIZED_RE.search(film)
+        star = None
+        if _stars(self.settings) and artwork.flux2_ref_ready():
+            # in a drawn world, from how they were drawn into it: from the photo they came out another drawing each time
+            star = animation.singer_angle_pictures(self.take_id, self.settings)[0] if drawn_film and animation.placed_singer(self.settings) \
+                else animation.singer_picture(self.take_id, self.settings)
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
         for n, i in enumerate(want):
@@ -881,9 +907,10 @@ class Film:
                     who_is = self._in_person("The singer", world)
                     same = SAME_BOTH.format(who=who_is, other=shown[0]) if shown else SAME_PERSON.format(who=who_is)
                     refs = [await jobs._upload(star, f"ltx-{job['id']}-star.png"), *refs]
-                ask = same + ask
+                ask = (_as_models(same) if models else same) + ask
                 png, _ = await draw_still(f"still-{job['id']}-{i}", ask, refs,
                                           width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
+                png = await asyncio.to_thread(_toned, png, self.settings)
             except Exception as exc:  # noqa: BLE001
                 if _stopped(job, exc):
                     raise
@@ -1561,16 +1588,17 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
     treatment = treatments.get(settings.get("ltx_treatment")) if refs else None
     wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
     if treatment or (place and refs):
-        where_all = _world(take_id, settings)["place"].rstrip(".")
-        wanted = tuple((label, PLACED_SINGER.format(framing=framing, where=where, place=where_all,
-                                                    look=_film_look(settings, _world(take_id, settings))))
+        world = _world(take_id, settings)
+        where_all, look = world["place"].rstrip("."), (treatment or {}).get("singer_look") or _film_look(settings, world)
+        redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
+        wanted = tuple((label, redrawn + PLACED_SINGER.format(framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
     try:
         for n, (label, how) in enumerate(wanted):
             _check(job)
             _tell(job, f"Drawing the singer, angle {n + 1} of {len(wanted)}", n / len(wanted))
             png, painter = await draw_still(f"ang-{job['id']}-{n}", how + told, refs, width=w, height=h, seed=seed + n * 17)
-            keep(label, png)
+            keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:
         jobs._drop_engine_inputs(f"ang-{job['id']}-*")
     return painter
@@ -1624,6 +1652,8 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
     todo = [s for s in sections[:20] if str(s.get("cue") or "").strip()]
     drawn: dict[str, str] = {}
     painter, seed = "", int(time.time() * 1000) % 2 ** 30
+    settings = animation.load_settings(take_id)
+    film = _film_look(settings, {"place": world, "looks": looks}) if (treatments.get(settings["ltx_treatment"]) or {}).get("styles") else ""
     job["so_far"] = {"section_pics": drawn}
     for n, item in enumerate(todo):
         _check(job)
@@ -1634,8 +1664,9 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
         what = text or (f'Atmospheric cinematic scene capturing the spirit of: "{sung}".' if sung else world) \
             or "A cinematic narrative film still."
         png, painter = await draw_still(f"kf-{job['id']}-{n}",
-                                        animation.still_prompt(what, world, who, looks, mood="" if text else sung), [],
+                                        animation.still_prompt(what, world, who, looks, mood="" if text else sung, film=film), [],
                                         width=w, height=h, seed=seed + n * 29)
+        png = await asyncio.to_thread(_toned, png, settings)
         ref = "u:" + artwork.add_to_pool(png, name=f"Keyframe · {cue}", take_id=take_id, kind="keyframe")
         drawn[cue] = ref
         now = animation.load_settings(take_id)
@@ -1720,11 +1751,14 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     own_place = (board or {}).get("place") or ""
     look = settings["ltx_look"]
     # a look's own place is only where an earlier version of it always was: the song takes one of a few
-    places = treatments.ways(look, "places") if own_place in ("", ((animation.LOOKS.get(look) or {}).get("board") or {}).get("place")) else []
+    places = treatments.ways(settings["ltx_treatment"] or look, "places") if own_place in ("", ((animation.LOOKS.get(look) or {}).get("board") or {}).get("place")) else []
+    said = treatments.drawn_as(own_place)
+    styles = [said] if said and treatment and treatment.get("styles") else treatments.ways(settings["ltx_treatment"], "styles")
     ask = llm.treatment_story_request(
         treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues],
         place="" if own_place == treatment["world"] else own_place,
-        looks=(board or {}).get("looks") or "", picture=seen if song.lines else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]})) \
+        looks=(board or {}).get("looks") or "", picture=seen if song.lines else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
+        places=places, styles=styles) \
         if treatment else llm.storyline_request(
             scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
             animation.clean_board({**board, "place": "" if places else own_place}) if board else None,

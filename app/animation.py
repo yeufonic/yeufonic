@@ -315,6 +315,17 @@ LOOKS: dict[str, dict[str, Any]] = {
     "heartbreak": {"board": {"perf": "still", "expr": "wistful", "who": "singer",
                              "place": treatments.TREATMENTS["heartbreak"]["world"]},
                    "ltx_cutaways": "many", "ltx_pacing": "long", "ltx_transition": "cut", "ltx_treatment": "heartbreak"},
+    **{name: {"board": {"perf": perf, "expr": expr, "who": who}, "ltx_cutaways": cutaways, "ltx_pacing": pacing,
+              "ltx_transition": transition, "ltx_treatment": name}
+       for name, perf, expr, who, cutaways, pacing, transition in (
+           ("animation", "move", "playful", "singer", "many", "balanced", "cut"),
+           ("anime", "move", "heartfelt", "singer", "many", "balanced", "cut"),
+           ("storybook", "sway", "tender", "singer", "many", "balanced", "fade"),
+           ("tiny", "sway", "playful", "people", "many", "balanced", "cut"),
+           ("love", "sway", "joyful", "people", "many", "balanced", "cut"),
+           ("roadtrip", "move", "joyful", "singer", "many", "balanced", "cut"),
+           ("home", "sway", "heartfelt", "people", "many", "balanced", "cut"),
+           ("mystery", "still", "brooding", "singer", "many", "long", "cut"))},
 }
 
 # What the Storyboard's choices write, in the words the video model reads (storyboard.js writes the same).
@@ -889,7 +900,7 @@ def treatment_still_prompt(what: str, film: str) -> str:
     """The picture a treatment's scene opens on.  Its words say their own place and light: with the video's whole world
     after them every shot was drawn as that, a close-up as much as the rest."""
     what = sanitize_signage(what)
-    return " ".join(x for x in ["" if STYLIZED_RE.search(what) else film, what if what.endswith((".", "!", "?")) else what + ".",
+    return " ".join(x for x in ["" if STYLIZED_RE.search(what) and not STYLIZED_RE.search(film) else film, what if what.endswith((".", "!", "?")) else what + ".",
                                 "Nobody is looking at the camera." if PEOPLE_RE.search(what) and not LENS_RE.search(what) else "", NO_WRITING] if x)
 
 
@@ -899,7 +910,7 @@ def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", moo
     treatment's pictures look, in place of the usual film still."""
     world, body = sanitize_signage(world), sanitize_signage(what)
     parts = ["Visual keyframe matching the exact illustration or animation art style of the shared world."
-             if STYLIZED_RE.search(f"{world} {body}") else
+             if STYLIZED_RE.search(f"{world} {body}") and not STYLIZED_RE.search(film) else
              film or "Film still, realistic unretouched photography, natural depth of field.",
              body if body.endswith((".", "!", "?")) else body + "."]
     if world and world.lower() not in body.lower():
