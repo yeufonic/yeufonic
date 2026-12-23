@@ -639,6 +639,38 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     return "\n".join(x for x in parts if x)
 
 
+def singer_prompt_request(words: str) -> str:
+    """A few words about a singer made into a full prompt for an image model, which draws a name it is given by what
+    the name sounds like: asked for somebody from a cartoon band named after an animal, it drew the animal."""
+    return f"""You write prompts for an image model. Somebody wants a picture of a singer for a music video and has typed this:
+
+{words}
+
+Write the prompt for that picture: one paragraph of 90 to 130 words, in this order.
+1. The medium and art style. Where they name a band, film, show, comic, game or artist, say how its characters are drawn or made in plain visible terms: 2D or 3D, the kind of line, how it is coloured, how faces and bodies are shaped. A band's name is often not what its members are: describe the members. The image model takes names literally, so a name is only ever given as 'in the style of' it, after the look is described. Where they name no style, it is a realistic photograph.
+2. The singer: what kind of person or creature, age, build, the shape of the face, eyes, hair, expression.
+3. Clothes, item by item, with colours, and anything held.
+4. Three or four colours for the whole picture, and a plain background.
+
+Rules:
+- Keep everything they asked for, exactly. Add only what they left open, and make it particular, not generic.
+- Any wording they want to see in the picture is given once, in double quotes, spelled exactly as they typed it, with where it is. No other writing is mentioned.
+- One person, from the waist up and facing the viewer, the whole face clear with nothing in front of the mouth, unless they ask for something else.
+- Say what is there, never what is not.
+
+Reply with the paragraph only: no title, no notes, no quotation marks around it."""
+
+
+def tidy_singer_prompt(reply: str) -> str:
+    """The paragraph in a reply to singer_prompt_request, to fit the box it goes into; "" where there is none."""
+    text = re.sub(r"^\s*(?:prompt|image prompt)\s*:\s*", "", " ".join(re.sub(r"```\w*|\*\*|^#.*$", " ", reply or "", flags=re.M).split()), flags=re.I)
+    if text.startswith('"') and text.endswith('"') and text.count('"') % 2 == 0 and '"' not in text[1:].split(" ", 1)[0]:
+        text = text[1:-1].strip()
+    if len(text) > 1500:
+        text = text[:1500].rsplit(". ", 1)[0].rstrip(".") + "."
+    return text if len(text.split()) >= 25 else ""
+
+
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
                             sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
                             stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None) -> str:

@@ -1607,6 +1607,29 @@ async def draw_portrait(job: dict, prompt: str, take_id: str = "", kind: str = "
     return {"id": pool_id, "painter": painter}
 
 
+def enrichers() -> list[dict[str, str]]:
+    """Who can write out a few words about a singer in full: each there is, for the person to choose, since one of them
+    may be somewhere else."""
+    there = [{"id": "gemma", "name": "Gemma"}] if artwork.gemma_ready() else []
+    if artwork.external_api_configured() and not llm.is_session_local_only():
+        there.append({"id": "external", "name": llm.get_config()["model"]})
+    return there
+
+
+async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
+    """A few words about a singer written out as a full prompt, for the person to read and change before it is drawn."""
+    _tell(job, "Writing the description")
+    ask = llm.singer_prompt_request(" ".join(prompt.split())[:1500])
+    if who == "external":
+        reply = await llm.chat_complete([{"role": "user", "content": ask}], temperature=0.7, max_tokens=4096, timeout=120)
+    else:
+        reply = await jobs.gemma_text(f"singer-{job['id']}", ask, max_length=500, temperature=0.7)
+    words = llm.tidy_singer_prompt(reply)
+    if not words:
+        raise RuntimeError("the reply was not a description; try again")
+    return {"prompt": words}
+
+
 async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: str, keep: Any, told: str = "",
                        place: bool = False) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`

@@ -410,9 +410,14 @@
         '<input type="file" class="hidden" accept="image/*" data-quick-file>' +
         (q.singer ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
     } else if (q.who === 'draw') {
-      html += '<textarea class="art-textarea" rows="2" maxlength="1500" data-quick-describe placeholder="' +
+      html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +
         esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
         '<div class="anim-story-row"><button type="button" class="ghost small" data-quick-draw' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') + '>' + esc(t('Draw')) + '</button>' +
+        (d.enrichers || []).map(function (w) {
+          return '<button type="button" class="ghost small" data-quick-enrich="' + esc(w.id) + '"' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') +
+            ' title="' + esc(t('Write this out as a full description, to change as you like before drawing')) + '">' + esc(t('Enrich with {name}', { name: w.name })) + '</button>';
+        }).join('') +
+        (q.described && !A.drawing ? '<button type="button" class="link" data-quick-unenrich>' + esc(t('Undo')) + '</button>' : '') +
         '<span class="art-hint" data-quick-drawing>' + esc(A.drawing) + '</span></div>';
     } else if (q.who === 'nobody') {
       html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
@@ -719,30 +724,49 @@
     });
     var draw = body.querySelector('[data-quick-draw]');
     if (draw) { draw.addEventListener('click', drawSinger); }
+    body.querySelectorAll('[data-quick-enrich]').forEach(function (b) {
+      b.addEventListener('click', function () { enrichSinger(b.dataset.quickEnrich); });
+    });
+    var back = body.querySelector('[data-quick-unenrich]');
+    if (back) { back.addEventListener('click', function () { var q = quickNow(); q.describe = q.described; q.described = ''; repaint(); }); }
   }
 
-  function drawSinger() {
-    var q = quickNow(), takeId = A.takeId, words = q.describe.trim();
-    if (A.drawing || words.length < 2) { return; }
+  // A job on the words about a singer: what it is doing shows beside the buttons
+  function singerTask(path, body, done) {
+    var takeId = A.takeId;
     A.drawing = t('Working');
     A.error = '';
     repaint();
-    runTask('/api/art/uploads/generate', { prompt: words, take_id: takeId, kind: 'portrait' }, function (job) {
+    runTask(path, body, function (job) {
       var says = job.state === 'queued' ? t('Waiting for the GPU') : tr(job.stage || '') || t('Working');
       if (A.takeId !== takeId || says === A.drawing) { return; }
       A.drawing = says;
       var el = document.querySelector('[data-quick-drawing]');
       if (el) { el.textContent = says; }
-    }).then(function (r) {
+    }).then(done).catch(function (err) { if (A.takeId === takeId) { A.error = tr(err.message); } })
+      .then(function () { if (A.takeId === takeId) { A.drawing = ''; repaint(); } });
+  }
+
+  function enrichSinger(who) {
+    var q = quickNow(), words = q.describe.trim();
+    if (A.drawing || words.length < 2) { return; }
+    singerTask('/api/art/uploads/enrich', { prompt: words, take_id: A.takeId, who: who }, function (r) {
+      q.described = words;
+      q.describe = r.prompt;
+    });
+  }
+
+  function drawSinger() {
+    var q = quickNow(), takeId = A.takeId, words = q.describe.trim();
+    if (A.drawing || words.length < 2) { return; }
+    singerTask('/api/art/uploads/generate', { prompt: words, take_id: takeId, kind: 'portrait' }, function (r) {
       return api('/api/art/uploads').then(function (got) {
         if (A.takeId !== takeId || !A.data) { return; }
         A.data.uploads = got.items || [];
         q.who = 'picture';
-        q.singer = 'u:' + r.id;
-        q.describe = '';
+        q.singer = 'u:' + r.id;       // the words stay, to change and draw again
       });
-    }).catch(function (err) { if (A.takeId === takeId) { A.error = tr(err.message); } })
-      .then(function () { A.drawing = ''; repaint(); });
+    });
   }
 
   function singerReady() {
@@ -1029,8 +1053,9 @@
     var describe = body.querySelector('[data-quick-describe]');
     if (describe) { describe.addEventListener('input', function () {
       quickNow().describe = describe.value;
-      var go = body.querySelector('[data-quick-draw]');
-      if (go) { go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2; }
+      body.querySelectorAll('[data-quick-draw], [data-quick-enrich]').forEach(function (go) {
+        go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2;
+      });
     }); }
     var add = body.querySelector('[data-quick-add]'), file = body.querySelector('[data-quick-file]');
     if (!add || !file) { return; }

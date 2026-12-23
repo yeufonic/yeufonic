@@ -3683,6 +3683,21 @@ async def generate_art_upload(body: PortraitGenerateIn) -> dict:
                        lambda job: video.draw_portrait(job, body.prompt, body.take_id, kind))
 
 
+class SingerEnrichIn(BaseModel):
+    prompt: str = Field(..., min_length=2, max_length=1500)
+    take_id: str = ""
+    who: str = Field("gemma", pattern="^(gemma|external)$")
+
+
+@app.post("/api/art/uploads/enrich")
+async def enrich_singer_prompt(body: SingerEnrichIn) -> dict:
+    """An LLM writes a few words about a singer out in full: a job, whose result is the prompt.  Nothing is drawn."""
+    if body.who not in {w["id"] for w in video.enrichers()}:
+        raise HTTPException(400, "that LLM is not set up")
+    return _video_task(body.take_id, "writing the description", body.who == "gemma",
+                       lambda job: video.enrich_singer(job, body.prompt, body.who))
+
+
 @app.post("/api/art/uploads")
 async def add_art_upload(image: UploadFile = File(...), take_id: str = Form(""), kind: str = Form("upload")) -> dict:
     """A picture added to the uploads without changing any cover (the Storyboard's singer or scene still)."""
@@ -3901,7 +3916,7 @@ def take_animation(take_id: str) -> dict:
             "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
-            "flux2_ref": artwork.flux2_ref_ready(),
+            "flux2_ref": artwork.flux2_ref_ready(), "enrichers": video.enrichers(),
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
             "ltx_estimate": animation.estimate_ltx(video.plan_of(take_id, settings, song), settings["ltx_quality"]),

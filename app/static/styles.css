@@ -12757,8 +12757,8 @@ button.ghost.anim-board-btn:hover { background: rgb(var(--accent-a-rgb) / 0.16);
 .sb-pic-gen { border: 2px dashed rgb(var(--accent-a-rgb) / 0.55); background: rgb(var(--accent-a-rgb) / 0.08);
   color: var(--accent-a); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .sb-pic-gen:hover { background: rgb(var(--accent-a-rgb) / 0.16); border-color: var(--accent-a); }
-.sb-draw-box { display: flex; gap: 8px; align-items: flex-end; margin: 8px 0; }
-.sb-draw-box .sb-line { flex: 1; min-width: 0; }
+.sb-draw-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
+.sb-draw-box .sb-line { flex: 1 1 100%; min-width: 0; }
 .sb-draw-box textarea.sb-line { width: auto; min-height: 44px; resize: vertical; font: inherit; font-size: 12.5px; line-height: 1.4; padding: 7px 10px; box-sizing: border-box; }
 .sb-pic-zoom {
   position: fixed; z-index: 95; width: 268px; padding: 6px; border-radius: 12px;

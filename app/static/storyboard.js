@@ -764,9 +764,13 @@
         ? ('Head-and-shoulders studio portrait of ' + b.looks + ', shoulders and upper torso visible, plain unbranded attire with no text or logos, soft cinematic lighting, realistic film photography, looking at camera')
         : 'Head-and-shoulders studio portrait of a vocalist, shoulders and upper torso visible, plain unbranded attire with no text or logos, soft cinematic lighting, realistic film photography, looking at camera');
     var drawBox = B.drawOpen ? ('<div class="sb-draw-box">' +
-      '<textarea rows="2" class="sb-line" id="sb-draw-prompt" maxlength="1000">' + esc(B.drawPrompt || defaultDrawPrompt) + '</textarea>' +
+      '<textarea rows="' + ((B.drawPrompt || '').length > 300 ? 8 : 2) + '" class="sb-line" id="sb-draw-prompt" maxlength="1500">' + esc(B.drawPrompt || defaultDrawPrompt) + '</textarea>' +
       '<button type="button" class="primary small" id="sb-draw-go"' + (B.drawing ? ' disabled' : '') + '>' +
         esc(B.drawing ? t('Drawing…') : (isInst ? t('Draw image') : t('Draw portrait'))) + '</button>' +
+      (isInst ? [] : d.enrichers || []).map(function (w) {
+        return '<button type="button" class="ghost small" data-sb-enrich="' + esc(w.id) + '"' + (anyBusy() ? ' disabled' : '') +
+          ' title="' + esc(t('Write this out as a full description, to change as you like before drawing')) + '">' + esc(t('Enrich with {name}', { name: w.name })) + '</button>';
+      }).join('') +
     '</div>') : '';
     var things = '<div class="anim-chips sb-things">' + (b.things || []).map(function (x, i) {
       return '<button type="button" class="anim-chip on" data-sb-thing="' + i + '" title="' + esc(t('Remove')) + '">' + esc(x) +
@@ -1247,6 +1251,14 @@
           }, t('Could not draw the picture.'));
       });
     }
+    body.querySelectorAll('[data-sb-enrich]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var words = ((drawPromptEl && drawPromptEl.value) || '').trim();
+        if (words.length < 2 || anyBusy()) { return; }
+        run('/api/art/uploads/enrich', { prompt: words, take_id: B.ctx.takeId || '', who: btn.dataset.sbEnrich }, 'drawing', true,
+          function (r) { B.drawPrompt = r.prompt; return false; }, t('The description could not be written.'));
+      });
+    });
     body.querySelectorAll('.sb-card-head [data-sb-play-key]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         playSbAt(Number(btn.dataset.at), Number(btn.dataset.end), btn.dataset.sbPlayKey);
