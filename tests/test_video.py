@@ -631,7 +631,7 @@ def test_words_for_a_singers_shot_reach_the_ones_that_carry_on_from_it(client, e
     assert "sits down" in now[head]["prompt"] and "lifts a lantern" in now[after]["prompt"] and "sits" not in now[after]["prompt"]
 
 
-def test_a_few_words_about_a_singer_are_written_out_by_the_llm_picked(client, engine, monkeypatch):
+def test_a_few_words_about_a_singer_are_written_out_by_the_llm_set_for_pictures(client, engine, monkeypatch):
     full = 'A 2D cartoon in thick black ink of a lanky guitarist with a cap that says "HARBOUR" on the front, ' + "a green parka, " * 8 + "on a plain wall."
     asked = []
 
@@ -648,21 +648,32 @@ def test_a_few_words_about_a_singer_are_written_out_by_the_llm_picked(client, en
     monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
     monkeypatch.setattr(artwork, "external_api_configured", lambda: False)
     path, body = "/api/art/uploads/enrich", {"prompt": "a cartoon guitarist, cap says HARBOUR"}
-    assert [w["id"] for w in video.enrichers()] == ["gemma"]
-    assert client.post(path, json={**body, "who": "external"}).status_code == 400 and not asked      # nothing sent out unless it is set up
 
-    def enrich(who):
-        job = client.post(path, json={**body, "who": who}).json()["job"]
+    def enrich(words, there=True):
+        monkeypatch.setattr(video, "get_setting", lambda *_: words)
+        monkeypatch.setattr(artwork, "external_api_configured", lambda: there)
+        job = client.post(path, json=body).json()["job"]
         if animation.JOBS[job["id"]]["state"] == "queued":
             asyncio.run(jobs.run_animation(job["id"]))
         return animation.JOBS[job["id"]]
 
-    done = enrich("gemma")
+    done = enrich("auto")
     assert done["state"] == "done" and done["result"]["prompt"] == full
     assert [w for w, _ in asked] == ["gemma"] and body["prompt"] in asked[0][1]
-    assert video.llm.tidy_singer_prompt("Sorry.") == "" and len(video.llm.tidy_singer_prompt("One more word here. " * 200)) <= 1500
+    enrich("external", there=False)       # chosen, and not set up
+    assert [w for w, _ in asked] == ["gemma", "gemma"]
     monkeypatch.setattr(artwork, "external_api_configured", lambda: True)
-    assert [w["id"] for w in video.enrichers()] == ["gemma", "external"]
+    assert video.enricher()["id"] == "external"
+    monkeypatch.setattr(video.llm, "_SESSION_LOCAL_ONLY", True)
+    assert video.enricher()["id"] == "gemma"
+    monkeypatch.setattr(video, "get_setting", lambda *_: "take")
+    assert video.enricher() is None and client.post(path, json=body).status_code == 400
+    assert video.llm.tidy_singer_prompt("Sorry.") == "" and len(video.llm.tidy_singer_prompt("One more word here. " * 200)) <= 1500
+    asked.clear()
+    asyncio.run(video.enrich_singer({"id": "x"}, full, "gemma"))
+    with pytest.raises(RuntimeError):
+        asyncio.run(video.enrich_singer({"id": "x"}, full, "external"))
+    assert [w for w, _ in asked] == ["gemma", "external"]
 
 
 def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):

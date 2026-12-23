@@ -413,10 +413,8 @@
       html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +
         esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
         '<div class="anim-story-row"><button type="button" class="ghost small" data-quick-draw' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') + '>' + esc(t('Draw')) + '</button>' +
-        (d.enrichers || []).map(function (w) {
-          return '<button type="button" class="ghost small" data-quick-enrich="' + esc(w.id) + '"' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') +
-            ' title="' + esc(t('Write this out as a full description, to change as you like before drawing')) + '">' + esc(t('Enrich with {name}', { name: w.name })) + '</button>';
-        }).join('') +
+        (d.enricher ? '<button type="button" class="ghost small" data-quick-enrich' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') +
+          ' title="' + esc(t('{name} writes this out as a full description, to change as you like before drawing', { name: d.enricher.name })) + '">' + esc(t('Enrich with LLM')) + '</button>' : '') +
         (q.described && !A.drawing ? '<button type="button" class="link" data-quick-unenrich>' + esc(t('Undo')) + '</button>' : '') +
         '<span class="art-hint" data-quick-drawing>' + esc(A.drawing) + '</span></div>';
     } else if (q.who === 'nobody') {
@@ -724,9 +722,8 @@
     });
     var draw = body.querySelector('[data-quick-draw]');
     if (draw) { draw.addEventListener('click', drawSinger); }
-    body.querySelectorAll('[data-quick-enrich]').forEach(function (b) {
-      b.addEventListener('click', function () { enrichSinger(b.dataset.quickEnrich); });
-    });
+    var enrich = body.querySelector('[data-quick-enrich]');
+    if (enrich) { enrich.addEventListener('click', enrichSinger); }
     var back = body.querySelector('[data-quick-unenrich]');
     if (back) { back.addEventListener('click', function () { var q = quickNow(); q.describe = q.described; q.described = ''; repaint(); }); }
   }
@@ -747,10 +744,10 @@
       .then(function () { if (A.takeId === takeId) { A.drawing = ''; repaint(); } });
   }
 
-  function enrichSinger(who) {
+  function enrichSinger() {
     var q = quickNow(), words = q.describe.trim();
     if (A.drawing || words.length < 2) { return; }
-    singerTask('/api/art/uploads/enrich', { prompt: words, take_id: A.takeId, who: who }, function (r) {
+    singerTask('/api/art/uploads/enrich', { prompt: words, take_id: A.takeId }, function (r) {
       q.described = words;
       q.describe = r.prompt;
     });
