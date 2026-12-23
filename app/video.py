@@ -483,6 +483,9 @@ CONTINUES = ("Continuing smoothly from the previous moment in the exact same dir
 
 SAME_PEOPLE = ("The people are the two in the reference image, with the same faces, hair, beard or none, build and clothes, in a "
                "new place, pose, expression and light. ")
+# The singer in a scene of their story, from their own picture, alone or with the story's other person.
+SAME_BOTH = ("{who} is the person in the first reference image and {other} is the person in the second, each with the same face, "
+             "hair, beard or none, build and clothes, in a new place, pose, expression and light. ")
 SAME_PERSON = ("{who} is the person in the reference image, with the same face, hair, beard or none, build and clothes, in a new "
                "place, pose, expression and light. ")
 
@@ -503,6 +506,21 @@ def _world(take_id: str, settings: dict) -> dict[str, str]:
     return {"place": _plain_line(place, 360), "who": who if who in animation.STORY_WHO else "place",
             "looks": _plain_line(board.get("looks") or animation.singer_of(typed), 220),
             "people": _plain_line(board.get("people") or animation.main_people_of(typed), 400)}
+
+
+def _stars(settings: dict) -> bool:
+    """Whether the singer is the main person of the video's story, as well as who sings it."""
+    treatment = treatments.get(settings.get("ltx_treatment")) or {}
+    return bool(treatment.get("stars")) and settings.get("ltx_cutaways") != "all" \
+        and ((settings.get("ltx_board") or {}).get("who") or "singer") == "singer"
+
+
+def _film_look(settings: dict, world: dict[str, str]) -> str:
+    """How a treatment's pictures look: as it says, unless a story of any world at all is set in a drawn one."""
+    treatment = treatments.get(settings.get("ltx_treatment")) or {}
+    if treatment.get("stars") and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
+        return f"In exactly the art style of this world: {world['place'].rstrip('.')}."
+    return treatment.get("look", "")
 
 
 def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]:
@@ -686,20 +704,19 @@ class Film:
         treatment = treatments.get(settings.get("ltx_treatment"))
         if treatment:
             fresh = [i for i in undirected if plan[i].get("new", True)]
-            dealt = treatments.deal(settings["ltx_treatment"], [(i, str(plan[i].get("section_cue") or "")) for i in fresh],
-                                    self.state.setdefault("dealt", []), int(self.state.get("seed") or 0))
+            wanted = [(i, str(plan[i].get("section_cue") or "")) for i in fresh]
+            used = self.state.setdefault("dealt", [])
+            dealt = treatments.deal(settings["ltx_treatment"], wanted, used, int(self.state.get("seed") or 0)) if treatment.get("shots") else {}
             self.state["dealt"] += dealt.values()
             for i, k in dealt.items():
                 plan[i]["stock"] = k
             # what an LLM is asked for: a kind of shot for each, and about every other sung one to picture its words
-            kinds = treatments.kinds(settings["ltx_treatment"], [(i, str(plan[i].get("section_cue") or "")) for i in fresh],
-                                     int(self.state.get("seed") or 0) + len(self.state["dealt"]))
-            sung = [i for i in fresh if plan[i].get("sung")]
-            for shot in shots:
-                shot.update(kind=kinds.get(shot["index"]), pictures_words=len(sung) < 3 or shot["index"] in sung[::2])
+            self._deal_kinds(shots, wanted, settings["ltx_treatment"], stars=_stars(settings), alone=_stars(settings) and not world["people"])
             if treatment.get("cartoon") and len(fresh) >= 12:
                 drawn_one = random.Random(int(self.state.get("seed") or 0)).choice(fresh[3:-2])
                 plan[drawn_one]["cartoon"] = True
+        elif settings.get("ltx_look") in treatments.WAYS and world["who"] == "place":
+            self._deal_kinds(shots, [(i, str(plan[i].get("section_cue") or "")) for i in undirected if plan[i].get("new", True)], "")
         if undirected and (artwork.gemma_ready() or llm.is_external_enabled()):
             await self._write_scenes(shots, set(undirected), world)
         for i in [i for i in undirected if treatment and isinstance(plan[i].get("stock"), int) and not plan[i].get("shot_directed")]:
@@ -728,6 +745,13 @@ class Film:
         if want and artwork.flux2_ref_ready():
             await self._draw_stills(want, world)
 
+    def _deal_kinds(self, shots: list[dict], wanted: list[tuple[int, str]], name: str, **cast: bool) -> None:
+        """A kind of shot for each of these scenes, and about every other sung one to picture its words instead."""
+        kinds = treatments.kinds(name, wanted, int(self.state.get("seed") or 0) + len(self.state.get("dealt") or []), **cast)
+        sung = [i for i, _ in wanted if self.plan[i].get("sung")]
+        for shot in shots:
+            shot.update(kind=kinds.get(shot["index"]), pictures_words=len(sung) < 3 or shot["index"] in sung[::2])
+
     async def _write_scenes(self, shots: list[dict], undirected: set[int], world: dict[str, str]) -> None:
         """A line for each scene, up to eighteen asked for at once (a scene and one that carries on from it together)."""
         job, plan = self.job, self.plan
@@ -747,15 +771,18 @@ class Film:
                     batch, new = [], 0
         if new:
             batches.append(batch)
-        done, gemma = 0, artwork.gemma_ready()
+        done, gemma, left, again = 0, artwork.gemma_ready(), set(undirected), False
+        title, style, name = self.take.get("title") or "", self.take.get("style") or "", self.settings.get("ltx_treatment")
+        stars = _stars(self.settings)
+        cast = (["the singer"] if stars else []) + treatments.main_people(world["people"])
+        stock = bool((treatments.get(name) or {}).get("shots"))
         for k, batch in enumerate(batches):
             _check(job)
             _tell(job, "Writing the scenes", k / len(batches))
-            title, style, name = self.take.get("title") or "", self.take.get("style") or "", self.settings.get("ltx_treatment")
             ask = llm.treatment_shots_request(
                 treatments.TREATMENTS[name], world["place"], title, batch,
                 [(cue, str(sec.get("text") or "")) for cue, sec in (self.settings.get("ltx_board") or {}).get("sections", {}).items()
-                 if cue in {s["section_cue"] for s in batch}], prior=told, people=world["people"]) if name else \
+                 if cue in {s["section_cue"] for s in batch}], prior=told, people=world["people"], stars=stars) if name else \
                 llm.shot_director_request(world["place"], title, style, batch, who=world["who"], looks=world["looks"],
                                           prior_context=told)
             try:
@@ -769,19 +796,23 @@ class Film:
                             self.take_id, k + 1, len(batches), exc)
                 written = {}
             for i, text in written.items():
-                if name and not (treatments.drawable(text) and treatments.handled_alone(text, treatments.main_people(world["people"]))):
-                    log.warning("Video of take %s: scene %d has a crowd or two people's hands in it, so it is one from the look's own stock: %r",
-                                self.take_id, i + 1, text[:120])
+                if name and not (treatments.drawable(text) and treatments.handled_alone(text, cast)):
+                    log.warning("Video of take %s: scene %d has a crowd or two people's hands in it, so it is %s: %r",
+                                self.take_id, i + 1, "one from the look's own stock" if stock else "not used", text[:120])
                     continue
-                if name:
-                    text = treatments.steady(text)
+                text = treatments.steady(text)
                 if plan[i].get("cartoon"):
                     text = treatments.CARTOON + text
                 plan[i].update(shot_text=text, shot_directed=True, enhanced="",
-                               prompt=animation.story_prompt(text, plan[i]["camera"] == "away", world["who"]))
+                               prompt=animation.story_prompt(self._in_person(text, world), plan[i]["camera"] == "away", world["who"]))
                 told.append(f"SHOT {i}: {text[:160]}")
+                left.discard(i)
                 done += 1
             self.save()
+            if left and written and not stock and not again and k == len(batches) - 1:
+                again = True
+                log.warning("Video of take %s: asking again for %d scenes that were left out or could not be drawn", self.take_id, len(left))
+                batches.append([s for s in shots if s["index"] in left])
         log.info("Video of take %s: wrote %d of %d scenes", self.take_id, done, len(undirected))
         if done < len(undirected) and self.settings.get("ltx_treatment"):
             log.warning("Video of take %s: %d scenes are as the treatment has them", self.take_id, len(undirected) - done)
@@ -789,6 +820,9 @@ class Film:
             self.notice("Some scenes could not be written one by one, so they share their section's description.")
         if gemma:
             await _free()
+
+    def _in_person(self, text: str, world: dict[str, str]) -> str:
+        return treatments.in_person(text, world["looks"]) if _stars(self.settings) else text
 
     async def _likeness(self, people: list[str], shown: list[str], place: str, film: str) -> str:
         """The story's main people drawn once, for every scene they are in to be drawn from: from words alone they were
@@ -817,14 +851,16 @@ class Film:
         job, drawn = self.job, 0
         job["span"] = job["spans"]["stills"]
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
-        film = (treatments.get(self.settings.get("ltx_treatment")) or {}).get("look", "")
+        film = _film_look(self.settings, world)
+        star = animation.singer_picture(self.take_id, self.settings) if _stars(self.settings) and artwork.flux2_ref_ready() else None
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
         for n, i in enumerate(want):
             _check(job)
             _tell(job, f"Drawing scene {n + 1} of {len(want)}", n / len(want))
             part = self.plan[i]
-            what = (part.get("shot_text") or part.get("prompt") or "").strip()
+            said = (part.get("shot_text") or part.get("prompt") or "").strip()
+            what = self._in_person(said, world)
             # words typed for this one shot win over who the storyline lets into the scenes
             who = "people" if part.get("custom_prompt") and world["who"] == "place" and animation.PEOPLE_RE.search(what) \
                 else world["who"]
@@ -833,14 +869,19 @@ class Film:
                 ask = animation.treatment_still_prompt(what, film) \
                     if film and not (part.get("custom_prompt") and len(what.split()) < 12) else \
                     animation.still_prompt(what, world["place"], who, world["looks"], film=film)
-                refs = []
+                refs, same = [], ""
                 shown = treatments.seen_in(people, what) if not part.get("cartoon") else []
                 if shown:
                     key = "; ".join(shown)
                     if key not in likeness:
                         likeness[key] = await self._likeness(people, shown, world["place"], film)
                     refs = [likeness[key]]
-                    ask = (SAME_PEOPLE if len(shown) > 1 else SAME_PERSON.format(who=shown[0][0].upper() + shown[0][1:])) + ask
+                    same = SAME_PEOPLE if len(shown) > 1 else SAME_PERSON.format(who=shown[0][0].upper() + shown[0][1:])
+                if star and star.is_file() and re.search(r"\bthe singer\b", said, re.I):
+                    who_is = self._in_person("The singer", world)
+                    same = SAME_BOTH.format(who=who_is, other=shown[0]) if shown else SAME_PERSON.format(who=who_is)
+                    refs = [await jobs._upload(star, f"ltx-{job['id']}-star.png"), *refs]
+                ask = same + ask
                 png, _ = await draw_still(f"still-{job['id']}-{i}", ask, refs,
                                           width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
             except Exception as exc:  # noqa: BLE001
@@ -1451,7 +1492,7 @@ async def _quick_start(job: dict, take: dict) -> None:
             fill = told["fill"]
             board.update(place=fill["place"] or board.get("place") or "")
             board["people"] = fill["people"]
-            if settings["ltx_treatment"] and not fill["people"]:
+            if settings["ltx_treatment"] and not fill["people"] and not _stars(settings):
                 log.warning("The story for take %s does not say what its people look like: they may change from scene to scene", take_id)
             if fill["singer"] and not board.get("looks"):
                 board["looks"] = fill["singer"]
@@ -1459,14 +1500,14 @@ async def _quick_start(job: dict, take: dict) -> None:
             settings["ltx_director_cuts"] = told["director_cuts"]
         except LookupError:
             job.setdefault("notices", []).append("No story was written: that needs the Lyric drafts model or an external LLM. "
-                                                 + ("The scenes are the look's own." if settings["ltx_treatment"] else
+                                                 + ("The scenes are the look's own." if (treatments.get(settings["ltx_treatment"]) or {}).get("shots") else
                                                  "The scenes follow the cover instead."))
         except Exception as exc:  # noqa: BLE001
             if _stopped(job, exc):
                 raise
             log.warning("Video of take %s: the story could not be written (%s)", take_id, exc)
             job.setdefault("notices", []).append("The story could not be written, so the scenes " + (
-                "are the look's own." if settings["ltx_treatment"] else "follow the cover instead."))
+                "are the look's own." if (treatments.get(settings["ltx_treatment"]) or {}).get("shots") else "follow the cover instead."))
         settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.lines), ltx_hand=False)
         await _free()
     else:
@@ -1522,8 +1563,8 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
     if treatment or (place and refs):
         where_all = _world(take_id, settings)["place"].rstrip(".")
         wanted = tuple((label, PLACED_SINGER.format(framing=framing, where=where, place=where_all,
-                                                    look=(treatment or {}).get("look", "")))
-                       for (label, where), framing in zip(treatment["singer"] if treatment else PLACED_ANYWHERE, PLACED_FRAMINGS))
+                                                    look=_film_look(settings, _world(take_id, settings))))
+                       for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
     try:
         for n, (label, how) in enumerate(wanted):
             _check(job)
@@ -1677,13 +1718,17 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     _tell(job, "Writing the story", 0.05)
     treatment = treatments.get(settings["ltx_treatment"])
     own_place = (board or {}).get("place") or ""
+    look = settings["ltx_look"]
+    # a look's own place is only where an earlier version of it always was: the song takes one of a few
+    places = treatments.ways(look, "places") if own_place in ("", ((animation.LOOKS.get(look) or {}).get("board") or {}).get("place")) else []
     ask = llm.treatment_story_request(
         treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues],
         place="" if own_place == treatment["world"] else own_place,
-        looks=(board or {}).get("looks") or "", picture=seen if song.lines else "") \
+        looks=(board or {}).get("looks") or "", picture=seen if song.lines else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]})) \
         if treatment else llm.storyline_request(
             scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
-            animation.clean_board(board) if board else None)
+            animation.clean_board({**board, "place": "" if places else own_place}) if board else None,
+            places=places, threads=treatments.ways(look, "threads") if not text.strip() else [])
     reply, writer = await _ask(take_id, ask, max_length=2048, temperature=0.8, image=shown)
     told = llm.tidy_storyline(reply)
     base, found = animation.parse_cues(told, song.sections)

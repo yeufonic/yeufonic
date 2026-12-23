@@ -420,6 +420,50 @@ def test_a_storys_people_are_drawn_once_and_every_scene_with_them_from_that(clie
     assert not any("pull back" in prompt for prompt, _ in stills)
 
 
+def test_a_story_has_the_singer_in_it_from_their_own_picture(client, engine, take, monkeypatch):
+    png, asked, told = artwork.png_bytes(np.full((40, 80, 4), 90, dtype=np.uint8)), [], []
+    scenes = ("Close-up of a brass key on a wet step", "Medium shot of the singer winding a clock",
+              "Medium shot of the singer and the woman in a yellow coat lifting a lid", "Close-up of a gloved hand on a switch",
+              "Medium shot of a packed crowd of guests")
+
+    async def gemma(owner, prompt, **_):
+        told.append(prompt)
+        if "SHOT" in prompt:
+            wanted = [int(n) for n in re.findall(r"^- SHOT (\d+)", prompt, re.M)]
+            return "\n".join(f"SHOT {n}: {scenes[n % 5 if len(told) < 4 else 0]}" for n in wanted)
+        return ("A lock keeper's cottage, blue and brown.\nSinger: a man in a grey coat.\nPeople: the woman in a yellow coat.\n"
+                "verse: The singer finds a key.\nchorus: The lock opens.")
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        asked.append((tag.split("-")[0], prompt, refs))
+        return png, "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="cover", look="story", format="landscape")
+    assert "always called 'the singer'" in told[0] and told[0].count("\n- ") >= 3
+    plan = [p for p in animation.load_parts_plan(take["id"], "landscape-full")["parts"] if p["camera"] != "singer"]
+    assert plan[0]["picture"].startswith("part:")        # the first scene is the story's, not the cover
+    for p in plan:
+        assert "singer" not in p["prompt"] and "crowd" not in p["prompt"]
+        assert ("They are busy" in p["prompt"]) == ("the singer" in p["shot_text"])
+        assert ("There are no people" in p["prompt"]) == ("key" in p["shot_text"])
+    stills = [(prompt, refs) for kind, prompt, refs in asked if kind == "still"]
+    assert stills and all(len(refs) == ("clock" in prompt) + 2 * ("lid" in prompt) for prompt, refs in stills)
+
+
+def test_no_look_tells_every_song_the_same_story():
+    for look, made in animation.LOOKS.items():
+        name = made.get("ltx_treatment")
+        few = [tuple(treatments.plots(name) if name else treatments.ways(look, "threads")) for _ in range(12)]
+        assert len(set(few)) > 6 and all(len(set(x)) == 3 for x in few), look
+        wanted = [(i, ("intro", "verse 1", "chorus 1", "verse 2", "bridge", "outro")[i // 3]) for i in range(18)]
+        dealt = [tuple(treatments.kinds(name or "", wanted, seed).values()) for seed in range(6)]
+        assert len(set(dealt)) == 6 and all(len(set(d)) > 6 and all(a != b for a, b in zip(d, d[1:])) for d in dealt), look
+
+
 def test_two_peoples_hands_close_up_are_not_filmed():
     people = treatments.main_people("the woman in a yellow coat; the man in a green cardigan")
     for text, good in (("Close-up on their joined hands on a cushion", False), ("Medium shot of their joined hands", True),

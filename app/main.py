@@ -4125,6 +4125,8 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
         # a new story: changes made to single shots of the last one have nothing to belong to
         settings.update({k: v for k, v in look.items() if k != "board"}, ltx_board=animation.clean_board({"perf": "move", **look["board"]}),
                         ltx_overrides={}, ltx_director_cuts={}, ltx_section_pics={})
+    elif not settings["ltx_treatment"]:       # a story written before its look had one: its scenes are drawn by it now
+        settings["ltx_treatment"] = (animation.LOOKS.get(settings["ltx_look"]) or {}).get("ltx_treatment", "")
     if body.who == "nobody":
         settings["ltx_cutaways"] = "all"
         if settings.get("ltx_board"):

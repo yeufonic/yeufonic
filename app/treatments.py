@@ -23,6 +23,53 @@ import re
 from typing import Any, Callable
 
 TREATMENTS: dict[str, dict[str, Any]] = {
+    # A short film with the singer in it.  It has no place, stock or plot of its own: the place is the song's, and the
+    # plots are only shapes for a story to take.  Where nobody sings, two people are cast as in the others.
+    "story": {
+        "director": "a director of short films",
+        "world": "",
+        "look": "Film still, realistic photograph, natural skin, natural depth of field.",
+        "stars": True,       # the singer is its main person, drawn from their own picture
+        "avoid": "crowds seen close, lone figures walking away, mist or empty streets unless the words ask for them",
+        "energy": "A short film: every scene moves the plot on, in the mood of the words.",
+        "arc": {"i": "where the story is, and what somebody there wants or has lost", "v": "the next step of the story, and what gets in the way",
+                "c": "the story's big moment so far", "b": "the turn: something hidden, lost or wrong comes to light", "o": "how it ends"},
+        "plots": (
+            "Something small and precious is lost, and looked for in one unlikely place after another.",
+            "A thing has to be brought to somebody before the day is over, and everything on the way goes wrong.",
+            "Two people keep just missing each other, and meet at last.",
+            "Somebody secretly builds something odd out of scrap, and at the end it works.",
+            "A stranger arrives with a locked case, and it is opened only in the last scene.",
+            "Somebody comes back to a place they left long ago and finds what was hidden there.",
+            "A small wrong is done early on, and the rest of the story is putting it right.",
+            "Somebody follows a trail of clues that turns out to have been left for them.",
+            "The last working day of an old place, and what is saved from it.",
+            "Somebody takes the wrong bag, and living with what is in it changes their day.",
+            "Two rivals at the same work end up needing each other.",
+            "An animal turns up and will not leave, and leads somebody where they had to go.",
+            "Somebody practises for one moment again and again, and it goes quite differently.",
+            "A message found years too late is answered all the same.",
+            "Somebody keeps a machine running through one long night while everybody else sleeps.",
+            "A journey in an old vehicle that breaks down in just the right place.",
+            "A plan to run away gets smaller and smaller until it is a picnic.",
+            "Somebody pretends to be what they are not for a day, and one person sees through it.",
+        ),
+        "kinds": (
+            ("ivcbo", "close-up of one object the story turns on, nobody touching it"),
+            ("ivb", "medium shot of the main person in the middle of one plain action"),
+            ("vb", "close-up from the side of the main person's face as they notice something"),
+            ("vcb", "medium shot of the main person and the other person together, doing one thing"),
+            ("c", "medium shot of the main person on the move, the camera keeping pace beside them"),
+            ("c", "wide shot of the most striking sight in the story, the main person small in it"),
+            ("vc", "something in motion: a vehicle, a machine, water or an animal, no people"),
+            ("vbo", "close-up of one hand of the main person doing one plain thing, its sleeve in the picture"),
+            ("cb", "close-up of light, fire, weather or colour changing in this place, no people"),
+            ("vo", "medium shot of the other person doing something the main person does not see"),
+            ("io", "wide shot of the place itself with nobody in it and one small thing moving"),
+        ),
+        "rhythm": None,
+        "singer": None,      # where the singer stands in the story's place: wherever suits any place
+    },
     "party": {
         "director": "a director of warm, lively party videos",
         "world": "A house party at night, coloured bulbs and mirror ball light in pink, amber and blue, rich warm colour",
@@ -194,6 +241,74 @@ def get(name: Any) -> dict[str, Any] | None:
     return TREATMENTS.get(name) if isinstance(name, str) else None
 
 
+# The looks with no treatment show no people between the singer's shots.  Told only the look, an LLM set every video in
+# the same place and shot it the same way, so each is dealt a few places it could be and something to run through it, and
+# takes what suits the words; its scenes are then dealt kinds of shot, as a treatment's are.
+WAYS: dict[str, dict[str, tuple[str, ...]]] = {
+    "cover": {"threads": (
+        "The same place through one whole day and night.", "What lies just outside the edges of the picture, further out each time.",
+        "One thing from the picture sets out on a journey through its world.", "Weather arrives, breaks and clears.",
+        "The place slowly fills with something: water, light, leaves or snow.", "One thing in the place sets off the next, all the way through.",
+        "Things seen so close that they are a mystery, until the last scenes show what they belong to.",
+        "The hidden side of the place: under it, behind it, inside its walls.", "The seasons going round once.")},
+    "performance": {"places": (
+        "An old theatre with its curtain up and its seats empty", "A workshop full of tools and half-made things", "A flat rooftop above a town",
+        "A glasshouse of tall plants", "A disused swimming pool, tiled and dry", "An aircraft hangar with its doors open",
+        "A wooden boathouse on a lake", "A recording room full of old machines and cables", "A salt flat under a huge sky",
+        "A stone courtyard strung with lamps", "A ballroom being restored, ladders and dust sheets", "A railway shed with tall windows"),
+        "threads": (
+        "The place is got ready, used and left.", "What the music does to things: water shaking in a glass, dust jumping, lamps swinging.",
+        "The light goes once round the place, from one side to the other.", "The machines and instruments of the place work by themselves.",
+        "The place falls to pieces and is put together again.", "Something gets in from outside: leaves, birds, rain or the sun.")},
+    "dreamy": {"places": (
+        "An orchard in blossom beside a slow river", "A glasshouse full of ferns", "Pale dunes that run down to a calm sea", "A flooded meadow at sunrise",
+        "A tall house of white rooms and long curtains", "A lake with small lamps floating on it", "A hillside of lavender", "Clear shallow water over coral and sand",
+        "A library that opens onto a wood", "A little fairground at rest in long grass", "Gardens on a terrace above the clouds"),
+        "threads": (
+        "Things weigh less and less, until they float.", "One feather, seed or petal is carried from scene to scene.", "Indoors and outdoors trade places.",
+        "Reflections show somewhere else.", "Everything slowly turns to one colour.", "Small things grown huge and huge things grown small.",
+        "The tide comes in where there was never any sea.", "One thread of cloth or light is followed to its end.")},
+    "neon": {"places": (
+        "A harbour city at night, cranes and ferries, neon on black water", "Rooftops above a city at night, water tanks, aerials and neon haze",
+        "An elevated railway between tower blocks at night, neon sliding along the carriages", "A night market after closing, wet awnings and coloured tubes of light",
+        "A canal city at night, low bridges and neon in the water", "A steep city of stairways and cable cars at night, neon on wet stone",
+        "A motorway interchange and an all-night petrol station in the rain", "Underground car parks and tunnels lit in pink and blue",
+        "An arcade of machines and glass at night, rain on its roof", "A city seen from inside a taxi at night, rain and neon on the windows",
+        "A factory quarter at night, pipes, steam and coloured lamps"),
+        "threads": (
+        "One vehicle crosses the whole city between dusk and dawn.", "The power fails block by block, and comes back.", "A cat's way home over the roofs.",
+        "The rain, from the clouds down to the drains.", "One colour takes the city over from another.", "What the city's machines do while everybody sleeps.",
+        "A parcel goes from hand to machine to doorstep.", "The city from its deepest tunnel up to its highest roof.")},
+    "country": {"places": (
+        "Rolling wheat fields and one great oak", "A high moor with stone walls and sheep", "Vineyards on steep hills", "A wide river valley with a wooden bridge",
+        "A red desert plateau with one long road", "Green cliffs above a bright sea", "Mountain pastures and wooden barns", "Lake country, reeds and small boats",
+        "A prairie farm with a windmill", "An orchard farm at picking time", "Forest hills with a small railway"),
+        "threads": (
+        "One old truck is on the road all day.", "A storm comes, passes and leaves everything washed.", "A river from its spring to its mouth.",
+        "One farm's animals from first light to dusk.", "The wind crosses everything in turn.", "The harvest is brought in.",
+        "A fence, a road or a railway line is followed over the hills.", "A kite, a hat or a letter blown across the land.")},
+}
+PLACE_KINDS = (
+    ("io", "very wide shot of the whole place, one small thing moving in it"),
+    ("ivcb", "close-up of one object as the light on it changes"),
+    ("vc", "something travelling through the place, the camera keeping pace beside it"),
+    ("c", "low shot close to the ground or the water, something rushing past"),
+    ("cb", "the strongest colour or light in the place, filling the picture"),
+    ("vbo", "an animal going about its business"),
+    ("v", "a thing working by itself: a machine, a door, a wheel or a curtain"),
+    ("cb", "straight down from high above on a pattern in the place"),
+    ("ivo", "a view through something: a window, branches, an arch or wet glass"),
+    ("vb", "close-up of water, smoke, cloth, leaves or dust moving"),
+    ("c", "the biggest thing in the place, seen from its foot"),
+)
+
+
+def ways(look: Any, key: str, n: int = 3) -> list[str]:
+    """A few of a look's places ("places") or of what could run through it ("threads"); none for a look without."""
+    stock = (WAYS.get(look) or {}).get(key) or ()
+    return random.sample(stock, min(n, len(stock)))
+
+
 def part_of(cue: str) -> str:
     """Which part of a song a section is, by its name."""
     cue = (cue or "").lower()
@@ -247,10 +362,16 @@ WIDENS_RE = re.compile(r"[,.;]?\s*(?:and |as |while |with )?(?:the camera |then 
                        r"dolly(?:ing)? (?:back|out)|widen(?:s|ing)?)\b[^.;]*", re.I)
 
 
+CAMERA_RE = re.compile(r"\b(?:camera|pan(?:s|ning)?|track(?:s|ing)?|tilt(?:s|ing)?|dolly(?:ing)?|push(?:es|ing)? in|zoom(?:s|ing)?|orbit(?:s|ing)?|handheld)\b", re.I)
+
+
 def steady(text: str) -> str:
-    """A close-up's words with the camera kept still where it was to pull back."""
-    if not re.match(r"(?:an? )?(?:extreme |very |medium )?(?:close|macro)", text, re.I) or not WIDENS_RE.search(text):
+    """A close-up's words with the camera kept still where it was to pull back, or where nothing is said of it: left to
+    itself it drifts back too."""
+    if not re.match(r"(?:an? )?(?:extreme |very |medium )?(?:close|macro)", text, re.I):
         return text
+    if not WIDENS_RE.search(text):
+        return text if CAMERA_RE.search(text) else text.rstrip(" ,;.") + ". The camera is still."
     kept = re.sub(r"[,.;]?\s*(?:the camera |then )?(?:an? )?(?:(?:very|extremely|barely|slow\w*|gentl\w+|subtl\w+|gradual\w*|slight\w*)[ ,]*)+$", "",
                   WIDENS_RE.sub("", text).rstrip(" ,;."), flags=re.I)
     return kept.rstrip(" ,;.") + ". The camera is still."
@@ -263,6 +384,17 @@ def handled_alone(text: str, people: list[str]) -> bool:
     """Not a close-up of two people's hands: those come out with one too many, or one that is nobody's."""
     close = re.match(r"(?:an? )?(?:\w+ ){0,2}(?:close|macro)", text, re.I)
     return not (close and HANDS_RE.search(text) and (len(seen_in(people, text)) > 1 or re.search(r"\b(?:their|joined|each other's)\b", text, re.I)))
+
+
+PERSON_RE = re.compile(r"\b(woman|man|girl|boy|lady|gentleman|android|robot|cyborg)\b", re.I)
+
+
+def in_person(text: str, looks: str) -> str:
+    """A scene's words for the picture and video models, with "the singer" as who they are to look at: called a singer,
+    somebody at a workbench is given a microphone, or starts to sing."""
+    said = PERSON_RE.search(looks or "")
+    who = said.group(1).lower() if said else "person"
+    return re.sub(r"\b(the) singer\b", lambda m: f"{m.group(1)} {who}", text, flags=re.I)
 
 
 def main_people(people: str) -> list[str]:
@@ -304,9 +436,11 @@ def deal(name: str, wanted: list[tuple[int, str]], used: list[int], seed: int) -
     return _deal([s[0] for s in TREATMENTS[name]["shots"]], wanted, used, seed, lambda k: framing(name, k))
 
 
-def kinds(name: str, wanted: list[tuple[int, str]], seed: int) -> dict[int, str]:
-    """The kind of shot each of these scenes is to be, dealt so that no two alike come together."""
-    stock = TREATMENTS[name]["kinds"]
+def kinds(name: str, wanted: list[tuple[int, str]], seed: int, stars: bool = False, alone: bool = False) -> dict[int, str]:
+    """The kind of shot each of these scenes is to be, dealt so that no two alike come together: a treatment's, or those
+    for a look without one ("").  `stars`: its main person is the singer; `alone`: there is nobody else in it."""
+    stock = [(parts, what.replace("the main person", "the singer") if stars else what)
+             for parts, what in (TREATMENTS[name]["kinds"] if name else PLACE_KINDS) if not (alone and "the other person" in what)]
     return {i: stock[k][1] for i, k in _deal([s[0] for s in stock], wanted, [], seed, lambda k: k).items()}
 
 

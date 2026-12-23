@@ -530,12 +530,12 @@ async def expand_style(prompt: str, *, instrumental: bool = False) -> str:
 
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       sections: list[dict[str, Any]], current: str = "", picture: str = "",
-                      board: dict[str, Any] | None = None) -> str:
+                      board: dict[str, Any] | None = None, places: list[str] | None = None, threads: list[str] | None = None) -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, the singer as they look, then a cue line per section saying what the story/B-roll shots
     show, in the form the Video tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
     actual sung lyrics so visuals echo concrete lyric imagery while strictly preserving the coherent surroundings,
-    lighting, and photographic look of the video's world."""
+    lighting, and photographic look of the video's world.  `places` and `threads`: a few it could take, from the look."""
     board = board or {}
     chosen_cam = {cue for cue, sec in (board.get("sections") or {}).items() if sec.get("camera", "auto") != "auto"}
     has_sung = any(s.get("sung") for s in sections)
@@ -613,6 +613,9 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         f"Full lyrics (for overarching narrative and theme):\n{lyrics_text.strip()[:2400]}" if (has_sung and lyrics_text and lyrics_text.strip()) else "",
         f"\nWhat the person has written so far (keep its ideas):\n{current.strip()[:3000]}" if (current.strip() and not board) else "",
         ("\nThe person's choices for the video (follow them):\n" + "\n".join(wanted)) if wanted else "",
+        ("\nPlaces it could be. Take the one that suits these words best and make it this song's own:\n" + "\n".join(f"- {x}" for x in places)) if places else "",
+        ("\nWhat could run through it from the first scene to the last. Take the one that suits these words best, and move it on in every section:\n"
+         + "\n".join(f"- {x}" for x in threads)) if threads else "",
         f"\nThe sections, in order:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets, do NOT write the words 'Line 1:' or 'Line 2:'):\n"
         "First line: ONE concise sentence describing the shared visual world, geographical setting, lighting, colour "
@@ -637,9 +640,10 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
 
 
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
-                            sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "") -> str:
+                            sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
+                            stars: bool = False) -> str:
     """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
-    same form as storyline_request.  `place`: where the person has set it, if they have."""
+    same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it."""
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
@@ -660,18 +664,25 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         "First line: the place, its light and its three main colours, in one sentence of at most 25 words, with no people in it.\n"
         + (f"Second line: 'Singer: ' then {looks or 'the singer in one sentence: visible features and clothes, inventing nothing'}.\n"
            if picture or looks else "Second line: Singer: none\n")
-        + "Third line: 'People: ' then the story's two main people, with a semicolon between them: what each is called, then "
+        + ("Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
+           "plain piece of clothing with its colour (such as 'People: the woman with short grey hair in a yellow raincoat'), grown up. "
+           "Where the singer is alone in it, 'People: none'.\n" if stars else
+           "Third line: 'People: ' then the story's two main people, with a semicolon between them: what each is called, then "
         "their hair and one plain piece of clothing with its colour (such as 'People: the woman with short grey hair in a "
-        "yellow raincoat; the man with a dark beard in a green cardigan'). Both are grown up and about the same age, and neither is the singer.\n"
-        "Then one line for each section in order: its name exactly as listed, a colon, then 20 to 40 words in the present "
+        "yellow raincoat; the man with a dark beard in a green cardigan'). Both are grown up and about the same age, and neither is the singer.\n")
+        +         "Then one line for each section in order: its name exactly as listed, a colon, then 20 to 40 words in the present "
         "tense saying what happens there. In every section something happens that moves the plot on, "
-        "not only a mood or more dancing, and it comes to an end in the last. The two main people are called by the same two or three words "
-        "every time (such as 'the woman'), and their clothes are not said again. Nobody sings or looks at the camera. No written words or signs.",
+        "not only a mood or more dancing, and it comes to an end in the last. "
+        + ("The main person of the story is the singer, who is always called 'the singer', and never said to look like anything. The other "
+           "person is called by the same two or three words every time. " if stars else
+           "The two main people are called by the same two or three words "
+           "every time (such as 'the woman'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs.",
     ] if x)
 
 
 def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, shots: list[dict[str, Any]],
-                            story: list[tuple[str, str]], prior: list[str] | None = None, people: str = "") -> str:
+                            story: list[tuple[str, str]], prior: list[str] | None = None, people: str = "",
+                            stars: bool = False) -> str:
     """The scenes of a video with a treatment.  Each is told what kind of shot to be, since left to itself an LLM writes
     every video the same few; some are to picture the words sung there.  Answered as shot_director_request is."""
     lines = []
@@ -692,6 +703,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         f"You are {treatment['director']}, writing the shot list of a music video for an AI video model.",
         f"Song title: {title}" if title else "",
         f"The place: {place}",
+        "The main person: the singer. " + (f"The other person: {people}" if people else "There is nobody else in the story.") if stars else
         f"The two main people: {people}" if people else "",
         f"How it feels: {treatment['energy']}",
         f"Never show: {treatment['avoid']}.",
@@ -702,8 +714,10 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "1. One line for every shot, in this form and nothing else: SHOT <number>: <20 to 40 words, present tense>\n"
         "2. Start with the framing. Then who or what is seen, doing one simple thing already under way, in which corner of the "
         "place, in what light and colour. End with one small camera move: never one that pulls back or shows more than the shot began with.\n"
-        "3. Each shot is drawn by somebody who has read nothing else: say what the people look like and wear every time, in "
-        + ("exactly the words above" if people else "the story's own words") + ", and never 'they', 'the couple', 'the same' or 'again'.\n"
+        "3. Each shot is drawn by somebody who has read nothing else. "
+        + ("Call the main person 'the singer' every time, and say nothing of their looks or clothes, which are known. Say what the "
+           "other person looks like and wears every time, " if stars else "Say what the people look like and wear every time, ")
+        + ("in exactly the words above" if people else "in the story's own words") + ", and never write 'they', 'the couple', 'the same' or 'again'.\n"
         "4. One or two people in a shot, never more. Others are only silhouettes or out of focus behind. No lifting, tumbling, jostling, spinning each other, "
         "fighting, piles of people or many hands. Arms stay close to the body or hold something, never waved, raised or flung out. "
         "A close-up of a hand shows one hand of one person, its sleeve in the picture, doing one plain thing: never hands joined, "
@@ -714,7 +728,8 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "Never show a thing nobody would have there, and never put one in a dancer's hands because it is sung.\n"
         "6. No two shots show the same thing.\n"
         "7. A shot that GOES ON stays with the same people in the same spot and takes the same action one step further, with no cut.\n"
-        "8. Nobody sings or looks at the camera. No written words, signs, labels or logos.",
+        "8. Nobody sings or looks at the camera. No written words, signs, labels or logos."
+        + ("\n9. A shot of a thing or a place has nobody in it: do not mention anybody." if stars else ""),
     ] if x)
 
 
@@ -905,7 +920,9 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
             lines.append(f"- SHOT {idx} [WRITE CONTINUATION OF SHOT {int(continues)}]: ({sec}, {cam}, {dur:.0f}s){tail}")
         else:
             extra = []
-            if lyrics:
+            if sh.get("kind") and not (lyrics and sh.get("pictures_words")):      # one or the other, as for a treatment
+                extra += [f'kind of shot: {sh["kind"]}'] + ([f'chapter: "{base_idea}"'] if base_idea else [])
+            elif lyrics:
                 extra.append(f'lyrics sung here (PRIMARY VISUAL CUE): "{lyrics}"')
             elif base_idea:
                 extra.append(f'chapter mood/theme: "{base_idea}"')

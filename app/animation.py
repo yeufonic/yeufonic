@@ -300,7 +300,8 @@ LOOKS: dict[str, dict[str, Any]] = {
     "cover": {"board": {}, "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "cut"},
     "performance": {"board": {"perf": "move", "who": "place"}, "ltx_cutaways": "some", "ltx_pacing": "balanced",
                     "ltx_transition": "cut"},
-    "story": {"board": {"who": "singer"}, "ltx_cutaways": "many", "ltx_pacing": "balanced", "ltx_transition": "cut"},
+    "story": {"board": {"perf": "move", "who": "singer"}, "ltx_cutaways": "many", "ltx_pacing": "balanced", "ltx_transition": "cut",
+              "ltx_treatment": "story"},
     "dreamy": {"board": {"perf": "sway", "expr": "tender", "mood": ["dreamy"], "light": "golden", "weather": ["mist"]},
                "ltx_cutaways": "some", "ltx_pacing": "long", "ltx_transition": "fade"},
     "neon": {"board": {"expr": "brooding", "light": "neon", "weather": ["rain"],
@@ -721,7 +722,8 @@ def singer_of(text: str) -> str:
 def main_people_of(text: str) -> str:
     """The story's two main people as it describes them ("People: ...; ..."); "" for none."""
     found = next((m for line in (text or "").splitlines() if (m := MAIN_PEOPLE_RE.match(line))), None)
-    return found.group(1).strip().rstrip(".") if found else ""
+    who = found.group(1).strip().rstrip(".") if found else ""
+    return "" if who.lower() in ("none", "no one", "nobody", "n/a") else who
 
 
 # How the singer performs, a different way each shot: the face always large and turned to the camera (where it was
@@ -810,7 +812,7 @@ SINGER_PORTRAIT_LOCK = ("Keep the exact same visual medium and art style (such a
 STORY_PEOPLE = {
     "place": "There are no people in the shot.",
     # Faces are welcome where they are busy: it is a face looking into the lens with nothing to do that LTX makes sing.
-    "singer": "The singer, if seen, is busy with what they are doing, looking at that and never at the camera, not singing.",
+    "singer": "They are busy with what they are doing, looking at that and never at the camera, not singing.",
     "people": "Everyone is busy with what they are doing and with each other, looking at that and never at the camera, not singing.",
     "": "Anyone visible is busy with what they are doing, looking at that and never at the camera, not singing.",
 }
@@ -861,6 +863,9 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
     else:
         what = what.strip()
         tail = "Nobody sings or talks." if LENS_RE.search(what) else STORY_PEOPLE[who_clean]
+        if who_clean == "singer" and not SOMEBODY_RE.search(what):
+            # told of somebody who is not in it, LTX brought a stranger in: he came with the hand that was on a switch
+            tail = "The framing stays on the hand, with nobody else in the shot." if treatments.HANDS_RE.search(what) else STORY_PEOPLE["place"]
     end = what if not what or what[-1] in ".!?" else what + "."
     return f"{end} {tail} {WORLD_CONSISTENCY}".strip()
 
@@ -921,6 +926,13 @@ PEOPLE_RE = re.compile(
     r"(?:human|expressive|weathered|smiling|crying|singer'?s)\s+faces?)\b",
     re.I,
 )
+
+
+# Anybody at all, for whether a scene has someone in it: wider than the words that are cut out of a scene for no one.
+SOMEBODY_RE = re.compile(
+    PEOPLE_RE.pattern + r"|\b(?:(?:grand)?(?:mother|father|parent|son|daughter|child)s?|brothers?|sisters?|neighbours?|neighbors?|"
+    r"workers?|drivers?|riders?|sailors?|farmers?|soldiers?|nurses?|doctors?|guests?|lad(?:y|ies)|gentlem[ae]n|kids?|bab(?:y|ies)|"
+    r"teenagers?|lovers?|figures?|silhouettes?|androids?|robots?|cyborgs?|faces?|eyes|shoulders?|hair|wearing|dressed)\b", re.I)
 
 
 def without_people(what: str) -> str:
@@ -1769,7 +1781,7 @@ def resolve_picture_spec(take_id: str, spec: Any) -> Path:
 def treatment_move(settings: dict, perf: str, k: int, full: bool) -> str:
     """The treatment's own way to perform, unless another was chosen in the Storyboard."""
     name = settings.get("ltx_treatment") or ""
-    return treatments.move(name, k, full) if name and perf == LOOKS[name]["board"]["perf"] else ""
+    return treatments.move(name, k, full) if name and perf == LOOKS[name]["board"].get("perf") else ""
 
 
 def angles_for(settings: dict) -> str:
