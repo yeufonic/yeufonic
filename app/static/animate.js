@@ -1410,8 +1410,9 @@
         var ps = card && A.data && A.data.parts && A.data.parts[card.dataset.name];
         var p = ps && ps.parts && ps.parts[Number(card.dataset.shotIdx)];
         if (!p || !(p.has_clip || ps.prepared)) { return; }
+        // the one on the stage already: stopped, or set going again
+        if (p.has_clip && A.playingPart && A.playingPart.name === ps.name && A.playingPart.index === p.index && toggleVideo()) { return; }
         A.playingPart = { name: ps.name, index: p.index };
-       
         A.autoPlayNext = p.has_clip;
         A.shotsSig = '';
         repaintFoot();
