@@ -1394,6 +1394,47 @@
     '</button>';
   }
 
+  /* A shot's picture, larger, while the pointer is on it (as in the Storyboard).  Not over the one just clicked: that
+     is playing right behind it. */
+  var zoom = { timer: 0, over: '', clicked: '' };
+
+  function hideZoom() {
+    clearTimeout(zoom.timer);
+    zoom.over = '';
+    var el = document.getElementById('anim-shot-zoom');
+    if (el) { el.classList.remove('is-open'); }
+  }
+
+  function overShot(card) {
+    var key = card ? card.dataset.name + ':' + card.dataset.shotIdx : '';
+    if (key !== zoom.clicked) { zoom.clicked = ''; }
+    if (key && key === zoom.over) { return; }
+    hideZoom();
+    var img = card && card.querySelector('img');
+    if (!img || zoom.clicked) { return; }
+    zoom.over = key;
+    zoom.timer = setTimeout(function () {
+      if (!card.isConnected) { zoom.over = ''; return; }
+      var el = document.getElementById('anim-shot-zoom');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'anim-shot-zoom';
+        el.className = 'sb-pic-zoom anim-shot-zoom';
+        el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = '<img alt="">';
+        document.body.appendChild(el);
+      }
+      el.dataset.format = card.closest('.art-anim-shots').dataset.format;
+      el.firstChild.src = img.src;
+      var r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, pad = 8;
+      var top = r.top - h - pad;
+      if (top < pad) { top = Math.min(r.bottom + pad, window.innerHeight - h - pad); }
+      el.style.left = Math.round(Math.max(pad, Math.min(window.innerWidth - w - pad, r.left + r.width / 2 - w / 2))) + 'px';
+      el.style.top = Math.round(Math.max(pad, top)) + 'px';
+      el.classList.add('is-open');
+    }, 120);
+  }
+
   function paintShots(stage) {
     if (!stage) { return; }
     var dock = document.getElementById('art-anim-shots');
@@ -1407,6 +1448,7 @@
         var btn = e.target.closest('[data-shot-act]');
         if (btn) { shotAct(btn, dock, stage); return; }
         var card = e.target.closest('[data-shot-idx]');
+        if (card) { hideZoom(); zoom.clicked = card.dataset.name + ':' + card.dataset.shotIdx; }
         var ps = card && A.data && A.data.parts && A.data.parts[card.dataset.name];
         var p = ps && ps.parts && ps.parts[Number(card.dataset.shotIdx)];
         if (!p || !(p.has_clip || ps.prepared)) { return; }
@@ -1417,6 +1459,11 @@
         A.shotsSig = '';
         repaintFoot();
       });
+      dock.addEventListener('pointerover', function (e) {
+        if (e.pointerType !== 'touch') { overShot(e.target.closest('[data-shot-idx]')); }
+      });
+      dock.addEventListener('pointerleave', function () { overShot(null); });
+      dock.addEventListener('scroll', hideZoom, true);
       dock.addEventListener('input', function (e) {
         var ta = e.target.closest('.anim-shot-prompt');
         if (!ta) { return; }
@@ -1600,6 +1647,7 @@
 
   function leaveStage() {
     flushSave();
+    hideZoom();
     A.entered = false;
     A.shotsSig = '';
     var frame = document.getElementById('art-anim-frame');

@@ -12701,6 +12701,12 @@ button.ghost.anim-board-btn:hover { background: rgb(var(--accent-a-rgb) / 0.16);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
 }
 .sb-pic-zoom-cap.hidden { display: none; }
+.anim-shot-zoom { z-index: 3000; width: 332px; box-sizing: border-box; }
+.anim-shot-zoom[data-format="square"] { width: 280px; }
+.anim-shot-zoom[data-format="vertical"] { width: 200px; }
+.anim-shot-zoom img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; border-radius: 8px; }
+.anim-shot-zoom[data-format="square"] img { aspect-ratio: 1; }
+.anim-shot-zoom[data-format="vertical"] img { aspect-ratio: 9 / 16; }
 .sb-play-btn { min-width: 24px; height: 22px; padding: 0 6px; font-size: 10px; line-height: 1; }
 .sb-play-btn.playing { border-color: var(--accent-a); color: var(--accent-a); background: rgb(var(--accent-a-rgb) / 0.14); }
 .sb-cams .anim-chip { padding: 2px 9px; font-size: 11.5px; }
