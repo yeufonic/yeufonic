@@ -383,8 +383,9 @@
     var mine = all.filter(function (u) { return u.take_id === A.takeId; });
     var rest = all.filter(function (u) { return u.take_id !== A.takeId; });
     var list = mine.concat(rest).map(function (u) { return 'u:' + u.id; });
-    if (chosen && pictureUrl(chosen)) { list = [chosen].concat(list.filter(function (x) { return x !== chosen; })); }
-    return list.slice(0, 11);
+    var shown = list.slice(0, 11);
+    // the one chosen is always there, and stays where it is when it is clicked
+    return chosen && shown.indexOf(chosen) < 0 && pictureUrl(chosen) ? [chosen].concat(shown.slice(0, 10)) : shown;
   }
 
   function renderSinger() {

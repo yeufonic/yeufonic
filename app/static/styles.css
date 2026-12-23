@@ -12409,6 +12409,13 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-pic:hover { border-color: rgb(var(--accent-a-rgb) / 0.55); }
 .anim-pic.on { border-color: var(--accent-a); }
 .anim-pic.on img { opacity: 1; }
+/* Who sings: the one picked has a tick and a thick edge, and the others step back */
+.anim-pic[aria-pressed="true"] { border-width: 4px; }
+.anim-pic[aria-pressed="true"]::after {
+  content: "\2713"; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; border-top-left-radius: 8px;
+  display: grid; place-items: center; background: var(--accent-a); color: #fff; font-size: 14px; font-weight: 800; line-height: 1;
+}
+.anim-pics:has(.anim-pic[aria-pressed="true"]) .anim-pic[aria-pressed="false"]:not(:hover) img { opacity: 0.4; }
 .sb-pic-add { border: 2px dashed var(--line, rgba(127,127,127,0.4)); background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
 .sb-pic-add:hover { color: var(--text); border-color: var(--accent-a); }
 .anim-clip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
