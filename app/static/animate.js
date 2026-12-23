@@ -111,7 +111,7 @@
       A.note = A.drawing = '';
       A.shotDraft = {};
       A.changes = {};
-      A.recast = null;
+      A.recast = '';
       A.shotsSig = '';
       A.error = '';
     }
@@ -1270,6 +1270,7 @@
       return { index: c.index, camera: c.camera || null, singer: c.singer || null, restore: c.restore || null,
         prompt: c.restore ? null : typedFor(ps.name, ps.parts[c.index]) || null };
     });
+    A.recast = '';
     if (changes.length) { send('/shots', { name: ps.name, changes: changes }); }
   }
 
@@ -1317,29 +1318,20 @@
     else if (act === 'singer' || act === 'scene') {
       if (ps.prepared) { redrawShot(name, index, { camera: act }); } else { pick({ camera: act }); }
     }
-    else if (act === 'recast') {
-      A.recast = A.recast && A.recast.key === name + ':' + index ? null
-        : { key: name + ':' + index, singer: (A.changes[name + ':' + index] || {}).singer || ps.parts[index].singer || '' };
-      again();
-    }
-    else if (act === 'recast-pic') { A.recast.singer = btn.dataset.spec; again(); }
+    else if (act === 'recast') { A.recast = A.recast === name + ':' + index ? '' : name + ':' + index; again(); }
+    // a picture picked or added is the change: nothing else has to be pressed for it to count
+    else if (act === 'recast-pic') { pick({ singer: btn.dataset.spec }); }
     else if (act === 'recast-add') {
       if (A.uploading) { return; }
-      var file = document.createElement('input'), open = A.recast;
+      var file = document.createElement('input');
       file.type = 'file';
       file.accept = 'image/*';
-      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], function (spec) { open.singer = spec; }); });
+      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], function (spec) { pick({ singer: spec }); }); });
       file.click();
     }
-    else if (act === 'recast-one') { pick({ singer: A.recast.singer }); A.recast = null; again(); }
     else if (act === 'recast-all') {
-      ps.parts.forEach(function (p) {
-        var key = name + ':' + p.index, had = A.changes[key];
-        // one already going back, or turning to a scene, is left to that
-        if (p.camera !== 'singer' || !p.has_clip || (p.index !== index && had && (had.restore || had.camera))) { return; }
-        A.changes[key] = { index: p.index, v: p.v, singer: A.recast.singer };
-      });
-      A.recast = null;
+      var who = singerFor(name, ps.parts[index]);
+      othersToRecast(ps, index).forEach(function (p) { A.changes[name + ':' + p.index] = { index: p.index, v: p.v, singer: who }; });
       again();
     }
     else if (act === 'restore') { pick({ restore: Number(btn.dataset.n) }); }
@@ -1372,7 +1364,7 @@
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
-    var casting = Boolean(!live && !ps.prepared && sp.camera === 'singer' && A.recast && A.recast.key === key);
+    var casting = Boolean(!live && !ps.prepared && sp.camera === 'singer' && A.recast === key);
     var can = !live, acts = '', go = '', mine = !ps.prepared && !live && A.changes[key];
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
@@ -1403,7 +1395,7 @@
       '<div class="anim-shot-words"><textarea class="anim-shot-prompt" data-key="' + esc(key) + '" rows="3" maxlength="2000"' + (can ? '' : ' readonly') +
         ' aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
         esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' + go + '</div>' +
-      (casting ? castPanel(act) : '') +
+      (casting ? castPanel(ps, sp, act) : '') +
       (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
       (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.singer ? t('This shot will have the new singer.') : mine.camera === 'singer' ? t('This shot will be the singer.')
         : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +
@@ -1411,17 +1403,30 @@
     '</div>';
   }
 
-  // Someone else to sing: their picture, then for this shot or for all of the singer's
-  function castPanel(act) {
-    var spec = A.recast.singer, off = spec && !A.uploading ? '' : ' disabled';
+  // Whose picture is picked for a shot, or was: '' for the singer the video was planned with
+  function singerFor(name, sp) { return (A.changes[name + ':' + sp.index] || {}).singer || sp.singer || ''; }
+
+  // The singer's other shots that would change to this one's singer.  One picked to go back, or to turn to a scene,
+  // is left to that.
+  function othersToRecast(ps, index) {
+    var who = singerFor(ps.name, ps.parts[index]);
+    return ps.parts.filter(function (p) {
+      var had = A.changes[ps.name + ':' + p.index] || {};
+      return who && p.index !== index && p.camera === 'singer' && p.has_clip && !had.restore && !had.camera && singerFor(ps.name, p) !== who;
+    });
+  }
+
+  // Someone else to sing: their picture, for this shot, and then for all of the singer's if that is wanted
+  function castPanel(ps, sp, act) {
+    var spec = singerFor(ps.name, sp), more = !A.uploading && othersToRecast(ps, sp.index).length;
     return '<div class="anim-pics anim-recast">' +
-        '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
+        '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
         portraits(spec).map(function (s) {
-          return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
+          return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
             '<img src="' + esc(pictureUrl(s)) + '" alt="" loading="lazy"></button>';
         }).join('') + '</div>' +
-      '<div class="anim-story-row">' + act('recast-one', t('This shot'), 'ghost', off) + act('recast-all', t('All the singer\'s shots'), 'ghost', off) +
-        '<span class="art-hint">' + esc(spec ? (A.data.flux2_ref ? t('They are drawn into the video\'s setting first.') : '') : t('Add or pick a clear photo of a face.')) + '</span></div>';
+      (more ? '<div class="anim-story-row">' + act('recast-all', t('Use for all the singer\'s shots')) + '</div>' : '') +
+      (spec ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
   }
 
   function shotCard(ps, p, activeIdx, selIdx, hqBadges, changes) {
@@ -1538,7 +1543,7 @@
     var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
     var mine = board || live ? [] : picked(ps), changes = mine.length ? changing(ps) : {};
-    var sig = [ps.name, JSON.stringify(mine), ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
+    var sig = [ps.name, JSON.stringify(mine), A.recast || '', ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
       ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0, A.more ? 1 : 0].join('|');
     if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
