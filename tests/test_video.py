@@ -602,6 +602,35 @@ def test_a_picture_another_take_uses_is_deleted_only_when_that_is_meant(client, 
     assert client.delete(f"/api/art/uploads/{pid}", params={"take_id": take["id"], "force": True}).status_code == 200
 
 
+def test_words_for_a_singers_shot_reach_the_ones_that_carry_on_from_it(client, engine, take):
+    run(client, take, settings=settings(ltx_cutaways="none"))
+    load = lambda: animation.load_parts_plan(take["id"], "square-full")["parts"]      # noqa: E731
+    plan = load()
+    head = next(i for i in range(len(plan) - 1) if plan[i]["new"] and not plan[i + 1]["new"])
+    after = animation.linked_after(plan, head)[0]
+    line, next_line = plan[head]["sung"].rstrip(",;:"), plan[after]["sung"].rstrip(",;:")
+
+    def change(index, text):
+        run(client, take, "shots", name="square-full", changes=[{"index": index, "prompt": text}])
+        return load()
+
+    # the whole description with a sign put in it, as the editor sends it, and then with another
+    for sign in ('A neon sign behind says "HARBOUR".', 'A neon sign behind says "LIGHTS".'):
+        now = change(head, plan[head]["prompt"].replace("The expression", sign + " The expression"))
+        assert sign in now[head]["prompt"] and line in now[head]["prompt"]
+        assert sign in now[after]["prompt"] and next_line in now[after]["prompt"] and line not in now[after]["prompt"]
+    # a few words of the person's own
+    was, now = now, change(head, "She turns to the window")
+    assert "turns to the window" in now[after]["prompt"] and next_line in now[after]["prompt"]
+    # going back brings back the words of both
+    run(client, take, "shot", name="square-full", index=head, restore=now[head]["attempts"][-1]["n"])
+    assert [load()[i]["prompt"] for i in (head, after)] == [was[i]["prompt"] for i in (head, after)]
+    # and the shot after keeps what was written for it
+    change(after, "She lifts a lantern")
+    now = change(head, "She sits down")
+    assert "sits down" in now[head]["prompt"] and "lifts a lantern" in now[after]["prompt"] and "sits" not in now[after]["prompt"]
+
+
 def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):
     drawn = []
 

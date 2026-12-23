@@ -1291,6 +1291,32 @@ def _reword(film: Film, part: dict, text: str) -> None:
     part.update(prompt=prompt, shot_text=text, enhanced="", custom_prompt=True, shot_directed=False)
 
 
+def _sung_instead(text: str, before: dict, part: dict) -> str:
+    """The words of one of the singer's shots for the shot that carries on from it: the same but for the line sung."""
+    sung, new = ((p.get("sung") or "").strip().rstrip(",;:") for p in (before, part))
+    if sung and sung in text:
+        return text.replace(sung, new)
+    return re.sub(r'\bsings "[^"]*"', lambda _: f'sings "{new}"', text)
+
+
+def _carry_words(film: Film, group: list[int], text: str, was: str) -> None:
+    """The person's own words for a singer's shot, for those that carry on from it too.  They open on its last moment,
+    and with a sign in the picture that their words did not mention, the video model wrote the line they sing on it.
+    One that has other words of its own keeps them.  `was`: the person's words for the first shot before these."""
+    plan, first = film.plan, film.plan[group[0]]
+    if first["camera"] != "singer":
+        return
+    for j in group[1:]:
+        part = plan[j]
+        if part["camera"] != "singer":
+            break
+        if part.get("custom_prompt") and not (was and part.get("shot_text") == _sung_instead(was, first, part)):
+            log.warning("Video of take %s: shot %d keeps its own words, though the shot it carries on from has new ones",
+                        film.take_id, j + 1)
+            continue
+        _reword(film, part, _sung_instead(text, first, part))
+
+
 def _singer_words(film: Film, part: dict, how: str = "") -> str:
     typed = film.settings.get("ltx_prompt") or ""
     perf, expr, frame = animation.performance_of(typed)
@@ -1436,7 +1462,9 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             part["seed"] = random.randint(1, 2 ** 31 - 1000)
             part.pop("opened", None)
             if text:
+                was = str(part.get("shot_text") or "") if part.get("custom_prompt") else ""
                 _reword(film, part, text)
+                _carry_words(film, c["group"], text, was)
             if camera or text or still_only:
                 if str(part.get("picture")).startswith("part:"):
                     (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
