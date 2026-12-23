@@ -206,6 +206,58 @@ def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, t
     assert (folder / "p001.mp4").read_bytes() == was and shots(take)["complete"]
 
 
+def test_shots_changed_together_are_each_made_once_and_joined_once(client, engine, take, monkeypatch):
+    run(client, take, settings=settings(ltx_cutaways="none"))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    head = next(i for i in range(len(plan) - 1) if plan[i]["new"] and not plan[i + 1]["new"])
+    linked = animation.linked_after(plan, head)
+    apart = next(i for i, p in enumerate(plan) if p["new"] and i != head)
+    group = {head, *linked, apart, *animation.linked_after(plan, apart)}
+    folder = animation.parts_dir(take["id"], "square-full")
+    was = {i: (folder / p["clip"]).read_bytes() for i, p in enumerate(plan)}
+    joins, made, join = [], len(engine.graphs), video.join_clips
+    monkeypatch.setattr(video, "join_clips", lambda *a: (joins.append(1), join(*a)))
+    run(client, take, "shots", name="square-full", changes=[
+        {"index": apart}, {"index": linked[0], "prompt": "She turns to the window"}, {"index": head}])
+    now = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    assert len(engine.graphs) - made == len(group) and len(joins) == 1 and shots(take)["complete"]
+    assert {i for i in was if (folder / now[i]["clip"]).read_bytes() != was[i]} == group
+    assert "She turns to the window" in now[linked[0]]["prompt"] and now[head]["prompt"] == plan[head]["prompt"]
+    # one goes back while another is made again
+    made = len(engine.graphs)
+    run(client, take, "shots", name="square-full", changes=[
+        {"index": head, "restore": now[head]["attempts"][-1]["n"]},
+        {"index": linked[0], "restore": now[linked[0]]["attempts"][-1]["n"]}, {"index": apart}])
+    assert all((folder / plan[i]["clip"]).read_bytes() == was[i] for i in (head, *linked))
+    assert len(engine.graphs) - made == len(group) - 1 - len(linked) and shots(take)["complete"]
+    twice = {"name": "square-full", "changes": [{"index": 0}, {"index": 0, "camera": "scene"}]}
+    assert client.post(f"/api/takes/{take['id']}/animation/shots", json=twice).status_code == 400
+
+
+@pytest.mark.parametrize("how", ["failed", "cancelled"])
+def test_changes_that_stop_part_way_keep_the_shots_that_were_finished(client, engine, take, how):
+    run(client, take, settings=settings(ltx_cutaways="many"))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    alone = [i for i, p in enumerate(plan) if p["new"] and not animation.linked_after(plan, i)]
+    first, second = alone[0], alone[-1]
+    assert first != second
+    folder = animation.parts_dir(take["id"], "square-full")
+    was = {i: (folder / plan[i]["clip"]).read_bytes() for i in (first, second)}
+    if how == "failed":
+        engine.fail_on = rf"-{second}$"
+    else:
+        engine.stop_after = len(engine.graphs) + 1
+    run(client, take, "shots", expect=how, name="square-full", changes=[{"index": first}, {"index": second}])
+    assert (folder / plan[first]["clip"]).read_bytes() != was[first]
+    assert (folder / plan[second]["clip"]).read_bytes() == was[second]
+    state = shots(take)
+    assert state["done"] == state["total"] and state["resumable"] and not state["complete"]
+    engine.fail_on = engine.stop_after = None
+    made = len(engine.graphs)
+    run(client, take, resume=True)       # Finish video: only put together
+    assert len(engine.graphs) == made and shots(take)["complete"]
+
+
 def test_a_shot_can_be_turned_to_a_scene_or_to_the_singer_without_moving_the_rest(client, engine, take):
     run(client, take, settings=settings(ltx_cutaways="none"))
     plan = animation.load_parts_plan(take["id"], "square-full")["parts"]

@@ -2406,7 +2406,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "done": is_done,
             "linked": linked_after(data["parts"], idx),
             "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),
-            "attempts": [{"n": a["n"], "made": int(a.get("made") or 0), "camera": (a.get("was") or {}).get("camera"),
+            "attempts": [{"n": a["n"], "batch": a["batch"], "made": int(a.get("made") or 0), "camera": (a.get("was") or {}).get("camera"),
                           "with": sum(1 for q in data["parts"] for b in q.get("attempts") or []
                                       if b["batch"] == a["batch"])}
                          for a in p.get("attempts") or []],
@@ -2494,7 +2494,7 @@ def forget_take(take_id: str) -> None:
 def new_job(take_id: str, *, preview: bool, fmt: str, length: str, clip_seconds: float, start: float | None,
             settings: dict, resume: bool = False, shot_seconds: float | None = None, upgrade_name: str | None = None, **more: Any) -> dict[str, Any]:
     """A job for the GPU lane.  `more`: `prepare` (plan a video and draw its scenes, but make none of it), `quick`
-    (write the story first), `edit` (a change to one shot of a saved plan), and `work`, for a job that is not a video:
+    (write the story first), `edit` (changes to shots of a saved plan), and `work`, for a job that is not a video:
     what to run, given the job."""
     now = time.time()
     for jid, old in list(JOBS.items()):

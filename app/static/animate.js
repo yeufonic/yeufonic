@@ -58,6 +58,7 @@
     note: '',            // why there is no story
     uploading: false,
     shotDraft: {},       // 'name:index' -> what was typed for a shot
+    changes: {},         // the shots picked to be changed, not yet made: 'name:index' -> { index, v, and what to do }
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
     poll: null,
     saveTimer: null,
@@ -90,7 +91,7 @@
   }
 
   // False with an app from before this script (it can be newer than the app until that is restarted)
-  function current() { return Boolean(A.data && A.data.look_settings); }
+  function current() { return Boolean(A.data && A.data.shot_lists); }
 
   function load(takeId) {
     flushSave();
@@ -109,6 +110,7 @@
       A.mine = false;
       A.note = A.drawing = '';
       A.shotDraft = {};
+      A.changes = {};
       A.shotsSig = '';
       A.error = '';
     }
@@ -200,13 +202,13 @@
       A.playingVersion = null;
       if (ps && ps.prepared) {
         A.scenes = name;
-        if (j.edit) { A.playingPart = { name: name, index: j.edit.index }; }
+        if (j.edit) { A.playingPart = { name: name, index: j.edit.changes[0].index }; }
       } else if (name) {
         A.scenes = null;
         A.playing = name;   // what was just made goes on the stage
-        if (j.edit) { A.playingPart = { name: name, index: j.edit.index }; }
+        if (j.edit) { A.playingPart = { name: name, index: j.edit.changes[0].index }; }
       }
-      if (j.edit) { delete A.shotDraft[name + ':' + j.edit.index]; }
+      if (j.edit) { j.edit.changes.forEach(function (c) { delete A.shotDraft[name + ':' + c.index]; }); }
     }
     if (before && before.prepare) { A.unsaved = null; A.settings = null; A.quick = null; }     // it wrote the story into them
     load(A.takeId);
@@ -1228,8 +1230,40 @@
     });
   }
 
-  function changeShot(name, index, change) {
-    send('/shot', Object.assign({ name: name, index: index }, change));
+  // Before the video is made: a shot's words or picture, changed there and then
+  function redrawShot(name, index, change) {
+    send('/shot', Object.assign({ name: name, index: index, still_only: true }, change));
+  }
+
+  // The shots of a video picked to be changed, in order.  One made since it was picked is let go.
+  function picked(ps) {
+    return ps.parts.filter(function (p) {
+      var key = ps.name + ':' + p.index, c = A.changes[key];
+      if (c && p.has_clip && p.v !== c.v && !jobLive()) { delete A.changes[key]; c = null; }
+      return c && p.has_clip;
+    }).map(function (p) { return A.changes[ps.name + ':' + p.index]; });
+  }
+
+  // Every shot that changes: the picked ones, and those that change with them
+  function changing(ps) {
+    var all = {};
+    picked(ps).forEach(function (c) {
+      all[c.index] = true;
+      if (!c.restore) { (ps.parts[c.index].linked || []).forEach(function (i) { all[i] = true; }); return; }
+      var was = (ps.parts[c.index].attempts || []).filter(function (a) { return a.n === c.restore; })[0];
+      ps.parts.forEach(function (p) {
+        if (was && (p.attempts || []).some(function (a) { return a.batch === was.batch; })) { all[p.index] = true; }
+      });
+    });
+    return all;
+  }
+
+  function makeChanges(ps) {
+    var changes = picked(ps).map(function (c) {
+      return { index: c.index, camera: c.camera || null, restore: c.restore || null,
+        prompt: c.restore ? null : typedFor(ps.name, ps.parts[c.index]) || null };
+    });
+    if (changes.length) { send('/shots', { name: ps.name, changes: changes }); }
   }
 
   function upgradeVideo(name) { A.playingPart = null; send('/upgrade', { name: name }); }
@@ -1267,13 +1301,19 @@
     var act = btn.dataset.shotAct, ps = activePartsState();
     var name = btn.dataset.name || (ps && ps.name), index = Number(btn.dataset.index);
     var again = function () { A.shotsSig = ''; repaintFoot(); };
+    var pick = function (how) { A.changes[name + ':' + index] = Object.assign({ index: index, v: ps.parts[index].v }, how); again(); };
     if (act === 'back') { show(name); A.autoPlayNext = true; again(); }
     else if (act === 'again') {
       var typed = typedFor(name, ps.parts[index]);
-      changeShot(name, index, Object.assign(typed ? { prompt: typed } : {}, ps.prepared ? { still_only: true } : {}));
+      if (ps.prepared) { redrawShot(name, index, typed ? { prompt: typed } : {}); } else { pick({}); }
     }
-    else if (act === 'singer' || act === 'scene') { changeShot(name, index, { camera: act, still_only: Boolean(ps.prepared) }); }
-    else if (act === 'restore') { changeShot(name, index, { restore: Number(btn.dataset.n) }); }
+    else if (act === 'singer' || act === 'scene') {
+      if (ps.prepared) { redrawShot(name, index, { camera: act }); } else { pick({ camera: act }); }
+    }
+    else if (act === 'restore') { pick({ restore: Number(btn.dataset.n) }); }
+    else if (act === 'unpick') { delete A.changes[name + ':' + index]; again(); }
+    else if (act === 'unpick-all') { picked(ps).forEach(function (c) { delete A.changes[name + ':' + c.index]; }); again(); }
+    else if (act === 'make-changes') { makeChanges(ps); }
     else if (act === 'close-insp') { A.playingPart = null; again(); }
     else if (act === 'toggle-through') { A.playThrough = !A.playThrough; again(); }
     else if (act === 'play-so-far') {
@@ -1300,7 +1340,7 @@
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
-    var can = !live, acts = '', go = '';
+    var can = !live, acts = '', go = '', mine = !ps.prepared && !live && A.changes[key];
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
@@ -1313,6 +1353,7 @@
       var wordsOnly = ps.prepared && (sp.camera === 'singer' || !sp.new);
       go = act('again', !ps.prepared ? t('Make this shot again') : wordsOnly ? t('Use these words') : t('Draw this again'), 'primary',
         wordsOnly ? ' data-needs-words' + (typedFor(ps.name, sp) ? '' : ' disabled') : '');
+      if (mine) { go = act('unpick', t('Leave it as it is')); }
     }
     var carried = sp.linked || [];
     return '<div class="anim-shot-insp">' +
@@ -1327,11 +1368,13 @@
         ' aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
         esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' + go + '</div>' +
       (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
-      (carried.length && can ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
+      (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.camera === 'singer' ? t('This shot will be the singer.')
+        : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +
+      (carried.length && can && !(mine && mine.restore) ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
     '</div>';
   }
 
-  function shotCard(ps, p, activeIdx, selIdx, hqBadges) {
+  function shotCard(ps, p, activeIdx, selIdx, hqBadges, changes) {
     var isAct = activeIdx === p.index;
     var pick = p.done || ps.prepared;
     var src = p.done && p.has_thumb ? '/' + p.index + '.jpg?v=' + p.v : (p.still ? '/' + p.index + '/picture?v=' + ps.updated : '');
@@ -1342,7 +1385,7 @@
       '<span class="anim-shot-thumb' + (src && !p.done && !ps.prepared ? ' waiting' : '') + '">' +
         (src ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + esc(src) + '" alt="" loading="lazy">'
           : '<span class="anim-shot-ph">' + esc(!p.new ? t('Carries on') : '#' + (p.index + 1)) + '</span>') +
-        (isAct ? '<span class="anim-shot-now">' + esc(t('Making…')) + '</span>' : '') +
+        (isAct ? '<span class="anim-shot-now">' + esc(t('Making…')) + '</span>' : changes ? '<span class="anim-shot-now">' + esc(t('Will change')) + '</span>' : '') +
         '<span class="anim-shot-num">' + (p.index + 1) + '</span>' +
         (hqBadges && p.done && p.quality === 'standard' ? '<span class="anim-shot-hq">HQ</span>' : '') + '</span>' +
       '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(kinds[p.camera] || p.camera) + '</span> ' +
@@ -1396,7 +1439,8 @@
     dock.classList.remove('hidden');
     var activeIdx = (live && liveTargetName(j) === ps.name && j.active_part != null) ? j.active_part : -1;
     var selIdx = (A.playingPart && A.playingPart.name === ps.name) ? A.playingPart.index : -1;
-    var sig = [ps.name, ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
+    var mine = board || live ? [] : picked(ps), changes = mine.length ? changing(ps) : {};
+    var sig = [ps.name, JSON.stringify(mine), ps.done, ps.hq_done || 0, ps.total, ps.quality || '', ps.upgrading ? 1 : 0, ps.can_upgrade ? 1 : 0, board ? 1 : 0,
       ps.updated, activeIdx, selIdx, live ? 1 : 0, A.playing || '', A.playThrough ? 1 : 0, A.more ? 1 : 0].join('|');
     if (sig === A.shotsSig && dock.firstChild) { return; }
     A.shotsSig = sig;
@@ -1421,9 +1465,12 @@
       acts += '<button type="button" class="ghost small" data-shot-act="play-so-far">' + esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
     }
     var hqBadges = isUpgrading || (ps.can_upgrade && (ps.hq_done || 0) > 0);
-    var cards = ps.parts.map(function (p) { return shotCard(ps, p, activeIdx, selIdx, hqBadges); }).join('');
+    var cards = ps.parts.map(function (p) { return shotCard(ps, p, activeIdx, selIdx, hqBadges, changes[p.index]); }).join('');
     var sel = selIdx >= 0 ? ps.parts[selIdx] : null;
     var insp = sel && (sel.done || board) ? shotPanel(ps, sel, live) : '';
+    var bar = mine.length ? banner(mine.length === 1 ? t('1 shot to change. Pick more, or make it now.') : t('{n} shots to change', { n: mine.length }),
+      '<button type="button" class="primary small" data-shot-act="make-changes" data-name="' + esc(ps.name) + '">' + esc(tn(mine.length, 'Make the change', 'Make the changes')) + '</button>' +
+      '<button type="button" class="ghost small" data-shot-act="unpick-all" data-name="' + esc(ps.name) + '">' + esc(t('Clear')) + '</button>') : '';
     var notes = (ps.complete ? [] : ps.notices || []).map(function (n) { return '<p class="art-hint anim-notice">' + esc(tr(n)) + '</p>'; }).join('');
 
     var before = dock.querySelector('.anim-shots-row') || {}, left = before.scrollLeft || 0, top = before.scrollTop || 0;
@@ -1431,7 +1478,7 @@
       '<div class="anim-shots-head">' +
         '<span class="anim-shots-title">' + esc(board ? t('The scenes') : t('Shots ({done}/{total})', { done: ps.done, total: ps.total })) + '</span>' +
         pills + '<span class="anim-shots-acts">' + acts + '</span>' +
-      '</div>' + notes + '<div class="anim-shots-row">' + cards + '</div>' + insp;
+      '</div>' + notes + '<div class="anim-shots-row">' + cards + '</div>' + insp + bar;
     var rowEl = dock.querySelector('.anim-shots-row');
     rowEl.scrollLeft = left;
     rowEl.scrollTop = top;

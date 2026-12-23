@@ -3815,14 +3815,22 @@ class AnimationRenderIn(BaseModel):
     shot_seconds: float | None = Field(None, ge=2.0, le=30.0)
 
 
-class AnimationShotIn(BaseModel):
+class ShotChange(BaseModel):
     """A change to one shot of a saved video."""
-    name: str = Field(..., max_length=32)
     index: int = Field(..., ge=0, le=500)
     prompt: str | None = Field(None, max_length=2000)
     camera: str | None = Field(None, pattern="^(singer|scene)$")
     restore: int | None = Field(None, ge=1)       # one of the shot's earlier versions, brought back
+
+
+class AnimationShotIn(ShotChange):
+    name: str = Field(..., max_length=32)
     still_only: bool = False                      # only its picture: the video is not made yet
+
+
+class AnimationShotsIn(BaseModel):
+    name: str = Field(..., max_length=32)
+    changes: list[ShotChange] = Field(..., min_length=1, max_length=500)
 
 
 class QuickVideoIn(BaseModel):
@@ -3887,7 +3895,7 @@ def take_animation(take_id: str) -> dict:
             "looks": list(animation.LOOKS),
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": jobs.can_ltx_cond_cache(),
+            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True,
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "flux2_ref": artwork.flux2_ref_ready(),
@@ -4140,16 +4148,29 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
 def change_animation_shot(take_id: str, body: AnimationShotIn) -> dict:
     """Make one shot of a saved video again (as it is, in other words, or turned to the singer or to a scene), or
     bring back an earlier version of it."""
+    return _change_shots(take_id, body.name, [body], body.still_only)
+
+
+@app.post("/api/takes/{take_id}/animation/shots")
+def change_animation_shots(take_id: str, body: AnimationShotsIn) -> dict:
+    """Change several shots of a saved video in one go: the video is put together once, when all are made."""
+    return _change_shots(take_id, body.name, body.changes)
+
+
+def _change_shots(take_id: str, name: str, changes: list[ShotChange], still_only: bool = False) -> dict:
     _animation_take(take_id)
-    state = animation.load_parts_plan(take_id, body.name)
-    if not state or body.index >= len(state["parts"]):
+    state = animation.load_parts_plan(take_id, name)
+    if not state or any(c.index >= len(state["parts"]) for c in changes):
         raise HTTPException(404, "no saved shot found to change")
-    if body.restore is None:
+    if len({c.index for c in changes}) < len(changes):
+        raise HTTPException(400, "a shot can only be changed one way at a time")
+    if any(c.restore is None for c in changes):
         _needs_video_model()
     _not_busy(take_id)
-    if body.camera == "singer" and not state["parts"][body.index].get("sung"):
+    if any(c.camera == "singer" and c.restore is None and not state["parts"][c.index].get("sung") for c in changes):
         raise HTTPException(400, "no one sings in this shot")
-    return _saved_video_job(take_id, body.name, edit=body.model_dump())
+    return _saved_video_job(take_id, name, edit={"name": name, "still_only": still_only, "changes": [
+        c.model_dump(include={"index", "prompt", "camera", "restore"}) for c in changes]})
 
 
 @app.post("/api/takes/{take_id}/animation/upgrade")

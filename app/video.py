@@ -4,7 +4,7 @@ A video is planned as shots (animation.ltx_plan), each kept on disk as it is mad
 was made: the settings and pictures it started from are kept there too, so a shot made again, a video carried on or
 finished in high quality later looks like the rest of it, whatever has been changed in the Storyboard since.
 
-`make` runs a video job: a new one, one carried on, one finished in high quality, or a change to one shot.  The other
+`make` runs a video job: a new one, one carried on, one finished in high quality, or changes to its shots.  The other
 jobs here (`draw_angles`, `draw_scenes`, `draw_portrait`, `write_storyline`, `choose_cuts`) are what the Storyboard
 asks for; they run in the same lane, so they wait their turn behind a song rather than being refused."""
 from __future__ import annotations
@@ -1078,7 +1078,7 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
     else:
         film = await _plan_film(job, take, staged, work, name)
     if job.get("edit"):
-        await _change_shot(film, job["edit"])
+        await _change_shots(film, job["edit"])
     elif job.get("upgrade_name"):
         if film.missing():
             raise RuntimeError("finish all of the shots before making it in high quality")
@@ -1237,73 +1237,109 @@ def _show(film: Film, group: list[int], camera: str) -> None:
             part.pop("shot_text", None)
 
 
-async def _change_shot(film: Film, edit: dict[str, Any]) -> None:
-    """Make one shot again, or bring back how it was.  The shots that carry straight on from it are made again too,
-    since they start from its last moment.  If it fails or is stopped, everything goes back as it was."""
-    i, plan = int(edit["index"]), film.plan
-    if not 0 <= i < len(plan):
-        raise RuntimeError("that shot was not found")
-    batch = uuid.uuid4().hex[:8]
-    if edit.get("restore") is not None:
-        hit = next((a for a in plan[i].get("attempts") or [] if a["n"] == int(edit["restore"])), None)
+def _bring_back_shots(film: Film, changes: list[dict[str, Any]]) -> None:
+    """Bring back how these shots were, each with the ones that were made with it."""
+    def kept(c: dict[str, Any]) -> dict[str, Any]:
+        hit = next((a for a in film.plan[c["index"]].get("attempts") or [] if a["n"] == int(c["restore"])), None)
         if not hit:
             raise RuntimeError("that version of the shot is no longer kept")
-        for j, part in enumerate(plan):
-            old = next((a for a in part.get("attempts") or [] if a["batch"] == hit["batch"]), None)
+        return hit
+
+    came_back: set[str] = set()
+    for c, was in [(c, kept(c)["batch"]) for c in changes]:
+        if was in came_back:       # it came back with a shot before it
+            continue
+        kept(c)
+        batch = uuid.uuid4().hex[:8]
+        for j, part in enumerate(film.plan):
+            old = next((a for a in part.get("attempts") or [] if a["batch"] == was), None)
             if old and not animation.bring_back(film.dir, part, j, old["n"], batch):
                 raise RuntimeError("that version of the shot is no longer kept")
+        came_back.add(was)
+        film.state["film"] = None       # the video on disk is not these shots until they are joined
         film.save()
-        return
-    group = [i, *animation.linked_after(plan, i)]
-    before = {j: json.loads(json.dumps(plan[j])) for j in group}
-    was_made = [j for j in group if film.made(j)]
-    camera, text = edit.get("camera"), " ".join(str(edit.get("prompt") or "").split())[:2000]
-    if camera == "singer" and not plan[i].get("sung"):
+
+
+async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
+    """Make shots again, or bring back how they were, all in one go.  The shots that carry straight on from one are
+    made again too, since they start from its last moment.  If it fails or is stopped, the shots finished by then are
+    kept and the rest go back as they were."""
+    plan, still_only = film.plan, bool(edit.get("still_only"))
+    changes = sorted(edit["changes"], key=lambda c: c["index"])
+    if any(not 0 <= c["index"] < len(plan) for c in changes):
+        raise RuntimeError("that shot was not found")
+    _bring_back_shots(film, [c for c in changes if c.get("restore") is not None])
+    changes = [{"index": c["index"], "camera": c.get("camera"), "text": " ".join(str(c.get("prompt") or "").split())[:2000],
+                "group": [c["index"], *animation.linked_after(plan, c["index"])]} for c in changes if c.get("restore") is None]
+    if any(c["camera"] == "singer" and not plan[c["index"]].get("sung") for c in changes):
         raise RuntimeError("no one sings in this shot")
+    runs: list[dict[str, Any]] = []       # shots that carry on from one another, which are kept or go back together
+    for c in changes:
+        if not runs or c["index"] not in runs[-1]["shots"]:
+            runs.append({"shots": c["group"], "batch": uuid.uuid4().hex[:8], "todo": {j for j in c["group"] if film.made(j)}})
+        runs[-1]["todo"].add(c["index"])
+    before = {j: json.loads(json.dumps(plan[j])) for r in runs for j in r["shots"]}
     try:
-        if not edit.get("still_only"):
-            for j in was_made:
-                animation.set_aside(film.dir, plan[j], j, batch)
-        if camera:
-            _show(film, group, camera)
-        elif text:
-            for j in group[1:]:
-                if plan[j]["camera"] != "singer":
-                    plan[j].update(shot_directed=False, custom_prompt=False)
-        part = plan[i]
-        part["seed"] = random.randint(1, 2 ** 31 - 1000)
-        part.pop("opened", None)
-        if text:
-            _reword(film, part, text)
-        if (camera or text) or edit.get("still_only"):
-            if str(part.get("picture")).startswith("part:"):
-                (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
-            film.save()
-            await film.direct(only={j for j in group if plan[j]["camera"] != "singer" and (j != i or not text)})
-            fresh = part.get("new", True) and part["camera"] != "singer" \
-                and str(part.get("picture") or "none").startswith(("none", "part:"))
-            if text and fresh and artwork.flux2_ref_ready():
-                await film._draw_stills([i], _world(film.take_id, film.settings))
-        elif part.get("new", True) and part["camera"] != "singer" and str(part.get("picture")).startswith("part:") \
-                and artwork.flux2_ref_ready():
-            # as it is, but from a new picture: a third arm is in the picture, so every clip opened on it has one
-            await film._draw_stills([i], _world(film.take_id, film.settings))
+        for r in runs:
+            for j in r["shots"]:
+                if film.made(j) and not still_only:
+                    animation.set_aside(film.dir, plan[j], j, r["batch"])
+        rewrite: set[int] = set()
+        for c in changes:
+            i, part, camera, text = c["index"], plan[c["index"]], c["camera"], c["text"]
+            if camera:
+                _show(film, c["group"], camera)
+            elif text:
+                for j in c["group"][1:]:
+                    if plan[j]["camera"] != "singer":
+                        plan[j].update(shot_directed=False, custom_prompt=False)
+            part["seed"] = random.randint(1, 2 ** 31 - 1000)
+            part.pop("opened", None)
+            if text:
+                _reword(film, part, text)
+            if camera or text or still_only:
+                if str(part.get("picture")).startswith("part:"):
+                    (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
+                rewrite |= set(c["group"])
+        typed = {c["index"] for c in changes if c["text"]}
+        rewrite = {j for j in rewrite - typed if plan[j]["camera"] != "singer"}
         film.save()
-        if not edit.get("still_only"):
-            todo = [i, *[j for j in was_made if j != i]]
+        if rewrite:
+            await film.direct(only=rewrite)
+        draw = []
+        for c in changes:
+            part, pic = plan[c["index"]], str(plan[c["index"]].get("picture") or "none")
+            if part.get("new", True) and part["camera"] != "singer" and c["index"] not in rewrite \
+                    and pic.startswith(("none", "part:") if c["text"] else "part:"):
+                # made again as it is, it still gets a new picture: a third arm is in the picture, so every clip
+                # opened on it has one
+                draw.append(c["index"])
+        if draw and artwork.flux2_ref_ready():
+            await film._draw_stills(draw, _world(film.take_id, film.settings))
+        film.save()
+        if not still_only:
+            todo = sorted(j for r in runs for j in r["todo"])
             await film.enhance(todo)
             await film.shoot_all(todo)
+            if todo:
+                film.state["film"] = None
+                film.save()
     except BaseException as exc:
-        for j in group:
-            tried = next((a for a in plan[j].get("attempts") or [] if a["batch"] == batch), None)
-            if tried:
-                animation.bring_back(film.dir, plan[j], j, tried["n"])
-            else:
-                plan[j].clear()
-                plan[j].update(before[j])
+        for r in runs:
+            if not still_only and all(film.made(j) for j in r["todo"]):
+                film.state["film"] = None       # finished before it stopped: kept, for the video to be joined with
+                continue
+            for j in r["shots"]:
+                tried = next((a for a in plan[j].get("attempts") or [] if a["batch"] == r["batch"]), None)
+                if tried:
+                    animation.bring_back(film.dir, plan[j], j, tried["n"])
+                else:
+                    plan[j].clear()
+                    plan[j].update(before[j])
+            if not isinstance(exc, asyncio.CancelledError):
+                log.warning("Video of take %s: shot %d was not made again (%s), so it is back as it was", film.take_id,
+                            r["shots"][0] + 1, exc)
         film.save()
-        if not isinstance(exc, asyncio.CancelledError):
-            log.warning("Video of take %s: shot %d was not made again (%s), so it is back as it was", film.take_id, i + 1, exc)
         raise
 
 
