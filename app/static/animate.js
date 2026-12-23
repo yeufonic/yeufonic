@@ -416,7 +416,7 @@
         (d.enricher ? '<button type="button" class="ghost small" data-quick-enrich' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') +
           ' title="' + esc(t('{name} writes this out as a full description, to change as you like before drawing', { name: d.enricher.name })) + '">' + esc(t('Enrich with LLM')) + '</button>' : '') +
         (q.described && !A.drawing ? '<button type="button" class="link" data-quick-unenrich>' + esc(t('Undo')) + '</button>' : '') +
-        '<span class="art-hint" data-quick-drawing>' + esc(A.drawing) + '</span></div>';
+        '<span class="art-hint" data-quick-drawing>' + esc(A.drawing || (q.instead ? t('The external LLM could not be used, so Gemma wrote this.') : '')) + '</span></div>';
     } else if (q.who === 'nobody') {
       html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
     }
@@ -725,7 +725,7 @@
     var enrich = body.querySelector('[data-quick-enrich]');
     if (enrich) { enrich.addEventListener('click', enrichSinger); }
     var back = body.querySelector('[data-quick-unenrich]');
-    if (back) { back.addEventListener('click', function () { var q = quickNow(); q.describe = q.described; q.described = ''; repaint(); }); }
+    if (back) { back.addEventListener('click', function () { var q = quickNow(); q.describe = q.described; q.described = ''; q.instead = false; repaint(); }); }
   }
 
   // A job on the words about a singer: what it is doing shows beside the buttons
@@ -750,6 +750,7 @@
     singerTask('/api/art/uploads/enrich', { prompt: words, take_id: A.takeId }, function (r) {
       q.described = words;
       q.describe = r.prompt;
+      q.instead = Boolean(r.instead);
     });
   }
 

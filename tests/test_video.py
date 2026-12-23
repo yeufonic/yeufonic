@@ -680,11 +680,29 @@ def test_a_few_words_about_a_singer_are_written_out_by_the_llm_set_for_pictures(
     monkeypatch.setattr(artwork, "get_setting", lambda *_: "take")
     assert video.enricher() is None and client.post(path, json=body).status_code == 400
     assert video.llm.tidy_singer_prompt("Sorry.") == "" and len(video.llm.tidy_singer_prompt("One more word here. " * 200)) <= 1500
+    # one that fails gives way to Gemma, in the GPU lane; without Gemma it says so
+    llm = video.llm
+    monkeypatch.setattr(llm, "_SESSION_LOCAL_ONLY", False)
+    monkeypatch.setattr(artwork, "get_setting", lambda key, *_: "external" if key == "art.words" else "")
     asked.clear()
-    asyncio.run(video.enrich_singer({"id": "x"}, full, "gemma"))
-    with pytest.raises(RuntimeError):
-        asyncio.run(video.enrich_singer({"id": "x"}, full, "external"))
-    assert [w for w, _ in asked] == ["gemma", "external"]
+
+    def failing():
+        job = animation.new_job("", preview=False, fmt="square", length="full", clip_seconds=0, start=None, settings={},
+                                work=lambda job: video.enrich_singer(job, full, "external"))
+        asyncio.run(jobs.run_animation(job["id"]))
+        return job
+
+    try:
+        job = failing()
+        assert job["state"] == "queued" and job["finished"] is None and [w for w, _ in asked] == ["external"]
+        assert {"kind": "animate", "id": job["id"]} in list(jobs.QUEUE._queue)
+        asyncio.run(jobs.run_animation(job["id"]))
+        assert job["state"] == "done" and job["result"] == {"prompt": full, "instead": True} and [w for w, _ in asked] == ["external", "gemma"]
+        assert video.enricher()["id"] == "gemma"          # and for the next two minutes, as for the take pictures
+        monkeypatch.setattr(artwork, "gemma_ready", lambda: False)
+        assert failing()["state"] == "failed"
+    finally:
+        artwork.reset_external_words_failure()
 
 
 def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):

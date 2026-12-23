@@ -1255,7 +1255,11 @@
         var words = ((drawPromptEl && drawPromptEl.value) || '').trim();
         if (words.length < 2 || anyBusy()) { return; }
         run('/api/art/uploads/enrich', { prompt: words, take_id: B.ctx.takeId || '' }, 'drawing', true,
-          function (r) { B.drawPrompt = r.prompt; return false; }, t('The description could not be written.'));
+          function (r) {
+            B.drawPrompt = r.prompt;
+            if (r.instead) { B.infoMsg = t('The external LLM could not be used, so Gemma wrote this.'); }
+            return false;
+          }, t('The description could not be written.'));
       });
     }
     body.querySelectorAll('.sb-card-head [data-sb-play-key]').forEach(function (btn) {

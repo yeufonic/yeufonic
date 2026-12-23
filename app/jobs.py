@@ -2658,6 +2658,11 @@ async def cancel_animation(job_id: str) -> bool:
     return True
 
 
+class NeedsGpu(Exception):
+    """Raised by a job that started without the GPU and turns out to need it: it waits its turn in the GPU lane, and
+    is run again from the start there."""
+
+
 async def run_animation(job_id: str) -> None:
     from . import video     # which needs this module
 
@@ -2674,6 +2679,9 @@ async def run_animation(job_id: str) -> None:
     except asyncio.CancelledError:
         job.update(state="cancelled")
         raise
+    except NeedsGpu:
+        job.update(state="queued", progress=0.0)
+        QUEUE.put_nowait({"kind": "animate", "id": job_id})
     except Exception as exc:  # noqa: BLE001
         if str(exc) == "cancelled":
             job.update(state="cancelled")
@@ -2687,7 +2695,7 @@ async def run_animation(job_id: str) -> None:
                        else "something went wrong while making it: the log has the details")
     finally:
         LANE_JOB.reset(held)
-        job.update(finished=time.time(), stage=None, active_part=None)
+        job.update(finished=None if job["state"] == "queued" else time.time(), stage=None, active_part=None)
         CANCELLED.discard(job_id)
         _drop_engine_inputs(f"ltx-{job_id}-*", f"anim-{job_id}-*")
         shutil.rmtree(work, ignore_errors=True)

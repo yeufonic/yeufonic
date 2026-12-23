@@ -1617,18 +1617,29 @@ def enricher() -> dict[str, str] | None:
 async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
     """A few words about a singer written out as a full prompt, for the person to read and change before it is drawn."""
     _tell(job, "Writing the description")
-    passed_over = artwork.words_passed_over()
-    if passed_over:
+    ask, passed_over = llm.singer_prompt_request(" ".join(prompt.split())[:1500]), artwork.words_passed_over()
+    if who == "external" and not job.get("external_failed"):
+        try:
+            # an override, though empty, keeps the pop-up away: what happened is said beside the button
+            words = llm.tidy_singer_prompt(await llm.chat_complete([{"role": "user", "content": ask}], temperature=0.7,
+                                                                   max_tokens=4096, timeout=120, config_override={}))
+            if words:
+                return {"prompt": words}
+            raise RuntimeError("the reply was not a description")
+        except Exception as exc:  # noqa: BLE001
+            _check(job)
+            if not artwork.gemma_ready():
+                raise
+            log.warning("The external LLM did not write the singer's description (%s), so Gemma writes it instead", exc)
+            artwork.record_external_words_failure(str(exc))
+            job["external_failed"] = True
+            raise jobs.NeedsGpu from exc
+    if passed_over and not job.get("external_failed"):
         log.warning("The singer's description is not written by the external LLM, as %s; Gemma writes it instead", passed_over)
-    ask = llm.singer_prompt_request(" ".join(prompt.split())[:1500])
-    if who == "external":
-        reply = await llm.chat_complete([{"role": "user", "content": ask}], temperature=0.7, max_tokens=4096, timeout=120)
-    else:
-        reply = await jobs.gemma_text(f"singer-{job['id']}", ask, max_length=500, temperature=0.7)
-    words = llm.tidy_singer_prompt(reply)
+    words = llm.tidy_singer_prompt(await jobs.gemma_text(f"singer-{job['id']}", ask, max_length=500, temperature=0.7))
     if not words:
         raise RuntimeError("the reply was not a description; try again")
-    return {"prompt": words}
+    return {"prompt": words, "instead": bool(passed_over or job.get("external_failed"))}
 
 
 async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: str, keep: Any, told: str = "",
