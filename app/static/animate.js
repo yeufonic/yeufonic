@@ -1697,6 +1697,9 @@
     var frame = document.getElementById('art-anim-frame');
     var video = document.getElementById('art-anim-video');
     if (!frame || !video || frame.classList.contains('hidden') || !frame.offsetParent || !video.currentSrc) { return false; }
+    // With the focus (its own buttons were pressed, or it was full screen) the player would answer the same press of
+    // space as well, and undo this
+    if (document.activeElement === video) { video.blur(); }
     if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
     return true;
   }
