@@ -2405,6 +2405,9 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "index": idx,
             "at": p.get("at", 0.0),
             "until": p.get("until", 0.0),
+            # where it is first seen in the joined video, to the frame: what overlaps the last shot is cut off
+            "cut": round(float(p.get("audio_at") or 0.0) + max(int(p.get("overlap") or 0), int(p.get("trim") or 0)) / LTX_FPS
+                         - float(data.get("start") or 0.0), 3) if idx else 0.0,
             "frames": p.get("frames", 0),
             "camera": p.get("camera", "story"),
             "new": bool(p.get("new")),

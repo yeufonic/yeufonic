@@ -21207,6 +21207,15 @@ function wire() {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || /^(INPUT|TEXTAREA|SELECT)$/.test(aimed) ||
         (event.target && event.target.isContentEditable)) { return; }
     if ($('picstyle-modal')) { return; }
+    // The Artwork window's Video tab with a video on its stage, and no window over it: the player's keys are the video's
+    if (window.ArtAnimate && window.ArtAnimate.videoKey && window.ArtworkStudio && window.ArtworkStudio.isOpen() &&
+        !$('artwork-modal').classList.contains('wm-minimized') && !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen) &&
+        !Array.prototype.some.call(document.querySelectorAll('.modal:not(.hidden)'), function (m) {
+          return m.id !== 'artwork-modal' && m.id !== 'editor-modal' && m.id !== 'jam-modal';
+        }) && window.ArtAnimate.videoKey(event)) {
+      if (tag === 'BUTTON') { focus.blur(); }      // or space would press it as well
+      return;
+    }
     if ((event.key === 'f' || event.key === 'F') &&
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       event.preventDefault();
@@ -21331,8 +21340,6 @@ function wire() {
       // The button last pressed is let go of: left with the focus, space would press it again as well,
       // which for the window's Mastering button shut the rack.
       if (tag === 'BUTTON') { focus.blur(); }
-      // The Artwork studio's Video tab with a video on its stage: space is the video's.
-      if (inArtwork && window.ArtAnimate && typeof window.ArtAnimate.toggleVideo === 'function' && window.ArtAnimate.toggleVideo()) { return; }
       if (window.Refine && window.Refine.isOpen) {
         var refModal = $('refine-modal');
         var refVisible = Boolean(refModal && !refModal.classList.contains('wm-minimized'));

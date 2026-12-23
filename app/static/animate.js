@@ -60,6 +60,7 @@
     shotDraft: {},       // 'name:index' -> what was typed for a shot
     changes: {},         // the shots picked to be changed, not yet made: 'name:index' -> { index, v, and what to do }
     shotsSig: '',        // prevents rebuilding the shot strip DOM on unchanged polls
+    player: null,        // the controls of the video on the stage (videoplayer.js)
     poll: null,
     saveTimer: null,
     unsaved: null,       // { takeId, settings } not yet sent
@@ -1499,6 +1500,7 @@
       dock = document.createElement('div');
       dock.id = 'art-anim-shots';
       dock.className = 'art-anim-shots hidden';
+      stage.appendChild(splitBar(stage));
       stage.appendChild(dock);
       dock.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-shot-act]');
@@ -1599,7 +1601,7 @@
       frame.id = 'art-anim-frame';
       frame.className = 'art-anim-frame hidden';
       frame.innerHTML = '<div class="art-anim-label" id="art-anim-label"></div>' +
-        '<div class="art-anim-media"><video id="art-anim-video" controls loop playsinline preload="metadata"></video></div>';
+        '<div class="art-anim-media"><video id="art-anim-video" loop playsinline preload="metadata"></video></div>';
       wrap.appendChild(frame);
       // One sound at a time: the video starting pauses the take in the bottom player, and the player starting
       // pauses the video (oneSound, below).
@@ -1612,18 +1614,10 @@
         if (!A.playingPart || !A.playThrough || !A.data || !A.data.parts) { return; }
         var psCur = A.data.parts[A.playingPart.name];
         if (!psCur || !psCur.parts) { return; }
-        var next = null;
-        for (var k = A.playingPart.index + 1; k < psCur.parts.length; k++) {
-          var cand = psCur.parts[k];
-          if (cand && cand.done && cand.has_clip) { next = cand; break; }
-        }
-        if (!next) { return; }
-        A.playingPart = { name: psCur.name, index: next.index };
-        A.autoPlayNext = true;
-        A.shotsSig = '';
-        repaintFoot();
+        stepClip(1, true);
       });
       oneSound();
+      setPlayer(vidEl);
     }
     paintShots(wrap.parentElement);
 
@@ -1676,9 +1670,96 @@
       video.play().catch(function () {});
     }
     frame.dataset.format = fmt;
+    if (A.player) {
+      if (!video.videoWidth) { A.player.ratio(fmt === 'landscape' ? 16 / 9 : fmt === 'vertical' ? 9 / 16 : 1); }
+      A.player.refresh();
+    }
     document.getElementById('art-anim-label').textContent = label;
     frame.classList.remove('hidden');
     if (cover) { cover.classList.add('hidden'); }
+  }
+
+  // The clip before or after the one on the stage (way 0: whether there is another at all)
+  function stepClip(way, play) {
+    var ps = A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name];
+    var made = ((ps && ps.parts) || []).filter(function (p) { return p.done && p.has_clip; });
+    if (!way) { return made.length > 1; }
+    var at = made.map(function (p) { return p.index; }).indexOf(A.playingPart && A.playingPart.index), next = at < 0 ? null : made[at + way];
+    if (!next) { return false; }
+    A.playingPart = { name: ps.name, index: next.index };
+    A.autoPlayNext = play;
+    A.shotsSig = '';
+    repaintFoot();
+    return true;
+  }
+
+  // Our own controls (videoplayer.js, loaded the first time there is a stage); the browser's if they cannot be had
+  function setPlayer(video) {
+    loadScript('videoplayer.js', function () {
+      A.player = window.VideoPlayer.attach(video, {
+        shots: function () {
+          var ps = !A.playingPart && !A.playingVersion && A.data && A.data.parts && A.data.parts[A.playing];
+          return ps && ps.complete ? ps.parts.map(function (p) {
+            // an app not started again yet has only the planned time, a frame or two before the cut
+            return { index: p.index, at: p.cut != null ? p.cut : p.index ? p.at - ps.start + 0.1 : 0 };
+          }) : [];
+        },
+        step: function (way) { return stepClip(way, !video.paused); },
+        pick: function (index) {
+          A.playingPart = { name: A.playing, index: index };
+          A.shotsSig = '';
+          repaintFoot();
+        }
+      });
+      repaintFoot();
+    }, function () { video.controls = true; });
+  }
+
+  /* The bar between the video and its shots: dragged, it makes one larger and the other smaller.  Until it is, the
+     shots take the room they need. */
+  var SPLIT_KEY = 'yeufonic-video-split';
+  function setSplit(stage, share) {
+    stage.classList.toggle('art-stage-split', Boolean(share));
+    if (share) { stage.style.setProperty('--anim-split', (share * 100).toFixed(2) + '%'); }
+  }
+  function splitBar(stage) {
+    var bar = document.createElement('div');
+    bar.id = 'art-anim-split';
+    bar.className = 'art-anim-split';
+    bar.setAttribute('role', 'separator');
+    bar.setAttribute('aria-orientation', 'horizontal');
+    bar.title = t('Drag to make the video larger or smaller. Double-click for the usual size.');
+    try { setSplit(stage, Math.max(0, Math.min(0.85, Number(localStorage.getItem(SPLIT_KEY)) || 0))); } catch (e) { /* the usual size */ }
+    bar.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      event.preventDefault();
+      var wrap = stage.querySelector('.art-canvas-wrap'), from = event.clientY, high = wrap.offsetHeight, share = 0;
+      var pad = getComputedStyle(stage), room = stage.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+      var video = document.getElementById('art-anim-video');
+      // no further than where the video is as wide as there is room for
+      var most = video && video.videoWidth ? wrap.clientWidth * video.videoHeight / video.videoWidth / room : 1;
+      bar.classList.add('dragging');
+      if (bar.setPointerCapture) { bar.setPointerCapture(event.pointerId); }
+      function move(ev) {
+        share = Math.max(0.2, Math.min(0.85, most, (high + ev.clientY - from) / room));
+        setSplit(stage, share);
+      }
+      function end() {
+        bar.classList.remove('dragging');
+        bar.removeEventListener('pointermove', move);
+        bar.removeEventListener('pointerup', end);
+        bar.removeEventListener('pointercancel', end);
+        if (share) { try { localStorage.setItem(SPLIT_KEY, share.toFixed(4)); } catch (e) { /* for this visit */ } }
+      }
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+    });
+    bar.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(SPLIT_KEY); } catch (e) { /* nothing kept */ }
+      setSplit(stage, 0);
+    });
+    return bar;
   }
 
   function oneSound() {
@@ -1691,15 +1772,20 @@
     });
   }
 
-  /* Space while a video is on the stage plays or pauses it, rather than the take in the bottom player.  True when
-     it did. */
-  function toggleVideo() {
+  // The video on the stage, if there is one to be seen
+  function stageVideo() {
     var frame = document.getElementById('art-anim-frame');
     var video = document.getElementById('art-anim-video');
-    if (!frame || !video || frame.classList.contains('hidden') || !frame.offsetParent || !video.currentSrc) { return false; }
-    // With the focus (its own buttons were pressed, or it was full screen) the player would answer the same press of
-    // space as well, and undo this
-    if (document.activeElement === video) { video.blur(); }
+    return frame && video && !frame.classList.contains('hidden') && frame.getClientRects().length && video.currentSrc ? video : null;
+  }
+
+  /* While a video is on the stage the player's keys are its own, rather than the bottom player's.  True when it took
+     the key. */
+  function videoKey(event) { return Boolean(A.player && stageVideo() && A.player.key(event)); }
+
+  function toggleVideo() {
+    var video = stageVideo();
+    if (!video) { return false; }
     if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
     return true;
   }
@@ -1753,11 +1839,16 @@
       });
     }
     if (window.Storyboard) { go(); return; }
+    loadScript('storyboard.js', go, function () { failed(new Error(t('The Storyboard could not be opened.'))); });
+  }
+
+  // One of this page's scripts that is not needed until now, of the same version as this one
+  function loadScript(file, then, not) {
     var own = document.querySelector('script[src*="/static/animate.js"]');
     var tag = document.createElement('script');
-    tag.src = '/static/storyboard.js' + (own && own.src.indexOf('?') >= 0 ? own.src.slice(own.src.indexOf('?')) : '');
-    tag.onload = go;
-    tag.onerror = function () { tag.remove(); failed(new Error(t('The Storyboard could not be opened.'))); };
+    tag.src = '/static/' + file + (own && own.src.indexOf('?') >= 0 ? own.src.slice(own.src.indexOf('?')) : '');
+    tag.onload = then;
+    tag.onerror = function () { tag.remove(); not(); };
     document.head.appendChild(tag);
   }
 
@@ -1775,7 +1866,7 @@
     paintStage: paintStage,
     leave: leaveStage,
     hasVideo: hasVideo,
-    toggleVideo: toggleVideo,
+    videoKey: videoKey,
     reload: function () { if (A.takeId) { load(A.takeId); } }
   };
 })();

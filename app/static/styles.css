@@ -12436,15 +12436,67 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 }
 .art-anim-frame.hidden { display: none; }
 .art-anim-media {
-  flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden;
+  flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; container-type: size;
   display: flex; align-items: center; justify-content: center;
 }
-.art-anim-frame video {
-  display: block; max-width: min(100%, 720px); max-height: 100%; width: auto; height: auto;
-  object-fit: contain; border-radius: 12px; background: #000;
-  box-shadow: 0 10px 28px rgb(var(--shade) / 0.35);
+.art-anim-media > video { display: block; max-width: 100%; max-height: 100%; }
+
+/* The player (videoplayer.js): a box of the video's own shape, as large as there is room for, and never too narrow
+   for the controls: a small tall video has them reach out past its sides */
+.vp {
+  position: relative; width: min(100cqw, max(380px, 100cqh * var(--vp-ratio, 1))); height: min(100cqh, 100cqw / var(--vp-ratio, 1)); overflow: hidden;
+  border-radius: 12px; color: #fff; user-select: none; container-type: inline-size;
 }
-.art-anim-frame[data-format="vertical"] video { max-height: 100%; width: auto; }
+.vp video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.vp.full { width: 100%; height: 100%; border-radius: 0; background: #000; }
+.vp.full.idle { cursor: none; }
+.vp-big {
+  position: absolute; inset: 0; margin: auto; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.55); pointer-events: none; opacity: 0; transition: opacity 0.15s;
+}
+.vp-big svg { width: 32px; height: 32px; fill: #fff; }
+.vp.paused .vp-big { opacity: 1; }
+.vp-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 6px; transition: opacity 0.2s;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+}
+.vp.idle .vp-bar { opacity: 0; pointer-events: none; }
+.vp-line, .vp-vol { position: relative; height: 16px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
+.vp-track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.28); overflow: hidden; transition: height 0.1s; }
+.vp-line:hover .vp-track, .vp-line.dragging .vp-track { height: 7px; }
+.vp-track i { position: absolute; inset: 0 auto 0 0; }
+.vp-loaded { background: rgba(255, 255, 255, 0.25); }
+.vp-done { background: var(--accent-a); }
+.vp-vol .vp-done { background: #fff; }
+.vp-cuts b { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(0, 0, 0, 0.75); }
+.vp-knob { position: absolute; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff; pointer-events: none; }
+.vp-line .vp-knob { opacity: 0; }
+.vp-line:hover .vp-knob, .vp-line.dragging .vp-knob { opacity: 1; }
+.vp-tip {
+  position: absolute; bottom: 20px; transform: translateX(-50%); padding: 2px 7px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;
+  background: rgba(0, 0, 0, 0.8); font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0;
+}
+.vp-line:hover .vp-tip, .vp-line.dragging .vp-tip { opacity: 1; }
+.vp-row { display: flex; align-items: center; gap: 4px; }
+.vp-btn { width: 32px; height: 32px; padding: 5px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; flex: none; }
+.vp-btn svg { display: block; width: 22px; height: 22px; fill: #fff; }
+.vp-btn:hover, .vp-shot:hover { background: rgba(255, 255, 255, 0.18); }
+.vp-btn[hidden], .vp-shot[hidden] { display: none; }
+.vp-time { margin: 0 6px; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vp-shot { padding: 4px 9px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.vp-gap { flex: 1; }
+.vp-vol { width: 70px; margin: 0 8px 0 2px; }
+@container (max-width: 350px) { .vp-vol { display: none; } }
+
+/* The bar between the video and its shots */
+.art-anim-split { flex: none; align-self: stretch; height: 14px; margin: -8px 0; cursor: row-resize; touch-action: none; display: grid; place-items: center; z-index: 2; }
+.art-anim-split::after { content: ""; width: 54px; height: 4px; border-radius: 2px; background: rgb(var(--ink) / 0.22); transition: background 0.15s; }
+.art-anim-split:hover::after, .art-anim-split.dragging::after { background: var(--accent-a); }
+.art-stage:not(.art-stage-animate) .art-anim-split, .art-stage.art-stage-scenes .art-anim-split,
+.art-anim-split:has(+ .art-anim-shots.hidden) { display: none; }
+.art-stage-animate.art-stage-split:not(.art-stage-scenes):has(.art-anim-shots:not(.hidden)) .art-canvas-wrap { flex: 0 0 var(--anim-split, 50%); }
+.art-stage-animate.art-stage-split:not(.art-stage-scenes) .art-anim-shots { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.art-stage-animate.art-stage-split:not(.art-stage-scenes) .art-anim-shots > * { flex-shrink: 0; }
 .art-anim-label {
   flex-shrink: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--muted);
@@ -12481,7 +12533,7 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 
 /* Live LTX shots filmstrip & inline shot re-roll bar on the Animate stage */
 .art-anim-shots {
-  flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  flex-shrink: 0; align-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
   border-radius: 12px; border: 1px solid var(--line); background: var(--card);
 }
 .art-anim-shots.hidden { display: none; }
