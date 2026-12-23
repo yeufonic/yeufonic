@@ -370,11 +370,11 @@
     return A.quick;
   }
 
-  function pictureUrl(spec) {
+  function pictureUrl(spec, full) {
     if (!spec) { return ''; }
     if (spec.indexOf('u:') === 0) {
       var up = ((A.data && A.data.uploads) || []).filter(function (u) { return 'u:' + u.id === spec; })[0];
-      return up ? up.thumb : '';
+      return up ? (full && up.url) || up.thumb : '';
     }
     return '/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(spec) + '.png';
   }
@@ -1010,8 +1010,16 @@
       b.addEventListener('click', function () { quickNow().look = b.dataset.quickLook; repaint(); });
     });
     body.querySelectorAll('[data-quick-singer]').forEach(function (b) {
-      b.addEventListener('click', function () { quickNow().singer = b.dataset.quickSinger; repaint(); });
+      b.addEventListener('click', function () { hideZoom(); zoom.clicked = zoomKey(b); quickNow().singer = b.dataset.quickSinger; repaint(); });
+      b.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') { overPicture(b); } });
+      b.addEventListener('pointerleave', function () { overPicture(null); });
     });
+    // painted without the picture that was under the pointer, or scrolled from under it: nothing says it was left
+    if (zoom.over.indexOf('pic:') === 0 && !document.querySelector(SINGER_PIC)) { hideZoom(); }
+    if (!zoom.scrolls) {
+      zoom.scrolls = true;
+      document.addEventListener('scroll', function () { if (zoom.over.indexOf('pic:') === 0) { hideZoom(); } }, true);
+    }
     var describe = body.querySelector('[data-quick-describe]');
     if (describe) { describe.addEventListener('input', function () {
       quickNow().describe = describe.value;
@@ -1451,8 +1459,8 @@
     '</button>';
   }
 
-  /* A shot's picture, larger, while the pointer is on it (as in the Storyboard).  Not over the one just clicked: that
-     is playing right behind it. */
+  /* A shot's picture or a singer's, larger, while the pointer is on it (as in the Storyboard).  Not over the one just
+     clicked: a shot is playing right behind it. */
   var zoom = { timer: 0, over: '', clicked: '' };
 
   function hideZoom() {
@@ -1462,8 +1470,15 @@
     if (el) { el.classList.remove('is-open'); }
   }
 
-  function overShot(card) {
-    var key = card ? card.dataset.name + ':' + card.dataset.shotIdx : '';
+  var SINGER_PIC = '[data-quick-singer], [data-shot-act="recast-pic"]';
+
+  function zoomKey(card) {
+    if (!card) { return ''; }
+    return card.matches(SINGER_PIC) ? 'pic:' + (card.dataset.quickSinger || card.dataset.spec) : card.dataset.name + ':' + card.dataset.shotIdx;
+  }
+
+  function overPicture(card) {
+    var key = zoomKey(card);
     if (key !== zoom.clicked) { zoom.clicked = ''; }
     if (key && key === zoom.over) { return; }
     hideZoom();
@@ -1478,15 +1493,24 @@
         el.id = 'anim-shot-zoom';
         el.className = 'sb-pic-zoom anim-shot-zoom';
         el.setAttribute('aria-hidden', 'true');
-        el.innerHTML = '<img alt="">';
         document.body.appendChild(el);
       }
-      el.dataset.format = card.closest('.art-anim-shots').dataset.format;
-      el.firstChild.src = img.src;
+      var pic = card.matches(SINGER_PIC), side = card.closest('.anim-pics:not(.anim-recast)'), big = new Image();
+      el.dataset.format = pic ? 'square' : card.closest('.art-anim-shots').dataset.format;
+      big.alt = '';
+      big.style.background = 'center / cover url("' + img.src + '")';      // until the full one is here
+      big.src = pic ? pictureUrl(key.slice(4), true) : img.src;
+      el.replaceChildren(big);
       var r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, pad = 8;
       var top = r.top - h - pad;
       if (top < pad) { top = Math.min(r.bottom + pad, window.innerHeight - h - pad); }
-      el.style.left = Math.round(Math.max(pad, Math.min(window.innerWidth - w - pad, r.left + r.width / 2 - w / 2))) + 'px';
+      var left = r.left + r.width / 2 - w / 2;
+      if (side) {
+        // beside all the pictures, so that none is covered, where there is room
+        var g = side.getBoundingClientRect(), beside = g.left - w - 2 * pad >= pad ? g.left - w - 2 * pad : g.right + 2 * pad;
+        if (beside + w + pad <= window.innerWidth) { left = beside; top = Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - h - pad); }
+      }
+      el.style.left = Math.round(Math.max(pad, Math.min(window.innerWidth - w - pad, left))) + 'px';
       el.style.top = Math.round(Math.max(pad, top)) + 'px';
       el.classList.add('is-open');
     }, 120);
@@ -1504,9 +1528,10 @@
       stage.appendChild(dock);
       dock.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-shot-act]');
+        if (btn && btn.matches(SINGER_PIC)) { hideZoom(); zoom.clicked = zoomKey(btn); }
         if (btn) { shotAct(btn, dock, stage); return; }
         var card = e.target.closest('[data-shot-idx]');
-        if (card) { hideZoom(); zoom.clicked = card.dataset.name + ':' + card.dataset.shotIdx; }
+        if (card) { hideZoom(); zoom.clicked = zoomKey(card); }
         var ps = card && A.data && A.data.parts && A.data.parts[card.dataset.name];
         var p = ps && ps.parts && ps.parts[Number(card.dataset.shotIdx)];
         if (!p || !(p.has_clip || ps.prepared)) { return; }
@@ -1518,9 +1543,9 @@
         repaintFoot();
       });
       dock.addEventListener('pointerover', function (e) {
-        if (e.pointerType !== 'touch') { overShot(e.target.closest('[data-shot-idx]')); }
+        if (e.pointerType !== 'touch') { overPicture(e.target.closest('[data-shot-idx], ' + SINGER_PIC)); }
       });
-      dock.addEventListener('pointerleave', function () { overShot(null); });
+      dock.addEventListener('pointerleave', function () { overPicture(null); });
       dock.addEventListener('scroll', hideZoom, true);
       dock.addEventListener('input', function (e) {
         var ta = e.target.closest('.anim-shot-prompt');
