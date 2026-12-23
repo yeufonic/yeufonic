@@ -2557,6 +2557,25 @@ def job_for(take_id: str) -> dict[str, Any] | None:
     return public_job(pick)
 
 
+# What a job is making while it says one of these, in Guided's own steps (a look is only picked, never made).
+_MAKING = (("singer", ("Drawing the singer", "Writing the description")),
+           ("story", ("Writing the story", "Choosing the cuts")),
+           ("scenes", ("Writing the scenes", "Drawing scene", "Drawing the scenes", "Drawing the picture")),
+           ("video", ("Polishing", "Making", "Finishing", "Putting it together")))
+
+
+def making(job: dict[str, Any]) -> str:
+    """What the job is making now: "singer", "story", "scenes" or "video".  Where its stage does not say (starting,
+    finding the beats), what it was asked for does."""
+    for said in (job.get("stage"), job.get("task")):
+        for step, starts in _MAKING:
+            if str(said or "").lower().startswith(tuple(s.lower() for s in starts)):
+                return step
+    if job.get("stop_at") == "story":
+        return "singer" if (job.get("quick") or {}).get("describe") else "story"
+    return "scenes" if job.get("prepare") else "video"
+
+
 def public_job(job: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in job.items() if k not in ("settings", "work", "quick", "span", "spans", "notices")}
 

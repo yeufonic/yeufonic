@@ -631,6 +631,17 @@ def test_words_for_a_singers_shot_reach_the_ones_that_carry_on_from_it(client, e
     assert "sits down" in now[head]["prompt"] and "lifts a lantern" in now[after]["prompt"] and "sits" not in now[after]["prompt"]
 
 
+def test_a_job_says_which_step_of_a_video_it_is_making():
+    said = lambda **job: animation.making(job)      # noqa: E731
+    assert said(stage="Starting", stop_at="story", quick={"describe": ""}) == "story"
+    assert said(stage="Starting", stop_at="story", quick={"describe": "a tall man"}) == "singer"
+    assert said(stage="Writing the story", stop_at="story", quick={"describe": "a tall man"}) == "story"
+    assert said(stage="Drawing the singer, angle 1 of 3", prepare=True) == "singer"
+    assert said(stage="Finding the beats", prepare=True) == "scenes" == said(stage="Drawing scene 2 of 9", prepare=True)
+    assert said(stage="Finding the beats") == "video" == said(stage="Making shot 3 of 17") == said(stage=None)
+    assert said(stage="Starting", task="drawing the singer") == "singer" and said(stage="Starting", task="writing the story") == "story"
+
+
 def test_a_few_words_about_a_singer_are_written_out_by_the_llm_set_for_pictures(client, engine, monkeypatch):
     full = 'A 2D cartoon in thick black ink of a lanky guitarist with a cap that says "HARBOUR" on the front, ' + "a green parka, " * 8 + "on a plain wall."
     asked = []

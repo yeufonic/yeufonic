@@ -4584,6 +4584,8 @@ function paintJob(current, queue, options) {
     lyrics: t('Writing lyrics'), style: t('Writing style'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
     identity_style: t('Analysing a corpus song'), persona_score: t('Analysing a corpus song'), persona_style: t('Analysing a corpus song'),
     identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), animate: t('Making video'), voice: t('Training a voice') };
+  var making = { singer: t('Making singer'), story: t('Making story'), scenes: t('Making scenes') };       // a music video's steps
+  var titleOf = function (job) { return (job.kind === 'animate' && making[job.making]) || titles[job.kind] || t('Working'); };
   var shown = null;   // the job whose title the card shows, so a click on it can go to its take
   // Only the render has an average, measured from this machine's own history.
   // The others show the time they have taken and claim nothing about the rest.
@@ -4601,7 +4603,7 @@ function paintJob(current, queue, options) {
   if (current && (mineRunning || !head)) {
     rest = head ? queue.slice(1) : queue.filter(function (item) { return item.id !== current.id; });
     shown = head && head.title ? head : current;
-    $('job-title').textContent = (titles[current.kind] || t('Working')) + (jobTitle(shown) ? ': ' + jobTitle(shown) : '');
+    $('job-title').textContent = titleOf(current) + (jobTitle(shown) ? ': ' + jobTitle(shown) : '');
     var avg = average(current.kind);
     var eta = avg > 0 ? Math.max(0, avg - (current.elapsed || 0)) : 0;
     $('job-time').textContent = (current.parts ? current.parts[0] + '/' + current.parts[1] + ' \u00b7 ' : '') +
@@ -4617,7 +4619,7 @@ function paintJob(current, queue, options) {
     var headTitle = jobTitle(head) || (headStem && headStem.title) || (headSync && headSync.title) || '';
     $('job-title').textContent = head.outside
       ? t('Engine busy: {toLowerCase} from outside the app', { toLowerCase: (JOB_KINDS[head.kind] || t('Engine job')).toLowerCase() })
-      : (titles[head.kind] || t('Working')) + (headTitle ? ': ' + headTitle : '');
+      : titleOf(head) + (headTitle ? ': ' + headTitle : '');
     shown = head;
     if (head.kind === 'separate' && !head.outside) {
       var sepPct = Math.round(((head.progress != null ? head.progress : (headStem && headStem.progress)) || 0) * 100);

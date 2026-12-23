@@ -1790,6 +1790,7 @@ def queue_view() -> list[dict]:
             anim = animation.JOBS.get(CURRENT["id"]) or {}
             if anim.get("take_id"):
                 cur_item["take_id"] = anim["take_id"]
+            cur_item["making"] = animation.making(anim)
             if anim.get("stage"):
                 cur_item["label"] = anim["stage"]
             if anim.get("progress") is not None:
@@ -1809,6 +1810,7 @@ def queue_view() -> list[dict]:
             "title": _job_title("animate", running_anim["id"]),
             "label": running_anim.get("stage") or "Making the video",
             "progress": running_anim.get("progress"),
+            "making": animation.making(running_anim),
         }
         if (running_anim.get("parts") or 0) > 1:
             anim_item["parts"] = [running_anim.get("parts_done") or 0, running_anim["parts"]]
@@ -2141,6 +2143,7 @@ def _state_payload() -> dict:
             anim = animation.JOBS.get(CURRENT["id"]) or {}
             if anim.get("take_id"):
                 current["take_id"] = anim["take_id"]
+            current["making"] = animation.making(anim)
             if (anim.get("parts") or 0) > 1:
                 current["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
             if anim.get("progress") is not None:
@@ -2160,6 +2163,7 @@ def _state_payload() -> dict:
             "label": running_anim.get("stage") or "Making the video",
             "stage": running_anim.get("stage") or "Making the video",
             "progress": running_anim.get("progress") or 0.0,
+            "making": animation.making(running_anim),
         }
         if (running_anim.get("parts") or 0) > 1:
             current["parts"] = [running_anim.get("parts_done") or 0, running_anim["parts"]]
@@ -3679,7 +3683,7 @@ async def generate_art_upload(body: PortraitGenerateIn) -> dict:
     if drawer == "none":
         raise HTTPException(400, "no image generator is set up yet")
     kind = body.kind if body.kind in artwork.POOL_KINDS else "portrait"
-    return _video_task(body.take_id, "drawing the picture", drawer == "local",
+    return _video_task(body.take_id, "drawing the singer" if kind == "portrait" else "drawing the picture", drawer == "local",
                        lambda job: video.draw_portrait(job, body.prompt, body.take_id, kind))
 
 
