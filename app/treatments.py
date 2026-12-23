@@ -22,7 +22,7 @@ import random
 import re
 from typing import Any, Callable
 
-from . import looks
+from . import eras, looks
 
 TREATMENTS: dict[str, dict[str, Any]] = {
     # A short film with the singer in it.  It has no place, stock or plot of its own: the place is the song's, and the
@@ -240,6 +240,7 @@ TREATMENTS: dict[str, dict[str, Any]] = {
 
 
 TREATMENTS.update(looks.LOOKS)
+TREATMENTS.update(eras.LOOKS)
 
 
 def get(name: Any) -> dict[str, Any] | None:
@@ -315,6 +316,11 @@ def ways(look: Any, key: str, n: int = 3) -> list[str]:
     return random.sample(stock, min(n, len(stock)))
 
 
+def one_of(options: Any, place: str) -> str:
+    """One of a treatment's `options` ("" of none): the same one for a whole video, picked by its story's place."""
+    return options if isinstance(options, str) else options[sum((place or "").encode()) % len(options)] if options else ""
+
+
 STYLE_RE = re.compile(r"\bdrawn as (?:an? )?[^.;\n]+", re.I)
 
 
@@ -328,9 +334,9 @@ def film_look(name: Any, place: str) -> str:
     """How a treatment's pictures look.  One that is drawn, or whose singer is a drawing, takes the style its story's
     place names; where it names none, one of its own, the same for every picture of the video."""
     treatment = get(name) or {}
-    look, styles, said = treatment.get("look", ""), treatment.get("styles"), drawn_as(place)
+    look, styles, said = one_of(treatment.get("look"), place), treatment.get("styles"), drawn_as(place)
     if styles:
-        return f"{look}, {said or styles[sum((place or '').encode()) % len(styles)]}. Not a photograph."
+        return f"{look}, {said or one_of(styles, place)}. Not a photograph."
     return f"Still from an animated film, {said}. Not a photograph." if said and treatment.get("stars") else look
 
 
@@ -420,6 +426,24 @@ def in_person(text: str, looks: str) -> str:
     said = PERSON_RE.search(looks or "")
     who = said.group(1).lower() if said else "person"
     return re.sub(r"\b(the) singer\b", lambda m: f"{m.group(1)} {who}", text, flags=re.I)
+
+
+# What somebody has on, in a description of them, and all that is said after it.
+CLOTHES_RE = re.compile(r"(?:[,;]\s*(?:(?:and|with|in|who is|is) )?|\s+(?:(?:who is|is|and) )?)(?:wear(?:s|ing)|dressed|clad|clothed)\b.*|"
+                        r"(?:[,;]\s*(?:(?:and|with|in) )?|\s+(?:and|with|in) )(?:(?!wear|dressed|clad|hair|beard|moustache|eyes|face|smile|build|skin|freckles)[\w-]+,? ){0,8}?"
+                        r"(?:t-?shirts?|shirts?|jackets?|coats?|suits?|dress(?:es)?|jumpers?|sweaters?|cardigans?|hoodies?|tops?(?![ -]?hat)|vests?|jeans|trousers|"
+                        r"blouses?|skirts?|gowns?|robes?|uniforms?|overalls|leathers?|clothes|clothing|outfits?)\b.*", re.I | re.S)
+
+
+def undressed(looks: str) -> str:
+    """What the singer looks like without what they wear, for a look that dresses them."""
+    return CLOTHES_RE.sub("", " " + (looks or "")).strip(" ,;.")
+
+
+def wear(name: Any, place: str, looks: str) -> str:
+    """What the singer is dressed in for this look, or "" for their own clothes: those of any look that says nothing of
+    them, or that the person has described.  A look's own story says none (`undressed`)."""
+    return "" if CLOTHES_RE.search(" " + (looks or "")) else one_of((get(name) or {}).get("wear"), place)
 
 
 def main_people(people: str) -> list[str]:

@@ -35,7 +35,10 @@
     ['heartbreak', 'Heartbreak', 'Quiet rooms, small things'], ['party', 'House party', 'Friends, mischief, dancing'],
     ['roadtrip', 'Road trip', 'An old car and odd stops'], ['home', 'Home movies', 'Faded family film'],
     ['mystery', 'Mystery', 'Black and white, with a twist'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
-    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light']];
+    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
+    ['sixties', '1960s', 'Psychedelic colour'], ['seventies', '1970s', 'Disco, satin and mirror balls'],
+    ['eighties', '1980s', 'Grunge, flannel and rain'], ['nineties', '1990s', 'Rave, lasers till sunrise'],
+    ['noughties', '2000s', 'Hip-hop, big and shiny']];
 
   var A = {
     takeId: null,

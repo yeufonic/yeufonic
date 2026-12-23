@@ -325,7 +325,12 @@ LOOKS: dict[str, dict[str, Any]] = {
            ("love", "sway", "joyful", "people", "many", "balanced", "cut"),
            ("roadtrip", "move", "joyful", "singer", "many", "balanced", "cut"),
            ("home", "sway", "heartfelt", "people", "many", "balanced", "cut"),
-           ("mystery", "still", "brooding", "singer", "many", "long", "cut"))},
+           ("mystery", "still", "brooding", "singer", "many", "long", "cut"),
+           ("sixties", "sway", "playful", "singer", "many", "balanced", "fade"),
+           ("seventies", "dance", "joyful", "singer", "many", "quick", "cut"),
+           ("eighties", "move", "brooding", "singer", "many", "balanced", "cut"),
+           ("nineties", "dance", "joyful", "singer", "many", "quick", "cut"),
+           ("noughties", "move", "playful", "singer", "many", "balanced", "cut"))},
 }
 
 # What the Storyboard's choices write, in the words the video model reads (storyboard.js writes the same).

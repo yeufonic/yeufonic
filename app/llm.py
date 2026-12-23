@@ -706,7 +706,7 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         f"\nThe sections in order, and what each is for:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         + first + ".\n"
-        + (f"Second line: 'Singer: ' then {looks or 'the singer in one sentence: visible features and clothes, inventing nothing'}.\n"
+        + (f"Second line: 'Singer: ' then {looks or ('the singer in one sentence: face, hair and build, nothing of their clothes, inventing nothing' if treatment.get('wear') else 'the singer in one sentence: visible features and clothes, inventing nothing')}.\n"
            if picture or looks else "Second line: Singer: none\n")
         + (treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
            "Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "

@@ -467,9 +467,10 @@ SINGER_ANGLES = (
 )
 
 # The same person somewhere else: a treatment's singer, drawn from their picture into its world.
-PLACED_SINGER = ("The exact same person as in the reference image, with the same face, hair, build, clothes and "
-                 "accessories, now {where}, in this place: {place}. {framing}, facing the camera, lips closed and relaxed, with room above the "
+PLACED_SINGER = ("The exact same person as in the reference image, with the same {kept}, now {where}, in this place: {place}. {framing}, facing the camera, lips closed and relaxed, with room above the "
                  "head. The lighting on them is that of the new place. {look} " + animation.NO_WRITING)
+KEPT = "face, hair, build, clothes and accessories"
+KEPT_DRESSED = "face, hair and build, and any hat, glasses or jewellery of theirs, but dressed in {wear}"
 PLACED_ANYWHERE = (("Close", "standing there"), ("Leaning", "leaning on something that belongs there"),
                    ("Wide", "standing with the place opening out behind them"))
 PLACED_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Wider shot from the thighs up, more of the place around them")
@@ -876,8 +877,9 @@ class Film:
         models, drawn_film = bool((treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")), animation.STYLIZED_RE.search(film)
         star = None
         if _stars(self.settings) and artwork.flux2_ref_ready():
-            # in a drawn world, from how they were drawn into it: from the photo they came out another drawing each time
-            star = animation.singer_angle_pictures(self.take_id, self.settings)[0] if drawn_film and animation.placed_singer(self.settings) \
+            # in a drawn world, from how they were drawn into it: from the photo they came out another drawing each time.
+            # Dressed for the look, from there as well: their own picture has their own clothes
+            star = animation.singer_angle_pictures(self.take_id, self.settings)[0] if (drawn_film or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")) and animation.placed_singer(self.settings) \
                 else animation.singer_picture(self.take_id, self.settings)
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
@@ -1653,8 +1655,10 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
     if treatment or (place and refs):
         world = _world(take_id, settings)
         where_all, look = world["place"].rstrip("."), (treatment or {}).get("singer_look") or _film_look(settings, world)
+        dressed = treatments.wear(settings.get("ltx_treatment"), world["place"], world["looks"])
+        kept = KEPT_DRESSED.format(wear=dressed) if dressed else KEPT
         redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
-        wanted = tuple((label, redrawn + PLACED_SINGER.format(framing=framing, where=where, place=where_all, look="" if redrawn else look))
+        wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
     try:
         for n, (label, how) in enumerate(wanted):
@@ -1840,8 +1844,12 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
             late = animation.CUE_NEW_AFTER_RE.match(m.group(4).strip())
             lines[m.group(1).strip().lower()] = (late.group(2) if late else m.group(4)).strip()
     log.info("Story for take %s written by %s (%d sections)", take_id, writer, len(found))
+    singer = animation.singer_of(told)
+    if singer and treatment and treatment.get("wear") and not (board or {}).get("looks"):      # the look dresses them
+        told = told.replace(singer, treatments.undressed(singer) or "a singer", 1)
+        singer = animation.singer_of(told)
     out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {},
-           "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": animation.singer_of(told),
+           "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": singer,
                     "people": animation.main_people_of(told) if treatment else "",
                     "sections": lines}}
     if song.lines and settings["ltx_cutaways"] in ("some", "many"):     # the LLM is loaded: have it choose the cuts too

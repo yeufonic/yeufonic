@@ -12664,6 +12664,11 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .look-roadtrip { background-image: linear-gradient(90deg, transparent 49%, #f6e27a 49% 51%, transparent 51%), linear-gradient(180deg, transparent 52%, #4a4a52 52%), linear-gradient(180deg, #ffb35c, #f07a4b 52%, transparent 52%); }
 .look-home { background-image: radial-gradient(circle at 92% 18%, rgb(255 214 140 / 0.9), transparent 42%), linear-gradient(180deg, #9fc4bd 0 52%, #e3b778 52% 72%, #b9793f 72%); }
 .look-mystery { background-image: repeating-linear-gradient(172deg, #0c0c0e 0 7px, #b9b9bd 7px 10px), linear-gradient(#0c0c0e, #0c0c0e); }
+.look-sixties { background-image: repeating-radial-gradient(circle at 34% 60%, #ff5fa2 0 7px, #ffb02e 7px 14px, #7b3fe4 14px 21px, #1fc7a6 21px 28px); }
+.look-seventies { background-image: radial-gradient(circle at 50% 30%, #fff6d8 0 12%, #b9a06a 13% 17%, transparent 18%), repeating-linear-gradient(90deg, #d9482b 0 18px, #f0a02c 18px 36px, #8a2f5b 36px 54px); background-size: 100% 100%, 100% 42%; background-position: 0 0, 0 100%; background-repeat: no-repeat; background-color: #3a1626; }
+.look-eighties { background-image: repeating-linear-gradient(90deg, rgb(20 18 18 / 0.55) 0 9px, transparent 9px 24px), repeating-linear-gradient(0deg, rgb(20 18 18 / 0.55) 0 9px, transparent 9px 24px), linear-gradient(#8c2f2b, #7a2a28); }
+.look-nineties { background-image: linear-gradient(62deg, transparent 47%, #3dff8b 47% 49%, transparent 49%), linear-gradient(118deg, transparent 47%, #c04dff 47% 49%, transparent 49%), linear-gradient(90deg, transparent 49%, #3dff8b 49% 50.5%, transparent 50.5%), linear-gradient(180deg, #05060f, #1a1140); }
+.look-noughties { background-image: radial-gradient(ellipse at 50% 100%, #e9f4ff 0 18%, transparent 60%), radial-gradient(circle at 50% 46%, transparent 0 30%, #d9ecff 31% 34%, transparent 35%), linear-gradient(180deg, #0f4fa8, #5fb2f2); }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }

@@ -456,7 +456,8 @@ def test_a_story_has_the_singer_in_it_from_their_own_picture(client, engine, tak
 
 @pytest.mark.parametrize("look, place, style", [
     ("animation", "A lock keeper's cottage, drawn as a loose comic strip with rough lines", "drawn as a loose comic strip with rough lines"),
-    ("anime", "A lock keeper's cottage", "anime"), ("tiny", "A town of tin", "miniature set"), ("mystery", "A cottage at night", "Black-and-white")])
+    ("anime", "A lock keeper's cottage", "anime"), ("tiny", "A town of tin", "miniature set"), ("mystery", "A cottage at night", "Black-and-white"),
+    ("seventies", "A roller rink", "197")])
 def test_a_look_is_in_every_picture_of_its_video(client, engine, take, monkeypatch, look, place, style):
     red = np.zeros((40, 80, 4), dtype=np.uint8)
     red[..., 0], red[..., 3] = 220, 255
@@ -479,7 +480,16 @@ def test_a_look_is_in_every_picture_of_its_video(client, engine, take, monkeypat
     monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
     monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
     monkeypatch.setattr(video, "draw_still", draw)
+    sent, upload = [], jobs._upload
+    monkeypatch.setattr(jobs, "_upload", lambda path, name, *a, **k: sent.append((path, name)) or upload(path, name, *a, **k))
     run(client, take, "quick", who="cover", look=look, format="landscape")
+    # a decade dresses the singer: every scene is drawn from how they look there, and no words give them their own clothes back
+    settings = animation.load_settings(take["id"])
+    worn = treatments.wear(look, video._world(take["id"], settings)["place"], "a man")
+    assert bool(worn) == (look == "seventies") == ("a grey coat" not in settings["ltx_prompt"])
+    assert all((f"dressed in {worn}" if worn else "clothes and accessories") in p for kind, p, _ in asked if kind == "ang")
+    if worn:
+        assert {p for p, name in sent if "-star" in name} == {animation.singer_angle_pictures(take["id"], settings)[0]} != {animation.singer_picture(take["id"], settings)}
     assert ("Art styles" in told[0]) == bool(treatments.TREATMENTS[look].get("styles"))
     stills = [(prompt, refs) for kind, prompt, refs in asked if kind == "still"]
     assert stills and all(style in prompt and len(refs) == 1 for prompt, refs in stills)
@@ -500,6 +510,17 @@ def test_no_look_tells_every_song_the_same_story():
         wanted = [(i, ("intro", "verse 1", "chorus 1", "verse 2", "bridge", "outro")[i // 3]) for i in range(18)]
         dealt = [tuple(treatments.kinds(name or "", wanted, seed).values()) for seed in range(6)]
         assert len(set(dealt)) == 6 and all(len(set(d)) > 6 and all(a != b for a, b in zip(d, d[1:])) for d in dealt), look
+
+
+def test_a_decade_dresses_the_singer_unless_their_clothes_were_described():
+    for said, left in (("a man in a grey coat", "a man"), ("a woman with short hair, brown eyes, wearing a black dress.", "a woman with short hair, brown eyes"),
+                       ("a woman with red hair in a ponytail", "a woman with red hair in a ponytail"), ("a man with a top hat", "a man with a top hat"),
+                       ("a man with a long beard and a red leather jacket", "a man with a long beard"), ("a tall man with a red cap and a blue denim jacket", "a tall man")):
+        assert treatments.undressed(said) == left
+        assert bool(treatments.wear("eighties", "A garage", said)) == (left == said), said
+    for look in ("sixties", "seventies", "eighties", "nineties", "noughties"):
+        for key in ("wear", "look"):        # and not every video in the same things, or filmed the same way
+            assert len({treatments.one_of(treatments.TREATMENTS[look][key], p) for p in treatments.TREATMENTS[look]["places"]}) > 2, (look, key)
 
 
 def test_two_peoples_hands_close_up_are_not_filmed():
