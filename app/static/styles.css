@@ -5732,6 +5732,9 @@ body.visualizer-open .rack-panel.is-open { z-index: 960; visibility: visible; }
   pointer-events: none;
 }
 
+/* and the pointer with them */
+.visualizer-modal.idle, .visualizer-modal.idle * { cursor: none !important; }
+
 .vis-topbar {
   display: flex;
   align-items: center;

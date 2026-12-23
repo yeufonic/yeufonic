@@ -403,8 +403,11 @@
         this.wireNav(modal);
 
         // Hide controls on mouse idle
-        var idleTimer = null;
-        modal.addEventListener('mousemove', function () {
+        var idleTimer = null, lastAt = '';
+        modal.addEventListener('mousemove', function (e) {
+          // a browser can send one with the pointer where it was, as when the pointer itself is hidden
+          if (lastAt === e.screenX + ',' + e.screenY) { return; }
+          lastAt = e.screenX + ',' + e.screenY;
           modal.classList.remove('idle');
           clearTimeout(idleTimer);
           idleTimer = setTimeout(function () {
