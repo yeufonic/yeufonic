@@ -21,6 +21,8 @@
     return out;
   }
 
+  // The scenes that draw the song's waveform, which is clicked to move through it: the rest have the bar at the foot.
+  var WAVE_STRIP = { yeufonic: true, artwork: true, karaoke: true };
   // The scenes drawn over the take's breathing picture, where it has one (the Yeufonic and Artwork scenes draw it
   // themselves).
   var OVER_ART = { kaleidoscope: true, grid: true, liquid: true, bars: true };
@@ -398,7 +400,7 @@
           });
         });
 
-        this.wireVideoNav(modal);
+        this.wireNav(modal);
 
         // Hide controls on mouse idle
         var idleTimer = null;
@@ -419,7 +421,7 @@
             if ($('vis-picture-menu')) { self.closePictureMenu(); return; }
             if (e.target === canvas) {
               var eff = self.effectiveMode();
-              if ((eff === 'yeufonic' || eff === 'artwork' || eff === 'karaoke') && self.seekWaveStrip(e)) { return; }
+              if (WAVE_STRIP[eff] && self.seekWaveStrip(e)) { return; }
               var playBtn = $('btn-play');
               if (playBtn) { playBtn.click(); }
             }
@@ -538,9 +540,10 @@
       }
     },
 
-    /* Where the Video scene is in the song, along the foot of the screen, and a way to go anywhere in it.  It goes
-       away with the other controls, but the keys that move or stop the video bring it back by itself. */
-    wireVideoNav: function (modal) {
+    /* Where the song is, along the foot of the screen, and a way to go anywhere in it, in the scenes without a
+       waveform of their own.  It goes away with the other controls, but the keys that move or stop the song bring it
+       back by itself. */
+    wireNav: function (modal) {
       var hint = modal.querySelector('.vis-bottom-hint'), audio = $('audio');
       if (!hint || !audio || $('vis-nav')) { return; }
       var nav = document.createElement('div');
@@ -565,7 +568,7 @@
         // one move at a time while it is dragged: the next goes to wherever it has got to
         if (done || !audio.seeking) { audio.currentTime = self.navWant; }
         if (done) { self.navWant = null; }
-        self.paintVideoNav();
+        self.paintNav();
       }
       line.addEventListener('pointerdown', function (e) {
         if (e.button !== 0) { return; }
@@ -590,7 +593,7 @@
       });
       var gone = 0;
       document.addEventListener('keydown', function (e) {
-        if (!self.isOpen || self.effectiveMode() !== 'video' || !(e.code === 'Space' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { return; }
+        if (!self.isOpen || WAVE_STRIP[self.effectiveMode()] || !(e.code === 'Space' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { return; }
         modal.classList.add('vis-nav-shown');
         clearTimeout(gone);
         gone = setTimeout(function () { modal.classList.remove('vis-nav-shown'); }, 2500);
@@ -603,12 +606,13 @@
       return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
     },
 
-    paintVideoNav: function () {
+    paintNav: function () {
       var nav = $('vis-nav'), audio = $('audio');
       if (!nav || !audio) { return; }
       var len = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
       var now = this.navWant == null ? audio.currentTime || 0 : this.navWant;
       var at = (len ? Math.min(100, now / len * 100) : 0).toFixed(2) + '%', stopped = audio.paused || audio.ended;
+      nav.classList.toggle('hidden', !len);       // nothing is loaded to play
       var sig = [at, len, stopped].join();
       if (nav.dataset.sig === sig) { return; }
       nav.dataset.sig = sig;
@@ -1045,7 +1049,7 @@
       if (!modal) { return; }
       var hasVid = Boolean(this.activeVideoUrl());
       var eff = this.effectiveMode();
-      modal.classList.toggle('vis-video-on', eff === 'video');
+      modal.classList.toggle('vis-nav-on', !WAVE_STRIP[eff]);
       var vidBtn = $('vis-mode-video');
       if (vidBtn) { vidBtn.classList.toggle('hidden', !hasVid); }
       var modeBtns = modal.querySelectorAll('.vis-mode-btn');
@@ -2568,9 +2572,9 @@
       }
 
       var effMode = this.effectiveMode();
+      if (!WAVE_STRIP[effMode]) { this.paintNav(); }
       if (effMode === 'video') {
         this.syncVideo(false);
-        this.paintVideoNav();
         return;
       }
       this.stopVideo();
