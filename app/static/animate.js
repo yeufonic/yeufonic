@@ -581,7 +581,7 @@
   // Everything set in Full control or the Storyboard that is not as usual: [key, what to call it]
   function changedList() {
     var s = A.settings, out = [], inst = A.data.is_instrumental, shots = Object.keys(s.ltx_overrides || {}).length, pics = Object.keys(s.ltx_section_pics || {}).length;
-    if (s.ltx_quality !== usual('ltx_quality')) { out.push(['ltx_quality', t('Quality') + ': ' + named(LTX_QUALITIES, s.ltx_quality)]); }
+    if (s.ltx_quality !== usual('ltx_quality') && !(guided() && A.data.render_quality)) { out.push(['ltx_quality', t('Quality') + ': ' + named(LTX_QUALITIES, s.ltx_quality)]); }
     if (s.ltx_pacing !== usual('ltx_pacing')) { out.push(['ltx_pacing', t('Pacing') + ': ' + named(LTX_PACINGS, s.ltx_pacing)]); }
     if (!inst && s.ltx_cutaways !== 'all' && s.ltx_cutaways !== usual('ltx_cutaways')) { out.push(['ltx_cutaways', t('Scenes without the singer') + ': ' + named(LTX_CUTAWAYS, s.ltx_cutaways)]); }
     if (s.ltx_transition !== usual('ltx_transition')) { out.push(['ltx_transition', t('Between scenes') + ': ' + named(LTX_TRANSITIONS, s.ltx_transition)]); }
@@ -765,7 +765,9 @@
     }
     if (step === 'scenes') {
       time = about(ps.left);
-      var make = ['resume', ps.quality === 'draft' ? t('Make a draft') : t('Make the video')];
+      // always in high quality: a draft is for Full control
+      if (A.data.render_quality) { time = about(ps.left_standard); }
+      var make = ['resume', ps.quality === 'draft' && !A.data.render_quality ? t('Make a draft') : t('Make the video')];
       var say = time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : '';
       return f.old ? { main: ['draw', t('Draw them again')], side: ['resume', t('Use them anyway')], say: say } :
         { main: make, side: ['draw', t('Draw them again')], say: say };
@@ -1219,7 +1221,7 @@
     if (!s || !ps) { return; }
     var clip = ps.length === 'clip';
     A.playingPart = null;
-    send('/render', { preview: ps.length === 'preview', resume: true, format: ps.format, length: clip ? 'clip' : 'full',
+    send('/render', { preview: ps.length === 'preview', resume: true, quality: guided() ? 'standard' : null, format: ps.format, length: clip ? 'clip' : 'full',
       clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null });
   }
 

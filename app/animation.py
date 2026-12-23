@@ -2364,10 +2364,11 @@ def picture_key(part: dict[str, Any]) -> str:
     return "cover" if spec in (None, "") else str(spec)
 
 
-def quality_as_chosen(take_id: str, data: dict[str, Any]) -> None:
-    """Scenes drawn and waiting are made in the quality chosen now, not the one there was when they were planned."""
+def quality_as_chosen(take_id: str, data: dict[str, Any], quality: str | None = None) -> None:
+    """Scenes drawn and waiting are made in the quality asked for with them (Guided's is always high), else the one
+    chosen now, not the one there was when they were planned."""
     if data.get("prepared") and not any(p.get("done") for p in data.get("parts") or []):
-        data["quality"] = load_settings(take_id)["ltx_quality"]
+        data["quality"] = quality or load_settings(take_id)["ltx_quality"]
         for p in data["parts"]:
             p["quality"] = data["quality"]
 
@@ -2377,7 +2378,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
     data = load_parts_plan(take_id, name)
     if not data:
         return None
-    quality_as_chosen(take_id, data)
+    quality_as_chosen(take_id, data, next((j.get("quality") for j in JOBS.values() if j["take_id"] == take_id
+                                           and j["state"] in ("queued", "running")), None))
     d = parts_dir(take_id, name)
     plan_q = "draft" if data.get("quality") in ("draft", "fast") else "standard"
     upgrading = bool(data.get("upgrading"))
@@ -2449,6 +2451,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "notices": data.get("notices") or [],
         "can_upgrade": can_upgrade,
         "left": estimate_ltx([p for p, it in zip(data["parts"], items) if not it["done"]], plan_q),
+        "left_standard": estimate_ltx(data["parts"], "standard") if prepared and done_count == 0 else None,
         "upgrade_left": estimate_ltx([p for p, it in zip(data["parts"], items) if it["quality"] != "standard"], "upgrade")
         if can_upgrade else None,
         "upgrading": upgrading,

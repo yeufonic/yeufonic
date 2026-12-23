@@ -1103,7 +1103,7 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
         if "film" not in state and animation.is_joined(take["id"], name, state):
             _mark_joined(take["id"], name, state)
         if job.get("resume"):
-            animation.quality_as_chosen(take["id"], state)
+            animation.quality_as_chosen(take["id"], state, job.get("quality"))
         job["format"] = state.get("format") or job["format"]
         job["length"] = "clip" if state.get("length") == "clip" else "full"
         job["preview"] = state.get("length") == "preview"

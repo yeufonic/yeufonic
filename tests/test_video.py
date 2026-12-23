@@ -364,8 +364,8 @@ def test_the_short_way_plans_draws_and_waits_then_is_made(client, engine, take, 
     assert state["prepared"] and state["parts"][scene["index"]]["text"] == "A man mending nets" and not engine.graphs
     animation.save_settings(take["id"], {**animation.load_settings(take["id"]), "ltx_quality": "draft"})
     assert shots(take, "landscape-full")["quality"] == "draft"       # chosen in Full control since
-    animation.save_settings(take["id"], {**animation.load_settings(take["id"]), "ltx_quality": "standard"})
-    run(client, take, resume=True, format="landscape")
+    run(client, take, resume=True, format="landscape", quality="standard")       # Guided, whatever is chosen there
+    assert animation.load_settings(take["id"])["ltx_quality"] == "draft"
     made = shots(take, "landscape-full")
     assert made["complete"] and made["quality"] == "standard" and not made["can_upgrade"] and len(engine.graphs) == state["total"]
 

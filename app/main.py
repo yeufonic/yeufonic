@@ -3813,6 +3813,7 @@ class AnimationRenderIn(BaseModel):
     start: float | None = Field(None, ge=0)
     settings: dict[str, Any] | None = None
     resume: bool = False
+    quality: str | None = Field(None, pattern="^(draft|standard)$")     # for scenes drawn and waiting: not the one in the settings
     shot_seconds: float | None = Field(None, ge=2.0, le=30.0)
 
 
@@ -3897,7 +3898,7 @@ def take_animation(take_id: str) -> dict:
             "looks": list(animation.LOOKS),
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True,
+            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
             "flux2_ref": artwork.flux2_ref_ready(),
@@ -4069,7 +4070,7 @@ def render_animation(take_id: str, body: AnimationRenderIn) -> dict:
     # A preview starts where asked, else where the clip would (the first chorus).
     job = animation.new_job(take_id, preview=body.preview, fmt=body.format, length=body.length,
                             clip_seconds=float(body.clip_seconds), start=body.start, settings=settings,
-                            resume=body.resume, shot_seconds=body.shot_seconds)
+                            resume=body.resume, shot_seconds=body.shot_seconds, quality=body.quality)
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}
 
