@@ -1495,7 +1495,7 @@
         el.setAttribute('aria-hidden', 'true');
         document.body.appendChild(el);
       }
-      var pic = card.matches(SINGER_PIC), side = card.closest('.anim-pics:not(.anim-recast)'), big = new Image();
+      var pic = card.matches(SINGER_PIC), big = new Image();
       el.dataset.format = pic ? 'square' : card.closest('.art-anim-shots').dataset.format;
       big.alt = '';
       big.style.background = 'center / cover url("' + img.src + '")';      // until the full one is here
@@ -1503,14 +1503,10 @@
       el.replaceChildren(big);
       var r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, pad = 8;
       var top = r.top - h - pad;
+      // the singer's pictures in Guided have clear space under them, and buttons over them
+      if (card.dataset.quickSinger && r.bottom + pad + h <= window.innerHeight - pad) { top = r.bottom + pad; }
       if (top < pad) { top = Math.min(r.bottom + pad, window.innerHeight - h - pad); }
-      var left = r.left + r.width / 2 - w / 2;
-      if (side) {
-        // beside all the pictures, so that none is covered, where there is room
-        var g = side.getBoundingClientRect(), beside = g.left - w - 2 * pad >= pad ? g.left - w - 2 * pad : g.right + 2 * pad;
-        if (beside + w + pad <= window.innerWidth) { left = beside; top = Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - h - pad); }
-      }
-      el.style.left = Math.round(Math.max(pad, Math.min(window.innerWidth - w - pad, left))) + 'px';
+      el.style.left = Math.round(Math.max(pad, Math.min(window.innerWidth - w - pad, r.left + r.width / 2 - w / 2))) + 'px';
       el.style.top = Math.round(Math.max(pad, top)) + 'px';
       el.classList.add('is-open');
     }, 120);
