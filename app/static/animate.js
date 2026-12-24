@@ -53,6 +53,7 @@
     playing: null,       // the name of the video on the stage
     playingPart: null,   // { name, index, format, v } when auditioning an individual LTX shot
     playThrough: true,   // when playing a shot, continue automatically up to the last created shot
+    through: null,       // { name, index }: the shot the joined video is at while it plays through from one
     autoPlayNext: false, // kick off playback immediately when advancing or clicking a shot
     playingVersion: null,   // { name, id, v, format } while an earlier video is on the stage
     scenes: null,        // the name of the planned video whose scenes are being looked over
@@ -1382,7 +1383,12 @@
     else if (act === 'unpick-all') { picked(ps).forEach(function (c) { delete A.changes[name + ':' + c.index]; }); again(); }
     else if (act === 'make-changes') { makeChanges(ps); }
     else if (act === 'close-insp') { A.playingPart = null; again(); }
-    else if (act === 'toggle-through') { A.playThrough = !A.playThrough; again(); }
+    else if (act === 'toggle-through') {
+      var going = stageVideo();
+      A.playThrough = !A.playThrough;
+      A.autoPlayNext = Boolean(going && !going.paused);
+      again();
+    }
     else if (act === 'play-so-far') {
       var first = ps && ps.parts.filter(function (x) { return x.done && x.has_clip; })[0];
       if (first) {
@@ -1670,6 +1676,7 @@
         if (!psCur || !psCur.parts) { return; }
         stepClip(1, true);
       });
+      ['timeupdate', 'seeked'].forEach(function (name) { vidEl.addEventListener(name, followThrough); });
       oneSound();
       setPlayer(vidEl);
     }
@@ -1677,9 +1684,15 @@
 
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var src = null, fmt = 'square', label = '', isPart = false, on = setStage();
+    var src = null, fmt = 'square', label = '', isPart = false, on = setStage(), whole = on ? wholeOf(A.playingPart) : null;
+    if (!whole) { A.through = null; }
 
-    if (on && A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
+    if (whole) {
+      src = base() + '/' + encodeURIComponent(whole.name) + '.mp4?v=' + whole.v;
+      fmt = whole.format;
+      isPart = true;
+    }
+    if (on && !src && A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
       var ps = A.data.parts[A.playingPart.name];
       var sp = ps.parts && ps.parts[A.playingPart.index];
       if (sp && sp.has_clip) {
@@ -1718,6 +1731,11 @@
     if (video.dataset.src !== src) {
       video.dataset.src = src;
       video.src = src;
+      A.through = null;
+    }
+    if (whole && !(A.through && A.through.name === whole.name && A.through.index === A.playingPart.index)) {
+      A.through = { name: whole.name, index: A.playingPart.index };
+      video.currentTime = whole.parts[A.playingPart.index].cut + 0.01;
     }
     if (A.autoPlayNext) {
       A.autoPlayNext = false;
@@ -1731,6 +1749,29 @@
     document.getElementById('art-anim-label').textContent = label;
     frame.classList.remove('hidden');
     if (cover) { cover.classList.add('hidden'); }
+  }
+
+  /* Playing through from a shot of a finished video is the video itself from there on: nothing to load between one shot
+     and the next, and the cuts are the ones it was joined with.  Null where its shots are not joined (yet). */
+  function wholeOf(at) {
+    var ps = A.playThrough && at && A.data && A.data.parts && A.data.parts[at.name], p = ps && ps.complete && ps.parts[at.index];
+    var made = p && p.cut != null && (A.data.renders || []).filter(function (r) { return r.name === at.name; })[0];
+    return made ? { name: at.name, v: made.v, format: made.format, parts: ps.parts } : null;
+  }
+
+  // ...and the shot picked below goes along with it, unless the one picked is being changed: its panel stays put while
+  // something in it is being pressed or typed, or has words that were not used yet
+  function followThrough() {
+    var video = stageVideo(), whole = A.through && wholeOf(A.playingPart);
+    if (!whole || !video || video.readyState < 1 || video.seeking || document.querySelector('.anim-shot-insp :active, .anim-shot-prompt:focus') ||
+        typedFor(whole.name, whole.parts[A.playingPart.index])) { return; }
+    var on = 0;
+    whole.parts.forEach(function (p) { if (p.cut <= video.currentTime + 0.02) { on = p.index; } });
+    if (on === A.playingPart.index) { return; }
+    A.playingPart = { name: whole.name, index: on };
+    A.through = { name: whole.name, index: on };
+    A.shotsSig = '';
+    repaintFoot();
   }
 
   // The clip before or after the one on the stage (way 0: whether there is another at all)
@@ -1752,7 +1793,7 @@
     loadScript('videoplayer.js', function () {
       A.player = window.VideoPlayer.attach(video, {
         shots: function () {
-          var ps = !A.playingPart && !A.playingVersion && A.data && A.data.parts && A.data.parts[A.playing];
+          var ps = (!A.playingPart || A.through) && !A.playingVersion && A.data && A.data.parts && A.data.parts[A.through ? A.through.name : A.playing];
           return ps && ps.complete ? ps.parts.map(function (p) {
             // an app not started again yet has only the planned time, a frame or two before the cut
             return { index: p.index, at: p.cut != null ? p.cut : p.index ? p.at - ps.start + 0.1 : 0 };
@@ -1760,7 +1801,8 @@
         },
         step: function (way) { return stepClip(way, !video.paused); },
         pick: function (index) {
-          A.playingPart = { name: A.playing, index: index };
+          A.playingPart = { name: A.through ? A.through.name : A.playing, index: index };
+          video.pause();      // or the shot to be changed would go by
           A.shotsSig = '';
           repaintFoot();
         }
