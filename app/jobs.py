@@ -2712,7 +2712,10 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
                                              "-map_metadata", "-1", "-c:a", "flac", str(staged)],
                             check=True, capture_output=True, timeout=600)
     name, silent, made = await video.make(job, dict(take), staged, work)
-    if silent is None:       # planned, or a shot changed in a video still being made: nothing to join yet
+    if silent is None:       # planned, or shots changed: nothing to join yet
+        if job.get("edit"):
+            log.info("Changed %d shot(s) of '%s' (%s) in %s", len(job["edit"]["changes"]), take["title"] or take_id, name,
+                     took(time.time() - started))
         return {"name": name, "prepared": bool(job.get("prepare")),
                 "notices": [] if name else list(job.get("notices") or [])}
     dest_dir = animation.folder(take_id)

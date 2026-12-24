@@ -160,13 +160,13 @@ def test_a_shot_made_again_takes_the_ones_that_carry_on_from_it_and_can_go_back(
     was = {i: (folder / plan[i]["clip"]).read_bytes() for i in (head, *linked)}
     made = len(engine.graphs)
     run(client, take, "shot", name="square-full", index=head)
-    assert len(engine.graphs) - made == 1 + len(linked) and shots(take)["complete"]
+    assert len(engine.graphs) - made == 1 + len(linked) and shots(take)["behind"]
     assert all((folder / plan[i]["clip"]).read_bytes() != was[i] for i in was)
     tried = shots(take)["parts"][head]["attempts"]
     assert len(tried) == 1 and tried[0]["with"] == 1 + len(linked)
     run(client, take, "shot", name="square-full", index=head, restore=tried[0]["n"])
     assert all((folder / plan[i]["clip"]).read_bytes() == was[i] for i in was)
-    assert shots(take)["complete"] and len(shots(take)["parts"][head]["attempts"]) == 1     # and back again the same way
+    assert shots(take)["behind"] and len(shots(take)["parts"][head]["attempts"]) == 1     # and back again the same way
     assert len(engine.graphs) - made == 1 + len(linked)
 
 
@@ -191,7 +191,7 @@ def test_a_scene_made_again_as_it_is_opens_on_a_new_picture(client, engine, take
     assert still.read_bytes() == was
     engine.fail_on = rf"-{scene}$"
     run(client, take, "shot", expect="failed", name="square-full", index=scene)
-    assert still.read_bytes() == was and shots(take)["complete"]
+    assert still.read_bytes() == was and shots(take)["behind"]
 
 
 def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, take):
@@ -207,7 +207,7 @@ def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, t
     assert (folder / "p001.mp4").read_bytes() == was and shots(take)["complete"]
 
 
-def test_shots_changed_together_are_each_made_once_and_joined_once(client, engine, take, monkeypatch):
+def test_shots_changed_together_are_each_made_once_and_joined_when_asked(client, engine, take, monkeypatch):
     run(client, take, settings=settings(ltx_cutaways="none"))
     plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
     head = next(i for i in range(len(plan) - 1) if plan[i]["new"] and not plan[i + 1]["new"])
@@ -221,7 +221,7 @@ def test_shots_changed_together_are_each_made_once_and_joined_once(client, engin
     run(client, take, "shots", name="square-full", changes=[
         {"index": apart}, {"index": linked[0], "prompt": "She turns to the window"}, {"index": head}])
     now = animation.load_parts_plan(take["id"], "square-full")["parts"]
-    assert len(engine.graphs) - made == len(group) and len(joins) == 1 and shots(take)["complete"]
+    assert len(engine.graphs) - made == len(group) and not joins and shots(take)["behind"]
     assert {i for i in was if (folder / now[i]["clip"]).read_bytes() != was[i]} == group
     assert "She turns to the window" in now[linked[0]]["prompt"] and now[head]["prompt"] == plan[head]["prompt"]
     # one goes back while another is made again
@@ -230,9 +230,42 @@ def test_shots_changed_together_are_each_made_once_and_joined_once(client, engin
         {"index": head, "restore": now[head]["attempts"][-1]["n"]},
         {"index": linked[0], "restore": now[linked[0]]["attempts"][-1]["n"]}, {"index": apart}])
     assert all((folder / plan[i]["clip"]).read_bytes() == was[i] for i in (head, *linked))
-    assert len(engine.graphs) - made == len(group) - 1 - len(linked) and shots(take)["complete"]
+    assert len(engine.graphs) - made == len(group) - 1 - len(linked) and shots(take)["behind"] and not joins
+    old = animation.film_of(take["id"], "square-full")
+    assert client.get(f"/api/takes/{take['id']}/animation").json()["renders"][0]["name"] == "square-full"    # still there to play
+    made = len(engine.graphs)
+    run(client, take, resume=True)
+    state = shots(take)
+    assert len(joins) == 1 and len(engine.graphs) == made and state["complete"] and not state["behind"]
+    assert animation.film_of(take["id"], "square-full") != old
     twice = {"name": "square-full", "changes": [{"index": 0}, {"index": 0, "camera": "scene"}]}
     assert client.post(f"/api/takes/{take['id']}/animation/shots", json=twice).status_code == 400
+
+
+def test_a_changed_video_set_aside_keeps_the_one_it_was_joined_into(client, engine, take):
+    run(client, take, settings=settings())
+    mp4 = animation.folder(take["id"]) / "square-full.mp4"
+    was = mp4.read_bytes()
+    run(client, take, "shot", name="square-full", index=1)
+    run(client, take, settings=settings(ltx_pacing="long"))
+    kept = animation.versions(take["id"])["square-full"]
+    assert len(kept) == 1 and kept[0]["has_video"] and shots(take)["complete"] and mp4.read_bytes() != was
+    assert client.post(f"/api/takes/{take['id']}/animation/versions/square-full/{kept[0]['id']}/restore").status_code == 200
+    assert mp4.read_bytes() == was and shots(take)["behind"] and shots(take)["resumable"]
+
+
+def test_putting_a_video_together_says_how_far_it_is_and_can_be_stopped(client, engine, take, monkeypatch):
+    run(client, take, settings=settings())
+    run(client, take, "shot", name="square-full", index=1)
+    was, heard, tell = (animation.folder(take["id"]) / "square-full.mp4").read_bytes(), [], video._tell
+    monkeypatch.setattr(video, "_tell", lambda job, stage, part=0.0: (tell(job, stage, part), heard.append(job["progress"]),
+                                                                    jobs.CANCELLED.add(job["id"]) if stage == "Putting it together" else None))
+    run(client, take, expect="cancelled", resume=True)
+    assert shots(take)["behind"] and (animation.folder(take["id"]) / "square-full.mp4").read_bytes() == was
+    monkeypatch.setattr(video, "_tell", lambda job, stage, part=0.0: (tell(job, stage, part), heard.append(job["progress"])))
+    heard.clear()
+    run(client, take, resume=True)
+    assert shots(take)["complete"] and heard[0] == 0 and heard[-1] > 0.9
 
 
 @pytest.mark.parametrize("how", ["failed", "cancelled"])
@@ -873,7 +906,7 @@ def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):
     # one shot, and those that carry on from it
     run(client, take, "shots", name="square-full", changes=[{"index": head, "singer": guest}])
     now = load()["parts"]
-    assert {i for i, p in enumerate(now) if p.get("singer") == guest} == {head, *linked} and shots(take)["complete"]
+    assert {i for i, p in enumerate(now) if p.get("singer") == guest} == {head, *linked} and shots(take)["behind"]
     assert len(drawn) == 3 and all("A harbour at night" in words and refs for words, refs in drawn)
     assert now[head]["opened"].startswith("cast-") and (folder / now[head]["opened"]).is_file()
     assert all("red hair" not in now[i]["prompt"] and now[i]["sung"] in now[i]["prompt"] for i in (head, *linked))
@@ -899,7 +932,7 @@ def test_shots_can_be_given_another_singer(client, engine, take, monkeypatch):
     run(client, take, "shot", name="square-full", index=head, camera="scene")
     assert "singer" not in load()["parts"][head]
     run(client, take, "shot", name="square-full", index=head, camera="singer")
-    assert load()["parts"][head]["singer"] == guest and shots(take)["complete"]
+    assert load()["parts"][head]["singer"] == guest and shots(take)["behind"]
     assert abs(video.frames_in(animation.folder(take["id"]) / "square-full.mp4", 0) - SECONDS * 24) <= 8
     for wrong in ({"singer": "u:gone"}, {"singer": guest, "camera": "scene"}):
         assert client.post(f"/api/takes/{take['id']}/animation/shots",

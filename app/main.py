@@ -4181,7 +4181,7 @@ def change_animation_shot(take_id: str, body: AnimationShotIn) -> dict:
 
 @app.post("/api/takes/{take_id}/animation/shots")
 def change_animation_shots(take_id: str, body: AnimationShotsIn) -> dict:
-    """Change several shots of a saved video in one go: the video is put together once, when all are made."""
+    """Change several shots of a saved video in one go.  The video is put together again when it is asked for (resume)."""
     return _change_shots(take_id, body.name, body.changes)
 
 

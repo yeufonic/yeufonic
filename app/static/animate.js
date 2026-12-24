@@ -663,6 +663,7 @@
     if (busy) { return hint(A.data.job.preview ? '' : t('You can watch each shot as soon as it is made.')); }
     if (f.ready && f.rec) { says = t('This is the last video. New scenes are waiting under Scenes.'); }
     else if (ps && ps.done && ps.done < ps.total) { says = t('Not finished yet. The shots made so far can be watched and changed.'); }
+    else if (unjoined(ps)) { says = t('Change as many shots as you like, then put the video together once.'); }
     else if (ps && ps.can_upgrade) { says = t('This is a draft. Click any shot to change it, then finish it in high quality.'); }
     else if (ps && ps.done) { says = t('Your video is ready. Click any shot to change it.'); }
     return (says ? hint(says) : '') + (f.old && !f.ready ? '<p class="art-notice-inline">' + esc(t('This video is from before your changes. Draw the scenes again to use them.')) + '</p>' : '');
@@ -801,8 +802,12 @@
       return f.old ? { main: ['draw', t('Draw them again')], side: ['resume', t('Use them anyway')], say: say } :
         { main: make, side: ['draw', t('Draw them again')], say: say };
     }
+    if (unjoined(ps)) {
+      return { main: ps.can_upgrade ? ['upgrade', t('Finish in high quality')] : ['resume', t('Put it together')],
+        side: ps.can_upgrade ? ['resume', t('Put it together')] : ['go-start', t('Start another')], say: behindSays(ps) };
+    }
     if (ps && ps.resumable && ps.done > 0) {
-      return { main: ['resume', ps.done >= ps.total ? t('Finish video') : t('Carry on')], side: ['discard-parts', t('Discard')], say: t('{done} of {total} shots made', { done: ps.done, total: ps.total }) };
+      return { main: ['resume', t('Carry on')], side: ['discard-parts', t('Discard')], say: t('{done} of {total} shots made', { done: ps.done, total: ps.total }) };
     }
     if (ps && ps.can_upgrade) {
       time = about(ps.upgrade_left);
@@ -912,7 +917,7 @@
         if (r) {
           var ps = A.data.parts && A.data.parts[name];
           var isDraft = r.quality === 'draft' || Boolean(ps && ps.can_upgrade);
-          var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : '');
+          var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : ps && ps.behind ? t('without your latest changes') : '');
           // A new one has been planned in its place: until that is made, this one can still be gone back to
           var its = (old[name] || []).filter(function (v) { return v.current; })[0];
           html = '<div class="anim-video' + (A.playing === name && !A.playingVersion ? ' playing' : '') + '">' +
@@ -1127,6 +1132,11 @@
     return '<div class="anim-resume-bar"><span>' + esc(text) + '</span>' + buttons + '</div>';
   }
 
+  // Every shot is made, but the video is not made of them: some were changed since, or it was stopped before that
+  function unjoined(ps) { return Boolean(ps && ps.resumable && ps.total && ps.done >= ps.total); }
+
+  function behindSays(ps) { return ps.behind ? t('Your changes are not in the full video yet.') : t('All the shots are made.'); }
+
   function nextStep(can) {
     var ps = filmShown();
     if (!ps || A.playingVersion) { return ''; }
@@ -1136,9 +1146,14 @@
       return banner(time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : tn(ps.total, '{n} shot', '{n} shots'),
         '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(t('Looks good')) + '</button>');
     }
+    if (unjoined(ps)) {
+      return banner(behindSays(ps),
+        '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(t('Put it together')) + '</button>' +
+        (ps.can_upgrade ? '<button type="button" class="ghost small" data-anim-act="upgrade" data-name="' + esc(ps.name) + '"' + off + '>' + esc(t('Finish in high quality')) + '</button>' : ''));
+    }
     if (ps.resumable) {
       return banner(t('{done} of {total} shots made', { done: ps.done, total: ps.total }),
-        '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(ps.done >= ps.total ? t('Finish video') : t('Carry on')) + '</button>' +
+        '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(t('Carry on')) + '</button>' +
         '<button type="button" class="ghost small" data-anim-act="discard-parts" data-name="' + esc(ps.name) + '">' + esc(t('Discard')) + '</button>');
     }
     if (ps.can_upgrade) {
@@ -1725,7 +1740,7 @@
       if (info) {
         src = base() + '/' + encodeURIComponent(name) + '.mp4?v=' + info.v;
         fmt = info.format;
-        label = info.preview ? t('Preview') : '';
+        label = info.preview ? t('Preview') : ((A.data.parts || {})[name] || {}).behind ? t('Without your latest changes') : '';
       }
     }
     if (!src) {

@@ -17,9 +17,12 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -356,9 +359,10 @@ GRAIN = "noise=c0s=7:c0f=t"
 
 
 def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path,
-               grain: bool = False) -> None:
+               grain: bool = False, tell: Callable[[float], None] | None = None) -> None:
     """Join completed LTX part clips (with exact xfade transitions on scene cuts when requested, or fast concat for
-    hard cuts) and scale to target output size with zero A/V drift."""
+    hard cuts) and scale to target output size with zero A/V drift.  `tell` hears how far it is, and stops it by
+    raising."""
     fit = f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{out_h},setsar=1"
     cmd = ["ffmpeg", "-v", "error", "-y"]
     for c in clips:
@@ -444,9 +448,24 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
     cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
             # grain is new in every frame: at 18 it made the file five times the size
             "-crf", "21" if grain else "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    cmd[1:1] = ["-progress", "pipe:1", "-nostats"]
+    with tempfile.TemporaryFile("w+", errors="replace") as said, \
+            subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, stdin=subprocess.DEVNULL, text=True) as proc:
+        late = threading.Timer(1800, proc.kill)
+        late.start()
+        try:
+            for line in proc.stdout:
+                if tell and line.startswith("out_time_us=") and line[12:].strip().isdigit():
+                    tell(int(line[12:]) / 1e6 / length)
+            proc.wait()
+        finally:
+            late.cancel()
+            if proc.poll() is None:
+                proc.kill()
+        said.seek(0)
+        errors = said.read()
     if proc.returncode != 0:
-        err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
+        err_lines = [ln.strip() for ln in errors.splitlines() if ln.strip()]
         head = "; ".join(err_lines[:2]) if err_lines else f"exit status {proc.returncode}"
         log.error("ffmpeg concat failed (rc=%d): %s", proc.returncode, " | ".join(err_lines[:6]))
         raise RuntimeError(f"could not join the video clips ({head})")
@@ -1215,13 +1234,18 @@ class Film:
     async def join(self) -> tuple[Path, dict[str, Any]]:
         """The shots as one silent video, and what it was made from."""
         job, state = self.job, self.state
-        job["span"] = (0.95, 1.0)
-        _tell(job, "Putting it together")
+        job["span"] = (0.95, 1.0) if job.get("parts") else (0.0, 1.0)      # all there is to do, where no shot was made
+
+        def tell(part: float) -> None:
+            _check(job)
+            _tell(job, "Putting it together", part)
+
+        tell(0.0)
         job["active_part"] = None
         out = self.work / "silent.mp4"
         length = float(state["seconds"])
         await asyncio.to_thread(join_clips, [self.dir / p["clip"] for p in self.plan], self.plan,
-                                *animation.FORMATS[self.format], length, out, bool(state.get("grain")))
+                                *animation.FORMATS[self.format], length, out, bool(state.get("grain")), tell)
         keys = ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced")
         return out, {"start": float(state.get("start") or 0.0), "length": length, "parts": len(self.plan),
                      "film": uuid.uuid4().hex[:12], "seed": state.get("seed"), "model": "ltx-2.5",
@@ -1266,6 +1290,8 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
         film = await _plan_film(job, take, staged, work, name)
     if job.get("edit"):
         await _change_shots(film, job["edit"])
+        if len(film.plan) > 1:      # put together when asked: it takes a while, and there may be more to change
+            return name, None, {}
     elif job.get("upgrade_name"):
         if film.missing():
             raise RuntimeError("finish all of the shots before making it in high quality")
@@ -1364,6 +1390,7 @@ def joined(take_id: str, name: str, film: str) -> None:
     state = animation.load_parts_plan(take_id, name)
     if state:
         state["film"] = film
+        state.pop("film_was", None)
         animation.save_parts_plan(take_id, name, state)
 
 
@@ -1511,8 +1538,15 @@ def _bring_back_shots(film: Film, changes: list[dict[str, Any]]) -> None:
             if old and not animation.bring_back(film.dir, part, j, old["n"], batch):
                 raise RuntimeError("that version of the shot is no longer kept")
         came_back.add(was)
-        film.state["film"] = None       # the video on disk is not these shots until they are joined
+        _unjoin(film)
         film.save()
+
+
+def _unjoin(film: Film) -> None:
+    """The video on disk is not these shots until they are joined again; which it was joined from is remembered."""
+    if film.state.get("film"):
+        film.state["film_was"] = film.state["film"]
+    film.state["film"] = None
 
 
 async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
@@ -1585,12 +1619,12 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             await film.enhance(todo)
             await film.shoot_all(todo)
             if todo:
-                film.state["film"] = None
+                _unjoin(film)
                 film.save()
     except BaseException as exc:
         for r in runs:
             if not still_only and all(film.made(j) for j in r["todo"]):
-                film.state["film"] = None       # finished before it stopped: kept, for the video to be joined with
+                _unjoin(film)       # finished before it stopped: kept, for the video to be joined with
                 continue
             for j in r["shots"]:
                 tried = next((a for a in plan[j].get("attempts") or [] if a["batch"] == r["batch"]), None)

@@ -2271,6 +2271,11 @@ def is_joined(take_id: str, name: str, plan: dict[str, Any]) -> bool:
     return True     # both from before the marks
 
 
+def is_behind(take_id: str, name: str, plan: dict[str, Any]) -> bool:
+    """Whether the video on disk was joined from these shots before some of them were changed."""
+    return bool(plan.get("film_was")) and not plan.get("film") and plan["film_was"] == film_of(take_id, name)
+
+
 def keep_version(take_id: str, name: str, spare: str | None = None) -> str | None:
     """Set these shots aside (with the video they were joined into) to make room for new ones; shots of which none
     was made are let go.  The oldest beyond KEEP_VERSIONS goes, but never `spare`."""
@@ -2288,7 +2293,7 @@ def keep_version(take_id: str, name: str, spare: str | None = None) -> str | Non
         vid = f"{stamp}-{n}"
     dest = root / vid
     dest.mkdir()
-    if is_joined(take_id, name, plan):
+    if is_joined(take_id, name, plan) or is_behind(take_id, name, plan):
         for suffix in (".mp4", ".json"):
             src = folder(take_id) / f"{name}{suffix}"
             if not src.is_file():
@@ -2329,7 +2334,7 @@ def versions(take_id: str) -> dict[str, list[dict[str, Any]]]:
                 "id": d.name, "made": int(plan.get("updated") or d.stat().st_mtime), "shots": len(shots),
                 "done": sum(1 for p in shots if p.get("done")), "quality": plan.get("quality") or "standard",
                 # still the video the take has, until the new shots are joined into theirs
-                "current": bool(plan.get("film")) and plan["film"] == film_of(take_id, sub.name),
+                "current": bool(mark := plan.get("film") or plan.get("film_was")) and mark == film_of(take_id, sub.name),
                 "has_video": video.is_file(), "v": video.stat().st_mtime_ns if video.is_file() else 0})
     return out
 
@@ -2564,6 +2569,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "total": total,
         "complete": total > 0 and done_count == total and joined,
         "resumable": total > 0 and not (done_count == total and joined),
+        # shots were changed since the video was put together
+        "behind": total > 0 and done_count == total and is_behind(take_id, name, data),
         # planned, its scenes drawn, waiting to be looked over before any of it is made
         "prepared": prepared and done_count == 0,
         "notices": data.get("notices") or [],
