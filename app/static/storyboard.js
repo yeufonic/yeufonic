@@ -29,7 +29,7 @@
   var WHO_INST = [['place', 'The place only'], ['people', 'Background figures']];
   var CUTS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
   var PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
-  var TRANS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'], ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
+  var TRANS = [['cut', 'Cut'], ['mixed', 'Mixed'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'], ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
   var SHOT_CAMS = [['auto', 'Auto'], ['singer', 'Singer'], ['away', 'Scene']];
   var CAMS = [['auto', 'Auto'], ['in', 'Push in'], ['out', 'Pull back'], ['pan', 'Pan'], ['orbit', 'Orbit'],
     ['crane', 'Crane up'], ['drone', 'Drone'], ['hand', 'Handheld'], ['still', 'Still']];
@@ -1472,6 +1472,7 @@
           sec.text = f.sections[cue];
         });
         if (r.director_cuts && Object.keys(r.director_cuts).length) { s.ltx_director_cuts = r.director_cuts; }
+        if (typeof r.on_stage === 'string') { s.ltx_on_stage = r.on_stage; }
         B.infoMsg = t('The story is written. Change any of it below.');
         s.ltx_hand = false;
         return true;

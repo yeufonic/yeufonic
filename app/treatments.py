@@ -350,17 +350,31 @@ def part_of(cue: str) -> str:
     return "v"
 
 
-def rhythm(name: Any, pacing: str, cue: str) -> tuple[float, float] | None:
+def rhythm(name: Any, pacing: str, cue: str, drive: str = "") -> tuple[float, float] | None:
     """How long a scene is held in this section, where the treatment cuts faster than the song's phrases.  Only at the
     pacing it was made for: another chosen in the Storyboard is the person's own."""
     beat = (get(name) or {}).get("rhythm")
+    if beat and drive in beat:
+        return beat[drive] if pacing == "quick" else None
     return (beat["full"] if part_of(cue) == "c" else beat["calm"]) if beat and pacing == "quick" else None
 
 
-def move(name: Any, k: int, full: bool) -> str:
+def move(name: Any, k: int, full: bool, drive: str = "") -> str:
     """How the singer performs the k'th of their shots, or "" for the Storyboard's own choice."""
-    ways = ((get(name) or {}).get("moves") or {}).get("full" if full else "calm") or ("",)
+    moves = (get(name) or {}).get("moves") or {}
+    ways = moves.get(drive) or moves.get("full" if full else "calm") or ("",)
     return ways[k % len(ways)]
+
+
+# How hard the music drives in a scene, as the part of a song whose kinds of shot suit it.
+DRIVE_PARTS = {"fast": "chorus", "held": "verse", "quiet": "bridge"}
+
+
+def holds(name: Any, drive: str, pacing: str) -> tuple[float, float] | None:
+    """The shortest and longest a shot of singing is where a look follows the music; longer at a slower pacing."""
+    span = ((get(name) or {}).get("holds") or {}).get(drive)
+    slower = {"balanced": 1.3, "long": 1.7}.get(pacing, 1.0)
+    return (span[0] * slower, min(14.0, span[1] * slower)) if span else None
 
 
 def words(name: str, k: int) -> str:

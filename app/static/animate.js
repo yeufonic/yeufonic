@@ -25,10 +25,11 @@
   var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
   var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
-  var LTX_TRANSITIONS = [['cut', 'Cut'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
+  var LTX_TRANSITIONS = [['cut', 'Cut'], ['mixed', 'Mixed'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
     ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
   // Guided's looks (animation.LOOKS has what each one sets)
   var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
+    ['live', 'Live', 'A concert that follows the music'],
     ['story', 'Story', 'A short film with the singer in it'], ['animation', 'Animation', 'A cartoon, singer and all'],
     ['anime', 'Anime', 'Big skies, big feelings'], ['storybook', 'Storybook', 'A painted tale'],
     ['tiny', 'Tiny world', 'Little handmade models'], ['love', 'Love story', 'Two people, from the start'],

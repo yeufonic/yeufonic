@@ -61,7 +61,7 @@ LOOKS: dict[str, dict[str, Any]] = {
                    ("Light show", "in front of a wall of flowing coloured light, soft swirls of it sliding over their clothes")),
         "moves": {"calm": ("swaying slowly from side to side, dreamy and unhurried. The camera drifts gently round at the same distance",
                            "head tilting slowly from one side to the other, coloured light sliding across. The camera is almost still"),
-                  "full": ("rocking from side to side with the beat, hair swinging, coloured light rippling across. The camera sways at the same distance",
+                  "full": ("rocking from side to side with the beat, coloured light rippling across. The camera sways at the same distance",
                            "leaning in towards the lens and back with the beat, shoulders rolling. The camera circles a little at the same distance")},
     },
     "seventies": {
@@ -116,7 +116,7 @@ LOOKS: dict[str, dict[str, Any]] = {
         "moves": {"calm": ("stepping from side to side with the beat, shoulders rolling smoothly, light turning around. The camera glides at the same distance",
                            "swaying at the hips, cool and unhurried, one hand marking the beat low down. The camera glides slowly round at the same distance"),
                   "full": ("dancing to the beat, shoulders and hips swinging, flecks of light racing past. The camera glides from side to side at the same distance",
-                           "turning one shoulder and then the other to the lens on the beat, hair swinging. The camera sways with the beat at the same distance")},
+                           "turning one shoulder and then the other to the lens on the beat. The camera sways with the beat at the same distance")},
     },
     "eighties": {
         "director": "a director of grunge videos at the end of the 1980s",
@@ -167,7 +167,7 @@ LOOKS: dict[str, dict[str, Any]] = {
                    ("Wall", "against a wall of peeling paint, lit hard from one side")),
         "moves": {"calm": ("shoulders slack, hardly moving, a slow nod with the beat. The handheld camera drifts a little at the same distance",
                            "rocking slightly from foot to foot, head low and then up to the lens. The handheld camera is unsteady at the same distance"),
-                  "full": ("throwing the whole body into the beat, hair flying, shoulders heaving. The handheld camera shakes at the same distance",
+                  "full": ("throwing the whole body into the beat, shoulders heaving. The handheld camera shakes at the same distance",
                            "lurching towards the lens and back on the beat, restless and loud. The handheld camera jolts with the beat at the same distance")},
     },
     "nineties": {

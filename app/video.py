@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import animation, artwork, clicktrack, config, forced_align, jobs, library, llm, stems, treatments
+from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, library, llm, stems, treatments
 from .db import bump_average
 
 log = logging.getLogger("yue2.video")
@@ -42,6 +42,7 @@ class Song:
     total: float
     sections: list[dict[str, Any]]
     cues: list[dict[str, Any]]      # the sections as the Storyboard names them, each with the words sung in it
+    drives: list[dict[str, Any]] | None = None      # how hard it drives, stretch by stretch (dynamics.py), once measured
 
 
 def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, total: float | None = None) -> Song:
@@ -59,14 +60,31 @@ def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, t
     for c in cues:
         sung = animation.sung_in(c["start"], c["end"], lines) if lines else ""
         c["sung"], c["words"] = bool(sung), sung[:220]
-    return Song(words, lines, source, beats, total, sections, cues)
+    got = dynamics.load(_measured_at(take["id"]), audio) if audio else None
+    return Song(words, lines, source, beats, total, sections, cues,
+                dynamics.stretches(got, (beats or {}).get("downbeats")) if got else None)
+
+
+def _measured_at(take_id: str) -> Path:
+    return animation.folder(take_id) / "dynamics.json"
+
+
+async def measure_song(take: dict, settings: dict) -> None:
+    """Measure how loud and busy the song is all through, once, for a look that follows it."""
+    audio = Path(take["audio_path"] or "")
+    if not (treatments.get(settings.get("ltx_treatment")) or {}).get("follows") or not audio.is_file():
+        return
+    try:
+        await asyncio.to_thread(dynamics.measured, _measured_at(take["id"]), audio)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("The loudness of take %s could not be measured (%s), so its video goes by the names of its sections", take["id"], exc)
 
 
 def plan_of(take_id: str, settings: dict, song: Song) -> list[dict[str, Any]]:
     """The whole song's shots, for these settings."""
     if song.total <= 0:
         return []
-    return animation.ltx_plan(take_id, settings, song.sections, 0.0, song.total, song.lines, beats=song.beats)
+    return animation.ltx_plan(take_id, settings, song.sections, 0.0, song.total, song.lines, beats=song.beats, drives=song.drives)
 
 
 # ------------------------------------------------------------------------------------------------ telling how it goes
@@ -741,6 +759,8 @@ class Film:
         if treatment:
             fresh = [i for i in undirected if plan[i].get("new", True)]
             wanted = [(i, str(plan[i].get("section_cue") or "")) for i in fresh]
+            if treatment.get("follows"):        # the kinds of shot go by the music, but for the way in and the way out
+                wanted = [(i, cue if treatments.part_of(cue) in "io" else treatments.DRIVE_PARTS.get(plan[i].get("drive"), cue)) for i, cue in wanted]
             used = self.state.setdefault("dealt", [])
             dealt = treatments.deal(settings["ltx_treatment"], wanted, used, int(self.state.get("seed") or 0)) if treatment.get("shots") else {}
             self.state["dealt"] += dealt.values()
@@ -784,9 +804,11 @@ class Film:
     def _deal_kinds(self, shots: list[dict], wanted: list[tuple[int, str]], name: str, **cast: bool) -> None:
         """A kind of shot for each of these scenes, and about every other sung one to picture its words instead."""
         kinds = treatments.kinds(name, wanted, int(self.state.get("seed") or 0) + len(self.state.get("dealt") or []), **cast)
-        sung = [i for i, _ in wanted if self.plan[i].get("sung")]
+        sung, look = [i for i, _ in wanted if self.plan[i].get("sung")], treatments.get(name) or {}
         for shot in shots:
-            shot.update(kind=kinds.get(shot["index"]), pictures_words=len(sung) < 3 or shot["index"] in sung[::2])
+            kind, drive = kinds.get(shot["index"]), self.plan[shot["index"]].get("drive")
+            shot.update(kind=f"{kind}. The music is {look['drives'][drive]}" if kind and drive in (look.get("drives") or {}) else kind,
+                        pictures_words=look.get("literal", True) and (len(sung) < 3 or shot["index"] in sung[::2]))
 
     async def _write_scenes(self, shots: list[dict], undirected: set[int], world: dict[str, str]) -> None:
         """A line for each scene, up to eighteen asked for at once (a scene and one that carries on from it together)."""
@@ -1239,6 +1261,7 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     sync = await lyric_sync(take, vocal, job)
     beats = await song_beats(take, job)
     await _free()
+    await measure_song(take, settings)
     song = song_of(take, sync=sync, beats=beats, total=total)
     start = min(animation.ltx_start(take, job, total, lines=song.lines, sections=song.sections), max(0.0, total - 2.0))
     length = float(job.get("shot_seconds") or 5.0) if job["preview"] else \
@@ -1246,7 +1269,8 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     length = max(2.0, min(length, total - start))
     quality, seed = jobs.video_quality(settings.get("ltx_quality")), random.randint(1, 2 ** 31 - 1000)
     plan = animation.ltx_plan(take_id, settings, song.sections, start, length, song.lines, beats=song.beats,
-                              chain_overlap=animation.LTX_CHAIN_OVERLAP if jobs.can_ltx_clip_frames() else 1, total=total)
+                              chain_overlap=animation.LTX_CHAIN_OVERLAP if jobs.can_ltx_clip_frames() else 1, total=total,
+                              drives=song.drives)
     state = {
         "version": 2, "name": name, "format": job["format"], "length": "preview" if job["preview"] else job["length"],
         "quality": quality, "transition": settings.get("ltx_transition") or "cut", "pacing": settings.get("ltx_pacing"),
@@ -1269,6 +1293,9 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     film.save()
     log.info("Video of take %s (%s): %d shots over %.1f s, %d of them the singer", take_id, name, len(plan), length,
              sum(1 for p in plan if p["camera"] == "singer"))
+    if (treatments.get(settings.get("ltx_treatment")) or {}).get("follows"):
+        log.info("Video of take %s follows the music: %s", take_id, ", ".join(
+            f"{d['at']:.0f}-{d['until']:.0f} s {d['drive']}" for d in song.drives or []) or "by its sections, for it was not measured")
     return film
 
 
@@ -1338,13 +1365,15 @@ def _carry_words(film: Film, group: list[int], text: str, was: str) -> None:
 def _singer_words(film: Film, part: dict, how: str = "") -> str:
     typed = film.settings.get("ltx_prompt") or ""
     perf, expr, frame = animation.performance_of(typed)
+    drive = str(part.get("drive") or "")
+    full = drive != "quiet" if drive else "chorus" in str(part.get("section_cue") or "")
     own = bool(part.get("singer"))       # the story's words are about the singer of the rest
     return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
                                    "" if own else animation.singer_of(typed), int(part.get("index") or 0),
-                                   "chorus" in str(part.get("section_cue") or ""), perf, expr, frame,
-                                   has_portrait=own or bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings),
-                                   how=how or animation.treatment_move(film.settings, perf, int(part.get("index") or 0),
-                                                                       "chorus" in str(part.get("section_cue") or "")))
+                                   full, perf, animation.drive_face(film.settings, expr, drive), frame,
+                                   has_portrait=own or bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings)
+                                   or animation.on_stage(film.settings),
+                                   how=how or animation.treatment_move(film.settings, perf, int(part.get("index") or 0), full, drive))
 
 
 def _open_afresh(part: dict) -> None:
@@ -1570,7 +1599,7 @@ async def _quick_start(job: dict, take: dict) -> None:
             if fill["singer"] and not board.get("looks"):
                 board["looks"] = fill["singer"]
             board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
-            settings["ltx_director_cuts"] = told["director_cuts"]
+            settings["ltx_director_cuts"], settings["ltx_on_stage"] = told["director_cuts"], told["on_stage"]
         except LookupError:
             job.setdefault("notices", []).append("No story was written: that needs the Lyric drafts model or an external LLM. "
                                                  + ("The scenes are the look's own." if (treatments.get(settings["ltx_treatment"]) or {}).get("shots") else
@@ -1666,7 +1695,8 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
     in the world of any other video; else as in the picture, from other camera positions.  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
     refs = [await jobs._upload(src, f"ang-{job['id']}-ref.png")] if artwork.flux2_ref_ready() else []
-    treatment = treatments.get(settings.get("ltx_treatment")) if refs else None
+    # already on a stage in their own picture, they stay there: the camera moves, not they
+    treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
     wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
     if treatment or (place and refs):
         world = _world(take_id, settings)
@@ -1831,6 +1861,11 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
         shown = shown if shown.is_file() else None
     _tell(job, "Writing the story", 0.05)
     treatment = treatments.get(settings["ltx_treatment"])
+    cues = [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues]
+    if treatment and treatment.get("follows"):
+        await measure_song(take, settings)
+        drives = song_of(take).drives
+        cues = [{**c, "drive": dynamics.drive_of(drives, c["start"], c["end"])} for c in cues]
     own_place = (board or {}).get("place") or ""
     look = settings["ltx_look"]
     # a look's own place is only where an earlier version of it always was: the song takes one of a few
@@ -1838,7 +1873,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     said = treatments.drawn_as(own_place)
     styles = [said] if said and treatment and treatment.get("styles") else treatments.ways(settings["ltx_treatment"], "styles")
     ask = llm.treatment_story_request(
-        treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues],
+        treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, cues,
         place="" if own_place == treatment["world"] else own_place,
         looks=(board or {}).get("looks") or "", picture=seen if song.lines else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
         places=places, styles=styles) \
@@ -1848,6 +1883,9 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
             places=places, threads=treatments.ways(look, "threads") if not text.strip() else [])
     reply, writer = await _ask(take_id, ask, max_length=2048, temperature=0.8, image=shown)
     told = llm.tidy_storyline(reply)
+    staged = llm.ON_STAGE_RE.search(told)
+    told = llm.ON_STAGE_RE.sub("", told)
+    on_stage = settings["ltx_on_stage"] if own_place else (settings["ltx_singer"] or "cover") if staged and shown and staged.group(1).lower() == "yes" else ""
     base, found = animation.parse_cues(told, song.sections)
     if not found:
         log.warning("The story for take %s by %s had no sections in it: %r", take_id, writer, told[:200])
@@ -1864,11 +1902,11 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     if singer and treatment and treatment.get("wear") and not (board or {}).get("looks"):      # the look dresses them
         told = told.replace(singer, treatments.undressed(singer) or "a singer", 1)
         singer = animation.singer_of(told)
-    out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {},
+    out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {}, "on_stage": on_stage,
            "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": singer,
                     "people": animation.main_people_of(told) if treatment else "",
                     "sections": lines}}
-    if song.lines and settings["ltx_cutaways"] in ("some", "many"):     # the LLM is loaded: have it choose the cuts too
+    if song.lines and settings["ltx_cutaways"] in ("some", "many") and not (treatment or {}).get("follows"):     # the LLM is loaded: have it choose the cuts too
         try:
             out["director_cuts"] = (await choose_cuts(job, take_id, settings))["director_cuts"]
         except Exception as exc:  # noqa: BLE001

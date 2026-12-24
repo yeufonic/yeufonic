@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, clicktrack, config, forced_align, treatments
+from . import aligner, artwork, clicktrack, config, dynamics, forced_align, treatments
 from .db import get_setting
 
 log = logging.getLogger("yue2.animation")
@@ -42,7 +42,7 @@ DEFAULTS: dict[str, Any] = {
     "ltx_quality": "standard",
     # Cut pacing ("quick": per-line cuts; "balanced": 2-line musical phrases; "long": sustained takes).
     "ltx_pacing": "balanced",
-    # Transition between scenes ("cut", "fade" dissolve, "fadeblack", "fadewhite" flash, "smoothleft" wipe, "hblur").
+    # Transition between scenes ("cut", "mixed": cuts, and one of the others into a new section; "fade" dissolve, "fadeblack", "fadewhite" flash, "smoothleft" wipe, "hblur").
     "ltx_transition": "cut",
     # Changes to single shots, made in the Storyboard: {"s68900": {"camera": "away", "prompt": "...", "hold": True,
     # "at": 68.9, "until": 80.1, "sung": "..."}}.  Each keeps the place in the song it was made at (place_edits),
@@ -62,6 +62,9 @@ DEFAULTS: dict[str, Any] = {
     # Which treatment and singer the angles were drawn for ("party:u:<id>"): the singer placed in its world, so the
     # shots use only those and not the picture they came from (placed_singer).
     "ltx_angles_for": "",
+    # The singer's picture ("cover" for the cover) where the story found them on a stage in it, for a look that is set on
+    # one: they stay there, and are not drawn into another place.
+    "ltx_on_stage": "",
     # The kind of video (treatments.TREATMENTS), or "": its stock of shots, its rhythm and its look.
     "ltx_treatment": "",
     # The look the story was written for (LOOKS), "" where it was not written from one.
@@ -84,7 +87,7 @@ CUTAWAYS = ("none", "some", "many", "all")
 LTX_QUALITIES = ("draft", "standard")
 LTX_PACINGS = ("quick", "balanced", "long")
 LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
-LTX_TRANSITIONS = ("cut", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
+LTX_TRANSITIONS = ("cut", "mixed", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
 LTX_TRANS_FRAMES = {"cut": 0, "fade": 12, "fadeblack": 12, "fadewhite": 8, "smoothleft": 12, "hblur": 12}
 LTX_DRAFT_SIZES = {"square": (384, 384), "vertical": (288, 512), "landscape": (512, 288)}
 BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
@@ -173,6 +176,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
     out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
+    out["ltx_on_stage"] = clean_picture(raw.get("ltx_on_stage"), allow_cover=True)
     raw_spics = raw.get("ltx_section_pics") if isinstance(raw.get("ltx_section_pics"), dict) else {}
     sec_pics: dict[str, str] = {}
     for k, v in raw_spics.items():
@@ -300,6 +304,8 @@ LOOKS: dict[str, dict[str, Any]] = {
     "cover": {"board": {}, "ltx_cutaways": "some", "ltx_pacing": "balanced", "ltx_transition": "cut"},
     "performance": {"board": {"perf": "move", "who": "place"}, "ltx_cutaways": "some", "ltx_pacing": "balanced",
                     "ltx_transition": "cut"},
+    "live": {"board": {"perf": "move", "expr": "heartfelt", "who": "singer"}, "ltx_cutaways": "some", "ltx_pacing": "quick",
+             "ltx_transition": "mixed", "ltx_treatment": "live"},
     "story": {"board": {"perf": "move", "who": "singer"}, "ltx_cutaways": "many", "ltx_pacing": "balanced", "ltx_transition": "cut",
               "ltx_treatment": "story"},
     "dreamy": {"board": {"perf": "sway", "expr": "tender", "mood": ["dreamy"], "light": "golden", "weather": ["mist"]},
@@ -1368,7 +1374,8 @@ def _plan_sung_rhythm(
 def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length: float,
              lines: list[dict[str, Any]] | None = None,
              beats: dict[str, Any] | None = None,
-             chain_overlap: int = 1, total: float | None = None) -> list[dict[str, Any]]:
+             chain_overlap: int = 1, total: float | None = None,
+             drives: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """The parts a video is made in: beat-locked cuts aligned to section downbeats (chorus, bridge, verse, solo,
     outro) and vocal phrase gaps, governed by `ltx_pacing` (quick/balanced/long), `ltx_transition` (zero-drift xfade
     overlaps), and optional per-shot `ltx_overrides`.
@@ -1376,13 +1383,17 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     With `total` (the song's length) a stretch of it, a clip or a preview, is cut out of the whole song's plan, so it
     shows the shots the whole video would have there rather than ones planned for the stretch by itself."""
     if total and (start > 0.01 or length < total - 0.01):
-        whole = ltx_plan(take_id, settings, sections, 0.0, total, lines, beats, chain_overlap)
+        whole = ltx_plan(take_id, settings, sections, 0.0, total, lines, beats, chain_overlap, drives=drives)
         return _stretch_of(whole, settings, start, length, lines or [], chain_overlap)
     base = ltx_prompt(take_id, settings, sections)
     _, cues = parse_cues(settings.get("ltx_prompt") or "", sections)
     lines = lines or []
     downbeats = [float(d) for d in ((beats or {}).get("downbeats") or [])]
     all_beats = [float(b) for b in ((beats or {}).get("beats") or [])]
+    treatment = treatments.get(settings.get("ltx_treatment"))
+    follows = bool(treatment and treatment.get("follows"))
+    if follows:
+        drives = drives or _drives_by_name(sections, end=max(start + length, total or 0.0))
     singer = singer_of(settings.get("ltx_prompt") or "")
     perf, expr, frame = performance_of(settings.get("ltx_prompt") or "")
     who = story_shots_of(settings.get("ltx_prompt") or "")
@@ -1410,6 +1421,13 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             snapped = _snap_to_grid(gap, gap - 0.45, gap + 0.45, downbeats, all_beats) if downbeats else gap
         sec_marks.append({"at": snapped, "new": False, "specific": False, "picture": None, "text": "",
                           "section_cut": True, "major": is_major})
+
+    for before, d in zip(drives or [], (drives or [])[1:]) if follows else ():     # a drop or a lift is a cut
+        at = d["at"]
+        if _inside_line(at, lines) is not None:
+            at = _between_lines(at, lines, at - 1.5, at + 1.5)
+        if start + LTX_MIN_PART <= at <= end - LTX_MIN_PART and _inside_line(at, lines) is None:
+            sec_marks.append({"at": at, "new": False, "specific": False, "picture": None, "text": "", "section_cut": True, "major": True})
 
     # The stretch's own cues; one at or before its start sets how it begins.
     begin = {"at": start, "new": True, "picture": None, "text": ""}
@@ -1460,7 +1478,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         else:
             what = base_clean
             last_what = what
-        bounds = _bounds(c["at"], until, lines, downbeats, all_beats, min_shot=min_shot, max_part=max_part)
+        held = treatments.holds(settings["ltx_treatment"], dynamics.drive_of(drives, c["at"], until), pacing) if follows else None
+        bounds = _bounds(c["at"], until, lines, downbeats, all_beats, min_shot=held[0] if held else min_shot, max_part=held[1] if held else max_part)
         for j in range(len(bounds) - 1):
             pieces.append({"at": bounds[j], "until": bounds[j + 1], "what": what,
                            "cue_new": c["new"] and j == 0, "picture": c["picture"] if j == 0 else None,
@@ -1485,13 +1504,14 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         mid = (pc["at"] + pc["until"]) / 2
         pc["section"] = max([i for i, t in enumerate(section_starts) if t <= mid + 0.01] or [0])
         pc["section_cue"] = section_cues[pc["section"]] if pc["section"] < len(section_cues) else ""
+        pc["drive"] = dynamics.drive_of(drives, pc["at"], pc["until"]) if follows else ""
     overrides = settings.get("ltx_overrides") if isinstance(settings.get("ltx_overrides"), dict) else {}
     edits = place_edits(overrides, pieces)
     chosen = settings.get("ltx_director_cuts") if isinstance(settings.get("ltx_director_cuts"), dict) else {}
     dcuts = {str(i): chosen[k] for i, k in place_edits(chosen, pieces).items()}
     rhythm_seed = int(settings.get("ltx_rhythm_seed") or 0)
-    treatment = treatments.get(settings.get("ltx_treatment"))
-    away, away_hold, singer_hold = _plan_sung_rhythm(
+    away, away_hold, singer_hold = _follow_the_music(pieces, cutaways, rhythm_seed) \
+        if follows and cutaways in ("some", "many") and not dcuts else _plan_sung_rhythm(
         take_id, pieces, full_sections, cutaways,
         pacing=pacing,
         rhythm_seed=rhythm_seed,
@@ -1504,7 +1524,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                                                                         for i, k in edits.items()}, lines, downbeats, all_beats)
         edits = place_edits(overrides, pieces)
     story_rng = random.Random(int(hashlib.sha1(f"{take_id}:story:{rhythm_seed}".encode()).hexdigest()[:12], 16))
-    has_portrait = bool(settings.get("ltx_singer")) or placed_singer(settings)
+    has_portrait = bool(settings.get("ltx_singer")) or placed_singer(settings) or on_stage(settings)
+    nearest = 0 if placed_singer(settings) else 1       # which of the singer's pictures is the closest
     parts: list[dict[str, Any]] = []
     story_new: dict[str, Any] | None = None
     last_section, singer_fresh, singer_chain, story_chain, away_chain = None, True, 0, 0, 0
@@ -1541,15 +1562,18 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             singer_chain = 0 if new else (singer_chain + 1)
             story_chain = 0
             away_chain = 0
-            full = pc["section"] in full_sections
+            full = pc["drive"] != "quiet" if pc["drive"] else pc["section"] in full_sections
             energy = "full" if full else "calm"
             if new:
                 if singer_angle_count > 1:
                     singer_angle_idx = singer_fresh_idx % singer_angle_count
-                singer_fresh_idx += 1
+                    if pc["drive"] and singer_angle_count > 2:      # close where it is quiet, the others in turn elsewhere
+                        others = [k for k in range(singer_angle_count) if k != nearest]
+                        singer_angle_idx = nearest if pc["drive"] == "quiet" else others[singer_fresh_idx % len(others)]
+                singer_fresh_idx += not (pc["drive"] == "quiet")
             prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
-                                   perf, expr, frame, has_portrait=has_portrait,
-                                   how=treatment_move(settings, perf, moves[energy], full))
+                                   perf, drive_face(settings, expr, pc["drive"]), frame, has_portrait=has_portrait,
+                                   how=treatment_move(settings, perf, moves[energy], full, pc["drive"]))
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
@@ -1612,12 +1636,55 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
             custom_prompt = True
         parts.append({"at": pc["at"], "until": pc["until"], "prompt": prompt, "camera": camera, "new": new,
                       "picture": picture if new else None, "sung": sung, "custom_prompt": custom_prompt,
-                      "section_cue": sec_cue, "singer_angle_idx": singer_angle_idx, "edit": edits.get(i),
+                      "section_cue": sec_cue, "drive": pc["drive"], "singer_angle_idx": singer_angle_idx, "edit": edits.get(i),
                       "director_cut": bool(pc["chosen"] and cutaways in ("some", "many")),
                       "custom_hold": ov.get("hold") if isinstance(ov.get("hold"), bool) else None,
                       "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto"})
 
+    if settings.get("ltx_transition") == "mixed":
+        _mix_transitions(parts, take_id, rhythm_seed)
     return _fit_frames(parts, settings, start, chain_overlap)
+
+
+def _mix_transitions(parts: list[dict[str, Any]], take_id: str, rhythm_seed: int) -> None:
+    """Cuts all the way, but for the first shot of each new section: that comes in one of the other ways, picked at
+    random and never the same one twice running."""
+    rng, last = random.Random(int(hashlib.sha1(f"{take_id}:mix:{rhythm_seed}".encode()).hexdigest()[:12], 16)), ""
+    for before, p in zip(parts, parts[1:]):
+        p["way_in"] = "cut"
+        if p["new"] and p["section_cue"] != before["section_cue"]:
+            p["way_in"] = last = rng.choice([w for w in LTX_TRANSITIONS if w not in ("cut", "mixed", last)])
+
+
+def _drives_by_name(sections: list, end: float) -> list[dict[str, Any]]:
+    """How hard a song drives by the names of its sections, where it has not been measured."""
+    out = []
+    for sc, after in zip(sections, [*sections[1:], None]):
+        name = str(sc.get("name", "")).lower()
+        out.append({"at": float(sc["start"]), "until": float(after["start"]) if after else max(end, float(sc["start"]) + 1), "drive":
+                    "fast" if any(w in name for w in ("chorus", "hook", "drop", "solo")) and "pre" not in name else
+                    "quiet" if any(w in name for w in ("intro", "outro", "bridge", "interlude")) else "held"})
+    return out
+
+
+def _follow_the_music(pieces: list[dict[str, Any]], cutaways: str, rhythm_seed: int) -> tuple[set[int], set[int], set[int]]:
+    """Which sung pieces are scenes and which of the singer's carry on with no cut, for a look that follows the music.
+    The singer has about three in four ("some"), or every other ("many"): always where it is quiet, where a section
+    opens and where the music has just changed.  Off a fast stretch, two of their pieces are one long shot."""
+    every, since, away, held = 2 if cutaways == "many" else 4, 1 + int(rhythm_seed or 0) % 2, set(), set()
+    for i, pc in enumerate(pieces):
+        if not pc["sung"]:
+            continue
+        before = pieces[i - 1] if i else None
+        opens = not before or before["section"] != pc["section"] or before["drive"] != pc["drive"]
+        since += 1
+        if since >= every and pc["drive"] != "quiet" and not opens:
+            away.add(i)
+            since = 0
+        elif before and before["sung"] and i - 1 not in away and i - 1 not in held and not opens and pc["drive"] != "fast" \
+                and pc["until"] - before["at"] <= 20:
+            held.add(i)
+    return away, set(), held
 
 
 def _cut_scenes(pieces: list[dict[str, Any]], treatment: str, pacing: str, cameras: dict[int, str | None],
@@ -1626,7 +1693,7 @@ def _cut_scenes(pieces: list[dict[str, Any]], treatment: str, pacing: str, camer
     end of a line; the singer's shots stay whole."""
     out: list[dict[str, Any]] = []
     for i, pc in enumerate(pieces):
-        held = treatments.rhythm(treatment, pacing, pc["section_cue"])
+        held = treatments.rhythm(treatment, pacing, pc["section_cue"], pc.get("drive") or "")
         camera = cameras.get(i) if cameras.get(i) in ("singer", "away", "story") else \
             "away" if pc["away"] else "singer" if pc["sung"] else "story"
         length = pc["until"] - pc["at"]
@@ -1677,7 +1744,6 @@ def _stretch_of(whole: list[dict[str, Any]], settings: dict, start: float, lengt
 def _fit_frames(parts: list[dict[str, Any]], settings: dict, start: float, chain_overlap: int) -> list[dict[str, Any]]:
     """How many frames each shot is, and where it starts hearing the song."""
     trans = settings.get("ltx_transition") if settings.get("ltx_transition") in LTX_TRANSITIONS else "cut"
-    trans_frames = LTX_TRANS_FRAMES.get(trans, 0)
     # Zero-drift frame math: every shot ends on the song's exact timeline. Scene cuts with xfade transitions render
     # `overlap` extra frames ahead of the cut, and chained continuations (new=False) render `chain_overlap` (9 frames
     # = 1+8 = 2 causal VAE latents) overlapping the previous clip's tail so LTX inherits exact object/camera velocity.
@@ -1690,7 +1756,8 @@ def _fit_frames(parts: list[dict[str, Any]], settings: dict, start: float, chain
             overlap = 0
         elif fresh:
             prev_f = parts[idx - 1]["frames"]
-            overlap = min(trans_frames, max(0, prev_f - 12))
+            way = p.get("way_in", "cut") if trans == "mixed" else trans
+            overlap = min(LTX_TRANS_FRAMES.get(way, 0), max(0, prev_f - 12))
         else:
             prev_f = parts[idx - 1]["frames"]
             overlap = chain_ov if (chain_ov > 1 and prev_f >= chain_ov + 12) else 1
@@ -1701,7 +1768,7 @@ def _fit_frames(parts: list[dict[str, Any]], settings: dict, start: float, chain
             overlap = max(0, frames - 12) if fresh else 1
         p["frames"] = frames
         p["overlap"] = overlap
-        p["transition"] = trans if (idx > 0 and fresh and overlap > 1) else "cut"
+        p["transition"] = way if (idx > 0 and fresh and overlap > 1) else "cut"
         p["audio_at"] = start + max(0, made - overlap) / LTX_FPS
         made += p["frames"] - overlap
         p["new"] = fresh
@@ -1794,10 +1861,23 @@ def resolve_picture_spec(take_id: str, spec: Any) -> Path:
     return cover_picture(take_id)
 
 
-def treatment_move(settings: dict, perf: str, k: int, full: bool) -> str:
+def on_stage(settings: dict) -> bool:
+    """Whether the singer's picture shows them on a stage already, for a look that is set on one."""
+    return bool((treatments.get(settings.get("ltx_treatment")) or {}).get("stage") and settings.get("ltx_on_stage")
+                and settings["ltx_on_stage"] == (settings.get("ltx_singer") or "cover"))
+
+
+def drive_face(settings: dict, expr: str, drive: str) -> str:
+    """The singer's expression where a look follows the music, unless another was chosen in the Storyboard."""
+    name = settings.get("ltx_treatment") or ""
+    faces = (treatments.get(name) or {}).get("faces") or {}
+    return faces.get(drive, expr) if name and expr == LOOKS[name]["board"].get("expr") else expr
+
+
+def treatment_move(settings: dict, perf: str, k: int, full: bool, drive: str = "") -> str:
     """The treatment's own way to perform, unless another was chosen in the Storyboard."""
     name = settings.get("ltx_treatment") or ""
-    return treatments.move(name, k, full) if name and perf == LOOKS[name]["board"].get("perf") else ""
+    return treatments.move(name, k, full, drive) if name and perf == LOOKS[name]["board"].get("perf") else ""
 
 
 def angles_for(settings: dict) -> str:
@@ -1805,13 +1885,13 @@ def angles_for(settings: dict) -> str:
     if not settings.get("ltx_treatment"):
         return ""
     place = str((settings.get("ltx_board") or {}).get("place") or "")
-    return f"{settings['ltx_treatment']}:{settings.get('ltx_singer') or ''}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
+    return f"{settings['ltx_treatment']}{'@stage' if on_stage(settings) else ''}:{settings.get('ltx_singer') or ''}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
 
 
 def placed_singer(settings: dict) -> bool:
     """Whether the angles show this singer in this treatment's own world.  In an earlier place of its story they still
     do: only a new story draws them again."""
-    if not (settings.get("ltx_treatment") and settings.get("ltx_singer_angles")):
+    if not (settings.get("ltx_treatment") and settings.get("ltx_singer_angles")) or on_stage(settings):
         return False
     drawn, now = str(settings.get("ltx_angles_for") or ""), angles_for(settings).rsplit(":", 1)[0]
     return now in (drawn, drawn.rsplit(":", 1)[0])

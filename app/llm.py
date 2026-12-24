@@ -686,8 +686,10 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
     elif picture and stars:
         first += (". Only where the attached picture is a drawing and not a photograph, it ends with a comma, 'drawn as ' and the "
                   "art style of the picture, in at most 12 words")
+    asks_stage = bool(treatment.get("stage") and picture and stars and not place)
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
+        + (f"; the music is {treatment['drives'][s['drive']]}" if s.get("drive") else "")
         + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
         for s in sections)
     return "\n".join(x for x in [
@@ -702,12 +704,15 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         ("\nArt styles it could be in. Take the one that suits these words best:\n" + "\n".join(f"- {x}" for x in styles)) if styles else "",
         f"How it feels: {treatment['energy']}",
         f"Never show: {treatment['avoid']}.",
-        f"The attached picture is {picture}. Use it only to say what the singer looks like." if picture else "",
+        (f"The attached picture is {picture}. If it shows them on a stage or performing, that stage is the place: say what it and its light and "
+         "colours are, and take none of the places above. If not, use it only to say what the singer looks like." if asks_stage else
+         f"The attached picture is {picture}. Use it only to say what the singer looks like.") if picture else "",
         f"\nThe sections in order, and what each is for:\n{listing}",
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         + first + ".\n"
         + (f"Second line: 'Singer: ' then {looks or ('the singer in one sentence: face, hair and build, nothing of their clothes, inventing nothing' if treatment.get('wear') else 'the singer in one sentence: visible features and clothes, inventing nothing')}.\n"
            if picture or looks else "Second line: Singer: none\n")
+        + ("Next line: 'On stage: yes' if the attached picture shows the singer on a stage or performing, else 'On stage: no'.\n" if asks_stage else "")
         + (treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
            "Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
            "plain piece of clothing with its colour (such as 'People: the woman with short grey hair in a yellow raincoat'), grown up. "
@@ -777,6 +782,9 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "8. Nobody sings or looks at the camera. No written words, signs, labels or logos."
         + ("\n9. A shot of a thing or a place has nobody in it: do not mention anybody." if stars else ""),
     ] if x)
+
+
+ON_STAGE_RE = re.compile(r"^\s*on stage\s*:\s*['\"]?(yes|no)\b.*(?:\n|\Z)", re.I | re.M)
 
 
 def tidy_storyline(reply: str) -> str:

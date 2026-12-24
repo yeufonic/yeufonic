@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app import animation, artwork, forced_align, jobs, stems, treatments, video
+from app import animation, artwork, dynamics, forced_align, jobs, stems, treatments, video
 
 from conftest import make_take, tone
 
@@ -563,6 +563,89 @@ def test_every_voice_is_separated_for_the_lips_and_a_lead_only_one_is_made_again
     assert asyncio.run(ready())[0] == voices and len(made) == len(timed) == 1       # kept from then on
     lead_only()
     assert asyncio.run(ready())[1]["lines"] == first["lines"] and len(timed) == 2     # failing that, the times it had
+
+
+def test_a_song_is_measured_in_stretches_of_quiet_busy_and_held(tmp_path):
+    rate, rng = 16000, np.random.default_rng(3)
+    t = np.arange(16 * rate) / rate
+    chord = 0.4 * np.sin(2 * np.pi * 220 * t) + 0.3 * np.sin(2 * np.pi * 330 * t)
+    hits = np.repeat(np.exp(-np.linspace(0, 9, rate // 6)).reshape(1, -1), 96, 0).ravel()[:len(t)]
+    hits = np.pad(hits, (0, len(t) - len(hits))) * rng.normal(0, 0.8, len(t))
+    y = np.concatenate([chord * 0.1, chord + 0.3 * hits, chord, chord * 0.1])
+    raw, song = tmp_path / "a.f32", tmp_path / "a.flac"
+    raw.write_bytes(np.clip(y, -1, 1).astype("<f4").tobytes())
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", str(raw), str(song)], check=True)
+    got = dynamics.measured(tmp_path / "kept.json", song)
+    parts = dynamics.stretches(got, [2.0 * k for k in range(1, 32)])
+    assert [p["drive"] for p in parts] == ["quiet", "fast", "held", "quiet"]
+    assert all(abs(p["at"] - k * 16) <= 2 for k, p in enumerate(parts)) and parts[-1]["until"] == pytest.approx(64, abs=0.2)
+    assert dynamics.load(tmp_path / "kept.json", song) == got
+    song.write_bytes(song.read_bytes() + b"0")
+    assert dynamics.load(tmp_path / "kept.json", song) is None        # another recording under the same name
+
+
+def live_plan(take, **change):
+    lines = [{"text": f"line {n}", "start": 4.0 * n + 0.3, "end": 4.0 * n + 3.7} for n in range(30)]
+    sections = [{"name": n, "start": s} for n, s in (("verse 1", 0.0), ("chorus 1", 40.0), ("bridge 1", 80.0), ("chorus 2", 100.0))]
+    drives = [{"at": a, "until": b, "drive": d} for a, b, d in ((0, 24, "quiet"), (24, 80, "fast"), (80, 100, "held"), (100, 144, "fast"))]
+    chosen = animation.clean_settings({**animation.LOOKS["live"], "ltx_board": animation.LOOKS["live"]["board"], "ltx_singer": "u:" + "a" * 16,
+                                       "ltx_singer_angles": ["u:" + c * 16 for c in "bcd"], **change})
+    beats = {"downbeats": [2.0 * k for k in range(73)], "beats": [0.5 * k for k in range(289)]}
+    return animation.ltx_plan(take["id"], chosen, sections, 0.0, 144.0, lines, beats=beats, drives=drives)
+
+
+def test_live_follows_the_music(client, take):
+    plan = live_plan(take)
+    sung = [p for p in plan if p["sung"]]
+    length = lambda parts: sum(p["until"] - p["at"] for p in parts)
+    share = length([p for p in sung if p["camera"] == "singer"]) / length(sung)
+    assert 0.65 <= share <= 0.9
+    assert all(p["camera"] == "singer" and "almost still" in p["prompt"] or "barely swaying" in p["prompt"] for p in sung if p["drive"] == "quiet")
+    mean = {d: np.mean([p["until"] - p["at"] for p in sung if p["drive"] == d]) for d in ("quiet", "held", "fast")}
+    assert mean["quiet"] > mean["fast"] and mean["held"] > mean["fast"] and mean["fast"] < 7.1
+    assert any(abs(p["at"] - 24.0) < 0.3 for p in plan)          # the lift is a cut, though no section changes there
+    assert not any(a["camera"] == b["camera"] == "away" for a, b in zip(sung, sung[1:]))
+    assert max(p["until"] - p["at"] for p in plan if not p["sung"]) <= 5.6
+    assert all(p["camera"] == "singer" for p in live_plan(take, ltx_cutaways="none") if p["sung"])
+
+
+def test_mixed_cuts_but_for_the_way_into_a_section(client, take):
+    plan = live_plan(take)
+    ways = [(p["section_cue"] != before["section_cue"], p["transition"]) for before, p in zip(plan, plan[1:])]
+    into = [w for changes, w in ways if changes]
+    assert len(into) == 3 and "cut" not in into and all(a != b for a, b in zip(into, into[1:]))
+    assert {w for changes, w in ways if not changes} == {"cut"}
+    assert into == [p["transition"] for p in live_plan(take) if p["transition"] != "cut"]        # the same each time it is planned
+    assert {p["transition"] for p in live_plan(take, ltx_transition="hblur")[1:] if p["new"]} == {"hblur"}
+    assert round((plan[-1]["until"]) * 24) == pytest.approx(sum(p["frames"] - p["overlap"] for p in plan), abs=8)
+
+
+@pytest.mark.parametrize("staged", ["yes", "no"])
+def test_a_singer_already_on_a_stage_stays_on_it(client, engine, take, monkeypatch, staged):
+    asked, told = [], []
+
+    async def gemma(owner, prompt, **_):
+        told.append(prompt)
+        if "SHOT" in prompt:
+            return "\n".join(f"SHOT {n}: Close-up of a cymbal shaking" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
+        return f"A brick stage in amber light.\nSinger: a man in a grey coat.\nOn stage: {staged}\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        asked.append((tag.split("-")[0], prompt))
+        return artwork.png_bytes(np.full((16, 16, 4), 200, dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="cover", look="live", format="landscape")
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_on_stage"] == ("cover" if staged == "yes" else "") and "On stage" not in kept["ltx_prompt"]
+    angles = [p for kind, p in asked if kind == "ang"]
+    assert len(angles) == 3 and all(p.startswith("Reframe the exact same scene") == (staged == "yes") for p in angles)
+    assert animation.placed_singer(kept) == (staged == "no")
+    assert not any("PICTURE THESE WORDS:" in p for p in told) and "The music is" in told[-1] and "the music is" in told[0]
+    assert (animation.folder(take["id"]) / "dynamics.json").is_file()
 
 
 def test_two_peoples_hands_close_up_are_not_filmed():
