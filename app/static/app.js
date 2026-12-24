@@ -16056,9 +16056,9 @@ function paintTakes() {
               (take.refined ? t('Refine (R) — This take has Refine settings. Open them') : t('Refine (R) — Clean up render artefacts: squeaks, whistles, shimmer and hiss')) + '"' +
               ' aria-label="' + t('Refine') + '">' + icon('refine') + '</button>'
             : '') +
-          (status === 'done' && take.has_audio && !take.parent_id && State.options.music_video
-            ? '<button class="take-move' + (take.video ? ' lit-video' : '') + '" data-act="music-video"' + id + ' title="' +
-              (take.video ? t('Music video: this take has one. Open it') : t('Music video: make one for this take')) + '"' +
+          // Only once there is one, as with Jam: the panel's Video button is where one is made
+          (State.options.music_video && (take.has_video || take.video)
+            ? '<button class="take-move lit-video" data-act="music-video"' + id + ' title="' + t('Music video: this take has one. Open it') + '"' +
               ' aria-label="' + t('Music video') + '">' + icon('video') + '</button>'
             : '') +
           '<button class="take-move" data-act="details"' + id + ' title="' + t('Details (I) — What this take was made with') + '" aria-label="' + t('Details') + '">' +
@@ -21505,10 +21505,9 @@ function sheetHTML(take) {
       '<span class="sheet-play-measure" aria-hidden="true">' + t('Play') + '</span>' +
       '<span class="sheet-play-measure" aria-hidden="true">' + t('Pause') + '</span></span></button>' : '') +
     (take.has_audio ? '<button type="button" class="sheet-act-btn sheet-jam-btn" data-sheet="jam" title="' + t('Open this take in Jam (J)') + '">' + jamBtnSvg + '<span>' + t('Jam') + '</span></button>' : '') +
-    // for the same takes as the card's own button
     (take.status === 'done' && take.has_audio && !take.parent_id && State.options.music_video
       ? '<button type="button" class="sheet-act-btn sheet-video-btn" data-sheet="music-video" title="' +
-        (take.video ? t('Music video: this take has one. Open it') : t('Music video: make one for this take')) + '">' + icon('video') + '<span>' + t('Video') + '</span></button>' : '') +
+        (take.has_video || take.video ? t('Music video: this take has one. Open it') : t('Music video: make one for this take')) + '">' + icon('video') + '<span>' + t('Video') + '</span></button>' : '') +
     '</div>';
 
   if (kind === 'cover' || isOrig) {

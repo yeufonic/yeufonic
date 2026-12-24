@@ -3044,6 +3044,7 @@ def _attach_stem_sets(takes: list[dict]) -> None:
         take["vocal_parts_ready"] = _vocal_parts_info(take, by_take[take["id"]])["available"]
         vid = animation.full_render_info(take["id"])
         take["video"] = vid["url"] if vid else None
+        take["has_video"] = bool(vid) or animation.has_video(take["id"])
 
 
 def ran_to_cap(take: dict, planned: dict | None = None) -> bool:
@@ -3239,6 +3240,7 @@ def get_take(take_id: str) -> dict:
     take["vocal_parts_ready"] = _vocal_parts_info(take)["available"]
     vid = animation.full_render_info(take_id)
     take["video"] = vid["url"] if vid else None
+    take["has_video"] = bool(vid) or animation.has_video(take["id"])
     take["ran_to_cap"] = ran_to_cap(take)
     take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take)
     take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(

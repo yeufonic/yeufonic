@@ -643,12 +643,15 @@ def test_take_exposes_rendered_full_video_url_for_visualizer(client):
     take = make_take(title="Cinema Track")
     assert client.get(f"/api/takes/{take['id']}").json()["video"] is None
     assert client.get("/api/takes").json()[0]["video"] is None
+    assert client.get("/api/takes").json()[0]["has_video"] is False
 
     # A clip-only render does NOT populate whole-song visualizer video
     d = animation.folder(take["id"])
     d.mkdir(parents=True, exist_ok=True)
     (d / "landscape-clip.mp4").write_bytes(b"clip")
     assert animation.full_render_info(take["id"]) is None
+    # ...but the card's button is there for one of any length
+    assert client.get("/api/takes").json()[0]["has_video"] is client.get(f"/api/takes/{take['id']}").json()["has_video"] is True
 
     # Whole-song render populates `video` URL on both GET /api/takes/{id} and GET /api/takes
     (d / "landscape-full.mp4").write_bytes(b"full-mp4")

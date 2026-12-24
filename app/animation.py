@@ -2180,6 +2180,12 @@ def full_render_info(take_id: str) -> dict[str, Any] | None:
     return {"name": name, "url": f"/api/takes/{take_id}/animation/{name}.mp4?v={v}", "v": v}
 
 
+def has_video(take_id: str) -> bool:
+    """Whether the take has a finished video of any length, for the library's card."""
+    d = folder(take_id)
+    return d.is_dir() and any(RENDER_NAME_RE.match(p.stem) and not p.stem.endswith("-preview") for p in d.glob("*.mp4"))
+
+
 def delete_render(take_id: str, name: str) -> bool:
     if not RENDER_NAME_RE.match(name):
         return False

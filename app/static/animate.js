@@ -997,7 +997,7 @@
     body.querySelectorAll('[data-ver-back]').forEach(function (b) {
       b.addEventListener('click', function () {
         post(base() + '/versions/' + encodeURIComponent(b.dataset.name) + '/' + encodeURIComponent(b.dataset.id) + '/restore')
-          .then(function () { show(b.dataset.name); load(A.takeId); }).catch(failed);
+          .then(function () { show(b.dataset.name); load(A.takeId); if (window.loadTakes) { window.loadTakes(); } }).catch(failed);
       });
     });
     body.querySelectorAll('[data-ver-del]').forEach(function (b) {
@@ -1034,6 +1034,7 @@
         if (A.playing === name) { A.playing = null; }
         A.playingPart = null;
         load(A.takeId);
+        if (window.loadTakes) { window.loadTakes(); }      // the card's video button goes with the last one
       }).catch(failed);
     });
   }
