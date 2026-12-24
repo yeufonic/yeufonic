@@ -112,19 +112,30 @@ def cached_vocal(take_id: str, audio_path: Path) -> Path | None:
         try:
             st = audio_path.stat()
             saved = json.loads(stamp_file.read_text(encoding="utf-8"))
-            if saved.get("stamp") == [int(st.st_size), int(st.st_mtime_ns)]:
+            if saved.get("stamp") == [int(st.st_size), int(st.st_mtime_ns)] and saved.get("model") != LEAD_ONLY:
                 return cached
         except (OSError, ValueError):
             pass
     return None
 
 
+# The karaoke separator keeps one lead voice.  A chorus sung in layers has none: it came out silent, so the singer's
+# lips stopped while the song sang on, and its lines were timed to somewhere else.
+LEAD_ONLY = "roformer_karaoke"
+
+
 def _vocal_model() -> str:
-    """Prefer RoFormer Karaoke (lead vocal only) -> BS-RoFormer -> Demucs for isolating vocals for lip-sync."""
-    for candidate in ("roformer_karaoke", "bs_roformer"):
-        if not stems.missing_roformer_checkpoints(candidate) and jobs._can_separate_on_engine(candidate):
-            return candidate
-    return "htdemucs"
+    """What separates the voices for lip-sync, all of them: BS-RoFormer, or Demucs without it."""
+    ready = not stems.missing_roformer_checkpoints("bs_roformer") and jobs._can_separate_on_engine("bs_roformer")
+    return "bs_roformer" if ready else "htdemucs"
+
+
+def _had_lead_only(take_id: str) -> bool:
+    """Whether the vocal kept for this take is one an earlier version made, with the lead voice alone."""
+    try:
+        return json.loads((animation.folder(take_id) / "vocal.json").read_text(encoding="utf-8")).get("model") == LEAD_ONLY
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 async def lead_vocal(take: dict, staged: Path, job: dict) -> Path | None:
@@ -140,7 +151,9 @@ async def lead_vocal(take: dict, staged: Path, job: dict) -> Path | None:
         return existing
     if job_id in jobs.CANCELLED:
         raise RuntimeError("cancelled")
-    model = _vocal_model()
+    model, again = _vocal_model(), _had_lead_only(take_id)
+    if again:
+        log.warning("animation %s: the vocal kept for take %s has the lead voice alone, so it is separated again", job_id, take_id)
     _tell(job, "Separating the vocal", 0.1)
     dest_dir = animation.folder(take_id) / ".vocal-tmp"
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -155,6 +168,8 @@ async def lead_vocal(take: dict, staged: Path, job: dict) -> Path | None:
                 json.dumps({"stamp": [int(st.st_size), int(st.st_mtime_ns)], "model": model}),
                 encoding="utf-8",
             )
+            if again:       # its words were timed to that one
+                job["time_again"] = True
             log.info("animation %s: isolated vocal with %s (%s)", job_id, model, done.get("device"))
             return final_vocal
     except asyncio.CancelledError:
@@ -173,12 +188,12 @@ async def lyric_sync(take: dict, vocal_path: Path | None, job: dict) -> dict | N
         return None
     audio_path = Path(take["audio_path"])
     cached = forced_align.load_sync(audio_path, words)
-    if cached:
+    if cached and not job.get("time_again"):
         return cached
     if not vocal_path or not vocal_path.is_file():
-        return None
+        return cached
     if not (jobs._engine_can("align") or forced_align.model_downloaded()):
-        return None
+        return cached
     if job["id"] in jobs.CANCELLED:
         raise RuntimeError("cancelled")
     _tell(job, "Timing the words to the voice", 0.5)
@@ -191,8 +206,9 @@ async def lyric_sync(take: dict, vocal_path: Path | None, job: dict) -> dict | N
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001
-        log.warning("animation %s: lyric sync failed (%s), falling back to score timing", job["id"], exc)
-    return None
+        log.warning("animation %s: lyric sync failed (%s), falling back to %s", job["id"], exc,
+                    "the times it had" if cached else "score timing")
+    return cached
 
 
 async def song_beats(take: dict, job: dict) -> dict | None:

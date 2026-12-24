@@ -4,11 +4,12 @@ import asyncio
 import json
 import re
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from app import animation, artwork, forced_align, jobs, treatments, video
+from app import animation, artwork, forced_align, jobs, stems, treatments, video
 
 from conftest import make_take, tone
 
@@ -521,6 +522,47 @@ def test_a_decade_dresses_the_singer_unless_their_clothes_were_described():
     for look in ("sixties", "seventies", "eighties", "nineties", "noughties"):
         for key in ("wear", "look"):        # and not every video in the same things, or filmed the same way
             assert len({treatments.one_of(treatments.TREATMENTS[look][key], p) for p in treatments.TREATMENTS[look]["places"]}) > 2, (look, key)
+
+
+def test_every_voice_is_separated_for_the_lips_and_a_lead_only_one_is_made_again(client, take, monkeypatch, tmp_path):
+    """The lead alone is silent where a chorus is sung in layers."""
+    monkeypatch.setattr(stems, "missing_roformer_checkpoints", lambda model: [])
+    monkeypatch.setattr(jobs, "_can_separate_on_engine", lambda model: True)
+    monkeypatch.setattr(jobs, "_engine_can", lambda what: True)
+    made, timed = [], []
+
+    async def separate(staged, dest, model, want, fmt, work_root):
+        made.append(model)
+        (dest / "v.flac").write_bytes(b"all the voices")
+        return {"stems": {"vocals": str(dest / "v.flac")}}
+
+    async def align(path, words):
+        timed.append(path.read_bytes())
+        if len(timed) > 1:
+            raise RuntimeError("no room")
+        return {"lines": [{"text": "x", "start": 0, "end": 1}], "engine": "mms_fa"}
+
+    monkeypatch.setattr(jobs, "separate_stems", separate)
+    monkeypatch.setattr(jobs, "align_lyrics", align)
+    row = dict(take)
+    audio, folder = Path(row["audio_path"]), animation.folder(take["id"])
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def lead_only():
+        (folder / "vocal.flac").write_bytes(b"one voice")
+        (folder / "vocal.json").write_text(json.dumps({"stamp": [audio.stat().st_size, audio.stat().st_mtime_ns], "model": "roformer_karaoke"}))
+
+    async def ready():
+        job = {"id": "j", "settings": {}}
+        vocal = await video.lead_vocal(row, audio, job)
+        return vocal.read_bytes(), await video.lyric_sync(row, vocal, job)
+
+    lead_only()
+    voices, first = asyncio.run(ready())
+    assert voices == b"all the voices" and made == ["bs_roformer"] and timed == [voices] and first["lines"]
+    assert asyncio.run(ready())[0] == voices and len(made) == len(timed) == 1       # kept from then on
+    lead_only()
+    assert asyncio.run(ready())[1]["lines"] == first["lines"] and len(timed) == 2     # failing that, the times it had
 
 
 def test_two_peoples_hands_close_up_are_not_filmed():
