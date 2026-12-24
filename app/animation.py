@@ -40,6 +40,8 @@ DEFAULTS: dict[str, Any] = {
     # Render quality ("standard": 2-stage with latent upscaler; "large": the same with more pixels; "draft": Stage 1
     # only, at half the size, with saved latents for 1-click upgrade to High Quality).
     "ltx_quality": "standard",
+    # Film grain over the finished video: put on when its shots are joined, so it can be changed after they are made.
+    "ltx_grain": False,
     # Cut pacing ("quick": per-line cuts; "balanced": 2-line musical phrases; "long": sustained takes).
     "ltx_pacing": "balanced",
     # Transition between scenes ("cut", "mixed": cuts, and one of the others into a new section; "fade" dissolve, "fadeblack", "fadewhite" flash, "smoothleft" wipe, "hblur").
@@ -117,6 +119,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out = dict(DEFAULTS)
     out["ltx_prompt"] = str(raw.get("ltx_prompt") or "")[:8000]    # a storyline over a dozen sections runs to 4,000
     out["ltx_enhance"] = raw.get("ltx_enhance") is True
+    out["ltx_grain"] = raw.get("ltx_grain") is True
     out["ltx_auto_shots"] = raw.get("ltx_auto_shots") is not False
     out["ltx_words"] = raw.get("ltx_words") is not False
     out["ltx_vocal_audio"] = raw.get("ltx_vocal_audio") is not False
@@ -2107,9 +2110,9 @@ def render_name(fmt: str, length: str) -> str:
 
 
 def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
-    """The settings a video is made from: its quality (an upgrade changes it) and how the storyline came to be written
-    do not make it out of date."""
-    apart = {"ltx_quality", "ltx_hand", "ltx_board", "ltx_look"}
+    """The settings a video's shots are made from: its quality (an upgrade changes it), its grain (put on when they are
+    joined) and how the storyline came to be written do not make it out of date."""
+    apart = {"ltx_quality", "ltx_grain", "ltx_hand", "ltx_board", "ltx_look"}
     return {k: v for k, v in clean_settings(settings).items() if k not in apart}
 
 
@@ -2119,10 +2122,11 @@ def out_of_date(data: dict[str, Any], current: dict[str, Any]) -> dict[str, bool
     return {"stale": was != now, "new_story": was["ltx_prompt"] != now["ltx_prompt"]}
 
 
-def stale(take_id: str, current: dict[str, Any]) -> dict[str, dict[str, bool]]:
-    """out_of_date for each video of the take with its shots kept, by name."""
-    names = [p.name for p in (folder(take_id) / "parts").glob("*") if RENDER_NAME_RE.match(p.name)]
-    return {name: out_of_date(data, current) for name in names if (data := load_parts_plan(take_id, name))}
+def stale(take_id: str) -> dict[str, dict[str, bool]]:
+    """What the settings as they are now say of each video of the take with its shots kept, by name: whether it is out of
+    date, or has to be put together again."""
+    says = ("stale", "new_story", "complete", "resumable", "behind")
+    return {name: {k: st[k] for k in says} for name, st in all_parts_states(take_id).items()}
 
 
 def renders(take_id: str) -> list[dict[str, Any]]:
@@ -2556,6 +2560,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         })
     total = len(items)
     joined = is_joined(take_id, name, data)
+    regrain = joined and bool(data.get("grained")) != load_settings(take_id)["ltx_grain"]
+    joined = joined and not regrain
     prepared = bool(data.get("prepared"))
     can_upgrade = total > 0 and done_count == total and (plan_q == "draft" or upgrading) and hq_done < total
     return {
@@ -2569,8 +2575,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "total": total,
         "complete": total > 0 and done_count == total and joined,
         "resumable": total > 0 and not (done_count == total and joined),
-        # shots were changed since the video was put together
-        "behind": total > 0 and done_count == total and is_behind(take_id, name, data),
+        # shots were changed since the video was put together, or its grain was
+        "behind": total > 0 and done_count == total and (regrain or is_behind(take_id, name, data)),
         # planned, its scenes drawn, waiting to be looked over before any of it is made
         "prepared": prepared and done_count == 0,
         "notices": data.get("notices") or [],

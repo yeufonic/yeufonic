@@ -660,11 +660,8 @@ class Film:
         self.vocal: Path | None = None
         self._sent: dict[str, str] = {}
         self._n = 0
-        # A video keeps the size it was begun at, and one from before there was grain has none.
+        # A video keeps the size it was begun at.
         state.setdefault("size", list(animation.LTX_SIZES[self.format]))
-        if "grain" not in state:
-            state["grain"] = not any(p.get("done") for p in state.get("parts") or []) \
-                and _realistic(self.settings, _world(self.take_id, self.settings))
 
     @property
     def plan(self) -> list[dict[str, Any]]:
@@ -1244,11 +1241,12 @@ class Film:
         job["active_part"] = None
         out = self.work / "silent.mp4"
         length = float(state["seconds"])
+        grain = animation.load_settings(self.take_id)["ltx_grain"]      # as chosen now, not when its shots were planned
         await asyncio.to_thread(join_clips, [self.dir / p["clip"] for p in self.plan], self.plan,
-                                *animation.FORMATS[self.format], length, out, bool(state.get("grain")), tell)
+                                *animation.FORMATS[self.format], length, out, grain, tell)
         keys = ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced")
         return out, {"start": float(state.get("start") or 0.0), "length": length, "parts": len(self.plan),
-                     "film": uuid.uuid4().hex[:12], "seed": state.get("seed"), "model": "ltx-2.5",
+                     "film": uuid.uuid4().hex[:12], "seed": state.get("seed"), "model": "ltx-2.5", "grain": grain,
                      "quality": jobs.video_quality(state.get("quality")), "transition": state.get("transition") or "cut",
                      "beat_locked": bool(state.get("beat_locked")), "enhanced": bool(self.settings.get("ltx_enhance")),
                      "vocal_isolated": bool(state.get("vocal_isolated")), "sync_source": state.get("sync_source") or "none",
@@ -1385,11 +1383,11 @@ def _mark_joined(take_id: str, name: str, state: dict[str, Any]) -> None:
         state.pop("film", None)
 
 
-def joined(take_id: str, name: str, film: str) -> None:
+def joined(take_id: str, name: str, made: dict[str, Any]) -> None:
     """The video on disk is these shots: said in the plan once the file is in place, so a stop before that joins again."""
     state = animation.load_parts_plan(take_id, name)
     if state:
-        state["film"] = film
+        state.update(film=made["film"], grained=bool(made.get("grain")))
         state.pop("film_was", None)
         animation.save_parts_plan(take_id, name, state)
 

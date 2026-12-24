@@ -3965,7 +3965,7 @@ def put_animation_settings(take_id: str, body: dict[str, Any], story: bool = Fal
     """`story`: the story's pieces (ltx_board) were changed, so the text the video follows is written again from them."""
     take = _animation_take(take_id)
     saved = animation.save_settings(take_id, video.with_story_text(take, body) if story else body)
-    return {"settings": saved, "stale": animation.stale(take_id, saved)}
+    return {"settings": saved, "stale": animation.stale(take_id)}
 
 
 class StorylineIn(BaseModel):

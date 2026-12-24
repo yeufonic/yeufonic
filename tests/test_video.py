@@ -976,7 +976,7 @@ def test_a_video_keeps_the_size_it_was_begun_at():
         return video.Film(dict(job), take, Path("a.wav"), Path("."), "landscape-full", state)
 
     new, begun = film(parts=[{"done": False}]).state, film(parts=[{"done": True}, {"done": False}]).state
-    assert new["size"] == begun["size"] == [1024, 576] and new["grain"] is True and begun["grain"] is False
+    assert new["size"] == begun["size"] == [1024, 576]
 
     def chosen(quality, asked=None, done=False):
         animation.save_settings(take["id"], settings(ltx_quality=quality))
@@ -998,7 +998,25 @@ def test_the_best_quality_is_timed_apart(monkeypatch):
     assert animation.shot_seconds_known("large") == 140 and animation.shot_seconds_known("standard") == 100
 
 
-def test_real_skin_and_grain_are_for_looks_that_are_photographs():
+def test_grain_is_asked_for_and_put_on_without_making_a_shot_again(client, engine, take, monkeypatch):
+    asked, join = [], video.join_clips
+    monkeypatch.setattr(video, "join_clips", lambda *a: (asked.append(a[6]), join(*a)))
+    run(client, take, settings=settings(ltx_treatment="party"))
+    assert asked == [False] and shots(take)["complete"]
+
+    def choose(on):
+        got = client.put(f"/api/takes/{take['id']}/animation/settings", json=settings(ltx_treatment="party", ltx_grain=on)).json()
+        return got["stale"]["square-full"]
+
+    assert choose(True) == {"stale": False, "new_story": False, "complete": False, "resumable": True, "behind": True}
+    assert choose(False)["complete"] and choose(True)["behind"]      # changed back, there is nothing to do
+    made = len(engine.graphs)
+    run(client, take, resume=True)
+    assert asked == [False, True] and len(engine.graphs) == made and shots(take)["complete"]
+    assert choose(False)["behind"]
+
+
+def test_real_skin_is_for_looks_that_are_photographs():
     world = {"place": "A harbour at night", "looks": "", "who": "place", "people": ""}
     drawn = {**world, "place": "A harbour at night, drawn as a watercolour illustration"}
     for name, real in (("party", True), ("live", True), ("nineties", True), ("animation", False), ("anime", False), ("tiny", False), ("", False)):

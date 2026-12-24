@@ -261,8 +261,13 @@
         if (story && settings && !settings.ltx_hand) { settings.ltx_prompt = r.settings.ltx_prompt; }
         if (!A.data || A.takeId !== takeId) { return; }
         A.data.settings = r.settings;
-        Object.keys(r.stale || {}).forEach(function (n) { if ((A.data.parts || {})[n]) { Object.assign(A.data.parts[n], r.stale[n]); } });
+        var turned = false;
+        Object.keys(r.stale || {}).forEach(function (n) {
+          var ps = (A.data.parts || {})[n], was = ps && ps.behind;
+          if (ps) { Object.assign(ps, r.stale[n]); turned = turned || ps.behind !== was; }
+        });
         if (!A.unsaved) { A.edited = false; }
+        if (turned) { repaint(); return; }
         paintSteps();
         repaintFoot();
       })
@@ -600,6 +605,7 @@
     if (!inst && s.ltx_vocal_audio === false) { out.push(['ltx_vocal_audio', t('Isolated vocal: off')]); }
     if (!inst && s.ltx_words === false) { out.push(['ltx_words', t('Sung words: off')]); }
     if (s.ltx_auto_shots === false) { out.push(['ltx_auto_shots', t('A different scene in every shot: off')]); }
+    if (s.ltx_grain) { out.push(['ltx_grain', t('Film grain: on')]); }
     if (s.ltx_enhance) { out.push(['ltx_enhance', t('Prompt enhancer: on')]); }
     if (s.ltx_rhythm_seed) { out.push(['ltx_rhythm_seed', t('Shuffled cuts')]); }
     if (shots) { out.push(['ltx_overrides', tn(shots, '{n} shot set by hand', '{n} shots set by hand')]); }
@@ -859,6 +865,10 @@
       html += '<p class="art-hint">' + esc(t('More detail, in faces above all. It takes longer.')) +
         (d.best_fits ? '' : ' ' + esc(t('It needs a graphics card with 16 GB, and this one may not have enough memory.'))) + '</p>';
     }
+    if ('ltx_grain' in (d.defaults || {})) {
+      html += toggle('data-anim-grain', t('Film grain'), t('A light grain over the whole video, like film.'), s.ltx_grain) +
+        (s.ltx_grain ? '<p class="art-hint">' + esc(t('The file is several times larger, and the video takes longer to make.')) + '</p>' : '');
+    }
     html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' + seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>';
     if (!d.is_instrumental) {
       html += '<div class="art-field"><label>' + esc(t('Scenes without the singer')) + '</label>' +
@@ -970,6 +980,8 @@
     });
     var autoShotsBox = body.querySelector('[data-anim-autoshots]');
     if (autoShotsBox) { autoShotsBox.addEventListener('change', function () { A.settings.ltx_auto_shots = autoShotsBox.checked; saveSoon(); repaint(); }); }
+    var grainBox = body.querySelector('[data-anim-grain]');
+    if (grainBox) { grainBox.addEventListener('change', function () { A.settings.ltx_grain = grainBox.checked; saveSoon(); repaint(); }); }
     var enhanceBox = body.querySelector('[data-anim-enhance]');
     if (enhanceBox) { enhanceBox.addEventListener('change', function () { A.settings.ltx_enhance = enhanceBox.checked; saveSoon(); refreshEstimate(); repaint(); }); }
     var vocalBox = body.querySelector('[data-anim-vocal]');

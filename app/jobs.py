@@ -2731,7 +2731,7 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
         "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
         "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],
         "made": time.time(), "engine": made}), encoding="utf-8")
-    video.joined(take_id, name, made["film"])
+    video.joined(take_id, name, made)
     if get_setting("storage.video_checkpoints", "keep") == "remove" and made["quality"] == "standard" and not job["preview"]:
         animation.delete_parts(take_id, name)
     log.info("Animated '%s' (%s) in %s", take["title"] or take_id, name, took(time.time() - started))
