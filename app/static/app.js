@@ -21489,7 +21489,8 @@ function sheetHTML(take) {
   }
   var isOrig = kind === 'recording';
   var main = isOrig ? t('Mastering Rack')
-    : (busy ? t('Open') : (take.status === 'planned' || (hasScore && !take.has_audio) ? t('Review the plan and render') : t('Edit and render again')));
+    : (busy ? t('Open') : (take.status === 'planned' || (hasScore && !take.has_audio) ? t('Review the plan and render') : t('Edit')));
+  var mainTip = main === t('Edit') ? t('Edit and render again') : main;
   var mainAct = isOrig ? 'mastering' : (take.status === 'planned' ? 'score' : 'edit');
   var sheetAudio = $('audio');
   var isPlayingThis = Boolean(State.playing === take.id && sheetAudio && !sheetAudio.paused && !sheetAudio.ended);
@@ -21498,12 +21499,16 @@ function sheetHTML(take) {
     : '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>';
   var jamBtnSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>';
   html += '<div class="acts"><button type="button" class="primary tone-' + kind + '" data-sheet="' +
-    mainAct + '" title="' + esc(main) + '">' + main + '</button>' +
+    mainAct + '" title="' + esc(mainTip) + '">' + main + '</button>' +
     (take.has_audio ? '<button type="button" class="sheet-act-btn sheet-play-btn' + (isPlayingThis ? ' is-playing' : '') + '" data-sheet="play">' + playBtnSvg +
       '<span class="sheet-play-label"><span class="sheet-play-text">' + (isPlayingThis ? t('Pause') : t('Play')) + '</span>' +
       '<span class="sheet-play-measure" aria-hidden="true">' + t('Play') + '</span>' +
       '<span class="sheet-play-measure" aria-hidden="true">' + t('Pause') + '</span></span></button>' : '') +
     (take.has_audio ? '<button type="button" class="sheet-act-btn sheet-jam-btn" data-sheet="jam" title="' + t('Open this take in Jam (J)') + '">' + jamBtnSvg + '<span>' + t('Jam') + '</span></button>' : '') +
+    // for the same takes as the card's own button
+    (take.status === 'done' && take.has_audio && !take.parent_id && State.options.music_video
+      ? '<button type="button" class="sheet-act-btn sheet-video-btn" data-sheet="music-video" title="' +
+        (take.video ? t('Music video: this take has one. Open it') : t('Music video: make one for this take')) + '">' + icon('video') + '<span>' + t('Video') + '</span></button>' : '') +
     '</div>';
 
   if (kind === 'cover' || isOrig) {
@@ -22967,6 +22972,7 @@ function wireEditor() {
     var act = button.dataset.sheet;
     if (act === 'play' && take) { togglePlay(take.id); setTimeout(paintSheet, 300); return; }
     if (act === 'jam' && take && window.Jam) { window.Jam.openFromTake(take); return; }
+    if (act === 'music-video' && take) { openTakeAnimate(take.id); return; }
     if (act === 'mastering' && take && window.Rack) { hearForRack(take); selectTake(take); window.Rack.openForTake(take); return; }
     if (act === 'master-original' && take && take.source_id) { masterOriginalOf(take.source_id); return; }
     openEditor(act === 'edit' ? 'song' : act);
