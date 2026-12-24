@@ -934,8 +934,8 @@ def test_the_log_names_the_klein_that_draws_the_scenes(monkeypatch):
         assert video.still_painter() == name
 
 
-def test_a_video_keeps_the_size_it_was_begun_at(monkeypatch):
-    """New shots are drawn larger; one made again in an older video is the size of those around it, and gets no grain."""
+def test_a_video_keeps_the_size_it_was_begun_at():
+    """The best quality is a larger size, the video's own once a shot of it is made; until then the choice is open."""
     take = make_take(title="Harbour lights")
     job = {"settings": settings(ltx_treatment="party"), "format": "landscape"}
 
@@ -943,16 +943,26 @@ def test_a_video_keeps_the_size_it_was_begun_at(monkeypatch):
         return video.Film(dict(job), take, Path("a.wav"), Path("."), "landscape-full", state)
 
     new, begun = film(parts=[{"done": False}]).state, film(parts=[{"done": True}, {"done": False}]).state
-    assert new["size"] == [1280, 704] and new["grain"] is True
-    assert begun["size"] == [1024, 576] and begun["grain"] is False
-    assert film(parts=[{"done": True}], size=[1280, 704], grain=True).state["size"] == [1280, 704]
-    # a card known to have less memory than it needs keeps to the size there was
-    monkeypatch.setattr(jobs.ENGINE, "stats", {"devices": [{"vram_total": 12 * 1024 ** 3}]})
-    assert film(parts=[{"done": False}]).state["size"] == [1024, 576]
-    monkeypatch.setattr(animation, "get_setting", lambda key, *_: {"avg_video_standard_seconds": "100"}.get(key))
-    assert animation.shot_seconds_known("standard") == 100
-    monkeypatch.setattr(jobs.ENGINE, "stats", {"devices": [{"vram_total": 16 * 1024 ** 3}]})
-    assert film(parts=[{"done": False}]).state["size"] == [1280, 704] and 150 < animation.shot_seconds_known("standard") < 160
+    assert new["size"] == begun["size"] == [1024, 576] and new["grain"] is True and begun["grain"] is False
+
+    def chosen(quality, asked=None, done=False):
+        animation.save_settings(take["id"], settings(ltx_quality=quality))
+        data = {"prepared": True, "format": "landscape", "quality": "standard", "size": [1024, 576], "parts": [{"done": done}]}
+        animation.quality_as_chosen(take["id"], data, asked)
+        return data["quality"], data["size"]
+
+    assert chosen("large") == ("standard", [1280, 704]) and chosen("standard") == ("standard", [1024, 576])
+    assert chosen("draft") == ("draft", [1024, 576]) and chosen("draft", "standard") == ("standard", [1024, 576])
+    assert chosen("standard", "large") == ("standard", [1280, 704])
+    assert chosen("large", done=True) == ("standard", [1024, 576])
+
+
+def test_the_best_quality_is_timed_apart(monkeypatch):
+    known = {"avg_video_standard_seconds": "100"}
+    monkeypatch.setattr(animation, "get_setting", lambda key, *_: known.get(key))
+    assert animation.shot_seconds_known("standard") == 100 and 150 < animation.shot_seconds_known("large") < 160
+    known["avg_video_standard_large_seconds"] = "140"
+    assert animation.shot_seconds_known("large") == 140 and animation.shot_seconds_known("standard") == 100
 
 
 def test_real_skin_and_grain_are_for_looks_that_are_photographs():

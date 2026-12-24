@@ -620,9 +620,8 @@ def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]
 
 # ------------------------------------------------------------------------------------------------ one video
 
-def draws_large() -> bool:
-    """Whether the graphics card has the memory for the larger clips: 16 GB does, and one known to have less keeps to the
-    size there was before."""
+def fits_large() -> bool:
+    """Whether the graphics card has the memory for the best quality, as far as is known: 16 GB does."""
     total = (jobs.ENGINE.gpu() or {}).get("vram_total")
     return not jobs.ENGINE.shares_memory and (not total or total >= 15 * 10 ** 9)
 
@@ -642,10 +641,11 @@ class Film:
         self.vocal: Path | None = None
         self._sent: dict[str, str] = {}
         self._n = 0
-        if "size" not in state:
-            begun = any(p.get("done") for p in state.get("parts") or [])
-            state["size"] = list((animation.LTX_SIZES if not begun and draws_large() else animation.LTX_SIZES_BEFORE)[self.format])
-            state["grain"] = not begun and _realistic(self.settings, _world(self.take_id, self.settings))
+        # A video keeps the size it was begun at, and one from before there was grain has none.
+        state.setdefault("size", list(animation.LTX_SIZES[self.format]))
+        if "grain" not in state:
+            state["grain"] = not any(p.get("done") for p in state.get("parts") or []) \
+                and _realistic(self.settings, _world(self.take_id, self.settings))
 
     @property
     def plan(self) -> list[dict[str, Any]]:
@@ -1093,9 +1093,9 @@ class Film:
         job.update(parts_done=n, parts=of, active_part=i)
         result = await self._run(graph, n, of)
         await self._keep(i, result, quality, seconds, keeps_latent and not latent)
-        if n or animation.shot_seconds_known("upgrade" if latent else quality) is None:   # the first loads the model
-            large = "_large" if tuple(self.state["size"]) == animation.LTX_SIZES[self.format] else ""
-            bump_average(f"video_{'upgrade' if latent else quality}{large}", (time.time() - began) * 10 / seconds)
+        kind = "upgrade" if latent else "large" if quality == "standard" and animation.is_large(self.state) else quality
+        if n or animation.shot_seconds_known(kind) is None:   # the first loads the model
+            bump_average(f"video_{'standard_large' if kind == 'large' else kind}", (time.time() - began) * 10 / seconds)
         if no_singer_yet:
             await self._keep_singer(i, seconds)
 
@@ -1319,7 +1319,9 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
                               drives=song.drives)
     state = {
         "version": 2, "name": name, "format": job["format"], "length": "preview" if job["preview"] else job["length"],
-        "quality": quality, "transition": settings.get("ltx_transition") or "cut", "pacing": settings.get("ltx_pacing"),
+        "quality": quality, "size": list(animation.ltx_sizes_for(
+            job["format"], "large" if settings.get("ltx_quality") == "large" else "standard")),
+        "transition": settings.get("ltx_transition") or "cut", "pacing": settings.get("ltx_pacing"),
         "start": start, "seconds": length, "seed": seed, "stamp": animation.picture_stamp(take_id), "film": None,
         "vocal_isolated": bool(vocal), "beat_locked": bool(beats and (beats.get("downbeats") or beats.get("beats"))),
         "sync_source": song.sync_source, "settings": settings, "notices": list(job.get("notices") or []),

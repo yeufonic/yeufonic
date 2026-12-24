@@ -271,11 +271,12 @@ def test_ltx_graph_in_standard_draft_and_upgrade_modes():
     assert std["40"]["inputs"]["samples"] == ["38", 0] and std["42"]["inputs"]["video_latent"] == ["41", 0]
     assert std["48"]["inputs"]["samples"] == ["47", 0] and std["30"]["inputs"]["width"] == 384
 
-    assert animation.ltx_sizes_for("square", "draft") == (480, 480)
-    assert animation.ltx_sizes_for("landscape", "draft") == (640, 352)
-    assert animation.ltx_sizes_for("vertical", "draft") == (352, 640)
-    assert animation.ltx_sizes_for("landscape", "draft", [1024, 576]) == (512, 288)
-    assert all(n % 64 == 0 for size in animation.LTX_SIZES.values() for n in size)
+    assert animation.ltx_sizes_for("square", "draft") == (384, 384)
+    assert animation.ltx_sizes_for("landscape", "draft") == (512, 288)
+    assert animation.ltx_sizes_for("vertical", "draft") == (288, 512)
+    assert animation.ltx_sizes_for("landscape", "large") == (1280, 704)
+    assert animation.ltx_sizes_for("landscape", "standard", [1280, 704]) == (1280, 704)
+    assert all(n % 64 == 0 for sizes in (animation.LTX_SIZES, animation.LTX_SIZES_LARGE) for size in sizes.values() for n in size)
     assert animation.clean_settings({"ltx_quality": "fast"})["ltx_quality"] == "draft"
 
     draft = animation.ltx_graph("start.png", "a.wav", "prompt", 384, 384, 121, 7, "clip", quality="draft",

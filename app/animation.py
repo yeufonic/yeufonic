@@ -37,8 +37,8 @@ DEFAULTS: dict[str, Any] = {
     # Feed the isolated vocal stem into LTX on singer shots so drums/guitars do not blur lip-sync (full mix is
     # still muxed into the finished video).
     "ltx_vocal_audio": True,
-    # Render quality ("standard": 768p 2-stage with latent upscaler; "draft": 384p Stage 1 only with saved latents
-    # for 1-click upgrade to High Quality).
+    # Render quality ("standard": 2-stage with latent upscaler; "large": the same with more pixels; "draft": Stage 1
+    # only, at half the size, with saved latents for 1-click upgrade to High Quality).
     "ltx_quality": "standard",
     # Cut pacing ("quick": per-line cuts; "balanced": 2-line musical phrases; "long": sustained takes).
     "ltx_pacing": "balanced",
@@ -84,7 +84,7 @@ EXPRESSIONS = ("neutral", "heartfelt", "tender", "wistful", "joyful", "playful",
 FRAMINGS = ("close", "waist", "mixed")
 STORY_WHO = ("place", "singer", "people")
 CUTAWAYS = ("none", "some", "many", "all")
-LTX_QUALITIES = ("draft", "standard")
+LTX_QUALITIES = ("draft", "standard", "large")
 LTX_PACINGS = ("quick", "balanced", "long")
 LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
 LTX_TRANSITIONS = ("cut", "mixed", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
@@ -1006,10 +1006,9 @@ LTX_FILES = {
     "upscaler": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
 }
 # What LTX draws for each format (a half-size pass, then the x2 upscaler), scaled up and cut to FORMATS afterwards.
-# Each half has to divide by 32, so 1280 goes with 704.
-LTX_SIZES = {"square": (960, 960), "vertical": (704, 1280), "landscape": (1280, 704)}
-# ...and what it drew before: a video begun at that size stays at it, whatever is made again in it
-LTX_SIZES_BEFORE = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
+LTX_SIZES = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
+# ...and in the best quality.  Each half has to divide by 32, so 1280 goes with 704.
+LTX_SIZES_LARGE = {"square": (960, 960), "vertical": (704, 1280), "landscape": (1280, 704)}
 LTX_FPS = 24
 LTX_CHAIN_OVERLAP = 9     # 1 + 8 frames (2 causal VAE latent chunks = 0.375 s) to preserve velocity across chained holds
 
@@ -1971,8 +1970,9 @@ def ltx_batch_encode_graph(items: list[tuple[str, str]]) -> dict[str, Any]:
 
 
 def ltx_sizes_for(fmt: str, quality: str = "standard", size: Any = None) -> tuple[int, int]:
-    """What LTX draws at: the video's own `size`, else the format's; a draft is half of that, its first pass alone."""
-    w, h = size or LTX_SIZES[fmt]
+    """What LTX draws at: the video's own `size`, else the one for this quality; a draft is half of that, its first pass
+    alone."""
+    w, h = size or (LTX_SIZES_LARGE if quality == "large" else LTX_SIZES)[fmt]
     return (w // 2, h // 2) if quality in ("draft", "fast") else (w, h)
 
 
@@ -2480,10 +2480,13 @@ def picture_key(part: dict[str, Any]) -> str:
 
 
 def quality_as_chosen(take_id: str, data: dict[str, Any], quality: str | None = None) -> None:
-    """Scenes drawn and waiting are made in the quality asked for with them (Guided's is always high), else the one
+    """Scenes drawn and waiting are made in the quality asked for with them (Guided's is never a draft), else the one
     chosen now, not the one there was when they were planned."""
     if data.get("prepared") and not any(p.get("done") for p in data.get("parts") or []):
-        data["quality"] = quality or load_settings(take_id)["ltx_quality"]
+        chosen = quality or load_settings(take_id)["ltx_quality"]
+        # the best quality is the high one with more pixels: its size is the video's, its shots are "standard"
+        data["quality"] = "draft" if chosen == "draft" else "standard"
+        data["size"] = list(ltx_sizes_for(data.get("format") or "landscape", "large" if chosen == "large" else "standard"))
         for p in data["parts"]:
             p["quality"] = data["quality"]
 
@@ -2565,8 +2568,10 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "prepared": prepared and done_count == 0,
         "notices": data.get("notices") or [],
         "can_upgrade": can_upgrade,
-        "left": estimate_ltx([p for p, it in zip(data["parts"], items) if not it["done"]], plan_q),
-        "left_standard": estimate_ltx(data["parts"], "standard") if prepared and done_count == 0 else None,
+        "left": estimate_ltx([p for p, it in zip(data["parts"], items) if not it["done"]],
+                             "large" if plan_q == "standard" and is_large(data) else plan_q),
+        # before any of it is made the quality can still be changed
+        "left_at": {q: estimate_ltx(data["parts"], q) for q in LTX_QUALITIES} if prepared and done_count == 0 else None,
         "upgrade_left": estimate_ltx([p for p, it in zip(data["parts"], items) if it["quality"] != "standard"], "upgrade")
         if can_upgrade else None,
         "upgrading": upgrading,
@@ -2595,21 +2600,25 @@ def all_parts_states(take_id: str) -> dict[str, dict[str, Any]]:
     return out
 
 
+def is_large(data: dict[str, Any]) -> bool:
+    """Whether a video is made at the best quality's size."""
+    return tuple(data.get("size") or ()) == LTX_SIZES_LARGE.get(data.get("format") or "")
+
+
 def shot_seconds_known(quality: str) -> float | None:
-    """How long this computer takes to make ten seconds of video at this quality ("draft", "standard" or "upgrade"), from
-    the shots made so far; None before the first.  Until one has been made at the larger size, from the smaller ones by
-    how many more pixels it has."""
+    """How long this computer takes to make ten seconds of video at this quality ("draft", "standard", "large" or
+    "upgrade"), from the shots made so far; None before the first.  Until one has been made in the best quality, from
+    the high-quality ones by how many more pixels it has."""
     def kept(key: str) -> float:
         try:
             return float(get_setting(f"avg_video_{key}_seconds") or 0)
         except (TypeError, ValueError):
             return 0.0
 
-    (w, h), (w0, h0) = LTX_SIZES["landscape"], LTX_SIZES_BEFORE["landscape"]
-    from .video import draws_large      # it imports this module
-    if not draws_large():
-        return kept(quality) or None
-    return kept(f"{quality}_large") or kept(quality) * (w * h) / (w0 * h0) or None
+    if quality == "large":
+        (w, h), (w0, h0) = LTX_SIZES_LARGE["landscape"], LTX_SIZES["landscape"]
+        return kept("standard_large") or kept("standard") * (w * h) / (w0 * h0) or None
+    return kept(quality) or None
 
 
 def estimate_ltx(plan: list[dict[str, Any]], quality: str = "standard") -> dict[str, Any]:

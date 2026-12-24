@@ -22,7 +22,7 @@
   }
 
   var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
-  var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality']];
+  var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality'], ['large', 'Best quality']];
   var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
   var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
   var LTX_TRANSITIONS = [['cut', 'Cut'], ['mixed', 'Mixed'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
@@ -593,7 +593,7 @@
   // Everything set in Full control or the Storyboard that is not as usual: [key, what to call it]
   function changedList() {
     var s = A.settings, out = [], inst = A.data.is_instrumental, shots = Object.keys(s.ltx_overrides || {}).length, pics = Object.keys(s.ltx_section_pics || {}).length;
-    if (s.ltx_quality !== usual('ltx_quality') && !(guided() && A.data.render_quality)) { out.push(['ltx_quality', t('Quality') + ': ' + named(LTX_QUALITIES, s.ltx_quality)]); }
+    if (s.ltx_quality !== usual('ltx_quality') && !(s.ltx_quality === 'draft' && guided() && A.data.render_quality)) { out.push(['ltx_quality', t('Quality') + ': ' + named(LTX_QUALITIES, s.ltx_quality)]); }
     if (s.ltx_pacing !== usual('ltx_pacing')) { out.push(['ltx_pacing', t('Pacing') + ': ' + named(LTX_PACINGS, s.ltx_pacing)]); }
     if (!inst && s.ltx_cutaways !== 'all' && s.ltx_cutaways !== usual('ltx_cutaways')) { out.push(['ltx_cutaways', t('Scenes without the singer') + ': ' + named(LTX_CUTAWAYS, s.ltx_cutaways)]); }
     if (s.ltx_transition !== usual('ltx_transition')) { out.push(['ltx_transition', t('Between scenes') + ': ' + named(LTX_TRANSITIONS, s.ltx_transition)]); }
@@ -795,9 +795,7 @@
         { main: ['draw', t('Draw the scenes')], side: side, say: kept };
     }
     if (step === 'scenes') {
-      time = about(ps.left);
-      // always in high quality: a draft is for Full control
-      if (A.data.render_quality) { time = about(ps.left_standard); }
+      time = about(leftOf(ps));
       var make = ['resume', ps.quality === 'draft' && !A.data.render_quality ? t('Make a draft') : t('Make the video')];
       var say = time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : '';
       return f.old ? { main: ['draw', t('Draw them again')], side: ['resume', t('Use them anyway')], say: say } :
@@ -848,10 +846,13 @@
           (extras.length ? '<span class="anim-board-extras">' + esc(extras.join(' · ')) + '</span>' : '') + '</div>' +
         '<button type="button" class="ghost anim-board-btn" data-anim-board>' + esc(t('Storyboard')) + '</button>' +
       '</div>';
-    var curQ = (s.ltx_quality === 'fast' || s.ltx_quality === 'draft') ? 'draft' : 'standard';
-    html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' + seg('ltx_quality', LTX_QUALITIES, curQ) + '</div>';
+    var curQ = s.ltx_quality || 'standard';
+    html += '<div class="art-field"><label>' + esc(t('Quality')) + '</label>' + seg('ltx_quality', d.best_quality ? LTX_QUALITIES : LTX_QUALITIES.slice(0, 2), curQ) + '</div>';
     if (curQ === 'draft') {
       html += '<p class="art-hint">' + esc(t('Small and quick, to judge the shots. Change any, then finish the same video in high quality.')) + '</p>';
+    } else if (curQ === 'large') {
+      html += '<p class="art-hint">' + esc(t('More detail, in faces above all. It takes longer.')) +
+        (d.best_fits ? '' : ' ' + esc(t('It needs a graphics card with 16 GB, and this one may not have enough memory.'))) + '</p>';
     }
     html += '<div class="art-field"><label>' + esc(t('Pacing')) + '</label>' + seg('ltx_pacing', LTX_PACINGS, s.ltx_pacing || 'balanced') + '</div>';
     if (!d.is_instrumental) {
@@ -1111,6 +1112,11 @@
     return est && est.seconds_low != null ? fmtDurationRange(est.seconds_low, est.seconds_high) : '';
   }
 
+  // The quality waiting scenes are made in: the one chosen, but a draft is for Full control
+  function madeAt() { return guided() && A.settings.ltx_quality === 'draft' ? 'standard' : A.settings.ltx_quality; }
+
+  function leftOf(ps) { return (ps.left_at && ps.left_at[madeAt()]) || ps.left; }
+
   // The video whose shots are on the stage, for the foot to say what comes next for it
   function filmShown() {
     var ps = activePartsState();
@@ -1126,7 +1132,7 @@
     if (!ps || A.playingVersion) { return ''; }
     var off = can ? '' : ' disabled', time;
     if (ps.prepared) {
-      time = about(ps.left);
+      time = about(leftOf(ps));
       return banner(time ? t('{n} shots, about {time}', { n: ps.total, time: time }) : tn(ps.total, '{n} shot', '{n} shots'),
         '<button type="button" class="primary small" data-anim-act="resume"' + off + '>' + esc(t('Looks good')) + '</button>');
     }
@@ -1254,7 +1260,7 @@
     if (!s || !ps) { return; }
     var clip = ps.length === 'clip';
     A.playingPart = null;
-    send('/render', { preview: ps.length === 'preview', resume: true, quality: guided() ? 'standard' : null, format: ps.format, length: clip ? 'clip' : 'full',
+    send('/render', { preview: ps.length === 'preview', resume: true, quality: guided() ? madeAt() : null, format: ps.format, length: clip ? 'clip' : 'full',
       clip_seconds: clip ? Math.max(5, Math.round(ps.seconds)) : 30, start: clip ? ps.start : null });
   }
 
