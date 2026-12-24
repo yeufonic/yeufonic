@@ -598,7 +598,8 @@ SETTINGS_SPEC: list[dict] = [
         "help": "Which model draws on this PC. The FLUX.2 9B is higher quality, for graphics cards with more video "
                 "memory; FLUX 3 klein letters well and suits a 12 GB card or larger (both added by hand: see the "
                 "guide); FIBO 2.0 draws closest to a photograph, needs a 16 GB card and is an install option for "
-                "non-commercial use only.",
+                "non-commercial use only. Music videos draw the singer and the scenes with FLUX.2 klein where it is "
+                "installed, the 9B before the 4B, whichever is chosen here.",
         "requires": {"pictures": "possible", "art.drawer": ["auto", "local"]},
         "requires_note": "Only for pictures drawn on this PC: choose This PC under Take pictures: drawn by.",
     },

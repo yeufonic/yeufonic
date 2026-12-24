@@ -446,6 +446,15 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
 STILL_SIZES = {"square": (1024, 1024), "landscape": (1152, 640), "vertical": (640, 1152)}
 
 
+def still_painter() -> str:
+    """Which model `draw_still` draws with, by name: FLUX.2 klein where it is installed, whatever is chosen for take
+    pictures, as only it draws from a reference here."""
+    if artwork.flux2_ref_ready():
+        pair = artwork.flux2_ref_files()
+        return f"FLUX.2 klein {'9B' if pair and '9b' in pair[0].lower() else '4B'}"
+    return artwork.resolve_image_model(None) if artwork.resolve_drawer(None) == "external" else artwork.resolve_klein_name(None)
+
+
 async def draw_still(tag: str, description: str, uploaded_refs: list[str],
                                     width: int = 1024, height: int = 1024,
                                     seed: int | None = None) -> tuple[bytes, str]:
@@ -468,9 +477,7 @@ async def draw_still(tag: str, description: str, uploaded_refs: list[str],
         finally:
             dest.unlink(missing_ok=True)
             jobs._drop_engine_output(item)
-        pair = artwork.flux2_ref_files()
-        painter = "FLUX.2 Klein 9B" if (pair and "9b" in pair[0].lower()) else "FLUX.2 Klein 4B"
-        return data, painter
+        return data, still_painter()
     drawer = artwork.resolve_drawer(None)
     if drawer == "local":
         return await jobs._draw_on_engine(tag, description, as_given=True, seed=used_seed), artwork.resolve_klein_name(None)
@@ -908,7 +915,8 @@ class Film:
         return await jobs._upload(half, f"ltx-{self.job['id']}-person{n}.png")
 
     async def _draw_stills(self, want: list[int], world: dict[str, str]) -> None:
-        job, drawn = self.job, 0
+        job, drawn, painter = self.job, 0, still_painter()
+        log.info("Video of take %s: drawing %d scene stills with %s", self.take_id, len(want), painter)
         job["span"] = job["spans"]["stills"]
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
         film = _film_look(self.settings, world)
@@ -965,7 +973,7 @@ class Film:
             part["picture"] = f"part:{dest.name}"
             drawn += 1
             self.save()
-        log.info("Video of take %s: drew %d of %d scene stills", self.take_id, drawn, len(want))
+        log.info("Video of take %s: drew %d of %d scene stills with %s", self.take_id, drawn, len(want), painter)
         if drawn < len(want):
             self.notice("Some scene pictures could not be drawn, so those shots were made from their words alone.")
         await _free()
@@ -1706,6 +1714,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
         redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
         wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
+    log.info("Drawing %d angles of the singer for take %s with %s", len(wanted), take_id, still_painter())
     try:
         for n, (label, how) in enumerate(wanted):
             _check(job)
@@ -1768,6 +1777,7 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
     settings = animation.load_settings(take_id)
     film = _film_look(settings, {"place": world, "looks": looks}) if (treatments.get(settings["ltx_treatment"]) or {}).get("styles") else ""
     job["so_far"] = {"section_pics": drawn}
+    log.info("Drawing %d scene pictures for take %s with %s", len(todo), take_id, still_painter())
     for n, item in enumerate(todo):
         _check(job)
         _tell(job, f"Drawing scene {n + 1} of {len(todo)}", n / len(todo))

@@ -921,3 +921,14 @@ def test_a_new_singer_that_cannot_be_drawn_changes_nothing(client, engine, take,
     monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: False)      # nothing to draw them with: their picture as it is
     run(client, take, "shots", name="square-full", changes=[{"index": 0, "singer": guest}])
     assert animation.load_parts_plan(take["id"], "square-full")["parts"][0]["opened"].startswith("cast-")
+
+
+def test_the_log_names_the_klein_that_draws_the_scenes(monkeypatch):
+    """It is FLUX.2 klein where that is installed, the 9B before the 4B, whatever is chosen for take pictures."""
+    monkeypatch.setattr(artwork, "klein_size", lambda: "flux3")
+    monkeypatch.setattr(artwork, "resolve_drawer", lambda opts=None: "local")
+    for have, name in (({"4b": ("flux-2-klein-4b.safetensors", "t"), "9b": ("flux-2-klein-9b.safetensors", "t")}, "FLUX.2 klein 9B"),
+                       ({"4b": ("flux-2-klein-4b.safetensors", "t"), "flux3": ("f3", "t")}, "FLUX.2 klein 4B"),
+                       ({"flux3": ("f3", "t")}, "FLUX 3 klein")):
+        monkeypatch.setattr(artwork, "engine_options", lambda have=have: {"klein": have})
+        assert video.still_painter() == name
