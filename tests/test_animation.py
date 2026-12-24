@@ -271,9 +271,11 @@ def test_ltx_graph_in_standard_draft_and_upgrade_modes():
     assert std["40"]["inputs"]["samples"] == ["38", 0] and std["42"]["inputs"]["video_latent"] == ["41", 0]
     assert std["48"]["inputs"]["samples"] == ["47", 0] and std["30"]["inputs"]["width"] == 384
 
-    assert animation.ltx_sizes_for("square", "draft") == (384, 384)
-    assert animation.ltx_sizes_for("landscape", "draft") == (512, 288)
-    assert animation.ltx_sizes_for("vertical", "draft") == (288, 512)
+    assert animation.ltx_sizes_for("square", "draft") == (480, 480)
+    assert animation.ltx_sizes_for("landscape", "draft") == (640, 352)
+    assert animation.ltx_sizes_for("vertical", "draft") == (352, 640)
+    assert animation.ltx_sizes_for("landscape", "draft", [1024, 576]) == (512, 288)
+    assert all(n % 64 == 0 for size in animation.LTX_SIZES.values() for n in size)
     assert animation.clean_settings({"ltx_quality": "fast"})["ltx_quality"] == "draft"
 
     draft = animation.ltx_graph("start.png", "a.wav", "prompt", 384, 384, 121, 7, "clip", quality="draft",
@@ -544,7 +546,7 @@ def test_singer_angles_and_keyframes_endpoints(client, monkeypatch):
     assert all(a.startswith("u:") for a in body_ang["angles"])
     assert body_ang["painter"] == "FLUX.2 Klein"
     assert len(drawn_calls) == 3
-    assert all(w == 1152 and h == 640 and len(refs) == 1 for _, refs, w, h in drawn_calls)
+    assert all(w == 1280 and h == 704 and len(refs) == 1 for _, refs, w, h in drawn_calls)
     # With ReferenceLatent active, stale cover Place or Looks text must NOT override the portrait
     assert all("wet neon harbour" not in p and "red coat" not in p for p, _, _, _ in drawn_calls)
 
@@ -723,7 +725,7 @@ def test_quick_pacing_breaks_long_instrumentals_and_auto_directs_private_stills(
             assert state["parts"][i]["picture"] is None
     # Private stills stay in parts/<name>/ and NEVER pollute the global uploads pool!
     assert len(artwork.list_pool()) == 0
-    assert drawn_tags and all(w == 1152 and h == 640 and nrefs == 0 for _, w, h, nrefs in drawn_tags)
+    assert drawn_tags and all(w == 1280 and h == 704 and nrefs == 0 for _, w, h, nrefs in drawn_tags)
 
 
 def test_without_people_keeps_architectural_phrases_and_prunes_person_clauses():

@@ -932,3 +932,51 @@ def test_the_log_names_the_klein_that_draws_the_scenes(monkeypatch):
                        ({"flux3": ("f3", "t")}, "FLUX 3 klein")):
         monkeypatch.setattr(artwork, "engine_options", lambda have=have: {"klein": have})
         assert video.still_painter() == name
+
+
+def test_a_video_keeps_the_size_it_was_begun_at(monkeypatch):
+    """New shots are drawn larger; one made again in an older video is the size of those around it, and gets no grain."""
+    take = make_take(title="Harbour lights")
+    job = {"settings": settings(ltx_treatment="party"), "format": "landscape"}
+
+    def film(**state):
+        return video.Film(dict(job), take, Path("a.wav"), Path("."), "landscape-full", state)
+
+    new, begun = film(parts=[{"done": False}]).state, film(parts=[{"done": True}, {"done": False}]).state
+    assert new["size"] == [1280, 704] and new["grain"] is True
+    assert begun["size"] == [1024, 576] and begun["grain"] is False
+    assert film(parts=[{"done": True}], size=[1280, 704], grain=True).state["size"] == [1280, 704]
+    # a card known to have less memory than it needs keeps to the size there was
+    monkeypatch.setattr(jobs.ENGINE, "stats", {"devices": [{"vram_total": 12 * 1024 ** 3}]})
+    assert film(parts=[{"done": False}]).state["size"] == [1024, 576]
+    monkeypatch.setattr(animation, "get_setting", lambda key, *_: {"avg_video_standard_seconds": "100"}.get(key))
+    assert animation.shot_seconds_known("standard") == 100
+    monkeypatch.setattr(jobs.ENGINE, "stats", {"devices": [{"vram_total": 16 * 1024 ** 3}]})
+    assert film(parts=[{"done": False}]).state["size"] == [1280, 704] and 150 < animation.shot_seconds_known("standard") < 160
+
+
+def test_real_skin_and_grain_are_for_looks_that_are_photographs():
+    world = {"place": "A harbour at night", "looks": "", "who": "place", "people": ""}
+    drawn = {**world, "place": "A harbour at night, drawn as a watercolour illustration"}
+    for name, real in (("party", True), ("live", True), ("nineties", True), ("animation", False), ("anime", False), ("tiny", False), ("", False)):
+        if name:
+            assert treatments.get(name), name
+        assert video._realistic(settings(ltx_treatment=name), world) is real, name
+    assert not video._realistic(settings(ltx_treatment="live"), drawn)
+
+
+@pytest.mark.parametrize("cut", ["cut", "fade"])
+def test_clips_of_two_sizes_join_without_being_stretched(tmp_path, cut):
+    clips = []
+    for n, size in enumerate(("256x144", "320x176")):
+        clips.append(tmp_path / f"{n}.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=s={size}:r=24:d=2", "-frames:v", "41",
+                        "-pix_fmt", "yuv420p", str(clips[-1])], check=True)
+    plan = [{"frames": 41, "new": True}, {"frames": 41, "new": True, "transition": cut, "overlap": 12 if cut == "fade" else 0}]
+    frames = 82 - (12 if cut == "fade" else 0)
+    for grain in (False, True):
+        out = tmp_path / f"{grain}.mp4"
+        video.join_clips(clips, plan, 256, 144, frames / 24, out, grain)
+        said = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height,sample_aspect_ratio", "-of", "csv=p=0", str(out)],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        assert said.startswith("256,144") and "1:1" in said and video.frames_in(out, 0) == frames

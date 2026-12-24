@@ -351,9 +351,15 @@ def _lead_in(part: dict) -> int:
     return 0 if part.get("new", True) else max(1, int(part.get("overlap") or 1))
 
 
-def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path) -> None:
+# A little film grain over the finished picture, brightness only and new in every frame.
+GRAIN = "noise=c0s=7:c0f=t"
+
+
+def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path,
+               grain: bool = False) -> None:
     """Join completed LTX part clips (with exact xfade transitions on scene cuts when requested, or fast concat for
     hard cuts) and scale to target output size with zero A/V drift."""
+    fit = f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{out_h},setsar=1"
     cmd = ["ffmpeg", "-v", "error", "-y"]
     for c in clips:
         cmd += ["-i", str(c)]
@@ -370,10 +376,10 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
         for i in range(len(clips)):
             trim_n = _lead_in(plan[i])
             trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
-            chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS[v{i}]")
+            chains.append(f"[{i}:v]{trim}setpts=PTS-STARTPTS,{fit}[v{i}]")
         joined = "".join(f"[v{i}]" for i in range(len(clips)))
         graph_txt = ";".join(chains) + f";{joined}concat=n={len(clips)}:v=1:a=0," \
-            f"tpad=stop_mode=clone:stop_duration=2,scale={out_w}:{out_h}:flags=lanczos,setsar=1,fps={fps}[out]"
+            f"tpad=stop_mode=clone:stop_duration=2,fps={fps}[out]"
     else:
         chains = []
         frame_counts = [frames_in(c, int(plan[i].get("frames") or 1)) for i, c in enumerate(clips)]
@@ -381,7 +387,7 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
             trim_n = _lead_in(plan[i])
             trim = f"trim=start_frame={trim_n}," if trim_n > 0 else ""
             chains.append(
-                f"[{i}:v]{trim}setpts=PTS-STARTPTS,scale={out_w}:{out_h}:flags=lanczos,setsar=1,"
+                f"[{i}:v]{trim}setpts=PTS-STARTPTS,{fit},"
                 f"fps={fps},format=yuv420p,settb=1/{fps}[v{i}]"
             )
         # Group consecutive hard-cut shots into scenes so each concat restores CFR (fps=24) before xfade
@@ -432,9 +438,12 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
             cur_label = nxt
         chains.append(f"[{cur_label}]tpad=stop_mode=clone:stop_duration=2,fps={fps}[out]")
         graph_txt = ";".join(chains)
+    if grain:
+        graph_txt = graph_txt.removesuffix("[out]") + f",format=yuv420p,{GRAIN}[out]"
 
     cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
-            "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
+            # grain is new in every frame: at 18 it made the file five times the size
+            "-crf", "21" if grain else "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if proc.returncode != 0:
         err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
@@ -443,7 +452,7 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
         raise RuntimeError(f"could not join the video clips ({head})")
 
 
-STILL_SIZES = {"square": (1024, 1024), "landscape": (1152, 640), "vertical": (640, 1152)}
+STILL_SIZES = {"square": (1024, 1024), "landscape": (1280, 704), "vertical": (704, 1280)}
 
 
 def still_painter() -> str:
@@ -565,6 +574,19 @@ def _film_look(settings: dict, world: dict[str, str]) -> str:
     return treatments.film_look(settings.get("ltx_treatment"), world["place"])
 
 
+def _realistic(settings: dict, world: dict[str, str]) -> bool:
+    """Whether a look says its pictures are photographs.  With no look nothing says so: the singer may be a drawing."""
+    treatment, film = treatments.get(settings.get("ltx_treatment")) or {}, _film_look(settings, world)
+    return bool(not treatment.get("models") and re.search(r"\b(?:photograph|film still|home movie)\b", film, re.I)
+                and not re.search("not a photograph", film, re.I)
+                and not animation.STYLIZED_RE.search(f"{film} {world['place']} {world['looks']}"))
+
+
+# Said of the people in a photograph: "natural skin" alone came out as smooth as a doll's.
+REAL_SKIN = ("Unretouched matte skin with visible pores, faint natural lines and slightly uneven tone, fine stray hairs, "
+             "sharp natural detail. ")
+
+
 def _toned(png: bytes, settings: dict) -> bytes:
     """A drawn picture in black and white, where the look is: asked for in words, a red coat stays red."""
     if not (treatments.get(settings.get("ltx_treatment")) or {}).get("grey"):
@@ -598,6 +620,13 @@ def _live_picture(take_id: str, settings: dict, part: dict) -> tuple[Path, bool]
 
 # ------------------------------------------------------------------------------------------------ one video
 
+def draws_large() -> bool:
+    """Whether the graphics card has the memory for the larger clips: 16 GB does, and one known to have less keeps to the
+    size there was before."""
+    total = (jobs.ENGINE.gpu() or {}).get("vram_total")
+    return not jobs.ENGINE.shares_memory and (not total or total >= 15 * 10 ** 9)
+
+
 class Film:
     """A video being made: its plan, and how each of its shots is."""
 
@@ -613,6 +642,10 @@ class Film:
         self.vocal: Path | None = None
         self._sent: dict[str, str] = {}
         self._n = 0
+        if "size" not in state:
+            begun = any(p.get("done") for p in state.get("parts") or [])
+            state["size"] = list((animation.LTX_SIZES if not begun and draws_large() else animation.LTX_SIZES_BEFORE)[self.format])
+            state["grain"] = not begun and _realistic(self.settings, _world(self.take_id, self.settings))
 
     @property
     def plan(self) -> list[dict[str, Any]]:
@@ -898,7 +931,8 @@ class Film:
             models = (treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")
             ask = f"{film} " + (f"On the left {people[0]}, on the right {people[1]}, standing side by side with a clear gap between them"
                                 if len(people) > 1 else f"{people[0]}, standing") \
-                  + (", each seen whole" if models else ", seen from the waist up, heads turned a little to one side, looking past the camera, relaxed, lips closed") + f". Behind them, out of focus: {place} " + animation.NO_WRITING
+                  + (", each seen whole" if models else ", seen from the waist up, heads turned a little to one side, looking past the camera, relaxed, lips closed") + ". " + (REAL_SKIN if _realistic(self.settings, _world(self.take_id, self.settings)) else "") \
+                  + f"Behind them, out of focus: {place} " + animation.NO_WRITING
             png, _ = await draw_still(f"people-{self.job['id']}", ask, [], width=1280, height=720,
                                       seed=int(self.state.get("seed") or 1) % 2 ** 30)
             png = await asyncio.to_thread(_toned, png, self.settings)
@@ -920,6 +954,7 @@ class Film:
         job["span"] = job["spans"]["stills"]
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
         film = _film_look(self.settings, world)
+        skin = REAL_SKIN if _realistic(self.settings, world) else ""
         models, drawn_film = bool((treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")), animation.STYLIZED_RE.search(film)
         star = None
         if _stars(self.settings) and artwork.flux2_ref_ready():
@@ -955,6 +990,8 @@ class Film:
                     who_is = self._in_person("The singer", world)
                     same = SAME_BOTH.format(who=who_is, other=shown[0]) if shown else SAME_PERSON.format(who=who_is)
                     refs = [await jobs._upload(star, f"ltx-{job['id']}-star.png"), *refs]
+                if same or animation.PEOPLE_RE.search(what):
+                    same += skin
                 ask = (_as_models(same) if models else same) + ask
                 png, _ = await draw_still(f"still-{job['id']}-{i}", ask, refs,
                                           width=w, height=h, seed=int(part.get("seed") or i + 1) % 2 ** 30)
@@ -984,7 +1021,7 @@ class Film:
         if not (self.settings.get("ltx_enhance") and artwork.gemma_ready()):
             return
         todo = [i for i in indices if self.plan[i].get("camera") != "singer" and not self.plan[i].get("enhanced")]
-        w, h = animation.ltx_sizes_for(self.format, "standard")
+        w, h = animation.ltx_sizes_for(self.format, "standard", self.state.get("size"))
         for n, i in enumerate(todo):
             _check(self.job)
             _tell(self.job, "Polishing the scenes", n / len(todo))
@@ -1026,7 +1063,7 @@ class Film:
         job, part, began = self.job, self.plan[i], time.time()
         token = f"ltx-{job['id']}-{i}"
         quality = "standard" if upgrade else self.quality_of(i)
-        w, h = animation.ltx_sizes_for(self.format, quality)
+        w, h = animation.ltx_sizes_for(self.format, quality, self.state.get("size"))
         seconds = part["frames"] / animation.LTX_FPS
         singer = part.get("camera") == "singer"
         no_singer_yet = singer and part.get("new", True) and not part.get("singer") and not self.has_singer \
@@ -1057,7 +1094,8 @@ class Film:
         result = await self._run(graph, n, of)
         await self._keep(i, result, quality, seconds, keeps_latent and not latent)
         if n or animation.shot_seconds_known("upgrade" if latent else quality) is None:   # the first loads the model
-            bump_average("video_upgrade" if latent else f"video_{quality}", (time.time() - began) * 10 / seconds)
+            large = "_large" if tuple(self.state["size"]) == animation.LTX_SIZES[self.format] else ""
+            bump_average(f"video_{'upgrade' if latent else quality}{large}", (time.time() - began) * 10 / seconds)
         if no_singer_yet:
             await self._keep_singer(i, seconds)
 
@@ -1183,7 +1221,7 @@ class Film:
         out = self.work / "silent.mp4"
         length = float(state["seconds"])
         await asyncio.to_thread(join_clips, [self.dir / p["clip"] for p in self.plan], self.plan,
-                                *animation.FORMATS[self.format], length, out)
+                                *animation.FORMATS[self.format], length, out, bool(state.get("grain")))
         keys = ("at", "audio_at", "frames", "overlap", "transition", "camera", "new", "prompt", "sung", "enhanced")
         return out, {"start": float(state.get("start") or 0.0), "length": length, "parts": len(self.plan),
                      "film": uuid.uuid4().hex[:12], "seed": state.get("seed"), "model": "ltx-2.5",
@@ -1706,6 +1744,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
     # already on a stage in their own picture, they stay there: the camera moves, not they
     treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
     wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
+    skin = REAL_SKIN if _realistic(settings, _world(take_id, settings)) else ""
     if treatment or (place and refs):
         world = _world(take_id, settings)
         where_all, look = world["place"].rstrip("."), (treatment or {}).get("singer_look") or _film_look(settings, world)
@@ -1719,7 +1758,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
         for n, (label, how) in enumerate(wanted):
             _check(job)
             _tell(job, f"Drawing the singer, angle {n + 1} of {len(wanted)}", n / len(wanted))
-            png, painter = await draw_still(f"ang-{job['id']}-{n}", how + told, refs, width=w, height=h, seed=seed + n * 17)
+            png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs, width=w, height=h, seed=seed + n * 17)
             keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:
         jobs._drop_engine_inputs(f"ang-{job['id']}-*")

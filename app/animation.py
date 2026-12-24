@@ -89,7 +89,6 @@ LTX_PACINGS = ("quick", "balanced", "long")
 LTX_PACING_BOUNDS = {"quick": (4.0, 10.0), "balanced": (7.0, 12.0), "long": (10.0, 14.0)}
 LTX_TRANSITIONS = ("cut", "mixed", "fade", "fadeblack", "fadewhite", "smoothleft", "hblur")
 LTX_TRANS_FRAMES = {"cut": 0, "fade": 12, "fadeblack": 12, "fadewhite": 8, "smoothleft": 12, "hblur": 12}
-LTX_DRAFT_SIZES = {"square": (384, 384), "vertical": (288, 512), "landscape": (512, 288)}
 BOARD_MOODS = ("dreamy", "euphoric", "peaceful", "melancholy", "tense", "epic", "romantic", "mysterious")
 BOARD_LIGHTS = ("golden", "day", "dawn", "dusk", "night", "neon")
 BOARD_WEATHER = ("clear", "breeze", "mist", "rain", "snow", "storm")
@@ -1006,8 +1005,11 @@ LTX_FILES = {
     "audio_vae": "ltx-2.5-audio-vae-bf16.safetensors",
     "upscaler": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
 }
-# What LTX draws for each format (a half-size pass, then the x2 upscaler), scaled up to FORMATS afterwards.
-LTX_SIZES = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
+# What LTX draws for each format (a half-size pass, then the x2 upscaler), scaled up and cut to FORMATS afterwards.
+# Each half has to divide by 32, so 1280 goes with 704.
+LTX_SIZES = {"square": (960, 960), "vertical": (704, 1280), "landscape": (1280, 704)}
+# ...and what it drew before: a video begun at that size stays at it, whatever is made again in it
+LTX_SIZES_BEFORE = {"square": (768, 768), "vertical": (576, 1024), "landscape": (1024, 576)}
 LTX_FPS = 24
 LTX_CHAIN_OVERLAP = 9     # 1 + 8 frames (2 causal VAE latent chunks = 0.375 s) to preserve velocity across chained holds
 
@@ -1968,11 +1970,10 @@ def ltx_batch_encode_graph(items: list[tuple[str, str]]) -> dict[str, Any]:
     return {k: {"class_type": c, "inputs": i} for k, (c, i) in g.items()}
 
 
-def ltx_sizes_for(fmt: str, quality: str = "standard") -> tuple[int, int]:
-    """Internal LTX diffusion resolution for (format, quality)."""
-    if quality in ("draft", "fast") and fmt in LTX_DRAFT_SIZES:
-        return LTX_DRAFT_SIZES[fmt]
-    return LTX_SIZES[fmt]
+def ltx_sizes_for(fmt: str, quality: str = "standard", size: Any = None) -> tuple[int, int]:
+    """What LTX draws at: the video's own `size`, else the format's; a draft is half of that, its first pass alone."""
+    w, h = size or LTX_SIZES[fmt]
+    return (w // 2, h // 2) if quality in ("draft", "fast") else (w, h)
 
 
 def _ltx_common(g: dict, prompt: str, cond_name: str | None, image: str | None, tail_video: str | None) -> None:
@@ -2595,12 +2596,20 @@ def all_parts_states(take_id: str) -> dict[str, dict[str, Any]]:
 
 
 def shot_seconds_known(quality: str) -> float | None:
-    """How long this computer has taken to make ten seconds of video at this quality ("draft", "standard" or
-    "upgrade"), from the shots made so far; None before the first."""
-    try:
-        return float(get_setting(f"avg_video_{quality}_seconds") or 0) or None
-    except (TypeError, ValueError):
-        return None
+    """How long this computer takes to make ten seconds of video at this quality ("draft", "standard" or "upgrade"), from
+    the shots made so far; None before the first.  Until one has been made at the larger size, from the smaller ones by
+    how many more pixels it has."""
+    def kept(key: str) -> float:
+        try:
+            return float(get_setting(f"avg_video_{key}_seconds") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    (w, h), (w0, h0) = LTX_SIZES["landscape"], LTX_SIZES_BEFORE["landscape"]
+    from .video import draws_large      # it imports this module
+    if not draws_large():
+        return kept(quality) or None
+    return kept(f"{quality}_large") or kept(quality) * (w * h) / (w0 * h0) or None
 
 
 def estimate_ltx(plan: list[dict[str, Any]], quality: str = "standard") -> dict[str, Any]:
