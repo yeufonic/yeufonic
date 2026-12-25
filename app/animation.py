@@ -762,6 +762,17 @@ def lead_is_cast(take_id: str, settings: dict) -> bool:
                 and (settings.get("ltx_singer_2") or cover_shows_nobody(take_id)))
 
 
+TOGETHER = "both"       # a shot's singer, where it is the two of them in one picture (video.Film.cast)
+
+
+def can_pair(take_id: str, settings: dict) -> bool:
+    """Whether the two singers can be drawn into one picture: only from a picture of each, by FLUX.2 klein.  Someone made
+    up for a cover with nobody in it has none until the video is being made."""
+    lead, second = settings.get("ltx_singer") or "", settings.get("ltx_singer_2") or ""
+    return bool(second and artwork.flux2_ref_ready() and not picture_missing(take_id, second)
+                and not (picture_missing(take_id, lead) if lead else cover_shows_nobody(take_id)))
+
+
 def performance_of(text: str) -> tuple[str, str, str]:
     """How the singer performs, from the text's "Performance:" line ("move, heartfelt, mixed"): the performance, the
     expression and the framing, each the default where it says none."""
@@ -855,6 +866,28 @@ SINGER_FACES = {
     "fierce": "The expression is fierce and intense, singing with force.",
     "brooding": "The expression is dark and brooding, intense quiet stare, and does not smile.",
 }
+
+
+# Two singing together keep facing the camera: a face turned to the other one stops singing, as one in profile does.
+PAIR_MOVES = {
+    "still": ["standing close together, almost still, only their heads and shoulders moving naturally with the music. The camera holds steady at the same distance"],
+    "dance": ["dancing side by side to the beat, facing the camera. The camera moves with them at a steady distance",
+              "stepping from side to side together with the beat, their shoulders and arms loose. The camera arcs smoothly at the same distance"],
+    "calm": ["swaying gently together with the music, their shoulders moving naturally. The camera drifts slowly sideways at the same distance",
+             "standing close together, their heads tilting a little with the melody. The camera holds steady at the same distance"],
+    "full": ["moving together with the beat, their shoulders and arms swaying. The camera arcs slowly at the same distance",
+             "singing out together, their heads lifting on the long notes. The camera holds steady at the same distance"],
+}
+
+
+def pair_prompt(words: str, move: int = 0, full: bool = False, perf: str = "move", expr: str = "heartfelt", how: str = "") -> str:
+    """A shot of the two singers together, from the picture drawn of them, singing the same words at once."""
+    sing = f'sing "{words.strip().rstrip(",;:")}"' if words else "sing"
+    ways = PAIR_MOVES.get(perf) or PAIR_MOVES["full" if full else "calm"]
+    face = SINGER_FACES.get(expr, SINGER_FACES["heartfelt"]).replace("The expression is", "Both expressions are").replace("does not smile", "neither smiles")
+    return (f"Keeping the framing of the reference image without zooming in, the two singers face the camera side by side. They {sing} "
+            f"together, both mouths moving clearly with every word at the same time, {how.strip().rstrip('.') or ways[move % len(ways)]}, both faces "
+            f"always in view. {face} Both people stay in the shot throughout. {SINGER_PORTRAIT_LOCK}")
 
 
 def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, perf: str = "move",
@@ -1616,6 +1649,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     nearest = 0 if placed_singer(settings) else 1       # which of the singer's pictures is the closest
     lead = settings["ltx_singer"] if lead_is_cast(take_id, settings) else ""
     cast_count = 3 if artwork.flux2_ref_ready() else 1      # pictures drawn of a singer who is cast (video.PLACED_FRAMINGS)
+    pair = bool(second) and can_pair(take_id, settings)
     cast_idx: dict[str, int] = {}
     last_whose = ""
     parts: list[dict[str, Any]] = []
@@ -1642,24 +1676,24 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         own = ""
         by = voice_in(pc["at"], pc["until"], lines) if second and sung else ""
         if camera == "singer":
-            whose = last_whose or "lead" if by == "both" else by or "lead"
+            whose = (last_whose or "lead" if not pair else TOGETHER) if by == "both" else by or "lead"
             # Cap chained singer hops to 1 (prevents multi-hop likeness drift even with cutaways="none"
             # without needing a latent_idx=-1 guide that collides with frame 0 and corrupts frames 1..8).
-            can_hold_singer = bool(not singer_fresh and prev_camera == "singer" and singer_chain < 1 and by != "both"
+            can_hold_singer = bool(not singer_fresh and prev_camera == "singer" and singer_chain < 1 and (by != "both" or pair)
                                    and whose == (last_whose or whose))
             if isinstance(ov.get("hold"), bool):
                 new = not (ov["hold"] and can_hold_singer)
             elif can_hold_singer:
                 want_s_hold = pc["singer_hold"] or (cutaways == "none") or \
-                    (cast_count if whose == "second" or lead else singer_angle_count) <= 1
+                    (cast_count if whose != "lead" or lead else singer_angle_count) <= 1
                 new = not want_s_hold
             else:
                 new = True
-            if new and by == "both":      # sung together, they take turns
+            if new and by == "both" and not pair:      # sung together with no picture of the two, they take turns
                 whose = "second" if last_whose == "lead" else "lead"
             last_whose = whose
             by = whose if by else ""
-            own = second if whose == "second" else lead
+            own = {"second": second, TOGETHER: TOGETHER}.get(whose, lead)
             singer_fresh = False
             singer_chain = 0 if new else (singer_chain + 1)
             story_chain = 0
@@ -1676,9 +1710,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                         others = [k for k in range(singer_angle_count) if k != nearest]
                         singer_angle_idx = nearest if pc["drive"] == "quiet" else others[singer_fresh_idx % len(others)]
                 singer_fresh_idx += not (pc["drive"] == "quiet")
-            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", "" if own else singer, moves[energy], full,
-                                   perf, drive_face(settings, expr, pc["drive"]), frame, has_portrait=has_portrait or bool(own),
-                                   how=treatment_move(settings, perf, moves[energy], full, pc["drive"]))
+            said = sung if settings.get("ltx_words", True) else ""
+            prompt = pair_prompt(said, moves[energy], full, perf, drive_face(settings, expr, pc["drive"])) if own == TOGETHER else \
+                singer_prompt(said, "" if own else singer, moves[energy], full, perf, drive_face(settings, expr, pc["drive"]), frame,
+                              has_portrait=has_portrait or bool(own), how=treatment_move(settings, perf, moves[energy], full, pc["drive"]))
             moves[energy] += 1
             picture: Any = "singer"
         elif camera == "away":
@@ -2638,6 +2673,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
     quality_as_chosen(take_id, data, next((j.get("quality") for j in JOBS.values() if j["take_id"] == take_id
                                            and j["state"] in ("queued", "running")), None))
     d = parts_dir(take_id, name)
+    cast = clean_settings(data.get("settings"))
     plan_q = "draft" if data.get("quality") in ("draft", "fast") else "standard"
     upgrading = bool(data.get("upgrading"))
     items = []
@@ -2677,7 +2713,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "custom": bool(p.get("custom_prompt")),
             "singer": p.get("singer") or "",
             "by": p.get("by") or "",
-            "sings": (p.get("singer") or (data.get("settings") or {}).get("ltx_singer") or "cover") if p.get("camera") == "singer" else "",
+            "sings": (p.get("singer") or cast["ltx_singer"] or "cover") if p.get("camera") == "singer" else "",
             "done": is_done,
             "linked": linked_after(data["parts"], idx),
             "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),
@@ -2727,6 +2763,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
         "quality": plan_q,
         "transition": data.get("transition") or "cut",
         "sync_source": data.get("sync_source") or "none",
+        # whose pictures the two singers' shots can be made from, where they can be seen together
+        "pair": [cast["ltx_singer"] or "cover", cast["ltx_singer_2"]] if can_pair(take_id, cast) else None,
         "updated": data.get("updated") or 0,
         **out_of_date(data, load_settings(take_id)),
         "parts": items,

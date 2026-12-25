@@ -991,7 +991,7 @@ def test_two_singers_each_have_their_own_lines(client, engine, duet, monkeypatch
     drawn = []
 
     async def draw(tag, words, refs, **_):
-        drawn.extend([words] if "same person" in words else [])
+        drawn.extend([(words, len(refs))] if "in the reference image, with the same" in words or "second reference image" in words else [])
         return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
 
     monkeypatch.setattr(video, "draw_still", draw)
@@ -1003,24 +1003,47 @@ def test_two_singers_each_have_their_own_lines(client, engine, duet, monkeypatch
     run(client, duet, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_cutaways="none", ltx_prompt=told))
     load = lambda: animation.load_parts_plan(duet["id"], "square-full")["parts"]      # noqa: E731
     plan = load()
-    assert len(drawn) == 6 and all("A harbour at night" in words for words in drawn)      # both, once each, in one place
+    # each once, and the two of them together from a picture of each, in one place
+    assert [refs for _, refs in drawn] == [1] * 6 + [2] * 3 and all("A harbour at night" in words for words, _ in drawn)
     singing = [p for p in plan if p["camera"] == "singer"]
-    assert all(p["singer"] in (man, woman) and "red hair" not in p["prompt"] for p in singing) and len(singing) >= 4
+    assert all(p["singer"] in (man, woman, "both") and "red hair" not in p["prompt"] for p in singing) and len(singing) >= 4
     whose = lambda n: {p["singer"] for p in singing if p["at"] < LINES[n][2] - 1 and p["until"] > LINES[n][1] + 1}      # noqa: E731
     assert whose(0) == whose(1) == {man} and whose(2) == {woman} and whose(5) == {man}
-    assert whose(3) | whose(4) == {man, woman}                       # sung together, they take turns
+    assert whose(3) == whose(4) == {"both"}
+    assert all(p["sung"] in p["prompt"] and ("both mouths" in p["prompt"]) == (p["singer"] == "both") for p in singing)
+    assert all(p["opened"].startswith("cast-") for p in singing if p["new"])
     assert all(p["new"] for p, before in zip(singing[1:], singing) if p["singer"] != before["singer"])
-    assert {i["sings"] for i in shots(duet)["parts"] if i["camera"] == "singer"} == {man, woman}
+    assert {i["sings"] for i in shots(duet)["parts"] if i["camera"] == "singer"} == {man, woman, "both"} and shots(duet)["pair"] == [man, woman]
     # a shot turned to a scene and back is whoever's lines they are; given to the other, it is theirs, and nobody is drawn again
     i = next(i for i, p in enumerate(plan) if p.get("singer") == woman)
     run(client, duet, "shot", name="square-full", index=i, camera="scene")
     run(client, duet, "shot", name="square-full", index=i, camera="singer")
     assert load()[i]["singer"] == woman
     run(client, duet, "shots", name="square-full", changes=[{"index": i, "singer": man}])
-    assert load()[i]["singer"] == man and len(drawn) == 6
+    assert load()[i]["singer"] == man and len(drawn) == 9
+    run(client, duet, "shots", name="square-full", changes=[{"index": i, "singer": "both"}])
+    assert load()[i]["singer"] == "both" and "both mouths" in load()[i]["prompt"] and len(drawn) == 9
     # with one singer it is as it always was
     run(client, duet, settings=settings(ltx_singer=man, ltx_cutaways="none", ltx_prompt=told))
-    assert len(drawn) == 6 and not any(p.get("singer") or p.get("by") for p in load())
+    assert len(drawn) == 9 and not any(p.get("singer") or p.get("by") for p in load()) and shots(duet)["pair"] is None
+    assert client.post(f"/api/takes/{duet['id']}/animation/shots", json={"name": "square-full", "changes": [{"index": i, "singer": "both"}]}).status_code == 400
+
+
+def test_two_singers_who_cannot_be_drawn_together_take_turns(client, engine, duet, monkeypatch):
+    async def draw(tag, words, refs, **_):
+        if len(refs) > 1:
+            raise RuntimeError("engine error: no")
+        return artwork.png_bytes(np.full((40, 40, 4), 10, dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait")
+                  for v in (200, 120))
+    run(client, duet, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_cutaways="none"))
+    state = animation.load_parts_plan(duet["id"], "square-full")
+    singing = [p for p in state["parts"] if p["camera"] == "singer"]
+    assert {p["singer"] for p in singing} == {man, woman} and not any("both mouths" in p["prompt"] for p in singing)
+    assert {p["singer"] for p in singing if p["by"] == "both"} <= {man, woman} and any("take turns" in n for n in state["notices"])
 
 
 def test_the_one_on_the_cover_and_a_second_singer(client, engine, duet, monkeypatch):
@@ -1032,11 +1055,29 @@ def test_the_one_on_the_cover_and_a_second_singer(client, engine, duet, monkeypa
     singing = [p for p in plan if p["camera"] == "singer"]
     assert {p.get("singer") for p in singing} == {None, woman}
     assert all(str(p.get("opened")).startswith("cast-") == bool(p.get("singer")) for p in singing if p["new"])
+    shared = [p for p in singing if p["until"] > LINES[3][1] + 1 and p["at"] < LINES[4][2] - 1]      # nothing to draw the two with: they take turns
+    assert {p.get("singer") for p in shared} == {None, woman} and shots(duet)["pair"] is None
+    i = plan.index(shared[0]) if shared[0].get("singer") else plan.index(shared[1])
+    run(client, duet, "shots", name="square-full", changes=[{"index": i, "singer": "cover"}])
+    back = animation.load_parts_plan(duet["id"], "square-full")["parts"][i]
+    assert not back.get("singer") and not str(back.get("opened")).startswith("cast-")
     # a second picture that has gone leaves the main singer with the lines
     artwork.delete_from_pool(woman[2:])
     run(client, duet, settings=settings(ltx_singer_2=woman, ltx_cutaways="none", ltx_pacing="balanced"))
     state = animation.load_parts_plan(duet["id"], "square-full")
     assert not any(p.get("singer") for p in state["parts"]) and any("deleted" in n for n in state["notices"])
+
+
+def test_two_can_be_seen_together_only_from_a_picture_of_each(client, take, monkeypatch):
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
+    pair = lambda **kw: animation.can_pair(take["id"], animation.clean_settings(kw))      # noqa: E731
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    assert pair(ltx_singer=man, ltx_singer_2=woman) and pair(ltx_singer_2=woman)          # the one on the cover, and her
+    assert not pair(ltx_singer=man) and not pair(ltx_singer=man, ltx_singer_2=man) and not pair(ltx_singer=man, ltx_singer_2="u:deadbeef01234567")
+    artwork.words_path(take["id"]).write_text("A boat on grey sand.")
+    assert pair(ltx_singer=man, ltx_singer_2=woman) and not pair(ltx_singer_2=woman)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: False)
+    assert not pair(ltx_singer=man, ltx_singer_2=woman)
 
 
 def test_a_cover_with_nobody_in_it_is_known_by_its_words(client, take):

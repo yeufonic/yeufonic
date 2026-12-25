@@ -403,7 +403,9 @@
   function singerOf(el) { return singers()[Number(el.closest('[data-singer-n]').dataset.singerN)] || quickNow(); }
 
   function pictureUrl(spec, full) {
-    if (!spec) { return ''; }
+    if (!spec || spec === 'both') { return ''; }
+    // whoever is on the cover, if anybody is (an app not started again yet cannot go back to them)
+    if (spec === 'cover') { return A.data.cover_empty || A.data.pairs === undefined ? '' : A.cover; }
     if (spec.indexOf('u:') === 0) {
       var up = ((A.data && A.data.uploads) || []).filter(function (u) { return 'u:' + u.id === spec; })[0];
       return up ? (full && up.url) || up.thumb : '';
@@ -453,7 +455,10 @@
     } else if (q.who === 'cover' && d.cover_empty) {
       html += '<p class="art-hint">' + esc(t('Nobody is on this cover, so the singer is made up.')) + '</p>';
     }
-    if (n) { html += '<p class="art-hint">' + esc(t('Your lyrics mark who sings what. Where both sing, they take turns.')) + '</p>'; }
+    if (n) {
+      var together = d.pairs && !(quickNow().who === 'cover' && d.cover_empty);       // drawn into one picture from one of each
+      html += '<p class="art-hint">' + esc(together ? t('Your lyrics mark who sings what. Where both sing, they are seen together.') : t('Your lyrics mark who sings what. Where both sing, they take turns.')) + '</p>';
+    }
     return html + '</div>';
   }
 
@@ -1572,13 +1577,14 @@
     paintHearing();
   }
 
-  // Whose picture is picked for a shot, or was: '' for whoever is on the cover
-  function singerFor(name, sp) { return (A.changes[name + ':' + sp.index] || {}).singer || (sp.sings === 'cover' ? '' : sp.sings) || sp.singer || ''; }
+  // Whose picture is picked for a shot, or was: 'cover' for whoever is on it, 'both' for the two together
+  function singerFor(name, sp) { return (A.changes[name + ':' + sp.index] || {}).singer || sp.sings || sp.singer || ''; }
 
   // The singer's other shots that would change to this one's singer: with two of them, those with the same lines.  One
   // picked to go back, or to turn to a scene, is left to that.
   function othersToRecast(ps, index) {
     var who = singerFor(ps.name, ps.parts[index]);
+    if (who !== 'both' && !pictureUrl(who)) { return []; }      // made up for a cover with nobody on it: there is no picture of them
     return ps.parts.filter(function (p) {
       var had = A.changes[ps.name + ':' + p.index] || {};
       return who && p.index !== index && p.camera === 'singer' && (p.by || '') === (ps.parts[index].by || '') && p.has_clip && !had.restore && !had.camera && singerFor(ps.name, p) !== who;
@@ -1590,20 +1596,28 @@
     var spec = singerFor(ps.name, sp), more = !A.uploading && othersToRecast(ps, sp.index).length;
     return '<div class="anim-pics anim-recast">' +
         '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
+        (ps.pair ? '<button type="button" class="anim-pic anim-pic-pair' + (spec === 'both' ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="both"' +
+          ' aria-pressed="' + (spec === 'both') + '" title="' + esc(t('Both singers together')) + '" aria-label="' + esc(t('Both singers together')) + '">' + pairOf(ps) + '</button>' : '') +
         portraits([spec].concat(ps.parts.map(function (p) { return p.sings; }))).map(function (s) {
           return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
             '<img src="' + esc(pictureUrl(s)) + '" alt="" loading="lazy"></button>';
         }).join('') + '</div>' +
       (more ? '<div class="anim-story-row">' + act('recast-all', t('Use for all the singer\'s shots')) + '</div>' : '') +
-      (spec ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
+      (spec && spec !== 'cover' ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
+  }
+
+  // The two singers' pictures side by side
+  function pairOf(ps) {
+    return ps.pair.map(function (s) { return pictureUrl(s); }).filter(Boolean).map(function (src) { return '<img src="' + esc(src) + '" alt="" loading="lazy">'; }).join('');
   }
 
   // Who sings a shot, small on its picture, in a video with more than one singer
   function whoSings(ps, p) {
     var change = A.changes[ps.name + ':' + p.index] || {}, spec = change.singer || p.sings;
     if (!spec || !ps.parts.some(function (x) { return x.sings && x.sings !== p.sings; })) { return ''; }
-    var src = spec !== 'cover' ? pictureUrl(spec) : A.data.cover_empty ? '' : A.cover;
-    return src ? '<img class="anim-shot-who" src="' + esc(src) + '" alt="" loading="lazy">' : '';
+    if (spec === 'both') { return ps.pair ? '<span class="anim-shot-who">' + pairOf(ps) + '</span>' : ''; }
+    var src = pictureUrl(spec);
+    return src ? '<span class="anim-shot-who"><img src="' + esc(src) + '" alt="" loading="lazy"></span>' : '';
   }
 
   function shotCard(ps, p, activeIdx, selIdx, hqBadges, changes) {
@@ -1638,7 +1652,7 @@
     if (el) { el.classList.remove('is-open'); }
   }
 
-  var SINGER_PIC = '[data-quick-singer], [data-shot-act="recast-pic"]';
+  var SINGER_PIC = '[data-quick-singer], [data-shot-act="recast-pic"]:not([data-spec="both"])';
 
   function zoomKey(card) {
     if (!card) { return ''; }
@@ -1650,7 +1664,7 @@
     if (key !== zoom.clicked) { zoom.clicked = ''; }
     if (key && key === zoom.over) { return; }
     hideZoom();
-    var img = card && card.querySelector('img:not(.anim-shot-who)');
+    var img = card && card.querySelector('img:not(.anim-shot-who img)');
     if (!img || zoom.clicked) { return; }
     zoom.over = key;
     zoom.timer = setTimeout(function () {

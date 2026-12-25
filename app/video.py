@@ -540,6 +540,12 @@ SINGER_ANGLES = (
 PLACED_SINGER = ("The exact same person as in the reference image, with the same {kept}, now {where}, in this place: {place}. {framing}, facing the camera, lips closed and relaxed, with room above the "
                  "head. The lighting on them is that of the new place. {look} " + animation.NO_WRITING)
 KEPT = "face, hair, build, clothes and accessories"
+# Two singers in one picture, from one of each.  Neither far off nor turned aside: both faces have to be seen singing.
+PLACED_PAIR = ("The person in the first reference image and the person in the second reference image together, side by side and close to each "
+               "other, each with the same " + KEPT + ", {where}, in this place: {place}. {framing} of the two of them, both facing the camera, both "
+               "faces clearly seen and the same size, lips closed and relaxed, with room above their heads. Nobody else is in the picture. The "
+               "lighting on them is that of the new place. {look} " + animation.NO_WRITING)
+PAIR_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Waist-up shot, more of the place around them")
 KEPT_DRESSED = "face, hair and build, and any hat, glasses or jewellery of theirs, but dressed in {wear}"
 PLACED_ANYWHERE = (("Close", "standing there"), ("Leaning", "leaning on something that belongs there"),
                    ("Wide", "standing with the place opening out behind them"))
@@ -1196,9 +1202,16 @@ class Film:
     async def cast_singers(self) -> None:
         """Pictures of everyone the plan has singing who has none in this video yet."""
         wanted = list(dict.fromkeys(p["singer"] for p in self.plan if p.get("singer")))
+        if animation.TOGETHER in wanted:
+            wanted = [w for w in wanted if w != animation.TOGETHER] + [animation.TOGETHER]      # drawn from the pictures of each
         lo, hi = self.job["spans"]["ready"]
         for n, spec in enumerate(wanted):
-            if not (self.state.get("singers") or {}).get(spec) and animation.picture_missing(self.take_id, spec):
+            drawn = (self.state.get("singers") or {}).get(spec)
+            if spec == animation.TOGETHER:
+                if not drawn and not animation.can_pair(self.take_id, self.settings):
+                    await self._take_turns()
+                    return
+            elif not drawn and animation.picture_missing(self.take_id, spec):
                 self.notice("A singer's picture has been deleted, so the main singer has their shots.")
                 for p in self.plan:
                     if p.get("singer") == spec:
@@ -1209,11 +1222,26 @@ class Film:
             except Exception as exc:  # noqa: BLE001
                 if _stopped(self.job, exc):
                     raise
+                if spec == animation.TOGETHER:
+                    log.warning("Video of take %s: the two singers could not be drawn together (%s), so they take turns", self.take_id, exc)
+                    self.notice("The two singers could not be drawn together, so they take turns.")
+                    await self._take_turns()
+                    return
                 log.warning("Video of take %s: a singer could not be drawn into it (%s), so their picture is used as it is", self.take_id, exc)
                 name = f"cast-{uuid.uuid4().hex[:8]}-0.png"
                 (self.dir / name).write_bytes(animation.resolve_picture_spec(self.take_id, spec).read_bytes())
                 self.state["singers"][spec] = [name]
                 self.save()
+
+    async def _take_turns(self) -> None:
+        """The shots of the two singers together, given to one and then the other."""
+        lead = self.settings["ltx_singer"] if animation.lead_is_cast(self.take_id, self.settings) else ""
+        second, n = self.settings["ltx_singer_2"], 0
+        for i, part in enumerate(self.plan):
+            if part.get("singer") == animation.TOGETHER:      # those that carry on go with the first of them
+                _recast(self, [i, *animation.linked_after(self.plan, i)], second if n % 2 and second else lead)
+                n += 1
+        await self.cast_singers()
 
     async def cast(self, spec: str, again: bool = False, span: tuple[float, float] | None = None) -> None:
         """Pictures of someone else to sing in this video, drawn from theirs into its setting and kept with it.  They
@@ -1221,9 +1249,15 @@ class Film:
         singers = self.state.setdefault("singers", {})
         if singers.get(spec) and not again and all((self.dir / n).is_file() for n in singers[spec]):
             return
-        if animation.picture_missing(self.take_id, spec):
+        if spec == animation.TOGETHER:
+            if not animation.can_pair(self.take_id, self.settings):
+                raise RuntimeError("there are not two singers in this video")
+            srcs = [await self._shown(who) for who in (self.settings["ltx_singer"], self.settings["ltx_singer_2"])]
+        elif animation.picture_missing(self.take_id, spec):
             raise RuntimeError("that picture was not found")
-        src, tag, names = animation.resolve_picture_spec(self.take_id, spec), uuid.uuid4().hex[:8], []
+        else:
+            srcs = [animation.resolve_picture_spec(self.take_id, spec)]
+        tag, names = uuid.uuid4().hex[:8], []
 
         def keep(_label: str, png: bytes) -> None:
             names.append(f"cast-{tag}-{len(names)}.png")
@@ -1231,14 +1265,21 @@ class Film:
 
         if artwork.flux2_ref_ready():
             self.job["span"] = span or self.job["spans"]["singer"]
-            await _draw_singer(self.job, self.take_id, self.settings, src, self.format, keep, place=True)
+            await _draw_singer(self.job, self.take_id, self.settings, srcs, self.format, keep, place=True)
             await _free()
         else:
             log.warning("Video of take %s: there is no FLUX.2 klein to draw the new singer into its setting, so their "
                         "picture is used as it is", self.take_id)
-            keep("", src.read_bytes())
+            keep("", srcs[0].read_bytes())
         singers[spec] = names
         self.save()
+
+    async def _shown(self, spec: str) -> Path:
+        """What one of the two singers looks like in this video."""
+        if spec == self.settings["ltx_singer"] and not animation.lead_is_cast(self.take_id, self.settings):
+            return self.keep_picture({"picture": "singer", "singer_angle_idx": 0})
+        await self.cast(spec)
+        return self.dir / self.state["singers"][spec][0]
 
     async def _keep_singer(self, i: int, seconds: float) -> None:
         """Frames of whoever the first singing shot shows, from late in it once they have settled, for the later ones
@@ -1444,7 +1485,7 @@ def _sung_instead(text: str, before: dict, part: dict) -> str:
     sung, new = ((p.get("sung") or "").strip().rstrip(",;:") for p in (before, part))
     if sung and sung in text:
         return text.replace(sung, new)
-    return re.sub(r'\bsings "[^"]*"', lambda _: f'sings "{new}"', text)
+    return re.sub(r'\b(sings?) "[^"]*"', lambda m: f'{m.group(1)} "{new}"', text)
 
 
 def _carry_words(film: Film, group: list[int], text: str, was: str) -> None:
@@ -1470,6 +1511,9 @@ def _singer_words(film: Film, part: dict, how: str = "") -> str:
     perf, expr, frame = animation.performance_of(typed)
     drive = str(part.get("drive") or "")
     full = drive != "quiet" if drive else "chorus" in str(part.get("section_cue") or "")
+    if part.get("singer") == animation.TOGETHER:
+        return animation.pair_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "", int(part.get("index") or 0),
+                                     full, perf, animation.drive_face(film.settings, expr, drive), how)
     own = bool(part.get("singer"))       # the story's words are about the singer of the rest
     return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
                                    "" if own else animation.singer_of(typed), int(part.get("index") or 0),
@@ -1534,7 +1578,8 @@ def _show(film: Film, group: list[int], camera: str) -> None:
             hops = 0 if part["new"] else hops + 1
             part.update(camera="singer", picture="singer" if part["new"] else None)
             lead = film.settings["ltx_singer"] if film.settings["ltx_singer"] in (film.state.get("singers") or {}) else ""
-            whose = {"second": film.settings["ltx_singer_2"], "lead": lead}.get(part.get("by") or "", usual)
+            together = animation.TOGETHER if animation.can_pair(film.take_id, film.settings) else usual
+            whose = {"second": film.settings["ltx_singer_2"], "lead": lead, "both": together}.get(part.get("by") or "", usual)
             if whose:
                 part["singer"] = whose
             part["singer_angle_idx"] = _angle(film, j)
@@ -1809,12 +1854,13 @@ async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
     return {"prompt": words, "instead": bool(passed_over or job.get("external_failed"))}
 
 
-async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: str, keep: Any, told: str = "",
+async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path], fmt: str, keep: Any, told: str = "",
                        place: bool = False) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
-    in the world of any other video; else as in the picture, from other camera positions.  Who drew them."""
+    in the world of any other video; else as in the picture, from other camera positions.  From two pictures, the two of
+    them together.  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
-    refs = [await jobs._upload(src, f"ang-{job['id']}-ref.png")] if artwork.flux2_ref_ready() else []
+    refs = [await jobs._upload(src, f"ang-{job['id']}-ref{n or ''}.png") for n, src in enumerate(srcs)] if artwork.flux2_ref_ready() else []
     # already on a stage in their own picture, they stay there: the camera moves, not they
     treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
     wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
@@ -1827,11 +1873,14 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, src: Path, fmt: 
         redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
         wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
+        if len(refs) > 1:       # each is dressed and drawn for the look already
+            wanted = tuple((label, PLACED_PAIR.format(framing=framing, where=where, place=where_all, look=look))
+                           for (label, where), framing in zip(PLACED_ANYWHERE, PAIR_FRAMINGS))
     log.info("Drawing %d angles of the singer for take %s with %s", len(wanted), take_id, still_painter())
     try:
         for n, (label, how) in enumerate(wanted):
             _check(job)
-            _tell(job, f"Drawing the singer, angle {n + 1} of {len(wanted)}", n / len(wanted))
+            _tell(job, f"Drawing the {'two singers' if len(refs) > 1 else 'singer'}, angle {n + 1} of {len(wanted)}", n / len(wanted))
             png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs, width=w, height=h, seed=seed + n * 17)
             keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:
@@ -1858,7 +1907,7 @@ async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = ""
         angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
 
     try:
-        painter = await _draw_singer(job, take_id, settings, src, fmt, keep, told)
+        painter = await _draw_singer(job, take_id, settings, [src], fmt, keep, told)
     except Exception:
         # what was drawn is worth having where there was nothing before; a full set is not swapped for part of one
         if angles and not animation.load_settings(take_id).get("ltx_singer_angles"):

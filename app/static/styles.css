@@ -12629,7 +12629,11 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
   position: absolute; top: 3px; left: 3px; padding: 0 5px; height: 16px; line-height: 16px; border-radius: 4px;
   background: rgba(0, 0, 0, 0.68); color: #fff; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.anim-shot-thumb .anim-shot-who { position: absolute; right: 3px; bottom: 3px; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.anim-shot-thumb .anim-shot-who { position: absolute; right: 3px; bottom: 3px; display: flex; }
+.anim-shot-thumb .anim-shot-who img { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.anim-shot-thumb .anim-shot-who img + img { margin-left: -7px; }
+.anim-pic.anim-pic-pair { display: flex; }
+.anim-pic.anim-pic-pair img { flex: 1 1 0; min-width: 0; width: 50%; }
 .anim-shot-thumb .anim-shot-now ~ .anim-shot-who { bottom: 21px; }
 .anim-shot-hq {
   position: absolute; top: 3px; right: 3px; padding: 0 4px; height: 15px; line-height: 15px; border-radius: 4px;

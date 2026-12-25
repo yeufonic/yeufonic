@@ -3844,7 +3844,8 @@ class ShotChange(BaseModel):
     index: int = Field(..., ge=0, le=500)
     prompt: str | None = Field(None, max_length=2000)
     camera: str | None = Field(None, pattern="^(singer|scene)$")
-    singer: str | None = Field(None, max_length=60)       # an upload or an earlier cover: someone else sings it
+    # who sings it instead: an upload or an earlier cover, "cover" for whoever is on it, "both" for the two singers together
+    singer: str | None = Field(None, max_length=60)
     restore: int | None = Field(None, ge=1)       # one of the shot's earlier versions, brought back
 
 
@@ -3922,6 +3923,7 @@ def take_animation(take_id: str) -> dict:
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
+            "pairs": artwork.flux2_ref_ready(),        # two singers can be drawn together
             # the main singer's voice, and the second's where the lyrics mark lines for each
             "voices": list(animation.voices_in(song.words, take["style"])), "cover_empty": has_picture and animation.cover_shows_nobody(take_id),
             "best_quality": True, "best_fits": video.fits_large(),
@@ -4210,7 +4212,13 @@ def _change_shots(take_id: str, name: str, changes: list[ShotChange], still_only
         if c.singer and c.restore is None:
             if c.camera == "scene" or (not c.camera and state["parts"][c.index].get("camera") != "singer"):
                 raise HTTPException(400, "only a shot of the singer can have another singer")
-            if not animation.clean_picture(c.singer) or animation.picture_missing(take_id, c.singer):
+            made_with = animation.clean_settings(state.get("settings"))
+            if c.singer == animation.TOGETHER:
+                if not animation.can_pair(take_id, made_with):
+                    raise HTTPException(400, "there are not two singers in this video")
+            elif c.singer == "cover" and not made_with["ltx_singer"]:
+                pass                    # back to whoever is on it
+            elif not animation.clean_picture(c.singer) or animation.picture_missing(take_id, c.singer):
                 raise HTTPException(400, "that picture was not found")
     return _saved_video_job(take_id, name, edit={"name": name, "still_only": still_only, "changes": [
         c.model_dump(include={"index", "prompt", "camera", "singer", "restore"}) for c in changes]})
