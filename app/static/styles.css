@@ -5156,6 +5156,7 @@ main.view-playlists > .library {
   align-items: center;
   gap: 10px;
   margin-top: 10px;
+  flex-wrap: wrap;
 }
 .playlist-play-hero-btn {
   display: inline-flex;
@@ -5208,13 +5209,6 @@ main.view-playlists > .library {
   border-color: rgb(var(--bad-rgb) / 0.4);
 }
 
-.playlist-items-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 0;
-}
 .playlist-items-search {
   position: relative;
   display: flex;
@@ -5242,6 +5236,8 @@ main.view-playlists > .library {
 .playlist-items-search input:focus {
   border-color: rgb(var(--accent-a-rgb) / 0.6);
 }
+.playlist-table-wrap, .playlist-table { width: 100%; }
+.playlist-table { border-collapse: collapse; }
 .playlist-table thead th {
   text-align: left;
   padding: 8px 12px;
@@ -5523,10 +5519,11 @@ main.view-playlists > .library {
 .playlist-track-row.on-stage { background: rgb(var(--accent-a-rgb) / 0.10); }
 @media (max-width: 1000px) { .playlist-split { display: none; } }
 @media (min-width: 1001px) {
-  main > .playlist-view.videos { overflow: hidden; }
+  /* only the list scrolls, so it goes down to the player bar (which main's own 22px is behind already) */
+  main > .playlist-view.videos { overflow: hidden; padding-bottom: calc(var(--player-h, 77px) - 14px); }
   .playlist-view.videos .playlist-stage { flex-shrink: 1; height: var(--stage-share, 60%); }       /* never so large that the buttons and the list are gone */
   .playlist-view.videos .playlist-table-wrap { flex: 1 0 90px; min-height: 0; overflow: hidden auto; }
-  .playlist-view.videos .playlist-hero, .playlist-view.videos .playlist-items-toolbar { flex: none; }
+  .playlist-view.videos .playlist-hero { flex: none; }
 }
 
 /* Add to playlist modal picker */
