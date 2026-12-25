@@ -3494,10 +3494,8 @@
     requestClose();
   }
 
-  /* The Animate stage's video plays its own sound, which the bottom player cannot stop: it stops with the studio. */
+  /* The Animate stage's video stops with the studio (animate.js, leave). */
   function stopStageVideo() {
-    var video = document.getElementById('art-anim-video');
-    if (video && !video.paused) { video.pause(); }
     // A video left full screen in a hidden studio stays in the top layer, and its invisible backdrop takes every
     // click on the page beneath.  (F11's full screen is the browser's own, not an element's: it stays.)
     if (document.fullscreenElement && document.exitFullscreen) {

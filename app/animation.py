@@ -2364,6 +2364,7 @@ def versions(take_id: str) -> dict[str, list[dict[str, Any]]]:
             out.setdefault(sub.name, []).append({
                 "id": d.name, "made": int(plan.get("updated") or d.stat().st_mtime), "shots": len(shots),
                 "done": sum(1 for p in shots if p.get("done")), "quality": plan.get("quality") or "standard",
+                "start": plan.get("start") or 0.0, "seconds": plan.get("seconds"),
                 # still the video the take has, until the new shots are joined into theirs
                 "current": bool(mark := plan.get("film") or plan.get("film_was")) and mark == film_of(take_id, sub.name),
                 "has_video": video.is_file(), "v": video.stat().st_mtime_ns if video.is_file() else 0})
@@ -2564,6 +2565,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             # where it is first seen in the joined video, to the frame: what overlaps the last shot is cut off
             "cut": round(float(p.get("audio_at") or 0.0) + max(int(p.get("overlap") or 0), int(p.get("trim") or 0)) / LTX_FPS
                          - float(data.get("start") or 0.0), 3) if idx else 0.0,
+            "sound_at": p.get("audio_at", p.get("at", 0.0)),      # where in the song its own clip begins
             "frames": p.get("frames", 0),
             "camera": p.get("camera", "story"),
             "new": bool(p.get("new")),

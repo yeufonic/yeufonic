@@ -53,6 +53,11 @@
     playing: null,       // the name of the video on the stage
     playingPart: null,   // { name, index, format, v } when auditioning an individual LTX shot
     playThrough: true,   // when playing a shot, continue automatically up to the last created shot
+    take: null,          // the take itself, for the bottom player
+    song: null,          // songVideo of the stage: its sound is the song's
+    span: null,          // { start, seconds } of the song that what is on the stage shows
+    held: false,         // the song in the bottom player was started from the stage
+    flowing: false,      // one shot is running into the next
     through: null,       // { name, index }: the shot the joined video is at while it plays through from one
     autoPlayNext: false, // kick off playback immediately when advancing or clicking a shot
     playingVersion: null,   // { name, id, v, format } while an earlier video is on the stage
@@ -936,7 +941,7 @@
             '<span class="anim-video-acts">' +
               (its ? '<button type="button" class="ghost small" data-ver-back data-name="' + esc(name) + '" data-id="' + esc(its.id) + '"' + (live ? ' disabled' : '') +
                 ' title="' + esc(t('Go back to this video, in place of the new one')) + '">' + esc(t('Bring back')) + '</button>' : '') +
-              '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
+              '<a class="ghost small" data-anim-download="' + esc(name) + '" href="' + base() + '/' + encodeURIComponent(name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
               '<button type="button" class="ghost small" data-anim-del="' + esc(name) + '"' + (live ? ' disabled' : '') + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
             '</span></div>';
         }
@@ -1008,7 +1013,8 @@
       b.addEventListener('click', function () {
         var v = version(b.dataset.name, b.dataset.id);
         show(null);
-        A.playingVersion = { name: b.dataset.name, id: b.dataset.id, v: v ? v.v : 0, format: b.dataset.name.split('-')[0] };
+        A.playingVersion = { name: b.dataset.name, id: b.dataset.id, v: v ? v.v : 0, format: b.dataset.name.split('-')[0],
+          start: v ? v.start : 0, seconds: v ? v.seconds : 0 };
         repaint();
       });
     });
@@ -1420,7 +1426,7 @@
     else if (act === 'toggle-through') {
       var going = stageVideo();
       A.playThrough = !A.playThrough;
-      A.autoPlayNext = Boolean(going && !going.paused);
+      A.autoPlayNext = Boolean(going && !A.song.media.paused);
       again();
     }
     else if (act === 'play-so-far') {
@@ -1660,7 +1666,7 @@
     }
     if (fullRec) {
       acts += '<button type="button" class="ghost small" data-shot-act="back" data-name="' + esc(ps.name) + '">' + esc(t('Play full video')) + '</button>' +
-        '<a class="ghost small" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' + esc(t('Download')) + '</a>';
+        '<a class="ghost small" data-anim-download="' + esc(ps.name) + '" href="' + base() + '/' + encodeURIComponent(ps.name) + '.mp4?download=1&v=' + fullRec.v + '" download>' + esc(t('Download')) + '</a>';
     } else if (ps.done >= 1 && selIdx < 0) {
       acts += '<button type="button" class="ghost small" data-shot-act="play-so-far">' + esc(ps.done < ps.total ? t('Play so far') : t('Play shots')) + '</button>';
     }
@@ -1695,36 +1701,24 @@
       frame.id = 'art-anim-frame';
       frame.className = 'art-anim-frame hidden';
       frame.innerHTML = '<div class="art-anim-label" id="art-anim-label"></div>' +
-        '<div class="art-anim-media"><video id="art-anim-video" loop playsinline preload="metadata"></video></div>';
+        '<div class="art-anim-media"><video id="art-anim-video" muted playsinline preload="auto"></video></div>';
       wrap.appendChild(frame);
-      // One sound at a time: the video starting pauses the take in the bottom player, and the player starting
-      // pauses the video (oneSound, below).
       var vidEl = frame.querySelector('video');
-      vidEl.addEventListener('play', function () {
-        var main = document.getElementById('audio');
-        if (main && !main.paused) { main.pause(); }
-      });
-      vidEl.addEventListener('ended', function () {
-        if (!A.playingPart || !A.playThrough || !A.data || !A.data.parts) { return; }
-        var psCur = A.data.parts[A.playingPart.name];
-        if (!psCur || !psCur.parts) { return; }
-        stepClip(1, true);
-      });
+      setSong(vidEl);
       ['timeupdate', 'seeked'].forEach(function (name) { vidEl.addEventListener(name, followThrough); });
-      oneSound();
       setPlayer(vidEl);
     }
     paintShots(wrap.parentElement);
 
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var src = null, fmt = 'square', label = '', isPart = false, on = setStage(), whole = on ? wholeOf(A.playingPart) : null;
+    var src = null, fmt = 'square', label = '', span = null, on = setStage(), whole = on ? wholeOf(A.playingPart) : null;
     if (!whole) { A.through = null; }
 
     if (whole) {
       src = base() + '/' + encodeURIComponent(whole.name) + '.mp4?v=' + whole.v;
       fmt = whole.format;
-      isPart = true;
+      span = whole;
     }
     if (on && !src && A.playingPart && A.data && A.data.parts && A.data.parts[A.playingPart.name]) {
       var ps = A.data.parts[A.playingPart.name];
@@ -1733,7 +1727,8 @@
         src = base() + '/parts/' + encodeURIComponent(ps.name) + '/' + sp.index + '.mp4?v=' + sp.v;
         fmt = ps.format || 'square';
         label = '';
-        isPart = true;
+        // a server from before gives only the planned time, a frame or two later
+        span = { start: sp.sound_at != null ? sp.sound_at : sp.at, seconds: (sp.frames || 0) / 24, part: true };
       }
     }
     if (on && !src && A.playingVersion) {
@@ -1741,39 +1736,45 @@
       src = base() + '/versions/' + encodeURIComponent(pv.name) + '/' + encodeURIComponent(pv.id) + '.mp4?v=' + pv.v;
       fmt = pv.format;
       label = t('Earlier video');
+      span = pv;
     }
     if (on && !src && !A.scenes) {
       var name = A.playing;
       var info = null;
       if (name && A.data) {
-        if (A.data.preview && A.data.preview.name === name) { info = { v: A.data.preview.v, format: A.data.preview.format, preview: true }; }
-        (A.data.renders || []).forEach(function (r) { if (r.name === name) { info = { v: r.v, format: r.format }; } });
+        if (A.data.preview && A.data.preview.name === name) { info = Object.assign({ preview: true }, A.data.preview); }
+        (A.data.renders || []).forEach(function (r) { if (r.name === name) { info = r; } });
       }
       if (info) {
         src = base() + '/' + encodeURIComponent(name) + '.mp4?v=' + info.v;
         fmt = info.format;
+        span = info;
         label = info.preview ? t('Preview') : ((A.data.parts || {})[name] || {}).behind ? t('Without your latest changes') : '';
       }
     }
     if (!src) {
-      if (!video.paused) { video.pause(); }
+      letGo();
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
       return;
     }
-    video.loop = !(isPart && A.playThrough);
+    var flowing = A.flowing;      // from one shot into the next: the song goes on
+    A.flowing = false;
     if (video.dataset.src !== src) {
+      if (!flowing && !A.autoPlayNext) { A.song.pause(); }
       video.dataset.src = src;
       video.src = src;
+      if (!flowing) { A.held = false; A.song.pos = 0; A.song.want = null; }
       A.through = null;
     }
+    A.span = span;
     if (whole && !(A.through && A.through.name === whole.name && A.through.index === A.playingPart.index)) {
       A.through = { name: whole.name, index: A.playingPart.index };
-      video.currentTime = whole.parts[A.playingPart.index].cut + 0.01;
+      A.song.goto(whole.parts[A.playingPart.index].cut + 0.01);
     }
     if (A.autoPlayNext) {
       A.autoPlayNext = false;
-      video.play().catch(function () {});
+      startSong(flowing ? undefined : A.song.pos);
     }
     frame.dataset.format = fmt;
     if (A.player) {
@@ -1790,7 +1791,7 @@
   function wholeOf(at) {
     var ps = A.playThrough && at && A.data && A.data.parts && A.data.parts[at.name], p = ps && ps.complete && ps.parts[at.index];
     var made = p && p.cut != null && (A.data.renders || []).filter(function (r) { return r.name === at.name; })[0];
-    return made ? { name: at.name, v: made.v, format: made.format, parts: ps.parts } : null;
+    return made ? { name: at.name, v: made.v, format: made.format, start: made.start, seconds: made.seconds, parts: ps.parts } : null;
   }
 
   // ...and the shot picked below goes along with it, unless the one picked is being changed: its panel stays put while
@@ -1822,10 +1823,83 @@
     return true;
   }
 
+  /* The sound of what is on the stage is the song's, from the bottom player (app.js, songVideo): a stretch of it for a
+     clip or a shot.  The bottom player may be playing the same song without the stage having asked for it, and is then
+     left alone (`held`). */
+  function songBegins() { return Number(A.span && A.span.start) || 0; }
+  function songTake() {
+    if (!A.takeId || !A.span) { return null; }
+    var take = typeof window.takeById === 'function' ? window.takeById(A.takeId) : null;
+    if (take) { A.take = take; }
+    return A.take && String(A.take.id) === String(A.takeId) ? A.take : null;
+  }
+  function setSong(video) {
+    A.song = window.songVideo(video, {
+      take: songTake,
+      begins: songBegins,
+      ends: function () {
+        var secs = Number(A.span && A.span.seconds), song = document.getElementById('audio').duration;
+        // a little before the song's own end, or the bottom player would go on to something else
+        return Math.min(secs ? songBegins() + secs : Infinity, isFinite(song) && song ? song - 0.1 : Infinity);
+      },
+      shown: function () { return Boolean(stageVideo()) && !(window.Visualizer && window.Visualizer.isOpen); },
+      held: function () { return Boolean(A.held); },
+      play: startSong,
+      over: function () {
+        if (A.playingPart && !A.through && A.playThrough) {
+          A.flowing = true;
+          if (!stepClip(1, true)) { A.flowing = false; A.song.pause(); }
+          return;
+        }
+        // A shot goes round.  A whole video being played through stops at its end, as the last shot does
+        if (A.through) { A.song.pause(); } else { A.song.goto(0); }
+      }
+    });
+    document.getElementById('audio').addEventListener('play', function () {
+      if (String(window.State.loadedId) !== String(A.takeId)) { A.held = false; }      // another song was started
+    });
+  }
+  function startSong(at) {
+    A.held = true;
+    if (songTake()) { A.song.start(at); return; }
+    var takeId = A.takeId;      // a take the library's list does not hold
+    api('/api/takes/' + encodeURIComponent(takeId)).then(function (take) {
+      if (A.takeId !== takeId) { return; }
+      A.take = take;
+      A.song.start(at);
+    }).catch(function () { A.held = false; });
+  }
+  // The stage is left, or has nothing on it: its song stops with it
+  function letGo() {
+    if (A.song) { A.song.pause(); A.song.want = null; }
+    A.held = false;
+  }
+
+  /* A video saved from here has the take's mastering in it, as one from Save has: the rack puts it in, in this page. */
+  function download(event) {
+    var link = event.target.closest('[data-anim-download]'), rack = window.Rack;
+    if (!link || !rack || !rack.renderAndDownload || link.dataset.plain) { return; }
+    event.preventDefault();
+    var takeId = A.takeId, plain = function () {      // nothing to put in: the file as it is
+      link.dataset.plain = '1';
+      link.click();
+      delete link.dataset.plain;
+    };
+    Promise.resolve(rack.flushSave()).then(function () { return rack.hasActiveMasteringAsync(takeId); }).then(function (mastered) {
+      if (!mastered) { plain(); return null; }
+      var take = songTake() || {}, work = window.pageWork(t('Saving “{title}”', { title: take.title || t('the take') }), t('Mastering in this page'), null, takeId);
+      return rack.renderAndDownload(takeId, 'mp4', false, false, function (stage) {
+        work.update(stage === 'encode' ? t('Making the {value}', { value: t('video file') }) : t('Mastering in this page'), null);
+      }, false, true, link.dataset.animDownload).then(work.done, function (err) { work.done(); throw err; });
+    }).catch(function (err) { failed(new Error(t('Could not master the file, so nothing was saved: {value}', { value: (err && err.message) || err }))); });
+  }
+  document.addEventListener('click', download);
+
   // Our own controls (videoplayer.js, loaded the first time there is a stage); the browser's if they cannot be had
   function setPlayer(video) {
     loadScript('videoplayer.js', function () {
       A.player = window.VideoPlayer.attach(video, {
+        media: A.song.media,
         shots: function () {
           var ps = (!A.playingPart || A.through) && !A.playingVersion && A.data && A.data.parts && A.data.parts[A.through ? A.through.name : A.playing];
           return ps && ps.complete ? ps.parts.map(function (p) {
@@ -1833,16 +1907,16 @@
             return { index: p.index, at: p.cut != null ? p.cut : p.index ? p.at - ps.start + 0.1 : 0 };
           }) : [];
         },
-        step: function (way) { return stepClip(way, !video.paused); },
+        step: function (way) { return stepClip(way, !A.song.media.paused); },
         pick: function (index) {
           A.playingPart = { name: A.through ? A.through.name : A.playing, index: index };
-          video.pause();      // or the shot to be changed would go by
+          A.song.pause();      // or the shot to be changed would go by
           A.shotsSig = '';
           repaintFoot();
         }
       });
       repaintFoot();
-    }, function () { video.controls = true; });
+    }, function () { /* a click on a shot or a video still plays it */ });
   }
 
   /* The bar between the video and its shots: dragged, it makes one larger and the other smaller.  Until it is, the
@@ -1892,16 +1966,6 @@
     return bar;
   }
 
-  function oneSound() {
-    var main = document.getElementById('audio');
-    if (!main || main.dataset.animWatch) { return; }
-    main.dataset.animWatch = '1';
-    main.addEventListener('play', function () {
-      var video = document.getElementById('art-anim-video');
-      if (video && !video.paused) { video.pause(); }
-    });
-  }
-
   // The video on the stage, if there is one to be seen
   function stageVideo() {
     var frame = document.getElementById('art-anim-frame');
@@ -1914,9 +1978,8 @@
   function videoKey(event) { return Boolean(A.player && stageVideo() && A.player.key(event)); }
 
   function toggleVideo() {
-    var video = stageVideo();
-    if (!video) { return false; }
-    if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
+    if (!stageVideo()) { return false; }
+    if (A.song.media.paused) { A.song.media.play(); } else { A.song.pause(); }
     return true;
   }
 
@@ -1931,9 +1994,8 @@
     var stage = document.querySelector('#artwork-shell .art-stage');
     if (stage) { stage.classList.remove('art-stage-animate', 'art-stage-scenes'); }
     if (frame) {
+      letGo();
       frame.classList.add('hidden');
-      var video = document.getElementById('art-anim-video');
-      if (video && !video.paused) { video.pause(); }
     }
     if (shots) { shots.classList.add('hidden'); }
     if (cover) { cover.classList.remove('hidden'); }

@@ -3946,10 +3946,12 @@ def _preview_info(take_id: str) -> dict | None:
         return None
     v, fmt, p = max(made)
     try:
-        made_from = json.loads(p.with_suffix(".json").read_text(encoding="utf-8")).get("stamp")
+        meta = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        made_from = None
-    return {"name": f"{fmt}-preview", "format": fmt, "v": v, "stale_picture": made_from != animation.picture_stamp(take_id)}
+        meta = {}
+    made_from = meta.get("stamp")
+    return {"name": f"{fmt}-preview", "format": fmt, "v": v, "start": meta.get("start") or 0.0, "seconds": meta.get("seconds"),
+            "stale_picture": made_from != animation.picture_stamp(take_id)}
 
 
 @app.get("/api/takes/{take_id}/animation/progress")
@@ -8093,7 +8095,7 @@ def _click_style() -> dict:
 
 
 def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = False, progress=None,
-               animated: bool = False) -> None:
+               animated: bool = False, film: str | None = None) -> None:
     """The file a Save hands over: the audio in an audio format with its tags, the video with the take's
     picture (or animated cover), or a beat-tracked click track MP3.  `deep` is a 24-bit source (the rack's mastered
     render), which a WAV keeps rather than being cut to 16 bits; a FLAC follows its source's depth by itself.  Raises
@@ -8107,10 +8109,15 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
         return
     words = library.sung_words(take["kind"], take["lyrics"])
     if fmt == VIDEO_FORMAT and animated:
-        made = animation.full_render(take_id)
-        if not made:
+        made = animation.folder(take_id) / f"{film}.mp4" if film else animation.full_render(take_id)
+        if not made or not made.is_file():
             raise HTTPException(409, "this take has no video yet: make one in the Artwork studio's Video tab")
         end_fade = _end_fade_of(take)
+        if film and not film.endswith("-full"):      # a clip: its own stretch of the song
+            info = next((r for r in animation.renders(take_id) if r["name"] == film), {})
+            library.animation_copy(made, src, out, take["title"] or "", words, float(info.get("start") or 0.0),
+                                   float(info.get("seconds") or 0.0) or library.audio_duration(made) or 0.0, False)
+            return
         if deep or end_fade:
             library.remux_animation_audio(made, src, out, take["title"] or "", words, end_fade=end_fade)
         else:
@@ -8883,18 +8890,24 @@ async def export_mastered_take(
     prepare: bool = Query(False),
     click: bool = Query(False),
     animated: bool = Query(False),
+    film: str | None = Query(None),
     audio_file: UploadFile = File(...)
 ):
     """Export take with exact mastering DSP rendered in browser via OfflineAudioContext,
     tagging and encoding to the requested format (FLAC, MP3, WAV, or MP4 with optional animated video).
+    `film` is which of the take's music videos, rather than the newest of the whole song.
     If prepare=True, returns JSON {"download_url": ...} so browser triggers a native HTTP download prompt."""
     fmt = _save_format(format.lower())
+    if film and not animation.RENDER_NAME_RE.match(film):
+        raise HTTPException(404, "no such video")
     take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
         raise HTTPException(404, "no audio for this take")
 
     media = "video/mp4" if fmt == VIDEO_FORMAT else SAVE_FORMATS[fmt][0]
     safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
+    if film:
+        safe = f"{safe} ({film})"
 
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     temp_wav = config.WORK_DIR / f"upload-master-{take_id}-{uuid.uuid4().hex[:8]}.wav"
@@ -8905,7 +8918,7 @@ async def export_mastered_take(
         content = await audio_file.read()
         temp_wav.write_bytes(content)
         # The upload was rendered by the rack's own chain, as a 24-bit WAV: tagged, encoded or remuxed onto the video.
-        _save_copy(take_id, take, temp_wav, out, fmt, deep=True, animated=bool(animated and fmt == VIDEO_FORMAT))
+        _save_copy(take_id, take, temp_wav, out, fmt, deep=True, animated=bool(animated and fmt == VIDEO_FORMAT), film=film)
         if click_out is not None:
             hint = clicktrack.parse_abc_bpm(take["abc"]) if "abc" in take.keys() else None
             try:
