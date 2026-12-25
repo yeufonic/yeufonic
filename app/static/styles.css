@@ -5201,6 +5201,8 @@ main.view-playlists > .library {
   width: 14px;
   height: 14px;
 }
+/* .hidden is declared above this, and both are one class: Edit and Delete stayed on the system playlists */
+.playlist-action-hero-btn.hidden { display: none; }
 .playlist-action-hero-btn.danger:hover {
   color: var(--bad);
   border-color: rgb(var(--bad-rgb) / 0.4);
@@ -5499,6 +5501,33 @@ main.view-playlists > .library {
 }
 .playlist-empty-sub {
   font-size: 13px;
+}
+
+/* The Videos playlist: the player above, the list scrolling below it, and the bar between the two */
+.playlist-item-art.videos-art { background: linear-gradient(135deg, #0ea5e9, #7b5cff); color: #fff; border-color: transparent; }
+.playlist-view:not(.videos) .playlist-stage, .playlist-view:not(.videos) .playlist-split,
+.playlist-view.no-stage .playlist-stage, .playlist-view.no-stage .playlist-split { display: none; }
+.playlist-view.videos { gap: 12px; container-type: inline-size; }
+.playlist-stage {
+  flex: none; height: 45vh; max-height: calc(100cqw / var(--stage-ratio, 1.7778)); min-height: 0; overflow: hidden;
+  container-type: size; display: flex; align-items: center; justify-content: center;
+}
+.playlist-stage > video { display: block; max-width: 100%; max-height: 100%; }
+.playlist-split { margin: -4px 0; }
+.playlist-view.videos .playlist-cover-wrap, .playlist-view.videos .playlist-badge, .playlist-view.videos .playlist-desc { display: none; }
+.playlist-view.videos .playlist-hero { padding: 10px 16px; align-items: center; }
+.playlist-view.videos .playlist-meta-wrap { flex-direction: row; align-items: center; gap: 14px; flex-wrap: wrap; }
+.playlist-view.videos .playlist-title { font-size: 20px; }
+.playlist-view.videos .playlist-stats, .playlist-view.videos .playlist-hero-actions { margin-top: 0; }
+.playlist-view.videos .playlist-hero-actions { margin-left: auto; }
+.playlist-view.videos .playlist-play-hero-btn { padding: 7px 18px; font-size: 13px; }
+.playlist-track-row.on-stage { background: rgb(var(--accent-a-rgb) / 0.10); }
+@media (max-width: 1000px) { .playlist-split { display: none; } }
+@media (min-width: 1001px) {
+  main > .playlist-view.videos { overflow: hidden; }
+  .playlist-view.videos .playlist-stage { height: var(--stage-share, 60%); }
+  .playlist-view.videos .playlist-table-wrap { flex: 1 1 0; min-height: 0; overflow: hidden auto; }
+  .playlist-view.videos .playlist-hero, .playlist-view.videos .playlist-items-toolbar { flex: none; }
 }
 
 /* Add to playlist modal picker */

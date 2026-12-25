@@ -21218,6 +21218,12 @@ function wire() {
       if (tag === 'BUTTON') { focus.blur(); }      // or space would press it as well
       return;
     }
+    // ...and so are the Videos playlist's, with no window over the page
+    if (videosOpen() && !$('picture-view') && !(window.Visualizer && window.Visualizer.isOpen) &&
+        !document.querySelector('.modal:not(.hidden):not(.wm-minimized)') && VideoList.key(event)) {
+      if (tag === 'BUTTON') { focus.blur(); }
+      return;
+    }
     if ((event.key === 'f' || event.key === 'F') &&
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       event.preventDefault();
@@ -21394,7 +21400,12 @@ function every(ms, fn) {
 every(2000, pollState);
 // Every 3 seconds while something is running, so progress on the cards moves;
 // every 6 when idle.
+var videoBeingMade = false;
 every(3000, function () {
+  // A video just made (or put together again) comes into the Videos playlist while it is open
+  var making = Boolean(activeAnimateJob());
+  if (videoBeingMade && !making && videosOpen()) { loadPlaylists(); loadActivePlaylist(); }
+  videoBeingMade = making;
   var visWaitingArt = Boolean(window.Visualizer && window.Visualizer.currentTake && !window.Visualizer.currentTake.art);
   var working = State.busy || visWaitingArt || State.takes.some(function (take) {
     return take.status === 'queued' || take.status === 'running' || take.children_pending ||
@@ -23091,6 +23102,7 @@ function switchView(viewName) {
   var view = $('playlist-view');
   if (view) { view.classList.toggle('hidden', !isPlaylists); }
 
+  if (!isPlaylists && VideoList) { VideoList.leave(); }      // called once before VideoList is there, as the page is wired
   if (isPlaylists) {
     loadPlaylists();
     if (!State.activePlaylistId) { State.activePlaylistId = 'liked'; }
@@ -23136,7 +23148,7 @@ function paintPlaylists() {
     id: 'liked', name: t('Liked'), description: t('Songs you have starred'), is_system: true, count: 0, total_duration: 0
   };
   var custom = State.playlists.filter(function (p) {
-    return p.id !== 'liked' && (!filter || p.name.toLowerCase().indexOf(filter) >= 0);
+    return p.id !== 'liked' && p.id !== 'videos' && (!filter || p.name.toLowerCase().indexOf(filter) >= 0);
   });
 
   var html = '';
@@ -23150,6 +23162,18 @@ function paintPlaylists() {
       '<div class="playlist-item-meta">' + liked.count + ' ' + (liked.count === 1 ? 'song' : 'songs') + '</div>' +
     '</div>' +
   '</button>';
+
+  // The other system playlist: the takes with a music video.  A server from before has none.
+  var videos = State.playlists.filter(function (p) { return p.id === 'videos'; })[0];
+  if (videos) {
+    html += '<button type="button" class="playlist-item' + (State.activePlaylistId === 'videos' ? ' active' : '') + '" data-playlist-id="videos">' +
+      '<div class="playlist-item-art videos-art">' + icon('video') + '</div>' +
+      '<div class="playlist-item-info">' +
+        '<div class="playlist-item-name">' + t('Videos') + '</div>' +
+        '<div class="playlist-item-meta">' + videos.count + ' ' + (videos.count === 1 ? t('video') : t('videos')) + '</div>' +
+      '</div>' +
+    '</button>';
+  }
 
   html += '<hr class="playlist-divider">';
 
@@ -23178,10 +23202,13 @@ function selectPlaylist(id) {
 
 async function loadActivePlaylist() {
   if (!State.activePlaylistId) { return; }
+  if (!videosOpen()) { VideoList.leave(); }
+  var asked = State.activePlaylistId;
   try {
     var url = '/api/playlists/' + State.activePlaylistId + '?sort=' + State.playlistSort +
       (State.playlistSearch ? '&q=' + encodeURIComponent(State.playlistSearch) : '');
     var data = await api(url);
+    if (State.activePlaylistId !== asked) { return; }      // another was chosen meanwhile
     State.activePlaylist = data;
     paintActivePlaylist();
   } catch (err) {
@@ -23193,10 +23220,12 @@ function paintActivePlaylist() {
   var pl = State.activePlaylist;
   if (!pl) { return; }
 
-  $('playlist-title').textContent = pl.name;
+  var isVideos = pl.id === 'videos';
+  $('playlist-view').classList.toggle('videos', isVideos);
+  $('playlist-title').textContent = isVideos ? t('Videos') : pl.name;
   $('playlist-badge').textContent = pl.is_system ? t('SYSTEM PLAYLIST') : 'PLAYLIST';
-  $('playlist-desc').textContent = pl.description || (pl.is_system ? t('Songs you have starred') : '');
-  $('playlist-track-count').textContent = pl.count + ' ' + (pl.count === 1 ? t('song') : t('songs'));
+  $('playlist-desc').textContent = pl.description || (pl.is_system && !isVideos ? t('Songs you have starred') : '');
+  $('playlist-track-count').textContent = pl.count + ' ' + (isVideos ? (pl.count === 1 ? t('video') : t('videos')) : pl.count === 1 ? t('song') : t('songs'));
   $('playlist-duration').textContent = formatDurationMinutes(pl.total_duration);
 
   var coverImg = $('playlist-hero-cover');
@@ -23225,7 +23254,13 @@ function paintActivePlaylist() {
   var tableEl = $('playlist-table');
 
   var items = pl.items || [];
+  if (isVideos) { VideoList.show(items); }
   if (!items.length) {
+    emptyEl.querySelector('.playlist-empty-msg').textContent = !isVideos ? t('No tracks in this playlist yet.') :
+      State.playlistSearch ? t('No videos match.') : t('No videos yet.');
+    emptyEl.querySelector('.playlist-empty-sub').textContent = !isVideos
+      ? t('Star takes or click the playlist button on any take card in the Library to add them.')
+      : State.playlistSearch ? '' : t('Choose a take in the Library and press Video to make one.');
     tableEl.classList.add('hidden');
     emptyEl.classList.remove('hidden');
     tbody.innerHTML = '';
@@ -23238,7 +23273,7 @@ function paintActivePlaylist() {
 
   var html = '';
   items.forEach(function (take, i) {
-    var isPlaying = State.playing === take.id;
+    var isPlaying = playlistRowPlaying(take.id);
     var kindClass = take.kind ? ' type-' + take.kind : '';
 
     var artHtml = take.art
@@ -23252,7 +23287,7 @@ function paintActivePlaylist() {
         '</span>' +
       '</button>';
 
-    html += '<tr class="playlist-track-row' + (isPlaying ? ' playing' : '') + '" data-id="' + esc(take.id) + '">' +
+    html += '<tr class="playlist-track-row' + (isPlaying ? ' playing' : '') + (isVideos && VideoList.id === take.id ? ' on-stage' : '') + '" data-id="' + esc(take.id) + '">' +
       '<td class="td-title">' +
         '<div class="playlist-thumb-wrap' + (take.art ? ' has-art' : ' no-art') + '" data-act="playlist-row-play" data-id="' + esc(take.id) + '" title="' + (isPlaying ? t('Pause') : t('Play')) + '">' +
           artHtml +
@@ -23266,7 +23301,7 @@ function paintActivePlaylist() {
           '<div class="row-style">' + esc(take.style || '') + '</div>' +
         '</div>' +
       '</td>' +
-      '<td class="td-duration">' + secs(take.duration) + '</td>' +
+      '<td class="td-duration">' + secs(isVideos ? take.video_seconds : take.duration) + '</td>' +
       '<td class="td-added">' + formatDateShort(take.added_at) + '</td>' +
       '<td class="td-actions">' +
         '<button type="button" class="row-star-btn' + (take.favourite ? ' on' : '') + '" data-act="playlist-row-star" data-id="' + esc(take.id) + '" title="' + (take.favourite ? t('Starred') : t('Star')) + '">' +
@@ -23275,7 +23310,9 @@ function paintActivePlaylist() {
         '<button type="button" class="row-add-btn" data-act="playlist-row-add-to" data-id="' + esc(take.id) + '" title="' + t('Add to another playlist') + '">' +
           icon('playlist') +
         '</button>' +
-        '<button type="button" class="row-remove-btn" data-act="playlist-row-remove" data-id="' + esc(take.id) + '" title="' + t('Remove from playlist') + '">&times;</button>' +
+        (isVideos
+          ? '<button type="button" class="row-add-btn" data-act="playlist-row-video" data-id="' + esc(take.id) + '" title="' + t('Edit this video') + '">' + icon('video') + '</button>'
+          : '<button type="button" class="row-remove-btn" data-act="playlist-row-remove" data-id="' + esc(take.id) + '" title="' + t('Remove from playlist') + '">&times;</button>') +
       '</td>' +
     '</tr>';
   });
@@ -23284,8 +23321,184 @@ function paintActivePlaylist() {
   paintPlaylistSortIndicators();
 }
 
+/* The Videos playlist: the player of the Video tab (videoplayer.js) above the list, playing one video after another.
+   Its height is a share of the page's, dragged with the bar below it. */
+function videosOpen() { return State.activeView === 'playlists' && State.activePlaylistId === 'videos'; }
+
+function playlistRowPlaying(id) {
+  return videosOpen() ? VideoList.id === id && VideoList.playing() : State.playing === id;
+}
+
+var VideoList = {
+  SPLIT_KEY: 'yeufonic-videos-split',
+  id: null, video: null, player: null, queue: [], mine: true,
+
+  playing: function () { return Boolean(this.video && !this.video.paused && !this.video.ended); },
+
+  stage: function () {
+    if (this.video) { return; }
+    var self = this, view = $('playlist-view');
+    var stage = document.createElement('div');
+    stage.id = 'playlist-stage';
+    stage.className = 'playlist-stage';
+    stage.innerHTML = '<video playsinline preload="metadata"></video>';
+    var bar = document.createElement('div');
+    bar.className = 'art-anim-split playlist-split';
+    bar.setAttribute('role', 'separator');
+    bar.setAttribute('aria-orientation', 'horizontal');
+    bar.title = t('Drag to make the video larger or smaller. Double-click for the usual size.');
+    view.insertBefore(bar, view.firstChild);
+    view.insertBefore(stage, bar);
+    var video = this.video = stage.firstChild;
+    this.wireBar(view, stage, bar);
+    video.addEventListener('loadedmetadata', function () {
+      if (video.videoWidth) { stage.style.setProperty('--stage-ratio', String(video.videoWidth / video.videoHeight)); }
+    });
+    video.addEventListener('ended', function () { self.step(1, true); });
+    ['play', 'pause', 'ended'].forEach(function (name) { video.addEventListener(name, paintPlaylistActiveRow); });
+    // One sound at a time, and the keys go to whichever was started last
+    document.addEventListener('play', function (event) {
+      var other = event.target;
+      if (other === video) {
+        self.mine = true;
+        if (!$('audio').paused) { $('audio').pause(); }
+      } else if (!other.muted) {
+        self.mine = false;
+        if (!video.paused) { video.pause(); }
+      }
+    }, true);
+    this.mine = $('audio').paused;
+    var attach = function () {
+      self.player = window.VideoPlayer.attach(video, {
+        prev: t('Previous video'), next: t('Next video'),
+        shots: function () { return []; },
+        step: function (way) { return self.step(way, self.playing()); },
+        pick: function () {}
+      });
+      self.player.refresh();
+    };
+    if (window.VideoPlayer) { attach(); }
+    else if (window.ArtAnimate && window.ArtAnimate.loadScript) {
+      window.ArtAnimate.loadScript('videoplayer.js', attach, function () { video.controls = true; });
+    } else { video.controls = true; }
+  },
+
+  wireBar: function (view, stage, bar) {
+    var key = this.SPLIT_KEY;
+    var set = function (share) {
+      if (share) { view.style.setProperty('--stage-share', (share * 100).toFixed(2) + '%'); }
+      else { view.style.removeProperty('--stage-share'); }
+    };
+    try { set(Math.max(0, Math.min(0.9, Number(localStorage.getItem(key)) || 0))); } catch (err) { /* the usual size */ }
+    bar.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) { return; }
+      event.preventDefault();
+      var pad = getComputedStyle(view), from = event.clientY, high = stage.offsetHeight, share = 0;
+      var room = view.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+      var ratio = Number(stage.style.getPropertyValue('--stage-ratio')) || 1;
+      var most = Math.min(0.9, stage.clientWidth / ratio / room);      // no further than where the video is as wide as there is room for
+      bar.classList.add('dragging');
+      if (bar.setPointerCapture) { bar.setPointerCapture(event.pointerId); }
+      var move = function (ev) {
+        share = Math.max(0.2, Math.min(most, (high + ev.clientY - from) / room));
+        set(share);
+      };
+      var end = function () {
+        bar.classList.remove('dragging');
+        bar.removeEventListener('pointermove', move);
+        bar.removeEventListener('pointerup', end);
+        bar.removeEventListener('pointercancel', end);
+        if (share) { try { localStorage.setItem(key, share.toFixed(4)); } catch (err) { /* for this visit */ } }
+      };
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+    });
+    bar.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(key); } catch (err) { /* nothing kept */ }
+      set(0);
+    });
+  },
+
+  /* The list as it is now.  The video on the stage stays there, a search that leaves it out included, unless it is gone
+     or was made again; with none there yet, the first is, ready to be played. */
+  show: function (items) {
+    this.stage();
+    var self = this, here = items.filter(function (take) { return take.id === self.id; })[0];
+    if (!this.playing() && (here || !State.playlistSearch)) { this.load(here || items[0] || null); }
+    var ids = items.map(function (take) { return take.id; });
+    if (!State.playlistSearch) {
+      // a shuffled order is kept for as long as it holds the same videos
+      if (this.queue.slice().sort().join() !== ids.slice().sort().join() || !this.shuffled) { this.queue = ids; this.shuffled = false; }
+    }
+    $('playlist-view').classList.toggle('no-stage', !this.id);
+    if (this.player) { this.player.refresh(); }
+  },
+
+  known: {},
+  load: function (take) {
+    var src = take ? take.video_url : '';
+    this.id = take ? take.id : null;
+    if ((this.video.getAttribute('src') || '') === src) { return; }
+    if (src) { this.video.src = src; } else { this.video.removeAttribute('src'); this.video.load(); }
+  },
+
+  take: function (id) {
+    var items = (State.activePlaylist && State.activePlaylist.id === 'videos' && State.activePlaylist.items) || [];
+    items.forEach(function (one) { VideoList.known[one.id] = one; });
+    return this.known[id] || null;
+  },
+
+  play: function (id) {
+    var take = this.take(id);
+    if (!take) { return; }
+    this.load(take);
+    this.video.play().catch(function () {});
+    if (this.player) { this.player.refresh(); }
+    paintPlaylistActiveRow();
+  },
+
+  toggle: function (id) {
+    if (this.id === id && this.playing()) { this.video.pause(); return; }
+    this.play(id);
+  },
+
+  start: function (ids, shuffled) {
+    this.queue = ids;
+    this.shuffled = shuffled;
+    if (ids.length) { this.play(ids[0]); }
+  },
+
+  // The video before or after the one on the stage (way 0: whether there is another at all)
+  step: function (way, play) {
+    if (!way) { return this.queue.length > 1; }
+    var at = this.queue.indexOf(this.id), next = this.queue[at + way];
+    if (!next || !this.take(next)) { return false; }
+    if (play) { this.play(next); } else { this.load(this.take(next)); paintPlaylistActiveRow(); }
+    var row = document.querySelector('.playlist-track-row[data-id="' + next + '"]');
+    if (row) { row.scrollIntoView({ block: 'nearest' }); }
+    return true;
+  },
+
+  leave: function () { if (this.video && !this.video.paused) { this.video.pause(); } },
+
+  key: function (event) {
+    if (!videosOpen() || !this.id || !this.player || !this.mine) { return false; }
+    if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      this.step(event.key === 'ArrowLeft' ? -1 : 1, this.playing());
+      return true;
+    }
+    return this.player.key(event);
+  }
+};
+
 function playActivePlaylist() {
   if (!State.activePlaylist || !State.activePlaylist.items || !State.activePlaylist.items.length) { return; }
+  if (State.activePlaylist.id === 'videos') {
+    VideoList.start(State.activePlaylist.items.map(function (take) { return take.id; }), false);
+    return;
+  }
   var playable = State.activePlaylist.items.filter(function (t) { return t.has_audio; });
   if (!playable.length) { return; }
   State.playlistQueue = playable.slice();
@@ -23305,6 +23518,10 @@ function shuffleArray(arr) {
 
 function shuffleActivePlaylist() {
   if (!State.activePlaylist || !State.activePlaylist.items || !State.activePlaylist.items.length) { return; }
+  if (State.activePlaylist.id === 'videos') {
+    VideoList.start(shuffleArray(State.activePlaylist.items.map(function (take) { return take.id; })), true);
+    return;
+  }
   var playable = State.activePlaylist.items.filter(function (t) { return t.has_audio; });
   if (!playable.length) { return; }
   State.playlistQueue = shuffleArray(playable);
@@ -23331,6 +23548,11 @@ async function handlePlaylistTrackClick(event) {
   if (act === 'playlist-open-take') {
     openTakeInLibrary(id);
     return;
+  } else if (act === 'playlist-row-video') {
+    VideoList.leave();
+    openTakeAnimate(id);
+  } else if (act === 'playlist-row-play' && videosOpen()) {
+    VideoList.toggle(id);
   } else if (act === 'playlist-row-play') {
     if (State.activePlaylist && State.activePlaylist.items) {
       State.playlistQueue = State.activePlaylist.items.filter(function (t) { return t.has_audio; });
@@ -23363,8 +23585,9 @@ function paintPlaylistActiveRow() {
   var rows = document.querySelectorAll('.playlist-track-row');
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
-    var isPlaying = row.dataset.id === State.playing;
+    var isPlaying = playlistRowPlaying(row.dataset.id);
     row.classList.toggle('playing', isPlaying);
+    row.classList.toggle('on-stage', videosOpen() && row.dataset.id === VideoList.id);
     var overlay = row.querySelector('.row-play-overlay');
     if (overlay) {
       overlay.classList.toggle('is-playing', isPlaying);
@@ -23621,7 +23844,7 @@ async function refreshPlaylistPicker() {
       api('/api/playlists'),
       api('/api/takes/' + takeId + '/playlists')
     ]);
-    var pls = res[0] || [];
+    var pls = (res[0] || []).filter(function (pl) { return pl.id !== 'videos'; });     // fills itself
     var tpData = res[1] || {};
     var inPlaylists = tpData.playlists || [];
 

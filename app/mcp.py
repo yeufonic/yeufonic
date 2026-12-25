@@ -472,7 +472,7 @@ TOOLS: list[dict] = [
     {
         "name": "list_playlists",
         "description": "The playlists, with how many takes each holds and their length. Liked is always there and holds the "
-                       "starred takes. With `playlist`, the takes in that one.",
+                       "starred takes; Videos holds the takes that have a music video, and fills itself. With `playlist`, the takes in that one.",
         "inputSchema": {"type": "object", "properties": {
             "playlist": {"type": "string", "description": "A playlist's name: list the takes in it."},
         }},
@@ -1436,7 +1436,7 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
         if name == "list_playlists":
             if not str(args.get("playlist") or "").strip():
                 return _text([{"name": p["name"], "takes": p.get("count"), "minutes": round((p.get("total_duration") or 0) / 60, 1),
-                               "description": p.get("description") or None, "liked": bool(p.get("is_system")) or None}
+                               "description": p.get("description") or None, "liked": p["id"] == "liked" or None}
                               for p in await api("GET", "/api/playlists")])
             playlist = await _playlist_of(api, args["playlist"])
             full = await api("GET", f"/api/playlists/{playlist['id']}")

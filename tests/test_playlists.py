@@ -185,3 +185,44 @@ def test_the_page_has_playlist_elements():
     assert "main.view-playlists > .sheet-panel" in styles
     assert "main.view-playlists > .library" in styles
 
+
+
+def test_videos_lists_the_takes_that_have_one(client, monkeypatch):
+    import json
+    import os
+    from app import animation, jobs
+
+    def video(take, name, made, seconds=None):
+        d = animation.folder(take["id"])
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{name}.mp4").write_bytes(b"x")
+        if seconds:
+            (d / f"{name}.json").write_text(json.dumps({"seconds": seconds}))
+        os.utime(d / f"{name}.mp4", (made, made))
+
+    monkeypatch.setattr(jobs, "can_ltx", lambda: False)
+    assert "videos" not in [p["id"] for p in client.get("/api/playlists").json()]      # none, and none can be made
+    monkeypatch.setattr(jobs, "can_ltx", lambda: True)
+    old, new, other, binned = (make_take(title=name, duration=100.0) for name in ("Zebra quay", "Amber quay", "Plain", "Binned quay"))
+    video(old, "square-full", 1000, 90)
+    video(old, "square-clip", 5000, 10)            # newer, but the whole song goes first
+    video(new, "vertical-clip", 3000, 12)
+    video(other, "square-preview", 4000)           # only tried out
+    video(binned, "square-full", 6000)
+    client.post(f"/api/takes/{binned['id']}/move", json={"space_id": "trash"})
+
+    lists = client.get("/api/playlists").json()
+    assert [p["id"] for p in lists[:2]] == ["liked", "videos"]
+    assert lists[1]["is_system"] is True and lists[1]["count"] == 2 and lists[1]["total_duration"] == 102
+    got = client.get("/api/playlists/videos").json()
+    assert [t["id"] for t in got["items"]] == [new["id"], old["id"]]
+    assert "/square-full.mp4?v=" in got["items"][1]["video_url"] and got["items"][1]["video_seconds"] == 90
+    assert got["items"][1]["duration"] == 100
+    for sort, first in (("title_asc", new), ("title_desc", old), ("duration_desc", old), ("added_asc", old)):
+        assert client.get(f"/api/playlists/videos?sort={sort}").json()["items"][0]["id"] == first["id"], sort
+    found = client.get("/api/playlists/videos?q=amber").json()
+    assert [t["id"] for t in found["items"]] == [new["id"]] and found["count"] == 2
+    assert client.post("/api/playlists/videos/items", json={"take_id": other["id"]}).status_code == 400
+    assert client.delete(f"/api/playlists/videos/items/{old['id']}").status_code == 400
+    assert client.patch("/api/playlists/videos", json={"name": "Mine"}).status_code == 400
+    assert client.delete("/api/playlists/videos").status_code == 400

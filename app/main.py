@@ -5037,6 +5037,47 @@ class PlaylistItemIn(BaseModel):
     take_id: str = Field(..., min_length=1, max_length=64)
 
 
+# The Videos playlist has no row and no items of its own: it is whichever takes have a music video at the time.
+VIDEOS_PLAYLIST = "videos"
+
+
+def _videos_playlist(items: list[dict]) -> dict:
+    newest = sorted(items, key=lambda take: take["added_at"], reverse=True)
+    return {"id": VIDEOS_PLAYLIST, "name": "Videos", "description": "", "created_at": 0, "updated_at": 0, "is_system": True,
+            "count": len(items), "total_duration": sum(take["video_seconds"] or 0 for take in items),
+            "cover_art": next((art for take in newest if (art := artwork.url_for(take["id"], take.get("parent_id")))), None)}
+
+
+def _video_takes(q: str = "", columns: str = "id, parent_id, title, duration") -> list[dict]:
+    """The takes that have a music video, each with the one to play."""
+    videos = animation.takes_with_videos()
+    if not videos:
+        return []
+    where, args = _playlist_search(q)
+    found = rows(f"SELECT {columns} FROM takes t WHERE " + " AND ".join(
+        [f"t.id IN ({','.join('?' * len(videos))})", "t.space_id != ?", *where]), (*videos, TRASH_SPACE, *args))
+    for take in found:
+        video = videos[take["id"]]
+        take["added_at"] = video["made"]
+        take["video_url"] = video["url"]
+        take["video_seconds"] = video["seconds"] or take["duration"]
+    return found
+
+
+def _playlist_search(q: str) -> tuple[list[str], list[str]]:
+    where, args = [], []
+    for word in q.split():
+        like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        where.append("(" + " OR ".join(f"t.{col} LIKE ? ESCAPE '\\'" for col in SEARCHED) + ")")
+        args.extend([like] * len(SEARCHED))
+    return where, args
+
+
+def _not_videos(playlist_id: str) -> None:
+    if playlist_id == VIDEOS_PLAYLIST:
+        raise HTTPException(400, "the Videos playlist lists the takes that have a music video, and cannot be changed by hand")
+
+
 def _playlist_cover(playlist_id: str) -> str | None:
     """Cover art for a playlist: the artwork of the newest take in the playlist that has artwork."""
     item_rows = rows(
@@ -5056,7 +5097,7 @@ def _playlist_cover(playlist_id: str) -> str | None:
 
 @app.get("/api/playlists")
 def list_playlists() -> list[dict]:
-    """All playlists. System playlist Liked first, then custom playlists in chronological order."""
+    """All playlists. The system playlists first (Liked, then Videos), then custom playlists in chronological order."""
     all_playlists = rows(
         """SELECT p.id, p.name, p.description, p.created_at, p.updated_at, p.is_system,
                   COUNT(t.id) AS count,
@@ -5071,6 +5112,9 @@ def list_playlists() -> list[dict]:
     for p in all_playlists:
         p["is_system"] = bool(p["is_system"])
         p["cover_art"] = _playlist_cover(p["id"])
+    videos = _video_takes()
+    if videos or jobs.can_ltx():        # not where no video can be made and there are none
+        all_playlists.insert(sum(p["is_system"] for p in all_playlists), _videos_playlist(videos))
     return all_playlists
 
 
@@ -5098,24 +5142,44 @@ def create_playlist(body: PlaylistIn) -> dict:
     }
 
 
+def _dress_playlist_items(items: list[dict]) -> list[dict]:
+    """What the page shows of each take in a playlist."""
+    _attach_family(items)
+    for take in items:
+        take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
+        take["harmony_yue2"] = _harmony_yue2(take)
+        est = score.estimate(take.get("abc") or "") if take.get("abc") and take.get("kind") != "recording" else None
+        take["ran_to_cap"] = ran_to_cap(take, planned=est)
+        take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take, planned=est)
+        take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
+            take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
+        take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
+    _attach_stem_sets(items)
+    return items
+
+
 @app.get("/api/playlists/{playlist_id}")
 def get_playlist(
     playlist_id: str,
     sort: Literal["added_desc", "added_asc", "title_asc", "title_desc", "duration_desc", "duration_asc"] = "added_desc",
     q: str = Query("", max_length=200),
 ) -> dict:
+    if playlist_id == VIDEOS_PLAYLIST:
+        items = _video_takes(q, "t.*")
+        by, way = sort.rsplit("_", 1)
+        items.sort(key=lambda take: take["added_at"], reverse=True)
+        items.sort(key={"added": lambda take: take["added_at"], "title": lambda take: (take["title"] or "").lower(),
+                        "duration": lambda take: take["video_seconds"] or 0}[by], reverse=way == "desc")
+        return {**_videos_playlist(_video_takes() if q.strip() else items), "items": _dress_playlist_items(items)}
+
     pl = one("SELECT id, name, description, created_at, updated_at, is_system FROM playlists WHERE id = ?", (playlist_id,))
     if not pl:
         raise HTTPException(404, "no such playlist")
     pl["is_system"] = bool(pl["is_system"])
 
-    where = ["pi.playlist_id = ?", "t.space_id != ?"]
-    args: list[object] = [playlist_id, TRASH_SPACE]
-
-    for word in q.split():
-        like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        where.append("(" + " OR ".join(f"t.{col} LIKE ? ESCAPE '\\'" for col in SEARCHED) + ")")
-        args.extend([like] * len(SEARCHED))
+    searched, search_args = _playlist_search(q)
+    where = ["pi.playlist_id = ?", "t.space_id != ?", *searched]
+    args: list[object] = [playlist_id, TRASH_SPACE, *search_args]
 
     order_by = {
         "added_desc": "pi.added_at DESC, pi.rowid DESC",
@@ -5133,18 +5197,9 @@ def get_playlist(
               {where_clause}
               ORDER BY {order_by}"""
     items = rows(sql, tuple(args))
-    _attach_family(items)
     for take in items:
-        take["has_audio"] = bool(take["audio_path"] and os.path.exists(take["audio_path"]))
-        take["harmony_yue2"] = _harmony_yue2(take)
-        est = score.estimate(take.get("abc") or "") if take.get("abc") and take.get("kind") != "recording" else None
-        take["ran_to_cap"] = ran_to_cap(take, planned=est)
-        take["context_room"] = None if take.get("kind") == "recording" else jobs.context_room(take, planned=est)
-        take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
-            take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
-        take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         take["added_at"] = take.get("item_added_at")
-    _attach_stem_sets(items)
+    _dress_playlist_items(items)
 
     total_count = one(
         """SELECT COUNT(*) AS n
@@ -5173,6 +5228,7 @@ def get_playlist(
 
 @app.patch("/api/playlists/{playlist_id}")
 def update_playlist(playlist_id: str, body: PlaylistUpdateIn) -> dict:
+    _not_videos(playlist_id)
     pl = one("SELECT id, name, description, created_at, updated_at, is_system FROM playlists WHERE id = ?", (playlist_id,))
     if not pl:
         raise HTTPException(404, "no such playlist")
@@ -5194,6 +5250,7 @@ def update_playlist(playlist_id: str, body: PlaylistUpdateIn) -> dict:
 
 @app.delete("/api/playlists/{playlist_id}")
 def delete_playlist(playlist_id: str) -> dict:
+    _not_videos(playlist_id)
     pl = one("SELECT id, is_system FROM playlists WHERE id = ?", (playlist_id,))
     if not pl:
         raise HTTPException(404, "no such playlist")
@@ -5206,6 +5263,7 @@ def delete_playlist(playlist_id: str) -> dict:
 
 @app.post("/api/playlists/{playlist_id}/items")
 def add_playlist_item(playlist_id: str, body: PlaylistItemIn) -> dict:
+    _not_videos(playlist_id)
     pl = one("SELECT id FROM playlists WHERE id = ?", (playlist_id,))
     if not pl:
         raise HTTPException(404, "no such playlist")
@@ -5226,6 +5284,7 @@ def add_playlist_item(playlist_id: str, body: PlaylistItemIn) -> dict:
 
 @app.delete("/api/playlists/{playlist_id}/items/{take_id}")
 def remove_playlist_item(playlist_id: str, take_id: str) -> dict:
+    _not_videos(playlist_id)
     pl = one("SELECT id FROM playlists WHERE id = ?", (playlist_id,))
     if not pl:
         raise HTTPException(404, "no such playlist")

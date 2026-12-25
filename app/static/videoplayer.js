@@ -2,10 +2,11 @@
    video; the controls are ours, so that they look the same everywhere and the page's keys have only one listener:
    the browser's own answer space and the arrows as well, whenever they have the focus.
 
-     VideoPlayer.attach(video, { shots, step, pick }) -> { ratio(w / h), refresh(), key(event) }
+     VideoPlayer.attach(video, { shots, step, pick, prev, next }) -> { ratio(w / h), refresh(), key(event) }
 
    shots() is where each shot of the video on the stage starts, [{ index, at }], or [] for a single clip; step(way)
-   goes to the clip before or after a single one, and step(0) says whether there are others; pick(index) opens a shot to be changed. */
+   goes to the clip before or after a single one, and step(0) says whether there are others; pick(index) opens a shot to be changed.
+   prev and next name the two buttons where they go between something else than shots (the Videos playlist). */
 (function () {
   'use strict';
   var t = (window._I18N && window._I18N.t) || function (s, vars) {
@@ -68,7 +69,7 @@
     box.insertAdjacentHTML('beforeend', '<div class="vp-big">' + ICONS.play + '</div><div class="vp-bar">' +
       '<div class="vp-line" role="slider" aria-label="' + t('Position') + '" aria-valuemin="0"><div class="vp-track"><i class="vp-loaded"></i><i class="vp-done"></i><span class="vp-cuts"></span></div>' +
         '<i class="vp-knob"></i><span class="vp-tip"></span></div>' +
-      '<div class="vp-row">' + button('prev', t('Previous shot'), ICONS.prev) + button('play', '') + button('next', t('Next shot'), ICONS.next) +
+      '<div class="vp-row">' + button('prev', opts.prev || t('Previous shot'), ICONS.prev) + button('play', '') + button('next', opts.next || t('Next shot'), ICONS.next) +
         '<span class="vp-time"></span>' +
         '<button type="button" class="vp-shot" data-vp="shot" title="' + t('Change this shot') + '"></button>' +
         '<span class="vp-gap"></span>' + button('mute', '') +
@@ -260,6 +261,7 @@
     video.addEventListener('loadedmetadata', function () {
       if (video.videoWidth && video.videoHeight) { ratio(video.videoWidth / video.videoHeight); }
       paintCuts();
+      paintTime();      // the next video may be exactly as long as the last
       paintLoaded();
     });
     ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (name) { document.addEventListener(name, paintFull); });

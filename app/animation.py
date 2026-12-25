@@ -2191,6 +2191,33 @@ def has_video(take_id: str) -> bool:
     return d.is_dir() and any(RENDER_NAME_RE.match(p.stem) and not p.stem.endswith("-preview") for p in d.glob("*.mp4"))
 
 
+def best_video(take_id: str) -> dict[str, Any] | None:
+    """The video the Videos playlist plays for a take: the newest of the whole song, else the newest there is."""
+    best = full_render_info(take_id)
+    if not best:
+        d = folder(take_id)
+        found = [(p.stat().st_mtime_ns, p.stem) for p in d.glob("*.mp4")
+                 if RENDER_NAME_RE.match(p.stem) and not p.stem.endswith("-preview")] if d.is_dir() else []
+        if not found:
+            return None
+        v, name = max(found)
+        best = {"name": name, "url": f"/api/takes/{take_id}/animation/{name}.mp4?v={v}", "v": v}
+    try:
+        meta = json.loads((folder(take_id) / f"{best['name']}.json").read_text(encoding="utf-8"))
+        seconds = float(meta.get("seconds") or 0) or None
+    except (OSError, ValueError, TypeError, AttributeError):
+        seconds = None
+    return {**best, "seconds": seconds, "made": best["v"] / 1e9}
+
+
+def takes_with_videos() -> dict[str, dict[str, Any]]:
+    """Every take that has a finished video, with the one to play."""
+    root = artwork.art_dir() / "anim"
+    if not root.is_dir():
+        return {}
+    return {d.name: best for d in root.iterdir() if d.is_dir() and (best := best_video(d.name))}
+
+
 def delete_render(take_id: str, name: str) -> bool:
     if not RENDER_NAME_RE.match(name):
         return False

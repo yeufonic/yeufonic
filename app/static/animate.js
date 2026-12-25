@@ -1997,6 +1997,7 @@
     leave: leaveStage,
     hasVideo: hasVideo,
     videoKey: videoKey,
+    loadScript: loadScript,
     reload: function () { if (A.takeId) { load(A.takeId); } }
   };
 })();
