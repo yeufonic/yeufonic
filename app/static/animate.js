@@ -122,6 +122,7 @@
       A.scenes = null;
       A.quick = null;
       A.step = null;
+      A.answered = false;
       A.mine = false;
       A.note = A.drawing = '';
       A.shotDraft = {};
@@ -381,13 +382,25 @@
     return '<p class="art-hint anim-timing">' + esc(line) + '</p>';
   }
 
+  // The lyrics mark lines for a man and lines for a woman: there can be two singers
+  function duet() { return !A.data.is_instrumental && Boolean((A.data.voices || [])[1]); }
+
   function quickNow() {
     if (!A.quick) {
-      A.quick = { who: savedWho(), singer: A.settings.ltx_singer || '', describe: '',
-        look: hasStory() ? (A.settings.ltx_look || 'keep') : 'cover' };
+      var s = A.settings, who = savedWho(), fresh = !hasStory() && !A.answered;
+      var someone = A.data.can_draw_portrait ? 'draw' : 'picture';
+      A.quick = { who: fresh && who === 'cover' && A.data.cover_empty ? someone : who, singer: s.ltx_singer || '', describe: '',
+        look: hasStory() ? (s.ltx_look || 'keep') : 'cover',
+        second: { who: s.ltx_singer_2 ? 'picture' : fresh ? someone : 'same', singer: s.ltx_singer_2 || '', describe: '' } };
     }
     return A.quick;
   }
+
+  // The singers asked about: the one of the song, or the one of each voice's lines
+  function singers() { var q = quickNow(); return duet() && q.who !== 'nobody' ? [q, q.second] : [q]; }
+
+  // The one a control on the page is about
+  function singerOf(el) { return singers()[Number(el.closest('[data-singer-n]').dataset.singerN)] || quickNow(); }
 
   function pictureUrl(spec, full) {
     if (!spec) { return ''; }
@@ -404,17 +417,20 @@
     var rest = all.filter(function (u) { return u.take_id !== A.takeId; });
     var list = mine.concat(rest).map(function (u) { return 'u:' + u.id; });
     var shown = list.slice(0, 11);
-    // the one chosen is always there, and stays where it is when it is clicked
-    return chosen && shown.indexOf(chosen) < 0 && pictureUrl(chosen) ? [chosen].concat(shown.slice(0, 10)) : shown;
+    // the ones chosen are always there, and stay where they are when they are clicked
+    var missing = [].concat(chosen).filter(function (c, i, them) { return c && them.indexOf(c) === i && shown.indexOf(c) < 0 && pictureUrl(c); });
+    return missing.concat(shown.slice(0, 11 - missing.length));
   }
 
-  function renderSinger() {
-    var d = A.data, q = quickNow();
-    var html = '';
+  function renderSinger() { return singers().map(renderOneSinger).join(''); }
+
+  function renderOneSinger(q, n) {
+    var d = A.data, two = duet(), voice = (d.voices || [])[n], off = A.drawing || q.describe.trim().length < 2 ? ' disabled' : '';
     var who = [['picture', 'A photo']];
     if (d.can_draw_portrait) { who.push(['draw', 'Draw someone']); }
-    who.push(['cover', 'As on the cover'], ['nobody', 'No one']);
-    html += '<div class="art-group"><div class="art-group-head">' + esc(t('Who is singing?')) + '</div>' + seg('quick_who', who, q.who);
+    if (n) { who.push(['same', 'The same singer']); } else { who.push(['cover', 'As on the cover'], ['nobody', 'No one']); }
+    var head = !two || q.who === 'nobody' ? t('Who is singing?') : voice === 'male' ? t('Who sings the male lines?') : t('Who sings the female lines?');
+    var html = '<div class="art-group" data-singer-n="' + n + '"><div class="art-group-head">' + esc(head) + '</div>' + seg(n ? 'quick_who2' : 'quick_who', who, q.who);
     if (q.who === 'picture') {
       html += '<div class="anim-pics">' +
         '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
@@ -426,15 +442,18 @@
         (q.singer ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
     } else if (q.who === 'draw') {
       html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +
-        esc(t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
-        '<div class="anim-story-row"><button type="button" class="ghost small" data-quick-draw' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') + '>' + esc(t('Draw')) + '</button>' +
-        (d.enricher ? '<button type="button" class="ghost small" data-quick-enrich' + (A.drawing || q.describe.trim().length < 2 ? ' disabled' : '') +
+        esc(voice === 'male' ? t('A man in his thirties, short dark hair, denim jacket') : t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
+        '<div class="anim-story-row"><button type="button" class="ghost small" data-quick-draw' + off + '>' + esc(t('Draw')) + '</button>' +
+        (d.enricher ? '<button type="button" class="ghost small" data-quick-enrich' + off +
           ' title="' + esc(t('{name} writes this out as a full description, to change as you like before drawing', { name: d.enricher.name })) + '">' + esc(t('Enrich with LLM')) + '</button>' : '') +
         (q.described && !A.drawing ? '<button type="button" class="link" data-quick-unenrich>' + esc(t('Undo')) + '</button>' : '') +
-        '<span class="art-hint" data-quick-drawing>' + esc(A.drawing || (q.instead ? t('The external LLM could not be used, so Gemma wrote this.') : '')) + '</span></div>';
+        '<span class="art-hint" data-quick-drawing>' + esc(A.drawing && A.drawingFor === n ? A.drawing : q.instead ? t('The external LLM could not be used, so Gemma wrote this.') : '') + '</span></div>';
     } else if (q.who === 'nobody') {
       html += '<p class="art-hint">' + esc(t('No one sings: scenes all the way through.')) + '</p>';
+    } else if (q.who === 'cover' && d.cover_empty) {
+      html += '<p class="art-hint">' + esc(t('Nobody is on this cover, so the singer is made up.')) + '</p>';
     }
+    if (n) { html += '<p class="art-hint">' + esc(t('Your lyrics mark who sings what. Where both sing, they take turns.')) + '</p>'; }
     return html + '</div>';
   }
 
@@ -542,13 +561,19 @@
   function useSinger() {
     var q = quickNow(), s = A.settings;
     if (A.data.is_instrumental || !singerReady()) { return; }
+    A.answered = true;
     var singer = q.who === 'picture' ? q.singer : q.who === 'cover' ? '' : (s.ltx_singer || '');
+    var second = !duet() || q.who === 'nobody' ? s.ltx_singer_2 || '' : q.second.who === 'picture' && q.second.singer !== singer ? q.second.singer : '';
     var nobody = q.who === 'nobody';
-    if (singer === (s.ltx_singer || '') && nobody === (s.ltx_cutaways === 'all')) { return; }
+    if (singer === (s.ltx_singer || '') && second === (s.ltx_singer_2 || '') && nobody === (s.ltx_cutaways === 'all')) { return; }
     if (singer !== (s.ltx_singer || '')) {
       s.ltx_singer = singer;
       s.ltx_singer_angles = [];
       if (s.ltx_board && s.ltx_board.looks) { s.ltx_board.looks = ''; }      // it says what the last one looks like
+    }
+    if (second !== (s.ltx_singer_2 || '')) {
+      s.ltx_singer_2 = second;
+      if (!s.ltx_treatment) { s.ltx_singer_angles = []; }      // drawn again with the other one, in the same place
     }
     if (nobody !== (s.ltx_cutaways === 'all')) {
       s.ltx_cutaways = nobody ? 'all' : usual('ltx_cutaways');
@@ -616,6 +641,7 @@
     if (shots) { out.push(['ltx_overrides', tn(shots, '{n} shot set by hand', '{n} shots set by hand')]); }
     if (pics) { out.push(['ltx_section_pics', tn(pics, '{n} scene picture chosen', '{n} scene pictures chosen')]); }
     if (s.ltx_hand) { out.push(['ltx_hand', t('Story edited as text')]); }
+    if (s.ltx_singer_2 && !guided() && duet()) { out.push(['ltx_singer_2', t('Two singers')]); }      // Guided asks for them itself
     return out;
   }
 
@@ -737,17 +763,17 @@
         repaintFoot();
       });
     });
-    var draw = body.querySelector('[data-quick-draw]');
-    if (draw) { draw.addEventListener('click', drawSinger); }
-    var enrich = body.querySelector('[data-quick-enrich]');
-    if (enrich) { enrich.addEventListener('click', enrichSinger); }
-    var back = body.querySelector('[data-quick-unenrich]');
-    if (back) { back.addEventListener('click', function () { var q = quickNow(); q.describe = q.described; q.described = ''; q.instead = false; repaint(); }); }
+    body.querySelectorAll('[data-quick-draw]').forEach(function (b) { b.addEventListener('click', function () { drawSinger(singerOf(b)); }); });
+    body.querySelectorAll('[data-quick-enrich]').forEach(function (b) { b.addEventListener('click', function () { enrichSinger(singerOf(b)); }); });
+    body.querySelectorAll('[data-quick-unenrich]').forEach(function (b) {
+      b.addEventListener('click', function () { var q = singerOf(b); q.describe = q.described; q.described = ''; q.instead = false; repaint(); });
+    });
   }
 
   // A job on the words about a singer: what it is doing shows beside the buttons
-  function singerTask(path, body, done) {
-    var takeId = A.takeId;
+  function singerTask(q, path, body, done) {
+    var takeId = A.takeId, n = Math.max(0, singers().indexOf(q));
+    A.drawingFor = n;
     A.drawing = t('Working');
     A.error = '';
     repaint();
@@ -755,26 +781,26 @@
       var says = job.state === 'queued' ? t('Waiting for the GPU') : tr(job.stage || '') || t('Working');
       if (A.takeId !== takeId || says === A.drawing) { return; }
       A.drawing = says;
-      var el = document.querySelector('[data-quick-drawing]');
+      var el = document.querySelector('[data-singer-n="' + n + '"] [data-quick-drawing]');
       if (el) { el.textContent = says; }
     }).then(done).catch(function (err) { if (A.takeId === takeId) { A.error = tr(err.message); } })
       .then(function () { if (A.takeId === takeId) { A.drawing = ''; repaint(); } });
   }
 
-  function enrichSinger() {
-    var q = quickNow(), words = q.describe.trim();
+  function enrichSinger(q) {
+    var words = q.describe.trim();
     if (A.drawing || words.length < 2) { return; }
-    singerTask('/api/art/uploads/enrich', { prompt: words, take_id: A.takeId }, function (r) {
+    singerTask(q, '/api/art/uploads/enrich', { prompt: words, take_id: A.takeId }, function (r) {
       q.described = words;
       q.describe = r.prompt;
       q.instead = Boolean(r.instead);
     });
   }
 
-  function drawSinger() {
-    var q = quickNow(), takeId = A.takeId, words = q.describe.trim();
+  function drawSinger(q) {
+    var takeId = A.takeId, words = q.describe.trim();
     if (A.drawing || words.length < 2) { return; }
-    singerTask('/api/art/uploads/generate', { prompt: words, take_id: takeId, kind: 'portrait' }, function (r) {
+    singerTask(q, '/api/art/uploads/generate', { prompt: words, take_id: takeId, kind: 'portrait' }, function (r) {
       return api('/api/art/uploads').then(function (got) {
         if (A.takeId !== takeId || !A.data) { return; }
         A.data.uploads = got.items || [];
@@ -785,8 +811,7 @@
   }
 
   function singerReady() {
-    var q = quickNow();
-    return A.data.is_instrumental || (q.who === 'picture' ? Boolean(q.singer) : q.who !== 'draw');
+    return A.data.is_instrumental || singers().every(function (q) { return q.who === 'picture' ? Boolean(q.singer) : q.who !== 'draw'; });
   }
 
   // The look the story there is was written for, while that is the one picked
@@ -972,6 +997,7 @@
         var name = group.dataset.animSeg, v = b.dataset.v;
         if (name === 'format') { A.format = v; A.formatPicked = true; }
         else if (name === 'quick_who') { quickNow().who = v; }
+        else if (name === 'quick_who2') { quickNow().second.who = v; }
         else if (name === 'length') { A.length = v; }
         else if (name === 'clip') { A.clipSeconds = Number(v); }
         else {
@@ -1068,7 +1094,7 @@
       b.addEventListener('click', function () { quickNow().look = b.dataset.quickLook; repaint(); });
     });
     body.querySelectorAll('[data-quick-singer]').forEach(function (b) {
-      b.addEventListener('click', function () { hideZoom(); zoom.clicked = zoomKey(b); quickNow().singer = b.dataset.quickSinger; repaint(); });
+      b.addEventListener('click', function () { hideZoom(); zoom.clicked = zoomKey(b); singerOf(b).singer = b.dataset.quickSinger; repaint(); });
       b.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') { overPicture(b); } });
       b.addEventListener('pointerleave', function () { overPicture(null); });
     });
@@ -1078,19 +1104,18 @@
       zoom.scrolls = true;
       document.addEventListener('scroll', function () { if (zoom.over.indexOf('pic:') === 0) { hideZoom(); } }, true);
     }
-    var describe = body.querySelector('[data-quick-describe]');
-    if (describe) { describe.addEventListener('input', function () {
-      quickNow().describe = describe.value;
-      body.querySelectorAll('[data-quick-draw], [data-quick-enrich]').forEach(function (go) {
-        go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2;
+    body.querySelectorAll('[data-quick-describe]').forEach(function (describe) {
+      describe.addEventListener('input', function () {
+        singerOf(describe).describe = describe.value;
+        describe.closest('[data-singer-n]').querySelectorAll('[data-quick-draw], [data-quick-enrich]').forEach(function (go) {
+          go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2;
+        });
       });
-    }); }
-    var add = body.querySelector('[data-quick-add]'), file = body.querySelector('[data-quick-file]');
-    if (!add || !file) { return; }
-    add.addEventListener('click', function () { if (!A.uploading) { file.click(); } });
-    file.addEventListener('change', function () {
-      var q = quickNow();
-      addPhoto(file.files && file.files[0], function (spec) { q.singer = spec; });
+    });
+    body.querySelectorAll('[data-quick-file]').forEach(function (file) {
+      var q = singerOf(file);
+      file.closest('[data-singer-n]').querySelector('[data-quick-add]').addEventListener('click', function () { if (!A.uploading) { file.click(); } });
+      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], function (spec) { q.singer = spec; }); });
     });
   }
 
@@ -1302,7 +1327,7 @@
     var who = savedWho();
     A.playingPart = null;
     A.note = '';
-    send('/quick', { who: who, singer: who === 'picture' ? A.settings.ltx_singer : '', look: look, format: A.format, stop_at: until });
+    send('/quick', { who: who, singer: who === 'picture' ? A.settings.ltx_singer : '', singer_2: A.settings.ltx_singer_2 || '', look: look, format: A.format, stop_at: until });
   }
 
   function writeStory(look) {
@@ -1492,16 +1517,16 @@
     '</div>';
   }
 
-  // Whose picture is picked for a shot, or was: '' for the singer the video was planned with
-  function singerFor(name, sp) { return (A.changes[name + ':' + sp.index] || {}).singer || sp.singer || ''; }
+  // Whose picture is picked for a shot, or was: '' for whoever is on the cover
+  function singerFor(name, sp) { return (A.changes[name + ':' + sp.index] || {}).singer || (sp.sings === 'cover' ? '' : sp.sings) || sp.singer || ''; }
 
-  // The singer's other shots that would change to this one's singer.  One picked to go back, or to turn to a scene,
-  // is left to that.
+  // The singer's other shots that would change to this one's singer: with two of them, those with the same lines.  One
+  // picked to go back, or to turn to a scene, is left to that.
   function othersToRecast(ps, index) {
     var who = singerFor(ps.name, ps.parts[index]);
     return ps.parts.filter(function (p) {
       var had = A.changes[ps.name + ':' + p.index] || {};
-      return who && p.index !== index && p.camera === 'singer' && p.has_clip && !had.restore && !had.camera && singerFor(ps.name, p) !== who;
+      return who && p.index !== index && p.camera === 'singer' && (p.by || '') === (ps.parts[index].by || '') && p.has_clip && !had.restore && !had.camera && singerFor(ps.name, p) !== who;
     });
   }
 
@@ -1510,12 +1535,20 @@
     var spec = singerFor(ps.name, sp), more = !A.uploading && othersToRecast(ps, sp.index).length;
     return '<div class="anim-pics anim-recast">' +
         '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
-        portraits(spec).map(function (s) {
+        portraits([spec].concat(ps.parts.map(function (p) { return p.sings; }))).map(function (s) {
           return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
             '<img src="' + esc(pictureUrl(s)) + '" alt="" loading="lazy"></button>';
         }).join('') + '</div>' +
       (more ? '<div class="anim-story-row">' + act('recast-all', t('Use for all the singer\'s shots')) + '</div>' : '') +
       (spec ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
+  }
+
+  // Who sings a shot, small on its picture, in a video with more than one singer
+  function whoSings(ps, p) {
+    var change = A.changes[ps.name + ':' + p.index] || {}, spec = change.singer || p.sings;
+    if (!spec || !ps.parts.some(function (x) { return x.sings && x.sings !== p.sings; })) { return ''; }
+    var src = spec !== 'cover' ? pictureUrl(spec) : A.data.cover_empty ? '' : A.cover;
+    return src ? '<img class="anim-shot-who" src="' + esc(src) + '" alt="" loading="lazy">' : '';
   }
 
   function shotCard(ps, p, activeIdx, selIdx, hqBadges, changes) {
@@ -1530,7 +1563,7 @@
         (src ? '<img src="' + base() + '/parts/' + encodeURIComponent(ps.name) + esc(src) + '" alt="" loading="lazy">'
           : '<span class="anim-shot-ph">' + esc(!p.new ? t('Carries on') : '#' + (p.index + 1)) + '</span>') +
         (isAct ? '<span class="anim-shot-now">' + esc(t('Making…')) + '</span>' : changes ? '<span class="anim-shot-now">' + esc(t('Will change')) + '</span>' : '') +
-        '<span class="anim-shot-num">' + (p.index + 1) + '</span>' +
+        '<span class="anim-shot-num">' + (p.index + 1) + '</span>' + whoSings(ps, p) +
         (hqBadges && p.done && p.quality === 'standard' ? '<span class="anim-shot-hq">HQ</span>' : '') + '</span>' +
       '<span class="anim-shot-meta"><span class="anim-cam anim-cam-' + esc(p.camera) + '">' + esc(kinds[p.camera] || p.camera) + '</span> ' +
       esc(clock(p.at)) + '</span>' +
@@ -1561,7 +1594,7 @@
     if (key !== zoom.clicked) { zoom.clicked = ''; }
     if (key && key === zoom.over) { return; }
     hideZoom();
-    var img = card && card.querySelector('img');
+    var img = card && card.querySelector('img:not(.anim-shot-who)');
     if (!img || zoom.clicked) { return; }
     zoom.over = key;
     zoom.timer = setTimeout(function () {

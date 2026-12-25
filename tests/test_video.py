@@ -956,6 +956,111 @@ def test_a_new_singer_that_cannot_be_drawn_changes_nothing(client, engine, take,
     assert animation.load_parts_plan(take["id"], "square-full")["parts"][0]["opened"].startswith("cast-")
 
 
+DUET = ("[verse 1]\n[male vocal]\nlanterns glow upon the harbour\ni hear you calling me tonight\n[female vocal]\nrain falls along the empty road\n"
+        "[chorus 1]\n[both vocals]\nhold me until the morning\nships are sailing out to sea\n[male vocal]\nstay with me a while")
+
+
+@pytest.fixture
+def duet(take):
+    from app import library
+    from app.db import execute
+    execute("UPDATE takes SET lyrics = ? WHERE id = ?", (DUET, take["id"]))
+    forced_align.save_sync(Path(take["audio_path"]), library.sung_words("song", DUET), {"lines": [
+        {"text": t, "start": a, "end": b, "section": "verse 1" if n < 3 else "chorus 1", "words": []} for n, (t, a, b) in enumerate(LINES)]})
+    return take
+
+
+def test_who_sings_each_line_is_read_from_the_lyrics():
+    lines = [{"text": t, "start": a, "end": b} for t, a, b in LINES]
+    assert animation.voices_in(DUET) == ("male", "female")
+    assert animation.voices_in(DUET, "soul, female vocal") == ("female", "male")
+    assert animation.voices_in(DUET, "male and female duet") == ("male", "female")
+    assert animation.voices_in("[female vocal]\none\ntwo") == ("female", "")
+    assert animation.voices_in("[male vocal]\none\n[both vocals]\ntwo") == ("male", "female")
+    assert animation.voices_in("one\ntwo", "female vocal")[1] == "" and animation.voices_in(None) == ("", "")
+    assert [ln["by"] for ln in animation.with_voices(lines, DUET)] == ["lead", "lead", "second", "both", "both", "lead"]
+    # one heard a little differently goes with the line before it; a line under no cue is the main singer's
+    odd = [{**ln, "text": "reign false" if n == 1 else ln["text"]} for n, ln in enumerate(lines)]
+    assert [ln["by"] for ln in animation.with_voices(odd, DUET)][:3] == ["lead", "lead", "second"]
+    alone = DUET.replace("[chorus 1]\n[both vocals]", "[chorus 1]")
+    assert [ln["by"] for ln in animation.with_voices(lines, alone)][2:5] == ["second", "lead", "lead"]
+    assert "by" not in animation.with_voices([{"text": "one", "start": 0, "end": 1}], "one")[0]
+
+
+def test_two_singers_each_have_their_own_lines(client, engine, duet, monkeypatch):
+    drawn = []
+
+    async def draw(tag, words, refs, **_):
+        drawn.extend([words] if "same person" in words else [])
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait")
+                  for v in (200, 120))
+    told = "A harbour at night.\nSinger: a man with red hair."
+    assert client.get(f"/api/takes/{duet['id']}/animation").json()["voices"] == ["male", "female"]
+    run(client, duet, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_cutaways="none", ltx_prompt=told))
+    load = lambda: animation.load_parts_plan(duet["id"], "square-full")["parts"]      # noqa: E731
+    plan = load()
+    assert len(drawn) == 6 and all("A harbour at night" in words for words in drawn)      # both, once each, in one place
+    singing = [p for p in plan if p["camera"] == "singer"]
+    assert all(p["singer"] in (man, woman) and "red hair" not in p["prompt"] for p in singing) and len(singing) >= 4
+    whose = lambda n: {p["singer"] for p in singing if p["at"] < LINES[n][2] - 1 and p["until"] > LINES[n][1] + 1}      # noqa: E731
+    assert whose(0) == whose(1) == {man} and whose(2) == {woman} and whose(5) == {man}
+    assert whose(3) | whose(4) == {man, woman}                       # sung together, they take turns
+    assert all(p["new"] for p, before in zip(singing[1:], singing) if p["singer"] != before["singer"])
+    assert {i["sings"] for i in shots(duet)["parts"] if i["camera"] == "singer"} == {man, woman}
+    # a shot turned to a scene and back is whoever's lines they are; given to the other, it is theirs, and nobody is drawn again
+    i = next(i for i, p in enumerate(plan) if p.get("singer") == woman)
+    run(client, duet, "shot", name="square-full", index=i, camera="scene")
+    run(client, duet, "shot", name="square-full", index=i, camera="singer")
+    assert load()[i]["singer"] == woman
+    run(client, duet, "shots", name="square-full", changes=[{"index": i, "singer": man}])
+    assert load()[i]["singer"] == man and len(drawn) == 6
+    # with one singer it is as it always was
+    run(client, duet, settings=settings(ltx_singer=man, ltx_cutaways="none", ltx_prompt=told))
+    assert len(drawn) == 6 and not any(p.get("singer") or p.get("by") for p in load())
+
+
+def test_the_one_on_the_cover_and_a_second_singer(client, engine, duet, monkeypatch):
+    """The main singer stays the cover's, or whoever the first shot of them shows; a shot goes back to them by hand."""
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: False)
+    woman = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 120, dtype=np.uint8)), "p", kind="portrait")
+    run(client, duet, settings=settings(ltx_singer_2=woman, ltx_cutaways="none"))
+    plan = animation.load_parts_plan(duet["id"], "square-full")["parts"]
+    singing = [p for p in plan if p["camera"] == "singer"]
+    assert {p.get("singer") for p in singing} == {None, woman}
+    assert all(str(p.get("opened")).startswith("cast-") == bool(p.get("singer")) for p in singing if p["new"])
+    # a second picture that has gone leaves the main singer with the lines
+    artwork.delete_from_pool(woman[2:])
+    run(client, duet, settings=settings(ltx_singer_2=woman, ltx_cutaways="none", ltx_pacing="balanced"))
+    state = animation.load_parts_plan(duet["id"], "square-full")
+    assert not any(p.get("singer") for p in state["parts"]) and any("deleted" in n for n in state["notices"])
+
+
+def test_a_cover_with_nobody_in_it_is_known_by_its_words(client, take):
+    says = {"A rusted chain on grey sand beside a boat, the silhouette of a gull above, completely devoid of text or human figures.": True,
+            "A clock whose hands are frozen, on the mahogany body of a piano.": True,
+            "A woman in a red coat on an empty pier.": False, "Far off, a lone silhouette stands by the water.": False,
+            "Uploaded image.": False, "": False}
+    for words, nobody in says.items():
+        artwork.words_path(take["id"]).write_text(words + "\n\n(Described by someone; drawn by a painter.)\n" if words and nobody else words)
+        assert animation.cover_shows_nobody(take["id"]) is nobody, words
+    artwork.words_path(take["id"]).unlink()
+    assert animation.cover_shows_nobody(take["id"]) is False
+
+
+def test_a_singer_is_drawn_into_an_empty_covers_world(client, engine, take, monkeypatch):
+    singer = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 120, dtype=np.uint8)), "p", kind="portrait")
+    with_singer = animation.clean_settings({"ltx_singer": singer})
+    assert not animation.lead_is_cast(take["id"], with_singer)
+    artwork.words_path(take["id"]).write_text("A boat on grey sand.")
+    assert animation.lead_is_cast(take["id"], with_singer)
+    for other in ({"ltx_treatment": "party"}, {"ltx_singer_angles": ["u:deadbeef01234567"]}, {"ltx_singer": ""}):
+        assert not animation.lead_is_cast(take["id"], animation.clean_settings({**with_singer, **other}))
+
+
 def test_the_log_names_the_klein_that_draws_the_scenes(monkeypatch):
     """It is FLUX.2 klein where that is installed, the 9B before the 4B, whatever is chosen for take pictures."""
     monkeypatch.setattr(artwork, "klein_size", lambda: "flux3")

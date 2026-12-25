@@ -3861,6 +3861,7 @@ class AnimationShotsIn(BaseModel):
 class QuickVideoIn(BaseModel):
     who: str = Field("cover", pattern="^(picture|draw|cover|nobody)$")
     singer: str = Field("", max_length=60)        # for "picture": an upload or an earlier cover
+    singer_2: str | None = Field(None, max_length=60)     # who sings the other voice's lines; "" for the same singer
     describe: str = Field("", max_length=1500)    # for "draw"
     look: str = Field("cover", max_length=20)     # one of animation.LOOKS, or "keep" for the Storyboard as it is
     format: str = Field("landscape", pattern="^(square|vertical|landscape)$")
@@ -3895,7 +3896,7 @@ async def cancel_animation_job(job_id: str) -> dict:
 
 
 def _animation_take(take_id: str):
-    take = one("SELECT id, title, kind, lyrics, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
+    take = one("SELECT id, title, style, kind, lyrics, abc, audio_path, duration, parent_id FROM takes WHERE id = ?", (take_id,))
     if not take:
         raise HTTPException(404, "no such take")
     return take
@@ -3921,6 +3922,8 @@ def take_animation(take_id: str) -> dict:
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
+            # the main singer's voice, and the second's where the lyrics mark lines for each
+            "voices": list(animation.voices_in(song.words, take["style"])), "cover_empty": has_picture and animation.cover_shows_nobody(take_id),
             "best_quality": True, "best_fits": video.fits_large(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) != "none",
@@ -4165,6 +4168,10 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
             settings.update(ltx_singer=singer, ltx_singer_angles=[])
             if body.look == "keep" and settings.get("ltx_board"):     # it says what the last singer looks like
                 settings["ltx_board"] = {**settings["ltx_board"], "looks": ""}
+    if body.singer_2 is not None and body.singer_2 != now["ltx_singer_2"]:
+        settings["ltx_singer_2"] = body.singer_2
+        if not settings["ltx_treatment"]:         # the two are drawn into one place, so not in the main one's own picture
+            settings["ltx_singer_angles"] = []
     settings = animation.save_settings(take_id, settings)
     job = animation.new_job(take_id, preview=False, fmt=body.format, length="full", clip_seconds=30.0, start=None,
                             settings=settings, prepare=True, stop_at=body.stop_at,

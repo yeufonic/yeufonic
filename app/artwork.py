@@ -538,7 +538,8 @@ def _referenced_pool_map() -> tuple[dict[str, set[str]], set[str]]:
         data = _read_json(sfile)
         if not isinstance(data, dict):
             continue
-        mark(data.get("ltx_singer"), tid, as_singer=True)
+        for key in ("ltx_singer", "ltx_singer_2"):
+            mark(data.get(key), tid, as_singer=True)
         for item in (data.get("ltx_singer_angles") or []):
             mark(item, tid)
         for val in (data.get("ltx_section_pics") or {}).values():

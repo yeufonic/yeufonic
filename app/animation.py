@@ -5,6 +5,7 @@ Kept per take in data/art/anim/<take id>/: settings.json, the videos (<format>-<
 what it was made from), the shots of each (parts/), and the videos set aside for a newer one (versions/)."""
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import logging
@@ -18,7 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, clicktrack, config, dynamics, forced_align, treatments
+from . import aligner, artwork, clicktrack, config, dynamics, forced_align, treatments, voices
 from .db import get_setting
 
 log = logging.getLogger("yue2.animation")
@@ -59,6 +60,9 @@ DEFAULTS: dict[str, Any] = {
     # shots start from: an earlier cover's id, or "" for the cover.
     "ltx_cutaways": "some",
     "ltx_singer": "",
+    # A second singer's picture, for a song whose lyrics cue a man's lines and a woman's: they sing the lines the main one
+    # does not (with_voices).  "" for one singer throughout.
+    "ltx_singer_2": "",
     # Additional consistent singer camera-angle pictures (pool "u:<id>" or history ids) cycled across verses/choruses.
     "ltx_singer_angles": [],
     # Which treatment and singer the angles were drawn for ("party:u:<id>"): the singer placed in its world, so the
@@ -168,6 +172,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_board"] = clean_board(raw.get("ltx_board"))
     out["ltx_hand"] = raw.get("ltx_hand") is True
     out["ltx_singer"] = clean_picture(raw.get("ltx_singer"))
+    second = clean_picture(raw.get("ltx_singer_2"))
+    out["ltx_singer_2"] = second if second != out["ltx_singer"] else ""
     raw_angles = raw.get("ltx_singer_angles") if isinstance(raw.get("ltx_singer_angles"), list) else []
     angles: list[str] = []
     for item in raw_angles:
@@ -704,6 +710,58 @@ def sung_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
     return " ".join(words)
 
 
+# ---- who sings what
+
+def voices_in(lyrics: str | None, style: str | None = "") -> tuple[str, str]:
+    """The main singer's voice, "male" or "female", and the second's where the lyrics cue both ("" where it is not said).
+    The main one is whoever the style names, if it names one, else the first the lyrics do."""
+    cued = [ln["cue"] for ln in voices.sung_lines(lyrics or "") if ln["cue"] in (voices.MALE, voices.FEMALE)]
+    named = [v for v, words in ((voices.MALE, voices._MALE_STRONG), (voices.FEMALE, voices._FEMALE_STRONG))
+             if voices._word(words, style or "")]
+    lead = named[0] if len(named) == 1 and (not cued or named[0] in cued) else cued[0] if cued else ""
+    second = next((v for v in cued if v != lead), "")
+    if lead and not second and any(ln["cue"] == voices.BOTH for ln in voices.sung_lines(lyrics or "")):
+        second = voices.FEMALE if lead == voices.MALE else voices.MALE      # "both" with one of them named
+    return lead, second
+
+
+def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | None = "") -> list[dict[str, Any]]:
+    """The sung lines, each saying who sings it ("by": "lead", "second" or "both") in a song that cues two voices.  A
+    line with no cue is the main singer's."""
+    lead, second = voices_in(lyrics, style)
+    if not second or not lines:
+        return lines
+    said = voices.sung_lines(lyrics or "")
+    who = {lead: "lead", second: "second", voices.BOTH: "both", None: "lead"}
+    plain = lambda text: re.sub(r"[\W_]+", "", str(text).lower())      # noqa: E731
+    same = difflib.SequenceMatcher(None, [plain(ln["text"]) for ln in lines], [plain(ln["text"]) for ln in said], autojunk=False)
+    at = {a + k: b + k for a, b, n in same.get_matching_blocks() for k in range(n)}
+    last = 0
+    for i, ln in enumerate(lines):      # one that does not match its words goes with the line before it
+        last = at.get(i, last)
+        ln["by"] = who[said[last]["cue"]]
+    return lines
+
+
+def voice_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
+    """Who sings most of what is sung between two times: "lead", "second" or "both"."""
+    heard: dict[str, float] = {}
+    for ln in lines:
+        inside = min(until, ln["end"]) - max(at, ln["start"])
+        if inside > 0:
+            by = ln.get("by") or "lead"
+            heard[by] = heard.get(by, 0.0) + inside
+    return max(heard, key=lambda by: heard[by]) if heard else "lead"
+
+
+def lead_is_cast(take_id: str, settings: dict) -> bool:
+    """Whether the main singer is drawn into the video's own world, as a second one is, and not left where their picture
+    has them: with two they have to be in one place, and on a cover with nobody in it that place is the cover's.  A
+    treatment draws its singer into its world by itself, and pictures of them chosen by hand are used as they are."""
+    return bool(settings.get("ltx_singer") and not settings.get("ltx_treatment") and not settings.get("ltx_singer_angles")
+                and (settings.get("ltx_singer_2") or cover_shows_nobody(take_id)))
+
+
 def performance_of(text: str) -> tuple[str, str, str]:
     """How the singer performs, from the text's "Performance:" line ("move, heartfelt, mixed"): the performance, the
     expression and the framing, each the default where it says none."""
@@ -985,6 +1043,25 @@ def cover_picture(take_id: str) -> Path:
     """The clean cover: without the text and border the studio put on it, when it has a copy like that."""
     clean = artwork.base_path(take_id)
     return clean if clean.exists() else artwork.png_path(take_id)
+
+
+# Somebody to be seen, in the words a cover was drawn from: a clock's hands and a piano's body are not
+_SHOWN_RE = re.compile(
+    r"\b(?:singers?|she|her|hers|herself|he|him|his|himself|people|persons?|wom[ae]n|(?:business|fisher|work|police|gentle|sales)?m[ae]n|"
+    r"girls?|boys?|crowds?|dancers?|musicians?|performers?|guitarists?|pianists?|someone|somebody|couples?|child(?:ren)?|strangers?|"
+    r"walkers?|travell?ers?|lad(?:y|ies)|lovers?|figures?|portraits?|protagonists?|cowboys?|sailors?|brides?|silhouettes?(?! of))\b(?!['’]s?\b)", re.I)
+_NOT_SHOWN_RE = re.compile(r"\b(?:no|not|nobody|without|devoid of|free (?:of|from)|absen(?:t|ce) of|empty of|lack(?:s|ing)|nor|never)\b[^.;:,]*", re.I)
+
+
+def cover_shows_nobody(take_id: str) -> bool:
+    """Whether the cover was drawn from words that have nobody in them.  Of one with no words, such as a photo from the
+    person, nothing is known, and it is taken to show the singer."""
+    try:
+        words = artwork.words_path(take_id).read_text(encoding="utf-8")
+    except OSError:
+        return False
+    words = re.sub(r"\n\s*\(Described by.*", "", words, flags=re.S).strip()
+    return bool(words) and not words.lower().startswith("uploaded") and not _SHOWN_RE.search(_NOT_SHOWN_RE.sub(" ", words))
 
 
 def picture_stamp(take_id: str) -> str:
@@ -1433,6 +1510,13 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         if start + LTX_MIN_PART <= at <= end - LTX_MIN_PART and _inside_line(at, lines) is None:
             sec_marks.append({"at": at, "new": False, "specific": False, "picture": None, "text": "", "section_cut": True, "major": True})
 
+    second = settings.get("ltx_singer_2") if cutaways != "all" else ""
+    for x, y in zip(lines, lines[1:]) if second else ():     # another singer is another shot, where theirs is long enough
+        at = (x["end"] + y["start"]) / 2
+        if (x.get("by") or "lead") != (y.get("by") or "lead") and start + LTX_MIN_PART <= at <= end - LTX_MIN_PART:
+            sec_marks.append({"at": _snap_to_grid(at, x["end"], y["start"], downbeats, all_beats) if downbeats and y["start"] > x["end"] else at,
+                              "new": False, "specific": False, "picture": None, "text": "", "section_cut": True, "major": False})
+
     # The stretch's own cues; one at or before its start sets how it begins.
     begin = {"at": start, "new": True, "picture": None, "text": ""}
     for c in cues:
@@ -1530,6 +1614,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     story_rng = random.Random(int(hashlib.sha1(f"{take_id}:story:{rhythm_seed}".encode()).hexdigest()[:12], 16))
     has_portrait = bool(settings.get("ltx_singer")) or placed_singer(settings) or on_stage(settings)
     nearest = 0 if placed_singer(settings) else 1       # which of the singer's pictures is the closest
+    lead = settings["ltx_singer"] if lead_is_cast(take_id, settings) else ""
+    cast_count = 3 if artwork.flux2_ref_ready() else 1      # pictures drawn of a singer who is cast (video.PLACED_FRAMINGS)
+    cast_idx: dict[str, int] = {}
+    last_whose = ""
     parts: list[dict[str, Any]] = []
     story_new: dict[str, Any] | None = None
     last_section, singer_fresh, singer_chain, story_chain, away_chain = None, True, 0, 0, 0
@@ -1551,32 +1639,45 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         sec_cue = pc.get("section_cue") or ""
         sec_pic = sec_pics.get(sec_cue, "")
         singer_angle_idx = 0
+        own = ""
+        by = voice_in(pc["at"], pc["until"], lines) if second and sung else ""
         if camera == "singer":
+            whose = last_whose or "lead" if by == "both" else by or "lead"
             # Cap chained singer hops to 1 (prevents multi-hop likeness drift even with cutaways="none"
             # without needing a latent_idx=-1 guide that collides with frame 0 and corrupts frames 1..8).
-            can_hold_singer = bool(not singer_fresh and prev_camera == "singer" and singer_chain < 1)
+            can_hold_singer = bool(not singer_fresh and prev_camera == "singer" and singer_chain < 1 and by != "both"
+                                   and whose == (last_whose or whose))
             if isinstance(ov.get("hold"), bool):
                 new = not (ov["hold"] and can_hold_singer)
             elif can_hold_singer:
-                want_s_hold = pc["singer_hold"] or (cutaways == "none") or (singer_angle_count <= 1)
+                want_s_hold = pc["singer_hold"] or (cutaways == "none") or \
+                    (cast_count if whose == "second" or lead else singer_angle_count) <= 1
                 new = not want_s_hold
             else:
                 new = True
+            if new and by == "both":      # sung together, they take turns
+                whose = "second" if last_whose == "lead" else "lead"
+            last_whose = whose
+            by = whose if by else ""
+            own = second if whose == "second" else lead
             singer_fresh = False
             singer_chain = 0 if new else (singer_chain + 1)
             story_chain = 0
             away_chain = 0
             full = pc["drive"] != "quiet" if pc["drive"] else pc["section"] in full_sections
             energy = "full" if full else "calm"
-            if new:
+            if own:
+                cast_idx[own] = cast_idx.get(own, -1) + bool(new)
+                singer_angle_idx = cast_idx[own] % cast_count
+            elif new:
                 if singer_angle_count > 1:
                     singer_angle_idx = singer_fresh_idx % singer_angle_count
                     if pc["drive"] and singer_angle_count > 2:      # close where it is quiet, the others in turn elsewhere
                         others = [k for k in range(singer_angle_count) if k != nearest]
                         singer_angle_idx = nearest if pc["drive"] == "quiet" else others[singer_fresh_idx % len(others)]
                 singer_fresh_idx += not (pc["drive"] == "quiet")
-            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", singer, moves[energy], full,
-                                   perf, drive_face(settings, expr, pc["drive"]), frame, has_portrait=has_portrait,
+            prompt = singer_prompt(sung if settings.get("ltx_words", True) else "", "" if own else singer, moves[energy], full,
+                                   perf, drive_face(settings, expr, pc["drive"]), frame, has_portrait=has_portrait or bool(own),
                                    how=treatment_move(settings, perf, moves[energy], full, pc["drive"]))
             moves[energy] += 1
             picture: Any = "singer"
@@ -1643,7 +1744,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                       "section_cue": sec_cue, "drive": pc["drive"], "singer_angle_idx": singer_angle_idx, "edit": edits.get(i),
                       "director_cut": bool(pc["chosen"] and cutaways in ("some", "many")),
                       "custom_hold": ov.get("hold") if isinstance(ov.get("hold"), bool) else None,
-                      "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto"})
+                      "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto",
+                      **({"singer": own} if own else {}), **({"by": by} if by else {})})
 
     if settings.get("ltx_transition") == "mixed":
         _mix_transitions(parts, take_id, rhythm_seed)
@@ -2574,6 +2676,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "text": p.get("shot_text") or "",
             "custom": bool(p.get("custom_prompt")),
             "singer": p.get("singer") or "",
+            "by": p.get("by") or "",
+            "sings": (p.get("singer") or (data.get("settings") or {}).get("ltx_singer") or "cover") if p.get("camera") == "singer" else "",
             "done": is_done,
             "linked": linked_after(data["parts"], idx),
             "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),

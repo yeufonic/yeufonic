@@ -1081,6 +1081,7 @@
         }).then(function (r) {
           B.ctx.data.uploads = r.items || [];
           if (s.ltx_singer === ref) { s.ltx_singer = ''; }
+          if (s.ltx_singer_2 === ref) { s.ltx_singer_2 = ''; }
           if (Array.isArray(s.ltx_singer_angles)) {
             s.ltx_singer_angles = s.ltx_singer_angles.filter(function (a) { return a !== ref; });
           }

@@ -530,12 +530,14 @@ async def expand_style(prompt: str, *, instrumental: bool = False) -> str:
 
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       sections: list[dict[str, Any]], current: str = "", picture: str = "",
-                      board: dict[str, Any] | None = None, places: list[str] | None = None, threads: list[str] | None = None) -> str:
+                      board: dict[str, Any] | None = None, places: list[str] | None = None, threads: list[str] | None = None,
+                      shows_singer: bool = True, voice: str = "") -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, the singer as they look, then a cue line per section saying what the story/B-roll shots
     show, in the form the Video tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
     actual sung lyrics so visuals echo concrete lyric imagery while strictly preserving the coherent surroundings,
-    lighting, and photographic look of the video's world.  `places` and `threads`: a few it could take, from the look."""
+    lighting, and photographic look of the video's world.  `places` and `threads`: a few it could take, from the look.
+    `shows_singer`: whether the attached picture has the singer in it; where it does not, `voice` is theirs."""
     board = board or {}
     chosen_cam = {cue for cue, sec in (board.get("sections") or {}).items() if sec.get("camera", "auto") != "auto"}
     has_sung = any(s.get("sung") for s in sections)
@@ -622,7 +624,8 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         "palette, and film look that unifies all scenes (do NOT list specific static cover props to repeat, and "
         "no people).\n"
         + ("Second line: 'Singer: ' then the singer as they appear, in one sentence: key visible features and attire, "
-           + ("exactly as they look in the attached picture" if picture else "only as the song's world suggests them")
+           + ("exactly as they look in the attached picture" if picture and shows_singer else
+              {"male": "a man, ", "female": "a woman, "}.get(voice, "") + "only as the song's world suggests them")
            + ", inventing nothing (the same appearance and attire all through the video).\n"
            if has_sung else "Second line: Singer: none\n")
         + "Then one line per section, in order, starting with the section's name exactly as listed, a colon, then a "

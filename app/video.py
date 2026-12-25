@@ -55,6 +55,7 @@ def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, t
     words = library.sung_words(take["kind"], take["lyrics"])
     sync = sync or (forced_align.load_sync(audio, words) if audio and words else None)
     lines, source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio, sync=sync)
+    lines = animation.with_voices(lines, words, take["style"])
     beats = beats or (animation.load_cached_beats(audio, take["abc"]) if audio else None)
     scored = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     total = float(total or take["duration"] or 0) or (scored[-1]["start"] + 30.0 if scored else 0.0)
@@ -723,6 +724,9 @@ class Film:
     def _singer_shots(self) -> list[int]:
         return [i for i, p in enumerate(self.plan) if p.get("new", True) and p.get("picture") == "singer"]
 
+    def _lead_shots(self) -> list[int]:
+        return [i for i in self._singer_shots() if not self.plan[i].get("singer")]
+
     def _singer_frames(self) -> list[Path]:
         return sorted(self.dir.glob("singer-ref-*.png"))
 
@@ -745,7 +749,7 @@ class Film:
                 return self.dir / before
             frames = self._singer_frames()
             if frames:
-                return frames[max(0, self._singer_shots().index(i) - 1) % len(frames)]
+                return frames[max(0, self._lead_shots().index(i) - 1) % len(frames)]
         return self.keep_picture(part)
 
     async def _send(self, src: Path, w: int, h: int, singer: bool) -> str:
@@ -1083,7 +1087,7 @@ class Film:
         seconds = part["frames"] / animation.LTX_FPS
         singer = part.get("camera") == "singer"
         no_singer_yet = singer and part.get("new", True) and not part.get("singer") and not self.has_singer \
-            and (not self._singer_frames() or (upgrade and i == self._singer_shots()[0]))
+            and (not self._singer_frames() or (upgrade and i == self._lead_shots()[0]))
         image, tail = await self.opening(i, w, h)
         said = (part.get("enhanced") or "").strip() or part["prompt"]
         latent = self._from_draft(i) if upgrade else None
@@ -1189,7 +1193,29 @@ class Film:
         part.update(done=True, quality=quality)
         self.save()
 
-    async def cast(self, spec: str, again: bool = False) -> None:
+    async def cast_singers(self) -> None:
+        """Pictures of everyone the plan has singing who has none in this video yet."""
+        wanted = list(dict.fromkeys(p["singer"] for p in self.plan if p.get("singer")))
+        lo, hi = self.job["spans"]["ready"]
+        for n, spec in enumerate(wanted):
+            if not (self.state.get("singers") or {}).get(spec) and animation.picture_missing(self.take_id, spec):
+                self.notice("A singer's picture has been deleted, so the main singer has their shots.")
+                for p in self.plan:
+                    if p.get("singer") == spec:
+                        p.pop("singer")
+                continue
+            try:
+                await self.cast(spec, span=(lo + (hi - lo) * n / len(wanted), lo + (hi - lo) * (n + 1) / len(wanted)))
+            except Exception as exc:  # noqa: BLE001
+                if _stopped(self.job, exc):
+                    raise
+                log.warning("Video of take %s: a singer could not be drawn into it (%s), so their picture is used as it is", self.take_id, exc)
+                name = f"cast-{uuid.uuid4().hex[:8]}-0.png"
+                (self.dir / name).write_bytes(animation.resolve_picture_spec(self.take_id, spec).read_bytes())
+                self.state["singers"][spec] = [name]
+                self.save()
+
+    async def cast(self, spec: str, again: bool = False, span: tuple[float, float] | None = None) -> None:
         """Pictures of someone else to sing in this video, drawn from theirs into its setting and kept with it.  They
         are drawn once, so every shot given to them shows the same person, unless they are asked for `again`."""
         singers = self.state.setdefault("singers", {})
@@ -1204,7 +1230,7 @@ class Film:
             (self.dir / names[-1]).write_bytes(png)
 
         if artwork.flux2_ref_ready():
-            self.job["span"] = self.job["spans"]["singer"]
+            self.job["span"] = span or self.job["spans"]["singer"]
             await _draw_singer(self.job, self.take_id, self.settings, src, self.format, keep, place=True)
             await _free()
         else:
@@ -1301,6 +1327,8 @@ async def make(job: dict, take: dict, staged: Path, work: Path) -> tuple[str, Pa
         film.save()
     else:
         todo = film.missing()
+        if todo:
+            await film.cast_singers()       # stopped before they were all drawn, the rest are now
         if todo and not film.state.get("shots_directed"):
             if film.settings.get("ltx_auto_shots", True) and (not job["preview"] or job.get("shot_seconds")):
                 await film.direct()
@@ -1361,6 +1389,8 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     lost = animation.lost_edits(settings, plan) if job["length"] == "full" and not job["preview"] else []
     if lost:
         film.notice("Some changes made to single shots no longer match any shot, so they were left out.")
+    film.save()
+    await film.cast_singers()
     film.keep_pictures()
     film.save()
     log.info("Video of take %s (%s): %d shots over %.1f s, %d of them the singer", take_id, name, len(plan), length,
@@ -1459,16 +1489,16 @@ def _open_afresh(part: dict) -> None:
 
 def _angle(film: Film, j: int) -> int:
     """Which picture of its singer a shot opens on: the next after the shot of them before it."""
-    who = film.plan[j].get("singer")
-    before = sum(1 for k in film._singer_shots() if k < j and film.plan[k].get("singer") == who)
+    who = film.plan[j].get("singer") or ""
+    before = sum(1 for k in film._singer_shots() if k < j and (film.plan[k].get("singer") or "") == who)
     return before if who else before % animation.singer_angles(film.settings)
 
 
 def _recast(film: Film, group: list[int], singer: str) -> None:
-    """Give a shot, and those that carry on from it, to another singer.  One that carried on from someone else opens
-    afresh, on a picture of the new one."""
+    """Give a shot, and those that carry on from it, to another singer ("": the main one).  One that carried on from
+    someone else opens afresh, on a picture of the new one."""
     plan, i = film.plan, group[0]
-    if not plan[i].get("new", True) and plan[i - 1].get("singer") != singer:
+    if not plan[i].get("new", True) and (plan[i - 1].get("singer") or "") != singer:
         _open_afresh(plan[i])
         plan[i]["picture"] = "singer"
     for j in group:
@@ -1486,7 +1516,7 @@ def _recast(film: Film, group: list[int], singer: str) -> None:
 
 def _show(film: Film, group: list[int], camera: str) -> None:
     """Turn a shot, and those that carry on from it, to the singer or to a scene.  The singer is whoever sings most of
-    the other shots."""
+    the other shots, or, with two, whoever sings those lines."""
     plan, hops = film.plan, 0
     singing = Counter(p.get("singer") or "" for j, p in enumerate(plan) if p["camera"] == "singer" and j not in group)
     usual = singing.most_common(1)[0][0] if singing else ""
@@ -1503,8 +1533,10 @@ def _show(film: Film, group: list[int], camera: str) -> None:
         if sings:
             hops = 0 if part["new"] else hops + 1
             part.update(camera="singer", picture="singer" if part["new"] else None)
-            if usual:
-                part["singer"] = usual
+            lead = film.settings["ltx_singer"] if film.settings["ltx_singer"] in (film.state.get("singers") or {}) else ""
+            whose = {"second": film.settings["ltx_singer_2"], "lead": lead}.get(part.get("by") or "", usual)
+            if whose:
+                part["singer"] = whose
             part["singer_angle_idx"] = _angle(film, j)
             part.pop("shot_text", None)
             part["prompt"] = _singer_words(film, part)
@@ -1555,7 +1587,14 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
     changes = sorted(edit["changes"], key=lambda c: c["index"])
     if any(not 0 <= c["index"] < len(plan) for c in changes):
         raise RuntimeError("that shot was not found")
-    asked = [c for c in changes if c.get("singer") and c.get("restore") is None]
+    for c in changes:
+        # given back to the main singer: the pictures of them the rest of the video has, not new ones
+        if c.get("singer") == "cover" or (c.get("singer") and c["singer"] == film.settings["ltx_singer"] and plan[c["index"]].get("singer")
+                                          and c["singer"] not in (film.state.get("singers") or {})):
+            c["singer"] = ""
+        else:
+            c["singer"] = c.get("singer") or None
+    asked = [c for c in changes if c["singer"] and c.get("restore") is None]
     for singer in dict.fromkeys(c["singer"] for c in asked):
         # asked for again on shots that are all theirs already, they are drawn anew
         await film.cast(singer, again=all(plan[c["index"]].get("singer") == singer for c in asked if c["singer"] == singer))
@@ -1580,7 +1619,7 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             i, part, camera, text = c["index"], plan[c["index"]], c["camera"], c["text"]
             if camera:
                 _show(film, c["group"], camera)
-            if c["singer"]:
+            if c["singer"] is not None:
                 _recast(film, c["group"], c["singer"])
             elif text and not camera:
                 for j in c["group"][1:]:
@@ -1596,6 +1635,7 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 if str(part.get("picture")).startswith("part:"):
                     (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
                 rewrite |= set(c["group"])
+        await film.cast_singers()
         typed = {c["index"] for c in changes if c["text"]}
         rewrite = {j for j in rewrite - typed if plan[j]["camera"] != "singer"}
         film.save()
@@ -1703,7 +1743,7 @@ async def _quick_start(job: dict, take: dict) -> None:
         settings["ltx_singer_angles"] = []
     settings = animation.save_settings(take_id, settings)
     if (settings["ltx_singer"] or placed) and not settings["ltx_singer_angles"] and settings["ltx_cutaways"] != "all" \
-            and artwork.flux2_ref_ready():
+            and artwork.flux2_ref_ready() and not animation.lead_is_cast(take_id, settings):
         job["span"] = job["spans"]["singer"]
         try:
             made = await draw_angles(job, take_id, settings["ltx_singer"], fmt=job["format"])
@@ -1935,13 +1975,15 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     base, _ = animation.parse_cues(text, song.sections)
     # from the Storyboard the place comes apart, with the other choices: the scene is the picture's own
     scene = (base if not board else "") or animation.ltx_prompt(take_id, {})
-    shown, seen = None, ""
+    shown, seen, unseen = None, "", False
     if artwork.gemma_ready():
         singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
         shown = animation.singer_picture(take_id, settings) if singer else animation.cover_picture(take_id)
-        seen = "the cover picture showing the surroundings and visual world" if not singer else \
+        # a cover with nobody in it says where they are, not what they look like: said to show them, they were made up from it
+        unseen = singer and not settings["ltx_singer"] and animation.cover_shows_nobody(take_id)
+        seen = "the cover picture showing the surroundings and visual world" if not singer or unseen else \
             "the singer" if settings["ltx_singer"] else "the cover, showing the singer"
-        shown = shown if shown.is_file() else None
+        shown = shown if shown.is_file() and not (unseen and settings["ltx_treatment"]) else None
     _tell(job, "Writing the story", 0.05)
     treatment = treatments.get(settings["ltx_treatment"])
     cues = [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues]
@@ -1958,12 +2000,13 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     ask = llm.treatment_story_request(
         treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, cues,
         place="" if own_place == treatment["world"] else own_place,
-        looks=(board or {}).get("looks") or "", picture=seen if song.lines else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
+        looks=(board or {}).get("looks") or "", picture=seen if song.lines and not unseen else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
         places=places, styles=styles) \
         if treatment else llm.storyline_request(
             scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
             animation.clean_board({**board, "place": "" if places else own_place}) if board else None,
-            places=places, threads=treatments.ways(look, "threads") if not text.strip() else [])
+            places=places, threads=treatments.ways(look, "threads") if not text.strip() else [], shows_singer=not unseen,
+            voice=animation.voices_in(song.words, take["style"])[0])
     reply, writer = await _ask(take_id, ask, max_length=2048, temperature=0.8, image=shown)
     told = llm.tidy_storyline(reply)
     staged = llm.ON_STAGE_RE.search(told)
