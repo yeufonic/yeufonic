@@ -487,16 +487,14 @@
 
     /* ------------------------------------------------------------- Modal Toggle */
     /* From the Videos playlist (app.js, VideoList) it opens on the video being watched, which goes on without a break:
-       VideoList has the picture ready first and then opens this itself.  Closing gives the video back, unless it is closed
-       to go somewhere else (`leaving`). */
+       VideoList has the picture ready first and then opens this itself. */
     guestVideo: false,      // the Video scene for this visit, whatever scene is the chosen one
-    follow: null,           // the video to keep time with until the song has taken over from it
-    toggle: function (forceOpen, leaving) {
+    toggle: function (forceOpen) {
       var next = forceOpen !== undefined ? Boolean(forceOpen) : !this.isOpen;
       if (next === this.isOpen) { return; }
       if (next && window.VideoList && window.VideoList.give && window.VideoList.give()) { return; }
       this.isOpen = next;
-      if (!next) { this.guestVideo = false; this.follow = null; }
+      if (!next) { this.guestVideo = false; }
 
       var modal = $('visualizer-modal');
       var btnVis = $('btn-visualizer');
@@ -533,7 +531,7 @@
         this.stopFull();
         // The player's waveform is not drawn while this covers it (app.js waveLoop): bring it up to date.
         if (typeof window.drawWave === 'function') { window.drawWave(); }
-        if (window.VideoList && window.VideoList.takeBack) { window.VideoList.takeBack(leaving); }
+        if (window.VideoList && window.VideoList.takeBack) { window.VideoList.takeBack(); }
       }
     },
 
@@ -986,7 +984,7 @@
         v.src = url;
         v.load();
       }
-      var audio = this.follow || $('audio');
+      var audio = $('audio');
       if (!audio) { return; }
       var rate = audio.playbackRate || 1;
       if (Math.abs((v.playbackRate || 1) - rate) > 0.01) {

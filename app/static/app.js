@@ -4715,7 +4715,7 @@ async function openTakeAnimate(takeId) {
   closeJobPanel();
   if (window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()) { window.Storyboard.close(); }
   if (window.Refine && window.Refine.isOpen) { window.Refine.close(); }
-  if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false, true); }
+  if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false); }
   if (window.Jam && window.Jam.isOpen && window.Jam.isOpen()) { window.Jam.close(); }
   if (typeof editorOpen === 'function' && editorOpen()) { closeEditor(); }
   if ($('score-modal') && !$('score-modal').classList.contains('hidden')) { closeScoreEditor(); }
@@ -23273,7 +23273,7 @@ function paintActivePlaylist() {
 
   var html = '';
   items.forEach(function (take, i) {
-    var isPlaying = playlistRowPlaying(take.id);
+    var isPlaying = State.playing === take.id;
     var kindClass = take.kind ? ' type-' + take.kind : '';
 
     var artHtml = take.art
@@ -23322,26 +23322,39 @@ function paintActivePlaylist() {
 }
 
 /* The Videos playlist: the player of the Video tab (videoplayer.js) above the list, playing one video after another.
-   Its height is a share of the page's, dragged with the bar below it. */
-function videosOpen() { return State.activeView === 'playlists' && State.activePlaylistId === 'videos'; }
+   Its height is a share of the page's, dragged with the bar below it.
 
-function playlistRowPlaying(id) {
-  return videosOpen() ? VideoList.id === id && VideoList.playing() : State.playing === id;
-}
+   The sound is the song's, from the bottom player, so it is heard as it is everywhere else in the app: mastered, at the
+   level and volume chosen, faded at its end.  A video's own sound is the take as it was rendered.  The video is muted
+   and kept in time with the song, and the player's controls work the bottom player (`media`). */
+function videosOpen() { return State.activeView === 'playlists' && State.activePlaylistId === 'videos'; }
 
 var VideoList = {
   SPLIT_KEY: 'yeufonic-videos-split',
-  id: null, video: null, player: null, queue: [], mine: true,
+  id: null,             // the take whose video is on the stage
+  video: null, player: null, queue: [], known: {},
+  pos: 0,               // where that video is while the bottom player holds something else
+  want: null,           // where the song is to begin once it has loaded: { id, at }
+  mine: true,           // the keys are the video's: not while another song was the last thing started
+  seekAt: 0,
 
-  playing: function () { return Boolean(this.video && !this.video.paused && !this.video.ended); },
+  // Whether the bottom player holds the song of the video on the stage
+  active: function () { return Boolean(this.id) && String(State.loadedId) === String(this.id); },
+  playing: function () { return this.active() && !$('audio').paused && !$('audio').ended; },
+  // Where in the song the video begins, and where it ends if it is a clip
+  begins: function () { var take = this.known[this.id]; return (take && take.video_start) || 0; },
+  ends: function () {
+    var take = this.known[this.id];
+    return take && !take.video && take.video_seconds ? this.begins() + take.video_seconds : Infinity;
+  },
 
   stage: function () {
     if (this.video) { return; }
-    var self = this, view = $('playlist-view');
+    var self = this, view = $('playlist-view'), audio = $('audio');
     var stage = document.createElement('div');
     stage.id = 'playlist-stage';
     stage.className = 'playlist-stage';
-    stage.innerHTML = '<video playsinline preload="metadata"></video>';
+    stage.innerHTML = '<video muted playsinline preload="auto"></video>';
     var bar = document.createElement('div');
     bar.className = 'art-anim-split playlist-split';
     bar.setAttribute('role', 'separator');
@@ -23350,32 +23363,30 @@ var VideoList = {
     view.insertBefore(bar, view.firstChild);
     view.insertBefore(stage, bar);
     var video = this.video = stage.firstChild;
+    video.muted = true;
     this.wireBar(view, stage, bar);
     video.addEventListener('loadedmetadata', function () {
       if (video.videoWidth) { stage.style.setProperty('--stage-ratio', String(video.videoWidth / video.videoHeight)); }
+      self.keepUp(true);
     });
-    video.addEventListener('ended', function () { self.step(1, true); });
-    ['play', 'pause', 'ended'].forEach(function (name) { video.addEventListener(name, paintPlaylistActiveRow); });
-    // One sound at a time, and the keys go to whichever was started last
-    document.addEventListener('play', function (event) {
-      var other = event.target;
-      if (other === video) {
-        self.mine = true;
-        if (!$('audio').paused) { $('audio').pause(); }
-      } else if (!other.muted) {
-        self.mine = false;
-        if (!video.paused) { video.pause(); }
-      }
-    }, true);
+    audio.addEventListener('loadedmetadata', function () {
+      if (self.want && String(self.want.id) === String(State.loadedId)) { audio.currentTime = self.want.at; }
+      self.want = null;
+    });
+    audio.addEventListener('play', function () { self.follow(); self.mine = self.active(); });
+    ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked', 'ratechange'].forEach(function (name) {
+      audio.addEventListener(name, function () { self.keepUp(name === 'seeked'); });
+    });
+    setInterval(function () { self.keepUp(false); }, 100);
     // Out of the visualizer's full screen is out of full screen, not back to the player's below it
     document.addEventListener('fullscreenchange', function () {
       var full = document.fullscreenElement;
       if (full && full.contains(video) && window.Visualizer && window.Visualizer.isOpen) { document.exitFullscreen().catch(function () {}); }
     });
-    this.mine = $('audio').paused;
+    this.mine = audio.paused || this.active();
     var attach = function () {
       self.player = window.VideoPlayer.attach(video, {
-        prev: t('Previous video'), next: t('Next video'),
+        prev: t('Previous video'), next: t('Next video'), media: self.media(),
         shots: function () { return []; },
         step: function (way) { return self.step(way, self.playing()); },
         pick: function () {}
@@ -23384,8 +23395,39 @@ var VideoList = {
     };
     if (window.VideoPlayer) { attach(); }
     else if (window.ArtAnimate && window.ArtAnimate.loadScript) {
-      window.ArtAnimate.loadScript('videoplayer.js', attach, function () { video.controls = true; });
-    } else { video.controls = true; }
+      window.ArtAnimate.loadScript('videoplayer.js', attach, function () { /* the list and the bottom player still work it */ });
+    }
+  },
+
+  // What the player's controls work: the song in the bottom player, on the video's own clock
+  media: function () {
+    var self = this, audio = $('audio'), video = this.video;
+    var length = function () {
+      var take = self.known[self.id];
+      return video.duration || (take && take.video_seconds) || 0;
+    };
+    return {
+      get paused() { return !self.active() || audio.paused; },
+      get ended() { return self.active() && audio.ended; },
+      get seeking() { return self.active() ? audio.seeking : video.seeking; },
+      get duration() { return length(); },
+      get buffered() { return video.buffered; },
+      get currentTime() { return self.active() && !self.want ? Math.max(0, audio.currentTime - self.begins()) : self.pos; },
+      set currentTime(at) {
+        self.pos = at;
+        if (self.active()) { audio.currentTime = at + self.begins(); } else { self.keepUp(true); }
+      },
+      get volume() { return Number($('volume').value) / 100; },
+      set volume(to) { $('volume').value = Math.round(to * 100); $('volume').dispatchEvent(new Event('input')); },
+      get muted() { return audio.muted; },
+      set muted(to) { if (audio.muted !== to) { audio.muted = to; paintTransport(); } },
+      play: function () { self.play(self.id, self.pos < length() - 0.5 ? self.pos : 0); return Promise.resolve(); },
+      pause: function () { if (self.active()) { audio.pause(); } },
+      addEventListener: function (name, then) {
+        if (name === 'progress' || name === 'emptied') { video.addEventListener(name, then); }
+        if (name !== 'progress') { audio.addEventListener(name, then); }
+      }
+    };
   },
 
   wireBar: function (view, stage, bar) {
@@ -23425,162 +23467,170 @@ var VideoList = {
     });
   },
 
+  /* The picture kept with the song.  A little out, it runs a shade faster or slower until it is right, which cannot be
+     seen; further out, it is moved.  Called ten times a second and whenever the player does something. */
+  keepUp: function (now) {
+    var video = this.video, audio = $('audio');
+    if (!video || !this.id) { return; }
+    var on = this.active() && !this.want;
+    if (on) { this.pos = Math.max(0, audio.currentTime - this.begins()); }
+    if (!videosOpen() || (window.Visualizer && window.Visualizer.isOpen)) { this.leave(); return; }
+    if (on && this.playing() && audio.currentTime >= this.ends() - 0.05) {      // the end of a clip, not of the song
+      if (!this.step(1, true)) { audio.pause(); }
+      return;
+    }
+    this.pace(video, on ? audio.currentTime - this.begins() : this.pos, on && this.playing() && !audio.seeking, audio.playbackRate || 1, now);
+  },
+
+  pace: function (video, at, run, rate, now) {
+    if (video.readyState < 1 || video.seeking) { return; }
+    var last = Math.max(0, (video.duration || 0) - 0.04), out;
+    if (at < 0 || at >= last) { run = false; }
+    at = Math.max(0, Math.min(last, at));
+    out = at - video.currentTime;
+    if (!run) {
+      if (!video.paused) { video.pause(); }
+      if (Math.abs(out) > 0.04) { video.currentTime = at; }
+      return;
+    }
+    if (Math.abs(out) > (now ? 0.12 : 0.3) && (now || performance.now() - this.seekAt > 600)) {
+      this.seekAt = performance.now();
+      video.playbackRate = rate;
+      video.currentTime = Math.min(last, at + 0.12 * rate);      // about as long as the move takes
+    } else {
+      video.playbackRate = rate * (Math.abs(out) > 0.02 ? 1 + Math.max(-0.15, Math.min(0.15, out * 1.5)) : 1);
+    }
+    if (video.paused) { video.play().catch(function () {}); }
+  },
+
+  // The bottom player has gone on to another take of the list (its own buttons, or a song that ended): so does the stage
+  follow: function () {
+    if (!State.playing || String(State.loadedId) !== String(State.playing) || this.active()) { return; }
+    var take = videosOpen() && this.take(State.playing);
+    if (!take) { return; }
+    this.load(take);
+    this.shown();
+  },
+
   /* The list as it is now.  The video on the stage stays there, a search that leaves it out included, unless it is gone
-     or was made again; with none there yet, the first is, ready to be played. */
+     or was made again; with none there yet, it is the one whose song is playing, else the first, ready to be played. */
   show: function (items) {
     this.stage();
-    var self = this, here = items.filter(function (take) { return take.id === self.id; })[0];
-    if (!this.playing() && (here || !State.playlistSearch)) { this.load(here || items[0] || null); }
+    var self = this, searched = Boolean(State.playlistSearch);
+    items.forEach(function (take) { self.known[take.id] = take; });
+    var find = function (id) { return items.filter(function (take) { return take.id === id; })[0]; };
+    var here = (State.playing && find(State.playing)) || find(this.id);
+    if (here || !searched) { this.load(here || items[0] || null); }
     var ids = items.map(function (take) { return take.id; });
-    if (!State.playlistSearch) {
+    if (!searched) {
       // a shuffled order is kept for as long as it holds the same videos
       if (this.queue.slice().sort().join() !== ids.slice().sort().join() || !this.shuffled) { this.queue = ids; this.shuffled = false; }
     }
     $('playlist-view').classList.toggle('no-stage', !this.id);
-    if (this.player) { this.player.refresh(); }
+    if (this.player) { this.player.refresh(); this.player.paint(); }
   },
 
-  known: {},
   load: function (take) {
-    var src = take ? take.video_url : '';
-    this.id = take ? take.id : null;
+    var src = take ? take.video_url : '', id = take ? take.id : null;
+    if (this.id !== id) { this.pos = 0; }
+    this.id = id;
     if ((this.video.getAttribute('src') || '') === src) { return; }
     if (src) { this.video.src = src; } else { this.video.removeAttribute('src'); this.video.load(); }
   },
 
-  take: function (id) {
-    var items = (State.activePlaylist && State.activePlaylist.id === 'videos' && State.activePlaylist.items) || [];
-    items.forEach(function (one) { VideoList.known[one.id] = one; });
-    return this.known[id] || null;
+  take: function (id) { return this.known[id] || null; },
+
+  shown: function () {
+    if (this.player) { this.player.refresh(); this.player.paint(); }
+    paintPlaylistActiveRow();
+    var row = document.querySelector('.playlist-track-row[data-id="' + this.id + '"]');
+    if (row) { row.scrollIntoView({ block: 'nearest' }); }
   },
 
-  play: function (id) {
-    var take = this.take(id);
-    if (!take) { return; }
+  // The songs the bottom player goes through, as with any playlist
+  line: function () {
+    var self = this;
+    State.playlistQueue = this.queue.map(function (id) { return self.take(id); }).filter(function (take) { return take && take.has_audio; });
+  },
+
+  // `at` is on the video's clock; without it, the video goes on from where it is
+  play: function (id, at) {
+    var take = this.take(id), audio = $('audio');
+    if (!take || !take.has_audio) { return; }
     this.load(take);
-    this.video.play().catch(function () {});
-    if (this.player) { this.player.refresh(); }
-    paintPlaylistActiveRow();
+    this.line();
+    var from = this.begins() + (at || 0);
+    if (!this.active()) { this.want = { id: id, at: from }; }
+    else if (at !== undefined && Math.abs(audio.currentTime - from) > 0.3) { audio.currentTime = from; }
+    else if (audio.currentTime < this.begins() - 0.05 || audio.currentTime >= this.ends() - 0.1) { audio.currentTime = this.begins(); }
+    playTake(id);
+    this.shown();
   },
 
   toggle: function (id) {
-    if (this.id === id && this.playing()) { this.video.pause(); return; }
-    this.play(id);
+    if (this.id === id && this.playing()) { $('audio').pause(); return; }
+    this.play(id, this.id === id && !this.active() ? this.pos : undefined);
   },
 
   start: function (ids, shuffled) {
     this.queue = ids;
     this.shuffled = shuffled;
-    if (ids.length) { this.play(ids[0]); }
+    if (ids.length) { this.play(ids[0], 0); }
   },
 
   // The video before or after the one on the stage (way 0: whether there is another at all)
   step: function (way, play) {
     if (!way) { return this.queue.length > 1; }
-    var at = this.queue.indexOf(this.id), next = this.queue[at + way];
-    if (!next || !this.take(next)) { return false; }
-    if (play) { this.play(next); } else { this.load(this.take(next)); paintPlaylistActiveRow(); }
-    var row = document.querySelector('.playlist-track-row[data-id="' + next + '"]');
-    if (row) { row.scrollIntoView({ block: 'nearest' }); }
+    var next = this.take(this.queue[this.queue.indexOf(this.id) + way]);
+    if (!next) { return false; }
+    if (play) { this.play(next.id, 0); } else { this.load(next); this.shown(); }
     return true;
   },
 
+  // Off the page, or under the visualizer: the song goes on, and the picture need not
   leave: function () { if (this.video && !this.video.paused) { this.video.pause(); } },
 
-  /* ---- to the visualizer and back.  There the song plays in the bottom player with the video's picture kept in time
-     to it, so the sound changes hands between two players: the one taking over is put a moment ahead and starts when the
-     other gets there. */
-
-  handing: 0,      // counts up to call off whatever is being handed over
-  // Start `to` where `from` will be.  `ahead` is how much further on `to`'s clock is; `start` makes it play
-  passOn: function (from, to, ahead, start, wait) {
-    var self = this, turn = this.handing, lead = 0.35, since = performance.now(), aim = null;
-    var length = function () { return isFinite(to.duration) && to.duration > 0 ? to.duration : 0; };
-    (function look() {
-      if (turn !== self.handing) { return; }
-      var late = performance.now() - since > (wait || 5000);
-      if (from.paused || from.ended || late) {       // stopped meanwhile, or this is taking too long
-        if (to.readyState >= 1) { to.currentTime = from.currentTime + ahead; }
-        if (!from.paused || from.ended) { start(); }
-        return;
-      }
-      if (to.readyState >= 1) {
-        var now = from.currentTime + ahead;
-        if (aim === null || now > aim + 0.02) {
-          if (aim !== null) { lead = Math.min(2, lead * 1.8); }      // it was not ready in time
-          aim = Math.min(now + lead, Math.max(now, length() - 0.05));
-          to.currentTime = aim;
-        } else if (!to.seeking && to.readyState >= 3 && now >= aim - 0.03) { start(); return; }
-      }
-      setTimeout(look, 8);
-    })();
-  },
-
-  // Whether the visualizer is to wait: it is opened from here once it has the picture
+  /* To the visualizer, which shows the same video to the same song: it is opened from here, once it has the picture.
+     Returns whether it is to wait for that. */
   give: function () {
     if (this.giving) { return true; }
-    var vis = window.Visualizer, take = this.id && this.take(this.id), video = this.video;
-    if (this.opening || !videosOpen() || !take || !take.has_audio || !this.mine || !vis) { return false; }
-    var self = this, audio = $('audio'), picture = $('vis-video'), begins = take.video_start || 0, since = performance.now();
-    this.giving = true;
-    this.handing++;
-    State.playlistQueue = this.queue.map(function (id) { return self.take(id); }).filter(function (one) { return one && one.has_audio; });
-    activateTakeRecording(take);
-    var wasFull = Boolean(document.fullscreenElement && document.fullscreenElement.contains(video));
-    var playing = this.playing();
-    if (playing) {
-      vis.follow = video;
-      this.passOn(video, audio, begins, function () { vis.follow = null; playTake(take.id); });
-    } else {
-      this.passOn(video, audio, begins, function () { playTake(take.id); });
+    var vis = window.Visualizer, take = this.id && this.take(this.id), audio = $('audio'), picture = $('vis-video');
+    if (this.opening || !videosOpen() || !take || !take.has_audio || !(this.mine || this.active())) { return false; }
+    var self = this, src = take.video || '', since = performance.now();
+    if (!this.active()) {       // not played yet: its song is put in the player, where the video is
+      this.want = { id: this.id, at: this.begins() + this.pos };
+      this.line();
+      activateTakeRecording(take);
     }
-    var src = take.video || '', aimed = false, set = false;
+    this.giving = true;
     if (src && picture) {
       vis.videoCache[take.id] = src;
+      picture.muted = true;
       if (picture.dataset.src !== src) { picture.dataset.src = src; picture.src = src; picture.load(); }
     }
     (function look() {
       var ready = !src || !picture;
-      if (!ready && playing) {
-        if (!aimed) {
-          aimed = true;
-          picture.muted = true;
-          self.passOn(video, picture, 0, function () { set = true; picture.play().catch(function () {}); }, 1500);
-        }
-        ready = set || video.paused;
-      } else if (!ready && picture.readyState >= 1) {
-        if (!aimed) { aimed = true; picture.currentTime = video.currentTime; }
-        else { ready = !picture.seeking && picture.readyState >= 2; }
+      if (!ready) {
+        self.pace(picture, self.pos, self.playing(), audio.playbackRate || 1, false);
+        ready = picture.readyState >= 3 && !picture.seeking && Math.abs(picture.currentTime - self.pos) < 0.06;
       }
-      if (!ready && performance.now() - since < 1600) { setTimeout(look, 8); return; }
+      self.keepUp(false);
+      if (!ready && performance.now() - since < 1500) { setTimeout(look, 16); return; }
+      var full = Boolean(document.fullscreenElement && document.fullscreenElement.contains(self.video));
       vis.guestVideo = Boolean(src);
       self.giving = false;
       self.opening = true;
       vis.toggle(true);
       self.opening = false;
-      self.given = { full: wasFull };
-      if (wasFull && $('visualizer-modal').requestFullscreen) { $('visualizer-modal').requestFullscreen().catch(function () {}); }
+      if (full && $('visualizer-modal').requestFullscreen) { $('visualizer-modal').requestFullscreen().catch(function () {}); }
     })();
     return true;
   },
 
-  // The visualizer was closed: the video goes on from where the song is, if this is still its list
-  takeBack: function (leaving) {
-    var given = this.given, audio = $('audio'), modal = $('visualizer-modal'), video = this.video;
-    this.given = null;
-    if (!given) { return; }
-    if (document.fullscreenElement === modal) { document.exitFullscreen().catch(function () {}); }
-    var take = videosOpen() && this.take(State.loadedId);
-    if (leaving || !take) { this.handing++; return; }
-    if (this.playing()) { this.handing++; this.mine = true; return; }       // closed before the song had taken over
-    var begins = take.video_start || 0, at = audio.currentTime - begins;
-    if (at < 0 || (take.video_seconds && at > take.video_seconds - 0.5)) { return; }     // a clip, and the song is elsewhere
-    this.handing++;
-    this.load(take);
-    if (this.player) { this.player.refresh(); }
-    if (audio.paused) { this.mine = true; }
-    this.passOn(audio, video, -begins, function () { video.play().catch(function () {}); });
-    paintPlaylistActiveRow();
+  // The visualizer was closed: back to the player, in full screen again if that is where it was opened from
+  takeBack: function () {
+    if (document.fullscreenElement === $('visualizer-modal')) { document.exitFullscreen().catch(function () {}); }
+    if (this.video) { this.follow(); this.keepUp(true); }
   },
 
   key: function (event) {
@@ -23651,7 +23701,7 @@ async function handlePlaylistTrackClick(event) {
     openTakeInLibrary(id);
     return;
   } else if (act === 'playlist-row-video') {
-    VideoList.leave();
+    if (VideoList.playing()) { $('audio').pause(); }
     openTakeAnimate(id);
   } else if (act === 'playlist-row-play' && videosOpen()) {
     VideoList.toggle(id);
@@ -23687,7 +23737,7 @@ function paintPlaylistActiveRow() {
   var rows = document.querySelectorAll('.playlist-track-row');
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
-    var isPlaying = playlistRowPlaying(row.dataset.id);
+    var isPlaying = row.dataset.id === State.playing;
     row.classList.toggle('playing', isPlaying);
     row.classList.toggle('on-stage', videosOpen() && row.dataset.id === VideoList.id);
     var overlay = row.querySelector('.row-play-overlay');

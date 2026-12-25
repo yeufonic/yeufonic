@@ -2,11 +2,13 @@
    video; the controls are ours, so that they look the same everywhere and the page's keys have only one listener:
    the browser's own answer space and the arrows as well, whenever they have the focus.
 
-     VideoPlayer.attach(video, { shots, step, pick, prev, next }) -> { ratio(w / h), refresh(), key(event) }
+     VideoPlayer.attach(video, { shots, step, pick, prev, next, media }) -> { ratio(w / h), refresh(), key(event), paint() }
 
    shots() is where each shot of the video on the stage starts, [{ index, at }], or [] for a single clip; step(way)
    goes to the clip before or after a single one, and step(0) says whether there are others; pick(index) opens a shot to be changed.
-   prev and next name the two buttons where they go between something else than shots (the Videos playlist). */
+   prev and next name the two buttons where they go between something else than shots (the Videos playlist).
+   media is what the controls work, where the sound comes from somewhere else than the video: the parts of a media
+   element used here, and its events.  Its volume is its own to keep. */
 (function () {
   'use strict';
   var t = (window._I18N && window._I18N.t) || function (s, vars) {
@@ -60,6 +62,7 @@
   }
 
   function attach(video, opts) {
+    var media = opts.media || video;
     var box = document.createElement('div');
     box.className = 'vp paused';
     box.dir = 'ltr';
@@ -81,14 +84,14 @@
 
     /* ---- what it shows */
 
-    function length() { return isFinite(video.duration) && video.duration > 0 ? video.duration : 0; }
+    function length() { return isFinite(media.duration) && media.duration > 0 ? media.duration : 0; }
     function shotAt(sec) {
       var hit = null;
       cuts.forEach(function (c) { if (c.at <= sec + 0.02) { hit = c; } });
       return hit;
     }
     function paintTime() {
-      var len = length(), now = want == null ? video.currentTime : want, part = len ? Math.min(1, now / len) : 0;
+      var len = length(), now = want == null ? media.currentTime : want, part = len ? Math.min(1, now / len) : 0;
       q('.vp-line .vp-done').style.width = q('.vp-line .vp-knob').style.left = (part * 100).toFixed(3) + '%';
       var text = clock(now) + ' / ' + clock(len), on = shotAt(now), shot = on ? on.index : -1;
       if (text + shot === lastText) { return; }
@@ -102,22 +105,22 @@
     }
     function tick() {
       paintTime();
-      frame = video.paused || video.ended ? 0 : requestAnimationFrame(tick);
+      frame = media.paused || media.ended ? 0 : requestAnimationFrame(tick);
     }
     function paintLoaded() {
-      var len = length(), b = video.buffered, till = 0;
-      for (var i = 0; i < b.length; i++) { if (b.start(i) <= video.currentTime + 0.1) { till = Math.max(till, b.end(i)); } }
+      var len = length(), b = media.buffered, till = 0;
+      for (var i = 0; i < b.length; i++) { if (b.start(i) <= media.currentTime + 0.1) { till = Math.max(till, b.end(i)); } }
       q('.vp-loaded').style.width = (len ? Math.min(100, till / len * 100) : 0) + '%';
     }
     function paintPlay() {
-      var btn = q('[data-vp="play"]'), name = video.paused ? t('Play') : t('Pause');
-      box.classList.toggle('paused', video.paused);
-      if (btn.title !== name) { btn.innerHTML = video.paused ? ICONS.play : ICONS.pause; btn.title = name; btn.setAttribute('aria-label', name); }
+      var btn = q('[data-vp="play"]'), name = media.paused ? t('Play') : t('Pause');
+      box.classList.toggle('paused', media.paused);
+      if (btn.title !== name) { btn.innerHTML = media.paused ? ICONS.play : ICONS.pause; btn.title = name; btn.setAttribute('aria-label', name); }
       wake();
     }
     function paintVolume() {
-      var quiet = video.muted || video.volume === 0, btn = q('[data-vp="mute"]'), name = quiet ? t('Sound on') : t('Mute');
-      var level = quiet ? 0 : Math.round(video.volume * 100);
+      var quiet = media.muted || media.volume === 0, btn = q('[data-vp="mute"]'), name = quiet ? t('Sound on') : t('Mute');
+      var level = quiet ? 0 : Math.round(media.volume * 100);
       vol.querySelector('.vp-done').style.width = vol.querySelector('.vp-knob').style.left = level + '%';
       vol.setAttribute('aria-valuenow', String(level));
       if (btn.title !== name) { btn.innerHTML = quiet ? ICONS.mute : ICONS.loud; btn.title = name; btn.setAttribute('aria-label', name); }
@@ -137,25 +140,25 @@
     function wake() {
       clearTimeout(idle);
       box.classList.remove('idle');
-      if (!video.paused) { idle = setTimeout(rest, IDLE_MS); }
+      if (!media.paused) { idle = setTimeout(rest, IDLE_MS); }
     }
     function rest() {
-      if (video.paused || seek.held() || loud.held() || box.querySelector('.vp-bar:hover')) { wake(); return; }
+      if (media.paused || seek.held() || loud.held() || box.querySelector('.vp-bar:hover')) { wake(); return; }
       box.classList.add('idle');
     }
 
     /* ---- what it does */
 
-    function toggle() { if (video.paused) { video.play().catch(function () {}); } else { video.pause(); } }
+    function toggle() { if (media.paused) { media.play().catch(function () {}); } else { media.pause(); } }
     function go(sec) {
       var len = length();
-      video.currentTime = Math.max(0, len ? Math.min(len - 0.05, sec) : sec);
+      media.currentTime = Math.max(0, len ? Math.min(len - 0.05, sec) : sec);
       paintTime();
     }
     // One seek at a time while the line is dragged: the next goes to wherever it has got to
     function dragTo(sec) {
       want = sec;
-      if (!video.seeking) { video.currentTime = sec; }
+      if (!media.seeking) { media.currentTime = sec; }
       paintTime();
     }
     var seek = slider(line, function (share, done) {
@@ -163,21 +166,21 @@
       if (!len) { return; }
       dragTo(Math.min(len - 0.05, share * len));
       showTip(share);
-      if (done) { video.currentTime = want; want = null; }
+      if (done) { media.currentTime = want; want = null; }
     });
     var loud = slider(vol, function (share, done) {
       setVolume(share);
       if (done) { keepVolume(); }
     });
     function setVolume(to) {
-      video.volume = Math.max(0, Math.min(1, Math.round(to * 100) / 100));
-      video.muted = false;
+      media.volume = Math.max(0, Math.min(1, Math.round(to * 100) / 100));
+      media.muted = false;
     }
-    function keepVolume() { try { localStorage.setItem(VOLUME_KEY, String(video.volume)); } catch (e) { /* for this visit */ } }
+    function keepVolume() { if (opts.media) { return; } try { localStorage.setItem(VOLUME_KEY, String(media.volume)); } catch (e) { /* for this visit */ } }
 
     function step(way) {
       if (!cuts.length) { opts.step(way); return; }
-      var now = video.currentTime, on = shotAt(now), k = on ? cuts.indexOf(on) : -1;
+      var now = media.currentTime, on = shotAt(now), k = on ? cuts.indexOf(on) : -1;
       // back to the start of this shot first, unless it has only just begun
       var to = way > 0 ? cuts[k + 1] : on && now - on.at > 1.5 ? on : cuts[Math.max(0, k - 1)];
       if (to) { go(to.at + 0.01); }
@@ -221,7 +224,7 @@
       touched = event.pointerType === 'touch' && box.classList.contains('idle');
       wake();
     });
-    box.addEventListener('pointerleave', function () { if (!video.paused && !isFull()) { clearTimeout(idle); idle = setTimeout(rest, 400); } });
+    box.addEventListener('pointerleave', function () { if (!media.paused && !isFull()) { clearTimeout(idle); idle = setTimeout(rest, 400); } });
     video.addEventListener('click', function () {
       if (touched) { touched = false; return; }      // a tap brings the controls back first
       toggle();
@@ -239,9 +242,9 @@
       else if (act === 'next') { step(1); }
       else if (act === 'full') { toggleFull(); }
       else if (act === 'mute') {
-        if (video.muted || video.volume === 0) { video.muted = false; if (video.volume === 0) { video.volume = 0.7; } } else { video.muted = true; }
+        if (media.muted || media.volume === 0) { media.muted = false; if (media.volume === 0) { media.volume = 0.7; } } else { media.muted = true; }
       } else if (act === 'shot') {
-        var on = shotAt(video.currentTime);
+        var on = shotAt(media.currentTime);
         if (isFull()) { toggleFull(); }
         if (on) { opts.pick(on.index); }
       }
@@ -250,14 +253,14 @@
     /* ---- the video */
 
     ['play', 'playing'].forEach(function (name) {
-      video.addEventListener(name, function () { paintPlay(); if (!frame) { frame = requestAnimationFrame(tick); } });
+      media.addEventListener(name, function () { paintPlay(); if (!frame) { frame = requestAnimationFrame(tick); } });
     });
-    ['pause', 'ended'].forEach(function (name) { video.addEventListener(name, paintPlay); });
-    ['timeupdate', 'seeked', 'emptied'].forEach(function (name) { video.addEventListener(name, paintTime); });
-    video.addEventListener('seeked', function () { if (want != null && Math.abs(video.currentTime - want) > 0.05) { video.currentTime = want; } });
-    video.addEventListener('progress', paintLoaded);
-    video.addEventListener('timeupdate', paintLoaded);
-    video.addEventListener('volumechange', paintVolume);
+    ['pause', 'ended'].forEach(function (name) { media.addEventListener(name, paintPlay); });
+    ['timeupdate', 'seeked', 'emptied'].forEach(function (name) { media.addEventListener(name, paintTime); });
+    media.addEventListener('seeked', function () { if (want != null && Math.abs(media.currentTime - want) > 0.05) { media.currentTime = want; } });
+    media.addEventListener('progress', paintLoaded);
+    media.addEventListener('timeupdate', paintLoaded);
+    media.addEventListener('volumechange', paintVolume);
     video.addEventListener('loadedmetadata', function () {
       if (video.videoWidth && video.videoHeight) { ratio(video.videoWidth / video.videoHeight); }
       paintCuts();
@@ -272,10 +275,10 @@
       if (event.ctrlKey || event.metaKey || event.altKey) { return false; }
       var k = event.key, did = true;
       if (event.code === 'Space') { if (!event.repeat) { toggle(); } }
-      else if (k === 'ArrowLeft' && !event.shiftKey) { go(video.currentTime - SKIP); }
-      else if (k === 'ArrowRight' && !event.shiftKey) { go(video.currentTime + SKIP); }
-      else if (k === 'ArrowUp' && !event.shiftKey) { setVolume(video.volume + 0.05); keepVolume(); }
-      else if (k === 'ArrowDown' && !event.shiftKey) { setVolume(video.volume - 0.05); keepVolume(); }
+      else if (k === 'ArrowLeft' && !event.shiftKey) { go(media.currentTime - SKIP); }
+      else if (k === 'ArrowRight' && !event.shiftKey) { go(media.currentTime + SKIP); }
+      else if (k === 'ArrowUp' && !event.shiftKey) { setVolume(media.volume + 0.05); keepVolume(); }
+      else if (k === 'ArrowDown' && !event.shiftKey) { setVolume(media.volume - 0.05); keepVolume(); }
       else if ((k === 'f' || k === 'F') && !event.shiftKey) { if (!event.repeat) { toggleFull(); } }
       else { did = false; }
       if (did) { event.preventDefault(); wake(); }
@@ -285,8 +288,8 @@
     function ratio(r) { box.style.setProperty('--vp-ratio', String(Math.round(r * 1000) / 1000)); }
 
     try {
-      var kept = parseFloat(localStorage.getItem(VOLUME_KEY));
-      if (kept >= 0 && kept <= 1) { video.volume = kept; }
+      var kept = opts.media ? NaN : parseFloat(localStorage.getItem(VOLUME_KEY));
+      if (kept >= 0 && kept <= 1) { media.volume = kept; }
     } catch (e) { /* as loud as it is */ }
     paintPlay();
     paintVolume();
@@ -295,6 +298,7 @@
     return {
       ratio: ratio,
       key: key,
+      paint: function () { paintPlay(); paintTime(); paintLoaded(); },
       refresh: function () {
         cuts = opts.shots() || [];
         paintCuts();
