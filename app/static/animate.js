@@ -1419,7 +1419,15 @@
     var name = btn.dataset.name || (ps && ps.name), index = Number(btn.dataset.index);
     var again = function () { A.shotsSig = ''; repaintFoot(); };
     var pick = function (how) { A.changes[name + ':' + index] = Object.assign({ index: index, v: ps.parts[index].v }, how); again(); };
+    // before the video is made there is nothing to make again, so it is changed there and then
+    var cast = function (spec) {
+      if (!ps.prepared) { pick({ singer: spec }); return; }
+      if (spec === singerFor(name, ps.parts[index])) { return; }
+      A.recast = '';
+      redrawShot(name, index, { singer: spec });
+    };
     if (act === 'back') { show(name); A.autoPlayNext = true; again(); }
+    else if (act === 'hear') { hear(ps, ps.parts[index]); }
     else if (act === 'again') {
       var typed = typedFor(name, ps.parts[index]);
       if (ps.prepared) { redrawShot(name, index, typed ? { prompt: typed } : {}); } else { pick({}); }
@@ -1429,13 +1437,13 @@
     }
     else if (act === 'recast') { A.recast = A.recast === name + ':' + index ? '' : name + ':' + index; again(); }
     // a picture picked or added is the change: nothing else has to be pressed for it to count
-    else if (act === 'recast-pic') { pick({ singer: btn.dataset.spec }); }
+    else if (act === 'recast-pic') { cast(btn.dataset.spec); }
     else if (act === 'recast-add') {
       if (A.uploading) { return; }
       var file = document.createElement('input');
       file.type = 'file';
       file.accept = 'image/*';
-      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], function (spec) { pick({ singer: spec }); }); });
+      file.addEventListener('change', function () { addPhoto(file.files && file.files[0], cast); });
       file.click();
     }
     else if (act === 'recast-all') {
@@ -1478,13 +1486,13 @@
   function shotPanel(ps, sp, live) {
     var key = ps.name + ':' + sp.index, nobody = A.settings && A.settings.ltx_cutaways === 'all';
     var ids = ' data-name="' + esc(ps.name) + '" data-index="' + sp.index + '"';
-    var casting = Boolean(!live && !ps.prepared && sp.camera === 'singer' && A.recast === key);
+    var casting = Boolean(!live && sp.camera === 'singer' && A.recast === key);
     var can = !live, acts = '', go = '', mine = !ps.prepared && !live && A.changes[key];
     function act(name, text, cls, more) {
       return '<button type="button" class="' + (cls || 'ghost') + ' small" data-shot-act="' + name + '"' + ids + (more || '') + '>' + esc(text) + '</button>';
     }
     if (can) {
-      if (sp.camera === 'singer' && !ps.prepared) {
+      if (sp.camera === 'singer') {
         acts += act('recast', t('Change the singer'), casting ? 'ghost on' : 'ghost', ' aria-expanded="' + casting + '"');
       }
       if (sp.camera === 'singer') { acts += act('scene', t('Change to a scene')); }
@@ -1499,7 +1507,7 @@
     }
     var carried = sp.linked || [];
     return '<div class="anim-shot-insp">' +
-      '<div class="anim-shot-insp-head">' +
+      '<div class="anim-shot-insp-head">' + (ps.prepared ? hearButton(ps, sp) : '') +
         '<strong>' + esc(t('Shot {n}', { n: sp.index + 1 })) + ' · ' + esc(clock(sp.at)) + '–' + esc(clock(sp.until)) + '</strong>' +
         (sp.sung ? '<span class="anim-shot-sung">“' + esc(sp.sung) + '”</span>' : '') +
         '<span class="anim-shot-insp-acts">' + acts +
@@ -1515,6 +1523,53 @@
         : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +
       (carried.length && can && !(mine && mine.restore) ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
     '</div>';
+  }
+
+  // A scene's stretch of the song, heard by itself while the scenes are looked over.  It plays in the bottom player, so it
+  // is heard as the song always is.
+  function hearButton(ps, p) {
+    var key = ps.name + ':' + p.index, on = Boolean(A.hearing && A.hearing.key === key);
+    return '<button type="button" class="ghost small anim-hear' + (on ? ' playing' : '') + '" data-shot-act="hear" data-hear="' + esc(key) + '" data-name="' + esc(ps.name) + '" data-index="' + p.index + '"' +
+      ' title="' + esc(t('Hear this shot')) + '" aria-label="' + esc(t('Hear this shot')) + '" aria-pressed="' + on + '">' + (on ? '❚❚' : '▶') + '</button>';
+  }
+
+  function paintHearing() {
+    document.querySelectorAll('[data-hear]').forEach(function (b) {
+      var on = Boolean(A.hearing && A.hearing.key === b.dataset.hear);
+      b.classList.toggle('playing', on);
+      b.setAttribute('aria-pressed', on);
+      b.textContent = on ? '❚❚' : '▶';
+    });
+  }
+
+  function hear(ps, p) {
+    var key = ps.name + ':' + p.index, again = A.hearing && A.hearing.key === key, audio = document.getElementById('audio');
+    stopHearing(true);
+    if (again || !A.song) { return; }
+    var h = A.hearing = { key: key, name: ps.name, takeId: A.takeId, pos: A.song.pos, begun: false };
+    A.span = { start: p.at, seconds: p.until - p.at, part: true };
+    startSong(0);
+    h.timer = setInterval(function () {
+      var at = audio.currentTime, long = isFinite(audio.duration) && audio.duration ? audio.duration - 0.1 : Infinity;
+      if (!h.begun) { h.begun = !audio.paused && !audio.seeking && !A.song.want && Math.abs(at - p.at) < 0.5; return; }
+      if (audio.paused || String(window.State.loadedId) !== String(h.takeId) || at < p.at - 0.5 || at > p.until + 0.5) { stopHearing(false); }      // the bottom player was used
+      else if (at >= Math.min(p.until, long)) { stopHearing(true); }
+    }, 30);
+    paintHearing();
+  }
+
+  // `quiet`: the song stops with it
+  function stopHearing(quiet) {
+    var h = A.hearing, audio = document.getElementById('audio');
+    if (!h) { return; }
+    clearInterval(h.timer);
+    A.hearing = null;
+    if (quiet && String(window.State.loadedId) === String(h.takeId) && !audio.paused) { audio.pause(); }
+    A.held = false;
+    A.span = null;
+    A.song.want = null;
+    A.song.pos = h.pos;
+    paintHearing();
   }
 
   // Whose picture is picked for a shot, or was: '' for whoever is on the cover
@@ -1556,7 +1611,7 @@
     var pick = p.done || ps.prepared;
     var src = p.done && p.has_thumb ? '/' + p.index + '.jpg?v=' + p.v : (p.still ? '/' + p.index + '/picture?v=' + ps.updated : '');
     var kinds = { singer: t('Singer'), story: t('Scene'), away: t('Scene') };
-    return '<button type="button" class="anim-shot-card' + (pick ? ' done' : '') + (selIdx === p.index ? ' selected' : '') + (isAct ? ' active' : '') + '"' +
+    var card = '<button type="button" class="anim-shot-card' + (pick ? ' done' : '') + (selIdx === p.index ? ' selected' : '') + (isAct ? ' active' : '') + '"' +
       ' data-name="' + esc(ps.name) + '" data-shot-idx="' + p.index + '"' + (pick ? '' : ' aria-disabled="true"') +
       ' title="' + esc((p.sung || p.text || '').slice(0, 140)) + '">' +
       '<span class="anim-shot-thumb' + (src && !p.done && !ps.prepared ? ' waiting' : '') + '">' +
@@ -1569,6 +1624,7 @@
       esc(clock(p.at)) + '</span>' +
       (ps.prepared && (p.sung || p.text) ? '<span class="anim-shot-says">' + esc(p.sung ? '“' + p.sung + '”' : p.text) + '</span>' : '') +
     '</button>';
+    return ps.prepared ? '<div class="anim-shot-cell">' + card + hearButton(ps, p) + '</div>' : card;
   }
 
   /* A shot's picture or a singer's, larger, while the pointer is on it (as in the Storyboard).  Not over the one just
@@ -1786,11 +1842,12 @@
       }
     }
     if (!src) {
-      letGo();
+      if (!A.hearing || A.scenes !== A.hearing.name || A.hearing.takeId !== A.takeId) { letGo(); }
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
       return;
     }
+    stopHearing(true);
     var flowing = A.flowing;      // from one shot into the next: the song goes on
     A.flowing = false;
     if (video.dataset.src !== src) {
@@ -1904,6 +1961,7 @@
   }
   // The stage is left, or has nothing on it: its song stops with it
   function letGo() {
+    stopHearing(true);
     if (A.song) { A.song.pause(); A.song.want = null; }
     A.held = false;
   }
