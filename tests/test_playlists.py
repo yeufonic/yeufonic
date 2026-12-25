@@ -197,7 +197,7 @@ def test_videos_lists_the_takes_that_have_one(client, monkeypatch):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{name}.mp4").write_bytes(b"x")
         if seconds:
-            (d / f"{name}.json").write_text(json.dumps({"seconds": seconds}))
+            (d / f"{name}.json").write_text(json.dumps({"seconds": seconds, "start": 31.5 if "clip" in name else 0}))
         os.utime(d / f"{name}.mp4", (made, made))
 
     monkeypatch.setattr(jobs, "can_ltx", lambda: False)
@@ -218,6 +218,7 @@ def test_videos_lists_the_takes_that_have_one(client, monkeypatch):
     assert [t["id"] for t in got["items"]] == [new["id"], old["id"]]
     assert "/square-full.mp4?v=" in got["items"][1]["video_url"] and got["items"][1]["video_seconds"] == 90
     assert got["items"][1]["duration"] == 100
+    assert [t["video_start"] for t in got["items"]] == [31.5, 0]
     for sort, first in (("title_asc", new), ("title_desc", old), ("duration_desc", old), ("added_asc", old)):
         assert client.get(f"/api/playlists/videos?sort={sort}").json()["items"][0]["id"] == first["id"], sort
     found = client.get("/api/playlists/videos?q=amber").json()

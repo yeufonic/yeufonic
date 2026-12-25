@@ -3564,7 +3564,7 @@
     }
     if (!sid) { return false; }
     if (typeof editorOpen === 'function' && editorOpen() && typeof closeEditor === 'function') { closeEditor(); }
-    if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false); }
+    if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false, true); }
     var take = null;
     if (window.State && Array.isArray(State.takes)) {
       for (var j = 0; j < State.takes.length; j++) {

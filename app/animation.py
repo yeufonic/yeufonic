@@ -2204,10 +2204,10 @@ def best_video(take_id: str) -> dict[str, Any] | None:
         best = {"name": name, "url": f"/api/takes/{take_id}/animation/{name}.mp4?v={v}", "v": v}
     try:
         meta = json.loads((folder(take_id) / f"{best['name']}.json").read_text(encoding="utf-8"))
-        seconds = float(meta.get("seconds") or 0) or None
+        seconds, start = float(meta.get("seconds") or 0) or None, float(meta.get("start") or 0)
     except (OSError, ValueError, TypeError, AttributeError):
-        seconds = None
-    return {**best, "seconds": seconds, "made": best["v"] / 1e9}
+        seconds, start = None, 0.0
+    return {**best, "seconds": seconds, "start": start, "made": best["v"] / 1e9}
 
 
 def takes_with_videos() -> dict[str, dict[str, Any]]:

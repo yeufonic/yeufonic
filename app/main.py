@@ -5060,6 +5060,7 @@ def _video_takes(q: str = "", columns: str = "id, parent_id, title, duration") -
         video = videos[take["id"]]
         take["added_at"] = video["made"]
         take["video_url"] = video["url"]
+        take["video_start"] = video["start"]        # where in the song it begins
         take["video_seconds"] = video["seconds"] or take["duration"]
     return found
 

@@ -4715,7 +4715,7 @@ async function openTakeAnimate(takeId) {
   closeJobPanel();
   if (window.Storyboard && window.Storyboard.isOpen && window.Storyboard.isOpen()) { window.Storyboard.close(); }
   if (window.Refine && window.Refine.isOpen) { window.Refine.close(); }
-  if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false); }
+  if (window.Visualizer && window.Visualizer.isOpen) { window.Visualizer.toggle(false, true); }
   if (window.Jam && window.Jam.isOpen && window.Jam.isOpen()) { window.Jam.close(); }
   if (typeof editorOpen === 'function' && editorOpen()) { closeEditor(); }
   if ($('score-modal') && !$('score-modal').classList.contains('hidden')) { closeScoreEditor(); }
@@ -23367,6 +23367,11 @@ var VideoList = {
         if (!video.paused) { video.pause(); }
       }
     }, true);
+    // Out of the visualizer's full screen is out of full screen, not back to the player's below it
+    document.addEventListener('fullscreenchange', function () {
+      var full = document.fullscreenElement;
+      if (full && full.contains(video) && window.Visualizer && window.Visualizer.isOpen) { document.exitFullscreen().catch(function () {}); }
+    });
     this.mine = $('audio').paused;
     var attach = function () {
       self.player = window.VideoPlayer.attach(video, {
@@ -23482,8 +23487,105 @@ var VideoList = {
 
   leave: function () { if (this.video && !this.video.paused) { this.video.pause(); } },
 
+  /* ---- to the visualizer and back.  There the song plays in the bottom player with the video's picture kept in time
+     to it, so the sound changes hands between two players: the one taking over is put a moment ahead and starts when the
+     other gets there. */
+
+  handing: 0,      // counts up to call off whatever is being handed over
+  // Start `to` where `from` will be.  `ahead` is how much further on `to`'s clock is; `start` makes it play
+  passOn: function (from, to, ahead, start, wait) {
+    var self = this, turn = this.handing, lead = 0.35, since = performance.now(), aim = null;
+    var length = function () { return isFinite(to.duration) && to.duration > 0 ? to.duration : 0; };
+    (function look() {
+      if (turn !== self.handing) { return; }
+      var late = performance.now() - since > (wait || 5000);
+      if (from.paused || from.ended || late) {       // stopped meanwhile, or this is taking too long
+        if (to.readyState >= 1) { to.currentTime = from.currentTime + ahead; }
+        if (!from.paused || from.ended) { start(); }
+        return;
+      }
+      if (to.readyState >= 1) {
+        var now = from.currentTime + ahead;
+        if (aim === null || now > aim + 0.02) {
+          if (aim !== null) { lead = Math.min(2, lead * 1.8); }      // it was not ready in time
+          aim = Math.min(now + lead, Math.max(now, length() - 0.05));
+          to.currentTime = aim;
+        } else if (!to.seeking && to.readyState >= 3 && now >= aim - 0.03) { start(); return; }
+      }
+      setTimeout(look, 8);
+    })();
+  },
+
+  // Whether the visualizer is to wait: it is opened from here once it has the picture
+  give: function () {
+    if (this.giving) { return true; }
+    var vis = window.Visualizer, take = this.id && this.take(this.id), video = this.video;
+    if (this.opening || !videosOpen() || !take || !take.has_audio || !this.mine || !vis) { return false; }
+    var self = this, audio = $('audio'), picture = $('vis-video'), begins = take.video_start || 0, since = performance.now();
+    this.giving = true;
+    this.handing++;
+    State.playlistQueue = this.queue.map(function (id) { return self.take(id); }).filter(function (one) { return one && one.has_audio; });
+    activateTakeRecording(take);
+    var wasFull = Boolean(document.fullscreenElement && document.fullscreenElement.contains(video));
+    var playing = this.playing();
+    if (playing) {
+      vis.follow = video;
+      this.passOn(video, audio, begins, function () { vis.follow = null; playTake(take.id); });
+    } else {
+      this.passOn(video, audio, begins, function () { playTake(take.id); });
+    }
+    var src = take.video || '', aimed = false, set = false;
+    if (src && picture) {
+      vis.videoCache[take.id] = src;
+      if (picture.dataset.src !== src) { picture.dataset.src = src; picture.src = src; picture.load(); }
+    }
+    (function look() {
+      var ready = !src || !picture;
+      if (!ready && playing) {
+        if (!aimed) {
+          aimed = true;
+          picture.muted = true;
+          self.passOn(video, picture, 0, function () { set = true; picture.play().catch(function () {}); }, 1500);
+        }
+        ready = set || video.paused;
+      } else if (!ready && picture.readyState >= 1) {
+        if (!aimed) { aimed = true; picture.currentTime = video.currentTime; }
+        else { ready = !picture.seeking && picture.readyState >= 2; }
+      }
+      if (!ready && performance.now() - since < 1600) { setTimeout(look, 8); return; }
+      vis.guestVideo = Boolean(src);
+      self.giving = false;
+      self.opening = true;
+      vis.toggle(true);
+      self.opening = false;
+      self.given = { full: wasFull };
+      if (wasFull && $('visualizer-modal').requestFullscreen) { $('visualizer-modal').requestFullscreen().catch(function () {}); }
+    })();
+    return true;
+  },
+
+  // The visualizer was closed: the video goes on from where the song is, if this is still its list
+  takeBack: function (leaving) {
+    var given = this.given, audio = $('audio'), modal = $('visualizer-modal'), video = this.video;
+    this.given = null;
+    if (!given) { return; }
+    if (document.fullscreenElement === modal) { document.exitFullscreen().catch(function () {}); }
+    var take = videosOpen() && this.take(State.loadedId);
+    if (leaving || !take) { this.handing++; return; }
+    if (this.playing()) { this.handing++; this.mine = true; return; }       // closed before the song had taken over
+    var begins = take.video_start || 0, at = audio.currentTime - begins;
+    if (at < 0 || (take.video_seconds && at > take.video_seconds - 0.5)) { return; }     // a clip, and the song is elsewhere
+    this.handing++;
+    this.load(take);
+    if (this.player) { this.player.refresh(); }
+    if (audio.paused) { this.mine = true; }
+    this.passOn(audio, video, -begins, function () { video.play().catch(function () {}); });
+    paintPlaylistActiveRow();
+  },
+
   key: function (event) {
     if (!videosOpen() || !this.id || !this.player || !this.mine) { return false; }
+    if ((event.key === 'v' || event.key === 'V') && !event.shiftKey) { return false; }     // the visualizer, from full screen too
     if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       this.step(event.key === 'ArrowLeft' ? -1 : 1, this.playing());
