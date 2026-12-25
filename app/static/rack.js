@@ -927,6 +927,17 @@
     );
   }
 
+  /* How much of what the heads play goes back onto the tape.  Every head adds to it (less than its whole level: they are
+     seldom in step), so it is shared between those in use, and the drive of the tape is counted, so the repeats die away
+     until the last third of the Intensity dial, where they come to go on by themselves as the real one's do. */
+  var TAPE_DRIVE = 1.15 * 1.45 / Math.tanh(1.45);      // what the record drive and makeTapeCurve add to a quiet sound
+  function echoFeedback(ec, heads) {
+    if (ec.repeatMode === 'single') { return 0; }
+    var round = Math.pow(ec.intensity, 1.15) * 0.88 * TAPE_DRIVE;      // once round the tape: from 1 up it never dies away
+    if (round > 0.85) { round = 0.85 + (round - 0.85) * 0.3; }
+    return round / TAPE_DRIVE / Math.pow(Math.max(1, heads), 0.7);
+  }
+
   function echoDelayTimes(ec) {
     var cfg = echoOf({ echo: ec });
     function clampT(sec) { return Math.min(1.85, Math.max(0.025, sec)); }
@@ -2185,8 +2196,7 @@
     var m3 = (cfg.echoOn && (cfg.mode === 3 || cfg.mode === 4 || cfg.mode === 5 || cfg.mode === 6))
       ? (cfg.mode === 3 ? 1.0 : (cfg.mode === 6 ? 0.62 : 0.75)) : 0.0;
     var m4 = cfg.sosOn ? 0.85 : 0.0;
-    var fbGain = (tapeOn && cfg.repeatMode !== 'single')
-      ? Math.min(0.88, Math.pow(cfg.intensity, 1.15) * 0.88) : 0.0;
+    var fbGain = tapeOn ? echoFeedback(cfg, m1 + m2 + m3 + m4) : 0.0;
     var sprOn = Boolean(ecOn && cfg.reverbVolume > 0);
     return {
       enabled: ecOn,
@@ -3885,8 +3895,7 @@
         set(this.echoHead3Gain.gain, m3);
         set(this.echoHead4Gain.gain, m4);
 
-        var fbGain = (tapeOn && ec.repeatMode !== 'single')
-          ? Math.min(0.88, Math.pow(ec.intensity, 1.15) * 0.88) : 0.0;
+        var fbGain = tapeOn ? echoFeedback(ec, m1 + m2 + m3 + m4) : 0.0;
         set(this.echoFeedbackGain.gain, fbGain);
         set(this.echoWetGain.gain, tapeOn ? (ec.echoVolume * 0.95) : 0.0);
 

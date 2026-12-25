@@ -261,7 +261,7 @@ def test_echo_501_dsp_presets_bpm_sync_and_both_buses():
     assert fs["chorusSend"] == 1 and fs["chorusReturn"] > 0.5
     assert fs["chorusDepthL"] > 0 and abs(fs["chorusDepthL"] + fs["chorusDepthR"]) < 1e-9
     assert abs(fs["head3"] - 0.375) < 1e-4 and fs["head4Gain"] > 0
-    assert fs["feedbackRepeat"] > 0.35 and got["feedbackSingle"] == 0
+    assert fs["feedbackRepeat"] > 0.15 and got["feedbackSingle"] == 0
     assert fs["springReady"] is True and fs["springSend"] == 1 and fs["springReturn"] > 0.2
     assert fs["bass"] == -3.5 and fs["treble"] == 2.5
 
@@ -282,6 +282,61 @@ def test_echo_501_dsp_presets_bpm_sync_and_both_buses():
     assert vo["vUnitWet"] == 1 and vo["vChorusReturn"] > 0.4 and vo["vFeedback"] == 0
     assert abs(vo["vHead3"] - 0.25) < 1e-4 and abs(vo["vHead1"] - (0.25 / 3)) < 1e-4
     assert vo["vSpringReady"] is True and vo["vBass"] == -2 and vo["vTreble"] == 1.5
+
+
+REPEATS = r"""
+(async () => {
+  const { instance } = await WebAssembly.instantiate(fs.readFileSync(input.wasm), {});
+  const exp = instance.exports, sr = 24000, flat = JSON.parse(JSON.stringify(Rack.settings));
+  const g = Rack.buildGraph(makeCtx(input.rate), flat);
+  // half a second of noise into the echo as the rack sets it, then nothing: how loud the repeats are after a while and later
+  function run(echo) {
+    const s = JSON.parse(JSON.stringify(flat));
+    s.echo = Object.assign(Rack.defaultEcho(), { enabled: true, echoOn: true }, echo, { directSig: false, chorusOn: false, reverbVolume: 0 });
+    const c = g.chain, h = exp.echo_create(sr), v = (n) => heading(n);
+    c.applySettings(s, true);
+    const fb = v(c.echoFeedbackGain.gain);
+    exp.echo_set_params(h, 1, 0, 0, 0, 1, v(c.echoHead1.delayTime), v(c.echoHead2.delayTime), v(c.echoHead3.delayTime), v(c.echoHead4.delayTime),
+      v(c.echoHead1Gain.gain), v(c.echoHead2Gain.gain), v(c.echoHead3Gain.gain), v(c.echoHead4Gain.gain), fb, 0.8, 0, 0, 0, 1);
+    const blocks = Math.ceil(input.seconds * sr / 512), sums = [0, 0];
+    let seed = 1;
+    for (let b = 0; b < blocks; b++) {
+      const inL = new Float32Array(exp.memory.buffer, exp.echo_in_l(h), 512), inR = new Float32Array(exp.memory.buffer, exp.echo_in_r(h), 512);
+      for (let i = 0; i < 512; i++) { seed = (seed * 16807) % 2147483647; inL[i] = inR[i] = b * 512 < sr / 2 ? (seed / 2147483647 - 0.5) * 0.5 : 0; }
+      exp.echo_process(h, 512);
+      const out = new Float32Array(exp.memory.buffer, exp.echo_out_l(h), 512), at = b * 512 / sr;
+      const w = at >= 4 && at < 8 ? 0 : at >= input.seconds - 4 ? 1 : -1;
+      if (w >= 0) { for (let i = 0; i < 512; i++) { sums[w] += out[i] * out[i]; } }
+    }
+    exp.echo_destroy(h);
+    return { fb, change: 10 * Math.log10((sums[1] + 1e-20) / (sums[0] + 1e-20)), later: 10 * Math.log10(sums[1] / (4 * sr) + 1e-20) };
+  }
+  const got = { presets: {}, heads: {} };
+  Rack.echoPresets.forEach((p) => { if (p.repeatMode !== 'single' && (p.echoOn || p.sosOn)) { got.presets[p.id] = run(p); } });
+  for (const sosOn of [false, true]) {
+    for (let mode = 1; mode <= 6; mode++) {
+      got.heads[mode + (sosOn ? '+' : '')] = input.dial.map((intensity) => run({ mode, sosOn, intensity, repeatRate: 0.45 }));
+    }
+  }
+  console.log(JSON.stringify(got));
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+
+
+def test_the_repeats_die_away_until_the_last_of_the_dial():
+    out = subprocess.run(["node", "-e", ECHO_501_HARNESS.split("(async () => {")[0] + REPEATS], capture_output=True, text=True, timeout=120,
+                         input=json.dumps({"rack": str(STATIC / "rack.js"), "wasm": str(STATIC / "wasm" / "rack-dsp.wasm"), "rate": 48000,
+                                           "seconds": 24, "dial": [0.4, 0.6, 1.0]}))
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    assert {"dub_space", "multi_head", "sos_ambient", "warm_tape"} <= set(got["presets"])
+    assert all(p["change"] < -6 for p in got["presets"].values()), got["presets"]
+    for heads, (usual, high, full) in got["heads"].items():
+        assert usual["change"] < -6 and high["change"] < -6, (heads, usual, high)
+        assert full["later"] > max(usual["later"], high["later"]) + 20, (heads, full)
+    assert all(got["heads"][heads][2]["change"] > 0 for heads in ("1", "2", "3", "5", "6"))      # by themselves, at the top
+    one, three = got["heads"]["1"][0]["fb"], got["heads"]["5+"][0]["fb"]
+    assert abs(one - 0.4 ** 1.15 * 0.88) < 1e-9 and three < one * 0.6                    # one head is as it always was
 
 
 def test_echo_501_markup_css_and_no_scroll_wheel_hijack():
