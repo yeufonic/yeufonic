@@ -596,10 +596,10 @@
   }
 
   function renderMode() {
-    return '<div class="art-seg-pill compact anim-seg anim-mode" role="group" aria-label="' + esc(t('How to make it')) + '">' +
+    return '<div class="anim-mode-bar"><div class="art-seg-pill compact anim-seg anim-mode" role="group" aria-label="' + esc(t('How to make it')) + '">' +
       [[false, 'Guided'], [true, 'Full control']].map(function (o) {
         return '<button type="button" class="art-seg-btn' + (A.more === o[0] ? ' active' : '') + '" data-anim-mode="' + (o[0] ? 'full' : 'guided') + '" aria-pressed="' + (A.more === o[0]) + '">' + esc(t(o[1])) + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
   }
 
   function renderSteps() {
@@ -741,6 +741,8 @@
         A.playingPart = null;
         A.shotsSig = '';
         repaint();
+        // it can be pressed from far down the one: the other is read from its top
+        [body, body.closest('.art-workspace')].forEach(function (el) { if (el) { el.scrollTop = 0; } });
       });
     });
     var bar = body.querySelector('.anim-steps');

@@ -11969,7 +11969,7 @@ body.artwork-open #settings-modal { z-index: 68; }
   .artwork-shell { height: 100%; }
   .art-workspace {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: max-content minmax(480px, 1fr);
     overflow-y: auto;
   }
   .art-sidebar {
@@ -11977,7 +11977,7 @@ body.artwork-open #settings-modal { z-index: 68; }
     border-bottom: 1px solid var(--line);
     overflow: visible;
   }
-  .art-sidebar-body { overflow: visible; }
+  .art-sidebar-body { overflow: visible; flex: none; }      /* as tall as what is in it: the page scrolls, not the panel */
   .art-side-handle { display: none; }
   .art-canvas-frame { width: min(100%, 380px); }
 }
@@ -12660,6 +12660,9 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 
 /* Guided: the steps, and what was set in Full control */
 .anim-mode { width: 100%; }
+/* Which of the two it is stays in view however far down the panel is scrolled */
+.art-sidebar-body:has(> .anim-mode-bar) { padding-top: 0; scroll-padding-top: 64px; }
+.anim-mode-bar { position: sticky; top: 0; z-index: 2; margin: 0 -14px -10px; padding: 14px 14px 10px; background: var(--panel); }
 .anim-steps { list-style: none; margin: 0; padding: 0; display: flex; }
 .anim-step { flex: 1 1 0; min-width: 0; position: relative; }
 .anim-step + .anim-step::before { content: ""; position: absolute; top: 12px; right: calc(50% + 15px); left: calc(-50% + 15px); height: 2px; border-radius: 1px; background: var(--line); }
@@ -13332,7 +13335,7 @@ html[dir="rtl"] .wm-win-btns {
 }
 .artwork-shell.wm-narrow .art-workspace {
   grid-template-columns: 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: max-content minmax(480px, 1fr);
   overflow-y: auto;
 }
 .artwork-shell.wm-narrow .art-sidebar {
@@ -13340,6 +13343,10 @@ html[dir="rtl"] .wm-win-btns {
   border-bottom: 1px solid var(--line);
   width: 100% !important;
   overflow: visible;
+}
+.artwork-shell.wm-narrow .art-sidebar-body {
+  overflow: visible;
+  flex: none;
 }
 .artwork-shell.wm-narrow .art-side-handle {
   display: none;
