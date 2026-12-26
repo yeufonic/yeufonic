@@ -459,3 +459,25 @@ def test_a_test_manifest_that_does_not_answer_does_not_fall_back_to_github(monke
     with pytest.raises(OSError):
         update._ask()
     assert asked == ["https://example.invalid/t/updates.json"]
+
+
+def test_the_window_a_link_opened_in_is_told_from_the_others():
+    from app import update
+
+    before = {1: "Yeufonic", 2: "Mail - Google Chrome", 3: "News - Google Chrome"}
+    pick = update.showing_the_link
+    assert pick(before, before, 1) is None
+    assert pick(before, {**before, 3: "yeufonic/yeufonic - Google Chrome"}, 1) == 3       # a tab of a window already open
+    assert pick(before, {**before, 3: "News (1)", 4: "Untitled"}, 1) == 4                 # a window of its own
+    assert pick(before, {**before, 1: "Yeufonic, playing"}, 1) is None                    # never the one clicked in
+
+
+def test_a_link_is_opened_in_the_persons_browser_and_brought_forward(client, monkeypatch):
+    from app import main, update
+
+    opened = []
+    monkeypatch.setattr(main.os, "startfile", lambda url: None, raising=False)
+    monkeypatch.setattr(update, "open_link", opened.append)
+    url = "https://github.com/yeufonic/yeufonic"
+    assert client.post("/api/update/open", json={"url": url}).json() == {"opened": True} and opened == [url]
+    assert client.post("/api/update/open", json={"url": "file:///x"}).status_code == 400 and opened == [url]

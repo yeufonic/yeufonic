@@ -1983,7 +1983,7 @@ def update_open(body: UpdateOpenIn) -> dict:
         raise HTTPException(status_code=400, detail="Invalid URL")
     if hasattr(os, "startfile"):
         try:
-            os.startfile(url)
+            update.open_link(url)
             return {"opened": True}
         except Exception as exc:
             log.warning("Could not open update URL via system shell: %s", exc)

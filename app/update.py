@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -503,32 +504,121 @@ def _explorer_windows() -> set[int]:
     return found
 
 
-def _bring_forward_new_window(before: set[int], wait: float = 3.0) -> None:
-    """The Explorer window just opened, brought in front of Yeufonic's.  Windows keeps a window opened by a
-    program in the background (the app is one: the page's window has the focus) behind the window in front, so
-    Show in folder seemed to do nothing while a new window opened, out of sight, at every click.  Joining the
-    input of the window in front lets this one come forward.  Best effort: a failure leaves it where it is."""
+def _bring_forward(hwnd: int) -> None:
+    """A window opened for the person, in front of Yeufonic's.  Windows keeps a window opened by a program in the
+    background (the app is one: the page's window has the focus) behind the window in front, so a click that opened
+    one seemed to do nothing.  Joining the input of the window in front lets this one come forward."""
+    import ctypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    front = user32.GetForegroundWindow()
+    theirs = user32.GetWindowThreadProcessId(front, None)
+    ours = kernel32.GetCurrentThreadId()
+    joined = bool(theirs) and theirs != ours and user32.AttachThreadInput(ours, theirs, True)
     try:
-        import ctypes
-        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE, which would also shrink a maximised one
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if joined:
+            user32.AttachThreadInput(ours, theirs, False)
+
+
+def _bring_forward_new_window(before: set[int], wait: float = 3.0) -> None:
+    """The Explorer window just opened, brought forward.  Best effort: a failure leaves it where it is."""
+    try:
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:
             new = _explorer_windows() - before
             if new:
-                hwnd = max(new)
-                front = user32.GetForegroundWindow()
-                theirs = user32.GetWindowThreadProcessId(front, None)
-                ours = kernel32.GetCurrentThreadId()
-                joined = bool(theirs) and theirs != ours and user32.AttachThreadInput(ours, theirs, True)
-                try:
-                    user32.ShowWindow(hwnd, 9)          # SW_RESTORE
-                    user32.BringWindowToTop(hwnd)
-                    user32.SetForegroundWindow(hwnd)
-                finally:
-                    if joined:
-                        user32.AttachThreadInput(ours, theirs, False)
+                _bring_forward(max(new))
                 return
             time.sleep(0.1)
     except Exception as exc:  # noqa: BLE001
         log.warning("Could not bring the Downloads window forward: %s", exc)
 
+
+def _default_browser() -> str:
+    """The program that opens web links, as a path in lower case; empty when Windows does not say."""
+    import ctypes
+    from ctypes import wintypes
+    size = wintypes.DWORD(1024)
+    path = ctypes.create_unicode_buffer(size.value)
+    # ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE
+    failed = ctypes.windll.shlwapi.AssocQueryStringW(0x1000, 2, "https", "open", path, ctypes.byref(size))
+    return "" if failed else path.value.lower()
+
+
+def _windows_of(program: str) -> dict[int, str]:
+    """The windows a program has open now: their handles, and what each is showing (its title)."""
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+    found: dict[int, str] = {}
+    programs: dict[int, str] = {}
+
+    def program_of(pid: int) -> str:
+        if pid not in programs:
+            programs[pid] = ""
+            handle = kernel32.OpenProcess(0x1000, False, pid)       # PROCESS_QUERY_LIMITED_INFORMATION
+            if handle:
+                size = wintypes.DWORD(1024)
+                path = ctypes.create_unicode_buffer(size.value)
+                if kernel32.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
+                    programs[pid] = path.value.lower()
+                kernel32.CloseHandle(handle)
+        return programs[pid]
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        title = ctypes.create_unicode_buffer(512)
+        if user32.IsWindowVisible(hwnd) and user32.GetWindowTextW(hwnd, title, 512):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if program_of(pid.value) == program:
+                found[int(hwnd)] = title.value
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def showing_the_link(before: dict[int, str], now: dict[int, str], ours: int) -> int | None:
+    """The browser window a link has just opened in: a new one, or else one whose title has changed.  Never the
+    window the link was clicked in, which can be the same browser's."""
+    changed = [h for h, title in now.items() if h != ours and before.get(h) != title]
+    return next((h for h in changed if h not in before), changed[0] if changed else None)
+
+
+def open_link(url: str, wait: float = 6.0) -> None:
+    """Windows: open a link in the person's own browser, and bring that forward so they see it has opened."""
+    import ctypes
+    browser, before, ours = "", {}, 0
+    try:
+        browser = _default_browser()
+        before = _windows_of(browser) if browser else {}
+        ours = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Could not see the browser's windows, so a link may open behind this one: %s", exc)
+        browser = ""
+    os.startfile(url)
+    if not browser:
+        return
+
+    def follow() -> None:
+        try:
+            deadline = time.monotonic() + wait
+            while time.monotonic() < deadline:
+                hwnd = showing_the_link(before, _windows_of(browser), ours)
+                if hwnd:
+                    _bring_forward(hwnd)
+                    return
+                time.sleep(0.1)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Could not bring the browser forward: %s", exc)
+
+    threading.Thread(target=follow, daemon=True, name="open-link").start()
