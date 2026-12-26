@@ -653,6 +653,7 @@
   }
 
   function loadBaseImageForTake() {
+    S.shownNonce = S.imgNonce;
     var take = S.take;
     var art = S.art;
     var url = '';
@@ -742,7 +743,8 @@
       S.overlayDirty = false;
     }
 
-    if (opts.initial || !art || art.v !== prevV || art.has !== prevHas || art.has_base !== prevHasBase) {
+    // `v` is in seconds, so a cover brought back right after another can have the same one: imgNonce tells them apart
+    if (opts.initial || !art || art.v !== prevV || art.has !== prevHas || art.has_base !== prevHasBase || S.imgNonce !== S.shownNonce) {
       loadBaseImageForTake();
     }
     // A picture being made, however it was asked for, is watched until it lands.

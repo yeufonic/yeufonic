@@ -376,3 +376,25 @@ def test_prompt_tab_style_and_lettering(page, app_server):
     assert page.locator(".art-group-head").inner_text().lower() == "lettered by the image model"
     page.click('[data-goto-tab="text"]')
     assert page.locator('[data-art-tab="text"].active').count() == 1
+
+
+# A cover brought back leaves the previous ones, while the page may still ask for its small picture there.
+@pytest.mark.console_allows("status of 404")
+def test_a_previous_cover_shows_at_once_however_quickly_it_is_brought_back(page, app_server):
+    """Two covers changed within one second have the same time on them: the second one still has to be shown."""
+    song = make_song(page, app_server)
+    upload(page, app_server, song["id"], (10, 120, 10))
+    upload(page, app_server, song["id"], (120, 10, 120))
+    open_studio(page, song["id"])
+    pixel = "() => { const c = document.getElementById('art-canvas'); return c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[1]; }"
+    page.wait_for_function(f"() => ({pixel})() === 10")
+    shown = art(app_server, song["id"])
+
+    def same_second(route):
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "v": shown["v"]})
+
+    page.route("**/art/history/*/restore", same_second)
+    green = next(h["id"] for h in shown["history"] if h["digest"] in {u["id"] for u in shown["uploads"]})
+    page.click(f'[data-hist-restore="{green}"]')
+    page.wait_for_function(f"() => ({pixel})() === 120")
