@@ -314,8 +314,9 @@ disco. Foi testado em uma RTX 4070 Ti SUPER com 16 GB de memória de vídeo, em 
 vídeo é maior que a memória dessa placa, então o ComfyUI mantém parte dele na RAM do PC. Placas menores devem
 conseguir, mas espere uma renderização bem mais lenta.
 
-O modelo de vídeo, o LTX-2.5 da Lightricks, é um download opcional de 40 GB que você adiciona à mão, porque exige
-aceitar uma licença no Hugging Face. O guia traz os arquivos, onde eles ficam e um primeiro vídeo passo a passo:
+O modelo de vídeo, o LTX-2.5 da Lightricks, é um download opcional de 40 GB que o instalador adiciona: marque
+**Music videos (LTX-2.5)** no Windows, escolha-o em `yeufonic setup` no Linux ou execute
+`sh scripts/fetch-models.sh --videos` com o Docker. O guia explica isso e um primeiro vídeo passo a passo:
 [Clipes](app/static/guides/pt-BR.md#music-videos).
 
 <a id="style-loras"></a>
@@ -510,6 +511,9 @@ O instalador verifica tudo isso antes de baixar qualquer coisa.
      school, instrumental árabe, rock de maqam árabe e 16 concept sliders), cada um com a palavra-gatilho e as intensidades sugeridas, 4,2 GB para
      baixar. São CC BY-NC 4.0; [o repositório deles](https://huggingface.co/pshields/yue2-style-loras)
      credita cada autor.
+   - Escolha se quer incluir **Music videos (LTX-2.5)**, desmarcado de início: o modelo que filma os
+     [clipes](#music-videos) (só ComfyUI, LTX-2.x Community License, cerca de 40 GB para baixar).
+     Marcá-lo marca também o Gemma e o FLUX.2 klein, que escrevem a história e desenham as cenas.
    - Escolha se quer incluir **Recorded voices**, marcado de início: treine a voz de um cantor a partir de
      gravações, suas ou das músicas de um corpus, e faça um take ser cantado com ela (veja [Vozes gravadas](#recorded-voices)).
      Cerca de 4 GB para baixar; desmarque se não for usar.
@@ -694,6 +698,7 @@ sh scripts/fetch-models.sh          # cerca de 19 GB, e cria as pastas abaixo
 # sh scripts/fetch-models.sh --pictures   # também o FLUX.2 klein (8,3 GB), para desenhar as imagens dos takes aqui
 # sh scripts/fetch-models.sh --fibo       # também o FIBO 2.0 (15,6 GB, só ComfyUI, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --loras      # também 41 LoRAs de estilo dos seus autores (4,2 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --videos     # também o modelo de clipes, LTX-2.5 (40 GB, só ComfyUI)
 # sh scripts/fetch-models.sh --demos      # também a biblioteca de demonstração Starter Pack (1,7 GB: takes, artwork, masterização, voz e LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # o Starter Pack de novo: traz de volta takes de demonstração excluídos ou na Lixeira
 docker compose up -d --build

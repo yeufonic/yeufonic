@@ -307,7 +307,7 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 
 ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아갈 것이지만 렌더링이 훨씬 느릴 수 있습니다.
 
-동영상 모델은 Lightricks의 LTX-2.5입니다. Hugging Face에서 라이선스에 동의해야 하므로 40 GB를 원할 때 직접 추가합니다. 필요한 파일과 넣을 곳, 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#music-videos).
+동영상 모델은 Lightricks의 LTX-2.5로, 원할 때만 내려받는 40 GB이며 설치 프로그램이 추가합니다. Windows에서는 **Music videos (LTX-2.5)** 항목을 체크하고, Linux에서는 `yeufonic setup`에서 고르고, Docker에서는 `sh scripts/fetch-models.sh --videos` 명령을 실행하세요. 그 방법과 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#music-videos).
 
 <a id="style-loras"></a>
 ## 스타일 LoRA
@@ -501,6 +501,7 @@ Docker도, WSL도, 관리자 권한도 필요 없습니다. 더 새로운 설치
      힙합, 아랍 연주곡, 아랍 마캄 록, 그리고 개념 슬라이더 16개), 각각 트리거 단어와 권장 강도가 있으며, 4.2 GB를
      내려받습니다. CC BY-NC 4.0이며, [저장소](https://huggingface.co/pshields/yue2-style-loras)에
      각 작성자가 밝혀져 있습니다.
+   - 처음에는 체크되어 있지 않은 **Music videos (LTX-2.5)** 항목을 포함할지 고릅니다: [뮤직비디오](#music-videos)를 찍는 모델입니다(ComfyUI 전용, LTX-2.x Community License, 약 40 GB 다운로드). 체크하면 이야기를 쓰는 Gemma와 장면을 그리는 FLUX.2 klein도 함께 체크됩니다.
    - 처음부터 체크된 **Recorded voices**를 포함할지 고릅니다: 내 녹음이나 코퍼스의 노래로 가수의 목소리를
      학습하고, 테이크를 그 목소리로 부르게 합니다([녹음한 목소리](#recorded-voices)를 보세요).
      약 4 GB를 내려받습니다. 쓰지 않을 거라면 체크를 해제하세요.
@@ -685,6 +686,7 @@ sh scripts/fetch-models.sh          # 약 19 GB, 아래 폴더도 만듭니다
 # sh scripts/fetch-models.sh --pictures   # FLUX.2 klein(8.3 GB)도, 여기서 테이크 그림을 그리기 위해
 # sh scripts/fetch-models.sh --fibo       # FIBO 2.0도 (15.6 GB, ComfyUI 전용, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --loras      # 작성자들의 스타일 LoRA 41개도 (4.2 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --videos     # 뮤직비디오 모델 LTX-2.5도 (40 GB, ComfyUI 전용)
 # sh scripts/fetch-models.sh --demos      # Starter Pack 데모 라이브러리도 (1.7 GB: 테이크, 아트워크, 마스터링, 목소리와 LoRA)
 # sh scripts/fetch-models.sh --demos --reinstall   # Starter Pack 다시: 지웠거나 휴지통에 있는 데모 테이크를 되살립니다
 docker compose up -d --build

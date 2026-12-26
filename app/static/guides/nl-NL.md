@@ -1476,27 +1476,21 @@ eigen pc.
 
 ### Het videomodel toevoegen {#adding-the-video-model}
 
-Het videomodel is LTX-2.5 van Lightricks. Yeufonic downloadt het niet voor je, dus dit doe je één keer zelf:
+Het videomodel is LTX-2.5 van Lightricks, een download van 40 GB. Het installatieprogramma voegt het voor je toe, maar
+laat het weg als je het niet kiest. Heb je Yeufonic al, kies het dan bij de volgende update, of voer het
+installatieprogramma opnieuw uit:
 
-1. Meld je aan bij Hugging Face en accepteer de licentie op
-   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Download deze vijf bestanden. Elk staat daar in een map met dezelfde naam als de map waar het hier in komt:
+- **Windows:** vink **Music videos (LTX-2.5)** aan op de componentenpagina van het installatieprogramma.
+- **Linux:** voer `yeufonic setup` uit en antwoord ja bij **Music videos**, of voer `yeufonic setup --videos` uit.
+- **Docker:** voer `sh scripts/fetch-models.sh --videos` uit en herstart daarna Yeufonic.
 
-   | Bestand | Map | Grootte |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+Dit voegt ook Gemma en FLUX.2 klein toe als je die nog niet hebt, zodat de app het verhaal kan schrijven en de scènes
+kan tekenen. Wat je al hebt, blijft zoals het is. LTX-2.5 heeft een eigen licentie, de
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), die je
+accepteert door het toe te voegen.
 
-3. Zet ze in de modellenmap van Yeufonic en laat de namen precies zoals ze zijn. De tabel onder [Twee manieren van
-   tekenen](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) zegt waar die map op jouw systeem staat.
-   Maak elke map die er nog niet is.
-4. Herstart Yeufonic, zoals dezelfde tabel laat zien.
-
-In het takepaneel staat nu een knop **Video**. Ontbreekt er een bestand of staat het op de verkeerde plek, dan noemt
-het tabblad **Video** van de Artworkstudio het.
+In het takepaneel staat nu een knop **Video**. Ontbreekt er een bestand, dan noemt het tabblad **Video** van de
+Artworkstudio het: voer het installatieprogramma opnieuw uit en het downloadt wat er ontbreekt.
 
 ### Je eerste video {#your-first-video}
 

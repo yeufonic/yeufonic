@@ -311,8 +311,9 @@ Jam لتجربة تسجيلات أخرى لأغنية لديك بالفعل، د
 جُرّب على RTX 4070 Ti SUPER بذاكرة فيديو 16 غ.ب في حاسوب بذاكرة 64 غ.ب. نموذج الفيديو أكبر من ذاكرة تلك البطاقة،
 فيُبقي ComfyUI جزءاً منه في ذاكرة الحاسوب. ينبغي أن تستطيع البطاقات الأصغر تشغيله، لكن توقّع تصييراً أبطأ بكثير.
 
-نموذج الفيديو، LTX-2.5 من Lightricks، تنزيل اختياري بحجم 40 غ.ب تضيفه يدوياً، لأنه يتطلب قبول رخصة على Hugging Face.
-في الدليل الملفات ومكان وضعها وفيديو أول خطوة بخطوة: [الفيديوهات الموسيقية](app/static/guides/ar.md#music-videos).
+نموذج الفيديو، LTX-2.5 من Lightricks، تنزيل اختياري بحجم 40 غ.ب يضيفه المثبّت: حدّد **Music videos (LTX-2.5)** على
+Windows، أو اختره في `yeufonic setup` على Linux، أو شغّل `sh scripts/fetch-models.sh --videos` مع Docker. يشرح
+الدليل ذلك وفيديو أول خطوة بخطوة: [الفيديوهات الموسيقية](app/static/guides/ar.md#music-videos).
 
 <a id="style-loras"></a>
 ## LoRAs الأساليب
@@ -506,6 +507,9 @@ LoRA، وصيّر، بلا تفريغ أو استخراج كلمات للانت�
      hip-hop، والموسيقى العربية الآلية، وروك المقامات العربية، و16 منزلق مفاهيم)، كلٌّ بكلمة تفعيله وقواه المقترحة، 4.2 GB
      للتنزيل. مرخّصة بـ CC BY-NC 4.0؛ و[مستودعها](https://huggingface.co/pshields/yue2-style-loras)
      ينسب كل مؤلف.
+   - اختر هل تضمّن **Music videos (LTX-2.5)**، غير محدد في البداية: النموذج الذي يصوّر
+     [الفيديوهات الموسيقية](#music-videos) (ComfyUI فقط، LTX-2.x Community License، نحو 40 GB
+     للتنزيل). وتحديده يحدّد أيضاً Gemma وFLUX.2 klein، اللذين يكتبان القصة ويرسمان المشاهد.
    - اختر هل تضمّن **الأصوات المسجَّلة**، محدد في البداية: درّب صوت مغنٍّ من
      تسجيلات، تسجيلاتك أو أغاني مجموعة، واجعل تسجيلة تُغنّى به (راجع [الأصوات المسجَّلة](#recorded-voices)).
      نحو 4 GB للتنزيل؛ ألغِ تحديده إن لم تكن ستستخدمه.
@@ -690,6 +694,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --videos     # also the music video model, LTX-2.5 (40 GB, ComfyUI only)
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build

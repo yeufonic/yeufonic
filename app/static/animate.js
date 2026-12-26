@@ -339,9 +339,10 @@
     }
     if (!d.ltx) {
       var missing = d.ltx_missing || [];
-      return '<p class="art-hint anim-error">' + esc(missing.length
-        ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
-        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>' +
+      // every one of its five files missing: it was never installed
+      return '<p class="art-hint anim-error">' + esc(missing.length && missing.length < 5
+        ? t('The video model (LTX-2.5) is missing files. Run the installer again to download them: {files}', { files: missing.join(', ') })
+        : t('The video model (LTX-2.5) is not installed. Run the installer again and choose Music videos.')) + '</p>' +
         '<p><a class="link" href="/guide#music-videos" target="yue2-guide">' + esc(t('How to set up music videos')) + '</a></p>' + renderVideos();
     }
     html += renderMode();

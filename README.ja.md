@@ -308,7 +308,7 @@ Jam は、すでにある曲の別のテイクを、音楽を止めずに試す�
 
 ComfyUI エンジンと NVIDIA のグラフィックカードが必要で、Windows、Linux、Docker で動きます。ディスクの空きは約 60 GB 必要です。ビデオメモリ 16 GB の RTX 4070 Ti SUPER と RAM 64 GB の PC で確認しています。動画モデルはそのカードのメモリより大きいため、ComfyUI は一部を PC の RAM に置きます。より小さなカードでも動くはずですが、レンダリングはずっと遅くなると考えてください。
 
-動画モデルは Lightricks の LTX-2.5 です。Hugging Face でライセンスに同意する必要があるため、40 GB のファイルを任意で、手動で追加します。必要なファイル、入れる場所、はじめての動画の手順はガイドにあります：[ミュージックビデオ](app/static/guides/ja-JP.md#music-videos)。
+動画モデルは Lightricks の LTX-2.5 です。40 GB の任意のダウンロードで、インストーラーが追加します。Windows では **Music videos (LTX-2.5)** にチェックを入れ、Linux では `yeufonic setup` で選び、Docker では `sh scripts/fetch-models.sh --videos` を実行します。その手順と、はじめての動画の作り方はガイドにあります：[ミュージックビデオ](app/static/guides/ja-JP.md#music-videos)。
 
 <a id="style-loras"></a>
 ## スタイル LoRA
@@ -502,6 +502,7 @@ Docker も WSL も管理者権限も要りません。新しいインストー�
      ヒップホップ、アラブのインストゥルメンタル、アラブのマカーム・ロック、16 のコンセプト・スライダー）で、それぞれにトリガーワードと推奨の強さが付いていて、ダウンロードは
      4.2 GB です。ライセンスは CC BY-NC 4.0 で、[そのリポジトリ](https://huggingface.co/pshields/yue2-style-loras)に
      各作者のクレジットがあります。
+   - **Music videos (LTX-2.5)** を含めるかを選びます。最初はチェックが入っていません: [ミュージックビデオ](#music-videos)を撮るモデルです（ComfyUI のみ、LTX-2.x Community License、ダウンロードは約 40 GB）。チェックを入れると、物語を書く Gemma とシーンを描く FLUX.2 klein にもチェックが入ります。
    - **Recorded voices** を含めるかを選びます。最初はチェックが入っています: 自分の録音やコーパスの曲から
      歌手の声を学習し、テイクをその声で歌わせます（[録音した声](#recorded-voices)を参照）。
      ダウンロードは約 4 GB です。使わないならチェックを外してください。
@@ -686,6 +687,7 @@ sh scripts/fetch-models.sh          # 約 19 GB。下のフォルダーも作り
 # sh scripts/fetch-models.sh --pictures   # FLUX.2 klein (8.3 GB) も。テイクの画像をここで描くため
 # sh scripts/fetch-models.sh --fibo       # FIBO 2.0 (15.6 GB、ComfyUI のみ、CC BY-NC 4.0) も
 # sh scripts/fetch-models.sh --loras      # 作者たちによる 41 のスタイル LoRA (4.2 GB、CC BY-NC 4.0) も
+# sh scripts/fetch-models.sh --videos     # ミュージックビデオのモデル LTX-2.5 (40 GB、ComfyUI のみ) も
 # sh scripts/fetch-models.sh --demos      # Starter Pack のデモライブラリ (1.7 GB: テイク、アートワーク、マスタリング、声、LoRA) も
 # sh scripts/fetch-models.sh --demos --reinstall   # Starter Pack をもう一度: 削除したデモテイクやゴミ箱のものを戻します
 docker compose up -d --build

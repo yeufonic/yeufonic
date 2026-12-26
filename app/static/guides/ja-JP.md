@@ -1126,23 +1126,15 @@ Yeufonic はテイクのミュージックビデオを作れます。歌手が�
 
 ### 動画モデルを追加する {#adding-the-video-model}
 
-動画モデルは Lightricks の LTX-2.5 です。Yeufonic は自動でダウンロードしないので、一度だけ手動で行います。
+動画モデルは Lightricks の LTX-2.5 で、ダウンロードは 40 GB です。インストーラーが追加しますが、選ばない限り含まれません。すでに Yeufonic をお使いなら、次の更新のときに選ぶか、インストーラーをもう一度実行してください。
 
-1. Hugging Face にサインインし、[Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) でライセンスに同意します。
-2. 次の 5 つのファイルをダウンロードします。どれも、ここで入れるフォルダーと同じ名前のフォルダーに入っています。
+- <strong>Windows：</strong>インストーラーのコンポーネントページで **Music videos (LTX-2.5)** にチェックを入れます。
+- <strong>Linux：</strong>`yeufonic setup` を実行して **Music videos** に「はい」と答えるか、`yeufonic setup --videos` を実行します。
+- <strong>Docker：</strong>`sh scripts/fetch-models.sh --videos` を実行してから、Yeufonic を再起動します。
 
-   | ファイル | フォルダー | サイズ |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21.5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15.4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1.5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0.4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1.0 GB |
+アプリが物語を書いてシーンを描けるように、Gemma と FLUX.2 klein もなければ一緒に追加されます。すでにあるものはそのままです。LTX-2.5 には独自のライセンス [LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE) があり、追加するとそれに同意したことになります。
 
-3. 名前を変えずに、Yeufonic のモデルフォルダーに入れます。お使いのシステムでの場所は、[2 つの描き方](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm)の表にあります。まだないフォルダーは作ってください。
-4. 同じ表のとおりに Yeufonic を再起動します。
-
-テイクのパネルに<strong>動画</strong>ボタンが表示されます。足りないファイルや場所の違うファイルがあると、アートワークスタジオの<strong>動画</strong>タブにその名前が出ます。
+テイクのパネルに<strong>動画</strong>ボタンが表示されます。足りないファイルがあると、アートワークスタジオの<strong>動画</strong>タブにその名前が出ます。インストーラーをもう一度実行すると、足りないものがダウンロードされます。
 
 ### はじめての動画 {#your-first-video}
 

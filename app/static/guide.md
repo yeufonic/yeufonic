@@ -1652,26 +1652,20 @@ song, so start it when you do not need the computer for a while. Everything runs
 
 ### Adding the video model
 
-The video model is LTX-2.5 by Lightricks. Yeufonic does not download it for you, so this is done once by hand:
+The video model is LTX-2.5 by Lightricks, a 40 GB download. The installer adds it for you, but leaves it out unless
+you ask for it. If you already have Yeufonic, choose it the next time you update, or run the installer again:
 
-1. Sign in to Hugging Face and accept the licence on [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Download these five files. Each one is in a folder there with the same name as the folder it goes into here:
+- **Windows:** tick **Music videos (LTX-2.5)** on the installer's Setup page.
+- **Linux:** run `yeufonic setup` and answer yes to **Music videos**, or run `yeufonic setup --videos`.
+- **Docker:** run `sh scripts/fetch-models.sh --videos`, then restart Yeufonic.
 
-   | File | Folder | Size |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21.5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15.4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1.5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0.4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1.0 GB |
+This also adds Gemma and FLUX.2 klein if you do not have them, so the app can write the story and draw the scenes.
+What you already have stays as it is. LTX-2.5 has a licence of its own, the
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), which you accept
+by adding it.
 
-3. Put them in Yeufonic's models folder, keeping the names exactly as they are. The table under
-   [Two ways to draw](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) says where that folder is on your
-   system. Make any folder that is not there yet.
-4. Restart Yeufonic, as the same table shows.
-
-A **Video** button now shows on the take panel. If a file is missing or in the wrong place, the **Video** tab of the
-Artwork studio names it.
+A **Video** button now shows on the take panel. If a file is missing, the **Video** tab of the Artwork studio names
+it: run the installer again and it downloads what is missing.
 
 ### Your first video
 

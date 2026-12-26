@@ -25,7 +25,7 @@ are the same whichever runs.
 | Take pictures described and drawn on your PC (Gemma, FLUX.2 klein 4B or 9B) | Yes | With the Gemma and pictures add-ons |
 | Take pictures by FLUX 3 klein (added by hand) | Yes | With the pictures add-on, GGUF model and Qwen3-VL 4B as GGUF |
 | Take pictures by FIBO 2.0 (install option, non-commercial) | Yes | No |
-| [Music videos](../app/static/guide.md#music-videos) (LTX-2.5, added by hand) | Yes, with an NVIDIA card | No |
+| [Music videos](../app/static/guide.md#music-videos) (LTX-2.5, an option of the installer) | Yes, with an NVIDIA card | No |
 | An external LLM for lyrics, styles and pictures | Yes | Yes |
 | Stems, and hearing the words of a recording | On the graphics card | On the processor |
 | Models to download | About 19 GB, 27 GB with pictures | About 5.4 GB; 6.1 GB more for Gemma, 6.9 GB for pictures |

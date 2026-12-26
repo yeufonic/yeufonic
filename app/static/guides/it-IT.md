@@ -1474,26 +1474,20 @@ per la canzone, quindi avvialo quando per un po' non ti serve il computer. Tutto
 
 ### Aggiungere il modello video {#adding-the-video-model}
 
-Il modello video è LTX-2.5 di Lightricks. Yeufonic non lo scarica per te, quindi si fa una volta a mano:
+Il modello video è LTX-2.5 di Lightricks, un download di 40 GB. L'installer lo aggiunge per te, ma lo lascia fuori se
+non lo scegli. Se hai già Yeufonic, sceglilo al prossimo aggiornamento oppure esegui di nuovo l'installer:
 
-1. Accedi a Hugging Face e accetta la licenza su [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Scarica questi cinque file. Ognuno si trova lì in una cartella con lo stesso nome di quella in cui va qui:
+- **Windows:** spunta **Music videos (LTX-2.5)** nella pagina dei componenti dell'installer.
+- **Linux:** esegui `yeufonic setup` e rispondi sì a **Music videos**, oppure esegui `yeufonic setup --videos`.
+- **Docker:** esegui `sh scripts/fetch-models.sh --videos`, poi riavvia Yeufonic.
 
-   | File | Cartella | Dimensione |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+Questo aggiunge anche Gemma e FLUX.2 klein se non li hai, così l'app può scrivere la storia e disegnare le scene.
+Quello che hai già resta com'è. LTX-2.5 ha una sua licenza, la
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), che accetti
+aggiungendolo.
 
-3. Mettili nella cartella dei modelli di Yeufonic, lasciando i nomi esattamente come sono. La tabella sotto [Due modi
-   di disegnare](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) dice dove si trova quella cartella sul
-   tuo sistema. Crea le cartelle che ancora non ci sono.
-4. Riavvia Yeufonic, come mostra la stessa tabella.
-
-Nel pannello del take compare ora il pulsante **Video**. Se un file manca o è nel posto sbagliato, la scheda **Video**
-dello Studio artwork ne dice il nome.
+Nel pannello del take compare ora il pulsante **Video**. Se manca un file, la scheda **Video** dello Studio artwork ne
+dice il nome: esegui di nuovo l'installer e scaricherà quello che manca.
 
 ### Il tuo primo video {#your-first-video}
 

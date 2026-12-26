@@ -1477,28 +1477,22 @@ eigenen PC.
 
 ### Das Videomodell hinzufügen {#adding-the-video-model}
 
-Das Videomodell ist LTX-2.5 von Lightricks. Yeufonic lädt es nicht für dich herunter, das machst du einmal von Hand:
+Das Videomodell ist LTX-2.5 von Lightricks, ein Download von 40 GB. Der Installer fügt es für dich hinzu, lässt es
+aber weg, wenn du es nicht auswählst. Hast du Yeufonic schon, wähle es beim nächsten Update aus oder führe den
+Installer noch einmal aus:
 
-1. Melde dich bei Hugging Face an und akzeptiere die Lizenz auf
-   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Lade diese fünf Dateien herunter. Jede liegt dort in einem Ordner mit demselben Namen wie der Ordner, in den sie
-   hier kommt:
+- **Windows:** Hake **Music videos (LTX-2.5)** auf der Komponentenseite des Installers an.
+- **Linux:** Führe `yeufonic setup` aus und antworte bei **Music videos** mit Ja, oder führe `yeufonic setup --videos`
+  aus.
+- **Docker:** Führe `sh scripts/fetch-models.sh --videos` aus und starte Yeufonic dann neu.
 
-   | Datei | Ordner | Größe |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+Das fügt auch Gemma und FLUX.2 klein hinzu, falls du sie noch nicht hast, damit die App die Geschichte schreiben und
+die Szenen zeichnen kann. Was du schon hast, bleibt, wie es ist. LTX-2.5 hat eine eigene Lizenz, die
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), die du mit dem
+Hinzufügen akzeptierst.
 
-3. Lege sie in den Modellordner von Yeufonic und lass die Namen genau so, wie sie sind. Die Tabelle unter [Zwei Wege
-   zu zeichnen](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) sagt, wo dieser Ordner auf deinem System
-   liegt. Erstelle jeden Ordner, den es noch nicht gibt.
-4. Starte Yeufonic neu, wie es dieselbe Tabelle zeigt.
-
-Im Take-Panel erscheint nun die Schaltfläche **Video**. Fehlt eine Datei oder liegt sie am falschen Ort, nennt der
-Reiter **Video** im Artwork-Studio sie.
+Im Take-Panel erscheint nun die Schaltfläche **Video**. Fehlt eine Datei, nennt der Reiter **Video** im Artwork-Studio
+sie: Führe den Installer noch einmal aus, und er lädt herunter, was fehlt.
 
 ### Dein erstes Video {#your-first-video}
 

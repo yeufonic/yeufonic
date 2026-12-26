@@ -1474,28 +1474,20 @@ que empiézalo cuando no necesites el ordenador durante un rato. Todo funciona e
 
 ### Añadir el modelo de vídeo {#adding-the-video-model}
 
-El modelo de vídeo es LTX-2.5, de Lightricks. Yeufonic no lo descarga por ti, así que esto se hace una vez a mano:
+El modelo de vídeo es LTX-2.5, de Lightricks, una descarga de 40 GB. El instalador lo añade por ti, pero lo deja fuera
+si no lo eliges. Si ya tienes Yeufonic, elígelo la próxima vez que actualices o ejecuta el instalador de nuevo:
 
-1. Inicia sesión en Hugging Face y acepta la licencia en
-   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Descarga estos cinco archivos. Cada uno está allí en una carpeta con el mismo nombre que la carpeta a la que va
-   aquí:
+- **Windows:** marca **Music videos (LTX-2.5)** en la página de componentes del instalador.
+- **Linux:** ejecuta `yeufonic setup` y responde que sí a **Music videos**, o ejecuta `yeufonic setup --videos`.
+- **Docker:** ejecuta `sh scripts/fetch-models.sh --videos` y luego reinicia Yeufonic.
 
-   | Archivo | Carpeta | Tamaño |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+Esto también añade Gemma y FLUX.2 klein si no los tienes, para que la aplicación pueda escribir la historia y dibujar
+las escenas. Lo que ya tienes se queda como está. LTX-2.5 tiene su propia licencia, la
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), que aceptas al
+añadirlo.
 
-3. Ponlos en la carpeta de modelos de Yeufonic, con los nombres exactamente como están. La tabla de [Dos formas de
-   dibujar](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) dice dónde está esa carpeta en tu sistema.
-   Crea las carpetas que todavía no existan.
-4. Reinicia Yeufonic, como muestra la misma tabla.
-
-Ahora aparece un botón **Vídeo** en el panel de la toma. Si falta un archivo o está en el lugar equivocado, la pestaña
-**Vídeo** del Estudio de artwork dice cuál es.
+Ahora aparece un botón **Vídeo** en el panel de la toma. Si falta un archivo, la pestaña **Vídeo** del Estudio de
+artwork dice cuál es: ejecuta el instalador de nuevo y descargará lo que falte.
 
 ### Tu primer vídeo {#your-first-video}
 

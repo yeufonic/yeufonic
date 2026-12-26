@@ -1468,27 +1468,20 @@ a música, por isso comece quando não precisar do computador por um tempo. Tudo
 
 ### Adicionar o modelo de vídeo {#adding-the-video-model}
 
-O modelo de vídeo é o LTX-2.5, da Lightricks. O Yeufonic não o transfere por si, por isso isto é feito uma vez, à mão:
+O modelo de vídeo é o LTX-2.5, da Lightricks, uma transferência de 40 GB. O instalador adiciona-o por si, mas deixa-o
+de fora se não o escolher. Se já tem o Yeufonic, escolha-o na próxima atualização ou execute o instalador de novo:
 
-1. Inicie sessão no Hugging Face e aceite a licença em
-   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. Transfira estes cinco ficheiros. Cada um fica lá numa pasta com o mesmo nome da pasta para onde vai aqui:
+- **Windows:** marque **Music videos (LTX-2.5)** na página de componentes do instalador.
+- **Linux:** execute `yeufonic setup` e responda sim em **Music videos**, ou execute `yeufonic setup --videos`.
+- **Docker:** execute `sh scripts/fetch-models.sh --videos` e depois reinicie o Yeufonic.
 
-   | Ficheiro | Pasta | Tamanho |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+Isto também adiciona o Gemma e o FLUX.2 klein, se não os tiver, para que a aplicação possa escrever a história e
+desenhar as cenas. O que já tem fica como está. O LTX-2.5 tem uma licença própria, a
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE), que aceita ao
+adicioná-lo.
 
-3. Coloque-os na pasta de modelos do Yeufonic, mantendo os nomes exatamente como estão. A tabela de [Dois jeitos de
-   desenhar](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) diz onde fica essa pasta no seu sistema.
-   Crie as pastas que ainda não existirem.
-4. Reinicie o Yeufonic, como mostra a mesma tabela.
-
-Agora aparece um botão **Vídeo** no painel do take. Se faltar um ficheiro ou ele estiver no lugar errado, o separador
-**Vídeo** do Estúdio de artwork diz qual é.
+Agora aparece um botão **Vídeo** no painel do take. Se faltar um ficheiro, o separador **Vídeo** do Estúdio de artwork
+diz qual é: execute o instalador de novo e ele transfere o que falta.
 
 ### O seu primeiro vídeo {#your-first-video}
 

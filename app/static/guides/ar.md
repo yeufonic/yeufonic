@@ -1630,26 +1630,20 @@ HTTP عن بُعد غير مشفّر)؛ لا يُنزَّل شيء إضافي، 
 
 ### إضافة نموذج الفيديو {#adding-the-video-model}
 
-نموذج الفيديو هو LTX-2.5 من Lightricks. لا ينزّله Yeufonic لك، فهذا يُفعل يدوياً مرة واحدة:
+نموذج الفيديو هو LTX-2.5 من Lightricks، وحجم تنزيله 40 غ.ب. يضيفه المثبّت لك، لكنه يتركه ما لم تختره. إن كان Yeufonic
+لديك بالفعل، فاختره في التحديث القادم، أو شغّل المثبّت من جديد:
 
-1. سجّل الدخول إلى Hugging Face واقبل الرخصة على [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-2. نزّل هذه الملفات الخمسة. كل منها موجود هناك في مجلد له اسم المجلد نفسه الذي يوضع فيه هنا:
+- **Windows:** حدّد **Music videos (LTX-2.5)** في صفحة الإعداد في المثبّت.
+- **Linux:** شغّل `yeufonic setup` وأجب بنعم عند **Music videos**، أو شغّل `yeufonic setup --videos`.
+- **Docker:** شغّل `sh scripts/fetch-models.sh --videos`، ثم أعد تشغيل Yeufonic.
 
-   | الملف | المجلد | الحجم |
-   |---|---|---|
-   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21.5 غ.ب |
-   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15.4 غ.ب |
-   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1.5 غ.ب |
-   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0.4 غ.ب |
-   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1.0 غ.ب |
+يضيف هذا أيضاً Gemma وFLUX.2 klein إن لم يكونا لديك، ليتمكن التطبيق من كتابة القصة ورسم المشاهد. ويبقى ما لديك كما هو.
+لنموذج LTX-2.5 رخصة خاصة به، هي
+[LTX-2.x Community License](https://huggingface.co/pshields/yeufonic-video-models/blob/main/LICENSE)، وإضافته تعني
+قبولك لها.
 
-3. ضعها في مجلد نماذج Yeufonic، مع إبقاء الأسماء كما هي تماماً. الجدول تحت [طريقتان
-   للرسم](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) يبيّن مكان ذلك المجلد على نظامك. أنشئ أي مجلد
-   غير موجود بعد.
-4. أعد تشغيل Yeufonic، كما يبيّن الجدول نفسه.
-
-يظهر الآن زر **فيديو** في لوحة التسجيلة. إن نقص ملف أو كان في المكان الخطأ، يذكر اسمَه تبويب **فيديو** في استوديو
-الغلاف.
+يظهر الآن زر **فيديو** في لوحة التسجيلة. إن نقص ملف، يذكر اسمَه تبويب **فيديو** في استوديو الغلاف: شغّل المثبّت من
+جديد فينزّل ما ينقص.
 
 ### فيديوك الأول {#your-first-video}
 

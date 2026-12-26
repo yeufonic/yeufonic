@@ -306,7 +306,7 @@ Jam 用来在不停下音乐的情况下，尝试一首你已有的歌的其他�
 
 它需要 ComfyUI 引擎和 NVIDIA 显卡，可在 Windows、Linux 或 Docker 上使用，并需要大约 60 GB 的可用磁盘空间。已在配备 16 GB 显存的 RTX 4070 Ti SUPER 和 64 GB 内存的电脑上测试。视频模型比那张显卡的显存大，因此 ComfyUI 会把一部分放在电脑内存中。更小的显卡应该也能运行，但渲染会慢得多。
 
-视频模型是 Lightricks 的 LTX-2.5，可选下载，共 40 GB，需要手动添加，因为要先在 Hugging Face 上接受许可。指南列出了所需文件、放置位置，并逐步带你做出第一个视频：[音乐视频](app/static/guides/zh-CN.md#music-videos)。
+视频模型是 Lightricks 的 LTX-2.5，可选下载，共 40 GB，由安装程序添加：在 Windows 上勾选 **Music videos (LTX-2.5)**，在 Linux 上于 `yeufonic setup` 中选择它，使用 Docker 则运行 `sh scripts/fetch-models.sh --videos`。指南逐步说明了这一过程，并带你做出第一个视频：[音乐视频](app/static/guides/zh-CN.md#music-videos)。
 
 <a id="style-loras"></a>
 ## 风格 LoRA
@@ -500,6 +500,7 @@ LoRA，然后渲染，无需等待转录或歌词提取。风格会自动填入
      嘻哈、阿拉伯器乐、阿拉伯马卡姆摇滚和 16 个概念滑块），每个都带有触发词和建议强度，需下载 4.2 GB。
      它们采用 CC BY-NC 4.0 许可；[它们的仓库](https://huggingface.co/pshields/yue2-style-loras)
      注明了每位作者。
+   - 选择是否包含 **Music videos (LTX-2.5)**，默认不勾选：拍摄[音乐视频](#music-videos)的模型（仅限 ComfyUI，LTX-2.x Community License，需下载约 40 GB）。勾选它也会勾选 Gemma 和 FLUX.2 klein，它们负责编写故事和绘制场景。
    - 选择是否包含 **Recorded voices**，默认勾选：用录音训练一位歌手的
      音色，可以是你自己的录音或某个语料库的歌曲，并让版本用它来演唱（见[录制的音色](#recorded-voices)）。
      需下载约 4 GB；不打算使用就取消勾选。
@@ -684,6 +685,7 @@ sh scripts/fetch-models.sh          # about 19 GB, and creates the folders below
 # sh scripts/fetch-models.sh --pictures   # also FLUX.2 klein (8.3 GB), to draw take pictures here
 # sh scripts/fetch-models.sh --fibo       # also FIBO 2.0 (15.6 GB, ComfyUI only, CC BY-NC 4.0)
 # sh scripts/fetch-models.sh --loras      # also 41 style LoRAs by their authors (4.2 GB, CC BY-NC 4.0)
+# sh scripts/fetch-models.sh --videos     # 另加音乐视频模型 LTX-2.5（40 GB，仅限 ComfyUI）
 # sh scripts/fetch-models.sh --demos      # also the Starter Pack demo library (1.7 GB: takes, artwork, mastering, voice & LoRAs)
 # sh scripts/fetch-models.sh --demos --reinstall   # the Starter Pack again: brings back demo takes deleted or in Trash
 docker compose up -d --build
