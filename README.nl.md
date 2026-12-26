@@ -304,7 +304,7 @@ De [handleiding](app/static/guides/nl-NL.md#jam) heeft de details.
 Maak van een take een muziekvideo. Zeg wie er zingt, kies een look, en de app schrijft een verhaal bij het nummer,
 tekent de scènes en filmt ze shot voor shot, met de lippen van de zanger die de woorden volgen. Je kunt het verhaal
 lezen, elke scène bekijken voordat er iets wordt gefilmd, en één shot opnieuw maken zonder de rest over te doen.
-Voorbeelden staan op **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+Voorbeelden staan op **[yeufonic.com/videos](https://yeufonic.com/videos/)** en op [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Je hebt de ComfyUI-engine en een NVIDIA-videokaart nodig, op Windows, Linux of Docker, en ongeveer 60 GB vrije
 schijfruimte. Het is getest op een RTX 4070 Ti SUPER met 16 GB videogeheugen, in een pc met 64 GB RAM. Het videomodel

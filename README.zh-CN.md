@@ -300,7 +300,7 @@ Jam 用来在不停下音乐的情况下，尝试一首你已有的歌的其他�
 <a id="music-videos"></a>
 ## 音乐视频
 
-把一个版本变成音乐视频。说明由谁来唱，选择一种风格，应用就会为歌曲写一个故事，绘制其中的场景，并逐个镜头拍摄，歌手的嘴唇跟随歌词。你可以阅读故事，在拍摄之前查看每个场景，也可以只重做某一个镜头而不动其他部分。示例见 [yeufonic.com/videos](https://yeufonic.com/videos/)。
+把一个版本变成音乐视频。说明由谁来唱，选择一种风格，应用就会为歌曲写一个故事，绘制其中的场景，并逐个镜头拍摄，歌手的嘴唇跟随歌词。你可以阅读故事，在拍摄之前查看每个场景，也可以只重做某一个镜头而不动其他部分。示例见 [yeufonic.com/videos](https://yeufonic.com/videos/) 和 [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M)。
 
 它需要 ComfyUI 引擎和 NVIDIA 显卡，可在 Windows、Linux 或 Docker 上使用，并需要大约 60 GB 的可用磁盘空间。已在配备 16 GB 显存的 RTX 4070 Ti SUPER 和 64 GB 内存的电脑上测试。视频模型比那张显卡的显存大，因此 ComfyUI 会把一部分放在电脑内存中。更小的显卡应该也能运行，但渲染会慢得多。
 

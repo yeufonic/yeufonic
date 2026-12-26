@@ -304,7 +304,7 @@ La [guida](app/static/guides/it-IT.md#jam) ha i dettagli.
 Trasforma un take in un video musicale. Di’ chi canta, scegli un look, e l’app scrive una storia per la canzone, ne
 disegna le scene e le filma un’inquadratura alla volta, con le labbra del cantante che seguono le parole. Puoi leggere
 la storia, rivedere ogni scena prima che si filmi qualcosa e rifare una sola inquadratura senza ripetere il resto. Ci
-sono esempi su **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+sono esempi su **[yeufonic.com/videos](https://yeufonic.com/videos/)** e su [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Servono il motore ComfyUI e una scheda grafica NVIDIA, su Windows, Linux o Docker, e circa 60 GB di spazio libero su
 disco. È stato provato su una RTX 4070 Ti SUPER con 16 GB di memoria video, in un PC con 64 GB di RAM. Il modello

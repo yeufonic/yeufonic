@@ -305,7 +305,7 @@ Die [Anleitung](app/static/guides/de-DE.md#jam) hat die Einzelheiten.
 Mach aus einem Take ein Musikvideo. Sag, wer singt, wähle einen Look, und die App schreibt eine Geschichte zum Song,
 zeichnet ihre Szenen und filmt sie Shot für Shot, wobei die Lippen des Sängers den Wörtern folgen. Du kannst die
 Geschichte lesen, jede Szene ansehen, bevor etwas gefilmt wird, und jeden einzelnen Shot neu machen, ohne den Rest zu
-wiederholen. Beispiele gibt es auf **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+wiederholen. Beispiele gibt es auf **[yeufonic.com/videos](https://yeufonic.com/videos/)** und auf [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Nötig sind die ComfyUI-Engine und eine NVIDIA-Grafikkarte, unter Windows, Linux oder Docker, und etwa 60 GB freier
 Speicherplatz. Getestet wurde es auf einer RTX 4070 Ti SUPER mit 16 GB Grafikspeicher in einem PC mit 64 GB RAM. Das

@@ -300,7 +300,7 @@ The [user guide](app/static/guide.md#jam) has the detail.
 Turn a take into a music video. Say who is singing, pick a look, and the app writes a story for the song, draws its
 scenes and films them shot by shot, with the singer's lips following the words. You can read the story, look over
 every scene before anything is filmed, and make any single shot again without redoing the rest. There are examples at
-**[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+**[yeufonic.com/videos](https://yeufonic.com/videos/)** and on [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 It needs the ComfyUI engine and an NVIDIA graphics card, on Windows, Linux or Docker, and about 60 GB of free disk
 space. It has been tested on an RTX 4070 Ti SUPER with 16 GB of video memory, in a PC with 64 GB of RAM. The video

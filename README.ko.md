@@ -301,7 +301,7 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 <a id="music-videos"></a>
 ## 뮤직비디오
 
-테이크를 뮤직비디오로 만드세요. 누가 부르는지 정하고 룩을 고르면, 앱이 노래에 맞는 이야기를 쓰고 장면을 그린 뒤 가수의 입술이 가사를 따라가도록 한 샷씩 찍습니다. 이야기를 읽어 보고, 찍기 전에 모든 장면을 살펴보고, 나머지는 그대로 둔 채 샷 하나만 다시 만들 수 있습니다. 예시는 [yeufonic.com/videos](https://yeufonic.com/videos/)에 있습니다.
+테이크를 뮤직비디오로 만드세요. 누가 부르는지 정하고 룩을 고르면, 앱이 노래에 맞는 이야기를 쓰고 장면을 그린 뒤 가수의 입술이 가사를 따라가도록 한 샷씩 찍습니다. 이야기를 읽어 보고, 찍기 전에 모든 장면을 살펴보고, 나머지는 그대로 둔 채 샷 하나만 다시 만들 수 있습니다. 예시는 [yeufonic.com/videos](https://yeufonic.com/videos/)와 [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M)에 있습니다.
 
 ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아갈 것이지만 렌더링이 훨씬 느릴 수 있습니다.
 

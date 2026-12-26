@@ -305,7 +305,7 @@ La [guía de usuario](app/static/guides/es-ES.md#jam) tiene los detalles.
 Convierte una toma en un videoclip. Di quién canta, elige un estilo, y la aplicación escribe una historia para la
 canción, dibuja sus escenas y las filma plano a plano, con los labios del cantante siguiendo la letra. Puedes leer la
 historia, revisar cada escena antes de que se filme nada y volver a hacer cualquier plano sin repetir el resto. Hay
-ejemplos en **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+ejemplos en **[yeufonic.com/videos](https://yeufonic.com/videos/)** y en [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Necesita el motor ComfyUI y una tarjeta gráfica NVIDIA, en Windows, Linux o Docker, y unos 60 GB libres en el disco.
 Se ha probado en una RTX 4070 Ti SUPER con 16 GB de memoria de vídeo, en un PC con 64 GB de RAM. El modelo de vídeo es

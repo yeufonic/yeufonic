@@ -304,7 +304,7 @@ Le [guide](app/static/guides/fr-FR.md#jam) donne le détail.
 Transformez une prise en clip vidéo. Dites qui chante, choisissez un look, et l’application écrit une histoire pour la
 chanson, dessine ses scènes et les filme plan par plan, les lèvres du chanteur suivant les paroles. Vous pouvez lire
 l’histoire, revoir chaque scène avant que quoi que ce soit ne soit filmé, et refaire un seul plan sans refaire le
-reste. Des exemples se trouvent sur **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+reste. Des exemples se trouvent sur **[yeufonic.com/videos](https://yeufonic.com/videos/)** et sur [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Il faut le moteur ComfyUI et une carte graphique NVIDIA, sous Windows, Linux ou Docker, et environ 60 Go d’espace
 disque libre. Testé sur une RTX 4070 Ti SUPER avec 16 Go de mémoire vidéo, dans un PC avec 64 Go de RAM. Le modèle

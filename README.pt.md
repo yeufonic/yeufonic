@@ -305,7 +305,7 @@ O [guia do usuário](app/static/guides/pt-BR.md#jam) tem os detalhes.
 Transforme um take em um clipe. Diga quem canta, escolha um visual, e o app escreve uma história para a música,
 desenha as cenas e as filma plano a plano, com os lábios do cantor seguindo a letra. Você pode ler a história, revisar
 cada cena antes de filmar qualquer coisa e refazer um só plano sem repetir o resto. Há exemplos em
-**[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+**[yeufonic.com/videos](https://yeufonic.com/videos/)** e no [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M).
 
 Precisa do motor ComfyUI e de uma placa de vídeo NVIDIA, no Windows, Linux ou Docker, e de cerca de 60 GB livres no
 disco. Foi testado em uma RTX 4070 Ti SUPER com 16 GB de memória de vídeo, em um PC com 64 GB de RAM. O modelo de
