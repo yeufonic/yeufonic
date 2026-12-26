@@ -1859,6 +1859,7 @@
     }
     if (!src) {
       if (!A.hearing || A.scenes !== A.hearing.name || A.hearing.takeId !== A.takeId) { letGo(); }
+      window.dropVideo(video);
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
       return;
@@ -1872,7 +1873,7 @@
       video.src = src;
       if (!flowing) { A.held = false; A.song.pos = 0; A.song.want = null; }
       A.through = null;
-    }
+    } else if (!video.getAttribute('src')) { video.src = src; }      // back to the one that was left, where it was
     A.span = span;
     if (whole && !(A.through && A.through.name === whole.name && A.through.index === A.playingPart.index)) {
       A.through = { name: whole.name, index: A.playingPart.index };
@@ -2102,6 +2103,7 @@
     if (stage) { stage.classList.remove('art-stage-animate', 'art-stage-scenes'); }
     if (frame) {
       letGo();
+      window.dropVideo(frame.querySelector('video'));
       frame.classList.add('hidden');
     }
     if (shots) { shots.classList.add('hidden'); }

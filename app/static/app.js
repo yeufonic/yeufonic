@@ -23321,6 +23321,17 @@ function paintActivePlaylist() {
   paintPlaylistSortIndicators();
 }
 
+/* A video that is not on show lets go of its file.  The browser keeps the connection of a video that has not been read to
+   its end, and allows an address six of them over all its tabs: a few videos looked at and left, and nothing else on the
+   page could reach the app, which looked as if it had hung. */
+function dropVideo(video) {
+  if (!video || !video.getAttribute('src')) { return; }
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+}
+window.dropVideo = dropVideo;
+
 /* A video on the page whose sound is the song itself, from the bottom player: so it is heard as it is everywhere else in
    the app, mastered, at the level and volume chosen, faded at its end.  A video's own sound is the take as it was
    rendered.  The video is muted and kept in time with the song.  Used by the Videos playlist and the Video tab.
@@ -23431,7 +23442,10 @@ function songVideo(video, o) {
     audio.addEventListener(name, function () { s.keepUp(name === 'seeked'); });
   });
   video.addEventListener('loadedmetadata', function () { s.keepUp(true); });
-  setInterval(function () { s.keepUp(false); }, 40);
+  var tick = setInterval(function () {
+    if (!video.isConnected) { clearInterval(tick); dropVideo(video); return; }      // its page was drawn again without it
+    s.keepUp(false);
+  }, 40);
   return s;
 }
 window.songVideo = songVideo;
@@ -23621,8 +23635,8 @@ var VideoList = {
     return true;
   },
 
-  // Off the page, or under the visualizer: the song goes on, and the picture need not
-  leave: function () { if (this.video && !this.video.paused) { this.video.pause(); } },
+  // Off the page: the song goes on, and the picture need not.  show() has it back
+  leave: function () { dropVideo(this.video); },
 
   /* To the visualizer, which shows the same video to the same song: it is opened from here, once it has the picture.
      Returns whether it is to wait for that. */

@@ -962,8 +962,10 @@
     stopVideo: function () {
       var v = $('vis-video');
       if (!v) { return; }
-      if (!v.paused) { try { v.pause(); } catch (e) {} }
       v.classList.add('hidden');
+      if (window.VideoList && window.VideoList.giving) { return; }      // being made ready to open on
+      window.dropVideo(v);
+      delete v.dataset.src;
     },
 
     syncVideo: function (forceSeek) {
