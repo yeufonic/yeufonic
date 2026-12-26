@@ -1078,6 +1078,7 @@
 
   // Put a video on the stage
   function show(name) {
+    stopHearing(true);
     A.playing = name;
     A.playingPart = null;
     A.playingVersion = null;
@@ -1563,6 +1564,7 @@
       if (!h.begun) { h.begun = !audio.paused && !audio.seeking && !A.song.want && Math.abs(at - p.at) < 0.5; return; }
       if (audio.paused || String(window.State.loadedId) !== String(h.takeId) || at < p.at - 0.5 || at > p.until + 0.5) { stopHearing(false); }      // the bottom player was used
       else if (at >= Math.min(p.until, long)) { stopHearing(true); }
+      if (!A.hearing) { repaintFoot(); }
     }, 30);
     paintHearing();
   }
@@ -1861,9 +1863,10 @@
         label = info.preview ? t('Preview') : ((A.data.parts || {})[name] || {}).behind ? t('Without your latest changes') : '';
       }
     }
-    if (!src) {
-      // a scene being heard plays on while its video is made, as long as its shots are still below
-      if (!A.hearing || !strip || strip.name !== A.hearing.name || A.hearing.takeId !== A.takeId) { letGo(); }
+    // A scene being heard plays to its end while its video is made; an older video of the take's comes back after it
+    var heard = Boolean(A.hearing && strip && strip.name === A.hearing.name && A.hearing.takeId === A.takeId && !A.autoPlayNext);
+    if (!src || heard) {
+      if (!heard) { letGo(); }
       window.dropVideo(video);
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
