@@ -1819,7 +1819,9 @@
 
     var cover = document.getElementById('art-canvas-frame');
     var video = document.getElementById('art-anim-video');
-    var src = null, fmt = 'square', label = '', span = null, on = setStage(), whole = on ? wholeOf(A.playingPart) : null;
+    var on = setStage(), strip = on ? activePartsState() : null;
+    if (strip && strip.prepared) { on = false; }      // the scenes take the stage's room: no video is seen behind them
+    var src = null, fmt = 'square', label = '', span = null, whole = on ? wholeOf(A.playingPart) : null;
     if (!whole) { A.through = null; }
 
     if (whole) {
@@ -1860,7 +1862,8 @@
       }
     }
     if (!src) {
-      if (!A.hearing || A.scenes !== A.hearing.name || A.hearing.takeId !== A.takeId) { letGo(); }
+      // a scene being heard plays on while its video is made, as long as its shots are still below
+      if (!A.hearing || !strip || strip.name !== A.hearing.name || A.hearing.takeId !== A.takeId) { letGo(); }
       window.dropVideo(video);
       frame.classList.add('hidden');
       if (cover) { cover.classList.remove('hidden'); }
