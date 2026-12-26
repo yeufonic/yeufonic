@@ -4024,7 +4024,7 @@ async def animation_direct_cuts(take_id: str, body: AnimationPlanIn) -> dict:
     take = _animation_take(take_id)
     settings = animation.clean_settings({**animation.load_settings(take_id), **(body.settings or {})})
     if settings.get("ltx_cutaways") not in ("some", "many"):
-        raise HTTPException(400, "turn Cutaways to Some or Many first")
+        raise HTTPException(400, "set Scenes without the singer to Some or Many first")
     if not video.song_of(take).lines:
         raise HTTPException(400, "this take has no sung lyrics to cut between singer and story")
     return _video_task(take_id, "choosing the cuts", _llm_needed(), lambda job: video.choose_cuts(job, take_id, settings))

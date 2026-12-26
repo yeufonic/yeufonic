@@ -16,7 +16,7 @@
   var MODAL_BASE_Z = 1000;
   var CASCADE_STEP = 26;
 
-  var t = (window._I18N && window._I18N.t) || window.t || function (s) { return s; };
+  var t = (window.I18N && window.I18N.t) || window.t || function (s) { return s; };
 
   /* Per-window specifications across all 37 app panels/modals.
      Tiers:

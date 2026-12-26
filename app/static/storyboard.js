@@ -5,44 +5,44 @@
    the video would be made in, and what the video model is told for each, from the app (POST .../animation/plan). */
 (function () {
   'use strict';
-  var t = (window._I18N && window._I18N.t) || function (s, vars) {
+  var t = (window.I18N && window.I18N.t) || function (s, vars) {
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   };
-  var tr = (window._I18N && window._I18N.tr) || function (s) { return s; };
-  var tn = (window._I18N && window._I18N.tn) || function (n, one, many) { return t(n === 1 ? one : many, { n: n }); };
+  var tr = (window.I18N && window.I18N.tr) || function (s) { return s; };
+  var tn = (window.I18N && window.I18N.tn) || function (n, one, many) { return (n === 1 ? one : many).replace('{n}', n); };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 
-  var PERFS = [['still', 'Still'], ['sway', 'Sway'], ['move', 'Move'], ['dance', 'Dance']];
-  var EXPRS = [['neutral', 'Neutral'], ['heartfelt', 'Heartfelt'], ['tender', 'Tender'], ['wistful', 'Wistful'],
-    ['joyful', 'Joyful'], ['playful', 'Playful'], ['fierce', 'Fierce'], ['brooding', 'Brooding']];
-  var FRAMES = [['close', 'Close'], ['waist', 'Waist up'], ['mixed', 'Mixed']];
-  var MOODS = [['dreamy', 'Dreamy'], ['euphoric', 'Euphoric'], ['peaceful', 'Peaceful'], ['romantic', 'Romantic'],
-    ['melancholy', 'Melancholy'], ['mysterious', 'Mysterious'], ['tense', 'Tense'], ['epic', 'Epic']];
-  var LIGHTS = [['', 'As pictured'], ['golden', 'Golden hour'], ['day', 'Daylight'], ['dawn', 'Dawn'], ['dusk', 'Dusk'],
-    ['night', 'Night'], ['neon', 'Neon']];
-  var WEATHER = [['clear', 'Clear'], ['breeze', 'Breeze'], ['mist', 'Mist'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Storm']];
-  var WHO = [['place', 'The place only'], ['singer', 'The singer too'], ['people', 'Other people']];
-  var WHO_INST = [['place', 'The place only'], ['people', 'Background figures']];
-  var CUTS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
-  var PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
-  var TRANS = [['cut', 'Cut'], ['mixed', 'Mixed'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'], ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
-  var SHOT_CAMS = [['auto', 'Auto'], ['singer', 'Singer'], ['away', 'Scene']];
-  var CAMS = [['auto', 'Auto'], ['in', 'Push in'], ['out', 'Pull back'], ['pan', 'Pan'], ['orbit', 'Orbit'],
-    ['crane', 'Crane up'], ['drone', 'Drone'], ['hand', 'Handheld'], ['still', 'Still']];
+  var PERFS = [['still', t('Still')], ['sway', t('Sway')], ['move', t('Move around')], ['dance', t('Dance')]];
+  var EXPRS = [['neutral', t('Neutral')], ['heartfelt', t('Heartfelt')], ['tender', t('Tender')], ['wistful', t('Wistful')],
+    ['joyful', t('Joyful')], ['playful', t('Playful')], ['fierce', t('Fierce')], ['brooding', t('Brooding')]];
+  var FRAMES = [['close', t('Close-up')], ['waist', t('Waist up')], ['mixed', t('Mixed')]];
+  var MOODS = [['dreamy', t('Dreamy')], ['euphoric', t('Euphoric')], ['peaceful', t('Peaceful')], ['romantic', t('Romantic')],
+    ['melancholy', t('Melancholy')], ['mysterious', t('Mysterious')], ['tense', t('Tense')], ['epic', t('Epic')]];
+  var LIGHTS = [['', t('As pictured')], ['golden', t('Golden hour')], ['day', t('Daylight')], ['dawn', t('Dawn')], ['dusk', t('Dusk')],
+    ['night', t('Night')], ['neon', t('Neon')]];
+  var WEATHER = [['clear', t('Clear sky')], ['breeze', t('Breeze')], ['mist', t('Mist')], ['rain', t('Rain')], ['snow', t('Snow')], ['storm', t('Storm')]];
+  var WHO = [['place', t('The place only')], ['singer', t('The singer too')], ['people', t('Other people')]];
+  var WHO_INST = [['place', t('The place only')], ['people', t('Background figures')]];
+  var CUTS = [['none', t('None')], ['some', t('Some')], ['many', t('Many')], ['all', t('Only scenes')]];
+  var PACINGS = [['quick', t('Quick cuts')], ['balanced', t('Balanced')], ['long', t('Long takes')]];
+  var TRANS = [['cut', t('Cut')], ['mixed', t('Mixed')], ['fade', t('Dissolve')], ['fadeblack', t('Fade black')], ['fadewhite', t('Flash')], ['smoothleft', t('Wipe')], ['hblur', t('Blur')]];
+  var SHOT_CAMS = [['auto', t('Auto')], ['singer', t('Singer')], ['away', t('Scene')]];
+  var CAMS = [['auto', t('Auto')], ['in', t('Push in')], ['out', t('Pull back')], ['pan', t('Pan across')], ['orbit', t('Orbit')],
+    ['crane', t('Crane up')], ['drone', t('Drone')], ['hand', t('Handheld')], ['still', t('Still')]];
   var PRESETS = [
-    { id: 'perf', name: 'Performance', perf: 'move', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'some', pacing: 'balanced', trans: 'cut' },
-    { id: 'story', name: 'Story', perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'many', pacing: 'balanced', trans: 'fade' },
-    { id: 'scenic', name: 'Scenic Visualizer', perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'many', pacing: 'long', trans: 'fade' },
-    { id: 'intimate', name: 'Intimate Acoustic', perf: 'still', expr: 'tender', frame: 'mixed', who: 'singer', cut: 'some', pacing: 'long', trans: 'fadeblack' }
+    { id: 'perf', name: t('Performance'), perf: 'move', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'some', pacing: 'balanced', trans: 'cut' },
+    { id: 'story', name: t('Story'), perf: 'sway', expr: 'heartfelt', frame: 'waist', who: 'singer', cut: 'many', pacing: 'balanced', trans: 'fade' },
+    { id: 'scenic', name: t('Scenic Visualizer'), perf: 'still', expr: 'tender', frame: 'waist', who: 'place', cut: 'many', pacing: 'long', trans: 'fade' },
+    { id: 'intimate', name: t('Intimate Acoustic'), perf: 'still', expr: 'tender', frame: 'mixed', who: 'singer', cut: 'some', pacing: 'long', trans: 'fadeblack' }
   ];
   var INST_PRESETS = [
-    { id: 'journey', name: 'Scenic Journey', who: 'place', pacing: 'balanced', trans: 'fade' },
-    { id: 'dynamic', name: 'Dynamic Cuts', who: 'people', pacing: 'quick', trans: 'cut' },
-    { id: 'slow', name: 'Slow & Atmospheric', who: 'place', pacing: 'long', trans: 'fadeblack' }
+    { id: 'journey', name: t('Scenic Journey'), who: 'place', pacing: 'balanced', trans: 'fade' },
+    { id: 'dynamic', name: t('Dynamic Cuts'), who: 'people', pacing: 'quick', trans: 'cut' },
+    { id: 'slow', name: t('Slow & Atmospheric'), who: 'place', pacing: 'long', trans: 'fadeblack' }
   ];
 
   // What the choices write, in the words the video model reads (and the app's plan reads back: Performance, Story shots)
@@ -215,7 +215,6 @@
   }
   function isOpen() { var m = document.getElementById('storyboard-modal'); return Boolean(m && !m.classList.contains('hidden')); }
   function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
-  function label(opts, v) { var o = opts.filter(function (x) { return x[0] === v; })[0]; return o ? o[1] : v; }
   function clock(sec) {
     var n = Math.max(0, Math.round(Number(sec) || 0));
     return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
@@ -278,7 +277,7 @@
     if (weather.length) { first = first ? first + ', with ' + list(weather) : 'With ' + list(weather); }
     if (first) { bits.push(first + '.'); }
     if ((b.mood || []).length) {
-      bits.push('The mood is ' + list(b.mood.map(function (m) { return label(MOODS, m).toLowerCase(); })) + '.');
+      bits.push('The mood is ' + list(b.mood) + '.');
     }
     if ((b.things || []).length) { bits.push('In the scene: ' + list(b.things) + '.'); }
     return bits.join(' ');
@@ -582,7 +581,7 @@
       '</div>' +
       '<div class="sb-shot-cam-row"><label>' + esc(t('Camera')) + '</label><div class="anim-chips" data-sb-shot-cam="' + x.i + '">' +
         SHOT_CAMS.map(function (o) {
-          return '<button type="button" class="anim-chip' + (curCam === o[0] || (o[0] === 'away' && curCam === 'story') ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>';
+          return '<button type="button" class="anim-chip' + (curCam === o[0] || (o[0] === 'away' && curCam === 'story') ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(o[1]) + '</button>';
         }).join('') +
       '</div>' +
       (canToggleHold
@@ -671,12 +670,12 @@
   function chips(key, opts, current, many) {
     return '<div class="anim-chips" data-sb-chips="' + key + '"' + (many ? ' data-many="1"' : '') + '>' + opts.map(function (o) {
       var on = many ? (current || []).indexOf(o[0]) >= 0 : current === o[0];
-      return '<button type="button" class="anim-chip' + (on ? ' on' : '') + '" data-v="' + esc(o[0]) + '">' + esc(t(o[1])) + '</button>';
+      return '<button type="button" class="anim-chip' + (on ? ' on' : '') + '" data-v="' + esc(o[0]) + '">' + esc(o[1]) + '</button>';
     }).join('') + '</div>';
   }
 
   function pick(name, html) {
-    return '<div class="sb-pick"><label>' + esc(t(name)) + '</label>' + html + '</div>';
+    return '<div class="sb-pick"><label>' + esc(name) + '</label>' + html + '</div>';
   }
 
   function paint() {
@@ -778,7 +777,7 @@
     var activePresets = isInst ? INST_PRESETS : PRESETS;
     var presetBar = '<div class="sb-presets"><label>' + esc(t('Quick presets')) + '</label><div class="anim-chips">' +
       activePresets.map(function (pr) {
-        return '<button type="button" class="anim-chip" data-sb-preset="' + esc(pr.id) + '">' + esc(t(pr.name)) + '</button>';
+        return '<button type="button" class="anim-chip" data-sb-preset="' + esc(pr.id) + '">' + esc(pr.name) + '</button>';
       }).join('') + '</div><span class="sb-plan-meta" id="sb-plan-meta">' + esc(fmtEta(B.plan.estimate)) + '</span></div>';
 
     var pruneLink = unusedN > 0
@@ -809,9 +808,9 @@
                 esc(t('This may describe another singer picture.')) +
                 ' <button type="button" class="link" id="sb-clear-looks">' + esc(t('Clear Looks')) + '</button></p>'
             : '') +
-          pick('Performance', chips('perf', PERFS, b.perf)) +
-          pick('Expression', chips('expr', EXPRS, b.expr)) +
-          pick('Framing', chips('frame', FRAMES, b.frame)) +
+          pick(t('Performance'), chips('perf', PERFS, b.perf)) +
+          pick(t('Expression'), chips('expr', EXPRS, b.expr)) +
+          pick(t('Framing'), chips('frame', FRAMES, b.frame)) +
         '</div>');
 
     var secs = sections();
@@ -830,14 +829,14 @@
             esc(t('A seaside town at the end of summer, shot on film')) + '"></div>' +
           (s.ltx_treatment ? '<div class="art-field"><label>' + esc(t('The people in it')) + '</label>' +
             '<input type="text" class="sb-line" id="sb-people" maxlength="400" value="' + esc(b.people || '') + '"></div>' : '') +
-          pick('Mood', chips('mood', MOODS, b.mood, true)) +
-          pick('Light', chips('light', LIGHTS, b.light)) +
-          pick('Weather', chips('weather', WEATHER, b.weather, true)) +
-          pick('Things in it', things) +
-          pick('In the scenes', chips('who', isInst ? WHO_INST : WHO, isInst && b.who === 'singer' ? 'place' : b.who)) +
-          (isInst ? '' : pick('Scenes without the singer', chips('cut', CUTS, s.ltx_cutaways || 'some'))) +
-          pick('Pacing', chips('pacing', PACINGS, s.ltx_pacing || 'balanced')) +
-          pick('Transitions', chips('trans', TRANS, s.ltx_transition || 'cut')) +
+          pick(t('Mood'), chips('mood', MOODS, b.mood, true)) +
+          pick(t('Lighting'), chips('light', LIGHTS, b.light)) +
+          pick(t('Weather'), chips('weather', WEATHER, b.weather, true)) +
+          pick(t('Things in it'), things) +
+          pick(t('In the scenes'), chips('who', isInst ? WHO_INST : WHO, isInst && b.who === 'singer' ? 'place' : b.who)) +
+          (isInst ? '' : pick(t('Scenes without the singer'), chips('cut', CUTS, s.ltx_cutaways || 'some'))) +
+          pick(t('Pacing'), chips('pacing', PACINGS, s.ltx_pacing || 'balanced')) +
+          pick(t('Transitions'), chips('trans', TRANS, s.ltx_transition || 'cut')) +
         '</div>' +
       '</div>' +
       '<div class="art-group"><div class="art-group-head">' + esc(t('Storyboard')) + '</div>';
@@ -936,7 +935,7 @@
             '</div>' +
             '<div class="sb-card-fields">' +
               '<div class="anim-chips sb-cams" data-sb-cam="' + i + '">' + CAMS.map(function (o) {
-                return '<button type="button" class="anim-chip' + ((sec.camera || 'auto') === o[0] ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>';
+                return '<button type="button" class="anim-chip' + ((sec.camera || 'auto') === o[0] ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(o[1]) + '</button>';
               }).join('') + '</div>' +
               '<textarea class="sb-card-text" rows="2" maxlength="600" data-sb-text="' + i + '" placeholder="' + esc(ph) + '">' + esc(sec.text) + '</textarea>' +
               '<div class="sb-card-foot">' +

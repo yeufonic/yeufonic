@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "app" / "static"
 LOCALES_DIR = STATIC / "locales"
 PAGES = ["index.html", "logs.html", "guide.html"]
-SCRIPTS = ["app.js", "artwork.js", "jam.js", "refine.js", "themes.js", "rack.js", "pianoroll.js", "visualizer.js", "recorder.js", "sectionedit.js", "windows.js", "logs.html", "guide.html"]
+SCRIPTS = ["app.js", "artwork.js", "jam.js", "refine.js", "themes.js", "rack.js", "pianoroll.js", "visualizer.js", "recorder.js", "sectionedit.js", "windows.js", "animate.js", "storyboard.js", "videoplayer.js", "karaoke-video.js", "logs.html", "guide.html"]
 
 # ------------------------------------------------------------------ the pages
 INLINE = {"b", "strong", "i", "em", "code", "kbd", "br", "a", "small", "sup", "sub", "u", "s", "mark", "abbr"}
@@ -45,7 +45,7 @@ def squash(text: str) -> str:
 
 
 def wordy(text: str) -> bool:
-    return bool(re.search(r"[A-Za-z]{2}", text))
+    return bool(re.search(r"[A-Za-z]{2}|\d{4}s\b", text))      # 1960s: a decade is written another way elsewhere
 
 
 def esc_text(text: str) -> str:
@@ -261,7 +261,8 @@ MSG_KEYS = {"error", "message", "detail", "stage", "label", "note", "hint", "rea
             "consequence", "blocked", "help", "requires_note", "problem", "caveat", "summary"}
 # Keys that hold words only in some modules: a storage area's name, a storage item's title.
 MSG_KEYS_IN = {"storage.py": {"title", "name"}}
-STAGE_CALLS = {"stage", "on_stage", "set_stage"}
+STAGE_CALLS = {"stage", "on_stage", "set_stage", "notice"}
+STAGE_CALLS_2ND = {"_tell", "_notice", "_video_task"}      # (job or take, what it is doing)
 # The language names stay as they are, each in its own language; the MCP server's text is read by an agent.
 NOT_MESSAGES = {"locales.py", "mcp.py"}
 
@@ -347,6 +348,8 @@ def server_strings(app_dir: Path = ROOT / "app") -> list[str]:
                             add(kw.value)
                 if name in STAGE_CALLS and node.args:
                     add(node.args[0])
+                if name in STAGE_CALLS_2ND and len(node.args) > 1:
+                    add(node.args[1])
                 for kw in node.keywords:
                     if kw.arg in keys:
                         add(kw.value)

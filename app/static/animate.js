@@ -8,12 +8,12 @@
 (function () {
   'use strict';
 
-  var t = (window._I18N && window._I18N.t) || function (s, vars) {
+  var t = (window.I18N && window.I18N.t) || function (s, vars) {
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   };
 
-  var tr = (window._I18N && window._I18N.tr) || function (s) { return s; };
-  var tn = (window._I18N && window._I18N.tn) || function (n, one, many) { return t(n === 1 ? one : many, { n: n }); };
+  var tr = (window.I18N && window.I18N.tr) || function (s) { return s; };
+  var tn = (window.I18N && window.I18N.tn) || function (n, one, many) { return (n === 1 ? one : many).replace('{n}', n); };
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -21,25 +21,25 @@
     });
   }
 
-  var FORMATS = [['square', 'Square'], ['vertical', 'Vertical 9:16'], ['landscape', 'Landscape 16:9']];
-  var LTX_QUALITIES = [['draft', 'Quick draft'], ['standard', 'High quality'], ['large', 'Best quality']];
-  var LTX_PACINGS = [['quick', 'Quick cuts'], ['balanced', 'Balanced'], ['long', 'Long takes']];
-  var LTX_CUTAWAYS = [['none', 'None'], ['some', 'Some'], ['many', 'Many'], ['all', 'Only scenes']];
-  var LTX_TRANSITIONS = [['cut', 'Cut'], ['mixed', 'Mixed'], ['fade', 'Dissolve'], ['fadeblack', 'Fade black'],
-    ['fadewhite', 'Flash'], ['smoothleft', 'Wipe'], ['hblur', 'Blur']];
+  var FORMATS = [['square', t('Square')], ['vertical', t('Vertical 9:16')], ['landscape', t('Landscape 16:9')]];
+  var LTX_QUALITIES = [['draft', t('Quick draft')], ['standard', t('High quality')], ['large', t('Best quality')]];
+  var LTX_PACINGS = [['quick', t('Quick cuts')], ['balanced', t('Balanced')], ['long', t('Long takes')]];
+  var LTX_CUTAWAYS = [['none', t('None')], ['some', t('Some')], ['many', t('Many')], ['all', t('Only scenes')]];
+  var LTX_TRANSITIONS = [['cut', t('Cut')], ['mixed', t('Mixed')], ['fade', t('Dissolve')], ['fadeblack', t('Fade black')],
+    ['fadewhite', t('Flash')], ['smoothleft', t('Wipe')], ['hblur', t('Blur')]];
   // Guided's looks (animation.LOOKS has what each one sets)
-  var LOOKS = [['cover', 'Like the cover', 'The world of the picture'], ['performance', 'Performance', 'Mostly the singer'],
-    ['live', 'Live', 'A concert that follows the music'],
-    ['story', 'Story', 'A short film with the singer in it'], ['animation', 'Animation', 'A cartoon, singer and all'],
-    ['anime', 'Anime', 'Big skies, big feelings'], ['storybook', 'Storybook', 'A painted tale'],
-    ['tiny', 'Tiny world', 'Little handmade models'], ['love', 'Love story', 'Two people, from the start'],
-    ['heartbreak', 'Heartbreak', 'Quiet rooms, small things'], ['party', 'House party', 'Friends, mischief, dancing'],
-    ['roadtrip', 'Road trip', 'An old car and odd stops'], ['home', 'Home movies', 'Faded family film'],
-    ['mystery', 'Mystery', 'Black and white, with a twist'], ['dreamy', 'Dreamy', 'Slow, soft and golden'],
-    ['neon', 'Neon city', 'Night, rain, quick cuts'], ['country', 'Open country', 'Wide skies, warm light'],
-    ['sixties', '1960s', 'Psychedelic colour'], ['seventies', '1970s', 'Disco, satin and mirror balls'],
-    ['eighties', '1980s', 'Grunge, flannel and rain'], ['nineties', '1990s', 'Rave, lasers till sunrise'],
-    ['noughties', '2000s', 'Hip-hop, big and shiny']];
+  var LOOKS = [['cover', t('Like the cover'), t('The world of the picture')], ['performance', t('Performance'), t('Mostly the singer')],
+    ['live', t('Live'), t('A concert that follows the music')],
+    ['story', t('Story'), t('A short film with the singer in it')], ['animation', t('Animation'), t('A cartoon, singer and all')],
+    ['anime', t('Anime'), t('Big skies, big feelings')], ['storybook', t('Storybook'), t('A painted tale')],
+    ['tiny', t('Tiny world'), t('Little handmade models')], ['love', t('Love story'), t('Two people, from the start')],
+    ['heartbreak', t('Heartbreak'), t('Quiet rooms, small things')], ['party', t('House party'), t('Friends, mischief, dancing')],
+    ['roadtrip', t('Road trip'), t('An old car and odd stops')], ['home', t('Home movies'), t('Faded family film')],
+    ['mystery', t('Mystery'), t('Black and white, with a twist')], ['dreamy', t('Dreamy'), t('Slow, soft and golden')],
+    ['neon', t('Neon city'), t('Night, rain, quick cuts')], ['country', t('Open country'), t('Wide skies, warm light')],
+    ['sixties', t('1960s'), t('Psychedelic colour')], ['seventies', t('1970s'), t('Disco, satin and mirror balls')],
+    ['eighties', t('1980s'), t('Grunge, flannel and rain')], ['nineties', t('1990s'), t('Rave, lasers till sunrise')],
+    ['noughties', t('2000s'), t('Hip-hop, big and shiny')]];
 
   var A = {
     takeId: null,
@@ -312,7 +312,7 @@
 
   function seg(name, options, current) {
     return '<div class="art-seg-pill compact anim-seg" data-anim-seg="' + name + '">' + options.map(function (o) {
-      return '<button type="button" class="art-seg-btn' + (String(o[0]) === String(current) ? ' active' : '') + '" data-v="' + esc(o[0]) + '">' + esc(t(o[1])) + '</button>';
+      return '<button type="button" class="art-seg-btn' + (String(o[0]) === String(current) ? ' active' : '') + '" data-v="' + esc(o[0]) + '">' + esc(o[1]) + '</button>';
     }).join('') + '</div>';
   }
 
@@ -341,7 +341,8 @@
       var missing = d.ltx_missing || [];
       return '<p class="art-hint anim-error">' + esc(missing.length
         ? t('LTX-2.5 is missing model files in the engine: {files}', { files: missing.join(', ') })
-        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>' + renderVideos();
+        : t('The video model (LTX-2.5) is not installed in the ComfyUI engine.')) + '</p>' +
+        '<p><a class="link" href="/guide#music-videos" target="yue2-guide">' + esc(t('How to set up music videos')) + '</a></p>' + renderVideos();
     }
     html += renderMode();
     if (guided()) { return html + renderGuided(ctx); }
@@ -357,7 +358,7 @@
       '<div class="art-group-head">' + esc(t('Video')) + '</div>' +
       seg('format', FORMATS, A.format);
     html += '<div class="art-field"><label>' + esc(t('Length')) + '</label>' +
-      seg('length', [['full', 'Whole song'], ['clip', 'Clip']], A.length) + '</div>';
+      seg('length', [['full', t('Whole song')], ['clip', t('Clip')]], A.length) + '</div>';
     if (A.length === 'clip') {
       html += '<div class="anim-clip-row">' +
         seg('clip', (d.clip_seconds || [15, 30, 60]).map(function (n) { return [n, n + ' s']; }), A.clipSeconds) +
@@ -428,9 +429,9 @@
 
   function renderOneSinger(q, n) {
     var d = A.data, two = duet(), voice = (d.voices || [])[n], off = A.drawing || q.describe.trim().length < 2 ? ' disabled' : '';
-    var who = [['picture', 'A photo']];
-    if (d.can_draw_portrait) { who.push(['draw', 'Draw someone']); }
-    if (n) { who.push(['same', 'The same singer']); } else { who.push(['cover', 'As on the cover'], ['nobody', 'No one']); }
+    var who = [['picture', t('A photo')]];
+    if (d.can_draw_portrait) { who.push(['draw', t('Draw someone')]); }
+    if (n) { who.push(['same', t('The same singer')]); } else { who.push(['cover', t('As on the cover')], ['nobody', t('No one')]); }
     var head = !two || q.who === 'nobody' ? t('Who is singing?') : voice === 'male' ? t('Who sings the male lines?') : t('Who sings the female lines?');
     var html = '<div class="art-group" data-singer-n="' + n + '"><div class="art-group-head">' + esc(head) + '</div>' + seg(n ? 'quick_who2' : 'quick_who', who, q.who);
     if (q.who === 'picture') {
@@ -469,14 +470,14 @@
       looks.map(function (l) {
         return '<button type="button" class="anim-look' + (q.look === l[0] ? ' on' : '') + '" data-quick-look="' + l[0] + '" aria-pressed="' + (q.look === l[0]) + '">' +
           '<span class="anim-look-art look-' + l[0] + '"' + (l[0] === 'cover' ? ' style="background-image:url(&quot;' + esc(ctx.coverUrl) + '&quot;)"' : '') + '></span>' +
-          '<strong>' + esc(t(l[1])) + '</strong><small>' + esc(t(l[2])) + '</small></button>';
+          '<strong>' + esc(l[1]) + '</strong><small>' + esc(l[2]) + '</small></button>';
       }).join('') + '</div>' +
       (hasStory() && !A.settings.ltx_look
         ? '<button type="button" class="anim-look wide' + (q.look === 'keep' ? ' on' : '') + '" data-quick-look="keep" aria-pressed="' + (q.look === 'keep') + '">' +
           '<strong>' + esc(t('Keep the story I have')) + '</strong><small>' + esc((A.settings.ltx_prompt || '').trim().split('\n')[0].slice(0, 90)) + '</small></button>'
         : '') + '</div>' +
       '<div class="art-group"><div class="art-group-head">' + esc(t('What shape?')) + '</div>' +
-        seg('format', [['landscape', 'Landscape'], ['vertical', 'Vertical'], ['square', 'Square']], A.format) + '</div>';
+        seg('format', [['landscape', t('Landscape')], ['vertical', t('Vertical')], ['square', t('Square')]], A.format) + '</div>';
     return html;
   }
 
@@ -486,7 +487,7 @@
      it has something to show, going back to one changes nothing by itself, and only its own button does.  What was
      set in Full control and still counts is named on every step (renderChanged). */
 
-  var STEPS = [['singer', 'Singer'], ['look', 'Look'], ['story', 'Story'], ['scenes', 'Scenes'], ['video', 'Video']];
+  var STEPS = [['singer', t('Singer')], ['look', t('Look')], ['story', t('Story')], ['scenes', t('Scenes')], ['video', t('Video')]];
 
   function guided() { return !A.more; }
 
@@ -597,8 +598,8 @@
 
   function renderMode() {
     return '<div class="anim-mode-bar"><div class="art-seg-pill compact anim-seg anim-mode" role="group" aria-label="' + esc(t('How to make it')) + '">' +
-      [[false, 'Guided'], [true, 'Full control']].map(function (o) {
-        return '<button type="button" class="art-seg-btn' + (A.more === o[0] ? ' active' : '') + '" data-anim-mode="' + (o[0] ? 'full' : 'guided') + '" aria-pressed="' + (A.more === o[0]) + '">' + esc(t(o[1])) + '</button>';
+      [[false, t('Guided')], [true, t('Full control')]].map(function (o) {
+        return '<button type="button" class="art-seg-btn' + (A.more === o[0] ? ' active' : '') + '" data-anim-mode="' + (o[0] ? 'full' : 'guided') + '" aria-pressed="' + (A.more === o[0]) + '">' + esc(o[1]) + '</button>';
       }).join('') + '</div></div>';
   }
 
@@ -612,7 +613,7 @@
       var why = old ? t('From before your changes') : id === 'scenes' && f.begun ? t('Its scenes are shots now: change them under Video') : '';
       return '<li class="anim-step' + (id === now ? ' now' : '') + (done[id] ? ' done' : '') + (old ? ' old' : '') + '">' +
         '<button type="button" data-anim-step="' + id + '"' + (open ? '' : ' disabled') + (id === now ? ' aria-current="step"' : '') + (why ? ' title="' + esc(why) + '"' : '') + '>' +
-          '<span class="anim-step-n" aria-hidden="true">' + (done[id] && id !== now ? '✓' : i + 1) + '</span>' + esc(t(x[1])) + '</button></li>';
+          '<span class="anim-step-n" aria-hidden="true">' + (done[id] && id !== now ? '✓' : i + 1) + '</span>' + esc(x[1]) + '</button></li>';
     }).join('');
   }
 
@@ -628,7 +629,7 @@
     return look[key] != null ? look[key] : (A.data.defaults || {})[key];
   }
 
-  function named(options, v) { var hit = options.filter(function (o) { return o[0] === v; })[0]; return hit ? t(hit[1]) : String(v); }
+  function named(options, v) { var hit = options.filter(function (o) { return o[0] === v; })[0]; return hit ? hit[1] : String(v); }
 
   // Everything set in Full control or the Storyboard that is not as usual: [key, what to call it]
   function changedList() {
@@ -913,7 +914,7 @@
     }
     html += '<div class="art-field"><label for="anim-ltx-transition">' + esc(t('Between scenes')) + '</label>' +
       '<select id="anim-ltx-transition">' + LTX_TRANSITIONS.map(function (o) {
-        return '<option value="' + o[0] + '"' + ((s.ltx_transition || 'cut') === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>';
+        return '<option value="' + o[0] + '"' + ((s.ltx_transition || 'cut') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
       }).join('') + '</select></div>';
     html += '<details class="anim-advanced"' + (A.advanced ? ' open' : '') + '><summary>' + esc(t('Advanced')) + '</summary>';
     if (!d.is_instrumental) {
@@ -943,10 +944,10 @@
     catch (e) { return ''; }
   }
 
-  var SHAPES = { square: 'Square', vertical: 'Vertical', landscape: 'Landscape' };
+  var SHAPES = { square: t('Square'), vertical: t('Vertical'), landscape: t('Landscape') };
 
   function videoTitle(format, length, seconds) {
-    return t(SHAPES[format] || format || '') + ' · ' + (length === 'clip' ? t('{n} s clip', { n: Math.round(seconds || 0) }) : t('whole song'));
+    return (SHAPES[format] || format || '') + ' · ' + (length === 'clip' ? t('{n} s clip', { n: Math.round(seconds || 0) }) : t('whole song'));
   }
 
   function draftTag() { return ' <span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }

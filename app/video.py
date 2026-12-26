@@ -100,6 +100,11 @@ def _tell(job: dict, stage: str, part: float = 0.0) -> None:
     job["progress"] = round(lo + (hi - lo) * max(0.0, min(1.0, part)), 3)
 
 
+def _notice(job: dict, text: str) -> None:
+    """Something for the person to know, before there is a film to keep it (Film.notice)."""
+    job.setdefault("notices", []).append(text)
+
+
 def _check(job: dict) -> None:
     if job["id"] in jobs.CANCELLED:
         raise RuntimeError("cancelled")
@@ -992,7 +997,8 @@ class Film:
         likeness: dict[str, str] = {}
         for n, i in enumerate(want):
             _check(job)
-            _tell(job, f"Drawing scene {n + 1} of {len(want)}", n / len(want))
+            scene, total = n + 1, len(want)
+            _tell(job, f"Drawing scene {scene} of {total}", n / total)
             part = self.plan[i]
             said = (part.get("shot_text") or part.get("prompt") or "").strip()
             what = self._in_person(said, world)
@@ -1114,8 +1120,13 @@ class Film:
                                         save_latent=f"{token}-s1" if keeps_latent else None, tail_video=tail)
             part["vocal_isolated"] = alone
         job["span"] = job["spans"]["shoot"]
-        doing = "Finishing" if upgrade else "Making"
-        _tell(job, f"{doing} shot {i + 1} of {len(self.plan)}" if len(self.plan) > 1 else f"{doing} the video", n / of)
+        shot, total, far = i + 1, len(self.plan), n / of
+        if total == 1:
+            _tell(job, "Finishing the video" if upgrade else "Making the video", far)
+        elif upgrade:
+            _tell(job, f"Finishing shot {shot} of {total}", far)
+        else:
+            _tell(job, f"Making shot {shot} of {total}", far)
         job.update(parts_done=n, parts=of, active_part=i)
         result = await self._run(graph, n, of)
         await self._keep(i, result, quality, seconds, keeps_latent and not latent)
@@ -1752,6 +1763,7 @@ async def _quick_start(job: dict, take: dict) -> None:
         _tell(job, "Writing the story")
         song = song_of(take)
         cues = [c["cue"] for c in song.cues]
+        looks_own = lambda: bool((treatments.get(settings["ltx_treatment"]) or {}).get("shots"))  # noqa: E731
         try:
             if not (artwork.gemma_ready() or llm.is_external_enabled()):
                 raise LookupError
@@ -1766,15 +1778,18 @@ async def _quick_start(job: dict, take: dict) -> None:
             board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
             settings["ltx_director_cuts"], settings["ltx_on_stage"] = told["director_cuts"], told["on_stage"]
         except LookupError:
-            job.setdefault("notices", []).append("No story was written: that needs the Lyric drafts model or an external LLM. "
-                                                 + ("The scenes are the look's own." if (treatments.get(settings["ltx_treatment"]) or {}).get("shots") else
-                                                 "The scenes follow the cover instead."))
+            if looks_own():
+                _notice(job, "No story was written: that needs the Lyric drafts model or an external LLM. The scenes are the look's own.")
+            else:
+                _notice(job, "No story was written: that needs the Lyric drafts model or an external LLM. The scenes follow the cover instead.")
         except Exception as exc:  # noqa: BLE001
             if _stopped(job, exc):
                 raise
             log.warning("Video of take %s: the story could not be written (%s)", take_id, exc)
-            job.setdefault("notices", []).append("The story could not be written, so the scenes " + (
-                "are the look's own." if (treatments.get(settings["ltx_treatment"]) or {}).get("shots") else "follow the cover instead."))
+            if looks_own():
+                _notice(job, "The story could not be written, so the scenes are the look's own.")
+            else:
+                _notice(job, "The story could not be written, so the scenes follow the cover instead.")
         settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.lines), ltx_hand=False)
         await _free()
     else:
@@ -1880,7 +1895,11 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
     try:
         for n, (label, how) in enumerate(wanted):
             _check(job)
-            _tell(job, f"Drawing the {'two singers' if len(refs) > 1 else 'singer'}, angle {n + 1} of {len(wanted)}", n / len(wanted))
+            angle, total = n + 1, len(wanted)
+            if len(refs) > 1:
+                _tell(job, f"Drawing the two singers, angle {angle} of {total}", n / total)
+            else:
+                _tell(job, f"Drawing the singer, angle {angle} of {total}", n / total)
             png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs, width=w, height=h, seed=seed + n * 17)
             keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:
@@ -1942,7 +1961,8 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
     log.info("Drawing %d scene pictures for take %s with %s", len(todo), take_id, still_painter())
     for n, item in enumerate(todo):
         _check(job)
-        _tell(job, f"Drawing scene {n + 1} of {len(todo)}", n / len(todo))
+        scene, total = n + 1, len(todo)
+        _tell(job, f"Drawing scene {scene} of {total}", n / total)
         cue = str(item["cue"]).strip().lower()
         text = " ".join(str(item.get("text") or "").split())[:520]
         sung = " ".join(str(item.get("words") or "").split())[:180]

@@ -11,7 +11,7 @@
    element used here, and its events.  Its volume is its own to keep. */
 (function () {
   'use strict';
-  var t = (window._I18N && window._I18N.t) || function (s, vars) {
+  var t = (window.I18N && window.I18N.t) || function (s, vars) {
     return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
   };
   var VOLUME_KEY = 'yeufonic-video-volume', IDLE_MS = 2200, SKIP = 5;

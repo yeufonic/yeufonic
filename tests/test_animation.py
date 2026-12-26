@@ -581,7 +581,7 @@ def test_singer_prompts_and_angle_templates_never_invent_hair_or_accessories():
         for full in (False, True):
             for move in range(5):
                 for has_p in (False, True):
-                    p = animation.singer_prompt("Make the perfect sound just right.", "a bald android in worn leather",
+                    p = animation.singer_prompt("Tune the old piano up again.", "a bald android in worn leather",
                                                 move=move, full=full, perf=perf, expr="tender", frame="waist",
                                                 has_portrait=has_p).lower()
                     for word in forbidden:
@@ -756,12 +756,12 @@ def test_organic_rhythm_breaks_ping_pong_supports_holds_and_shuffles_seeds(clien
         {"name": "chorus 2", "start": 108.0},
     ]
     lyrics_pool = [
-        "The grey dust settles slow upon the window pane tonight",
-        "A distant siren whispers through the thinning pale moonlight",
-        "Shadows stretch across the floorboards buried deep",
-        "Rain beats along the cold wet asphalt down the empty street",
-        "I feel this quiet hum beneath my skin begin to rise",
-        "Breathe in my voice before the night can fade away",
+        "The pale rain gathers cold along the harbour wall tonight",
+        "A lonely ferry sounds its horn beneath the fading starlight",
+        "Lanterns swing above the cobbles worn and steep",
+        "Rain runs along the cold wet railings down the empty street",
+        "I hear a gentle tune inside my heart begin to rise",
+        "Come sing with me before the tide can roll away",
     ]
     lines = [
         {"start": i * 6.0 + 0.3, "end": i * 6.0 + 5.4, "text": lyrics_pool[i % len(lyrics_pool)]}
@@ -810,11 +810,11 @@ def test_director_cuts_parser_endpoint_and_two_beat_continuous_auto_direct(clien
     take = make_take(title="Director Cut Test")
     sections = [{"name": "verse 1", "start": 0.0}, {"name": "chorus 1", "start": 24.0}]
     lines = [
-        {"start": 0.5, "end": 5.5, "text": "Grey dust settles upon the window glass"},
-        {"start": 6.5, "end": 11.5, "text": "Shadows stretch across the wooden floorboards"},
+        {"start": 0.5, "end": 5.5, "text": "Pale rain gathers upon the harbour wall"},
+        {"start": 6.5, "end": 11.5, "text": "Lanterns swing above the wooden walkway"},
         {"start": 12.5, "end": 17.5, "text": "Distant neon flickers down the rain-slick road"},
         {"start": 18.5, "end": 23.5, "text": "I whisper softly into the night"},
-        {"start": 24.5, "end": 29.5, "text": "Breathe in the cold metallic air"},
+        {"start": 24.5, "end": 29.5, "text": "Come out in the cold salty air"},
         {"start": 30.5, "end": 35.5, "text": "Steam rises from the harbour pier at dawn"},
     ]
 
