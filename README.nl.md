@@ -35,6 +35,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">Bekijk de rondleiding van vier minuten langs alle functies op YouTube (1440p)</a> — alle muziek in de video is lokaal in Yeufonic gemaakt.</sub>
 </p>
 
+<p align="center">⭐ <b>Bevalt Yeufonic?</b> <a href="https://github.com/yeufonic/yeufonic">Geef het een ster op GitHub</a>: zo vinden anderen het ook.</p>
+
 ---
 
 > Deze pagina is een machinevertaling van de [Engelse README](README.md). De handleiding is in het Nederlands beschikbaar in de app (Menu → Handleiding) en hier: **[handleiding in het Nederlands](app/static/guides/nl-NL.md)**. De schermafbeeldingen tonen de app in het Engels.

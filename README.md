@@ -35,6 +35,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">Watch the 4-minute feature tour on YouTube (1440p)</a> — all music in the video was created locally in Yeufonic.</sub>
 </p>
 
+<p align="center">⭐ <b>Enjoying Yeufonic?</b> <a href="https://github.com/yeufonic/yeufonic">Star it on GitHub</a>: it helps other people find it.</p>
+
 ---
 
 A web interface for [YuE2](https://github.com/multimodal-art-projection/YuE), the open music

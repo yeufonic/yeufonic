@@ -35,6 +35,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">Assista ao tour de 4 minutos por todos os recursos no YouTube (1440p)</a> — toda a música do vídeo foi criada localmente no Yeufonic.</sub>
 </p>
 
+<p align="center">⭐ <b>Gostando do Yeufonic?</b> <a href="https://github.com/yeufonic/yeufonic">Dê uma estrela no GitHub</a>: isso ajuda outras pessoas a encontrá-lo.</p>
+
 ---
 
 > Esta página é uma tradução automática do [README em inglês](README.md). O guia está disponível em português no app (Menu → Guia) e aqui: **[guia em português](app/static/guides/pt-BR.md)** ([Portugal](app/static/guides/pt-PT.md)). As capturas de tela mostram o app em inglês.

@@ -19453,6 +19453,14 @@ function wireLogs() {
   // The guide opens in its own tab, so this page stays, and so would the menu.
   var guideLink = $('menu-guide');
   if (guideLink) { guideLink.addEventListener('click', closeBrandMenu); }
+  var starLink = $('menu-star');
+  if (starLink) {
+    starLink.addEventListener('click', function (event) {
+      event.preventDefault();
+      closeBrandMenu();
+      openExternal(starLink.href);      // the person's own browser, where they are signed in
+    });
+  }
   var closeBtn = $('logs-close');
   if (closeBtn) { closeBtn.addEventListener('click', closeLogsModal); }
   // The log panel floats above every window, so Escape closes it first and nothing under it: caught on the

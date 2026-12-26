@@ -35,6 +35,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">YouTube で 4 分間の機能紹介を見る (1440p)</a> — 動画の音楽はすべて Yeufonic でローカルに作りました。</sub>
 </p>
 
+<p align="center">⭐ <b>Yeufonic を気に入っていただけたら、</b><a href="https://github.com/yeufonic/yeufonic">GitHub でスターを付けてください</a>。ほかの人が見つけやすくなります。</p>
+
 ---
 
 > このページは[英語の README](README.md) の機械翻訳です。ガイドは日本語でアプリ内（メニュー → ガイド）と、ここで読めます: **[日本語のガイド](app/static/guides/ja-JP.md)**。スクリーンショットは英語表示のアプリです。

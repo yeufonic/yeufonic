@@ -35,6 +35,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">在 YouTube 上观看 4 分钟的功能导览（1440p）</a>——视频中的所有音乐都是在 Yeufonic 中本地生成的。</sub>
 </p>
 
+<p align="center">⭐ <b>喜欢 Yeufonic 吗？</b><a href="https://github.com/yeufonic/yeufonic">在 GitHub 上给它加个星标</a>，帮助更多人发现它。</p>
+
 ---
 
 > 本页是[英文 README](README.md) 的机器翻译。指南在应用内有简体中文版（菜单 → 指南），也可以在这里阅读：**[简体中文指南](app/static/guides/zh-CN.md)**。截图显示的是英文界面。

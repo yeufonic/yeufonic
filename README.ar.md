@@ -35,6 +35,8 @@
   <sub dir="rtl"><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">شاهد جولة الميزات في 4 دقائق على YouTube ‏(1440p)</a>، وكل الموسيقى في الفيديو صُنعت محلياً في Yeufonic.</sub>
 </p>
 
+<p align="center" dir="rtl">⭐ <b>هل أعجبك Yeufonic؟</b> <a href="https://github.com/yeufonic/yeufonic">امنحه نجمة على GitHub</a>، فذلك يساعد الآخرين على العثور عليه.</p>
+
 ---
 
 > هذه الصفحة ترجمة آلية لـ [README الإنجليزي](README.md). الدليل متاح بالعربية داخل التطبيق (القائمة ← الدليل) وهنا: **[الدليل بالعربية](app/static/guides/ar.md)**. تعرض لقطات الشاشة التطبيق بالإنجليزية.

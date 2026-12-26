@@ -37,6 +37,8 @@
   <sub><a href="https://www.youtube.com/watch?v=Q9knHkpo5Co">在 YouTube 上觀看四分鐘功能導覽（1440p）</a> — 影片中所有音樂都是在 Yeufonic 中於本機製作的。</sub>
 </p>
 
+<p align="center">⭐ <b>喜歡 Yeufonic 嗎？</b><a href="https://github.com/yeufonic/yeufonic">在 GitHub 上給它加個星號</a>，幫助更多人發現它。</p>
+
 ---
 
 > 本頁是[英文 README](README.md) 的機器翻譯。指南在應用程式中有繁體中文版（選單 → 指南），也可在這裡閱讀：**[繁體中文指南](app/static/guides/zh-TW.md)**。螢幕截圖顯示的是英文介面。
