@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-ko.svg" alt="프롬프트로 노래를 · 내 녹음을 커버 · 연주곡 · 스타일 LoRA: 직접 학습하거나 가져오기 · 목소리: 직접 학습하거나 가져오기 · 스템과 마스터링"><br>
   <img src="docs/readme/chip-engines-ko.svg" alt="두 가지 엔진: ComfyUI 또는 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ko.svg" alt="yeufonic.com의 예제"></a><br>
-  <a href="app/static/guides/ko-KR.md#jam"><img src="docs/readme/chip-jam-ko.svg" alt="Jam: 테이크에 다른 스타일이나 목소리를 시험하고 즉시 전환"></a><a href="app/static/guides/ko-KR.md#vocal-harmony"><img src="docs/readme/chip-harmony-ko.svg" alt="하모니: 보컬이 있는 테이크에 최대 6개의 레이어드 하모니 추가"></a><br>
+  <a href="app/static/guides/ko-KR.md#jam-jam"><img src="docs/readme/chip-jam-ko.svg" alt="Jam: 테이크에 다른 스타일이나 목소리를 시험하고 즉시 전환"></a><a href="app/static/guides/ko-KR.md#%EB%B3%B4%EC%BB%AC-%ED%95%98%EB%AA%A8%EB%8B%88-vocal-harmony"><img src="docs/readme/chip-harmony-ko.svg" alt="하모니: 보컬이 있는 테이크에 최대 6개의 레이어드 하모니 추가"></a><br>
   <a href="app/static/guides/ko-KR.md#%EB%85%B8%EB%9E%98%EB%B0%A9-%EB%B0%98%EC%A3%BC-%ED%8A%B8%EB%9E%99-%EC%8B%A4%ED%97%98%EC%A0%81-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-ko.svg" alt="노래방: 리드 보컬을 빼고 화면의 가사를 보며 따라 부르기"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-ko.svg" alt="뮤직비디오: 가수가 테이크를 부르고 장면이 이야기를 들려줌"></a>
 </p>
 
@@ -55,7 +55,7 @@
 - **스타일 LoRA:** 공개된 것을 쓰거나, ComfyUI 엔진이라면 노래 폴더로 직접 학습합니다.
 - **녹음한 목소리:** 내 노래나 코퍼스 가수의 목소리를 학습해 어떤 테이크든 그 목소리로 부르게 합니다(Docker와 Windows). [녹음한 목소리](#recorded-voices)를 보세요.
 - **Jam:** 음악을 멈추지 않고 테이크를 새롭게 돌려 보세요. 사운드, 분위기, 템포, 가수를 바꾸고, 노래의 멜로디와 코드를 유지하는 짧은 패스를 굴려 보고, 마음에 드는 것을 남깁니다. [Jam](#jam)을 보세요.
-- **다듬기:** 신경망 렌더가 남길 수 있는 아티팩트(삑 소리, 휘파람 소리, 유리 같은 반짝임, 히스)를 어느 테이크에서든 걷어 내고, 원본, 다듬은 테이크, 걷어 낸 소리를 스펙트로그램과 설정 변경을 바로 따라가는 루프로 비교하세요. [다듬기](app/static/guides/ko-KR.md#refine)를 참고하세요.
+- **다듬기:** 신경망 렌더가 남길 수 있는 아티팩트(삑 소리, 휘파람 소리, 유리 같은 반짝임, 히스)를 어느 테이크에서든 걷어 내고, 원본, 다듬은 테이크, 걷어 낸 소리를 스펙트로그램과 설정 변경을 바로 따라가는 루프로 비교하세요. [다듬기](app/static/guides/ko-KR.md#%EB%8B%A4%EB%93%AC%EA%B8%B0-refine)를 참고하세요.
 - **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **오디오에 동기화**(MMS-FA + uroman)로 1,130개 이상의 언어에서 가사를 보컬 파형에 직접 강제 정렬하고, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#%EB%85%B8%EB%9E%98%EB%B0%A9-%EB%B0%98%EC%A3%BC-%ED%8A%B8%EB%9E%99-%EC%8B%A4%ED%97%98%EC%A0%81-karaoke-backing-tracks-experimental)을 참고하세요.
 - **가사:** 한 문장으로 초안을 쓰거나, 녹음에서 받아 적습니다.
 - **듀엣:** 가사의 어느 줄이든 남성, 여성 또는 둘 다를 지정하면, 그 목소리가 부르는 곳에 멜로디가 놓입니다.
@@ -63,7 +63,7 @@
 - **언어:** 앱과 사용자 가이드가 열다섯 개 언어로 기계 번역되어 있습니다: 영어(미국, 영국), 중국어 간체와 번체, 일본어, 한국어, 독일어, 네덜란드어, 프랑스어, 이탈리아어, 러시아어, 스페인어(스페인, 라틴 아메리카), 포르투갈어(브라질, 포르투갈).
 - **빈티지 마스터링 랙:** **마스터** 및 **보컬** 버스(실시간 보컬/반주 볼륨 밸런스와 솔로, 보관된 녹음 목소리 파트 또는 분리된 스템 자동 재사용), 1073 스타일 EQ, 실시간 스펙트럼 위의 7밴드 파라메트릭 이퀄라이저, 76-LN 컴프레서, **501 Chorus Echo**(Sound-on-Sound와 BPM Sync를 지원하는 멀티헤드 테이프 딜레이, BBD 스테레오 코러스, 3스프링 탱크 리버브), 스테레오 이미저, **480L 마스터링 리버브**, 진공관의 따뜻함을 더하는 670 리미터를 갖춘 스큐어모픽 채널 스트립.
 - **3D 공간:** 마스터링 랙의 모듈 하나로, 믹스에서 또는 스템별로 테이크를 헤드폰 속 내 주위에 배치하고, 헤드폰용으로 또는 서라운드 스피커용 5.1(FLAC 또는 AC-3)로 저장합니다.
-- **MCP 서버(기본값은 꺼짐):** Claude Code 같은 AI 에이전트에게 내 말로 노래, 커버, 연주곡을 만들게 하고, 녹음한 목소리로 부르게 하고, 보컬 하모니를 더하고, 다른 방식으로 시도하고, Jam을 하고, 그림을 붙이고, 재생목록으로 모으고, 라이브러리를 정리하게 하세요. [AI 에이전트에서 Yeufonic 사용하기](app/static/guides/ko-KR.md#using-yeufonic-from-an-ai-agent-mcp)를 보세요.
+- **MCP 서버(기본값은 꺼짐):** Claude Code 같은 AI 에이전트에게 내 말로 노래, 커버, 연주곡을 만들게 하고, 녹음한 목소리로 부르게 하고, 보컬 하모니를 더하고, 다른 방식으로 시도하고, Jam을 하고, 그림을 붙이고, 재생목록으로 모으고, 라이브러리를 정리하게 하세요. [AI 에이전트에서 Yeufonic 사용하기](app/static/guides/ko-KR.md#ai-%EC%97%90%EC%9D%B4%EC%A0%84%ED%8A%B8%EC%97%90%EC%84%9C-yeufonic-%EC%93%B0%EA%B8%B0-mcp-using-yeufonic-from-an-ai-agent-mcp)를 보세요.
 - **스템:** 어떤 테이크든 기본 Demucs 또는 선택적 **RoFormer**(BS-RoFormer 및 코러스를 유지하는 Mel-Band RoFormer Karaoke)를 사용해 보컬, 드럼, 베이스 등으로, 또는 보컬과 반주 트랙으로 나누고 `instruments` 스템을 바로 노래방 테이크로 전환할 수 있습니다.
 - **DAW용:** 테이크를 오디오, 스템, MIDI, 악보, 코드 차트가 든 zip 하나로 저장합니다.
 - **라이브러리:** 공간, 별표, 그리고 다시 만들 수 있도록 보관되는 모든 테이크의 설정.
@@ -299,7 +299,7 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-자세한 내용은 [사용자 가이드](app/static/guides/ko-KR.md#jam)에 있습니다.
+자세한 내용은 [사용자 가이드](app/static/guides/ko-KR.md#jam-jam)에 있습니다.
 
 <a id="music-videos"></a>
 ## 뮤직비디오
@@ -308,7 +308,7 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 
 ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아갈 것이지만 렌더링이 훨씬 느릴 수 있습니다.
 
-동영상 모델은 Lightricks의 LTX-2.5로, 원할 때만 내려받는 40 GB이며 설치 프로그램이 추가합니다. Windows에서는 **Music videos (LTX-2.5)** 항목을 체크하고, Linux에서는 `yeufonic setup`에서 고르고, Docker에서는 `sh scripts/fetch-models.sh --videos` 명령을 실행하세요. 그 방법과 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#music-videos).
+동영상 모델은 Lightricks의 LTX-2.5로, 원할 때만 내려받는 40 GB이며 설치 프로그램이 추가합니다. Windows에서는 **Music videos (LTX-2.5)** 항목을 체크하고, Linux에서는 `yeufonic setup`에서 고르고, Docker에서는 `sh scripts/fetch-models.sh --videos` 명령을 실행하세요. 그 방법과 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#%EB%AE%A4%EC%A7%81%EB%B9%84%EB%94%94%EC%98%A4-music-videos).
 
 <a id="style-loras"></a>
 ## 스타일 LoRA
@@ -335,7 +335,7 @@ LoRA** 목록에 나타납니다. **다운로드**로 다른 사람에게
   같아집니다: 첫 줄은 이름, 그다음 `Trigger:` 줄, 그다음
   설명.
 
-자세한 내용은 [사용자 가이드](app/static/guides/ko-KR.md#style-loras)에 있으며, Yeufonic으로 가져올 수 있는
+자세한 내용은 [사용자 가이드](app/static/guides/ko-KR.md#%EC%8A%A4%ED%83%80%EC%9D%BC-lora-style-loras)에 있으며, Yeufonic으로 가져올 수 있는
 서드파티 LoRA 링크도 있습니다.
 
 <a id="recorded-voices"></a>
@@ -421,13 +421,13 @@ LoRA는 스타일 LoRA 목록에 나타나고, 학습에 쓴 노래마다 스타
 
 LoRA가 멜로디를 쓰는 설명으로 만드는 노래에서 가장 큰 효과를 냅니다. 보통 플래너와 사운드를
 약 0.70까지 올렸을 때 가장 잘 작동하지만, 실험해서 최적점을 찾고 LoRA의 기본값으로 저장하세요. 커버에서는 녹음이 멜로디를 정하므로
-사운드를 0.50 가까이에 둘 수 있습니다. [사용자 가이드](app/static/guides/ko-KR.md#corpora-and-training-a-lora)가
+사운드를 0.50 가까이에 둘 수 있습니다. [사용자 가이드](app/static/guides/ko-KR.md#%EC%BD%94%ED%8D%BC%EC%8A%A4%EC%99%80-lora-%ED%95%99%EC%8A%B5-corpora-and-training-a-lora)가
 전 과정을 안내합니다.
 
 코퍼스에서 분석된 모든 노래는 바로 커버할 수 있습니다: 녹음 목록에서 고르고,
 LoRA를 고르고, 렌더링하면 되며, 채보나 가사 추출을 기다릴 필요가 없습니다. 스타일은 그 노래를
 학습할 때 쓴 스타일로 채워집니다.
-[코퍼스의 노래 커버하기](app/static/guides/ko-KR.md#covering-a-song-from-a-corpus)를 보세요.
+[코퍼스의 노래 커버하기](app/static/guides/ko-KR.md#%EC%BD%94%ED%8D%BC%EC%8A%A4%EC%9D%98-%EB%85%B8%EB%9E%98-%EC%BB%A4%EB%B2%84%ED%95%98%EA%B8%B0-covering-a-song-from-a-corpus)를 보세요.
 
 권장하는 최고 품질(BF16) 모델로 학습하려면 GPU 메모리가 약 12.5 GB 필요하며, 대부분은
 노래를 준비하는 동안 쓰입니다(메모리 절약형 INT8 모델은 약 6 GB로 학습). 학습 창은
@@ -860,7 +860,7 @@ LLM과 API를 다이어그램과 함께 — 는 **[docs/ARCHITECTURE.md](docs/AR
 | 테마 | 스튜디오(따뜻하고 어두운 기본값), 어둡게, 밝게, 컴퓨터 설정 따르기(시스템에 따라 어둡게 또는 밝게), 고대비 |
 | UI 스타일 | 스튜디오 슬레이트(기본값): 편집기의 세 열이 각자 고유한 색을 가지며, 코퍼스와 목소리가 필터 상자가 있는 카드로 표시되고, 각 코퍼스에 포함된 노래를 나타내는 막대와 각 목소리의 출처 표시가 있습니다. 클래식은 이전 모습을 유지합니다. 어느 쪽이든 모든 테마와 어울립니다 |
 | 노멀라이즈 목표 | 노멀라이즈한 테이크를 얼마나 크게 만들지: −16, −14(기본값), −11 LUFS |
-| MCP 서버 | 기본값은 꺼짐. 켜면 이 컴퓨터의 AI 에이전트가 Yeufonic을 쓸 수 있습니다: [AI 에이전트에서 Yeufonic 사용하기](app/static/guides/ko-KR.md#using-yeufonic-from-an-ai-agent-mcp)를 보세요 |
+| MCP 서버 | 기본값은 꺼짐. 켜면 이 컴퓨터의 AI 에이전트가 Yeufonic을 쓸 수 있습니다: [AI 에이전트에서 Yeufonic 사용하기](app/static/guides/ko-KR.md#ai-%EC%97%90%EC%9D%B4%EC%A0%84%ED%8A%B8%EC%97%90%EC%84%9C-yeufonic-%EC%93%B0%EA%B8%B0-mcp-using-yeufonic-from-an-ai-agent-mcp)를 보세요 |
 | 스템 분리 모델 | 실행이 어느 모델로 시작할지 |
 | 스템과 가사에 GPU 사용 | 기본값은 켜짐. 엔진에 Demucs와 Whisper가 있으면 보컬 분리와 가사 듣기를 엔진의 GPU에서 렌더링과 나란히 대기열로 실행합니다. 꺼져 있거나 LoRA가 학습 중이면 CPU가 합니다. yue2.cpp에서는 항상 CPU가 합니다 |
 | 스템 저장 폴더 | 스템을 쓰는 곳. 데이터 폴더 안에 있어야 합니다 |

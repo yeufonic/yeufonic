@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-ja.svg" alt="プロンプトから曲を · 自分の録音をカバー · インスト · スタイル LoRA: 自分で学習またはインポート · 声: 自分で学習またはインポート · ステムとマスタリング"><br>
   <img src="docs/readme/chip-engines-ja.svg" alt="2つのエンジン: ComfyUI と yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ja.svg" alt="yeufonic.com のサンプル"></a><br>
-  <a href="app/static/guides/ja-JP.md#jam"><img src="docs/readme/chip-jam-ja.svg" alt="Jam: テイクで別のスタイルや歌声を試し、すぐに切り替え"></a><a href="app/static/guides/ja-JP.md#vocal-harmony"><img src="docs/readme/chip-harmony-ja.svg" alt="ハーモニー: 歌入りのテイクに最大 6 声の重ねたハーモニーを追加"></a><br>
+  <a href="app/static/guides/ja-JP.md#jam-jam"><img src="docs/readme/chip-jam-ja.svg" alt="Jam: テイクで別のスタイルや歌声を試し、すぐに切り替え"></a><a href="app/static/guides/ja-JP.md#%E3%83%9C%E3%83%BC%E3%82%AB%E3%83%AB%E3%83%8F%E3%83%BC%E3%83%A2%E3%83%8B%E3%83%BC-vocal-harmony"><img src="docs/readme/chip-harmony-ja.svg" alt="ハーモニー: 歌入りのテイクに最大 6 声の重ねたハーモニーを追加"></a><br>
   <a href="app/static/guides/ja-JP.md#%E3%82%AB%E3%83%A9%E3%82%AA%E3%82%B1%E4%BC%B4%E5%A5%8F%E5%AE%9F%E9%A8%93%E7%9A%84-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-ja.svg" alt="カラオケ: リードボーカルを消して、画面の歌詞を見ながら歌う"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-ja.svg" alt="ミュージックビデオ: 歌手がテイクを歌い、シーンが物語を語る"></a>
 </p>
 
@@ -55,7 +55,7 @@ Web インターフェースです。プロンプトから曲を書いたり、�
 - **スタイル LoRA:** 公開されているものを使うか、ComfyUI エンジンなら曲のフォルダーから自分で学習できます。
 - **録音した声:** 自分の歌やコーパスの歌手から声を学習し、どのテイクでもその声で歌わせます（Docker と Windows）。[録音した声](#recorded-voices)を参照してください。
 - **Jam:** 音楽を止めずにテイクに別のひねりを加えます。サウンド、ムード、テンポ、歌い手を変え、曲のメロディとコードを保ったまま短いパスを生成し、気に入ったものを残せます。[Jam](#jam) を参照してください。
-- **リファイン:** ニューラルなレンダーが残すことのあるアーティファクト（きしみ、口笛のような音、ガラスのようなきらつき、ヒス）をどのテイクからも取り除き、オリジナル、リファインしたテイク、取り除いた音を、スペクトログラムと設定の変更にすぐ追従するループで聞き比べます。[リファイン](app/static/guides/ja-JP.md#refine)を参照。
+- **リファイン:** ニューラルなレンダーが残すことのあるアーティファクト（きしみ、口笛のような音、ガラスのようなきらつき、ヒス）をどのテイクからも取り除き、オリジナル、リファインしたテイク、取り除いた音を、スペクトログラムと設定の変更にすぐ追従するループで聞き比べます。[リファイン](app/static/guides/ja-JP.md#%E3%83%AA%E3%83%95%E3%82%A1%E3%82%A4%E3%83%B3-refine)を参照。
 - **カラオケ（実験的）:** リードボーカルなしのカバー伴奏を生成するか、分離した `instruments` ステムをカラオケテイクに昇格でき、ライブラリで個別に絞り込み、**音声に同期**（MMS-FA + uroman）で 1,130 以上の言語の歌詞をボーカル波形へ直接強制アライメントし、**カラオケ**ビジュアライザー（ホバー時にミキシングコンソール風のバランスフェーダーが現れる任意の**ガイドボーカル**付き）で一緒に歌え、カスタム背景・曲名・カウントダウン付きの同期**カラオケ MP4 動画**も書き出せます。[カラオケ伴奏](app/static/guides/ja-JP.md#%E3%82%AB%E3%83%A9%E3%82%AA%E3%82%B1%E4%BC%B4%E5%A5%8F%E5%AE%9F%E9%A8%93%E7%9A%84-karaoke-backing-tracks-experimental)を参照。
 - **歌詞:** 1 文から下書きを作るか、録音から聞き取ります。
 - **デュエット:** 歌詞のどの行にも男性、女性、または両方を指定でき、その声が歌うところにメロディが置かれます。
@@ -63,7 +63,7 @@ Web インターフェースです。プロンプトから曲を書いたり、�
 - **言語:** アプリとユーザーガイドは 15 の言語に機械翻訳されています: 英語（米国と英国）、簡体字と繁体字の中国語、日本語、韓国語、ドイツ語、オランダ語、フランス語、イタリア語、ロシア語、スペイン語（スペインとラテンアメリカ）、ポルトガル語（ブラジルとポルトガル）。
 - **ヴィンテージ・マスタリングラック:** **マスター**と**ボーカル**のバス（ボーカルと伴奏のリアルタイム音量バランス調整やソロ、録音ボイスで残した前後半パートや分離ステムの自動再利用）、1073 風の EQ、ライブスペクトラム上の 7 バンド・パラメトリック EQ、76-LN コンプレッサー、**501 Chorus Echo**（Sound-on-Sound と BPM Sync 対応のマルチヘッド・テープディレイ、BBD ステレオコーラス、3 スプリング・タンクリバーブ）、ステレオイメージャー、**480L マスタリングリバーブ**、真空管の温かみを加える 670 リミッターを備えた、スキューモーフィックなチャンネルストリップ。
 - **3D 空間:** マスタリングラックのモジュールの 1 つで、テイクをミックス全体から、またはステムごとにヘッドホン上で自分の周りに配置し、ヘッドホン用として、またはサラウンドスピーカー用の 5.1（FLAC または AC-3）として保存します。
-- **MCP サーバー（既定ではオフ）:** Claude Code などの AI エージェントに、自分の言葉で頼むだけで、曲・カバー・インストを作らせたり、録音した声で歌わせたり、ボーカルハーモニーを加えたり、別のやり方で試したり、Jam したり、画像を付けたり、プレイリストにまとめたり、ライブラリを整理したりさせられます。[AI エージェントから Yeufonic を使う](app/static/guides/ja-JP.md#using-yeufonic-from-an-ai-agent-mcp)を参照してください。
+- **MCP サーバー（既定ではオフ）:** Claude Code などの AI エージェントに、自分の言葉で頼むだけで、曲・カバー・インストを作らせたり、録音した声で歌わせたり、ボーカルハーモニーを加えたり、別のやり方で試したり、Jam したり、画像を付けたり、プレイリストにまとめたり、ライブラリを整理したりさせられます。[AI エージェントから Yeufonic を使う](app/static/guides/ja-JP.md#ai-%E3%82%A8%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%83%88%E3%81%8B%E3%82%89-yeufonic-%E3%82%92%E4%BD%BF%E3%81%86mcp-using-yeufonic-from-an-ai-agent-mcp)を参照してください。
 - **ステム:** どのテイクもボーカル、ドラム、ベースなどに分けるか、ボーカルと伴奏トラックに分けます。定番の Demucs または任意の **RoFormer**（BS-RoFormer とコーラスを残す Mel-Band RoFormer Karaoke）を選べ、`instruments` ステムをそのままカラオケテイクに昇格できます。
 - **DAW 向け:** テイクを、音声、ステム、MIDI、楽譜、コード表をまとめた 1 つの ZIP として保存します。
 - **ライブラリ:** スペース、スター、そして各テイクの設定を残すので、もう一度作り直せます。
@@ -300,7 +300,7 @@ Jam は、すでにある曲の別のテイクを、音楽を止めずに試す�
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-詳しくは[ユーザーガイド](app/static/guides/ja-JP.md#jam)にあります。
+詳しくは[ユーザーガイド](app/static/guides/ja-JP.md#jam-jam)にあります。
 
 <a id="music-videos"></a>
 ## ミュージックビデオ
@@ -309,7 +309,7 @@ Jam は、すでにある曲の別のテイクを、音楽を止めずに試す�
 
 ComfyUI エンジンと NVIDIA のグラフィックカードが必要で、Windows、Linux、Docker で動きます。ディスクの空きは約 60 GB 必要です。ビデオメモリ 16 GB の RTX 4070 Ti SUPER と RAM 64 GB の PC で確認しています。動画モデルはそのカードのメモリより大きいため、ComfyUI は一部を PC の RAM に置きます。より小さなカードでも動くはずですが、レンダリングはずっと遅くなると考えてください。
 
-動画モデルは Lightricks の LTX-2.5 です。40 GB の任意のダウンロードで、インストーラーが追加します。Windows では **Music videos (LTX-2.5)** にチェックを入れ、Linux では `yeufonic setup` で選び、Docker では `sh scripts/fetch-models.sh --videos` を実行します。その手順と、はじめての動画の作り方はガイドにあります：[ミュージックビデオ](app/static/guides/ja-JP.md#music-videos)。
+動画モデルは Lightricks の LTX-2.5 です。40 GB の任意のダウンロードで、インストーラーが追加します。Windows では **Music videos (LTX-2.5)** にチェックを入れ、Linux では `yeufonic setup` で選び、Docker では `sh scripts/fetch-models.sh --videos` を実行します。その手順と、はじめての動画の作り方はガイドにあります：[ミュージックビデオ](app/static/guides/ja-JP.md#%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%83%83%E3%82%AF%E3%83%93%E3%83%87%E3%82%AA-music-videos)。
 
 <a id="style-loras"></a>
 ## スタイル LoRA
@@ -336,7 +336,7 @@ LoRA** の一覧に、3 つのモードすべてで現れます。**ダウンロ
   横に `.txt` を置けば同じものが付きます。1 行目に名前、`Trigger:` の行、そのあとに
   説明を書きます。
 
-詳しくは[ユーザーガイド](app/static/guides/ja-JP.md#style-loras)にあり、Yeufonic にインポートできる他の作者の LoRA への
+詳しくは[ユーザーガイド](app/static/guides/ja-JP.md#%E3%82%B9%E3%82%BF%E3%82%A4%E3%83%AB-lora-style-loras)にあり、Yeufonic にインポートできる他の作者の LoRA への
 リンクもあります。
 
 <a id="recorded-voices"></a>
@@ -422,13 +422,13 @@ LoRA はスタイル LoRA の一覧に、学習元の曲ごとのスタイルチ
 
 いちばん効くのはプロンプトから作る曲で、そこでは LoRA がメロディを書きます。たいていはプランナーとサウンドを
 0.70 くらいまで上げるとよく効きますが、試してちょうどよいところを見つけ、その LoRA の既定値として保存してください。カバーでは録音がメロディを決めるので、
-サウンドは 0.50 近くにしておいてもかまいません。手順は[ユーザーガイド](app/static/guides/ja-JP.md#corpora-and-training-a-lora)で
+サウンドは 0.50 近くにしておいてもかまいません。手順は[ユーザーガイド](app/static/guides/ja-JP.md#%E3%82%B3%E3%83%BC%E3%83%91%E3%82%B9%E3%81%A8-lora-%E3%81%AE%E5%AD%A6%E7%BF%92-corpora-and-training-a-lora)で
 順に説明しています。
 
 コーパスの分析済みの曲は、どれもすぐにカバーできます。録音の一覧から選び、
 LoRA を選んでレンダリングするだけで、採譜や歌詞の抽出を待つ必要はありません。スタイルには、
 その曲を学習したときのものが入ります。
-[コーパスの曲をカバーする](app/static/guides/ja-JP.md#covering-a-song-from-a-corpus)を参照してください。
+[コーパスの曲をカバーする](app/static/guides/ja-JP.md#%E3%82%B3%E3%83%BC%E3%83%91%E3%82%B9%E3%81%AE%E6%9B%B2%E3%82%92%E3%82%AB%E3%83%90%E3%83%BC%E3%81%99%E3%82%8B-covering-a-song-from-a-corpus)を参照してください。
 
 推奨のフル品質（BF16）モデルで学習するには約 12.5 GB の GPU メモリが必要で、その大半は
 曲を準備するあいだに使います（省メモリの INT8 モデルなら約 6 GB で学習できます）。空きが足りないと、学習ウィンドウが
@@ -861,7 +861,7 @@ LLM と API）は、図と一緒に **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 | テーマ | スタジオ（温かみのあるダーク、既定）、ダーク、ライト、コンピューターに合わせる（システムに合わせてダークかライト）、ハイコントラスト |
 | UI スタイル | スタジオ・スレート（既定）: エディターの 3 列がそれぞれ独自の色になり、コーパスとボイスはフィルター欄付きのカードで表示され、各コーパスに含まれる曲のバーと、各声の出どころが示されます。クラシックは以前の見た目です。どちらもどのテーマとも組み合わせられます |
 | ノーマライズ先 | ノーマライズしたテイクの音量: −16、−14（既定）、−11 LUFS |
-| MCP サーバー | 既定ではオフ。オンにすると、このコンピューター上の AI エージェントが Yeufonic を使えます: [AI エージェントから Yeufonic を使う](app/static/guides/ja-JP.md#using-yeufonic-from-an-ai-agent-mcp)を参照 |
+| MCP サーバー | 既定ではオフ。オンにすると、このコンピューター上の AI エージェントが Yeufonic を使えます: [AI エージェントから Yeufonic を使う](app/static/guides/ja-JP.md#ai-%E3%82%A8%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%83%88%E3%81%8B%E3%82%89-yeufonic-%E3%82%92%E4%BD%BF%E3%81%86mcp-using-yeufonic-from-an-ai-agent-mcp)を参照 |
 | ステム分離モデル | 分離を始めるときのモデル |
 | ステムと歌詞に GPU を使う | 既定でオン。エンジンに Demucs と Whisper があれば、ボーカルの分離と歌詞の聞き取りをエンジンの GPU で、レンダリングと同じキューで行います。オフのとき、または LoRA の学習中は CPU が行います。yue2.cpp では常に CPU が行います |
 | ステムの保存フォルダー | ステムを書き出す場所。データフォルダーの中である必要があります |

@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-zh-CN.svg" alt="从提示词写歌 · 翻唱你的录音 · 纯音乐 · 风格 LoRA：自己训练或导入 · 嗓音：自己训练或导入 · 分轨与母带"><br>
   <img src="docs/readme/chip-engines-zh-CN.svg" alt="两种引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-CN.svg" alt="yeufonic.com 上的示例"></a><br>
-  <a href="app/static/guides/zh-CN.md#jam"><img src="docs/readme/chip-jam-zh-CN.svg" alt="Jam：在一首歌上尝试不同风格或嗓音，并即时切换"></a><a href="app/static/guides/zh-CN.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-CN.svg" alt="和声：为任何有人声的版本添加最多 6 层叠加和声"></a><br>
+  <a href="app/static/guides/zh-CN.md#jam-jam"><img src="docs/readme/chip-jam-zh-CN.svg" alt="Jam：在一首歌上尝试不同风格或嗓音，并即时切换"></a><a href="app/static/guides/zh-CN.md#%E4%BA%BA%E5%A3%B0%E5%92%8C%E5%A3%B0-vocal-harmony"><img src="docs/readme/chip-harmony-zh-CN.svg" alt="和声：为任何有人声的版本添加最多 6 层叠加和声"></a><br>
   <a href="app/static/guides/zh-CN.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AE%9E%E9%AA%8C%E6%80%A7-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-zh-CN.svg" alt="卡拉 OK：去掉主唱，跟着屏幕上的歌词一起唱"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-zh-CN.svg" alt="音乐视频：歌手演唱你的歌曲，用场景讲述一个故事"></a>
 </p>
 
@@ -55,7 +55,7 @@
 - **风格 LoRA：**使用已发布的 LoRA，或在 ComfyUI 引擎下用一个歌曲文件夹训练你自己的。
 - **录制的音色：**用你自己的歌声或某个语料库的歌手训练一个音色，让任何版本都用它来唱（Docker 和 Windows）；见[录制的音色](#recorded-voices)。
 - **Jam：**不停下音乐，让你的版本换个玩法：改变声音、氛围、速度或歌手，生成保留歌曲旋律与和弦的短片段，留下你喜欢的那一段；见 [Jam](#jam)。
-- **精修：**从任何版本中清除神经网络渲染可能留下的伪影（尖叫声、哨音、玻璃般的闪烁、嘶声），并用频谱图和随设置即时变化的循环，比较原始、精修后的版本和被去除的部分；见[精修](app/static/guides/zh-CN.md#refine)。
+- **精修：**从任何版本中清除神经网络渲染可能留下的伪影（尖叫声、哨音、玻璃般的闪烁、嘶声），并用频谱图和随设置即时变化的循环，比较原始、精修后的版本和被去除的部分；见[精修](app/static/guides/zh-CN.md#%E7%B2%BE%E4%BF%AE-refine)。
 - **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，使用**同步到音频**（MMS-FA + uroman）在 1,130 多种语言中将歌词直接强制对齐到人声波形，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AE%9E%E9%AA%8C%E6%80%A7-karaoke-backing-tracks-experimental)。
 - **歌词：**用一句话起草，或从录音中提取。
 - **对唱：**为歌词的任意行指定男声、女声或两者，旋律会落在那个声音演唱的位置。
@@ -63,7 +63,7 @@
 - **语言：**应用及其用户指南提供十五种语言，均为机器翻译：英语（美国和英国）、简体中文和繁体中文、日语、韩语、德语、荷兰语、法语、意大利语、俄语、西班牙语（西班牙和拉丁美洲）以及葡萄牙语（巴西和葡萄牙）。
 - **复古母带机架：**一个拟物风格的通道条，带有**母带**与**人声**总线（实时人声/伴奏音量平衡与独奏，自动复用保留的录制音色两半或已分离的分轨），包含 1073 风格的 EQ、实时频谱上方的七段参数均衡器、76-LN 压缩器、**501 Chorus Echo**（带 Sound-on-Sound 与 BPM Sync 的多磁头磁带延迟、BBD 立体声合唱以及 3 弹簧混响箱）、立体声扩展器、**480L 母带混响**，以及带电子管暖度的 670 限制器。
 - **3D Space：**母带机架中的一个模块，在耳机里把版本放置在你周围，可以针对整体混音或逐个分轨，并保存为耳机版或用于环绕声音箱的 5.1（FLAC 或 AC-3）。
-- **MCP 服务器（默认关闭）：**让 Claude Code 之类的 AI 代理按你自己的话制作歌曲、翻唱和纯音乐，用你录制的音色来唱，添加人声和声，换种方式尝试，在其上 Jam，为它们配图，把它们收进播放列表，并整理资料库。见[从 AI 代理使用 Yeufonic](app/static/guides/zh-CN.md#using-yeufonic-from-an-ai-agent-mcp)。
+- **MCP 服务器（默认关闭）：**让 Claude Code 之类的 AI 代理按你自己的话制作歌曲、翻唱和纯音乐，用你录制的音色来唱，添加人声和声，换种方式尝试，在其上 Jam，为它们配图，把它们收进播放列表，并整理资料库。见[从 AI 代理使用 Yeufonic](app/static/guides/zh-CN.md#%E4%BB%8E-ai-%E6%99%BA%E8%83%BD%E4%BD%93%E4%BD%BF%E7%94%A8-yeufonicmcp-using-yeufonic-from-an-ai-agent-mcp)。
 - **分轨：**把任何版本拆分为人声、鼓、贝斯等，或拆分为人声和伴奏，可选经典 Demucs 或可选的 **RoFormer**（BS-RoFormer 以及可保留和声的 Mel-Band RoFormer Karaoke），并可将 `instruments` 分轨直接转为卡拉 OK 版本。
 - **用于 DAW：**把一个版本保存为一个 zip，包含音频、分轨、MIDI、乐谱和和弦谱。
 - **资料库：**空间、星标，并保留每个版本的设置，以便重新制作。
@@ -298,7 +298,7 @@ Jam 用来在不停下音乐的情况下，尝试一首你已有的歌的其他�
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-[用户指南](app/static/guides/zh-CN.md#jam)中有详细说明。
+[用户指南](app/static/guides/zh-CN.md#jam-jam)中有详细说明。
 
 <a id="music-videos"></a>
 ## 音乐视频
@@ -307,7 +307,7 @@ Jam 用来在不停下音乐的情况下，尝试一首你已有的歌的其他�
 
 它需要 ComfyUI 引擎和 NVIDIA 显卡，可在 Windows、Linux 或 Docker 上使用，并需要大约 60 GB 的可用磁盘空间。已在配备 16 GB 显存的 RTX 4070 Ti SUPER 和 64 GB 内存的电脑上测试。视频模型比那张显卡的显存大，因此 ComfyUI 会把一部分放在电脑内存中。更小的显卡应该也能运行，但渲染会慢得多。
 
-视频模型是 Lightricks 的 LTX-2.5，可选下载，共 40 GB，由安装程序添加：在 Windows 上勾选 **Music videos (LTX-2.5)**，在 Linux 上于 `yeufonic setup` 中选择它，使用 Docker 则运行 `sh scripts/fetch-models.sh --videos`。指南逐步说明了这一过程，并带你做出第一个视频：[音乐视频](app/static/guides/zh-CN.md#music-videos)。
+视频模型是 Lightricks 的 LTX-2.5，可选下载，共 40 GB，由安装程序添加：在 Windows 上勾选 **Music videos (LTX-2.5)**，在 Linux 上于 `yeufonic setup` 中选择它，使用 Docker 则运行 `sh scripts/fetch-models.sh --videos`。指南逐步说明了这一过程，并带你做出第一个视频：[音乐视频](app/static/guides/zh-CN.md#%E9%9F%B3%E4%B9%90%E8%A7%86%E9%A2%91-music-videos)。
 
 <a id="style-loras"></a>
 ## 风格 LoRA
@@ -334,7 +334,7 @@ LoRA** 列表里，三种模式都可用。**下载**可以把它交给别人。
   只要在旁边写一个 `.txt` 就能得到同样的效果：第一行是名称，接着一行 `Trigger:`，然后是
   描述。
 
-[用户指南](app/static/guides/zh-CN.md#style-loras)中有详细说明，包括可以导入 Yeufonic 的
+[用户指南](app/static/guides/zh-CN.md#%E9%A3%8E%E6%A0%BC-lora-style-loras)中有详细说明，包括可以导入 Yeufonic 的
 第三方 LoRA 的链接。
 
 <a id="recorded-voices"></a>
@@ -420,13 +420,13 @@ LoRA 会出现在风格 LoRA 列表中，它学习过的每首歌都有一个风
 
 它在从提示词写歌时作用最大，因为那时由 LoRA 来写旋律。通常规划器和音色设到
 约 0.70 以内效果最好，但请多试试找到最佳点，并把它们保存为这个 LoRA 的默认值。在翻唱中，旋律由你的录音决定，所以
-你可以把音色保持在 0.50 附近。[用户指南](app/static/guides/zh-CN.md#corpora-and-training-a-lora)会
+你可以把音色保持在 0.50 附近。[用户指南](app/static/guides/zh-CN.md#%E8%AF%AD%E6%96%99%E5%BA%93%E4%B8%8E%E8%AE%AD%E7%BB%83-lora-corpora-and-training-a-lora)会
 带你走完整个过程。
 
 语料库中每首已分析的歌都可以直接翻唱：从录音列表中选中它，选择一个
 LoRA，然后渲染，无需等待转录或歌词提取。风格会自动填入
 这首歌被学习时所用的风格。见
-[翻唱语料库中的歌曲](app/static/guides/zh-CN.md#covering-a-song-from-a-corpus)。
+[翻唱语料库中的歌曲](app/static/guides/zh-CN.md#%E7%BF%BB%E5%94%B1%E8%AF%AD%E6%96%99%E5%BA%93%E4%B8%AD%E7%9A%84%E6%AD%8C-covering-a-song-from-a-corpus)。
 
 用推荐的全质量（BF16）模型训练需要约 12.5 GB 显存，大部分
 用在准备歌曲的阶段（低显存的 INT8 模型训练约需 6 GB），可用显存不足时“训练”窗口
@@ -859,7 +859,7 @@ LLM 和 API，并附有图示——见 **[docs/ARCHITECTURE.md](docs/ARCHITECTUR
 | 主题 | 录音棚（暖色调深色，默认）、深色、浅色、跟随电脑（随系统为深色或浅色）或高对比度 |
 | 界面风格 | 录音棚石板（默认）：编辑器的三栏各有自己的颜色，“语料库”和“音色”以卡片显示，带筛选框、显示每个语料库所含歌曲的条形图，并为每个音色标明来源。经典则保留以前的外观。两者都可以搭配任何主题 |
 | 标准化到 | 标准化后的版本有多响：−16、−14（默认）或 −11 LUFS |
-| MCP 服务器 | 默认关闭。打开后，这台电脑上的 AI 代理就可以使用 Yeufonic：见[从 AI 代理使用 Yeufonic](app/static/guides/zh-CN.md#using-yeufonic-from-an-ai-agent-mcp) |
+| MCP 服务器 | 默认关闭。打开后，这台电脑上的 AI 代理就可以使用 Yeufonic：见[从 AI 代理使用 Yeufonic](app/static/guides/zh-CN.md#%E4%BB%8E-ai-%E6%99%BA%E8%83%BD%E4%BD%93%E4%BD%BF%E7%94%A8-yeufonicmcp-using-yeufonic-from-an-ai-agent-mcp) |
 | 分轨分离模型 | 每次运行最初使用哪个模型 |
 | 用 GPU 处理分轨和歌词 | 默认开启。引擎有 Demucs 和 Whisper 时，人声分离和歌词识别会在引擎的 GPU 上进行，与渲染一起在队列中排队；关闭时或训练 LoRA 期间，由 CPU 处理。使用 yue2.cpp 时总是由 CPU 处理 |
 | 分轨保存文件夹 | 分轨写入的位置。它必须位于数据文件夹内 |

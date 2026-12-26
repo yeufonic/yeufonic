@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-nl.svg" alt="songs uit een prompt · covers van je opnames · instrumentals · stijl-LoRA's: train je eigen of importeer · stemmen: train je eigen of importeer · stems en mastering" width="100%"><br>
   <img src="docs/readme/chip-engines-nl.svg" alt="twee engines: ComfyUI of yue2.cpp" width="50%"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-nl.svg" alt="voorbeelden op yeufonic.com" width="50%"></a><br>
-  <a href="app/static/guides/nl-NL.md#jam"><img src="docs/readme/chip-jam-nl.svg" alt="jam: probeer andere stijlen of zang op je take en wissel er meteen tussen" width="50%"></a><a href="app/static/guides/nl-NL.md#vocal-harmony"><img src="docs/readme/chip-harmony-nl.svg" alt="harmonieën: tot 6 gelaagde harmonieën op elke take met zang" width="50%"></a><br>
+  <a href="app/static/guides/nl-NL.md#jam-jam"><img src="docs/readme/chip-jam-nl.svg" alt="jam: probeer andere stijlen of zang op je take en wissel er meteen tussen" width="50%"></a><a href="app/static/guides/nl-NL.md#vocale-harmonie-vocal-harmony"><img src="docs/readme/chip-harmony-nl.svg" alt="harmonieën: tot 6 gelaagde harmonieën op elke take met zang" width="50%"></a><br>
   <a href="app/static/guides/nl-NL.md#karaokebegeleiding-experimenteel-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-nl.svg" alt="karaoke: haal de hoofdzang weg en zing mee met de tekst op het scherm" width="50%"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-nl.svg" alt="muziekvideo’s: een zanger brengt je take in scènes die een verhaal vertellen" width="50%"></a>
 </p>
 
@@ -55,7 +55,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Stijl-LoRA's:** gebruik gepubliceerde, of train met de ComfyUI-engine je eigen uit een map met nummers.
 - **Opgenomen stemmen:** train een stem op je eigen zang of op de zanger van een corpus, en laat elke take daarin zingen (Docker en Windows); zie [Opgenomen stemmen](#recorded-voices).
 - **Jam:** geef je takes een nieuwe draai zonder de muziek te stoppen: verander de klank, sfeer, het tempo of de zanger, genereer korte rondes die de melodie en akkoorden van het nummer behouden, en houd de ronde die je bevalt; zie [Jam](#jam).
-- **Verfijnen:** haal de artefacten die een neurale render kan achterlaten (piepjes, fluittonen, een glazige glinstering, ruis) uit elke take, en vergelijk het origineel, de verfijnde take en wat eruit is gehaald, met een spectrogram en lussen die de instellingen volgen terwijl je ze wijzigt; zie [Verfijnen](app/static/guides/nl-NL.md#refine).
+- **Verfijnen:** haal de artefacten die een neurale render kan achterlaten (piepjes, fluittonen, een glazige glinstering, ruis) uit elke take, en vergelijk het origineel, de verfijnde take en wat eruit is gehaald, met een spectrogram en lussen die de instellingen volgen terwijl je ze wijzigt; zie [Verfijnen](app/static/guides/nl-NL.md#verfijnen-refine).
 - **Karaoke (experimenteel):** maak cover-begeleidingstracks zonder hoofdzang of promoveer een gescheiden `instruments`-stem tot een karaoke-take, filter ze apart in de bibliotheek, lijn songteksten in meer dan 1.130 talen direct uit op de zang-golfvorm met **Synchroniseren met audio** (MMS-FA + uroman), zing mee met de **Karaoke**-visualizer (inclusief een optionele **Gidszang**-cue met een mengpaneel-balansfader bij aanwijzen) en exporteer gesynchroniseerde **Karaoke-MP4-video's** met aangepaste achtergronden, titels en afteltimers; zie [Karaokebegeleiding](app/static/guides/nl-NL.md#karaokebegeleiding-experimenteel-karaoke-backing-tracks-experimental).
 - **Songteksten:** maak een opzet vanuit één zin, of haal ze uit een opname.
 - **Duetten:** wijs een man, een vrouw of allebei toe aan willekeurige regels van de tekst; de melodie wordt gezet waar die stem zingt.
@@ -63,7 +63,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Talen:** de app en de handleiding in vijftien talen, machinaal vertaald: Engels (VS en VK), vereenvoudigd en traditioneel Chinees, Japans, Koreaans, Duits, Nederlands, Frans, Italiaans, Russisch, Spaans (Spanje en Latijns-Amerika) en Portugees (Brazilië en Portugal).
 - **Vintage masteringrack:** een skeuomorfe channel strip met **Master**- en **Zang**-bussen (live volumebalans tussen zang en begeleiding en Solo, automatisch hergebruik van bewaarde helften van opgenomen stemmen of gescheiden stems), een EQ in 1073-stijl, een parametrische equalizer met zeven banden boven een live spectrum, 76-LN-compressor, **501 Chorus Echo** (meerkoppige tape-delay met Sound-on-Sound en BPM Sync, BBD-stereochorus en 3-veren-galmtank), stereo-imager, **480L Mastering Reverb** en 670-limiter met buizenwarmte.
 - **3D-ruimte:** een module van het masteringrack die een take op een koptelefoon om je heen plaatst, vanuit de mix of stem voor stem, en hem opslaat voor koptelefoon of als 5.1 (FLAC of AC-3) voor surroundspeakers.
-- **Een MCP-server (standaard uit):** laat een AI-agent zoals Claude Code in je eigen woorden nummers, covers en instrumentals maken, ze in je opgenomen stemmen laten zingen, vocale harmonie toevoegen, ze op andere manieren proberen, erop jammen, ze afbeeldingen geven, ze in afspeellijsten verzamelen en de bibliotheek opruimen. Zie [Yeufonic gebruiken vanuit een AI-agent](app/static/guides/nl-NL.md#using-yeufonic-from-an-ai-agent-mcp).
+- **Een MCP-server (standaard uit):** laat een AI-agent zoals Claude Code in je eigen woorden nummers, covers en instrumentals maken, ze in je opgenomen stemmen laten zingen, vocale harmonie toevoegen, ze op andere manieren proberen, erop jammen, ze afbeeldingen geven, ze in afspeellijsten verzamelen en de bibliotheek opruimen. Zie [Yeufonic gebruiken vanuit een AI-agent](app/static/guides/nl-NL.md#yeufonic-gebruiken-vanuit-een-ai-agent-mcp-using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** splits elke take in zang, drums, bas en meer, of in zang en een begeleidingstrack, met het klassieke Demucs of optioneel **RoFormer** (BS-RoFormer en Mel-Band RoFormer Karaoke om achtergrondzang te behouden), en promoveer een `instruments`-stem rechtstreeks tot een karaoke-take.
 - **Voor een DAW:** sla een take op als één zip met de audio, stems, MIDI, partituur en het akkoordenschema.
 - **Een bibliotheek:** ruimtes, sterren, en de instellingen van elke take bewaard, zodat hij opnieuw gemaakt kan worden.
@@ -299,7 +299,7 @@ de klank. **Sync** in de **Roll-geschiedenis** (standaard aan zodra er twee trac
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-De [handleiding](app/static/guides/nl-NL.md#jam) heeft de details.
+De [handleiding](app/static/guides/nl-NL.md#jam-jam) heeft de details.
 
 <a id="music-videos"></a>
 ## Muziekvideo’s
@@ -317,7 +317,7 @@ zouden het ook moeten kunnen, maar reken op veel langzamer renderen.
 Het videomodel, LTX-2.5 van Lightricks, is een optionele download van 40 GB die het installatieprogramma toevoegt:
 vink op Windows **Music videos (LTX-2.5)** aan, kies het op Linux in `yeufonic setup`, of voer met Docker
 `sh scripts/fetch-models.sh --videos` uit. De handleiding legt dat en een eerste video stap voor stap uit:
-[Muziekvideo’s](app/static/guides/nl-NL.md#music-videos).
+[Muziekvideo’s](app/static/guides/nl-NL.md#muziekvideos-music-videos).
 
 <a id="style-loras"></a>
 ## Stijl-LoRA's
@@ -344,7 +344,7 @@ de taak van de app is ze bruikbaar te maken zonder dat je hoeft te weten hoe ze 
   krijgt hetzelfde door er een `.txt` naast te zetten: op de eerste regel de naam, een regel `Trigger:`, en dan de
   beschrijving.
 
-De [handleiding](app/static/guides/nl-NL.md#style-loras) heeft de details, met links naar LoRA's van derden
+De [handleiding](app/static/guides/nl-NL.md#stijl-loras-style-loras) heeft de details, met links naar LoRA's van derden
 die je in Yeufonic kunt importeren.
 
 <a id="recorded-voices"></a>
@@ -430,13 +430,13 @@ Eén corpus, geanalyseerd, geëxporteerd en getraind, met de toonsoort en het te
 
 Hij doet het meest in een nummer uit een prompt, waar de LoRA de melodie schrijft. Meestal werkt hij het best met Planner en Klank tot
 ongeveer 0,70, maar experimenteer om het beste punt te vinden en sla ze op als standaard voor de LoRA. In een cover bepaalt je opname de melodie, dus
-kun je Klank dichter bij 0,50 houden. De [handleiding](app/static/guides/nl-NL.md#corpora-and-training-a-lora) loopt
+kun je Klank dichter bij 0,50 houden. De [handleiding](app/static/guides/nl-NL.md#corpora-en-een-lora-trainen-corpora-and-training-a-lora) loopt
 er stap voor stap doorheen.
 
 Elk geanalyseerd nummer in je corpora is klaar om te coveren: kies het uit de lijst met opnames, kies een
 LoRA en render, zonder te wachten op transcriptie of het eruit halen van de songtekst. De stijl wordt ingevuld met
 die waarmee het nummer is geleerd. Zie
-[Een nummer uit een corpus coveren](app/static/guides/nl-NL.md#covering-a-song-from-a-corpus).
+[Een nummer uit een corpus coveren](app/static/guides/nl-NL.md#een-cover-maken-van-een-nummer-uit-een-corpus-covering-a-song-from-a-corpus).
 
 Trainen met het aanbevolen model in volle kwaliteit (BF16) heeft ongeveer 12,5 GB GPU-geheugen nodig, het meeste
 daarvan terwijl de nummers worden voorbereid (het geheugenzuinige INT8-model traint met ongeveer 6 GB), en het venster Trainen
@@ -872,7 +872,7 @@ elke browser en overleven een nieuwe build.
 | Thema | Studio (warm en donker, de standaard), Donker, Licht, Zoals de computer (donker of licht, zoals het systeem) of Hoog contrast |
 | Interfacestijl | Studio Leisteen (de standaard): de drie kolommen van de editor elk in een eigen kleur, en Corpora en Stemmen als kaarten met een filtervak, een balk met de opgenomen nummers van elk corpus, en bij elke stem aangegeven waar hij vandaan kwam. Klassiek houdt het eerdere uiterlijk. Beide passen bij elk thema |
 | Normaliseren naar | Hoe luid een genormaliseerde take wordt gemaakt: −16, −14 (de standaard) of −11 LUFS |
-| MCP-server | Standaard uit. Zet hem aan om een AI-agent op deze computer Yeufonic te laten gebruiken: zie [Yeufonic gebruiken vanuit een AI-agent](app/static/guides/nl-NL.md#using-yeufonic-from-an-ai-agent-mcp) |
+| MCP-server | Standaard uit. Zet hem aan om een AI-agent op deze computer Yeufonic te laten gebruiken: zie [Yeufonic gebruiken vanuit een AI-agent](app/static/guides/nl-NL.md#yeufonic-gebruiken-vanuit-een-ai-agent-mcp-using-yeufonic-from-an-ai-agent-mcp) |
 | Model voor stemscheiding | Met welk model een run begint |
 | De GPU gebruiken voor stems en songteksten | Standaard aan. Zang afscheiden en de woorden ervan horen draait op de GPU van de engine als die Demucs en Whisper heeft, in de wachtrij naast renders; uit, of terwijl een LoRA traint, doet de CPU het. Met yue2.cpp doet altijd de CPU het |
 | Map voor stems | Waar stems worden weggeschreven. Hij moet in de datamap liggen |

@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-zh-TW.svg" alt="從提示詞寫歌 · 翻唱你的錄音 · 純音樂 · 風格 LoRA：自己訓練或匯入 · 嗓音：自己訓練或匯入 · 分軌與母帶"><br>
   <img src="docs/readme/chip-engines-zh-TW.svg" alt="兩種引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-TW.svg" alt="yeufonic.com 上的範例"></a><br>
-  <a href="app/static/guides/zh-TW.md#jam"><img src="docs/readme/chip-jam-zh-TW.svg" alt="Jam：在一首歌上嘗試不同風格或嗓音，並即時切換"></a><a href="app/static/guides/zh-TW.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-TW.svg" alt="和聲：為任何有人聲的版本加入最多 6 層疊加和聲"></a><br>
+  <a href="app/static/guides/zh-TW.md#jam-jam"><img src="docs/readme/chip-jam-zh-TW.svg" alt="Jam：在一首歌上嘗試不同風格或嗓音，並即時切換"></a><a href="app/static/guides/zh-TW.md#%E4%BA%BA%E8%81%B2%E5%92%8C%E8%81%B2-vocal-harmony"><img src="docs/readme/chip-harmony-zh-TW.svg" alt="和聲：為任何有人聲的版本加入最多 6 層疊加和聲"></a><br>
   <a href="app/static/guides/zh-TW.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AF%A6%E9%A9%97%E6%80%A7-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-zh-TW.svg" alt="卡拉 OK：去掉主唱，跟著螢幕上的歌詞一起唱"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-zh-TW.svg" alt="音樂影片：歌手演唱你的歌曲，用場景講述一個故事"></a>
 </p>
 
@@ -57,7 +57,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **風格 LoRA：**使用已發布的，或在 ComfyUI 引擎上用一個歌曲資料夾訓練你自己的。
 - **錄製的音色：**用你自己的歌聲或語料庫裡的歌手訓練一個音色，讓任何版本都用它來唱（Docker 和 Windows）；見[錄製的音色](#recorded-voices)。
 - **Jam：**不停下音樂，給你的版本換個玩法：改變聲音、情緒、速度或歌手，生成保留歌曲旋律與和弦的短片段，留下你喜歡的那一個；見 [Jam](#jam)。
-- **精修：**從任何版本中清除神經網路算繪可能留下的偽影（尖叫聲、哨音、玻璃般的閃爍、嘶聲），並用頻譜圖和隨設定即時變化的循環，比較原始、精修後的版本和被去除的部分；見[精修](app/static/guides/zh-TW.md#refine)。
+- **精修：**從任何版本中清除神經網路算繪可能留下的偽影（尖叫聲、哨音、玻璃般的閃爍、嘶聲），並用頻譜圖和隨設定即時變化的循環，比較原始、精修後的版本和被去除的部分；見[精修](app/static/guides/zh-TW.md#%E7%B2%BE%E4%BF%AE-refine)。
 - **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，透過**同步至音訊**（MMS-FA + uroman）在 1,130 多種語言中將歌詞直接強制對齊至人聲波形，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AF%A6%E9%A9%97%E6%80%A7-karaoke-backing-tracks-experimental)。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
@@ -65,7 +65,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **語言：**應用程式及其使用指南提供十五種語言，均為機器翻譯：英文（美國和英國）、簡體與繁體中文、日文、韓文、德文、荷蘭文、法文、義大利文、俄文、西班牙文（西班牙與拉丁美洲）和葡萄牙文（巴西與葡萄牙）。
 - **復古母帶機架：**擬物化的通道條，具備**母帶**與**人聲**匯流排（即時人聲/伴奏音量平衡與獨奏，自動重複利用保留的錄製音色兩半或分離出的分軌），包含 1073 風格的 EQ、即時頻譜上方的七段參數等化器、76-LN 壓縮器、**501 Chorus Echo**（支援 Sound-on-Sound 與 BPM Sync 的多磁頭磁帶延遲、BBD 立體聲合唱，以及 3 彈簧殘響箱）、立體聲擴展器、**480L 母帶殘響**，以及帶真空管溫暖感的 670 限制器。
 - **3D 空間：**母帶機架中的一個模組，在耳機上把版本放到你周圍，可以整個混音或逐條分軌擺放，並存成耳機版本，或存成給環繞喇叭的 5.1（FLAC 或 AC-3）。
-- **MCP 伺服器（預設關閉）：**讓 Claude Code 之類的 AI 代理用你自己的話製作歌曲、翻唱和純音樂，用你錄製的音色來唱，加入人聲和聲，換別的方式嘗試，在上面 Jam，為它們配圖，整理進播放列表，以及整理資料庫。見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#using-yeufonic-from-an-ai-agent-mcp)。
+- **MCP 伺服器（預設關閉）：**讓 Claude Code 之類的 AI 代理用你自己的話製作歌曲、翻唱和純音樂，用你錄製的音色來唱，加入人聲和聲，換別的方式嘗試，在上面 Jam，為它們配圖，整理進播放列表，以及整理資料庫。見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#%E5%BE%9E-ai-%E6%99%BA%E6%85%A7%E9%AB%94%E4%BD%BF%E7%94%A8-yeufonicmcp-using-yeufonic-from-an-ai-agent-mcp)。
 - **分軌：**把任何版本拆成人聲、鼓、貝斯等，或拆成人聲和伴奏，可使用經典 Demucs 或可選的 **RoFormer**（BS-RoFormer 與能保留和聲的 Mel-Band RoFormer Karaoke），並可將 `instruments` 分軌直接轉為卡拉 OK 版本。
 - **給 DAW 用：**把版本存成一個 zip，內含音訊、分軌、MIDI、樂譜和和弦譜。
 - **資料庫：**空間、星標，並保存每個版本的設定，以便重新製作。
@@ -302,7 +302,7 @@ Jam 用來嘗試一首已有歌曲的其他版本，而不停下音樂。從一�
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-[使用指南](app/static/guides/zh-TW.md#jam)中有詳細說明。
+[使用指南](app/static/guides/zh-TW.md#jam-jam)中有詳細說明。
 
 <a id="music-videos"></a>
 ## 音樂影片
@@ -311,7 +311,7 @@ Jam 用來嘗試一首已有歌曲的其他版本，而不停下音樂。從一�
 
 它需要 ComfyUI 引擎和 NVIDIA 顯示卡，可在 Windows、Linux 或 Docker 上使用，並需要大約 60 GB 的可用磁碟空間。已在配備 16 GB 顯示記憶體的 RTX 4070 Ti SUPER 和 64 GB 記憶體的電腦上測試。影片模型比那張顯示卡的記憶體大，因此 ComfyUI 會把一部分放在電腦記憶體中。更小的顯示卡應該也能執行，但算繪會慢得多。
 
-影片模型是 Lightricks 的 LTX-2.5，可選下載，共 40 GB，由安裝程式加入：在 Windows 上勾選 **Music videos (LTX-2.5)**，在 Linux 上於 `yeufonic setup` 中選擇它，使用 Docker 則執行 `sh scripts/fetch-models.sh --videos`。指南逐步說明了這個過程，並帶你做出第一支影片：[音樂影片](app/static/guides/zh-TW.md#music-videos)。
+影片模型是 Lightricks 的 LTX-2.5，可選下載，共 40 GB，由安裝程式加入：在 Windows 上勾選 **Music videos (LTX-2.5)**，在 Linux 上於 `yeufonic setup` 中選擇它，使用 Docker 則執行 `sh scripts/fetch-models.sh --videos`。指南逐步說明了這個過程，並帶你做出第一支影片：[音樂影片](app/static/guides/zh-TW.md#%E9%9F%B3%E6%A8%82%E5%BD%B1%E7%89%87-music-videos)。
 
 <a id="style-loras"></a>
 ## 風格 LoRA
@@ -338,7 +338,7 @@ LoRA** 清單裡，三種模式都有。**下載** 可以把它交給別人。
   LoRA 只要在旁邊放一個 `.txt` 也能有同樣效果：第一行是名稱，接著一行 `Trigger:`，然後是
   描述。
 
-[使用指南](app/static/guides/zh-TW.md#style-loras)中有詳細說明，包括可以匯入 Yeufonic 的
+[使用指南](app/static/guides/zh-TW.md#%E9%A2%A8%E6%A0%BC-lora-style-loras)中有詳細說明，包括可以匯入 Yeufonic 的
 第三方 LoRA 連結。
 
 <a id="recorded-voices"></a>
@@ -424,13 +424,13 @@ LoRA 會出現在風格 LoRA 清單中，並為它學過的每首歌附上一個
 
 它在從提示詞寫的歌中作用最大，因為那時由 LoRA 寫旋律。規劃器和音色通常調到
 約 0.70 效果最好，但請多實驗找出最佳點，並把它們存為該 LoRA 的預設值。在翻唱中由你的錄音決定旋律，所以
-音色可以保持在接近 0.50。[使用指南](app/static/guides/zh-TW.md#corpora-and-training-a-lora)會一步步
+音色可以保持在接近 0.50。[使用指南](app/static/guides/zh-TW.md#%E8%AA%9E%E6%96%99%E5%BA%AB%E8%88%87%E8%A8%93%E7%B7%B4-lora-corpora-and-training-a-lora)會一步步
 帶你完成。
 
 語料庫中每首分析過的歌都可以直接翻唱：從錄音清單中挑選它，選一個
 LoRA，然後渲染，不用等轉錄或歌詞提取。風格會自動填入
 這首歌被學習時的風格。見
-[翻唱語料庫中的歌曲](app/static/guides/zh-TW.md#covering-a-song-from-a-corpus)。
+[翻唱語料庫中的歌曲](app/static/guides/zh-TW.md#%E7%BF%BB%E5%94%B1%E8%AA%9E%E6%96%99%E5%BA%AB%E4%B8%AD%E7%9A%84%E6%AD%8C-covering-a-song-from-a-corpus)。
 
 在推薦的完整品質（BF16）模型上訓練需要約 12.5 GB 的 GPU 記憶體，大部分
 用在準備歌曲時（低記憶體的 INT8 模型約需 6 GB），可用記憶體不足時，訓練視窗
@@ -863,7 +863,7 @@ LLM 和 API，附有圖表——在 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 | 主題 | 錄音室（溫暖的深色，預設）、深色、淺色、跟隨電腦（深色或淺色，依系統而定）或高對比度 |
 | 介面風格 | 錄音室石板（預設）：編輯器的三欄各有自己的顏色，語料庫和音色以卡片顯示，附篩選框、每個語料庫所含歌曲的長條，並標出每個音色的來源。經典保留較早的外觀。兩者都可搭配任何主題 |
 | 標準化到 | 標準化後的版本有多響：−16、−14（預設）或 −11 LUFS |
-| MCP 伺服器 | 預設關閉。開啟後可讓這台電腦上的 AI 代理使用 Yeufonic：見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#using-yeufonic-from-an-ai-agent-mcp) |
+| MCP 伺服器 | 預設關閉。開啟後可讓這台電腦上的 AI 代理使用 Yeufonic：見[從 AI 代理使用 Yeufonic](app/static/guides/zh-TW.md#%E5%BE%9E-ai-%E6%99%BA%E6%85%A7%E9%AB%94%E4%BD%BF%E7%94%A8-yeufonicmcp-using-yeufonic-from-an-ai-agent-mcp) |
 | 分軌分離模型 | 一次執行一開始使用哪個模型 |
 | 用 GPU 處理分軌和歌詞 | 預設開啟。若引擎有 Demucs 和 Whisper，分離人聲和聽寫歌詞會在引擎的 GPU 上、在渲染旁的佇列中執行；關閉時，或 LoRA 訓練期間，由 CPU 處理。使用 yue2.cpp 時一律由 CPU 處理 |
 | 分軌儲存資料夾 | 分軌寫入的位置。它必須位於資料資料夾內 |

@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/readme/chips-pt.svg" alt="músicas a partir de um prompt · covers das suas gravações · instrumentais · LoRAs de estilo: treine as suas ou importe · vozes: treine as suas ou importe · stems e masterização" width="100%"><br>
   <img src="docs/readme/chip-engines-pt.svg" alt="dois motores: ComfyUI ou yue2.cpp" width="50%"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-pt.svg" alt="exemplos em yeufonic.com" width="50%"></a><br>
-  <a href="app/static/guides/pt-BR.md#jam"><img src="docs/readme/chip-jam-pt.svg" alt="jam: experimente outros estilos ou vozes no seu take e alterne entre eles na hora" width="50%"></a><a href="app/static/guides/pt-BR.md#vocal-harmony"><img src="docs/readme/chip-harmony-pt.svg" alt="harmonias: até 6 harmonias em camadas em qualquer take com voz" width="50%"></a><br>
+  <a href="app/static/guides/pt-BR.md#jam-jam"><img src="docs/readme/chip-jam-pt.svg" alt="jam: experimente outros estilos ou vozes no seu take e alterne entre eles na hora" width="50%"></a><a href="app/static/guides/pt-BR.md#harmonia-vocal-vocal-harmony"><img src="docs/readme/chip-harmony-pt.svg" alt="harmonias: até 6 harmonias em camadas em qualquer take com voz" width="50%"></a><br>
   <a href="app/static/guides/pt-BR.md#bases-de-karaok%C3%AA-experimental-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-pt.svg" alt="karaokê: tire a voz principal e cante junto com a letra na tela" width="50%"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-pt.svg" alt="clipes: um cantor interpreta o seu take em cenas que contam uma história" width="50%"></a>
 </p>
 
@@ -55,7 +55,7 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **LoRAs de estilo:** use LoRAs publicados ou, com o motor ComfyUI, treine os seus a partir de uma pasta de músicas.
 - **Vozes gravadas:** treine uma voz a partir do seu próprio canto ou do cantor de um corpus, e faça qualquer take ser cantado com ela (Docker e Windows); veja [Vozes gravadas](#recorded-voices).
 - **Jam:** dê outra volta nos seus takes sem parar a música: mude o som, o clima, o andamento ou quem canta, gere passagens curtas que mantêm a melodia e os acordes da música, e fique com a que você gostar; veja [Jam](#jam).
-- **Refinar:** tire de qualquer take os artefatos que um render neural pode deixar (guinchos, assobios, um brilho vítreo, chiado), e compare o original, o take refinado e o que foi retirado, com um espectrograma e loops que seguem os ajustes enquanto você os muda; veja [Refinar](app/static/guides/pt-BR.md#refine).
+- **Refinar:** tire de qualquer take os artefatos que um render neural pode deixar (guinchos, assobios, um brilho vítreo, chiado), e compare o original, o take refinado e o que foi retirado, com um espectrograma e loops que seguem os ajustes enquanto você os muda; veja [Refinar](app/static/guides/pt-BR.md#refinar-refine).
 - **Karaokê (experimental):** gere bases de acompanhamento de covers sem voz principal ou promova qualquer stem `instruments` separado a um take de karaokê, filtre-os separadamente na biblioteca, alinhe as letras diretamente à forma de onda vocal em mais de 1.130 idiomas com **Sincronizar com o áudio** (MMS-FA + uroman), cante junto com o visualizador **Karaokê** (incluindo uma guia opcional de **Voz guia** com um fader de balanço estilo mesa de som ao passar o cursor) e exporte **vídeos MP4 de karaokê** sincronizados com fundos personalizados, títulos e contagens regressivas; veja [Bases de karaokê](app/static/guides/pt-BR.md#bases-de-karaok%C3%AA-experimental-karaoke-backing-tracks-experimental).
 - **Letras:** rascunhe a partir de uma frase, ou extraia de uma gravação.
 - **Duetos:** indique um homem, uma mulher ou os dois para quaisquer versos da letra, e a melodia é escrita onde aquela voz canta.
@@ -63,7 +63,7 @@ corpus de músicas. Nos dois casos, edite a partitura e depois extraia os stems 
 - **Idiomas:** o app e o guia do usuário em quinze idiomas, traduzidos automaticamente: inglês (EUA e Reino Unido), chinês simplificado e tradicional, japonês, coreano, alemão, holandês, francês, italiano, russo, espanhol (Espanha e América Latina) e português (Brasil e Portugal).
 - **Rack de masterização vintage:** um channel strip esqueuomórfico com barramentos **Master** e **Vocal** (equilíbrio de volume ao vivo entre vocal e acompanhamento e botão Solo, reutilização automática das metades guardadas de vozes gravadas ou de stems separados), um EQ no estilo 1073, um equalizador paramétrico de sete bandas sobre um espectro ao vivo, compressor 76-LN, **501 Chorus Echo** (delay de fita multicabeça com Sound-on-Sound e BPM Sync, chorus estéreo BBD e reverb de tanque de 3 molas), stereo imager, **480L Mastering Reverb** e limitador 670 com calor valvulado.
 - **Espaço 3D:** um módulo do rack de masterização que posiciona um take ao seu redor nos fones de ouvido, a partir da mixagem ou stem por stem, e o salva para fones ou em 5.1 (FLAC ou AC-3) para caixas surround.
-- **Um servidor MCP (desligado por padrão):** deixe um agente de IA como o Claude Code fazer músicas, covers e instrumentais, cantá-los nas suas vozes gravadas, adicionar harmonia vocal, tentá-los de outras formas, fazer jam com eles, dar imagens a eles, reuni-los em playlists e organizar a biblioteca, com as suas próprias palavras. Veja [Usar o Yeufonic a partir de um agente de IA](app/static/guides/pt-BR.md#using-yeufonic-from-an-ai-agent-mcp).
+- **Um servidor MCP (desligado por padrão):** deixe um agente de IA como o Claude Code fazer músicas, covers e instrumentais, cantá-los nas suas vozes gravadas, adicionar harmonia vocal, tentá-los de outras formas, fazer jam com eles, dar imagens a eles, reuni-los em playlists e organizar a biblioteca, com as suas próprias palavras. Veja [Usar o Yeufonic a partir de um agente de IA](app/static/guides/pt-BR.md#usar-o-yeufonic-a-partir-de-um-agente-de-ia-mcp-using-yeufonic-from-an-ai-agent-mcp).
 - **Stems:** divida qualquer take em vocal, bateria, baixo e mais, ou em vocal e uma faixa de acompanhamento, usando o Demucs clássico ou o **RoFormer** opcional (BS-RoFormer e Mel-Band RoFormer Karaoke para manter os backing vocals), e promova um stem `instruments` diretamente a um take de karaokê.
 - **Para uma DAW:** salve um take como um único zip com o áudio, os stems, o MIDI, a partitura e a cifra.
 - **Uma biblioteca:** espaços, estrelas e as configurações de cada take guardadas para que ele possa ser feito de novo.
@@ -300,7 +300,7 @@ o som. **Sincronizar** no **Histórico de Rolls** (ligado por padrão quando há
 
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
-O [guia do usuário](app/static/guides/pt-BR.md#jam) tem os detalhes.
+O [guia do usuário](app/static/guides/pt-BR.md#jam-jam) tem os detalhes.
 
 <a id="music-videos"></a>
 ## Clipes
@@ -318,7 +318,7 @@ conseguir, mas espere uma renderização bem mais lenta.
 O modelo de vídeo, o LTX-2.5 da Lightricks, é um download opcional de 40 GB que o instalador adiciona: marque
 **Music videos (LTX-2.5)** no Windows, escolha-o em `yeufonic setup` no Linux ou execute
 `sh scripts/fetch-models.sh --videos` com o Docker. O guia explica isso e um primeiro vídeo passo a passo:
-[Clipes](app/static/guides/pt-BR.md#music-videos).
+[Clipes](app/static/guides/pt-BR.md#clipes-music-videos).
 
 <a id="style-loras"></a>
 ## LoRAs de estilo
@@ -345,7 +345,7 @@ o trabalho do app é torná-los utilizáveis sem que você precise saber como s�
   ganha o mesmo com um `.txt` ao lado dele: na primeira linha o nome, uma linha `Trigger:`, depois a
   descrição.
 
-O [guia do usuário](app/static/guides/pt-BR.md#style-loras) tem os detalhes, incluindo links para LoRAs de terceiros
+O [guia do usuário](app/static/guides/pt-BR.md#loras-de-estilo-style-loras) tem os detalhes, incluindo links para LoRAs de terceiros
 que você pode importar no Yeufonic.
 
 <a id="recorded-voices"></a>
@@ -431,13 +431,13 @@ Um corpus, analisado, exportado e treinado, com o tom e o andamento de cada mús
 
 Ele faz mais numa música a partir de um prompt, onde o LoRA escreve a melodia. Normalmente funciona melhor com Planejador e Som em até
 cerca de 0,70, mas experimente para achar o ponto ideal e salve-os como padrão para o LoRA. Num cover a sua gravação define a melodia, então
-você pode manter o Som mais perto de 0,50. O [guia do usuário](app/static/guides/pt-BR.md#corpora-and-training-a-lora) explica
+você pode manter o Som mais perto de 0,50. O [guia do usuário](app/static/guides/pt-BR.md#corpus-e-treinar-um-lora-corpora-and-training-a-lora) explica
 passo a passo.
 
 Toda música analisada nos seus corpus está pronta para cover: escolha-a na lista de gravações, escolha um
 LoRA e renderize, sem transcrição nem extração de letra para esperar. O estilo é preenchido com
 aquele com que a música foi aprendida. Veja
-[Fazer um cover de uma música de um corpus](app/static/guides/pt-BR.md#covering-a-song-from-a-corpus).
+[Fazer um cover de uma música de um corpus](app/static/guides/pt-BR.md#fazer-um-cover-de-uma-m%C3%BAsica-de-um-corpus-covering-a-song-from-a-corpus).
 
 Treinar com o modelo recomendado de qualidade total (BF16) precisa de cerca de 12,5 GB de memória de GPU, a maior parte
 enquanto prepara as músicas (o modelo INT8 de pouca memória treina com cerca de 6 GB), e a janela Treinar
@@ -872,7 +872,7 @@ qualquer navegador e sobrevivem a um rebuild.
 | Tema | Estúdio (quente e escuro, o padrão), Escuro, Claro, Igual ao computador (escuro ou claro, como o sistema estiver) ou Alto contraste |
 | Estilo da interface | Estúdio Ardósia (o padrão): as três colunas do editor cada uma com uma cor própria, e Corpus e Vozes como cartões com uma caixa de filtro, uma barra das músicas incluídas de cada corpus, e cada voz marcada com a sua origem. Clássico mantém o visual anterior. Qualquer um combina com qualquer tema |
 | Normalizar para | O quão alto um take normalizado fica: −16, −14 (o padrão) ou −11 LUFS |
-| Servidor MCP | Desligado por padrão. Ligue-o para deixar um agente de IA neste computador usar o Yeufonic: veja [Usar o Yeufonic a partir de um agente de IA](app/static/guides/pt-BR.md#using-yeufonic-from-an-ai-agent-mcp) |
+| Servidor MCP | Desligado por padrão. Ligue-o para deixar um agente de IA neste computador usar o Yeufonic: veja [Usar o Yeufonic a partir de um agente de IA](app/static/guides/pt-BR.md#usar-o-yeufonic-a-partir-de-um-agente-de-ia-mcp-using-yeufonic-from-an-ai-agent-mcp) |
 | Modelo de separação de stems | Com qual modelo uma execução começa |
 | Usar a GPU para stems e letras | Ligado por padrão. Separar um vocal e ouvir as palavras dele rodam na GPU do motor quando ele tem Demucs e Whisper, na fila dele ao lado dos renders; desligado, ou enquanto um LoRA treina, a CPU faz isso. Com o yue2.cpp é sempre a CPU |
 | Pasta onde salvar os stems | Onde os stems são gravados. Ela precisa ficar dentro da pasta de dados |
