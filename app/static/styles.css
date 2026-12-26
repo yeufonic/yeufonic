@@ -369,10 +369,11 @@ h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
 .create-head h1 { margin-bottom: 4px; }
 #start-fresh { flex: 0 0 auto; }
 h2 { font-size: 19px; margin: 0; letter-spacing: -0.01em; }
-a, .link {
-  background: none; border: 0; color: var(--accent-b); cursor: pointer;
-  font: inherit; padding: 0; text-decoration: underline; text-underline-offset: 3px;
+a {
+  color: var(--accent-b); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px;
 }
+/* The small tinted button: its look is with the Artwork studio's rules, further down */
+.link { font: inherit; cursor: pointer; }
 
 /* ---------- top bar ---------- */
 .topbar {
@@ -952,6 +953,7 @@ kbd {
 .stem-choice.off { opacity: 0.35; cursor: not-allowed; }
 .take-stems { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 9px; margin-top: 2px; }
 .stem-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+a.stem-chip { text-decoration: none; line-height: normal; }
 .stem-chip {
   font-size: 11.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgb(var(--ink) / 0.12); background: rgb(var(--ink) / 0.04); color: var(--text);
@@ -1081,11 +1083,13 @@ button.primary {
 #harmony-make:disabled { opacity: 0.45; cursor: default; filter: none; }
 button.primary:hover { filter: brightness(1.08); }
 button.primary:disabled { opacity: 0.5; cursor: default; filter: none; }
-button.ghost {
+button.ghost, a.ghost {
   padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--card); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer;
 }
-button.ghost:hover { background: var(--card-2); }
+button.ghost:hover, a.ghost:hover { background: var(--card-2); }
+a.ghost { display: inline-flex; align-items: center; text-decoration: none; }
+a.ghost.hidden { display: none; }
 button.ghost:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 button.icon { width: 42px; padding: 8px 0; text-align: center; }
 
@@ -2436,7 +2440,6 @@ label .lora-value:disabled { opacity: 0.6; }
 .status.bad { color: var(--bad); }
 .status.good { color: var(--good); }
 .status.wait { color: var(--warn); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.status .link { color: inherit; text-decoration: underline; font: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 .status .status-training-msg strong { color: var(--text); }
 
 /* ---------- library ---------- */
@@ -3114,7 +3117,7 @@ label .lora-value:disabled { opacity: 0.6; }
 .job-queue .q-kind { font-weight: 600; }
 .job-queue .q-outside { color: var(--muted); font-style: italic; }
 .job-queue .q-when { color: var(--muted); flex: 0 0 auto; }
-.job-queue .q-cancel { flex: 0 0 auto; font-size: 12px; }
+.job-queue .q-cancel { flex: 0 0 auto; font-size: 11px; padding: 0 8px; }
 /* A take's job goes to the take: its title in the card and in Up next, plain until pointed at. */
 #job-title.job-take-link, .job-queue .q-take, #np-title.np-take-link { cursor: pointer; }
 #job-title.job-take-link:hover, .job-queue .q-take:hover, #np-title.np-take-link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -3517,7 +3520,7 @@ button.ghost.next-step:hover {
   background: rgb(var(--accent-a-rgb) / 0.28);
   box-shadow: 0 0 14px rgb(var(--accent-a-rgb) / 0.4);
 }
-button.ghost.small {
+button.ghost.small, a.ghost.small {
   font-size: 12px;
   padding: 6px 11px;
 }
@@ -4577,8 +4580,6 @@ main.sheet-collapsed .sheet-toggle svg { transform: rotate(180deg); }
 
 /* A corpus's training checkpoints, in its Edit form, to clear out. */
 .identity-checkpoints { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.identity-checkpoints .label-row a { color: var(--muted); }
-.identity-checkpoints .label-row a:hover { color: var(--text); }
 .ck-run { margin: 6px 0 10px; }
 .ck-run-head { font-size: 12.5px; margin-bottom: 6px; }
 .ck-steps { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -11533,9 +11534,8 @@ body.artwork-open #settings-modal { z-index: 68; }
 .art-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 .art-hint .link { font-size: inherit; }
 /* Small actions are buttons, not underlined links: a tinted pill in the accent colour, so they stand out from the
-   plain chips around them.  The Artwork studio's (Add text, Use take title, Settings…, Last, Random, Draft from
-   take…) and Open on the take's Words and Score. */
-.artwork-shell .link, .sheet-blk h3 .link {
+   plain chips around them.  Everywhere in the app: a plain underlined link is only for going to a web page. */
+.link, .artwork-shell .link, .sheet-blk h3 .link {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 10px; border-radius: 999px; line-height: 1.35;
   font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
@@ -11543,9 +11543,11 @@ body.artwork-open #settings-modal { z-index: 68; }
   border: 1px solid rgb(var(--accent-a-rgb) / 0.38);
   transition: background 0.12s, border-color 0.12s;
 }
-.artwork-shell .link:hover, .sheet-blk h3 .link:hover { color: var(--text-strong); background: rgb(var(--accent-a-rgb) / 0.26); border-color: rgb(var(--accent-a-rgb) / 0.6); }
-.artwork-shell .link:focus-visible, .sheet-blk h3 .link:focus-visible { outline: 2px solid rgb(var(--accent-a-rgb) / 0.7); outline-offset: 1px; }
-.artwork-shell .link:disabled { opacity: 0.45; cursor: not-allowed; }
+#job-stop, .job-queue .q-cancel, .link[data-ck-all] { text-transform: capitalize; }
+.link:hover, .artwork-shell .link:hover, .sheet-blk h3 .link:hover { color: var(--text-strong); background: rgb(var(--accent-a-rgb) / 0.26); border-color: rgb(var(--accent-a-rgb) / 0.6); }
+.link:focus-visible, .artwork-shell .link:focus-visible, .sheet-blk h3 .link:focus-visible { outline: 2px solid rgb(var(--accent-a-rgb) / 0.7); outline-offset: 1px; }
+.link.hidden { display: none; }
+.link:disabled, .artwork-shell .link:disabled { opacity: 0.45; cursor: not-allowed; }
 .artwork-shell .art-hint .link, .artwork-shell .art-foot-hint .link { font-size: 11px; padding: 1px 8px; vertical-align: baseline; }
 .art-group {
   display: flex;
@@ -12380,8 +12382,6 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .refine-spots-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .refine-spots-cnt { background: rgba(45, 212, 191, 0.2); color: #2dd4bf; border-radius: 999px; padding: 0 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
 [data-theme="light"] .refine-spots-cnt { background: rgba(13, 148, 136, 0.14); color: #0f766e; }
-.refine-spots-clear { background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; }
-.refine-spots-clear:hover { color: var(--text-strong); }
 .refine-spots-empty { margin: 0; line-height: 1.4; }
 .refine-spot-item {
   display: flex; flex-direction: column; gap: 5px; padding: 7px 9px;
@@ -12471,10 +12471,9 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-video { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .anim-video:first-of-type { border-top: 0; }
 .anim-video.playing .anim-video-name { color: var(--accent-a); }
-.anim-video-name { text-align: left; font-weight: 600; }
+.anim-video-name { justify-self: start; max-width: 100%; text-align: left; font-weight: 600; }
 .anim-video-meta { grid-column: 1; font-size: 11.5px; color: var(--muted); }
 .anim-video-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
-.anim-video-acts a { text-decoration: none; }
 .art-notice-inline { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: rgb(var(--accent-a-rgb) / 0.10); color: var(--text); }
 .art-canvas-frame.hidden { display: none; }
 .art-anim-frame {

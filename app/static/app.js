@@ -14263,7 +14263,7 @@ async function loadCorpusCheckpoints(note) {
     return;
   }
   box.innerHTML =
-    '<div class="label-row"><label>' + t('Training checkpoints') + '</label><span class="muted">' + t('{allCount} kept, {bytesLabel} · select', { allCount: all.length, bytesLabel: bytesLabel(total) }) + ' <a href="#" data-ck-all="1">' + t('all') + '</a> · <a href="#" data-ck-all="0">' + t('none') + '</a></span></div>' +
+    '<div class="label-row"><label>' + t('Training checkpoints') + '</label><span class="muted">' + t('{allCount} kept, {bytesLabel} · select', { allCount: all.length, bytesLabel: bytesLabel(total) }) + ' <button type="button" class="link" data-ck-all="1">' + t('all') + '</button> <button type="button" class="link" data-ck-all="0">' + t('none') + '</button></span></div>' +
     data.runs.map(function (run) {
       return '<div class="ck-run"><div class="ck-run-head">' + esc(run.label) + ' <span class="muted">' +
         run.checkpoints.length + ' \u00d7 ' + bytesLabel(run.checkpoints[0].bytes) + '</span></div><div class="ck-steps">' +

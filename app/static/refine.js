@@ -381,7 +381,7 @@
     var head = '<div class="refine-spots-head">' +
       '<span class="refine-spots-title">' + esc(t('Targeted cuts')) +
       (R.spots.length ? ' <span class="refine-spots-cnt">' + R.spots.length + '</span>' : '') + '</span>' +
-      (R.spots.length > 1 ? '<button type="button" class="refine-spots-clear" data-rspots-clear="1">' + esc(t('Clear')) + '</button>' : '') +
+      (R.spots.length > 1 ? '<button type="button" class="link" data-rspots-clear="1">' + esc(t('Clear')) + '</button>' : '') +
       '</div>';
     if (!R.spots.length) {
       wrap.innerHTML = head + '<p class="refine-spots-empty muted small">' +
