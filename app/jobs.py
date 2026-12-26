@@ -2726,7 +2726,7 @@ async def _animate(job: dict, work: Path, video: Any) -> dict[str, Any]:
                             library.sung_words(take["kind"], take["lyrics"]), start, length,
                             job["length"] == "full" and not job["preview"],
                             float(take["end_fade"]) if take["end_fade"] else None)
-    partial.replace(dest_dir / f"{name}.mp4")
+    library.replace_file(partial, dest_dir / f"{name}.mp4")
     (dest_dir / f"{name}.json").write_text(json.dumps({
         "format": job["format"], "length": "preview" if job["preview"] else job["length"], "start": start,
         "seconds": length, "stamp": animation.picture_stamp(take_id), "settings": job["settings"],

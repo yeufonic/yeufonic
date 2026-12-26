@@ -25,6 +25,7 @@ import numpy as np
 
 from . import artscene, config, llm
 from .db import get_setting
+from .winfiles import replace_file
 
 log = logging.getLogger("yue2.artwork")
 
@@ -184,7 +185,7 @@ def copy_picture(src_id: str, dest_id: str) -> bool:
             dest = path(dest_id)
             tmp = dest.with_name(dest.name + ".tmp")
             shutil.copyfile(src, tmp)
-            os.replace(tmp, dest)
+            replace_file(tmp, dest)
             copied = True
     return copied
 
@@ -193,7 +194,7 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.part")
     part.write_bytes(data)
-    os.replace(part, path)
+    replace_file(part, path)
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -2112,7 +2113,7 @@ def thumbnail(take_id: str) -> tuple[Path, str] | None:
             data, kind = png_bytes(small), "image/png"
         part = thumb.with_name(thumb.name + f".{os.getpid()}.{threading.get_ident()}.part")   # two asking at once
         part.write_bytes(data)
-        os.replace(part, thumb)
+        replace_file(part, thumb)
         return thumb, kind
     except Exception as exc:  # noqa: BLE001 - the whole picture still serves
         log.warning("Could not make a thumbnail of %s's picture: %s", take_id, exc)

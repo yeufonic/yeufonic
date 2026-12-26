@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 
 from . import config, logging_setup
+from .winfiles import replace_file
 
 # The engine's own words when the GPU runs out: CUDA's error, Metal's on a Mac, torch's
 # exception, and ComfyUI's note as it gives up. Not its "Ran out of memory when regular VAE
@@ -629,7 +630,7 @@ class Engine:
                 with partial.open("wb") as fh:
                     async for chunk in r.aiter_bytes(1 << 16):
                         fh.write(chunk)
-            partial.replace(dest)
+            replace_file(partial, dest)
         except BaseException:
             partial.unlink(missing_ok=True)
             raise

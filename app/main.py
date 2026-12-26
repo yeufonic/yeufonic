@@ -49,9 +49,10 @@ from . import recipe as recipes
 from . import aligner, animation, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
-from . import winaccept
+from . import winaccept, winfiles
 
 winaccept.install()      # Windows: a client dropping a connection must not stop the app listening
+winfiles.install()       # Windows: a file being shown can be replaced or deleted meanwhile
 
 # Windows registry overrides can map .js to text/plain or omit .wasm entirely,
 # which causes browsers to reject AudioWorklet modules and WebAssembly fetches.

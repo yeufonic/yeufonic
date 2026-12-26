@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import config
 from .db import execute, get_setting, rows
+from .winfiles import replace_file
 
 log = logging.getLogger("yue2.library")
 
@@ -289,19 +290,6 @@ def normal_target() -> float:
     """The loudness Settings asks a normalised take to be, else the usual."""
     value = get_setting("normalise.level", None)
     return float(value) if value in NORMAL_LEVELS else NORMAL_LUFS
-
-
-def replace_file(src: Path, dest: Path, tries: int = 10) -> None:
-    """os.replace, waiting a moment when another program has the file open.  Windows
-    refuses to replace an open file; a player or an editor usually lets go soon."""
-    for attempt in range(tries):
-        try:
-            os.replace(src, dest)
-            return
-        except PermissionError:
-            if attempt == tries - 1:
-                raise
-            time.sleep(0.3)
 
 
 # A normalised take points at a louder copy beside the file as rendered, which is never

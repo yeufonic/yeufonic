@@ -14,6 +14,7 @@ import os
 import random
 import re
 import shutil
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -21,6 +22,7 @@ from typing import Any
 
 from . import aligner, artwork, clicktrack, config, dynamics, forced_align, treatments, voices
 from .db import get_setting
+from .winfiles import move_folder, replace_file
 
 log = logging.getLogger("yue2.animation")
 
@@ -405,7 +407,7 @@ def save_settings(take_id: str, raw: dict | None) -> dict[str, Any]:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(settings, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    replace_file(tmp, path)
     return settings
 
 
@@ -2375,14 +2377,19 @@ def parts_dir(take_id: str, name: str) -> Path:
     return folder(take_id) / "parts" / name
 
 
+_PLAN_LOCK = threading.Lock()      # the page asks for a plan while its job saves it
+
+
 def load_parts_plan(take_id: str, name: str) -> dict[str, Any] | None:
     if not RENDER_NAME_RE.match(name):
         return None
     p = parts_dir(take_id, name) / "plan.json"
-    if not p.is_file():
-        return None
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        with _PLAN_LOCK:
+            if not p.is_file():
+                return None
+            text = p.read_text(encoding="utf-8")
+        data = json.loads(text)
         return data if isinstance(data, dict) and isinstance(data.get("parts"), list) else None
     except (OSError, ValueError):
         return None
@@ -2394,8 +2401,10 @@ def save_parts_plan(take_id: str, name: str, data: dict[str, Any]) -> Path:
     data = {**data, "name": name, "updated": time.time()}
     dest = d / "plan.json"
     tmp = d / "plan.tmp"
-    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    tmp.replace(dest)
+    text = json.dumps(data, indent=1)
+    with _PLAN_LOCK:
+        tmp.write_text(text, encoding="utf-8")
+        replace_file(tmp, dest)
     return dest
 
 
@@ -2472,7 +2481,8 @@ def keep_version(take_id: str, name: str, spare: str | None = None) -> str | Non
                 os.link(src, dest / f"video{suffix}")
             except OSError:
                 shutil.copy2(src, dest / f"video{suffix}")
-    d.replace(dest / "parts")
+    with _PLAN_LOCK:
+        move_folder(d, dest / "parts")
     kept = sorted((p for p in root.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)), key=lambda p: p.name)
     for old in [p for p in kept if p.name not in (spare, vid)][:max(0, len(kept) - KEEP_VERSIONS)]:
         log.info("An earlier version of take %s's %s video (%s) makes room: %d are kept", take_id, name, old.name,
@@ -2524,10 +2534,11 @@ def restore_version(take_id: str, name: str, vid: str) -> bool:
         return False
     keep_version(take_id, name, spare=vid)
     parts_dir(take_id, name).parent.mkdir(parents=True, exist_ok=True)
-    (src / "parts").replace(parts_dir(take_id, name))
+    with _PLAN_LOCK:
+        move_folder(src / "parts", parts_dir(take_id, name))
     for suffix in (".mp4", ".json"):
         if (src / f"video{suffix}").is_file():
-            (src / f"video{suffix}").replace(folder(take_id) / f"{name}{suffix}")
+            replace_file(src / f"video{suffix}", folder(take_id) / f"{name}{suffix}")
     shutil.rmtree(src, ignore_errors=True)
     return True
 
@@ -2569,7 +2580,7 @@ def set_aside(d: Path, part: dict[str, Any], idx: int, batch: str) -> None:
             if what == "still":
                 shutil.copy2(src, d / held[what])      # the shot made next may open on the same still
             else:
-                src.replace(d / held[what])
+                replace_file(src, d / held[what])
     part["attempts"] = [*(part.get("attempts") or []), {
         "n": n, "batch": batch, "made": time.time(), "files": held,
         "was": {k: part[k] for k in _ATTEMPT_WORDS if k in part}}]
@@ -2592,7 +2603,7 @@ def bring_back(d: Path, part: dict[str, Any], idx: int, n: int, batch: str | Non
     for what, name in names.items():
         held = hit["files"].get(what)
         if held and (d / held).is_file():
-            (d / held).replace(d / name)
+            replace_file(d / held, d / name)
         elif what != "still":
             (d / name).unlink(missing_ok=True)      # nothing of the shot it replaces is left behind
     for k in _ATTEMPT_WORDS:

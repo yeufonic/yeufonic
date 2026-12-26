@@ -29,6 +29,7 @@ from typing import Any
 
 from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, library, llm, stems, treatments
 from .db import bump_average
+from .winfiles import replace_file
 
 log = logging.getLogger("yue2.video")
 
@@ -189,7 +190,7 @@ async def lead_vocal(take: dict, staged: Path, job: dict) -> Path | None:
         got = Path((done.get("stems") or {}).get("vocals") or "")
         if got.is_file() and got.stat().st_size > 0:
             final_vocal = animation.folder(take_id) / "vocal.flac"
-            got.replace(final_vocal)
+            replace_file(got, final_vocal)
             st = audio_path.stat()
             (animation.folder(take_id) / "vocal.json").write_text(
                 json.dumps({"stamp": [int(st.st_size), int(st.st_mtime_ns)], "model": model}),
@@ -270,7 +271,7 @@ def shot_thumb(clip: Path, dest: Path) -> None:
             capture_output=True, timeout=30,
         )
         if res.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
-            tmp.replace(dest)
+            replace_file(tmp, dest)
             return
     tmp.unlink(missing_ok=True)
 
@@ -1038,7 +1039,7 @@ class Film:
             part_file = dest.with_suffix(".part.png")
             self.dir.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(part_file.write_bytes, png)
-            part_file.replace(dest)
+            replace_file(part_file, dest)
             part["picture"] = f"part:{dest.name}"
             drawn += 1
             self.save()
@@ -1173,7 +1174,7 @@ class Film:
     async def _fetch(self, item: dict, dest: Path) -> None:
         part_file = dest.with_name(f"{dest.stem}.part{dest.suffix}")
         await jobs.ENGINE.download(item, part_file)
-        part_file.replace(dest)
+        replace_file(part_file, dest)
         jobs._drop_engine_output(item)
 
     async def _keep(self, i: int, result: dict, quality: str, seconds: float, latent: bool) -> None:
@@ -1203,7 +1204,7 @@ class Film:
             "-i", str(self.staged), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             "-shortest", "-movflags", "+faststart", str(part_file)], capture_output=True, timeout=60)
         if mux.returncode == 0 and part_file.is_file() and part_file.stat().st_size > 0:
-            part_file.replace(play)
+            replace_file(part_file, play)
         else:
             part_file.unlink(missing_ok=True)
         await asyncio.to_thread(shot_thumb, clip, self.dir / part["thumb"])
