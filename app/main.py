@@ -3808,7 +3808,7 @@ def delete_take_art_history(take_id: str, item_id: str) -> dict:
 
 @app.get("/api/takes/{take_id}/art.png")
 def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
-                 base: bool = False, v: str | None = None) -> FileResponse:
+                 base: bool = False, v: str | None = None) -> Response:
     """The picture, or with `drawn` the image model's own before its background was taken out, or with `thumb` a
     small copy for the faint backgrounds behind cards, or with `base` the clean image prior to text overlay.
     An address with `v` (the picture's time, which the take lists give) never changes what it holds, so the
@@ -3817,7 +3817,10 @@ def take_art_png(take_id: str, drawn: bool = False, thumb: bool = False,
     if thumb and not drawn and not base:
         made = artwork.thumbnail(take_id)
         if made:
-            return FileResponse(made[0], media_type=made[1], headers={"Cache-Control": caching})
+            try:    # its bytes, not the file: a new picture takes the old thumbnail away, even between here and sending it
+                return Response(made[0].read_bytes(), media_type=made[1], headers={"Cache-Control": caching})
+            except OSError as exc:
+                log.warning("The thumbnail of %s went as it was read, so the whole picture is sent: %s", take_id, exc)
     if base:
         bpath = artwork.base_path(take_id)
         path = bpath if bpath.exists() else artwork.png_path(take_id)

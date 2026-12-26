@@ -36,7 +36,7 @@ def test_the_corpus_list_carries_each_corpuss_progress(client, tmp_path, monkeyp
     assert progress == {"done": 1, "total": len(songs), "failed": 0, "started": True, "busy": True}
 
 
-def test_a_cards_picture_comes_small_and_is_kept_by_the_browser(client):
+def test_a_cards_picture_comes_small_and_is_kept_by_the_browser(client, tmp_path, monkeypatch):
     take = make_take(title="Lantern")
     artwork.art_dir().mkdir(parents=True, exist_ok=True)
     rgba = np.zeros((1024, 1024, 4), np.uint8)
@@ -55,6 +55,10 @@ def test_a_cards_picture_comes_small_and_is_kept_by_the_browser(client):
     # made once, then served as it is, until the picture changes
     assert artwork.thumbnail(take["id"])[0].read_bytes() == small.content
     assert "no-cache" in client.get(f"/api/takes/{take['id']}/art.png").headers["cache-control"]   # no time: not kept
+    # a new picture takes the thumbnail away while a page is being sent it: the whole picture comes, not an error
+    monkeypatch.setattr(artwork, "thumbnail", lambda take_id: (tmp_path / "gone.thumb", "image/webp"))
+    raced = client.get(url + "&thumb=1")
+    assert raced.status_code == 200 and raced.content == whole.content
     artwork.forget(take["id"])
     assert not artwork.thumb_path(take["id"]).exists()
 
