@@ -370,7 +370,7 @@ def test_comfyui_is_given_one_card_so_it_does_not_warn_about_forcing_it(monkeypa
     text = (Path(__file__).resolve().parent.parent / "windows" / "launcher.py").read_text(encoding="utf-8")
     start = text.index("    def comfy_env(")
     body = "\n".join(line[4:] for line in text[start:text.index("\n\n", start)].splitlines())
-    ns = {"os": os, "shlex": shlex}
+    ns = {"os": os, "shlex": shlex, "HERE": Path("install")}
     exec(body, ns)
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     me = type("L", (), {"app_port": 8091, "cfg": {}})()
@@ -381,6 +381,9 @@ def test_comfyui_is_given_one_card_so_it_does_not_warn_about_forcing_it(monkeypa
     me.cfg = {}
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1")
     assert ns["comfy_env"](me)["CUDA_VISIBLE_DEVICES"] == "1"
+    # and the install's own ffmpeg, before any other: the engine saves a music video's shots with it
+    monkeypatch.setenv("PATH", "elsewhere")
+    assert ns["comfy_env"](me)["PATH"].split(os.pathsep) == [str(Path("install") / "tools" / "ffmpeg" / "bin"), "elsewhere"]
 
 
 def test_a_new_comfyui_gets_demucs_and_whisper_back():

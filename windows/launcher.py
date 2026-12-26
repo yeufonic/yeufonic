@@ -741,7 +741,9 @@ class Launcher:
         """ComfyUI's environment.  On Windows ComfyUI keeps to the first card by itself, and logs a WARNING saying so
         at every start, unless something else chose: the launcher chooses that same card.  A --cuda-device or
         --default-device in engine_args, or CUDA_VISIBLE_DEVICES already set, is left to choose instead."""
-        env = dict(os.environ, YEUFONIC_APP_URL=f"http://127.0.0.1:{self.app_port}")
+        env = dict(os.environ, YEUFONIC_APP_URL=f"http://127.0.0.1:{self.app_port}",
+                   # The engine saves and reads a music video's shots with the install's own ffmpeg.
+                   PATH=os.pathsep.join([str(HERE / "tools" / "ffmpeg" / "bin"), os.environ.get("PATH", "")]))
         chosen = {a.split("=", 1)[0] for a in shlex.split(self.cfg.get("engine_args", ""))}
         if not chosen & {"--cuda-device", "--default-device"}:
             env.setdefault("CUDA_VISIBLE_DEVICES", "0")
