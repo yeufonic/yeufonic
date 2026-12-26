@@ -7,7 +7,8 @@
 <p align="center">
   <img src="docs/readme/chips-zh-CN.svg" alt="从提示词写歌 · 翻唱你的录音 · 纯音乐 · 风格 LoRA：自己训练或导入 · 嗓音：自己训练或导入 · 分轨与母带"><br>
   <img src="docs/readme/chip-engines-zh-CN.svg" alt="两种引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-CN.svg" alt="yeufonic.com 上的示例"></a><br>
-  <a href="app/static/guides/zh-CN.md#jam"><img src="docs/readme/chip-jam-zh-CN.svg" alt="Jam：在一首歌上尝试不同风格或嗓音，并即时切换"></a><a href="app/static/guides/zh-CN.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-CN.svg" alt="和声：为任何有人声的版本添加最多 6 层叠加和声"></a>
+  <a href="app/static/guides/zh-CN.md#jam"><img src="docs/readme/chip-jam-zh-CN.svg" alt="Jam：在一首歌上尝试不同风格或嗓音，并即时切换"></a><a href="app/static/guides/zh-CN.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-CN.svg" alt="和声：为任何有人声的版本添加最多 6 层叠加和声"></a><br>
+  <a href="app/static/guides/zh-CN.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AE%9E%E9%AA%8C%E6%80%A7-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-zh-CN.svg" alt="卡拉 OK：去掉主唱，跟着屏幕上的歌词一起唱"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-zh-CN.svg" alt="音乐视频：歌手演唱你的歌曲，用场景讲述一个故事"></a>
 </p>
 
 <p align="center">
@@ -55,7 +56,7 @@
 - **录制的音色：**用你自己的歌声或某个语料库的歌手训练一个音色，让任何版本都用它来唱（Docker 和 Windows）；见[录制的音色](#recorded-voices)。
 - **Jam：**不停下音乐，让你的版本换个玩法：改变声音、氛围、速度或歌手，生成保留歌曲旋律与和弦的短片段，留下你喜欢的那一段；见 [Jam](#jam)。
 - **精修：**从任何版本中清除神经网络渲染可能留下的伪影（尖叫声、哨音、玻璃般的闪烁、嘶声），并用频谱图和随设置即时变化的循环，比较原始、精修后的版本和被去除的部分；见[精修](app/static/guides/zh-CN.md#refine)。
-- **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，使用**同步到音频**（MMS-FA + uroman）在 1,130 多种语言中将歌词直接强制对齐到人声波形，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#karaoke-backing-tracks-experimental)。
+- **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，使用**同步到音频**（MMS-FA + uroman）在 1,130 多种语言中将歌词直接强制对齐到人声波形，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AE%9E%E9%AA%8C%E6%80%A7-karaoke-backing-tracks-experimental)。
 - **歌词：**用一句话起草，或从录音中提取。
 - **对唱：**为歌词的任意行指定男声、女声或两者，旋律会落在那个声音演唱的位置。
 - <strong>音乐视频：</strong>为任意版本制作视频：歌手的嘴唇跟随歌词，场景讲述故事，剪辑踩准音乐的节拍，全部在你自己的电脑上完成（NVIDIA 显卡、ComfyUI 引擎）；参见[音乐视频](#music-videos)。

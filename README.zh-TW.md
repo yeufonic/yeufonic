@@ -7,7 +7,8 @@
 <p align="center">
   <img src="docs/readme/chips-zh-TW.svg" alt="從提示詞寫歌 · 翻唱你的錄音 · 純音樂 · 風格 LoRA：自己訓練或匯入 · 嗓音：自己訓練或匯入 · 分軌與母帶"><br>
   <img src="docs/readme/chip-engines-zh-TW.svg" alt="兩種引擎：ComfyUI 或 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-zh-TW.svg" alt="yeufonic.com 上的範例"></a><br>
-  <a href="app/static/guides/zh-TW.md#jam"><img src="docs/readme/chip-jam-zh-TW.svg" alt="Jam：在一首歌上嘗試不同風格或嗓音，並即時切換"></a><a href="app/static/guides/zh-TW.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-TW.svg" alt="和聲：為任何有人聲的版本加入最多 6 層疊加和聲"></a>
+  <a href="app/static/guides/zh-TW.md#jam"><img src="docs/readme/chip-jam-zh-TW.svg" alt="Jam：在一首歌上嘗試不同風格或嗓音，並即時切換"></a><a href="app/static/guides/zh-TW.md#vocal-harmony"><img src="docs/readme/chip-harmony-zh-TW.svg" alt="和聲：為任何有人聲的版本加入最多 6 層疊加和聲"></a><br>
+  <a href="app/static/guides/zh-TW.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AF%A6%E9%A9%97%E6%80%A7-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-zh-TW.svg" alt="卡拉 OK：去掉主唱，跟著螢幕上的歌詞一起唱"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-zh-TW.svg" alt="音樂影片：歌手演唱你的歌曲，用場景講述一個故事"></a>
 </p>
 
 <p align="center">
@@ -57,7 +58,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **錄製的音色：**用你自己的歌聲或語料庫裡的歌手訓練一個音色，讓任何版本都用它來唱（Docker 和 Windows）；見[錄製的音色](#recorded-voices)。
 - **Jam：**不停下音樂，給你的版本換個玩法：改變聲音、情緒、速度或歌手，生成保留歌曲旋律與和弦的短片段，留下你喜歡的那一個；見 [Jam](#jam)。
 - **精修：**從任何版本中清除神經網路算繪可能留下的偽影（尖叫聲、哨音、玻璃般的閃爍、嘶聲），並用頻譜圖和隨設定即時變化的循環，比較原始、精修後的版本和被去除的部分；見[精修](app/static/guides/zh-TW.md#refine)。
-- **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，透過**同步至音訊**（MMS-FA + uroman）在 1,130 多種語言中將歌詞直接強制對齊至人聲波形，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
+- **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，透過**同步至音訊**（MMS-FA + uroman）在 1,130 多種語言中將歌詞直接強制對齊至人聲波形，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#%E5%8D%A1%E6%8B%89-ok-%E4%BC%B4%E5%A5%8F%E5%AF%A6%E9%A9%97%E6%80%A7-karaoke-backing-tracks-experimental)。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
 - <strong>音樂影片：</strong>為任何版本製作影片：歌手的嘴唇跟隨歌詞，場景講述故事，剪輯踩準音樂的節拍，全部在你自己的電腦上完成（NVIDIA 顯示卡、ComfyUI 引擎）；參見[音樂影片](#music-videos)。

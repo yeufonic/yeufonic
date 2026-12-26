@@ -7,7 +7,8 @@
 <p align="center">
   <img src="docs/readme/chips-ja.svg" alt="プロンプトから曲を · 自分の録音をカバー · インスト · スタイル LoRA: 自分で学習またはインポート · 声: 自分で学習またはインポート · ステムとマスタリング"><br>
   <img src="docs/readme/chip-engines-ja.svg" alt="2つのエンジン: ComfyUI と yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ja.svg" alt="yeufonic.com のサンプル"></a><br>
-  <a href="app/static/guides/ja-JP.md#jam"><img src="docs/readme/chip-jam-ja.svg" alt="Jam: テイクで別のスタイルや歌声を試し、すぐに切り替え"></a><a href="app/static/guides/ja-JP.md#vocal-harmony"><img src="docs/readme/chip-harmony-ja.svg" alt="ハーモニー: 歌入りのテイクに最大 6 声の重ねたハーモニーを追加"></a>
+  <a href="app/static/guides/ja-JP.md#jam"><img src="docs/readme/chip-jam-ja.svg" alt="Jam: テイクで別のスタイルや歌声を試し、すぐに切り替え"></a><a href="app/static/guides/ja-JP.md#vocal-harmony"><img src="docs/readme/chip-harmony-ja.svg" alt="ハーモニー: 歌入りのテイクに最大 6 声の重ねたハーモニーを追加"></a><br>
+  <a href="app/static/guides/ja-JP.md#%E3%82%AB%E3%83%A9%E3%82%AA%E3%82%B1%E4%BC%B4%E5%A5%8F%E5%AE%9F%E9%A8%93%E7%9A%84-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-ja.svg" alt="カラオケ: リードボーカルを消して、画面の歌詞を見ながら歌う"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-ja.svg" alt="ミュージックビデオ: 歌手がテイクを歌い、シーンが物語を語る"></a>
 </p>
 
 <p align="center">
@@ -55,7 +56,7 @@ Web インターフェースです。プロンプトから曲を書いたり、�
 - **録音した声:** 自分の歌やコーパスの歌手から声を学習し、どのテイクでもその声で歌わせます（Docker と Windows）。[録音した声](#recorded-voices)を参照してください。
 - **Jam:** 音楽を止めずにテイクに別のひねりを加えます。サウンド、ムード、テンポ、歌い手を変え、曲のメロディとコードを保ったまま短いパスを生成し、気に入ったものを残せます。[Jam](#jam) を参照してください。
 - **リファイン:** ニューラルなレンダーが残すことのあるアーティファクト（きしみ、口笛のような音、ガラスのようなきらつき、ヒス）をどのテイクからも取り除き、オリジナル、リファインしたテイク、取り除いた音を、スペクトログラムと設定の変更にすぐ追従するループで聞き比べます。[リファイン](app/static/guides/ja-JP.md#refine)を参照。
-- **カラオケ（実験的）:** リードボーカルなしのカバー伴奏を生成するか、分離した `instruments` ステムをカラオケテイクに昇格でき、ライブラリで個別に絞り込み、**音声に同期**（MMS-FA + uroman）で 1,130 以上の言語の歌詞をボーカル波形へ直接強制アライメントし、**カラオケ**ビジュアライザー（ホバー時にミキシングコンソール風のバランスフェーダーが現れる任意の**ガイドボーカル**付き）で一緒に歌え、カスタム背景・曲名・カウントダウン付きの同期**カラオケ MP4 動画**も書き出せます。[カラオケ伴奏](app/static/guides/ja-JP.md#karaoke-backing-tracks-experimental)を参照。
+- **カラオケ（実験的）:** リードボーカルなしのカバー伴奏を生成するか、分離した `instruments` ステムをカラオケテイクに昇格でき、ライブラリで個別に絞り込み、**音声に同期**（MMS-FA + uroman）で 1,130 以上の言語の歌詞をボーカル波形へ直接強制アライメントし、**カラオケ**ビジュアライザー（ホバー時にミキシングコンソール風のバランスフェーダーが現れる任意の**ガイドボーカル**付き）で一緒に歌え、カスタム背景・曲名・カウントダウン付きの同期**カラオケ MP4 動画**も書き出せます。[カラオケ伴奏](app/static/guides/ja-JP.md#%E3%82%AB%E3%83%A9%E3%82%AA%E3%82%B1%E4%BC%B4%E5%A5%8F%E5%AE%9F%E9%A8%93%E7%9A%84-karaoke-backing-tracks-experimental)を参照。
 - **歌詞:** 1 文から下書きを作るか、録音から聞き取ります。
 - **デュエット:** 歌詞のどの行にも男性、女性、または両方を指定でき、その声が歌うところにメロディが置かれます。
 - **ミュージックビデオ:** どのテイクにも動画を作れます。言葉に合わせて口を動かす歌手、物語を語るシーン、音楽に合ったカット。すべて自分の PC で作ります（NVIDIA のカード、ComfyUI エンジン）。[ミュージックビデオ](#music-videos)を参照してください。

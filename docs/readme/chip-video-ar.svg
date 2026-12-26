@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="413" height="58" viewBox="0 0 413 58">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#ff4d94"/></linearGradient></defs>
+  <g transform="translate(6 8)">
+    <rect width="405.0" height="48" rx="24.0" fill="#17121f" stroke="url(#g)" stroke-opacity="0.7" stroke-width="1.5"/>
+    <rect x="365" y="8" width="36" height="32" rx="16.0" fill="url(#g)"/>
+    <g transform="translate(373 14) scale(0.833)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></g>
+    <text font-family="Tahoma, 'Segoe UI', 'Noto Sans Arabic', Arial, sans-serif" font-size="13" fill="#e6e1f5" text-anchor="start" direction="rtl" unicode-bidi="plaintext"><tspan x="353" y="20.5">فيديوهات موسيقية: مغنٍّ يؤدي تسجيلتك</tspan><tspan x="353" y="37.5">في مشاهد تروي قصة</tspan></text>
+  </g>
+</svg>

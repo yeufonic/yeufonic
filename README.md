@@ -7,7 +7,8 @@
 <p align="center">
   <img src="docs/readme/chips-en.svg" alt="songs from a prompt · covers of your recordings · instrumentals · style LoRAs: train your own or import · voices: train your own or import · stems and mastering"><br>
   <img src="docs/readme/chip-engines-en.svg" alt="two engines: ComfyUI or yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-en.svg" alt="examples on yeufonic.com"></a><br>
-  <a href="https://github.com/yeufonic/yeufonic#jam"><img src="docs/readme/chip-jam-en.svg" alt="jam: try different styles or vocals on your take and instantly switch between them"></a><a href="https://github.com/yeufonic/yeufonic/blob/main/app/static/guide.md#vocal-harmony"><img src="docs/readme/chip-harmony-en.svg" alt="harmonies: add up to 6 layered harmonies to any take with vocals"></a>
+  <a href="https://github.com/yeufonic/yeufonic#jam"><img src="docs/readme/chip-jam-en.svg" alt="jam: try different styles or vocals on your take and instantly switch between them"></a><a href="https://github.com/yeufonic/yeufonic/blob/main/app/static/guide.md#vocal-harmony"><img src="docs/readme/chip-harmony-en.svg" alt="harmonies: add up to 6 layered harmonies to any take with vocals"></a><br>
+  <a href="https://github.com/yeufonic/yeufonic/blob/main/app/static/guide.md#karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-en.svg" alt="karaoke: take out the lead vocal and sing along with the words on screen"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-en.svg" alt="music videos: a singer performs your take in scenes that tell a story"></a>
 </p>
 
 <p align="center">

@@ -7,7 +7,8 @@
 <p align="center">
   <img src="docs/readme/chips-ko.svg" alt="프롬프트로 노래를 · 내 녹음을 커버 · 연주곡 · 스타일 LoRA: 직접 학습하거나 가져오기 · 목소리: 직접 학습하거나 가져오기 · 스템과 마스터링"><br>
   <img src="docs/readme/chip-engines-ko.svg" alt="두 가지 엔진: ComfyUI 또는 yue2.cpp"><a href="https://yeufonic.com/examples/"><img src="docs/readme/chip-examples-ko.svg" alt="yeufonic.com의 예제"></a><br>
-  <a href="app/static/guides/ko-KR.md#jam"><img src="docs/readme/chip-jam-ko.svg" alt="Jam: 테이크에 다른 스타일이나 목소리를 시험하고 즉시 전환"></a><a href="app/static/guides/ko-KR.md#vocal-harmony"><img src="docs/readme/chip-harmony-ko.svg" alt="하모니: 보컬이 있는 테이크에 최대 6개의 레이어드 하모니 추가"></a>
+  <a href="app/static/guides/ko-KR.md#jam"><img src="docs/readme/chip-jam-ko.svg" alt="Jam: 테이크에 다른 스타일이나 목소리를 시험하고 즉시 전환"></a><a href="app/static/guides/ko-KR.md#vocal-harmony"><img src="docs/readme/chip-harmony-ko.svg" alt="하모니: 보컬이 있는 테이크에 최대 6개의 레이어드 하모니 추가"></a><br>
+  <a href="app/static/guides/ko-KR.md#%EB%85%B8%EB%9E%98%EB%B0%A9-%EB%B0%98%EC%A3%BC-%ED%8A%B8%EB%9E%99-%EC%8B%A4%ED%97%98%EC%A0%81-karaoke-backing-tracks-experimental"><img src="docs/readme/chip-karaoke-ko.svg" alt="노래방: 리드 보컬을 빼고 화면의 가사를 보며 따라 부르기"></a><a href="https://yeufonic.com/videos/"><img src="docs/readme/chip-video-ko.svg" alt="뮤직비디오: 가수가 테이크를 부르고 장면이 이야기를 들려줌"></a>
 </p>
 
 <p align="center">
@@ -55,7 +56,7 @@
 - **녹음한 목소리:** 내 노래나 코퍼스 가수의 목소리를 학습해 어떤 테이크든 그 목소리로 부르게 합니다(Docker와 Windows). [녹음한 목소리](#recorded-voices)를 보세요.
 - **Jam:** 음악을 멈추지 않고 테이크를 새롭게 돌려 보세요. 사운드, 분위기, 템포, 가수를 바꾸고, 노래의 멜로디와 코드를 유지하는 짧은 패스를 굴려 보고, 마음에 드는 것을 남깁니다. [Jam](#jam)을 보세요.
 - **다듬기:** 신경망 렌더가 남길 수 있는 아티팩트(삑 소리, 휘파람 소리, 유리 같은 반짝임, 히스)를 어느 테이크에서든 걷어 내고, 원본, 다듬은 테이크, 걷어 낸 소리를 스펙트로그램과 설정 변경을 바로 따라가는 루프로 비교하세요. [다듬기](app/static/guides/ko-KR.md#refine)를 참고하세요.
-- **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **오디오에 동기화**(MMS-FA + uroman)로 1,130개 이상의 언어에서 가사를 보컬 파형에 직접 강제 정렬하고, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#karaoke-backing-tracks-experimental)을 참고하세요.
+- **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **오디오에 동기화**(MMS-FA + uroman)로 1,130개 이상의 언어에서 가사를 보컬 파형에 직접 강제 정렬하고, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#%EB%85%B8%EB%9E%98%EB%B0%A9-%EB%B0%98%EC%A3%BC-%ED%8A%B8%EB%9E%99-%EC%8B%A4%ED%97%98%EC%A0%81-karaoke-backing-tracks-experimental)을 참고하세요.
 - **가사:** 한 문장으로 초안을 쓰거나, 녹음에서 받아 적습니다.
 - **듀엣:** 가사의 어느 줄이든 남성, 여성 또는 둘 다를 지정하면, 그 목소리가 부르는 곳에 멜로디가 놓입니다.
 - **뮤직비디오:** 어떤 테이크든 동영상으로 만듭니다. 가사에 맞춰 입술을 움직이는 가수, 이야기를 들려주는 장면, 음악에 맞춘 컷까지 모두 자신의 PC에서 만듭니다(NVIDIA 카드, ComfyUI 엔진). [뮤직비디오](#music-videos)를 참고하세요.
