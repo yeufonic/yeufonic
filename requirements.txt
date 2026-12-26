@@ -1,6 +1,9 @@
 # Pinned to the versions this release was built and tested with.  Change one
 # deliberately, rebuild, and run the tests (see README, Tests).
 fastapi==0.141.1
+# fastapi takes any later one.  On Windows app/winfiles.py changes how it opens the files it sends, and 1.11 opens them
+# another way, so a file being shown could not be replaced.
+starlette==1.10.0
 uvicorn[standard]==0.53.0
 httpx==0.28.1
 websockets==17.1
