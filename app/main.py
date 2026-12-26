@@ -3934,7 +3934,7 @@ def take_animation(take_id: str) -> dict:
             "voices": list(animation.voices_in(song.words, take["style"])), "cover_empty": has_picture and animation.cover_shows_nobody(take_id),
             "best_quality": True, "best_fits": video.fits_large(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
-            "can_draw_portrait": artwork.resolve_drawer(None) != "none",
+            "can_draw_portrait": artwork.resolve_drawer(None) in ("local", "external"),
             "flux2_ref": artwork.flux2_ref_ready(), "enricher": video.enricher(),
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
@@ -4152,7 +4152,7 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
         raise HTTPException(400, "no such look")
     if body.who == "draw" and not body.describe.strip():
         raise HTTPException(400, "say what the singer looks like")
-    if body.who == "draw" and artwork.resolve_drawer(None) == "none":
+    if body.who == "draw" and artwork.resolve_drawer(None) not in ("local", "external"):
         raise HTTPException(400, "no image generator is set up yet")
     now = animation.load_settings(take_id)
     settings = dict(now)
@@ -4183,7 +4183,7 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
     settings = animation.save_settings(take_id, settings)
     job = animation.new_job(take_id, preview=False, fmt=body.format, length="full", clip_seconds=30.0, start=None,
                             settings=settings, prepare=True, stop_at=body.stop_at,
-                            quick={"describe": body.describe.strip() if body.who == "draw" else "",
+                            quick={"describe": body.describe.strip() if body.who == "draw" else "", "from_cover": body.who == "cover",
                                    "keep_story": body.look == "keep"})
     jobs.start_animation(job)
     return {"job": animation.job_for(take_id)}

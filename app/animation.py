@@ -366,7 +366,7 @@ def board_text(board: dict[str, Any], cues: list[str], instrumental: bool = Fals
     """The storyline text the Storyboard's choices write."""
     b = clean_board(board or {"perf": "move"})
     out = []
-    scene = b["place"].strip().rstrip(". ")
+    scene = b["place"].strip().rstrip(" .,;")
     if b["light"]:
         scene = f"{scene}, {_LIGHT_TEXT[b['light']]}" if scene else _LIGHT_TEXT[b["light"]].capitalize()
     if b["weather"]:

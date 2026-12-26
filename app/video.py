@@ -1759,6 +1759,34 @@ def with_story_text(take: Any, settings: dict[str, Any]) -> dict[str, Any]:
     return settings
 
 
+def _voice_to_make_up(take: dict, quick: dict) -> str:
+    """Whether a "male" or a "female" singer is to be drawn for a cover with nobody on it: left to the pictures, a
+    woman's song was sung by a man.  "" for none: nobody sings, no voice is named, or nothing here draws."""
+    if not quick.get("from_cover") or quick.get("keep_story") or not animation.cover_shows_nobody(take["id"]) \
+            or artwork.resolve_drawer(None) not in ("local", "external"):
+        return ""
+    song = song_of(take)
+    return animation.voices_in(song.words, take["style"])[0] if song.words else ""
+
+
+async def _made_up_singer(job: dict, take: dict, voice: str) -> str:
+    """Words to draw a singer from where nobody is on the cover: a man or a woman, as is heard, who suits the music."""
+    who = {"male": "man", "female": "woman"}[voice]
+    words = f"A {who} who sings this kind of music: {take['style']}. No instrument and no microphone."
+    helper = enricher()
+    for _ in range(2 if helper else 0):
+        try:
+            return (await enrich_singer(job, words, helper["id"]))["prompt"]
+        except jobs.NeedsGpu:       # the external LLM could not: this job has the GPU, so Gemma is asked at once
+            continue
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("The made-up singer of take %s is drawn from a few words, as no description was written (%s)", take["id"], exc)
+            break
+    return f"Realistic photograph of a {who} in their thirties, a singer, from the waist up, facing the viewer, the whole face clear, plain background."
+
+
 async def _quick_start(job: dict, take: dict) -> None:
     """What Guided asks for: from who is in it and a look, write the story and draw the singer's angles, into the
     same Storyboard a person would fill in by hand."""
@@ -1769,6 +1797,19 @@ async def _quick_start(job: dict, take: dict) -> None:
         _tell(job, "Drawing the singer")
         made = await draw_portrait(job, quick["describe"], take_id)
         settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[])
+    elif voice := _voice_to_make_up(take, quick):
+        job["span"] = job["spans"]["singer"]
+        try:
+            words = await _made_up_singer(job, take, voice)
+            await _free()
+            _tell(job, "Drawing the singer")
+            made = await draw_portrait(job, words, take_id)
+            settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[])
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("Video of take %s: its made-up singer could not be drawn (%s), so the video model makes them up", take_id, exc)
+        await _free()
     job["span"] = job["spans"]["story"]
     if not quick.get("keep_story"):
         board = dict(settings.get("ltx_board") or animation.clean_board({"perf": "move"}))
@@ -2056,12 +2097,13 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     base, _ = animation.parse_cues(text, song.sections)
     # from the Storyboard the place comes apart, with the other choices: the scene is the picture's own
     scene = (base if not board else "") or animation.ltx_prompt(take_id, {})
-    shown, seen, unseen = None, "", False
+    shown, seen = None, ""
+    singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
+    # a cover with nobody in it says where they are, not what they look like: said to show them, they were made up from it
+    unseen = singer and not settings["ltx_singer"] and animation.cover_shows_nobody(take_id)
+    voice = animation.voices_in(song.words, take["style"])[0]
     if artwork.gemma_ready():
-        singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
         shown = animation.singer_picture(take_id, settings) if singer else animation.cover_picture(take_id)
-        # a cover with nobody in it says where they are, not what they look like: said to show them, they were made up from it
-        unseen = singer and not settings["ltx_singer"] and animation.cover_shows_nobody(take_id)
         seen = "the cover picture showing the surroundings and visual world" if not singer or unseen else \
             "the singer" if settings["ltx_singer"] else "the cover, showing the singer"
         shown = shown if shown.is_file() and not (unseen and settings["ltx_treatment"]) else None
@@ -2082,12 +2124,12 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
         treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, cues,
         place="" if own_place == treatment["world"] else own_place,
         looks=(board or {}).get("looks") or "", picture=seen if song.lines and not unseen else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
-        places=places, styles=styles) \
+        places=places, styles=styles, voice=voice if unseen else "") \
         if treatment else llm.storyline_request(
             scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
             animation.clean_board({**board, "place": "" if places else own_place}) if board else None,
             places=places, threads=treatments.ways(look, "threads") if not text.strip() else [], shows_singer=not unseen,
-            voice=animation.voices_in(song.words, take["style"])[0])
+            voice=voice)
     reply, writer = await _ask(take_id, ask, max_length=2048, temperature=0.8, image=shown)
     told = llm.tidy_storyline(reply)
     staged = llm.ON_STAGE_RE.search(told)

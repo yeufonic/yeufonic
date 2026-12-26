@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app import animation, artwork, dynamics, forced_align, jobs, stems, treatments, video
+from app import animation, artwork, db, dynamics, forced_align, jobs, llm, stems, treatments, video
 
 from conftest import make_take, tone
 
@@ -680,6 +680,60 @@ def test_a_singer_already_on_a_stage_stays_on_it(client, engine, take, monkeypat
     assert animation.placed_singer(kept) == (staged == "no")
     assert not any("PICTURE THESE WORDS:" in p for p in told) and "The music is" in told[-1] and "the music is" in told[0]
     assert (animation.folder(take["id"]) / "dynamics.json").is_file()
+
+
+def test_a_singer_made_up_for_an_empty_cover_has_the_voice_that_is_heard(client, engine, take, monkeypatch):
+    asked, drawn = [], []
+
+    async def gemma(owner, prompt, **_):
+        asked.append(prompt)
+        if "SHOT" in prompt:
+            return "\n".join(f"SHOT {n}: Close-up of a rope" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
+        if prompt.startswith("You write prompts for an image model"):
+            return "A realistic photograph of a woman with short grey hair in a blue coat."
+        return "A pier in grey light.\nSinger: a woman in a blue coat.\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(ref, words, **_):
+        drawn.append(words)
+        return artwork.png_bytes(np.full((16, 16, 4), 90, dtype=np.uint8))
+
+    async def still(tag, prompt, refs, width, height, seed):
+        return artwork.png_bytes(np.full((16, 16, 4), 200, dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(jobs, "_draw_on_engine", draw)
+    monkeypatch.setattr(video, "draw_still", still)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "describer", lambda *_: "gemma")
+    monkeypatch.setattr(artwork, "resolve_drawer", lambda *_: "local")
+    db.execute("UPDATE takes SET style = 'folk, female vocal' WHERE id = ?", (take["id"],))
+    artwork.words_path(take["id"]).write_text("A boat on grey sand.")
+    run(client, take, "quick", who="cover", look="story", format="landscape")
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_singer"].startswith("u:") and "woman" in drawn[0] and "A woman who sings" in asked[0]
+    # somebody on the cover, or a voice nobody named, is left as it was
+    for words, style in (("A man on a pier.", "folk, female vocal"), ("A boat on grey sand.", "folk")):
+        artwork.words_path(take["id"]).write_text(words)
+        db.execute("UPDATE takes SET style = ? WHERE id = ?", (style, take["id"]))
+        run(client, take, "quick", who="cover", look="story", format="landscape")
+        assert len(drawn) == 1 and animation.load_settings(take["id"])["ltx_singer"] == "", words
+    # nothing here draws: the page does not offer it, and the story alone says who sings
+    monkeypatch.setattr(artwork, "resolve_drawer", lambda *_: None)
+    artwork.words_path(take["id"]).write_text("A boat on grey sand.")
+    db.execute("UPDATE takes SET style = 'folk, female vocal' WHERE id = ?", (take["id"],))
+    assert client.get(f"/api/takes/{take['id']}/animation").json()["can_draw_portrait"] is False
+    assert client.post(f"/api/takes/{take['id']}/animation/quick", json={"who": "draw", "describe": "a woman", "look": "story"}).status_code == 400
+    asked.clear()
+    run(client, take, "quick", who="cover", look="story", format="landscape")
+    assert len(drawn) == 1 and "a woman, grown up" in asked[0]
+
+
+def test_the_story_is_told_the_voice_of_a_singer_with_no_picture():
+    sections = [{"cue": "verse", "start": 0.0, "end": 9.0, "part": "verse"}]
+    look = treatments.get("story")
+    ask = lambda **kw: llm.treatment_story_request(look, ["A plot."], "Lantern", "words", [{**sections[0], "part": treatments.part_of("verse")}], stars=True, **kw)      # noqa: E731
+    assert "a woman, grown up" in ask(voice="female") and "a man, grown up" in ask(voice="male") and "Singer: none" in ask()
+    assert "grown up, and their" not in ask(voice="female", picture="the singer") and "grown up, and their" not in ask(voice="female", looks="a tall man")
 
 
 def test_two_peoples_hands_close_up_are_not_filmed():

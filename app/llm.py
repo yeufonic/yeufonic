@@ -676,10 +676,13 @@ def tidy_singer_prompt(reply: str) -> str:
 
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
                             sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
-                            stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None) -> str:
+                            stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None,
+                            voice: str = "") -> str:
     """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
     same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it.
-    `places`, `styles`: a few to choose from of where it could be set and how it could be drawn."""
+    `places`, `styles`: a few to choose from of where it could be set and how it could be drawn.  `voice`: whether a man
+    or a woman is heard, for a singer there is no picture of."""
+    heard = {"male": "a man", "female": "a woman"}.get(voice, "") if not (picture or looks) else ""
     first = f"First line: the place, its light and {treatment.get('colours') or 'its three main colours'}, in one sentence of at most 25 words, with no people in it"
     if styles:
         first += ", which ends with a comma and the art style, in exactly the words listed ('drawn as ...')"
@@ -714,7 +717,9 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         "\nReply in exactly this form and nothing else (no headings, no markdown, no bullets):\n"
         + first + ".\n"
         + (f"Second line: 'Singer: ' then {looks or ('the singer in one sentence: face, hair and build, nothing of their clothes, inventing nothing' if treatment.get('wear') else 'the singer in one sentence: visible features and clothes, inventing nothing')}.\n"
-           if picture or looks else "Second line: Singer: none\n")
+           if picture or looks else
+           f"Second line: 'Singer: ' then the singer in one sentence: {heard}, grown up, and their face, hair, build and clothes, as suits these words.\n"
+           if heard else "Second line: Singer: none\n")
         + ("Next line: 'On stage: yes' if the attached picture shows the singer on a stage or performing, else 'On stage: no'.\n" if asks_stage else "")
         + (treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
            "Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
