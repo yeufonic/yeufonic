@@ -56,6 +56,7 @@ een verzameling muziek. Bewerk in beide gevallen de partituur en haal daarna de 
 - **Karaoke (experimenteel):** maak cover-begeleidingstracks zonder hoofdzang of promoveer een gescheiden `instruments`-stem tot een karaoke-take, filter ze apart in de bibliotheek, lijn songteksten in meer dan 1.130 talen direct uit op de zang-golfvorm met **Synchroniseren met audio** (MMS-FA + uroman), zing mee met de **Karaoke**-visualizer (inclusief een optionele **Gidszang**-cue met een mengpaneel-balansfader bij aanwijzen) en exporteer gesynchroniseerde **Karaoke-MP4-video's** met aangepaste achtergronden, titels en afteltimers; zie [Karaokebegeleiding](app/static/guides/nl-NL.md#karaoke-backing-tracks-experimental).
 - **Songteksten:** maak een opzet vanuit één zin, of haal ze uit een opname.
 - **Duetten:** wijs een man, een vrouw of allebei toe aan willekeurige regels van de tekst; de melodie wordt gezet waar die stem zingt.
+- **Muziekvideo’s:** maak een video bij elke take: een zanger met lippen die de woorden volgen, scènes die een verhaal vertellen en wisselingen op de maat van de muziek, allemaal op je eigen pc (NVIDIA-kaart, ComfyUI-engine); zie [Muziekvideo’s](#music-videos).
 - **Talen:** de app en de handleiding in vijftien talen, machinaal vertaald: Engels (VS en VK), vereenvoudigd en traditioneel Chinees, Japans, Koreaans, Duits, Nederlands, Frans, Italiaans, Russisch, Spaans (Spanje en Latijns-Amerika) en Portugees (Brazilië en Portugal).
 - **Vintage masteringrack:** een skeuomorfe channel strip met **Master**- en **Zang**-bussen (live volumebalans tussen zang en begeleiding en Solo, automatisch hergebruik van bewaarde helften van opgenomen stemmen of gescheiden stems), een EQ in 1073-stijl, een parametrische equalizer met zeven banden boven een live spectrum, 76-LN-compressor, **501 Chorus Echo** (meerkoppige tape-delay met Sound-on-Sound en BPM Sync, BBD-stereochorus en 3-veren-galmtank), stereo-imager, **480L Mastering Reverb** en 670-limiter met buizenwarmte.
 - **3D-ruimte:** een module van het masteringrack die een take op een koptelefoon om je heen plaatst, vanuit de mix of stem voor stem, en hem opslaat voor koptelefoon of als 5.1 (FLAC of AC-3) voor surroundspeakers.
@@ -296,6 +297,23 @@ de klank. **Sync** in de **Roll-geschiedenis** (standaard aan zodra er twee trac
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 De [handleiding](app/static/guides/nl-NL.md#jam) heeft de details.
+
+<a id="music-videos"></a>
+## Muziekvideo’s
+
+Maak van een take een muziekvideo. Zeg wie er zingt, kies een look, en de app schrijft een verhaal bij het nummer,
+tekent de scènes en filmt ze shot voor shot, met de lippen van de zanger die de woorden volgen. Je kunt het verhaal
+lezen, elke scène bekijken voordat er iets wordt gefilmd, en één shot opnieuw maken zonder de rest over te doen.
+Voorbeelden staan op **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+
+Je hebt de ComfyUI-engine en een NVIDIA-videokaart nodig, op Windows, Linux of Docker, en ongeveer 60 GB vrije
+schijfruimte. Het is getest op een RTX 4070 Ti SUPER met 16 GB videogeheugen, in een pc met 64 GB RAM. Het videomodel
+is groter dan het geheugen van die kaart, dus ComfyUI houdt een deel ervan in het RAM van de pc. Kleinere kaarten
+zouden het ook moeten kunnen, maar reken op veel langzamer renderen.
+
+Het videomodel, LTX-2.5 van Lightricks, is een optionele download van 40 GB die je zelf toevoegt, omdat je er op
+Hugging Face een licentie voor accepteert. De handleiding heeft de bestanden, waar ze horen en een eerste video stap
+voor stap: [Muziekvideo’s](app/static/guides/nl-NL.md#music-videos).
 
 <a id="style-loras"></a>
 ## Stijl-LoRA's
@@ -880,6 +898,9 @@ bevestigt. Wat het kan tonen:
   audio is in ongeveer de helft van de ruimte. Een knop **Omzetten naar FLAC** doet hetzelfde voor de WAV's die je al hebt: hij
   zet ze een voor een om, controleert dat de FLAC naar precies dezelfde audio decodeert, en verwijdert pas dan de WAV
   (een bestand dat de controle niet doorstaat blijft zoals het was). Het draait op de achtergrond en kan worden gestopt.
+- **Werkbestanden van muziekvideo’s.** Elk shot wordt naast de voltooide video bewaard zodat het los opnieuw gemaakt
+  kan worden, en eerdere versies blijven bewaard zodat je ernaar terug kunt. De voltooide video’s worden niet
+  aangeraakt.
 - **Waarvan een stem leerde.** De afgescheiden zang van elk nummer en de fragmenten waarop een opgenomen stem trainde, bewaard
   om op de pagina te beluisteren. De stem heeft ze niet nodig; de eigen opnames worden niet aangeraakt.
 
@@ -1160,6 +1181,8 @@ wordt gemaakt.
   [de bibliotheek van Ollama](https://ollama.com/library/gemma4)). Apache 2.0.
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) van Black Forest Labs, met
   Qwen3 4B als tekstencoder, voor take-afbeeldingen, als die gekozen zijn. Apache 2.0.
+- [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) van Lightricks, voor muziekvideo’s, als je het toevoegt.
+  LTX-2.x Community License.
 - De stijl-LoRA's die bij de installatie worden aangeboden, van becausereasons, storagejuju, atomtanstudio en ntc-ai, ongewijzigd verzameld
   in [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), waarvan de README elke maker vermeldt.
   CC BY-NC 4.0.

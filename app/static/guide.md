@@ -39,7 +39,8 @@ and brings it back. Single keys act on the take the panel shows (M for the maste
 the editor and more): see [Hot keys](#hot-keys). Click a block's heading (Style, Sound, Words, Score) to fold it to that heading; the panel keeps it folded in this browser.
 
 Making and changing a take happens in the **editor window**. Its main button on the panel says what
-fits: *Edit and render again*, or *Review the plan and render* when a plan is waiting. A card's
+fits: *Edit*, or *Review the plan and render* when a plan is waiting. **Video** beside it opens the take's
+[music video](#music-videos), once the video model is installed. A card's
 **Score** and **Again** buttons open it too, and so does double-clicking a card. It has three
 columns (the song, the words and the sound), everything in view, with the score on a tab of its own.
 
@@ -144,7 +145,7 @@ The result is a converted vocal over a separated backing, so it is less seamless
 ### Advanced settings
 
 The **Advanced+** button in the editor's header opens settings for this one take. Most songs never
-need them. They are saved with the take, so *Edit and render again* finds them as you left them.
+need them. They are saved with the take, so *Edit* finds them as you left them.
 The button lights up when any setting differs from its default, and **Reset to defaults** puts
 them all back.
 
@@ -1628,6 +1629,155 @@ remote HTTP); nothing extra is downloaded, and Refine needs no GPU.
 
 ---
 
+## Music videos
+
+Yeufonic can make a music video for a take. A singer performs it, with lips that follow the words, scenes tell a
+story around them, and the cuts land on the beat. You choose who sings and what it should look like, and the app does
+the rest. There are examples at [yeufonic.com/videos](https://yeufonic.com/videos/).
+
+A video is made as many short shots, one after another, and then put together. It takes far longer than making the
+song, so start it when you do not need the computer for a while. Everything runs on your own PC.
+
+### What you need for music videos
+
+- **An NVIDIA graphics card.** Tested on a card with 16 GB of video memory, in a PC with 64 GB of RAM. The video model
+  is larger than the card's memory, so part of it waits in the PC's own RAM. Smaller cards should be able to run it,
+  but expect it to be much slower.
+- **The ComfyUI engine**, on Windows, Linux or Docker. Music videos do not work on a Mac or with yue2.cpp.
+- **About 60 GB of free disk space:** 40 GB for the video model, and the rest for the videos.
+- **Something to write and draw with.** The story is written by the Lyric drafts model (Gemma) or an external LLM, and
+  the singer and scenes are drawn by FLUX.2 klein or an external image model: see
+  [A picture for each take](#a-picture-for-each-take). Without these you can still make a video, but it follows the
+  take's picture and has no story of its own.
+
+### Adding the video model
+
+The video model is LTX-2.5 by Lightricks. Yeufonic does not download it for you, so this is done once by hand:
+
+1. Sign in to Hugging Face and accept the licence on [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
+2. Download these five files. Each one is in a folder there with the same name as the folder it goes into here:
+
+   | File | Folder | Size |
+   |---|---|---|
+   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21.5 GB |
+   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15.4 GB |
+   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1.5 GB |
+   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0.4 GB |
+   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1.0 GB |
+
+3. Put them in Yeufonic's models folder, keeping the names exactly as they are. The table under
+   [Two ways to draw](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) says where that folder is on your
+   system. Make any folder that is not there yet.
+4. Restart Yeufonic, as the same table shows.
+
+A **Video** button now shows on the take panel. If a file is missing or in the wrong place, the **Video** tab of the
+Artwork studio names it.
+
+### Your first video
+
+Choose a take and press **Video** on the take panel. The take needs a picture first, because that is where the video
+starts from. Leave **Guided** on: it takes you through five steps, and nothing is made until you press the button at the
+bottom.
+
+1. **Singer.** Say who is singing: a photo, someone the app draws for you, the person on the cover, or no one. An
+   instrumental skips this step.
+2. **Look.** Pick a look and a shape: landscape for a TV or YouTube, vertical for a phone, or square. Then press
+   **Write the story**.
+3. **Story.** Read it, and change any of the words you like. **Write another** gives you a different one. When you are
+   happy, press **Draw the scenes**.
+4. **Scenes.** There is now a picture for every shot. This is the best moment to fix things, because a picture is quick
+   to draw again and a shot is not. Click one to hear its part of the song, change what happens in it or draw it again.
+   Then press **Make the video**.
+5. **Video.** The shots are made one at a time, and you can watch each one as soon as it is ready. When the last is done
+   they are put together and the video plays.
+
+You can close the window and carry on using the app: the pill in the top bar shows how far the video has got. Songs you
+start meanwhile wait for it to finish. **Stop** keeps the shots already made, and **Carry on** makes the rest later.
+
+To go back a step, click its name at the top. Going back changes nothing until you press that step's button.
+
+### Choosing the singer
+
+- **A photo** works best when it is clear and well lit, with one person facing the camera. Add one with **+**, or pick
+  one you have used before.
+- **Draw someone** makes a singer from a few words, such as *a woman in her thirties, short dark hair, denim jacket*.
+  **Enrich with LLM** writes those words out as a full description first, which usually gives a better picture.
+- **A picture from another app** is a good choice for a particular character or a drawn style. Make it in any image
+  tool you like, then add it with **+** as a photo.
+- **Two singers:** when the lyrics mark lines with `[male vocal]` and `[female vocal]`, the step asks who sings each.
+  Lines marked `[both vocals]` show the two of them together.
+
+### Choosing a look
+
+The look decides the setting, the light and how much of a story there is. The story itself is written for your song
+each time, so the same look gives a different video for every song.
+
+| Looks | What you get |
+|---|---|
+| **Like the cover** | The world of the take's picture |
+| **Performance**, **Live** | Mostly the singer. Live is a concert, with faster cuts where the music lifts |
+| **Story**, **Love story**, **Heartbreak**, **House party**, **Road trip**, **Home movies**, **Mystery** | A short film, each with its own mood |
+| **Animation**, **Anime**, **Storybook**, **Tiny world** | Drawn, painted or handmade, singer and all |
+| **Dreamy**, **Neon city**, **Open country** | A place and an atmosphere more than a story |
+| **1960s** to **2000s** | The style of a decade, from psychedelia to hip-hop |
+
+### Changing a shot
+
+Now and then a shot comes out wrong: a strange hand, a face that is not quite right. There is no need to make the whole
+video again.
+
+1. Click the shot in the row under the video.
+2. Choose what to do: **Make this shot again**, change its words and press **Use these words**, turn it into a scene or a
+   shot of the singer, or **Change the singer**.
+3. Do the same for any other shots, then press **Make the changes**.
+4. When you like what you see, press **Put it together** to make the finished video.
+
+Some shots carry on from the one before, so changing one changes the next as well; the app tells you when. **Go back to
+the last one** undoes a change you do not like.
+
+### Watching and saving a video
+
+- **Download** saves the video as an MP4, ready to share. If you have mastered the song, the video has the mastered
+  sound. **Save** on the take's card can make one too: choose **Video** and tick **with the music video**.
+- A take with a video has a video button on its card.
+- **Playlists → Videos** lists every take that has one, and plays them one after another.
+- In the **Visualizer (V)**, the **Video** scene plays it full screen.
+- Making a new video of the same shape keeps the old one under **Earlier**, where **Bring back** returns it.
+
+### Full control
+
+**Full control** shows every setting at once, for when you know what you want. You do not need it to make a good video,
+and you can switch between the two at any time. Guided lists what you have changed there and can put it back.
+
+- **Quality:** *Quick draft* is small, to judge the shots before you finish it in high quality. *High quality* is what
+  Guided uses. *Best quality* has more detail, in faces above all, takes longer, and needs a card with 16 GB.
+- **Pacing:** how often the picture cuts.
+- **Scenes without the singer:** how much of the song shows the story and how much shows the singer.
+- **Between scenes:** a plain cut, a dissolve, a fade and others, or a mix.
+- **Film grain:** a light grain, like film. The file is several times larger.
+- **Length:** the whole song, or a clip of it. **Preview** makes a few seconds to judge the settings by.
+- **Storyboard:** a window for planning the video part by part: the place, the mood, the light, and what happens in each
+  section of the song.
+
+### Sharing a video
+
+Say that the video was made with AI when you share it. Many sites ask you to, and so does the video model's licence.
+Ask before you use a photo of a real person: it is their face. See [Copyright and consent](#copyright-and-consent).
+
+### If a video goes wrong
+
+- **It ran out of memory or stopped part of the way.** The finished shots are kept. Close other programs that use the
+  graphics card, open the Video tab again and press **Carry on**. If it keeps happening, use *High quality* and not
+  *Best quality*.
+- **The lips do not match the words.** Check that the lyrics are the words that are really sung, then make that shot
+  again. The shot follows the lyrics as they are written.
+- **A shot looks distorted.** Make it again. If it comes out the same way, use simpler words with one thing happening.
+- **The scenes do not suit the song.** Go back to **Story** and change the words there, or press **Write another**.
+- **The videos take a lot of space.** [Storage](#storage) lists earlier versions and the working files of finished
+  videos, and can remove them. The finished videos stay.
+
+---
+
 ## Stopping, deleting and starting again
 
 What the engine is working on shows in the top bar, beside the name: a pill with the job, its time, a line
@@ -2074,7 +2224,7 @@ Press **Visualizer** on the transport bar (or press **V**) to launch the full-sc
 
 The stage renders real-time audio visualisations synchronized with playback:
 
-- **Visualizer Modes:** Choose from twelve distinct visualizer engines from the top toolbar:
+- **Visualizer Modes:** Choose from thirteen distinct visualizer engines from the top toolbar:
   - *Yeufonic:* The mark itself, breathing — the tile glowing with the bass and expanding on the beat, each fork arm a meter with its own half of the spectrum, and the green dot flaring on the beat.
   - *Waveform Ribbon:* Floating harmonic dual-ribbon reactive waves.
   - *Aurora Borealis:* Undulating curtains of ethereal northern lights reacting to mid and high frequencies.
@@ -2086,6 +2236,7 @@ The stage renders real-time audio visualisations synchronized with playback:
   - *Hi-Fi Spectrum Bars:* Multi-band equalizer spectrum analyzer with physical floating peak decay caps.
   - *Karaoke:* A 3-line rolling sing-along stage with smooth whole-line fade-in and fade-out highlighting, a paced progress bar along the active line, and 4-dot vocal entry countdowns. Works on both karaoke backing tracks and normal rendered songs or covers with vocals. Click **Sync to audio** in the top-right bar (or on the Edit page Lyrics bar) to force-align lyrics directly to the vocal waveform across 1,130+ languages (asking first before downloading the 1.2 GB MMS-FA model if not yet installed); if a take has lyrics and a score without synced timings yet, an in-place **Match lyrics** button aligns them in the background. When a guide vocal exists (from a stem-promoted karaoke take, an `instruments` stem audition, or a karaoke cover's source vocal), a **Guide vocal** toggle appears in the top-right bar with a hover mixing-desk fader (defaults to 33%, double-click to reset) to blend the original vocal as a sing-along cue.
   - *Artwork:* The take's picture, large, with its title under it, over a soft copy of itself that moves with the music. A take with no picture shows the Yeufonic scene until one is made.
+  - *Video:* The take's [music video](#music-videos), where it has one. A bar under it shows how far it has played; click it to jump there.
   - *None:* The take's picture alone, still, on a dark ground, or the Yeufonic mark where it has none. Nothing moves, for a computer that struggles with the other scenes.
 - **Behind the scenes:** the Artwork, Yeufonic, Karaoke, Mandala, Grid, Liquid and Bars scenes play over the take's picture, softly moving with the music, where the take has one. Something can move over it too, in the picture's own colours: *Breath* (the picture alone), *Light rays* turning from the middle, *Ripples* sent out on the beat, *Drifting colour*, *Depth* (more copies of the picture turning against each other) or a *Spectrum halo*. Each scene starts with its own (drifting colour behind Artwork, the halo behind Mandala, rays behind Grid, ripples behind Liquid, the picture alone behind Yeufonic, Karaoke and Bars); press **B** to step through them, and the scene keeps your choice.
 - **The waveform:** under the Yeufonic, Artwork and Karaoke scenes, the take's waveform shows how far the song has played; click it to jump there.
@@ -2099,10 +2250,11 @@ The stage renders real-time audio visualisations synchronized with playback:
 
 Click **Playlists** in the top bar to switch to the Playlists view.
 
-- **Two-Column Layout:** The left column lists your playlists alongside the pinned system **Liked** playlist with total song counts. The main column displays the active playlist's header (high-resolution artwork, title, description, total songs, and duration) and track table.
+- **Two-Column Layout:** The left column lists your playlists alongside the pinned system playlists, **Liked** and, once music videos are set up, **Videos**, with total song counts. The main column displays the active playlist's header (high-resolution artwork, title, description, total songs, and duration) and track table.
 - **Automatic Liked Synchronisation:** Any take starred in the library across any space automatically appears in the Liked playlist. Removing a star removes it from the Liked playlist.
+- **Videos:** Every take with a [music video](#music-videos) is in the **Videos** playlist, which plays the videos themselves. Drag the edge of the picture to make it larger or smaller, and press **V** to carry on in the Visualizer from the same moment.
 - **Add to Playlist:** Press **P** or click the **Playlist** icon on any take card to open the playlist picker, toggle membership across playlists, or create a new playlist. Pressing **Escape** closes the picker pane.
-- **Interactive Column Sorting & Search:** Click any column header (**Title**, **Duration**, or **Added**) to sort with directional indicators and reverse order on click, and filter tracks with the search box.
+- **Interactive Column Sorting & Search:** Click any column header (**Title**, **Duration**, or **Added**) to sort with directional indicators and reverse order on click, and filter tracks with the search box beside **Shuffle**.
 - **Jump to Space in Library:** Click any song's title in the playlist track table to immediately flip to the Library view, open the space where that take lives, and highlight its card.
 - **Hot Keys in Playlists:** Take-specific hot keys are ignored in the Playlists view to prevent unintentional modifications, except for **M** (Mastering Rack), which operates on the currently playing or loaded track alongside standard transport controls (**Space**, arrows, **?**, and **L**).
 - **Continuous Playback & Shuffle:** Click **Play** on the playlist header to listen from track 1, or click **Shuffle** to play in randomised order. Playback advances automatically to the next track in the playlist when each song finishes.
@@ -2181,6 +2333,8 @@ Training checkpoints deserve a second look before they go: each is an entry in t
 can pick for new takes, so removing a corpus's checkpoints takes those entries out of the list for good. Its
 finished LoRA stays and keeps working. A corpus's training set is different: removing it leaves the LoRA and its
 checkpoints in the list, and only training that corpus again needs it.
+
+**Music videos** keep the files of each shot, so a shot can be changed later. The window lists those of finished videos, earlier versions, and pictures drawn for scenes that no take uses any more. Removing them leaves the finished videos as they are, but their shots can no longer be changed one by one.
 
 Your takes, songs, finished LoRAs and models are never listed for removal. Recorded-voice takes' kept pre-mix vocal and backing halves (used by the Mastering Rack's Vocal Bus) can be reclaimed here without affecting your saved takes or vocal-harmony exports. Anything belonging to a corpus that is
 training, being exported or being analysed is shown greyed and cannot be touched until it has finished.

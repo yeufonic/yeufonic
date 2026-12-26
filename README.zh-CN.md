@@ -56,6 +56,7 @@
 - **卡拉 OK（实验性）：**为翻唱生成无主唱伴奏，或将任意分离出的 `instruments` 分轨转为卡拉 OK 版本，可在曲库中单独筛选，使用**同步到音频**（MMS-FA + uroman）在 1,130 多种语言中将歌词直接强制对齐到人声波形，配合 **卡拉 OK** 可视化舞台跟唱（支持可选的**导唱**提示音及悬停呼出的调音台平衡推子），并导出带自定义背景、标题和倒计时的同步**卡拉 OK MP4 视频**；详见 [卡拉 OK 伴奏](app/static/guides/zh-CN.md#karaoke-backing-tracks-experimental)。
 - **歌词：**用一句话起草，或从录音中提取。
 - **对唱：**为歌词的任意行指定男声、女声或两者，旋律会落在那个声音演唱的位置。
+- <strong>音乐视频：</strong>为任意版本制作视频：歌手的嘴唇跟随歌词，场景讲述故事，剪辑踩准音乐的节拍，全部在你自己的电脑上完成（NVIDIA 显卡、ComfyUI 引擎）；参见[音乐视频](#music-videos)。
 - **语言：**应用及其用户指南提供十五种语言，均为机器翻译：英语（美国和英国）、简体中文和繁体中文、日语、韩语、德语、荷兰语、法语、意大利语、俄语、西班牙语（西班牙和拉丁美洲）以及葡萄牙语（巴西和葡萄牙）。
 - **复古母带机架：**一个拟物风格的通道条，带有**母带**与**人声**总线（实时人声/伴奏音量平衡与独奏，自动复用保留的录制音色两半或已分离的分轨），包含 1073 风格的 EQ、实时频谱上方的七段参数均衡器、76-LN 压缩器、**501 Chorus Echo**（带 Sound-on-Sound 与 BPM Sync 的多磁头磁带延迟、BBD 立体声合唱以及 3 弹簧混响箱）、立体声扩展器、**480L 母带混响**，以及带电子管暖度的 670 限制器。
 - **3D Space：**母带机架中的一个模块，在耳机里把版本放置在你周围，可以针对整体混音或逐个分轨，并保存为耳机版或用于环绕声音箱的 5.1（FLAC 或 AC-3）。
@@ -295,6 +296,15 @@ Jam 用来在不停下音乐的情况下，尝试一首你已有的歌的其他�
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 [用户指南](app/static/guides/zh-CN.md#jam)中有详细说明。
+
+<a id="music-videos"></a>
+## 音乐视频
+
+把一个版本变成音乐视频。说明由谁来唱，选择一种风格，应用就会为歌曲写一个故事，绘制其中的场景，并逐个镜头拍摄，歌手的嘴唇跟随歌词。你可以阅读故事，在拍摄之前查看每个场景，也可以只重做某一个镜头而不动其他部分。示例见 [yeufonic.com/videos](https://yeufonic.com/videos/)。
+
+它需要 ComfyUI 引擎和 NVIDIA 显卡，可在 Windows、Linux 或 Docker 上使用，并需要大约 60 GB 的可用磁盘空间。已在配备 16 GB 显存的 RTX 4070 Ti SUPER 和 64 GB 内存的电脑上测试。视频模型比那张显卡的显存大，因此 ComfyUI 会把一部分放在电脑内存中。更小的显卡应该也能运行，但渲染会慢得多。
+
+视频模型是 Lightricks 的 LTX-2.5，可选下载，共 40 GB，需要手动添加，因为要先在 Hugging Face 上接受许可。指南列出了所需文件、放置位置，并逐步带你做出第一个视频：[音乐视频](app/static/guides/zh-CN.md#music-videos)。
 
 <a id="style-loras"></a>
 ## 风格 LoRA
@@ -879,6 +889,7 @@ LLM 和 API，并附有图示——见 **[docs/ARCHITECTURE.md](docs/ARCHITECTUR
   音频只占大约一半空间。**转换为 FLAC** 按钮会对你已有的 WAV 做同样的事：它
   逐个转换，检查 FLAC 解码后的音频是否完全相同，确认后才删除 WAV
   （检查不通过的保持原样）。它在后台运行，可以随时停止。
+- <strong>音乐视频的工作文件。</strong>每个镜头都保留在已完成的视频旁边，以便单独重做；较早的版本也会保留，以便你恢复。已完成的视频不受影响。
 - **音色学习过的素材。**每首歌分离出的人声，以及录制的音色训练所用的片段，保留下来
   以便在音色页面上收听。音色本身并不需要它们；它自己的录音不会被动到。
 
@@ -1158,6 +1169,7 @@ services:
   [Ollama 的模型库](https://ollama.com/library/gemma4)）。Apache 2.0。
 - Black Forest Labs 的 [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8)，以
   Qwen3 4B 作为文本编码器，在选择时用于版本图片。Apache 2.0。
+- Lightricks 的 [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5)，用于音乐视频，由你自行添加。LTX-2.x Community License。
 - 安装时提供的风格 LoRA，由 becausereasons、storagejuju、atomtanstudio 和 ntc-ai 制作，未经修改地汇集在
   [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras) 中，其 README 注明了每一个的作者。
   CC BY-NC 4.0。

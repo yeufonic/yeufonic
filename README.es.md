@@ -56,6 +56,7 @@ una colección de música. En ambos casos edita la partitura y después separa l
 - **Karaoke (experimental):** genera pistas de acompañamiento para versiones sin voz principal o convierte cualquier stem `instruments` separado en una toma de karaoke, fíltralas por separado en la biblioteca, alinea las letras directamente a la forma de onda vocal en más de 1.130 idiomas con **Sincronizar con el audio** (MMS-FA + uroman), canta con el visualizador **Karaoke** (incluyendo una señal opcional de **Voz guía** con un fader de balance estilo mesa de mezclas al pasar el cursor) y exporta **vídeos MP4 de karaoke** sincronizados con fondos personalizados, títulos y cuentas atrás; consulta [Pistas de karaoke](app/static/guides/es-ES.md#karaoke-backing-tracks-experimental).
 - **Letras:** créalas a partir de una frase o extráelas de una grabación.
 - **Dúos:** asigna un hombre, una mujer o ambos a cualquier verso de la letra, y la melodía se escribe donde canta esa voz.
+- **Videoclips:** haz un vídeo de cualquier toma: un cantante cuyos labios siguen la letra, escenas que cuentan una historia y cortes a tiempo con la música, todo hecho en tu propio PC (tarjeta NVIDIA, motor ComfyUI); consulta [Videoclips](#music-videos).
 - **Idiomas:** la aplicación y su guía de usuario en quince idiomas, traducidas automáticamente: inglés (EE. UU. y Reino Unido), chino simplificado y tradicional, japonés, coreano, alemán, neerlandés, francés, italiano, ruso, español (España y Latinoamérica) y portugués (Brasil y Portugal).
 - **Rack de masterización vintage:** una tira de canal esqueumórfica con buses **Master** y **Voz** (balance de volumen en vivo entre voz y acompañamiento y botón Solo, con reutilización automática de las mitades conservadas de voces grabadas o de los stems separados), un EQ de estilo 1073, un ecualizador paramétrico de siete bandas sobre un espectro en directo, un compresor 76-LN, **501 Chorus Echo** (delay de cinta multicabezal con Sound-on-Sound y sincronización BPM, chorus estéreo BBD y reverb de tanque de 3 muelles), un ampliador estéreo, **Reverb de mastering 480L** y un limitador 670 con calidez de válvulas.
 - **Espacio 3D:** un módulo del rack de masterización que coloca una toma a tu alrededor en auriculares, desde la mezcla o stem a stem, y la guarda para auriculares o como 5.1 (FLAC o AC-3) para altavoces envolventes.
@@ -297,6 +298,23 @@ el sonido. **Sincronizar** en el **Historial de Rolls** (activado por defecto en
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 La [guía de usuario](app/static/guides/es-ES.md#jam) tiene los detalles.
+
+<a id="music-videos"></a>
+## Videoclips
+
+Convierte una toma en un videoclip. Di quién canta, elige un estilo, y la aplicación escribe una historia para la
+canción, dibuja sus escenas y las filma plano a plano, con los labios del cantante siguiendo la letra. Puedes leer la
+historia, revisar cada escena antes de que se filme nada y volver a hacer cualquier plano sin repetir el resto. Hay
+ejemplos en **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+
+Necesita el motor ComfyUI y una tarjeta gráfica NVIDIA, en Windows, Linux o Docker, y unos 60 GB libres en el disco.
+Se ha probado en una RTX 4070 Ti SUPER con 16 GB de memoria de vídeo, en un PC con 64 GB de RAM. El modelo de vídeo es
+mayor que la memoria de esa tarjeta, así que ComfyUI guarda una parte en la RAM del PC. Las tarjetas más pequeñas
+deberían poder con él, pero cuenta con un renderizado mucho más lento.
+
+El modelo de vídeo, LTX-2.5 de Lightricks, es una descarga opcional de 40 GB que añades a mano, porque está detrás de
+una licencia que se acepta en Hugging Face. La guía tiene los archivos, dónde van y un primer vídeo paso a paso:
+[Videoclips](app/static/guides/es-ES.md#music-videos).
 
 <a id="style-loras"></a>
 ## LoRAs de estilo
@@ -881,6 +899,9 @@ confirmas. Lo que puede listar:
   audio en aproximadamente la mitad de espacio. Un botón **Convertir a FLAC** hace lo mismo con los WAV que ya tienes:
   convierte cada uno, comprueba que el FLAC se decodifica exactamente en el mismo audio, y solo entonces quita el WAV
   (uno que no pase la comprobación se deja como estaba). Funciona en segundo plano y se puede detener.
+- **Archivos de trabajo de los videoclips.** Cada plano se guarda junto a su vídeo terminado para poder volver a
+  hacerlo por separado, y las versiones anteriores se conservan para que puedas volver a ellas. Los vídeos terminados
+  no se tocan.
 - **Aquello con lo que aprendió una voz.** La voz separada de cada canción y los fragmentos con los que se entrenó una voz grabada, guardados
   para escucharlos en su página. La voz no los necesita; sus propias grabaciones no se tocan.
 
@@ -1162,6 +1183,8 @@ prepara una versión.
   [la biblioteca de Ollama](https://ollama.com/library/gemma4)). Apache 2.0.
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) de Black Forest Labs, con
   Qwen3 4B como codificador de texto, para las imágenes de las tomas, si se elige. Apache 2.0.
+- [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) de Lightricks, para los videoclips, cuando lo añades. LTX-2.x
+  Community License.
 - Los LoRAs de estilo que se ofrecen al instalar, de becausereasons, storagejuju, atomtanstudio y ntc-ai, reunidos sin cambios
   en [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), cuyo README acredita a cada uno.
   CC BY-NC 4.0.

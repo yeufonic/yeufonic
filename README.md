@@ -54,6 +54,7 @@ a corpus of music. Edit the score either way, then pull the stems out of the res
 - **Karaoke (experimental):** render cover backing tracks without a lead vocal or promote any separated `instruments` stem into a karaoke take, filter them separately in the library, force-align lyrics directly to the vocal waveform across 1,130+ languages with **Sync to audio** (MMS-FA + uroman), sing along with the **Karaoke** visualiser (including an optional **Guide vocal** cue with a hover mixing-desk balance fader), and export synced **Karaoke MP4 videos** with custom backgrounds, titles, and countdown timers; see [Karaoke backing tracks](app/static/guide.md#karaoke-backing-tracks-experimental).
 - **Lyrics:** draft them from a sentence, or extract them from a recording.
 - **Duets:** cue a man, a woman or both for any lines of the lyrics, and the melody is set where that voice sings.
+- **Music videos:** make a video for any take: a singer whose lips follow the words, scenes that tell a story, and cuts in time with the music, all made on your own PC (NVIDIA card, ComfyUI engine); see [Music videos](#music-videos).
 - **Languages:** the app and its user guide in sixteen languages, machine-translated: English (US and UK), Simplified and Traditional Chinese, Japanese, Korean, German, Dutch, French, Italian, Russian, Spanish (Spain and Latin America), Portuguese (Brazil and Portugal) and Arabic.
 - **Vintage mastering rack:** a skeuomorphic channel strip with **Master** and **Vocal** buses (live Vocal/Backing volume balance and Solo, automatic reuse of kept recorded-voice halves or separated stems), **DS-201 Noise Suppressor & Gate** (adaptive broadband de-noiser plus sidechain-filtered expander/hysteresis gate), a 1073-style EQ, a seven-band parametric equalizer over a live spectrum, 76-LN compressor, **501 Chorus Echo** (multi-head tape delay with Sound-on-Sound and BPM Sync, BBD stereo chorus, and 3-spring tank reverb), stereo imager, **480L Mastering Reverb**, and 670 limiter with tube warmth, running in Rust WebAssembly with automatic Web Audio fallback.
 - **3D Space:** a module of the mastering rack that places a take around you on headphones, from the mix or stem by stem, and saves it for headphones or as 5.1 (FLAC or AC-3) for surround speakers.
@@ -293,6 +294,22 @@ the sound. **Sync** on **Roll History** (on by default once there are two tracks
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 The [user guide](app/static/guide.md#jam) has the detail.
+
+## Music videos
+
+Turn a take into a music video. Say who is singing, pick a look, and the app writes a story for the song, draws its
+scenes and films them shot by shot, with the singer's lips following the words. You can read the story, look over
+every scene before anything is filmed, and make any single shot again without redoing the rest. There are examples at
+**[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+
+It needs the ComfyUI engine and an NVIDIA graphics card, on Windows, Linux or Docker, and about 60 GB of free disk
+space. It has been tested on an RTX 4070 Ti SUPER with 16 GB of video memory, in a PC with 64 GB of RAM. The video
+model is larger than that card's memory, so ComfyUI keeps part of it in the PC's own RAM. Smaller cards should be able
+to run it, but expect much slower rendering.
+
+The video model, LTX-2.5 by Lightricks, is an optional 40 GB download that you add by hand, since it is behind a
+licence you accept on Hugging Face. The guide has the files, where they go, and a first video step by step:
+[Music videos](app/static/guide.md#music-videos).
 
 ## Style LoRAs
 
@@ -862,6 +879,8 @@ confirm. What it can list:
   audio in about half the room. A **Convert to FLAC** button does the same for the WAVs you already have: it
   converts each one, checks that the FLAC decodes to exactly the same audio, and only then removes the WAV
   (one that does not check out is left as it was). It runs in the background and can be stopped.
+- **Working files of music videos.** Each shot is kept beside its finished video so that it can be made again by
+  itself, and earlier versions are kept so that you can go back to them. The finished videos are not touched.
 - **What a voice learned from.** Each song's separated vocal and the excerpts a recorded voice trained on, kept
   to listen to on its page. The voice does not need them; its own recordings are not touched.
 
@@ -1131,6 +1150,8 @@ cut.
   [Ollama's library](https://ollama.com/library/gemma4)). Apache 2.0.
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) by Black Forest Labs, with
   Qwen3 4B as its text encoder, for take pictures, when chosen. Apache 2.0.
+- [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) by Lightricks, for music videos, when you add it. LTX-2.x
+  Community License.
 - The style LoRAs offered at install, by becausereasons, storagejuju, atomtanstudio and ntc-ai, gathered unchanged
   in [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), whose README credits each one.
   CC BY-NC 4.0.

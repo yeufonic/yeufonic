@@ -58,6 +58,7 @@ LoRA。兩種方式都能編輯樂譜，然後從成品中分離出分軌。
 - **卡拉 OK（實驗性）：**為翻唱產生無主唱伴奏，或將任意分離出的 `instruments` 分軌轉為卡拉 OK 版本，可在曲庫中單獨篩選，透過**同步至音訊**（MMS-FA + uroman）在 1,130 多種語言中將歌詞直接強制對齊至人聲波形，搭配 **卡拉 OK** 視覺化舞台跟唱（包含可選的**導唱**提示音以及滑鼠懸停顯示的混音台平衡推桿），並匯出含自訂背景、標題與倒數計時的同步**卡拉 OK MP4 影片**；詳見 [卡拉 OK 伴奏](app/static/guides/zh-TW.md#karaoke-backing-tracks-experimental)。
 - **歌詞：**從一句話起草歌詞，或從錄音中提取。
 - **對唱：**為歌詞的任何一行指定男聲、女聲或兩者，旋律會安排在那個聲部演唱的位置。
+- <strong>音樂影片：</strong>為任何版本製作影片：歌手的嘴唇跟隨歌詞，場景講述故事，剪輯踩準音樂的節拍，全部在你自己的電腦上完成（NVIDIA 顯示卡、ComfyUI 引擎）；參見[音樂影片](#music-videos)。
 - **語言：**應用程式及其使用指南提供十五種語言，均為機器翻譯：英文（美國和英國）、簡體與繁體中文、日文、韓文、德文、荷蘭文、法文、義大利文、俄文、西班牙文（西班牙與拉丁美洲）和葡萄牙文（巴西與葡萄牙）。
 - **復古母帶機架：**擬物化的通道條，具備**母帶**與**人聲**匯流排（即時人聲/伴奏音量平衡與獨奏，自動重複利用保留的錄製音色兩半或分離出的分軌），包含 1073 風格的 EQ、即時頻譜上方的七段參數等化器、76-LN 壓縮器、**501 Chorus Echo**（支援 Sound-on-Sound 與 BPM Sync 的多磁頭磁帶延遲、BBD 立體聲合唱，以及 3 彈簧殘響箱）、立體聲擴展器、**480L 母帶殘響**，以及帶真空管溫暖感的 670 限制器。
 - **3D 空間：**母帶機架中的一個模組，在耳機上把版本放到你周圍，可以整個混音或逐條分軌擺放，並存成耳機版本，或存成給環繞喇叭的 5.1（FLAC 或 AC-3）。
@@ -299,6 +300,15 @@ Jam 用來嘗試一首已有歌曲的其他版本，而不停下音樂。從一�
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 [使用指南](app/static/guides/zh-TW.md#jam)中有詳細說明。
+
+<a id="music-videos"></a>
+## 音樂影片
+
+把一個版本變成音樂影片。說明由誰來唱，選擇一種風格，應用程式就會為歌曲寫一個故事，繪製其中的場景，並逐個鏡頭拍攝，歌手的嘴唇跟隨歌詞。你可以閱讀故事，在拍攝之前檢視每個場景，也可以只重做某一個鏡頭而不動其他部分。範例見 [yeufonic.com/videos](https://yeufonic.com/videos/)。
+
+它需要 ComfyUI 引擎和 NVIDIA 顯示卡，可在 Windows、Linux 或 Docker 上使用，並需要大約 60 GB 的可用磁碟空間。已在配備 16 GB 顯示記憶體的 RTX 4070 Ti SUPER 和 64 GB 記憶體的電腦上測試。影片模型比那張顯示卡的記憶體大，因此 ComfyUI 會把一部分放在電腦記憶體中。更小的顯示卡應該也能執行，但算繪會慢得多。
+
+影片模型是 Lightricks 的 LTX-2.5，可選下載，共 40 GB，需要手動加入，因為要先在 Hugging Face 上接受授權。指南列出了所需檔案、放置位置，並逐步帶你做出第一支影片：[音樂影片](app/static/guides/zh-TW.md#music-videos)。
 
 <a id="style-loras"></a>
 ## 風格 LoRA
@@ -883,6 +893,7 @@ LLM 和 API，附有圖表——在 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
   音訊只佔約一半空間。**轉換為 FLAC** 按鈕會對你已有的 WAV 做同樣的事：它
   逐一轉換，檢查 FLAC 解碼後與原音訊完全相同，然後才移除 WAV
   （未通過檢查的會保持原樣）。它在背景執行，可以停止。
+- <strong>音樂影片的工作檔案。</strong>每個鏡頭都保留在已完成的影片旁邊，以便單獨重做；較早的版本也會保留，以便你恢復。已完成的影片不受影響。
 - **音色學習用的素材。**每首歌分離出的人聲，以及錄製的音色訓練時用的片段，保留下來
   供你在它的頁面上試聽。音色本身不需要它們；它自己的錄音不會被動到。
 
@@ -1162,6 +1173,7 @@ services:
   [Ollama 的模型庫](https://ollama.com/library/gemma4)）。Apache 2.0。
 - Black Forest Labs 的 [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8)，以
   Qwen3 4B 作為文字編碼器，在選用時用於版本圖片。Apache 2.0。
+- Lightricks 的 [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5)，用於音樂影片，由你自行加入。LTX-2.x Community License。
 - 安裝時提供的風格 LoRA，由 becausereasons、storagejuju、atomtanstudio 和 ntc-ai 製作，原樣收集
   在 [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras) 中，其 README 列出了每位作者。
   CC BY-NC 4.0。

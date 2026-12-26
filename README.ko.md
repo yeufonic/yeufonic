@@ -56,6 +56,7 @@
 - **노래방 (실험적):** 리드 보컬 없는 커버 반주를 생성하거나 분리된 `instruments` 스템을 노래방 테이크로 전환하고 라이브러리에서 별도로 필터링하며, **오디오에 동기화**(MMS-FA + uroman)로 1,130개 이상의 언어에서 가사를 보컬 파형에 직접 강제 정렬하고, **노래방** 비주얼라이저(마우스를 올리면 믹싱 데스크 밸런스 페이더가 나타나는 선택적 **가이드 보컬** 큐 포함)로 함께 부르고, 사용자 지정 배경, 제목, 카운트다운 타이머가 포함된 동기화 **노래방 MP4 동영상**을 내보낼 수 있습니다. [노래방 반주 트랙](app/static/guides/ko-KR.md#karaoke-backing-tracks-experimental)을 참고하세요.
 - **가사:** 한 문장으로 초안을 쓰거나, 녹음에서 받아 적습니다.
 - **듀엣:** 가사의 어느 줄이든 남성, 여성 또는 둘 다를 지정하면, 그 목소리가 부르는 곳에 멜로디가 놓입니다.
+- **뮤직비디오:** 어떤 테이크든 동영상으로 만듭니다. 가사에 맞춰 입술을 움직이는 가수, 이야기를 들려주는 장면, 음악에 맞춘 컷까지 모두 자신의 PC에서 만듭니다(NVIDIA 카드, ComfyUI 엔진). [뮤직비디오](#music-videos)를 참고하세요.
 - **언어:** 앱과 사용자 가이드가 열다섯 개 언어로 기계 번역되어 있습니다: 영어(미국, 영국), 중국어 간체와 번체, 일본어, 한국어, 독일어, 네덜란드어, 프랑스어, 이탈리아어, 러시아어, 스페인어(스페인, 라틴 아메리카), 포르투갈어(브라질, 포르투갈).
 - **빈티지 마스터링 랙:** **마스터** 및 **보컬** 버스(실시간 보컬/반주 볼륨 밸런스와 솔로, 보관된 녹음 목소리 파트 또는 분리된 스템 자동 재사용), 1073 스타일 EQ, 실시간 스펙트럼 위의 7밴드 파라메트릭 이퀄라이저, 76-LN 컴프레서, **501 Chorus Echo**(Sound-on-Sound와 BPM Sync를 지원하는 멀티헤드 테이프 딜레이, BBD 스테레오 코러스, 3스프링 탱크 리버브), 스테레오 이미저, **480L 마스터링 리버브**, 진공관의 따뜻함을 더하는 670 리미터를 갖춘 스큐어모픽 채널 스트립.
 - **3D 공간:** 마스터링 랙의 모듈 하나로, 믹스에서 또는 스템별로 테이크를 헤드폰 속 내 주위에 배치하고, 헤드폰용으로 또는 서라운드 스피커용 5.1(FLAC 또는 AC-3)로 저장합니다.
@@ -296,6 +297,15 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 자세한 내용은 [사용자 가이드](app/static/guides/ko-KR.md#jam)에 있습니다.
+
+<a id="music-videos"></a>
+## 뮤직비디오
+
+테이크를 뮤직비디오로 만드세요. 누가 부르는지 정하고 룩을 고르면, 앱이 노래에 맞는 이야기를 쓰고 장면을 그린 뒤 가수의 입술이 가사를 따라가도록 한 샷씩 찍습니다. 이야기를 읽어 보고, 찍기 전에 모든 장면을 살펴보고, 나머지는 그대로 둔 채 샷 하나만 다시 만들 수 있습니다. 예시는 [yeufonic.com/videos](https://yeufonic.com/videos/)에 있습니다.
+
+ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아갈 것이지만 렌더링이 훨씬 느릴 수 있습니다.
+
+동영상 모델은 Lightricks의 LTX-2.5입니다. Hugging Face에서 라이선스에 동의해야 하므로 40 GB를 원할 때 직접 추가합니다. 필요한 파일과 넣을 곳, 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#music-videos).
 
 <a id="style-loras"></a>
 ## 스타일 LoRA
@@ -880,6 +890,7 @@ LLM과 API를 다이어그램과 함께 — 는 **[docs/ARCHITECTURE.md](docs/AR
   오디오를 약 절반의 공간에 담습니다. **FLAC으로 변환** 버튼은 이미 가진 WAV에 같은 일을 합니다: 하나씩
   변환하고, FLAC이 정확히 같은 오디오로 디코딩되는지 확인한 뒤에만 WAV를 지웁니다
   (확인을 통과하지 못한 것은 그대로 둡니다). 백그라운드에서 실행되며 멈출 수 있습니다.
+- **뮤직비디오의 작업 파일.** 샷 하나만 다시 만들 수 있도록 완성된 동영상 옆에 샷마다 보관하고, 돌아갈 수 있도록 이전 버전도 보관합니다. 완성된 동영상은 건드리지 않습니다.
 - **목소리가 학습한 내용.** 각 노래의 분리된 보컬과 녹음한 목소리가 학습한 발췌 부분으로,
   페이지에서 들어 볼 수 있도록 보관됩니다. 목소리에는 필요 없으며, 목소리 자체의 녹음은 건드리지 않습니다.
 
@@ -1159,6 +1170,7 @@ services:
   [Ollama의 라이브러리](https://ollama.com/library/gemma4)에서). Apache 2.0.
 - Black Forest Labs의 [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8), 텍스트 인코더로
   Qwen3 4B와 함께, 골랐을 때 테이크 그림용. Apache 2.0.
+- 뮤직비디오용 Lightricks의 [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5), 직접 추가했을 때. LTX-2.x Community License.
 - 설치 때 제공되는 스타일 LoRA, becausereasons, storagejuju, atomtanstudio, ntc-ai의 것으로, 변경 없이
   [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras)에 모았으며, 그 README가 각각을 밝힙니다.
   CC BY-NC 4.0.

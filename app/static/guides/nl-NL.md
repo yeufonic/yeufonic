@@ -38,7 +38,7 @@ en weer uit. Losse toetsen werken op de take die het paneel toont (M voor het ma
 de editor en meer): zie [Sneltoetsen](#hot-keys). Klik op de kop van een blok (Stijl, Klank, Tekst, Partituur) om het tot die kop in te klappen; het paneel onthoudt dat in deze browser.
 
 Een take maken en veranderen gebeurt in het **editorvenster**. De hoofdknop in het paneel zegt wat
-past: *Bewerken en opnieuw renderen*, of *Het plan nakijken en renderen* als er een plan klaarstaat. De knoppen
+past: *Bewerken*, of *Het plan nakijken en renderen* als er een plan klaarstaat. **Video** ernaast opent de [muziekvideo](#music-videos) van de take, zodra het videomodel is geïnstalleerd. De knoppen
 **Partituur** en **Nog eens** op een kaart openen het ook, net als dubbelklikken op een kaart. Het heeft drie
 kolommen (het nummer, de tekst en de klank), alles in beeld, met de partituur op een eigen tabblad.
 
@@ -123,7 +123,7 @@ Het resultaat is omgezette zang over een gescheiden begeleiding, dus minder naad
 ### Geavanceerde instellingen {#advanced-settings}
 
 De knop **Geavanceerd** in de kop van de editor opent instellingen alleen voor deze take. De meeste nummers
-hebben ze nooit nodig. Ze worden met de take bewaard, dus *Bewerken en opnieuw renderen* vindt ze zoals je ze achterliet.
+hebben ze nooit nodig. Ze worden met de take bewaard, dus *Bewerken* vindt ze zoals je ze achterliet.
 De knop licht op als een instelling afwijkt van de standaard, en **Standaardwaarden herstellen** zet ze
 allemaal terug.
 
@@ -1452,6 +1452,168 @@ nodig.
 
 ---
 
+## Muziekvideo's {#music-videos}
+
+Yeufonic kan een muziekvideo bij een take maken. Een zanger brengt het nummer, met lippen die de woorden volgen,
+scènes vertellen er een verhaal omheen, en er wordt op de maat gesneden. Jij kiest wie er zingt en hoe het eruit moet
+zien, de app doet de rest. Voorbeelden staan op [yeufonic.com/videos](https://yeufonic.com/videos/).
+
+Een video bestaat uit veel korte shots, die een voor een worden gemaakt en daarna in elkaar worden gezet. Dat duurt
+veel langer dan het nummer zelf, dus begin ermee als je de computer een tijdje niet nodig hebt. Alles draait op je
+eigen pc.
+
+### Wat je nodig hebt voor muziekvideo's {#what-you-need-for-music-videos}
+
+- **Een NVIDIA-videokaart.** Getest op een kaart met 16 GB videogeheugen, in een pc met 64 GB RAM. Het videomodel is
+  groter dan het geheugen van de kaart, dus een deel wacht in het RAM van de pc. Kleinere kaarten zouden het ook
+  moeten kunnen, maar reken erop dat het veel langzamer gaat.
+- **De ComfyUI-engine**, op Windows, Linux of Docker. Muziekvideo's werken niet op een Mac of met yue2.cpp.
+- **Ongeveer 60 GB vrije schijfruimte:** 40 GB voor het videomodel, de rest voor de video's.
+- **Iets om mee te schrijven en te tekenen.** Het verhaal wordt geschreven door het model voor tekstvoorstellen
+  (Gemma) of een externe LLM, en de zanger en scènes worden getekend door FLUX.2 klein of een extern beeldmodel: zie
+  [Een afbeelding voor elke take](#a-picture-for-each-take). Zonder deze kun je nog steeds een video maken, maar dan
+  volgt die de afbeelding van de take en heeft hij geen eigen verhaal.
+
+### Het videomodel toevoegen {#adding-the-video-model}
+
+Het videomodel is LTX-2.5 van Lightricks. Yeufonic downloadt het niet voor je, dus dit doe je één keer zelf:
+
+1. Meld je aan bij Hugging Face en accepteer de licentie op
+   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
+2. Download deze vijf bestanden. Elk staat daar in een map met dezelfde naam als de map waar het hier in komt:
+
+   | Bestand | Map | Grootte |
+   |---|---|---|
+   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
+   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
+   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
+   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
+   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+
+3. Zet ze in de modellenmap van Yeufonic en laat de namen precies zoals ze zijn. De tabel onder [Twee manieren van
+   tekenen](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) zegt waar die map op jouw systeem staat.
+   Maak elke map die er nog niet is.
+4. Herstart Yeufonic, zoals dezelfde tabel laat zien.
+
+In het takepaneel staat nu een knop **Video**. Ontbreekt er een bestand of staat het op de verkeerde plek, dan noemt
+het tabblad **Video** van de Artworkstudio het.
+
+### Je eerste video {#your-first-video}
+
+Kies een take en druk op **Video** in het takepaneel. De take heeft eerst een afbeelding nodig, want daar begint de
+video mee. Laat **Begeleid** aan: dat leidt je door vijf stappen, en er wordt niets gemaakt tot je op de knop onderaan
+drukt.
+
+1. **Zanger.** Zeg wie er zingt: een foto, iemand die de app voor je tekent, de persoon op de cover, of niemand. Een
+   instrumentaal nummer slaat deze stap over.
+2. **Look.** Kies een look en een vorm: liggend voor een tv of YouTube, staand voor een telefoon, of vierkant. Druk
+   dan op **Verhaal schrijven**.
+3. **Verhaal.** Lees het en verander wat je wilt. **Een ander schrijven** geeft je een ander verhaal. Ben je tevreden,
+   druk dan op **Scènes tekenen**.
+4. **Scènes.** Er is nu een afbeelding voor elk shot. Dit is het beste moment om dingen aan te passen, want een
+   afbeelding is snel opnieuw getekend en een shot niet. Klik er een aan om het bijbehorende stuk van het nummer te
+   horen, te veranderen wat erin gebeurt of hem opnieuw te tekenen. Druk dan op **Video maken**.
+5. **Video.** De shots worden een voor een gemaakt, en je kunt elk shot bekijken zodra het klaar is. Na het laatste
+   worden ze in elkaar gezet en speelt de video.
+
+Je kunt het venster sluiten en de app blijven gebruiken: de melding in de bovenbalk toont hoe ver de video is. Nummers
+die je intussen start, wachten tot hij klaar is. **Stop** bewaart de shots die al gemaakt zijn, en **Doorgaan** maakt
+later de rest.
+
+Om een stap terug te gaan, klik je bovenaan op de naam ervan. Teruggaan verandert niets tot je op de knop van die stap
+drukt.
+
+### De zanger kiezen {#choosing-the-singer}
+
+- **Een foto** werkt het best als hij scherp en goed belicht is, met één persoon die in de camera kijkt. Voeg er een
+  toe met **+**, of kies er een die je al eerder gebruikte.
+- **Iemand tekenen** maakt een zanger van een paar woorden, zoals *een vrouw van in de dertig, kort donker haar,
+  spijkerjasje*. **Uitschrijven met LLM** schrijft die woorden eerst uit tot een volledige beschrijving, wat meestal
+  een betere afbeelding geeft.
+- **Een afbeelding uit een andere app** is een goede keuze voor een bepaald personage of een getekende stijl. Maak hem
+  in een beeldprogramma naar keuze en voeg hem met **+** toe als foto.
+- **Twee zangers:** als regels in de tekst zijn gemarkeerd met `[male vocal]` en `[female vocal]`, vraagt de stap wie
+  welke zingt. Regels met `[both vocals]` tonen de twee samen.
+
+### Een look kiezen {#choosing-a-look}
+
+De look bepaalt de plek, het licht en hoeveel verhaal er is. Het verhaal zelf wordt elke keer voor jouw nummer
+geschreven, dus dezelfde look geeft voor elk nummer een andere video.
+
+| Looks | Wat je krijgt |
+|---|---|
+| **Zoals de cover** | De wereld van de afbeelding van de take |
+| **Performance**, **Live** | Vooral de zanger. Live is een concert, met snellere wisselingen waar de muziek losbarst |
+| **Verhaal**, **Liefdesverhaal**, **Liefdesverdriet**, **Huisfeest**, **Roadtrip**, **Familiefilmpjes**, **Mysterie** | Een korte film, elk met een eigen sfeer |
+| **Animatie**, **Anime**, **Prentenboek**, **Kleine wereld** | Getekend, geschilderd of met de hand gemaakt, de zanger ook |
+| **Dromerig**, **Neonstad**, **Open land** | Eerder een plek en een sfeer dan een verhaal |
+| **Jaren 60** tot **Jaren 2000** | De stijl van een decennium, van psychedelica tot hiphop |
+
+### Een shot veranderen {#changing-a-shot}
+
+Af en toe mislukt een shot: een vreemde hand, een gezicht dat niet helemaal klopt. Je hoeft dan niet de hele video
+opnieuw te maken.
+
+1. Klik het shot aan in de rij onder de video.
+2. Kies wat je wilt: **Dit shot opnieuw maken**, de woorden veranderen en op **Deze woorden gebruiken** drukken, er
+   een scène of een shot van de zanger van maken, of **Andere zanger kiezen**.
+3. Doe hetzelfde voor andere shots en druk dan op **Wijzigingen maken**.
+4. Bevalt het, druk dan op **In elkaar zetten** om de definitieve video te maken.
+
+Sommige shots gaan verder op het vorige, dus als je er een verandert, verandert het volgende mee; de app zegt wanneer.
+**Terug naar de vorige** maakt een wijziging ongedaan die je niet bevalt.
+
+### Een video bekijken en opslaan {#watching-and-saving-a-video}
+
+- **Downloaden** slaat de video op als MP4, klaar om te delen. Heb je het nummer gemasterd, dan heeft de video het
+  gemasterde geluid. **Opslaan** op de kaart van de take kan er ook een maken: kies **Video** en vink **met de
+  muziekvideo** aan.
+- Een take met een video heeft een videoknop op zijn kaart.
+- **Afspeellijsten → Video's** toont elke take die er een heeft en speelt ze na elkaar af.
+- In de **Visualisatie** (V) speelt de scène **Video** hem schermvullend.
+- Maak je een nieuwe video met dezelfde vorm, dan blijft de oude bewaard onder **Eerder**, waar **Terughalen** hem
+  terughaalt.
+
+### Volledige controle {#full-control}
+
+**Volledige controle** toont alle instellingen tegelijk, voor als je precies weet wat je wilt. Voor een goede video
+heb je het niet nodig, en je kunt altijd tussen de twee wisselen. **Begeleid** laat zien wat je daar hebt veranderd en
+kan het terugzetten.
+
+- **Kwaliteit:** *Snelle schets* is klein, om de shots te beoordelen voordat je de video in hoge kwaliteit afmaakt.
+  *Hoge kwaliteit* is wat **Begeleid** gebruikt. *Beste kwaliteit* heeft meer detail, vooral in gezichten, duurt
+  langer en heeft een kaart met 16 GB nodig.
+- **Tempo:** hoe vaak het beeld wisselt.
+- **Scènes zonder de zanger:** hoeveel van het nummer het verhaal toont en hoeveel de zanger.
+- **Tussen scènes:** een gewone snede, een overvloeier, een fade en andere, of gemengd.
+- **Filmkorrel:** een lichte korrel, zoals bij film. Het bestand wordt een paar keer zo groot.
+- **Lengte:** het hele nummer of een fragment ervan. **Voorbeeld** maakt een paar seconden om de instellingen mee te
+  beoordelen.
+- **Storyboard:** een venster om de video deel voor deel te plannen: de plek, de sfeer, het licht en wat er in elk
+  deel van het nummer gebeurt.
+
+### Een video delen {#sharing-a-video}
+
+Zeg erbij dat de video met AI is gemaakt als je hem deelt. Veel sites vragen daarom, en de licentie van het videomodel
+ook. Vraag het eerst als je een foto van een echt persoon wilt gebruiken: het is hun gezicht. Zie [Auteursrecht en
+toestemming](#copyright-and-consent).
+
+### Als een video misgaat {#if-a-video-goes-wrong}
+
+- **Het geheugen raakte vol of het stopte halverwege.** De voltooide shots blijven bewaard. Sluit andere programma's
+  die de videokaart gebruiken, open het tabblad **Video** weer en druk op **Doorgaan**. Blijft het gebeuren, gebruik
+  dan *Hoge kwaliteit* in plaats van *Beste kwaliteit*.
+- **De lippen kloppen niet met de woorden.** Controleer of de tekst de woorden bevat die echt worden gezongen, en maak
+  het shot dan opnieuw. Het shot volgt de tekst zoals die er staat.
+- **Een shot ziet er vervormd uit.** Maak het opnieuw. Komt het er weer zo uit, gebruik dan eenvoudigere woorden
+  waarin één ding gebeurt.
+- **De scènes passen niet bij het nummer.** Ga terug naar **Verhaal** en verander daar de woorden, of druk op **Een
+  ander schrijven**.
+- **De video's nemen veel ruimte in.** [Opslag](#storage) toont eerdere versies en de werkbestanden van voltooide
+  video's en kan ze verwijderen. De voltooide video's blijven staan.
+
+---
+
 ## Stoppen, verwijderen en opnieuw beginnen {#stopping-deleting-and-starting-again}
 
 Waar de engine mee bezig is staat in de bovenbalk, naast de naam: een pil met de taak, de tijd, een lijn
@@ -1788,7 +1950,7 @@ Klik op **Visualizer** in de transportbalk (of **V**) om het visualizerpodium sc
 
 Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchroniseerd:
 
-- **Visualizermodi:** kies uit elf visualizers in de bovenbalk:
+- **Visualizermodi:** kies uit twaalf visualizers in de bovenbalk:
   - *Yeufonic:* het logo zelf, ademend — de tegel gloeit met de bas en zwelt aan met de beat, elke arm van de stemvork is een meter met zijn helft van het spectrum, en de groene stip licht op met de beat.
   - *Golflint:* twee zwevende harmonische linten die op het geluid reageren.
   - *Noorderlicht:* golvende gordijnen van etherisch poollicht die op midden en hoog reageren.
@@ -1799,6 +1961,7 @@ Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchro
   - *Deeltjeszwerm:* zwaartekrachtige deeltjeswolken die uiteenspatten op slagwerkaccenten.
   - *Hifi-spectrumbalken:* een spectrumanalyzer met meerdere banden en zwevende, vallende pieken.
   - *Hoes:* de afbeelding van de take, groot, met de titel eronder, op een vervaagde kopie van zichzelf die met de muziek meebeweegt. Een take zonder afbeelding toont de Yeufonic-scène tot er een is gemaakt.
+  - *Video:* de [muziekvideo](#music-videos) van de take, als die er een heeft. Een balk eronder laat zien hoe ver hij is; klik erop om erheen te springen.
   - *Geen:* alleen de afbeelding van de take, stilstaand, op een donkere ondergrond, of het Yeufonic-teken als die er geen heeft. Er beweegt niets: voor een computer die de andere scènes niet bijhoudt.
 - **Achter de scènes:** de scènes Hoes, Yeufonic, Mandala, Raster, Vloeibaar en Balken spelen over de afbeelding van de take, die zachtjes met de muziek meebeweegt, als de take er een heeft. Erbovenop kan ook iets bewegen, in de kleuren van de afbeelding: *Ademen* (alleen de afbeelding), *Lichtstralen* die vanuit het midden draaien, *Rimpelingen* die met de beat worden uitgezonden, *Kleurdrift*, *Diepte* (meer kopieën van de afbeelding die tegen elkaar in draaien) of een *Spectrale halo*. Elke scène begint met zijn eigen (kleurdrift achter Hoes, de halo achter Mandala, stralen achter Raster, rimpelingen achter Vloeibaar, alleen de afbeelding achter Yeufonic en Balken); druk op **B** om ze door te lopen, en de scène onthoudt je keuze.
 - **De golfvorm:** onder de scènes Yeufonic en Hoes laat de golfvorm van de take zien hoeveel van het nummer al gespeeld is; klik erop om erheen te springen.
@@ -1813,10 +1976,11 @@ Het podium toont realtime audiovisualisaties die met het afspelen zijn gesynchro
 
 Klik op **Afspeellijsten** in de bovenbalk om naar de weergave Afspeellijsten te gaan.
 
-- **Opmaak in twee kolommen:** de linkerkolom toont je afspeellijsten naast de vastgezette systeemlijst **Leuk gevonden**, met het totale aantal nummers. De hoofdkolom toont de kop van de actieve lijst (hoes in hoge resolutie, titel, beschrijving, totaal aantal nummers en duur) en de tabel met tracks.
+- **Opmaak in twee kolommen:** de linkerkolom toont je afspeellijsten naast de vastgezette systeemlijsten **Leuk gevonden** en, zodra muziekvideo’s zijn ingesteld, **Video's**, met het totale aantal nummers. De hoofdkolom toont de kop van de actieve lijst (hoes in hoge resolutie, titel, beschrijving, totaal aantal nummers en duur) en de tabel met tracks.
 - **Favorieten automatisch bijhouden:** elke take met een ster in de bibliotheek, in welke ruimte ook, verschijnt automatisch in de favorietenlijst. De ster weghalen haalt hem eruit.
+- **Video's:** elke take met een [muziekvideo](#music-videos) staat in de afspeellijst **Video's**, die de video’s zelf afspeelt. Sleep aan de rand van het beeld om het groter of kleiner te maken, en druk op **V** om op hetzelfde moment verder te kijken in de visualizer.
 - **Toevoegen aan een afspeellijst:** druk op **P** of klik op het pictogram **Afspeellijst** op een kaart om de lijstkiezer te openen, lidmaatschap van lijsten aan of uit te vinken, of een nieuwe te maken. **Escape** sluit de kiezer.
-- **Interactief sorteren en zoeken:** klik op een kolomkop (**Titel**, **Duur** of **Toegevoegd**) om te sorteren met een richtingsaanduiding en de volgorde met één klik om te keren, en filter tracks met het zoekvak.
+- **Interactief sorteren en zoeken:** klik op een kolomkop (**Titel**, **Duur** of **Toegevoegd**) om te sorteren met een richtingsaanduiding en de volgorde met één klik om te keren, en filter tracks met het zoekvak naast **Willekeurig**.
 - **Naar de ruimte in de bibliotheek:** klik op de titel van een nummer in de tracktabel om meteen naar de weergave Bibliotheek te gaan, de ruimte te openen waar die take woont en zijn kaart te markeren.
 - **Sneltoetsen in afspeellijsten:** de eigen sneltoetsen van takes worden in de weergave Afspeellijsten genegeerd om onbedoelde wijzigingen te voorkomen, behalve **M** (masteringrack), dat werkt op de spelende of geladen track, naast de gewone transportknoppen (**Spatie**, pijltjes, **?** en **L**).
 - **Doorlopend en willekeurig afspelen:** klik op **Afspelen** in de kop van de lijst om vanaf track 1 te luisteren, of op **Willekeurig** voor een willekeurige volgorde. Het afspelen gaat automatisch door naar de volgende track van de lijst als elk nummer afloopt.
@@ -1895,6 +2059,8 @@ Trainingscheckpoints verdienen een tweede blik voordat ze weggaan: elk is een it
 kunt kiezen voor nieuwe takes, dus de checkpoints van een corpus weghalen haalt die items voorgoed uit de lijst. Zijn
 afgeronde LoRA blijft en blijft werken. De trainingsset van een corpus is anders: die weghalen laat de LoRA en zijn
 checkpoints in de lijst staan, en alleen dat corpus opnieuw trainen heeft hem nodig.
+
+**Muziekvideo’s** bewaren de bestanden van elk shot, zodat je een shot later nog kunt veranderen. Het venster toont die van voltooide video’s, eerdere versies en afbeeldingen die voor scènes zijn getekend en die geen take meer gebruikt. Verwijder je ze, dan blijven de voltooide video’s zoals ze zijn, maar hun shots zijn dan niet meer een voor een te veranderen.
 
 Je takes, nummers, afgeronde LoRA's en modellen verschijnen nooit om weg te halen. De bewaarde zang- en begeleidingshelften van vóór de mix van takes met een opgenomen stem (gebruikt door de Zang-bus van het masteringrack) kunnen hier worden teruggewonnen zonder gevolgen voor je opgeslagen takes of exports met vocale harmonie. Alles wat bij een corpus hoort dat
 wordt getraind, geëxporteerd of geanalyseerd wordt gedimd getoond en kan niet worden aangeraakt tot het klaar is.

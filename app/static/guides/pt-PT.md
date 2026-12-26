@@ -38,7 +38,7 @@ e o traz de volta. Teclas simples agem sobre o take que o painel mostra (M para 
 o editor e outras): veja [Atalhos de teclado](#hot-keys). Clique no título de um bloco (Estilo, Som, Letra, Partitura) para o recolher até ao título; o painel lembra-se disso neste navegador.
 
 Criar e mudar um take acontece na **janela do editor**. O botão principal dele no painel diz o que
-cabe: *Editar e renderizar de novo*, ou *Revisar o plano e renderizar* quando há um plano a esperar. Os botões
+cabe: *Editar*, ou *Revisar o plano e renderizar* quando há um plano a esperar. **Vídeo**, ao lado, abre o [clipe](#music-videos) do take, depois que o modelo de vídeo estiver instalado. Os botões
 **Partitura** e **De novo** de um cartão também o abrem, assim como um clique duplo em um cartão. Ele tem três
 colunas (a música, a letra e o som), tudo à vista, com a partitura em uma aba própria.
 
@@ -123,7 +123,7 @@ O resultado é um vocal convertido sobre um acompanhamento separado, então enca
 ### Ajustes avançados {#advanced-settings}
 
 O botão **Avançado** no cabeçalho do editor abre ajustes só para este take. A maioria das músicas
-nunca precisa deles. Eles são guardados com o take, então *Editar e renderizar de novo* os encontra como você os deixou.
+nunca precisa deles. Eles são guardados com o take, então *Editar* os encontra como você os deixou.
 O botão acende quando algum ajuste difere do padrão, e **Restaurar padrões** devolve
 todos.
 
@@ -1445,6 +1445,161 @@ HTTP remoto não encriptado); nada adicional é descarregado, e o Refinar não p
 
 ---
 
+## Videoclipes {#music-videos}
+
+O Yeufonic pode fazer o videoclipe de um take. Um cantor o interpreta, com lábios que seguem a letra, as cenas contam
+uma história em volta dele, e os cortes caem na batida. Você escolhe quem canta e como deve ser o visual, e a
+aplicação faz o resto. Há exemplos em [yeufonic.com/videos](https://yeufonic.com/videos/).
+
+Um vídeo é feito de muitos planos curtos, um depois do outro, que depois são montados. Demora muito mais do que fazer
+a música, por isso comece quando não precisar do computador por um tempo. Tudo corre no seu próprio PC.
+
+### Do que você precisa para os videoclipes {#what-you-need-for-music-videos}
+
+- **Uma placa gráfica NVIDIA.** Testado numa placa com 16 GB de memória de vídeo, num PC com 64 GB de RAM. O modelo de
+  vídeo é maior que a memória da placa, por isso parte dele espera na RAM do PC. Placas menores devem conseguir, mas
+  espere que seja bem mais lento.
+- **O motor ComfyUI**, no Windows, Linux ou Docker. Os videoclipes não funcionam num Mac nem com o yue2.cpp.
+- **Cerca de 60 GB livres no disco:** 40 GB para o modelo de vídeo e o resto para os vídeos.
+- **Algo para escrever e desenhar.** A história é escrita pelo modelo de rascunhos de letra (Gemma) ou por um LLM
+  externo, e o cantor e as cenas são desenhados pelo FLUX.2 klein ou por um modelo de imagem externo: veja [Uma imagem
+  para cada take](#a-picture-for-each-take). Sem eles você ainda pode fazer um vídeo, mas ele segue a imagem do take e
+  não tem história própria.
+
+### Adicionar o modelo de vídeo {#adding-the-video-model}
+
+O modelo de vídeo é o LTX-2.5, da Lightricks. O Yeufonic não o transfere por si, por isso isto é feito uma vez, à mão:
+
+1. Inicie sessão no Hugging Face e aceite a licença em
+   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
+2. Transfira estes cinco ficheiros. Cada um fica lá numa pasta com o mesmo nome da pasta para onde vai aqui:
+
+   | Ficheiro | Pasta | Tamanho |
+   |---|---|---|
+   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
+   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
+   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
+   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
+   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+
+3. Coloque-os na pasta de modelos do Yeufonic, mantendo os nomes exatamente como estão. A tabela de [Dois jeitos de
+   desenhar](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) diz onde fica essa pasta no seu sistema.
+   Crie as pastas que ainda não existirem.
+4. Reinicie o Yeufonic, como mostra a mesma tabela.
+
+Agora aparece um botão **Vídeo** no painel do take. Se faltar um ficheiro ou ele estiver no lugar errado, o separador
+**Vídeo** do Estúdio de artwork diz qual é.
+
+### O seu primeiro vídeo {#your-first-video}
+
+Escolha um take e prima **Vídeo** no painel do take. O take precisa antes de uma imagem, porque é dela que o vídeo
+parte. Deixe **Guiado** ligado: ele leva-o por cinco passos, e nada é feito até você premir o botão embaixo.
+
+1. **Cantor.** Diga quem canta: uma foto, alguém que a aplicação desenha para si, a pessoa da capa ou ninguém. Um
+   instrumental salta este passo.
+2. **Visual.** Escolha um visual e um formato: paisagem para TV ou YouTube, vertical para o telemóvel, ou quadrado.
+   Depois prima **Escrever a história**.
+3. **História.** Leia e mude as palavras que quiser. **Escrever outra** dá outra diferente. Quando gostar, prima
+   **Desenhar as cenas**.
+4. **Cenas.** Agora há uma imagem para cada plano. Este é o melhor momento para corrigir, porque uma imagem é rápida
+   de redesenhar e um plano não. Clique numa para ouvir a parte dela na música, mudar o que acontece ou desenhá-la de
+   novo. Depois prima **Fazer o vídeo**.
+5. **Vídeo.** Os planos são feitos um de cada vez, e você pode ver cada um assim que fica pronto. Depois do último,
+   eles são montados e o vídeo toca.
+
+Você pode fechar a janela e continuar usando a aplicação: o indicador na barra de cima mostra em que ponto está o
+vídeo. As músicas que você começar entretanto esperam que ele termine. **Parar** guarda os planos já feitos, e
+**Continuar** faz o resto mais tarde.
+
+Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até você premir o botão daquele passo.
+
+### Escolher o cantor {#choosing-the-singer}
+
+- **Uma foto** funciona melhor se for nítida e bem iluminada, com uma só pessoa de frente para a câmara. Adicione uma
+  com **+** ou escolha uma que você já usou.
+- **Desenhar alguém** cria um cantor a partir de algumas palavras, como *uma mulher na casa dos trinta, cabelo escuro
+  e curto, casaco de ganga*. **Enriquecer com LLM** transforma antes essas palavras numa descrição completa, o que
+  costuma dar uma imagem melhor.
+- **Uma imagem de outra aplicação** é uma boa escolha para uma personagem específica ou um estilo desenhado. Faça-a na
+  ferramenta de imagem que quiser e adicione-a com **+** como foto.
+- **Dois cantores:** quando a letra marca linhas com `[male vocal]` e `[female vocal]`, o passo pergunta quem canta
+  cada uma. Linhas marcadas com `[both vocals]` mostram os dois juntos.
+
+### Escolher um visual {#choosing-a-look}
+
+O visual decide o lugar, a luz e quanta história há. A história em si é escrita para a sua música a cada vez, por isso
+o mesmo visual dá um vídeo diferente para cada música.
+
+| Visuais | O que você recebe |
+|---|---|
+| **Como a capa** | O mundo da imagem do take |
+| **Interpretação**, **Ao vivo** | Principalmente o cantor. Ao vivo é um concerto, com cortes mais rápidos onde a música cresce |
+| **História**, **História de amor**, **Coração partido**, **Festa em casa**, **Viagem de carro**, **Filmes caseiros**, **Mistério** | Uma curta-metragem, cada um com o seu ambiente |
+| **Animação**, **Anime**, **Livro ilustrado**, **Mundo em miniatura** | Desenhado, pintado ou feito à mão, com cantor e tudo |
+| **Sonhador**, **Cidade néon**, **Campo aberto** | Um lugar e uma atmosfera mais do que uma história |
+| De **Anos 1960** a **Anos 2000** | O estilo de uma década, da psicodelia ao hip-hop |
+
+### Mudar um plano {#changing-a-shot}
+
+De vez em quando um plano sai errado: uma mão estranha, um rosto que não ficou bem. Não é preciso refazer todo o
+vídeo.
+
+1. Clique no plano, na fila por baixo do vídeo.
+2. Escolha o que fazer: **Fazer este plano de novo**, mudar as palavras dele e premir **Usar estas palavras**,
+   transformá-lo numa cena ou num plano do cantor, ou **Mudar o cantor**.
+3. Faça o mesmo com outros planos e depois prima **Fazer as mudanças**.
+4. Quando gostar do que vê, prima **Montar o vídeo** para fazer o vídeo final.
+
+Alguns planos continuam o anterior, por isso mudar um muda também o seguinte; a aplicação avisa quando. **Voltar ao
+anterior** desfaz uma mudança de que você não gostou.
+
+### Assistir e guardar um vídeo {#watching-and-saving-a-video}
+
+- **Transferir** guarda o vídeo como MP4, pronto para partilhar. Se você masterizou a música, o vídeo tem o som
+  masterizado. **Guardar** no cartão do take também pode fazer um: escolha **Vídeo** e marque **com o videoclipe**.
+- Um take com vídeo tem um botão de vídeo no cartão.
+- **Playlists → Vídeos** lista todos os takes que têm um e toca um depois do outro.
+- No **Visualizador** (V), a cena **Vídeo** o mostra em ecrã inteiro.
+- Fazer um vídeo novo do mesmo formato guarda o antigo em **Anteriores**, onde **Recuperar** o devolve.
+
+### Controlo total {#full-control}
+
+**Controlo total** mostra todas as definições de uma vez, para quando você sabe o que quer. Não é preciso para fazer
+um bom vídeo, e você pode alternar entre os dois a qualquer momento. **Guiado** lista o que você mudou ali e pode
+voltar ao normal.
+
+- **Qualidade:** *Rascunho rápido* é pequeno, para avaliar os planos antes de finalizar o vídeo em alta qualidade.
+  *Alta qualidade* é a que o modo guiado usa. *Melhor qualidade* tem mais detalhes, principalmente nos rostos, demora
+  mais e precisa de uma placa com 16 GB.
+- **Ritmo dos cortes:** de quanto em quanto tempo a imagem muda.
+- **Cenas sem o cantor:** quanto da música mostra a história e quanto mostra o cantor.
+- **Entre as cenas:** um corte simples, um encadeado, um fade e outros, ou uma mistura.
+- **Grão de filme:** um grão ligeiro, como em película. O ficheiro fica várias vezes maior.
+- **Duração:** a música toda ou um excerto dela. **Pré-visualização** faz alguns segundos para avaliar as definições.
+- **Storyboard:** uma janela para planear o vídeo parte por parte: o lugar, o ambiente, a luz e o que acontece em cada
+  secção da música.
+
+### Partilhar um vídeo {#sharing-a-video}
+
+Diga que o vídeo foi feito com IA quando o partilhar. Muitos sites pedem isso, e a licença do modelo de vídeo também.
+Peça autorização antes de usar a foto de uma pessoa real: é o rosto dela. Veja [Direitos autorais e
+consentimento](#copyright-and-consent).
+
+### Se um vídeo der errado {#if-a-video-goes-wrong}
+
+- **Faltou memória ou parou no meio.** Os planos prontos ficam guardados. Feche outros programas que usam a placa
+  gráfica, abra o separador **Vídeo** de novo e prima **Continuar**. Se continuar a acontecer, use *Alta qualidade* e
+  não *Melhor qualidade*.
+- **Os lábios não batem com a letra.** Confira se a letra é a que realmente se canta e depois faça esse plano de novo.
+  O plano segue a letra como está escrita.
+- **Um plano parece distorcido.** Faça-o de novo. Se sair igual, use palavras mais simples, com uma só coisa a
+  acontecer.
+- **As cenas não combinam com a música.** Volte a **História** e mude as palavras ali, ou prima **Escrever outra**.
+- **Os vídeos ocupam muito espaço.** [Armazenamento](#storage) lista as versões anteriores e os ficheiros de trabalho
+  dos vídeos prontos, e pode removê-los. Os vídeos prontos ficam.
+
+---
+
 ## Parar, eliminar e começar de novo {#stopping-deleting-and-starting-again}
 
 O que o motor está a fazer aparece na barra de cima, ao lado do nome: uma pílula com o trabalho, o tempo dele, uma linha
@@ -1781,7 +1936,7 @@ Clique em **Visualizador** na barra de transporte (ou **V**) para abrir o palco 
 
 O palco mostra visualizações de áudio em tempo real sincronizadas com a reprodução:
 
-- **Modos do visualizador:** escolha entre onze visualizadores na barra de cima:
+- **Modos do visualizador:** escolha entre doze visualizadores na barra de cima:
   - *Yeufonic:* o próprio logotipo, a respirar — o ladrilho brilha com os graves e se expande com a batida, cada braço do diapasão é um medidor com a metade dele do espectro, e o ponto verde acende com a batida.
   - *Fita de onda:* duas fitas harmónicas flutuantes que reagem ao som.
   - *Aurora boreal:* cortinas ondulantes de aurora etérea que reagem aos médios e agudos.
@@ -1792,6 +1947,7 @@ O palco mostra visualizações de áudio em tempo real sincronizadas com a repro
   - *Enxame de partículas:* aglomerados de partículas gravitacionais que se dispersam com as batidas de percussão.
   - *Barras de espectro hi-fi:* um analisador de espectro multibanda com picos flutuantes que caem.
   - *Arte:* a imagem do take, grande, com o título embaixo, sobre uma cópia desfocada de si mesma que se move com a música. Um take sem imagem mostra a cena Yeufonic até que uma seja feita.
+  - *Vídeo:* o [clipe](#music-videos) do take, quando ele tem um. Uma barra embaixo mostra em que ponto está; clique nela para pular para lá.
   - *Nenhum:* só a imagem do take, parada, sobre um fundo escuro, ou o símbolo do Yeufonic quando não há imagem. Nada se mexe: para um computador a que as outras cenas custam.
 - **Atrás das cenas:** as cenas Arte, Yeufonic, Mandala, Grelha, Líquido e Barras tocam sobre a imagem do take, que se move suavemente com a música, quando o take tem uma. Por cima também pode se mover algo, nas cores da imagem: *Respiração* (só a imagem), *Raios de luz* a girar a partir do centro, *Ondulações* lançadas com a batida, *Cor à deriva*, *Profundidade* (mais cópias da imagem a girar umas contra as outras) ou um *Halo espectral*. Cada cena começa com o seu (cor à deriva atrás de Arte, o halo atrás de Mandala, raios atrás de Grelha, ondulações atrás de Líquido, só a imagem atrás de Yeufonic e Barras); prima **B** para percorrê-los, e a cena lembra sua escolha.
 - **A forma de onda:** sob as cenas Yeufonic e Arte, a forma de onda do take mostra quanto da música já tocou; clique nela para pular para lá.
@@ -1806,10 +1962,11 @@ O palco mostra visualizações de áudio em tempo real sincronizadas com a repro
 
 Clique em **Playlists** na barra de cima para passar para a vista Playlists.
 
-- **Layout em duas colunas:** a coluna da esquerda lista suas playlists junto com a playlist de sistema fixada **Curtidas**, com o total de músicas. A coluna principal mostra o cabeçalho da playlist ativa (capa em alta resolução, título, descrição, total de músicas e duração) e a tabela de faixas.
+- **Layout em duas colunas:** a coluna da esquerda lista suas playlists junto com as playlists de sistema fixadas, **Curtidas** e, depois de configurar os videoclipes, **Vídeos**, com o total de músicas. A coluna principal mostra o cabeçalho da playlist ativa (capa em alta resolução, título, descrição, total de músicas e duração) e a tabela de faixas.
 - **Sincronização automática das curtidas:** qualquer take marcado com estrela na biblioteca, em qualquer espaço, aparece automaticamente na playlist de curtidas. Tirar a estrela o remove dela.
+- **Vídeos:** todo take com um [clipe](#music-videos) está na playlist **Vídeos**, que toca os próprios vídeos. Arraste a borda da imagem para aumentá-la ou diminuí-la, e prima **V** para continuar no visualizador do mesmo ponto.
 - **Adicionar a uma playlist:** prima **P** ou clique no ícone **Playlist** de qualquer cartão para abrir o seletor de playlists, marcar ou desmarcar a participação em playlists, ou criar uma nova. **Esc** fecha o seletor.
-- **Ordenação e busca interativas:** clique em um cabeçalho de coluna (**Título**, **Duração** ou **Incluída**) para ordenar com indicador de direção e inverter a ordem com um clique, e filtre as faixas com a caixa de busca.
+- **Ordenação e busca interativas:** clique em um cabeçalho de coluna (**Título**, **Duração** ou **Incluída**) para ordenar com indicador de direção e inverter a ordem com um clique, e filtre as faixas com a caixa de busca ao lado de **Aleatório**.
 - **Ir ao espaço na biblioteca:** clique no título de uma música na tabela de faixas para passar de imediato para a vista Biblioteca, abrir o espaço onde esse take vive e destacar o cartão dele.
 - **Atalhos nas playlists:** os atalhos próprios dos takes são ignorados na vista Playlists para evitar mudanças acidentais, exceto **M** (rack de masterização), que age sobre a faixa que está a tocar ou carregada, além dos controles de transporte habituais (**Espaço**, setas, **?** e **L**).
 - **Reprodução contínua e aleatória:** clique em **Tocar** no cabeçalho da playlist para ouvir a partir da faixa 1, ou em **Aleatório** para uma ordem aleatória. A reprodução passa automaticamente para a próxima faixa da playlist quando cada música termina.
@@ -1888,6 +2045,8 @@ Os checkpoints de treinamento merecem uma segunda olhada antes de saírem: cada 
 você pode escolher para takes novos, então remover os checkpoints de um corpus tira essas entradas da lista para sempre. O
 LoRA concluído fica e continua a funcionar. O conjunto de treinamento de um corpus é diferente: removê-lo deixa o LoRA e os
 checkpoints dele na lista, e só treinar esse corpus de novo precisa dele.
+
+**Os clipes** guardam os ficheiros de cada plano, para que um plano possa ser mudado depois. A janela lista os dos vídeos prontos, as versões anteriores e as imagens desenhadas para cenas que já nenhum take usa. Removê-los deixa os vídeos prontos como estão, mas os planos deles não podem mais ser mudados um a um.
 
 Seus takes, músicas, LoRAs concluídos e modelos nunca aparecem para remoção. As metades de vocal e acompanhamento antes da mistura guardadas para os takes com voz gravada (usadas pelo barramento Vocal do rack de masterização) podem ser recuperadas aqui sem afetar os seus takes guardados nem as exportações com harmonia vocal. Tudo o que pertence a um corpus que está a ser
 treinado, exportado ou analisado aparece esmaecido e não pode ser tocado até terminar.

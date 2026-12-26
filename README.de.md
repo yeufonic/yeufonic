@@ -56,6 +56,7 @@ einer Sammlung von Musik. Bearbeite in beiden Fällen die Partitur und zieh dana
 - **Karaoke (experimentell):** Erstelle Cover-Begleitspuren ohne Hauptgesang oder wandle jeden abgetrennten `instruments`-Stem in einen Karaoke-Take um, filtere sie getrennt in der Bibliothek, richte Liedtexte mit **Mit Audio synchronisieren** (MMS-FA + uroman) über mehr als 1.130 Sprachen direkt an der Gesangswellenform aus, singe mit dem **Karaoke**-Visualizer (einschließlich eines optionalen **Hilfsgesang**-Cues mit Mischpult-Balance-Fader beim Überfahren) und exportiere synchronisierte **Karaoke-MP4-Videos** mit eigenen Hintergründen, Titeln und Countdown-Timern; siehe [Karaoke-Begleitspuren](app/static/guides/de-DE.md#karaoke-backing-tracks-experimental).
 - **Songtexte:** aus einem Satz entwerfen oder aus einer Aufnahme heraushören.
 - **Duette:** einen Mann, eine Frau oder beide für beliebige Zeilen des Textes vorsehen; die Melodie wird dort gesetzt, wo diese Stimme singt.
+- **Musikvideos:** mach zu jedem Take ein Video: ein Sänger, dessen Lippen den Wörtern folgen, Szenen, die eine Geschichte erzählen, und Schnitte im Takt der Musik, alles auf deinem eigenen PC (NVIDIA-Karte, ComfyUI-Engine); siehe [Musikvideos](#music-videos).
 - **Sprachen:** die App und ihre Anleitung in fünfzehn Sprachen, maschinell übersetzt: Englisch (USA und UK), vereinfachtes und traditionelles Chinesisch, Japanisch, Koreanisch, Deutsch, Niederländisch, Französisch, Italienisch, Russisch, Spanisch (Spanien und Lateinamerika) und Portugiesisch (Brasilien und Portugal).
 - **Vintage-Mastering-Rack:** ein skeuomorpher Kanalzug mit **Master**- und **Gesang**-Bus (Live-Lautstärkebalance zwischen Gesang und Begleitung sowie Solo, automatische Wiederverwendung aufbewahrter Hälften aufgenommener Stimmen oder getrennter Stems), einem EQ im Stil des 1073, einem parametrischen Siebenband-Equalizer über einem Live-Spektrum, einem 76-LN-Kompressor, **501 Chorus Echo** (Mehrkopf-Bandecho mit Sound-on-Sound und BPM-Sync, BBD-Stereo-Chorus und 3-Feder-Halltank), einem Stereo-Imager, **480L Mastering-Reverb** und einem 670-Limiter mit Röhrenwärme.
 - **3D-Raum:** ein Modul des Mastering-Racks, das einen Take auf Kopfhörern um dich herum platziert, aus dem Mix oder Stem für Stem, und ihn für Kopfhörer oder als 5.1 (FLAC oder AC-3) für Surround-Lautsprecher speichert.
@@ -297,6 +298,23 @@ der Klang. **Sync** im **Roll-Verlauf** (standardmäßig an, sobald es zwei Spur
 [![Jam](docs/screenshots/jam.png)](https://raw.githubusercontent.com/yeufonic/yeufonic/main/docs/screenshots/full/jam.png)
 
 Die [Anleitung](app/static/guides/de-DE.md#jam) hat die Einzelheiten.
+
+<a id="music-videos"></a>
+## Musikvideos
+
+Mach aus einem Take ein Musikvideo. Sag, wer singt, wähle einen Look, und die App schreibt eine Geschichte zum Song,
+zeichnet ihre Szenen und filmt sie Shot für Shot, wobei die Lippen des Sängers den Wörtern folgen. Du kannst die
+Geschichte lesen, jede Szene ansehen, bevor etwas gefilmt wird, und jeden einzelnen Shot neu machen, ohne den Rest zu
+wiederholen. Beispiele gibt es auf **[yeufonic.com/videos](https://yeufonic.com/videos/)**.
+
+Nötig sind die ComfyUI-Engine und eine NVIDIA-Grafikkarte, unter Windows, Linux oder Docker, und etwa 60 GB freier
+Speicherplatz. Getestet wurde es auf einer RTX 4070 Ti SUPER mit 16 GB Grafikspeicher in einem PC mit 64 GB RAM. Das
+Videomodell ist größer als der Speicher dieser Karte, deshalb hält ComfyUI einen Teil davon im RAM des PCs. Kleinere
+Karten sollten es auch schaffen, aber rechne mit deutlich langsamerem Rendern.
+
+Das Videomodell, LTX-2.5 von Lightricks, ist ein optionaler Download von 40 GB, den du von Hand hinzufügst, denn davor
+steht eine Lizenz, die du auf Hugging Face akzeptierst. Die Anleitung nennt die Dateien, wohin sie gehören, und führt
+Schritt für Schritt durch ein erstes Video: [Musikvideos](app/static/guides/de-DE.md#music-videos).
 
 <a id="style-loras"></a>
 ## Style-LoRAs
@@ -881,6 +899,9 @@ bestätigst. Was es auflisten kann:
   Audio in etwa der Hälfte des Platzes ist. Eine Schaltfläche **In FLAC umwandeln** tut dasselbe für die WAVs, die du schon hast: sie
   wandelt jede um, prüft, dass das FLAC zu genau demselben Audio dekodiert, und entfernt erst dann das WAV
   (eines, das die Prüfung nicht besteht, bleibt, wie es war). Sie läuft im Hintergrund und lässt sich stoppen.
+- **Arbeitsdateien von Musikvideos.** Jeder Shot wird neben seinem fertigen Video aufbewahrt, damit er einzeln neu
+  gemacht werden kann, und frühere Versionen bleiben, damit du zu ihnen zurückkannst. Die fertigen Videos werden nicht
+  angerührt.
 - **Woraus eine Stimme gelernt hat.** Der abgetrennte Gesang jedes Songs und die Ausschnitte, auf denen eine aufgenommene Stimme trainiert hat, behalten,
   um sie auf ihrer Seite anzuhören. Die Stimme braucht sie nicht; ihre eigenen Aufnahmen werden nicht angerührt.
 
@@ -1161,6 +1182,8 @@ erstellt wird.
   [der Bibliothek von Ollama](https://ollama.com/library/gemma4)). Apache 2.0.
 - [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) von Black Forest Labs, mit
   Qwen3 4B als Text-Encoder, für Take-Bilder, wenn gewählt. Apache 2.0.
+- [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) von Lightricks, für Musikvideos, wenn du es hinzufügst. LTX-2.x
+  Community License.
 - Die bei der Installation angebotenen Style-LoRAs, von becausereasons, storagejuju, atomtanstudio und ntc-ai, unverändert gesammelt
   in [pshields/yue2-style-loras](https://huggingface.co/pshields/yue2-style-loras), dessen README jeden einzeln nennt.
   CC BY-NC 4.0.

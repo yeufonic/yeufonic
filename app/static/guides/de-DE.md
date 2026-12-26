@@ -38,7 +38,7 @@ und holt ihn zurück. Einzelne Tasten wirken auf den Take, den der Bereich zeigt
 den Editor und mehr): siehe [Tastenkürzel](#hot-keys). Ein Klick auf die Überschrift eines Blocks (Stil, Klang, Text, Partitur) klappt ihn bis auf die Überschrift ein; das Panel behält das in diesem Browser bei.
 
 Einen Take erstellen und ändern geschieht im **Editorfenster**. Seine Hauptschaltfläche im Bereich sagt, was
-passt: *Bearbeiten und erneut rendern*, oder *Plan prüfen und rendern*, wenn ein Plan wartet. Die Schaltflächen
+passt: *Bearbeiten*, oder *Plan prüfen und rendern*, wenn ein Plan wartet. **Video** daneben öffnet das [Musikvideo](#music-videos) des Takes, sobald das Videomodell installiert ist. Die Schaltflächen
 **Partitur** und **Nochmal** einer Karte öffnen ihn auch, ebenso ein Doppelklick auf eine Karte. Er hat drei
 Spalten (der Song, der Text und der Klang), alles im Blick, mit der Partitur auf einem eigenen Reiter.
 
@@ -123,7 +123,7 @@ Das Ergebnis ist ein umgewandelter Gesang über einer getrennten Begleitung, dah
 ### Erweiterte Einstellungen {#advanced-settings}
 
 Die Schaltfläche **Erweitert** in der Kopfzeile des Editors öffnet Einstellungen nur für diesen Take. Die meisten Songs
-brauchen sie nie. Sie werden mit dem Take gespeichert, sodass *Bearbeiten und erneut rendern* sie so vorfindet, wie du sie verlassen hast.
+brauchen sie nie. Sie werden mit dem Take gespeichert, sodass *Bearbeiten* sie so vorfindet, wie du sie verlassen hast.
 Die Schaltfläche leuchtet, wenn eine Einstellung von ihrem Standard abweicht, und **Auf Standard zurücksetzen** setzt
 alle zurück.
 
@@ -1453,6 +1453,168 @@ Remote-HTTP mit Fallback auf den Server); es wird nichts zusätzlich heruntergel
 
 ---
 
+## Musikvideos {#music-videos}
+
+Yeufonic kann ein Musikvideo zu einem Take machen. Ein Sänger trägt ihn vor, mit Lippen, die den Wörtern folgen,
+Szenen erzählen eine Geschichte um ihn herum, und die Schnitte sitzen auf dem Schlag. Du wählst, wer singt und wie es
+aussehen soll, den Rest macht die App. Beispiele gibt es auf [yeufonic.com/videos](https://yeufonic.com/videos/).
+
+Ein Video entsteht aus vielen kurzen Shots, einem nach dem anderen, die danach zusammengefügt werden. Das dauert viel
+länger als der Song selbst, also starte es, wenn du den Computer eine Weile nicht brauchst. Alles läuft auf deinem
+eigenen PC.
+
+### Was du für Musikvideos brauchst {#what-you-need-for-music-videos}
+
+- **Eine NVIDIA-Grafikkarte.** Getestet mit einer Karte mit 16 GB Grafikspeicher in einem PC mit 64 GB RAM. Das
+  Videomodell ist größer als der Speicher der Karte, daher wartet ein Teil davon im RAM des PCs. Kleinere Karten
+  sollten es auch schaffen, aber rechne damit, dass es viel langsamer ist.
+- **Die ComfyUI-Engine**, unter Windows, Linux oder Docker. Auf einem Mac oder mit yue2.cpp gehen Musikvideos nicht.
+- **Etwa 60 GB freier Speicherplatz:** 40 GB für das Videomodell, der Rest für die Videos.
+- **Etwas zum Schreiben und Zeichnen.** Die Geschichte schreibt das Modell für Textentwürfe (Gemma) oder eine externe
+  LLM, Sänger und Szenen zeichnet FLUX.2 klein oder ein externes Bildmodell: siehe [Ein Bild für jeden
+  Take](#a-picture-for-each-take). Ohne sie kannst du trotzdem ein Video machen, aber es folgt dem Bild des Takes und
+  hat keine eigene Geschichte.
+
+### Das Videomodell hinzufügen {#adding-the-video-model}
+
+Das Videomodell ist LTX-2.5 von Lightricks. Yeufonic lädt es nicht für dich herunter, das machst du einmal von Hand:
+
+1. Melde dich bei Hugging Face an und akzeptiere die Lizenz auf
+   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
+2. Lade diese fünf Dateien herunter. Jede liegt dort in einem Ordner mit demselben Namen wie der Ordner, in den sie
+   hier kommt:
+
+   | Datei | Ordner | Größe |
+   |---|---|---|
+   | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` | `diffusion_models/` | 21,5 GB |
+   | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` | `text_encoders/` | 15,4 GB |
+   | `ltx-2.5-video-vae-bf16.safetensors` | `vae/` | 1,5 GB |
+   | `ltx-2.5-audio-vae-bf16.safetensors` | `vae/` | 0,4 GB |
+   | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models/` | 1,0 GB |
+
+3. Lege sie in den Modellordner von Yeufonic und lass die Namen genau so, wie sie sind. Die Tabelle unter [Zwei Wege
+   zu zeichnen](#two-ways-to-draw-flux-2-klein-on-this-pc-or-an-external-llm) sagt, wo dieser Ordner auf deinem System
+   liegt. Erstelle jeden Ordner, den es noch nicht gibt.
+4. Starte Yeufonic neu, wie es dieselbe Tabelle zeigt.
+
+Im Take-Panel erscheint nun die Schaltfläche **Video**. Fehlt eine Datei oder liegt sie am falschen Ort, nennt der
+Reiter **Video** im Artwork-Studio sie.
+
+### Dein erstes Video {#your-first-video}
+
+Wähle einen Take und drücke **Video** im Take-Panel. Der Take braucht zuerst ein Bild, denn damit beginnt das Video.
+Lass **Geführt** an: So gehst du durch fünf Schritte, und nichts wird gemacht, bevor du die Schaltfläche unten
+drückst.
+
+1. **Sänger.** Sag, wer singt: ein Foto, jemand, den die App für dich zeichnet, die Person auf dem Cover oder niemand.
+   Ein Instrumental überspringt diesen Schritt.
+2. **Look.** Wähle einen Look und eine Form: Querformat für Fernseher oder YouTube, Hochformat fürs Handy oder
+   Quadrat. Drücke dann **Geschichte schreiben**.
+3. **Geschichte.** Lies sie und ändere, was du möchtest. **Eine andere schreiben** gibt dir eine andere. Wenn du
+   zufrieden bist, drücke **Szenen zeichnen**.
+4. **Szenen.** Jetzt gibt es zu jedem Shot ein Bild. Das ist der beste Moment, um etwas zu ändern, denn ein Bild ist
+   schnell neu gezeichnet, ein Shot nicht. Klicke eins an, um seinen Teil des Songs zu hören, zu ändern, was darin
+   passiert, oder es neu zu zeichnen. Drücke dann **Video machen**.
+5. **Video.** Die Shots entstehen einer nach dem anderen, und du kannst jeden ansehen, sobald er fertig ist. Nach dem
+   letzten werden sie zusammengefügt, und das Video spielt.
+
+Du kannst das Fenster schließen und die App weiter benutzen: Die Anzeige in der oberen Leiste zeigt, wie weit das
+Video ist. Songs, die du inzwischen startest, warten, bis es fertig ist. **Stopp** behält die schon gemachten Shots,
+und **Weitermachen** macht später den Rest.
+
+Um einen Schritt zurückzugehen, klicke oben auf seinen Namen. Das Zurückgehen ändert nichts, bis du die Schaltfläche
+dieses Schritts drückst.
+
+### Den Sänger wählen {#choosing-the-singer}
+
+- **Ein Foto** klappt am besten, wenn es scharf und gut beleuchtet ist und eine Person in die Kamera schaut. Füge eins
+  mit **+** hinzu oder nimm eins, das du schon benutzt hast.
+- **Jemanden zeichnen** macht einen Sänger aus ein paar Wörtern, zum Beispiel *eine Frau in den Dreißigern, kurzes
+  dunkles Haar, Jeansjacke*. **Mit LLM ausschmücken** schreibt daraus zuerst eine ausführliche Beschreibung, was meist
+  ein besseres Bild ergibt.
+- **Ein Bild aus einer anderen App** ist gut für eine bestimmte Figur oder einen gezeichneten Stil. Mach es in einem
+  Bildprogramm deiner Wahl und füge es mit **+** als Foto hinzu.
+- **Zwei Sänger:** Sind im Text Zeilen mit `[male vocal]` und `[female vocal]` markiert, fragt der Schritt, wer welche
+  singt. Zeilen mit `[both vocals]` zeigen die beiden zusammen.
+
+### Einen Look wählen {#choosing-a-look}
+
+Der Look bestimmt den Ort, das Licht und wie viel Geschichte es gibt. Die Geschichte selbst wird jedes Mal für deinen
+Song geschrieben, also ergibt derselbe Look für jeden Song ein anderes Video.
+
+| Looks | Was du bekommst |
+|---|---|
+| **Wie das Cover** | Die Welt des Take-Bildes |
+| **Performance**, **Live** | Vor allem den Sänger. Live ist ein Konzert, mit schnelleren Schnitten, wo die Musik anzieht |
+| **Geschichte**, **Liebesgeschichte**, **Liebeskummer**, **Hausparty**, **Roadtrip**, **Privatfilm**, **Krimi** | Einen Kurzfilm, jeder mit eigener Stimmung |
+| **Animation**, **Anime**, **Bilderbuch**, **Winzige Welt** | Gezeichnet, gemalt oder von Hand gebaut, samt Sänger |
+| **Verträumt**, **Neonstadt**, **Weites Land** | Eher einen Ort und eine Atmosphäre als eine Geschichte |
+| **1960er** bis **2000er** | Den Stil eines Jahrzehnts, von Psychedelia bis Hip-Hop |
+
+### Einen Shot ändern {#changing-a-shot}
+
+Ab und zu misslingt ein Shot: eine seltsame Hand, ein Gesicht, das nicht ganz stimmt. Dafür musst du nicht das ganze
+Video neu machen.
+
+1. Klicke den Shot in der Reihe unter dem Video an.
+2. Wähle, was geschehen soll: **Diesen Shot noch einmal machen**, seine Wörter ändern und **Diese Wörter verwenden**
+   drücken, eine Szene oder einen Shot des Sängers daraus machen oder **Sänger wechseln**.
+3. Mach dasselbe mit anderen Shots und drücke dann **Änderungen machen**.
+4. Wenn dir das Ergebnis gefällt, drücke **Zusammenfügen**, um das fertige Video zu machen.
+
+Manche Shots setzen den vorigen fort, deshalb ändert sich der nächste mit; die App sagt dir, wann. **Zum letzten
+zurück** nimmt eine Änderung zurück, die dir nicht gefällt.
+
+### Ein Video ansehen und speichern {#watching-and-saving-a-video}
+
+- **Herunterladen** speichert das Video als MP4, bereit zum Teilen. Hast du den Song gemastert, hat das Video den
+  gemasterten Klang. Auch **Speichern** auf der Karte des Takes kann eins machen: Wähle **Video** und hake **mit dem
+  Musikvideo** an.
+- Ein Take mit einem Video hat eine Video-Schaltfläche auf seiner Karte.
+- **Playlists → Videos** zeigt jeden Take, der eins hat, und spielt sie nacheinander.
+- Im **Visualizer** (V) spielt die Szene **Video** es im Vollbild.
+- Ein neues Video derselben Form behält das alte unter **Früher**, und **Zurückholen** holt es zurück.
+
+### Volle Kontrolle {#full-control}
+
+**Volle Kontrolle** zeigt alle Einstellungen auf einmal, für den Fall, dass du genau weißt, was du willst. Für ein
+gutes Video brauchst du das nicht, und du kannst jederzeit zwischen beiden wechseln. **Geführt** listet auf, was du
+dort geändert hast, und kann es zurücksetzen.
+
+- **Qualität:** *Schneller Entwurf* ist klein, um die Shots zu beurteilen, bevor du das Video in hoher Qualität
+  fertigstellst. *Hohe Qualität* benutzt auch der geführte Weg. *Beste Qualität* hat mehr Details, vor allem in
+  Gesichtern, dauert länger und braucht eine Karte mit 16 GB.
+- **Schnitttempo:** wie oft das Bild wechselt.
+- **Szenen ohne den Sänger:** wie viel vom Song die Geschichte zeigt und wie viel den Sänger.
+- **Zwischen den Szenen:** ein einfacher Schnitt, eine Überblendung, ein Ausblenden und andere, oder gemischt.
+- **Filmkorn:** ein leichtes Korn wie bei Film. Die Datei wird um ein Mehrfaches größer.
+- **Länge:** der ganze Song oder ein Ausschnitt. **Vorschau** macht ein paar Sekunden, an denen du die Einstellungen
+  beurteilen kannst.
+- **Storyboard:** ein Fenster, um das Video Teil für Teil zu planen: den Ort, die Stimmung, das Licht und was in jedem
+  Abschnitt des Songs passiert.
+
+### Ein Video teilen {#sharing-a-video}
+
+Sag dazu, dass das Video mit KI gemacht wurde, wenn du es teilst. Viele Seiten verlangen das, und die Lizenz des
+Videomodells auch. Frag, bevor du das Foto einer echten Person benutzt: Es ist ihr Gesicht. Siehe [Urheberrecht und
+Einwilligung](#copyright-and-consent).
+
+### Wenn ein Video misslingt {#if-a-video-goes-wrong}
+
+- **Der Speicher ging aus oder es blieb mittendrin stehen.** Die fertigen Shots bleiben erhalten. Schließe andere
+  Programme, die die Grafikkarte nutzen, öffne den Reiter **Video** wieder und drücke **Weitermachen**. Passiert es
+  immer wieder, nimm *Hohe Qualität* statt *Beste Qualität*.
+- **Die Lippen passen nicht zu den Wörtern.** Prüfe, ob der Text die Wörter enthält, die wirklich gesungen werden, und
+  mach den Shot dann noch einmal. Der Shot folgt dem Text, wie er dasteht.
+- **Ein Shot sieht verzerrt aus.** Mach ihn noch einmal. Kommt er wieder so heraus, nimm einfachere Wörter, in denen
+  nur eine Sache passiert.
+- **Die Szenen passen nicht zum Song.** Geh zurück zu **Geschichte** und ändere dort die Wörter, oder drücke **Eine
+  andere schreiben**.
+- **Die Videos brauchen viel Platz.** [Speicher](#storage) listet frühere Versionen und die Arbeitsdateien fertiger
+  Videos auf und kann sie entfernen. Die fertigen Videos bleiben.
+
+---
+
 ## Stoppen, Löschen und neu anfangen {#stopping-deleting-and-starting-again}
 
 Woran die Engine arbeitet, zeigt sich in der oberen Leiste neben dem Namen: eine Pille mit dem Auftrag, seiner Zeit, einer Linie
@@ -1790,7 +1952,7 @@ Drücke **Visualizer** in der Transportleiste (oder **V**), um die Vollbild-Büh
 
 Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
 
-- **Visualizer-Modi:** Wähle in der oberen Leiste aus elf verschiedenen Visualizern:
+- **Visualizer-Modi:** Wähle in der oberen Leiste aus zwölf verschiedenen Visualizern:
   - *Yeufonic:* Das Logo selbst, atmend — die Kachel glüht mit dem Bass und weitet sich auf dem Schlag, jeder Gabelarm ist eine Anzeige mit seiner eigenen Hälfte des Spektrums, und der grüne Punkt flammt auf dem Schlag auf.
   - *Wellenband:* Schwebende harmonische Doppelbänder als reaktive Wellen.
   - *Polarlicht:* Wogende Vorhänge ätherischen Nordlichts, die auf mittlere und hohe Frequenzen reagieren.
@@ -1801,6 +1963,7 @@ Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
   - *Partikelschwarm:* Gravitative Partikelhaufen, die bei Schlagzeugtreffern zerstreuen.
   - *Hi-Fi-Spektrumbalken:* Mehrband-Spektrumanalysator mit physikalisch schwebenden, abklingenden Spitzenkappen.
   - *Artwork:* Das Bild des Takes, groß, mit seinem Titel darunter, über einer weichen Kopie seiner selbst, die sich mit der Musik bewegt. Ein Take ohne Bild zeigt die Yeufonic-Szene, bis eins gemacht ist.
+  - *Video:* Das [Musikvideo](#music-videos) des Takes, wo es eins gibt. Eine Leiste darunter zeigt, wie weit es gespielt hat; klicke darauf, um dorthin zu springen.
   - *Keins:* Nur das Bild des Takes, unbewegt, auf dunklem Grund, oder das Yeufonic-Zeichen, wenn er keins hat. Nichts bewegt sich: für einen Computer, dem die anderen Szenen zu viel sind.
 - **Hinter den Szenen:** Die Szenen Artwork, Yeufonic, Mandala, Gitter, Flüssig und Balken spielen über dem Bild des Takes, sanft mit der Musik bewegt, wo der Take eines hat. Darüber kann sich auch etwas bewegen, in den eigenen Farben des Bildes: *Atem* (das Bild allein), *Lichtstrahlen*, die sich aus der Mitte drehen, *Wellen*, die auf dem Schlag ausgesandt werden, *Treibende Farbe*, *Tiefe* (weitere Kopien des Bildes, die sich gegeneinander drehen) oder ein *Spektrum-Halo*. Jede Szene beginnt mit ihrem eigenen (treibende Farbe hinter Artwork, der Halo hinter Mandala, Strahlen hinter Gitter, Wellen hinter Flüssig, das Bild allein hinter Yeufonic und Balken); drücke **B**, um sie durchzugehen, und die Szene merkt sich deine Wahl.
 - **Die Wellenform:** Unter den Szenen Yeufonic und Artwork zeigt die Wellenform des Takes, wie weit der Song gespielt hat; klicke darauf, um dorthin zu springen.
@@ -1815,10 +1978,11 @@ Die Bühne zeigt Audio-Visualisierungen in Echtzeit, synchron zum Abspielen:
 
 Klicke **Playlists** in der oberen Leiste, um zur Ansicht Playlists zu wechseln.
 
-- **Zweispaltiges Layout:** Die linke Spalte listet deine Playlists neben der angehefteten System-Playlist **Gefällt mir** mit der Gesamtzahl der Songs. Die Hauptspalte zeigt den Kopf der aktiven Playlist (hochaufgelöstes Artwork, Titel, Beschreibung, Gesamtzahl der Songs und Dauer) und die Trackliste.
+- **Zweispaltiges Layout:** Die linke Spalte listet deine Playlists neben den angehefteten System-Playlists **Gefällt mir** und, sobald Musikvideos eingerichtet sind, **Videos**, mit der Gesamtzahl der Songs. Die Hauptspalte zeigt den Kopf der aktiven Playlist (hochaufgelöstes Artwork, Titel, Beschreibung, Gesamtzahl der Songs und Dauer) und die Trackliste.
 - **Automatische Synchronisierung der Favoriten:** Jeder Take, der in der Bibliothek in einem beliebigen Bereich einen Stern bekommt, erscheint automatisch in der Playlist Favoriten. Den Stern zu entfernen nimmt ihn aus der Playlist Favoriten.
+- **Videos:** Jeder Take mit einem [Musikvideo](#music-videos) ist in der Playlist **Videos**, die die Videos selbst abspielt. Ziehe am Rand des Bildes, um es größer oder kleiner zu machen, und drücke **V**, um im Visualizer an derselben Stelle weiterzuschauen.
 - **Zur Playlist hinzufügen:** Drücke **P** oder klicke das Symbol **Playlist** auf einer Take-Karte, um die Playlist-Auswahl zu öffnen, die Zugehörigkeit zu Playlists umzuschalten oder eine neue Playlist anzulegen. **Escape** schließt die Auswahl.
-- **Interaktives Sortieren und Suchen:** Klicke einen Spaltenkopf (**Titel**, **Dauer** oder **Hinzugefügt**), um mit Richtungsanzeige zu sortieren und die Reihenfolge per Klick umzukehren, und filtere Tracks mit dem Suchfeld.
+- **Interaktives Sortieren und Suchen:** Klicke einen Spaltenkopf (**Titel**, **Dauer** oder **Hinzugefügt**), um mit Richtungsanzeige zu sortieren und die Reihenfolge per Klick umzukehren, und filtere Tracks mit dem Suchfeld neben **Zufallswiedergabe**.
 - **Zum Bereich in der Bibliothek springen:** Klicke den Titel eines Songs in der Trackliste der Playlist, um sofort zur Bibliotheksansicht zu wechseln, den Bereich zu öffnen, in dem dieser Take lebt, und seine Karte hervorzuheben.
 - **Tastenkürzel in Playlists:** Take-spezifische Tasten werden in der Ansicht Playlists ignoriert, um ungewollte Änderungen zu vermeiden, außer **M** (Mastering-Rack), das auf den gerade spielenden oder geladenen Track wirkt, neben den üblichen Transporttasten (**Leertaste**, Pfeile, **?** und **L**).
 - **Durchgehendes Abspielen und Zufall:** Klicke **Abspielen** im Kopf der Playlist, um ab Track 1 zu hören, oder **Zufallswiedergabe** für zufällige Reihenfolge. Das Abspielen geht automatisch zum nächsten Track der Playlist weiter, wenn ein Song endet.
@@ -1897,6 +2061,8 @@ Trainings-Checkpoints verdienen einen zweiten Blick, bevor sie gehen: Jeder ist 
 für neue Takes wählen kannst, also nimmt das Entfernen der Checkpoints eines Korpus diese Einträge endgültig aus der Liste. Seine
 fertige LoRA bleibt und funktioniert weiter. Das Trainingsset eines Korpus ist anders: Es zu entfernen lässt die LoRA und ihre
 Checkpoints in der Liste, und nur ein erneutes Training dieses Korpus braucht es.
+
+**Musikvideos** behalten die Dateien jedes Shots, damit sich ein Shot später ändern lässt. Das Fenster listet die Dateien fertiger Videos, frühere Versionen und für Szenen gezeichnete Bilder, die kein Take mehr benutzt. Sie zu entfernen lässt die fertigen Videos, wie sie sind, aber ihre Shots lassen sich dann nicht mehr einzeln ändern.
 
 Deine Takes, Songs, fertigen LoRAs und Modelle werden nie zum Entfernen aufgeführt. Die aufbewahrten Gesangs- und Begleithälften vor dem Mix von Takes mit aufgenommener Stimme (die der Gesangs-Bus des Mastering-Racks nutzt) können hier freigegeben werden, ohne dass deine gespeicherten Takes oder Exporte mit Gesangsharmonie beeinträchtigt werden. Alles, was zu einem Korpus gehört, der
 trainiert, exportiert oder analysiert wird, wird ausgegraut gezeigt und kann nicht angefasst werden, bis es fertig ist.
