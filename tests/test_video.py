@@ -3,6 +3,7 @@ made again or brought back, finished in high quality, set aside for a new one, a
 import asyncio
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -1187,3 +1188,20 @@ def test_clips_of_two_sizes_join_without_being_stretched(tmp_path, cut):
         said = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height,sample_aspect_ratio", "-of", "csv=p=0", str(out)],
                               capture_output=True, text=True, check=True).stdout.strip()
         assert said.startswith("256,144") and "1:1" in said and video.frames_in(out, 0) == frames
+
+
+def test_a_film_of_many_shots_is_joined_within_the_length_windows_allows_a_command(tmp_path, monkeypatch):
+    one = tmp_path / ("a long folder name " * 5).strip() / "p000.mp4"
+    one.parent.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x36:r=24:d=1", "-frames:v", "24",
+                    "-pix_fmt", "yuv420p", str(one)], check=True)
+    clips = [one] + [one.with_name(f"p{n:03d}.mp4") for n in range(1, 120)]
+    for c in clips[1:]:
+        shutil.copyfile(one, c)
+    plan = [{"frames": 24, "new": True, "transition": "fade" if n else "cut", "overlap": 6 if n else 0} for n in range(120)]
+    frames, asked, popen = 24 * 120 - 6 * 119, [], subprocess.Popen
+    monkeypatch.setattr(video.subprocess, "Popen", lambda cmd, **k: (asked.append(cmd), popen(cmd, **k))[1])
+    out = tmp_path / "out.mp4"
+    video.join_clips(clips, plan, 64, 36, frames / 24, out)
+    assert max(len(subprocess.list2cmdline(cmd)) for cmd in asked) < 8000
+    assert video.frames_in(out, 0) == frames and not list(tmp_path.glob("*.graph.txt"))

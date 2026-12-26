@@ -365,6 +365,9 @@ def _lead_in(part: dict) -> int:
 GRAIN = "noise=c0s=7:c0f=t"
 
 
+LONG_GRAPH = 8000      # characters
+
+
 def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, length: float, silent: Path,
                grain: bool = False, tell: Callable[[float], None] | None = None) -> None:
     """Join completed LTX part clips (with exact xfade transitions on scene cuts when requested, or fast concat for
@@ -372,8 +375,11 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
     raising."""
     fit = f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{out_h},setsar=1"
     cmd = ["ffmpeg", "-v", "error", "-y"]
+    # A film of many shots makes a long command, and Windows allows 32,767 characters: the shots go by name, from
+    # their folder, and a long filter graph goes in a file.
+    home = clips[0].parent if all(c.parent == clips[0].parent for c in clips) else None
     for c in clips:
-        cmd += ["-i", str(c)]
+        cmd += ["-i", c.name if home else str(c)]
 
     has_xfade = any(
         i > 0 and plan[i].get("new", True) and (plan[i].get("transition") or "cut") != "cut"
@@ -452,12 +458,15 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
     if grain:
         graph_txt = graph_txt.removesuffix("[out]") + f",format=yuv420p,{GRAIN}[out]"
 
-    cmd += ["-filter_complex", graph_txt, "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
+    graph_file = silent.with_suffix(".graph.txt") if len(graph_txt) > LONG_GRAPH else None
+    if graph_file:
+        graph_file.write_text(graph_txt, encoding="utf-8")
+    cmd += [*(["-/filter_complex", str(graph_file.absolute())] if graph_file else ["-filter_complex", graph_txt]), "-map", "[out]", "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "fast",
             # grain is new in every frame: at 18 it made the file five times the size
-            "-crf", "21" if grain else "18", "-pix_fmt", "yuv420p", "-an", str(silent)]
+            "-crf", "21" if grain else "18", "-pix_fmt", "yuv420p", "-an", str(silent.absolute())]
     cmd[1:1] = ["-progress", "pipe:1", "-nostats"]
     with tempfile.TemporaryFile("w+", errors="replace") as said, \
-            subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, stdin=subprocess.DEVNULL, text=True) as proc:
+            subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, stdin=subprocess.DEVNULL, text=True, cwd=home) as proc:
         late = threading.Timer(1800, proc.kill)
         late.start()
         try:
@@ -469,6 +478,8 @@ def join_clips(clips: list[Path], plan: list[dict], out_w: int, out_h: int, leng
             late.cancel()
             if proc.poll() is None:
                 proc.kill()
+            if graph_file:
+                graph_file.unlink(missing_ok=True)
         said.seek(0)
         errors = said.read()
     if proc.returncode != 0:
