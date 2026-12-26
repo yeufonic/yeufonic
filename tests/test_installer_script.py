@@ -624,3 +624,102 @@ def test_voice_refinegan_is_optional_across_installers_and_ticked_by_default():
         for text in (linux, macos):
             assert f"assets/{local_dir}|{name}|{size}|{sha}|" in text and remote_rel in text
 
+
+
+VIDEO_FILES = {
+    "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors":
+        (21504034224, "c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334"),
+    "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors":
+        (15372969374, "6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f"),
+    "vae/ltx-2.5-video-vae-bf16.safetensors":
+        (1472223346, "847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3"),
+    "vae/ltx-2.5-audio-vae-bf16.safetensors":
+        (364866540, "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5"),
+    "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors":
+        (995778752, "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8"),
+}
+
+
+def test_music_videos_are_an_opt_in_option_with_the_same_files_everywhere():
+    """LTX-2.5 (LTX-2.x Community License, ComfyUI only) is opt-in on Windows, Linux and Docker, from one place, and they
+    are the files the app asks the engine for."""
+    root = Path(__file__).resolve().parent.parent
+    nsi = (root / "windows" / "installer.nsi").read_text(encoding="utf-8")
+    ui = (root / "windows" / "installer-ui.ps1").read_text(encoding="utf-8")
+    ps1 = (root / "windows" / "setup.ps1").read_text(encoding="utf-8")
+    fetch = (root / "scripts" / "fetch-models.sh").read_text(encoding="utf-8")
+    linux = (root / "linux" / "setup.sh").read_text(encoding="utf-8")
+    app = (root / "app" / "animation.py").read_text(encoding="utf-8")
+
+    for path, (size, sha) in VIDEO_FILES.items():
+        folder, name = path.split("/")
+        assert f'"{name}"' in app
+        entry = ps1[ps1.index(f"File = '{name}'"):][:400]
+        assert f"$VideoCopies/{path}" in entry and f"Sha = '{sha}'; Size = {size} " in entry
+        assert f"Dir = '{folder}'; File = '{name}'" in ps1
+        assert f"{folder}|{name}|{size}|{sha}|$VIDEO_COPIES/{path}" in linux
+        assert f'"$VIDEO_COPIES/{path}"' in fetch and sha in fetch and f"{size} {path}" in fetch
+        assert "'" + path.replace("/", "\\") + "'" in ui
+    for text in (ps1, linux, fetch):
+        assert "pshields/yeufonic-video-models/resolve/main" in text
+
+    # Opt-in, remembered, ComfyUI only, and carried across the 64-bit restart.
+    assert 'Section /o "Music videos (LTX-2.5)" SecVideos' in nsi and f"AddSize {sum(s for s, _ in VIDEO_FILES.values()) // 1024}" in nsi
+    assert 'StrCpy $1 "$1 -Videos"' in nsi and 'ReadRegDWORD $2 HKCU "Software\\$R9" "Videos"' in nsi
+    assert "[switch]$Videos," in ps1 and "'Videos'," in ps1 and "$FilmsVideos = $Videos -and -not $Cpp" in ps1
+    assert "$ChkVideos.IsEnabled = $false" in ui and "$argsList.Add('-Videos')" in ui and "    $ChkVideos.IsChecked     = $false\n" in ui
+    # What writes the story and draws the scenes is ticked with it.
+    assert "$ChkVideos.Add_Checked({ $ChkLyrics.IsChecked = $true; $ChkPictures.IsChecked = $true })" in ui
+    # The terms accepted on the first page name the licence and where it is in full.
+    terms = " ".join((root / "windows" / "terms.txt").read_text(encoding="utf-8").split())
+    assert "LTX-2.x Community License" in terms and "huggingface.co/pshields/yeufonic-video-models" in terms
+
+
+def test_docker_video_models_are_checked_for_room_and_refused_on_yue2cpp(tmp_path):
+    import os
+    import shutil
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(root / "scripts" / "fetch-models.sh", tmp_path / "scripts")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+
+    def tool(name, body):
+        (fake / name).write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        (fake / name).chmod(0o755)
+
+    asked = tmp_path / "asked"
+    tool("curl", f'for a; do case "$a" in https:*) echo "$a" >> "{asked}";; esac; done\n'
+                 'while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; echo x > "$out"\n')
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+
+    def run(*args, free_gb=500):
+        tool("df", f'echo header; echo "disk 1 1 {free_gb * 1000 * 1000 * 1000 // 1024} 1% /"\n')
+        return subprocess.run(["sh", str(tmp_path / "scripts" / "fetch-models.sh"), *args], env=env, capture_output=True, text=True)
+
+    refused = run("--cpp", "--videos")
+    assert refused.returncode == 1 and "ComfyUI" in refused.stderr and not asked.exists()
+    full = run("--videos", free_gb=30)
+    assert full.returncode == 1 and "about 40 GB more" in full.stderr and not asked.exists()
+
+    # A file that is not what was published is taken away again, and the next run fetches it.
+    wrong = run("--videos", "--no-click-track", "--no-lyric-sync")
+    first = next(iter(VIDEO_FILES))
+    assert wrong.returncode == 1 and "did not match its published checksum" in wrong.stderr
+    assert not (tmp_path / "models" / first).exists()
+    assert "flux-2-klein-4b-fp8.safetensors" in asked.read_text() and "yeufonic-video-models" in asked.read_text()
+
+    # Files already here are left alone, and klein is left out when asked.
+    for path in VIDEO_FILES:
+        (tmp_path / "models" / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "models" / path).write_text("mine")
+    shutil.rmtree(tmp_path / "models" / "diffusion_models")
+    (tmp_path / "models" / first).parent.mkdir()
+    (tmp_path / "models" / first).write_text("mine")
+    asked.unlink()
+    kept = run("--videos", "--no-pictures", "--no-click-track", "--no-lyric-sync", free_gb=1)
+    assert kept.returncode == 0, kept.stderr
+    assert "klein" not in (asked.read_text() if asked.exists() else "") and "ltx" not in (asked.read_text() if asked.exists() else "")
+    assert all((tmp_path / "models" / path).read_text() == "mine" for path in VIDEO_FILES)

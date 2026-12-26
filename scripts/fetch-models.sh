@@ -25,6 +25,10 @@
 #                                        with its turbo LoRA, Qwen3-VL text encoder and FLUX.2 VAE
 #                                        (ComfyUI engine only; needs a 16 GB card). Choose FIBO 2.0 under
 #                                        Take pictures: model in Settings once restarted.
+#   sh scripts/fetch-models.sh --videos  also LTX-2.5 by Lightricks, 39.7 GB, which films music videos on this PC
+#                                        (ComfyUI engine and an NVIDIA card; LTX-2.x Community License). FLUX.2
+#                                        klein 4B (8.3 GB), which draws a video's singer and scenes, comes with
+#                                        it: --no-pictures leaves it out, for an external image model instead.
 #   sh scripts/fetch-models.sh --cpp     the yue2.cpp engine's models instead, about 5.4 GB, for GPUs with less
 #                                        memory (models/yue2cpp/): YuE2 at Q8 (near lossless), its VAE, SheetSage2
 #                                        and its audio encoder, with the two LoRAs above.  It records
@@ -89,6 +93,7 @@ GEMMA=no
 PICTURES=no
 FLUX3=no
 FIBO=no
+VIDEOS=no
 LORAS=no
 VOICE=no
 VOICE_REFINEGAN=no
@@ -110,8 +115,11 @@ while [ $# -gt 0 ]; do
     --comfyui) ENGINE=comfyui ;;
     --gemma) GEMMA=yes ;;
     --pictures) PICTURES=yes ;;
+    --no-pictures) PICTURES=off ;;
     --flux3|--flux3-klein) FLUX3=yes ;;
     --fibo|--fibo2) FIBO=yes ;;
+    --videos) VIDEOS=yes ;;
+    --no-videos) VIDEOS=no ;;
     --loras) LORAS=yes ;;
     --voice) VOICE=yes ;;
     --no-voice) VOICE=no ;;
@@ -164,6 +172,12 @@ if [ "$FIBO" = yes ] && [ "$ENGINE" = cpp ]; then
   echo "error: FIBO 2.0 only runs on the ComfyUI engine (use --pictures or --flux3 for yue2.cpp)" >&2
   exit 1
 fi
+if [ "$VIDEOS" = yes ] && [ "$ENGINE" = cpp ]; then
+  echo "error: music videos only run on the ComfyUI engine (add --comfyui to switch back to it, or leave out --videos)" >&2
+  exit 1
+fi
+# What draws a video's singer and scenes comes with it, unless --no-pictures.
+if [ "$VIDEOS" = yes ] && [ "$PICTURES" = no ]; then PICTURES=yes; fi
 if [ "$FLUX3" = yes ] && [ "$ENGINE" != cpp ]; then
   echo "error: --flux3 fetches the ungated GGUF files for yue2.cpp (pass --cpp --flux3); ComfyUI's FLUX 3 weights are gated on Hugging Face (see the guide)" >&2
   exit 1
@@ -228,6 +242,39 @@ fetch() {
   curl -L --fail --retry 5 --retry-all-errors -C - -o "$dest.part" "$url"
   mv "$dest.part" "$dest"
 }
+
+# fetch_checked URL DEST SHA256: a file already here is left alone; a new one that does not match is removed.
+fetch_checked() {
+  if [ -s "$2" ]; then echo "have  $(basename "$2")"; return 0; fi
+  fetch "$1" "$2"
+  echo "      checking $(basename "$2")"
+  if [ "$(sha256sum "$2" | cut -d' ' -f1)" != "$3" ]; then
+    rm -f "$2"
+    echo "error: $(basename "$2") did not match its published checksum; removed, so the next run fetches it again" >&2
+    exit 1
+  fi
+}
+
+# Room for what is still to come of the video model, checked before anything is fetched.
+if [ "$VIDEOS" = yes ]; then
+  need=0
+  while read -r size path; do
+    [ -s "$ROOT/models/$path" ] || need=$((need + size / 1000000))
+  done <<'FILES'
+21504034224 diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors
+15372969374 text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors
+1472223346 vae/ltx-2.5-video-vae-bf16.safetensors
+364866540 vae/ltx-2.5-audio-vae-bf16.safetensors
+995778752 latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors
+FILES
+  free=$(($(df -Pk "$ROOT/models" | awk 'NR==2 {print $4}') * 1024 / 1000000))
+  if [ "$free" -lt "$need" ]; then
+    echo "error: the video model needs about $(((need + 999) / 1000)) GB more in models/, and $((free / 1000)) GB is free" >&2
+    exit 1
+  elif [ "$need" -gt 0 ] && [ "$free" -lt $((need + 20000)) ]; then
+    echo "note  there is room for the video model, but little left for the videos: about 20 GB free afterwards is best" >&2
+  fi
+fi
 
 if [ "$ENGINE" = cpp ]; then
   # Resolve --cpp-model / --low-vram into YUE2CPP_MODEL, YUE2CPP_MAX_SEQ and YUE2CPP_VAE_CORE.
@@ -440,6 +487,29 @@ if [ "$FIBO" = yes ]; then
   fetch "$FIBO_HF/text_encoders/qwen3vl_4b_int8_convrot.safetensors" \
         "$ROOT/models/text_encoders/qwen3vl_4b_int8_convrot.safetensors"
   fetch "$KLEIN/vae/flux2-vae.safetensors" "$ROOT/models/vae/flux2-vae.safetensors"
+fi
+
+# Music videos (ComfyUI only): LTX-2.5 by Lightricks, under its LTX-2.x Community License: only when asked for.  Unchanged
+# copies, beside the licence and its use policy: Lightricks' own repository asks for a Hugging Face sign-in.
+if [ "$VIDEOS" = yes ]; then
+  VIDEO_COPIES=https://huggingface.co/pshields/yeufonic-video-models/resolve/main
+  mkdir -p "$ROOT/models/diffusion_models" "$ROOT/models/text_encoders" "$ROOT/models/vae" "$ROOT/models/latent_upscale_models"
+  fetch_checked "$VIDEO_COPIES/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" \
+        "$ROOT/models/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors" \
+        c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334
+  fetch_checked "$VIDEO_COPIES/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors" \
+        "$ROOT/models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors" \
+        6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f
+  fetch_checked "$VIDEO_COPIES/vae/ltx-2.5-video-vae-bf16.safetensors" \
+        "$ROOT/models/vae/ltx-2.5-video-vae-bf16.safetensors" \
+        847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3
+  fetch_checked "$VIDEO_COPIES/vae/ltx-2.5-audio-vae-bf16.safetensors" \
+        "$ROOT/models/vae/ltx-2.5-audio-vae-bf16.safetensors" \
+        c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5
+  fetch_checked "$VIDEO_COPIES/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors" \
+        "$ROOT/models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors" \
+        eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8
+  echo "note  LTX-2.5 is under Lightricks' LTX-2.x Community License: https://huggingface.co/pshields/yeufonic-video-models"
 fi
 
 # Style LoRAs by their authors, gathered unchanged in one Hugging Face repository: only when asked for.  A file already

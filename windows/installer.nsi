@@ -101,6 +101,8 @@ Var CppModel
 Var LyricsText      ; the Gemma option's description, which says when it is already here
 Var PicturesText    ; the same for FLUX.2 klein
 Var FiboText        ; the same for FIBO 2.0
+Var VideosText      ; the same for music videos
+Var VideosWere      ; whether music videos were ticked before the last click
 Var LorasText       ; the same for the style LoRAs
 Var VoicesText      ; the same for recorded voices
 Var VoiceRefineGANText ; the same for the optional RefineGAN 32k voice trainer models
@@ -389,6 +391,11 @@ Section /o "FIBO 2.0 (take pictures)" SecFibo
   ; No files: setup.ps1 is told whether to fetch FIBO 2.0 (ComfyUI only, CC BY-NC 4.0 non-commercial).
 SectionEnd
 
+Section /o "Music videos (LTX-2.5)" SecVideos
+  AddSize 38779172
+  ; No files: setup.ps1 is told whether to fetch LTX-2.5 (ComfyUI only, LTX-2.x Community License).
+SectionEnd
+
 Section /o "Style LoRAs" SecLoras
   AddSize 3716400
   ; No files: setup.ps1 is told whether to fetch the style LoRAs gathered on Hugging Face.  Without them the
@@ -488,6 +495,12 @@ Section "-Setup"
   ${Else}
     WriteRegDWORD HKCU "Software\${REGNAME}" "Fibo" 0
   ${EndIf}
+  ${If} ${SectionIsSelected} ${SecVideos}
+    StrCpy $1 "$1 -Videos"
+    WriteRegDWORD HKCU "Software\${REGNAME}" "Videos" 1
+  ${Else}
+    WriteRegDWORD HKCU "Software\${REGNAME}" "Videos" 0
+  ${EndIf}
   ${If} ${SectionIsSelected} ${SecVoices}
     StrCpy $1 "$1 -Voices"
     WriteRegDWORD HKCU "Software\${REGNAME}" "Voices" 1
@@ -551,6 +564,10 @@ Section "-Setup"
     ${AndIf} ${FileExists} "$INSTDIR\engine\ComfyUI\models\diffusion_models\fibo2_dev_int8_convrot.safetensors"
       DetailPrint "FIBO 2.0 is already here, so it is not downloaded again."
     ${EndIf}
+    ${If} ${SectionIsSelected} ${SecVideos}
+    ${AndIf} ${FileExists} "$INSTDIR\engine\ComfyUI\models\diffusion_models\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+      DetailPrint "LTX-2.5 is already here, so it is not downloaded again."
+    ${EndIf}
   ${ElseIf} ${SectionIsSelected} ${SecCpp}
     DetailPrint "This takes a while: about 10 GB to download with recorded voices, more with lyric drafts or take pictures."
   ${Else}
@@ -585,6 +602,7 @@ LangString DESC_CppFull ${LANG_ENGLISH} "The full-quality YuE2 model for yue2.cp
 LangString DESC_CppSmall ${LANG_ENGLISH} "YuE2 for yue2.cpp in Q8, 3.8 GB: close to the full model's sound in half its video memory. Recommended with yue2.cpp. A size already downloaded is kept, so changing back costs nothing."
 LangString DESC_Pictures ${LANG_ENGLISH} "FLUX.2 klein, which draws a picture of each take on this PC, shown behind its card. Leave it out if your external LLM can draw them, or if you do not want pictures. Download size: 8.2 GB."
 LangString DESC_Fibo ${LANG_ENGLISH} "Bria's FIBO 2.0 with its turbo add-on: draws take pictures closest to a real photograph on this PC. ComfyUI engine only, needs a 16 GB graphics card, CC BY-NC 4.0 (non-commercial use only). Download size: about 15.6 GB."
+LangString DESC_Videos ${LANG_ENGLISH} "Make a music video for any take, filmed on this PC by LTX-2.5 from Lightricks. Lyric drafts and FLUX.2 klein are ticked with it: they write its story and draw its scenes. ComfyUI engine only, best with a 16 GB graphics card and 64 GB of memory. LTX-2.x Community License: free for people and for companies with under US$$10 million a year in revenue. Download size: 39.7 GB."
 LangString DESC_Loras ${LANG_ENGLISH} "41 style LoRAs by their authors: chanson, canzone, Bulgarian voices, qawwali, militant reggae, J-pop, dream pop, old school hip-hop, Arabic instrumental, Arabic maqam rock and 16 concept sliders, each with its trigger word and suggested strengths. CC BY-NC 4.0, credited in the guide. Download size: 4.2 GB."
 LangString DESC_Voices ${LANG_ENGLISH} "Recorded voices: train a singer's voice from recordings, your own sung into the built-in recorder or a corpus's songs, and have a take sung in it. Runs beside the engine, on the graphics card. Download size: about 4 GB."
 LangString DESC_VoiceRefineGAN ${LANG_ENGLISH} "Optional RefineGAN 32k vocoder and Spin-v2 embedder for higher-clarity Recorded voice training (you can also download them in-app when selected). Download size: 674 MB."
@@ -634,6 +652,7 @@ Function .onMouseOverSection
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLyrics} $LyricsText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPictures} $PicturesText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecFibo} $FiboText
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecVideos} $VideosText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLoras} $LorasText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVoices} $VoicesText
   !insertmacro MUI_DESCRIPTION_TEXT ${SecVoiceRefineGAN} $VoiceRefineGANText
@@ -731,6 +750,16 @@ Function .onSelChange
   ${Else}
     StrCpy $ComfyModel $ModelRadio
   ${EndIf}
+  ; Music videos just ticked: what writes their story and draws their scenes is ticked with them, and can be unticked.
+  ${If} ${SectionIsSelected} ${SecVideos}
+    ${If} $VideosWere != 1
+      !insertmacro SelectSection ${SecLyrics}
+      !insertmacro SelectSection ${SecPictures}
+    ${EndIf}
+    StrCpy $VideosWere 1
+  ${Else}
+    StrCpy $VideosWere 0
+  ${EndIf}
 FunctionEnd
 
 ; After the sections, so their names can be used here.
@@ -805,6 +834,7 @@ Function .onInit
     StrCpy $LyricsText "$(DESC_Lyrics)"
     StrCpy $PicturesText "$(DESC_Pictures)"
     StrCpy $FiboText "$(DESC_Fibo)"
+    StrCpy $VideosText "$(DESC_Videos)"
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $VoiceRefineGANText "$(DESC_VoiceRefineGAN)"
@@ -916,6 +946,19 @@ Function .onInit
     ${ElseIf} $2 == 1
       !insertmacro SelectSection ${SecFibo}
     ${EndIf}
+    ; Music videos as chosen last time: kept if LTX-2.5 is here, ticked again if it was chosen.
+    ReadRegDWORD $2 HKCU "Software\$R9" "Videos"
+    ${If} ${FileExists} "$INSTDIR\engine\ComfyUI\models\diffusion_models\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+    ${AndIf} ${FileExists} "$INSTDIR\engine\ComfyUI\models\latent_upscale_models\ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+      !insertmacro SelectSection ${SecVideos}
+      SectionSetSize ${SecVideos} 0
+      SectionSetText ${SecVideos} "Music videos (installed)"
+      StrCpy $VideosText "LTX-2.5 is already on this PC, so nothing is downloaded for it. Unticking it does not remove it."
+      StrCpy $VideosWere 1
+    ${ElseIf} $2 == 1
+      !insertmacro SelectSection ${SecVideos}
+      StrCpy $VideosWere 1
+    ${EndIf}
     ; Only the app itself is new: the engine and the models are already here.
     SectionSetSize ${SecCore} 100000
     ; The model sizes on disk: each one here downloads nothing, and both are kept.  The one in use stays chosen:
@@ -958,6 +1001,7 @@ Function .onInit
     StrCpy $LyricsText "$(DESC_Lyrics)"
     StrCpy $PicturesText "$(DESC_Pictures)"
     StrCpy $FiboText "$(DESC_Fibo)"
+    StrCpy $VideosText "$(DESC_Videos)"
     StrCpy $LorasText "$(DESC_Loras)"
     StrCpy $VoicesText "$(DESC_Voices)"
     StrCpy $VoiceRefineGANText "$(DESC_VoiceRefineGAN)"

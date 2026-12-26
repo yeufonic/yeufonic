@@ -3,7 +3,7 @@
 # version and checked by sha256 where the publisher gives one.  Safe to run again:
 # whatever is already in place is kept, and an interrupted download carries on.
 #
-#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Loras] [-Voices] [-VoiceRefineGAN] [-Demos [-Reinstall]] [-ClickTrack] [-LyricSync] [-Roformer]
+#   powershell -ExecutionPolicy Bypass -File setup.ps1 -InstallDir <folder> [-Engine comfyui|yue2cpp] [-CppModel q5|q6|q8|bf16] [-LowVram] [-NoLowVram] [-NoLyrics] [-Int8] [-Pictures] [-Flux3] [-Fibo] [-Videos] [-Loras] [-Voices] [-VoiceRefineGAN] [-Demos [-Reinstall]] [-ClickTrack] [-LyricSync] [-Roformer]
 #   ... -Engine           comfyui (everything, the default) or yue2cpp (yue2.cpp's server, for less video memory: no
 #                         training; Gemma in Ollama and pictures in stable-diffusion.cpp beside it).  Left out, the
 #                         engine settings.ini names, so Repair keeps it.
@@ -18,6 +18,9 @@
 #   ... -Flux3            FLUX 3 klein GGUFs for take pictures (yue2.cpp only, FLUX Kommunity License, about 9.0 GB)
 #   ... -Fibo             FIBO 2.0 with its turbo add-on for take pictures (ComfyUI only, CC BY-NC 4.0
 #                         non-commercial use only, about 15.6 GB)
+#   ... -Videos           LTX-2.5 by Lightricks, which films music videos (ComfyUI only, LTX-2.x Community License,
+#                         about 39.7 GB).  Lyric drafts and -Pictures write its story and draw its scenes, unless an
+#                         external LLM does.
 #   ... -Loras            41 style LoRAs by their authors, CC BY-NC 4.0, gathered on Hugging Face (about 4.2 GB)
 #   ... -Voices           recorded voices: the voice service (RVC and a BS-Roformer separator) in a Python of its own,
 #                         and its models (about 4 GB to download)
@@ -41,6 +44,7 @@ param(
     [switch]$Int8,
     [switch]$Flux3,
     [switch]$Fibo,
+    [switch]$Videos,
     [switch]$Pictures,
     [switch]$Loras,
     [switch]$Voices,
@@ -61,7 +65,7 @@ if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProces
     $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-InstallDir', $InstallDir)
     if ($Engine) { $again += @('-Engine', $Engine) }
     if ($CppModel) { $again += @('-CppModel', $CppModel) }
-    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'LyricSync', 'Roformer', 'VoiceRefineGAN', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
+    foreach ($flag in @('LowVram', 'NoLowVram', 'NoLyrics', 'Int8', 'Videos', 'Flux3', 'Fibo', 'Pictures', 'Loras', 'Voices', 'Demos', 'Reinstall', 'CheckOnly', 'ClickTrack', 'LyricSync', 'Roformer', 'VoiceRefineGAN', 'SkipModels')) { if ($PSBoundParameters[$flag]) { $again += "-$flag" } }
     & $native @again
     exit $LASTEXITCODE
 }
@@ -322,6 +326,29 @@ if ($Fibo -and -not $Cpp) {
     $ModelFiles = @($ModelFiles) + $FiboFiles
     if (-not $Pictures) { $ModelFiles = @($ModelFiles) + @($PictureFiles | Where-Object { $_.File -eq 'flux2-vae.safetensors' }) }
 }
+# Music videos (ComfyUI only): LTX-2.5 by Lightricks, under its LTX-2.x Community License.  Unchanged copies, beside the
+# licence and its use policy: Lightricks' own repository asks for a Hugging Face account and a sign-in, which an
+# installer has not got.  Files already in the folder are left as they are: someone may have put them there by hand.
+$VideoCopies = "$HF/pshields/yeufonic-video-models/resolve/main"
+$VideoFiles = @(
+    @{ Name = 'LTX-2.5 (music videos)'; Dir = 'diffusion_models'; File = 'ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors'; KeepIfPresent = $true
+       Url = "$VideoCopies/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+       Sha = 'c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334'; Size = 21504034224 }
+    @{ Name = 'LTX-2.5 text encoder (music videos)'; Dir = 'text_encoders'; File = 'gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors'; KeepIfPresent = $true
+       Url = "$VideoCopies/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"
+       Sha = '6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f'; Size = 15372969374 }
+    @{ Name = 'LTX-2.5 video VAE (music videos)'; Dir = 'vae'; File = 'ltx-2.5-video-vae-bf16.safetensors'; KeepIfPresent = $true
+       Url = "$VideoCopies/vae/ltx-2.5-video-vae-bf16.safetensors"
+       Sha = '847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3'; Size = 1472223346 }
+    @{ Name = 'LTX-2.5 audio VAE (music videos)'; Dir = 'vae'; File = 'ltx-2.5-audio-vae-bf16.safetensors'; KeepIfPresent = $true
+       Url = "$VideoCopies/vae/ltx-2.5-audio-vae-bf16.safetensors"
+       Sha = 'c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5'; Size = 364866540 }
+    @{ Name = 'LTX-2.5 upscaler (music videos)'; Dir = 'latent_upscale_models'; File = 'ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors'; KeepIfPresent = $true
+       Url = "$VideoCopies/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+       Sha = 'eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8'; Size = 995778752 }
+)
+$FilmsVideos = $Videos -and -not $Cpp
+if ($FilmsVideos) { $ModelFiles = @($ModelFiles) + $VideoFiles }
 # Style LoRAs, only when chosen: each its author's work under CC BY-NC 4.0, gathered unchanged in one Hugging Face
 # repository (its README credits them; the guide links it).  Each comes with a description (.txt) the picker reads.
 # A file already in the folder is left as it is, never checked against these and never replaced: it may be the
@@ -811,6 +838,10 @@ if (-not (Test-Path $smi)) {
 $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
 Say "Memory: $ramGB GB"
 if ($ramGB -lt 15) { [void]$warnings.Add("This PC has $ramGB GB of memory; 16 GB is recommended.") }
+# The video model is larger than the card's memory, so part of it waits in the PC's own.
+if ($FilmsVideos -and (($vramGB -and $vramGB -lt 15) -or $ramGB -lt 60)) {
+    [void]$warnings.Add("Music videos have been tested with 16 GB of video memory and 64 GB of memory. With less, expect them to be much slower.")
+}
 
 # Room for what is still to come: the missing models, plus about 12 GB for the engine,
 # the app and the downloads while they unpack.
@@ -837,6 +868,9 @@ $drive = (Get-Item $InstallDir).PSDrive
 $freeGB = [math]::Round($drive.Free / 1e9, 1)
 Say ("Free space on {0}: {1} GB (needed: about {2} GB)" -f $drive.Name, $freeGB, [math]::Ceiling($needBytes / 1e9))
 if ($drive.Free -lt $needBytes) { [void]$problems.Add("Not enough free space on $($drive.Name): about $([math]::Ceiling($needBytes / 1e9)) GB is needed.") }
+elseif ($FilmsVideos -and $drive.Free -lt ($needBytes + 20e9) -and (@($VideoFiles | Where-Object { -not (Test-Path (Join-Path (Join-Path $Models $_.Dir) $_.File)) }).Count -gt 0)) {
+    [void]$warnings.Add("There is room on $($drive.Name): for the download, but little left for the music videos themselves. About 20 GB free afterwards is best.")
+}
 
 if ($InstallDir.Length -gt 60) { [void]$warnings.Add("The install folder's path is long ($($InstallDir.Length) characters); a shorter one avoids Windows' path length limit.") }
 

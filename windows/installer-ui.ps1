@@ -819,6 +819,17 @@ $TermsContent = if (Test-Path $TermsPath) { Get-Content $TermsPath -Raw -Encodin
                 </Grid>
               </CheckBox>
 
+              <CheckBox x:Name="ChkVideos" Style="{StaticResource AddonCheck}">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="Music videos (LTX-2.5)" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="DescVideos" Text="A video for any take, made on this PC · ComfyUI &amp; 16 GB GPU" FontSize="11" Foreground="#9b9ba8" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock x:Name="SizeVideos" Grid.Column="1" Text="39.7 GB" FontSize="11.5" Foreground="#9b9ba8" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+              </CheckBox>
+
               <CheckBox x:Name="ChkLoras" Style="{StaticResource AddonCheck}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1049,6 +1060,7 @@ $ChkAcceptTerms = Ctrl 'ChkAcceptTerms'
 $ChkLyrics      = Ctrl 'ChkLyrics'
 $ChkPictures    = Ctrl 'ChkPictures'
 $ChkFibo        = Ctrl 'ChkFibo'
+$ChkVideos      = Ctrl 'ChkVideos'
 $ChkLoras       = Ctrl 'ChkLoras'
 $ChkVoices      = Ctrl 'ChkVoices'
 $ChkVoiceRefineGAN = Ctrl 'ChkVoiceRefineGAN'
@@ -1146,6 +1158,15 @@ function Update-StepPills {
     }
 }
 
+# LTX-2.5, which films music videos: installed when every one of its files is there.
+$VideoModelFiles = @(
+    'diffusion_models\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors',
+    'text_encoders\gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors',
+    'vae\ltx-2.5-video-vae-bf16.safetensors',
+    'vae\ltx-2.5-audio-vae-bf16.safetensors',
+    'latent_upscale_models\ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors'
+)
+
 function Get-InstalledFlags([string]$Dir) {
     return @{
         ComfyBf16 = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\checkpoints\yue2_3b_bf16.safetensors')
@@ -1158,6 +1179,7 @@ function Get-InstalledFlags([string]$Dir) {
         LyricsCpp   = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\ollama\manifests')
         Pictures    = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\diffusion_models\flux-2-klein-4b-fp8.safetensors')
         Fibo        = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\diffusion_models\fibo2_dev_int8_convrot.safetensors')
+        Videos      = @($VideoModelFiles | Where-Object { -not (Test-Path (Join-Path $Dir "engine\ComfyUI\models\$_")) }).Count -eq 0
         Loras       = Test-Path (Join-Path $Dir 'engine\ComfyUI\models\loras\chnsn_cabaret.safetensors')
         Voices         = Test-Path (Join-Path $Dir 'voice\venv\Scripts\python.exe')
         VoiceRefineGAN = (Test-Path (Join-Path $Dir 'voice\models\assets\pretraineds\refinegan\f0G32k.pth')) -and (Test-Path (Join-Path $Dir 'voice\models\assets\embedders\spin-v2\pytorch_model.bin'))
@@ -1221,6 +1243,10 @@ function Refresh-SetupPage {
         $ChkFibo.IsChecked = $false
         $ChkFibo.IsEnabled = $false
         (Ctrl 'DescFibo').Text = 'ComfyUI engine only (switch to ComfyUI to enable)'
+        # So are music videos
+        $ChkVideos.IsChecked = $false
+        $ChkVideos.IsEnabled = $false
+        (Ctrl 'DescVideos').Text = 'ComfyUI engine only (switch to ComfyUI to enable)'
     } else {
         $RadTier4.Visibility = 'Collapsed'
         (Ctrl 'Tier1Title').Text = 'Full quality (BF16)'
@@ -1244,6 +1270,8 @@ function Refresh-SetupPage {
 
         $ChkFibo.IsEnabled = $true
         (Ctrl 'DescFibo').Text = 'Photorealistic artwork · ComfyUI & 16 GB GPU (CC BY-NC)'
+        $ChkVideos.IsEnabled = $true
+        (Ctrl 'DescVideos').Text = 'A video for any take, made on this PC · ComfyUI & 16 GB GPU'
     }
 
     # Add-on size/installed badges
@@ -1252,6 +1280,7 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizeLyrics'   $lyricsInst    $lyricsGB
     Set-SizeLabel 'SizePictures' $inst.Pictures 8.2
     Set-SizeLabel 'SizeFibo'     $inst.Fibo     15.6
+    Set-SizeLabel 'SizeVideos'   $inst.Videos   39.7
     Set-SizeLabel 'SizeLoras'    $inst.Loras    4.2
     Set-SizeLabel 'SizeVoices'         $inst.Voices         4.0
     Set-SizeLabel 'SizeVoiceRefineGAN' $inst.VoiceRefineGAN 0.66
@@ -1263,6 +1292,11 @@ function Refresh-SetupPage {
     Set-SizeLabel 'SizeRoformer'   $rofInst $rofGB
 
     Update-DownloadTotal
+}
+
+# Free space on the drive a folder is on, in GB; -1 when it cannot be told (a network folder, say).
+function Get-FreeGB([string]$Dir) {
+    try { return ([System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($Dir))).AvailableFreeSpace / 1e9 } catch { return -1 }
 }
 
 function Update-DownloadTotal {
@@ -1286,6 +1320,7 @@ function Update-DownloadTotal {
     if ($ChkLyrics.IsChecked)   { if (-not $(if ($isCpp) { $inst.LyricsCpp } else { $inst.LyricsComfy })) { $total += $(if ($isCpp) { 6.1 } else { 8.0 }) } }
     if ($ChkPictures.IsChecked) { if (-not $inst.Pictures) { $total += 8.2 } }
     if ($ChkFibo.IsChecked)     { if (-not $inst.Fibo)     { $total += 15.6 } }
+    if ($ChkVideos.IsChecked)   { if (-not $inst.Videos)   { $total += 39.7 } }
     if ($ChkLoras.IsChecked)    { if (-not $inst.Loras)    { $total += 4.2 } }
     if ($ChkVoices.IsChecked)         { if (-not $inst.Voices)         { $total += 4.0 } }
     if ($ChkVoiceRefineGAN.IsChecked) { if (-not $inst.VoiceRefineGAN) { $total += 0.66 } }
@@ -1304,7 +1339,15 @@ function Update-DownloadTotal {
     } else {
         (Ctrl 'FooterPrimaryText').Text = ("Estimated download: about {0} ({1})" -f (Format-GB $total), $engineLabel)
     }
-    (Ctrl 'FooterSecondaryText').Text = 'Existing models are reused; interrupted downloads resume automatically.'
+    # Said here, before the download starts: setup.ps1 checks it again and stops when there is not enough.
+    $free = Get-FreeGB $dir
+    $room = $total + $(if ($Updating) { 16 } elseif ($isCpp) { 12.5 } else { 9 })
+    $short = $free -ge 0 -and $free -lt $room
+    $note = Ctrl 'FooterSecondaryText'
+    $note.Text = if ($short) {
+        "{0} does not have enough room: about {1:N0} GB is needed, {2:N0} GB is free." -f [System.IO.Path]::GetPathRoot($dir).TrimEnd('\'), $room, $free
+    } else { 'Existing models are reused; interrupted downloads resume automatically.' }
+    $note.Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString($(if ($short) { '#fbbf24' } else { '#9b9ba8' }))
 }
 
 function Show-Page([int]$Page) {
@@ -1314,6 +1357,7 @@ function Show-Page([int]$Page) {
     $PageInstall.Visibility = if ($Page -eq 3) { 'Visible' } else { 'Collapsed' }
     $PageDone.Visibility    = if ($Page -eq 4) { 'Visible' } else { 'Collapsed' }
     Update-StepPills
+    (Ctrl 'FooterSecondaryText').Foreground = [Windows.Media.BrushConverter]::new().ConvertFromString('#9b9ba8')
 
     switch ($Page) {
         1 {
@@ -1507,6 +1551,7 @@ function Start-Installation {
     if ($ChkLyrics.IsChecked)   { Set-RegDword $RegSoft 'Lyrics' 1 } else { $argsList.Add('-NoLyrics'); Set-RegDword $RegSoft 'Lyrics' 0 }
     if ($ChkPictures.IsChecked) { $argsList.Add('-Pictures'); Set-RegDword $RegSoft 'Pictures' 1 } else { Set-RegDword $RegSoft 'Pictures' 0 }
     if ($ChkFibo.IsChecked)     { $argsList.Add('-Fibo');     Set-RegDword $RegSoft 'Fibo' 1 }     else { Set-RegDword $RegSoft 'Fibo' 0 }
+    if ($ChkVideos.IsChecked)   { $argsList.Add('-Videos');   Set-RegDword $RegSoft 'Videos' 1 }   else { Set-RegDword $RegSoft 'Videos' 0 }
     if ($ChkLoras.IsChecked)    { $argsList.Add('-Loras');    Set-RegDword $RegSoft 'Loras' 1 }    else { Set-RegDword $RegSoft 'Loras' 0 }
     if ($ChkVoices.IsChecked)         { $argsList.Add('-Voices');         Set-RegDword $RegSoft 'Voices' 1 }         else { Set-RegDword $RegSoft 'Voices' 0 }
     if ($ChkVoiceRefineGAN.IsChecked) { $argsList.Add('-VoiceRefineGAN'); Set-RegDword $RegSoft 'VoiceRefineGAN' 1 } else { Set-RegDword $RegSoft 'VoiceRefineGAN' 0 }
@@ -1658,6 +1703,7 @@ if ($Updating) {
     $ChkLyrics.IsChecked     = ($initInst.LyricsComfy -or $initInst.LyricsCpp -or ([int](Get-RegValue $PrevReg 'Lyrics' 1) -eq 1))
     $ChkPictures.IsChecked   = ($initInst.Pictures -or ([int](Get-RegValue $PrevReg 'Pictures' 0) -eq 1))
     $ChkFibo.IsChecked       = ($initInst.Fibo -or ([int](Get-RegValue $PrevReg 'Fibo' 0) -eq 1))
+    $ChkVideos.IsChecked     = ($initInst.Videos -or ([int](Get-RegValue $PrevReg 'Videos' 0) -eq 1))
     $ChkLoras.IsChecked      = ($initInst.Loras -or ([int](Get-RegValue $PrevReg 'Loras' 0) -eq 1))
     $ChkVoices.IsChecked         = ($initInst.Voices -or ([int](Get-RegValue $PrevReg 'Voices' 1) -ne 0))
     $ChkVoiceRefineGAN.IsChecked = ($initInst.VoiceRefineGAN -or ([int](Get-RegValue $PrevReg 'VoiceRefineGAN' 1) -ne 0))
@@ -1669,6 +1715,7 @@ if ($Updating) {
     $ChkLyrics.IsChecked     = $true
     $ChkPictures.IsChecked   = $false
     $ChkFibo.IsChecked       = $false
+    $ChkVideos.IsChecked     = $false
     $ChkLoras.IsChecked      = $false
     $ChkVoices.IsChecked     = $true
     $ChkVoiceRefineGAN.IsChecked = $true
@@ -1716,7 +1763,9 @@ $tierChanged = {
     Update-DownloadTotal
 }
 foreach ($r in @($RadTier1, $RadTier2, $RadTier3, $RadTier4)) { $r.Add_Checked($tierChanged) }
-foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkLoras, $ChkVoices, $ChkVoiceRefineGAN, $ChkDemos, $ChkClickTrack, $ChkLyricSync, $ChkRoformer)) {
+# What writes a video's story and draws its scenes is ticked with it, and can be unticked again (an external LLM can do both).
+$ChkVideos.Add_Checked({ $ChkLyrics.IsChecked = $true; $ChkPictures.IsChecked = $true })
+foreach ($c in @($ChkLyrics, $ChkPictures, $ChkFibo, $ChkVideos, $ChkLoras, $ChkVoices, $ChkVoiceRefineGAN, $ChkDemos, $ChkClickTrack, $ChkLyricSync, $ChkRoformer)) {
     $c.Add_Checked({ Update-DownloadTotal })
     $c.Add_Unchecked({ Update-DownloadTotal })
 }

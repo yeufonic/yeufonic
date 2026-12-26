@@ -649,6 +649,7 @@ def test_picture_model_selection_rejects_fibo2_on_yue2cpp_and_interactive_menu_s
     prompts = [
         ("Choose engine (1 or 2) [1]: ", b"1\n"),
         ("Choose YuE2 model (1 or 2) [1]: ", b"1\n"),
+        ("Set up music videos? [y/N] ", b"n\n"),
         ("Include local Gemma 4? [Y/n] ", b"y\n"),
         ("Set up local take pictures? [Y/n] ", b"y\n"),
         ("Choose picture model (1 or 2) [1]: ", b"2\n"),
@@ -944,3 +945,57 @@ def test_venvs_are_built_on_the_installs_own_python_and_a_broken_one_is_replaced
         text = script.read_text(encoding="utf-8")
         assert "export UV_PYTHON_PREFERENCE=only-managed" in text
         assert '"$UV" venv --python' not in text and text.count('"$UV" venv --clear --python') == 3
+
+
+@needs_linux
+def test_music_videos_bring_the_models_they_work_with_and_need_comfyui(tmp_path):
+    """--videos turns on Gemma and FLUX.2 klein with it the first time, unless one is left out, and is refused on yue2.cpp."""
+    env = _fake_linux(tmp_path)
+    inst = tmp_path / "inst"
+    state = inst / "state"
+    state.mkdir(parents=True)
+    for name, value in (("engine", "comfyui"), ("lyrics", "no"), ("pictures", "no")):
+        (state / name).write_text(value + "\n", encoding="utf-8")
+
+    def run(*args):
+        res = subprocess.run(["bash", str(SETUP), "--install-dir", str(inst), "--check-only", *args],
+                             env=env, capture_output=True, text=True)
+        need = re.search(r"needed: about (\d+) GB", res.stdout)
+        return res, res.stdout, int(need.group(1)) if need else 0
+
+    _, plain, without = run()
+    assert "Music videos: no" in plain and "Take pictures: no" in plain
+    _, chosen, with_videos = run("--videos")
+    assert "Music videos: yes" in chosen
+    assert "Local lyric drafts (Gemma): yes" in chosen and "Take pictures: yes" in chosen
+    assert 55 <= with_videos - without <= 57                 # 39.7 GB, Gemma's 8.1 and klein's 8.3
+    _, external, _ = run("--videos", "--no-lyrics", "--no-pictures")
+    assert "Music videos: yes" in external
+    assert "Local lyric drafts (Gemma): no" in external and "Take pictures: no" in external
+
+    # Chosen before: what was left out since stays out.
+    (state / "videos").write_text("yes\n", encoding="utf-8")
+    _, kept, _ = run()
+    assert "Music videos: yes" in kept and "Take pictures: no" in kept
+
+    refused, said, _ = run("--engine", "yue2cpp", "--videos")
+    assert refused.returncode != 0 and "Music videos only run on the ComfyUI engine" in said
+    _, switched, _ = run("--engine", "yue2cpp")
+    assert "Music videos: no" in switched and "Music videos only run" not in switched
+    assert (state / "videos").read_text(encoding="utf-8").strip() == "yes"
+
+
+@needs_linux
+def test_klein_comes_with_music_videos_when_pictures_use_another_model():
+    """Another model may draw the take pictures, but klein draws a video's singer and scenes."""
+    text = SETUP.read_text(encoding="utf-8")
+    functions = "\n".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}", text, re.S | re.M).group(0)
+                          for name in ("picture_list", "video_list", "video_models"))
+
+    def files(pictures, model):
+        script = f"HF=h; VIDEO_COPIES=v; PICTURES={pictures}; PICTURE_MODEL={model}\n{functions}\nvideo_models\n"
+        out = subprocess.run(["bash", "-euo", "pipefail", "-c", script], capture_output=True, text=True, check=True).stdout
+        return [line.split("|")[1] for line in out.splitlines()]
+
+    assert len(files("yes", "4b")) == len(files("no", "fibo2")) == 5
+    assert files("yes", "fibo2")[5:] == ["flux-2-klein-4b-fp8.safetensors", "qwen_3_4b_fp4_flux2.safetensors"]

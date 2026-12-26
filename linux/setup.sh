@@ -7,7 +7,7 @@
 #
 #   bash setup.sh [--install-dir <folder>] [--engine comfyui|yue2cpp] [--int8 | --bf16]
 #                 [--cpp-model q8|bf16] [--no-lyrics] [--pictures | --no-pictures]
-#                 [--picture-model 4b|flux3|fibo2] [--loras | --no-loras] [--voices | --no-voices]
+#                 [--picture-model 4b|flux3|fibo2] [--videos | --no-videos] [--loras | --no-loras] [--voices | --no-voices]
 #                 [--demos [--reinstall] | --no-demos] [--force-downloads] [--reconfigure] [--check-only] [--skip-models]
 #
 #   --install-dir      where it goes (default: ~/.local/share/yeufonic)
@@ -26,6 +26,9 @@
 #   --picture-model    local take-picture model: 4b (FLUX.2 klein 4B, default, Apache 2.0),
 #                      flux3 (FLUX 3 klein GGUF, yue2.cpp only, FLUX Kommunity License, ~9.0 GB) or
 #                      fibo2 (FIBO 2.0, ComfyUI only, CC BY-NC 4.0 non-commercial). Implies --pictures.
+#   --videos           music videos: LTX-2.5 by Lightricks (ComfyUI only, LTX-2.x Community License, 39.7 GB). The
+#                      models that write a video's story and draw its scenes (Gemma 4, FLUX.2 klein 4B) come with
+#                      it, unless --no-lyrics or --no-pictures leaves one out. --no-videos none (the default).
 #   --loras            41 style LoRAs by their authors (CC BY-NC 4.0, about 4.2 GB); --no-loras none.
 #   --voices           recorded voices (Applio RVC + BS-Roformer in Python 3.12, ~1.4 GB models + ~3 GB packages);
 #   --voice-refinegan  RefineGAN 32k + Spin-v2 voice trainer models (674 MB); --no-voice-refinegan skips them.
@@ -59,6 +62,7 @@ RECONFIGURE=0
 INT8_CHOICE=""
 PICTURES=""
 PICTURE_MODEL=""
+VIDEOS=""
 LORAS=""
 VOICES=""
 VOICE_REFINEGAN=""
@@ -89,6 +93,8 @@ while [ $# -gt 0 ]; do
     --no-pictures) PICTURES=no; shift ;;
     --picture-model) PICTURE_MODEL="$2"; PICTURES=yes; shift 2 ;;
     --picture-model=*) PICTURE_MODEL="${1#*=}"; PICTURES=yes; shift ;;
+    --videos) VIDEOS=yes; shift ;;
+    --no-videos) VIDEOS=no; shift ;;
     --loras) LORAS=yes; shift ;;
     --no-loras) LORAS=no; shift ;;
     --voices) VOICES=yes; shift ;;
@@ -314,6 +320,23 @@ picture_fibo2_models() {
   echo "loras|fibo_2.0_turbo_lora_avg_rank_270_bf16.safetensors|1989177460|ce149058ba122b15b4323513ba1935cd0d5de4e1b897b2ddcc4d85b196d72ac0|$HF/Comfy-Org/Fibo-2.0/resolve/main/loras/fibo_2.0_turbo_lora_avg_rank_270_bf16.safetensors"
   echo "text_encoders|qwen3vl_4b_int8_convrot.safetensors|4858559240|32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c|$HF/Comfy-Org/Fibo-2.0/resolve/main/text_encoders/qwen3vl_4b_int8_convrot.safetensors"
   picture_vae_entry
+}
+
+# Music videos (ComfyUI only): LTX-2.5 by Lightricks, LTX-2.x Community License. Unchanged copies, beside the licence and
+# its use policy: Lightricks' own repository asks for a Hugging Face account and a sign-in, which an installer has not got.
+VIDEO_COPIES=$HF/pshields/yeufonic-video-models/resolve/main
+video_list() {
+  echo "diffusion_models|ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors|21504034224|c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334|$VIDEO_COPIES/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors"
+  echo "text_encoders|gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors|15372969374|6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f|$VIDEO_COPIES/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"
+  echo "vae|ltx-2.5-video-vae-bf16.safetensors|1472223346|847e14ca7f3355debca0cea4eaa24ac0fbcdf0061da054ac89ca638a869ddba3|$VIDEO_COPIES/vae/ltx-2.5-video-vae-bf16.safetensors"
+  echo "vae|ltx-2.5-audio-vae-bf16.safetensors|364866540|c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5|$VIDEO_COPIES/vae/ltx-2.5-audio-vae-bf16.safetensors"
+  echo "latent_upscale_models|ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors|995778752|eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8|$VIDEO_COPIES/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+}
+
+# With FLUX.2 klein 4B beside it when take pictures use another model: klein draws a video's singer and scenes.
+video_models() {
+  video_list
+  if [ "$PICTURES" = yes ] && [ "${PICTURE_MODEL:-4b}" != 4b ]; then picture_list | grep -v '^vae|'; fi
 }
 
 selected_picture_models() {
@@ -1121,6 +1144,36 @@ else
   fi
 fi
 
+# 2b. Music videos (LTX-2.5, ComfyUI only): defaults to no, being the largest download of all.
+SAVED_VIDEOS=""
+[ -f "$STATE/videos" ] && SAVED_VIDEOS="$(cat "$STATE/videos")"
+if [ "$CPP" -eq 1 ]; then
+  [ "$VIDEOS" = yes ] && problem "Music videos only run on the ComfyUI engine (use --engine comfyui, or leave out --videos)."
+  VIDEOS=no
+elif [ -n "$VIDEOS" ]; then
+  :
+elif [ -n "$SAVED_VIDEOS" ] && [ "$RECONFIGURE" -eq 0 ]; then
+  VIDEOS="$SAVED_VIDEOS"
+elif [ "$INTERACTIVE" -eq 1 ]; then
+  def_videos="${SAVED_VIDEOS:-no}"
+  say ""
+  say "Music videos (optional)"
+  say "  Make a video for any take on this PC, with LTX-2.5 by Lightricks (39.7 GB). Best with 16 GB of VRAM and 64 GB of RAM."
+  say "  The models that write its story (Gemma 4) and draw its scenes (FLUX.2 klein 4B) come with it: up to 16.4 GB more."
+  say "  Licence: LTX-2.x Community License (free for people, and for companies under US\$10 million a year in revenue):"
+  say "  https://huggingface.co/pshields/yeufonic-video-models"
+  ask_yes_no VIDEOS 'Set up music videos?' "$def_videos"
+elif [ -n "$SAVED_VIDEOS" ]; then
+  VIDEOS="$SAVED_VIDEOS"
+fi
+[ "$VIDEOS" = yes ] || VIDEOS=no
+say "Music videos: $VIDEOS"
+# Chosen now, the two models it works with are chosen with it, unless the command line leaves one out.
+if [ "$VIDEOS" = yes ] && [ "$SAVED_VIDEOS" != yes ]; then
+  LYRICS_CHOICE="${LYRICS_CHOICE:-yes}"
+  PICTURES="${PICTURES:-yes}"
+fi
+
 # 3. Local lyric drafts (Gemma 4 — default Yes, matching Windows)
 SAVED_LYRICS=""
 [ -f "$STATE/lyrics" ] && SAVED_LYRICS="$(cat "$STATE/lyrics")"
@@ -1419,6 +1472,7 @@ while [ ! -d "$PROBE_DIR" ] && [ "$PROBE_DIR" != "/" ]; do
   PROBE_DIR="$(dirname "$PROBE_DIR")"
 done
 NEED=12000000000   # engine venv, app venv, tools and unpacking room
+VIDEO_ROOM=0       # for the music videos themselves, when their model is about to be fetched
 if [ "$SKIP_MODELS" -eq 0 ]; then
   while IFS='|' read -r dir file size sha url lyrics copy; do
     [ -z "$file" ] && continue
@@ -1433,6 +1487,14 @@ EOF
       [ -f "$MODELS/$dir/$file" ] || NEED=$((NEED + size))
     done <<EOF
 $(selected_picture_models)
+EOF
+  fi
+  if [ "$VIDEOS" = yes ]; then
+    while IFS='|' read -r dir file size sha url; do
+      [ -z "$file" ] && continue
+      [ -f "$MODELS/$dir/$file" ] || { NEED=$((NEED + size)); VIDEO_ROOM=20000000000; }
+    done <<EOF
+$(video_models)
 EOF
   fi
   if [ "$LORAS" = yes ]; then
@@ -1476,6 +1538,8 @@ NEED_GB=$(((NEED + 999999999) / 1000000000))
 say "Free space at $PROBE_DIR: $((FREE / 1000000000)) GB (needed: about $NEED_GB GB)"
 if [ "$FREE" -lt "$NEED" ]; then
   problem "Not enough free space: about $NEED_GB GB is needed."
+elif [ "$FREE" -lt $((NEED + VIDEO_ROOM)) ]; then
+  warning "There is room for the download, but little left for the music videos themselves. About 20 GB free afterwards is best."
 fi
 
 # Port check (respecting settings.ini if already present).
@@ -1746,6 +1810,20 @@ EOF
       get_verified "$url" "$MODELS/$dir/$file" "$size" "$sha" "" "[$p_idx/$p_total]"
     done <<EOF
 $(selected_picture_models)
+EOF
+  fi
+
+  if [ "$VIDEOS" = yes ]; then
+    v_total="$(video_models | wc -l)"; v_idx=0
+    say ""
+    say "Music videos: LTX-2.5 by Lightricks, LTX-2.x Community License ($v_total files):"
+    while IFS='|' read -r dir file size sha url; do
+      [ -z "$file" ] && continue
+      v_idx=$((v_idx + 1))
+      mkdir -p "$MODELS/$dir"
+      get_verified "$url" "$MODELS/$dir/$file" "$size" "$sha" "" "[$v_idx/$v_total]"
+    done <<EOF
+$(video_models)
 EOF
   fi
 
@@ -2202,6 +2280,7 @@ fi
 echo "$LYRICS_CHOICE" > "$STATE/lyrics"
 echo "$PICTURES" > "$STATE/pictures"
 echo "$PICTURE_MODEL" > "$STATE/picture-model"
+[ "$CPP" -eq 1 ] || echo "$VIDEOS" > "$STATE/videos"   # kept for a switch back from yue2.cpp
 echo "$LORAS" > "$STATE/loras"
 echo "$VOICES" > "$STATE/voices"
 echo "$VOICE_REFINEGAN" > "$STATE/voice-refinegan"

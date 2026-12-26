@@ -72,7 +72,8 @@ cat > "$RUN" <<HEADER
 #   --lyrics | --no-lyrics     include or skip local Gemma 4 for lyric drafts (default: include)
 #   --pictures | --no-pictures  local take pictures (default: FLUX.2 klein 4B)
 #   --picture-model 4b|flux3|fibo2  choose local take-picture model (implies --pictures)
-#   --loras | --no-loras        39 style LoRAs (CC BY-NC 4.0)
+#   --videos | --no-videos      music videos: LTX-2.5 (39.7 GB, ComfyUI only, LTX-2.x Community License; default no)
+#   --loras | --no-loras        41 style LoRAs (CC BY-NC 4.0)
 #   --voices | --no-voices      recorded voices (RVC + BS-Roformer)
 #   --demos | --no-demos        Starter Pack demo takes (~1.7 GB; default yes on fresh install, no on existing)
 #   --force-downloads          re-download models, LoRAs, SoundFonts and voice files even if present

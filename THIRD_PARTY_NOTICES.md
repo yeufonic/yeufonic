@@ -95,12 +95,14 @@ differ, the publisher's terms apply.
   [unsloth/Qwen3-4B-GGUF](https://huggingface.co/unsloth/Qwen3-4B-GGUF), at a pinned revision.
 - Official licence: [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), as declared on each model card.
 
-### LTX-2.5 (music videos, when you add it)
+### LTX-2.5 (music videos, when chosen)
 
 - By Lightricks: the video model, its two decoders, its upscaler, and its text encoder (Gemma 4 12B by Google, with
   LTX's own layer added). **LTX-2.x Community License**. Source:
   [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5).
-- Yeufonic does not include or download it: you accept the licence on Hugging Face and add the files yourself.
+- Fetched only when chosen at install (or with `fetch-models.sh --videos`), from unchanged copies at
+  [pshields/yeufonic-video-models](https://huggingface.co/pshields/yeufonic-video-models), beside the complete licence
+  and Lightricks' Acceptable Use Policy. Both apply to anyone who uses the model or passes it on.
 - In short: free for people and companies with less than US$10 million a year in revenue, commercial use included; a
   separate licence from Lightricks above that. What you share has to say that it is machine-generated. Read the
   licence for the rest of what it does not allow.

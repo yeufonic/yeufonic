@@ -14,7 +14,7 @@ by Windows PowerShell), in four steps:
 2. **Setup** asks which engine to install, **ComfyUI** (everything, LoRA training included) or **yue2.cpp**
    (smaller, for graphics cards with less memory; see `docs/ENGINES.md`), which model size (ComfyUI's BF16, INT8 or
    low-VRAM mode; yue2.cpp's BF16, Q8, Q6 or Q5), the add-ons (Gemma for lyric drafts, FLUX.2 klein or FIBO 2.0 for
-   pictures, style LoRAs, recorded voices, the Starter Pack) and the folder, by default
+   pictures, LTX-2.5 for music videos, style LoRAs, recorded voices, the Starter Pack) and the folder, by default
    `%LOCALAPPDATA%\Programs\Yeufonic`. Each part says whether it is installed and what it would download. The
    choices go to `setup.ps1` as switches (`-Engine`, `-CppModel`, `-Int8`, `-LowVram` or `-NoLowVram`, `-NoLyrics`
    and so on), and the engine into `settings.ini` as `engine =`, which the launcher and a Repair read.

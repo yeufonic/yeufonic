@@ -17,9 +17,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REVIEWED = HERE / "upstream-reviewed.json"
 FETCH = HERE / "fetch-models.sh"
-# The authors' own releases. We download Comfy-Org's repackaging, so a new version
-# shows here first.
-AUTHORS = ["m-a-p/YuE2-3B", "m-a-p/YuE2-Vae", "m-a-p/SheetSage2", "m-a-p/MERT-v2-FullSong"]
+# The authors' own releases. We download Comfy-Org's repackaging, or a copy of our own, so a new
+# version shows here first.
+AUTHORS = ["m-a-p/YuE2-3B", "m-a-p/YuE2-Vae", "m-a-p/SheetSage2", "m-a-p/MERT-v2-FullSong",
+           "Lightricks/LTX-2.5"]                # what pshields/yeufonic-video-models is copied from
 # Our own copies change only when we change them; whether they still answer is the sources report's.
 OURS = ("pshields/", "yeufonic/")
 TOKENIZER = HERE.parent / "app" / "tokenizer.py"
