@@ -1730,19 +1730,20 @@ def queue_view() -> list[dict]:
     then the app's jobs that have not been sent yet.  Jobs sent to the engine by
     something else are listed too, without a title, since only their kind is known."""
     now = time.time()
+    running = dict(CURRENT)   # as it stands: the job can end while this is put together
     items = []
     for entry in ENGINE.queue:
         item = {"state": entry["state"], "kind": entry["kind"], "outside": not entry["mine"],
                 "client": None if entry["mine"] else (entry["client"] or "unknown"),
                 "since": entry["running_since"] if entry["state"] == "running" else entry["queued_at"]}
-        if entry["mine"] and CURRENT.get("prompt_id") == entry["prompt_id"]:
-            item.update({"id": CURRENT["id"], "kind": CURRENT["kind"], "title": _job_title(CURRENT["kind"], CURRENT["id"])})
+        if entry["mine"] and running.get("prompt_id") == entry["prompt_id"]:
+            item.update({"id": running["id"], "kind": running["kind"], "title": _job_title(running["kind"], running["id"])})
             if entry["state"] == "running":
                 snap = ENGINE.snapshot(entry["prompt_id"])
                 item.update({"progress": snap.get("progress"),
-                             "label": _stage_label_for(CURRENT["kind"], snap.get("stage"))})
-            if CURRENT["kind"] == "animate":
-                anim = animation.JOBS.get(CURRENT["id"]) or {}
+                             "label": _stage_label_for(running["kind"], snap.get("stage"))})
+            if running["kind"] == "animate":
+                anim = animation.JOBS.get(running["id"]) or {}
                 if anim.get("take_id"):
                     item["take_id"] = anim["take_id"]
                 if anim.get("progress") is not None:
@@ -1774,21 +1775,21 @@ def queue_view() -> list[dict]:
         elif entry["mine"] and not entry["client"].startswith(ENGINE.client_id):
             item["note"] = "sent before the app restarted"
         items.append(item)
-    running_anim = next((j for j in animation.JOBS.values() if j.get("state") == "running"), None)
-    if CURRENT.get("id") and CURRENT.get("kind") and not CURRENT.get("prompt_id"):
+    running_anim = next((j for j in list(animation.JOBS.values()) if j.get("state") == "running"), None)
+    if running.get("id") and running.get("kind") and not running.get("prompt_id"):
         cur_item = {
             "state": "running",
-            "kind": CURRENT["kind"],
+            "kind": running["kind"],
             "outside": False,
             "client": None,
-            "since": CURRENT.get("started", now),
-            "id": CURRENT["id"],
-            "title": _job_title(CURRENT["kind"], CURRENT["id"]),
-            "label": CURRENT.get("label") or "External LLM",
-            "progress": CURRENT.get("progress"),
+            "since": running.get("started", now),
+            "id": running["id"],
+            "title": _job_title(running["kind"], running["id"]),
+            "label": running.get("label") or "External LLM",
+            "progress": running.get("progress"),
         }
-        if CURRENT["kind"] == "animate":
-            anim = animation.JOBS.get(CURRENT["id"]) or {}
+        if running["kind"] == "animate":
+            anim = animation.JOBS.get(running["id"]) or {}
             if anim.get("take_id"):
                 cur_item["take_id"] = anim["take_id"]
             cur_item["making"] = animation.making(anim)
@@ -1799,7 +1800,7 @@ def queue_view() -> list[dict]:
             if (anim.get("parts") or 0) > 1:
                 cur_item["parts"] = [anim.get("parts_done") or 0, anim["parts"]]
         items.append(cur_item)
-    elif not CURRENT.get("id") and running_anim:
+    elif not running.get("id") and running_anim:
         anim_item = {
             "state": "running",
             "kind": "animate",
@@ -1816,7 +1817,7 @@ def queue_view() -> list[dict]:
         if (running_anim.get("parts") or 0) > 1:
             anim_item["parts"] = [running_anim.get("parts_done") or 0, running_anim["parts"]]
         items.append(anim_item)
-    elif not CURRENT.get("id") and jobs.CURRENT_IDENTITY.get("id"):
+    elif not running.get("id") and jobs.CURRENT_IDENTITY.get("id"):
         cid = jobs.CURRENT_IDENTITY["id"]
         items.append({
             "state": "running",
@@ -2123,25 +2124,26 @@ def state(options_tag: str = Query("", max_length=40), settings_tag: str = Query
 def _state_payload() -> dict:
     training = _training_run()
     current = None
-    if CURRENT.get("kind") and CURRENT.get("id"):   # a job half-cleared by a stop is no job, not a failed poll
+    running = dict(CURRENT)   # as it stands: the job can end while this is put together
+    if running.get("kind") and running.get("id"):   # a job half-cleared by a stop is no job, not a failed poll
         current = {
-            **ENGINE.snapshot(CURRENT.get("prompt_id")),
-            "kind": CURRENT["kind"],
-            "id": CURRENT["id"],
+            **ENGINE.snapshot(running.get("prompt_id")),
+            "kind": running["kind"],
+            "id": running["id"],
         }
         # A job the engine is not running (a voice training, an external LLM) has no snapshot of its own: its time
         # and progress are the app's, and the empty snapshot's 0 must not stand in for them.
-        if not CURRENT.get("prompt_id"):
-            current["elapsed"] = round(time.time() - CURRENT.get("started", time.time()), 1)
-            if CURRENT.get("progress") is not None:
-                current["progress"] = CURRENT["progress"]
-        if CURRENT.get("label"):
-            current["label"] = CURRENT["label"]
+        if not running.get("prompt_id"):
+            current["elapsed"] = round(time.time() - running.get("started", time.time()), 1)
+            if running.get("progress") is not None:
+                current["progress"] = running["progress"]
+        if running.get("label"):
+            current["label"] = running["label"]
         elif current.get("stage"):
-            current["label"] = _stage_label_for(CURRENT.get("kind"), current["stage"])
-        current["title"] = _job_title(CURRENT["kind"], CURRENT["id"])
-        if CURRENT["kind"] == "animate":      # the video model's parts, each its own engine job: how many are made
-            anim = animation.JOBS.get(CURRENT["id"]) or {}
+            current["label"] = _stage_label_for(running.get("kind"), current["stage"])
+        current["title"] = _job_title(running["kind"], running["id"])
+        if running["kind"] == "animate":      # the video model's parts, each its own engine job: how many are made
+            anim = animation.JOBS.get(running["id"]) or {}
             if anim.get("take_id"):
                 current["take_id"] = anim["take_id"]
             current["making"] = animation.making(anim)
@@ -2153,7 +2155,7 @@ def _state_payload() -> dict:
                 current["label"] = anim["stage"]
             if anim.get("started"):
                 current["elapsed"] = round(time.time() - anim["started"], 1)
-    elif (running_anim := next((j for j in animation.JOBS.values() if j.get("state") == "running"), None)):
+    elif (running_anim := next((j for j in list(animation.JOBS.values()) if j.get("state") == "running"), None)):
         # Keep the top-bar video pill continuous between shots, during vocal/beat prep, and during final ffmpeg mux.
         current = {
             "kind": "animate",

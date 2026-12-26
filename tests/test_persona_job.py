@@ -4,6 +4,7 @@ import json
 import pathlib
 
 import httpx
+import pytest
 
 from app import config, jobs, persona
 
@@ -149,6 +150,24 @@ def test_a_half_cleared_job_does_not_break_the_page_poll(client, monkeypatch):
         assert client.get("/api/state").status_code == 200
     finally:
         jobs.CURRENT.clear()
+
+
+@pytest.mark.parametrize("prompt_id", [None, "p"])
+def test_the_state_stands_a_job_ending_while_it_is_read(client, monkeypatch, prompt_id):
+    """The poll is answered on a thread of its own, and the job can be done with halfway through the answer."""
+    import app.main as main
+    title = main._job_title
+
+    def ended(kind, ref_id):
+        jobs.CURRENT.clear()
+        return title(kind, ref_id)
+    monkeypatch.setattr(main, "_job_title", ended)
+    for read in (main._state_payload, main.queue_view):
+        jobs.CURRENT.update({"kind": "render", "id": "gone", "prompt_id": prompt_id, "started": 1.0})
+        try:
+            read()
+        finally:
+            jobs.CURRENT.clear()
 
 
 def test_a_voice_training_shows_its_own_time_and_progress(client):
