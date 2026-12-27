@@ -306,7 +306,7 @@ Jam은 이미 있는 노래의 다른 테이크를 음악을 멈추지 않고 �
 
 테이크를 뮤직비디오로 만드세요. 누가 부르는지 정하고 룩을 고르면, 앱이 노래에 맞는 이야기를 쓰고 장면을 그린 뒤 가수의 입술이 가사를 따라가도록 한 샷씩 찍습니다. 이야기를 읽어 보고, 찍기 전에 모든 장면을 살펴보고, 나머지는 그대로 둔 채 샷 하나만 다시 만들 수 있습니다. 예시는 [yeufonic.com/videos](https://yeufonic.com/videos/)와 [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M)에 있습니다.
 
-ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아가지만 훨씬 느립니다. 한 사용자는 8 GB RTX 4060과 RAM 32 GB PC에서 곡 전체 길이의 동영상을 만들었습니다.
+ComfyUI 엔진과 NVIDIA 그래픽 카드가 필요하며 Windows, Linux, Docker에서 됩니다. 디스크 여유 공간은 약 60 GB가 필요합니다. 비디오 메모리 16 GB의 RTX 4070 Ti SUPER와 RAM 64 GB PC에서 확인했습니다. 동영상 모델이 그 카드의 메모리보다 커서 ComfyUI가 일부를 PC의 RAM에 둡니다. 더 작은 카드에서도 돌아가지만 훨씬 느립니다. 한 사용자는 8 GB RTX 4060과 RAM 32 GB PC에서 곡 전체 길이의 동영상을 만들었습니다. 대략 3분짜리 곡의 동영상은 16 GB 카드에서 약 30~40분이 걸리고, 8 GB 카드에서는 곡 1분당 약 30분이 걸렸습니다.
 
 동영상 모델은 Lightricks의 LTX-2.5로, 원할 때만 내려받는 40 GB이며 설치 프로그램이 추가합니다. Windows에서는 **Music videos (LTX-2.5)** 항목을 체크하고, Linux에서는 `yeufonic setup`에서 고르고, Docker에서는 `sh scripts/fetch-models.sh --videos` 명령을 실행하세요. 그 방법과 첫 동영상을 만드는 순서는 가이드에 있습니다: [뮤직비디오](app/static/guides/ko-KR.md#%EB%AE%A4%EC%A7%81%EB%B9%84%EB%94%94%EC%98%A4-music-videos).
 

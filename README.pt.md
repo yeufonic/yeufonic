@@ -314,7 +314,8 @@ Precisa do motor ComfyUI e de uma placa de vídeo NVIDIA, no Windows, Linux ou D
 disco. Foi testado em uma RTX 4070 Ti SUPER com 16 GB de memória de vídeo, em um PC com 64 GB de RAM. O modelo de
 vídeo é maior que a memória dessa placa, então o ComfyUI mantém parte dele na RAM do PC. Placas menores também
 conseguem, mas bem mais devagar: um usuário fez vídeos de músicas inteiras em uma RTX 4060 com 8 GB, em um PC com 32
-GB de RAM.
+GB de RAM. Como referência, o vídeo de uma música de 3 minutos leva cerca de 30 a 40 minutos na placa de 16 GB,
+enquanto a de 8 GB levou cerca de 30 minutos para cada minuto de música.
 
 O modelo de vídeo, o LTX-2.5 da Lightricks, é um download opcional de 40 GB que o instalador adiciona: marque
 **Music videos (LTX-2.5)** no Windows, escolha-o em `yeufonic setup` no Linux ou execute

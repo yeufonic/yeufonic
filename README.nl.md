@@ -313,7 +313,8 @@ Je hebt de ComfyUI-engine en een NVIDIA-videokaart nodig, op Windows, Linux of D
 schijfruimte. Het is getest op een RTX 4070 Ti SUPER met 16 GB videogeheugen, in een pc met 64 GB RAM. Het videomodel
 is groter dan het geheugen van die kaart, dus ComfyUI houdt een deel ervan in het RAM van de pc. Kleinere kaarten
 kunnen het ook, maar veel langzamer: een gebruiker heeft video's van hele nummers gemaakt op een RTX 4060 met 8 GB, in
-een pc met 32 GB RAM.
+een pc met 32 GB RAM. Als ruwe richtlijn duurt een video voor een nummer van 3 minuten ongeveer 30 tot 40 minuten op
+de kaart met 16 GB, terwijl die met 8 GB ongeveer 30 minuten per minuut muziek nodig had.
 
 Het videomodel, LTX-2.5 van Lightricks, is een optionele download van 40 GB die het installatieprogramma toevoegt:
 vink op Windows **Music videos (LTX-2.5)** aan, kies het op Linux in `yeufonic setup`, of voer met Docker
