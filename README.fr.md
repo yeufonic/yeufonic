@@ -23,7 +23,7 @@
   <a href="https://github.com/yeufonic/yeufonic/releases"><img src="https://img.shields.io/github/downloads/yeufonic/yeufonic/total?style=flat-square&label=t%C3%A9l%C3%A9chargements&labelColor=17121f&color=b04dff" alt="téléchargements"></a>
   <a href="https://github.com/yeufonic/yeufonic/stargazers"><img src="https://img.shields.io/github/stars/yeufonic/yeufonic?style=flat-square&label=%C3%A9toiles&labelColor=17121f&color=d94dc4" alt="étoiles"></a>
   <a href="https://github.com/yeufonic/yeufonic/commits/main"><img src="https://img.shields.io/github/last-commit/yeufonic/yeufonic?style=flat-square&label=dernier%20commit&labelColor=17121f&color=ff4d94" alt="dernier commit"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-personnelle%2C%20non%20commerciale-fb923c?style=flat-square&labelColor=17121f" alt="licence: personnelle, non commerciale"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/licence-personnelle%2C%20non%20commerciale-fb923c?style=flat-square&labelColor=17121f" alt="licence: personnelle, non commerciale"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>Français</b> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ar.md">العربية</a></p>
