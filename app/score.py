@@ -130,6 +130,10 @@ RUNAWAY_METERS = 4      # changes of metre in the melody
 RUNAWAY_DOUBLES = 12    # chord symbols with a double sharp or flat
 RUNAWAY_SECONDS = 480   # a written plan longer than this is not a song (the usual cap is 360)...
 RUNAWAY_CAP_SHARE = 1.3  # ...nor is one this much past a longer cap
+# A plan that sings almost none of its words: fewer notes than this share of them, once there are enough words to judge
+# by.  A word takes at least one note, so even a sparse plan is well clear of it.
+UNSUNG_SHARE = 0.1
+UNSUNG_MIN_WORDS = 30
 NOTE = re.compile(r"([_^=]*)([A-Ga-g])([,']*)")
 NOT_NOTES = re.compile(r'"[^"]*"|![^!]*!|\+[^+]*\+|\[[A-Za-z]:[^\]]*\]|%.*$')
 DOUBLE_CHORD = re.compile(r'"[A-G](?:##|bb)')
@@ -185,11 +189,16 @@ def sung_bars(abc: str) -> list[str]:
     return [bar for bar in vocal_bars(abc) if NOTE.search(NOT_NOTES.sub(" ", bar))]
 
 
-def runaway(abc: str, instrumental: bool = False, cap: float | None = None, vocal: bool = True) -> list[str]:
+def sung_notes(abc: str) -> int:
+    """How many notes the Vocal voice sings."""
+    return sum(len(NOTE.findall(NOT_NOTES.sub(" ", bar))) for bar in vocal_bars(abc))
+
+
+def runaway(abc: str, instrumental: bool = False, cap: float | None = None, vocal: bool = True, words: int = 0) -> list[str]:
     """What makes a written plan unsingable, or not a song, though it reads as a score.  Only
     for plans the model has just written: a transcription can change metre as often as its
     song, and can be as long as its recording.  `cap` is the length cap the render will run
-    to, and `vocal` says the words have a vocal to sing them."""
+    to, `vocal` says the words have a vocal to sing them, and `words` is how many there are."""
     melody = "Ins" if instrumental else "Vocal"
     found = []
     planned = estimate(abc)
@@ -197,6 +206,10 @@ def runaway(abc: str, instrumental: bool = False, cap: float | None = None, voca
         found.append(f"a plan {planned['seconds'] / 60:.0f} minutes long")
     if vocal and not instrumental and vocal_bars(abc) and not sung_bars(abc):
         found.append("no sung notes in the vocal line")
+    elif vocal and not instrumental and words >= UNSUNG_MIN_WORDS and vocal_bars(abc):
+        notes = sung_notes(abc)
+        if notes < words * UNSUNG_SHARE:
+            found.append(f"only {notes} sung note{'s' if notes != 1 else ''} for {words} words")
     span = pitch_span(abc, melody)
     if span > RUNAWAY_SPAN:
         found.append(f"a {'melody' if instrumental else 'vocal line'} {span / 12:.0f} octaves wide")

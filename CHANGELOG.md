@@ -37,6 +37,11 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **A song plan that sings almost none of its words is written again.** The planner could write nearly the whole song for the instruments, with a line or two sung, and it was rendered as it stood. Such a plan is now written once more, and if the second is no better the take says so instead of rendering.
+- **Follow this structure exactly** takes a solo on a line of its own, such as `[guitar solo]`, as an interlude. It was left out of the plan before.
+
 ## 0.1.0 (2026-12-26)
 
 - **Music videos.** Make a video for any take: a singer whose lips follow the words, scenes that tell a story written for the song, and cuts on the beat. Press **Video** on the take panel (or the **Video** tab of the Artwork studio). **Guided** goes a step at a time: who is singing, the look, the story, a picture of every scene to look over, then the video. **Full control** shows every setting at once, with quality, pacing, how much of the song shows the singer, transitions, film grain, and a **Storyboard** for planning it section by section. Needs the ComfyUI engine and an NVIDIA card (tested with 16 GB of video memory); the video model, LTX-2.5, is an optional 40 GB download: tick **Music videos (LTX-2.5)** in the Windows installer, choose it in `yeufonic setup` on Linux, or run `sh scripts/fetch-models.sh --videos` with Docker. The guide has a new section, [Music videos](app/static/guide.md#music-videos), from setting it up to a first video. Examples: [yeufonic.com/videos](https://yeufonic.com/videos/).

@@ -1664,9 +1664,10 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
                 abc = moved
         is_inst = record.get("kind") == "instrumental"
         # Words to sing: lines that are not section tags.  A song of tags alone has no vocal to miss.
-        has_words = any(line.strip() and not line.strip().startswith("[") for line in (record.get("lyrics") or "").splitlines())
+        sung_text = [line for line in (record.get("lyrics") or "").splitlines() if line.strip() and not line.strip().startswith("[")]
         issues = score.problems(abc, instrumental=is_inst) or score.runaway(
-            abc, instrumental=is_inst, cap=float(record.get("max_duration") or 0), vocal=has_words)
+            abc, instrumental=is_inst, cap=float(record.get("max_duration") or 0), vocal=bool(sung_text),
+            words=sum(len(line.split()) for line in sung_text))
         # A plan asked for a time signature that wandered off it is written once more too; a second is kept,
         # and the log says so, rather than failing a song over its metre.
         wandered = meter_left(abc, record.get("target_meter"))

@@ -220,6 +220,16 @@ def test_a_song_plan_with_nothing_sung_is_runaway_unless_it_has_no_words_or_is_a
     assert score.runaway(RESTS, instrumental=True) == []               # an instrumental's melody is in Ins
 
 
+def test_a_song_plan_that_sings_almost_none_of_its_words_is_runaway():
+    nearly = long_plan(4)                                              # three sung notes, then rests
+    assert score.sung_notes(nearly) == 3
+    assert score.runaway(nearly, words=130) == ["only 3 sung notes for 130 words"]
+    assert score.runaway(nearly, words=30) == []                       # a tenth of the words is enough
+    assert score.runaway(nearly, words=20) == []                       # too few words to judge by
+    assert score.runaway(nearly, words=130, vocal=False) == []
+    assert score.runaway(nearly, words=130, instrumental=True) == []
+
+
 def run_plan_job(monkeypatch, abc, **fields):
     real_sleep = asyncio.sleep
     monkeypatch.setattr(jobs.asyncio, "sleep", lambda _s: real_sleep(0))

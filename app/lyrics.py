@@ -86,14 +86,18 @@ Rules:
 
 def plan_names(text: str) -> list[str]:
     """The section names a plan should follow, from a song's lyric tags in order: the planner writes an interlude
-    where the lyrics say instrumental, and other tags (a verse number, a note) are not sections."""
+    where the lyrics say instrumental or name a solo with no words under it ([guitar solo]), and other tags (a verse
+    number, a note) are not sections."""
     names = []
-    for line in (text or "").splitlines():
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    for i, line in enumerate(lines):
         found = re.fullmatch(r"\[\s*([A-Za-z -]+?)\s*(?:\d+)?\s*\]", line.strip())
         if not found:
             continue
         name = found.group(1).strip().lower()
-        name = "interlude" if name == "instrumental" else name
+        wordless = i + 1 == len(lines) or lines[i + 1].strip().startswith("[")
+        if name == "instrumental" or (wordless and re.search(r"\bsolo$", name) and not re.search(r"\b(vocal|voice)\b", name)):
+            name = "interlude"
         if name in TAGS:
             names.append(name)
     return names

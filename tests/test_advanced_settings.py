@@ -287,6 +287,12 @@ def test_the_sections_a_plan_must_follow_come_from_the_lyric_tags():
     assert lyrics.plan_names("") == []
 
 
+def test_a_solo_with_no_words_under_it_is_an_interlude_in_the_plan():
+    from app import lyrics
+    text = "[Verse]\nwords\n\n[blues guitar solo]\n\n[Chorus]\nhook\n[Solo]\n[Bridge]\n[solo vocal]\n[Tom solo]\nwords\n[Outro]"
+    assert lyrics.plan_names(text) == ["verse", "interlude", "chorus", "interlude", "bridge", "outro"]
+
+
 def test_following_the_structure_is_written_into_the_plan_request_for_songs_only():
     from app import jobs
     from conftest import make_take
