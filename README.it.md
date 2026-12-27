@@ -311,8 +311,9 @@ sono esempi su **[yeufonic.com/videos](https://yeufonic.com/videos/)** e su [You
 
 Servono il motore ComfyUI e una scheda grafica NVIDIA, su Windows, Linux o Docker, e circa 60 GB di spazio libero su
 disco. È stato provato su una RTX 4070 Ti SUPER con 16 GB di memoria video, in un PC con 64 GB di RAM. Il modello
-video è più grande della memoria di quella scheda, quindi ComfyUI ne tiene una parte nella RAM del PC. Schede più
-piccole dovrebbero farcela, ma aspettati un rendering molto più lento.
+video è più grande della memoria di quella scheda, quindi ComfyUI ne tiene una parte nella RAM del PC. Anche le schede
+più piccole ce la fanno, ma molto più lentamente: un utente ha creato video di canzoni intere su una RTX 4060 con 8
+GB, in un PC con 32 GB di RAM.
 
 Il modello video, LTX-2.5 di Lightricks, è un download facoltativo di 40 GB che aggiunge l’installer: spunta
 **Music videos (LTX-2.5)** su Windows, sceglilo in `yeufonic setup` su Linux, oppure esegui

@@ -1641,8 +1641,8 @@ song, so start it when you do not need the computer for a while. Everything runs
 ### What you need for music videos
 
 - **An NVIDIA graphics card.** Tested on a card with 16 GB of video memory, in a PC with 64 GB of RAM. The video model
-  is larger than the card's memory, so part of it waits in the PC's own RAM. Smaller cards should be able to run it,
-  but expect it to be much slower.
+  is larger than the card's memory, so part of it waits in the PC's own RAM. Smaller cards can run it too, but much
+  more slowly: a user has made full-length videos on an RTX 4060 with 8 GB, in a PC with 32 GB of RAM.
 - **The ComfyUI engine**, on Windows, Linux or Docker. Music videos do not work on a Mac or with yue2.cpp.
 - **About 60 GB of free disk space:** 40 GB for the video model, and the rest for the videos.
 - **Something to write and draw with.** The story is written by the Lyric drafts model (Gemma) or an external LLM, and

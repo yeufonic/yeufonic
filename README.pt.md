@@ -312,8 +312,9 @@ cada cena antes de filmar qualquer coisa e refazer um só plano sem repetir o re
 
 Precisa do motor ComfyUI e de uma placa de vídeo NVIDIA, no Windows, Linux ou Docker, e de cerca de 60 GB livres no
 disco. Foi testado em uma RTX 4070 Ti SUPER com 16 GB de memória de vídeo, em um PC com 64 GB de RAM. O modelo de
-vídeo é maior que a memória dessa placa, então o ComfyUI mantém parte dele na RAM do PC. Placas menores devem
-conseguir, mas espere uma renderização bem mais lenta.
+vídeo é maior que a memória dessa placa, então o ComfyUI mantém parte dele na RAM do PC. Placas menores também
+conseguem, mas bem mais devagar: um usuário fez vídeos de músicas inteiras em uma RTX 4060 com 8 GB, em um PC com 32
+GB de RAM.
 
 O modelo de vídeo, o LTX-2.5 da Lightricks, é um download opcional de 40 GB que o instalador adiciona: marque
 **Music videos (LTX-2.5)** no Windows, escolha-o em `yeufonic setup` no Linux ou execute

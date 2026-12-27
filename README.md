@@ -307,8 +307,10 @@ every scene before anything is filmed, and make any single shot again without re
 
 It needs the ComfyUI engine and an NVIDIA graphics card, on Windows, Linux or Docker, and about 60 GB of free disk
 space. It has been tested on an RTX 4070 Ti SUPER with 16 GB of video memory, in a PC with 64 GB of RAM. The video
-model is larger than that card's memory, so ComfyUI keeps part of it in the PC's own RAM. Smaller cards should be able
-to run it, but expect much slower rendering.
+model is larger than that card's memory, so ComfyUI keeps part of it in the PC's own RAM. Smaller cards can run it
+too, but much more slowly: a user has made full-length videos on an RTX 4060 with 8 GB, in a PC with 32 GB of RAM. As
+a rough guide, a video for a 3-minute song takes about 30 to 40 minutes on the 16 GB card, while the 8 GB one took
+about 30 minutes for each minute of song.
 
 The video model, LTX-2.5 by Lightricks, is an optional 40 GB download that the installer adds: tick
 **Music videos (LTX-2.5)** on Windows, choose it in `yeufonic setup` on Linux, or run

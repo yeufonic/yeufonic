@@ -1464,7 +1464,8 @@ que empiézalo cuando no necesites el ordenador durante un rato. Todo funciona e
 
 - **Una tarjeta gráfica NVIDIA.** Probado en una tarjeta con 16 GB de memoria de vídeo, en un PC con 64 GB de RAM. El
   modelo de vídeo es mayor que la memoria de la tarjeta, así que una parte espera en la RAM del PC. Las tarjetas más
-  pequeñas deberían poder con él, pero cuenta con que vaya mucho más lento.
+  pequeñas también pueden con él, pero mucho más despacio: un usuario ha hecho vídeos de canciones completas en una
+  RTX 4060 con 8 GB, en un PC con 32 GB de RAM.
 - **El motor ComfyUI**, en Windows, Linux o Docker. Los videoclips no funcionan en un Mac ni con yue2.cpp.
 - **Unos 60 GB libres en el disco:** 40 GB para el modelo de vídeo y el resto para los vídeos.
 - **Algo con lo que escribir y dibujar.** La historia la escribe el modelo de borradores de letra (Gemma) o un LLM

@@ -307,7 +307,7 @@ Jam は、すでにある曲の別のテイクを、音楽を止めずに試す�
 
 テイクをミュージックビデオにします。誰が歌うかを決めてルックを選ぶと、アプリが曲のための物語を書き、シーンを描き、歌手の口を言葉に合わせながら 1 ショットずつ撮っていきます。物語を読んで直し、撮影の前にすべてのシーンを確かめ、1 つのショットだけを作り直すこともできます。例は [yeufonic.com/videos](https://yeufonic.com/videos/) と [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M) にあります。
 
-ComfyUI エンジンと NVIDIA のグラフィックカードが必要で、Windows、Linux、Docker で動きます。ディスクの空きは約 60 GB 必要です。ビデオメモリ 16 GB の RTX 4070 Ti SUPER と RAM 64 GB の PC で確認しています。動画モデルはそのカードのメモリより大きいため、ComfyUI は一部を PC の RAM に置きます。より小さなカードでも動くはずですが、レンダリングはずっと遅くなると考えてください。
+ComfyUI エンジンと NVIDIA のグラフィックカードが必要で、Windows、Linux、Docker で動きます。ディスクの空きは約 60 GB 必要です。ビデオメモリ 16 GB の RTX 4070 Ti SUPER と RAM 64 GB の PC で確認しています。動画モデルはそのカードのメモリより大きいため、ComfyUI は一部を PC の RAM に置きます。より小さなカードでも動きますが、ずっと遅くなります。8 GB の RTX 4060 と RAM 32 GB の PC で、曲全体の動画を作ったユーザーがいます。
 
 動画モデルは Lightricks の LTX-2.5 です。40 GB の任意のダウンロードで、インストーラーが追加します。Windows では **Music videos (LTX-2.5)** にチェックを入れ、Linux では `yeufonic setup` で選び、Docker では `sh scripts/fetch-models.sh --videos` を実行します。その手順と、はじめての動画の作り方はガイドにあります：[ミュージックビデオ](app/static/guides/ja-JP.md#%E3%83%9F%E3%83%A5%E3%83%BC%E3%82%B8%E3%83%83%E3%82%AF%E3%83%93%E3%83%87%E3%82%AA-music-videos)。
 

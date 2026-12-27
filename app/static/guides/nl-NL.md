@@ -1465,8 +1465,9 @@ eigen pc.
 ### Wat je nodig hebt voor muziekvideo's {#what-you-need-for-music-videos}
 
 - **Een NVIDIA-videokaart.** Getest op een kaart met 16 GB videogeheugen, in een pc met 64 GB RAM. Het videomodel is
-  groter dan het geheugen van de kaart, dus een deel wacht in het RAM van de pc. Kleinere kaarten zouden het ook
-  moeten kunnen, maar reken erop dat het veel langzamer gaat.
+  groter dan het geheugen van de kaart, dus een deel wacht in het RAM van de pc. Kleinere kaarten kunnen het ook, maar
+  veel langzamer: een gebruiker heeft video's van hele nummers gemaakt op een RTX 4060 met 8 GB, in een pc met 32 GB
+  RAM.
 - **De ComfyUI-engine**, op Windows, Linux of Docker. Muziekvideo's werken niet op een Mac of met yue2.cpp.
 - **Ongeveer 60 GB vrije schijfruimte:** 40 GB voor het videomodel, de rest voor de video's.
 - **Iets om mee te schrijven en te tekenen.** Het verhaal wordt geschreven door het model voor tekstvoorstellen

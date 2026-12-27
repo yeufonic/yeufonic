@@ -1463,8 +1463,9 @@ per la canzone, quindi avvialo quando per un po' non ti serve il computer. Tutto
 ### Cosa serve per i video musicali {#what-you-need-for-music-videos}
 
 - **Una scheda grafica NVIDIA.** Provato su una scheda con 16 GB di memoria video, in un PC con 64 GB di RAM. Il
-  modello video è più grande della memoria della scheda, quindi una parte aspetta nella RAM del PC. Schede più piccole
-  dovrebbero farcela, ma aspettati che sia molto più lento.
+  modello video è più grande della memoria della scheda, quindi una parte aspetta nella RAM del PC. Anche le schede
+  più piccole ce la fanno, ma molto più lentamente: un utente ha creato video di canzoni intere su una RTX 4060 con 8
+  GB, in un PC con 32 GB di RAM.
 - **Il motore ComfyUI**, su Windows, Linux o Docker. I video musicali non funzionano su un Mac né con yue2.cpp.
 - **Circa 60 GB di spazio libero su disco:** 40 GB per il modello video, il resto per i video.
 - **Qualcosa con cui scrivere e disegnare.** La storia la scrive il modello delle bozze di testo (Gemma) o un LLM

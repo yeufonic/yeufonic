@@ -1467,7 +1467,8 @@ eigenen PC.
 
 - **Eine NVIDIA-Grafikkarte.** Getestet mit einer Karte mit 16 GB Grafikspeicher in einem PC mit 64 GB RAM. Das
   Videomodell ist größer als der Speicher der Karte, daher wartet ein Teil davon im RAM des PCs. Kleinere Karten
-  sollten es auch schaffen, aber rechne damit, dass es viel langsamer ist.
+  schaffen es auch, aber deutlich langsamer: Ein Nutzer hat Videos zu ganzen Songs auf einer RTX 4060 mit 8 GB in
+  einem PC mit 32 GB RAM gemacht.
 - **Die ComfyUI-Engine**, unter Windows, Linux oder Docker. Auf einem Mac oder mit yue2.cpp gehen Musikvideos nicht.
 - **Etwa 60 GB freier Speicherplatz:** 40 GB für das Videomodell, der Rest für die Videos.
 - **Etwas zum Schreiben und Zeichnen.** Die Geschichte schreibt das Modell für Textentwürfe (Gemma) oder eine externe

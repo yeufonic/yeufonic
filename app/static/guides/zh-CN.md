@@ -1102,7 +1102,7 @@ Yeufonic 可以为一个版本制作音乐视频。歌手随着歌词张口演�
 
 ### 制作音乐视频需要什么 {#what-you-need-for-music-videos}
 
-- <strong>一张 NVIDIA 显卡。</strong>已在 16 GB 显存的显卡和 64 GB 内存的电脑上测试。视频模型比显卡的显存大，因此一部分会放在电脑内存中等待。更小的显卡应该也能运行，但会慢得多。
+- <strong>一张 NVIDIA 显卡。</strong>已在 16 GB 显存的显卡和 64 GB 内存的电脑上测试。视频模型比显卡的显存大，因此一部分会放在电脑内存中等待。更小的显卡也能运行，但会慢得多：有用户在配备 8 GB 显存的 RTX 4060 和 32 GB 内存的电脑上制作了整首歌的视频。
 - <strong>ComfyUI 引擎，</strong>可在 Windows、Linux 或 Docker 上使用。音乐视频不能在 Mac 上或用 yue2.cpp 制作。
 - <strong>大约 60 GB 的可用磁盘空间：</strong>视频模型占 40 GB，其余留给视频。
 - <strong>用来写作和绘图的模型。</strong>故事由歌词草稿模型（Gemma）或外部 LLM 撰写，歌手和场景由 FLUX.2 klein 或外部图片模型绘制：参见[每个版本的一张图片](#a-picture-for-each-take)。没有它们也能制作视频，但视频会跟随版本的图片，没有自己的故事。

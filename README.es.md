@@ -313,7 +313,9 @@ ejemplos en **[yeufonic.com/videos](https://yeufonic.com/videos/)** y en [YouTub
 Necesita el motor ComfyUI y una tarjeta gráfica NVIDIA, en Windows, Linux o Docker, y unos 60 GB libres en el disco.
 Se ha probado en una RTX 4070 Ti SUPER con 16 GB de memoria de vídeo, en un PC con 64 GB de RAM. El modelo de vídeo es
 mayor que la memoria de esa tarjeta, así que ComfyUI guarda una parte en la RAM del PC. Las tarjetas más pequeñas
-deberían poder con él, pero cuenta con un renderizado mucho más lento.
+también pueden con él, pero mucho más despacio: un usuario ha hecho vídeos de canciones completas en una RTX 4060 con
+8 GB, en un PC con 32 GB de RAM. Como orientación, un vídeo para una canción de 3 minutos tarda unos 30 a 40 minutos
+en la tarjeta de 16 GB, mientras que la de 8 GB tardó unos 30 minutos por cada minuto de canción.
 
 El modelo de vídeo, LTX-2.5 de Lightricks, es una descarga opcional de 40 GB que añade el instalador: marca
 **Music videos (LTX-2.5)** en Windows, elígelo en `yeufonic setup` en Linux o ejecuta

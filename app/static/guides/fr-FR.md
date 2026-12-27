@@ -1471,7 +1471,8 @@ se passe sur votre propre PC.
 
 - **Une carte graphique NVIDIA.** Testé sur une carte avec 16 Go de mémoire vidéo, dans un PC avec 64 Go de RAM. Le
   modèle vidéo est plus gros que la mémoire de la carte, une partie attend donc dans la RAM du PC. Des cartes plus
-  petites devraient y arriver, mais attendez-vous à ce que ce soit beaucoup plus lent.
+  petites y arrivent aussi, mais bien plus lentement : un utilisateur a fait des clips de chansons entières sur une
+  RTX 4060 avec 8 Go, dans un PC avec 32 Go de RAM.
 - **Le moteur ComfyUI**, sous Windows, Linux ou Docker. Les clips ne fonctionnent pas sur un Mac ni avec yue2.cpp.
 - **Environ 60 Go d’espace disque libre :** 40 Go pour le modèle vidéo, le reste pour les vidéos.
 - **De quoi écrire et dessiner.** L’histoire est écrite par le modèle de brouillons de paroles (Gemma) ou un LLM

@@ -1459,8 +1459,9 @@ a música, então comece quando não precisar do computador por um tempo. Tudo r
 ### Do que você precisa para os clipes {#what-you-need-for-music-videos}
 
 - **Uma placa de vídeo NVIDIA.** Testado em uma placa com 16 GB de memória de vídeo, em um PC com 64 GB de RAM. O
-  modelo de vídeo é maior que a memória da placa, então parte dele espera na RAM do PC. Placas menores devem
-  conseguir, mas espere que seja bem mais lento.
+  modelo de vídeo é maior que a memória da placa, então parte dele espera na RAM do PC. Placas menores também
+  conseguem, mas bem mais devagar: um usuário fez vídeos de músicas inteiras em uma RTX 4060 com 8 GB, em um PC com 32
+  GB de RAM.
 - **O motor ComfyUI**, no Windows, Linux ou Docker. Clipes não funcionam em um Mac nem com o yue2.cpp.
 - **Cerca de 60 GB livres no disco:** 40 GB para o modelo de vídeo e o resto para os vídeos.
 - **Algo para escrever e desenhar.** A história é escrita pelo modelo de rascunhos de letra (Gemma) ou por um LLM

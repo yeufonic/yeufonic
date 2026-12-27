@@ -309,7 +309,7 @@ Jam 用來嘗試一首已有歌曲的其他版本，而不停下音樂。從一�
 
 把一個版本變成音樂影片。說明由誰來唱，選擇一種風格，應用程式就會為歌曲寫一個故事，繪製其中的場景，並逐個鏡頭拍攝，歌手的嘴唇跟隨歌詞。你可以閱讀故事，在拍攝之前檢視每個場景，也可以只重做某一個鏡頭而不動其他部分。範例見 [yeufonic.com/videos](https://yeufonic.com/videos/) 和 [YouTube](https://www.youtube.com/playlist?list=PLFbuXKGrUf8M)。
 
-它需要 ComfyUI 引擎和 NVIDIA 顯示卡，可在 Windows、Linux 或 Docker 上使用，並需要大約 60 GB 的可用磁碟空間。已在配備 16 GB 顯示記憶體的 RTX 4070 Ti SUPER 和 64 GB 記憶體的電腦上測試。影片模型比那張顯示卡的記憶體大，因此 ComfyUI 會把一部分放在電腦記憶體中。更小的顯示卡應該也能執行，但算繪會慢得多。
+它需要 ComfyUI 引擎和 NVIDIA 顯示卡，可在 Windows、Linux 或 Docker 上使用，並需要大約 60 GB 的可用磁碟空間。已在配備 16 GB 顯示記憶體的 RTX 4070 Ti SUPER 和 64 GB 記憶體的電腦上測試。影片模型比那張顯示卡的記憶體大，因此 ComfyUI 會把一部分放在電腦記憶體中。更小的顯示卡也能執行，但會慢得多：有使用者在配備 8 GB 顯示記憶體的 RTX 4060 和 32 GB 記憶體的電腦上製作了整首歌的影片。
 
 影片模型是 Lightricks 的 LTX-2.5，可選下載，共 40 GB，由安裝程式加入：在 Windows 上勾選 **Music videos (LTX-2.5)**，在 Linux 上於 `yeufonic setup` 中選擇它，使用 Docker 則執行 `sh scripts/fetch-models.sh --videos`。指南逐步說明了這個過程，並帶你做出第一支影片：[音樂影片](app/static/guides/zh-TW.md#%E9%9F%B3%E6%A8%82%E5%BD%B1%E7%89%87-music-videos)。
 

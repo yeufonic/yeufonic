@@ -1102,7 +1102,7 @@ Yeufonic 可以為一個版本製作音樂影片。歌手隨著歌詞張口演�
 
 ### 製作音樂影片需要什麼 {#what-you-need-for-music-videos}
 
-- <strong>一張 NVIDIA 顯示卡。</strong>已在 16 GB 顯示記憶體的顯示卡和 64 GB 記憶體的電腦上測試。影片模型比顯示卡的顯示記憶體大，因此一部分會放在電腦記憶體中等待。更小的顯示卡應該也能執行，但會慢得多。
+- <strong>一張 NVIDIA 顯示卡。</strong>已在 16 GB 顯示記憶體的顯示卡和 64 GB 記憶體的電腦上測試。影片模型比顯示卡的顯示記憶體大，因此一部分會放在電腦記憶體中等待。更小的顯示卡也能執行，但會慢得多：有使用者在配備 8 GB 顯示記憶體的 RTX 4060 和 32 GB 記憶體的電腦上製作了整首歌的影片。
 - <strong>ComfyUI 引擎，</strong>可在 Windows、Linux 或 Docker 上使用。音樂影片不能在 Mac 上或用 yue2.cpp 製作。
 - <strong>大約 60 GB 的可用磁碟空間：</strong>影片模型佔 40 GB，其餘留給影片。
 - <strong>用來寫作和繪圖的模型。</strong>故事由歌詞草稿模型（Gemma）或外部 LLM 撰寫，歌手和場景由 FLUX.2 klein 或外部圖片模型繪製：參見[每個版本的一張圖片](#a-picture-for-each-take)。沒有它們也能製作影片，但影片會跟隨版本的圖片，沒有自己的故事。
