@@ -317,3 +317,59 @@ def test_the_time_signature_is_free_while_the_head_is_still_held_or_when_not_ask
     t = harmony.HarmonyTracker(METER_VOCAB, "root", 0.0, hook_head='X:1\nT:\nM:3/4\n')
     t.feed([METER_VOCAB.index('X:1\nT:\nM:3/4\n')])
     assert t.meter_bias(Logits(len(METER_VOCAB))) is None
+
+
+# --------------------------------------------------------------- the guard
+GUARD_VOCAB = ['X:1\nM:4/4\nK:C\n', '% verse\n', 'V: Vocal\n', 'V: Ins\n', '"C"', 'c4', "c''4", 'C,4', 'G,4', '|\n', 'M:9/8\n', '"', 'F#', '#', 'm"',
+               "'"]
+
+
+def guarded(harmony, text, voice="Vocal", guard=8.0):
+    t = harmony.HarmonyTracker(GUARD_VOCAB, "root", 0.0, guard=guard, guard_voice=voice)
+    t.feed([GUARD_VOCAB.index(piece) for piece in text])
+    found = t.bias(Logits(len(GUARD_VOCAB)))
+    return {GUARD_VOCAB[i]: v for i, v in zip(*found)} if found else {}
+
+
+def test_the_guard_holds_the_time_signature_once_the_song_is_under_way(harmony):
+    opening = ['X:1\nM:4/4\nK:C\n', '% verse\n', 'V: Vocal\n']
+    assert 'M:9/8\n' not in guarded(harmony, opening), "the opening may set one"
+    assert guarded(harmony, [*opening, '"C"', 'c4', '|\n'])['M:9/8\n'] == 8.0
+
+
+def test_the_guard_costs_a_melody_only_past_two_octaves_and_below_a_low_g(harmony):
+    sung = ['X:1\nM:4/4\nK:C\n', '% verse\n', 'V: Vocal\n', '"C"', 'c4', '|\n']
+    taken = guarded(harmony, sung)
+    assert 'c4' not in taken and "c''4" not in taken and 'G,4' not in taken      # two octaves up, and the low G: free
+    assert taken['C,4'] == 7.0                                                  # seven semitones under the G
+    assert guarded(harmony, [*sung[:-1], "c''4", '|\n'])['G,4'] == 17.0           # C6 down to G3: 41 semitones, 17 over
+
+
+def test_the_guard_watches_the_melody_voice_only(harmony):
+    ins = ['X:1\nM:4/4\nK:C\n', '% verse\n', 'V: Ins\n', 'c4', '|\n']
+    assert 'C,4' not in guarded(harmony, ins)
+    assert 'C,4' not in guarded(harmony, ins, voice="Ins"), "an instrument may play low"
+
+
+def test_the_guard_holds_back_a_double_sharp(harmony):
+    assert guarded(harmony, ['X:1\nM:4/4\nK:C\n', 'V: Vocal\n', '"', 'F#']) == {'#': 8.0}
+
+
+def test_no_guard_leaves_the_planner_alone(harmony):
+    assert harmony.HarmonyTracker(GUARD_VOCAB, "root", 0.0).active is False
+    assert harmony.HarmonyTracker(GUARD_VOCAB, "root", 0.0, guard=6.0).active is True
+
+
+def test_the_guard_ends_a_plan_that_goes_on_in_silence(harmony, monkeypatch):
+    monkeypatch.setattr(harmony.yue2, "ABC_END", 99, raising=False)
+    vocab = ['% outro\n', 'V: Vocal\n', 'V: Ins\n', 'Z4|\n', '"C"', 'c4|\n']
+    def ending(lines, **options):
+        t = harmony.HarmonyTracker(vocab, "root", 0.0, guard=6.0, **options)
+        t.feed([vocab.index(piece) for piece in lines])
+        found = t.guard_bias(Logits(len(vocab)))
+        return bool(found) and found[0] == [99] and found[1][0] < 0
+    silence = ['V: Vocal\n', 'Z4|\n', 'V: Ins\n', 'Z4|\n']
+    assert not ending(['% outro\n', *silence * 3])
+    assert ending(['% outro\n', *silence * 4])
+    assert not ending(['% outro\n', *silence * 4, 'V: Ins\n', 'c4|\n']), "it plays again"
+    assert not ending(['% outro\n', *silence * 4], sections=["outro", "chorus"]), "a section is still to come"

@@ -5620,8 +5620,17 @@ function instPlanned() {
 /* An instrumental open with its plan, with Harmony or Plan variety changed from what that plan was written with: they
    steer the planner only, so Render this score would play the same plan; the main button writes a new one instead. */
 function planSettingsChanged() {
-  if (!instPlanned()) { return false; }
-  var take = editorTake();
+  return instPlanned() && planSettingsDiffer(editorTake());
+}
+
+/* The same for a song open with its plan: writing a new one leads, and Render this score steps back to the score's
+   own row, since it would sing the same tune whatever Harmony and Plan variety say. */
+function songSettingsChanged() {
+  var take = State.mode === 'song' && !noScore() && takeIdInEditor() ? editorTake() : null;
+  return Boolean(take && take.kind === 'song' && take.abc && take.abc.trim()) && planSettingsDiffer(take);
+}
+
+function planSettingsDiffer(take) {
   if (!take) { return false; }
   var harmony = take.harmony !== null && take.harmony !== undefined && Number(take.harmony) !== harmonyStep();
   var variety = Boolean(take.variety) && $('variety') && take.variety !== $('variety').value;
@@ -9365,6 +9374,8 @@ function paintFootRender() {
   // Changed words have Sing with new words, no score Sing with no score, and a Jam pass Render this score, as the main button.
   var show = Boolean((rendered || unrendered) && take.abc && take.abc.trim() &&
     !noScore() && !wordsChanged() && !jamPassInEditor());
+  var replan = show && songSettingsChanged();
+  show = show && !replan;
   btn.classList.toggle('hidden', !show);
   btn.title = rendered
     ? t('Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.')
@@ -9373,7 +9384,7 @@ function paintFootRender() {
   // has a tune already: a new one, in a new take.
   if (btn.parentNode) { btn.parentNode.classList.toggle('foot-rerender', show); }
   var plan = $('create-song');
-  if (plan && show) {
+  if (plan && (show || replan)) {
     plan.textContent = t('Write new score plan');
     plan.title = t('Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.');
   } else if (plan && plan.textContent === t('Write new score plan')) {
@@ -15158,7 +15169,8 @@ function selectTake(take) {
   // The take already on show, with words typed over it: leave the form as it is. Play,
   // Score and the other buttons on a card select their take first, and reloading it
   // here threw the edit away in favour of words that were already there.
-  if (take.id === selectedTakeId() && formIsDraft()) {
+  // The same for Harmony and Plan variety, set for the next plan.
+  if (take.id === selectedTakeId() && (formIsDraft() || songSettingsChanged())) {
     paintTakeHighlights();
     activateTakeRecording(take);
     return;
@@ -19650,8 +19662,8 @@ function wire() {
   $('style').addEventListener('input', paintVocals);
   $('harmony').addEventListener('input', paintHarmony);
   // Harmony and Plan variety decide whether an open instrumental's main button renders its plan or writes a new one.
-  $('harmony').addEventListener('input', function () { if (State.mode === 'inst') { paintInstSource(); } });
-  if ($('variety')) { $('variety').addEventListener('change', function () { if (State.mode === 'inst') { paintInstSource(); } }); }
+  $('harmony').addEventListener('input', function () { if (State.mode === 'inst') { paintInstSource(); } else { setScoreActions(); } });
+  if ($('variety')) { $('variety').addEventListener('change', function () { if (State.mode === 'inst') { paintInstSource(); } else { setScoreActions(); } }); }
 
   $('browse').addEventListener('click', function () { $('file').click(); });
   $('file').addEventListener('change', function (event) { uploadFile(event.target.files[0]); });

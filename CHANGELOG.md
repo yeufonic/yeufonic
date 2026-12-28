@@ -39,6 +39,8 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Lively, Bold, Quirky and Wild plans come out singable far more often.** They could change time signature between sections or send the vocal across several octaves, and were then turned away as unreadable, more often the further Harmony was set. The planner is now held back from both, and from very low vocal notes. A plan that has finished but goes on in empty bars is ended there, where one could run to an hour and be turned away. Quirky and Wild are a little milder than they were. With Docker, rebuild the engine to get this: `docker compose up -d --build`.
+- **Changing Harmony or Plan variety on an open song now leads to a new plan.** They only affect how a score is written, but **Render this score** stayed the main button and sang the same tune again. **Write new score plan** now takes its place while they differ from the take's own, and clicking the take's card again no longer puts them back.
 - **A song plan that sings almost none of its words is written again.** The planner could write nearly the whole song for the instruments, with a line or two sung, and it was rendered as it stood. Such a plan is now written once more, and if the second is no better the take says so instead of rendering.
 - **Follow this structure exactly** takes a solo on a line of its own, such as `[guitar solo]`, as an interlude. It was left out of the plan before.
 

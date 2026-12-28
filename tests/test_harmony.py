@@ -54,3 +54,16 @@ def test_replan_can_change_harmony_or_keep_it(client, monkeypatch):
     assert client.post(f"/api/takes/{take['id']}/replan").status_code == 200   # no body keeps both
     row = one("SELECT harmony, variety FROM takes WHERE id = ?", (take["id"],))
     assert (row["harmony"], row["variety"]) == (4, "calm")
+
+
+def test_the_guard_is_on_past_the_planner_as_it_comes(monkeypatch):
+    def node(**take):
+        return jobs.build_plan_graph({"checkpoint": "ck", "style": "s", "lyrics": "l", "seed": 1, **take})["2"]
+    monkeypatch.setattr(jobs.ENGINE, "options", {"harmony": True, "guard": True}, raising=False)
+    assert node(harmony=0, variety="normal")["class_type"] == "YuE2GenerateABC"
+    for take in ({"harmony": 1, "variety": "normal"}, {"harmony": 0, "variety": "lively"}, {"harmony": 4, "variety": "wild"}):
+        assert node(**take)["inputs"]["guard"] == jobs.PLAN_GUARD and node(**take)["inputs"]["guard_voice"] == "Vocal"
+    assert node(harmony=2, variety="bold", kind="instrumental")["inputs"]["guard_voice"] == "Ins"
+    monkeypatch.setattr(jobs.ENGINE, "options", {"harmony": True}, raising=False)      # an engine from before it
+    assert "guard" not in node(harmony=2, variety="bold")["inputs"]
+    assert node(harmony=0, variety="bold")["class_type"] == "YuE2GenerateABC"

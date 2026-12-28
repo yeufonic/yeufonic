@@ -927,8 +927,11 @@ Docker keeps its own images and build cache outside the project, so the Storage 
   plans alone (8 per step, two invented songs):
   - **Calm to bold:** the chord vocabulary grows about threefold while the melody stays within two
     octaves.
-  - **At a penalty of 1.08** (*quirky* and *wild*): the melody spans up to five octaves and jumps
-    register between sections. *Wild* changes key about twice a song.
+  - **At a penalty of 1.08** the melody spans up to five octaves and jumps register between sections, so *quirky*
+    and *wild* stay below it.
+  - **A guard keeps the freer steps singable:** the engine's planner node takes a little from a change of time
+    signature once the song is under way, a vocal line more than two octaves wide or very low, and double sharps and
+    flats. It does nothing to a plan with none of those.
   - **Too much breaks the score:** the voice headers are tokens too. An older *wild* (temperature
     1.25, penalty 1.18) broke 6 of 6 test plans.
 

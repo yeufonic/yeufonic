@@ -39,8 +39,12 @@ section or the end.  The planner writes everything else, with the hook in what i
 the rest of the song follows on from it.  The text is held as the planner's own: the tokens that spell it,
 the longest favoured, so it reads as the planner would have written it.
 
+A guard keeps a freer plan singable.  At higher temperatures and penalties the planner changes the time signature
+between sections, jumps the melody octaves up and down and writes double sharps; the guard takes a few logits from
+each, and does nothing to a plan that does none of them.
+
 The node wraps comfy.text_encoders.yue2.distribution for the length of one
-generation and restores it afterwards.  With strength 0 and no bonus, its output is
+generation and restores it afterwards.  With strength 0, no bonus and no guard, its output is
 identical to the stock YuE2 Generate ABC node.
 """
 import collections
@@ -61,7 +65,24 @@ SECTION_LINE = re.compile(r"^%\s*([A-Za-z][\w -]*?)\s*$")
 KEY_LINE = re.compile(r"^K:\s*([A-G][#b]?)(m?)", re.M)
 MAJOR_STEPS = {0, 2, 4, 5, 7, 9, 11}
 MINOR_STEPS = {0, 2, 3, 5, 7, 8, 10}
+VOICE_LINE = re.compile(r"^V:\s*(\S+)")
+MELODY_NOTE = re.compile(r"([A-Ga-g])([,']*)")
+NOTE_MARKS = re.compile(r"[A-Ga-g,']")
+NOT_MELODY = re.compile(r'"[^"]*"|\[[A-Za-z]:[^\]]*\]|![^!]*!')
+DOUBLED = re.compile(r"[A-G](?:##|bb)")
+GUARD_RANGE = 24        # semitones a melody may span before the guard costs anything
+SILENT_LINES = 8        # lines of bare rests in a row (both voices, no chords) after which a plan with nothing left ends
+REST_LINE = re.compile(r"^(?:[Zz]\d*\|?)+(?:V:.*)?$")
+GUARD_LOWEST = -5       # and the lowest note it may sing before that does: the G below middle C, in pitches()
 _VOCAB = {}
+
+
+def pitches(line):
+    """The notes of a line of melody, in semitones, near enough for its range (accidentals are not read)."""
+    if HEADER.match(line) or line.startswith("%"):
+        return []
+    return [NOTE[n.upper()] + 12 * (n.islower() + marks.count("'") - marks.count(","))
+            for n, marks in MELODY_NOTE.findall(NOT_MELODY.sub(" ", line))]
 
 
 def root_of(text):
@@ -108,7 +129,14 @@ def walk(text, line, partial):
 class HarmonyTracker:
     def __init__(self, vocab, mode="root", strength=0.0, window=16, hold_limit=8,
                  outside_bonus=0.0, outside_limit=0.25, candidates=64, section_strength=0.0, section_open=4,
-                 sections=None, hook_head="", hook_body="", hook_section="", hold_meter=False):
+                 sections=None, hook_head="", hook_body="", hook_section="", hold_meter=False, guard=0.0, guard_voice="Vocal"):
+        # The guard: logits taken from what makes a plan unsingable (guard_bias).
+        self.guard = float(guard)
+        self.guard_voice = guard_voice
+        self.voice = None                  # the voice being written
+        self.silent = 0                    # lines of bare rests in a row
+        self.under_way = False             # a line of music is written: the opening has set its time signature
+        self.low = self.high = None        # the melody's lowest and highest notes so far, in semitones
         self.vocab = vocab
         self.mode = mode
         self.strength = strength
@@ -153,7 +181,7 @@ class HarmonyTracker:
 
     @property
     def active(self):
-        return self.chord_active or bool(self.wanted) or bool(self.holding or self.hook_body) or self.hold_meter
+        return self.chord_active or bool(self.wanted) or bool(self.holding or self.hook_body) or self.hold_meter or self.guard > 0
 
     # ------------------------------------------------------------- following
     def identity(self, symbol):
@@ -170,6 +198,8 @@ class HarmonyTracker:
                     self.scale = {(root_of(key.group(1)) + s) % 12 for s in steps}
             self.follow_hook(text)
             self.follow_sections(text)
+            if self.guard:
+                self.follow_melody(text)
             self.line, self.partial, done = walk(text, self.line, self.partial)
             for symbol in done:
                 root = root_of(symbol)
@@ -308,7 +338,7 @@ class HarmonyTracker:
             return hook
         parts = [part for part in (self.chord_bias(logits) if self.chord_active else None,
                                    self.follow_bias(logits) if self.wanted else None,
-                                   self.meter_bias(logits)) if part]
+                                   self.meter_bias(logits), self.guard_bias(logits)) if part]
         if len(parts) <= 1:
             return parts[0] if parts else None
         merged = {}
@@ -320,12 +350,61 @@ class HarmonyTracker:
     def meter_bias(self, logits):
         """Hold the time signature: at the start of a line no token may begin an M: line, and none may open an
         inline [M: anywhere.  No line of the body starts with an M otherwise (notes are A to G)."""
-        if not self.hold_meter or self.holding:
+        cost = METER_BAN if self.hold_meter else self.guard if self.under_way else 0.0
+        if not cost or self.holding:
             return None
         top = logits[0, :yue2.EOD].topk(self.candidates).indices.tolist()
         banned = [t for t in top if "[M" in self.vocab[t]
                   or (self.vocab[t].startswith("M") and (self.line == "" or self.line.endswith("[")))]
-        return (banned, [METER_BAN] * len(banned)) if banned else None
+        return (banned, [cost] * len(banned)) if banned else None
+
+    def follow_melody(self, text):
+        """Keep the range of the melody's voice, a finished line at a time."""
+        line = self.line
+        for ch in text:
+            if ch != "\n":
+                line += ch
+                continue
+            named = VOICE_LINE.match(line)
+            if named:
+                self.voice = named.group(1)
+            else:
+                self.under_way = self.under_way or "|" in line
+                self.silent = self.silent + 1 if REST_LINE.match(line) else 0
+            if not named and self.voice == self.guard_voice:
+                notes = pitches(line)
+                if notes:
+                    self.low = min(notes if self.low is None else [self.low, *notes])
+                    self.high = max(notes if self.high is None else [self.high, *notes])
+            line = ""
+
+    def guard_bias(self, logits):
+        """The end, for a plan that has written every section and goes on in silence: an outro could run to an hour of empty
+        bars.  And two pulls that leave an ordinary plan alone.  A melody pays for each semitone past
+        GUARD_RANGE wide and each below GUARD_LOWEST (a sung one only), and a chord root pays for a double sharp or flat."""
+        if not self.guard or self.holding:
+            return None
+        end = getattr(yue2, "ABC_END", None)
+        if end is not None and self.line == "" and self.silent >= SILENT_LINES and self.section_count >= len(self.wanted):
+            return [end], [-HOOK_BOOST]
+        found = {}
+        if self.partial is not None:
+            for t in logits[0, :yue2.EOD].topk(self.candidates).indices.tolist():
+                if DOUBLED.search(self.partial + self.vocab[t].split('"')[0]) and not DOUBLED.search(self.partial):
+                    found[t] = self.guard
+        elif self.voice == self.guard_voice and not self.line.startswith("%") and not HEADER.match(self.line):
+            for t in logits[0, :yue2.EOD].topk(self.candidates).indices.tolist():
+                text = self.vocab[t].split("\n")[0].split('"')[0]
+                if not NOTE_MARKS.search(text):
+                    continue
+                notes = pitches(self.line + text)
+                if notes:
+                    seen = notes + ([] if self.low is None else [self.low, self.high])
+                    over = max(seen) - min(seen) - GUARD_RANGE
+                    under = GUARD_LOWEST - min(notes) if self.guard_voice == "Vocal" else 0
+                    if over > 0 or under > 0:
+                        found[t] = (max(over, 0) + max(under, 0)) * self.guard / 8
+        return (list(found), list(found.values())) if found else None
 
     def tokens_spelling(self, remaining):
         """Every token that could be the next piece of the text `remaining`, computed once for each."""
@@ -500,19 +579,22 @@ class YuE2GenerateABCHarmony:
             "hook_section": ("STRING", {"default": "", "tooltip": "The section the hook fills, as the plan names it (chorus, verse). Empty is off."}),
             "hold_meter": ("BOOLEAN", {"default": False,
                                        "tooltip": "Keep the time signature the header sets: no M: line or inline [M: after it."}),
+            "guard": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 50.0, "step": 0.5,
+                                "tooltip": "Logits taken from a change of time signature after the opening, a melody over two octaves wide or sung very low, and double sharps or flats. 0 is off."}),
+            "guard_voice": ("STRING", {"default": "Vocal", "tooltip": "The voice whose range is guarded: Vocal, or Ins for an instrumental."}),
         }}
 
     def execute(self, clip, style, lyrics, seed, mode, max_abc_tokens, temperature, top_p, top_k, repetition_penalty,
                 penalty_window, chord_identity, chord_strength, chord_window, hold_limit, outside_bonus, outside_limit,
                 section_strength=0.0, section_open=4, follow_sections="", hook_head="", hook_body="", hook_section="",
-                hold_meter=False):
+                hold_meter=False, guard=0.0, guard_voice="Vocal"):
         tokens = clip.tokenize(style, lyrics=lyrics, cot=mode, seed=seed, max_tokens=max_abc_tokens, penalty_window=penalty_window)
         tracker = HarmonyTracker(vocabulary(clip), chord_identity, chord_strength, chord_window, hold_limit,
                                  outside_bonus, outside_limit, candidates=max(64, top_k),
                                  section_strength=section_strength, section_open=section_open,
                                  sections=[part for part in str(follow_sections or "").split(",") if part.strip()],
                                  hook_head=hook_head, hook_body=hook_body, hook_section=hook_section,
-                                 hold_meter=hold_meter)
+                                 guard=guard, guard_voice=guard_voice, hold_meter=hold_meter)
         generate = lambda: clip.generate(tokens, max_length=max_abc_tokens, temperature=temperature, top_p=top_p,
                                          top_k=top_k, repetition_penalty=repetition_penalty, seed=seed)
         if tracker.active:

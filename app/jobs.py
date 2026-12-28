@@ -102,8 +102,8 @@ PLAN_VARIETY = {
     "normal": {"temperature": 0.7, "repetition_penalty": 1.005},
     "lively": {"temperature": 0.85, "repetition_penalty": 1.02},
     "bold": {"temperature": 1.0, "repetition_penalty": 1.03},
-    "quirky": {"temperature": 1.0, "repetition_penalty": 1.08},
-    "wild": {"temperature": 1.15, "repetition_penalty": 1.08},
+    "quirky": {"temperature": 1.0, "repetition_penalty": 1.05},
+    "wild": {"temperature": 1.15, "repetition_penalty": 1.04},
 }
 
 
@@ -124,6 +124,9 @@ NO_SCORE = "off"
 HARMONY_NODE = "YuE2GenerateABCHarmony"
 METERS = ("4/4", "2/4", "3/4", "6/8")   # what a plan can be held to (Advanced → Time signature); 5/4, 7/4, 9/8, 12/8 never held
 HARMONY_STEPS = ["Familiar", "Varied", "Colourful", "Adventurous", "Outside"]
+# What the node's guard takes from a change of time signature, a melody over two octaves wide or very low, and double
+# accidentals.  Without it, lively and beyond wrote plans turned away as unreadable, more often the further Harmony was set.
+PLAN_GUARD = 6.0
 HARMONY_OFF = {"chord_identity": "root", "chord_strength": 0.0, "chord_window": 16, "hold_limit": 8,
                "outside_bonus": 0.0, "outside_limit": 0.25, "section_strength": 0.0, "section_open": 4}
 # From Colourful up, a section may not open the way the one before it did (see the node).
@@ -404,9 +407,15 @@ def build_plan_graph(take: dict) -> dict:
     # A time signature asked for (Advanced → Time): the score is made to open with its M: line, which the planner
     # then keeps to.  It knows 4/4, 3/4 and 6/8 well enough for that; a recorded tune brings a header of its own.
     meter = take.get("target_meter") if take.get("target_meter") in METERS else None
-    if step in HARMONY or hold_limit != 8 or outside_bonus != 0.0 or sections or follow or hook or meter:
+    # Off for the planner as it comes: calm or normal, with Harmony at Familiar.  An engine whose node has none goes without.
+    guard = bool((getattr(ENGINE, "options", None) or {}).get("guard")) and (
+        step in HARMONY or variety["temperature"] > PLAN_VARIETY["normal"]["temperature"])
+    if guard or step in HARMONY or hold_limit != 8 or outside_bonus != 0.0 or sections or follow or hook or meter:
         graph["2"]["class_type"] = HARMONY_NODE
         node.update({**HARMONY_OFF, **HARMONY.get(step, {})})
+        if guard:
+            node["guard"] = PLAN_GUARD
+            node["guard_voice"] = "Ins" if take.get("kind") == "instrumental" else "Vocal"
         if sections is not None:
             node["section_strength"] = SECTION_STRENGTH if sections else 0.0
         if follow:
