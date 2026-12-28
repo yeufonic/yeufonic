@@ -949,8 +949,10 @@ Docker hält seine eigenen Images und seinen Build-Cache außerhalb des Projekts
   Plänen allein (8 pro Stufe, zwei erfundene Songs):
   - **Von ruhig bis kühn:** der Akkordwortschatz wächst etwa auf das Dreifache, während die Melodie innerhalb von zwei
     Oktaven bleibt.
-  - **Bei einer Strafe von 1,08** (*verschroben* und *wild*): die Melodie umspannt bis zu fünf Oktaven und springt
-    zwischen Abschnitten die Lage. *Wild* wechselt etwa zweimal pro Song die Tonart.
+  - **Bei einer Strafe von 1,08** umspannt die Melodie bis zu fünf Oktaven und springt zwischen Abschnitten die
+    Lage, deshalb bleiben *verschroben* und *wild* darunter.
+  - **Eine Bremse hält die freieren Stufen singbar** (mit ComfyUI): der Planer schreibt seltener einen Taktwechsel mitten im
+    Song, eine Gesangslinie von mehr als zwei Oktaven oder in sehr tiefer Lage und doppelte Vorzeichen.
   - **Zu viel bricht die Partitur:** die Stimmköpfe sind auch Tokens. Ein älteres *wild* (Temperature
     1,25, Strafe 1,18) brach 6 von 6 Testplänen.
 

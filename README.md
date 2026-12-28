@@ -929,7 +929,7 @@ Docker keeps its own images and build cache outside the project, so the Storage 
     octaves.
   - **At a penalty of 1.08** the melody spans up to five octaves and jumps register between sections, so *quirky*
     and *wild* stay below it.
-  - **A guard keeps the freer steps singable:** the engine's planner node takes a little from a change of time
+  - **A guard keeps the freer steps singable** (with ComfyUI): the engine's planner node takes a little from a change of time
     signature once the song is under way, a vocal line more than two octaves wide or very low, and double sharps and
     flats. It does nothing to a plan with none of those.
   - **Too much breaks the score:** the voice headers are tokens too. An older *wild* (temperature

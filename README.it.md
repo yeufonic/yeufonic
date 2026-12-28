@@ -947,8 +947,10 @@ Docker tiene le sue immagini e la sua cache di build fuori dal progetto, quindi 
   soli piani (8 per livello, due canzoni inventate):
   - **Da calma ad audace:** il vocabolario degli accordi cresce di circa tre volte mentre la melodia resta entro due
     ottave.
-  - **Con una penalità di 1,08** (*stravagante* e *selvaggia*): la melodia arriva a coprire cinque ottave e salta
-    di registro tra le sezioni. *Selvaggia* cambia tonalità circa due volte per canzone.
+  - **Con una penalità di 1,08** la melodia arriva a coprire cinque ottave e salta di registro tra le sezioni,
+    perciò *stravagante* e *selvaggia* restano al di sotto.
+  - **Un freno mantiene cantabili i livelli più liberi** (con ComfyUI): il pianificatore scrive meno spesso un cambio di
+    tempo a metà canzone, una voce di oltre due ottave o molto bassa, e doppie alterazioni.
   - **Troppa rompe la partitura:** anche le intestazioni delle voci sono token. Una vecchia *selvaggia* (temperature
     1,25, penalità 1,18) ha rotto 6 piani di prova su 6.
 

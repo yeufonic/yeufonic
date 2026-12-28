@@ -37,9 +37,9 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.1.1 (2026-12-28)
 
-- **Lively, Bold, Quirky and Wild plans now more musical.** They could change time signature between sections or send the vocal across several octaves, and were then turned away as unreadable, more often the further Harmony was set. The planner is now held back from both, and from very low vocal notes. A plan that has finished but goes on in empty bars is ended there, where one could run to an hour and be turned away. Quirky and Wild are a little milder than they were. With Docker, rebuild the engine to get this: `docker compose up -d --build`.
+- **Lively, Bold, Quirky and Wild plans now more musical.** They could change time signature between sections or send the vocal across several octaves, and were then turned away as unreadable, more often the further Harmony was set. With the ComfyUI engine, the planner is now held back from both, and from very low vocal notes. A plan that has finished but goes on in empty bars is ended there, where one could run to an hour and be turned away. Quirky and Wild are a little milder than they were. With Docker, rebuild the engine to get this: `docker compose up -d --build`.
 - **Changing Harmony or Plan variety on an open song now leads to a new plan.** They only affect how a score is written, but **Render this score** stayed the main button and sang the same tune again. **Write new score plan** now takes its place while they differ from the take's own, and clicking the take's card again no longer puts them back.
 - **Sync to audio** no longer stays missing from the karaoke visualizer and the editor for a take that was on show while it was being made.
 - **A song plan that sings almost none of its words is written again.** The planner could write nearly the whole song for the instruments, with a line or two sung, and it was rendered as it stood. Such a plan is now written once more, and if the second is no better the take says so instead of rendering.

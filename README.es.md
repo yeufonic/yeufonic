@@ -949,8 +949,10 @@ Docker guarda sus propias imágenes y su caché de compilación fuera del proyec
   en planes (8 por paso, dos canciones inventadas):
   - **De calma a audaz:** el vocabulario de acordes crece unas tres veces mientras la melodía se queda dentro de dos
     octavas.
-  - **Con una penalización de 1,08** (*rara* y *salvaje*): la melodía abarca hasta cinco octavas y salta de
-    registro entre secciones. *Salvaje* cambia de tonalidad unas dos veces por canción.
+  - **Con una penalización de 1,08** la melodía abarca hasta cinco octavas y salta de registro entre secciones,
+    así que *rara* y *salvaje* se quedan por debajo.
+  - **Un freno mantiene cantables los ajustes más libres** (con ComfyUI): el planificador escribe con menos frecuencia un
+    cambio de compás a mitad de canción, una voz de más de dos octavas o muy grave, y dobles alteraciones.
   - **Demasiada rompe la partitura:** las cabeceras de voz también son tokens. Una *salvaje* anterior (temperatura
     1,25, penalización 1,18) rompió 6 de 6 planes de prueba.
 

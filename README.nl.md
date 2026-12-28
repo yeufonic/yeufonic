@@ -948,8 +948,10 @@ Docker houdt zijn eigen images en buildcache buiten het project, dus het venster
   alleen plannen (8 per stap, twee verzonnen nummers):
   - **Van kalm tot gedurfd:** de akkoordenwoordenschat groeit ongeveer drievoudig terwijl de melodie binnen twee
     octaven blijft.
-  - **Bij een straf van 1,08** (*quirky* en *wild*): de melodie beslaat tot vijf octaven en springt van
-    register tussen delen. *Wild* wisselt ongeveer twee keer per nummer van toonsoort.
+  - **Bij een straf van 1,08** beslaat de melodie tot vijf octaven en springt ze van register tussen delen,
+    daarom blijven *quirky* en *wild* daaronder.
+  - **Een rem houdt de vrijere standen zingbaar** (met ComfyUI): de planner schrijft minder vaak een maatwisseling midden in
+    het nummer, een zanglijn van meer dan twee octaven of heel laag, en dubbele kruisen en mollen.
   - **Te veel breekt de partituur:** de stemkoppen zijn ook tokens. Een oudere *wild* (temperatuur
     1,25, straf 1,18) brak 6 van de 6 testplannen.
 

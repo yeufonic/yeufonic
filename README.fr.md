@@ -948,8 +948,10 @@ Docker garde ses propres images et son cache de construction hors du projet, don
   des plans seuls (8 par cran, deux chansons inventées) :
   - **De calme à audacieux :** le vocabulaire d’accords est environ multiplié par trois tandis que la mélodie reste dans deux
     octaves.
-  - **Avec une pénalité de 1,08** (*quirky* et *wild*) : la mélodie s’étend jusqu’à cinq octaves et saute de
-    registre entre les sections. *Wild* change de tonalité environ deux fois par chanson.
+  - **Avec une pénalité de 1,08**, la mélodie s’étend jusqu’à cinq octaves et saute de registre entre les
+    sections ; *quirky* et *wild* restent donc en dessous.
+  - **Un garde-fou garde les réglages plus libres chantables** (avec ComfyUI) : le planificateur écrit moins souvent un
+    changement de mesure en cours de chanson, une voix de plus de deux octaves ou très grave, et des doubles altérations.
   - **Trop casse la partition :** les en-têtes de voix sont aussi des tokens. Un ancien *wild* (température
     1,25, pénalité 1,18) a cassé 6 plans de test sur 6.
 

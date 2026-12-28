@@ -947,8 +947,10 @@ O Docker guarda as próprias imagens e o cache de build fora do projeto, então 
   em planos (8 por etapa, duas músicas inventadas):
   - **De calma a ousada:** o vocabulário de acordes cresce cerca de três vezes, enquanto a melodia fica dentro de duas
     oitavas.
-  - **Com uma penalidade de 1,08** (*excêntrica* e *selvagem*): a melodia abrange até cinco oitavas e salta de
-    registro entre as seções. *Selvagem* muda de tom cerca de duas vezes por música.
+  - **Com uma penalidade de 1,08** a melodia abrange até cinco oitavas e salta de registro entre as seções,
+    por isso *excêntrica* e *selvagem* ficam abaixo disso.
+  - **Um freio mantém cantáveis os ajustes mais livres** (com o ComfyUI): o planejador escreve com menos frequência uma
+    mudança de compasso no meio da música, uma voz com mais de duas oitavas ou muito grave, e acidentes duplos.
   - **Demais quebra a partitura:** os cabeçalhos de voz também são tokens. Uma *selvagem* antiga (temperature
     1,25, penalidade 1,18) quebrou 6 de 6 planos de teste.
 
