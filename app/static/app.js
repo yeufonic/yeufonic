@@ -17224,6 +17224,11 @@ var _SYNC_USER_STARTED = {};
 function onTakeSyncUpdated(takeId, data) {
   if (!takeId || !data) { return; }
   State.syncStatus = State.syncStatus || {};
+  // Refused while it had no audio yet: not kept, or its Sync to audio button would stay away once it is rendered.
+  if (!data.can_sync && !data.has && !data.running && !(takeById(takeId) || {}).has_audio) {
+    delete State.syncStatus[takeId];
+    return;
+  }
   State.syncStatus[takeId] = data;
   if (window.Visualizer && window.Visualizer.syncCache) {
     window.Visualizer.syncCache[takeId] = data;

@@ -1928,7 +1928,8 @@
         if (cached && cached.running) {
           this.scheduleSyncPoll(takeId);
         }
-        return;
+        // A take asked about before it had audio could not be synced then: ask again rather than keep that answer.
+        if (cached && (cached.running || cached.has || cached.can_sync)) { return; }
       }
       if (this.syncInFlight[takeId]) { return; }
       this.syncInFlight[takeId] = true;
