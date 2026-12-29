@@ -37,6 +37,10 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Sync to audio leaves out lines that were never sung.** When a song ran out of tune before its words, the karaoke lyrics still showed the lines that were missed, squeezed in over whatever was being sung, and the lines beside them moved out of place. For a song already synced, click **Audio synced** to sync it again.
+
 ## 0.1.1 (2026-12-28)
 
 - **Lively, Bold, Quirky and Wild plans now more musical.** They could change time signature between sections or send the vocal across several octaves, and were then turned away as unreadable, more often the further Harmony was set. With the ComfyUI engine, the planner is now held back from both, and from very low vocal notes. A plan that has finished but goes on in empty bars is ended there, where one could run to an hour and be turned away. Quirky and Wild are a little milder than they were. With Docker, rebuild the engine to get this: `docker compose up -d --build`.

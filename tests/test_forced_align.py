@@ -971,3 +971,60 @@ def test_sync_legacy_voiced_take_without_yue2_preserves_harmony_vocal(client, mo
     assert rvc_vocal.read_bytes() == rvc_bytes
     assert json.loads(src_json.read_text(encoding="utf-8"))["from"] == jobs.FROM_VOICE
 
+
+
+def _letters_for(lines, frames=9, letter_frames=2, gap=60):
+    """A vocal that sings `lines` clearly and evenly, a letter every `frames` frames: its log-probabilities, and each
+    line's first frame."""
+    vocab = {c: i + 1 for i, c in enumerate("abcdefghijklmnopqrstuvwxyz'")}
+    path, starts = [0] * gap, []
+    for line in lines:
+        starts.append(len(path))
+        for ch in "".join(forced_align.romanize_word(w) for w in line.split()):
+            path += [vocab[ch]] * letter_frames + [0] * (frames - letter_frames)
+        path += [0] * gap
+    probs = np.full((len(path), len(vocab) + 1), 1e-4)
+    probs[np.arange(len(path)), path] = 1.0
+    return np.log(probs / probs.sum(1, keepdims=True)).astype(np.float32), {**vocab, "-": 0}, starts
+
+
+SUNG = ["silver harbour morning light", "paper lanterns drifting by", "every window burning bright",
+        "underneath a copper sky", "carry me across the bay", "wooden boats are rocking slow"]
+
+
+def test_a_line_that_was_never_sung_is_left_out_and_the_rest_keep_their_places(caplog):
+    probs, vocab, starts = _letters_for(SUNG)
+    written = SUNG[:3] + ["nobody sings this extra line"] + SUNG[3:]
+    with caplog.at_level("WARNING"):
+        got = forced_align.align_emissions_to_lyrics(probs, 0.02, "[Verse]\n" + "\n".join(written), vocab)
+    assert [ln["text"] for ln in got["lines"]] == SUNG
+    for ln, start in zip(got["lines"], starts):
+        assert abs(ln["start"] - start * 0.02) < 0.3
+    assert "nobody" not in [w[2] for w in got["words"]]
+    assert "nobody sings this extra line" in caplog.text
+
+
+def test_every_sung_line_is_kept_even_a_faint_one():
+    probs, vocab, starts = _letters_for(SUNG)
+    # the fourth line is hard to make out: its letters barely show, at the speed it was sung
+    a, b = starts[3], starts[4] - 60
+    probs[a:b] = np.log(np.exp(probs[a:b]) * 0.02 + 0.98 / probs.shape[1])
+    got = forced_align.align_emissions_to_lyrics(probs, 0.02, "[Verse]\n" + "\n".join(SUNG), vocab)
+    assert [ln["text"] for ln in got["lines"]] == SUNG
+
+
+def test_the_engine_leaves_out_unsung_lines_the_same_way():
+    import ast
+
+    root = Path(__file__).resolve().parent.parent
+    names = ("_line_facts", "_looks_unsung", "leave_out_unsung", "_UNSUNG_MIN_LETTERS", "_UNSUNG_TRIES")
+
+    def parts(path):
+        text = path.read_text(encoding="utf-8")
+        return {n: ast.get_source_segment(text, node) for node in ast.parse(text).body
+                for n in names if getattr(node, "name", None) == n
+                or (isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == n)}
+
+    app_side = parts(root / "app" / "forced_align.py")
+    assert set(app_side) == set(names)
+    assert app_side == parts(root / "engine" / "custom_nodes" / "yue2_harmony" / "align.py")

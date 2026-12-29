@@ -356,6 +356,120 @@ def ctc_viterbi_phased(
     return spans, total_score
 
 
+# ------------------------------------------------------------------ lines that were never sung
+# The Viterbi pass has to place every lyric line somewhere.  When the singer runs out of tune before the words do,
+# the lines left over are crammed into whatever is there, far faster than anything around them and matching none of
+# it, and they push the lines beside them out of place.  Those are found and left out, and only that stretch is
+# timed again.  A line that is merely hard to make out is kept: it takes both signs, against the song's own medians.
+# engine/custom_nodes/yue2_harmony/align.py has the same functions; tests/test_forced_align.py holds them together.
+_UNSUNG_MIN_LETTERS = 10      # a word or two says nothing about speed
+_UNSUNG_TRIES = 4             # lines tried at each step, the fastest first
+
+
+def _line_facts(log_probs: np.ndarray, tokens: list[int], spans: list, a: int, b: int, fps: float) -> dict[str, float]:
+    """One line's letters: first and last frame, how well they match the sound, and how many go by a second."""
+    start, end = spans[a][0], spans[b - 1][1]
+    total = frames = 0.0
+    for k in range(a, b):
+        f0, f1 = spans[k][0], spans[k][1]
+        if f1 > f0:
+            total += float(log_probs[f0:f1, tokens[k]].sum())
+            frames += f1 - f0
+    return {"start": start, "end": end, "letters": b - a, "match": total / frames if frames else -10.0,
+            "speed": (b - a) / max(0.1, (end - start) / fps)}
+
+
+def _looks_unsung(x: dict[str, float], match: float, speed: float, crammed: bool) -> bool:
+    """Whether a line is too fast and too poor a match to have been sung, beside the song's median `match` and
+    `speed`.  `crammed`: a line beside it was already left out, so less is asked."""
+    if (x["letters"] >= _UNSUNG_MIN_LETTERS and x["speed"] >= max(18.0, 2.0 * speed)
+            and x["match"] <= min(-5.5, match - 1.0)):
+        return True
+    return (crammed and x["letters"] >= 8 and x["speed"] >= max(11.0, 1.4 * speed) and x["match"] <= match - 1.5)
+
+
+def leave_out_unsung(log_probs: np.ndarray, tokens: list[int], blank_pens: np.ndarray, lines: list[tuple[int, int]],
+                     spans: list, fps: float, viterbi: Callable[..., list], silent_mask: np.ndarray | None = None,
+                     ) -> tuple[list, set[int]]:
+    """`spans` with the crammed stretches timed again, and which of `lines` (token ranges, in order) were not sung.
+    `viterbi(log_probs, tokens, blank_pens, silent_mask)` gives the spans of a stretch and its total score."""
+    n = len(lines)
+    if n < 4:
+        return spans, set()
+    facts = [_line_facts(log_probs, tokens, spans, a, b, fps) for a, b in lines]
+    match = float(np.median([x["match"] for x in facts]))
+    speed = float(np.median([x["speed"] for x in facts]))
+    seeds = [_looks_unsung(x, match, speed, False) for x in facts]
+    spans, gone = list(spans), set()
+
+    def timed(keep: list[int], t0: int, t1: int) -> tuple[list, list[dict[str, float]], float] | None:
+        toks: list[int] = []
+        pens = [0.0]
+        ranges = []
+        for k in keep:
+            a, b = lines[k]
+            ranges.append((len(toks), len(toks) + b - a))
+            toks += tokens[a:b]
+            pens += [float(p) for p in blank_pens[a + 1:b + 1]]
+        if 2 * len(toks) >= t1 - t0:
+            return None
+        part = log_probs[t0:t1]
+        got, score = viterbi(part, toks, np.asarray(pens, dtype=np.float32),
+                             None if silent_mask is None else silent_mask[t0:t1])
+        return got, [_line_facts(part, toks, got, a, b, fps) for a, b in ranges], score
+
+    i = 0
+    while i < n:
+        if not seeds[i]:
+            i += 1
+            continue
+        j = i
+        while any(seeds[j + 1:j + 3]):
+            j += 1
+        lo, hi = max(0, i - 1), min(n - 1, j + 1)
+        t0 = 0 if lo == 0 else int(spans[lines[lo - 1][1] - 1][1])
+        t1 = len(log_probs) if hi == n - 1 else int(facts[hi + 1]["start"])
+        keep, out = list(range(lo, hi + 1)), []
+        now = timed(keep, t0, t1)
+        while len(keep) > 1:
+            if now is None:             # more letters than the stretch can hold
+                worst = min(range(len(keep)), key=lambda q: facts[keep[q]]["match"])
+                nxt = timed(keep[:worst] + keep[worst + 1:], t0, t1)
+            else:
+                bad = [q for q, x in enumerate(now[1]) if _looks_unsung(x, match, speed, bool(out))]
+                if not bad:
+                    break
+                bad = sorted(bad, key=lambda q: -now[1][q]["speed"])[:_UNSUNG_TRIES]
+                # the one the stretch is best off without, letter for letter
+                tried = {q: timed(keep[:q] + keep[q + 1:], t0, t1) for q in bad}
+                worst = max(bad, key=lambda q: (tried[q][2] - now[2]) / now[1][q]["letters"])
+                nxt = tried[worst]
+            out.append(keep.pop(worst))
+            now = nxt
+        for k in sorted(out):           # a line that fits in without hurrying the ones beside it was sung after all
+            again = sorted(keep + [k])
+            back = timed(again, t0, t1)
+            if back is None or now is None:
+                continue
+            fresh = back[1][again.index(k)]
+            beside = [x for q, x in zip(again, back[1]) if q != k]
+            if (fresh["speed"] < max(13.0, 1.6 * speed)
+                    and all(x["speed"] <= 1.25 * was["speed"] for x, was in zip(beside, now[1]))):
+                keep, now = again, back
+                out.remove(k)
+        if now is not None:
+            at = 0
+            for k in keep:
+                a, b = lines[k]
+                for q in range(a, b):
+                    s = now[0][at]
+                    spans[q] = (s[0] + t0, s[1] + t0, *s[2:]) if s[1] > s[0] else s
+                    at += 1
+            gone.update(out)
+        i = j + 1
+    return spans, gone
+
+
 def align_emissions_to_lyrics(
     log_probs: np.ndarray,
     frame_duration: float,
@@ -404,9 +518,25 @@ def align_emissions_to_lyrics(
         silent_mask=silent_mask,
     )
 
+    ranges: dict[int, list[int]] = {}
+    for ws in word_slices:
+        ranges.setdefault(ws["line"], [ws["a"], ws["b"]])[1] = ws["b"]
+    order = list(ranges)
+    spans, unsung = leave_out_unsung(
+        log_probs, flat_tokens, np.asarray(blank_pens, dtype=np.float32), [tuple(ranges[li]) for li in order], spans,
+        1.0 / frame_duration,
+        lambda lp, toks, pens, quiet: ctc_viterbi_phased(lp, toks, pens, blank=dictionary.get("-", 0), silent_mask=quiet),
+        silent_mask=silent_mask,
+    )
+    left_out = {order[k] for k in unsung}
+    for li in sorted(left_out):
+        log.warning("Lyric sync: '%s' was not heard in the vocal, so it is left out", lines[li]["text"])
+
     by_line: dict[int, list[list[Any]]] = {}
     all_words: list[list[Any]] = []
     for ws in word_slices:
+        if ws["line"] in left_out:
+            continue
         sp = spans[ws["a"] : ws["b"]]
         if not sp:
             continue
