@@ -144,17 +144,3 @@
     length: function () { var take = finished[current()]; return take ? take.duration || NaN : NaN; }
   };
 })();
-
-/* The length of what is in the player, and moving about in it, for a take that may still be growing. */
-function songLength() {
-  var audio = $('audio');
-  if (audio.duration && isFinite(audio.duration)) { return audio.duration; }
-  return window.Early ? window.Early.length() : NaN;
-}
-
-function songSeek(at) {
-  var audio = $('audio');
-  if (window.Early && window.Early.goTo(at)) { return; }
-  if (window.Early && window.Early.current()) { window.Early.change(at, !audio.paused && !audio.ended); return; }
-  audio.currentTime = at;
-}
