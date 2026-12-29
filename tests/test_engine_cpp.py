@@ -368,6 +368,42 @@ def test_a_render_comes_down_as_levelled_flac(tmp_path):
     assert level <= config.PEAK_CEILING_DB + 0.3
 
 
+def test_a_song_heard_while_it_is_written_asks_for_its_pieces_and_fetches_them():
+    from app import early
+    from app.jobs import with_early
+
+    class Writing(FakeServer):
+        looks = 0
+
+        def __call__(self, request):
+            ask = request.url.params
+            if request.url.path == "/job" and ask.get("piece"):
+                return httpx.Response(200, content=_wav_f32(2.0), headers={"content-type": "audio/wav"})
+            if request.url.path == "/job" and not ask.get("result") and not ask.get("cancel"):
+                self.looks += 1
+                return httpx.Response(200, json={"status": "running" if self.looks < 4 else "done",
+                                                 "pieces": [{"start": 0.0, "end": 2.0}] if self.looks > 1 else []})
+            return super().__call__(request)
+
+    assert "early" not in translate(build_render_graph(TAKE))["body"]
+    graph = with_early(build_render_graph(TAKE), TAKE)
+    asked, plain = translate(graph)["body"], translate(build_render_graph(TAKE))["body"]
+    assert asked.pop("early") == {"steps": 16, "first": 12.0, "expected": pytest.approx(120, abs=120), "tail": 5.0}
+    assert asked == plain                    # the take itself is asked for as ever
+    engine = _engine(Writing())
+    engine.POLL_EARLY = 0.01
+
+    async def go():
+        pid = await engine.submit(graph)
+        await _finish(engine, pid)
+        pieces = engine.pieces(pid)
+        return pieces, early.read(await engine.piece(pid, pieces[0]))
+    pieces, sound = asyncio.run(go())
+    assert [(p["n"], p["start"], p["end"]) for p in pieces] == [(0, 0.0, 2.0)]
+    assert sound.shape == (96000, 2) and abs(sound).max() <= 32768 * 10 ** ((config.PEAK_CEILING_DB + 0.3) / 20)
+    assert not list(engine._scratch.glob("*-0.*"))
+
+
 def test_a_failed_job_reports_the_engines_own_words():
     class Failing(FakeServer):
         def __call__(self, request):

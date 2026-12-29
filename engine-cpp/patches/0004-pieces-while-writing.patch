@@ -1,0 +1,889 @@
+From 3f4efc3c2b2845929d5113607f934d39dba661f7 Mon Sep 17 00:00:00 2001
+From: Paul Shields <noisyoly@gmail.com>
+Date: Tue, 29 Dec 2026 20:40:03 +0000
+Subject: [PATCH] Songs: the opening as sound while the rest is written
+
+A request for one song can ask for "early": the writing pauses once there is
+enough to start on, what is written is solved with fewer steps, decoded and
+listed with the job as a piece, and the writing goes on where it stopped. A
+further piece is made only when a listener is about to run out, and none when
+the card could not keep up. The cache is put back as the writing left it, so
+the track is bit for bit the one the request gives without pieces.
+
+With room on the card the two halves stay loaded side by side while the pieces
+are made; without it they take turns as they do for the track.
+---
+ README.md            |   8 ++
+ src/early.h          | 157 ++++++++++++++++++++++++++++++++++
+ src/generate.h       |  15 +++-
+ src/model-store.cpp  |  41 +++++++--
+ src/model-store.h    |   7 ++
+ src/nar.h            |  23 ++++-
+ src/pipeline.h       | 199 ++++++++++++++++++++++++++++++++++++++++++-
+ src/request.cpp      |  28 ++++++
+ src/request.h        |   8 ++
+ tools/yue-server.cpp |  59 ++++++++++++-
+ 10 files changed, 530 insertions(+), 15 deletions(-)
+ create mode 100644 src/early.h
+
+diff --git a/README.md b/README.md
+index 7e8cac6..e2660c0 100644
+--- a/README.md
++++ b/README.md
+@@ -201,6 +201,14 @@ result as multipart/mixed, one pair per track: a JSON replay request part
+ track) then the audio part (MP3 or WAV, selected by `output_format` in the
+ request). `lm_batch_size` songs times `synth_batch_size` noise variations
+ come out song-major.
++With `"early": {"steps": 16, "first": 12, "expected": 180, "tail": 5}` in the
++request of a single song, its opening can be heard while the rest is written:
++the status lists the `pieces` there are, each with its `start` and `end` in
++seconds, and **GET /job?id=N&piece=K** returns one as 32-bit float WAV. The
++track itself is the one the same request gives without them. `first` is the
++length of the first piece, `expected` how long the song is likely to be, and
++`tail` the seconds the caller needs after the track is done, all in seconds.
++
+ **POST /job?id=N&cancel=1** cancels a running job.
+ 
+ **GET /health** - Returns `{"status":"ok"}`.
+diff --git a/src/early.h b/src/early.h
+new file mode 100644
+index 0000000..a12498e
+--- /dev/null
++++ b/src/early.h
+@@ -0,0 +1,157 @@
++// early.h: the opening of a song as sound while the rest of it is being written
++//
++// The AR half writes a song's tokens first, 25 for every second of it, and the
++// NAR turns all of them into sound afterwards. A request with "early" has the
++// writing pause for a moment once there is enough of the song to start on: what
++// is written so far is solved, decoded and handed over as a piece, and the
++// writing goes on where it stopped. A further piece is made only when a listener
++// who pressed play at the first one is about to run out.
++//
++// The pieces are for listening to while the song is made and nothing else. The
++// track itself is solved whole afterwards from the same tokens, and the cache
++// it reads is put back exactly as the writing left it, so it is the track the
++// same request gives without them.
++//
++// The noise is drawn frame by frame from the seed, so the opening of a song has
++// the same noise in a piece as in the track. A piece is solved with the frames
++// before it in view and held still, and a little past where it ends, because
++// the end of what the NAR is given is where it takes the song to stop.
++#pragma once
++
++#include "qwen3-lm.h"
++#include "timer.h"
++
++#include <algorithm>
++#include <cmath>
++#include <functional>
++#include <vector>
++
++#define YUE2_EARLY_LOOK    64   // frames solved past the end of a piece and thrown away
++#define YUE2_EARLY_LEAST   150  // frames a later piece adds, at least
++#define YUE2_EARLY_MOST    768  // and at most
++#define YUE2_EARLY_HALO    32   // frames either side the decoder is given
++#define YUE2_EARLY_OVERLAP 3    // frames a piece starts before the last one ended, to blend over
++#define YUE2_EARLY_EVERY   16   // tokens between looks
++#define YUE2_EARLY_MARGIN  3.0  // seconds a piece is started before it is needed
++
++// Free memory, beyond the other half itself, that lets both stay on the card
++// while the pieces are made: what solving and decoding one takes, and some over
++#define YUE2_EARLY_ROOM (4ull << 30)
++
++// Receives a piece: song frames [start, stop) as planar stereo, T samples a channel
++using Yue2EarlySend = std::function<void(int start, int stop, const std::vector<float> & audio, int T)>;
++
++// What the last pieces took on this machine, which the next ones are planned with
++struct Yue2EarlyCost {
++    double unit = 0.0;  // seconds a unit of work, 0 = not measured yet
++    double swap = 2.0;  // seconds for the halves to trade places, there and back
++};
++
++static Yue2EarlyCost g_early_cost;
++
++// The work of solving so many frames: a frame costs a fixed part and one that
++// grows with everything it attends to, the prefix, the codes and the frames
++static double yue2_early_work(int prefix, int frames, int steps) {
++    return (double) frames * steps * (2500.0 + prefix + 2.0 * frames);
++}
++
++// When to make a piece and how much of the song it reaches. Times in seconds,
++// lengths in frames.
++struct Yue2EarlyPlan {
++    int    first, expected, steps, whole_steps;
++    double tail;
++    int    prefix;
++    double swap  = g_early_cost.swap;  // none once the halves stay side by side
++    int    done  = 0;      // frames of the song sent so far
++    bool   begun = false;  // the first piece is out
++    double began = 0.0;    // and when
++
++    // Until a piece has been timed, a unit of work goes by how long a token takes
++    double unit(double per_token) const { return g_early_cost.unit > 0.0 ? g_early_cost.unit : 3e-6 * per_token; }
++
++    double making(int frames, double per_token) const {
++        return yue2_early_work(prefix, done + frames + YUE2_EARLY_LOOK, steps) * unit(per_token) + swap + 0.5;
++    }
++
++    double whole(int total, double per_token) const {
++        return yue2_early_work(prefix, total, whole_steps) * unit(per_token) + swap / 2.0 + tail;
++    }
++
++    // How long the first piece is to be: long enough for the next to be written
++    // and made while it is heard
++    int opening(double per_token) const {
++        return std::max(first, (int) std::ceil((making(YUE2_EARLY_LEAST, per_token) + YUE2_EARLY_MARGIN) * 1.2 * 25.0));
++    }
++
++    // Whether a song begun now would be finished before its listener is through
++    // it, the pieces made on the way included: they take a share of every second
++    bool keeps_up(int written, int total, double per_token) const {
++        double to_come = (total - written) * per_token + whole(total, per_token);
++        double share   = making(YUE2_EARLY_MOST, per_token) * 25.0 / YUE2_EARLY_MOST;
++        return share < 0.7 && to_come / (1.0 - share) * 1.1 <= total / 25.0;
++    }
++
++    // The song frame the next piece runs to, or 0 for none now. writing is the
++    // time spent on tokens alone, now the time on the clock.
++    int reach(int written, double writing, double now, bool over) const {
++        const int    total     = over ? written : std::max(expected, written);
++        const int    ready     = over ? written : written - YUE2_EARLY_LOOK;
++        const double per_token = writing / std::max(1, written);
++        if (!begun) {
++            return over || ready < opening(per_token) || !keeps_up(written, total, per_token) ? 0 : ready;
++        }
++        double left = done / 25.0 - (now - began);
++        if (over) {
++            // What is left to wait for is the track itself, and the piece
++            double shortfall = whole(total, per_token) + YUE2_EARLY_MARGIN - left;
++            if (shortfall <= 0.0 || done >= written) {
++                return 0;
++            }
++            double wanted = (shortfall + making((int) (shortfall * 25.0), per_token)) * 25.0;
++            int    until  = done + std::max(YUE2_EARLY_LEAST, (int) std::ceil(wanted));
++            until         = written - until < YUE2_EARLY_LEAST ? written : until;
++            return making(until - done, per_token) * 25.0 < until - done ? until : 0;
++        }
++        // Never one that adds little for the time it takes: the writing would
++        // hardly get on, and the whole song wait for it
++        int    until = std::min(ready, done + YUE2_EARLY_MOST);
++        double takes = making(until - done, per_token);
++        if (until - done < std::max((double) YUE2_EARLY_LEAST, 50.0 * takes)) {
++            return 0;
++        }
++        return left <= takes + YUE2_EARLY_MARGIN ? until : 0;
++    }
++};
++
++// One row of a cache set, every layer: a piece closes the sequence with an end
++// token where the song goes on, and the row it takes is put back afterwards
++struct Yue2KvRow {
++    std::vector<uint8_t> bytes;
++
++    template <typename F> static void each(Qw3lmKvCache * kv, int set, int row, F && f) {
++        size_t at = 0;
++        for (int l = 0; l < kv->cfg.n_layers; l++) {
++            for (struct ggml_tensor * t : { kv->k[set][l], kv->v[set][l] }) {
++                for (int64_t h = 0; h < t->ne[2]; h++) {
++                    f(t, (size_t) h * t->nb[2] + (size_t) row * t->nb[1], t->nb[1], at);
++                    at += t->nb[1];
++                }
++            }
++        }
++    }
++
++    void save(Qw3lmKvCache * kv, int set, int row) {
++        size_t total = 0;
++        each(kv, set, row, [&](struct ggml_tensor *, size_t, size_t n, size_t) { total += n; });
++        bytes.resize(total);
++        each(kv, set, row, [&](struct ggml_tensor * t, size_t offset, size_t n, size_t at) {
++            ggml_backend_tensor_get(t, bytes.data() + at, offset, n);
++        });
++    }
++
++    void restore(Qw3lmKvCache * kv, int set, int row) const {
++        each(kv, set, row, [&](struct ggml_tensor * t, size_t offset, size_t n, size_t at) {
++            ggml_backend_tensor_set(t, bytes.data() + at, offset, n);
++        });
++    }
++};
+diff --git a/src/generate.h b/src/generate.h
+index 74d30bf..76e86de 100644
+--- a/src/generate.h
++++ b/src/generate.h
+@@ -19,6 +19,7 @@
+ 
+ #include <cstdio>
+ #include <cstring>
++#include <functional>
+ #include <vector>
+ 
+ struct Yue2Generation {
+@@ -53,6 +54,11 @@ static void yue2_prefill(Qwen3LM *                             lm,
+     fprintf(stderr, "[AR] %s song %d: %zu tokens prefilled, %.0f ms\n", label, i, prefixes[i].size(), timer.ms());
+ }
+ 
++// Called between two steps with what a single song has so far, its set of the
++// cache holding exactly that. It may have the GPU to itself for a while: it
++// returns the model to go on with, loaded again if need be, or null to stop.
++using Yue2Pause = std::function<Qwen3LM *(Qwen3LM * lm, const std::vector<int> & tokens)>;
++
+ // Guidance of exactly one keeps a single branch, which is the nominal path in
+ // melody and full mode. Anything else prefills the unconditional prefixes into
+ // KV sets B..2B-1 and decodes both branches in the same batched forward, the
+@@ -68,7 +74,8 @@ static bool yue2_generate(Qwen3LM *                             lm,
+                           std::vector<Yue2Generation> *         out,
+                           bool (*cancelled)(void *)              = nullptr,
+                           void *                         cancel_data = nullptr,
+-                          std::vector<HarmonyTracker *> * steer       = nullptr) {
++                          std::vector<HarmonyTracker *> * steer       = nullptr,
++                          const Yue2Pause *               pause       = nullptr) {
+     const int B       = (int) prefixes.size();
+     const int context = kv->cfg.max_seq_len;
+     bool      guided  = cfg_scale != 1.0f;
+@@ -197,6 +204,12 @@ static bool yue2_generate(Qwen3LM *                             lm,
+                 owed[i]--;
+             }
+         }
++        if (pause && B == 1 && owed[0] < 0) {
++            lm = (*pause)(lm, (*out)[0].tokens);
++            if (!lm) {
++                return false;
++            }
++        }
+     }
+ 
+     size_t total = 0;
+diff --git a/src/model-store.cpp b/src/model-store.cpp
+index d92dea6..c1c9686 100644
+--- a/src/model-store.cpp
++++ b/src/model-store.cpp
+@@ -78,6 +78,7 @@ struct CpuEntry {
+ 
+ struct ModelStore {
+     EvictPolicy policy;
++    bool        sharing = false;  // store_share: the groups stay side by side for now
+ 
+     std::unordered_map<ModelKey, GpuEntry, ModelKeyHash, ModelKeyEq> gpu;
+     HandleMap                                                        handle_to_key;
+@@ -86,6 +87,11 @@ struct ModelStore {
+     std::unordered_map<std::string, CpuEntry> bpe_by_path;
+ };
+ 
++// Whether the groups take turns on the GPU now
++static bool strict(const ModelStore * s) {
++    return s->policy == EVICT_STRICT && !s->sharing;
++}
++
+ // Evicts every GPU entry that conflicts with the key we are about to
+ // load: any entry in another coexistence group, and any entry of the
+ // same kind under a different key (a quantization swap). Aborts if a
+@@ -156,6 +162,27 @@ EvictPolicy store_policy(const ModelStore * s) {
+     return s->policy;
+ }
+ 
++void store_share(ModelStore * s, bool on) {
++    if (s->policy != EVICT_STRICT || s->sharing == on) {
++        return;
++    }
++    s->sharing = on;
++    if (on) {
++        return;
++    }
++    for (auto it = s->gpu.begin(); it != s->gpu.end();) {
++        GpuEntry & e = it->second;
++        if (e.refcount > 0) {
++            ++it;
++            continue;
++        }
++        fprintf(stderr, "[Store] Unload %s (%.1f MB)\n", e.label, (float) e.bytes / (1024.0f * 1024.0f));
++        s->handle_to_key.erase(e.ptr);
++        e.deleter(e.ptr);
++        it = s->gpu.erase(it);
++    }
++}
++
+ void store_free(ModelStore * s) {
+     if (!s) {
+         return;
+@@ -238,7 +265,7 @@ Qwen3LM * store_require_lm(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<Qwen3LM>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer     t;
+@@ -256,7 +283,7 @@ Yue2NAR * store_require_nar(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<Yue2NAR>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer     t;
+@@ -274,7 +301,7 @@ VAEGGML * store_require_vae(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<VAEGGML>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer     t;
+@@ -289,7 +316,7 @@ VAEEncoder * store_require_vae_enc(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<VAEEncoder>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer        t;
+@@ -304,7 +331,7 @@ SheetSage2 * store_require_ss2(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<SheetSage2>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer        t;
+@@ -322,7 +349,7 @@ AudioTokenizer * store_require_atok(ModelStore * s, const ModelKey & k) {
+     if (auto * hit = cache_hit<AudioTokenizer>(s, k)) {
+         return hit;
+     }
+-    if (s->policy == EVICT_STRICT) {
++    if (strict(s)) {
+         evict_conflicts(s, k);
+     }
+     Timer            t;
+@@ -354,7 +381,7 @@ void store_release(ModelStore * s, void * handle) {
+     GpuEntry & e = gpu_it->second;
+     assert(e.refcount > 0);
+     e.refcount--;
+-    if (e.refcount == 0 && s->policy == EVICT_STRICT) {
++    if (e.refcount == 0 && strict(s)) {
+         fprintf(stderr, "[Store] Unload %s (%.1f MB)\n", e.label, (float) e.bytes / (1024.0f * 1024.0f));
+         e.deleter(e.ptr);
+         s->handle_to_key.erase(hit);
+diff --git a/src/model-store.h b/src/model-store.h
+index 35254b8..a4ff6bc 100644
+--- a/src/model-store.h
++++ b/src/model-store.h
+@@ -91,6 +91,13 @@ ModelStore * store_create(EvictPolicy policy);
+ void         store_free(ModelStore * s);
+ EvictPolicy  store_policy(const ModelStore * s);
+ 
++// A song heard while it is written (early.h) goes back and forth between its
++// halves. While it does, and only when the caller has seen that the card has
++// the room, EVICT_STRICT lets them stay side by side: on suspends the eviction,
++// off resumes it and unloads whatever nobody holds. Nothing changes under
++// EVICT_NEVER.
++void store_share(ModelStore * s, bool on);
++
+ // Typed GPU module accessors. Each returns a pointer owned by the store;
+ // never free it yourself. Returns NULL on load failure.
+ //
+diff --git a/src/nar.h b/src/nar.h
+index 2064af4..9a447a9 100644
+--- a/src/nar.h
++++ b/src/nar.h
+@@ -526,9 +526,22 @@ static bool nar_solve(Yue2NAR *            n,
+                       int                  steps,
+                       const DebugDumper *  dbg,
+                       bool (*cancelled)(void *) = nullptr,
+-                      void * cancel_data        = nullptr) {
++                      void * cancel_data        = nullptr,
++                      const float * known       = nullptr,
++                      int           kept        = 0) {
+     size_t             count = (size_t) n->latent_dim * T_lat * M;
+     std::vector<float> first(count), mid(count), second(count);
++    // The first kept frames of a single track are solved already: known holds
++    // them, and every evaluation sees them at the noise level it is at. A piece
++    // of a song being written (early.h), whose steps are not the track's.
++    const size_t       held  = known ? (size_t) n->latent_dim * kept : 0;
++    const bool         piece = known != nullptr;
++    std::vector<float> noise(state, state + held);
++    auto               hold = [&](float * x, float t) {
++        for (size_t i = 0; i < held; i++) {
++            x[i] = t * noise[i] + (1.0f - t) * known[i];
++        }
++    };
+     float              dt = 1.0f / (float) steps;
+     char               name[64];
+ 
+@@ -550,6 +563,7 @@ static bool nar_solve(Yue2NAR *            n,
+         for (size_t i = 0; i < count; i++) {
+             mid[i] = state[i] - first[i] * (dt * 0.5f);
+         }
++        hold(mid.data(), t - dt * 0.5f);
+         if (!nar_velocity(n, kv, mid.data(), T_lat, M, ar_len, kv_set, nar_logit_clamped(t - dt * 0.5f),
+                           second.data())) {
+             return false;
+@@ -557,6 +571,10 @@ static bool nar_solve(Yue2NAR *            n,
+         for (size_t i = 0; i < count; i++) {
+             state[i] -= second[i] * dt;
+         }
++        hold(state, step + 1 == steps ? 0.0f : t - dt);
++        if (piece) {
++            continue;
++        }
+         snprintf(name, sizeof(name), "nar_step%d_first", step);
+         debug_dump_2d(dbg, name, first.data(), T_lat, n->latent_dim);
+         snprintf(name, sizeof(name), "nar_step%d_second", step);
+@@ -565,6 +583,9 @@ static bool nar_solve(Yue2NAR *            n,
+         debug_dump_2d(dbg, name, state, T_lat, n->latent_dim);
+         fprintf(stderr, "[NAR] Step %d/%d, %.0f ms\n", step + 1, steps, step_timer.ms());
+     }
++    if (piece) {
++        return true;
++    }
+     debug_dump_2d(dbg, "nar_x0", state, T_lat, n->latent_dim);
+ 
+     fprintf(stderr, "[NAR] Solved: T_lat=%d, %d variations, %d steps, %.0f ms (%.1f ms/step)\n", T_lat, M, steps,
+diff --git a/src/pipeline.h b/src/pipeline.h
+index 9181e72..75d833f 100644
+--- a/src/pipeline.h
++++ b/src/pipeline.h
+@@ -19,6 +19,7 @@
+ 
+ #include <memory>
+ #include "audio-resample.h"
++#include "early.h"
+ #include "generate.h"
+ #include "model-store.h"
+ #include "nar.h"
+@@ -334,6 +335,13 @@ static bool pipeline_tokenize(Yue2Pipeline *     p,
+     return true;
+ }
+ 
++// Whatever way a job ends, its halves take turns on the card again
++struct ShareScope {
++    ModelStore * store;
++
++    ~ShareScope() { store_share(store, false); }
++};
++
+ // The cache of one generate: the stages grow it to the sets they need, a
+ // replay to the one set its prefill fills. Freed on every exit under the
+ // strict policy, kept under the other.
+@@ -488,6 +496,159 @@ static bool pipeline_continue_codes(Yue2Pipeline *           p,
+     return true;
+ }
+ 
++// The pieces of one song (early.h): looks at it being written, and makes and
++// sends each piece when one is due. The AR half steps aside for it as it does
++// for the track, under either store policy.
++struct Yue2EarlySong {
++    Yue2Pipeline *                  p;
++    const std::vector<AdapterUse> & ar_adapters;
++    const std::vector<AdapterUse> & nar_adapters;
++    std::optional<ModelHandle> *    lm_hold;
++    const Yue2EarlySend &           send;
++    Yue2EarlyPlan                   plan;
++    int                             prefix_len;
++    int64_t                         seed;
++    bool (*cancelled)(void *);
++    void * cancel_data;
++
++    std::vector<float> latents;        // solved so far, [plan.done and a little more, 64]
++    bool               looked  = false;
++    bool               stopped = false;
++    double             spent   = 0.0;  // ms of the writing that went on pieces
++    Timer              clock;
++
++    // Returns the AR half to go on with, null when the job is to stop. A piece
++    // that cannot be made is the last one tried: the song matters more.
++    Qwen3LM * look(Qwen3LM * lm, const std::vector<int> & tokens, bool over) {
++        const int written = (int) tokens.size();
++        if (stopped || (!over && written % YUE2_EARLY_EVERY != 0)) {
++            return lm;
++        }
++        // Seen once, with this half and the cache on the card: the other half is
++        // the smaller of the two
++        if (!looked) {
++            size_t free_mem = 0, total_mem = 0;
++            ggml_backend_dev_memory(ggml_backend_get_device(p->kv.backend), &free_mem, &total_mem);
++            looked    = true;
++            bool room = free_mem >= store_vram_bytes(p->store) + YUE2_EARLY_ROOM;
++            if (room) {
++                store_share(p->store, true);
++                plan.swap = 0.0;
++            }
++            fprintf(stderr, "[Early] %.1f GB free: the halves %s\n", (double) free_mem / (1ull << 30),
++                    room ? "stay loaded side by side" : "take turns");
++        }
++        double began = clock.ms();
++        int    until = plan.reach(written, (began - spent) / 1000.0, began / 1000.0, over);
++        if (until < 1) {
++            return lm;
++        }
++        if (!make(lm, until, written)) {
++            if (cancelled && cancelled(cancel_data)) {
++                return nullptr;
++            }
++            stopped = true;
++            fprintf(stderr, "[Early] No more of this song before it is finished\n");
++        }
++        // The track's own solve comes next when the song is over, unless its
++        // first chunk is still to be sealed, which asks for the half again
++        lm = nullptr;
++        lm_hold->reset();
++        if (!over) {
++            lm = require_lm(p, ar_adapters);
++            if (lm) {
++                lm_hold->emplace(p->store, lm);
++            }
++        }
++        spent += clock.ms() - began;
++        return lm;
++    }
++
++    bool make(Qwen3LM * lm, int until, int written) {
++        Timer     timer;
++        const int done = plan.done;
++        const int end  = std::min(written, until + YUE2_EARLY_LOOK);
++        const int row  = prefix_len + end;
++        const int pos  = p->kv.pos[0];
++
++        // The sequence of the piece is closed as a song's is, the row that
++        // takes being put back whatever happens
++        int row0, rows;
++        yue2_phase_rows(YUE2_PHASE_SEMANTIC, &row0, &rows);
++        std::vector<float> probe((size_t) rows);
++        Yue2KvRow          kept_row;
++        int                closing = YUE2_MUSIC_END;
++        kept_row.save(&p->kv, 0, row);
++        qw3lm_kv_trim(&p->kv, 0, row);
++        qw3lm_forward(lm, &p->kv, &closing, 1, 0, probe.data(), row0, rows);
++        lm_hold->reset();
++
++        bool   ok     = solve(done, until, end, row + 1);
++        double solved = timer.ms();
++        kept_row.restore(&p->kv, 0, row);
++        qw3lm_kv_trim(&p->kv, 0, pos);
++        if (ok) {
++            fprintf(stderr, "[Early] %.1f to %.1f s of the song in %.1f s, %d tokens written\n",
++                    (float) done / YUE2_FRAME_RATE, (float) until / YUE2_FRAME_RATE, solved / 1000.0, written);
++        }
++        return ok;
++    }
++
++    bool solve(int done, int until, int end, int ar_len) {
++        Timer     timer;
++        Yue2NAR * nar = require_nar(p, nar_adapters);
++        if (!nar) {
++            return false;
++        }
++        ModelHandle nar_hold(p->store, nar);
++        VAEGGML *   vae = require_vae(p);
++        if (!vae) {
++            return false;
++        }
++        ModelHandle vae_hold(p->store, vae);
++        double      loaded = timer.ms();
++
++        std::vector<float> state((size_t) end * YUE2_LATENT_DIM);
++        torch_cpu_randn((uint64_t) seed, state.data(), (int64_t) state.size());
++        latents.resize(state.size(), 0.0f);
++        DebugDumper quiet;
++        debug_init(&quiet, nullptr);
++        if (!nar_solve(nar, &p->kv, state.data(), end, 1, ar_len, 0, plan.steps, &quiet, cancelled, cancel_data,
++                       latents.data(), done)) {
++            return false;
++        }
++        std::copy(state.begin() + (size_t) done * YUE2_LATENT_DIM, state.end(),
++                  latents.begin() + (size_t) done * YUE2_LATENT_DIM);
++        g_early_cost.unit = (timer.ms() - loaded) / 1000.0 / yue2_early_work(prefix_len, end, plan.steps);
++        if (plan.swap > 0.0) {
++            g_early_cost.swap = plan.swap = 2.0 * loaded / 1000.0;
++        }
++
++        const int          start = std::max(0, done - YUE2_EARLY_OVERLAP);
++        const int          low   = std::max(0, start - YUE2_EARLY_HALO);
++        const int          high  = std::min(end, until + YUE2_EARLY_HALO);
++        std::vector<float> wide;
++        int                T_wide = 0;
++        if (!pipeline_decode(p, vae, latents.data() + (size_t) low * YUE2_LATENT_DIM, high - low, &wide, &T_wide,
++                             cancelled, cancel_data)) {
++            return false;
++        }
++        const int          from = (start - low) * YUE2_HOP;
++        const int          T    = std::min(T_wide, (until - low) * YUE2_HOP) - from;
++        std::vector<float> audio((size_t) 2 * T);
++        for (int c = 0; c < 2; c++) {
++            std::copy_n(wide.data() + (size_t) c * T_wide + from, T, audio.data() + (size_t) c * T);
++        }
++        plan.done = until;
++        if (!plan.begun) {
++            plan.begun = true;
++            plan.began = clock.ms() / 1000.0;
++        }
++        send(start, until, audio, T);
++        return true;
++    }
++};
++
+ // Renders lm_batch_size songs times synth_batch_size variations, song-major:
+ // track song * M + variation. Song i draws its tokens with lm_seed + i in
+ // KV set i, variation j draws its noise with seed + j, and the M variations
+@@ -498,7 +659,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+                               const Yue2Request &     r,
+                               std::vector<Yue2Song> * songs,
+                               bool (*cancelled)(void *) = nullptr,
+-                              void * cancel_data        = nullptr) {
++                              void *                cancel_data = nullptr,
++                              const Yue2EarlySend * send        = nullptr) {
+     Timer   total_timer;
+     Yue2Cot cot;
+     if (!yue2_cot_parse(r.cot, &cot)) {
+@@ -517,7 +679,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+         return false;
+     }
+ 
+-    KvScope kv_scope = { p };
++    KvScope    kv_scope    = { p };
++    ShareScope share_scope = { p->store };
+ 
+     BPETokenizer * tok    = store_bpe(p->store, p->model_path.c_str());
+     auto           encode = [tok](const std::string & text) {
+@@ -626,10 +789,31 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+                 semantic.min_tokens = semantic.max_tokens;
+             }
+         }
++        // One song in one piece of context can be heard while it is written
++        std::optional<Yue2EarlySong> early;
++        Yue2Pause                    pause;
++        if (send && r.early_steps > 0 && B == 1 && M == 1) {
++            float         expected = r.early_expected > 0.0f ? std::min(r.early_expected, r.duration) : r.duration;
++            Yue2EarlyPlan plan     = { (int) (r.early_first * YUE2_FRAME_RATE), (int) (expected * YUE2_FRAME_RATE),
++                                       r.early_steps, r.steps, (double) r.early_tail, (int) prefixes[0].size() };
++            early.emplace(Yue2EarlySong{ p, ar_adapters, nar_adapters, &lm_hold, *send, plan, (int) prefixes[0].size(),
++                                         r.seed, cancelled, cancel_data, {}, false, false, 0.0, {} });
++            pause = [&early](Qwen3LM * half, const std::vector<int> & tokens) {
++                return early->look(half, tokens, false);
++            };
++        }
+         if (!yue2_generate(lm, &p->kv, prefixes, negatives, guidance, semantic, r.lm_seed, YUE2_PHASE_SEMANTIC, &codes,
+-                           cancelled, cancel_data)) {
++                           cancelled, cancel_data, nullptr, early ? &pause : nullptr)) {
+             return false;
+         }
++        if (early) {
++            // The half may have been loaded again since, or let go of
++            lm = lm_hold ? static_cast<Qwen3LM *>(lm_hold->ptr) : nullptr;
++            lm = early->look(lm, codes[0].tokens, true);
++            if (cancelled && cancelled(cancel_data)) {
++                return false;
++            }
++        }
+     }
+ 
+     // Acoustic chunks: the context holds the prefix, the codes of the chunk
+@@ -676,6 +860,13 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+         for (int i = 0; i < B; i++) {
+             if ((int) codes[i].tokens.size() > chunk_sizes[i]) {
+                 int end = YUE2_MUSIC_END;
++                if (!lm) {
++                    lm = require_lm(p, ar_adapters);
++                    if (!lm) {
++                        return false;
++                    }
++                    lm_hold.emplace(p->store, lm);
++                }
+                 qw3lm_kv_trim(&p->kv, i, (int) prefixes[i].size() + chunk_sizes[i]);
+                 qw3lm_forward(lm, &p->kv, &end, 1, i, probe.data(), row0, rows);
+             }
+@@ -734,6 +925,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+                 }
+                 nar_hold.emplace(p->store, nar);
+             }
++            // The pieces are over: the track has the card as it always has
++            store_share(p->store, false);
+ 
+             // The first chunk of the first song feeds the cossim harness: the
+             // sequence the latent block attends to, then the solver probes
+diff --git a/src/request.cpp b/src/request.cpp
+index b5164f2..70391ad 100644
+--- a/src/request.cpp
++++ b/src/request.cpp
+@@ -42,6 +42,10 @@ void request_init(Yue2Request * r) {
+     r->source_tokens = "";
+     r->source_start  = 0.0f;
+     r->source_end    = -1.0f;
++    r->early_steps    = 0;
++    r->early_first    = 12.0f;
++    r->early_expected = 0.0f;
++    r->early_tail     = 5.0f;
+ }
+ 
+ static inline std::string yy_str(yyjson_val * v) {
+@@ -177,6 +181,21 @@ static void request_parse_obj(yyjson_val * obj, Yue2Request * r) {
+     if ((v = yyjson_obj_get(obj, "source_end")) && yyjson_is_num(v)) {
+         r->source_end = (float) yyjson_get_num(v);
+     }
++    if ((v = yyjson_obj_get(obj, "early")) && yyjson_is_obj(v)) {
++        yyjson_val * f;
++        if ((f = yyjson_obj_get(v, "steps")) && yyjson_is_int(f)) {
++            r->early_steps = yyjson_get_int(f);
++        }
++        if ((f = yyjson_obj_get(v, "first")) && yyjson_is_num(f)) {
++            r->early_first = (float) yyjson_get_num(f);
++        }
++        if ((f = yyjson_obj_get(v, "expected")) && yyjson_is_num(f)) {
++            r->early_expected = (float) yyjson_get_num(f);
++        }
++        if ((f = yyjson_obj_get(v, "tail")) && yyjson_is_num(f)) {
++            r->early_tail = (float) yyjson_get_num(f);
++        }
++    }
+     if ((v = yyjson_obj_get(obj, "harmony")) && yyjson_is_obj(v)) {
+         Yue2Harmony & h = r->harmony;
+         yyjson_val *  f;
+@@ -350,6 +369,14 @@ std::string request_to_json(const Yue2Request * r, bool sparse) {
+     if (!sparse || r->source_end != d.source_end) {
+         yyjson_mut_obj_add_real(doc, root, "source_end", r->source_end);
+     }
++    if (r->early_steps > 0) {
++        yyjson_mut_val * early = yyjson_mut_obj(doc);
++        yyjson_mut_obj_add_int(doc, early, "steps", r->early_steps);
++        yyjson_mut_obj_add_real(doc, early, "first", r->early_first);
++        yyjson_mut_obj_add_real(doc, early, "expected", r->early_expected);
++        yyjson_mut_obj_add_real(doc, early, "tail", r->early_tail);
++        yyjson_mut_obj_add_val(doc, root, "early", early);
++    }
+     if (!sparse || !r->adapters.empty()) {
+         yyjson_mut_val * list = yyjson_mut_arr(doc);
+         for (const Yue2Adapter & a : r->adapters) {
+@@ -406,5 +433,6 @@ Yue2Request request_replay(const Yue2Request & base,
+     r.source_tokens    = "";
+     r.source_start     = 0.0f;
+     r.source_end       = -1.0f;
++    r.early_steps      = 0;
+     return r;
+ }
+diff --git a/src/request.h b/src/request.h
+index 2d783b0..8211f03 100644
+--- a/src/request.h
++++ b/src/request.h
+@@ -103,6 +103,14 @@ struct Yue2Request {
+     std::string source_tokens;  // "" (no continuation)
+     float       source_start;   // 0
+     float       source_end;     // -1
++
++    // the opening as sound while the rest is written (early.h). Steps of zero
++    // ask for none; expected is the length the song is likely to have, tail
++    // what happens to the track after this server is done with it.
++    int   early_steps;     // 0
++    float early_first;     // 12 seconds in the first piece
++    float early_expected;  // 0 = duration
++    float early_tail;      // 5
+ };
+ 
+ // fills every field with its default
+diff --git a/tools/yue-server.cpp b/tools/yue-server.cpp
+index 0e27965..d41ba80 100644
+--- a/tools/yue-server.cpp
++++ b/tools/yue-server.cpp
+@@ -177,6 +177,16 @@ struct Job {
+     std::string            result_mime;
+     std::atomic<bool>      cancel{ false };
+ 
++    // the opening of the song while the rest is written (early.h), under their
++    // own lock: they are read while the job runs
++    struct Piece {
++        float       start, end;  // seconds of the song
++        std::string wav;         // 32-bit float, as the track is before it is levelled
++    };
++
++    std::mutex         mtx_pieces;
++    std::vector<Piece> pieces;
++
+     // memory ordering contract: result_body and result_mime are written
+     // before status is stored (seq_cst). the client loads status (seq_cst)
+     // and only reads result fields after seeing done/failed. this guarantees
+@@ -271,6 +281,31 @@ static const char * job_status_str(JobStatus s) {
+     return "running";
+ }
+ 
++// {"status": ...}, and the pieces of the song there are, when it has any
++static std::string job_status_json(const std::shared_ptr<Job> & job, JobStatus status) {
++    yyjson_mut_doc * doc  = yyjson_mut_doc_new(NULL);
++    yyjson_mut_val * root = yyjson_mut_obj(doc);
++    yyjson_mut_doc_set_root(doc, root);
++    yyjson_mut_obj_add_str(doc, root, "status", job_status_str(status));
++    {
++        std::lock_guard<std::mutex> lock(job->mtx_pieces);
++        if (!job->pieces.empty()) {
++            yyjson_mut_val * list = yyjson_mut_arr(doc);
++            for (const Job::Piece & piece : job->pieces) {
++                yyjson_mut_val * entry = yyjson_mut_arr_add_obj(doc, list);
++                yyjson_mut_obj_add_real(doc, entry, "start", piece.start);
++                yyjson_mut_obj_add_real(doc, entry, "end", piece.end);
++            }
++            yyjson_mut_obj_add_val(doc, root, "pieces", list);
++        }
++    }
++    char *      json = yyjson_mut_write(doc, 0, NULL);
++    std::string out  = json ? json : "{}";
++    free(json);
++    yyjson_mut_doc_free(doc);
++    return out;
++}
++
+ // log capture: intercept stderr via pipe, forward to terminal + ring buffer.
+ // SSE clients connect to /logs and receive lines in real time.
+ #define LOG_RING_BITS 9
+@@ -470,7 +505,7 @@ static void handle_props(const httplib::Request &, httplib::Response & res) {
+ 
+     // What this server can do beyond the upstream protocol, for a front end to ask
+     yyjson_mut_val * features = yyjson_mut_arr(doc);
+-    for (const char * f : { "plan", "adapter_halves", "harmony", "adapters_rescan" }) {
++    for (const char * f : { "plan", "adapter_halves", "harmony", "adapters_rescan", "early" }) {
+         yyjson_mut_arr_add_str(doc, features, f);
+     }
+     yyjson_mut_obj_add_val(doc, root, "features", features);
+@@ -710,7 +745,13 @@ static void run_job(std::shared_ptr<Job> job, Yue2Request request) {
+     fprintf(stderr, "[Server] Job %s: %s\n", job->id.c_str(), request_to_json(&request).c_str());
+ 
+     std::vector<Yue2Song> songs;
+-    bool ok = pipeline_generate(&g_pipeline, request, &songs, server_cancel_job, (void *) &job->cancel);
++    Yue2EarlySend send = [&job](int start, int stop, const std::vector<float> & audio, int T) {
++        Job::Piece piece = { (float) start / YUE2_FRAME_RATE, (float) stop / YUE2_FRAME_RATE,
++                             audio_encode_wav(audio.data(), T, YUE2_SAMPLE_RATE, WAV_F32) };
++        std::lock_guard<std::mutex> lock(job->mtx_pieces);
++        job->pieces.push_back(std::move(piece));
++    };
++    bool ok = pipeline_generate(&g_pipeline, request, &songs, server_cancel_job, (void *) &job->cancel, &send);
+ 
+     if (!ok) {
+         active_job_set(nullptr);
+@@ -1031,8 +1072,20 @@ int main(int argc, char ** argv) {
+             return;
+         }
+         JobStatus status = job->status.load();
++        // GET /job?id=N&piece=K: a piece of the song, counted from zero
++        if (req.has_param("piece")) {
++            size_t                      n = (size_t) std::strtoul(req.get_param_value("piece").c_str(), nullptr, 10);
++            std::lock_guard<std::mutex> lock(job->mtx_pieces);
++            if (n >= job->pieces.size()) {
++                res.status = 404;
++                res.set_content(json_string("error", "piece not ready"), "application/json");
++                return;
++            }
++            res.set_content(job->pieces[n].wav, "audio/wav");
++            return;
++        }
+         if (!req.has_param("result")) {
+-            res.set_content(json_string("status", job_status_str(status)), "application/json");
++            res.set_content(job_status_json(job, status), "application/json");
+             return;
+         }
+         if (status != JobStatus::DONE) {
+-- 
+2.43.0
+

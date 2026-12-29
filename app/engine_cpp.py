@@ -38,10 +38,10 @@ KIND = "yue2cpp"
 NAME = "yue2.cpp"
 
 # The nodes of the app's graphs this engine can run, by what they do.
-RENDER_NODE = "YuE2GenerateMusic"
+RENDER_NODE = ("YuE2GenerateMusic", "Yue2GenerateMusicEarly")
 PLAN_NODES = ("YuE2GenerateABC", "YuE2GenerateABCHarmony")
 TRANSCRIBE_NODE = "SheetSage2AudioToABC"
-SAMPLER_NODE = "KSampler"
+SAMPLER_NODE = ("KSampler", "Yue2KSampler")
 LORA_NODE = "LoraLoader"
 
 # The music stage writes 25 tokens a second of song; its own cap is 9000 (six minutes), and
@@ -245,6 +245,9 @@ def translate(graph: dict, context: int = CONTEXT) -> dict:
         }
         if inputs.get("cfg_scale") is not None:
             body["cfg_scale"] = float(inputs["cfg_scale"])
+        if inputs.get("early_steps"):          # heard while it is written (jobs.with_early, patch 0004)
+            body["early"] = {"steps": int(inputs["early_steps"]), "first": float(inputs["first_seconds"]),
+                             "expected": float(inputs["expected_seconds"]), "tail": float(inputs["tail_seconds"])}
         guard = next((n for n in graph.values() if n.get("class_type") == "Yue2PeakGuard"), None)
         return {"kind": "render", "path": "/synth", "body": body,
                 "output": _output_node(graph, "SaveAudioAdvanced", "SaveAudio") or "16",
@@ -411,6 +414,7 @@ class CppEngine(Engine):
     kind = KIND
     name = NAME
     POLL = 0.75
+    POLL_EARLY = 0.25         # a song being listened to as it is written
     # How long a picture waits for the picture server to finish one it was asked to cancel: tries, seconds apart.
     BUSY_TRIES, BUSY_WAIT = 60, 3.0
 
@@ -628,6 +632,7 @@ class CppEngine(Engine):
             # Gemma and pictures are there when their services are; the harmony control when the build has it.
             "harmony": steering,
             "hook": steering,
+            "early": "early" in (props.get("features") or []),      # the pieces of a song being written (patch 0004)
             "cfg": True,              # the music stage's guidance, cfg_scale on /synth
             "peak_guard": True,       # done by the app as the audio comes down (level_to_flac)
             "separate": False,
@@ -743,11 +748,13 @@ class CppEngine(Engine):
         server_id = await self._send(job)
         self.server_ids[pid] = server_id
         while True:
-            await asyncio.sleep(self.POLL)
+            await asyncio.sleep(self.POLL if "early" not in (job.get("body") or {}) else self.POLL_EARLY)
             r = await self.client.get("/job", params={"id": server_id}, timeout=10.0)
             if r.status_code == 404:
                 raise RuntimeError("the engine lost the job")
-            state = r.json().get("status")
+            answer = r.json()
+            state = answer.get("status")
+            rec["pieces"] = [{**piece, "n": n} for n, piece in enumerate(answer.get("pieces") or [])]
             self._contact()
             if state == "running":
                 continue
@@ -906,6 +913,25 @@ class CppEngine(Engine):
         finally:
             src.unlink(missing_ok=True)
         return dest
+
+    async def piece(self, prompt_id: str, item: dict[str, Any]) -> bytes:
+        """A piece of a song being written, its peaks turned down as the finished take's are."""
+        assert self.client
+        r = await self.client.get("/job", params={"id": self.server_ids[prompt_id], "piece": item["n"]})
+        r.raise_for_status()
+        ceiling = float((self.progress.get(prompt_id) or {}).get("ceiling_db", config.PEAK_CEILING_DB))
+
+        def levelled() -> bytes:
+            src, dest = (self._scratch / f"{prompt_id}-{item['n']}.{end}" for end in ("piece", "wav"))
+            try:
+                src.write_bytes(r.content)
+                level_to_flac(src, dest, ceiling)
+                return dest.read_bytes()
+            finally:
+                src.unlink(missing_ok=True)
+                dest.unlink(missing_ok=True)
+
+        return await asyncio.to_thread(levelled)
 
     def forget(self, prompt_id: str) -> None:
         super().forget(prompt_id)
