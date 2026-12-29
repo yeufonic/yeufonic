@@ -884,6 +884,7 @@ PAIR_MOVES = {
 
 def pair_prompt(words: str, move: int = 0, full: bool = False, perf: str = "move", expr: str = "heartfelt", how: str = "") -> str:
     """A shot of the two singers together, from the picture drawn of them, singing the same words at once."""
+    words = voices.spoken(words)
     sing = f'sing "{words.strip().rstrip(",;:")}"' if words else "sing"
     ways = PAIR_MOVES.get(perf) or PAIR_MOVES["full" if full else "calm"]
     face = SINGER_FACES.get(expr, SINGER_FACES["heartfelt"]).replace("The expression is", "Both expressions are").replace("does not smile", "neither smiles")
@@ -897,7 +898,7 @@ def singer_prompt(words: str, singer: str, move: int = 0, full: bool = False, pe
     """A singer's shot: facing the camera, the face large enough for the lips to be seen, performing the move'th way
     of the performance and the section's energy (SINGER_MOVES); or as `how` says; the words in quotes as LTX
     reads speech ("" leaves them out). When `has_portrait` is True, respect the reference portrait's framing, identity and attire."""
-    who = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer"
+    who, words = f"The singer, {singer[0].lower() + singer[1:]}," if singer else "The singer", voices.spoken(words)
     sings = f'sings "{words.strip().rstrip(",;:")}"' if words else "sings"
     ways = SINGER_MOVES.get(perf, SINGER_MOVES["move"])["full" if full else "calm"]
     how = how.strip().rstrip(".") or ways[move % len(ways)]

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app import animation, artwork, db, dynamics, forced_align, jobs, llm, stems, treatments, video
+from app import animation, artwork, db, dynamics, forced_align, jobs, llm, stems, treatments, video, voices
 
 from conftest import make_take, tone
 
@@ -535,6 +535,12 @@ def test_a_look_is_in_every_picture_of_its_video(client, engine, take, monkeypat
     shot = next(animation.parts_dir(take["id"], "landscape-full").glob("p*-kf.png"))
     r, g, b = (int(x) for x in artwork.decode(shot.read_bytes())[5, 5, :3])
     assert (abs(r - g) < 3 and abs(g - b) < 3) == (look == "mystery")
+
+
+def test_notes_for_the_band_are_not_sung():
+    assert voices.spoken("(Soft filtered chords, tape hiss) (Whisper: Fall) into me") == "(Fall) into me"
+    assert voices.spoken("Hold on (my heart skips a beat)") == "Hold on (my heart skips a beat)"
+    assert '"(Fall) into me"' in animation.singer_prompt("(Tape hiss) (Whisper: Fall) into me", "")
 
 
 def test_no_look_tells_every_song_the_same_story():

@@ -20,7 +20,7 @@ import time
 from typing import Any
 import httpx
 
-from app import config
+from app import config, voices
 from app.db import get_setting
 import app.lyrics as lyrics
 
@@ -545,7 +545,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
     def kind(s: dict) -> str:
         base_k = {True: ", sung", False: ", instrumental"}.get(s.get("sung"), "")
         cam_k = ", its camera move is chosen: do not describe the camera" if s["cue"] in chosen_cam else ""
-        words = " ".join(str(s.get("words") or "").split())[:220]
+        words = voices.spoken(s.get("words"))[:220]
         lyric_k = f' (lyrics sung here: "{words}")' if words else ""
         return base_k + cam_k + lyric_k
 
@@ -696,7 +696,7 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f"; the music is {treatment['drives'][s['drive']]}" if s.get("drive") else "")
-        + (f'. Sung here: "{" ".join(str(s.get("words") or "").split())[:220]}"' if s.get("words") else "")
+        + (f'. Sung here: "{voices.spoken(s.get("words"))[:220]}"' if voices.spoken(s.get("words")) else "")
         for s in sections)
     return "\n".join(x for x in [
         f"You are {treatment['director']}. Write the story of a music video for an AI video model.",
@@ -747,7 +747,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
     for sh in shots:
         n, sec = int(sh["index"]), sh.get("section_cue") or "scene"
         length = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
-        sung = " ".join(str(sh.get("sung") or "").split())[:160]
+        sung = voices.spoken(sh.get("sung"))[:160]
         if sh.get("fixed"):
             continue
         if sh.get("continues") is not None:
@@ -821,7 +821,7 @@ def director_cuts_request(title: str, style: str, shots: list[dict[str, Any]],
         idx = int(sh["index"])
         sec = sh.get("section_cue") or "scene"
         dur = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
-        lyrics = " ".join(str(sh.get("sung") or "").split())[:160]
+        lyrics = voices.spoken(sh.get("sung"))[:160]
         if lyrics:
             lines.append(f'- SHOT {idx} ({sec}, {dur:.0f}s) | lyrics: "{lyrics}"')
         else:
@@ -971,7 +971,7 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
         sec = sh.get("section_cue") or "scene"
         cam = "cutaway" if sh.get("camera") == "away" else "instrumental/story"
         dur = max(1.0, float(sh.get("until", 0)) - float(sh.get("at", 0)))
-        lyrics = " ".join(str(sh.get("sung") or "").split())[:160]
+        lyrics = voices.spoken(sh.get("sung"))[:160]
         base_idea = " ".join(str(sh.get("seed_idea") or "").split())[:220]
         continues = sh.get("continues")
         if sh.get("fixed"):

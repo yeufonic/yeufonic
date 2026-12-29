@@ -548,3 +548,17 @@ def describe(summary: dict[str, Any] | None) -> str:
     if summary["singled"]:
         done.append(f"{summary['singled']} doubled note{'s' if summary['singled'] != 1 else ''} back to one")
     return "Voices fitted to the cues: " + ", ".join(done) + "."
+
+
+# Notes for the band that are written among the words in brackets: nobody sings them.
+_PLAYED_RE = re.compile(r"\b(?:chords?|synths?|synthesi[sz]ers?|rhodes|riff|instrumental|reverb|tape|vocal run|dry vocals?|ad.?libs?|half.time|double.time|build.?up|key change)\b", re.I)
+# ...and words a singer may well sing, which are only notes where two come together
+_MAYBE_RE = re.compile(r"\b(?:beat|drop|drums?|bass|guitars?|piano|strings|horns?|solo|delay|filter(?:ed)?|vocals?|harmon(?:y|ies)|tempo|fades?|fading|intro|outro|crackle|hiss)\b", re.I)
+_LABEL_RE = re.compile(r"\b(?:whisper(?:ed|s|ing)?|spoken|shout(?:ed)?|softly|backing|both|all|male|female)\s*:\s*", re.I)
+
+
+def spoken(words: str | None) -> str:
+    """The words as they are sung, for a picture or a pair of lips: without the notes for the band in brackets, and
+    without what says how a bracketed line is sung ("(Whisper: Stay)")."""
+    text = re.sub(r"[(\[][^)\]]*(?:[)\]]|$)", lambda m: " " if _PLAYED_RE.search(m.group(0)) or len(_MAYBE_RE.findall(m.group(0))) > 1 else _LABEL_RE.sub("", m.group(0)), words or "")
+    return " ".join(text.split())
