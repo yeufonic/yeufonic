@@ -37,7 +37,7 @@ from typing import Any, Literal
 from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
@@ -46,7 +46,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, animation, artwork, clicktrack, composer, config, daw, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
+from . import aligner, animation, artwork, clicktrack, composer, config, daw, early, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept, winfiles
@@ -134,6 +134,16 @@ SETTINGS_SPEC: list[dict] = [
         "options": [{"value": str(seconds), "label": f"{seconds} seconds"} for seconds in (2, 3, 5, 8, 10, 15, 20)],
         "help": "How long the fade-out is when you turn it on for a take in the player, to soften an ending that stops "
                 "abruptly. Each take's own length can be changed there.",
+    },
+    {
+        "key": "playback.early",
+        "group": "audio",
+        "label": "Play while rendering",
+        "type": "select",
+        "default": "off",
+        "options": [{"value": "off", "label": "Off"}, {"value": "on", "label": "On"}],
+        "help": "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you "
+                "do not like. The render takes a little longer.",
     },
     {
         "key": "audio.click_volume",
@@ -2138,6 +2148,7 @@ def _state_payload() -> dict:
             current["elapsed"] = round(time.time() - running.get("started", time.time()), 1)
             if running.get("progress") is not None:
                 current["progress"] = running["progress"]
+        current["early"] = early.heard(running["id"]) if running["kind"] == "render" else None
         if running.get("label"):
             current["label"] = running["label"]
         elif current.get("stage"):
@@ -3144,7 +3155,7 @@ def list_takes(
             take.get("duration"), take.get("abc"), take.get("max_duration"), planned=est)
         take["art"] = artwork.url_for(take["id"], take.get("parent_id"))
         if take.get("prompt_id") and take["status"] == "running":
-            take["live"] = ENGINE.snapshot(take["prompt_id"])
+            take["live"] = {**ENGINE.snapshot(take["prompt_id"]), "early": early.heard(take["id"])}
         elif take["status"] == "running" and take["id"] in jobs.HARMONY_LIVE:
             take["live"] = dict(jobs.HARMONY_LIVE[take["id"]])
     _attach_stem_sets(got)
@@ -3250,7 +3261,7 @@ def get_take(take_id: str) -> dict:
     take["stopped_early"] = take.get("kind") != "recording" and not take["context_room"] and score.stopped_early(
         take.get("duration"), take.get("abc"), take.get("max_duration"))
     if take.get("prompt_id") and take["status"] == "running":
-        take["live"] = ENGINE.snapshot(take["prompt_id"])
+        take["live"] = {**ENGINE.snapshot(take["prompt_id"]), "early": early.heard(take_id)}
     elif take["status"] == "running" and take_id in jobs.HARMONY_LIVE:
         take["live"] = dict(jobs.HARMONY_LIVE[take_id])
     _attach_family([take])
@@ -8269,6 +8280,25 @@ async def take_karaoke_video(
         filename=f"{safe} - karaoke.mp4",
         background=BackgroundTask(mp4_out.unlink, missing_ok=True),
     )
+
+
+@app.get("/api/early")
+async def early_now() -> dict:
+    """The take being made that can already be heard, and how much of it: small enough to ask for often."""
+    ref = CURRENT.get("id") if CURRENT.get("kind") == "render" else None
+    return {"id": ref, "seconds": early.heard(ref) if ref else None}
+
+
+@app.get("/api/takes/{take_id}/early")
+async def take_early(take_id: str, now: bool = False) -> Response:
+    """An unfinished take as it is made: one recording that goes on into the finished take, waiting where the sound
+    is not there yet.  `now` is what there is of it so far, as a file, for Jam."""
+    song = early.LIVE.get(take_id)
+    if not song or not song.pieces or (song.over and not song.whole):
+        raise HTTPException(404, "nothing to hear of this take yet")
+    if now:
+        return Response(await asyncio.to_thread(early.wav, song), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(early.stream(song), media_type="audio/flac", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/takes/{take_id}/audio")

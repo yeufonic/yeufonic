@@ -437,7 +437,7 @@
       var version = take.normalised ? '?level=normalised' : '';
       var url = '/api/takes/' + encodeURIComponent(passId) + '/audio' + version;
       var peaksUrl = '/api/takes/' + encodeURIComponent(passId) + '/peaks' + version;
-      if (typeof loadWave === 'function') {
+      if (typeof loadWave === 'function' && !this.isPartial(passId)) {
         loadWave(url, peaksUrl, { keepLoop: true, keepRatio: true });
       }
       if (typeof npTitle === 'function') {
@@ -463,7 +463,10 @@
     ensurePass: function (passId) {
       if (!this.enabled || !this.ctx || !passId) { return null; }
       var existing = this.items[passId];
-      if (existing) { return existing; }
+      if (existing) {
+        if (existing.partial && (passById(passId) || {}).hasAudio) { this.complete(existing); }
+        return existing;
+      }
       var gain = this.ctx.createGain();
       gain.gain.value = 0;
       gain.connect(this.master);
@@ -533,6 +536,60 @@
       return item;
     },
 
+    isPartial: function (passId) { return Boolean((this.items[passId] || {}).partial); },
+
+    /* A pass heard while it is still being made: played from its start, from what there is of it. */
+    hearEarly: function (passId) {
+      var self = this, token = this.token, ctx = this.ctx;
+      return fetch('/api/takes/' + encodeURIComponent(passId) + '/early?now=true').then(function (res) {
+        if (!res.ok) { throw new Error(String(res.status)); }
+        return res.arrayBuffer();
+      }).then(function (data) { return ctx.decodeAudioData(data); }).then(function (buffer) {
+        if (token !== self.token || !self.enabled || self.items[passId] || passId !== JamState.cookingId) { return; }
+        var gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(self.master);
+        self.items[passId] = { id: passId, url: passAudioUrl(passId), buffer: buffer, gain: gain, source: null,
+                               loading: false, failed: false, partial: true };
+        self.activeId = passId;
+        self.handoffFromAudio = false;
+        self.start(0);
+      }).catch(function () { /* heard when it is finished, as ever */ });
+    },
+
+    /* That pass finished: the whole of it in place of what there was, at the same moment of it, the two cross-faded
+       since they were made apart. */
+    complete: function (item) {
+      if (item.completing) { return; }
+      item.completing = true;
+      var self = this, token = this.token, ctx = this.ctx;
+      fetch(passAudioUrl(item.id)).then(function (res) {
+        if (!res.ok) { throw new Error(String(res.status)); }
+        return res.arrayBuffer();
+      }).then(function (data) { return ctx.decodeAudioData(data); }).then(function (buffer) {
+        if (token !== self.token || !self.enabled || self.items[item.id] !== item) { return; }
+        var old = { source: item.source, gain: item.gain };
+        item.gain = ctx.createGain();
+        item.gain.gain.value = 0;
+        item.gain.connect(self.master);
+        item.buffer = buffer;
+        item.source = null;
+        item.partial = false;
+        self.attachRunningSource(item);
+        var now = ctx.currentTime + 0.03, level = item.id === self.activeId ? 1 : 0;
+        item.gain.gain.setValueAtTime(0, now);
+        item.gain.gain.linearRampToValueAtTime(level, now + CROSSFADE);
+        old.gain.gain.cancelScheduledValues(ctx.currentTime);
+        old.gain.gain.setValueAtTime(level, now);
+        old.gain.gain.linearRampToValueAtTime(0, now + CROSSFADE);
+        setTimeout(function () {
+          if (old.source) { try { old.source.stop(); } catch (err) {} }
+          try { old.gain.disconnect(); } catch (err) {}
+        }, 300);
+        if (item.id === self.activeId) { self.syncUi(item.id); } else { paintHistory(); }
+      }).catch(function () { item.completing = false; });
+    },
+
     syncList: function () {
       if (!this.enabled) { return; }
       var list = playablePasses();
@@ -543,7 +600,7 @@
       }
       var ids = Object.keys(this.items);
       for (var j = 0; j < ids.length; j++) {
-        if (!keep[ids[j]]) { this.removePass(ids[j]); }
+        if (!keep[ids[j]] && !this.items[ids[j]].partial) { this.removePass(ids[j]); }
       }
     },
 
@@ -1819,6 +1876,7 @@
         id: created.id,
         title: created.title || passTitle,
         status: 'queued',
+        full: Boolean(isFullSong),
         progress: 2,
         stage: t('Queued'),
         hasAudio: false,
@@ -1854,6 +1912,7 @@
     if (pass) {
       pass.status = 'cancelled';
       pass.stage = t('Cancelled');
+      JamAudio.stopIfPlaying(id);
     }
     JamState.cookingId = null;
     stopPolling();
@@ -1925,6 +1984,7 @@
       }
       if (rec.status === 'failed' || rec.status === 'cancelled') {
         pass.error = rec.error ? tr(rec.error) : t('Did not finish');
+        JamAudio.stopIfPlaying(id);       // it may have been heard while it was made
         JamState.cookingId = null;
         stopPolling();
         saveSession();
@@ -3585,7 +3645,18 @@
 
   function isOpen() { return JamState.open; }
 
+  /* The pass being made can be heard: it plays from its start, as it will when it is finished.  A Full Song is a take
+     of the library's, and is left to it. */
+  function heardEarly(id) {
+    var pass = passById(id);
+    if (!JamState.open || !pass || pass.full || id !== JamState.cookingId) { return false; }
+    if (JamSync.enabled) { JamSync.hearEarly(id); } else { window.Early.play(passTakeObject(id)); }
+    return true;
+  }
+
   window.Jam = {
+    heardEarly: heardEarly,
+    isPartial: function (id) { return JamSync.isPartial(id); },
     openFromTake: openFromTake,
     openPass: openPass,
     resume: resume,

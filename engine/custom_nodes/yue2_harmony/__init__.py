@@ -742,3 +742,15 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS["Yue2PersonaGenerate"] = "YuE2 Generate with a voice prefix"
 except Exception:  # noqa: BLE001
     pass
+# Hearing a song while it is still being written looks into ComfyUI's own loop, so it is offered only where that is
+# the loop it knows.
+try:
+    from . import early as _early
+
+    if _early.usable():
+        NODE_CLASS_MAPPINGS["Yue2GenerateMusicEarly"] = _early.Yue2GenerateMusicEarly
+        NODE_DISPLAY_NAME_MAPPINGS["Yue2GenerateMusicEarly"] = "YuE2 Generate Music (heard as it is written)"
+        NODE_CLASS_MAPPINGS["Yue2KSampler"] = _early.Yue2KSampler
+        NODE_DISPLAY_NAME_MAPPINGS["Yue2KSampler"] = "Yeufonic KSampler (noise by the frame)"
+except Exception:  # noqa: BLE001
+    pass

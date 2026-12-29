@@ -567,15 +567,16 @@
       line.setAttribute('aria-label', t('Position'));
       function share(e) {
         var r = line.getBoundingClientRect(), at = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
-        tip.textContent = self.navClock(at * (isFinite(audio.duration) ? audio.duration : 0));
+        tip.textContent = self.navClock(at * (songLength() || 0));
         tip.style.left = (at * 100) + '%';
         return at;
       }
       function go(at, done) {
-        if (!isFinite(audio.duration) || !audio.duration) { return; }
-        self.navWant = Math.min(audio.duration - 0.05, at * audio.duration);
+        var len = songLength();
+        if (!len) { return; }
+        self.navWant = Math.min(len - 0.05, at * len);
         // one move at a time while it is dragged: the next goes to wherever it has got to
-        if (done || !audio.seeking) { audio.currentTime = self.navWant; }
+        if (done || !audio.seeking) { songSeek(self.navWant); }
         if (done) { self.navWant = null; }
         self.paintNav();
       }
@@ -618,7 +619,7 @@
     paintNav: function () {
       var nav = $('vis-nav'), audio = $('audio');
       if (!nav || !audio) { return; }
-      var len = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      var len = songLength() || 0;
       var now = this.navWant == null ? audio.currentTime || 0 : this.navWant;
       var at = (len ? Math.min(100, now / len * 100) : 0).toFixed(2) + '%', stopped = audio.paused || audio.ended;
       nav.classList.toggle('hidden', !len);       // nothing is loaded to play
@@ -1790,7 +1791,7 @@
         if (cached) { this.remapAbcLyrics(cached); }
         return;
       }
-      if (this.beatsInFlight[takeId]) { return; }
+      if (this.beatsInFlight[takeId] || (window.Early && window.Early.making(takeId))) { return; }
       this.beatsInFlight[takeId] = true;
       var self = this;
       fetch('/api/takes/' + encodeURIComponent(takeId) + '/beats')
@@ -3737,9 +3738,9 @@
       var y = e.clientY - rect.top;
       if (y < P.midY - P.bandH - 12 || y > P.midY + P.bandH + 12) { return false; }
       if (x < P.x0 - 12 || x > P.x1 + 12) { return false; }
-      var dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : 0;
+      var dur = songLength() || 0;
       if (!dur) { return false; }
-      audio.currentTime = Math.max(0, Math.min(dur, ((x - P.x0) / (P.x1 - P.x0)) * dur));
+      songSeek(Math.max(0, Math.min(dur, ((x - P.x0) / (P.x1 - P.x0)) * dur)));
       return true;
     },
 

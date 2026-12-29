@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx
 
-from . import animation, artwork, clicktrack, config, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import animation, artwork, clicktrack, config, early, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -631,6 +631,53 @@ def context_room(take: dict, planned: dict | None = None) -> float | None:
     return round(room) if room < wanted - 5 else None
 
 
+def early_wanted() -> bool:
+    """Whether a render is to be heard while it is made: asked for in Settings, by an engine that can."""
+    return get_setting("playback.early", "off") == "on" and bool((getattr(ENGINE, "options", None) or {}).get("early"))
+
+
+EARLY_STEPS = 16            # the pieces' steps: heard once, and made while the song waits
+EARLY_FIRST = 12.0          # seconds of song in the first piece: the longer, the later it starts and the fewer follow
+EARLY_FIRST_SHORT = 16.0    # a short one (a Jam pass) is over before a second would be worth stopping for
+
+
+def with_early(graph: dict, take: dict) -> dict:
+    """The song's opening sent as sound while the rest is written (engine/custom_nodes/yue2_harmony/early.py).  The
+    finished take is made from the same tokens as without it, from noise drawn so that the opening matches."""
+    music, sound = graph["11"], graph["14"]
+    music["class_type"], sound["class_type"] = "Yue2GenerateMusicEarly", "Yue2KSampler"
+    cap = float(music["inputs"]["max_duration"])
+    planned = score.estimate(music["inputs"]["abc"]) if music["inputs"]["abc"].strip() else None
+    expected = min(cap, planned["seconds"] if planned else 180.0)
+    # What is done to the take once it is rendered, which its listener waits through as well.
+    tail = 5.0 + (3.0 if take.get("normalise") else 0.0) + (45.0 if take.get("voice_id") else 0.0) \
+        + (25.0 if take.get("vocal_harmony") else 0.0)
+    music["inputs"].update(
+        model=sound["inputs"]["model"], vae=["10", 2], name=f"{take['id']}-{int(time.time() * 1000)}",
+        sound_seed=sound["inputs"]["seed"], steps=sound["inputs"]["steps"],
+        early_steps=min(EARLY_STEPS, sound["inputs"]["steps"]), sampler_name=sound["inputs"]["sampler_name"],
+        scheduler=sound["inputs"]["scheduler"], first_seconds=EARLY_FIRST_SHORT if expected <= 60 else EARLY_FIRST,
+        expected_seconds=expected, tail_seconds=tail)
+    return graph
+
+
+async def _hear_early(take_id: str, prompt_id: str) -> None:
+    """Fetch the pieces of a song as the engine makes them, for whoever is listening."""
+    song, have = early.begin(take_id), 0
+    while not song.over:
+        for item in ENGINE.pieces(prompt_id)[have:]:
+            have += 1
+            try:
+                sound = await asyncio.to_thread(early.read, await ENGINE.piece(prompt_id, item))
+                song.add(sound, round(float(item["start"]) * early.RATE))
+            except Exception as exc:  # noqa: BLE001 - the take itself is not touched by this
+                log.warning("Playing early: a piece of %s could not be used, so it is heard once it is done: %s", take_id, exc)
+                early.end(take_id)
+                return
+            log.info("Playing early: %.0f s of %s can be heard", song.seconds, take_id)
+        await asyncio.sleep(0.15)
+
+
 def build_render_graph(take: dict) -> dict:
     graph = load_template("render.json")
     graph["10"]["inputs"]["ckpt_name"] = config.CHECKPOINT
@@ -710,6 +757,8 @@ def build_render_graph(take: dict) -> dict:
     # (engine/custom_nodes/yue2_harmony/vae.py).  An engine without the node decodes as before.
     if (getattr(ENGINE, "options", None) or {}).get("quick_vae"):
         graph["15"]["class_type"] = "Yue2VAEDecodeAudioTiled"
+    if early_wanted():
+        with_early(graph, take)
     # A persona stands in for the music node: the AR continues from the persona's own tokens and the
     # decoder renders that continuation, so the take comes out in that voice with nothing trained.
     # The persona's own inputs are a superset of the template's, so nothing else changes.
@@ -1567,6 +1616,9 @@ async def run_job(kind: str, ref_id: str) -> None:
         execute("UPDATE takes SET prompt_id = ? WHERE id = ?", (prompt_id, ref_id))
     if kind == "render" and artwork.automatic() and artwork.drawer() == "external" and not artwork.words_by_engine():
         art_for_new_take(ref_id)
+    hearing = None
+    if kind == "render" and graph.get("11", {}).get("class_type") == "Yue2GenerateMusicEarly":
+        hearing = asyncio.create_task(_hear_early(ref_id, prompt_id))
     try:
         outcome, job = await _wait_for(kind, ref_id, prompt_id)
         if outcome != "done":
@@ -1578,7 +1630,15 @@ async def run_job(kind: str, ref_id: str) -> None:
             fail(kind, ref_id, messages[outcome])
             return
         await _finish(kind, ref_id, record, job, started)
+        if hearing:
+            made = one("SELECT status, audio_path FROM takes WHERE id = ?", (ref_id,)) or {}
+            if made.get("status") == "done" and made.get("audio_path"):
+                await early.finished(ref_id, Path(made["audio_path"]))
     finally:
+        if hearing:
+            hearing.cancel()
+            if not getattr(early.LIVE.get(ref_id), "whole", False):       # stopped, failed, or to be made again
+                early.end(ref_id)
         ENGINE.forget(prompt_id)
         CURRENT.clear()
         CANCELLED.discard(ref_id)

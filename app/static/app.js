@@ -543,6 +543,7 @@ async function pollState() {
     paintOptions();
     paintJob(data.current, data.queue || [], data.options);
     watchPlan();
+    if (window.Early) { window.Early.watch(data.current); }
   } catch (err) {
     paintSystemStats(null);
     $('engine-pill').className = 'pill pill-off';
@@ -15943,6 +15944,11 @@ function paintTakes() {
         actions += tile('del', 'stop', t('Cancel'), 'data-act="cancel"' + id,
                         t('Cancel — Stop this job and remove from queue'));
       }
+      if (take.live && take.live.early && !take.has_audio) {
+        var hearing = State.playing === take.id;
+        actions += tile('play' + (hearing ? ' playing' : ''), hearing ? 'pause' : 'play', hearing ? t('Pause') : t('Play'),
+                        'data-act="play"' + id, hearing ? t('Pause — Pause audio playback') : t('Play — Listen to this take (Spacebar)'));
+      }
       if (status === 'planned') {
         actions += tile('go', 'render', t('Render'), 'data-act="render"' + id,
                         t('Render — Synthesize audio for this take'));
@@ -16339,8 +16345,17 @@ function playTake(id, fallbackTake) {
   if (State.loadedId === id && audio.src) {
     // Same take: resume.  Assigning src again would reload the media and throw the
     // position away, which is what made Pause behave like Stop.
-    if (audio.ended) { audio.currentTime = 0; }
+    if (audio.ended) { songSeek(0); }
     audio.play().catch(function () {});
+  } else if (window.Early && (url = window.Early.url(take) || url).slice(-6) === '/early') {
+    // Still being made: what there is of it, growing.  Its waveform comes when it is finished.
+    State.loadedId = id;
+    audio.src = url;
+    audio.play().catch(function () {});
+    wave.token = (wave.token || 0) + 1;
+    wave.peaks = wave.rmss = null;
+    wave.ratio = 0;
+    drawWave();
   } else {
     State.loadedId = id;
     audio.src = url;
@@ -16542,8 +16557,9 @@ function nudge(seconds) {
     return;
   }
   var audio = $('audio');
-  if (!audio.duration || !isFinite(audio.duration)) { return; }
-  audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + seconds));
+  var length = songLength();
+  if (!length) { return; }
+  songSeek(Math.max(0, Math.min(length, audio.currentTime + seconds)));
   updateTimes();
 }
 
@@ -16568,7 +16584,7 @@ function updateTimes() {
   } else {
     var audio = $('audio');
     cur = audio.currentTime || 0;
-    dur = audio.duration;
+    dur = songLength();
   }
   var hasDur = dur && isFinite(dur);
   var floorCur = Math.floor(cur);
@@ -16946,6 +16962,7 @@ var ClickTrack = {
   ensureBeats: function (takeId) {
     var self = this;
     if (!takeId || self.cache[takeId] || self.loading[takeId]) { return; }
+    if (window.Early && window.Early.making(takeId)) { return; }     // asked again once it is finished
     self.loading[takeId] = true;
     paintTakeChiclets();
     statusLine(t('Finding beats for click track…'), 'wait');
@@ -18195,7 +18212,7 @@ function abLoopPress() {
   var syncActive = Boolean(window.Jam && typeof window.Jam.isSyncActive === 'function' && window.Jam.isSyncActive());
   var clk = syncActive ? window.Jam.syncClock() : null;
   var audio = $('audio');
-  var dur = syncActive ? (clk && clk.duration) : audio.duration;
+  var dur = syncActive ? (clk && clk.duration) : songLength();
   if (!dur || !isFinite(dur)) { return; }
   var at = syncActive ? ((clk && clk.currentTime) || 0) : (audio.currentTime || 0);
   if (ABLOOP.a === null) {
@@ -18208,7 +18225,7 @@ function abLoopPress() {
     ABLOOP.last = at;
     // Set at the end, it plays the part from its start, as a loop pedal does.
     if (at >= ABLOOP.b - 0.05) {
-      if (syncActive) { window.Jam.syncSeek(ABLOOP.a); } else { audio.currentTime = ABLOOP.a; }
+      if (syncActive) { window.Jam.syncSeek(ABLOOP.a); } else { songSeek(ABLOOP.a); }
       ABLOOP.last = ABLOOP.a;
     }
   } else {
@@ -18471,9 +18488,8 @@ function syncWaveRatio() {
     return;
   }
   var audio = $('audio');
-  if (audio.duration && isFinite(audio.duration)) {
-    wave.ratio = Math.max(0, Math.min(1, audio.currentTime / audio.duration));
-  }
+  var length = songLength();
+  if (length) { wave.ratio = Math.max(0, Math.min(1, audio.currentTime / length)); }
 }
 
 /* ------------------------------------------------------------ end fade
@@ -18501,8 +18517,9 @@ function applyEndFade() {
   var take = State.loadedId ? currentTake() : null;
   var seconds = take && take.id === State.loadedId ? endFadeOf(take) : 0;
   var gain = 1;
-  if (seconds && isFinite(audio.duration) && audio.duration > 0) {
-    var left = audio.duration - audio.currentTime;
+  var length = seconds ? songLength() : 0;
+  if (length) {
+    var left = length - audio.currentTime;
     if (left < seconds) { gain = Math.max(0, Math.min(1, left / seconds)); }
   }
   var want = (Number($('volume').value) / 100) * gain;
@@ -18644,9 +18661,10 @@ function seekFromPointer(event) {
     return;
   }
   var audio = $('audio');
-  if (!rect.width || !audio.duration || !isFinite(audio.duration)) { return; }
+  var length = songLength();
+  if (!rect.width || !length) { return; }
   var ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  audio.currentTime = ratio * audio.duration;
+  songSeek(ratio * length);
   wave.ratio = ratio;
   drawWave();
   updateTimes();
@@ -18971,7 +18989,7 @@ function wireWave() {
     var endedId = State.loadedId;
     // While Jam is open, loop the active Jam pass seamlessly through the main bottom player.
     if (window.Jam && window.Jam.isOpen() && typeof window.Jam.shouldLoop === 'function' && window.Jam.shouldLoop(endedId)) {
-      audio.currentTime = 0;
+      songSeek(0);
       audio.play().catch(function () {});
       return;
     }

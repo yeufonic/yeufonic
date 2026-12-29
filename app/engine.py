@@ -40,9 +40,11 @@ STAGE_LABELS = {
     "YuE2GenerateABC": "Writing the score plan",
     "YuE2GenerateABCHarmony": "Writing the score plan",
     "YuE2GenerateMusic": "Writing the song",
+    "Yue2GenerateMusicEarly": "Writing the song",
     "EmptyYuE2LatentAudio": "Preparing the render",
     "ConditioningZeroOut": "Preparing the render",
     "KSampler": "Rendering audio",
+    "Yue2KSampler": "Rendering audio",
     "VAEDecodeAudio": "Decoding audio",
     "VAEDecodeAudioTiled": "Decoding audio",
     "Yue2VAEDecodeAudioTiled": "Decoding audio",
@@ -73,6 +75,7 @@ STAGE_WEIGHT = {
     "YuE2GenerateABC": 16,
     "YuE2GenerateABCHarmony": 16,
     "YuE2GenerateMusic": 22,
+    "Yue2GenerateMusicEarly": 22,
     # Training: dataset scanning and encoding, regularization, planner AR and acoustic flow.
     "YuE2TrainerDatasetFolder": 1,
     "YuE2TrainerEncodeDataset": 15,
@@ -88,6 +91,7 @@ STAGE_WEIGHT = {
     "EmptyYuE2LatentAudio": 1,
     "ConditioningZeroOut": 1,
     "KSampler": 48,
+    "Yue2KSampler": 48,
     "VAEDecodeAudio": 8,
     "VAEDecodeAudioTiled": 8,
     "Yue2VAEDecodeAudioTiled": 8,
@@ -160,6 +164,7 @@ JOB_KINDS = [
     ("YuE2TrainerPlannerLoRA", "train"),
     ("FSAudioArtistTrainer", "train"),
     ("YuE2GenerateMusic", "render"),
+    ("Yue2GenerateMusicEarly", "render"),
     ("YuE2GenerateABCHarmony", "plan"),
     ("YuE2GenerateABC", "plan"),
     ("SheetSage2AudioToABC", "transcribe"),
@@ -495,6 +500,8 @@ class Engine:
                         "peak_guard": "Yue2PeakGuard" in info,
                         # The tiled audio decode without ComfyUI's slow tile blending; without it, ComfyUI's own.
                         "quick_vae": "Yue2VAEDecodeAudioTiled" in info,
+                        # A song's opening sent as sound while the rest is written ("Play while rendering").
+                        "early": "Yue2GenerateMusicEarly" in info and "Yue2KSampler" in info,
                         # And this one: an engine built without Demucs leaves separation to the app's CPU.
                         "separate": "Yue2Separate" in info,
                         "separate_models": list(combo_options(info, "Yue2Separate", "model")),
@@ -590,6 +597,17 @@ class Engine:
         if any(item[1] == prompt_id for item in raw.get("queue_pending", [])):
             return "pending"
         return "gone"
+
+    def pieces(self, prompt_id: str) -> list[dict[str, Any]]:
+        """The parts of a song the engine has made into sound while still writing it (early.py), in order."""
+        return list((self.progress.get(prompt_id) or {}).get("pieces") or [])
+
+    async def piece(self, prompt_id: str, item: dict[str, Any]) -> bytes:
+        """One of them, as a WAV."""
+        assert self.client
+        r = await self.client.get("/view", params={k: item.get(k, "") for k in ("filename", "subfolder", "type")})
+        r.raise_for_status()
+        return r.content
 
     def has_started(self, prompt_id: str) -> bool:
         return bool((self.progress.get(prompt_id) or {}).get("executing"))
@@ -747,6 +765,8 @@ class Engine:
             rec["max"] = data.get("max")
             if rec.get("max"):
                 rec["frac"] = float(rec["value"] or 0) / float(rec["max"])
+        elif kind == "yeufonic.piece":
+            rec.setdefault("pieces", []).append(data)
         elif kind == "fsaudio.train":
             step = data.get("step")
             total = data.get("total")
