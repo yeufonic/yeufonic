@@ -290,7 +290,7 @@ FILMS = {
             ("c", "one hand moving fast, reflected in the black lacquer of an instrument, its sleeve in the picture"),
             ("c", "water jumping off a drum skin with every hit, light in the drops, no people"),
             ("cv", "beams of light and their reflections meeting at the line of the floor, no people"),
-            ("cv", "the band small and bent in the side of a brass bell or a chrome stand"),
+            ("cv", "the coloured lights of the stage small and bent in the side of a brass bell, no people"),
             ("v", "the singer from behind, walking over the shining floor, their reflection under them"),
             ("v", "slow glide over the black lid of a piano, lamps passing through it, no people"),
             ("vb", "a lamp seen through a glass of water, bent and trembling, no people"),
