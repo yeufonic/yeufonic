@@ -70,11 +70,12 @@ class Plan:
         self.done = 0             # frames of the song sent so far
         self.began = None         # when the first piece was sent
         self.unit = _measured["unit"] or 0.0
+        self.swap = SWAP
         self.prefix = 1500        # tokens of words and score: known once writing starts
 
     def making(self, frames: int) -> float:
         """The seconds a piece of so many new frames takes."""
-        return work(self.prefix, min(self.done, HISTORY) + frames + LOOK, self.steps) * self.unit + SWAP
+        return work(self.prefix, min(self.done, HISTORY) + frames + LOOK, self.steps) * self.unit + self.swap
 
     def left(self, now: float) -> float:
         """The seconds of song not heard yet, by someone who pressed play the moment there was any."""
@@ -219,13 +220,23 @@ class Early:
             mask = torch.ones((1, 1, end - start))
             mask[..., :kept] = 0
         given = {"yue2_chunks": chunks}
+        # The first steps are not timed as shaping: the model is read onto the card during them, which after a picture
+        # or an idle spell takes several times as long as the shaping, and is not needed again for the next piece.
+        timed = {}
+
+        def stepped(step, x0, x, total):
+            if step == 1 and total > 3:
+                x0.flatten()[0].item()        # waits for the card
+                timed.update(at=time.monotonic(), share=(total - 2) / total)
+
         made = comfy.sample.sample(
             self.model, self.noise[..., start:end].clone(), self.steps, 1.0, self.sampler_name, self.scheduler,
             [[cond, given]], [[torch.zeros_like(cond), given]], self.song[..., start:end].clone(),
-            denoise=1.0, noise_mask=mask, disable_pbar=True, seed=self.seed).cpu().float()
+            denoise=1.0, noise_mask=mask, callback=stepped, disable_pbar=True, seed=self.seed).cpu().float()
         del cond
         self.song[..., done:end] = made[..., kept:]
-        plan.unit = _measured["unit"] = (time.monotonic() - began) / work(plan.prefix, end - start, self.steps)
+        shaping = (time.monotonic() - timed.get("at", began)) / timed.get("share", 1.0)
+        plan.unit = _measured["unit"] = shaping / work(plan.prefix, end - start, self.steps)
 
         sound_from = max(0, done - OVERLAP)
         sound = self.sound(sound_from, until, end)
@@ -235,8 +246,10 @@ class Early:
         if plan.began is None:
             plan.began = now
         self.send(sound, sound_from, until)
-        log.info("Playing early: %.1f to %.1f s of the song in %.1f s, %d tokens written%s", done / RATE, until / RATE,
-                 now - began, len(tokens), " (all of them)" if over else "")
+        if self.count > 1:                # the first may have had the model to read from disk
+            plan.swap = max(SWAP, now - began - shaping)
+        log.info("Playing early: %.1f to %.1f s of the song in %.1f s (%.1f of it shaping), %d tokens written%s", done / RATE, until / RATE,
+                 now - began, shaping, len(tokens), " (all of them)" if over else "")
 
     def sound(self, start: int, stop: int, end: int) -> torch.Tensor:
         """The song from frame `start` to `stop` as (channels, samples), decoded with a little either side."""
