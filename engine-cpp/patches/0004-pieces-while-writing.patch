@@ -1,4 +1,4 @@
-From 3f4efc3c2b2845929d5113607f934d39dba661f7 Mon Sep 17 00:00:00 2001
+From d28cc364bb39f97aa8d922898eeaa329a8189df2 Mon Sep 17 00:00:00 2001
 From: Paul Shields <noisyoly@gmail.com>
 Date: Tue, 29 Dec 2026 20:40:03 +0000
 Subject: [PATCH] Songs: the opening as sound while the rest is written
@@ -14,16 +14,16 @@ With room on the card the two halves stay loaded side by side while the pieces
 are made; without it they take turns as they do for the track.
 ---
  README.md            |   8 ++
- src/early.h          | 157 ++++++++++++++++++++++++++++++++++
+ src/early.h          | 159 +++++++++++++++++++++++++++++++++
  src/generate.h       |  15 +++-
- src/model-store.cpp  |  41 +++++++--
- src/model-store.h    |   7 ++
+ src/model-store.cpp  |  68 ++++++++++++--
+ src/model-store.h    |  12 +++
  src/nar.h            |  23 ++++-
- src/pipeline.h       | 199 ++++++++++++++++++++++++++++++++++++++++++-
+ src/pipeline.h       | 208 ++++++++++++++++++++++++++++++++++++++++++-
  src/request.cpp      |  28 ++++++
  src/request.h        |   8 ++
- tools/yue-server.cpp |  59 ++++++++++++-
- 10 files changed, 530 insertions(+), 15 deletions(-)
+ tools/yue-server.cpp |  59 +++++++++++-
+ 10 files changed, 573 insertions(+), 15 deletions(-)
  create mode 100644 src/early.h
 
 diff --git a/README.md b/README.md
@@ -47,10 +47,10 @@ index 7e8cac6..e2660c0 100644
  **GET /health** - Returns `{"status":"ok"}`.
 diff --git a/src/early.h b/src/early.h
 new file mode 100644
-index 0000000..a12498e
+index 0000000..45b56de
 --- /dev/null
 +++ b/src/early.h
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,159 @@
 +// early.h: the opening of a song as sound while the rest of it is being written
 +//
 +// The AR half writes a song's tokens first, 25 for every second of it, and the
@@ -97,7 +97,6 @@ index 0000000..a12498e
 +// What the last pieces took on this machine, which the next ones are planned with
 +struct Yue2EarlyCost {
 +    double unit = 0.0;  // seconds a unit of work, 0 = not measured yet
-+    double swap = 2.0;  // seconds for the halves to trade places, there and back
 +};
 +
 +static Yue2EarlyCost g_early_cost;
@@ -114,7 +113,9 @@ index 0000000..a12498e
 +    int    first, expected, steps, whole_steps;
 +    double tail;
 +    int    prefix;
-+    double swap  = g_early_cost.swap;  // none once the halves stay side by side
++    double lm    = 0.0;    // seconds to load the half that writes
++    double synth = 0.0;    // and what turns it into sound, its adapters merged
++    bool   beside = false; // the halves stay side by side: loaded once, and no more
 +    int    done  = 0;      // frames of the song sent so far
 +    bool   begun = false;  // the first piece is out
 +    double began = 0.0;    // and when
@@ -123,11 +124,12 @@ index 0000000..a12498e
 +    double unit(double per_token) const { return g_early_cost.unit > 0.0 ? g_early_cost.unit : 3e-6 * per_token; }
 +
 +    double making(int frames, double per_token) const {
-+        return yue2_early_work(prefix, done + frames + YUE2_EARLY_LOOK, steps) * unit(per_token) + swap + 0.5;
++        return yue2_early_work(prefix, done + frames + YUE2_EARLY_LOOK, steps) * unit(per_token) +
++               (beside ? 0.0 : lm + synth) + 0.5;
 +    }
 +
 +    double whole(int total, double per_token) const {
-+        return yue2_early_work(prefix, total, whole_steps) * unit(per_token) + swap / 2.0 + tail;
++        return yue2_early_work(prefix, total, whole_steps) * unit(per_token) + (beside && begun ? 0.0 : synth) + tail;
 +    }
 +
 +    // How long the first piece is to be: long enough for the next to be written
@@ -256,18 +258,36 @@ index 74d30bf..76e86de 100644
  
      size_t total = 0;
 diff --git a/src/model-store.cpp b/src/model-store.cpp
-index d92dea6..c1c9686 100644
+index d92dea6..9470a8f 100644
 --- a/src/model-store.cpp
 +++ b/src/model-store.cpp
-@@ -78,6 +78,7 @@ struct CpuEntry {
+@@ -14,6 +14,7 @@
  
+ #include "timer.h"
+ 
++#include <algorithm>
+ #include <cassert>
+ #include <cstdio>
+ #include <cstring>
+@@ -76,16 +77,29 @@ struct CpuEntry {
+ 
+ }  // namespace
+ 
++// How long a module took to load, the last time and the one before it
++struct LoadTimes {
++    double last = 0.0, before = 0.0;
++    int    count = 0;
++};
++
  struct ModelStore {
      EvictPolicy policy;
 +    bool        sharing = false;  // store_share: the groups stay side by side for now
  
      std::unordered_map<ModelKey, GpuEntry, ModelKeyHash, ModelKeyEq> gpu;
      HandleMap                                                        handle_to_key;
-@@ -86,6 +87,11 @@ struct ModelStore {
++    std::unordered_map<ModelKey, LoadTimes, ModelKeyHash, ModelKeyEq> loads;
+ 
+     // CPU resident tokenizers, keyed by backbone GGUF path. Small, never evicted.
      std::unordered_map<std::string, CpuEntry> bpe_by_path;
  };
  
@@ -279,10 +299,26 @@ index d92dea6..c1c9686 100644
  // Evicts every GPU entry that conflicts with the key we are about to
  // load: any entry in another coexistence group, and any entry of the
  // same kind under a different key (a quantization swap). Aborts if a
-@@ -156,6 +162,27 @@ EvictPolicy store_policy(const ModelStore * s) {
+@@ -156,6 +170,43 @@ EvictPolicy store_policy(const ModelStore * s) {
      return s->policy;
  }
  
++static void note_load(ModelStore * s, const ModelKey & k, double ms) {
++    LoadTimes & seen = s->loads[k];
++    seen.before      = seen.count > 0 ? seen.last : ms / 1000.0;
++    seen.last        = ms / 1000.0;
++    seen.count++;
++}
++
++double store_load_seconds(const ModelStore * s, const ModelKey & k, double guess) {
++    auto it = s->loads.find(k);
++    if (it == s->loads.end()) {
++        return guess;
++    }
++    const LoadTimes & seen = it->second;
++    return seen.count == 1 ? std::min(seen.last, guess) : std::min(seen.last, seen.before);
++}
++
 +void store_share(ModelStore * s, bool on) {
 +    if (s->policy != EVICT_STRICT || s->sharing == on) {
 +        return;
@@ -307,7 +343,7 @@ index d92dea6..c1c9686 100644
  void store_free(ModelStore * s) {
      if (!s) {
          return;
-@@ -238,7 +265,7 @@ Qwen3LM * store_require_lm(ModelStore * s, const ModelKey & k) {
+@@ -238,7 +289,7 @@ Qwen3LM * store_require_lm(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<Qwen3LM>(s, k)) {
          return hit;
      }
@@ -316,7 +352,15 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer     t;
-@@ -256,7 +283,7 @@ Yue2NAR * store_require_nar(ModelStore * s, const ModelKey & k) {
+@@ -248,6 +299,7 @@ Qwen3LM * store_require_lm(ModelStore * s, const ModelKey & k) {
+         return nullptr;
+     }
+     install_entry(s, k, m, bytes_of_lm(m), "LM", del_lm);
++    note_load(s, k, t.ms());
+     fprintf(stderr, "[Store] Load LM: %.0f ms\n", t.ms());
+     return m;
+ }
+@@ -256,7 +308,7 @@ Yue2NAR * store_require_nar(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<Yue2NAR>(s, k)) {
          return hit;
      }
@@ -325,7 +369,15 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer     t;
-@@ -274,7 +301,7 @@ VAEGGML * store_require_vae(ModelStore * s, const ModelKey & k) {
+@@ -266,6 +318,7 @@ Yue2NAR * store_require_nar(ModelStore * s, const ModelKey & k) {
+         return nullptr;
+     }
+     install_entry(s, k, m, bytes_of_nar(m), "NAR", del_nar);
++    note_load(s, k, t.ms());
+     fprintf(stderr, "[Store] Load NAR: %.0f ms\n", t.ms());
+     return m;
+ }
+@@ -274,13 +327,14 @@ VAEGGML * store_require_vae(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<VAEGGML>(s, k)) {
          return hit;
      }
@@ -334,7 +386,14 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer     t;
-@@ -289,7 +316,7 @@ VAEEncoder * store_require_vae_enc(ModelStore * s, const ModelKey & k) {
+     VAEGGML * m = new VAEGGML();
+     vae_ggml_load(m, k.path.c_str());
+     install_entry(s, k, m, bytes_of_vae(m), "VAE", del_vae);
++    note_load(s, k, t.ms());
+     fprintf(stderr, "[Store] Load VAE: %.0f ms\n", t.ms());
+     return m;
+ }
+@@ -289,7 +343,7 @@ VAEEncoder * store_require_vae_enc(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<VAEEncoder>(s, k)) {
          return hit;
      }
@@ -343,7 +402,7 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer        t;
-@@ -304,7 +331,7 @@ SheetSage2 * store_require_ss2(ModelStore * s, const ModelKey & k) {
+@@ -304,7 +358,7 @@ SheetSage2 * store_require_ss2(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<SheetSage2>(s, k)) {
          return hit;
      }
@@ -352,7 +411,7 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer        t;
-@@ -322,7 +349,7 @@ AudioTokenizer * store_require_atok(ModelStore * s, const ModelKey & k) {
+@@ -322,7 +376,7 @@ AudioTokenizer * store_require_atok(ModelStore * s, const ModelKey & k) {
      if (auto * hit = cache_hit<AudioTokenizer>(s, k)) {
          return hit;
      }
@@ -361,7 +420,7 @@ index d92dea6..c1c9686 100644
          evict_conflicts(s, k);
      }
      Timer            t;
-@@ -354,7 +381,7 @@ void store_release(ModelStore * s, void * handle) {
+@@ -354,7 +408,7 @@ void store_release(ModelStore * s, void * handle) {
      GpuEntry & e = gpu_it->second;
      assert(e.refcount > 0);
      e.refcount--;
@@ -371,7 +430,7 @@ index d92dea6..c1c9686 100644
          e.deleter(e.ptr);
          s->handle_to_key.erase(hit);
 diff --git a/src/model-store.h b/src/model-store.h
-index 35254b8..a4ff6bc 100644
+index 35254b8..1e694f6 100644
 --- a/src/model-store.h
 +++ b/src/model-store.h
 @@ -91,6 +91,13 @@ ModelStore * store_create(EvictPolicy policy);
@@ -388,6 +447,18 @@ index 35254b8..a4ff6bc 100644
  // Typed GPU module accessors. Each returns a pointer owned by the store;
  // never free it yourself. Returns NULL on load failure.
  //
+@@ -118,6 +125,11 @@ BPETokenizer * store_bpe(ModelStore * s, const char * lm_path);
+ // Observability: sum of currently resident GPU module weight buffers, and
+ // the count of loaded GPU modules.
+ size_t store_vram_bytes(const ModelStore * s);
++
++// Seconds loading a module takes, by the last times it was: a guess until it has
++// been loaded, and no more than the guess after the first time, which read the
++// file from the disk where the next find it in memory.
++double store_load_seconds(const ModelStore * s, const ModelKey & k, double guess);
+ int    store_gpu_module_count(const ModelStore * s);
+ 
+ // RAII helper. Builds on top of store_release, nothing else.
 diff --git a/src/nar.h b/src/nar.h
 index 2064af4..9a447a9 100644
 --- a/src/nar.h
@@ -446,7 +517,7 @@ index 2064af4..9a447a9 100644
  
      fprintf(stderr, "[NAR] Solved: T_lat=%d, %d variations, %d steps, %.0f ms (%.1f ms/step)\n", T_lat, M, steps,
 diff --git a/src/pipeline.h b/src/pipeline.h
-index 9181e72..75d833f 100644
+index 9181e72..2c0258f 100644
 --- a/src/pipeline.h
 +++ b/src/pipeline.h
 @@ -19,6 +19,7 @@
@@ -471,7 +542,7 @@ index 9181e72..75d833f 100644
  // The cache of one generate: the stages grow it to the sets they need, a
  // replay to the one set its prefill fills. Freed on every exit under the
  // strict policy, kept under the other.
-@@ -488,6 +496,159 @@ static bool pipeline_continue_codes(Yue2Pipeline *           p,
+@@ -488,6 +496,168 @@ static bool pipeline_continue_codes(Yue2Pipeline *           p,
      return true;
  }
  
@@ -503,19 +574,31 @@ index 9181e72..75d833f 100644
 +        if (stopped || (!over && written % YUE2_EARLY_EVERY != 0)) {
 +            return lm;
 +        }
-+        // Seen once, with this half and the cache on the card: the other half is
-+        // the smaller of the two
++        // Seen once, with this half and the cache on the card
 +        if (!looked) {
 +            size_t free_mem = 0, total_mem = 0;
 +            ggml_backend_dev_memory(ggml_backend_get_device(p->kv.backend), &free_mem, &total_mem);
 +            looked    = true;
-+            bool room = free_mem >= store_vram_bytes(p->store) + YUE2_EARLY_ROOM;
++            // The file holds the two halves, and the one that writes is loaded
++            const size_t lm_bytes = store_vram_bytes(p->store);
++            size_t       other    = lm_bytes;
++            GGUFModel    file;
++            if (gf_load(&file, p->model_path.c_str())) {
++                other = file.file_size > lm_bytes ? file.file_size - lm_bytes : lm_bytes;
++                gf_close(&file);
++            }
++            const bool room = free_mem >= other + YUE2_EARLY_ROOM;
 +            if (room) {
 +                store_share(p->store, true);
-+                plan.swap = 0.0;
++                plan.beside = true;
 +            }
-+            fprintf(stderr, "[Early] %.1f GB free: the halves %s\n", (double) free_mem / (1ull << 30),
-+                    room ? "stay loaded side by side" : "take turns");
++            plan.lm    = store_load_seconds(p->store, { MODEL_LM, p->model_path, ar_adapters }, 2.0);
++            plan.synth = store_load_seconds(p->store, { MODEL_NAR, p->model_path, nar_adapters },
++                                            nar_adapters.empty() ? 2.0 : 5.0) +
++                         store_load_seconds(p->store, { MODEL_VAE, p->vae_path, {} }, 0.6);
++            fprintf(stderr, "[Early] %.1f GB free, %.1f to load the other half: they %s (%.1f and %.1f s to load)\n",
++                    (double) free_mem / (1ull << 30), (double) other / (1ull << 30),
++                    room ? "stay loaded side by side" : "take turns", plan.lm, plan.synth);
 +        }
 +        double began = clock.ms();
 +        int    until = plan.reach(written, (began - spent) / 1000.0, began / 1000.0, over);
@@ -599,9 +682,6 @@ index 9181e72..75d833f 100644
 +        std::copy(state.begin() + (size_t) done * YUE2_LATENT_DIM, state.end(),
 +                  latents.begin() + (size_t) done * YUE2_LATENT_DIM);
 +        g_early_cost.unit = (timer.ms() - loaded) / 1000.0 / yue2_early_work(prefix_len, end, plan.steps);
-+        if (plan.swap > 0.0) {
-+            g_early_cost.swap = plan.swap = 2.0 * loaded / 1000.0;
-+        }
 +
 +        const int          start = std::max(0, done - YUE2_EARLY_OVERLAP);
 +        const int          low   = std::max(0, start - YUE2_EARLY_HALO);
@@ -631,7 +711,7 @@ index 9181e72..75d833f 100644
  // Renders lm_batch_size songs times synth_batch_size variations, song-major:
  // track song * M + variation. Song i draws its tokens with lm_seed + i in
  // KV set i, variation j draws its noise with seed + j, and the M variations
-@@ -498,7 +659,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+@@ -498,7 +668,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
                                const Yue2Request &     r,
                                std::vector<Yue2Song> * songs,
                                bool (*cancelled)(void *) = nullptr,
@@ -641,7 +721,7 @@ index 9181e72..75d833f 100644
      Timer   total_timer;
      Yue2Cot cot;
      if (!yue2_cot_parse(r.cot, &cot)) {
-@@ -517,7 +679,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+@@ -517,7 +688,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
          return false;
      }
  
@@ -651,7 +731,7 @@ index 9181e72..75d833f 100644
  
      BPETokenizer * tok    = store_bpe(p->store, p->model_path.c_str());
      auto           encode = [tok](const std::string & text) {
-@@ -626,10 +789,31 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+@@ -626,10 +798,31 @@ static bool pipeline_generate(Yue2Pipeline *          p,
                  semantic.min_tokens = semantic.max_tokens;
              }
          }
@@ -684,7 +764,7 @@ index 9181e72..75d833f 100644
      }
  
      // Acoustic chunks: the context holds the prefix, the codes of the chunk
-@@ -676,6 +860,13 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+@@ -676,6 +869,13 @@ static bool pipeline_generate(Yue2Pipeline *          p,
          for (int i = 0; i < B; i++) {
              if ((int) codes[i].tokens.size() > chunk_sizes[i]) {
                  int end = YUE2_MUSIC_END;
@@ -698,7 +778,7 @@ index 9181e72..75d833f 100644
                  qw3lm_kv_trim(&p->kv, i, (int) prefixes[i].size() + chunk_sizes[i]);
                  qw3lm_forward(lm, &p->kv, &end, 1, i, probe.data(), row0, rows);
              }
-@@ -734,6 +925,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
+@@ -734,6 +934,8 @@ static bool pipeline_generate(Yue2Pipeline *          p,
                  }
                  nar_hold.emplace(p->store, nar);
              }
