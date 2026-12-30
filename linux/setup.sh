@@ -218,9 +218,9 @@ FFPROBE_SIZE=33223234
 FLUIDSYNTH_URL="${YEUFONIC_FLUIDSYNTH_URL:-https://github.com/yeufonic/yeufonic/releases/download/fluidsynth-linux-2.6.2-sndfile-1.2.2-p1/fluidsynth-linux-2.6.2-sndfile-1.2.2-p1.tar.gz}"
 FLUIDSYNTH_SHA="${YEUFONIC_FLUIDSYNTH_SHA:-e96a2954961671f0d51e174d8019d71a2148928b10616ea46cd6308314930552}"
 FLUIDSYNTH_SIZE="${YEUFONIC_FLUIDSYNTH_SIZE:-1048817}"
-CPP_URL="${YEUFONIC_CPP_URL:-https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-linux-8af0174-0714425c-p1/yue2cpp-linux-8af0174-0714425c-p1.tar.gz}"
-CPP_SHA="${YEUFONIC_CPP_SHA:-bead8924ba1a5f3576c6c93a93c191c639eefcf7a6750593eda4eb8a96fa7f34}"
-CPP_SIZE="${YEUFONIC_CPP_SIZE:-856548377}"
+CPP_URL="${YEUFONIC_CPP_URL:-https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-linux-8af0174-cbf9ca76-p1/yue2cpp-linux-8af0174-cbf9ca76-p1.tar.gz}"
+CPP_SHA="${YEUFONIC_CPP_SHA:-b04112a149b91176533456ad51fb8724d0296992d3081cf839224c18b8a63a74}"
+CPP_SIZE="${YEUFONIC_CPP_SIZE:-856555664}"
 
 # Ollama for Linux (used with --engine yue2cpp). Official Linux releases are .tar.zst.
 OLLAMA_URL=https://github.com/ollama/ollama/releases/download/v0.40.13/ollama-linux-amd64.tar.zst

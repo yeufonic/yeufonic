@@ -143,9 +143,9 @@ VOICE_TORCH="torch==2.7.1 torchaudio==2.7.1"
 # The yue2.cpp engine (--engine yue2cpp): yue2.cpp's server and stable-diffusion.cpp's, built for macOS 14 by
 # macos/build-cpp.sh and published as a pre-release by .github/workflows/engine-cpp-macos.yml; Ollama, which runs Gemma
 # beside it, from its own release, the version windows/setup.ps1 pins.
-CPP_URL=https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-macos-8af0174-e7a0fc41-p1/yue2cpp-macos-8af0174-e7a0fc41-p1.tar.gz
-CPP_SHA=7d4ce4df28dc6f1fd9dbee95b16e820474e150927c5727245cee4230da34c07c
-CPP_SIZE=19770617
+CPP_URL=https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-macos-8af0174-17bf2055-p1/yue2cpp-macos-8af0174-17bf2055-p1.tar.gz
+CPP_SHA=5f69fa7cf468854e0e28fd3c6ad514ff8a670c03c91ac2a0392d79ad388a16a0
+CPP_SIZE=19773447
 # A build not yet published can be tried by naming it, a file:// address among them (a test of this script).
 CPP_URL="${YEUFONIC_CPP_URL:-$CPP_URL}"
 CPP_SHA="${YEUFONIC_CPP_SHA:-$CPP_SHA}"
