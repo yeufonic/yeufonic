@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.1.2 (2026-12-30)
 
 - **Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. The render takes a little longer. It is on to begin with; turn it off in **Settings**, under **Audio, Takes & Stems**. With Docker, update with `docker compose up -d --build`, which rebuilds the engine.
 - **A Full Song from a Jam pass begins as the pass did.** With the ComfyUI engine it had the pass's score, style and seed but was played differently from the first seconds, so a sound you liked could be gone. It now carries on from the pass. It works for passes you already have too.
