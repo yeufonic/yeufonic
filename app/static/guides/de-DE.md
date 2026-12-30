@@ -1126,13 +1126,7 @@ ganzen Song mit dessen Einstellungen als neuen Take in dem Bereich, aus dem die 
 rendern. **Löschen** entfernt einen Durchgang endgültig. Durchgänge bleiben, bis du sie löschst, auch wenn die Jam
 geschlossen ist: Einstellungen → Speicher führt sie als **Jam-Durchgänge** und kann alle leeren.
 
-**Kurze Durchgänge sind eine Skizze.** Ein kurzer Durchgang gibt einen Eindruck davon, wohin deine Einstellungen den Song führen, ist aber kein Audioclip, den **Ganzer Song** einfach verlängert. Auch wenn **Ganzer Song** Partitur, Stil, Seed und Sampler-Schritte des Durchgangs übernimmt, wird der ganze Take in voller Länge neu gerendert, sodass Instrumentierung und Mix deutlich vom Durchgang abweichen können. Das liegt daran, wie YuE2 eine Partitur in Klang verwandelt:
-
-- Der akustische Decoder formt den gesamten Song in einem einzigen bidirektionalen Durchlauf; der Anfang eines ganzen Songs wird daher mit Blick auf Refrain, Bridge und Höhepunkt arrangiert und gemischt statt nur für die ersten 40 Sekunden.
-- Die Positionsversätze des Decoders verschieben sich mit der Gesamtlänge des Songs, wodurch jedes Frame anders auf die semantischen Tokens achtet.
-- Unter yue2.cpp bleibt ein **Ganzer Song** spürbar näher am Durchgang als unter ComfyUI. ComfyUI füllt das Ausgangsrauschen des Decoders kanalweise über die gesamte Songlänge, sodass eine andere Länge ab der ersten Sekunde fast jeden Rauschkanal neu würfelt (und auch die semantische Stufe abweichen kann); yue2.cpp behält die ersten semantischen Tokens unverändert bei und erzeugt das Ausgangsrauschen Frame für Frame, sodass das Anfangsrauschen übereinstimmt und nur noch die Gesamtsong-Aufmerksamkeit und der Positionsversatz den Mix umformen.
-
-Nutze kurze Durchgänge, um ein Rezept zu finden — Teile, Stimmung, Gefühl und LoRA — und betrachte **Ganzer Song** als vollständigen Take mit diesen Einstellungen. Längere Durchgänge (etwa 60s oder 90s) kommen dem Ergebnis näher, weil sie mehr vom Song einschließen, und präzisere Teile oder ein höherer **Stil-Griff** lassen dem Decoder weniger Spielraum.
+**Vom Durchgang zum ganzen Song.** **Ganzer Song** beginnt wie der Durchgang und führt ihn weiter, der Anfang ist also der, den du gehört hast. Der Klang wird trotzdem mit Blick auf den ganzen Song geformt, daher kann sich der Mix ein wenig verschieben, und alles nach dem Durchgang ist neu: Ein Effekt oder ein Instrument, das dir dort gefiel, setzt sich vielleicht nicht fort. Anders ist es bei einem Durchgang mit **Beginnen bei**: Sein ganzer Song fängt am Anfang der Partitur an und wird neu gespielt. Längere Durchgänge (etwa 60s oder 90s) lassen dich mehr vom Song hören, bevor du dich entscheidest.
 
 **Wiedergabe und Standardeinstellungen.** Jam nutzt den dauerhaften Player am unteren Bildschirmrand mit — das Öffnen oder Schließen von Jam unterbricht die Wiedergabe nie. **Gleicher Seed** ist standardmäßig aktiviert. Ein Klick auf den pulsierenden Titel-Link unten links bringt dich von überall direkt zum aktuell spielenden Take oder zurück zu der Jam-Seite, auf der der spielende Durchgang erstellt wurde.
 
@@ -1921,6 +1915,8 @@ Hake zwei bis sechs Takes an und drücke **Vergleichen** (es erscheint neben All
 ### Der Player {#the-player}
 
 Die Player-Leiste bleibt in der Bibliothek, in Playlists, im Editor und in Jam unten am Bildschirm sichtbar — das Öffnen oder Schließen von Editor oder Jam unterbricht die Wiedergabe nie. Klicke oder ziehe auf der Wellenform, um zu springen. Zurück und Weiter gehen die Karten in der angezeigten Reihenfolge durch (in Jam die Durchgänge im Roll-Verlauf).
+
+**Abspielen beim Rendern.** Ein neuer Song oder ein Jam-Durchgang wird schon abgespielt, während der Rest noch entsteht: Was dir nicht gefällt, kannst du abbrechen, ohne darauf zu warten. Läuft gerade etwas anderes, spielt es weiter, und der neue Song wartet mit **Abspielen** auf seiner Karte. Seine Länge siehst du, sobald er fertig ist; dann kannst du auch darin springen. Ausschalten lässt es sich in den **Einstellungen** unter **Audio, Takes & Stems**.
 
 **Zum aktuellen Titel springen.** Ein Klick auf den Titel-Link unten links bringt dich immer direkt zum aktuell spielenden Take in seinem Space (und schließt Editor oder Jam, falls offen) — oder öffnet wieder die Jam-Seite, auf der der spielende Jam-Durchgang erstellt wurde. Während Audio läuft, pulsiert der Link sanft, um zu zeigen, dass er anklickbar ist.
 

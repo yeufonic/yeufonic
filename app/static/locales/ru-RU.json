@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "часть текста указывается видом и номером, например chorus 2",
  "a kind of section is named by a word, such as chorus": "вид части называется одним словом, например chorus",
  "each run of words is the seconds it starts and ends at": "каждый фрагмент слов задаётся секундами его начала и конца",
- "Accept failed on a socket": "Не удалось принять соединение"
+ "Accept failed on a socket": "Не удалось принять соединение",
+ "Play while rendering": "Воспроизводить во время рендера",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "Песня или проход Jam начинает играть, пока остальное ещё создаётся, так что можно остановить то, что не нравится. Рендер занимает чуть больше времени.",
+ "nothing to hear of this take yet": "в этом дубле пока нечего слушать"
 }

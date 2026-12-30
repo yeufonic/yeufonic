@@ -1118,13 +1118,7 @@ passagens. **Eliminar** remove uma
 passagem de vez. As passagens ficam até as eliminar, mesmo com o Jam fechado: Definições → Armazenamento lista-as como
 **Passagens do Jam** e pode limpá-las todas.
 
-**Passagens curtas são um esboço.** Uma passagem curta sugere a direção que as tuas definições dão à música, não um excerto de áudio que **Música completa** apenas prolonga. Mesmo que **Música completa** reutilize a partitura, o estilo, a seed e os passos de amostragem da passagem, o take inteiro é renderizado de raiz a duração completa, pelo que a instrumentação e a mistura podem diferir bastante da passagem. Isto decorre da forma como o YuE2 transforma uma partitura em som:
-
-- O seu descodificador acústico molda a música inteira numa única passagem bidirecional, pelo que o início de uma música completa é arranjado e misturado olhando também para o refrão, a ponte e o clímax, e não apenas para os primeiros 40 segundos.
-- Os desvios de posição do descodificador mudam com a duração total da música, alterando a forma como cada fotograma acompanha os tokens semânticos.
-- No yue2.cpp, uma **Música completa** fica visivelmente mais próxima da passagem do que no ComfyUI. O ComfyUI preenche o ruído inicial do descodificador canal a canal ao longo da duração da música, pelo que alterar a duração baralha quase todos os canais de ruído logo a partir do primeiro segundo (e a etapa semântica também pode divergir); o yue2.cpp mantém idênticos os tokens semânticos iniciais e gera o ruído inicial fotograma a fotograma para que o início coincida, deixando apenas a atenção sobre toda a música e o desvio de posição remodelarem a mistura.
-
-Usa passagens curtas para afinar uma receita — Partes, Ambiente, Toque e LoRA — e encara **Música completa** como um take completo feito com essas definições. Passagens mais longas (como 60s ou 90s) aproximam mais a antevisão ao incluírem mais da música, e precisar melhor as Partes ou **Aderência ao estilo** deixa menos margem ao descodificador.
+**Da passagem à música completa.** **Música completa** começa como a passagem e continua a partir daí, pelo que o início é o que ouviu. O som continua a ser moldado tendo em conta a música toda, por isso a mistura pode mudar um pouco, e tudo o que vem depois da passagem é novo: um efeito ou instrumento de que gostou pode não continuar. Uma passagem que usou **Começar em** é diferente: a sua música completa começa no início da partitura e é tocada de novo. Passagens mais longas (como 60s ou 90s) deixam-no ouvir mais da música antes de escolher.
 
 **Reprodução e predefinições.** O Jam partilha o leitor fixo na parte inferior do ecrã — abrir ou fechar o Jam nunca interrompe o que está a tocar. **Mesmo seed** vem ativo por predefinição. Clicar na ligação do título que pulsa no canto inferior esquerdo leva-o sempre diretamente ao take em reprodução ou reabre a página do Jam onde o passe foi criado.
 
@@ -1903,6 +1897,8 @@ Marque de dois a seis takes e prima **Comparar** (aparece ao lado de Selecionar 
 ### O player {#the-player}
 
 A barra do leitor permanece visível na parte inferior na biblioteca, playlists, no editor e no Jam — abrir ou fechar o editor ou o Jam nunca interrompe a reprodução. Clique ou arraste na forma de onda para navegar. Anterior e próximo percorrem os cartões na ordem mostrada (ou os passes do histórico enquanto o Jam estiver aberto).
+
+**Tocar durante a renderização.** Uma música nova, ou uma passagem do Jam, começa a tocar enquanto o resto ainda está a ser criado, pelo que pode parar a que não lhe agradar sem esperar pelo fim. Se outra coisa estiver a tocar, continua, e a música nova espera com **Tocar** no seu cartão. Quando termina, a duração aparece e pode navegar por ela. Desative em **Definições**, em **Áudio, takes e stems**.
 
 **Ir para o que está a tocar.** Clicar na ligação do título no canto inferior esquerdo leva-o sempre diretamente ao take em reprodução no respetivo espaço (fechando o editor ou o Jam, se estiverem abertos) — ou reabre a página do Jam onde um passe em reprodução foi criado. Enquanto o áudio toca, a ligação pulsa suavemente para indicar que é clicável.
 

@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌詞段落以類型和編號指定，例如 chorus 2",
  "a kind of section is named by a word, such as chorus": "段落類型用一個詞表示，例如 chorus",
  "each run of words is the seconds it starts and ends at": "每個詞段由其開始和結束的秒數表示",
- "Accept failed on a socket": "接受連線失敗"
+ "Accept failed on a socket": "接受連線失敗",
+ "Play while rendering": "渲染時播放",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "歌曲或 Jam 輪次會在其餘部分仍在生成時開始播放，不喜歡就可以停掉。渲染時間會稍長一些。",
+ "nothing to hear of this take yet": "這個版本還沒有可聽的內容"
 }

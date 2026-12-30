@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "يُسمّى قسم الكلمات بنوعه ورقمه، مثل chorus 2",
  "a kind of section is named by a word, such as chorus": "يُسمّى نوع القسم بكلمة، مثل chorus",
  "each run of words is the seconds it starts and ends at": "كل مقطع كلمات هو الثانية التي يبدأ فيها والتي ينتهي فيها",
- "Accept failed on a socket": "فشل القبول على مقبس"
+ "Accept failed on a socket": "فشل القبول على مقبس",
+ "Play while rendering": "التشغيل أثناء التصيير",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "تبدأ الأغنية أو جولة Jam بالتشغيل بينما لا يزال باقيها قيد الإنشاء، فتستطيع إيقاف ما لا يعجبك. يستغرق التصيير وقتاً أطول قليلاً.",
+ "nothing to hear of this take yet": "لا يوجد بعدُ ما يُسمع من هذه التسجيلة"
 }

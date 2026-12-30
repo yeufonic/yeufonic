@@ -1122,13 +1122,7 @@ passate. **Elimina** rimuove una passata
 per sempre. Le passate restano finché non le elimini, anche a Jam chiusa: Impostazioni → Spazio su disco le elenca come
 **Passate Jam** e può svuotarle tutte.
 
-**Le passate brevi sono uno schizzo.** Una passata breve dà un’idea della direzione che le tue impostazioni imprimono al brano, non è un frammento audio che **Brano completo** si limita a estendere. Anche se **Brano completo** riutilizza partitura, stile, seed e passi di campionamento della passata, l’intera take viene renderizzata da capo a lunghezza intera, per cui strumentazione e mix possono differire sensibilmente dalla passata. Dipende dal modo in cui YuE2 trasforma una partitura in suono:
-
-- Il suo decodificatore acustico modella l’intero brano in un unico passaggio bidirezionale, quindi l’inizio di un brano completo viene arrangiato e mixato guardando anche al ritornello, al bridge e al culmine invece che ai soli primi 40 secondi.
-- Gli scostamenti di posizione del decodificatore cambiano con la durata totale del brano, modificando il modo in cui ogni fotogramma si riferisce ai token semantici.
-- Su yue2.cpp, un **Brano completo** resta sensibilmente più vicino alla passata rispetto a ComfyUI. ComfyUI riempie il rumore iniziale del decodificatore canale per canale lungo l’intera durata del brano, quindi cambiare durata stravolge quasi ogni canale di rumore fin dal primo secondo (e anche lo stadio semantico può discostarsi); yue2.cpp mantiene identici i primi token semantici e genera il rumore iniziale fotogramma per fotogramma facendo coincidere l’attacco, così solo l’attenzione sull’intero brano e lo scostamento di posizione rimodellano il mix.
-
-Usa le passate brevi per mettere a punto una ricetta — Parti, Atmosfera, Tocco e LoRA — e considera **Brano completo** come una take intera generata da quelle impostazioni. Passate più lunghe (come 60s o 90s) avvicinano l’anteprima includendo una porzione maggiore del brano, e definire meglio le Parti o **Presa dello stile** lascia al decodificatore meno margine per divagare.
+**Dalla passata al brano completo.** **Brano completo** inizia come la passata e prosegue da lì, quindi l’inizio è quello che hai sentito. Il suono viene comunque modellato tenendo conto dell’intero brano, perciò il mix può cambiare un po’, e tutto ciò che viene dopo la passata è nuovo: un effetto o uno strumento che ti piaceva potrebbe non continuare. Una passata che usava **Inizia da** è diversa: il suo brano completo parte dall’inizio della partitura e viene suonato da capo. Passate più lunghe (come 60s o 90s) ti fanno sentire una parte maggiore del brano prima di scegliere.
 
 **Riproduzione e impostazioni predefinite.** Jam condivide il lettore persistente in fondo allo schermo: aprire o chiudere Jam non interrompe mai la riproduzione. **Stesso seed** è attivo per impostazione predefinita. Cliccare sul titolo pulsante in basso a sinistra ti porta sempre direttamente al take in riproduzione oppure riapre la pagina Jam in cui è stato creato il pass in riproduzione.
 
@@ -1911,6 +1905,8 @@ Spunta da due a sei take e premi **Confronta** (compare accanto a Seleziona tutt
 ### Il lettore {#the-player}
 
 La barra del lettore rimane visibile in fondo allo schermo in libreria, playlist, editor e Jam: aprire o chiudere l'editor o Jam non interrompe mai la riproduzione. Clicca o trascina sulla forma d'onda per spostarti. Precedente e successivo scorrono le schede nell'ordine mostrato (oppure i pass della cronologia quando Jam è aperto).
+
+**Riproduci durante il render.** Un nuovo brano, o una passata Jam, inizia a suonare mentre il resto è ancora in lavorazione, così puoi fermare quello che non ti piace senza aspettare la fine. Se sta suonando altro, continua, e il nuovo brano aspetta con **Riproduci** sulla sua scheda. Quando è finito compare la durata e puoi spostarti al suo interno. Si disattiva nelle **Impostazioni**, in **Audio, take e stem**.
 
 **Vai a ciò che sta suonando.** Cliccare sul titolo in basso a sinistra ti porta sempre direttamente al take in riproduzione nel suo spazio (chiudendo l'editor o Jam se aperti), oppure riapre la pagina Jam in cui è stato creato il pass in riproduzione. Mentre l'audio è in riproduzione, il collegamento pulsa leggermente per indicare che è cliccabile.
 

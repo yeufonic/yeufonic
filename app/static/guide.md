@@ -1244,13 +1244,7 @@ settings, as a new take in the space the Jam was opened from; it asks first, wit
 switch at the top makes **Roll** render whole songs instead of passes. **Delete** removes a pass for good. Passes stay until you delete them, even after
 the Jam is closed: Settings → Storage lists them as **Jam passes** and can clear them all.
 
-**Short passes are a sketch.** A short pass gives a suggestion of the direction your settings take the song, not an audio clip that **Full Song** extends. Even though **Full Song** reuses the pass's score, style, seed and sampler steps, the whole take is rendered afresh at full length, so its instrumentation and mix can differ noticeably from the pass. This is built into how YuE2 turns a score into sound:
-
-- Its acoustic decoder shapes the entire song in one bidirectional pass, so the opening of a full song is arranged and mixed while looking ahead at the chorus, bridge and climax rather than the first 40 seconds alone.
-- The decoder's position offsets shift with the song's total length, changing how every frame attends to the semantic tokens.
-- On yue2.cpp, a **Full Song** stays noticeably closer to the pass than on ComfyUI. ComfyUI fills the decoder's initial noise channel by channel across the song's length, so changing the length scrambles almost every channel of starting noise from the first second (and its semantic stage can also drift); yue2.cpp keeps the opening semantic tokens identical and draws its initial noise frame by frame so the opening noise matches, leaving only the whole-song attention and position shift to reshape the mix.
-
-Use short passes to dial in a recipe — Parts, Vibe, Feel and LoRA — and treat **Full Song** as a full-length take made from those settings. Longer passes (such as 60s or 90s) bring the preview closer by including more of the song, and tightening Parts or **Style grip** leaves the decoder less room to wander.
+**From a pass to a full song.** **Full Song** begins as the pass did and goes on from there, so its opening is the one you heard. The sound is still shaped with the whole song in view, so the mix can shift a little, and everything after the pass is new: an effect or an instrument you liked in it may not carry on. A pass that used **Start at** is different: its full song begins at the top of the score and is played afresh. Longer passes (such as 60s or 90s) let you hear more of the song before you choose.
 
 **New seeds, Sync and new words.** The die beside **Roll** rolls once with a new seed, every setting kept: the pass shows **New seed**, and each card's tooltip gives its seed. **Sync** is on by default as soon as there are two tracks to switch between; turn it off and it stays off. **Write lyrics** in the **Lyrics** popup drafts a whole new set of words, as in the editor. **Roll** fits new words to the melody it keeps, and they may not fit it: if they come out garbled, roll them with **Plan & Roll**, which writes a melody for them. The Write lyrics window says so.
 
@@ -2192,6 +2186,8 @@ still rendering). The takes stack in one window on a shared position:
 ### The player
 
 The player bar stays visible at the bottom of the screen across the library, playlists, the editor and Jam — opening or closing the editor or Jam never stops playback. Click or drag the waveform to seek. Previous and next step through the cards in the order shown (or through Roll History passes while Jam is open).
+
+**Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. If something else is playing it goes on, and the new song waits with **Play** on its card. Its length shows, and you can move about in it, once it is finished. Turn it off in **Settings**, under **Audio, Takes & Stems**.
 
 **Jump to what is playing.** Clicking the title link at the bottom left always takes you straight to the currently playing take in its space (closing Jam or the editor if open) — or re-opens the Jam page where it was created when a Jam pass is playing. While audio is playing, the link pulses gently to indicate it is clickable.
 

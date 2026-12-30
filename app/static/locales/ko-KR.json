@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "가사 섹션은 종류와 번호로 지정합니다(예: chorus 2)",
  "a kind of section is named by a word, such as chorus": "섹션 종류는 chorus처럼 한 단어로 지정합니다",
  "each run of words is the seconds it starts and ends at": "각 단어 구간은 시작과 끝의 초로 지정합니다",
- "Accept failed on a socket": "연결을 받지 못했습니다"
+ "Accept failed on a socket": "연결을 받지 못했습니다",
+ "Play while rendering": "렌더링 중 재생",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "곡이나 Jam 패스는 나머지를 만드는 동안 재생되기 시작하므로, 마음에 들지 않으면 멈출 수 있습니다. 렌더링 시간은 조금 더 걸립니다.",
+ "nothing to hear of this take yet": "이 테이크에는 아직 들을 것이 없습니다"
 }

@@ -1125,13 +1125,7 @@ schakelaar **snelle loop** / **Heel nummer** bovenaan laat **Roll** hele nummers
 ronde definitief weg. Rondes blijven tot je ze verwijdert, ook als de Jam dicht is: Instellingen → Opslag toont ze als
 **Jam-rondes** en kan ze allemaal wissen.
 
-**Korte rondes zijn een schets.** Een korte ronde geeft een indruk van de richting die je instellingen het nummer op sturen, geen audiofragment dat **Heel nummer** simpelweg verlengt. Hoewel **Heel nummer** de partituur, stijl, seed en samplerstappen van de ronde hergebruikt, wordt de hele take opnieuw op volledige lengte gerenderd, waardoor instrumentatie en mix merkbaar kunnen verschillen van de ronde. Dat zit ingebouwd in hoe YuE2 een partituur omzet in geluid:
-
-- De akoestische decoder vormt het hele nummer in één bidirectionele slag, zodat het begin van een heel nummer wordt gearrangeerd en gemixt met zicht op het refrein, de brug en de climax in plaats van alleen de eerste 40 seconden.
-- De positieverschuivingen van de decoder schuiven mee met de totale lengte van het nummer, waardoor elk frame anders naar de semantische tokens kijkt.
-- Op yue2.cpp blijft een **Heel nummer** merkbaar dichter bij de ronde dan op ComfyUI. ComfyUI vult de beginruis van de decoder kanaal voor kanaal over de hele lengte, zodat een andere lengte vanaf de eerste seconde bijna elk ruiskanaal door elkaar gooit (en ook de semantische stap kan afwijken); yue2.cpp houdt de eerste semantische tokens identiek en trekt de beginruis frame voor frame zodat het begin overeenkomt, waardoor alleen de aandacht over het hele nummer en de positieverschuiving de mix nog herschikken.
-
-Gebruik korte rondes om een recept te vinden — Onderdelen, Sfeer, Gevoel en LoRA — en zie **Heel nummer** als een volledige take gemaakt met die instellingen. Langere rondes (zoals 60s of 90s) brengen het voorbeeld dichterbij doordat ze meer van het nummer meenemen, en strakkere Onderdelen of een hogere **Stijlgrip** geven de decoder minder ruimte om af te wijken.
+**Van ronde naar heel nummer.** **Heel nummer** begint zoals de ronde en gaat vandaar verder, dus het begin is wat je hebt gehoord. Het geluid wordt nog steeds gevormd met het hele nummer in beeld, dus de mix kan iets verschuiven, en alles na de ronde is nieuw: een effect of instrument dat je daar beviel, loopt misschien niet door. Een ronde die **Beginnen bij** gebruikte is anders: het hele nummer daarvan begint bovenaan de partituur en wordt opnieuw gespeeld. Met langere rondes (zoals 60s of 90s) hoor je meer van het nummer voordat je kiest.
 
 **Afspelen en standaardinstellingen.** Jam deelt de vaste speler onderaan het scherm — het openen of sluiten van Jam onderbreekt het afspelen nooit. **Zelfde seed** staat standaard aan. Klikken op de pulserende titellink linksonder brengt je altijd direct naar de spelende take of terug naar de Jam-pagina waar de spelende pass is gemaakt.
 
@@ -1919,6 +1913,8 @@ Vink twee tot zes takes aan en druk op **Vergelijken** (dat verschijnt naast All
 ### De speler {#the-player}
 
 De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeellijsten, de editor en Jam — het openen of sluiten van de editor of Jam stopt het afspelen nooit. Klik of sleep in de golfvorm om te zoeken. Vorige en volgende lopen door de kaarten in de getoonde volgorde (of door de passes in de rolgeschiedenis wanneer Jam open is).
+
+**Afspelen tijdens het renderen.** Een nieuw nummer, of een Jam-ronde, begint te spelen terwijl de rest nog wordt gemaakt, zodat je kunt stoppen wat je niet bevalt zonder erop te wachten. Speelt er al iets anders, dan gaat dat door, en wacht het nieuwe nummer met **Afspelen** op zijn kaart. Zodra het klaar is, zie je de lengte en kun je erin heen en weer springen. Je zet het uit in **Instellingen**, onder **Audio, takes & stems**.
 
 **Spring naar wat speelt.** Klikken op de titellink linksonder brengt je altijd direct naar de spelende take in zijn ruimte (en sluit de editor of Jam als die open staan) — of opent opnieuw de Jam-pagina waar een spelende Jam-pass is gemaakt. Tijdens het afspelen pulseert de link zachtjes om te laten zien dat je erop kunt klikken.
 

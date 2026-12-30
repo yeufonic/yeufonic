@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "歌詞のセクションは種類と番号で指定します（例: chorus 2）",
  "a kind of section is named by a word, such as chorus": "セクションの種類は chorus のような一語で指定します",
  "each run of words is the seconds it starts and ends at": "各単語範囲は開始と終了の秒数で指定します",
- "Accept failed on a socket": "接続の受け付けに失敗しました"
+ "Accept failed on a socket": "接続の受け付けに失敗しました",
+ "Play while rendering": "レンダリング中に再生",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "曲や Jam のパスは、残りを作成している間に再生が始まるので、気に入らないものを途中で止められます。レンダリングには少し長くかかります。",
+ "nothing to hear of this take yet": "このテイクにはまだ聴けるものがありません"
 }

@@ -1128,13 +1128,7 @@ confirmation est demandée, avec le nom de la nouvelle prise prêt à être chan
 chansons entières au lieu de passes. **Supprimer** retire une passe définitivement. Les passes restent jusqu’à ce que vous les supprimiez,
 même une fois la Jam fermée : Paramètres → Stockage les liste comme **Passes Jam** et peut toutes les vider.
 
-**Les passes courtes sont une esquisse.** Une passe courte donne une idée de la direction que vos réglages impriment au morceau, pas un extrait audio que **Chanson entière** se contenterait de prolonger. Même si **Chanson entière** reprend la partition, le style, la graine et les étapes d’échantillonnage de la passe, la prise entière est rendue à neuf en longueur complète, si bien que son instrumentation et son mixage peuvent différer sensiblement de la passe. Cela tient à la façon dont YuE2 transforme une partition en son :
-
-- Son décodeur acoustique façonne toute la chanson en un seul passage bidirectionnel : le début d’une chanson entière est donc arrangé et mixé en tenant compte du refrain, du pont et du point culminant plutôt que des seules 40 premières secondes.
-- Les décalages de position du décodeur changent avec la durée totale du morceau, ce qui modifie la façon dont chaque trame s’appuie sur les jetons sémantiques.
-- Sous yue2.cpp, une **Chanson entière** reste nettement plus proche de la passe que sous ComfyUI. ComfyUI remplit le bruit initial du décodeur canal par canal sur toute la durée du morceau, si bien que changer la durée bouleverse presque tous les canaux de bruit dès la première seconde (et son étape sémantique peut aussi dériver) ; yue2.cpp conserve à l’identique les premiers jetons sémantiques et tire le bruit initial trame par trame afin que le début coïncide, ne laissant que l’attention sur l’ensemble du morceau et le décalage de position remodeler le mixage.
-
-Servez-vous des passes courtes pour mettre au point une recette — Éléments, Ambiance, Ressenti et LoRA — et considérez **Chanson entière** comme une prise complète générée à partir de ces réglages. Des passes plus longues (60s ou 90s) rapprochent l’aperçu en couvrant une plus grande part du morceau, et préciser davantage les Éléments ou l’**Emprise du style** laisse moins de liberté au décodeur.
+**De la passe à la chanson entière.** **Chanson entière** commence comme la passe et continue à partir de là : son début est donc celui que vous avez entendu. Le son est tout de même façonné en tenant compte de toute la chanson, si bien que le mixage peut changer un peu, et tout ce qui suit la passe est nouveau : un effet ou un instrument qui vous y plaisait peut ne pas se poursuivre. Une passe qui utilisait **Commencer à** fait exception : sa chanson entière commence au début de la partition et est jouée à neuf. Des passes plus longues (60s ou 90s) vous font entendre davantage de la chanson avant de choisir.
 
 **Lecture et réglages par défaut.** Jam partage le lecteur persistant en bas de l’écran : ouvrir ou fermer Jam n’interrompt jamais la lecture. **Même seed** est coché par défaut. Cliquer sur le titre cliquable qui pulse en bas à gauche vous ramène toujours directement à la prise en cours de lecture — ou rouvre la page Jam où la passe en cours a été créée.
 
@@ -1922,6 +1916,8 @@ Cochez de deux à six prises et appuyez sur **Comparer** (il apparaît à côté
 ### Le lecteur {#the-player}
 
 La barre de lecture reste visible en bas de l’écran dans la bibliothèque, les playlists, l’éditeur et Jam : ouvrir ou fermer l’éditeur ou Jam n’interrompt jamais la lecture. Cliquez ou faites glisser sur la forme d’onde pour vous déplacer. Précédent et suivant parcourent les cartes dans l’ordre affiché (ou les passes de l’historique lorsque Jam est ouvert).
+
+**Lire pendant le rendu.** Une nouvelle chanson, ou une passe Jam, commence à jouer pendant que le reste est encore en cours de création : vous pouvez arrêter celle qui ne vous plaît pas sans attendre la fin. Si autre chose est en cours de lecture, la lecture continue, et la nouvelle chanson attend avec **Lire** sur sa carte. Sa durée s’affiche, et vous pouvez vous y déplacer, une fois qu’elle est terminée. Vous pouvez désactiver cette option dans les **Paramètres**, sous **Audio, prises et stems**.
 
 **Aller à la lecture en cours.** Cliquer sur le titre en bas à gauche vous emmène toujours directement vers la prise en cours dans son espace (en fermant l’éditeur ou Jam s’ils sont ouverts) — ou rouvre la page Jam où la passe a été créée. Pendant la lecture, ce lien pulse doucement pour indiquer qu’il est cliquable.
 

@@ -4783,5 +4783,8 @@
  "a section of the words is named by its kind and number, such as chorus 2": "una sección de la letra se nombra por su tipo y su número, como chorus 2",
  "a kind of section is named by a word, such as chorus": "un tipo de sección se nombra con una palabra, como chorus",
  "each run of words is the seconds it starts and ends at": "cada tramo de palabras son los segundos en que empieza y termina",
- "Accept failed on a socket": "No se pudo aceptar una conexión"
+ "Accept failed on a socket": "No se pudo aceptar una conexión",
+ "Play while rendering": "Reproducir mientras se renderiza",
+ "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you do not like. The render takes a little longer.": "Una canción o una pasada de Jam empieza a sonar mientras el resto aún se está creando, para que puedas detener la que no te guste. El renderizado tarda un poco más.",
+ "nothing to hear of this take yet": "todavía no hay nada que escuchar de esta toma"
 }

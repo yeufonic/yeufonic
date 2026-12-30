@@ -1123,13 +1123,7 @@ enteras en vez de pasadas. **Eliminar** quita una
 pasada para siempre. Las pasadas quedan hasta que las eliminas, aunque cierres la Jam: Configuración → Almacenamiento
 las muestra como **Pasadas de Jam** y puede vaciarlas todas.
 
-**Las pasadas cortas son un boceto.** Una pasada corta sugiere hacia dónde llevan la canción tus ajustes, pero no es un fragmento de audio que **Canción completa** simplemente prolongue. Aunque **Canción completa** reutiliza la partitura, el estilo, la semilla y los pasos de muestreo de la pasada, la toma entera se renderiza de nuevo a longitud completa, por lo que su instrumentación y mezcla pueden diferir notablemente de la pasada. Esto se debe a cómo YuE2 convierte una partitura en sonido:
-
-- Su decodificador acústico da forma a toda la canción en una sola pasada bidireccional, de modo que el inicio de una canción completa se arregla y mezcla teniendo en cuenta el estribillo, el puente y el clímax, en lugar de solo los primeros 40 segundos.
-- Los desplazamientos de posición del decodificador varían con la duración total de la canción, cambiando cómo cada fotograma atiende a los tokens semánticos.
-- En yue2.cpp, una **Canción completa** se mantiene notablemente más cerca de la pasada que en ComfyUI. ComfyUI rellena el ruido inicial del decodificador canal por canal a lo largo de la canción, así que cambiar la duración altera casi todos los canales de ruido inicial desde el primer segundo (y su etapa semántica también puede desviarse); yue2.cpp mantiene idénticos los primeros tokens semánticos y genera el ruido inicial fotograma a fotograma para que el inicio coincida, dejando que solo la atención sobre toda la canción y el desplazamiento de posición remodelen la mezcla.
-
-Usa pasadas cortas para perfilar una receta — Partes, Ambiente, Sensación y LoRA — y trata **Canción completa** como una toma completa hecha con esos ajustes. Las pasadas más largas (como 60s o 90s) acercan más la vista previa al abarcar más canción, y concretar más las Partes o **Fidelidad al estilo** deja menos margen al decodificador.
+**De la pasada a la canción completa.** **Canción completa** empieza igual que la pasada y continúa desde ahí, así que su comienzo es el que has oído. Aun así, el sonido se forma teniendo en cuenta toda la canción, por lo que la mezcla puede cambiar un poco, y todo lo que viene después de la pasada es nuevo: un efecto o un instrumento que te gustó puede no continuar. Una pasada que usó **Empezar en** es distinta: su canción completa empieza por el principio de la partitura y se interpreta de nuevo. Las pasadas más largas (como 60s o 90s) te dejan oír más de la canción antes de elegir.
 
 **Reproducción y valores predeterminados.** Jam comparte el reproductor persistente en la parte inferior de la pantalla: abrir o cerrar Jam nunca detiene la reproducción. **Misma semilla** está activada por defecto. Hacer clic en el enlace del título que pulsa abajo a la izquierda siempre te lleva directamente a la toma que está sonando o vuelve a abrir la página de Jam donde se creó el pase en reproducción.
 
@@ -1912,6 +1906,8 @@ Marca de dos a seis tomas y pulsa **Comparar** (aparece junto a Seleccionar todo
 ### El reproductor {#the-player}
 
 La barra del reproductor permanece visible en la parte inferior en la biblioteca, listas, el editor y Jam: abrir o cerrar el editor o Jam nunca detiene la reproducción. Haz clic o arrastra en la forma de onda para desplazarte. Anterior y siguiente recorren las tarjetas en el orden mostrado (o los pases del historial cuando Jam está abierto).
+
+**Reproducir mientras se renderiza.** Una canción nueva, o una pasada de Jam, empieza a sonar mientras el resto aún se está creando, así que puedes detener la que no te guste sin esperar a que termine. Si ya está sonando otra cosa, sigue sonando, y la canción nueva espera con **Reproducir** en su tarjeta. Cuando termina, se muestra su duración y puedes moverte por ella. Se desactiva en **Configuración**, en **Audio, tomas y stems**.
 
 **Ir a lo que está sonando.** Hacer clic en el enlace del título abajo a la izquierda siempre te lleva directamente a la toma que está sonando en su espacio (cerrando el editor o Jam si están abiertos), o vuelve a abrir la página de Jam donde se creó el pase en reproducción. Mientras suena audio, el enlace pulsa suavemente para indicar que se puede hacer clic.
 

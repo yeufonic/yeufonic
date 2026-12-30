@@ -263,8 +263,9 @@ MSG_KEYS = {"error", "message", "detail", "stage", "label", "note", "hint", "rea
 MSG_KEYS_IN = {"storage.py": {"title", "name"}}
 STAGE_CALLS = {"stage", "on_stage", "set_stage", "notice"}
 STAGE_CALLS_2ND = {"_tell", "_notice", "_video_task"}      # (job or take, what it is doing)
-# The language names stay as they are, each in its own language; the MCP server's text is read by an agent.
-NOT_MESSAGES = {"locales.py", "mcp.py"}
+# The language names stay as they are, each in its own language; the MCP server's text is read by an agent;
+# what is wrong with a piece of a song being made (early.py) goes to the log.
+NOT_MESSAGES = {"locales.py", "mcp.py", "early.py"}
 
 
 def _name_of(node: ast.AST) -> str:
