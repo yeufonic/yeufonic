@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "외부 이미지 모델이 설정에서 구성되지 않았습니다.",
  "No image generator is set up yet.": "아직 설정된 이미지 생성기가 없습니다.",
  "Uploaded image": "업로드한 이미지",
- "Make or add a picture first: the video starts from it.": "먼저 그림을 만들거나 추가하세요. 동영상은 그 그림에서 시작합니다.",
  "Artwork generation failed.": "아트워크를 만들지 못했습니다.",
  "New artwork is ready.": "새 아트워크가 준비되었습니다.",
  "Enter a prompt first, or draft one from the take.": "먼저 프롬프트를 입력하거나 테이크에서 초안을 만드세요.",

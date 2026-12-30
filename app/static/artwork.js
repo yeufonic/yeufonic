@@ -750,8 +750,7 @@
     // A picture being made, however it was asked for, is watched until it lands.
     if (art && isBusyState(art.state) && S.open && !S.pollTimer) { schedulePolling(); }
     if (S.pendingTab) {
-      if (S.pendingTab === 'animate' && S.art && S.art.has && window.ArtAnimate) { S.tab = 'animate'; }
-      else if (S.pendingTab === 'animate') { setNotice(t('Make or add a picture first: the video starts from it.'), 'info'); }
+      if (S.pendingTab === 'animate' && window.ArtAnimate) { S.tab = 'animate'; }
       else if (S.pendingTab === 'prompt' || S.pendingTab === 'text' || S.pendingTab === 'model') { S.tab = S.pendingTab; }
       S.pendingTab = null;
     }
@@ -1807,9 +1806,9 @@
     if (dot) {
       dot.classList.toggle('hidden', !hasActiveOverlay() && !S.overlayDirty);
     }
-    // Animate only for a take with a picture of its own, and only once animate.js is on the page.
+    // Only once animate.js is on the page. A take with no picture has the tab too: it says to make one first.
     var anim = document.getElementById('art-tab-animate');
-    if (anim) { anim.classList.toggle('hidden', !(window.ArtAnimate && S.art && S.art.has)); }
+    if (anim) { anim.classList.toggle('hidden', !window.ArtAnimate); }
   }
 
   function renderPromptTab() {
@@ -2359,7 +2358,7 @@
     paintSidebarTabs();
     var body = document.getElementById('art-sidebar-body');
     if (!body) { return; }
-    if (S.tab === 'animate' && !(window.ArtAnimate && S.art && S.art.has)) { S.tab = 'prompt'; paintSidebarTabs(); }
+    if (S.tab === 'animate' && !window.ArtAnimate) { S.tab = 'prompt'; paintSidebarTabs(); }
     if (S.tab === 'animate') {
       body.innerHTML = window.ArtAnimate.renderTab(animationContext());
       window.ArtAnimate.wireTab(body);
