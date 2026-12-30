@@ -731,7 +731,7 @@
       (d.can_draw_portrait ? '<button type="button" class="anim-pic sb-pic-gen' + (B.drawOpen ? ' on' : '') + '" id="sb-pic-gen" title="' +
         esc(isInst ? t('Draw an extra scene still into your uploads pool') : t('Draw a singer portrait with AI without changing the album cover')) + '">' +
         esc(B.drawing ? '…' : t('Draw')) + '</button>' : '') +
-      '<input type="file" id="sb-pic-file" accept="image/*" class="hidden">';
+      '<input type="file" id="sb-pic-file" accept="image/*"' + (isInst ? '' : ' multiple') + ' class="hidden">';
     var pics = '';
     if (picScope === 'take') {
       pics = '<div class="anim-pics">' + items.map(picTileHtml).join('') + actionTiles + '</div>';
@@ -960,11 +960,27 @@
 
   /* ------------------------------------------------------------ wiring */
 
+  // Another picture of the singer beside the main one, or one of them taken out.  Those that were not drawn from it are
+  // kept by themselves too, so that a story's own angles can be drawn from them (animation.own_photos)
+  function toggleAngle(ref, s, on) {
+    var up = ((B.ctx.data && B.ctx.data.uploads) || []).filter(function (u) { return 'u:' + u.id === ref; })[0];
+    (up && up.kind === 'angle' ? ['ltx_singer_angles'] : ['ltx_singer_angles', 'ltx_singer_photos']).forEach(function (key) {
+      var list = (Array.isArray(s[key]) ? s[key] : []).filter(function (a) { return a !== ref; });
+      if (on && list.length < 4 && ref !== (s.ltx_singer || '')) { list.push(ref); }
+      s[key] = list;
+    });
+  }
+
   // A new picture of the singer: what was written about the last one's looks would only argue with it
   function newSinger(ref, s, b) {
     var had = Boolean((b.looks || '').trim()) && ref !== (s.ltx_singer || '');
+    ['ltx_singer_angles', 'ltx_singer_photos'].forEach(function (key) {
+      var list = Array.isArray(s[key]) ? s[key].slice() : [], at = list.indexOf(ref);
+      // one of the singer's pictures made the main one: the one that was takes its place
+      if (at >= 0) { if (s.ltx_singer) { list[at] = s.ltx_singer; } else { list.splice(at, 1); } }
+      s[key] = list;
+    });
     s.ltx_singer = ref;
-    if (Array.isArray(s.ltx_singer_angles)) { s.ltx_singer_angles = s.ltx_singer_angles.filter(function (a) { return a !== ref; }); }
     B.portraitChanged = false;
     if (had) {
       b.looks = '';
@@ -1035,11 +1051,7 @@
         e.stopPropagation();
         hidePicZoom();
         var ref = btn.dataset.sbAngleToggle || '';
-        var listA = Array.isArray(s.ltx_singer_angles) ? s.ltx_singer_angles.slice() : [];
-        var idx = listA.indexOf(ref);
-        if (idx >= 0) { listA.splice(idx, 1); }
-        else if (listA.length < 4 && ref !== (s.ltx_singer || '')) { listA.push(ref); }
-        s.ltx_singer_angles = listA;
+        toggleAngle(ref, s, (s.ltx_singer_angles || []).indexOf(ref) < 0);
         changed(false);
         paint();
       });
@@ -1081,9 +1093,7 @@
           B.ctx.data.uploads = r.items || [];
           if (s.ltx_singer === ref) { s.ltx_singer = ''; }
           if (s.ltx_singer_2 === ref) { s.ltx_singer_2 = ''; }
-          if (Array.isArray(s.ltx_singer_angles)) {
-            s.ltx_singer_angles = s.ltx_singer_angles.filter(function (a) { return a !== ref; });
-          }
+          toggleAngle(ref, s, false);
           if (s.ltx_section_pics) {
             Object.keys(s.ltx_section_pics).forEach(function (cue) {
               if (s.ltx_section_pics[cue] === ref) { setSectionPicture(cue, ''); }
@@ -1127,6 +1137,7 @@
     if (clearAnglesBtn) {
       clearAnglesBtn.addEventListener('click', function () {
         s.ltx_singer_angles = [];
+        s.ltx_singer_photos = [];
         B.infoMsg = '';
         changed(false);
         paint();
@@ -1272,22 +1283,35 @@
     if (addPic && picFile) {
       addPic.addEventListener('click', function () { if (!B.uploading) { picFile.click(); } });
       picFile.addEventListener('change', function () {
-        var f = picFile.files && picFile.files[0];
+        var files = Array.prototype.slice.call(picFile.files || []);
         picFile.value = '';
-        if (!f) { return; }
-        var fd = new FormData();
-        fd.append('image', f, f.name || 'singer.png');
-        fd.append('take_id', B.ctx.takeId || '');
-        fd.append('kind', isInst ? 'upload' : 'portrait');
+        if (!files.length) { return; }
         var ctx = B.ctx;
         B.uploading = true;
         B.error = '';
         paint();
-        ctx.api('/api/art/uploads', { method: 'POST', body: fd }).then(function (r) {
-          if (B.ctx.takeId !== ctx.takeId) { return; }
-          B.ctx.data.uploads = r.items || [];
-          if (!isInst) { changed(newSinger('u:' + r.id, settings(), B.board)); }
-        }).catch(function (err) {
+        files.reduce(function (before, f) {
+          return before.then(function () {
+            var fd = new FormData();
+            fd.append('image', f, f.name || 'singer.png');
+            fd.append('take_id', ctx.takeId || '');
+            fd.append('kind', isInst ? 'upload' : 'portrait');
+            return ctx.api('/api/art/uploads', { method: 'POST', body: fd });
+          }).then(function (r) {
+            if (B.ctx.takeId !== ctx.takeId) { return; }
+            B.ctx.data.uploads = r.items || [];
+            if (isInst) { return; }
+            // those added one after another are of the one singer: the first of them stays the main picture
+            var ref = 'u:' + r.id, s = settings(), more = B.added && B.added.takeId === ctx.takeId && B.added.refs.indexOf(s.ltx_singer) >= 0;
+            if (more) { toggleAngle(ref, s, true); changed(false); } else {
+              s.ltx_singer_angles = [];
+              s.ltx_singer_photos = [];
+              changed(newSinger(ref, s, B.board));
+              B.added = { takeId: ctx.takeId, refs: [] };
+            }
+            B.added.refs.push(ref);
+          });
+        }, Promise.resolve()).catch(function (err) {
           B.error = tr(err.message || t('Could not upload the picture.'));
         }).then(function () { B.uploading = false; paint(); });
       });
@@ -1488,9 +1512,9 @@
           B.infoMsg = t('The angles are of the singer picked before: they are with your pictures.');
           return false;
         }
-        s.ltx_singer_angles = (r.angles || []).slice(0, 4);
+        s.ltx_singer_angles = (r.angles || []).slice(0, 6);
         s.ltx_angles_for = r.angles_for || '';
-        B.infoMsg = t('Drew {n} more angles of the singer.', { n: s.ltx_singer_angles.length });
+        B.infoMsg = t('Drew {n} more angles of the singer.', { n: s.ltx_singer_angles.length - s.ltx_singer_angles.filter(function (a) { return (s.ltx_singer_photos || []).indexOf(a) >= 0; }).length });
         return false;
       }, t('Could not generate singer angles.'));
   }

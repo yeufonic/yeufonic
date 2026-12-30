@@ -29,6 +29,8 @@ log = logging.getLogger("yue2.animation")
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
 CLIP_SECONDS = (15, 30, 60)
 
+MAX_PHOTOS = 4      # of the singer, beside the main one
+
 DEFAULTS: dict[str, Any] = {
     "ltx_prompt": "",
     # LTX's prompt enhancer (on trial): Gemma rewrites each part's words in LTX's caption style, seeing its first frame.
@@ -67,6 +69,9 @@ DEFAULTS: dict[str, Any] = {
     "ltx_singer_2": "",
     # Additional consistent singer camera-angle pictures (pool "u:<id>" or history ids) cycled across verses/choruses.
     "ltx_singer_angles": [],
+    # More pictures of the singer picked by hand, beside ltx_singer.  They are the angles as they are, unless a treatment
+    # draws the singer into its own world: then its angles are drawn from all of them, and these stay to draw from again.
+    "ltx_singer_photos": [],
     # Which treatment and singer the angles were drawn for ("party:u:<id>"): the singer placed in its world, so the
     # shots use only those and not the picture they came from (placed_singer).
     "ltx_angles_for": "",
@@ -183,6 +188,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
         if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < 6:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
+    raw_photos = raw.get("ltx_singer_photos") if isinstance(raw.get("ltx_singer_photos"), list) else []
+    out["ltx_singer_photos"] = list(dict.fromkeys(p for p in map(clean_picture, raw_photos) if p and p != out["ltx_singer"]))[:MAX_PHOTOS]
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
     out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
@@ -2024,12 +2031,22 @@ def treatment_move(settings: dict, perf: str, k: int, full: bool, drive: str = "
     return treatments.move(name, k, full, drive) if name and perf == LOOKS[name]["board"].get("perf") else ""
 
 
+def own_photos(settings: dict) -> list[str]:
+    """The other pictures of the singer picked by hand.  Settings saved before they had a name of their own have them
+    among the angles, where the ones drawn say so."""
+    return settings.get("ltx_singer_photos") or [
+        a for a in settings.get("ltx_singer_angles") or [] if a.startswith("u:") and artwork.pool_kind(a[2:]) in ("upload", "portrait")][:MAX_PHOTOS]
+
+
 def angles_for(settings: dict) -> str:
-    """What a treatment's angles of the singer are drawn for: the treatment, the singer and the story's place."""
+    """What a treatment's angles of the singer are drawn for: the treatment, the singer (from every picture of them) and
+    the story's place."""
     if not settings.get("ltx_treatment"):
         return ""
     place = str((settings.get("ltx_board") or {}).get("place") or "")
-    return f"{settings['ltx_treatment']}{'@stage' if on_stage(settings) else ''}:{settings.get('ltx_singer') or ''}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
+    photos = settings.get("ltx_singer_photos") or []
+    more = "+" + hashlib.sha1(" ".join(photos).encode()).hexdigest()[:6] if photos else ""
+    return f"{settings['ltx_treatment']}{'@stage' if on_stage(settings) else ''}:{settings.get('ltx_singer') or ''}{more}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
 
 
 def placed_singer(settings: dict) -> bool:

@@ -541,7 +541,7 @@ def _referenced_pool_map() -> tuple[dict[str, set[str]], set[str]]:
             continue
         for key in ("ltx_singer", "ltx_singer_2"):
             mark(data.get(key), tid, as_singer=True)
-        for item in (data.get("ltx_singer_angles") or []):
+        for item in (data.get("ltx_singer_angles") or []) + (data.get("ltx_singer_photos") or []):
             mark(item, tid)
         for val in (data.get("ltx_section_pics") or {}).values():
             mark(val, tid)
@@ -618,6 +618,14 @@ def add_to_pool(data: bytes, name: str = "", *, take_id: str = "", kind: str = "
         if changed:
             _atomic_write_text(meta_p, json.dumps(meta))
     return pool_id
+
+
+def pool_kind(pool_id: str) -> str:
+    """What a picture of the pool is (POOL_KINDS); "" for one that is gone."""
+    if not pool_path(pool_id):
+        return ""
+    meta = _read_json(pool_dir() / f"{pool_id}.json") or {}
+    return _infer_pool_kind(str(meta.get("name") or ""), str(meta.get("kind") or ""))
 
 
 def list_pool(take_titles: dict[str, str] | None = None) -> list[dict[str, Any]]:

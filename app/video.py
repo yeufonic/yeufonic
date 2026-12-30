@@ -562,6 +562,10 @@ PLACED_PAIR = ("The person in the first reference image and the person in the se
                "other, each with the same " + KEPT + ", {where}, in this place: {place}. {framing} of the two of them, both facing the camera, both "
                "faces clearly seen and the same size, lips closed and relaxed, with room above their heads. Nobody else is in the picture. The "
                "lighting on them is that of the new place. {look} " + animation.NO_WRITING)
+REFS_AT_ONCE = 3        # pictures one drawing goes by (artwork.reference_picture_graph)
+# Several pictures of the one singer to go by: said first, or a picture of each is taken for a person of their own
+SAME_SINGER = ("The {n} reference images all show one and the same person, seen from different sides. Draw that person once: nobody else in "
+               "the picture has their face. ")
 PAIR_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Waist-up shot, more of the place around them")
 KEPT_DRESSED = "face, hair and build, and any hat, glasses or jewellery of theirs, but dressed in {wear}"
 PLACED_ANYWHERE = (("Close", "standing there"), ("Leaning", "leaning on something that belongs there"),
@@ -1796,7 +1800,7 @@ async def _quick_start(job: dict, take: dict) -> None:
         job["span"] = job["spans"]["singer"]
         _tell(job, "Drawing the singer")
         made = await draw_portrait(job, quick["describe"], take_id)
-        settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[])
+        settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[], ltx_singer_photos=[])
     elif voice := _voice_to_make_up(take, quick):
         job["span"] = job["spans"]["singer"]
         try:
@@ -1804,7 +1808,7 @@ async def _quick_start(job: dict, take: dict) -> None:
             await _free()
             _tell(job, "Drawing the singer")
             made = await draw_portrait(job, words, take_id)
-            settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[])
+            settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[], ltx_singer_photos=[])
         except Exception as exc:  # noqa: BLE001
             if _stopped(job, exc):
                 raise
@@ -1851,8 +1855,14 @@ async def _quick_start(job: dict, take: dict) -> None:
     if job.get("stop_at") == "story":
         job["settings"] = animation.save_settings(take_id, settings)
         return
+    settings["ltx_singer_photos"] = photos = animation.own_photos(settings)
     placed = animation.angles_for(settings)
-    if settings["ltx_angles_for"] != placed and settings["ltx_cutaways"] != "all" and artwork.flux2_ref_ready():      # the singer belongs in another world now
+    if photos and (not settings["ltx_treatment"] or animation.on_stage(settings)):
+        # Pictures of them picked by hand, where they are to be seen already: used as they are.  Two singers without a
+        # treatment are drawn into one place, and one's pictures of another place would not be in it.
+        if not settings["ltx_singer_2"] or settings["ltx_treatment"]:
+            settings.update(ltx_singer_angles=list(photos), ltx_angles_for="")
+    elif settings["ltx_angles_for"] != placed and settings["ltx_cutaways"] != "all" and artwork.flux2_ref_ready():      # the singer belongs in another world now
         settings["ltx_singer_angles"] = []
     settings = animation.save_settings(take_id, settings)
     if (settings["ltx_singer"] or placed) and not settings["ltx_singer_angles"] and settings["ltx_cutaways"] != "all" \
@@ -1923,10 +1933,10 @@ async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
 
 
 async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path], fmt: str, keep: Any, told: str = "",
-                       place: bool = False) -> str:
+                       place: bool = False, one: bool = False) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
     in the world of any other video; else as in the picture, from other camera positions.  From two pictures, the two of
-    them together.  Who drew them."""
+    them together, or with `one` the same singer seen from different sides.  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
     refs = [await jobs._upload(src, f"ang-{job['id']}-ref{n or ''}.png") for n, src in enumerate(srcs)] if artwork.flux2_ref_ready() else []
     # already on a stage in their own picture, they stay there: the camera moves, not they
@@ -1941,7 +1951,10 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
         redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
         wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
-        if len(refs) > 1:       # each is dressed and drawn for the look already
+        if len(refs) > 1 and one:
+            wanted = tuple((label, SAME_SINGER.format(n=min(len(refs), REFS_AT_ONCE)) + how.replace("in the reference image", "in the reference images"))
+                           for label, how in wanted)
+        elif len(refs) > 1:       # each is dressed and drawn for the look already
             wanted = tuple((label, PLACED_PAIR.format(framing=framing, where=where, place=where_all, look=look))
                            for (label, where), framing in zip(PLACED_ANYWHERE, PAIR_FRAMINGS))
     log.info("Drawing %d angles of the singer for take %s with %s", len(wanted), take_id, still_painter())
@@ -1949,11 +1962,14 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
         for n, (label, how) in enumerate(wanted):
             _check(job)
             angle, total = n + 1, len(wanted)
-            if len(refs) > 1:
+            if len(refs) > 1 and not one:
                 _tell(job, f"Drawing the two singers, angle {angle} of {total}", n / total)
             else:
                 _tell(job, f"Drawing the singer, angle {angle} of {total}", n / total)
-            png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs, width=w, height=h, seed=seed + n * 17)
+            more = refs[1:]
+            if len(refs) > REFS_AT_ONCE:        # the main one every time, and the others in turn
+                more = (more[n % len(more):] + more[:n % len(more)])[:REFS_AT_ONCE - 1]
+            png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs[:1] + more, width=w, height=h, seed=seed + n * 17)
             keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:
         jobs._drop_engine_inputs(f"ang-{job['id']}-*")
@@ -1973,20 +1989,26 @@ async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = ""
         told = (f" Subject details: {looks.strip()[:260]}." if looks.strip() else "") + \
             (f" Same surroundings: {place.strip()[:260]}." if place.strip() else "")
     placed = animation.angles_for(settings) if artwork.flux2_ref_ready() else ""
-    angles: list[str] = []
+    photos = animation.own_photos(settings)
+    # In another world they are drawn from every picture of them; where they are, the new angles join the ones picked
+    into = bool(placed) and not animation.on_stage(settings)
+    srcs = [src] + [p for p in (animation.resolve_picture_spec(take_id, ref) for ref in photos if not animation.picture_missing(take_id, ref))
+                    if p != src] if into else [src]
+    angles: list[str] = [] if into else list(photos)
 
     def keep(label: str, png: bytes) -> None:
         angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
 
     try:
-        painter = await _draw_singer(job, take_id, settings, [src], fmt, keep, told)
+        painter = await _draw_singer(job, take_id, settings, srcs, fmt, keep, told, one=True)
     except Exception:
         # what was drawn is worth having where there was nothing before; a full set is not swapped for part of one
-        if angles and not animation.load_settings(take_id).get("ltx_singer_angles"):
+        if len(angles) > (0 if into else len(photos)) and not animation.load_settings(take_id).get("ltx_singer_angles"):
             _save_angles(take_id, singer, angles, placed)
         raise
     _save_angles(take_id, singer, angles, placed)
-    log.info("Drew %d angles of the singer for take %s with %s", len(angles), take_id, painter)
+    log.info("Drew %d angles of the singer for take %s with %s, from %d of their pictures", len(angles) - (0 if into else len(photos)),
+             take_id, painter, len(srcs))
     return {"angles": angles, "painter": painter, "singer": singer, "angles_for": placed}
 
 

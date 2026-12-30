@@ -688,6 +688,45 @@ def test_a_singer_already_on_a_stage_stays_on_it(client, engine, take, monkeypat
     assert (animation.folder(take["id"]) / "dynamics.json").is_file()
 
 
+@pytest.mark.parametrize("look, staged, drawn", [("cover", "no", False), ("live", "yes", False), ("live", "no", True)])
+@pytest.mark.parametrize("picked_in", ["ltx_singer_photos", "ltx_singer_angles"])
+def test_every_picture_picked_of_the_singer_is_used(client, engine, take, monkeypatch, look, staged, drawn, picked_in):
+    asked = []
+
+    async def gemma(owner, prompt, **_):
+        if "SHOT" in prompt:
+            return "\n".join(f"SHOT {n}: Close-up of a rope" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
+        return f"A brick hall in amber light.\nSinger: a woman in a blue coat.\nOn stage: {staged}\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        if tag.startswith("ang"):
+            asked.append((prompt, len(refs)))
+        return artwork.png_bytes(np.full((16, 16, 4), 200 - len(asked), dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    front, left, right = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((24, 24, 4), shade, dtype=np.uint8)), name=f"{shade}.png",
+                                                     take_id=take["id"], kind="portrait") for shade in (40, 80, 120))
+    animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_singer": front, picked_in: [left, right]})
+    run(client, take, "quick", who="picture", singer=front, look=look, format="landscape")
+    kept = animation.load_settings(take["id"])
+    assert kept["ltx_singer"] == front and kept["ltx_singer_photos"] == [left, right]
+    if drawn:
+        assert [n for _, n in asked] == [3, 3, 3] and all(p.startswith("The 3 reference images all show one") for p, _ in asked)
+        assert len(kept["ltx_singer_angles"]) == 3 and not {left, right} & set(kept["ltx_singer_angles"]) and animation.placed_singer(kept)
+    else:
+        assert not asked and kept["ltx_singer_angles"] == [left, right]
+        assert len(animation.singer_angle_pictures(take["id"], kept)) == 3
+    # the same story again draws nothing again; another singer does not have this one's pictures
+    before = len(asked)
+    run(client, take, "quick", who="picture", singer=front, look="keep", format="landscape")
+    assert len(asked) == before
+    run(client, take, "quick", who="picture", singer=left, look="cover", format="landscape")
+    assert animation.load_settings(take["id"])["ltx_singer_photos"] == []
+
+
 def test_a_singer_made_up_for_an_empty_cover_has_the_voice_that_is_heard(client, engine, take, monkeypatch):
     asked, drawn = [], []
 

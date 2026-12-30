@@ -4184,7 +4184,7 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
     if body.who in ("picture", "cover"):
         singer = body.singer if body.who == "picture" else ""
         if singer != now["ltx_singer"]:
-            settings.update(ltx_singer=singer, ltx_singer_angles=[])
+            settings.update(ltx_singer=singer, ltx_singer_angles=[], ltx_singer_photos=[])
             if body.look == "keep" and settings.get("ltx_board"):     # it says what the last singer looks like
                 settings["ltx_board"] = {**settings["ltx_board"], "looks": ""}
     if body.singer_2 is not None and body.singer_2 != now["ltx_singer_2"]:
