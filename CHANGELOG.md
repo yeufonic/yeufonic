@@ -39,6 +39,9 @@ cannot creep back in.
 
 ## Unreleased
 
+- **Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. The render takes a little longer. It is on to begin with; turn it off in **Settings**, under **Audio, Takes & Stems**. With Docker, update with `docker compose up -d --build`, which rebuilds the engine.
+- **A Full Song from a Jam pass begins as the pass did.** With the ComfyUI engine it had the pass's score, style and seed but was played differently from the first seconds, so a sound you liked could be gone. It now carries on from the pass. It works for passes you already have too.
+- **Messages show over Jam and the other windows.** They were hidden behind the window, so a roll that failed seemed to do nothing.
 - **Sync to audio leaves out lines that were never sung.** When a song ran out of tune before its words, the karaoke lyrics still showed the lines that were missed, squeezed in over whatever was being sung, and the lines beside them moved out of place. For a song already synced, click **Audio synced** to sync it again.
 - **Music videos no longer sing the notes written for the band.** Lyrics with notes in brackets, such as "(tape hiss, soft chords)" or "(Whisper: Stay)", had them mouthed by the singer and drawn into the scenes. Only the words that are sung are used now.
 - **The Artwork window always shows the Video tab.** It was hidden for a take with no picture; it now says to make or upload one first.
