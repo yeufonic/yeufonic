@@ -8819,9 +8819,34 @@ function statusLine(message, kind) {
   }
 }
 
+/* Whether an element is on the screen with nothing over it. */
+function inSight(node) {
+  var box = node && node.getBoundingClientRect();
+  if (!box || !box.width || !box.height) { return false; }
+  var top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return !!top && node.contains(top);
+}
+
+/* The status line is in the editor, which Jam, Settings and the other windows cover: a message sent while it
+   cannot be seen is shown over whatever is open.  One at a time; a click puts it away. */
+function popMessage(message, kind) {
+  var old = $('message-pop');
+  if (old) { clearTimeout(old.timer); old.remove(); }
+  if (!message) { return; }
+  var pop = document.createElement('div');
+  pop.id = 'message-pop';
+  pop.className = kind;
+  pop.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
+  pop.textContent = message;
+  pop.addEventListener('click', function () { pop.remove(); });
+  (document.fullscreenElement || document.body).appendChild(pop);
+  pop.timer = setTimeout(function () { pop.remove(); }, kind === 'bad' ? 12000 : 5000);
+}
+
 if (typeof window !== 'undefined') {
   window.toast = function (msg, kind) {
     statusLine(msg, kind || 'good');
+    if (!inSight($('render-status'))) { popMessage(msg, kind || 'good'); }
   };
 }
 

@@ -3,7 +3,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
-from helpers import api, card, make_song, wait_take  # noqa: E402
+from helpers import api, card, make_song, open_new, wait_take  # noqa: E402
 
 
 def open_jam(page, take_id):
@@ -296,3 +296,23 @@ def test_jam_tracks_renamed_and_moved_seed(page, app_server):
     body = sent.value.post_data_json
     assert body["title"] == "Harbour Lights (Jam #1)"
     assert body["space_id"] == new_space["id"]
+
+
+@pytest.mark.console_allows("status of 500")
+def test_a_roll_that_fails_says_so_over_jam(page, app_server):
+    open_new(page, "Song")
+    page.evaluate("() => toast('Heard in the editor.')")
+    assert page.locator("#render-status").inner_text() == "Heard in the editor."
+    assert page.locator("#message-pop").count() == 0           # that line is in sight
+    page.evaluate("() => closeEditor()")
+    made = make_song(page, app_server, style="dream pop, reverb guitars, female vocal")
+    open_jam(page, made["id"])
+    page.route("**/api/jam/roll", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    page.click('[data-jam-act="roll"]')
+    pop = page.locator("#message-pop.bad")
+    pop.wait_for()
+    assert "Internal Server Error" in pop.inner_text()
+    assert page.evaluate("() => inSight(document.getElementById('message-pop'))")
+    page.screenshot(path="browser-tests/artifacts/message-pop.png")
+    pop.click()
+    assert page.locator("#message-pop").count() == 0

@@ -1703,6 +1703,13 @@ details.block[open] > summary { margin-bottom: 10px; }
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-size: 12.5px; line-height: 1.45;
   font-weight: 400; white-space: normal; text-align: start;
 }
+#message-pop {
+  position: fixed; z-index: 3200; left: 50%; bottom: 96px; transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere;
+}
+#message-pop.bad { border-color: var(--bad); color: var(--bad); }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--card-2); color: var(--muted); }
 .badge.ok { color: var(--good); }
 .chart {
