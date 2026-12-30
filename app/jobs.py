@@ -633,7 +633,7 @@ def context_room(take: dict, planned: dict | None = None) -> float | None:
 
 def early_wanted() -> bool:
     """Whether a render is to be heard while it is made: asked for in Settings, by an engine that can."""
-    return get_setting("playback.early", "off") == "on" and bool((getattr(ENGINE, "options", None) or {}).get("early"))
+    return get_setting("playback.early", "on") == "on" and bool((getattr(ENGINE, "options", None) or {}).get("early"))
 
 
 EARLY_STEPS = 16            # the pieces' steps: heard once, and made while the song waits

@@ -96,14 +96,15 @@ TAKE = {"id": "t1", "style": "indie pop", "lyrics": "[verse]\nla la", "abc": "X:
         "mode": "full", "max_duration": 120, "sampler_steps": 24}
 
 
-def test_only_a_render_asked_for_early_is_made_in_pieces(client, monkeypatch):
+def test_a_render_is_made_in_pieces_unless_that_is_off(client, monkeypatch):
     from app import jobs
 
     monkeypatch.setitem(jobs.ENGINE.options, "early", True)
+    graph = jobs.build_render_graph(TAKE)                                      # on by default
+    assert client.put("/api/settings", json={"key": "playback.early", "value": "off"}).status_code == 200
     plain = jobs.build_render_graph(TAKE)
-    assert (plain["11"]["class_type"], plain["14"]["class_type"]) == ("YuE2GenerateMusic", "KSampler")    # off by default
+    assert (plain["11"]["class_type"], plain["14"]["class_type"]) == ("YuE2GenerateMusic", "KSampler")
     assert client.put("/api/settings", json={"key": "playback.early", "value": "on"}).status_code == 200
-    graph = jobs.build_render_graph(TAKE)
     assert (graph["11"]["class_type"], graph["14"]["class_type"]) == ("Yue2GenerateMusicEarly", "Yue2KSampler")
     assert graph["14"]["inputs"] == plain["14"]["inputs"]                      # the finished take, as it always was
     assert {k: v for k, v in graph["11"]["inputs"].items() if k in plain["11"]["inputs"]} == plain["11"]["inputs"]

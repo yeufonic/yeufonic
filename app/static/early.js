@@ -89,7 +89,7 @@
      heard is finished. */
   function watch(job) {
     var rendering = job && job.kind === 'render' ? job.id : null;
-    var on = setting('playback.early', 'off') === 'on' && Boolean(rendering);
+    var on = setting('playback.early', 'on') === 'on' && Boolean(rendering);
     if (on && !timer) { timer = setInterval(ask, ASK_EVERY); ask(); }
     if (!on && timer) { clearInterval(timer); timer = null; begun = null; }
     var id = current();

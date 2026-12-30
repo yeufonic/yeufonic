@@ -140,8 +140,8 @@ SETTINGS_SPEC: list[dict] = [
         "group": "audio",
         "label": "Play while rendering",
         "type": "select",
-        "default": "off",
-        "options": [{"value": "off", "label": "Off"}, {"value": "on", "label": "On"}],
+        "default": "on",
+        "options": [{"value": "on", "label": "On"}, {"value": "off", "label": "Off"}],
         "help": "A song or a Jam pass starts to play while the rest of it is still being made, so you can stop one you "
                 "do not like. The render takes a little longer.",
     },
