@@ -564,6 +564,7 @@
         self.partialItem(passId, buffer);
         self.activeId = passId;
         self.handoffFromAudio = false;
+        JamState.heardId = passId;
         self.start(0);
       }).catch(function () { /* heard when it is finished, as ever */ });
     },
@@ -1160,6 +1161,7 @@
     baseId: null,       // the pass the next roll builds on: its score and, once chosen, its settings
     sync: false,        // synchronised instant-switch playback across Roll History
     cookingId: null,
+    heardId: null,      // and once it has been played
     earlyId: null,      // the pass being made, once some of it can be heard
     pollTimer: null
   };
@@ -2025,9 +2027,13 @@
         if (JamSync.enabled) { JamSync.syncList(); }
         paintAll();
         // Switch the bottom player into the newly rolled pass, which, playing, is the base to build on next.
+        // One already heard while it was made is left as the person has it: on another pass, or paused.
         if (JamState.open) {
-          selectBase(id);
-          JamAudio.play(id);
+          var heard = JamState.heardId === id;
+          if (!heard || JamAudio.currentId === id) {
+            selectBase(id);
+            if (!heard || JamAudio.playing) { JamAudio.play(id); }
+          }
         }
         return;
       }
@@ -3715,7 +3721,7 @@
   function heardEarly(id) {
     var pass = passById(id);
     if (!JamState.open || !pass || pass.full || id !== JamState.cookingId) { return false; }
-    if (JamSync.enabled) { JamSync.hearEarly(id); } else { window.Early.play(passTakeObject(id)); }
+    if (JamSync.enabled) { JamSync.hearEarly(id); } else { JamState.heardId = id; window.Early.play(passTakeObject(id)); }
     return true;
   }
 
