@@ -78,6 +78,8 @@ DEFAULTS: dict[str, Any] = {
     # The singer's picture ("cover" for the cover) where the story found them on a stage in it, for a look that is set on
     # one: they stay there, and are not drawn into another place.
     "ltx_on_stage": "",
+    # Which of a treatment's ways of being filmed its story took (concerts.py), or "" for a look with only one.
+    "ltx_film": "",
     # The kind of video (treatments.TREATMENTS), or "": its stock of shots, its rhythm and its look.
     "ltx_treatment": "",
     # The look the story was written for (LOOKS), "" where it was not written from one.
@@ -193,6 +195,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
     out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
+    out["ltx_film"] = raw.get("ltx_film") if raw.get("ltx_film") in ((treatments.get(out["ltx_treatment"]) or {}).get("films") or ()) else ""
     out["ltx_on_stage"] = clean_picture(raw.get("ltx_on_stage"), allow_cover=True)
     raw_spics = raw.get("ltx_section_pics") if isinstance(raw.get("ltx_section_pics"), dict) else {}
     sec_pics: dict[str, str] = {}
@@ -2028,7 +2031,7 @@ def drive_face(settings: dict, expr: str, drive: str) -> str:
 def treatment_move(settings: dict, perf: str, k: int, full: bool, drive: str = "") -> str:
     """The treatment's own way to perform, unless another was chosen in the Storyboard."""
     name = settings.get("ltx_treatment") or ""
-    return treatments.move(name, k, full, drive) if name and perf == LOOKS[name]["board"].get("perf") else ""
+    return treatments.move(name, k, full, drive, settings.get("ltx_film") or "") if name and perf == LOOKS[name]["board"].get("perf") else ""
 
 
 def own_photos(settings: dict) -> list[str]:
@@ -2041,6 +2044,21 @@ def own_photos(settings: dict) -> list[str]:
 def singer_photo_files(take_id: str, settings: dict) -> list[Path]:
     """The files of those pictures, but for any deleted since."""
     return [resolve_picture_spec(take_id, ref) for ref in own_photos(settings) if not picture_missing(take_id, ref)]
+
+
+def films_used(take_id: str, name: str) -> list[str]:
+    """How the last videos of this look were filmed, this take's own first."""
+    mine = load_settings(take_id)
+    found = [mine["ltx_film"]] if mine["ltx_treatment"] == name else []
+    others = []
+    for path in folder(take_id).parent.glob("*/settings.json"):
+        try:
+            if path.parent.name != folder(take_id).name:
+                others.append((path.stat().st_mtime, json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError):
+            continue
+    others.sort(key=lambda x: -x[0])
+    return [f for f in found + [s.get("ltx_film") for _, s in others if isinstance(s, dict) and s.get("ltx_treatment") == name] if f]
 
 
 def angles_for(settings: dict) -> str:

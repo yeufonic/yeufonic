@@ -553,6 +553,37 @@ def test_no_look_tells_every_song_the_same_story():
         assert len(set(dealt)) == 6 and all(len(set(d)) > 6 and all(a != b for a, b in zip(d, d[1:])) for d in dealt), look
 
 
+def test_every_way_of_filming_a_concert_is_a_whole_film_of_its_own():
+    films = treatments.TREATMENTS["live"]["films"]
+    wanted = [(i, ("intro", "chorus", "verse", "chorus", "bridge", "outro")[i // 3]) for i in range(18)]
+    seen = {}
+    for film, way in films.items():
+        for part in "ivcbo":
+            assert sum(part in parts for parts, _ in way["kinds"]) >= (5 if part == "c" else 3), (film, part)
+        assert set(way["moves"]) == {"fast", "held", "quiet"} and all(way["moves"].values()), film
+        for _, what in way["kinds"]:
+            assert treatments.drawable(what) and what not in seen, (film, what)
+            assert not treatments.UNLIT_RE.search(what) or "main person" not in what and "the singer" not in what, (film, what)
+            seen[what] = film
+        dealt = treatments.kinds("live", wanted, 1, stars=True, film=film)
+        assert len(dealt) == 18 and {seen[k] for k in dealt.values()} == {film}
+        assert treatments.move("live", 0, True, "fast", film) == way["moves"]["fast"][0]
+    assert treatments.kinds("live", wanted, 1, stars=True, film="") == treatments.kinds("live", wanted, 1, stars=True)
+
+
+def test_a_new_story_is_filmed_unlike_the_last_ones():
+    ways = list(treatments.TREATMENTS["live"]["films"])
+    recent: list[str] = []
+    for _ in range(40):
+        recent.insert(0, treatments.next_film("live", recent))
+        assert recent[0] in ways and recent[0] not in recent[1:len(ways) - 2]
+    assert treatments.next_film("love", []) == treatments.next_film("", []) == ""
+    assert animation.clean_settings({"ltx_treatment": "love", "ltx_film": ways[0]})["ltx_film"] == ""
+    assert animation.clean_settings({"ltx_treatment": "live", "ltx_film": "nonsense"})["ltx_film"] == ""
+    before = {k: v for k, v in animation.clean_settings({"ltx_treatment": "live"}).items() if k != "ltx_film"}
+    assert animation._made_from(before) == animation._made_from(animation.clean_settings(before)), "a video made before this is not out of date"
+
+
 def test_a_decade_dresses_the_singer_unless_their_clothes_were_described():
     for said, left in (("a man in a grey coat", "a man"), ("a woman with short hair, brown eyes, wearing a black dress.", "a woman with short hair, brown eyes"),
                        ("a woman with red hair in a ponytail", "a woman with red hair in a ponytail"), ("a man with a top hat", "a man with a top hat"),
@@ -737,9 +768,10 @@ def test_a_singer_who_is_a_dark_shape_is_seen_from_behind():
 
 
 def test_a_crowd_of_dark_shapes_is_not_told_of_skin_and_scenes_have_every_picture_of_the_singer(client, engine, take, monkeypatch):
-    asked = {}
+    asked, prompts = {}, []
 
     async def gemma(owner, prompt, **_):
+        prompts.append(prompt)
         shots = [int(n) for n in re.findall(r"^- SHOT (\d+)", prompt, re.M)]
         if shots:
             return "\n".join(f"SHOT {n}: " + ("Wide shot of the hall, the crowd as dark silhouettes against the stage" if k % 2 else
@@ -758,6 +790,10 @@ def test_a_crowd_of_dark_shapes_is_not_told_of_skin_and_scenes_have_every_pictur
                    for shade in (40, 80))
     animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_singer": front, "ltx_singer_photos": [side], "ltx_singer_angles": [side]})
     run(client, take, "quick", who="picture", singer=front, look="live", format="landscape")
+    film = animation.load_settings(take["id"])["ltx_film"]
+    assert film and animation.films_used(take["id"], "live") == [film]
+    given = [p for p in prompts if re.search(r"^- SHOT \d+", p, re.M)]
+    assert given and any(what in given[0] for _, what in treatments.filmed("live", film)["kinds"])
     crowds = [(p, n) for p, n in asked.values() if "silhouettes" in p]
     singers = [(p, n) for p, n in asked.values() if "on the move" in p]
     assert crowds and all("pores" not in p and n == 0 for p, n in crowds)

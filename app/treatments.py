@@ -22,7 +22,7 @@ import random
 import re
 from typing import Any, Callable
 
-from . import eras, looks
+from . import concerts, eras, looks
 
 TREATMENTS: dict[str, dict[str, Any]] = {
     # A short film with the singer in it.  It has no place, stock or plot of its own: the place is the song's, and the
@@ -241,10 +241,26 @@ TREATMENTS: dict[str, dict[str, Any]] = {
 
 TREATMENTS.update(looks.LOOKS)
 TREATMENTS.update(eras.LOOKS)
+TREATMENTS["live"]["films"] = concerts.FILMS
 
 
 def get(name: Any) -> dict[str, Any] | None:
     return TREATMENTS.get(name) if isinstance(name, str) else None
+
+
+def filmed(name: Any, film: Any) -> dict[str, Any] | None:
+    """A treatment as this way of filming it has it (its "films"): its own shots, camera and feel over the treatment's."""
+    made = get(name)
+    way = ((made or {}).get("films") or {}).get(film) if isinstance(film, str) else None
+    return {**made, **way} if made and way else made
+
+
+def next_film(name: Any, recent: list[str]) -> str:
+    """A way of filming for a new story, or "" for a look with only one: none of those last used (`recent`, newest
+    first), while at least three are left to choose from."""
+    ways = list((get(name) or {}).get("films") or {})
+    gone = [w for w in dict.fromkeys(recent) if w in ways][:max(0, len(ways) - 3)]
+    return random.choice([w for w in ways if w not in gone]) if ways else ""
 
 
 # The looks with no treatment show no people between the singer's shots.  Told only the look, an LLM set every video in
@@ -359,9 +375,9 @@ def rhythm(name: Any, pacing: str, cue: str, drive: str = "") -> tuple[float, fl
     return (beat["full"] if part_of(cue) == "c" else beat["calm"]) if beat and pacing == "quick" else None
 
 
-def move(name: Any, k: int, full: bool, drive: str = "") -> str:
+def move(name: Any, k: int, full: bool, drive: str = "", film: str = "") -> str:
     """How the singer performs the k'th of their shots, or "" for the Storyboard's own choice."""
-    moves = (get(name) or {}).get("moves") or {}
+    moves = (filmed(name, film) or {}).get("moves") or {}
     ways = moves.get(drive) or moves.get("full" if full else "calm") or ("",)
     return ways[k % len(ways)]
 
@@ -512,11 +528,11 @@ def deal(name: str, wanted: list[tuple[int, str]], used: list[int], seed: int) -
     return _deal([s[0] for s in TREATMENTS[name]["shots"]], wanted, used, seed, lambda k: framing(name, k))
 
 
-def kinds(name: str, wanted: list[tuple[int, str]], seed: int, stars: bool = False, alone: bool = False) -> dict[int, str]:
+def kinds(name: str, wanted: list[tuple[int, str]], seed: int, stars: bool = False, alone: bool = False, film: str = "") -> dict[int, str]:
     """The kind of shot each of these scenes is to be, dealt so that no two alike come together: a treatment's, or those
     for a look without one ("").  `stars`: its main person is the singer; `alone`: there is nobody else in it."""
     stock = [(parts, what.replace("the main person", "the singer") if stars else what)
-             for parts, what in (TREATMENTS[name]["kinds"] if name else PLACE_KINDS) if not (alone and "the other person" in what)]
+             for parts, what in (filmed(name, film)["kinds"] if name else PLACE_KINDS) if not (alone and "the other person" in what)]
     return {i: stock[k][1] for i, k in _deal([s[0] for s in stock], wanted, [], seed, lambda k: k).items()}
 
 

@@ -1497,6 +1497,7 @@
         });
         if (r.director_cuts && Object.keys(r.director_cuts).length) { s.ltx_director_cuts = r.director_cuts; }
         if (typeof r.on_stage === 'string') { s.ltx_on_stage = r.on_stage; }
+        if (typeof r.film === 'string') { s.ltx_film = r.film; }
         B.infoMsg = t('The story is written. Change any of it below.');
         s.ltx_hand = false;
         return true;

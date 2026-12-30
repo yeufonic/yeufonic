@@ -890,8 +890,9 @@ class Film:
 
     def _deal_kinds(self, shots: list[dict], wanted: list[tuple[int, str]], name: str, **cast: bool) -> None:
         """A kind of shot for each of these scenes, and about every other sung one to picture its words instead."""
-        kinds = treatments.kinds(name, wanted, int(self.state.get("seed") or 0) + len(self.state.get("dealt") or []), **cast)
-        sung, look = [i for i, _ in wanted if self.plan[i].get("sung")], treatments.get(name) or {}
+        film = self.settings.get("ltx_film") or ""
+        kinds = treatments.kinds(name, wanted, film=film, seed=int(self.state.get("seed") or 0) + len(self.state.get("dealt") or []), **cast)
+        sung, look = [i for i, _ in wanted if self.plan[i].get("sung")], treatments.filmed(name, film) or {}
         for shot in shots:
             kind, drive = kinds.get(shot["index"]), self.plan[shot["index"]].get("drive")
             shot.update(kind=f"{kind}. The music is {look['drives'][drive]}" if kind and drive in (look.get("drives") or {}) else kind,
@@ -925,7 +926,7 @@ class Film:
             _check(job)
             _tell(job, "Writing the scenes", k / len(batches))
             ask = llm.treatment_shots_request(
-                treatments.TREATMENTS[name], world["place"], title, batch,
+                treatments.filmed(name, self.settings.get("ltx_film")), world["place"], title, batch,
                 [(cue, str(sec.get("text") or "")) for cue, sec in (self.settings.get("ltx_board") or {}).get("sections", {}).items()
                  if cue in {s["section_cue"] for s in batch}], prior=told, people=world["people"], stars=stars) if name else \
                 llm.shot_director_request(world["place"], title, style, batch, who=world["who"], looks=world["looks"],
@@ -1840,7 +1841,7 @@ async def _quick_start(job: dict, take: dict) -> None:
             if fill["singer"] and not board.get("looks"):
                 board["looks"] = fill["singer"]
             board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
-            settings["ltx_director_cuts"], settings["ltx_on_stage"] = told["director_cuts"], told["on_stage"]
+            settings["ltx_director_cuts"], settings["ltx_on_stage"], settings["ltx_film"] = told["director_cuts"], told["on_stage"], told["film"]
         except LookupError:
             if looks_own():
                 _notice(job, "No story was written: that needs the Lyric drafts model or an external LLM. The scenes are the look's own.")
@@ -2136,7 +2137,10 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
             "the singer" if settings["ltx_singer"] else "the cover, showing the singer"
         shown = shown if shown.is_file() and not (unseen and settings["ltx_treatment"]) else None
     _tell(job, "Writing the story", 0.05)
-    treatment = treatments.get(settings["ltx_treatment"])
+    film = treatments.next_film(settings["ltx_treatment"], [settings["ltx_film"], *animation.films_used(take_id, settings["ltx_treatment"])])
+    treatment = treatments.filmed(settings["ltx_treatment"], film)
+    if film:
+        log.info("Story for take %s: the %s look, filmed as %r", take_id, settings["ltx_treatment"], film)
     cues = [{**c, "part": treatments.part_of(c["cue"])} for c in song.cues]
     if treatment and treatment.get("follows"):
         await measure_song(take, settings)
@@ -2179,7 +2183,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     if singer and treatment and treatment.get("wear") and not (board or {}).get("looks"):      # the look dresses them
         told = told.replace(singer, treatments.undressed(singer) or "a singer", 1)
         singer = animation.singer_of(told)
-    out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {}, "on_stage": on_stage,
+    out = {"text": told, "cues": len(found), "writer": writer, "director_cuts": {}, "on_stage": on_stage, "film": film,
            "fill": {"place": base.splitlines()[0].strip() if base.strip() else "", "singer": singer,
                     "people": animation.main_people_of(told) if treatment else "",
                     "sections": lines}}
