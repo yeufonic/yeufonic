@@ -2038,6 +2038,11 @@ def own_photos(settings: dict) -> list[str]:
         a for a in settings.get("ltx_singer_angles") or [] if a.startswith("u:") and artwork.pool_kind(a[2:]) in ("upload", "portrait")][:MAX_PHOTOS]
 
 
+def singer_photo_files(take_id: str, settings: dict) -> list[Path]:
+    """The files of those pictures, but for any deleted since."""
+    return [resolve_picture_spec(take_id, ref) for ref in own_photos(settings) if not picture_missing(take_id, ref)]
+
+
 def angles_for(settings: dict) -> str:
     """What a treatment's angles of the singer are drawn for: the treatment, the singer (from every picture of them) and
     the story's place."""

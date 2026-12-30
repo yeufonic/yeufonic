@@ -422,6 +422,19 @@ def steady(text: str) -> str:
     return kept.rstrip(" ,;.") + ". The camera is still."
 
 
+# Somebody against the light, with nothing of their face or skin to be seen.
+UNLIT_RE = re.compile(r"\b(?:silhouettes?|dark (?:shapes?|outlines?))\b", re.I)
+SINGER_UNLIT_RE = re.compile(r"\bthe singer\b(,?)(?= (?:(?:as|in|is|becomes) )?(?:an? )?(?:silhouettes?|dark (?:shape|outline))\b)", re.I)
+
+
+def turned_away(text: str) -> str:
+    """The singer as a dark shape is seen from behind: drawn from the front, the face half lost in the dark came out as
+    somebody else's."""
+    if re.search(r"\bfrom (?:behind|the back(?! of))\b", text, re.I):
+        return text
+    return SINGER_UNLIT_RE.sub(lambda m: m.group(0).rstrip(",") + ", seen from behind,", text, count=1)
+
+
 HANDS_RE = re.compile(r"\b(?:hands?|fingers?|fingertips?|wrists?|palms?|sleeves?)\b", re.I)
 
 

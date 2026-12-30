@@ -239,7 +239,7 @@ LOOKS: dict[str, dict[str, Any]] = {
             ("b", "close-up of strings, keys or a drum skin hardly moving in a single light, no people"),
             ("io", "wide shot of the whole stage with nobody on it, haze drifting through one beam of light"),
             ("io", "close-up of cables, pedals and small red lamps on the stage floor, no people"),
-            ("io", "medium shot of the main person as a dark shape against one light, standing still")),
+            ("io", "medium shot from behind of the main person, a dark shape against one light, standing still")),
         # seconds a scene is held, and the shortest and longest a shot of singing is
         "rhythm": {"fast": (3.0, 5.5), "held": (5.0, 8.0), "quiet": (6.0, 10.0)},
         "holds": {"fast": (3.0, 7.0), "held": (6.0, 11.0), "quiet": (8.0, 13.0)},

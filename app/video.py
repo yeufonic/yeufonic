@@ -945,7 +945,7 @@ class Film:
                     log.warning("Video of take %s: scene %d has a crowd or two people's hands in it, so it is %s: %r",
                                 self.take_id, i + 1, "one from the look's own stock" if stock else "not used", text[:120])
                     continue
-                text = treatments.steady(text)
+                text = treatments.turned_away(treatments.steady(text))
                 if plan[i].get("cartoon"):
                     text = treatments.CARTOON + text
                 plan[i].update(shot_text=text, shot_directed=True, enhanced="",
@@ -1009,6 +1009,9 @@ class Film:
             # Dressed for the look, from there as well: their own picture has their own clothes
             star = animation.singer_angle_pictures(self.take_id, self.settings)[0] if (drawn_film or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")) and animation.placed_singer(self.settings) \
                 else animation.singer_picture(self.take_id, self.settings)
+        # the other pictures picked of them, where it is their own that the scenes are drawn from
+        own = star and star == animation.singer_picture(self.take_id, self.settings)
+        more = [p for p in animation.singer_photo_files(self.take_id, self.settings) if p != star][:REFS_AT_ONCE - 1] if own else []
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
         for n, i in enumerate(want):
@@ -1037,8 +1040,12 @@ class Film:
                 if star and star.is_file() and re.search(r"\bthe singer\b", said, re.I):
                     who_is = self._in_person("The singer", world)
                     same = SAME_BOTH.format(who=who_is, other=shown[0]) if shown else SAME_PERSON.format(who=who_is)
+                    if more and not shown:
+                        same = SAME_SINGER.format(n=len(more) + 1) + same.replace("in the reference image", "in the reference images")
+                        refs = [await jobs._upload(p, f"ltx-{job['id']}-star{n}.png") for n, p in enumerate(more, 1)]
                     refs = [await jobs._upload(star, f"ltx-{job['id']}-star.png"), *refs]
-                if same or animation.PEOPLE_RE.search(what):
+                # told of pores where people are only dark shapes, it put a stranger's face in front of the crowd
+                if (same or animation.PEOPLE_RE.search(what)) and not treatments.UNLIT_RE.search(what):
                     same += skin
                 ask = (_as_models(same) if models else same) + ask
                 png, _ = await draw_still(f"still-{job['id']}-{i}", ask, refs,
@@ -1992,8 +1999,7 @@ async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = ""
     photos = animation.own_photos(settings)
     # In another world they are drawn from every picture of them; where they are, the new angles join the ones picked
     into = bool(placed) and not animation.on_stage(settings)
-    srcs = [src] + [p for p in (animation.resolve_picture_spec(take_id, ref) for ref in photos if not animation.picture_missing(take_id, ref))
-                    if p != src] if into else [src]
+    srcs = [src] + [p for p in animation.singer_photo_files(take_id, settings) if p != src] if into else [src]
     angles: list[str] = [] if into else list(photos)
 
     def keep(label: str, png: bytes) -> None:

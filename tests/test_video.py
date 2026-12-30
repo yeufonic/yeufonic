@@ -727,6 +727,43 @@ def test_every_picture_picked_of_the_singer_is_used(client, engine, take, monkey
     assert animation.load_settings(take["id"])["ltx_singer_photos"] == []
 
 
+def test_a_singer_who_is_a_dark_shape_is_seen_from_behind():
+    for said, now in (
+            ("Medium shot of the singer, a dark shape, standing still.", "Medium shot of the singer, seen from behind, a dark shape, standing still."),
+            ("Medium shot of the singer as a dark shape against one light.", "Medium shot of the singer, seen from behind, as a dark shape against one light."),
+            ("Medium shot from behind of the singer, a dark shape.", None), ("The singer sings, dark shapes of the band behind.", None),
+            ("Wide shot from the back of the hall, the crowd as dark silhouettes.", None)):
+        assert treatments.turned_away(said) == (now or said)
+
+
+def test_a_crowd_of_dark_shapes_is_not_told_of_skin_and_scenes_have_every_picture_of_the_singer(client, engine, take, monkeypatch):
+    asked = {}
+
+    async def gemma(owner, prompt, **_):
+        shots = [int(n) for n in re.findall(r"^- SHOT (\d+)", prompt, re.M)]
+        if shots:
+            return "\n".join(f"SHOT {n}: " + ("Wide shot of the hall, the crowd as dark silhouettes against the stage" if k % 2 else
+                                              "Low shot of the singer on the move, hard light on the floor") for k, n in enumerate(shots))
+        return "A brick hall in amber light.\nSinger: a woman in a blue coat.\nOn stage: yes\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        asked[tag] = (prompt, len(refs))
+        return artwork.png_bytes(np.full((16, 16, 4), 200, dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    front, side = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((24, 24, 4), shade, dtype=np.uint8)), take_id=take["id"], kind="portrait")
+                   for shade in (40, 80))
+    animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_singer": front, "ltx_singer_photos": [side], "ltx_singer_angles": [side]})
+    run(client, take, "quick", who="picture", singer=front, look="live", format="landscape")
+    crowds = [(p, n) for p, n in asked.values() if "silhouettes" in p]
+    singers = [(p, n) for p, n in asked.values() if "on the move" in p]
+    assert crowds and all("pores" not in p and n == 0 for p, n in crowds)
+    assert singers and all("pores" in p and n == 2 and p.startswith("The 2 reference images") for p, n in singers)
+
+
 def test_a_singer_made_up_for_an_empty_cover_has_the_voice_that_is_heard(client, engine, take, monkeypatch):
     asked, drawn = [], []
 
