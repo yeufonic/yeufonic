@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "Le modèle d'image externe n'est pas configuré dans les Paramètres.",
  "No image generator is set up yet.": "Aucun générateur d'images n'est encore configuré.",
  "Uploaded image": "Image importée",
- "Make or add a picture first: the video starts from it.": "Fais ou ajoute d'abord une image : la vidéo part d'elle.",
  "Artwork generation failed.": "La création de l'artwork a échoué.",
  "New artwork is ready.": "Le nouvel artwork est prêt.",
  "Enter a prompt first, or draft one from the take.": "Saisissez d'abord un prompt, ou faites-en rédiger un à partir de la prise.",

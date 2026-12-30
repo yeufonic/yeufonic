@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "نموذج الصور الخارجي غير مُعدّ في الإعدادات.",
  "No image generator is set up yet.": "لم يُعدّ مولّد صور بعد.",
  "Uploaded image": "صورة مرفوعة",
- "Make or add a picture first: the video starts from it.": "اصنع صورة أو أضفها أولاً: الفيديو يبدأ منها.",
  "Artwork generation failed.": "فشل توليد الغلاف.",
  "New artwork is ready.": "الغلاف الجديد جاهز.",
  "Enter a prompt first, or draft one from the take.": "أدخل وصفاً أولاً، أو اكتب مسودة من التسجيلة.",

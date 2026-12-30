@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "外部圖像模型尚未在設定中設定。",
  "No image generator is set up yet.": "還沒有設定圖像產生器。",
  "Uploaded image": "已上傳的圖片",
- "Make or add a picture first: the video starts from it.": "請先生成或新增一張圖片：影片從它開始。",
  "Artwork generation failed.": "封面產生失敗。",
  "New artwork is ready.": "新封面已就緒。",
  "Enter a prompt first, or draft one from the take.": "請先輸入提示詞，或從版本草擬一個。",

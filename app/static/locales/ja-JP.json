@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "外部の画像モデルが設定で設定されていません。",
  "No image generator is set up yet.": "画像生成がまだ設定されていません。",
  "Uploaded image": "アップロードした画像",
- "Make or add a picture first: the video starts from it.": "先に画像を作るか追加してください。動画はその画像から始まります。",
  "Artwork generation failed.": "アートワークを作れませんでした。",
  "New artwork is ready.": "新しいアートワークができました。",
  "Enter a prompt first, or draft one from the take.": "先にプロンプトを入力するか、テイクから下書きしてください。",

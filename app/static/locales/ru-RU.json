@@ -2539,7 +2539,6 @@
  "The external image model is not set up in Settings.": "Внешняя модель изображений не настроена в Настройках.",
  "No image generator is set up yet.": "Генератор изображений ещё не настроен.",
  "Uploaded image": "Загруженное изображение",
- "Make or add a picture first: the video starts from it.": "Сначала создайте или добавьте картинку: видео начинается с неё.",
  "Artwork generation failed.": "Не удалось создать обложку.",
  "New artwork is ready.": "Новая обложка готова.",
  "Enter a prompt first, or draft one from the take.": "Сначала введите промпт или попросите набросать его по дублю.",
