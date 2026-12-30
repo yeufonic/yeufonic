@@ -41,6 +41,7 @@ cannot creep back in.
 
 - **Sync to audio leaves out lines that were never sung.** When a song ran out of tune before its words, the karaoke lyrics still showed the lines that were missed, squeezed in over whatever was being sung, and the lines beside them moved out of place. For a song already synced, click **Audio synced** to sync it again.
 - **Music videos no longer sing the notes written for the band.** Lyrics with notes in brackets, such as "(tape hiss, soft chords)" or "(Whisper: Stay)", had them mouthed by the singer and drawn into the scenes. Only the words that are sung are used now.
+- **The Artwork window always shows the Video tab.** It was hidden for a take with no picture; it now says to make or upload one first.
 
 ## 0.1.1 (2026-12-28)
 
