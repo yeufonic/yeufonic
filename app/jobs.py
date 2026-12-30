@@ -757,8 +757,17 @@ def build_render_graph(take: dict) -> dict:
     # (engine/custom_nodes/yue2_harmony/vae.py).  An engine without the node decodes as before.
     if (getattr(ENGINE, "options", None) or {}).get("quick_vae"):
         graph["15"]["class_type"] = "Yue2VAEDecodeAudioTiled"
+    opening = float(take.get("opening_seconds") or 0)
+    if not (opening < graph["11"]["inputs"]["max_duration"] and (getattr(ENGINE, "options", None) or {}).get("opening")):
+        opening = 0
     if early_wanted():
         with_early(graph, take)
+    elif opening:                       # the same node, with nothing sent ahead and the pass's own noise
+        with_early(graph, take)
+        graph["11"]["inputs"]["pieces"] = False
+        graph["14"]["inputs"]["opening_frames"] = round(opening * 25)
+    if opening:
+        graph["11"]["inputs"]["opening_seconds"] = opening
     # A persona stands in for the music node: the AR continues from the persona's own tokens and the
     # decoder renders that continuation, so the take comes out in that voice with nothing trained.
     # The persona's own inputs are a superset of the template's, so nothing else changes.

@@ -502,6 +502,8 @@ class Engine:
                         "quick_vae": "Yue2VAEDecodeAudioTiled" in info,
                         # A song's opening sent as sound while the rest is written ("Play while rendering").
                         "early": "Yue2GenerateMusicEarly" in info and "Yue2KSampler" in info,
+                        # And a whole song made to begin as the short pass it is made from did.
+                        "opening": "opening_seconds" in (((info.get("Yue2GenerateMusicEarly") or {}).get("input") or {}).get("optional") or {}),
                         # And this one: an engine built without Demucs leaves separation to the app's CPU.
                         "separate": "Yue2Separate" in info,
                         "separate_models": list(combo_options(info, "Yue2Separate", "model")),

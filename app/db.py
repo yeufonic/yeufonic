@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS takes (
     follow_structure INTEGER,
     voice_cues INTEGER,
     cap_typed INTEGER,
+    opening_seconds REAL,
     brief TEXT,
     note_dismissed INTEGER NOT NULL DEFAULT 0,
     target_lufs REAL,
@@ -761,6 +762,12 @@ def _cap_typed() -> None:
         execute("ALTER TABLE takes ADD COLUMN cap_typed INTEGER")
 
 
+def _opening_seconds() -> None:
+    """The length of the Jam pass a take is the whole of, which it is to begin as (null: of none)."""
+    if "opening_seconds" not in _columns("takes"):
+        execute("ALTER TABLE takes ADD COLUMN opening_seconds REAL")
+
+
 def _parent_id() -> None:
     """The take a take was made from and is kept inside (null: a take of its own)."""
     if "parent_id" not in _columns("takes"):
@@ -1093,6 +1100,7 @@ MIGRATIONS = [
     _lyrics_match,                                                   # -> 67
     _karaoke,                                                        # -> 68
     _voice_f0_method,                                                # -> 69
+    _opening_seconds,                                                # -> 70
 ]
 
 

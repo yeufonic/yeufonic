@@ -16,6 +16,11 @@ Three things make a piece sound like the same moment of the finished take:
                  frame by frame instead: a song's opening gets the same noise however long the song turns out to be.
   what was made  A piece is made with the sound before it in view and held still, and a little past where it ends,
                  because the end of what the model is given is where it thinks the song stops.
+
+The same node makes a whole song of a Jam pass that only had its opening (`opening_seconds`).  With the same seed and
+words the two would still part within a second or two: what the writer reads comes out a hair different for every
+length it is given room for, and one token chosen otherwise is another performance.  So the opening is written with the
+room the pass had, which gives the pass's own tokens, and the writing goes on from there with room for the rest.
 """
 from __future__ import annotations
 
@@ -125,7 +130,9 @@ class Plan:
 class Early:
     """The pieces of one song: watches it being written, and makes and sends each piece."""
 
-    def __init__(self, model, clip, vae, name, seed, steps, whole_steps, sampler_name, scheduler, first, expected, tail):
+    def __init__(self, model, clip, vae, name, seed, steps, whole_steps, sampler_name, scheduler, first, expected, tail,
+                 opening=0, pieces=True):
+        self.opening, self.before = opening, []      # tokens written with room for no more, and those once they are
         self.model, self.clip, self.vae, self.name, self.seed = model, clip, vae, name, seed
         self.steps, self.sampler_name, self.scheduler = steps, sampler_name, scheduler
         self.plan = Plan(round(first * RATE), round(expected * RATE), steps, whole_steps, tail)
@@ -133,7 +140,7 @@ class Early:
         self.noise = None
         self.level = None         # what the decoder's sound is divided by, the same for every piece
         self.count = 0
-        self.stopped = False
+        self.stopped = not pieces
         self.spent = 0.0          # seconds of the writing that went on pieces
         self.started = None
 
@@ -143,7 +150,7 @@ class Early:
         import comfy.utils
 
         writer = self.clip.cond_stage_model
-        generate, trange = writer._generate, comfy.utils.model_trange
+        generate, trange, bar_of = writer._generate, comfy.utils.model_trange, comfy.utils.ProgressBar
 
         def steps(bar):
             tokens = None
@@ -151,7 +158,7 @@ class Early:
                 if step and step % EVERY == 0:
                     if tokens is None:      # the list the loop adds to as it goes
                         tokens = sys._getframe(1).f_locals["history"]
-                    self.look(tokens)
+                    self.look(self.before + tokens if self.before else tokens)
                 yield step
 
         def watched_trange(*args, **kwargs):
@@ -162,9 +169,34 @@ class Early:
             if phase != "semantic":
                 return generate(prefix, seed, max_tokens, phase, dtype, **kwargs)
             self.prefix, self.dtype, self.most, self.plan.prefix = prefix, dtype, max_tokens, len(prefix)
-            tokens, cut = generate(prefix, seed, max_tokens, phase, dtype, **kwargs)
+            if 0 < self.opening < max_tokens:
+                tokens, cut = opened(prefix, seed, max_tokens, phase, dtype, kwargs)
+            else:
+                tokens, cut = generate(prefix, seed, max_tokens, phase, dtype, **kwargs)
             self.look(tokens, over=True)
             return tokens, cut
+
+        def opened(prefix, seed, max_tokens, phase, dtype, kwargs):
+            """The opening as a song of its own length has it, and the rest written on from it."""
+            def bar(total, *args, **more):              # one bar for the two
+                shown, had = bar_of(max_tokens, *args, **more), len(self.before)
+                move = shown.update_absolute
+                shown.update_absolute = lambda value, *a, **k: move(had + value, max_tokens)
+                return shown
+
+            comfy.utils.ProgressBar = bar
+            try:
+                tokens, cut = generate(prefix, seed, self.opening, phase, dtype, **kwargs)
+                if not cut:                             # a song that ended by itself
+                    return tokens, cut
+                self.before = tokens
+                if kwargs.get("negative"):
+                    kwargs = {**kwargs, "negative": kwargs["negative"] + tokens}
+                rest, cut = generate(prefix + tokens, seed, max_tokens - len(tokens), phase, dtype, **kwargs)
+                self.before = []
+                return tokens + rest, cut
+            finally:
+                comfy.utils.ProgressBar = bar_of
 
         writer._generate, comfy.utils.model_trange = watched, watched_trange
         try:
@@ -326,16 +358,20 @@ class Yue2GenerateMusicEarly:
                                            "tooltip": "From the last step to the take being ready to play."}),
             },
             "optional": {"abc": ("STRING", {"multiline": True, "default": ""}),
+                         "opening_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 900.0, "tooltip":
+                             "The max_duration of a short one this is to be the whole of: it begins as that did."}),
+                         "pieces": ("BOOLEAN", {"default": True}),
                          "cfg_scale": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 100.0})},
         }
 
     def execute(self, clip, style, lyrics, seed, mode, max_duration, temperature, top_p, top_k, repetition_penalty,
                 model, vae, name, sound_seed, steps, early_steps, sampler_name, scheduler, first_seconds,
-                expected_seconds, tail_seconds, abc="", cfg_scale=None):
+                expected_seconds, tail_seconds, abc="", cfg_scale=None, opening_seconds=0.0, pieces=True):
         from comfy_extras.nodes_yue2 import YuE2GenerateMusic
 
         early = Early(model, clip, vae, name, sound_seed, early_steps, steps, sampler_name, scheduler, first_seconds,
-                      min(max_duration, expected_seconds or max_duration), tail_seconds)
+                      min(max_duration, expected_seconds or max_duration), tail_seconds,
+                      round(opening_seconds * RATE), pieces)
         with early.watching():
             made = YuE2GenerateMusic.execute(clip, style, lyrics, seed, mode, max_duration, temperature, top_p, top_k,
                                              repetition_penalty, abc=abc, cfg_scale=cfg_scale)
@@ -353,15 +389,19 @@ class Yue2KSampler:
     def INPUT_TYPES(cls):
         import nodes
 
-        return nodes.KSampler.INPUT_TYPES()
+        return {**nodes.KSampler.INPUT_TYPES(), "optional": {"opening_frames": ("INT", {
+            "default": 0, "min": 0, "max": 100000,
+            "tooltip": "The length of a short song ComfyUI's own KSampler made, for its noise at the start of this one."})}}
 
-    def sample(self, model, seed, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, denoise=1.0):
+    def sample(self, model, seed, steps, cfg, sampler_name, scheduler, positive, negative, latent_image, denoise=1.0, opening_frames=0):
         import comfy.sample
         import latent_preview
 
         latent = comfy.sample.fix_empty_latent_channels(model, latent_image["samples"], None,
                                                         latent_image.get("downscale_ratio_temporal"))
         noise = frame_noise(latent.shape[-1], seed).to(latent.dtype)
+        if 0 < opening_frames <= latent.shape[-1]:
+            noise[..., :opening_frames] = comfy.sample.prepare_noise(latent[..., :opening_frames], seed)
         samples = comfy.sample.sample(model, noise, steps, cfg, sampler_name, scheduler, positive, negative, latent,
                                       denoise=denoise, callback=latent_preview.prepare_callback(model, steps), seed=seed)
         return ({"samples": samples, "type": "audio"},)

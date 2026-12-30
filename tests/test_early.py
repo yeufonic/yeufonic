@@ -111,3 +111,25 @@ def test_a_render_is_made_in_pieces_unless_that_is_off(client, monkeypatch):
     assert graph["11"]["inputs"]["sound_seed"] == 7 and graph["11"]["inputs"]["steps"] == 24
     monkeypatch.setitem(jobs.ENGINE.options, "early", False)                   # an engine that cannot
     assert jobs.build_render_graph(TAKE)["11"]["class_type"] == "YuE2GenerateMusic"
+
+
+def test_a_full_song_begins_as_the_jam_pass_it_is_made_from(client, monkeypatch):
+    from app import jobs
+    from app.db import one
+
+    abc = "X:1\nM:4/4\nL:1/16\nQ:1/4=120\nV: Vocal\nK:C\n[V: Vocal] " + "C4 D4 E4 F4 | G4 A4 B4 c4 | " * 8 + "\n"
+    seed = client.post("/api/jam/roll", json={"style": "synthwave", "lyrics": "[verse]\nla la", "instrumental": False}).json()
+    jobs.execute("UPDATE takes SET abc = ? WHERE id = ?", (abc, seed["id"]))
+    asked = {"style": "synthwave", "lyrics": "[verse]\nla la", "instrumental": False, "base_take_id": seed["id"], "lock_score": True, "seed": 5}
+    made = client.post("/api/jam/roll", json={**asked, "max_duration": 40}).json()
+    whole = client.post("/api/jam/roll", json={**asked, "base_take_id": made["id"], "snippet": False, "max_duration": 300}).json()
+    take = one("SELECT * FROM takes WHERE id = ?", (whole["id"],))
+    assert made["opening_seconds"] is None and take["opening_seconds"] == 40
+    monkeypatch.setitem(jobs.ENGINE.options, "early", True)
+    assert "opening_seconds" not in jobs.build_render_graph(take)["11"]["inputs"]        # an engine that cannot
+    monkeypatch.setitem(jobs.ENGINE.options, "opening", True)
+    assert jobs.build_render_graph(take)["11"]["inputs"]["opening_seconds"] == 40
+    client.put("/api/settings", json={"key": "playback.early", "value": "off"})
+    quiet = jobs.build_render_graph(take)
+    assert quiet["11"]["inputs"]["pieces"] is False and quiet["14"]["inputs"]["opening_frames"] == 1000
+    assert jobs.build_render_graph(one("SELECT * FROM takes WHERE id = ?", (made["id"],)))["14"]["class_type"] == "KSampler"

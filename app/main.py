@@ -4746,6 +4746,7 @@ async def jam_roll(body: JamRollIn) -> dict:
         "max_duration": body.max_duration,
         # A pass's length is Jam's to say; a Full Song's cap is Settings' and rises to fit a longer plan.
         "cap_typed": 1 if body.snippet else 0,
+        "opening_seconds": None if body.snippet else _opening_of(base_take, final_abc),
         "created_at": time.time(),
         "auto_render": 0 if locked_abc else 1,
         "variety": body.variety if body.variety in PLAN_VARIETY else "normal",
@@ -4774,6 +4775,15 @@ async def jam_roll(body: JamRollIn) -> dict:
     await queue_take(stage, record["id"])
     log.info("Queued Jam %s (%s, kind=%s, locked=%s, cap=%.0fs)", stage, record["id"], kind, bool(locked_abc), body.max_duration)
     return {**record, "status": "queued"}
+
+
+def _opening_of(base: dict | None, abc: str) -> float | None:
+    """The length of the Jam pass a Full Song is made from, so that it begins as the pass did: the engine writes another
+    performance of the same score when it is given room for another length.  None for a take, which has no such start,
+    and for a pass that played another part of the score."""
+    if not base or base.get("space_id") != JAM_SPACE or (base.get("abc") or "") != abc:
+        return None
+    return float(base.get("max_duration") or 0) or None
 
 
 def _unsung(abc: str) -> str:
@@ -4883,21 +4893,21 @@ def _pending_harmony(raw: dict | None, abc: str | None) -> str | None:
 def _insert_new_take(record: dict) -> None:
     execute(
         """INSERT INTO takes(id, kind, source_id, title, style, lyrics, brief, abc, mode, seed, checkpoint,
-                             max_duration, cap_typed, status, created_at, auto_render, variety, harmony, space_id, parent_id, interpretation, feel, realaudio,
+                             max_duration, cap_typed, opening_seconds, status, created_at, auto_render, variety, harmony, space_id, parent_id, interpretation, feel, realaudio,
                              normalise, identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                              style_lora, style_lora_model, style_lora_clip,
                              sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
                              chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling,
                              hook_abc, hook_section, trashed_from, vocal_harmony)
            VALUES(:id, :kind, :source_id, :title, :style, :lyrics, :brief, :abc, :mode, :seed, :checkpoint,
-                  :max_duration, :cap_typed, 'queued', :created_at, :auto_render, :variety, :harmony, :space_id, :parent_id, :interpretation, :feel, :realaudio,
+                  :max_duration, :cap_typed, :opening_seconds, 'queued', :created_at, :auto_render, :variety, :harmony, :space_id, :parent_id, :interpretation, :feel, :realaudio,
                   :normalise, :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                   :style_lora, :style_lora_model, :style_lora_clip,
                   :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
                   :chord_hold_limit, :chord_outside_bonus, :chord_sections, :follow_structure, :voice_cues, :target_lufs, :fade_out_seconds, :cfg_scale, :target_meter, :sampling,
                   :hook_abc, :hook_section, :trashed_from, :vocal_harmony)""",
         {"hook_abc": None, "hook_section": None, "voice_id": None, "voice_mix": None, "trashed_from": None,
-         "vocal_harmony": None, **record},
+         "vocal_harmony": None, "opening_seconds": None, **record},
     )
 
 
@@ -5399,7 +5409,8 @@ def _out_of_jam(take: dict) -> dict:
     record = _copy_of(take)
     record.update(id=uuid.uuid4().hex[:12], title=take["title"], status="planned",
                   created_at=time.time(), checkpoint=config.CHECKPOINT, parent_id=None,
-                  max_duration=max(10.0, min(900.0, float(setting_value("takes.cap")))), cap_typed=0)
+                  max_duration=max(10.0, min(900.0, float(setting_value("takes.cap")))), cap_typed=0,
+                  opening_seconds=float(take.get("max_duration") or 0) or None)
     columns = list(record)
     execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
     log.info("Jam pass '%s' (%s) made again in the editor: a new take %s in its Jam's space", take.get("title"), take["id"], record["id"])
