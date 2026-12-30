@@ -758,6 +758,55 @@ def test_every_picture_picked_of_the_singer_is_used(client, engine, take, monkey
     assert animation.load_settings(take["id"])["ltx_singer_photos"] == []
 
 
+@pytest.mark.parametrize("main", ["near front", "far front"])
+def test_the_singer_is_sung_from_pictures_that_show_their_face(client, engine, take, monkeypatch, main):
+    drawn = []
+
+    def pick(shade):
+        return "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((24, 24, 4), shade, dtype=np.uint8)), take_id=take["id"], kind="portrait")
+
+    first, far, side = pick(40), pick(80), pick(120)
+    looks = {first: main, far: "far side", side: "near side"}
+
+    async def gemma(owner, prompt, image=None, **_):
+        if "Answer with that one word" in prompt:
+            how = next(v for k, v in looks.items() if artwork.pool_path(k[2:]) == image)
+            return ("Feet" if "far" in how else "WAIST") if "lowest part" in prompt else how.split()[1].upper()
+        shots = [int(n) for n in re.findall(r"^- SHOT (\d+)", prompt, re.M)]
+        if shots:
+            return "\n".join(f"SHOT {n}: A lamp turning slowly in the haze" for n in shots)
+        return "A brick hall in amber light.\nSinger: a woman in a blue coat.\nOn stage: yes\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        if tag.startswith("ang-"):
+            drawn.append((prompt, len(refs)))
+        return artwork.png_bytes(np.full((16, 16, 4), 200 + len(drawn), dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_singer": first, "ltx_singer_photos": [far, side], "ltx_singer_angles": [far, side]})
+    run(client, take, "quick", who="picture", singer=first, look="live", format="landscape")
+    kept = animation.load_settings(take["id"])
+    refs, views = animation.singer_refs(kept), kept["ltx_singer_views"]
+    assert far not in refs and side not in refs and (first in refs) == (main == "near front")
+    assert len(refs) == (3 if main == "near front" else 2) and {views[r] for r in refs} == {"front"}
+    assert len(drawn) == 2 and all(p.startswith("The 3 reference images") and n == 3 for p, n in drawn)
+    assert kept["ltx_singer_photos"] == [far, side], "the ones picked are still picked"
+    plan = json.loads(next((animation.folder(take["id"]) / "parts").glob("*/plan.json")).read_text())["parts"]
+    quiet = [p["singer_angle_idx"] % len(refs) for p in plan if p["camera"] == "singer" and p["new"] and p["drive"] == "quiet"]
+    assert len(quiet) < 2 or len(set(quiet)) > 1, "the quiet has more than one picture to start from"
+    drawn.clear()
+    run(client, take, "quick", who="picture", singer=first, look="live", format="landscape")
+    assert not drawn and animation.singer_refs(animation.load_settings(take["id"])) == refs, "the same pictures are not drawn from twice"
+    # and one picked by itself is looked at as well
+    animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_singer": first, "ltx_on_stage": first})
+    run(client, take, "quick", who="picture", singer=first, look="live", format="landscape")
+    kept = animation.load_settings(take["id"])
+    assert len(kept["ltx_singer_angles"]) == 3 and (first in animation.singer_refs(kept)) == (main == "near front")
+
+
 def test_a_singer_who_is_a_dark_shape_is_seen_from_behind():
     for said, now in (
             ("Medium shot of the singer, a dark shape, standing still.", "Medium shot of the singer, seen from behind, a dark shape, standing still."),

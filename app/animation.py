@@ -29,6 +29,7 @@ log = logging.getLogger("yue2.animation")
 FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920, 1080)}
 CLIP_SECONDS = (15, 30, 60)
 
+SINGER_VIEWS = ("front", "side", "far")
 MAX_PHOTOS = 4      # of the singer, beside the main one
 
 DEFAULTS: dict[str, Any] = {
@@ -75,6 +76,9 @@ DEFAULTS: dict[str, Any] = {
     # Which treatment and singer the angles were drawn for ("party:u:<id>"): the singer placed in its world, so the
     # shots use only those and not the picture they came from (placed_singer).
     "ltx_angles_for": "",
+    # How the singer is seen in their own pictures, by picture: "front", near and facing the camera, or "side" or "far",
+    # which their shots do not start from (video.look_at_photos).
+    "ltx_singer_views": {},
     # The singer's picture ("cover" for the cover) where the story found them on a stage in it, for a look that is set on
     # one: they stay there, and are not drawn into another place.
     "ltx_on_stage": "",
@@ -194,6 +198,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_singer_photos"] = list(dict.fromkeys(p for p in map(clean_picture, raw_photos) if p and p != out["ltx_singer"]))[:MAX_PHOTOS]
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
     out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
+    views = raw.get("ltx_singer_views") if isinstance(raw.get("ltx_singer_views"), dict) else {}
+    out["ltx_singer_views"] = {k: v for k, v in views.items() if v in SINGER_VIEWS and (k == "cover" or clean_picture(k) == k)}
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
     out["ltx_film"] = raw.get("ltx_film") if raw.get("ltx_film") in ((treatments.get(out["ltx_treatment"]) or {}).get("films") or ()) else ""
     out["ltx_on_stage"] = clean_picture(raw.get("ltx_on_stage"), allow_cover=True)
@@ -1659,7 +1665,10 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
         edits = place_edits(overrides, pieces)
     story_rng = random.Random(int(hashlib.sha1(f"{take_id}:story:{rhythm_seed}".encode()).hexdigest()[:12], 16))
     has_portrait = bool(settings.get("ltx_singer")) or placed_singer(settings) or on_stage(settings)
-    nearest = 0 if placed_singer(settings) else 1       # which of the singer's pictures is the closest
+    refs, views = singer_refs(settings), settings.get("ltx_singer_views") or {}
+    # which of the singer's pictures are for the quiet: the closest of the ones drawn, or their own that face the camera
+    near = [k for k, ref in enumerate(refs) if views.get(ref) == "front"] or [0 if placed_singer(settings) or own_photos(settings) else 1]
+    quiet_idx = 0
     lead = settings["ltx_singer"] if lead_is_cast(take_id, settings) else ""
     cast_count = 3 if artwork.flux2_ref_ready() else 1      # pictures drawn of a singer who is cast (video.PLACED_FRAMINGS)
     pair = bool(second) and can_pair(take_id, settings)
@@ -1720,8 +1729,9 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                 if singer_angle_count > 1:
                     singer_angle_idx = singer_fresh_idx % singer_angle_count
                     if pc["drive"] and singer_angle_count > 2:      # close where it is quiet, the others in turn elsewhere
-                        others = [k for k in range(singer_angle_count) if k != nearest]
-                        singer_angle_idx = nearest if pc["drive"] == "quiet" else others[singer_fresh_idx % len(others)]
+                        others = [k for k in range(singer_angle_count) if k != near[0]]
+                        singer_angle_idx = near[quiet_idx % len(near)] if pc["drive"] == "quiet" else others[singer_fresh_idx % len(others)]
+                        quiet_idx += pc["drive"] == "quiet"
                 singer_fresh_idx += not (pc["drive"] == "quiet")
             said = sung if settings.get("ltx_words", True) else ""
             prompt = pair_prompt(said, moves[energy], full, perf, drive_face(settings, expr, pc["drive"])) if own == TOGETHER else \
@@ -2043,7 +2053,9 @@ def own_photos(settings: dict) -> list[str]:
 
 def singer_photo_files(take_id: str, settings: dict) -> list[Path]:
     """The files of those pictures, but for any deleted since."""
-    return [resolve_picture_spec(take_id, ref) for ref in own_photos(settings) if not picture_missing(take_id, ref)]
+    views = settings.get("ltx_singer_views") or {}
+    refs = sorted(own_photos(settings), key=lambda ref: ("front", "side", "far", None).index(views.get(ref)))       # the best of their face first
+    return [resolve_picture_spec(take_id, ref) for ref in refs if not picture_missing(take_id, ref)]
 
 
 def films_used(take_id: str, name: str) -> list[str]:
@@ -2081,21 +2093,28 @@ def placed_singer(settings: dict) -> bool:
     return now in (drawn, drawn.rsplit(":", 1)[0])
 
 
+def singer_refs(settings: dict) -> list[str]:
+    """The pictures the singer's shots go round: theirs and the other angles, or only the angles where they place the
+    singer in the video's world.  Not one they are far off in or side-on: as they turn to sing, the video model makes up
+    the face it was not shown."""
+    own = [] if placed_singer(settings) else [settings.get("ltx_singer") or "cover"]
+    refs, views = own + [a for a in settings.get("ltx_singer_angles") or [] if a not in own], settings.get("ltx_singer_views") or {}
+    return [r for r in refs if views.get(r) not in ("side", "far")] or refs
+
+
 def singer_angles(settings: dict) -> int:
     """How many pictures of the singer the shots go round."""
-    return len(settings.get("ltx_singer_angles") or []) + (0 if placed_singer(settings) else 1)
+    return len(singer_refs(settings))
 
 
 def singer_angle_pictures(take_id: str, settings: dict) -> list[Path]:
     """The singer's picture and the other angles; only the angles where they place the singer in the video's world."""
-    first = singer_picture(take_id, settings)
-    out = [] if placed_singer(settings) else [first]
-    seen = {str(first)}
-    for ref in settings.get("ltx_singer_angles") or []:
-        p = resolve_picture_spec(take_id, ref)
-        if p.is_file() and str(p) not in seen:
+    first, main = singer_picture(take_id, settings), settings.get("ltx_singer") or "cover"
+    out: list[Path] = []
+    for ref in singer_refs(settings):
+        p = first if ref == main else resolve_picture_spec(take_id, ref)
+        if (ref == main or p.is_file()) and p not in out:
             out.append(p)
-            seen.add(str(p))
     return out or [first]
 
 

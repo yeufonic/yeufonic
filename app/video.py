@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import random
@@ -1869,7 +1870,7 @@ async def _quick_start(job: dict, take: dict) -> None:
         # Pictures of them picked by hand, where they are to be seen already: used as they are.  Two singers without a
         # treatment are drawn into one place, and one's pictures of another place would not be in it.
         if not settings["ltx_singer_2"] or settings["ltx_treatment"]:
-            settings.update(ltx_singer_angles=list(photos), ltx_angles_for="")
+            settings.update(await _own_angles(job, take_id, settings, photos))
     elif settings["ltx_angles_for"] != placed and settings["ltx_cutaways"] != "all" and artwork.flux2_ref_ready():      # the singer belongs in another world now
         settings["ltx_singer_angles"] = []
     settings = animation.save_settings(take_id, settings)
@@ -1879,6 +1880,12 @@ async def _quick_start(job: dict, take: dict) -> None:
         try:
             made = await draw_angles(job, take_id, settings["ltx_singer"], fmt=job["format"])
             settings.update(ltx_singer_angles=made["angles"], ltx_angles_for=made["angles_for"])
+            if settings["ltx_singer"] and not animation.placed_singer(settings):       # their picture is one the shots start from too
+                main = settings["ltx_singer"]
+                for near, way in (await look_at_photos(job, take_id, settings, [main])).values():
+                    settings["ltx_singer_views"] = {main: _view(near, way),
+                                                    **{a: "front" for a in settings["ltx_singer_angles"]}}
+                settings = animation.save_settings(take_id, settings)
         except Exception as exc:  # noqa: BLE001
             if _stopped(job, exc):
                 raise
@@ -1941,15 +1948,15 @@ async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
 
 
 async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path], fmt: str, keep: Any, told: str = "",
-                       place: bool = False, one: bool = False) -> str:
+                       place: bool = False, one: bool = False, ways: tuple[tuple[str, str], ...] = SINGER_ANGLES) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
     in the world of any other video; else as in the picture, from other camera positions.  From two pictures, the two of
-    them together, or with `one` the same singer seen from different sides.  Who drew them."""
+    them together, or with `one` the same singer seen from different sides.  `ways`: the camera positions.  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
     refs = [await jobs._upload(src, f"ang-{job['id']}-ref{n or ''}.png") for n, src in enumerate(srcs)] if artwork.flux2_ref_ready() else []
     # already on a stage in their own picture, they stay there: the camera moves, not they
     treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
-    wanted, painter, seed = SINGER_ANGLES, "", int(time.time() * 1000) % 2 ** 30
+    wanted, painter, seed = ways, "", int(time.time() * 1000) % 2 ** 30
     skin = REAL_SKIN if _realistic(settings, _world(take_id, settings)) else ""
     if treatment or (place and refs):
         world = _world(take_id, settings)
@@ -1965,6 +1972,9 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
         elif len(refs) > 1:       # each is dressed and drawn for the look already
             wanted = tuple((label, PLACED_PAIR.format(framing=framing, where=where, place=where_all, look=look))
                            for (label, where), framing in zip(PLACED_ANYWHERE, PAIR_FRAMINGS))
+    elif len(refs) > 1 and one:
+        wanted = tuple((label, SAME_SINGER.format(n=min(len(refs), REFS_AT_ONCE)) + how.replace("the reference image", "the reference images")
+                        + " The singer faces the camera.") for label, how in wanted)
     log.info("Drawing %d angles of the singer for take %s with %s", len(wanted), take_id, still_painter())
     try:
         for n, (label, how) in enumerate(wanted):
@@ -1982,6 +1992,82 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
     finally:
         jobs._drop_engine_inputs(f"ang-{job['id']}-*")
     return painter
+
+
+# Beside the close one, for their own pictures: from one side, but with the whole face shown, which "3/4 side" may not
+TURNED = ("Turned a little",
+          "Reframe the exact same scene and subject from the reference image as a waist-up camera shot from slightly to one side, with generous "
+          "headroom. The body is turned a little to that side and the head faces the camera, with both eyes and both cheeks clearly seen and "
+          "nothing in front of the face but the microphone, if there is one. Keep the exact same person, face, eyes, head, surface details, "
+          "attire, props, colour grading, lighting, and exact background environment from the reference image completely unchanged, adding no "
+          "new features or accessories. Only move the camera a little to the side.")
+LOOK_FRAME = ("Look at the singer in this picture. What is the lowest part of their body that can be seen: CHEST, WAIST, HIPS, KNEES or FEET? "
+              "Answer with that one word.")
+LOOK_FACE = ("Look at the singer in this picture. Which way is their face turned: FRONT (both eyes are seen), SIDE (a profile, only one eye is seen) "
+             "or BACK (the face is not seen)? Answer with that one word.")
+
+
+async def look_at_photos(job: dict, take_id: str, settings: dict, refs: list[str]) -> dict[str, tuple[bool, str]]:
+    """Of each of these pictures of the singer, whether they are near enough to be sung from and which way they face, as
+    Gemma sees it (asked one thing at a time: of both together it got the distance wrong).  Without Gemma, nothing."""
+    seen: dict[str, tuple[bool, str]] = {}
+    if not artwork.gemma_ready():
+        return seen
+    for n, ref in enumerate(refs):
+        _check(job)
+        _tell(job, "Looking at the singer's pictures", n / len(refs))
+        path = animation.singer_picture(take_id, settings) if ref == (settings["ltx_singer"] or "cover") else animation.resolve_picture_spec(take_id, ref)
+        try:
+            low, turned = [(await jobs.gemma_text(take_id, ask, max_length=12, temperature=0.1, image=path)).upper() for ask in (LOOK_FRAME, LOOK_FACE)]
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("Video of take %s: a picture of the singer could not be looked at (%s), so it is used as it is", take_id, exc)
+            continue
+        way = re.search(r"FRONT|SIDE|BACK", turned)
+        if way and re.search(r"CHEST|WAIST|HIPS|KNEES|FEET", low):
+            seen[ref] = (not re.search(r"KNEES|FEET", low), way.group(0).lower())
+    log.info("The singer's pictures for take %s: %s", take_id, ", ".join(f"{'near' if near else 'far'} {way}" for near, way in seen.values()) or "not looked at")
+    return seen
+
+
+def _view(near: bool, way: str) -> str:
+    return way if near and way != "back" else "far"
+
+
+async def _own_angles(job: dict, take_id: str, settings: dict, photos: list[str]) -> dict[str, Any]:
+    """Pictures of the singer picked by hand, for their shots to start from.  Those with them near and facing the camera
+    are used as they are.  One full length or in profile is not, since the video model makes up the face it was not shown:
+    the singer is drawn from all of them instead, near and facing the camera, until there are three to start from."""
+    refs = [settings["ltx_singer"] or "cover", *photos]
+    key = "own:" + hashlib.sha1(" ".join(refs).encode()).hexdigest()[:12]
+    if settings["ltx_angles_for"] == key and settings["ltx_singer_views"] and settings["ltx_singer_angles"]:
+        return {}
+    job["span"] = job["spans"]["singer"]
+    seen = await look_at_photos(job, take_id, settings, refs)
+    views = {ref: _view(near, way) for ref, (near, way) in seen.items()}
+    angles = list(photos)
+    fronts = [r for r in refs if views.get(r) == "front"]
+    if views and len(fronts) < 3 and artwork.flux2_ref_ready():
+        best = sorted(refs, key=lambda r: (views.get(r) != "front", seen.get(r, (False, ""))[1] != "front", views.get(r) == "far"))
+        srcs = [animation.singer_picture(take_id, settings) if r == refs[0] else animation.resolve_picture_spec(take_id, r) for r in best]
+        if not any(way == "front" for _, way in seen.values()):
+            _notice(job, "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.")
+
+        def keep(label: str, png: bytes) -> None:
+            ref = "u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle")
+            angles.append(ref)
+            views[ref] = "front"
+
+        await _free()
+        try:
+            await _draw_singer(job, take_id, settings, srcs, job["format"], keep, one=True, ways=(SINGER_ANGLES[0], TURNED)[:3 - max(1, len(fronts))])
+        except Exception as exc:  # noqa: BLE001
+            if _stopped(job, exc):
+                raise
+            log.warning("Video of take %s: the singer could not be drawn closer to (%s), so only their own pictures are used", take_id, exc)
+    await _free()
+    return {"ltx_singer_angles": angles, "ltx_singer_views": views, "ltx_angles_for": key if views else ""}
 
 
 async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = "", looks: str = "",
