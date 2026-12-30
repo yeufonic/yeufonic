@@ -1150,6 +1150,9 @@ def migrate() -> None:
     if "f0_method" not in _columns("voices"):
         with transaction():
             _voice_f0_method()
+    if "opening_seconds" not in _columns("takes"):      # 70 was a voice experiment's own
+        with transaction():
+            _opening_seconds()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()

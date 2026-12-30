@@ -89,3 +89,13 @@ def test_a_classic_style_kept_by_an_earlier_build_goes(tmp_path, monkeypatch):
 def test_a_chosen_theme_is_never_changed(tmp_path, monkeypatch):
     kept = _at_version_53(tmp_path, monkeypatch, [("appearance.theme", "light"), ("appearance.ui_style", "slate")])
     assert kept == {"appearance.theme": "light", "appearance.ui_style": "slate"}
+
+
+def test_a_library_a_branch_took_past_this_version_still_gets_the_newest_columns(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "ahead.sqlite")
+    db.migrate()
+    c = db.conn()
+    c.execute("ALTER TABLE takes DROP COLUMN opening_seconds")
+    c.commit()
+    db.migrate()
+    assert "opening_seconds" in [r["name"] for r in db.rows("SELECT name FROM pragma_table_info('takes')")]
