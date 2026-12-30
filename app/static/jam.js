@@ -467,6 +467,7 @@
         if (existing.partial && (passById(passId) || {}).hasAudio) { this.complete(existing); }
         return existing;
       }
+      if (passId === JamState.cookingId) { return this.ensurePartial(passId); }
       var gain = this.ctx.createGain();
       gain.gain.value = 0;
       gain.connect(this.master);
@@ -538,43 +539,86 @@
 
     isPartial: function (passId) { return Boolean((this.items[passId] || {}).partial); },
 
-    /* A pass heard while it is still being made: played from its start, from what there is of it. */
-    hearEarly: function (passId) {
-      var self = this, token = this.token, ctx = this.ctx;
+    /* What there is so far of the pass being made. */
+    fetchPartial: function (passId) {
+      var ctx = this.ctx;
       return fetch('/api/takes/' + encodeURIComponent(passId) + '/early?now=true').then(function (res) {
         if (!res.ok) { throw new Error(String(res.status)); }
         return res.arrayBuffer();
-      }).then(function (data) { return ctx.decodeAudioData(data); }).then(function (buffer) {
+      }).then(function (data) { return ctx.decodeAudioData(data); });
+    },
+
+    partialItem: function (passId, buffer) {
+      var gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(this.master);
+      return (this.items[passId] = { id: passId, url: passAudioUrl(passId), buffer: buffer, gain: gain, source: null,
+                                     loading: !buffer, failed: false, partial: true, swaps: 0 });
+    },
+
+    /* A pass heard while it is still being made: played from its start, from what there is of it. */
+    hearEarly: function (passId) {
+      var self = this, token = this.token;
+      return this.fetchPartial(passId).then(function (buffer) {
         if (token !== self.token || !self.enabled || self.items[passId] || passId !== JamState.cookingId) { return; }
-        var gain = ctx.createGain();
-        gain.gain.value = 0;
-        gain.connect(self.master);
-        self.items[passId] = { id: passId, url: passAudioUrl(passId), buffer: buffer, gain: gain, source: null,
-                               loading: false, failed: false, partial: true };
+        self.partialItem(passId, buffer);
         self.activeId = passId;
         self.handoffFromAudio = false;
         self.start(0);
       }).catch(function () { /* heard when it is finished, as ever */ });
     },
 
-    /* That pass finished: the whole of it in place of what there was, at the same moment of it, the two cross-faded
-       since they were made apart. */
+    /* The pass being made, asked for before Sync had any of it. */
+    ensurePartial: function (passId) {
+      if (!hearable(passById(passId))) { return null; }
+      var self = this, token = this.token, item = this.partialItem(passId, null);
+      this.fetchPartial(passId).then(function (buffer) {
+        if (token !== self.token || !self.enabled || self.items[passId] !== item || item.buffer) { return; }
+        item.buffer = buffer;
+        item.loading = false;
+        if (self.activeId === passId && (self.playing || self.wantPlay)) { self.play(passId); } else { paintHistory(); }
+      }).catch(function () {
+        if (self.items[passId] === item && !item.buffer && item.partial && !item.swaps) { delete self.items[passId]; }
+      });
+      return item;
+    },
+
+    /* More of the pass being made has come. */
+    grow: function (passId, seconds) {
+      var self = this, item = this.items[passId];
+      if (!this.enabled || !item || !item.partial || !item.buffer || item.growing || item.completing ||
+          seconds < item.buffer.duration + 1) { return; }
+      item.growing = true;
+      this.swap(item, this.fetchPartial(passId), true).then(function () { item.growing = false; });
+    },
+
+    /* That pass finished: the whole of it in place of what there was. */
     complete: function (item) {
       if (item.completing) { return; }
       item.completing = true;
-      var self = this, token = this.token, ctx = this.ctx;
-      fetch(passAudioUrl(item.id)).then(function (res) {
+      var ctx = this.ctx;
+      this.swap(item, fetch(passAudioUrl(item.id)).then(function (res) {
         if (!res.ok) { throw new Error(String(res.status)); }
         return res.arrayBuffer();
-      }).then(function (data) { return ctx.decodeAudioData(data); }).then(function (buffer) {
-        if (token !== self.token || !self.enabled || self.items[item.id] !== item) { return; }
+      }).then(function (data) { return ctx.decodeAudioData(data); }), false).then(function (done) {
+        if (!done) { item.completing = false; }
+      });
+    },
+
+    /* A pass's sound given more of itself, at the same moment of it, the two cross-faded since they may have been made
+       apart.  Only the last one asked for counts. */
+    swap: function (item, coming, partial) {
+      var self = this, token = this.token, ctx = this.ctx, turn = (item.swaps = (item.swaps || 0) + 1);
+      return coming.then(function (buffer) {
+        if (token !== self.token || !self.enabled || self.items[item.id] !== item || item.swaps !== turn) { return true; }
         var old = { source: item.source, gain: item.gain };
         item.gain = ctx.createGain();
         item.gain.gain.value = 0;
         item.gain.connect(self.master);
         item.buffer = buffer;
         item.source = null;
-        item.partial = false;
+        item.loading = false;
+        item.partial = partial;
         self.attachRunningSource(item);
         var now = ctx.currentTime + 0.03, level = item.id === self.activeId ? 1 : 0;
         item.gain.gain.setValueAtTime(0, now);
@@ -586,8 +630,11 @@
           if (old.source) { try { old.source.stop(); } catch (err) {} }
           try { old.gain.disconnect(); } catch (err) {}
         }, 300);
-        if (item.id === self.activeId) { self.syncUi(item.id); } else { paintHistory(); }
-      }).catch(function () { item.completing = false; });
+        if (item.id !== self.activeId) { paintHistory(); }
+        else if (self.wantPlay) { self.play(item.id); }
+        else { self.syncUi(item.id); }
+        return true;
+      }).catch(function () { return false; });
     },
 
     syncList: function () {
@@ -1003,7 +1050,7 @@
         return Promise.resolve();
       }
       if (typeof playTake !== 'function') { return Promise.resolve(); }
-      playTake(takeId, passTakeObject(takeId));
+      if (takeId === JamState.cookingId) { window.Early.play(passTakeObject(takeId)); } else { playTake(takeId, passTakeObject(takeId)); }
       paintHistory();
       return Promise.resolve();
     },
@@ -1015,6 +1062,7 @@
       var a = this.audio();
       var base = buildOn();
       var target = (base && base.hasAudio) ? base : JamState.passes.find(function (p) { return p.hasAudio; });
+      if (this.currentId && this.currentId === JamState.cookingId) { target = passById(this.currentId); }
       if (target && target.id === this.currentId && a && (a.currentSrc || a.src)) {
         this.resume();
         return;
@@ -1112,6 +1160,7 @@
     baseId: null,       // the pass the next roll builds on: its score and, once chosen, its settings
     sync: false,        // synchronised instant-switch playback across Roll History
     cookingId: null,
+    earlyId: null,      // the pass being made, once some of it can be heard
     pollTimer: null
   };
 
@@ -2863,7 +2912,11 @@
           var actions = '';
           if (isCooking) {
             actions = '<div class="jam-cook-bar"><span style="width:' + (p.progress || 5) + '%"></span></div>' +
-              '<div class="jam-hist-actions"><button type="button" class="jam-hist-btn" data-jam-act="cancel-cook">' + t('Cancel') + '</button></div>';
+              '<div class="jam-hist-actions">' +
+                (!hearable(p) ? '' : isPlaying
+                  ? '<button type="button" class="jam-hist-btn stop" data-jam-act="stop-pass">\u25A0 ' + t('Stop') + '</button>'
+                  : '<button type="button" class="jam-hist-btn" data-jam-act="play-pass" data-pass-id="' + escHtml(p.id) + '">\u25B6 ' + t('Play') + '</button>') +
+                '<button type="button" class="jam-hist-btn" data-jam-act="cancel-cook">' + t('Cancel') + '</button></div>';
           } else if (seed) {
             actions = p.hasAudio
               ? '<div class="jam-hist-actions">' +
@@ -3208,19 +3261,31 @@
     if (typeof loadTakes === 'function') { loadTakes(); }
   }
 
-  function playablePasses() {
+  /* Whether a pass can be played: it is made, or it is being made and there is some of it to hear. */
+  function hearable(p) {
+    return Boolean(p && (p.id === JamState.cookingId ? p.id === JamState.earlyId : p.hasAudio));
+  }
+
+  function inOrder() {
     return JamState.passes.slice().sort(function (a, b) {
       var aSeed = isSeedPass(a) ? 0 : 1;
       var bSeed = isSeedPass(b) ? 0 : 1;
       if (aSeed !== bSeed) { return aSeed - bSeed; }
       return (a.num || 0) - (b.num || 0);
-    }).filter(function (p) { return p.hasAudio && p.id !== JamState.cookingId; });
+    });
   }
 
-  function canStep() { return playablePasses().length >= 2; }
+  function playablePasses() {
+    return inOrder().filter(function (p) { return p.hasAudio && p.id !== JamState.cookingId; });
+  }
+
+  /* The passes to switch between: the one being made too, as soon as it can be heard. */
+  function hearablePasses() { return inOrder().filter(hearable); }
+
+  function canStep() { return hearablePasses().length >= 2; }
 
   function stepPass(delta) {
-    var list = playablePasses();
+    var list = hearablePasses();
     if (list.length < 2) { return false; }
     var cur = JamAudio.currentId || (buildOn() && buildOn().id);
     var idx = -1;
@@ -3236,7 +3301,7 @@
 
   function jumpToSyncPass(num) {
     if (!JamSync.enabled) { return false; }
-    var list = playablePasses();
+    var list = hearablePasses();
     var target = null;
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
@@ -3654,8 +3719,21 @@
     return true;
   }
 
+  /* How much of the take being made can be heard, as often as it is asked. */
+  function earlySeconds(id, seconds) {
+    var pass = passById(id);
+    if (!JamState.open || !pass || pass.full || id !== JamState.cookingId) { return; }
+    if (JamState.earlyId !== id) {
+      JamState.earlyId = id;
+      paintHistory();
+      if (typeof paintTransport === 'function') { paintTransport(); }
+    }
+    JamSync.grow(id, seconds);
+  }
+
   window.Jam = {
     heardEarly: heardEarly,
+    earlySeconds: earlySeconds,
     isPartial: function (id) { return JamSync.isPartial(id); },
     openFromTake: openFromTake,
     openPass: openPass,

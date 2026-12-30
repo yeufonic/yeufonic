@@ -75,6 +75,7 @@
     try {
       var now = await api('/api/early');
       if (!now.id || now.seconds === null) { begun = null; return; }
+      if (window.Jam && window.Jam.earlySeconds) { window.Jam.earlySeconds(now.id, now.seconds); }
       if (begun === now.id) { return; }
       begun = now.id;
       if (window.Jam && window.Jam.heardEarly && window.Jam.heardEarly(now.id)) { return; }
