@@ -229,8 +229,8 @@ $VoiceRefineGANFiles = @(
 # and published as a pre-release named for the upstream commit and the patches; Ollama and stable-diffusion.cpp come
 # from their own releases.
 $CppPrograms = @{
-    Server  = @{ Url = 'https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-windows-8af0174-0d5698a5-p2/yue2cpp-windows-8af0174-0d5698a5-p2.zip'
-                 Sha = '945faa49f190dc6804912cd9e87ebf752158bd98bd6552148a20d1e62c2107ae'; Size = 646318908 }
+    Server  = @{ Url = 'https://github.com/yeufonic/yeufonic/releases/download/yue2cpp-windows-8af0174-e71d841d-p2/yue2cpp-windows-8af0174-e71d841d-p2.zip'
+                 Sha = '66c585b51da5c58e61bc2835d8d2114e5ed6c02999d103b9d7ae269a3ab60eea'; Size = 646317392 }
     Ollama  = @{ Url = 'https://github.com/ollama/ollama/releases/download/v0.40.13/ollama-windows-amd64.zip'
                  Sha = '7afa38624fa62ee5d8293422d0ab084c1bb4603134c7f4dafce11a033b57cc19'; Size = 1601969847 }
     Sdcpp   = @{ Url = 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1030-0a06712/sd-master-0a06712-bin-win-cuda12-x64.zip'
