@@ -641,12 +641,13 @@ CONTINUES = ("Continuing smoothly from the previous moment in the exact same dir
              "reversing. ")
 
 
-SAME_PEOPLE = ("The people are the two in the reference image, with the same faces, hair, beard or none, build and clothes, in a "
+# Names nothing they may not have: it said "beard or none", and people without one were sometimes drawn with a beard.
+SAME_PEOPLE = ("The people are the two in the reference image, with the same faces, hair, build and clothes, in a "
                "new place, pose, expression and light. ")
 # The singer in a scene of their story, from their own picture, alone or with the story's other person.
 SAME_BOTH = ("{who} is the person in the first reference image and {other} is the person in the second, each with the same face, "
-             "hair, beard or none, build and clothes, in a new place, pose, expression and light. ")
-SAME_PERSON = ("{who} is the person in the reference image, with the same face, hair, beard or none, build and clothes, in a new "
+             "hair, build and clothes, in a new place, pose, expression and light. ")
+SAME_PERSON = ("{who} is the person in the reference image, with the same face, hair, build and clothes, in a new "
                "place, pose, expression and light. ")
 
 
@@ -720,8 +721,8 @@ def _toned(png: bytes, settings: dict) -> bytes:
 
 def _as_models(text: str) -> str:
     """The words for a scene's people, where its characters are little models."""
-    return text.replace("the same faces, hair, beard or none, build and clothes", "the same shapes, materials, colours and clothes") \
-        .replace("the same face, hair, beard or none, build and clothes", "the same shape, materials, colours and clothes") \
+    return text.replace("the same faces, hair, build and clothes", "the same shapes, materials, colours and clothes") \
+        .replace("the same face, hair, build and clothes", "the same shape, materials, colours and clothes") \
         .replace("is the person in", "is the model in").replace("The people are the two", "The models are the two")
 
 
