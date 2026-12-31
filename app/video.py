@@ -14,6 +14,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import os
 import random
 import re
 import shutil
@@ -1427,7 +1428,7 @@ class Film:
 
         if artwork.flux2_ref_ready():
             self.job["span"] = span or self.job["spans"]["singer"]
-            await _draw_singer(self.job, self.take_id, self.settings, srcs, self.format, keep, place=True)
+            await _draw_singer(self.job, self.take_id, self.settings, srcs, self.format, keep, place=True, again=again)
             await _free()
         else:
             log.warning("Video of take %s: there is no FLUX.2 klein to draw the new singer into its setting, so their "
@@ -2093,13 +2094,62 @@ async def enrich_singer(job: dict, prompt: str, who: str) -> dict[str, Any]:
     return {"prompt": words, "instead": bool(passed_over or job.get("external_failed"))}
 
 
+SINGER_SETS_KEPT = 8        # of a take, the ones used last
+
+
+def _singer_set(take_id: str, key: str) -> list[bytes]:
+    """The pictures of a singer drawn before from the same picture of them, for the same place and look."""
+    about = animation.folder(take_id) / "singers" / f"{key}.json"
+    try:
+        count = int(json.loads(about.read_text(encoding="utf-8"))["pictures"])
+        found = [(about.parent / f"{key}-{n}.png").read_bytes() for n in range(count)]
+        os.utime(about)
+        return found
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def _keep_singer_set(take_id: str, key: str, pictures: list[bytes], ids: list[str]) -> None:
+    """`ids`: what they are among the uploads, where they are."""
+    where = animation.folder(take_id) / "singers"
+    try:
+        where.mkdir(parents=True, exist_ok=True)
+        for n, png in enumerate(pictures):
+            (where / f"{key}-{n}.png").write_bytes(png)
+        part = where / f"{key}.part"
+        part.write_text(json.dumps({"pictures": len(pictures), "ids": ids}), encoding="utf-8")
+        replace_file(part, where / f"{key}.json")
+        for old in sorted(where.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[SINGER_SETS_KEPT:]:
+            _drop_singer_set(old)
+    except OSError as exc:
+        log.warning("The singer's pictures of take %s could not be kept for another video: %s", take_id, exc)
+
+
+def _drop_singer_set(about: Path) -> None:
+    about.unlink(missing_ok=True)
+    for png in about.parent.glob(f"{about.stem}-*.png"):
+        png.unlink(missing_ok=True)
+
+
+def forget_singer_picture(pool_id: str) -> None:
+    """A drawn picture deleted by hand was not wanted, so the set it is from is not used again."""
+    for about in animation.folder("x").parent.glob("*/singers/*.json"):
+        try:
+            if pool_id in json.loads(about.read_text(encoding="utf-8")).get("ids", []):
+                _drop_singer_set(about)
+        except (OSError, ValueError, AttributeError):
+            continue
+
+
 async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path], fmt: str, keep: Any, told: str = "",
-                       place: bool = False, one: bool = False, ways: tuple[tuple[str, str], ...] = SINGER_ANGLES) -> str:
+                       place: bool = False, one: bool = False, ways: tuple[tuple[str, str], ...] = SINGER_ANGLES,
+                       again: bool = False) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
     in the world of any other video; else as in the picture, from other camera positions.  From two pictures, the two of
-    them together, or with `one` the same singer seen from different sides.  `ways`: the camera positions.  Who drew them."""
+    them together, or with `one` the same singer seen from different sides.  `ways`: the camera positions.  Those drawn
+    before from the same pictures and words are used again, unless new ones are asked for (`again`).  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
-    refs = [await jobs._upload(src, f"ang-{job['id']}-ref{n or ''}.png") for n, src in enumerate(srcs)] if artwork.flux2_ref_ready() else []
+    refs: list = list(srcs) if artwork.flux2_ref_ready() else []
     # already on a stage in their own picture, they stay there: the camera moves, not they
     treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
     wanted, painter, seed = ways, "", int(time.time() * 1000) % 2 ** 30
@@ -2121,9 +2171,20 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
     elif len(refs) > 1 and one:
         wanted = tuple((label, SAME_SINGER.format(n=min(len(refs), REFS_AT_ONCE)) + how.replace("the reference image", "the reference images")
                         + " The singer faces the camera.") for label, how in wanted)
+    asks, key, made, ids = [f"{how} {skin}".rstrip() + told for _, how in wanted], "", [], []
+    if refs:
+        drawn_from = [hashlib.sha1(await asyncio.to_thread(src.read_bytes)).hexdigest() for src in srcs]
+        key = hashlib.sha1(json.dumps([still_painter(), w, h, asks, drawn_from]).encode()).hexdigest()[:16]
+        before = [] if again else await asyncio.to_thread(_singer_set, take_id, key)
+        if before and len(before) == len(wanted):
+            for (label, _), png in zip(wanted, before):
+                keep(label, await asyncio.to_thread(_toned, png, settings))
+            log.info("The %d angles of the singer drawn before for take %s are used again", len(before), take_id)
+            return still_painter()
+        refs = [await jobs._upload(src, f"ang-{job['id']}-ref{n or ''}.png") for n, src in enumerate(srcs)]
     log.info("Drawing %d angles of the singer for take %s with %s", len(wanted), take_id, still_painter())
     try:
-        for n, (label, how) in enumerate(wanted):
+        for n, (label, _) in enumerate(wanted):
             _check(job)
             angle, total = n + 1, len(wanted)
             if len(refs) > 1 and not one:
@@ -2136,10 +2197,13 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
                 # come best first, and move on by one, so as not to pass over the best for some they are far off in
                 at = n * (REFS_AT_ONCE - 1 if treatment else 1) % len(more)
                 more = (more[at:] + more[:at])[:REFS_AT_ONCE - 1]
-            png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs[:1] + more, width=w, height=h, seed=seed + n * 17)
-            keep(label, await asyncio.to_thread(_toned, png, settings))
+            png, painter = await draw_still(f"ang-{job['id']}-{n}", asks[n], refs[:1] + more, width=w, height=h, seed=seed + n * 17)
+            made.append(png)
+            ids.append(keep(label, await asyncio.to_thread(_toned, png, settings)) or "")
     finally:
         jobs._drop_engine_inputs(f"ang-{job['id']}-*")
+    if key:
+        await asyncio.to_thread(_keep_singer_set, take_id, key, made, [i for i in ids if i])
     return painter
 
 
@@ -2221,10 +2285,11 @@ async def _own_angles(job: dict, take_id: str, settings: dict, photos: list[str]
         if not any(way == "front" for _, way in seen.values()):
             _notice(job, "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.")
 
-        def keep(label: str, png: bytes) -> None:
+        def keep(label: str, png: bytes) -> str:
             ref = "u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle")
             angles.append(ref)
             views[ref] = "front"
+            return ref[2:]
 
         await _free()
         try:
@@ -2238,9 +2303,9 @@ async def _own_angles(job: dict, take_id: str, settings: dict, photos: list[str]
 
 
 async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = "", looks: str = "",
-                      fmt: str = "square") -> dict[str, Any]:
+                      fmt: str = "square", again: bool = False) -> dict[str, Any]:
     """The singer's picture from three more camera positions, for the shots to cut between.  With FLUX.2 klein they are
-    drawn from the picture itself; another drawer has only the words to go by."""
+    drawn from the picture itself; another drawer has only the words to go by.  `again`: new ones, not those drawn before."""
     settings = animation.clean_settings({**animation.load_settings(take_id), **({"ltx_singer": singer} if singer else {})})
     src = animation.singer_picture(take_id, settings)
     if not src.is_file():
@@ -2256,11 +2321,12 @@ async def draw_angles(job: dict, take_id: str, singer: str = "", place: str = ""
     srcs = [src] + [p for p in animation.singer_photo_files(take_id, settings) if p != src] if into else [src]
     angles: list[str] = [] if into else list(photos)
 
-    def keep(label: str, png: bytes) -> None:
+    def keep(label: str, png: bytes) -> str:
         angles.append("u:" + artwork.add_to_pool(png, name=f"Singer · {label}", take_id=take_id, kind="angle"))
+        return angles[-1][2:]
 
     try:
-        painter = await _draw_singer(job, take_id, settings, srcs, fmt, keep, told, one=True)
+        painter = await _draw_singer(job, take_id, settings, srcs, fmt, keep, told, one=True, again=again)
     except Exception:
         # what was drawn is worth having where there was nothing before; a full set is not swapped for part of one
         if len(angles) > (0 if into else len(photos)) and not animation.load_settings(take_id).get("ltx_singer_angles"):

@@ -1,6 +1,7 @@
 """Music videos end to end, with an engine that makes plain coloured clips: made, stopped and carried on, a shot
 made again or brought back, finished in high quality, set aside for a new one, and the Storyboard's own jobs."""
 import asyncio
+import itertools
 import json
 import re
 import shutil
@@ -1898,6 +1899,53 @@ def test_a_second_singer_makes_a_duet_of_lyrics_that_mark_nobody():
     # what is marked stays as it is marked
     assert who([130, 280, 140, 150, 260, 300], PLAIN.replace("[chorus]", "[chorus]\n[both voices]")) == ["lead", "second", "lead"] + ["both"] * 3
     assert "by" not in animation.with_voices(lines(), PLAIN)[0]
+
+
+def test_singers_drawn_before_are_used_again(client, engine, duet, monkeypatch):
+    asked, shade, place = [], itertools.count(1), ["A brick hall in amber light."]
+
+    async def gemma(owner, prompt, **_):
+        if "SHOT" in prompt:
+            return "\n".join(f"SHOT {n}: Close-up of a rope" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
+        return f"{place[0]}\nSinger: a woman in a blue coat.\nOn stage: no\nPeople: none.\nverse: It starts.\nchorus: It grows."
+
+    async def draw(tag, prompt, refs, **_):
+        if tag.startswith("ang"):
+            asked.append(len(refs))
+        return artwork.png_bytes(np.full((16, 16, 4), next(shade), dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((24, 24, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (40, 120))
+    kept = lambda: animation.load_settings(duet["id"])["ltx_singer_angles"]      # noqa: E731
+    cast = lambda: {k: [(animation.parts_dir(duet["id"], "square-full") / n).read_bytes() for n in v]      # noqa: E731
+                    for k, v in animation.load_parts_plan(duet["id"], "square-full")["singers"].items()}
+
+    def make(look):
+        asked.clear()
+        run(client, duet, "quick", who="picture", singer=man, singer_2=woman, look=look, format="square")
+        return len(asked)
+
+    first = make("live")
+    angles, theirs = kept(), cast()
+    assert first >= 6 and len(angles) == 3 and woman in theirs
+    assert make("live") == 0 and kept() == angles and cast() == theirs, "the same place and look"
+    assert make("neon") == first and kept() != angles
+    assert make("live") == 0 and kept() == angles and cast() == theirs, "back to the look before"
+    place[0] = "A long pier at dawn."
+    assert make("live") == first and kept() != angles
+    # asked for by hand, they are new ones, and those are the ones used from then on
+    asked.clear()
+    run(client, duet, "singer-angles", singer=man, format="square")
+    assert len(asked) == 3 and make("live") <= first - 6 and len(kept()) == 3
+    # one deleted by hand is not brought back
+    assert client.delete(f"/api/art/uploads/{kept()[0][2:]}?take_id={duet['id']}&force=true").status_code == 200
+    animation.save_settings(duet["id"], {**animation.load_settings(duet["id"]), "ltx_singer_angles": []})
+    assert make("live") >= 3
+    sets = animation.folder(duet["id"]) / "singers"
+    assert len(list(sets.glob("*.json"))) <= video.SINGER_SETS_KEPT and not list(sets.glob("*.part"))
 
 
 def test_the_second_singer_is_not_one_of_the_first_ones_pictures():

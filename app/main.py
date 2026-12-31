@@ -3834,6 +3834,7 @@ def delete_art_upload(pool_id: str, take_id: str = "", force: bool = False) -> d
         raise HTTPException(409, "other takes use this picture")
     if not artwork.delete_from_pool(pool_id):
         raise HTTPException(404, "no such upload")
+    video.forget_singer_picture(pool_id)
     return {"items": artwork.list_pool()}
 
 
@@ -4135,7 +4136,7 @@ async def animation_singer_angles(take_id: str, body: SingerAnglesIn) -> dict:
     _animation_take(take_id)
     fmt = body.format if body.format in animation.FORMATS else "square"
     return _video_task(take_id, "drawing the singer", _drawer_needed(), lambda job: video.draw_angles(
-        job, take_id, body.singer, place=body.place, looks=body.looks, fmt=fmt))
+        job, take_id, body.singer, place=body.place, looks=body.looks, fmt=fmt, again=True))
 
 
 class KeyframesIn(BaseModel):
