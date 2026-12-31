@@ -12676,7 +12676,7 @@ function paintCompare() {
     var take = item.take;
     return '<div class="compare-item' + (i === COMPARE.active ? ' active' : '') + (item.failed ? ' failed' : '') + '" role="button" tabindex="0" data-i="' + i + '">' +
       '<kbd>' + (i + 1) + '</kbd>' +
-      '<span class="ci-name">' + (blind ? t('Take {fromCharCode}', { fromCharCode: String.fromCharCode(65 + i) }) : esc(take.title)) + '</span>' +
+      '<span class="ci-name">' + (blind ? t('Take {fromCharCode}', { fromCharCode: String.fromCharCode(65 + i) }) : esc(take.title) + takeNo(take)) + '</span>' +
       (blind ? '' : '<span class="ci-meta">' + esc(item.failed ? t('Could not load this take') : compareMeta(take)) + '</span>') +
       '<span class="ci-star' + (take.favourite ? ' on' : '') + '" role="button" data-star="' + i + '" title="' +
         (take.favourite ? t('Starred. Click to remove the star') : t('Star this take')) + '">' + (take.favourite ? '★' : '☆') + '</span>' +
@@ -16273,10 +16273,15 @@ function normalisedTo(take) {
   return t('Normalised to {value}{level} LUFS.', { value: level < 0 ? '\u2212' : '', level: Math.abs(level) });
 }
 
+/* The second take of a title and those after it carry a number, so takes of one name can be told apart. */
+function takeNo(take) {
+  return take && take.title_no > 1 ? '<span class="take-no" title="' + esc(t('Take {number} of this name', { number: take.title_no })) + '">#' + take.title_no + '</span>' : '';
+}
+
 /* A card's title: the name, cut short with an ellipsis when it is long, and a pencil after it, shown while the
    pointer is over the name (always, on a touch screen), which renames the take in one click. */
 function takeTitleInner(take) {
-  return '<span class="take-title-text">' + esc(take.title) + '</span>' +
+  return '<span class="take-title-text">' + esc(take.title) + '</span>' + takeNo(take) +
     '<button type="button" class="take-rename" title="' + esc(t('Rename')) + '" aria-label="' + esc(t('Rename')) + '">' +
     icon('note') + '</button>';
 }
@@ -21642,7 +21647,7 @@ function sheetHTML(take) {
   var busy = take.status === 'queued' || take.status === 'running';
   var hasScore = Boolean(take.abc && take.abc.length > 50);
   var html = '<div class="kind kind-' + kind + '">' + (SHEET_KIND[kind] || kind) + '</div>' +
-    '<h2>' + esc(take.title) + '</h2>' +
+    '<h2>' + esc(take.title) + takeNo(take) + '</h2>' +
     '<div class="meta">' + [take.duration ? secs(take.duration) : '', take.created_at ? sheetAgo(take.created_at) : '']
       .filter(Boolean).join(' · ') + '</div>';
   if (busy) {
@@ -23447,7 +23452,7 @@ function paintActivePlaylist() {
         '</div>' +
         '<div class="row-text">' +
           '<div class="row-title-line">' +
-            '<span class="row-title" data-act="playlist-open-take" data-id="' + esc(take.id) + '" title="' + t('Click to open in Library') + '">' + esc(take.title) + '</span>' +
+            '<span class="row-title" data-act="playlist-open-take" data-id="' + esc(take.id) + '" title="' + t('Click to open in Library') + '">' + esc(take.title) + takeNo(take) + '</span>' +
             '<span class="row-badge' + kindClass + '">' + esc(take.kind === 'recording' ? t('Original') : (take.kind || 'song')) + '</span>' +
           '</div>' +
           '<div class="row-style">' + esc(take.style || '') + '</div>' +

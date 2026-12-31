@@ -99,3 +99,41 @@ def test_a_library_a_branch_took_past_this_version_still_gets_the_newest_columns
     c.commit()
     db.migrate()
     assert "opening_seconds" in [r["name"] for r in db.rows("SELECT name FROM pragma_table_info('takes')")]
+
+
+def _take(take_id, title, made=1.0):
+    db.execute("INSERT INTO takes (id, title, style, lyrics, mode, seed, checkpoint, created_at) VALUES (?, ?, 'pop', '', 'full', 1, 'ck', ?)",
+               (take_id, title, made))
+
+
+def _numbers():
+    return {r["id"]: r["title_no"] for r in db.rows("SELECT id, title_no FROM takes")}
+
+
+def test_takes_of_one_title_are_numbered_and_keep_their_numbers(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "numbers.sqlite")
+    db.migrate()
+    for take_id in ("a", "b", "c"):
+        _take(take_id, "Paper boats")
+    _take("d", "Slow lantern")
+    assert _numbers() == {"a": 1, "b": 2, "c": 3, "d": 1}
+    db.execute("DELETE FROM takes WHERE id = 'a'")
+    _take("e", "Paper boats")
+    assert _numbers() == {"b": 2, "c": 3, "d": 1, "e": 4}
+    db.execute("UPDATE takes SET title = 'Slow lantern' WHERE id = 'b'")
+    db.execute("UPDATE takes SET title = 'Paper boats', style = 'rock' WHERE id = 'c'")
+    assert _numbers() == {"b": 2, "c": 3, "d": 1, "e": 4}
+
+
+def test_takes_from_before_are_numbered_in_the_order_they_were_made(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "older.sqlite")
+    db.migrate()
+    c = db.conn()
+    c.executescript("DROP TRIGGER take_numbered; DROP TRIGGER take_renumbered; DROP INDEX takes_title;"
+                    "ALTER TABLE takes DROP COLUMN title_no; PRAGMA user_version = 70;")
+    _take("late", "Paper boats", 9.0)
+    _take("early", "Paper boats", 2.0)
+    db.migrate()
+    assert _numbers() == {"early": 1, "late": 2}
+    _take("next", "Paper boats", 10.0)
+    assert _numbers()["next"] == 3

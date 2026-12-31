@@ -2822,6 +2822,9 @@ label .lora-value:disabled { opacity: 0.6; }
 /* The name and, after it, the pencil that renames it: the name gives way to the pencil when it is long. */
 .take-title:not(:focus-within) { display: flex; align-items: center; gap: 4px; }
 .take-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Which take of its name it is, from the second one on. */
+.take-no { flex: none; margin-left: 5px; font-weight: 500; font-size: 0.86em; color: var(--muted); }
+.take-title .take-no { margin-left: 0; }
 .take-rename {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; padding: 0; margin: 0; border: 0; border-radius: 4px;

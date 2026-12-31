@@ -193,7 +193,8 @@ CREATE TABLE IF NOT EXISTS takes (
     vocal_harmony_from TEXT,
     vocal_harmony_note TEXT,
     refined TEXT,
-    karaoke TEXT
+    karaoke TEXT,
+    title_no INTEGER
 );
 CREATE TABLE IF NOT EXISTS identities (
     id TEXT PRIMARY KEY,
@@ -348,6 +349,18 @@ CREATE INDEX IF NOT EXISTS lora_runs_state ON lora_runs(state);
 CREATE INDEX IF NOT EXISTS playlist_items_playlist ON playlist_items(playlist_id, position);
 CREATE INDEX IF NOT EXISTS playlist_items_take ON playlist_items(take_id);
 """
+
+# Takes of one title are told apart by a number: 1 for the first, 2 for the next one made (or renamed) with that title.
+# Kept by the database, since takes are written from a dozen places, and never counted again: a take keeps its number
+# when one before it is deleted or moved to another space.
+_NUMBER_TAKE = """UPDATE takes SET title_no = 1 + COALESCE((SELECT MAX(title_no) FROM takes WHERE title = NEW.title AND id != NEW.id), 0)
+    WHERE id = NEW.id;"""
+TITLE_NUMBERS = (
+    "CREATE INDEX IF NOT EXISTS takes_title ON takes(title, title_no);",
+    f"CREATE TRIGGER IF NOT EXISTS take_numbered AFTER INSERT ON takes BEGIN {_NUMBER_TAKE} END;",
+    f"""CREATE TRIGGER IF NOT EXISTS take_renumbered AFTER UPDATE OF title ON takes WHEN NEW.title IS NOT OLD.title
+        BEGIN {_NUMBER_TAKE} END;""",
+)
 
 
 def _columns(table: str) -> set[str]:
@@ -768,6 +781,18 @@ def _opening_seconds() -> None:
         execute("ALTER TABLE takes ADD COLUMN opening_seconds REAL")
 
 
+def _title_numbers() -> None:
+    """A number for each take of a title (TITLE_NUMBERS), the ones already made counted in the order they were made."""
+    if "title_no" not in _columns("takes"):
+        execute("ALTER TABLE takes ADD COLUMN title_no INTEGER")
+    count: dict[str, int] = {}
+    for row in rows("SELECT id, title FROM takes ORDER BY created_at, id"):
+        count[row["title"]] = count.get(row["title"], 0) + 1
+        execute("UPDATE takes SET title_no = ? WHERE id = ?", (count[row["title"]], row["id"]))
+    for statement in TITLE_NUMBERS:
+        execute(statement)
+
+
 def _parent_id() -> None:
     """The take a take was made from and is kept inside (null: a take of its own)."""
     if "parent_id" not in _columns("takes"):
@@ -1101,6 +1126,7 @@ MIGRATIONS = [
     _karaoke,                                                        # -> 68
     _voice_f0_method,                                                # -> 69
     _opening_seconds,                                                # -> 70
+    _title_numbers,                                                  # -> 71
 ]
 
 
@@ -1114,6 +1140,7 @@ def migrate() -> None:
         c.executescript(
             BASE_SCHEMA
             + BASE_INDEXES
+            + "\n".join(TITLE_NUMBERS)
             + f"""
             CREATE VIEW IF NOT EXISTS personas AS SELECT * FROM identities;
             CREATE VIEW IF NOT EXISTS persona_songs AS SELECT id, identity_id AS persona_id, identity_id, file, title, sha256, duration, bit_rate, include, flag, stored_path, vocals_state, score_state, lyrics_state, style_state, error, key, tempo, lyrics, lyrics_checked, style_hint, position, description FROM identity_songs;
@@ -1153,6 +1180,9 @@ def migrate() -> None:
     if "opening_seconds" not in _columns("takes"):      # 70 was a voice experiment's own
         with transaction():
             _opening_seconds()
+    if "title_no" not in _columns("takes"):
+        with transaction():
+            _title_numbers()
     if "trashed_from" not in _columns("takes") or not one("SELECT 1 FROM spaces WHERE id = ?", (TRASH_SPACE,)):
         with transaction():
             _trash_space()
