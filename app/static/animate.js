@@ -548,7 +548,7 @@
     if (n && !marked()) {
       html += '<p class="art-hint">' + esc(t('Each line goes to the voice heard in it.')) + '</p>';
     } else if (n) {
-      var together = d.pairs && !(quickNow().who === 'cover' && d.cover_empty);       // drawn into one picture from one of each
+      var together = d.pairs && !((quickNow().who === 'cover' && d.cover_empty) || madeUp(quickNow()));       // drawn into one picture from one of each
       html += '<p class="art-hint">' + esc(together ? t('Your lyrics mark who sings what. Where both sing, they are seen together.') : t('Your lyrics mark who sings what. Where both sing, they take turns.')) + '</p>';
     }
     var act = function (attr, label) { return '<button type="button" class="ghost small" ' + attr + '>' + esc(label) + '</button>'; };
@@ -947,16 +947,21 @@
     });
   }
 
-  function singerReady() {
-    return A.data.is_instrumental || singers().every(function (q) { return q.who === 'picture' ? Boolean(q.singer) : q.who !== 'draw'; });
-  }
+  // The step starts on Draw someone where nobody is on the cover.  Left empty, they are made up when the story is written,
+  // as with As on the cover: the box above a second singer's was easily missed, and the step could not be left.
+  function madeUp(q) { return q === A.quick && q.who === 'draw' && !q.singer && !q.describe.trim() && Boolean(A.data.cover_empty); }
 
-  // What the singer step still needs, beside its button while that is off
+  function unanswered(q) { return q.who === 'picture' ? !q.singer : q.who === 'draw' && !madeUp(q); }
+
+  function singerReady() { return A.data.is_instrumental || !singers().some(unanswered); }
+
+  // What the singer step still needs, beside its button while that is off, or who is made up
   function singerNeeds() {
-    var who = singers(), at = who.map(function (q) { return q.who === 'draw' || (q.who === 'picture' && !q.singer); }).indexOf(true);
-    if (at < 0 || A.data.is_instrumental) { return ''; }
-    if (who[at].who === 'draw') { return t('Draw the singer first.'); }
-    return who.length < 2 ? t('Pick a picture of the singer.') : voiceOf(at) === 'male' ? t('Pick a picture for the male lines.') : t('Pick a picture for the female lines.');
+    var who = singers(), at = who.map(unanswered).indexOf(true);
+    if (A.data.is_instrumental) { return ''; }
+    if (at < 0) { return who.some(madeUp) ? t('Nobody is on this cover, so the singer is made up.') : ''; }
+    if (who.length > 1 && !(who[at].who === 'draw' && who[at].describe.trim())) { return voiceOf(at) === 'male' ? t('Pick a picture for the male lines.') : t('Pick a picture for the female lines.'); }
+    return who[at].who === 'draw' ? t('Draw the singer first.') : t('Pick a picture of the singer.');
   }
 
   // The look the story there is was written for, while that is the one picked
@@ -1311,7 +1316,9 @@
     }
     body.querySelectorAll('[data-quick-describe]').forEach(function (describe) {
       describe.addEventListener('input', function () {
-        singerOf(describe).describe = describe.value;
+        var who = singerOf(describe), was = madeUp(who);
+        who.describe = describe.value;
+        if (madeUp(who) !== was) { repaintFoot(); }
         describe.closest('[data-singer-n]').querySelectorAll('[data-quick-draw], [data-quick-enrich]').forEach(function (go) {
           go.disabled = Boolean(A.drawing) || describe.value.trim().length < 2;
         });

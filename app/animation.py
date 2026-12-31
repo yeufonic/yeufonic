@@ -1165,7 +1165,12 @@ def cover_picture(take_id: str) -> Path:
 _SHOWN_RE = re.compile(
     r"\b(?:singers?|she|her|hers|herself|he|him|his|himself|people|persons?|wom[ae]n|(?:business|fisher|work|police|gentle|sales)?m[ae]n|"
     r"girls?|boys?|crowds?|dancers?|musicians?|performers?|guitarists?|pianists?|someone|somebody|couples?|child(?:ren)?|strangers?|"
-    r"walkers?|travell?ers?|lad(?:y|ies)|lovers?|figures?|portraits?|protagonists?|cowboys?|sailors?|brides?|silhouettes?(?! of))\b(?!['’]s?\b)", re.I)
+    r"walkers?|travell?ers?|lad(?:y|ies)|lovers?|figures?|portraits?|protagonists?|cowboys?|sailors?|brides?|silhouettes?(?! of)|"
+    # not only people, but not "alien", "angel" or "ghost" either: on a cover those are more often a place, or an ornament
+    r"androids?|robots?|cyborgs?|humanoids?|astronauts?|vocalists?|rappers?|drummers?|bassists?|violinists?|teenagers?|"
+    # and whoever has an instrument in their hands, whatever they are
+    r"(?:holding|playing|strumming|clutching|carrying) (?:an?|the|his|her|their|its) (?:[\w-]+ ){0,3}"
+    r"(?:guitars?|bass|microphones?|mics?|violins?|cellos?|saxophones?|trumpets?|banjos?|ukuleles?|accordions?|pianos?))\b(?!['’]s?\b)", re.I)
 _NOT_SHOWN_RE = re.compile(r"\b(?:no|not|nobody|without|devoid of|free (?:of|from)|absen(?:t|ce) of|empty of|lack(?:s|ing)|nor|never)\b[^.;:,]*", re.I)
 
 

@@ -56,6 +56,7 @@ cannot creep back in.
 - **A story written for one singer says so.** Add a second singer afterwards, and the Story step offers to write another with both of them in it.
 - **Singers already drawn are used again.** Drawing the scenes again, or going back to an earlier look, no longer draws the singers again when nothing about them has changed.
 - **A scene's picture can always be drawn again.** A scene whose words you had changed lost its picture instead, and stayed blank. A drawing that fails or is stopped now leaves the picture you had.
+- **The Singer step no longer gets stuck when nobody is on the cover.** It opened on an empty **Draw someone** box, and Next stayed off until a singer was drawn, even after a second one was added. Leave it empty and a singer is now made up for you. A robot on the cover, or anyone holding an instrument, also counts as its singer.
 - **Scenes are no longer told of a beard.** People without one, women among them, were sometimes drawn with one.
 - **The Live look is filmed in twelve different ways,** so that one concert video does not follow the same pattern as the next.
 - **Guided no longer stops at an empty Story step** after a look at the Storyboard in **Full control**.

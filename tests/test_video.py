@@ -1396,6 +1396,8 @@ def test_a_cover_with_nobody_in_it_is_known_by_its_words(client, take):
     says = {"A rusted chain on grey sand beside a boat, the silhouette of a gull above, completely devoid of text or human figures.": True,
             "A clock whose hands are frozen, on the mahogany body of a piano.": True,
             "A woman in a red coat on an empty pier.": False, "Far off, a lone silhouette stands by the water.": False,
+            "A salt lake. Far off is an android in a long coat.": False, "A fox in a waistcoat, playing a small red accordion.": False,
+            "A gas pump in an alien landscape, with glass angels on it and a piano playing silently.": True,
             "Uploaded image.": False, "": False}
     for words, nobody in says.items():
         artwork.words_path(take["id"]).write_text(words + "\n\n(Described by someone; drawn by a painter.)\n" if words and nobody else words)

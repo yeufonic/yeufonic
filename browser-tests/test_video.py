@@ -1,6 +1,7 @@
 """Video both ways: Save offers a video of the song with its picture once the take has one, and a video dropped in as
 a cover's recording comes in as its sound."""
 import http.server
+import re
 import subprocess
 import threading
 
@@ -135,3 +136,42 @@ def test_a_loop_goes_back_to_its_start_in_a_song_first_heard_while_it_was_made(p
     page.wait_for_function("() => !/early$/.test(document.getElementById('audio').src)", timeout=5000)
     page.wait_for_function("() => { const at = document.getElementById('audio').currentTime; return at >= 0.95 && at < window.loopEnd; }", timeout=5000)
     page.evaluate("() => { ABLOOP.a = ABLOOP.b = null; document.getElementById('audio').pause(); }")
+
+
+def test_a_second_singer_can_be_added_before_the_first_is_chosen(page, app_server):
+    """With nobody on the cover the step starts on an empty Draw someone, out of sight above the second singer's part, and
+    could not be left once they had a picture."""
+    made = make_song(page, app_server, style="dream pop, hazy synths")
+    art = app_server["data"] / "art"
+    art.mkdir(exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=teal:s=256x256", "-frames:v", "1",
+                    str(art / f"{made['id']}.png")], check=True)
+    portrait = {"id": "0123456789abcdef", "kind": "portrait", "take_id": "another", "take_title": "Another take",
+                "url": f"/api/takes/{made['id']}/art.png", "thumb": f"/api/takes/{made['id']}/art.png"}
+
+    def give(route):
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "ltx": True, "voices": ["male", ""], "add_singer": True, "cover_empty": True,
+                                          "can_draw_portrait": True, "is_instrumental": False, "uploads": [portrait]})
+
+    page.route(re.compile(r"/api/takes/[^/]+/animation(\?.*)?$"), give)
+    page.evaluate("() => loadTakes()")
+    page.evaluate("(id) => openTakeAnimate(id)", made["id"])
+    following = page.locator('[data-anim-act="go-look"]')
+    following.wait_for()
+    assert following.is_enabled()                  # one is made up
+    page.click('[data-singer-two="1"]')
+    assert following.is_disabled()
+    assert "female lines" in page.locator(".anim-foot-row").locator("xpath=..").inner_text()
+    page.click(f'[data-singer-n="1"] [data-quick-singer="u:{portrait["id"]}"]')
+    assert following.is_enabled()
+    words = page.locator('[data-singer-n="0"] [data-quick-describe]')
+    words.fill("A man in a hat")
+    assert following.is_disabled()                 # words that have not been drawn are not passed over
+    words.fill("")
+    assert following.is_enabled()
+    following.click()
+    page.locator("[data-quick-look]").first.wait_for()
