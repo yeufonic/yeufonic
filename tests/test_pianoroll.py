@@ -2442,3 +2442,46 @@ def test_match_to_heard_recovers_leading_misheard_word_and_pulls_late_melisma():
     assert data["words"][14] == "I'm"
     assert data["words"][15:21] == [""] * 6
     assert data["words"][21:27] == ["the", "one", "who", "wan-", "dered", "home"]
+
+
+def _roll(steps: str) -> dict:
+    """A four-bar tune in the roll, `steps` run on it, and the notes and the score it is left with."""
+    raw = ("X:1\nT:Copying\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+           '"C"z4c4d4e4|f8g8|a16|b16|\nw: one two three | four five | six | sev-en |\nV: Ins\nC16|D16|E16|F16|\n')
+    return run_node_script(f"""
+    PianoRoll.model = parseAbc({json.dumps(raw)});
+    PianoRoll.playheadTick = 0;
+    PianoRoll.selectedNoteIds = [];
+    const pick = function (voice, from, to) {{
+      PianoRoll.selectedNoteIds = PianoRoll.model.notes.filter(n => n.voice === voice && n.startTick >= from && n.startTick < to).map(n => n.id);
+    }};
+    {steps}
+    const line = v => PianoRoll.model.notes.filter(n => n.voice === v).sort((a, b) => a.startTick - b.startTick)
+      .map(n => [n.startTick, n.pitch, n.durationTicks, (n.lyric || '').trim()]);
+    const ids = PianoRoll.model.notes.map(n => n.id);
+    console.log(JSON.stringify({{ vocal: line('Vocal'), ins: line('Ins'), playhead: PianoRoll.playheadTick,
+      unique: new Set(ids).size === ids.length, selected: PianoRoll.selectedNoteIds.length, abc: serializeToAbc(PianoRoll.model) }}));
+    """)
+
+
+def test_pasted_notes_keep_their_place_in_the_bar_and_replace_only_their_own_voice():
+    got = _roll("pick('Vocal', 0, 16); PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 35; PianoRoll.pasteNotes();")
+    assert [n[:2] for n in got["vocal"]] == [[4, 72], [8, 74], [12, 76], [16, 77], [24, 79], [32, 81], [36, 72], [40, 74], [44, 76], [48, 83]]
+    assert [n[3] for n in got["vocal"]][6:9] == ["one", "two", "three"]
+    assert [n[:2] for n in got["ins"]] == [[0, 60], [16, 62], [32, 64], [48, 65]]
+    assert got["selected"] == 3 and got["unique"] and got["playhead"] == 48
+    assert score.problems(got["abc"]) == []
+
+
+def test_pasting_again_carries_on_after_the_last_paste():
+    got = _roll("pick('Ins', 0, 16); PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 64;"
+                "PianoRoll.pasteNotes(); PianoRoll.pasteNotes();")
+    assert [n[:3] for n in got["ins"]][4:] == [[64, 60, 16], [80, 60, 16]]
+    assert score.estimate(got["abc"])["bars"] == 6
+
+
+def test_cut_takes_the_notes_away_and_duplicate_repeats_them_straight_after():
+    cut = _roll("pick('Vocal', 0, 16); PianoRoll.cutSelectedNotes();")
+    assert [n[0] for n in cut["vocal"]] == [16, 24, 32, 48]
+    twice = _roll("pick('Vocal', 16, 32); PianoRoll.duplicateSelectedNotes();")
+    assert [n[:2] for n in twice["vocal"]][5:] == [[32, 77], [40, 79], [48, 83]]

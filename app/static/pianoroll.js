@@ -1389,6 +1389,25 @@
         selectRightBtn.addEventListener('click', function () { self.selectRightOfPlayhead(); });
       }
 
+      // Copy and Paste, after the select buttons, on a page from before them too
+      if (selectRightBtn && !document.getElementById('roll-copy')) {
+        var copyBtn = document.createElement('button');
+        copyBtn.id = 'roll-copy';
+        copyBtn.className = 'ghost compact';
+        copyBtn.title = t('Copy the selected notes (Ctrl+C). Ctrl+X cuts them, Ctrl+D repeats them straight after');
+        copyBtn.textContent = t('Copy');
+        copyBtn.addEventListener('click', function () { self.copySelectedNotes(); });
+        var pasteBtn = document.createElement('button');
+        pasteBtn.id = 'roll-paste';
+        pasteBtn.className = 'ghost compact';
+        pasteBtn.title = t('Paste the copied notes from the bar the playhead is in, over what is there (Ctrl+V)');
+        pasteBtn.textContent = t('Paste');
+        pasteBtn.addEventListener('click', function () { self.pasteNotes(); });
+        selectRightBtn.parentNode.appendChild(copyBtn);
+        selectRightBtn.parentNode.appendChild(pasteBtn);
+        this.updateCopyVisual();
+      }
+
       // Ensure voice selector exists and is visible
       var rollVoices = document.querySelector('.roll-voices');
       if (!rollVoices) {
@@ -2377,6 +2396,86 @@
       this.commitEdit();
     },
 
+    /* Copied notes keep their place in the bar: each is kept as its distance from the start of the bar the first one
+       is in, and Paste puts that bar where the playhead is.  They outlast the score, so a phrase can go into another. */
+    copySelectedNotes: function () {
+      if (!this.model || !this.hasSelection()) { return 0; }
+      var self = this;
+      var picked = this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); });
+      if (!picked.length) { return 0; }
+      var first = Math.min.apply(null, picked.map(function (n) { return n.startTick; }));
+      var from = barStartTick(this.model, tickToBarInfo(this.model, first).bar);
+      this.copied = { notes: picked.map(function (n) { return Object.assign({}, n, { startTick: n.startTick - from }); }) };
+      this.updateCopyVisual();
+      return picked.length;
+    },
+
+    cutSelectedNotes: function () {
+      var count = this.copySelectedNotes();
+      if (count) { this.deleteSelectedNotes(); }
+      return count;
+    },
+
+    /* Puts the copied notes in from bar `toBar` on, in place of the notes their own voices have there (a voice sings one
+       line, so notes laid over others would only cut them short), and answers the bar after the last of them. */
+    pasteAt: function (toBar) {
+      if (!this.model || !this.copied || !this.copied.notes.length) { return null; }
+      var at = barStartTick(this.model, toBar);
+      var nextId = this.model.notes.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
+      var added = this.copied.notes.map(function (n) { return Object.assign({}, n, { id: nextId++, startTick: at + n.startTick }); });
+      var spans = {};
+      added.forEach(function (n) {
+        var span = spans[n.voice] || (spans[n.voice] = { from: Infinity, to: 0 });
+        span.from = Math.min(span.from, n.startTick);
+        span.to = Math.max(span.to, n.startTick + n.durationTicks);
+      });
+      this.model.notes = this.model.notes.filter(function (n) {
+        var span = spans[n.voice];
+        return !span || n.startTick < span.from || n.startTick >= span.to;
+      }).concat(added);
+      this.selectedNoteIds = added.map(function (n) { return n.id; });
+      this.selectedNoteId = this.selectedNoteIds[0];
+      var end = Math.max.apply(null, added.map(function (n) { return n.startTick + n.durationTicks; }));
+      this.commitEdit();
+      return tickToBarInfo(this.model, end - 1).bar + 1;
+    },
+
+    /* Pastes at the playhead's bar and moves the playhead past what was pasted, so pasting again carries on from there. */
+    pasteNotes: function () {
+      var next = this.pasteAt(tickToBarInfo(this.model, this.playheadTick || 0).bar);
+      if (next !== null) { this.seekTick(barStartTick(this.model, next)); }
+      return next !== null;
+    },
+
+    /* The selected notes again, straight after themselves; what was copied before stays copied. */
+    duplicateSelectedNotes: function () {
+      var kept = this.copied;
+      if (!this.copySelectedNotes()) { return false; }
+      var last = 0;
+      var self = this;
+      this.model.notes.forEach(function (n) { if (self.isNoteSelected(n.id)) { last = Math.max(last, n.startTick + n.durationTicks); } });
+      this.pasteAt(tickToBarInfo(this.model, last - 1).bar + 1);
+      this.copied = kept || this.copied;
+      this.updateCopyVisual();
+      this.scrollToTick(Math.min.apply(null, this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); })
+        .map(function (n) { return n.startTick; })));
+      return true;
+    },
+
+    scrollToTick: function (tick) {
+      var scroll = typeof document === 'undefined' ? null : document.getElementById('roll-grid-scroll');
+      if (!scroll) { return; }
+      var x = tick * this.tickWidth;
+      if (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth * 0.8) { scroll.scrollLeft = Math.max(0, x - scroll.clientWidth * 0.3); }
+    },
+
+    updateCopyVisual: function () {
+      if (typeof document === 'undefined') { return; }
+      var copy = document.getElementById('roll-copy'), paste = document.getElementById('roll-paste');
+      if (copy) { copy.disabled = !this.hasSelection(); }
+      if (paste) { paste.disabled = !this.copied; }
+    },
+
     getSelectionBox: function () {
       var box = document.getElementById('roll-selection-box');
       if (!box) {
@@ -2401,6 +2500,7 @@
         var nid = parseInt(noteNodes[i].dataset.noteId, 10);
         noteNodes[i].classList.toggle('selected', self.isNoteSelected(nid));
       }
+      this.updateCopyVisual();
     },
 
     bindGridEvents: function () {

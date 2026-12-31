@@ -21296,6 +21296,16 @@ function wire() {
             return;
           }
         }
+        if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && window.PianoRoll && window.PianoRoll.copySelectedNotes) {
+          var clip = { c: 'copySelectedNotes', x: 'cutSelectedNotes', v: 'pasteNotes', d: 'duplicateSelectedNotes' }[event.key.toLowerCase()];
+          // Words picked out on the page are what Ctrl+C is for then.
+          if (clip === 'copySelectedNotes' && !window.PianoRoll.hasSelection()) { clip = null; }
+          if (clip) {
+            event.preventDefault();
+            window.PianoRoll[clip]();
+            return;
+          }
+        }
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
           event.preventDefault();
           if (window.PianoRoll) {
