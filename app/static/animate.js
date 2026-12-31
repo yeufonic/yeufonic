@@ -466,7 +466,7 @@
             '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>' + badge + '</div>';
         }).join('') + '</div>' +
         '<input type="file" class="hidden" accept="image/*"' + (several ? ' multiple' : '') + ' data-quick-file>' +
-        (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person from different sides.') : t('Add or pick a clear photo of a face.')) + '</p>'
+        (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person. Best from the waist up, facing the camera.') : t('Add or pick a clear photo of a face.')) + '</p>'
           : several && q.photos.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
     } else if (q.who === 'draw') {
       html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +

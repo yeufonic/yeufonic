@@ -791,8 +791,8 @@ def test_the_singer_is_sung_from_pictures_that_show_their_face(client, engine, t
     kept = animation.load_settings(take["id"])
     refs, views = animation.singer_refs(kept), kept["ltx_singer_views"]
     assert far not in refs and side not in refs and (first in refs) == (main == "near front")
-    assert len(refs) == (3 if main == "near front" else 2) and {views[r] for r in refs} == {"front"}
-    assert len(drawn) == 2 and all(p.startswith("The 3 reference images") and n == 3 for p, n in drawn)
+    assert len(refs) == 2 and {views[r] for r in refs} == {"front"}, "one straight on and one turned a little"
+    assert len(drawn) == (1 if main == "near front" else 2) and all(p.startswith("The 3 reference images") and n == 3 for p, n in drawn)
     assert kept["ltx_singer_photos"] == [far, side], "the ones picked are still picked"
     plan = json.loads(next((animation.folder(take["id"]) / "parts").glob("*/plan.json")).read_text())["parts"]
     quiet = [p["singer_angle_idx"] % len(refs) for p in plan if p["camera"] == "singer" and p["new"] and p["drive"] == "quiet"]

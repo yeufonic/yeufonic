@@ -1983,7 +1983,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
             if len(refs) > 1 and not one:
                 _tell(job, f"Drawing the two singers, angle {angle} of {total}", n / total)
             else:
-                _tell(job, f"Drawing the singer, angle {angle} of {total}", n / total)
+                _tell(job, "Drawing another close-up from your pictures" if ways is not SINGER_ANGLES else f"Drawing the singer, angle {angle} of {total}", n / total)
             more = refs[1:]
             if len(refs) > REFS_AT_ONCE:
                 # the main one every time, and the others in turn: into a look, two new ones for each drawing.  Else they
@@ -2041,7 +2041,8 @@ def _view(near: bool, way: str) -> str:
 async def _own_angles(job: dict, take_id: str, settings: dict, photos: list[str]) -> dict[str, Any]:
     """Pictures of the singer picked by hand, for their shots to start from.  Those with them near and facing the camera
     are used as they are.  One full length or in profile is not, since the video model makes up the face it was not shown:
-    the singer is drawn from all of them instead, near and facing the camera, until there are three to start from."""
+    the singer is drawn from all of them instead, near and facing the camera, where there are not three to start from: only
+    turned a little if there is one straight on, since another of those came out the same picture again."""
     refs = [settings["ltx_singer"] or "cover", *photos]
     key = "own:" + hashlib.sha1(" ".join(refs).encode()).hexdigest()[:12]
     if settings["ltx_angles_for"] == key and settings["ltx_singer_views"] and settings["ltx_singer_angles"]:
@@ -2064,7 +2065,7 @@ async def _own_angles(job: dict, take_id: str, settings: dict, photos: list[str]
 
         await _free()
         try:
-            await _draw_singer(job, take_id, settings, srcs, job["format"], keep, one=True, ways=(SINGER_ANGLES[0], TURNED)[:3 - max(1, len(fronts))])
+            await _draw_singer(job, take_id, settings, srcs, job["format"], keep, one=True, ways=(TURNED,) if fronts else (SINGER_ANGLES[0], TURNED))
         except Exception as exc:  # noqa: BLE001
             if _stopped(job, exc):
                 raise
