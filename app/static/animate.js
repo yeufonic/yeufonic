@@ -388,18 +388,18 @@
   function duet() { return !A.data.is_instrumental && Boolean((A.data.voices || [])[1]); }
 
   // The other pictures of the singer picked by hand, and not the angles drawn from them
-  var MAX_PHOTOS = 4;
+  function maxPhotos() { return (A.data && A.data.max_photos) || 4; }      // an app not started again yet keeps four
   function ownPhotos(s) {
     var kinds = {};
     ((A.data && A.data.uploads) || []).forEach(function (u) { kinds['u:' + u.id] = u.kind || 'upload'; });
     return ((s.ltx_singer_photos || []).length ? s.ltx_singer_photos
-      : (s.ltx_singer_angles || []).filter(function (a) { return kinds[a] === 'upload' || kinds[a] === 'portrait'; })).slice(0, MAX_PHOTOS);
+      : (s.ltx_singer_angles || []).filter(function (a) { return kinds[a] === 'upload' || kinds[a] === 'portrait'; })).slice(0, maxPhotos());
   }
 
   // Another picture of the same singer, or one of them taken out
   function togglePhoto(q, spec) {
     var at = q.photos.indexOf(spec);
-    if (at >= 0) { q.photos.splice(at, 1); } else if (spec !== q.singer && q.photos.length < MAX_PHOTOS) { q.photos.push(spec); }
+    if (at >= 0) { q.photos.splice(at, 1); } else if (spec !== q.singer && q.photos.length < maxPhotos()) { q.photos.push(spec); }
   }
 
   function quickNow() {
@@ -459,7 +459,7 @@
           if (several && q.singer === spec && q.photos.length) { badge = '<span class="sb-angle-badge primary">1</span>'; }
           else if (at >= 0) {
             badge = '<button type="button" class="sb-angle-badge companion" data-quick-photo="' + esc(spec) + '" title="' + esc(t('Companion angle {n} (click to remove)', { n: at + 2 })) + '">' + (at + 2) + '</button>';
-          } else if (several && q.singer && q.singer !== spec && q.photos.length < MAX_PHOTOS) {
+          } else if (several && q.singer && q.singer !== spec && q.photos.length < maxPhotos()) {
             badge = '<button type="button" class="sb-angle-badge add" data-quick-photo="' + esc(spec) + '" title="' + esc(t('Another picture of the same singer')) + '">+</button>';
           }
           return '<div class="sb-pic-wrap"><button type="button" class="anim-pic' + (on ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + on + '">' +
@@ -467,7 +467,7 @@
         }).join('') + '</div>' +
         '<input type="file" class="hidden" accept="image/*"' + (several ? ' multiple' : '') + ' data-quick-file>' +
         (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person from different sides.') : t('Add or pick a clear photo of a face.')) + '</p>'
-          : several && q.photos.length ? '<p class="art-hint">' + esc(t('The video uses all {n} pictures of the singer.', { n: q.photos.length + 1 })) + '</p>' : '');
+          : several && q.photos.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
     } else if (q.who === 'draw') {
       html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +
         esc(voice === 'male' ? t('A man in his thirties, short dark hair, denim jacket') : t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +

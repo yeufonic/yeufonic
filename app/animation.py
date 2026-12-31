@@ -30,7 +30,8 @@ FORMATS = {"square": (1080, 1080), "vertical": (1080, 1920), "landscape": (1920,
 CLIP_SECONDS = (15, 30, 60)
 
 SINGER_VIEWS = ("front", "side", "far")
-MAX_PHOTOS = 4      # of the singer, beside the main one
+MAX_PHOTOS = 9      # of the singer, beside the main one
+MAX_ANGLES = MAX_PHOTOS + 3     # those, and the ones drawn from them
 
 DEFAULTS: dict[str, Any] = {
     "ltx_prompt": "",
@@ -191,7 +192,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     angles: list[str] = []
     for item in raw_angles:
         ref = clean_picture(item)
-        if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < 6:
+        if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < MAX_ANGLES:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
     raw_photos = raw.get("ltx_singer_photos") if isinstance(raw.get("ltx_singer_photos"), list) else []

@@ -1985,8 +1985,11 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
             else:
                 _tell(job, f"Drawing the singer, angle {angle} of {total}", n / total)
             more = refs[1:]
-            if len(refs) > REFS_AT_ONCE:        # the main one every time, and the others in turn
-                more = (more[n % len(more):] + more[:n % len(more)])[:REFS_AT_ONCE - 1]
+            if len(refs) > REFS_AT_ONCE:
+                # the main one every time, and the others in turn: into a look, two new ones for each drawing.  Else they
+                # come best first, and move on by one, so as not to pass over the best for some they are far off in
+                at = n * (REFS_AT_ONCE - 1 if treatment else 1) % len(more)
+                more = (more[at:] + more[:at])[:REFS_AT_ONCE - 1]
             png, painter = await draw_still(f"ang-{job['id']}-{n}", f"{how} {skin}".rstrip() + told, refs[:1] + more, width=w, height=h, seed=seed + n * 17)
             keep(label, await asyncio.to_thread(_toned, png, settings))
     finally:

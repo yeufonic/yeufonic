@@ -431,16 +431,16 @@ def test_flux2_reference_picture_graph_chains_refs(monkeypatch):
 
 def test_multi_angle_singer_section_keyframes_and_broll_prompts():
     a1, a2, a3, a4 = (f"u:{i:016x}" for i in range(1, 5))
-    a5, a6, a7, a8 = (f"u:{i:016x}" for i in range(5, 9))
+    more = [f"u:{i:016x}" for i in range(5, 16)]
     kf1, kf2 = "u:aaaaaaaaaaaaaaaa", "u:bbbbbbbbbbbbbbbb"
     s = animation.clean_settings({
         "ltx_singer": a1,
-        "ltx_singer_angles": [a1, a2, a3, a2, a4, a5, a6, a7, a8],
+        "ltx_singer_angles": [a1, a2, a3, a2, a4, *more],
         "ltx_section_pics": {"Chorus 1": kf1, "Bridge": kf2, "bad": "invalid/../../path"},
         "ltx_cutaways": "many",
         "ltx_pacing": "quick",
     })
-    assert s["ltx_singer_angles"] == [a2, a3, a4, a5, a6, a7]
+    assert s["ltx_singer_angles"] == [a2, a3, a4, *more][:animation.MAX_ANGLES]
     assert s["ltx_section_pics"] == {"chorus 1": kf1, "bridge": kf2}
 
     take = make_take(id="0123456789ab")      # the cuts are shuffled by the take's id

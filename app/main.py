@@ -3946,7 +3946,7 @@ def take_animation(take_id: str) -> dict:
             "best_quality": True, "best_fits": video.fits_large(),
             "ltx_latent_cache": jobs.can_ltx_latent_cache(),
             "can_draw_portrait": artwork.resolve_drawer(None) in ("local", "external"),
-            "flux2_ref": artwork.flux2_ref_ready(), "enricher": video.enricher(),
+            "max_photos": animation.MAX_PHOTOS, "flux2_ref": artwork.flux2_ref_ready(), "enricher": video.enricher(),
             "ltx_prompt_default": animation.ltx_prompt(take_id, {}),
             "ltx_enhancer": artwork.gemma_ready(),
             "ltx_estimate": animation.estimate_ltx(video.plan_of(take_id, settings, song), settings["ltx_quality"]),

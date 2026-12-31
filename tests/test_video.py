@@ -807,6 +807,26 @@ def test_the_singer_is_sung_from_pictures_that_show_their_face(client, engine, t
     assert len(kept["ltx_singer_angles"]) == 3 and (first in animation.singer_refs(kept)) == (main == "near front")
 
 
+def test_ten_pictures_of_the_singer_are_kept_and_drawn_from_in_turn(client, engine, take, monkeypatch):
+    seen = []
+
+    async def draw(tag, prompt, refs, width, height, seed):
+        seen.append([Path(r).name for r in refs])
+        return artwork.png_bytes(np.full((16, 16, 4), 200 + len(seen), dtype=np.uint8)), "a painter"
+
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    first, *others = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((24, 24, 4), 20 * n, dtype=np.uint8)), name=f"{n}.png",
+                                                 take_id=take["id"], kind="upload") for n in range(1, 12))
+    kept = animation.save_settings(take["id"], {**animation.DEFAULTS, "ltx_treatment": "live", "ltx_singer": first,
+                                                "ltx_singer_photos": others, "ltx_singer_angles": others})
+    assert kept["ltx_singer_photos"] == others[:9] and client.get(f"/api/takes/{take['id']}/animation").json()["max_photos"] == 9
+    assert kept["ltx_singer_angles"][:9] == others[:9], "with room for the ones drawn from them"
+    run(client, take, "singer-angles")
+    assert len(seen) == 3 and len({refs[0] for refs in seen}) == 1 and all(len(refs) == 3 for refs in seen), "the main one every time"
+    assert len({r for refs in seen for r in refs}) == 7, "each drawing goes by two more of them"
+
+
 def test_a_singer_who_is_a_dark_shape_is_seen_from_behind():
     for said, now in (
             ("Medium shot of the singer, a dark shape, standing still.", "Medium shot of the singer, seen from behind, a dark shape, standing still."),

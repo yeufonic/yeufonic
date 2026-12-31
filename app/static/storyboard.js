@@ -716,7 +716,7 @@
       } else if (angIdx >= 0) {
         badge = '<button type="button" class="sb-angle-badge companion" data-sb-angle-toggle="' + esc(it.spec) +
           '" title="' + esc(t('Companion angle {n} (click to remove)', { n: angIdx + 2 })) + '">' + (angIdx + 2) + '</button>';
-      } else if (angles.length < 4) {
+      } else if (angles.length < maxPhotos()) {
         badge = '<button type="button" class="sb-angle-badge add" data-sb-angle-toggle="' + esc(it.spec) +
           '" title="' + esc(t('Add as companion camera angle')) + '">+</button>';
       }
@@ -960,13 +960,16 @@
 
   /* ------------------------------------------------------------ wiring */
 
+  // The singer's pictures besides the main one; with the ones drawn from them there can be three more
+  function maxPhotos() { return (B.ctx.data && B.ctx.data.max_photos) || 4; }
+
   // Another picture of the singer beside the main one, or one of them taken out.  Those that were not drawn from it are
   // kept by themselves too, so that a story's own angles can be drawn from them (animation.own_photos)
   function toggleAngle(ref, s, on) {
     var up = ((B.ctx.data && B.ctx.data.uploads) || []).filter(function (u) { return 'u:' + u.id === ref; })[0];
     (up && up.kind === 'angle' ? ['ltx_singer_angles'] : ['ltx_singer_angles', 'ltx_singer_photos']).forEach(function (key) {
       var list = (Array.isArray(s[key]) ? s[key] : []).filter(function (a) { return a !== ref; });
-      if (on && list.length < 4 && ref !== (s.ltx_singer || '')) { list.push(ref); }
+      if (on && list.length < maxPhotos() && ref !== (s.ltx_singer || '')) { list.push(ref); }
       s[key] = list;
     });
   }
@@ -1513,7 +1516,7 @@
           B.infoMsg = t('The angles are of the singer picked before: they are with your pictures.');
           return false;
         }
-        s.ltx_singer_angles = (r.angles || []).slice(0, 6);
+        s.ltx_singer_angles = (r.angles || []).slice(0, maxPhotos() + 3);
         s.ltx_angles_for = r.angles_for || '';
         B.infoMsg = t('Drew {n} more angles of the singer.', { n: s.ltx_singer_angles.length - s.ltx_singer_angles.filter(function (a) { return (s.ltx_singer_photos || []).indexOf(a) >= 0; }).length });
         return false;
