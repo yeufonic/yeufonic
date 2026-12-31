@@ -277,3 +277,54 @@ def test_a_recording_made_from_a_take_gets_the_takes_own_words_back(page, app_se
     page.click("#confirm-cancel")
     state = api(app_server, f"/api/sources/{made['id']}/lyrics")
     assert state["lyrics"] == exact and state["state"] == "done"
+
+
+def test_a_score_transcribed_again_is_the_one_in_the_box(page, app_server, recording):
+    """The box kept the score from before, and a cover or Expand was made from it."""
+    with_score(page, app_server, recording)
+    heard = page.input_value("#abc")
+    page.evaluate("""(text) => { const box = document.getElementById('abc'); box.value = text; box.dispatchEvent(new Event('input')); }""",
+                  heard.replace("Q:1/4=100", "Q:1/4=77"))
+    page.click("#transcribe")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    page.click("#confirm-cancel")
+    assert tempo_line(page.input_value("#abc")) == 77
+    page.click("#transcribe")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    page.click("#confirm-ok")
+    page.wait_for_function("() => /^Q:1.4=100$/m.test(document.getElementById('abc').value)", timeout=60000)
+    assert page.input_value("#abc") == heard
+
+
+def test_the_expand_window_fills_out_a_tunes_few_words(page, app_server, recording):
+    """The words heard in a hum were taken as the whole song's, which was then as long as the hum."""
+    with_score(page, app_server, recording)
+    page.fill("#style", "acoustic folk")
+    page.fill("#lyrics", "[Verse]\nHold on, hold on")
+    page.click("#source-expand-song")
+    page.wait_for_function("() => /would last about/.test(document.getElementById('expand-length').textContent)")
+    assert not page.locator("#expand-tune-field").is_visible()        # a short recording of one section
+    assert page.locator("#expand-preset").is_visible() and page.locator("#expand-write").is_visible()
+    # Only the box's words: they have no chorus, which is said before it is asked for, and as a verse they are short.
+    page.select_option("#expand-preset", "words")
+    page.wait_for_function("() => /no .Chorus./.test(document.getElementById('expand-status').textContent)")
+    assert page.locator("#expand-go").is_disabled()
+    page.select_option("#expand-role", "verse")
+    page.wait_for_function("() => /is short/.test(document.getElementById('expand-length').textContent)")
+    assert page.locator("#expand-go").is_enabled() and page.locator("#expand-status").inner_text() == ""
+    page.select_option("#expand-role", "chorus")
+    page.select_option("#expand-preset", "short")
+    page.wait_for_function("() => !/is short/.test(document.getElementById('expand-length').textContent)")
+
+    page.click("#expand-write")
+    page.wait_for_function("() => /harbour wall/.test(document.getElementById('lyrics').value)", timeout=60000)
+    words = page.input_value("#lyrics")
+    assert words.startswith("[Verse]\nLights along the harbour wall") and words.count("[Chorus]\nHold on, hold on\n") == 2
+    # The window is still open, and the words' sections are the structure now.
+    page.wait_for_selector("#expand-structure-words:not(.hidden)")
+    assert page.locator("#expand-structure-words").inner_text() == "Verse, Chorus, Verse, Chorus, Outro"
+    assert not page.locator("#expand-write").is_visible() and page.locator("#expand-go").is_enabled()
+    with page.expect_response("**/api/composer/expand") as answer:
+        page.click("#expand-go")
+    song = wait_take(app_server, answer.value.json()["take_id"])
+    assert song["lyrics"] == words and song["follow_structure"]

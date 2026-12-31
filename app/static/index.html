@@ -1365,6 +1365,10 @@
     </div>
     <div id="expand-motif-summary" class="muted" style="margin-bottom:12px; font-size:12.5px; padding:6px 10px; background:var(--bg-card); border-radius:4px; border:1px solid var(--border);"></div>
     <div class="hint" style="margin-bottom:10px;">YuE2 plans a whole song with your tune in it, and writes the rest around it.</div>
+    <div class="field hidden" id="expand-tune-field">
+      <label for="expand-tune">Take the tune from</label>
+      <select id="expand-tune" title="The part of the recording to build the song on"></select>
+    </div>
     <div class="field">
       <label for="expand-role">Your tune is the</label>
       <select id="expand-role">
@@ -1389,6 +1393,8 @@
         <option value="aaba">Verse, Verse, Bridge, Verse, Outro</option>
       </select>
       <div id="expand-preset-hint" class="hint"></div>
+      <button id="expand-write" class="ghost hidden" type="button" title="Writes words for the other sections, to go with your tune's. They land in the lyrics box, to read and change.">Write the rest</button>
+      <div id="expand-length" class="hint"></div>
     </div>
     <div class="field">
       <label for="expand-style">Style</label>

@@ -115,6 +115,59 @@ def structure_names(text: str) -> list[str]:
     return names
 
 
+def sung_lines(text: str) -> list[str]:
+    """The lines of a song's words, without its section tags."""
+    return [line.strip() for line in (text or "").splitlines()
+            if line.strip() and not re.fullmatch(r"\[[^\]]*\]", line.strip())]
+
+
+def fill(sections: list[str], written: dict[str, list[list[str]]], given: str, lines: list[str]) -> str:
+    """Words for these sections in order: `lines` in every chorus, or in the first verse, whichever `given` names, and
+    what was `written` for the others.  A chorus written once is every chorus's; any other section nothing was written
+    for keeps its tag alone."""
+    left = {name: list(bodies) for name, bodies in written.items()}
+    out, placed = [], False
+    for name in sections:
+        key = name.lower()
+        if key == given and (key == "chorus" or not placed):
+            body, placed = lines, True
+        else:
+            rest = left.get(key) or []
+            body = rest.pop(0) if len(rest) > (key == "chorus") else rest[0] if rest else []
+        out.append("\n".join([f"[{name}]", *body]))
+    return "\n\n".join(out)
+
+
+def to_write(sections: list[str], given: str | None) -> list[str]:
+    """The sections still to be written when the chorus, or the first verse, is there already."""
+    if given == "chorus":
+        return [name for name in sections if name.lower() != "chorus"]
+    first = next((i for i, name in enumerate(sections) if name.lower() == given), None)
+    return [name for i, name in enumerate(sections) if i != first]
+
+
+def with_given(draft: dict, sections: list[str], given: str, words: str) -> dict:
+    """A draft with the words that were there already put back as they were, whatever the writer made of them."""
+    lines = sung_lines(words)
+    written: dict[str, list[list[str]]] = {}
+    for part in draft["lyrics"].split("\n\n"):
+        tag, *body = part.split("\n")
+        written.setdefault(tag.strip("[]").lower(), []).append(body)
+    # It was asked for the other sections alone.  A copy of the given words goes, wherever it put one, and so does a
+    # first verse of its own where there is already one.
+    told = [line.lower().strip(" .,!?") for line in lines]
+    written = {name: [body for body in bodies if [line.lower().strip(" .,!?") for line in body] != told]
+               for name, bodies in written.items()}
+    if given == "chorus":
+        written.pop(given, None)
+    elif len(written.get(given) or []) >= sum(name.lower() == given for name in sections):
+        written[given].pop(0)
+    problems = list(draft["problems"])
+    if any(not written.get(name.lower()) for name in to_write(sections, given) if name.lower() in ("verse", "chorus")):
+        problems.append("a section was left without words")
+    return {**draft, "lyrics": fill(sections, written, given, lines), "sections": list(sections), "problems": problems}
+
+
 def clean_sections(sections: list[str]) -> list[str]:
     """The names a person put in the builder, as the tags the writer and the planner know; ValueError for any other."""
     out = []
@@ -127,16 +180,34 @@ def clean_sections(sections: list[str]) -> list[str]:
 
 
 def build_prompt(brief: str, style: str, structure: str, lines: int = DEFAULT_LINES,
-                 sections: list[str] | None = None, feel: str = DEFAULT_FEEL) -> str:
-    """The writer's prompt for a structure by name, or for a list of sections the person built."""
+                 sections: list[str] | None = None, feel: str = DEFAULT_FEEL,
+                 given: str | None = None, given_section: str = "chorus") -> str:
+    """The writer's prompt for a structure by name, or for a list of sections the person built.  With `given`, the
+    chorus (or the first verse) is written already, and the rest is to go with it."""
     sections = clean_sections(sections) if sections else STRUCTURES.get(structure, STRUCTURES[DEFAULT_STRUCTURE])
+    if given:
+        # Only the others are asked for: told to copy the words out as well, Gemma wrote them as the chorus too.
+        sections = to_write(sections, given_section)
     interlude = ""
     if any(name.lower() in INSTRUMENTAL for name in sections):
         interlude = ("\n- An Interlude is an instrumental passage: write its tag on a line of its own and no lines under it.")
-    return PROMPT.format(brief=" ".join(brief.split()), style=" ".join(style.split()) or "any",
-                         structure=", ".join(sections), lines=lines, interlude=interlude,
-                         feel=FEELS.get(feel, FEELS[DEFAULT_FEEL])[1],
-                         tags=" ".join(f"[{name}]" for name in dict.fromkeys(sections)))
+    prompt = PROMPT.format(brief=" ".join(brief.split()), style=" ".join(style.split()) or "any",
+                           structure=", ".join(sections), lines=lines, interlude=interlude,
+                           feel=FEELS.get(feel, FEELS[DEFAULT_FEEL])[1],
+                           tags=" ".join(f"[{name}]" for name in dict.fromkeys(sections)))
+    if given:
+        which = "chorus" if given_section == "chorus" else "first verse"
+        prompt = prompt.replace("\n\nRules:\n", f"\n\nThe {which} is already written:\n" + "\n".join(sung_lines(given))
+                                + f"\n\nDo not write the {which} again. Write only the sections in the structure above, to go with "
+                                "it: the same subject, the same person singing, and new words that do not repeat its lines."
+                                "\n\nRules:\n", 1)
+        if given_section == "verse":
+            # "The same words" was read as the verse's, which became the chorus.
+            prompt = prompt.replace("- Every chorus uses the same words.", "- The chorus is not written yet. Write a new one, none of "
+                                    "whose lines are in the first verse, and repeat it each time.", 1)
+        prompt = prompt.replace("- Write in English unless the brief asks for another language.",
+                                f"- Write in the language the {which} above is in.", 1)
+    return prompt
 
 
 def _tag(line: str) -> str | None:

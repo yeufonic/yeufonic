@@ -779,7 +779,8 @@ def build_lyrics_graph(record: dict) -> dict:
     template, so an engine without them still passes the compatibility check."""
     prompt = lyrics.build_prompt(record["brief"], record["style"], record["structure"],
                                  lines=record.get("lines") or lyrics.DEFAULT_LINES, sections=record.get("sections"),
-                                 feel=record.get("feel") or lyrics.DEFAULT_FEEL)
+                                 feel=record.get("feel") or lyrics.DEFAULT_FEEL,
+                                 given=record.get("given"), given_section=record.get("given_section") or "chorus")
     return {
         "1": {"class_type": "CLIPLoader", "inputs": {"clip_name": config.LYRICS_MODEL, "type": "stable_diffusion"}},
         "2": {"class_type": "TextGenerate", "inputs": {
@@ -1490,7 +1491,12 @@ async def run_job(kind: str, ref_id: str) -> None:
                     lines=record.get("lines") or lyrics.DEFAULT_LINES,
                     sections=record.get("sections"),
                     feel=record.get("feel") or lyrics.DEFAULT_FEEL,
+                    given=record.get("given"), given_section=record.get("given_section") or "chorus",
                 )
+                if record.get("given"):
+                    result = lyrics.with_given(result, record["sections"], record["given_section"], record["given"])
+                    if result["problems"]:
+                        raise RuntimeError(result["problems"][0])
                 if ref_id in CANCELLED:
                     fail(kind, ref_id, "cancelled")
                     return
@@ -1666,6 +1672,8 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
     if kind == "lyrics":
         text = extract_text_output(job, "TextGenerate", "PreviewAny")
         draft = lyrics.parse(text or "")
+        if record.get("given") and not draft["problems"]:
+            draft = lyrics.with_given(draft, record["sections"], record["given_section"], record["given"])
         if draft["problems"]:
             fail(kind, ref_id, "the draft came out without song sections. Write again.")
             return

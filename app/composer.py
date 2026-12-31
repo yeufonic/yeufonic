@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import instrumental, score, transpose, voices
+from . import instrumental, lyrics, score, transpose, voices
 
 # Song structures, as the lyric tags of a plan with no words of its own
 PRESETS: dict[str, list[str]] = {
@@ -155,11 +155,12 @@ def with_chords(abc: str) -> str:
     return "\n".join(lines)
 
 
-def hook_of(abc: str) -> Hook:
+def hook_of(abc: str, as_sung: bool = False) -> Hook:
     """The hook a recording's score makes: its header and its bars.  The tune is read from the
-    Vocal voice, or from Ins where the transcriber heard the voice as an instrument; silence
-    before the first note and after the last is left out.  NoMelody when it has no notes."""
-    abc = with_chords(instrumental.tune_on_voice(abc or ""))
+    Vocal voice, or from Ins where the transcriber heard the voice as an instrument (`as_sung` leaves
+    Ins alone: it is the band's); silence before the first note and after the last is left out.
+    NoMelody when it has no notes."""
+    abc = with_chords((abc or "") if as_sung else instrumental.tune_on_voice(abc or ""))
     vocal, ins = _voice_bars(abc, "Vocal"), _voice_bars(abc, "Ins")
     if not any(instrumental._has_notes(bar) for bar in vocal):
         raise NoMelody("This score has no melody notes to make a song from.")
@@ -179,6 +180,83 @@ def hook_of(abc: str) -> Hook:
     for i in range(0, len(vocal), 4):
         lines += ["V: Vocal", _block(vocal[i:i + 4]), "V: Ins", _block(ins[i:i + 4])]
     return Hook(head=head, body="\n".join(lines) + "\n", key=key, bpm=bpm, bars=len(vocal))
+
+
+# ------------------------------------------------ which part of a recording is the tune
+WHOLE = "whole"
+SUNG = ("chorus", "verse", "pre-chorus", "bridge")     # the sections a tune can be, the likeliest first
+SHORT_TUNE = 16                                        # bars: a hum, whatever sections it was heard in
+FEW_BARS = 4                                           # a section with fewer sung bars than this is a scrap of one
+
+
+def _marked(abc: str) -> tuple[str, list[tuple[str, str]]]:
+    """A score's header, and its marked sections in order, each with its lines."""
+    lines = (abc or "").split("\n")
+    start = next((i + 1 for i, line in enumerate(lines) if line.startswith("K:")), len(lines))
+    out: list[tuple[str, list[str]]] = []
+    for line in lines[start:]:
+        if line.startswith("%"):
+            out.append((line[1:].strip().lower(), []))
+        elif out:
+            out[-1][1].append(line)
+    return "\n".join(lines[:start]) + "\n", [(name, "\n".join(body)) for name, body in out]
+
+
+def tunes_of(abc: str) -> dict[str, Hook]:
+    """The tunes a recording's score can give: one for each kind of section it marks (its chorus, its verse…), and the
+    whole of it, which is all a hum of one section has.  A finished song held whole in every chorus made a song of ten
+    minutes, with a chorus's few words spread over all of it.  NoMelody when there are no notes at all."""
+    whole = hook_of(abc)
+    # Where the singing was heard as an instrument the tune is in Ins; otherwise Ins is the band, and no part of a tune.
+    sung = instrumental._voice_has_notes(abc, "Vocal")
+    head, sections = _marked(abc if sung else instrumental.tune_on_voice(abc))
+    found: dict[str, tuple[int, str]] = {}
+    tuneful = 0
+    for name, body in sections:
+        bars = sum(not _rests_only(bar) for bar in _voice_bars(head + body, "Vocal"))
+        tuneful += bool(bars)
+        if name in SUNG and bars and (name not in found or found[name][0] < min(FEW_BARS, bars)):
+            found[name] = (bars, head + body)
+    if tuneful < 2:
+        return {WHOLE: whole}
+    return {**{name: hook_of(found[name][1], as_sung=True) for name in SUNG if name in found}, WHOLE: whole}
+
+
+def usual_tune(tunes: dict[str, Hook], role: str) -> str:
+    """The one to begin with: a short recording whole, and of a longer one the section the tune is to be, or its likeliest."""
+    if tunes[WHOLE].bars <= SHORT_TUNE:
+        return WHOLE
+    return role if role in tunes else next(iter(tunes))
+
+
+# ------------------------------------------------ the words, and how long it comes to
+ONLY_WORDS = "words"        # the structure that is the lyrics box as it stands, however little is in it
+
+
+def words_for(text: str, preset: str, section: str) -> tuple[str, str]:
+    """The words the plan is given, and what they are: a "song" (the box's own sections are the structure), "none" (the
+    structure chosen, wordless), or the "tune"'s own: words of one section at most, which is what a hummed or sung bit
+    gives when its words are heard.  Those go where the tune does, in the structure chosen: taken as the structure they
+    made a whole song of one verse, 16 seconds of it."""
+    text = (text or "").strip()
+    tags = PRESETS.get(preset, PRESETS["standard"])
+    if not text:
+        return "\n\n".join(f"[{name}]" for name in tags), "none"
+    if preset == ONLY_WORDS or sum(name in SUNG for name in lyrics.plan_names(text)) > 1:
+        return text, "song"
+    return lyrics.fill([re.sub(r" \d+$", "", name) for name in tags], {}, section, lyrics.sung_lines(text)), "tune"
+
+
+# Bars the planner gives a section, the middle of what it has written for songs.
+USUAL_BARS = {"intro": 9, "verse": 13, "pre-chorus": 8, "chorus": 12, "bridge": 9, "interlude": 8, "outro": 9}
+
+
+def about_seconds(hook: Hook, section: str, words: str, bpm: int | None = None) -> float:
+    """Roughly how long the song will be: the tune's bars wherever it goes, and the planner's usual number elsewhere."""
+    bars = sum(hook.bars if name == section else USUAL_BARS.get(name, 8) for name in lyrics.plan_names(words))
+    top, _, bottom = _field(hook.head, "M", "4/4").partition("/")
+    quarters = 4.0 * int(top) / int(bottom) if top.isdigit() and bottom.isdigit() and int(bottom) else 4.0
+    return bars * quarters * 60.0 / (bpm or hook.bpm or 120)
 
 
 def section_name(role: str) -> str:

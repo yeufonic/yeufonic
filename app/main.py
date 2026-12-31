@@ -1297,6 +1297,8 @@ class ComposerExpandIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     abc: str | None = Field(None, max_length=200_000)
     preset: str = Field("standard", max_length=64)
     role: str = Field("chorus", pattern="^(chorus|verse)$")
+    # Which part of the recording is the tune (composer.tunes_of): its chorus, say, or "whole".  Left out, the usual one.
+    tune: str | None = Field(None, max_length=20)
     voice: str = Field("male", pattern="^(male|female)$")
     style: str = Field("", max_length=2000)
     title: str | None = Field(None, max_length=200)
@@ -1556,6 +1558,9 @@ class LyricsIn(BaseModel):
     lines: int = Field(lyrics.DEFAULT_LINES, ge=2, le=12)
     feel: str = lyrics.DEFAULT_FEEL
     seed: int | None = Field(None, ge=0, le=2**32 - 1)
+    # Words there already, for one section of the structure: kept as they are, with the others written to go with them.
+    given: str | None = Field(None, max_length=4000)
+    given_section: Literal["chorus", "verse"] = "chorus"
 
 
 class SpaceIn(BaseModel):
@@ -2318,7 +2323,7 @@ def list_sources(origin: str | None = None) -> list[dict]:
     args = (origin,) if origin else ()
     got = rows(
         f"""SELECT id, title, filename, created_at, transcribe_state, transcribe_error, duration,
-                  abc, lyrics_state, origin, instrument, take_id, (lyrics IS NOT NULL AND lyrics != '') AS has_lyrics,
+                  abc, abc_updated_at, lyrics_state, origin, instrument, take_id, (lyrics IS NOT NULL AND lyrics != '') AS has_lyrics,
                   (abc IS NOT NULL AND abc != '') AS has_score,
                   (SELECT COUNT(*) FROM takes t WHERE t.source_id = sources.id) AS take_count
            FROM sources {where} ORDER BY created_at DESC""",
@@ -2542,10 +2547,8 @@ def get_composer_options() -> dict:
     return {"presets": [{"id": key, "sections": sections} for key, sections in composer.PRESETS.items()]}
 
 
-@app.post("/api/composer/expand")
-async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
-    """Queue a cover of the recording whose score the planner writes, with the recording's tune
-    held in every chorus (or verse): a whole song made from a hummed or sung few bars."""
+def _expand_song(body: ComposerExpandIn) -> dict:
+    """What Expand to full song would make: the recording, the part of it that is the tune, the words, and the length."""
     if not body.source_id:
         raise HTTPException(400, "Choose a recording to make a song from.")
     if ENGINE.options_loaded and not ENGINE.options.get("hook"):
@@ -2560,20 +2563,54 @@ async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
     if not input_abc:
         raise HTTPException(400, "This recording has no score yet. Transcribe it first.")
     try:
-        hook = composer.hook_of(input_abc)
+        tunes = composer.tunes_of(input_abc)
     except composer.NoMelody as exc:
         raise HTTPException(400, str(exc)) from exc
-    hook, octaves = composer.fit_to_voice(hook, body.voice)
-
     section = composer.section_name(body.role)
-    words = body.lyrics.strip() or "\n\n".join(f"[{name}]" for name in composer.PRESETS.get(body.preset, composer.PRESETS["standard"]))
-    if section not in lyrics.plan_names(words):
+    tune = body.tune or composer.usual_tune(tunes, section)
+    if tune not in tunes:
+        raise HTTPException(400, "The recording's score has no such section. Choose another part of it.")
+    words, kind = composer.words_for(body.lyrics, body.preset, section)
+    seconds = composer.about_seconds(tunes[tune], section, words, body.target_bpm)
+    return {"source": source, "section": section, "tunes": tunes, "tune": tune, "hook": tunes[tune], "words": words,
+            "kind": kind, "seconds": seconds}
+
+
+def _tune_has_a_place(song: dict) -> None:
+    section = song["section"]
+    if section not in lyrics.plan_names(song["words"]):
         # Two whole sentences rather than one with a part put in, so the page can show either in its language.
-        if body.lyrics.strip():
+        if song["kind"] == "song":
             raise HTTPException(400, f"The lyrics have no [{section.title()}] for the tune to be. "
                                      "Choose another structure or melody role, or add one.")
         raise HTTPException(400, f"The structure has no [{section.title()}] for the tune to be. "
                                  "Choose another structure or melody role, or add one.")
+
+
+@app.post("/api/composer/measure")
+def measure_expanded_song(body: ComposerExpandIn) -> dict:
+    """What Expand to full song would make, before it is asked to: which parts of the recording can be the tune, and
+    roughly how long the song would be."""
+    song = _expand_song(body)
+    try:
+        _tune_has_a_place(song)
+        problem = None
+    except HTTPException as exc:
+        problem = exc.detail
+    return {"tunes": [{"name": name, "bars": hook.bars} for name, hook in song["tunes"].items()], "tune": song["tune"],
+            "bars": song["hook"].bars, "words": song["kind"], "sections": lyrics.plan_names(song["words"]),
+            "seconds": round(song["seconds"]), "problem": problem}
+
+
+@app.post("/api/composer/expand")
+async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
+    """Queue a cover of the recording whose score the planner writes, with the recording's tune
+    held in every chorus (or verse): a whole song made from a hummed or sung few bars, or from
+    one section of a longer recording."""
+    song_of = _expand_song(body)
+    _tune_has_a_place(song_of)
+    source, section, words = song_of["source"], song_of["section"], song_of["words"]
+    hook, octaves = composer.fit_to_voice(song_of["hook"], body.voice)
     title = (body.title or "").strip() or f"{source['title']} (Full Song)"
     # Rendered as soon as the plan is written and passes its checks: the cover workflow ends in a cover.
     song = SongIn(**{**body.model_dump(include=_EXPAND_KEEPS, exclude_unset=True),
@@ -2583,9 +2620,10 @@ async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
     record.update({"source_id": source["id"], "hook_abc": hook.head + hook.body, "hook_section": section})
     _insert_new_take(record)
     await queue_take("plan", record["id"])
-    log.info("Queued cover plan for '%s' (%s) from recording '%s', with its %d-bar tune in every %s (%s, %d BPM), "
-             "for a %s voice%s", title, record["id"], source["title"], hook.bars, section, hook.key, hook.bpm, body.voice,
-             f", moved {octaves:+d} octave(s)" if octaves else "")
+    log.info("Queued cover plan for '%s' (%s) from recording '%s', with %s (%d bars) in every %s (%s, %d BPM), "
+             "for a %s voice%s, about %d s long", title, record["id"], source["title"],
+             "the whole of it" if song_of["tune"] == composer.WHOLE else f"its {song_of['tune']}", hook.bars, section, hook.key,
+             hook.bpm, body.voice, f", moved {octaves:+d} octave(s)" if octaves else "", song_of["seconds"])
     return {"take_id": record["id"], "status": "queued", "section": section, "bars": hook.bars,
             "key": record["target_key"] or hook.key, "bpm": record["target_bpm"] or hook.bpm, "voice": body.voice, "octaves": octaves}
 
@@ -8071,11 +8109,15 @@ async def write_lyrics(body: LyricsIn) -> dict:
         raise HTTPException(400, f"unknown structure: {body.structure}")
     if body.feel not in lyrics.FEELS:
         raise HTTPException(400, f"unknown lyric feel: {body.feel}")
+    given = "\n".join(lyrics.sung_lines(body.given or ""))
+    if given and body.given_section not in [name.lower() for name in sections or []]:
+        raise HTTPException(400, f"The structure has no [{body.given_section.title()}] for the words to be in.")
     jobs.forget_old_lyrics()
     record = {
         "id": uuid.uuid4().hex[:12], "status": "queued", "brief": body.brief.strip(),
         "style": body.style.strip(), "structure": body.structure,
         "sections": sections, "lines": body.lines, "feel": body.feel,
+        "given": given or None, "given_section": body.given_section,
         "seed": body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big"),
         "created_at": time.time(), "title": None, "lyrics": None, "error": None,
     }

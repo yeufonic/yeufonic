@@ -9031,6 +9031,10 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
   color: var(--text);
   line-height: 1.4;
 }
+#expand-write { margin-top: 8px; }
+#expand-write.hidden { display: none; }
+#expand-length { margin-top: 8px; }
+#expand-length.warn { color: var(--warn); }
 .rec-source-seg {
   display: flex;
   gap: 4px;

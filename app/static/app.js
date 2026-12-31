@@ -5463,6 +5463,15 @@ function paintSource() {
     }
   }
   paintSourceTempo(source);
+  // Transcribed again: the box still held the score from before, and a cover or Expand was made from that.
+  if (RESCORE.id === source.id && source.transcribe_state === 'done' && source.abc_updated_at !== RESCORE.was) {
+    RESCORE.id = null;
+    if (Selection.boxKind === 'source' && Selection.boxId === source.id) {
+      setSelection({ formTakeId: Selection.formTakeId });
+      loadScore();
+      return;
+    }
+  }
   // The box must hold this recording's score or nothing. Comparing ids matters:
   // this tested whether editorSourceId was set at all, so choosing a second
   // recording left the first one's score in the box, and a cover of the second was
@@ -13296,25 +13305,30 @@ async function doWrite() {
   var styleText = (target && typeof target.getStyle === 'function') ? target.getStyle() : $('style').value;
   var sections = writeTargetSections(target);
   try {
-    var draft = await api('/api/lyrics', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brief: brief, style: styleText, sections: sections, lines: Number($('write-lines').value) || 6, feel: $('write-feel') ? $('write-feel').value : undefined })
-    });
-    WRITE.id = draft.id;
-    WRITE.started = Date.now();
-    WRITE.status = draft.status || 'queued';
-    WRITE.target = target;
-    setWriting(true);
-    writeStatus(t('Waiting for the engine… The words land in the lyrics box.'));
-    statusLine(t('Drafting lyrics… The words land in the lyrics box.'), 'wait');
-    paintWriteJob(State.currentJob, []);
-  paintStyleWriteJob(State.currentJob, []);
-    closeWrite();      // the progress is shown beside the lyrics box now
-    clearTimeout(WRITE.timer);
-    WRITE.timer = setTimeout(pollWrite, 1500);
+    await startDraft({ brief: brief, style: styleText, sections: sections, lines: Number($('write-lines').value) || 6,
+      feel: $('write-feel') ? $('write-feel').value : undefined }, target);
   } catch (err) {
     writeStatus(t('Could not start: {message}', { message: err.message }), 'bad');
   }
+}
+
+/* Asks for a draft and follows it until it lands: in the lyrics box, or where `target` says. */
+async function startDraft(body, target) {
+  var draft = await api('/api/lyrics', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  WRITE.id = draft.id;
+  WRITE.started = Date.now();
+  WRITE.status = draft.status || 'queued';
+  WRITE.target = target;
+  setWriting(true);
+  writeStatus(t('Waiting for the engine… The words land in the lyrics box.'));
+  statusLine(t('Drafting lyrics… The words land in the lyrics box.'), 'wait');
+  paintWriteJob(State.currentJob, []);
+  paintStyleWriteJob(State.currentJob, []);
+  closeWrite();      // the progress is shown beside the lyrics box now
+  clearTimeout(WRITE.timer);
+  WRITE.timer = setTimeout(pollWrite, 1500);
 }
 
 async function pollWrite() {
@@ -13323,11 +13337,13 @@ async function pollWrite() {
   try {
     draft = await api('/api/lyrics/' + WRITE.id);
   } catch (err) {
+    var lost = WRITE.target;
     WRITE.id = null;
     WRITE.started = null;
     WRITE.target = null;
     setWriting(false);
     var errText = t('Lost the draft: {message}', { message: err.message });
+    if (lost && lost.onFail) { lost.onFail(errText); }
     writeStatus(errText, 'bad');
     statusLine(errText, 'bad');
     showWriteError(errText);
@@ -13343,8 +13359,10 @@ async function pollWrite() {
       if (box) { box.classList.add('hidden'); box.classList.remove('bad'); }
       landDraft(draft);
     } else {
+      var failed = WRITE.target;
       WRITE.target = null;
       var msg = draft.error === 'cancelled' ? t('Stopped drafting lyrics.') : (t('Could not write the lyrics: {error}', { error: tr(draft.error) }));
+      if (failed && failed.onFail) { failed.onFail(msg); }
       writeStatus(msg, 'bad');
       statusLine(msg, 'bad');
       showWriteError(msg);
@@ -13598,37 +13616,14 @@ async function openExpandModal() {
   if ($('expand-motif-summary')) {
     $('expand-motif-summary').textContent = t('Your tune: {value} · {value2} BPM', { value: keyMatch ? keyMatch[1].trim() : 'C', value2: tempoLock() || (bpmMatch ? bpmMatch[1] : '120') });
   }
-  var words = ($('lyrics') ? $('lyrics').value : '').trim();
-  // A tune played on an instrument has nothing to sing without words of its own.
-  var needsWords = Boolean(source && source.instrument) && !words;
-  // With words in the box their sections are the structure, so they are shown in place of the
-  // menu: a menu that cannot be used should not look as if it could.
-  var fromWords = expandSectionsOf(words);
-  if ($('expand-preset')) {
-    $('expand-preset').classList.toggle('hidden', Boolean(words) || needsWords);
-    $('expand-preset').disabled = Boolean(words);
-  }
-  if ($('expand-structure-words')) {
-    $('expand-structure-words').classList.toggle('hidden', !words);
-    $('expand-structure-words').textContent = fromWords.length ? fromWords.join(', ') : t('No sections in the lyrics');
-  }
-  if ($('expand-preset-hint')) {
-    $('expand-preset-hint').textContent = words
-      ? t('From the lyrics in the box. Change their sections to change it.')
-      : needsWords ? t('Comes from the lyrics, once they are written.')
-      : t('No lyrics in the box, so the song is planned without words.');
-  }
+  EXPAND.tune = null;
+  if ($('expand-preset') && $('expand-preset').value === 'words') { $('expand-preset').value = 'standard'; }
+  paintExpandWords(null);
   if ($('expand-voice')) {
     var voice = '';
     try { voice = localStorage.getItem('yue2.expandVoice') || ''; } catch (e) { /* no storage */ }
     if (voice === 'male' || voice === 'female') { $('expand-voice').value = voice; }
   }
-  if ($('expand-status')) {
-    $('expand-status').textContent = needsWords
-      ? t('This tune was played on an instrument, so it needs words to sing. Write lyrics first.') : '';
-    $('expand-status').className = needsWords ? 'status bad' : 'status';
-  }
-  if ($('expand-go')) { $('expand-go').disabled = needsWords; }
   // It starts as the editor's style, there to be read and changed for this song alone; one changed here is kept.
   var styleBox = $('expand-style');
   if (styleBox && $('expand-style-picker') && (!styleBox.value.trim() || styleBox.value === styleBox.dataset.from)) {
@@ -13636,6 +13631,159 @@ async function openExpandModal() {
   }
   syncStylePickerLabel('expand-style');
   $('expand-modal').classList.remove('hidden');
+  measureExpand();
+}
+
+/* The Expand window's own state: the part of the recording picked as the tune (null: the usual one), what the server
+   last said the song would be, and which question that answered. */
+var EXPAND = { tune: null, info: null, asked: 0, writing: false };
+
+function expandOpen() {
+  return Boolean($('expand-modal')) && !$('expand-modal').classList.contains('hidden');
+}
+
+/* The words' part of the window: whose sections are the structure.  `info` is the server's reading of them; without
+   one yet (or from a server that has none) any words are the whole song's. */
+function paintExpandWords(info) {
+  var source = currentSource();
+  var words = ($('lyrics') ? $('lyrics').value : '').trim();
+  // A tune played on an instrument has nothing to sing without words of its own.
+  var needsWords = Boolean(source && source.instrument) && !words;
+  // Words of one section are the tune's own, so the structure is still to choose; "words" is them and nothing more.
+  var preset = $('expand-preset');
+  var only = Boolean(preset) && preset.value === 'words';
+  var tuneOnly = Boolean(info) && Boolean(words) && (info.words === 'tune' || only);
+  // With a song's words in the box their sections are the structure, so they are shown in place of the
+  // menu: a menu that cannot be used should not look as if it could.
+  var fromWords = expandSectionsOf(words);
+  var fixed = Boolean(words) && !tuneOnly;
+  if (preset) {
+    var own = preset.querySelector('option[value="words"]');
+    if (tuneOnly && !own) {
+      own = document.createElement('option');
+      own.value = 'words';
+      own.textContent = t('Only what is in the lyrics box');
+      preset.appendChild(own);
+    } else if (!tuneOnly && own && info) {
+      if (only) { preset.value = 'standard'; }
+      own.remove();
+    }
+    preset.classList.toggle('hidden', fixed || needsWords);
+    preset.disabled = fixed;
+  }
+  if ($('expand-structure-words')) {
+    $('expand-structure-words').classList.toggle('hidden', !fixed);
+    $('expand-structure-words').textContent = fromWords.length ? fromWords.join(', ') : t('No sections in the lyrics');
+  }
+  if ($('expand-preset-hint')) {
+    $('expand-preset-hint').textContent = needsWords ? t('Comes from the lyrics, once they are written.')
+      : tuneOnly ? (only ? '' : t("The lyrics box has only your tune's words. The other sections have none yet."))
+      : words ? t('From the lyrics in the box. Change their sections to change it.')
+      : t('No lyrics in the box, so the song is planned without words.');
+  }
+  if ($('expand-write')) {
+    $('expand-write').classList.toggle('hidden', !tuneOnly || only || Boolean(info && info.problem) ||
+      (State.options || {}).lyrics_available === false);
+    $('expand-write').disabled = Boolean(WRITE.id);
+  }
+  if (!EXPAND.writing && $('expand-status')) {
+    $('expand-status').textContent = needsWords
+      ? t('This tune was played on an instrument, so it needs words to sing. Write lyrics first.')
+      : info && info.problem ? tr(info.problem) : '';
+    $('expand-status').className = needsWords || (info && info.problem) ? 'status bad' : 'status';
+  }
+  if ($('expand-go')) { $('expand-go').disabled = needsWords || EXPAND.writing || Boolean(info && info.problem); }
+}
+
+function expandTuneName(name) {
+  return { whole: t('The whole recording'), chorus: t('Its chorus'), verse: t('Its verse'),
+    'pre-chorus': t('Its pre-chorus'), bridge: t('Its bridge') }[name] || name;
+}
+
+/* Asks the server what the song would be with the window as it is set: the parts of the recording that can be the tune,
+   and roughly how long it comes to. */
+async function measureExpand() {
+  if (!$('expand-length')) { return; }        // a page from before the app's last restart
+  var source = currentSource();
+  var turn = ++EXPAND.asked;
+  if (!source || (source.instrument && !$('lyrics').value.trim())) { $('expand-length').textContent = ''; return; }
+  var info;
+  try {
+    info = await api('/api/composer/measure', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source_id: source.id, abc: expandBoxIsTune(source) ? ($('abc').value.trim() || null) : null,
+        preset: $('expand-preset').value, role: $('expand-role').value, voice: $('expand-voice').value,
+        tune: EXPAND.tune, lyrics: $('lyrics').value, target_bpm: tempoLock() || null
+      })
+    });
+  } catch (err) {
+    if (turn !== EXPAND.asked || !expandOpen()) { return; }
+    $('expand-length').textContent = '';
+    $('expand-status').textContent = tr(err.message || String(err));
+    $('expand-status').className = 'status bad';
+    return;
+  }
+  if (turn !== EXPAND.asked || !expandOpen()) { return; }
+  EXPAND.info = info;
+  var menu = $('expand-tune');
+  menu.innerHTML = info.tunes.map(function (part) {
+    return '<option value="' + esc(part.name) + '">' + esc(expandTuneName(part.name)) + ' \u00b7 ' +
+      esc(tn(part.bars, '{n} bar', '{n} bars')) + '</option>';
+  }).join('');
+  menu.value = info.tune;
+  $('expand-tune-field').classList.toggle('hidden', info.tunes.length < 2);
+  paintExpandWords(info);
+  var length = clock(Math.max(5, Math.round(info.seconds / 5) * 5));
+  var odd = info.problem ? '' : info.seconds < 60 ? 'short' : info.seconds > 360 ? 'long' : '';
+  $('expand-length').textContent = info.problem ? ''
+    : odd === 'short' ? t('The song would last about {length}, which is short. Add sections to make it longer.', { length: length })
+    : odd === 'long' ? t('The song would last about {length}, which is long. A shorter part of the recording works better.', { length: length })
+    : t('The song would last about {length}.', { length: length });
+  $('expand-length').classList.toggle('warn', Boolean(odd));
+}
+
+/* The other sections' words, written to go with the tune's, which stay as they are.  They land in the lyrics box and the
+   window stays open on them. */
+async function writeExpandRest() {
+  var info = EXPAND.info;
+  var words = $('lyrics').value;
+  if (!info || WRITE.id) { return; }
+  var lines = words.split('\n').filter(function (line) { return line.trim() && !/^\s*\[[^\]]*\]\s*$/.test(line); });
+  var about = $('write-brief') ? $('write-brief').value.trim() : '';
+  function said(text, tone) {
+    $('expand-status').textContent = text;
+    $('expand-status').className = 'status' + (tone ? ' ' + tone : '');
+  }
+  function over() { EXPAND.writing = false; if (expandOpen()) { paintExpandWords(EXPAND.info); measureExpand(); } }
+  EXPAND.writing = true;
+  paintExpandWords(info);
+  said(t('Writing the other sections…'), 'wait');
+  try {
+    await startDraft({
+      brief: about || ('The same subject as these lines: ' + lines.join(' / ')).slice(0, 1000),
+      style: $('expand-style').value.trim() || $('style').value, sections: info.sections,
+      lines: Math.max(2, Math.min(12, lines.length)), feel: $('write-feel') ? $('write-feel').value || undefined : undefined,
+      given: words, given_section: $('expand-role').value
+    }, {
+      getExisting: function () { return $('lyrics').value; },
+      getStyle: function () { return $('expand-style').value; },
+      onLand: function (text) {
+        $('lyrics').value = text;
+        paintSongPlan();
+        State.formEdited = true;
+        $('lyrics').dispatchEvent(new Event('input'));
+        saveForm();
+        statusLine(t('The other sections are in the lyrics box. Read them and make them yours.'), 'good');
+        over();
+      },
+      onFail: function (message) { over(); if (expandOpen()) { said(message, 'bad'); } }
+    });
+    paintExpandWords(info);
+  } catch (err) {
+    over();
+    said(t('Could not start: {message}', { message: err.message }), 'bad');
+  }
 }
 
 function closeExpandModal() {
@@ -13686,6 +13834,7 @@ async function doExpandToSong() {
         abc: expandBoxIsTune(source) ? ($('abc').value.trim() || null) : null,
         preset: $('expand-preset') ? $('expand-preset').value : 'standard',
         role: role,
+        tune: EXPAND.tune,
         voice: voice,
         style: style,
         title: title,
@@ -19385,11 +19534,23 @@ async function uploadFile(file) {
   }
 }
 
+/* The recording being transcribed again while its old score is in the box, and that score's date. */
+var RESCORE = { id: null, was: null };
+
 async function doTranscribe() {
   var source = currentSource();
   if (!source) { statusLine(t('Choose a recording first.'), 'bad'); return; }
+  var shown = Selection.boxKind === 'source' && Selection.boxId === source.id;
+  if (shown && scoreIsDirty() && !await confirmModal({
+    title: t('Discard score changes'),
+    message: t('The score has changes that are not saved. Transcribe again and discard them?'),
+    confirmText: t('Discard changes'),
+    danger: true
+  })) { return; }
   try {
     await api('/api/sources/' + source.id + '/transcribe', { method: 'POST' });
+    RESCORE.id = shown ? source.id : null;
+    RESCORE.was = source.abc_updated_at;
     source.transcribe_state = 'queued';
     paintSource();
   } catch (err) {
@@ -20447,6 +20608,11 @@ function wire() {
   if ($('source-expand-song')) { $('source-expand-song').addEventListener('click', openExpandModal); }
   if ($('expand-close')) { $('expand-close').addEventListener('click', closeExpandModal); }
   if ($('expand-cancel')) { $('expand-cancel').addEventListener('click', closeExpandModal); }
+  ['expand-role', 'expand-preset'].forEach(function (id) {
+    if ($(id)) { $(id).addEventListener('change', measureExpand); }
+  });
+  if ($('expand-tune')) { $('expand-tune').addEventListener('change', function () { EXPAND.tune = this.value; measureExpand(); }); }
+  if ($('expand-write')) { $('expand-write').addEventListener('click', writeExpandRest); }
   if ($('expand-go')) { $('expand-go').addEventListener('click', doExpandToSong); }
   if ($('expand-modal')) { $('expand-modal').addEventListener('click', function (event) { if (backdropClick(event, $('expand-modal'))) { closeExpandModal(); } }); }
   $('lyrics-hear-stop').addEventListener('click', function () {

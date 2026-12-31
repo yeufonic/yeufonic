@@ -114,8 +114,12 @@ def test_a_structure_with_no_place_for_the_tune_is_refused(client):
     sid = _source()
     res = client.post("/api/composer/expand", json={"source_id": sid, "preset": "aaba", "role": "chorus"})
     assert res.status_code == 400 and "[Chorus]" in res.json()["detail"]
-    res = client.post("/api/composer/expand", json={"source_id": sid, "role": "chorus", "lyrics": "[Verse]\nOnly a verse"})
+    two_verses = "[Verse]\nOnly a verse\n\n[Verse]\nAnd another"
+    res = client.post("/api/composer/expand", json={"source_id": sid, "role": "chorus", "lyrics": two_verses})
     assert res.status_code == 400 and "lyrics" in res.json()["detail"]
+    # The window is told the same before it asks.
+    measured = client.post("/api/composer/measure", json={"source_id": sid, "role": "chorus", "lyrics": two_verses})
+    assert measured.status_code == 200 and "lyrics" in measured.json()["problem"]
 
 
 def test_a_recording_with_no_tune_is_refused(client):
@@ -162,3 +166,81 @@ def test_a_plan_without_a_hook_is_unchanged(client):
 def test_the_options_list_the_structures(client):
     data = client.get("/api/composer/options").json()
     assert {p["id"] for p in data["presets"]} == {"standard", "short", "aaba"}
+
+
+def _score(*sections):
+    """A score with these sections, (name, bars of singing), the band playing in all of them."""
+    out = ["X:1", "T:", "M:4/4", "L:1/4", "Q:1/4=120", "V: Vocal", "V: Ins", "K:C"]
+    for name, bars in sections:
+        out += [f"% {name}", "V: Vocal", '"C"cdef|' * bars if bars else "Z4|", "V: Ins", "GGGG|" * (bars or 4)]
+    return "\n".join(out) + "\n"
+
+
+SONG = _score(("intro", 0), ("verse", 8), ("chorus", 2), ("verse", 8), ("chorus", 7), ("outro", 0))
+
+
+def test_a_finished_songs_own_chorus_is_the_tune_rather_than_all_of_it(client):
+    """The whole of a long recording went in every chorus: ten minutes, a few words spread over each."""
+    tunes = composer.tunes_of(SONG)
+    # The first chorus is a scrap of two bars, so it is the second; the band's intro is no part of a tune.
+    assert {name: hook.bars for name, hook in tunes.items()} == {"chorus": 7, "verse": 8, "whole": 33}
+    assert "GGGG" not in tunes["chorus"].body.split("V: Ins")[0]
+    sid = _source("song1", SONG)
+    asked = {"source_id": sid, "lyrics": "[Verse]\nOne\n\n[Chorus]\nTwo\n\n[Verse]\nThree\n\n[Chorus]\nTwo"}
+    measured = client.post("/api/composer/measure", json=asked).json()
+    assert (measured["tune"], measured["bars"], measured["words"], measured["problem"]) == ("chorus", 7, "song", None)
+    assert measured["seconds"] == (13 + 7 + 13 + 7) * 2
+    assert client.post("/api/composer/measure", json={**asked, "role": "verse"}).json()["tune"] == "verse"
+    made = client.post("/api/composer/expand", json=asked).json()
+    assert made["bars"] == 7
+    # The whole of it is still there to choose, and a part it does not have is refused.
+    assert client.post("/api/composer/expand", json={**asked, "tune": "whole"}).json()["bars"] == 33
+    assert client.post("/api/composer/expand", json={**asked, "tune": "bridge"}).status_code == 400
+
+
+def test_a_short_recording_is_the_tune_whole_whatever_sections_it_was_heard_in():
+    assert list(composer.tunes_of(HUM)) == ["whole"]
+    short = composer.tunes_of(_score(("verse", 4), ("chorus", 4)))
+    assert set(short) == {"chorus", "verse", "whole"} and composer.usual_tune(short, "chorus") == "whole"
+
+
+def test_a_tunes_own_words_go_where_it_does_and_are_not_the_whole_song(client):
+    """The words heard in a hum are one verse, and taken as the structure they made a song of one verse: the hum."""
+    sid = _source()
+    heard = {"source_id": sid, "preset": "short", "lyrics": "[Verse]\nOne light\nEverybody sees one light"}
+    measured = client.post("/api/composer/measure", json=heard).json()
+    assert measured["words"] == "tune" and measured["sections"] == ["verse", "chorus", "verse", "chorus", "outro"]
+    take = one("SELECT lyrics FROM takes WHERE id = ?", (client.post("/api/composer/expand", json=heard).json()["take_id"],))
+    sung = "[Chorus]\nOne light\nEverybody sees one light"
+    assert take["lyrics"] == f"[Verse]\n\n{sung}\n\n[Verse]\n\n{sung}\n\n[Outro]"
+    # In a verse they are the first one's; each verse has words of its own.
+    words, _ = composer.words_for(heard["lyrics"], "short", "verse")
+    assert words.count("One light\n") == 1 and words.startswith("[Verse]\nOne light")
+    # And they can still be all there is.
+    only = client.post("/api/composer/measure", json={**heard, "role": "verse", "preset": "words"}).json()
+    assert only["sections"] == ["verse"] and only["seconds"] < 60
+
+
+def test_the_rest_of_a_songs_words_are_written_around_the_tunes(client):
+    from app import lyrics
+    given = "One light\nEverybody sees one light"
+    sections = ["Verse", "Chorus", "Verse", "Chorus"]
+    prompt = lyrics.build_prompt("a lighthouse", "folk", "verse-chorus", sections=sections, given=given)
+    assert "The chorus is already written" in prompt and given in prompt and "Write in English" not in prompt
+    assert "in this order: Verse, Verse\n" in prompt, "only the others are asked for"
+    draft = lyrics.parse("Title: Lamp\n[Verse]\nFirst\n\n[Chorus]\nOne LIGHT, changed\n\n[Verse]\nSecond\n\n[Chorus]\nChanged")
+    assert lyrics.with_given(draft, sections, "chorus", given)["lyrics"] == (
+        f"[Verse]\nFirst\n\n[Chorus]\n{given}\n\n[Verse]\nSecond\n\n[Chorus]\n{given}")
+    # A first verse the writer copied is dropped, and one it left out costs none of the others.
+    for written in ("[Verse]\nOne light\nEverybody sees one light\n\n[Chorus]\nC\n\n[Verse]\nSecond",
+                    "[Chorus]\nC\n\n[Verse]\nSecond"):
+        out = lyrics.with_given(lyrics.parse(written), sections[:3], "verse", given)
+        assert out["lyrics"] == f"[Verse]\n{given}\n\n[Chorus]\nC\n\n[Verse]\nSecond" and not out["problems"]
+    assert lyrics.with_given(lyrics.parse(f"[Chorus]\n{given}"), sections, "chorus", given)["problems"]
+    # The tune's words written out as the chorus as well are no chorus.
+    assert lyrics.with_given(lyrics.parse(f"[Chorus]\n{given}\n\n[Verse]\nSecond"), sections[:3], "verse", given)["problems"]
+
+    asked = {"brief": "a lighthouse", "sections": ["verse", "chorus"], "given": "[Verse]\n" + given}
+    record = client.post("/api/lyrics", json=asked).json()
+    assert record["given"] == given and record["given_section"] == "chorus"
+    assert client.post("/api/lyrics", json={**asked, "sections": ["verse"]}).status_code == 400
