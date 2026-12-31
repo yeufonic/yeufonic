@@ -914,7 +914,7 @@ def test_a_singer_made_up_for_an_empty_cover_has_the_voice_that_is_heard(client,
     artwork.words_path(take["id"]).write_text("A boat on grey sand.")
     run(client, take, "quick", who="cover", look="story", format="landscape")
     kept = animation.load_settings(take["id"])
-    assert kept["ltx_singer"].startswith("u:") and "woman" in drawn[0] and "A woman who sings" in asked[0]
+    assert kept["ltx_singer"].startswith("u:") and "woman" in drawn[0] and "a woman who sings" in asked[0]
     # somebody on the cover, or a voice nobody named, is left as it was
     for words, style in (("A man on a pier.", "folk, female vocal"), ("A boat on grey sand.", "folk")):
         artwork.words_path(take["id"]).write_text(words)
@@ -1775,3 +1775,53 @@ def test_a_story_is_painted_only_when_the_singers_picture_is(client, duet, monke
     # it is not asked to judge for itself: it called a photograph a watercolour
     assert ("art style of the picture" in told[0]) == painted and "Where the attached" not in told[0] and "Only where" not in told[0]
     assert "Sung here by both singers: " in told[0]
+
+
+@pytest.mark.parametrize("look", list(animation.LOOKS))
+def test_no_look_is_painted_unless_it_is_a_drawn_one_or_the_picture_is(client, duet, monkeypatch, look):
+    styles, answer = bool((treatments.TREATMENTS.get(animation.LOOKS[look].get("ltx_treatment")) or {}).get("styles")), "PHOTO"
+
+    async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return answer
+        return ("A painterly boatyard, blue and brown, drawn as a watercolour painting,\nSinger: a man with inked arms in a cartoon T-shirt\nPeople: none\n"
+                "verse: The male singer reads a comic book on the jetty, drawn as a pencil sketch.\nchorus: The two row.")
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    made = {**{k: v for k, v in animation.LOOKS[look].items() if k != "board"}, "ltx_look": look, "ltx_singer_2": "cover"}
+    board = animation.clean_board({"perf": "move", **animation.LOOKS[look]["board"]})
+
+    def written(**more):
+        got = asyncio.run(video.write_storyline({"id": "x"}, duet["id"], board={**board, **more}, settings=made))
+        world = {"place": got["fill"]["place"], "looks": got["fill"]["singer"]}
+        return got, world, video._film_look({**made, "ltx_board": board}, world)
+
+    got, world, film = written()
+    assert "a man with inked arms" in got["text"] or (treatments.TREATMENTS.get(made.get("ltx_treatment")) or {}).get("wear")     # a decade dresses him
+    assert "\nverse: " in got["text"]
+    if styles:
+        assert treatments.stylized(film)
+    else:
+        assert world["place"] == "A boatyard, blue and brown" and not treatments.stylized(film) and "art style" not in film
+        assert got["fill"]["sections"]["verse"] == "The male singer reads a comic book on the jetty."
+        for what in got["fill"]["sections"].values():
+            assert "illustration" not in animation.still_prompt(what, world["place"], "singer", world["looks"], film=film)
+            assert not film or animation.treatment_still_prompt(what, film).startswith(film)
+    # asked for by the person, it stays; and so it does where a picture is a drawing
+    assert "watercolour" in written(place="A harbour, drawn as a watercolour painting")[1]["place"]
+    if animation.look_cast(look) != "others":
+        answer = "DRAWING"
+        assert "watercolour" in written()[1]["place"]
+
+
+def test_a_drawing_in_the_scene_does_not_make_the_video_a_drawing():
+    for real in ("a man with inked arms in a cartoon T-shirt", "A comic book shop on a wet street", "She paints a watercolour at an easel", "A framed watercolour on the wall",
+                 "An illustrated map on a table", "A watercolour sky over the docks", "A bedroom with the curtains drawn as evening falls"):
+        assert not treatments.stylized(real) and not treatments.drawn_as(real) and treatments.unstyled(real) == real
+    for drawn in ("A watercolour of a lighthouse", "A town like a comic book", "A harbour, loose watercolour", "a cartoon fox in a hat", treatments.CARTOON + "a dog runs"):
+        assert treatments.stylized(drawn) and not treatments.stylized(treatments.unstyled(drawn, whole=True))
+    assert treatments.unstyled("Wide shot of the pier in watercolour style, the camera still.") == "Wide shot of the pier, the camera still."
+    assert treatments.unstyled("A watercolour painting of a boatyard in amber light.", whole=True) == "A boatyard in amber light."
+    stock = [x for n, t in treatments.TREATMENTS.items() if not t.get("styles") for k in ("places", "plots", "kinds", "shots") for row in t.get(k) or () for x in ([row] if isinstance(row, str) else row)]
+    assert len(stock) > 300 and all(treatments.unstyled(x, whole=True) == x and not treatments.stylized(x) for x in stock)

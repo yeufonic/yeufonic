@@ -627,7 +627,7 @@ def _duo(take: dict, settings: dict) -> tuple[str, ...]:
 def _film_look(settings: dict, world: dict[str, str]) -> str:
     """How a treatment's pictures look: as it says, unless a story of any world at all is set in a drawn one."""
     treatment = treatments.get(settings.get("ltx_treatment")) or {}
-    if (treatment.get("stars") or treatment.get("pair") and _stars(settings)) and not treatment.get("styles") and not treatments.drawn_as(world["place"]) and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
+    if (treatment.get("stars") or treatment.get("pair") and _stars(settings)) and not treatment.get("styles") and not treatments.drawn_as(world["place"]) and treatments.stylized(f"{world['place']}. {world['looks']}"):
         return f"In exactly the art style of this world: {world['place'].rstrip('.')}."
     return treatments.film_look(settings.get("ltx_treatment"), world["place"])
 
@@ -637,7 +637,7 @@ def _realistic(settings: dict, world: dict[str, str]) -> bool:
     treatment, film = treatments.get(settings.get("ltx_treatment")) or {}, _film_look(settings, world)
     return bool(not treatment.get("models") and re.search(r"\b(?:photograph|film still|home movie)\b", film, re.I)
                 and not re.search("not a photograph", film, re.I)
-                and not animation.STYLIZED_RE.search(f"{film} {world['place']} {world['looks']}"))
+                and not treatments.stylized(f"{film}. {world['place']}. {world['looks']}"))
 
 
 # Said of the people in a photograph: "natural skin" alone came out as smooth as a doll's.
@@ -949,6 +949,7 @@ class Film:
         stars = _stars(self.settings)
         cast = ([f"the {v} singer" for v in self.duo] or ["the singer"] if stars else []) + treatments.main_people(world["people"])
         stock = bool((treatments.get(name) or {}).get("shots"))
+        drawn = bool((treatments.get(name) or {}).get("styles")) or treatments.drawn_world(world["place"], world["looks"])
         for k, batch in enumerate(batches):
             _check(job)
             _tell(job, "Writing the scenes", k / len(batches))
@@ -974,6 +975,9 @@ class Film:
                                 self.take_id, i + 1, "one from the look's own stock" if stock else "not used", text[:120])
                     continue
                 text = treatments.turned_away(treatments.steady(text))
+                if not drawn and (plain := treatments.unstyled(text)) != text:
+                    log.warning("Video of take %s: scene %d was given an art style, which is taken out: %r", self.take_id, i + 1, text[:200])
+                    text = plain
                 if plan[i].get("cartoon"):
                     text = treatments.CARTOON + text
                 plan[i].update(shot_text=text, shot_directed=True, enhanced="",
@@ -1027,7 +1031,7 @@ class Film:
         """The picture of the main singer that a scene is drawn from.  In a drawn world, how they were drawn into it: from
         the photo they came out another drawing each time.  Dressed for the look, from there as well: their own picture
         has their own clothes."""
-        dressed = animation.STYLIZED_RE.search(film) or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")
+        dressed = treatments.stylized(film) or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")
         return animation.singer_angle_pictures(self.take_id, self.settings)[0] if dressed and animation.placed_singer(self.settings) \
             else animation.singer_picture(self.take_id, self.settings)
 
@@ -1865,7 +1869,7 @@ def _voice_to_make_up(take: dict, quick: dict) -> str:
 async def _made_up_singer(job: dict, take: dict, voice: str) -> str:
     """Words to draw a singer from where nobody is on the cover: a man or a woman, as is heard, who suits the music."""
     who = {"male": "man", "female": "woman"}[voice]
-    words = f"A {who} who sings this kind of music: {take['style']}. No instrument and no microphone."
+    words = f"A realistic photograph of a {who} who sings this kind of music: {take['style']}. No instrument and no microphone."
     helper = enricher()
     for _ in range(2 if helper else 0):
         try:
@@ -2043,7 +2047,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
         where_all, look = world["place"].rstrip("."), (treatment or {}).get("singer_look") or _film_look(settings, world)
         dressed = treatments.wear(settings.get("ltx_treatment"), world["place"], world["looks"])
         kept = KEPT_DRESSED.format(wear=dressed) if dressed else KEPT
-        redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if animation.STYLIZED_RE.search(look) else ""
+        redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if treatments.stylized(look) else ""
         wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
         if len(refs) > 1 and one:
@@ -2415,8 +2419,13 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     lead, second = duo or ("", "")
     cues = [{**c, "by": {"lead": lead, "second": second}.get(who := animation.voice_in(c["start"], c["end"], song.lines), who)} for c in cues] if duo else cues
     stars = bool(treatment) and _stars({**settings, "ltx_board": board or settings["ltx_board"]})
-    drawing = bool(treatment and singer and shown and (stars or treatment.get("styles"))) and await _is_drawing(job, take_id, shown)
     look = settings["ltx_look"]
+    drawing = bool(shown) and (not treatment or singer and bool(stars or treatment.get("styles"))) and await _is_drawing(job, take_id, shown)
+    if not treatment and shown and not drawing and look == "cover" and singer and settings["ltx_singer"]:       # this look is the cover's own world
+        cover = animation.cover_picture(take_id)
+        drawing = cover.is_file() and await _is_drawing(job, take_id, cover)
+    # Filmed, unless a picture is a drawing, the look is one or the person has asked for it
+    filmed = not drawing and not (treatment or {}).get("styles") and bool(treatment or shown) and not treatments.drawn_world(own_place, text, (board or {}).get("looks") or "")
     # a look's own place is only where an earlier version of it always was: the song takes one of a few
     places = treatments.ways(settings["ltx_treatment"] or look, "places") if own_place in ("", ((animation.LOOKS.get(look) or {}).get("board") or {}).get("place")) else []
     said = treatments.drawn_as(own_place)
@@ -2436,6 +2445,12 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     staged = llm.ON_STAGE_RE.search(told)
     told = llm.ON_STAGE_RE.sub("", told)
     on_stage = settings["ltx_on_stage"] if own_place else (settings["ltx_singer"] or "cover") if staged and shown and staged.group(1).lower() == "yes" else ""
+    if filmed:
+        said_so, first = told, next((n for n, x in enumerate(told.splitlines()) if x.strip()), 0)
+        told = "\n".join(x if re.match(r"\s*(?:singer|people)\s*:", x, re.I) else treatments.unstyled(x, whole=n == first) for n, x in enumerate(told.splitlines()))
+        if told != said_so:
+            log.warning("The story for take %s was given an art style, though the singer's picture is not a drawing: it is taken out of %r", take_id,
+                        next((x for x, y in zip(said_so.splitlines(), told.splitlines()) if x != y), "")[:240])
     base, found = animation.parse_cues(told, song.sections)
     if not found:
         log.warning("The story for take %s by %s had no sections in it: %r", take_id, writer, told[:200])

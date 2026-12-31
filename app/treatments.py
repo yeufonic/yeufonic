@@ -337,7 +337,75 @@ def one_of(options: Any, place: str) -> str:
     return options if isinstance(options, str) else options[sum((place or "").encode()) % len(options)] if options else ""
 
 
-STYLE_RE = re.compile(r"\bdrawn as (?:an? )?[^.;\n]+", re.I)
+# Not of a room with its curtains drawn as the sun goes down.
+_DRAWN_AS = r"(?<!curtain )(?<!curtains )(?<!blinds )(?<!shades )(?<!drapes )(?<!half )\bdrawn as (?!(?:the|they|he|she|it|night|evening|dusk|dawn|morning)\b)"
+STYLE_RE = re.compile(_DRAWN_AS + r"(?:an? )?[^.;\n]+", re.I)
+
+# Words that say a picture is a drawing. Only the words for that: "slipping comically" once turned a photographed kitchen
+# into a drawn one.
+STYLE_WORDS_RE = re.compile(
+    r"\b(?:illustrat(?:ed|ions?|ive)|animat(?:ion|ed (?:film|style|world|series|look))|cartoon(?:s|ish)?|"
+    r"comics?(?= (?:books?|strips?|style|art|panels?))|anime|cel[- ]shad\w*|hand[- ]drawn|graphic novels?|"
+    r"painterly|(?:oil |digital )paintings? style|watercolou?rs?|inked(?= (?:outlines?|lines?|style|illustrations?|drawings?|panels?|look|world)))\b", re.I)
+# The same words of a thing that is in the picture: a tattooed singer in a cartoon T-shirt, outside a comic book shop, had the
+# whole video taken for a drawn one.
+_A_THING_AFTER_RE = re.compile(
+    r"(?:[ -](?!(?:with|of|in|on|and|over|at|by|near|full|style)\b)[\w-]+)?[ -](?:books?|shops?|stores?|stalls?|posters?|maps?|(?:t-?)?shirts?|tees?|"
+    r"jumpers?|sweaters?|jackets?|hoodies?|ties?|socks?|prints?|patch(?:es)?|badges?|pins?|stickers?|mugs?|signs?|pages?|covers?|magazines?|"
+    r"postcards?|cards?|sleeves?|menus?|paints?|paintbox(?:es)?|sets?|pads?|paper|tins?|museums?|studios?|galler(?:y|ies)|class(?:es)?|"
+    r"exhibitions?|festivals?|artists?|painters?|characters?|murals?|labels?|notebooks?|sketchbooks?|envelopes?|clocks?|"
+    r"sky|skies|clouds?|light|sunsets?|sunrises?|haze|dusk|dawn)\b(?! (?:style|art|look|world|panels?|colours?|colors?)\b)", re.I)
+_A_THING_BEFORE_RE = re.compile(
+    r"(?:\b(?:paint|sketch|hold|read|fold|fram|hang|carr|watch|sell|open|finish|pin|buy|draw|turn|leaf|flick|tear)\w*(?: through)? "
+    r"(?:an?|the|her|his|their|some|one)(?: [\w-]+){0,2} |\b(?:framed|unfinished|half-finished|torn|wet|crumpled) )$", re.I)
+_LIKE_ONE_RE = re.compile(r"\b(?:like|as|as if (?:in|from)|(?:style|look) of|out of)(?: (?:an?|the))?(?: [\w-]+){0,3} $", re.I)
+# What a picture is said to be made with, where the words around it say it is that: "painted in oils", "as a pencil sketch"
+_ART = (r"(?:paintings?|drawings?|sketch(?:es)?|pencils?|charcoal|pastels|gouache|oils|oil paint|ink wash|pen and ink|engravings?|woodcuts?|linocuts?|"
+        r"digital art|artwork|3d render\w*)")
+_ART_RE = re.compile(rf"\b{_ART}\b", re.I)
+_STYLE_CLAUSE_RE = re.compile(
+    rf",?\s*(?:\band )?(?:{_DRAWN_AS}[^,.;\n]*|\b(?:(?:painted|rendered|illustrated|sketched|animated|depicted|presented|drawn) (?:as|in|like|with)|"
+    rf"(?:in|with) the (?:[\w-]+ )?(?:style|manner|look) of|resembling|reminiscent of|like) "
+    rf"(?:(?!\b(?:and|while|as)\b)[^,.;\n])*?(?:{STYLE_WORDS_RE.pattern}|\b{_ART}\b)[^,.;\n]*)", re.I)
+_PICTURE_OF_RE = re.compile(
+    rf"^\s*(?:(?!of\b)[\w-]+\s+){{0,4}}?(?:{STYLE_WORDS_RE.pattern}|\b{_ART}\b)(?:\s+(?:style|art|scene|world|panel|film|{_ART}))*\s+(?:of|showing|depicting)\s+", re.I)
+_STYLE_NOUN = r"(?:[ -](?:style|look|world|film|art|aesthetic|feel|quality|texture|effect|paintings?|illustrations?|drawings?|strips?|panels?|books?|outlines?|lines?))*"
+
+
+def _style_said(text: str) -> list[re.Match[str]]:
+    """The words of a text that say how the picture itself is made, and not what is in it."""
+    return [m for m in STYLE_WORDS_RE.finditer(text) if _LIKE_ONE_RE.search(text[:m.start()])
+            or not (_A_THING_AFTER_RE.match(text, m.end()) or _A_THING_BEFORE_RE.search(text[:m.start()]))]
+
+
+def stylized(text: str) -> bool:
+    """Whether these words are of a drawn or animated picture, and not of a real place with a drawing in it."""
+    return bool(_style_said(text or ""))
+
+
+def drawn_world(*said: str) -> bool:
+    """Whether a video's world is a drawn one, or may be: any word for it will do."""
+    return any(drawn_as(x) or stylized(x) or _ART_RE.search(x or "") for x in said)
+
+
+def unstyled(text: str, whole: bool = False) -> str:
+    """A description without what it says of an art style, for a video that is filmed: an LLM adds one unasked.  `whole`:
+    it is of the video's place, which may be called a painting of one.  Drawings that are in the picture stay."""
+    was = text or ""
+    now = _STYLE_CLAUSE_RE.sub("", was)
+    if whole:
+        now = _PICTURE_OF_RE.sub("", now)
+    for m in reversed(_style_said(now)):
+        end = re.compile(_STYLE_NOUN, re.I).match(now, m.end()).end()
+        before = re.sub(r",?\s*\b(?:with|in|and)(?: an?(?: [\w-]+)?)?\s*$", "", now[:m.start()], flags=re.I) if re.match(r"\s*(?:[,.;]|$)", now[end:]) else now[:m.start()]
+        rest = now[end:].lstrip() if before[-1:] in ("", " ") else now[end:]
+        if re.match(r"[^aeiou\W]", rest, re.I):
+            before = re.sub(r"\b([Aa])n $", r"\1 ", before)
+        now = before + rest
+    if now == was:
+        return was
+    now = re.sub(r"\s+([,.;])", r"\1", re.sub(r"[ \t]{2,}", " ", now)).strip(" ,;")
+    return now[:1].upper() + now[1:] if was.strip()[:1].isupper() else now
 
 
 def drawn_as(place: str) -> str:

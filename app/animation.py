@@ -1005,11 +1005,6 @@ def story_prompt(what: str, sung: bool, who: str = "") -> str:
     return f"{end} {tail} {WORLD_CONSISTENCY}".strip()
 
 
-# A still in an illustrated or animated world is asked for as one, not as a photograph.
-# Only the words for that: "slipping comically" once turned a photographed kitchen into a drawn one.
-STYLIZED_RE = re.compile(r"\b(?:illustrat(?:ed|ions?|ive)|animat(?:ion|ed (?:film|style|world|series|look))|cartoons?|"
-                         r"comics?(?= (?:books?|strips?|style|art|panels?))|anime|cel[- ]shad\w*|hand[- ]drawn|graphic novel|"
-                         r"painterly|(?:oil |digital )paintings? style|watercolou?rs?|inked)\b", re.I)
 STILL_PEOPLE = {
     "place": "There are no people in the frame.",
     "singer": "Anyone in the picture is caught in the middle of what they are doing, looking at that and not at the camera.",
@@ -1024,7 +1019,7 @@ def treatment_still_prompt(what: str, film: str) -> str:
     """The picture a treatment's scene opens on.  Its words say their own place and light: with the video's whole world
     after them every shot was drawn as that, a close-up as much as the rest."""
     what = sanitize_signage(what)
-    return " ".join(x for x in ["" if STYLIZED_RE.search(what) and not STYLIZED_RE.search(film) else film, what if what.endswith((".", "!", "?")) else what + ".",
+    return " ".join(x for x in ["" if treatments.stylized(what) and not treatments.stylized(film) else film, what if what.endswith((".", "!", "?")) else what + ".",
                                 "Nobody is looking at the camera." if PEOPLE_RE.search(what) and not LENS_RE.search(what) else "", NO_WRITING] if x)
 
 
@@ -1034,7 +1029,7 @@ def still_prompt(what: str, world: str = "", who: str = "", looks: str = "", moo
     treatment's pictures look, in place of the usual film still."""
     world, body = sanitize_signage(world), sanitize_signage(what)
     parts = ["Visual keyframe matching the exact illustration or animation art style of the shared world."
-             if STYLIZED_RE.search(f"{world} {body}") and not STYLIZED_RE.search(film) else
+             if treatments.stylized(f"{world}. {body}") and not treatments.stylized(film) else
              film or "Film still, realistic unretouched photography, natural depth of field.",
              body if body.endswith((".", "!", "?")) else body + "."]
     if world and world.lower() not in body.lower():
