@@ -184,7 +184,8 @@ def test_a_full_song_asks_first(page, app_server):
 def test_a_jam_starts_at_the_seeds_tempo(page, app_server):
     # A score's tempo line, with no tempo locked, sets where the Tempo control starts: a fast one too (#80).
     made = make_song(page, app_server, style="punk, distorted guitars, male vocal")
-    card(page, made["id"]).wait_for()
+    # The server has the score before the page does, which hears of it at its next look at the library.
+    page.wait_for_function("(id) => /^Q:/m.test((takeById(id) || {}).abc || '')", arg=made["id"])
     page.evaluate("""(id) => { var take = Object.assign({}, takeById(id), { target_bpm: null });
                               take.abc = take.abc.replace(/^Q:.*$/m, 'Q:1/4=185'); Jam.openFromTake(take); }""", made["id"])
     page.wait_for_selector("#jam-modal:not(.hidden) .jam-hist-card.is-seed")
