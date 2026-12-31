@@ -425,10 +425,26 @@
     });
   }
 
+  // The second singer's part of the step: with `spec`, them, who is then not one of the first one's pictures.  Of the two
+  // lists only theirs is open, since a picture picked in the first one's by mistake left them with none.
   function addSecond(q, spec) {
     q.two = true;
+    q.scope = 'take';
     q.second.who = 'picture';
-    q.second.singer = spec;
+    q.second.scope = secondScope();
+    if (spec) { q.second.singer = spec; q.photos = q.photos.filter(function (p) { return p !== spec; }); }
+    repaint();
+    var part = document.querySelector('[data-singer-n="1"]');
+    zoom.after = performance.now() + 400;      // a picture brought under the pointer was not pointed at
+    if (part) { part.scrollIntoView({ block: 'start' }); }
+  }
+
+  // Every portrait where this take has none of its own to pick the second singer from
+  function secondScope() {
+    var lead = A.quick ? A.quick.singer : A.settings.ltx_singer;
+    return ((A.data && A.data.uploads) || []).some(function (u) {
+      return u.take_id === A.takeId && (u.kind === 'portrait' || u.kind === 'upload' || !u.kind) && 'u:' + u.id !== lead;
+    }) ? 'take' : 'portraits';
   }
 
   function quickNow() {
@@ -437,7 +453,7 @@
       var someone = A.data.can_draw_portrait ? 'draw' : 'picture';
       A.quick = { who: fresh && who === 'cover' && A.data.cover_empty ? someone : who, singer: s.ltx_singer || '', photos: ownPhotos(s), describe: '',
         look: hasStory() ? (s.ltx_look || 'keep') : 'cover', two: Boolean(s.ltx_singer_2), voice: s.ltx_voice || '',
-        second: { who: s.ltx_singer_2 ? 'picture' : fresh ? someone : 'same', singer: s.ltx_singer_2 || '', describe: '' } };
+        second: { who: s.ltx_singer_2 ? 'picture' : fresh ? someone : 'same', singer: s.ltx_singer_2 || '', describe: '', scope: s.ltx_singer_2 ? 'take' : secondScope() } };
     }
     return A.quick;
   }
@@ -460,13 +476,13 @@
   }
 
   // The singers' pictures to pick from: this take's own, or those of every take under its name, as in the Storyboard.
-  // `lead` is the tiles before them, `tile` makes one from its spec.
-  function pictureList(chosen, lead, tile, cls) {
+  // `lead` is the tiles before them, `tile` makes one from its spec, `scope` is which of the two it lists.
+  function pictureList(chosen, lead, tile, cls, scope) {
     var all = ((A.data && A.data.uploads) || []).filter(function (u) { return u.kind === 'portrait' || u.kind === 'upload' || !u.kind; });
     var spec = function (u) { return 'u:' + u.id; };
     var mine = all.filter(function (u) { return u.take_id === A.takeId; }).map(spec);
     var rest = all.filter(function (u) { return u.take_id !== A.takeId; });
-    var every = A.picScope === 'portraits' && rest.length > 0, listed = every ? all.map(spec) : mine;
+    var every = (scope || A.picScope) === 'portraits' && rest.length > 0, listed = every ? all.map(spec) : mine;
     // the ones chosen are always there
     var missing = [].concat(chosen).filter(function (c, i, them) { return c && them.indexOf(c) === i && listed.indexOf(c) < 0 && pictureUrl(c); });
     var row = function (specs, first) { return '<div class="anim-pics' + (cls ? ' ' + cls : '') + '">' + first + specs.map(tile).join('') + '</div>'; };
@@ -509,9 +525,10 @@
           } else if (several && q.singer && q.singer !== spec && q.photos.length < maxPhotos()) {
             badge = '<button type="button" class="sb-angle-badge add" data-quick-photo="' + esc(spec) + '" title="' + esc(q.photos.length || !d.add_singer ? t('Another picture of the same singer') : t('Another picture of the same singer, or a second singer')) + '">+</button>';
           }
+          if (n && spec === quickNow().singer && quickNow().who === 'picture') { return ''; }      // they have the other lines
           return '<div class="sb-pic-wrap"><button type="button" class="anim-pic' + (on ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + on + '">' +
             '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>' + badge + '</div>';
-        }) +
+        }, '', q.scope || (two ? 'take' : '')) +
         '<input type="file" class="hidden" accept="image/*"' + (several ? ' multiple' : '') + ' data-quick-file>' +
         (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person. Best from the waist up, facing the camera.') : t('Add or pick a clear photo of a face.')) + '</p>'
           : others.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
@@ -934,6 +951,14 @@
     return A.data.is_instrumental || singers().every(function (q) { return q.who === 'picture' ? Boolean(q.singer) : q.who !== 'draw'; });
   }
 
+  // What the singer step still needs, beside its button while that is off
+  function singerNeeds() {
+    var who = singers(), at = who.map(function (q) { return q.who === 'draw' || (q.who === 'picture' && !q.singer); }).indexOf(true);
+    if (at < 0 || A.data.is_instrumental) { return ''; }
+    if (who[at].who === 'draw') { return t('Draw the singer first.'); }
+    return who.length < 2 ? t('Pick a picture of the singer.') : voiceOf(at) === 'male' ? t('Pick a picture for the male lines.') : t('Pick a picture for the female lines.');
+  }
+
   // The look the story there is was written for, while that is the one picked
   function sameLook() { var q = quickNow(); return hasStory() && (q.look === 'keep' || q.look === A.settings.ltx_look); }
 
@@ -948,7 +973,7 @@
   function guidedButtons() {
     var step = stepNow(), f = film(), ps = f.ps, time;
     var kept = f.begun || f.rec ? t('The video you have is kept.') : '';
-    if (step === 'singer') { return { main: ['go-look', t('Next: the look')], off: !singerReady() }; }
+    if (step === 'singer') { return { main: ['go-look', t('Next: the look')], off: !singerReady(), say: singerNeeds() }; }
     if (step === 'look') {      // said beside the button: under the looks it was out of sight
       return sameLook() ? { main: ['go-story', t('Next: the story')], say: storyForOne() ? t('This story was written for one singer.') : lookCast(quickNow()) } :
         { main: ['write', t('Write the story')], say: [lookCast(quickNow()), hasStory() ? t('A new look writes a new story in place of this one.') + (kept ? ' ' + kept : '') : ''].filter(Boolean).join(' ') };
@@ -1232,13 +1257,18 @@
 
   function wireQuick(body) {
     body.querySelectorAll('[data-pic-scope]').forEach(function (b) {
-      b.addEventListener('click', function () { hideZoom(); A.picScope = b.dataset.picScope; repaint(); });
+      b.addEventListener('click', function () {
+        hideZoom();
+        if (b.closest('[data-singer-n]')) { singerOf(b).scope = b.dataset.picScope; }
+        if (!duet()) { A.picScope = b.dataset.picScope; }
+        repaint();
+      });
     });
     body.querySelectorAll('[data-singer-two]').forEach(function (b) {
       b.addEventListener('click', function () {
         var q = quickNow();
-        q.two = b.dataset.singerTwo === '1';
-        if (q.two) { q.second.who = 'picture'; }
+        if (b.dataset.singerTwo === '1') { addSecond(q); return; }
+        q.two = false;
         repaint();
       });
     });
@@ -1253,11 +1283,14 @@
         var q = singerOf(b), spec = b.dataset.quickSinger, at = (q.photos || []).indexOf(spec);
         hideZoom();
         zoom.clicked = zoomKey(b);
+        var main = quickNow();
         if (at >= 0) { q.photos[at] = q.singer; } else if (spec !== q.singer && q.photos) { q.photos = []; }     // the other one first, or another person
+        if (q !== main) { main.photos = main.photos.filter(function (p) { return p !== spec; }); }
+        else if (duet() && spec === q.second.singer) { q.second.singer = q.singer; }      // the two change places
         q.singer = spec;
         repaint();
       });
-      b.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') { overPicture(b); } });
+      b.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch' && !(performance.now() < zoom.after)) { overPicture(b); } });
       b.addEventListener('pointerleave', function () { overPicture(null); });
     });
     body.querySelectorAll('[data-quick-photo]').forEach(function (b) {
@@ -1266,8 +1299,7 @@
         hideZoom();
         if (q.photos.indexOf(spec) >= 0) { togglePhoto(q, spec); repaint(); return; }
         whoIsIt(q).then(function (who) {
-          if (who === 'second') { addSecond(q, spec); } else if (who) { togglePhoto(q, spec); }
-          if (who) { repaint(); }
+          if (who === 'second') { addSecond(q, spec); } else if (who) { togglePhoto(q, spec); repaint(); }
         });
       });
     });
