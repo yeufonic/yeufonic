@@ -415,6 +415,22 @@
     if (at >= 0) { q.photos.splice(at, 1); } else if (spec !== q.singer && q.photos.length < maxPhotos()) { q.photos.push(spec); }
   }
 
+  // A picture beside the singer's own was taken for more of them, and somebody else's was blended into them.  So the first
+  // is asked about: "same", "second", or null for neither.  After it they are more of the same singer.
+  function whoIsIt(q) {
+    if (q.photos.length || !A.data.add_singer || duet()) { return Promise.resolve('same'); }
+    return ask({ title: t('Who is this?'), message: t('Another picture of the same singer, or a second singer?'), either: true,
+      confirmText: t('Second singer'), cancelText: t('Same singer') }).then(function (second) {
+      return A.quick !== q || second === null ? null : second ? 'second' : 'same';
+    });
+  }
+
+  function addSecond(q, spec) {
+    q.two = true;
+    q.second.who = 'picture';
+    q.second.singer = spec;
+  }
+
   function quickNow() {
     if (!A.quick) {
       var s = A.settings, who = savedWho(), fresh = !hasStory() && !A.answered;
@@ -482,22 +498,23 @@
     var several = !two;       // of two singers, one picture each
     var html = '<div class="art-group" data-singer-n="' + n + '"><div class="art-group-head">' + esc(head) + '</div>' + seg(n ? 'quick_who2' : 'quick_who', who, q.who);
     if (q.who === 'picture') {
-      html += pictureList(several ? [q.singer].concat(q.photos) : q.singer,
+      var others = n ? [] : q.photos;      // of the main one of two, those there are can be taken out again
+      html += pictureList([q.singer].concat(others),
         '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>',
         function (spec) {
-          var at = several ? q.photos.indexOf(spec) : -1, on = q.singer === spec || at >= 0, badge = '';
-          if (several && q.singer === spec && q.photos.length) { badge = '<span class="sb-angle-badge primary">1</span>'; }
+          var at = others.indexOf(spec), on = q.singer === spec || at >= 0, badge = '';
+          if (q.singer === spec && others.length) { badge = '<span class="sb-angle-badge primary">1</span>'; }
           else if (at >= 0) {
             badge = '<button type="button" class="sb-angle-badge companion" data-quick-photo="' + esc(spec) + '" title="' + esc(t('Companion angle {n} (click to remove)', { n: at + 2 })) + '">' + (at + 2) + '</button>';
           } else if (several && q.singer && q.singer !== spec && q.photos.length < maxPhotos()) {
-            badge = '<button type="button" class="sb-angle-badge add" data-quick-photo="' + esc(spec) + '" title="' + esc(t('Another picture of the same singer')) + '">+</button>';
+            badge = '<button type="button" class="sb-angle-badge add" data-quick-photo="' + esc(spec) + '" title="' + esc(q.photos.length || !d.add_singer ? t('Another picture of the same singer') : t('Another picture of the same singer, or a second singer')) + '">+</button>';
           }
           return '<div class="sb-pic-wrap"><button type="button" class="anim-pic' + (on ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + on + '">' +
             '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>' + badge + '</div>';
         }) +
         '<input type="file" class="hidden" accept="image/*"' + (several ? ' multiple' : '') + ' data-quick-file>' +
         (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person. Best from the waist up, facing the camera.') : t('Add or pick a clear photo of a face.')) + '</p>'
-          : several && q.photos.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
+          : others.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
     } else if (q.who === 'draw') {
       html += '<textarea class="art-textarea' + (q.describe.length > 160 ? ' tall' : '') + '" rows="2" maxlength="1500" data-quick-describe placeholder="' +
         esc(voice === 'male' ? t('A man in his thirties, short dark hair, denim jacket') : t('A woman in her thirties, short dark hair, denim jacket')) + '">' + esc(q.describe) + '</textarea>' +
@@ -651,9 +668,8 @@
     var voice = duet() ? q.voice : '';
     var second = q.who === 'nobody' ? s.ltx_singer_2 || '' : !duet() ? '' : q.second.who === 'picture' && q.second.singer !== singer ? q.second.singer : '';
     var nobody = q.who === 'nobody';
-    // with two singers, one picture of each: they are drawn into the one place from it
-    var photos = q.who === 'picture' && !duet() ? q.photos.filter(function (p) { return p !== singer; })
-      : singer === (s.ltx_singer || '') ? ownPhotos(s) : [];
+    var photos = (q.who === 'picture' ? q.photos : singer === (s.ltx_singer || '') ? ownPhotos(s) : [])
+      .filter(function (p) { return p !== singer && p !== second; });
     var same = photos.join() === ownPhotos(s).join();
     if (singer === (s.ltx_singer || '') && same && second === (s.ltx_singer_2 || '') && voice === (s.ltx_voice || '') && nobody === (s.ltx_cutaways === 'all')) { return; }
     if (singer !== (s.ltx_singer || '')) {
@@ -663,7 +679,7 @@
     }
     if (!same) {
       s.ltx_singer_photos = photos;
-      s.ltx_singer_angles = photos.slice();
+      s.ltx_singer_angles = second && !s.ltx_treatment ? [] : photos.slice();      // two singers with no look are drawn into one place
       s.ltx_angles_for = '';
     }
     s.ltx_voice = voice;
@@ -921,17 +937,28 @@
   // The look the story there is was written for, while that is the one picked
   function sameLook() { var q = quickNow(); return hasStory() && (q.look === 'keep' || q.look === A.settings.ltx_look); }
 
+  // The story there is was written for one singer, by a look whose story is about its singers when there are two
+  function storyForOne() {
+    var s = A.settings, cast = (A.data.look_cast || {})[s.ltx_look];
+    return Boolean((cast === 'pair' || cast === 'singer') && s.ltx_singer_2 && duet() && savedWho() !== 'nobody' && hasStory() &&
+      !s.ltx_told_two && !/\b(?:fe)?male singer\b/i.test(s.ltx_prompt));
+  }
+
   // The step's buttons: { say, main: [act, text], side: [act, text] }
   function guidedButtons() {
     var step = stepNow(), f = film(), ps = f.ps, time;
     var kept = f.begun || f.rec ? t('The video you have is kept.') : '';
     if (step === 'singer') { return { main: ['go-look', t('Next: the look')], off: !singerReady() }; }
     if (step === 'look') {      // said beside the button: under the looks it was out of sight
-      return sameLook() ? { main: ['go-story', t('Next: the story')], say: lookCast(quickNow()) } :
+      return sameLook() ? { main: ['go-story', t('Next: the story')], say: storyForOne() ? t('This story was written for one singer.') : lookCast(quickNow()) } :
         { main: ['write', t('Write the story')], say: [lookCast(quickNow()), hasStory() ? t('A new look writes a new story in place of this one.') + (kept ? ' ' + kept : '') : ''].filter(Boolean).join(' ') };
     }
     if (step === 'story') {
       var side = A.settings.ltx_look ? ['write', t('Write another')] : null;
+      if (storyForOne()) {
+        return { main: side, side: f.ready && !f.old ? ['go-scenes', t('Next: the scenes')] : ['draw', t('Draw the scenes')],
+          say: t('This story was written for one singer. Write another to have both of them in it.') + (kept ? ' ' + kept : '') };
+      }
       return f.ready && !f.old ? { main: ['go-scenes', t('Next: the scenes')], side: side } :
         { main: ['draw', t('Draw the scenes')], side: side, say: kept };
     }
@@ -1234,7 +1261,15 @@
       b.addEventListener('pointerleave', function () { overPicture(null); });
     });
     body.querySelectorAll('[data-quick-photo]').forEach(function (b) {
-      b.addEventListener('click', function () { hideZoom(); togglePhoto(singerOf(b), b.dataset.quickPhoto); repaint(); });
+      b.addEventListener('click', function () {
+        var q = singerOf(b), spec = b.dataset.quickPhoto;
+        hideZoom();
+        if (q.photos.indexOf(spec) >= 0) { togglePhoto(q, spec); repaint(); return; }
+        whoIsIt(q).then(function (who) {
+          if (who === 'second') { addSecond(q, spec); } else if (who) { togglePhoto(q, spec); }
+          if (who) { repaint(); }
+        });
+      });
     });
     // painted without the picture that was under the pointer, or scrolled from under it: nothing says it was left
     if (zoom.over.indexOf('pic:') === 0 && !document.querySelector(SINGER_PIC)) { hideZoom(); }
@@ -1255,12 +1290,18 @@
       file.closest('[data-singer-n]').querySelector('[data-quick-add]').addEventListener('click', function () { if (!A.uploading) { file.click(); } });
       file.addEventListener('change', function () {
         var all = Array.prototype.slice.call(file.files || []), several = file.multiple;
-        // added one after another they are of the one singer too: the first of them stays the main picture
-        addPhotos(several ? all : all.slice(0, 1), function (spec) {
-          if (several && q.singer && (q.added || []).indexOf(q.singer) >= 0) {
-            if (q.photos.indexOf(spec) < 0) { togglePhoto(q, spec); }
-          } else { q.singer = spec; if (q.photos) { q.photos = []; } }
-          q.added = (q.added || []).concat(spec);
+        // the first one added stays the main picture.  Picked together they are all of the singer; one added after it is asked about
+        var more = function () { return several && q.singer && (q.added || []).indexOf(q.singer) >= 0; };
+        (all.length === 1 && more() ? whoIsIt(q) : Promise.resolve('same')).then(function (who) {
+          file.value = '';
+          if (!who) { return; }
+          addPhotos(several ? all : all.slice(0, 1), function (spec) {
+            if (who === 'second') { addSecond(q, spec); return; }
+            if (more()) {
+              if (q.photos.indexOf(spec) < 0) { togglePhoto(q, spec); }
+            } else { q.singer = spec; if (q.photos) { q.photos = []; } }
+            q.added = (q.added || []).concat(spec);
+          });
         });
       });
     });

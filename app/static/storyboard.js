@@ -995,6 +995,17 @@
     });
   }
 
+  // Whether the first picture added beside the singer's is of them too, as in Guided (animate.js, whoIsIt)
+  function whoIsIt(ref, s) {
+    var up = ((B.ctx.data && B.ctx.data.uploads) || []).filter(function (u) { return 'u:' + u.id === ref; })[0];
+    if ((up && up.kind === 'angle') || (s.ltx_singer_photos || []).length || s.ltx_singer_2 || !(marked() || B.ctx.data.add_singer) ||
+        typeof window.confirmModal !== 'function') { return Promise.resolve('same'); }
+    return window.confirmModal({ title: t('Who is this?'), message: t('Another picture of the same singer, or a second singer?'), either: true,
+      confirmText: t('Second singer'), cancelText: t('Same singer') }).then(function (second) {
+      return settings() !== s || second === null ? null : second ? 'second' : 'same';
+    });
+  }
+
   // Two singers: where the lyrics mark lines for each, or a second one was added to a song that does not say (animate.js)
   function marked() { return Boolean((B.ctx.data.voices || [])[1]); }
   function hasTwo() {
@@ -1009,7 +1020,7 @@
   // pictures; those are back when there is one singer again.
   function setSecond(ref, s) {
     s.ltx_singer_2 = ref;
-    if (!ref) { s.ltx_voice = ''; }
+    if (!ref) { s.ltx_voice = ''; } else { toggleAngle(ref, s, false); }      // not one of the main one's any more
     if (!s.ltx_treatment) { s.ltx_singer_angles = ref ? [] : (s.ltx_singer_photos || []).slice(); }
     return false;
   }
@@ -1112,10 +1123,14 @@
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         hidePicZoom();
-        var ref = btn.dataset.sbAngleToggle || '';
-        toggleAngle(ref, s, (s.ltx_singer_angles || []).indexOf(ref) < 0);
-        changed(false);
-        paint();
+        var ref = btn.dataset.sbAngleToggle || '', on = (s.ltx_singer_angles || []).indexOf(ref) < 0;
+        (on ? whoIsIt(ref, s) : Promise.resolve('same')).then(function (who) {
+          if (!who) { return; }
+          if (who === 'second') { B.two = true; changed(setSecond(ref, s)); toTab(1); return; }
+          toggleAngle(ref, s, on);
+          changed(false);
+          paint();
+        });
       });
     });
     body.querySelectorAll('[data-sb-pic-scope]').forEach(function (group) {
@@ -1562,6 +1577,7 @@
         if (r.director_cuts && Object.keys(r.director_cuts).length) { s.ltx_director_cuts = r.director_cuts; }
         if (typeof r.on_stage === 'string') { s.ltx_on_stage = r.on_stage; }
         if (typeof r.film === 'string') { s.ltx_film = r.film; }
+        s.ltx_told_two = Boolean(s.ltx_singer_2);
         B.infoMsg = t('The story is written. Change any of it below.');
         s.ltx_hand = false;
         return true;

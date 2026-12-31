@@ -1900,6 +1900,32 @@ def test_a_second_singer_makes_a_duet_of_lyrics_that_mark_nobody():
     assert "by" not in animation.with_voices(lines(), PLAIN)[0]
 
 
+def test_the_second_singer_is_not_one_of_the_first_ones_pictures():
+    """Picked as another picture of the singer and then as the second one, they were blended into the first."""
+    man, woman, side = "u:deadbeef01234567", "u:deadbeef01234568", "u:deadbeef01234569"
+    kept = animation.clean_settings({"ltx_singer": man, "ltx_singer_2": woman, "ltx_singer_photos": [woman, side], "ltx_singer_angles": [side, woman]})
+    assert kept["ltx_singer_photos"] == kept["ltx_singer_angles"] == [side] and kept["ltx_singer_2"] == woman
+    alone = animation.clean_settings({"ltx_singer": man, "ltx_singer_photos": [woman, side], "ltx_singer_angles": [side, woman]})
+    assert alone["ltx_singer_photos"] == [woman, side] and alone["ltx_singer_angles"] == [side, woman]
+
+
+@pytest.mark.parametrize("two", [False, True])
+def test_a_story_says_whether_it_was_written_for_two_singers(client, engine, unmarked, monkeypatch, two):
+    """So the page can say when a second singer was added after it; and that alone does not make a video out of date."""
+    async def told(*_, **__):
+        return {"fill": {"place": "A quay", "people": "", "singer": "", "sections": {}}, "director_cuts": {}, "on_stage": "", "film": ""}
+    monkeypatch.setattr(video, "write_storyline", told)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
+    r = client.post(f"/api/takes/{unmarked['id']}/animation/quick", json={"who": "picture", "singer": man, "singer_2": woman if two else "",
+                                                                         "voice": "", "look": "love", "format": "square", "stop_at": "story"})
+    assert r.status_code == 200, r.text
+    asyncio.run(video.jobs.run_animation(r.json()["job"]["id"]))
+    now = animation.load_settings(unmarked["id"])
+    assert now["ltx_told_two"] is two and now["ltx_board"]["place"] == "A quay"
+    assert animation.out_of_date({"settings": {**now, "ltx_told_two": not two}}, now) == {"stale": False, "new_story": False}
+
+
 def test_two_singers_of_a_song_that_marks_nobody_sing_what_is_heard(client, engine, unmarked, monkeypatch):
     """The voice is separated before the story is written, which is told who sings each part."""
     listened, told = [], []

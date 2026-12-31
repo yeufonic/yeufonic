@@ -1988,6 +1988,7 @@ async def _quick_start(job: dict, take: dict) -> None:
                 board["looks"] = fill["singer"]
             board["sections"] = {c: {"text": fill["sections"].get(c, ""), "camera": "auto", "new": False} for c in cues}
             settings["ltx_director_cuts"], settings["ltx_on_stage"], settings["ltx_film"] = told["director_cuts"], told["on_stage"], told["film"]
+            settings["ltx_told_two"] = bool(settings["ltx_singer_2"])
         except LookupError:
             if looks_own():
                 _notice(job, "No story was written: that needs the Lyric drafts model or an external LLM. The scenes are the look's own.")

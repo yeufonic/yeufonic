@@ -93,6 +93,8 @@ DEFAULTS: dict[str, Any] = {
     "ltx_treatment": "",
     # The look the story was written for (LOOKS), "" where it was not written from one.
     "ltx_look": "",
+    # Whether the story was written when there were two singers to put in it.
+    "ltx_told_two": False,
     # Optional per-section world-consistent keyframe pictures: {"intro": "u:<id>", "chorus 1": "cover", ...}.
     "ltx_section_pics": {},
     # The storyboard's choices (the Storyboard window), which write ltx_prompt; ltx_hand: the text was edited by hand
@@ -197,13 +199,15 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     angles: list[str] = []
     for item in raw_angles:
         ref = clean_picture(item)
-        if ref and ref != out["ltx_singer"] and ref not in angles and len(angles) < MAX_ANGLES:
+        if ref and ref not in (out["ltx_singer"], out["ltx_singer_2"], *angles) and len(angles) < MAX_ANGLES:
             angles.append(ref)
     out["ltx_singer_angles"] = angles
     raw_photos = raw.get("ltx_singer_photos") if isinstance(raw.get("ltx_singer_photos"), list) else []
-    out["ltx_singer_photos"] = list(dict.fromkeys(p for p in map(clean_picture, raw_photos) if p and p != out["ltx_singer"]))[:MAX_PHOTOS]
+    # nor the second singer's: the main one would be drawn from the two of them
+    out["ltx_singer_photos"] = list(dict.fromkeys(p for p in map(clean_picture, raw_photos) if p and p not in (out["ltx_singer"], out["ltx_singer_2"])))[:MAX_PHOTOS]
     out["ltx_treatment"] = raw.get("ltx_treatment") if treatments.get(raw.get("ltx_treatment")) else ""
     out["ltx_look"] = raw.get("ltx_look") if raw.get("ltx_look") in LOOKS else ""
+    out["ltx_told_two"] = raw.get("ltx_told_two") is True
     views = raw.get("ltx_singer_views") if isinstance(raw.get("ltx_singer_views"), dict) else {}
     out["ltx_singer_views"] = {k: v for k, v in views.items() if v in SINGER_VIEWS and (k == "cover" or clean_picture(k) == k)}
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
@@ -2379,7 +2383,7 @@ def render_name(fmt: str, length: str) -> str:
 def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
     """The settings a video's shots are made from: its quality (an upgrade changes it), its grain (put on when they are
     joined) and how the storyline came to be written do not make it out of date."""
-    apart = {"ltx_quality", "ltx_grain", "ltx_hand", "ltx_board", "ltx_look"}
+    apart = {"ltx_quality", "ltx_grain", "ltx_hand", "ltx_board", "ltx_look", "ltx_told_two"}
     return {k: v for k, v in clean_settings(settings).items() if k not in apart}
 
 

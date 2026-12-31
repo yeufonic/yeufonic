@@ -205,7 +205,7 @@
         }
       } },
     'confirm-modal': { tier: 'modal', headSel: '.modal-head', minW: 320, minH: 150, autoHeight: true, resizable: false,
-      closeFn: function () { if (typeof window.closeConfirmModal === 'function') { window.closeConfirmModal(false); } } },
+      closeFn: function () { if (typeof window.closeConfirmModal === 'function') { window.closeConfirmModal(null); } } },
     'sung-modal': { tier: 'modal', headSel: '.modal-head', minW: 340, minH: 160, autoHeight: true, resizable: false,
       closeFn: function () { if (typeof window.closeSungWarning === 'function') { window.closeSungWarning(); } } },
     'update-modal': { tier: 'modal', headSel: '.modal-head', minW: 360, minH: 180, autoHeight: true, resizable: false,

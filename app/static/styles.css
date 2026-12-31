@@ -12185,6 +12185,7 @@ html[dir="rtl"] .structure-reset {
   margin-right: 0;
   margin-left: auto;
 }
+.confirm-actions.either > button { flex: 1 1 0; }
 html[dir="rtl"] .structure-reset { margin-right: 10px; }
 html[dir="rtl"] .info-tip { margin-left: 0; margin-right: 5px; }
 html[dir="rtl"] .harmony-picked { margin-left: 0; margin-right: 8px; }

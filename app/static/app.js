@@ -3976,6 +3976,7 @@ function backdropClick(event, backdrop) {
 var CONFIRM_RESOLVE = null;
 var CONFIRM_PREV_FOCUS = null;
 var CONFIRM_IS_INPUT = false;
+var CONFIRM_EITHER = false;      // both buttons are answers (`either`): closed without one, it answers null
 
 function closeConfirmModal(result) {
   var modal = $('confirm-modal');
@@ -3988,9 +3989,10 @@ function closeConfirmModal(result) {
     if (CONFIRM_IS_INPUT) {
       resolve(result ? (inputEl ? inputEl.value.trim() : '') : null);
     } else {
-      resolve(Boolean(result));
+      resolve(CONFIRM_EITHER && result == null ? null : Boolean(result));
     }
     CONFIRM_IS_INPUT = false;
+    CONFIRM_EITHER = false;
   }
   if (CONFIRM_PREV_FOCUS && typeof CONFIRM_PREV_FOCUS.focus === 'function') {
     try { CONFIRM_PREV_FOCUS.focus(); } catch (e) {}
@@ -4031,8 +4033,9 @@ function confirmModal(options) {
   if (danger) {
     okBtn.className = 'primary danger';
   } else {
-    okBtn.className = 'primary';
+    okBtn.className = options.either ? 'ghost' : 'primary';
   }
+  okBtn.parentNode.classList.toggle('either', Boolean(options.either));      // two answers alike, neither of them the usual one
 
   if (inputEl) {
     if (isInput) {
@@ -4046,10 +4049,11 @@ function confirmModal(options) {
   }
 
   if (CONFIRM_RESOLVE) {
-    CONFIRM_RESOLVE(isInput ? null : false);
+    CONFIRM_RESOLVE(isInput || CONFIRM_EITHER ? null : false);
   }
 
   CONFIRM_IS_INPUT = isInput;
+  CONFIRM_EITHER = Boolean(options.either);
   CONFIRM_PREV_FOCUS = document.activeElement;
 
   return new Promise(function (resolve) {
@@ -21423,7 +21427,7 @@ function wire() {
     $('confirm-ok').addEventListener('click', function () { closeConfirmModal(true); });
     $('confirm-cancel').addEventListener('click', function () { closeConfirmModal(false); });
     if ($('confirm-close')) {
-      $('confirm-close').addEventListener('click', function () { closeConfirmModal(false); });
+      $('confirm-close').addEventListener('click', function () { closeConfirmModal(null); });
     }
     if ($('confirm-input')) {
       $('confirm-input').addEventListener('keydown', function (event) {
@@ -21434,7 +21438,7 @@ function wire() {
       });
     }
     $('confirm-modal').addEventListener('click', function (event) {
-      if (backdropClick(event, $('confirm-modal'))) { closeConfirmModal(false); }
+      if (backdropClick(event, $('confirm-modal'))) { closeConfirmModal(null); }
     });
   }
   if ($('llm-alert-modal')) {
@@ -21466,7 +21470,7 @@ function wire() {
   }
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && $('llm-alert-modal') && !$('llm-alert-modal').classList.contains('hidden')) { handleLLMSessionAction('dismiss'); return; }
-    if (event.key === 'Escape' && $('confirm-modal') && !$('confirm-modal').classList.contains('hidden')) { closeConfirmModal(false); return; }
+    if (event.key === 'Escape' && $('confirm-modal') && !$('confirm-modal').classList.contains('hidden')) { closeConfirmModal(null); return; }
     if (event.key === 'Tab' && $('confirm-modal') && !$('confirm-modal').classList.contains('hidden')) {
       var focusable = $('confirm-modal').querySelectorAll('button:not([disabled]), input:not([disabled]):not(.hidden)');
       if (focusable.length) {
