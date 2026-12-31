@@ -1507,7 +1507,7 @@ Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até vo
 ### Escolher o cantor {#choosing-the-singer}
 
 - **Uma foto** funciona melhor se for nítida e bem iluminada, com uma só pessoa de frente para a câmera. Adicione uma
-  com **+** ou escolha uma que você já usou.
+  com **+** ou escolha uma que você já usou. **Todos os retratos** mostra as dos seus outros takes.
 - **Várias fotos da mesma pessoa** ajudam o cantor a parecer certo de todos os lados. Adicione até dez: com uma
   escolhida, clique no pequeno **+** de cada uma das outras. Inclua uma que mostre bem o rosto de frente. Da cintura para
   cima funciona melhor.

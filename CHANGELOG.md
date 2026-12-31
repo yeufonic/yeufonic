@@ -42,6 +42,7 @@ cannot creep back in.
 - **Music videos: a take can have as many as you like.** Making another of the same shape no longer replaces the one you have. The Video tab lists them all, to play, download or delete, and **Use this** chooses which one the card, the Visualizer and **Save** use. You can also remove only a video's shots to free space. Before, the oldest was dropped after three, and a video whose shots had been cleared in Storage was replaced for good.
 - **Storage lists your music videos.** Every video of every take is there with its size, to remove many at once, whole or only their shots. A finished video is only removed when you remove it.
 - **Up to ten photos of the singer.** Add several photos of the same person and the video uses all of them, so the singer looks right from more sides. With a photo that faces the camera, fewer pictures of the singer have to be drawn first.
+- **Choosing the singer shows this take's pictures first.** Guided mixed in recent ones from other takes. **All portraits** now shows those, under the name of their take, as in the Storyboard.
 - **Fewer strangers in place of the singer.** Shots could show somebody else when a photo did not show the face clearly, in the dark scenes of a concert, or in a reflection.
 - **The Live look is filmed in twelve different ways,** so that one concert video does not follow the same pattern as the next.
 - **Guided no longer stops at an empty Story step** after a look at the Storyboard in **Full control**.

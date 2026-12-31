@@ -1517,7 +1517,7 @@ dieses Schritts drückst.
 ### Den Sänger wählen {#choosing-the-singer}
 
 - **Ein Foto** klappt am besten, wenn es scharf und gut beleuchtet ist und eine Person in die Kamera schaut. Füge eins
-  mit **+** hinzu oder nimm eins, das du schon benutzt hast.
+  mit **+** hinzu oder nimm eins, das du schon benutzt hast. **Alle Porträts** zeigt die deiner anderen Takes.
 - **Mehrere Fotos derselben Person** helfen, dass der Sänger von jeder Seite richtig aussieht. Füge bis zu zehn hinzu:
   Wenn eins gewählt ist, klicke bei jedem weiteren auf das kleine **+**. Eins davon sollte das Gesicht deutlich von vorn
   zeigen. Am besten ab der Taille aufwärts.

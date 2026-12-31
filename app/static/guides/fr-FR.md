@@ -1520,7 +1520,7 @@ sur le bouton de cette étape.
 ### Choisir le chanteur {#choosing-the-singer}
 
 - **Une photo** marche mieux si elle est nette et bien éclairée, avec une seule personne face à l’appareil. Ajoutez-en
-  une avec **+**, ou reprenez-en une que vous avez déjà utilisée.
+  une avec **+**, ou reprenez-en une que vous avez déjà utilisée. **Tous les portraits** montre celles de vos autres prises.
 - **Plusieurs photos de la même personne** aident le chanteur à être ressemblant sous tous les angles. Ajoutez-en
   jusqu’à dix : une fois la première choisie, cliquez sur le petit **+** de chacune des autres. Prévoyez-en une qui
   montre clairement le visage de face. À partir de la taille, c’est l’idéal.

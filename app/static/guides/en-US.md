@@ -1668,7 +1668,7 @@ To go back a step, click its name at the top. Going back changes nothing until y
 ### Choosing the singer {#choosing-the-singer}
 
 - **A photo** works best when it is clear and well lit, with one person facing the camera. Add one with **+**, or pick
-  one you have used before.
+  one you have used before. **All portraits** has those of your other takes.
 - **Several photos of the same person** help the singer look right from every side. Add up to ten: with one chosen,
   press the small **+** on each of the others. Include one that shows the face clearly from the front. From the waist up
   works best.

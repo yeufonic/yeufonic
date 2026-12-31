@@ -1515,7 +1515,7 @@ drukt.
 ### De zanger kiezen {#choosing-the-singer}
 
 - **Een foto** werkt het best als hij scherp en goed belicht is, met één persoon die in de camera kijkt. Voeg er een
-  toe met **+**, of kies er een die je al eerder gebruikte.
+  toe met **+**, of kies er een die je al eerder gebruikte. **Alle portretten** toont die van je andere takes.
 - **Meer foto's van dezelfde persoon** helpen de zanger er van elke kant goed uit te laten zien. Voeg er tot tien toe:
   met één gekozen klik je bij elke volgende op de kleine **+**. Zorg dat er een bij is die het gezicht duidelijk van
   voren toont. Vanaf de taille werkt het best.

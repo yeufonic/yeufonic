@@ -1512,7 +1512,7 @@ pulsante di quel passo.
 ### Scegliere il cantante {#choosing-the-singer}
 
 - **Una foto** funziona meglio se è nitida e ben illuminata, con una sola persona rivolta verso l'obiettivo.
-  Aggiungine una con **+**, o scegline una che hai già usato.
+  Aggiungine una con **+**, o scegline una che hai già usato. **Tutti i ritratti** mostra quelle degli altri tuoi take.
 - **Più foto della stessa persona** aiutano il cantante a sembrare sé stesso da ogni lato. Aggiungine fino a dieci: con
   una scelta, premi il piccolo **+** su ognuna delle altre. Includine una che mostri bene il volto di fronte. Dalla vita
   in su è l'ideale.

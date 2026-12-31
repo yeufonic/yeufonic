@@ -121,6 +121,7 @@
       A.playingVersion = null;
       A.scenes = null;
       A.quick = null;
+      A.picScope = 'take';
       A.step = null;
       A.answered = false;
       A.mine = false;
@@ -430,15 +431,32 @@
     return '/api/takes/' + encodeURIComponent(A.takeId) + '/art/history/' + encodeURIComponent(spec) + '.png';
   }
 
-  function portraits(chosen) {
+  // The singers' pictures to pick from: this take's own, or those of every take under its name, as in the Storyboard.
+  // `lead` is the tiles before them, `tile` makes one from its spec.
+  function pictureList(chosen, lead, tile, cls) {
     var all = ((A.data && A.data.uploads) || []).filter(function (u) { return u.kind === 'portrait' || u.kind === 'upload' || !u.kind; });
-    var mine = all.filter(function (u) { return u.take_id === A.takeId; });
+    var spec = function (u) { return 'u:' + u.id; };
+    var mine = all.filter(function (u) { return u.take_id === A.takeId; }).map(spec);
     var rest = all.filter(function (u) { return u.take_id !== A.takeId; });
-    var list = mine.concat(rest).map(function (u) { return 'u:' + u.id; });
-    var shown = list.slice(0, 11);
-    // the ones chosen are always there, and stay where they are when they are clicked
-    var missing = [].concat(chosen).filter(function (c, i, them) { return c && them.indexOf(c) === i && shown.indexOf(c) < 0 && pictureUrl(c); });
-    return missing.concat(shown.slice(0, 11 - missing.length));
+    var every = A.picScope === 'portraits' && rest.length > 0, listed = every ? all.map(spec) : mine;
+    // the ones chosen are always there
+    var missing = [].concat(chosen).filter(function (c, i, them) { return c && them.indexOf(c) === i && listed.indexOf(c) < 0 && pictureUrl(c); });
+    var row = function (specs, first) { return '<div class="anim-pics' + (cls ? ' ' + cls : '') + '">' + first + specs.map(tile).join('') + '</div>'; };
+    var pill = function (v, label) {
+      return '<button type="button" class="sb-scope-pill' + ((v === 'portraits') === every ? ' on' : '') + '" data-pic-scope="' + v + '" aria-pressed="' + ((v === 'portraits') === every) + '">' + esc(label) + '</button>';
+    };
+    var html = rest.length ? '<div class="sb-scope-pills anim-pic-scope">' + pill('take', t('This take')) + pill('portraits', t('All portraits ({n})', { n: all.length })) + '</div>' : '';
+    if (!every) { return html + row(missing.concat(mine), lead); }
+    var groups = [], byTake = {};
+    rest.forEach(function (u) {
+      var key = u.take_id || '';
+      if (!byTake[key]) { groups.push(byTake[key] = { label: key ? u.take_title || t('Other take') : t('Shared'), specs: [] }); }
+      byTake[key].specs.push(spec(u));
+    });
+    if (byTake['']) { groups.push(groups.splice(groups.indexOf(byTake['']), 1)[0]); }
+    return html + '<div class="sb-pic-groups">' + [{ label: t('This take'), specs: missing.concat(mine) }].concat(groups).map(function (g, i) {
+      return '<div class="sb-pic-group"><div class="sb-pic-group-label">' + esc(g.label) + '</div>' + row(g.specs, i ? '' : lead) + '</div>';
+    }).join('') + '</div>';
   }
 
   function renderSinger() { return singers().map(renderOneSinger).join(''); }
@@ -452,9 +470,9 @@
     var several = !two;       // of two singers, one picture each
     var html = '<div class="art-group" data-singer-n="' + n + '"><div class="art-group-head">' + esc(head) + '</div>' + seg(n ? 'quick_who2' : 'quick_who', who, q.who);
     if (q.who === 'picture') {
-      html += '<div class="anim-pics">' +
-        '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
-        portraits(several ? [q.singer].concat(q.photos) : q.singer).map(function (spec) {
+      html += pictureList(several ? [q.singer].concat(q.photos) : q.singer,
+        '<button type="button" class="anim-pic sb-pic-add" data-quick-add title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>',
+        function (spec) {
           var at = several ? q.photos.indexOf(spec) : -1, on = q.singer === spec || at >= 0, badge = '';
           if (several && q.singer === spec && q.photos.length) { badge = '<span class="sb-angle-badge primary">1</span>'; }
           else if (at >= 0) {
@@ -464,7 +482,7 @@
           }
           return '<div class="sb-pic-wrap"><button type="button" class="anim-pic' + (on ? ' on' : '') + '" data-quick-singer="' + esc(spec) + '" aria-pressed="' + on + '">' +
             '<img src="' + esc(pictureUrl(spec)) + '" alt="" loading="lazy"></button>' + badge + '</div>';
-        }).join('') + '</div>' +
+        }) +
         '<input type="file" class="hidden" accept="image/*"' + (several ? ' multiple' : '') + ' data-quick-file>' +
         (!q.singer ? '<p class="art-hint">' + esc(several ? t('Add a clear photo of a face, or several of the same person. Best from the waist up, facing the camera.') : t('Add or pick a clear photo of a face.')) + '</p>'
           : several && q.photos.length ? '<p class="art-hint">' + esc(q.photos.length < maxPhotos() ? t('{n} pictures of the singer.', { n: q.photos.length + 1 }) : t('{n} pictures at most.', { n: maxPhotos() + 1 })) + '</p>' : '');
@@ -1156,6 +1174,9 @@
   }
 
   function wireQuick(body) {
+    body.querySelectorAll('[data-pic-scope]').forEach(function (b) {
+      b.addEventListener('click', function () { hideZoom(); A.picScope = b.dataset.picScope; repaint(); });
+    });
     body.querySelectorAll('[data-quick-look]').forEach(function (b) {
       b.addEventListener('click', function () { quickNow().look = b.dataset.quickLook; repaint(); });
     });
@@ -1677,14 +1698,14 @@
   // Someone else to sing: their picture, for this shot, and then for all of the singer's if that is wanted
   function castPanel(ps, sp, act) {
     var spec = singerFor(ps.name, sp), more = !A.uploading && othersToRecast(ps, sp.index).length;
-    return '<div class="anim-pics anim-recast">' +
+    return pictureList([spec].concat(ps.parts.map(function (p) { return p.sings; })),
         '<button type="button" class="anim-pic sb-pic-add" data-shot-act="recast-add" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" title="' + esc(t('Add a photo')) + '" aria-label="' + esc(t('Add a photo')) + '">' + (A.uploading ? '…' : '+') + '</button>' +
         (ps.pair ? '<button type="button" class="anim-pic anim-pic-pair' + (spec === 'both' ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="both"' +
-          ' aria-pressed="' + (spec === 'both') + '" title="' + esc(t('Both singers together')) + '" aria-label="' + esc(t('Both singers together')) + '">' + pairOf(ps) + '</button>' : '') +
-        portraits([spec].concat(ps.parts.map(function (p) { return p.sings; }))).map(function (s) {
+          ' aria-pressed="' + (spec === 'both') + '" title="' + esc(t('Both singers together')) + '" aria-label="' + esc(t('Both singers together')) + '">' + pairOf(ps) + '</button>' : ''),
+        function (s) {
           return '<button type="button" class="anim-pic' + (spec === s ? ' on' : '') + '" data-shot-act="recast-pic" data-name="' + esc(ps.name) + '" data-index="' + sp.index + '" data-spec="' + esc(s) + '" aria-pressed="' + (spec === s) + '">' +
             '<img src="' + esc(pictureUrl(s)) + '" alt="" loading="lazy"></button>';
-        }).join('') + '</div>' +
+        }, 'anim-recast') +
       (more ? '<div class="anim-story-row">' + act('recast-all', t('Use for all the singer\'s shots')) + '</div>' : '') +
       (spec && spec !== 'cover' ? '' : '<p class="art-hint">' + esc(t('Add or pick a clear photo of a face.')) + '</p>');
   }
@@ -1791,6 +1812,8 @@
         var btn = e.target.closest('[data-shot-act]');
         if (btn && btn.matches(SINGER_PIC)) { hideZoom(); zoom.clicked = zoomKey(btn); }
         if (btn) { shotAct(btn, dock, stage); return; }
+        var scope = e.target.closest('[data-pic-scope]');
+        if (scope) { hideZoom(); A.picScope = scope.dataset.picScope; A.shotsSig = ''; repaint(); return; }
         var card = e.target.closest('[data-shot-idx]');
         if (card) { hideZoom(); zoom.clicked = zoomKey(card); }
         var ps = card && A.data && A.data.parts && A.data.parts[card.dataset.name];
