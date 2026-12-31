@@ -33,7 +33,8 @@ def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SOURCES_DIR", tmp_path / "sources")
     monkeypatch.setattr(config, "WORK_DIR", tmp_path / "tmp")
     monkeypatch.setattr(config, "CORPUS_INBOX", tmp_path / "corpus")
-    from app import db, llm
+    from app import animation, db, llm
+    animation.JOBS.clear()              # a video one test left being made would hold up the next one's Storage
     db._settings_cache.clear()
     llm.reset_session_state()
     db.migrate()
