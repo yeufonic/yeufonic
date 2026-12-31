@@ -11981,7 +11981,7 @@ body.artwork-open #settings-modal { z-index: 68; }
 @media (max-width: 960px) {
   .artwork-shell { height: 100%; }
   .art-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: max-content minmax(480px, 1fr);
     overflow-y: auto;
   }
@@ -12480,12 +12480,25 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-clip-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .anim-clip-start { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .anim-clip-start input { width: 76px; }
-.anim-video { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--line); }
-.anim-video:first-of-type { border-top: 0; }
-.anim-video.playing .anim-video-name { color: var(--accent-a); }
-.anim-video-name { justify-self: start; max-width: 100%; text-align: left; font-weight: 600; }
-.anim-video-meta { grid-column: 1; font-size: 11.5px; color: var(--muted); }
-.anim-video-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 2px; }
+.anim-videos { container-type: inline-size; }
+.anim-video { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.anim-video:first-child { border-top: 0; padding-top: 2px; }
+.anim-video:last-child { padding-bottom: 0; }
+.anim-video-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.anim-video-name { font-size: 13px; font-weight: 600; text-align: left; }
+/* its name plays it: a line of its own in the list, not one more pill among the buttons */
+.artwork-shell button.anim-video-name { gap: 7px; padding: 0; border: 0; border-radius: 4px; background: none; font-size: 13px; }
+button.anim-video-name::before { content: "\25B6\FE0E"; font-size: 9px; color: var(--muted); }
+button.anim-video-name:hover::before, .anim-video.playing button.anim-video-name::before { color: var(--accent-a); }
+.anim-video.playing .anim-video-name, .artwork-shell .anim-video.playing button.anim-video-name { color: var(--accent-a); }
+.anim-video-meta { font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+.artwork-shell .anim-video-meta .link { font-size: 11px; padding: 0 8px; }
+.anim-video-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+@container (min-width: 460px) {       /* beside what they are for, where there is room */
+  .anim-video { grid-template-columns: minmax(0, 1fr) auto; }
+  .anim-video-title, .anim-video-meta { grid-column: 1; }
+  .anim-video-acts { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+}
 .anim-video-acts button, .anim-video-acts a { white-space: nowrap; }
 .art-notice-inline { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: rgb(var(--accent-a-rgb) / 0.10); color: var(--text); }
 .art-canvas-frame.hidden { display: none; }
@@ -13347,7 +13360,7 @@ html[dir="rtl"] .wm-win-btns {
   display: none;
 }
 .artwork-shell.wm-narrow .art-workspace {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: max-content minmax(480px, 1fr);
   overflow-y: auto;
 }

@@ -1049,7 +1049,7 @@
     if (live) { list = list.filter(function (f) { return f.id !== 'new'; }); }      // the one being made says so itself
     if (!list.length) { return ''; }
     return '<div class="art-group">' +
-      '<div class="art-group-head">' + esc(t('Videos')) + '</div>' +
+      '<div class="art-group-head">' + esc(t('Videos')) + '</div><div class="anim-videos">' +
       list.map(function (f) {
         var r = f.id ? null : ((A.data.renders || []).filter(function (x) { return x.name === f.name; })[0] || null);
         var ps = r && A.data.parts && A.data.parts[f.name], pv = A.playingVersion;
@@ -1064,11 +1064,11 @@
         if (f.bytes > 1) { says.push(esc(size(f.bytes))); }
         if (stale) { says.push('<em>' + esc(stale) + '</em>'); }
         return '<div class="anim-video' + (on ? ' playing' : '') + '">' +
-          (f.bytes ? '<button type="button" class="link anim-video-name"' + (f.id ? ' data-ver-play' + ids : ' data-anim-play="' + esc(f.name) + '"') + '>' + name + '</button>'
+          '<div class="anim-video-title">' + (f.bytes ? '<button type="button" class="link anim-video-name"' + (f.id ? ' data-ver-play' + ids : ' data-anim-play="' + esc(f.name) + '"') + '>' + name + '</button>'
             : '<span class="anim-video-name">' + name + '</span>') +
-          '<span class="anim-video-meta">' +
-            (r && several ? '<span class="anim-shot-tag" title="' + esc(t('The one the card, the Visualizer and Save use')) + '">' + esc(t('In use')) + '</span> ' : '') +
-            (f.quality === 'draft' || (ps && ps.can_upgrade) ? draftTag() + ' ' : '') + says.join(' · ') +
+            (r && several ? '<span class="anim-shot-tag" title="' + esc(t('The one the card, the Visualizer and Save use')) + '">' + esc(t('In use')) + '</span>' : '') +
+            (f.quality === 'draft' || (ps && ps.can_upgrade) ? draftTag() : '') + '</div>' +
+          '<span class="anim-video-meta">' + says.join(' · ') +
             (f.shot_bytes ? '<br>' + esc(t('Its shots: {size}', { size: size(f.shot_bytes) })) + (f.bytes ? ' · <button type="button" class="link" data-film-shots' + ids + off +
               ' title="' + esc(t('The video stays. Its shots can no longer be changed one by one')) + '">' + esc(t('Remove')) + '</button>' : '') : '') + '</span>' +
           '<span class="anim-video-acts">' +
@@ -1079,7 +1079,7 @@
               (f.id ? '/' + encodeURIComponent(f.id) : '') + '.mp4?download=1&v=' + f.v + '" download>' + esc(t('Download')) + '</a>' : '') +
             '<button type="button" class="ghost small" data-film-del' + ids + off + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
           '</span></div>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
   }
 
   function wireTab(body) {
