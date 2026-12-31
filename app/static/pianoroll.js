@@ -2472,8 +2472,10 @@
     updateCopyVisual: function () {
       if (typeof document === 'undefined') { return; }
       var copy = document.getElementById('roll-copy'), paste = document.getElementById('roll-paste');
-      if (copy) { copy.disabled = !this.hasSelection(); }
-      if (paste) { paste.disabled = !this.copied; }
+      // How many, so a selection and a copy can be seen to have been made.
+      var picked = this.hasSelection() ? this.selectedNoteIds.length : 0;
+      if (copy) { copy.disabled = !picked; copy.textContent = t('Copy') + (picked ? ' (' + picked + ')' : ''); }
+      if (paste) { paste.disabled = !this.copied; paste.textContent = t('Paste') + (this.copied ? ' (' + this.copied.notes.length + ')' : ''); }
     },
 
     getSelectionBox: function () {

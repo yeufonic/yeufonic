@@ -328,3 +328,32 @@ def test_the_expand_window_fills_out_a_tunes_few_words(page, app_server, recordi
         page.click("#expand-go")
     song = wait_take(app_server, answer.value.json()["take_id"])
     assert song["lyrics"] == words and song["follow_structure"]
+
+
+@pytest.mark.console_allows("Failed to load resource")       # no piano samples here
+def test_a_box_dragged_in_the_piano_roll_selects_notes_to_copy(page, app_server, recording):
+    """The selection outlasts the box, can be seen, and is what Copy and Paste work on."""
+    with_score(page, app_server, recording)
+    page.click('#ed-tabs [data-edtab="score"]')
+    page.click("#score-roll")
+    page.wait_for_selector(".roll-note")
+    box = page.evaluate("""() => { const all = [...document.querySelectorAll('.roll-note')].slice(0, 3).map(n => n.getBoundingClientRect());
+        return [Math.min(...all.map(r => r.left)), Math.min(...all.map(r => r.top)),
+                Math.max(...all.map(r => r.right)), Math.max(...all.map(r => r.bottom))]; }""")
+    plain = page.locator(".roll-note").first.evaluate("n => getComputedStyle(n).backgroundImage")
+    page.mouse.move(box[2] + 3, box[3] + 8)        # from the far corner: the first note can start at the grid's edge
+    page.mouse.down()
+    page.mouse.move(box[0] + 2, box[1] + 2, steps=6)
+    page.mouse.up()
+    picked = page.locator(".roll-note.selected").count()
+    assert picked >= 3 and not page.locator("#roll-selection-box").is_visible()
+    assert page.locator(".roll-note.selected").first.evaluate("n => getComputedStyle(n).backgroundImage") != plain
+    assert page.locator("#roll-copy").inner_text() == f"Copy ({picked})"
+    page.keyboard.press("Control+c")
+    assert page.locator("#roll-paste").inner_text() == f"Paste ({picked})"
+    before = page.input_value("#abc")
+    page.evaluate("() => PianoRoll.seekTick(PianoRoll.model.ticksPerBar)")
+    page.keyboard.press("Control+v")
+    page.wait_for_function("(was) => document.getElementById('abc').value !== was || "
+                           "document.querySelectorAll('.roll-note.selected').length > 0", arg=before)
+    assert page.locator(".roll-note.selected").count() == picked

@@ -2381,11 +2381,17 @@ label .lora-value:disabled { opacity: 0.6; }
   pointer-events: none;
   filter: grayscale(0.25);
 }
+/* Selected notes turn white, edged in their voice's colour: an outline alone was lost among notes this bright. */
 .roll-note.selected {
-  outline: 2px solid #ffffff;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+  background: #ffffff;
+  color: #111827;
+  border-color: #0369a1;
+  outline: 2px solid #0369a1;
+  box-shadow: none;
   z-index: 4;
 }
+.roll-note.ins.selected { border-color: #b45309; outline-color: #b45309; }
+.roll-note.harmony.selected { border-color: #15803d; outline-color: #15803d; }
 .roll-note-title {
   pointer-events: none;
 }
