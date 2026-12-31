@@ -773,6 +773,13 @@ def voice_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
     return max(heard, key=lambda by: heard[by]) if heard else "lead"
 
 
+def taking_turns(at: float, until: float, lines: list[dict[str, Any]]) -> list[str]:
+    """The two voices in the order they are first heard between two times, where each has lines of its own there; else []."""
+    alone = [ln for ln in lines if ln.get("by") in ("lead", "second") and at <= (ln["start"] + ln["end"]) / 2 < until]
+    order = list(dict.fromkeys(ln["by"] for ln in alone))
+    return order if len(order) > 1 else []
+
+
 def lead_is_cast(take_id: str, settings: dict) -> bool:
     """Whether the main singer is drawn into the video's own world, as a second one is, and not left where their picture
     has them: with two they have to be in one place, and on a cover with nobody in it that place is the cover's.  A

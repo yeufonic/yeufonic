@@ -694,7 +694,11 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
     elif picture and stars and drawing:
         first += ". The attached picture is a drawing, so it ends with a comma, 'drawn as ' and the art style of the picture, in at most 12 words"
     asks_stage = bool(treatment.get("stage") and picture and stars and not place)
-    by = lambda s: {"both": " by both singers", "": ""}.get(s.get("by") or "", f" by the {s.get('by')} singer") if duo else ""  # noqa: E731
+
+    def by(s: dict[str, Any]) -> str:
+        who = str(s.get("by") or "").split() if duo else []
+        return " by both singers" if who == ["both"] else " by the " + " singer and then the ".join(who) + " singer" if who else ""
+
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f"; the music is {treatment['drives'][s['drive']]}" if s.get("drive") else "")

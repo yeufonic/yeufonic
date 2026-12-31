@@ -2417,7 +2417,9 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     own_place = (board or {}).get("place") or ""
     duo = _duo(take, settings)
     lead, second = duo or ("", "")
-    cues = [{**c, "by": {"lead": lead, "second": second}.get(who := animation.voice_in(c["start"], c["end"], song.lines), who)} for c in cues] if duo else cues
+    named = {"lead": lead, "second": second}
+    cues = [{**c, "by": " ".join(named[v] for v in animation.taking_turns(c["start"], c["end"], song.lines))
+             or named.get(who := animation.voice_in(c["start"], c["end"], song.lines), who)} for c in cues] if duo else cues
     stars = bool(treatment) and _stars({**settings, "ltx_board": board or settings["ltx_board"]})
     look = settings["ltx_look"]
     drawing = bool(shown) and (not treatment or singer and bool(stars or treatment.get("styles"))) and await _is_drawing(job, take_id, shown)

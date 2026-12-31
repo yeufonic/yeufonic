@@ -1825,3 +1825,38 @@ def test_a_drawing_in_the_scene_does_not_make_the_video_a_drawing():
     assert treatments.unstyled("A watercolour painting of a boatyard in amber light.", whole=True) == "A boatyard in amber light."
     stock = [x for n, t in treatments.TREATMENTS.items() if not t.get("styles") for k in ("places", "plots", "kinds", "shots") for row in t.get(k) or () for x in ([row] if isinstance(row, str) else row)]
     assert len(stock) > 300 and all(treatments.unstyled(x, whole=True) == x and not treatments.stylized(x) for x in stock)
+
+
+BUTTONS = {"[male vocal]": "[male voice]", "[female vocal]": "[female voice]", "[both vocals]": "[both voices]"}      # as + Male, + Female and + Both write them
+
+
+@pytest.mark.parametrize("way", ["buttons", "capitals", "round", "described"])
+def test_every_way_of_saying_who_sings_reaches_the_video(client, duet, monkeypatch, way):
+    from app.db import execute
+    words = DUET
+    for vocal, voice in BUTTONS.items():
+        words = words.replace(vocal, {"buttons": voice, "capitals": voice.title(), "round": voice.replace("[", "(").replace("]", ")"),
+                                      "described": voice.replace("]", ", soft and close]")}[way])
+    before = video.song_of(video._take(duet["id"]))
+    execute("UPDATE takes SET lyrics = ? WHERE id = ?", (words, duet["id"]))
+    forced_align.save_sync(Path(duet["audio_path"]), video.library.sung_words("song", words), {"lines": [
+        {"text": t, "start": a, "end": b, "section": "verse 1" if n < 3 else "chorus 1", "words": []} for n, (t, a, b) in enumerate(LINES)]})
+    take = video._take(duet["id"])
+    after = video.song_of(take)
+    assert [ln["by"] for ln in after.lines] == [ln["by"] for ln in before.lines] == ["lead", "lead", "second", "both", "both", "lead"]
+    assert animation.voices_in(words) == ("male", "female") and [c["cue"] for c in after.cues] == [c["cue"] for c in before.cues]
+    told = []
+
+    async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return "PHOTO"
+        told.append(prompt)
+        return "A boatyard.\nSinger: none\nPeople: none\nverse: The male singer waits.\nchorus: The two row."
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    board = animation.clean_board({"perf": "move", **animation.LOOKS["love"]["board"]})
+    asyncio.run(video.write_storyline({"id": "x"}, take["id"], board=board, settings={"ltx_treatment": "love", "ltx_look": "love", "ltx_singer_2": "cover"}))
+    listed = "\n".join(x for x in told[0].splitlines() if "Sung here" in x)
+    assert "voice" not in listed and "vocal" not in listed         # a marker is not sung
+    assert "Sung here by the male singer and then the female singer: " in listed
