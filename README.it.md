@@ -911,7 +911,8 @@ confermi. Cosa può elencare:
   converte uno per uno, verifica che il FLAC si decodifichi esattamente nello stesso audio, e solo allora rimuove il WAV
   (uno che non supera la verifica resta com’era). Gira in background e si può interrompere.
 - **File di lavoro dei video musicali.** Ogni inquadratura è conservata accanto al suo video finito, così si può
-  rifare da sola, e le versioni precedenti restano, così puoi tornarci. I video finiti non vengono toccati.
+  rifare da sola. I video hanno un elenco tutto loro più sotto, **Video musicali**: ogni video di ogni take, con la sua
+  dimensione, per toglierne molti insieme o solo le loro inquadrature. Un video finito viene tolto solo se lo togli tu.
 - **Ciò da cui una voce ha imparato.** La voce separata di ogni canzone e gli estratti su cui si è addestrata una voce registrata, conservati
   per ascoltarli nella sua pagina. La voce non ne ha bisogno; le sue registrazioni non vengono toccate.
 

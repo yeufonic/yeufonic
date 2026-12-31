@@ -911,7 +911,8 @@ confirmar. O que ele pode listar:
   converte cada um, confere se o FLAC decodifica exatamente para o mesmo áudio, e só então remove o WAV
   (um que não confere fica como estava). Roda em segundo plano e pode ser interrompido.
 - **Arquivos de trabalho dos clipes.** Cada plano fica guardado ao lado do vídeo pronto para poder ser refeito
-  sozinho, e as versões anteriores ficam guardadas para você poder voltar a elas. Os vídeos prontos não são tocados.
+  sozinho. Os vídeos têm uma lista própria mais abaixo, **Clipes**: cada vídeo de cada take, com o seu tamanho,
+  para remover muitos de uma vez ou só os planos deles. Um vídeo pronto só é removido se você o remover.
 - **Aquilo com que uma voz aprendeu.** O vocal separado de cada música e os trechos com que uma voz gravada treinou, guardados
   para ouvir na página dela. A voz não precisa deles; as gravações dela não são tocadas.
 

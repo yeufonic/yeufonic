@@ -892,7 +892,8 @@ confirm. What it can list:
   converts each one, checks that the FLAC decodes to exactly the same audio, and only then removes the WAV
   (one that does not check out is left as it was). It runs in the background and can be stopped.
 - **Working files of music videos.** Each shot is kept beside its finished video so that it can be made again by
-  itself, and earlier versions are kept so that you can go back to them. The finished videos are not touched.
+  itself. The videos themselves have a list of their own below, **Music videos**: every video of every take, with its
+  size, to remove many at once or only their shots. A finished video is only removed when you remove it.
 - **What a voice learned from.** Each song's separated vocal and the excerpts a recorded voice trained on, kept
   to listen to on its page. The voice does not need them; its own recordings are not touched.
 

@@ -911,8 +911,9 @@ bevestigt. Wat het kan tonen:
   zet ze een voor een om, controleert dat de FLAC naar precies dezelfde audio decodeert, en verwijdert pas dan de WAV
   (een bestand dat de controle niet doorstaat blijft zoals het was). Het draait op de achtergrond en kan worden gestopt.
 - **Werkbestanden van muziekvideo’s.** Elk shot wordt naast de voltooide video bewaard zodat het los opnieuw gemaakt
-  kan worden, en eerdere versies blijven bewaard zodat je ernaar terug kunt. De voltooide video’s worden niet
-  aangeraakt.
+  kan worden. De video’s zelf hebben daaronder een eigen lijst, **Muziekvideo's**: elke video van elke take, met zijn
+  grootte, om er veel tegelijk of alleen hun shots te verwijderen. Een voltooide video verdwijnt alleen als je hem
+  verwijdert.
 - **Waarvan een stem leerde.** De afgescheiden zang van elk nummer en de fragmenten waarop een opgenomen stem trainde, bewaard
   om op de pagina te beluisteren. De stem heeft ze niet nodig; de eigen opnames worden niet aangeraakt.
 

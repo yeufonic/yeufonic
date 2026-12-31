@@ -1521,6 +1521,9 @@ sur le bouton de cette étape.
 
 - **Une photo** marche mieux si elle est nette et bien éclairée, avec une seule personne face à l’appareil. Ajoutez-en
   une avec **+**, ou reprenez-en une que vous avez déjà utilisée.
+- **Plusieurs photos de la même personne** aident le chanteur à être ressemblant sous tous les angles. Ajoutez-en
+  jusqu’à dix : une fois la première choisie, cliquez sur le petit **+** de chacune des autres. Prévoyez-en une qui
+  montre clairement le visage de face. À partir de la taille, c’est l’idéal.
 - **Dessiner quelqu’un** crée un chanteur à partir de quelques mots, comme *une femme d’une trentaine d’années,
   cheveux courts et bruns, veste en jean*. **Enrichir avec le LLM** en fait d’abord une description complète, ce qui
   donne en général une meilleure image.
@@ -1537,7 +1540,7 @@ chaque fois, donc le même look donne une vidéo différente pour chaque chanson
 | Looks | Ce que vous obtenez |
 |---|---|
 | **Comme la pochette** | Le monde de l’image de la prise |
-| **Interprétation**, **En concert** | Surtout le chanteur. En concert est un concert, avec des coupes plus rapides quand la musique s’emballe |
+| **Interprétation**, **En concert** | Surtout le chanteur. En concert est un concert, filmé d’une douzaine de façons différentes, avec des coupes plus rapides quand la musique s’emballe |
 | **Histoire**, **Histoire d’amour**, **Cœur brisé**, **Fête à la maison**, **Road trip**, **Films de famille**, **Mystère** | Un court métrage, chacun avec son ambiance |
 | **Animation**, **Anime**, **Livre d’images**, **Monde miniature** | Dessiné, peint ou fait à la main, chanteur compris |
 | **Rêveur**, **Ville de néons**, **Grands espaces** | Un lieu et une atmosphère plus qu’une histoire |
@@ -1565,7 +1568,13 @@ Certains plans continuent le précédent, donc en changer un change aussi le sui
 - Une prise qui a une vidéo porte un bouton vidéo sur sa carte.
 - **Playlists → Vidéos** liste toutes les prises qui en ont une et les joue l’une après l’autre.
 - Dans le **Visualiseur** (V), la scène **Vidéo** la joue en plein écran.
-- Faire une nouvelle vidéo du même format garde l’ancienne sous **Plus tôt**, où **Reprendre** la fait revenir.
+- **Une prise peut avoir plusieurs vidéos.** En faire une autre garde celles que vous avez. La liste **Vidéos** de
+  l’onglet Vidéo montre chacune avec sa taille : cliquez dessus pour la lire, ou sur **Utiliser ceci** pour que la carte, le
+  Visualiseur et **Enregistrer** l’utilisent.
+- **Pour libérer de l’espace,** supprimez une vidéo avec **×**, ou cliquez sur **Retirer** à côté de ses plans. La vidéo se
+  lit toujours sans eux, mais ses plans ne peuvent plus être changés un par un.
+- **Une vidéo jamais terminée** est aussi dans la liste, et **Reprendre** la fait revenir pour que vous puissiez
+  continuer. Les trois dernières de chaque format sont gardées.
 
 ### Contrôle total {#full-control}
 
@@ -1601,8 +1610,11 @@ et consentement](#copyright-and-consent).
   qui se passe.
 - **Les scènes ne vont pas avec la chanson.** Revenez à **Histoire** et changez les mots, ou appuyez sur **En écrire
   une autre**.
-- **Les vidéos prennent beaucoup de place.** [Stockage](#storage) liste les versions antérieures et les fichiers de
-  travail des vidéos terminées, et peut les supprimer. Les vidéos terminées restent.
+- **Quelqu’un qui n’est pas votre chanteur apparaît.** C’est plus rare quand l’une des photos montre clairement le
+  visage de face. Refaites le plan, ou mettez-y la bonne personne avec **Changer de chanteur**.
+- **Les vidéos prennent beaucoup de place.** Chaque vidéo terminée est gardée jusqu’à ce que vous la supprimiez.
+  [Stockage](#storage) liste les vidéos de toutes vos prises et peut en supprimer beaucoup d’un coup, ou seulement leurs
+  plans.
 
 ---
 
@@ -2054,7 +2066,7 @@ pouvez choisir pour de nouvelles prises, donc retirer les checkpoints d’un cor
 LoRA fini reste et continue de fonctionner. Le jeu d’entraînement d’un corpus est différent : le retirer laisse le LoRA et ses
 checkpoints dans la liste, et seul un nouvel entraînement de ce corpus en a besoin.
 
-**Les clips vidéo** gardent les fichiers de chaque plan, pour qu’un plan puisse être changé plus tard. La fenêtre liste ceux des vidéos terminées, les versions antérieures et les images dessinées pour des scènes qu’aucune prise n’utilise plus. Les supprimer laisse les vidéos terminées telles quelles, mais leurs plans ne peuvent plus être changés un par un.
+**Clips vidéo** liste chaque vidéo de chaque prise, les plus grosses d’abord, avec la taille de la vidéo et de ses plans. Cochez celles que vous voulez, ou cliquez sur **Cocher celles qui ne sont pas utilisées**, puis sur **Supprimer les vidéos**, ou sur **Supprimer leurs plans** pour garder les vidéos elles-mêmes. Une vidéo se lit toujours sans ses plans, mais ils ne peuvent plus être changés un par un. Une vidéo terminée n’est supprimée que si vous la supprimez. La liste au-dessus propose les plans de toutes les vidéos terminées d’un coup, ce que les vidéos inachevées ont laissé, et les images dessinées pour des scènes qu’aucune prise n’utilise plus.
 
 Vos prises, chansons, LoRA finis et modèles ne sont jamais proposés à la suppression. Les moitiés voix et accompagnement d’avant le mix conservées pour les prises avec voix enregistrée (utilisées par le bus Chant du rack de mastering) peuvent être récupérées ici sans affecter vos prises enregistrées ni vos exports avec harmonie vocale. Tout ce qui appartient à un corpus en cours
 d’entraînement, d’export ou d’analyse est grisé et ne peut pas être touché avant la fin.

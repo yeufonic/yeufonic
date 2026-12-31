@@ -1512,6 +1512,9 @@ paso.
 
 - **Una foto** funciona mejor si es nítida y está bien iluminada, con una sola persona mirando a la cámara. Añade una
   con **+**, o elige una que ya hayas usado.
+- **Varias fotos de la misma persona** ayudan a que el cantante se vea bien desde todos los lados. Añade hasta diez: con
+  una elegida, pulsa el pequeño **+** de cada una de las demás. Incluye una que muestre bien la cara de frente. Lo mejor
+  es de cintura para arriba.
 - **Dibujar a alguien** crea un cantante a partir de unas palabras, como *una mujer de unos treinta años, pelo corto y
   oscuro, cazadora vaquera*. **Enriquecer con LLM** las convierte antes en una descripción completa, lo que suele dar
   una imagen mejor.
@@ -1528,7 +1531,7 @@ que el mismo estilo da un vídeo distinto para cada canción.
 | Estilos | Qué obtienes |
 |---|---|
 | **Como la portada** | El mundo de la imagen de la toma |
-| **Interpretación**, **En vivo** | Sobre todo al cantante. En vivo es un concierto, con cortes más rápidos donde la música sube |
+| **Interpretación**, **En vivo** | Sobre todo al cantante. En vivo es un concierto, filmado de una docena de formas distintas, con cortes más rápidos donde la música sube |
 | **Historia**, **Historia de amor**, **Desamor**, **Fiesta en casa**, **Viaje por carretera**, **Vídeos caseros**, **Misterio** | Un cortometraje, cada uno con su propio ambiente |
 | **Animación**, **Anime**, **Cuento ilustrado**, **Mundo diminuto** | Dibujado, pintado o hecho a mano, cantante incluido |
 | **Onírico**, **Ciudad de neón**, **Campo abierto** | Un lugar y una atmósfera más que una historia |
@@ -1556,7 +1559,13 @@ Algunos planos continúan el anterior, así que al cambiar uno cambia también e
 - Una toma con vídeo tiene un botón de vídeo en su tarjeta.
 - **Listas → Vídeos** muestra todas las tomas que tienen uno y los reproduce uno tras otro.
 - En el **Visualizador** (V), la escena **Vídeo** lo reproduce a pantalla completa.
-- Al hacer un vídeo nuevo del mismo formato, el antiguo se guarda en **Anteriores**, donde **Recuperar** lo devuelve.
+- **Una toma puede tener varios vídeos.** Hacer otro conserva los que tienes. La lista **Vídeos** de la pestaña Vídeo
+  muestra cada uno con su tamaño: haz clic en uno para verlo, o pulsa **Usar esto** para que lo usen la tarjeta, el
+  Visualizador y **Guardar**.
+- **Para liberar espacio,** elimina un vídeo con **×**, o pulsa **Quitar** junto a sus planos. El vídeo se sigue
+  reproduciendo sin ellos, pero sus planos ya no se pueden cambiar uno a uno.
+- **Un vídeo que nunca se terminó** también está en la lista, y **Recuperar** lo devuelve para que puedas continuar. Se
+  conservan los tres últimos de cada formato.
 
 ### Control total {#full-control}
 
@@ -1591,8 +1600,10 @@ consentimiento](#copyright-and-consent).
 - **Un plano se ve deformado.** Vuelve a hacerlo. Si sale igual, usa palabras más sencillas, con una sola cosa que
   pase.
 - **Las escenas no van con la canción.** Vuelve a **Historia** y cambia allí las palabras, o pulsa **Escribir otra**.
-- **Los vídeos ocupan mucho.** [Almacenamiento](#storage) enumera las versiones anteriores y los archivos de trabajo
-  de los vídeos terminados, y puede quitarlos. Los vídeos terminados se quedan.
+- **Aparece alguien que no es tu cantante.** Pasa menos si una de las fotos muestra bien la cara de frente. Vuelve a
+  hacer el plano, o pon a la persona correcta con **Cambiar el cantante**.
+- **Los vídeos ocupan mucho.** Cada vídeo terminado se conserva hasta que lo eliminas. [Almacenamiento](#storage)
+  enumera los vídeos de todas tus tomas y puede quitar muchos a la vez, o solo sus planos.
 
 ---
 
@@ -2044,7 +2055,7 @@ puedes elegir para tomas nuevas, así que quitar los checkpoints de un corpus sa
 LoRA terminado se queda y sigue funcionando. El conjunto de entrenamiento de un corpus es distinto: quitarlo deja el LoRA y sus
 checkpoints en la lista, y solo volver a entrenar ese corpus lo necesita.
 
-**Los videoclips** conservan los archivos de cada plano, para que un plano se pueda cambiar más tarde. La ventana muestra los de los vídeos terminados, las versiones anteriores y las imágenes dibujadas para escenas que ninguna toma usa ya. Quitarlos deja los vídeos terminados como están, pero sus planos ya no se pueden cambiar uno a uno.
+**Videoclips** enumera cada vídeo de cada toma, los más grandes primero, con el tamaño del vídeo y de sus planos. Marca los que quieras, o pulsa **Marcar los que no están en uso**, y luego **Quitar los vídeos**, o **Quitar sus planos** para conservar los vídeos. Un vídeo se sigue reproduciendo sin sus planos, pero ya no se pueden cambiar uno a uno. Un vídeo terminado solo se quita si lo quitas tú. La lista de arriba ofrece los planos de todos los vídeos terminados a la vez, lo que dejaron los que no se terminaron y las imágenes dibujadas para escenas que ninguna toma usa ya.
 
 Tus tomas, canciones, LoRA terminados y modelos nunca aparecen para quitar. Las mitades de voz y acompañamiento previas a la mezcla conservadas para las tomas con voz grabada (usadas por el bus Voz del rack de masterización) se pueden recuperar aquí sin afectar a tus tomas guardadas ni a tus exportaciones con armonía vocal. Todo lo que pertenece a un corpus que se está
 entrenando, exportando o analizando se muestra atenuado y no se puede tocar hasta que termine.

@@ -1504,6 +1504,9 @@ Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até vo
 
 - **Uma foto** funciona melhor se for nítida e bem iluminada, com uma só pessoa de frente para a câmara. Adicione uma
   com **+** ou escolha uma que você já usou.
+- **Várias fotos da mesma pessoa** ajudam o cantor a parecer certo de todos os lados. Adicione até dez: com uma
+  escolhida, prima o pequeno **+** de cada uma das outras. Inclua uma que mostre bem o rosto de frente. Da cintura para
+  cima funciona melhor.
 - **Desenhar alguém** cria um cantor a partir de algumas palavras, como *uma mulher na casa dos trinta, cabelo escuro
   e curto, casaco de ganga*. **Enriquecer com LLM** transforma antes essas palavras numa descrição completa, o que
   costuma dar uma imagem melhor.
@@ -1520,7 +1523,7 @@ o mesmo visual dá um vídeo diferente para cada música.
 | Visuais | O que você recebe |
 |---|---|
 | **Como a capa** | O mundo da imagem do take |
-| **Interpretação**, **Ao vivo** | Principalmente o cantor. Ao vivo é um concerto, com cortes mais rápidos onde a música cresce |
+| **Interpretação**, **Ao vivo** | Principalmente o cantor. Ao vivo é um concerto, filmado de uma dúzia de maneiras diferentes, com cortes mais rápidos onde a música cresce |
 | **História**, **História de amor**, **Coração partido**, **Festa em casa**, **Viagem de carro**, **Filmes caseiros**, **Mistério** | Uma curta-metragem, cada um com o seu ambiente |
 | **Animação**, **Anime**, **Livro ilustrado**, **Mundo em miniatura** | Desenhado, pintado ou feito à mão, com cantor e tudo |
 | **Sonhador**, **Cidade néon**, **Campo aberto** | Um lugar e uma atmosfera mais do que uma história |
@@ -1547,7 +1550,13 @@ anterior** desfaz uma mudança de que você não gostou.
 - Um take com vídeo tem um botão de vídeo no cartão.
 - **Playlists → Vídeos** lista todos os takes que têm um e toca um depois do outro.
 - No **Visualizador** (V), a cena **Vídeo** o mostra em ecrã inteiro.
-- Fazer um vídeo novo do mesmo formato guarda o antigo em **Anteriores**, onde **Recuperar** o devolve.
+- **Um take pode ter vários vídeos.** Fazer outro mantém os que já tem. A lista **Vídeos** no separador Vídeo mostra
+  cada um com o seu tamanho: clique num para o ver, ou prima **Usar isto** para que o cartão, o Visualizador e **Guardar** o
+  usem.
+- **Para libertar espaço,** elimine um vídeo com **×**, ou prima **Remover** ao lado dos planos dele. O vídeo continua a
+  tocar sem eles, mas os planos já não podem ser mudados um a um.
+- **Um vídeo que nunca foi terminado** também está na lista, e **Recuperar** devolve-o para poder continuar. Os três
+  últimos de cada formato são guardados.
 
 ### Controlo total {#full-control}
 
@@ -1582,8 +1591,10 @@ consentimento](#copyright-and-consent).
 - **Um plano parece distorcido.** Faça-o de novo. Se sair igual, use palavras mais simples, com uma só coisa a
   acontecer.
 - **As cenas não combinam com a música.** Volte a **História** e mude as palavras ali, ou prima **Escrever outra**.
-- **Os vídeos ocupam muito espaço.** [Armazenamento](#storage) lista as versões anteriores e os ficheiros de trabalho
-  dos vídeos prontos, e pode removê-los. Os vídeos prontos ficam.
+- **Aparece alguém que não é o seu cantor.** É mais raro quando uma das fotos mostra bem o rosto de frente. Faça o plano
+  de novo, ou coloque a pessoa certa com **Mudar o cantor**.
+- **Os vídeos ocupam muito espaço.** Cada vídeo pronto fica até o eliminar. [Armazenamento](#storage) lista os vídeos de
+  todos os seus takes e pode remover muitos de uma vez, ou só os planos deles.
 
 ---
 
@@ -2035,7 +2046,7 @@ você pode escolher para takes novos, então remover os checkpoints de um corpus
 LoRA concluído fica e continua a funcionar. O conjunto de treinamento de um corpus é diferente: removê-lo deixa o LoRA e os
 checkpoints dele na lista, e só treinar esse corpus de novo precisa dele.
 
-**Os clipes** guardam os ficheiros de cada plano, para que um plano possa ser mudado depois. A janela lista os dos vídeos prontos, as versões anteriores e as imagens desenhadas para cenas que já nenhum take usa. Removê-los deixa os vídeos prontos como estão, mas os planos deles não podem mais ser mudados um a um.
+**Videoclipes** lista cada vídeo de cada take, os maiores primeiro, com o tamanho do vídeo e dos planos dele. Marque os que quiser, ou prima **Marcar os que não estão em uso**, e depois **Remover os vídeos**, ou **Remover os planos deles** para manter os vídeos. Um vídeo continua a tocar sem os planos, mas estes já não podem ser mudados um a um. Um vídeo pronto só é removido se o remover. A lista acima oferece os planos de todos os vídeos prontos de uma vez, o que os vídeos não terminados deixaram e as imagens desenhadas para cenas que já nenhum take usa.
 
 Seus takes, músicas, LoRAs concluídos e modelos nunca aparecem para remoção. As metades de vocal e acompanhamento antes da mistura guardadas para os takes com voz gravada (usadas pelo barramento Vocal do rack de masterização) podem ser recuperadas aqui sem afetar os seus takes guardados nem as exportações com harmonia vocal. Tudo o que pertence a um corpus que está a ser
 treinado, exportado ou analisado aparece esmaecido e não pode ser tocado até terminar.

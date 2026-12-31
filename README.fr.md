@@ -911,8 +911,9 @@ confirmé. Ce qu’il peut lister :
   convertit chacun, vérifie que le FLAC se décode exactement en le même audio, et seulement alors supprime le WAV
   (un fichier qui ne passe pas la vérification est laissé tel quel). Cela tourne en arrière-plan et peut être arrêté.
 - **Les fichiers de travail des clips vidéo.** Chaque plan est gardé à côté de sa vidéo terminée pour pouvoir être
-  refait seul, et les versions antérieures sont gardées pour que vous puissiez y revenir. Les vidéos terminées ne sont
-  pas touchées.
+  refait seul. Les vidéos elles-mêmes ont leur propre liste en dessous, **Clips vidéo** : chaque vidéo de chaque prise,
+  avec sa taille, pour en supprimer beaucoup d’un coup ou seulement leurs plans. Une vidéo terminée n’est supprimée que
+  si vous la supprimez.
 - **Ce dont une voix a appris.** Le chant séparé de chaque chanson et les extraits sur lesquels une voix enregistrée s’est entraînée, gardés
   pour les écouter sur sa page. La voix n’en a pas besoin ; ses propres enregistrements ne sont pas touchés.
 

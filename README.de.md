@@ -912,8 +912,9 @@ bestätigst. Was es auflisten kann:
   wandelt jede um, prüft, dass das FLAC zu genau demselben Audio dekodiert, und entfernt erst dann das WAV
   (eines, das die Prüfung nicht besteht, bleibt, wie es war). Sie läuft im Hintergrund und lässt sich stoppen.
 - **Arbeitsdateien von Musikvideos.** Jeder Shot wird neben seinem fertigen Video aufbewahrt, damit er einzeln neu
-  gemacht werden kann, und frühere Versionen bleiben, damit du zu ihnen zurückkannst. Die fertigen Videos werden nicht
-  angerührt.
+  gemacht werden kann. Die Videos selbst haben darunter eine eigene Liste, **Musikvideos**: jedes Video jedes Takes mit
+  seiner Größe, um viele auf einmal oder nur ihre Shots zu entfernen. Ein fertiges Video wird nur entfernt, wenn du es
+  entfernst.
 - **Woraus eine Stimme gelernt hat.** Der abgetrennte Gesang jedes Songs und die Ausschnitte, auf denen eine aufgenommene Stimme trainiert hat, behalten,
   um sie auf ihrer Seite anzuhören. Die Stimme braucht sie nicht; ihre eigenen Aufnahmen werden nicht angerührt.
 

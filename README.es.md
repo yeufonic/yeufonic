@@ -912,8 +912,8 @@ confirmas. Lo que puede listar:
   convierte cada uno, comprueba que el FLAC se decodifica exactamente en el mismo audio, y solo entonces quita el WAV
   (uno que no pase la comprobación se deja como estaba). Funciona en segundo plano y se puede detener.
 - **Archivos de trabajo de los videoclips.** Cada plano se guarda junto a su vídeo terminado para poder volver a
-  hacerlo por separado, y las versiones anteriores se conservan para que puedas volver a ellas. Los vídeos terminados
-  no se tocan.
+  hacerlo por separado. Los vídeos tienen su propia lista más abajo, **Videoclips**: cada vídeo de cada toma, con su
+  tamaño, para quitar muchos a la vez o solo sus planos. Un vídeo terminado solo se quita si lo quitas tú.
 - **Aquello con lo que aprendió una voz.** La voz separada de cada canción y los fragmentos con los que se entrenó una voz grabada, guardados
   para escucharlos en su página. La voz no los necesita; sus propias grabaciones no se tocan.
 

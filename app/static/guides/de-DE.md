@@ -1518,6 +1518,9 @@ dieses Schritts drückst.
 
 - **Ein Foto** klappt am besten, wenn es scharf und gut beleuchtet ist und eine Person in die Kamera schaut. Füge eins
   mit **+** hinzu oder nimm eins, das du schon benutzt hast.
+- **Mehrere Fotos derselben Person** helfen, dass der Sänger von jeder Seite richtig aussieht. Füge bis zu zehn hinzu:
+  Wenn eins gewählt ist, klicke bei jedem weiteren auf das kleine **+**. Eins davon sollte das Gesicht deutlich von vorn
+  zeigen. Am besten ab der Taille aufwärts.
 - **Jemanden zeichnen** macht einen Sänger aus ein paar Wörtern, zum Beispiel *eine Frau in den Dreißigern, kurzes
   dunkles Haar, Jeansjacke*. **Mit LLM ausschmücken** schreibt daraus zuerst eine ausführliche Beschreibung, was meist
   ein besseres Bild ergibt.
@@ -1534,7 +1537,7 @@ Song geschrieben, also ergibt derselbe Look für jeden Song ein anderes Video.
 | Looks | Was du bekommst |
 |---|---|
 | **Wie das Cover** | Die Welt des Take-Bildes |
-| **Performance**, **Live** | Vor allem den Sänger. Live ist ein Konzert, mit schnelleren Schnitten, wo die Musik anzieht |
+| **Performance**, **Live** | Vor allem den Sänger. Live ist ein Konzert, auf ein Dutzend verschiedene Arten gefilmt, mit schnelleren Schnitten, wo die Musik anzieht |
 | **Geschichte**, **Liebesgeschichte**, **Liebeskummer**, **Hausparty**, **Roadtrip**, **Privatfilm**, **Krimi** | Einen Kurzfilm, jeder mit eigener Stimmung |
 | **Animation**, **Anime**, **Bilderbuch**, **Winzige Welt** | Gezeichnet, gemalt oder von Hand gebaut, samt Sänger |
 | **Verträumt**, **Neonstadt**, **Weites Land** | Eher einen Ort und eine Atmosphäre als eine Geschichte |
@@ -1562,7 +1565,13 @@ zurück** nimmt eine Änderung zurück, die dir nicht gefällt.
 - Ein Take mit einem Video hat eine Video-Schaltfläche auf seiner Karte.
 - **Playlists → Videos** zeigt jeden Take, der eins hat, und spielt sie nacheinander.
 - Im **Visualizer** (V) spielt die Szene **Video** es im Vollbild.
-- Ein neues Video derselben Form behält das alte unter **Früher**, und **Zurückholen** holt es zurück.
+- **Ein Take kann mehrere Videos haben.** Ein neues lässt die vorhandenen stehen. Die Liste **Videos** im Tab Video zeigt
+  jedes mit seiner Größe: Klicke eins an, um es abzuspielen, oder drücke **Das verwenden**, damit Karte, Visualizer und
+  **Speichern** es benutzen.
+- **Um Platz zu schaffen,** lösche ein Video mit **×**, oder drücke **Entfernen** neben seinen Shots. Das Video spielt auch
+  ohne sie, aber seine Shots lassen sich nicht mehr einzeln ändern.
+- **Ein Video, das nie fertig wurde,** steht auch in der Liste, und **Zurückholen** holt es zurück, damit du weitermachen
+  kannst. Die letzten drei jedes Formats bleiben erhalten.
 
 ### Volle Kontrolle {#full-control}
 
@@ -1599,8 +1608,10 @@ Einwilligung](#copyright-and-consent).
   nur eine Sache passiert.
 - **Die Szenen passen nicht zum Song.** Geh zurück zu **Geschichte** und ändere dort die Wörter, oder drücke **Eine
   andere schreiben**.
-- **Die Videos brauchen viel Platz.** [Speicher](#storage) listet frühere Versionen und die Arbeitsdateien fertiger
-  Videos auf und kann sie entfernen. Die fertigen Videos bleiben.
+- **Jemand anderes als dein Sänger ist zu sehen.** Das passiert seltener, wenn eins der Fotos das Gesicht deutlich von
+  vorn zeigt. Mach den Shot neu, oder gib ihm mit **Sänger wechseln** die richtige Person.
+- **Die Videos brauchen viel Platz.** Jedes fertige Video bleibt, bis du es löschst. [Speicher](#storage) listet die
+  Videos aller Takes auf und kann viele auf einmal entfernen, oder nur ihre Shots.
 
 ---
 
@@ -2053,7 +2064,7 @@ für neue Takes wählen kannst, also nimmt das Entfernen der Checkpoints eines K
 fertige LoRA bleibt und funktioniert weiter. Das Trainingsset eines Korpus ist anders: Es zu entfernen lässt die LoRA und ihre
 Checkpoints in der Liste, und nur ein erneutes Training dieses Korpus braucht es.
 
-**Musikvideos** behalten die Dateien jedes Shots, damit sich ein Shot später ändern lässt. Das Fenster listet die Dateien fertiger Videos, frühere Versionen und für Szenen gezeichnete Bilder, die kein Take mehr benutzt. Sie zu entfernen lässt die fertigen Videos, wie sie sind, aber ihre Shots lassen sich dann nicht mehr einzeln ändern.
+**Musikvideos** listet jedes Video jedes Takes auf, die größten zuerst, mit der Größe des Videos und seiner Shots. Hake die gewünschten an, oder drücke **Die nicht benutzten anhaken**, dann **Die Videos entfernen**, oder **Ihre Shots entfernen**, um die Videos selbst zu behalten. Ein Video spielt auch ohne seine Shots, aber sie lassen sich nicht mehr einzeln ändern. Ein fertiges Video wird nur entfernt, wenn du es entfernst. Die Liste darüber bietet die Shots aller fertigen Videos auf einmal an, Reste von nicht fertigen und Bilder, die für Szenen gezeichnet wurden und die kein Take mehr benutzt.
 
 Deine Takes, Songs, fertigen LoRAs und Modelle werden nie zum Entfernen aufgeführt. Die aufbewahrten Gesangs- und Begleithälften vor dem Mix von Takes mit aufgenommener Stimme (die der Gesangs-Bus des Mastering-Racks nutzt) können hier freigegeben werden, ohne dass deine gespeicherten Takes oder Exporte mit Gesangsharmonie beeinträchtigt werden. Alles, was zu einem Korpus gehört, der
 trainiert, exportiert oder analysiert wird, wird ausgegraut gezeigt und kann nicht angefasst werden, bis es fertig ist.

@@ -1513,6 +1513,9 @@ pulsante di quel passo.
 
 - **Una foto** funziona meglio se è nitida e ben illuminata, con una sola persona rivolta verso l'obiettivo.
   Aggiungine una con **+**, o scegline una che hai già usato.
+- **Più foto della stessa persona** aiutano il cantante a sembrare sé stesso da ogni lato. Aggiungine fino a dieci: con
+  una scelta, premi il piccolo **+** su ognuna delle altre. Includine una che mostri bene il volto di fronte. Dalla vita
+  in su è l'ideale.
 - **Disegna qualcuno** crea un cantante da poche parole, come *una donna sui trent'anni, capelli corti e scuri, giacca
   di jeans*. **Arricchisci con LLM** ne fa prima una descrizione completa, che di solito dà un'immagine migliore.
 - **Un'immagine da un'altra app** è una buona scelta per un personaggio preciso o uno stile disegnato. Falla con lo
@@ -1528,7 +1531,7 @@ canzone, quindi lo stesso look dà un video diverso per ogni canzone.
 | Look | Cosa ottieni |
 |---|---|
 | **Come la copertina** | Il mondo dell'immagine del take |
-| **Esecuzione**, **Live** | Soprattutto il cantante. Live è un concerto, con tagli più veloci dove la musica cresce |
+| **Esecuzione**, **Live** | Soprattutto il cantante. Live è un concerto, ripreso in una dozzina di modi diversi, con tagli più veloci dove la musica cresce |
 | **Storia**, **Storia d'amore**, **Cuore spezzato**, **Festa in casa**, **Viaggio in auto**, **Filmini di famiglia**, **Mistero** | Un cortometraggio, ognuno con la sua atmosfera |
 | **Animazione**, **Anime**, **Libro illustrato**, **Mondo in miniatura** | Disegnato, dipinto o fatto a mano, cantante compreso |
 | **Sognante**, **Città al neon**, **Campagna aperta** | Un luogo e un'atmosfera più che una storia |
@@ -1555,7 +1558,13 @@ Alcune inquadrature continuano quella prima, quindi cambiarne una cambia anche l
 - Un take con un video ha un pulsante video sulla sua scheda.
 - **Playlist → Video** elenca tutti i take che ne hanno uno e li riproduce uno dopo l'altro.
 - Nel **Visualizzatore** (V), la scena **Video** lo riproduce a schermo intero.
-- Fare un nuovo video dello stesso formato conserva il vecchio sotto **Prima**, dove **Riprendi** lo riporta.
+- **Un take può avere più video.** Farne un altro conserva quelli che hai. L'elenco **Video** nella scheda Video mostra
+  ognuno con la sua dimensione: fai clic per riprodurlo, o premi **Usa questo** perché lo usino la scheda del take, il
+  Visualizzatore e **Salva**.
+- **Per liberare spazio,** elimina un video con **×**, o premi **Rimuovi** accanto alle sue inquadrature. Il video si
+  riproduce anche senza, ma le sue inquadrature non si possono più cambiare una per una.
+- **Un video mai finito** è anch'esso nell'elenco, e **Riprendi** lo riporta così puoi continuare. Restano gli ultimi
+  tre di ogni formato.
 
 ### Controllo completo {#full-control}
 
@@ -1590,8 +1599,10 @@ consenso](#copyright-and-consent).
 - **Un'inquadratura sembra deformata.** Rifalla. Se esce uguale, usa parole più semplici, con una sola cosa che
   succede.
 - **Le scene non vanno con la canzone.** Torna a **Storia** e cambia lì le parole, o premi **Scrivine un'altra**.
-- **I video occupano molto spazio.** [Spazio su disco](#storage) elenca le versioni precedenti e i file di lavoro dei
-  video finiti, e può toglierli. I video finiti restano.
+- **Compare qualcuno che non è il tuo cantante.** Succede meno se una delle foto mostra bene il volto di fronte. Rifai
+  l'inquadratura, o mettici la persona giusta con **Cambia il cantante**.
+- **I video occupano molto spazio.** Ogni video finito resta finché non lo elimini. [Spazio su disco](#storage) elenca i
+  video di tutti i tuoi take e può toglierne molti insieme, o solo le loro inquadrature.
 
 ---
 
@@ -2043,7 +2054,7 @@ puoi scegliere per take nuovi, quindi togliere i checkpoint di un corpus toglie 
 LoRA finita resta e continua a funzionare. Il set di addestramento di un corpus è diverso: toglierlo lascia la LoRA e i suoi
 checkpoint nell'elenco, e ne ha bisogno solo un nuovo addestramento di quel corpus.
 
-**I video musicali** conservano i file di ogni inquadratura, così un'inquadratura si può cambiare più tardi. La finestra elenca quelli dei video finiti, le versioni precedenti e le immagini disegnate per scene che nessun take usa più. Toglierli lascia i video finiti come sono, ma le loro inquadrature non si possono più cambiare una per una.
+**Video musicali** elenca ogni video di ogni take, dal più grande, con la dimensione del video e delle sue inquadrature. Spunta quelli che vuoi, o premi **Spunta quelli non in uso**, poi **Rimuovi i video**, oppure **Rimuovi le loro inquadrature** per tenere i video. Un video si riproduce anche senza le sue inquadrature, ma non si possono più cambiare una per una. Un video finito viene tolto solo se lo togli tu. L'elenco sopra propone le inquadrature di tutti i video finiti insieme, ciò che hanno lasciato quelli non finiti e le immagini disegnate per scene che nessun take usa più.
 
 I tuoi take, le canzoni, le LoRA finite e i modelli non compaiono mai tra le cose da togliere. Le metà voce e base prima del mix conservate per i take con voce registrata (usate dal bus Voce del rack di mastering) possono essere recuperate qui senza influire sui tuoi take salvati o sulle esportazioni con armonia vocale. Tutto ciò che appartiene a un corpus che viene
 addestrato, esportato o analizzato appare attenuato e non si può toccare finché non ha finito.

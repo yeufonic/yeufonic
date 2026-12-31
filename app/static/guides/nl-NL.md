@@ -1516,6 +1516,9 @@ drukt.
 
 - **Een foto** werkt het best als hij scherp en goed belicht is, met één persoon die in de camera kijkt. Voeg er een
   toe met **+**, of kies er een die je al eerder gebruikte.
+- **Meer foto's van dezelfde persoon** helpen de zanger er van elke kant goed uit te laten zien. Voeg er tot tien toe:
+  met één gekozen klik je bij elke volgende op de kleine **+**. Zorg dat er een bij is die het gezicht duidelijk van
+  voren toont. Vanaf de taille werkt het best.
 - **Iemand tekenen** maakt een zanger van een paar woorden, zoals *een vrouw van in de dertig, kort donker haar,
   spijkerjasje*. **Uitschrijven met LLM** schrijft die woorden eerst uit tot een volledige beschrijving, wat meestal
   een betere afbeelding geeft.
@@ -1532,7 +1535,7 @@ geschreven, dus dezelfde look geeft voor elk nummer een andere video.
 | Looks | Wat je krijgt |
 |---|---|
 | **Zoals de cover** | De wereld van de afbeelding van de take |
-| **Performance**, **Live** | Vooral de zanger. Live is een concert, met snellere wisselingen waar de muziek losbarst |
+| **Performance**, **Live** | Vooral de zanger. Live is een concert, op een dozijn verschillende manieren gefilmd, met snellere wisselingen waar de muziek losbarst |
 | **Verhaal**, **Liefdesverhaal**, **Liefdesverdriet**, **Huisfeest**, **Roadtrip**, **Familiefilmpjes**, **Mysterie** | Een korte film, elk met een eigen sfeer |
 | **Animatie**, **Anime**, **Prentenboek**, **Kleine wereld** | Getekend, geschilderd of met de hand gemaakt, de zanger ook |
 | **Dromerig**, **Neonstad**, **Open land** | Eerder een plek en een sfeer dan een verhaal |
@@ -1560,8 +1563,13 @@ Sommige shots gaan verder op het vorige, dus als je er een verandert, verandert 
 - Een take met een video heeft een videoknop op zijn kaart.
 - **Afspeellijsten → Video's** toont elke take die er een heeft en speelt ze na elkaar af.
 - In de **Visualisatie** (V) speelt de scène **Video** hem schermvullend.
-- Maak je een nieuwe video met dezelfde vorm, dan blijft de oude bewaard onder **Eerder**, waar **Terughalen** hem
-  terughaalt.
+- **Een take kan meer video's hebben.** Een nieuwe maken laat de bestaande staan. De lijst **Video's** op het tabblad
+  Video toont elke video met zijn grootte: klik erop om hem af te spelen, of druk op **Dit gebruiken** om hem op de kaart, in
+  de Visualisatie en bij **Opslaan** te gebruiken.
+- **Om ruimte vrij te maken** verwijder je een video met **×**, of druk je op **Verwijderen** naast de shots. De video speelt
+  ook zonder, maar de shots zijn dan niet meer een voor een te veranderen.
+- **Een video die nooit is voltooid** staat ook in de lijst, en **Terughalen** haalt hem terug zodat je verder kunt. De
+  laatste drie van elke vorm blijven bewaard.
 
 ### Volledige controle {#full-control}
 
@@ -1598,8 +1606,10 @@ toestemming](#copyright-and-consent).
   waarin één ding gebeurt.
 - **De scènes passen niet bij het nummer.** Ga terug naar **Verhaal** en verander daar de woorden, of druk op **Een
   ander schrijven**.
-- **De video's nemen veel ruimte in.** [Opslag](#storage) toont eerdere versies en de werkbestanden van voltooide
-  video's en kan ze verwijderen. De voltooide video's blijven staan.
+- **Er verschijnt iemand die niet je zanger is.** Dat gebeurt minder als een van de foto's het gezicht duidelijk van
+  voren toont. Maak het shot opnieuw, of zet er met **Andere zanger kiezen** de juiste persoon in.
+- **De video's nemen veel ruimte in.** Elke voltooide video blijft tot je hem verwijdert. [Opslag](#storage) toont de
+  video's van al je takes en kan er veel tegelijk verwijderen, of alleen hun shots.
 
 ---
 
@@ -2051,7 +2061,7 @@ kunt kiezen voor nieuwe takes, dus de checkpoints van een corpus weghalen haalt 
 afgeronde LoRA blijft en blijft werken. De trainingsset van een corpus is anders: die weghalen laat de LoRA en zijn
 checkpoints in de lijst staan, en alleen dat corpus opnieuw trainen heeft hem nodig.
 
-**Muziekvideo’s** bewaren de bestanden van elk shot, zodat je een shot later nog kunt veranderen. Het venster toont die van voltooide video’s, eerdere versies en afbeeldingen die voor scènes zijn getekend en die geen take meer gebruikt. Verwijder je ze, dan blijven de voltooide video’s zoals ze zijn, maar hun shots zijn dan niet meer een voor een te veranderen.
+**Muziekvideo's** toont elke video van elke take, de grootste eerst, met de grootte van de video en van de shots. Vink aan wat je wilt, of druk op **Die niet in gebruik zijn aanvinken**, en dan op **De video's verwijderen**, of op **Hun shots verwijderen** om de video’s zelf te houden. Een video speelt ook zonder zijn shots, maar die zijn dan niet meer een voor een te veranderen. Een voltooide video verdwijnt alleen als je hem verwijdert. De lijst erboven biedt de shots van alle voltooide video’s in één keer aan, wat onvoltooide hebben achtergelaten, en afbeeldingen die voor scènes zijn getekend en die geen take meer gebruikt.
 
 Je takes, nummers, afgeronde LoRA's en modellen verschijnen nooit om weg te halen. De bewaarde zang- en begeleidingshelften van vóór de mix van takes met een opgenomen stem (gebruikt door de Zang-bus van het masteringrack) kunnen hier worden teruggewonnen zonder gevolgen voor je opgeslagen takes of exports met vocale harmonie. Alles wat bij een corpus hoort dat
 wordt getraind, geëxporteerd of geanalyseerd wordt gedimd getoond en kan niet worden aangeraakt tot het klaar is.

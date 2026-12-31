@@ -1688,6 +1688,9 @@ To go back a step, click its name at the top. Going back changes nothing until y
 
 - **A photo** works best when it is clear and well lit, with one person facing the camera. Add one with **+**, or pick
   one you have used before.
+- **Several photos of the same person** help the singer look right from every side. Add up to ten: with one chosen,
+  press the small **+** on each of the others. Include one that shows the face clearly from the front. From the waist up
+  works best.
 - **Draw someone** makes a singer from a few words, such as *a woman in her thirties, short dark hair, denim jacket*.
   **Enrich with LLM** writes those words out as a full description first, which usually gives a better picture.
 - **A picture from another app** is a good choice for a particular character or a drawn style. Make it in any image
@@ -1703,7 +1706,7 @@ each time, so the same look gives a different video for every song.
 | Looks | What you get |
 |---|---|
 | **Like the cover** | The world of the take's picture |
-| **Performance**, **Live** | Mostly the singer. Live is a concert, with faster cuts where the music lifts |
+| **Performance**, **Live** | Mostly the singer. Live is a concert, filmed in a dozen different ways, with faster cuts where the music lifts |
 | **Story**, **Love story**, **Heartbreak**, **House party**, **Road trip**, **Home movies**, **Mystery** | A short film, each with its own mood |
 | **Animation**, **Anime**, **Storybook**, **Tiny world** | Drawn, painted or handmade, singer and all |
 | **Dreamy**, **Neon city**, **Open country** | A place and an atmosphere more than a story |
@@ -1730,7 +1733,13 @@ the last one** undoes a change you do not like.
 - A take with a video has a video button on its card.
 - **Playlists → Videos** lists every take that has one, and plays them one after another.
 - In the **Visualizer (V)**, the **Video** scene plays it full screen.
-- Making a new video of the same shape keeps the old one under **Earlier**, where **Bring back** returns it.
+- **A take can have several videos.** Making another keeps the ones you have. The **Videos** list on the Video tab shows
+  each with its size: click one to play it, or press **Use this** to have it on the card, in the Visualizer and in
+  **Save**.
+- **To free space,** delete a video with **×**, or press **Remove** beside its shots. The video still plays without them,
+  but its shots can no longer be changed one by one.
+- **A video that was never finished** is in the list too, and **Bring back** returns it so that you can carry on. The last
+  three of each shape are kept.
 
 ### Full control
 
@@ -1761,8 +1770,10 @@ Ask before you use a photo of a real person: it is their face. See [Copyright an
   again. The shot follows the lyrics as they are written.
 - **A shot looks distorted.** Make it again. If it comes out the same way, use simpler words with one thing happening.
 - **The scenes do not suit the song.** Go back to **Story** and change the words there, or press **Write another**.
-- **The videos take a lot of space.** [Storage](#storage) lists earlier versions and the working files of finished
-  videos, and can remove them. The finished videos stay.
+- **Someone who is not your singer appears.** This is rarer when one of the singer's photos shows the face clearly from
+  the front. Make the shot again, or put the right person in it with **Change the singer**.
+- **The videos take a lot of space.** Every finished video is kept until you delete it. [Storage](#storage) lists the
+  videos of all your takes, and can remove many at once, or only their shots.
 
 ---
 
@@ -2324,7 +2335,7 @@ can pick for new takes, so removing a corpus's checkpoints takes those entries o
 finished LoRA stays and keeps working. A corpus's training set is different: removing it leaves the LoRA and its
 checkpoints in the list, and only training that corpus again needs it.
 
-**Music videos** keep the files of each shot, so a shot can be changed later. The window lists those of finished videos, earlier versions, and pictures drawn for scenes that no take uses any more. Removing them leaves the finished videos as they are, but their shots can no longer be changed one by one.
+**Music videos** lists every video of every take, the largest first, with the size of the video and of its shots. Tick the ones you want, or press **Tick the ones not in use**, then **Remove the videos**, or **Remove their shots** to keep the videos themselves. A video still plays without its shots, but they can no longer be changed one by one. A finished video is only removed when you remove it. The list above offers the shots of all finished videos at once, what unfinished ones left behind, and pictures drawn for scenes that no take uses any more.
 
 Your takes, songs, finished LoRAs and models are never listed for removal. Recorded-voice takes' kept pre-mix vocal and backing halves (used by the Mastering Rack's Vocal Bus) can be reclaimed here without affecting your saved takes or vocal-harmony exports. Anything belonging to a corpus that is
 training, being exported or being analysed is shown greyed and cannot be touched until it has finished.
