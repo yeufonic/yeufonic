@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "Рисуется ещё один крупный план по вашим картинкам",
  "Write \"the singer\" in the words to have your singer in this shot.": "Напишите в словах «the singer» (по-английски), чтобы в этом кадре был ваш певец.",
  "Mention the singer in the words to have your singer in this shot.": "Упомяните певца в словах, чтобы в этом кадре был ваш певец.",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "Некоторые описания не удалось перевести на английский, поэтому певец или другие люди в них могут выглядеть неверно."
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "Некоторые описания не удалось перевести на английский, поэтому певец или другие люди в них могут выглядеть неверно.",
+ "The scenes are places. Singers are only in the singing shots.": "В сценах показаны места. Певцы есть только в кадрах с пением.",
+ "The story has its own characters. Singers are only in the singing shots.": "У истории свои персонажи. Певцы есть только в кадрах с пением.",
+ "Both singers are in the story too.": "Оба певца есть и в истории.",
+ "Your singer is in the story too.": "Ваш певец есть и в истории."
 }

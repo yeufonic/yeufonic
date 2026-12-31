@@ -1537,8 +1537,9 @@ geschreven, dus dezelfde look geeft voor elk nummer een andere video.
 |---|---|
 | **Zoals de cover** | De wereld van de afbeelding van de take |
 | **Performance**, **Live** | Vooral de zanger. Live is een concert, op een dozijn verschillende manieren gefilmd, met snellere wisselingen waar de muziek losbarst |
-| **Verhaal**, **Liefdesverhaal**, **Liefdesverdriet**, **Huisfeest**, **Roadtrip**, **Familiefilmpjes**, **Mysterie** | Een korte film, elk met een eigen sfeer |
-| **Animatie**, **Anime**, **Prentenboek**, **Kleine wereld** | Getekend, geschilderd of met de hand gemaakt, de zanger ook |
+| **Verhaal**, **Roadtrip**, **Mysterie** | Een korte film met je zanger erin |
+| **Liefdesverhaal**, **Liefdesverdriet**, **Huisfeest**, **Familiefilmpjes**, **Kleine wereld** | Een korte film met eigen personages. Je zanger is alleen in de zingende shots te zien. Met twee zangers gaat **Liefdesverhaal** over hen |
+| **Animatie**, **Anime**, **Prentenboek** | Getekend of geschilderd, met je zanger in het verhaal |
 | **Dromerig**, **Neonstad**, **Open land** | Eerder een plek en een sfeer dan een verhaal |
 | **Jaren 60** tot **Jaren 2000** | De stijl van een decennium, van psychedelica tot hiphop |
 

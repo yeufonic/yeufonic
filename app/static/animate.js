@@ -506,6 +506,16 @@
     return html + '</div>';
   }
 
+  // Who is seen between the singing shots goes by the look, and not all of them have the singer in their scenes
+  function lookCast(q) {
+    var cast = (A.data.look_cast || {})[q.look === 'keep' ? A.settings.ltx_look : q.look], two = duet() && Boolean(A.settings.ltx_singer_2);
+    if (!cast || q.who === 'nobody' || A.data.is_instrumental) { return ''; }
+    var said = cast === 'places' ? t('The scenes are places. Singers are only in the singing shots.')
+      : cast === 'others' || (cast === 'pair' && !two) ? t('The story has its own characters. Singers are only in the singing shots.')
+      : two ? t('Both singers are in the story too.') : t('Your singer is in the story too.');
+    return said;
+  }
+
   function renderLook(ctx) {
     var d = A.data, q = quickNow(), html = '';
     var looks = LOOKS.filter(function (l) { return d.looks.indexOf(l[0]) >= 0; });
@@ -896,9 +906,9 @@
     var step = stepNow(), f = film(), ps = f.ps, time;
     var kept = f.begun || f.rec ? t('The video you have is kept.') : '';
     if (step === 'singer') { return { main: ['go-look', t('Next: the look')], off: !singerReady() }; }
-    if (step === 'look') {
-      return sameLook() ? { main: ['go-story', t('Next: the story')] } :
-        { main: ['write', t('Write the story')], say: hasStory() ? t('A new look writes a new story in place of this one.') + (kept ? ' ' + kept : '') : '' };
+    if (step === 'look') {      // said beside the button: under the looks it was out of sight
+      return sameLook() ? { main: ['go-story', t('Next: the story')], say: lookCast(quickNow()) } :
+        { main: ['write', t('Write the story')], say: [lookCast(quickNow()), hasStory() ? t('A new look writes a new story in place of this one.') + (kept ? ' ' + kept : '') : ''].filter(Boolean).join(' ') };
     }
     if (step === 'story') {
       var side = A.settings.ltx_look ? ['write', t('Write another')] : null;

@@ -1160,8 +1160,9 @@ Yeufonic はテイクのミュージックビデオを作れます。歌手が�
 |---|---|
 | <strong>カバーに合わせる</strong> | テイクの画像の世界 |
 | <strong>パフォーマンス</strong>、<strong>ライブ</strong> | おもに歌手。ライブはコンサートで、12 通りの撮り方があり、音楽が盛り上がるところで切り替えが速くなります |
-| <strong>物語</strong>、<strong>ラブストーリー</strong>、<strong>失恋</strong>、<strong>ホームパーティー</strong>、<strong>ロードトリップ</strong>、<strong>ホームムービー</strong>、<strong>ミステリー</strong> | それぞれの雰囲気をもつ短編映画 |
-| <strong>アニメーション</strong>、<strong>アニメ</strong>、<strong>絵本</strong>、<strong>小さな世界</strong> | 歌手も含めて、絵や手作りの世界 |
+| <strong>物語</strong>、<strong>ロードトリップ</strong>、<strong>ミステリー</strong> | 歌手が登場する短編映画 |
+| <strong>ラブストーリー</strong>、<strong>失恋</strong>、<strong>ホームパーティー</strong>、<strong>ホームムービー</strong>、<strong>小さな世界</strong> | 独自の登場人物がいる短編映画。歌手が出るのは歌うショットだけです。歌手が二人なら、<strong>ラブストーリー</strong>は二人の物語になります |
+| <strong>アニメーション</strong>、<strong>アニメ</strong>、<strong>絵本</strong> | 絵で描かれた世界。歌手も物語に出ます |
 | <strong>夢見るよう</strong>、<strong>ネオンの街</strong>、<strong>広い田舎</strong> | 物語よりも場所と空気感 |
 | <strong>1960年代</strong>から<strong>2000年代</strong>まで | サイケデリックからヒップホップまで、その年代のスタイル |
 

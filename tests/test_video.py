@@ -1682,7 +1682,7 @@ def test_which_of_two_singers_a_scene_names(said, voices_, means):
     assert treatments.in_person(said, "", ("female", "male")) == means
 
 
-@pytest.mark.parametrize("look", ["", "story", "party"])
+@pytest.mark.parametrize("look", ["", "story", "party", "love"])
 def test_a_scene_has_whichever_of_the_two_singers_its_words_name(client, engine, duet, monkeypatch, look):
     drawn, sent, asked, upload = [], [], [], jobs._upload
 
@@ -1700,14 +1700,14 @@ def test_a_scene_has_whichever_of_the_two_singers_its_words_name(client, engine,
     monkeypatch.setattr(jobs, "gemma_text", gemma)
     monkeypatch.setattr(jobs, "_upload", lambda path, name, *a, **k: sent.append((path, name)) or upload(path, name, *a, **k))
     man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
-    board = {"perf": "move", "place": "A harbour at night", "who": "people" if look == "party" else "singer", "looks": "a man with red hair"}
+    board = {"perf": "move", "place": "A harbour at night", "who": "people" if look in ("party", "love") else "singer", "looks": "a man with red hair"}
     run(client, duet, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_treatment=look, ltx_board=board, ltx_auto_shots=True))
     # who writes the scenes knows of the two, where the singer may be in them
     scenes = [a for a in asked if "SHOT" in a]
     assert scenes and all(("the female singer" in a and "the male singer" in a) == (look != "party") for a in scenes)
-    if look == "story":
+    if look in ("story", "love"):
         kinds = " ".join(re.findall(r"^- SHOT .*$", " \n".join(scenes), re.M))
-        assert not re.search(r"\bthe singer\b|the other person", kinds)
+        assert not re.search(r"\bthe singer\b|the other person|main people", kinds)
     plan = animation.load_parts_plan(duet["id"], "square-full")["parts"]
     scene = next(i for i, p in enumerate(plan) if p["camera"] != "singer" and p["new"])
     folder = animation.parts_dir(duet["id"], "square-full")
@@ -1737,3 +1737,13 @@ def test_the_story_of_a_duet_is_about_the_two_of_them():
                     llm.storyline_request("", "x", "", "one", cue, duo=duo)):
             assert ("'the female singer' and 'the male singer'" in ask) == duo
     assert "two singers" in language.english_request(["x"], True) and "two singers" not in language.english_request(["x"])
+
+
+def test_a_look_says_who_is_in_its_scenes(client, duet):
+    cast = client.get(f"/api/takes/{duet['id']}/animation").json()["look_cast"]
+    assert set(cast) == set(animation.LOOKS)
+    assert {cast[k] for k in ("story", "live", "roadtrip", "anime", "nineties")} == {"singer"} and cast["love"] == "pair"
+    assert {cast[k] for k in ("party", "heartbreak", "home", "tiny")} == {"others"} and {cast[k] for k in ("cover", "neon")} == {"places"}
+    for look, who in cast.items():      # and it is so, for one singer and for two
+        made = {**settings(), **{k: v for k, v in animation.LOOKS[look].items() if k != "board"}, "ltx_board": animation.clean_board({"perf": "move", **animation.LOOKS[look]["board"]})}
+        assert video._stars(made) == (who == "singer") and video._stars({**made, "ltx_singer_2": "u:deadbeef01234567"}) == (who in ("singer", "pair")), look

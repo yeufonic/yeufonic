@@ -1529,8 +1529,9 @@ mesmo visual dá um vídeo diferente para cada música.
 |---|---|
 | **Como a capa** | O mundo da imagem do take |
 | **Interpretação**, **Ao vivo** | Principalmente o cantor. Ao vivo é um show, filmado de uma dúzia de maneiras diferentes, com cortes mais rápidos onde a música cresce |
-| **História**, **História de amor**, **Coração partido**, **Festa em casa**, **Viagem de carro**, **Filmes caseiros**, **Mistério** | Um curta-metragem, cada um com seu clima |
-| **Animação**, **Anime**, **Livro ilustrado**, **Mundo em miniatura** | Desenhado, pintado ou feito à mão, com cantor e tudo |
+| **História**, **Viagem de carro**, **Mistério** | Um curta-metragem com o seu cantor |
+| **História de amor**, **Coração partido**, **Festa em casa**, **Filmes caseiros**, **Mundo em miniatura** | Um curta-metragem com personagens próprios. O seu cantor só aparece nos planos cantados. Com dois cantores, **História de amor** é sobre eles |
+| **Animação**, **Anime**, **Livro ilustrado** | Desenhado ou pintado, com o seu cantor na história |
 | **Sonhador**, **Cidade neon**, **Campo aberto** | Um lugar e uma atmosfera mais do que uma história |
 | De **Anos 1960** a **Anos 2000** | O estilo de uma década, da psicodelia ao hip-hop |
 

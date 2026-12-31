@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "Dibujando otro primer plano a partir de tus imágenes",
  "Write \"the singer\" in the words to have your singer in this shot.": "Escribe \"the singer\" (en inglés) en las palabras para que tu cantante salga en este plano.",
  "Mention the singer in the words to have your singer in this shot.": "Menciona al cantante en las palabras para que tu cantante salga en este plano.",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "Algunas descripciones no se pudieron traducir al inglés, así que el cantante u otras personas pueden no verse bien."
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "Algunas descripciones no se pudieron traducir al inglés, así que el cantante u otras personas pueden no verse bien.",
+ "The scenes are places. Singers are only in the singing shots.": "Las escenas son lugares. Los cantantes solo salen en los planos cantados.",
+ "The story has its own characters. Singers are only in the singing shots.": "La historia tiene sus propios personajes. Los cantantes solo salen en los planos cantados.",
+ "Both singers are in the story too.": "Los dos cantantes también están en la historia.",
+ "Your singer is in the story too.": "Tu cantante también está en la historia."
 }

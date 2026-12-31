@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "正在根据你的图片绘制另一张特写",
  "Write \"the singer\" in the words to have your singer in this shot.": "在文字中用英文写上“the singer”，此镜头中就会出现你的歌手。",
  "Mention the singer in the words to have your singer in this shot.": "在文字中提到歌手，此镜头中就会出现你的歌手。",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "有些描述无法翻译成英文，因此其中的歌手或其他人可能显示不正确。"
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "有些描述无法翻译成英文，因此其中的歌手或其他人可能显示不正确。",
+ "The scenes are places. Singers are only in the singing shots.": "场景展示的是地点。歌手只出现在演唱镜头中。",
+ "The story has its own characters. Singers are only in the singing shots.": "故事有自己的角色。歌手只出现在演唱镜头中。",
+ "Both singers are in the story too.": "两位歌手也会出现在故事中。",
+ "Your singer is in the story too.": "你的歌手也会出现在故事中。"
 }

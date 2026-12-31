@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "내 그림으로 다른 클로즈업을 그리는 중",
  "Write \"the singer\" in the words to have your singer in this shot.": "이 샷에 가수가 나오게 하려면 설명에 영어로 \"the singer\"라고 쓰세요.",
  "Mention the singer in the words to have your singer in this shot.": "이 샷에 가수가 나오게 하려면 설명에 가수를 언급하세요.",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "일부 설명을 영어로 번역하지 못해 그 안의 가수나 다른 사람이 잘못 보일 수 있습니다."
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "일부 설명을 영어로 번역하지 못해 그 안의 가수나 다른 사람이 잘못 보일 수 있습니다.",
+ "The scenes are places. Singers are only in the singing shots.": "장면에는 장소가 나옵니다. 가수는 노래하는 샷에만 나옵니다.",
+ "The story has its own characters. Singers are only in the singing shots.": "이야기에는 따로 등장인물이 있습니다. 가수는 노래하는 샷에만 나옵니다.",
+ "Both singers are in the story too.": "두 가수 모두 이야기에도 나옵니다.",
+ "Your singer is in the story too.": "가수가 이야기에도 나옵니다."
 }

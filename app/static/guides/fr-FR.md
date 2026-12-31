@@ -1542,8 +1542,9 @@ chaque fois, donc le même look donne une vidéo différente pour chaque chanson
 |---|---|
 | **Comme la pochette** | Le monde de l’image de la prise |
 | **Interprétation**, **En concert** | Surtout le chanteur. En concert est un concert, filmé d’une douzaine de façons différentes, avec des coupes plus rapides quand la musique s’emballe |
-| **Histoire**, **Histoire d’amour**, **Cœur brisé**, **Fête à la maison**, **Road trip**, **Films de famille**, **Mystère** | Un court métrage, chacun avec son ambiance |
-| **Animation**, **Anime**, **Livre d’images**, **Monde miniature** | Dessiné, peint ou fait à la main, chanteur compris |
+| **Histoire**, **Road trip**, **Mystère** | Un court métrage avec votre chanteur |
+| **Histoire d’amour**, **Cœur brisé**, **Fête à la maison**, **Films de famille**, **Monde miniature** | Un court métrage avec ses propres personnages. Votre chanteur n’est que dans les plans chantés. Avec deux chanteurs, **Histoire d’amour** parle d’eux |
+| **Animation**, **Anime**, **Livre d’images** | Dessiné ou peint, avec votre chanteur dans l’histoire |
 | **Rêveur**, **Ville de néons**, **Grands espaces** | Un lieu et une atmosphère plus qu’une histoire |
 | **Années 1960** à **Années 2000** | Le style d’une décennie, du psychédélisme au hip-hop |
 

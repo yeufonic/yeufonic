@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "يجري رسم لقطة قريبة أخرى من صورك",
  "Write \"the singer\" in the words to have your singer in this shot.": "اكتب \"the singer\" بالإنجليزية في الكلمات ليظهر مغنّيك في هذه اللقطة.",
  "Mention the singer in the words to have your singer in this shot.": "اذكر المغنّي في الكلمات ليظهر مغنّيك في هذه اللقطة.",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "تعذّرت ترجمة بعض الأوصاف إلى الإنجليزية، لذا قد لا يظهر المغنّي أو غيره فيها كما يجب."
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "تعذّرت ترجمة بعض الأوصاف إلى الإنجليزية، لذا قد لا يظهر المغنّي أو غيره فيها كما يجب.",
+ "The scenes are places. Singers are only in the singing shots.": "المشاهد أماكن. لا يظهر المغنّون إلا في لقطات الغناء.",
+ "The story has its own characters. Singers are only in the singing shots.": "للقصة شخصياتها الخاصة. لا يظهر المغنّون إلا في لقطات الغناء.",
+ "Both singers are in the story too.": "المغنّيان معاً في القصة أيضاً.",
+ "Your singer is in the story too.": "مغنّيك في القصة أيضاً."
 }

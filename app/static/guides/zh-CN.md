@@ -1143,8 +1143,9 @@ Yeufonic 可以为一个版本制作音乐视频。歌手随着歌词张口演�
 |---|---|
 | <strong>与封面一致</strong> | 版本图片中的世界 |
 | <strong>表演</strong>、<strong>现场</strong> | 主要是歌手。现场是一场演唱会，有十二种不同的拍法，音乐高涨时剪辑更快 |
-| <strong>故事</strong>、<strong>爱情故事</strong>、<strong>心碎</strong>、<strong>家庭派对</strong>、<strong>公路旅行</strong>、<strong>家庭录像</strong>、<strong>悬疑</strong> | 一部短片，各有各的氛围 |
-| <strong>动画</strong>、<strong>日式动漫</strong>、<strong>绘本</strong>、<strong>微缩世界</strong> | 绘制、手绘或手工制作的画面，歌手也一样 |
+| <strong>故事</strong>、<strong>公路旅行</strong>、<strong>悬疑</strong> | 一部有你的歌手出演的短片 |
+| <strong>爱情故事</strong>、<strong>心碎</strong>、<strong>家庭派对</strong>、<strong>家庭录像</strong>、<strong>微缩世界</strong> | 一部有自己角色的短片，你的歌手只出现在演唱镜头中。有两位歌手时，<strong>爱情故事</strong>讲的就是他们 |
+| <strong>动画</strong>、<strong>日式动漫</strong>、<strong>绘本</strong> | 绘制的画面，你的歌手也在故事中 |
 | <strong>梦幻</strong>、<strong>霓虹城市</strong>、<strong>开阔乡野</strong> | 更多是地点和氛围，而不是故事 |
 | <strong>1960 年代</strong>到<strong>2000 年代</strong> | 某个年代的风格，从迷幻到嘻哈 |
 

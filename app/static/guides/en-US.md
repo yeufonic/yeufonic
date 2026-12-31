@@ -1689,8 +1689,9 @@ each time, so the same look gives a different video for every song.
 |---|---|
 | **Like the cover** | The world of the take's picture |
 | **Performance**, **Live** | Mostly the singer. Live is a concert, filmed in a dozen different ways, with faster cuts where the music lifts |
-| **Story**, **Love story**, **Heartbreak**, **House party**, **Road trip**, **Home movies**, **Mystery** | A short film, each with its own mood |
-| **Animation**, **Anime**, **Storybook**, **Tiny world** | Drawn, painted or handmade, singer and all |
+| **Story**, **Road trip**, **Mystery** | A short film with your singer in it |
+| **Love story**, **Heartbreak**, **House party**, **Home movies**, **Tiny world** | A short film with characters of its own. Your singer is only in the singing shots. With two singers, **Love story** is about them |
+| **Animation**, **Anime**, **Storybook** | Drawn or painted, with your singer in the story |
 | **Dreamy**, **Neon city**, **Open country** | A place and an atmosphere more than a story |
 | **1960s** to **2000s** | The style of a decade, from psychedelia to hip-hop |
 

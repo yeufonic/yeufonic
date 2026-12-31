@@ -256,6 +256,7 @@ LOOKS: dict[str, dict[str, Any]] = {
                             "barely swaying, holding back, eyes on the lens. The camera drifts very slowly at the same distance")},
     },
     "love": {
+        "pair": True,        # with two singers, the story is theirs
         "director": "a director of warm, funny, romantic films",
         "world": "",
         "look": "Film still, realistic photograph, warm natural light, rich gentle colour, natural skin.",

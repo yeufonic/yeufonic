@@ -353,7 +353,7 @@ def film_look(name: Any, place: str) -> str:
     look, styles, said = one_of(treatment.get("look"), place), treatment.get("styles"), drawn_as(place)
     if styles:
         return f"{look}, {said or one_of(styles, place)}. Not a photograph."
-    return f"Still from an animated film, {said}. Not a photograph." if said and treatment.get("stars") else look
+    return f"Still from an animated film, {said}. Not a photograph." if said and (treatment.get("stars") or treatment.get("pair")) else look
 
 
 def part_of(cue: str) -> str:

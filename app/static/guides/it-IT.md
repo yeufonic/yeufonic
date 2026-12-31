@@ -1533,8 +1533,9 @@ canzone, quindi lo stesso look dà un video diverso per ogni canzone.
 |---|---|
 | **Come la copertina** | Il mondo dell'immagine del take |
 | **Esecuzione**, **Live** | Soprattutto il cantante. Live è un concerto, ripreso in una dozzina di modi diversi, con tagli più veloci dove la musica cresce |
-| **Storia**, **Storia d'amore**, **Cuore spezzato**, **Festa in casa**, **Viaggio in auto**, **Filmini di famiglia**, **Mistero** | Un cortometraggio, ognuno con la sua atmosfera |
-| **Animazione**, **Anime**, **Libro illustrato**, **Mondo in miniatura** | Disegnato, dipinto o fatto a mano, cantante compreso |
+| **Storia**, **Viaggio in auto**, **Mistero** | Un cortometraggio con il tuo cantante |
+| **Storia d'amore**, **Cuore spezzato**, **Festa in casa**, **Filmini di famiglia**, **Mondo in miniatura** | Un cortometraggio con i suoi personaggi. Il tuo cantante è solo nelle inquadrature cantate. Con due cantanti, **Storia d'amore** parla di loro |
+| **Animazione**, **Anime**, **Libro illustrato** | Disegnato o dipinto, con il tuo cantante nella storia |
 | **Sognante**, **Città al neon**, **Campagna aperta** | Un luogo e un'atmosfera più che una storia |
 | Da **Anni '60** a **Anni 2000** | Lo stile di un decennio, dalla psichedelia all'hip-hop |
 

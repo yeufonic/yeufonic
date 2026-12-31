@@ -2026,6 +2026,14 @@ def resolve_picture_spec(take_id: str, spec: Any) -> Path:
     return cover_picture(take_id)
 
 
+def look_cast(look: str) -> str:
+    """Who the scenes of a look have in them: the "singer", the two singers of a duet ("pair", else its own characters), its
+    own characters ("others"), or nobody ("places")."""
+    made = LOOKS[look]
+    treatment = treatments.get(made.get("ltx_treatment")) or {}
+    return "singer" if treatment.get("stars") else "pair" if treatment.get("pair") else "others" if treatment else "places"
+
+
 def on_stage(settings: dict) -> bool:
     """Whether the singer's picture shows them on a stage already, for a look that is set on one."""
     return bool((treatments.get(settings.get("ltx_treatment")) or {}).get("stage") and settings.get("ltx_on_stage")

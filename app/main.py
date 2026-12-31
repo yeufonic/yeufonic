@@ -3936,7 +3936,7 @@ def take_animation(take_id: str) -> dict:
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
             "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id), "films": animation.films(take_id),
-            "looks": list(animation.LOOKS),
+            "looks": list(animation.LOOKS), "look_cast": {k: animation.look_cast(k) for k in animation.LOOKS},
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,

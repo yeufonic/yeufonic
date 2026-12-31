@@ -610,6 +610,8 @@ def _world(take_id: str, settings: dict) -> dict[str, str]:
 def _stars(settings: dict) -> bool:
     """Whether the singer is the main person of the video's story, as well as who sings it."""
     treatment = treatments.get(settings.get("ltx_treatment")) or {}
+    if treatment.get("pair") and settings.get("ltx_singer_2") and settings.get("ltx_cutaways") != "all":
+        return True         # made for a couple: with two singers, it is them
     return bool(treatment.get("stars")) and settings.get("ltx_cutaways") != "all" \
         and ((settings.get("ltx_board") or {}).get("who") or "singer") == "singer"
 
@@ -625,7 +627,7 @@ def _duo(take: dict, settings: dict) -> tuple[str, ...]:
 def _film_look(settings: dict, world: dict[str, str]) -> str:
     """How a treatment's pictures look: as it says, unless a story of any world at all is set in a drawn one."""
     treatment = treatments.get(settings.get("ltx_treatment")) or {}
-    if treatment.get("stars") and not treatment.get("styles") and not treatments.drawn_as(world["place"]) and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
+    if (treatment.get("stars") or treatment.get("pair") and _stars(settings)) and not treatment.get("styles") and not treatments.drawn_as(world["place"]) and animation.STYLIZED_RE.search(f"{world['place']} {world['looks']}"):
         return f"In exactly the art style of this world: {world['place'].rstrip('.')}."
     return treatments.film_look(settings.get("ltx_treatment"), world["place"])
 
@@ -917,7 +919,9 @@ class Film:
             if kind and self.duo and cast.get("stars"):       # whoever sings there, or one and then the other
                 by, turn = self.plan[shot["index"]].get("by"), turn + 1
                 one, other = self.duo if by == "lead" or (by != "second" and turn % 2) else self.duo[::-1]
-                kind = re.sub(r"\bthe singer\b", f"the {one} singer", kind.replace("the other person", f"the {other} singer"))
+                for was, now in ((r"the singer|one of the two(?: main people)?", f"the {one} singer"), (r"the two main people", f"the {one} singer and the {other} singer"),
+                                 (r"the other person", f"the {other} singer")):
+                    kind = re.sub(rf"\b(?:{was})\b", now, kind)
             shot.update(kind=f"{kind}. The music is {look['drives'][drive]}" if kind and drive in (look.get("drives") or {}) else kind,
                         pictures_words=look.get("literal", True) and (len(sung) < 3 or shot["index"] in sung[::2]))
 

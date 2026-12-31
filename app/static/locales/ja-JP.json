@@ -4817,5 +4817,9 @@
  "Drawing another close-up from your pictures": "あなたの画像をもとに、別のアップを描いています",
  "Write \"the singer\" in the words to have your singer in this shot.": "このショットに歌手を出すには、言葉に英語で「the singer」と書いてください。",
  "Mention the singer in the words to have your singer in this shot.": "このショットに歌手を出すには、言葉の中で歌手に触れてください。",
- "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "一部の説明を英語に訳せなかったため、その中の歌手やほかの人が正しく表示されないことがあります。"
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "一部の説明を英語に訳せなかったため、その中の歌手やほかの人が正しく表示されないことがあります。",
+ "The scenes are places. Singers are only in the singing shots.": "シーンには場所が映ります。歌手が出るのは歌うショットだけです。",
+ "The story has its own characters. Singers are only in the singing shots.": "物語には独自の登場人物がいます。歌手が出るのは歌うショットだけです。",
+ "Both singers are in the story too.": "二人の歌手は物語にも出ます。",
+ "Your singer is in the story too.": "歌手は物語にも出ます。"
 }

@@ -1539,8 +1539,9 @@ Song geschrieben, also ergibt derselbe Look für jeden Song ein anderes Video.
 |---|---|
 | **Wie das Cover** | Die Welt des Take-Bildes |
 | **Performance**, **Live** | Vor allem den Sänger. Live ist ein Konzert, auf ein Dutzend verschiedene Arten gefilmt, mit schnelleren Schnitten, wo die Musik anzieht |
-| **Geschichte**, **Liebesgeschichte**, **Liebeskummer**, **Hausparty**, **Roadtrip**, **Privatfilm**, **Krimi** | Einen Kurzfilm, jeder mit eigener Stimmung |
-| **Animation**, **Anime**, **Bilderbuch**, **Winzige Welt** | Gezeichnet, gemalt oder von Hand gebaut, samt Sänger |
+| **Geschichte**, **Roadtrip**, **Krimi** | Einen Kurzfilm mit deinem Sänger darin |
+| **Liebesgeschichte**, **Liebeskummer**, **Hausparty**, **Privatfilm**, **Winzige Welt** | Einen Kurzfilm mit eigenen Figuren. Dein Sänger ist nur in den Gesangs-Shots. Bei zwei Sängern handelt **Liebesgeschichte** von ihnen |
+| **Animation**, **Anime**, **Bilderbuch** | Gezeichnet oder gemalt, mit deinem Sänger in der Geschichte |
 | **Verträumt**, **Neonstadt**, **Weites Land** | Eher einen Ort und eine Atmosphäre als eine Geschichte |
 | **1960er** bis **2000er** | Den Stil eines Jahrzehnts, von Psychedelia bis Hip-Hop |
 
