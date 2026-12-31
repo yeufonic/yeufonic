@@ -210,6 +210,7 @@
   function isInstrumental() {
     var d = B.ctx && B.ctx.data;
     if (d && d.is_instrumental) { return true; }
+    if (d && d.has_words) { return false; }      // sung, though where is not known yet (no score, and not heard)
     var secs = sections();
     return secs.length > 0 && !secs.some(function (c) { return c.sung; });
   }

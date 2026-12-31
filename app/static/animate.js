@@ -518,7 +518,15 @@
 
   function steps() { return STEPS.filter(function (x) { return x[0] !== 'singer' || !A.data.is_instrumental; }); }
 
-  function hasStory() { return Boolean((A.settings.ltx_prompt || '').trim()); }
+  // Whether there is a story to read.  Opening the Storyboard with none keeps its usual choices, and those alone (how the
+  // singer performs, who the scenes show) are not one: the Story step had empty boxes and no button to write it
+  function hasStory() {
+    var s = A.settings, b = s.ltx_board || {};
+    if (!(s.ltx_prompt || '').trim()) { return false; }
+    return Boolean(s.ltx_hand || s.ltx_look || !Object.keys(b).length || (b.place || '').trim() || (b.people || '').trim() || b.light ||
+      (b.mood || []).length || (b.weather || []).length || (b.things || []).length ||
+      Object.keys(b.sections || {}).some(function (c) { return (b.sections[c].text || '').trim(); }));
+  }
 
   // The whole-song video of the shape chosen: its shots, its file, and whether they are from before the latest changes
   function film() {
@@ -534,7 +542,7 @@
   }
 
   function canGo(step) {
-    if (step === 'story') { return hasStory(); }
+    if (step === 'story') { return hasStory() || (A.step === 'story' && A.mine); }      // not away from one being emptied to write another
     if (step === 'scenes') { return film().ready; }
     return step === 'video' ? anyVideo() : true;
   }
@@ -768,7 +776,12 @@
       b.addEventListener('click', function () {
         var full = b.dataset.animMode === 'full';
         if (full === A.more) { return; }
-        if (!full) { A.step = null; } else if (A.data && stepNow() === 'singer') { useSinger(); }
+        if (full) {
+          A.left = A.data ? stepNow() : '';
+          if (A.left === 'singer') { useSinger(); }
+        } else {      // on from what there is now, or with no story yet, where it was left
+          A.step = A.data && A.settings && firstStep() === steps()[0][0] && A.left === 'look' ? 'look' : null;
+        }
         A.more = full;
         try { localStorage.setItem('yeufonic-video-more', full ? '1' : '0'); } catch (e) { /* asked again next time */ }
         A.quick = null;

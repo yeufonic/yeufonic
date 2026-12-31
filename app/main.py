@@ -3951,7 +3951,7 @@ def take_animation(take_id: str) -> dict:
             "ltx_enhancer": artwork.gemma_ready(),
             "ltx_estimate": animation.estimate_ltx(video.plan_of(take_id, settings, song), settings["ltx_quality"]),
             "vocal_ready": vocal_ready, "beats_ready": bool(song.beats), "sync_source": song.sync_source,
-            "is_instrumental": take["kind"] == "instrumental",
+            "is_instrumental": take["kind"] == "instrumental", "has_words": bool(song.words),
             "storyline": "gemma" if artwork.gemma_ready() else ("external" if llm.is_external_enabled() else None),
             "preview": _preview_info(take_id), "history": history, "uploads": artwork.list_pool(),
             "cover_digest": (artwork._sha256_file(artwork.png_path(take_id)) or "")[:16] if has_picture else "",

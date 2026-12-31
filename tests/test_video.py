@@ -827,6 +827,17 @@ def test_ten_pictures_of_the_singer_are_kept_and_drawn_from_in_turn(client, engi
     assert len({r for refs in seen for r in refs}) == 7, "each drawing goes by two more of them"
 
 
+def test_a_song_whose_words_are_not_timed_yet_is_no_instrumental(client, take):
+    """No score, and not listened to yet: what is known is that it has words."""
+    db.execute("UPDATE takes SET abc = '' WHERE id = ?", (take["id"],))
+    for path in Path(take["audio_path"]).parent.glob("*sync*"):
+        path.unlink()
+    row = db.one("SELECT * FROM takes WHERE id = ?", (take["id"],))
+    assert not video.song_of(row).lines and client.get(f"/api/takes/{take['id']}/animation").json()["has_words"]
+    said = video.with_story_text(row, {**animation.DEFAULTS, "ltx_board": {"perf": "still", "place": "A quay"}})["ltx_prompt"]
+    assert "Performance: still" in said
+
+
 def test_a_singer_who_is_a_dark_shape_is_seen_from_behind():
     for said, now in (
             ("Medium shot of the singer, a dark shape, standing still.", "Medium shot of the singer, seen from behind, a dark shape, standing still."),

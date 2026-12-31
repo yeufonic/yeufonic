@@ -1768,7 +1768,7 @@ def with_story_text(take: Any, settings: dict[str, Any]) -> dict[str, Any]:
         song = song_of(take)
         cues = [c["cue"] for c in song.cues]
         cues += [cue for cue in settings["ltx_board"]["sections"] if cue not in cues]
-        settings["ltx_prompt"] = animation.board_text(settings["ltx_board"], cues, not song.lines)
+        settings["ltx_prompt"] = animation.board_text(settings["ltx_board"], cues, not song.words)
     return settings
 
 
@@ -1856,7 +1856,7 @@ async def _quick_start(job: dict, take: dict) -> None:
                 _notice(job, "The story could not be written, so the scenes are the look's own.")
             else:
                 _notice(job, "The story could not be written, so the scenes follow the cover instead.")
-        settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.lines), ltx_hand=False)
+        settings.update(ltx_board=board, ltx_prompt=animation.board_text(board, cues, not song.words), ltx_hand=False)
         await _free()
     else:
         settings = with_story_text(take, settings)
