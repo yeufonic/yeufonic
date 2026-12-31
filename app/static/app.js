@@ -11340,8 +11340,12 @@ function formatCannedStyle(prompt, trigger) {
   return trigger ? trigger + ', ' + prompt : prompt;
 }
 
-function currentCannedStyle() {
-  var val = tidyStyle($('style') ? $('style').value : '');
+/* The style menu belongs to a style box, by its id: 'style', the editor's, or 'expand-style', Expand to full song's.
+   Its parts are named after the box: style-picker, style-picker-btn, -label, -menu and -search. */
+var STYLE_BOXES = ['style', 'expand-style'];
+
+function currentCannedStyle(box) {
+  var val = tidyStyle($(box || 'style') ? $(box || 'style').value : '');
   if (!val) { return null; }
   var cleanVal = val;
   if (typeof allKnownLoraTriggers === 'function') {
@@ -11362,11 +11366,13 @@ function currentCannedStyle() {
   return null;
 }
 
-function syncStylePickerLabel() {
-  var lbl = $('style-picker-label');
+function syncStylePickerLabel(box) {
+  box = box || 'style';
+  var lbl = $(box + '-picker-label');
   if (!lbl) { return; }
-  var match = currentSavedStyle() || currentCannedStyle();
+  var match = currentSavedStyle(box) || currentCannedStyle(box);
   lbl.textContent = match ? match.name : t('Choose a style…');
+  if (box !== 'style') { return; }
   paintStyleSave();
   if (typeof paintStyleWrite === 'function') { paintStyleWrite(); }
 }
@@ -11393,16 +11399,16 @@ async function loadSavedStyles() {
 }
 
 /* The Style box as it would be kept: tidied, and without the trigger word of the LoRA in use. */
-function styleToSave() {
-  var val = tidyStyle($('style') ? $('style').value : '');
+function styleToSave(box) {
+  var val = tidyStyle($(box || 'style') ? $(box || 'style').value : '');
   var item = typeof loraChosen === 'function' ? loraChosen() : null;
   var trigger = (item && item.trigger) || State.loraTrigger || '';
   if (trigger) { val = removeStyleWord(val, trigger); }
   return tidyStyle(val);
 }
 
-function currentSavedStyle() {
-  var val = styleToSave();
+function currentSavedStyle(box) {
+  var val = styleToSave(box);
   if (!val) { return null; }
   for (var i = 0; i < State.savedStyles.length; i++) {
     if (tidyStyle(State.savedStyles[i].prompt) === val) { return State.savedStyles[i]; }
@@ -11474,17 +11480,20 @@ async function deleteSavedStyle(id) {
     await api('/api/styles/' + encodeURIComponent(id), { method: 'DELETE' });
   } catch (err) { /* gone already: the list is read again below */ }
   await loadSavedStyles();
-  if ($('style-picker-menu') && !$('style-picker-menu').classList.contains('hidden')) { paintStylePickerMenu(); }
+  STYLE_BOXES.forEach(function (box) {
+    if ($(box + '-picker-menu') && !$(box + '-picker-menu').classList.contains('hidden')) { paintStylePickerMenu(null, box); }
+  });
 }
 
-function paintStylePickerMenu(filterText) {
-  var menu = $('style-picker-menu');
+function paintStylePickerMenu(filterText, box) {
+  box = box || 'style';
+  var menu = $(box + '-picker-menu');
   if (!menu) { return; }
-  var searchInput = $('style-picker-search');
+  var searchInput = $(box + '-picker-search');
   var query = typeof filterText === 'string' ? filterText : (searchInput ? searchInput.value : '');
   query = (query || '').trim().toLowerCase();
-  var match = currentCannedStyle();
-  var kept = currentSavedStyle();
+  var match = currentCannedStyle(box);
+  var kept = currentSavedStyle(box);
   function has(s) { return !query || s.name.toLowerCase().indexOf(query) >= 0 || s.prompt.toLowerCase().indexOf(query) >= 0; }
   var filtered = CANNED_STYLES.filter(has);
   var saved = State.savedStyles.filter(has);
@@ -11527,7 +11536,7 @@ function paintStylePickerMenu(filterText) {
   var listEl = menu.querySelector('.style-picker-list');
   if (!searchInput || !listEl) {
     menu.innerHTML = '<div class="picker-search-bar"><div class="picker-search-field">' + PICKER_SEARCH_SVG +
-      '<input type="search" id="style-picker-search" class="style-picker-search" placeholder="' + t('Search styles…') + '" autocomplete="off" />' +
+      '<input type="search" id="' + box + '-picker-search" class="style-picker-search" placeholder="' + t('Search styles…') + '" autocomplete="off" />' +
       '</div></div>' +
       '<div class="style-picker-list" role="listbox">' + listHtml + '</div>';
   } else {
@@ -11535,23 +11544,25 @@ function paintStylePickerMenu(filterText) {
   }
 }
 
-function openStylePicker() {
-  var menu = $('style-picker-menu');
-  var btn = $('style-picker-btn');
+function openStylePicker(box) {
+  box = box || 'style';
+  var menu = $(box + '-picker-menu');
+  var btn = $(box + '-picker-btn');
   if (!menu || !btn) { return; }
   closeSourcePicker();
   closeLoraPicker();
   closePersonaPicker();
-  paintStylePickerMenu('');
-  var searchInput = $('style-picker-search');
+  paintStylePickerMenu('', box);
+  var searchInput = $(box + '-picker-search');
   if (searchInput) { searchInput.value = ''; }
-  paintStylePickerMenu('');
-  var box = btn.getBoundingClientRect();
+  paintStylePickerMenu('', box);
+  var at = btn.getBoundingClientRect();
   var panel = btn.closest('.panel');
   var bounds = panel ? panel.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-  var below = Math.min(bounds.bottom, window.innerHeight) - box.bottom;
-  var above = box.top - Math.max(bounds.top, 0);
-  var up = above > below && below < 280;
+  var below = Math.min(bounds.bottom, window.innerHeight) - at.bottom;
+  var above = at.top - Math.max(bounds.top, 0);
+  // In the Expand window the box is the last thing in it: below, the menu would run off the window.
+  var up = box === 'expand-style' || (above > below && below < 280);
   menu.classList.toggle('up', up);
   menu.classList.remove('hidden');
   btn.setAttribute('aria-expanded', 'true');
@@ -11560,24 +11571,29 @@ function openStylePicker() {
   if (searchInput) { searchInput.focus({ preventScroll: true }); }
 }
 
-function closeStylePicker() {
-  var menu = $('style-picker-menu');
-  var btn = $('style-picker-btn');
-  if (!menu || !btn) { return; }
-  menu.classList.add('hidden');
-  btn.setAttribute('aria-expanded', 'false');
+/* Closes the box's menu, or with none named, whichever is open. */
+function closeStylePicker(box) {
+  (box ? [box] : STYLE_BOXES).forEach(function (id) {
+    if (!$(id + '-picker-menu') || !$(id + '-picker-btn')) { return; }
+    $(id + '-picker-menu').classList.add('hidden');
+    $(id + '-picker-btn').setAttribute('aria-expanded', 'false');
+  });
 }
 
-function toggleStylePicker() {
-  var menu = $('style-picker-menu');
+function stylePickerOpen() {
+  return STYLE_BOXES.some(function (id) { return $(id + '-picker-menu') && !$(id + '-picker-menu').classList.contains('hidden'); });
+}
+
+function toggleStylePicker(box) {
+  var menu = $(box + '-picker-menu');
   if (menu && menu.classList.contains('hidden')) {
-    openStylePicker();
+    openStylePicker(box);
   } else {
-    closeStylePicker();
+    closeStylePicker(box);
   }
 }
 
-function applyCannedStyle(styleName) {
+function applyCannedStyle(styleName, box) {
   var found = null;
   for (var i = 0; i < CANNED_STYLES.length; i++) {
     if (CANNED_STYLES[i].name === styleName) {
@@ -11585,17 +11601,58 @@ function applyCannedStyle(styleName) {
       break;
     }
   }
-  applyStyleText(found && found.prompt);
+  applyStyleText(found && found.prompt, box);
 }
 
-function applySavedStyle(id) {
+function applySavedStyle(id, box) {
   var found = savedStyleById(id);
-  applyStyleText(found && found.prompt);
+  applyStyleText(found && found.prompt, box);
+}
+
+function wireStylePicker(box) {
+  var menu = $(box + '-picker-menu');
+  if (!menu || !$(box + '-picker-btn')) { return; }      // a page from before it
+  $(box + '-picker-btn').addEventListener('click', function () { toggleStylePicker(box); });
+  menu.addEventListener('click', function (event) {
+    var bin = event.target.closest('[data-style-del]');
+    if (bin) { deleteSavedStyle(bin.dataset.styleDel); return; }
+    if (event.target.closest('[data-style-group]')) {
+      try { localStorage.setItem(SAVED_STYLES_OPEN_KEY, savedStylesOpen() ? '0' : '1'); } catch (err) { /* private mode */ }
+      // After this click has been heard everywhere: redrawn now, the heading would be out of the page
+      // by the time the page asks whether the click was inside the menu, and the menu would shut.
+      setTimeout(function () { paintStylePickerMenu(null, box); }, 0);
+      return;
+    }
+    var kept = event.target.closest('[data-style-saved]');
+    if (kept) { applySavedStyle(kept.dataset.styleSaved, box); return; }
+    var item = event.target.closest('[data-style-name]');
+    if (item) { applyCannedStyle(item.dataset.styleName, box); }
+  });
+  menu.addEventListener('input', function (event) {
+    if (event.target.id === box + '-picker-search') { paintStylePickerMenu(event.target.value, box); }
+  });
+  menu.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter') { return; }
+    var first = menu.querySelector('.style-picker-item');
+    if (first && first.dataset.styleSaved) {
+      event.preventDefault();
+      applySavedStyle(first.dataset.styleSaved, box);
+    } else if (first && first.dataset.styleName) {
+      event.preventDefault();
+      applyCannedStyle(first.dataset.styleName, box);
+    }
+  });
 }
 
 /* A style chosen from the menu goes into the Style box, behind the trigger word of the LoRA in use. */
-function applyStyleText(prompt) {
+function applyStyleText(prompt, box) {
   if (!prompt) { return; }
+  if (box && box !== 'style') {          // Expand's own style, for the song it makes: the editor's stays as it is
+    $(box).value = prompt;
+    syncStylePickerLabel(box);
+    closeStylePicker(box);
+    return;
+  }
   var item = typeof loraChosen === 'function' ? loraChosen() : null;
   var trigger = (item && item.trigger) || '';
   if (trigger) {
@@ -13549,10 +13606,17 @@ async function openExpandModal() {
     $('expand-status').className = needsWords ? 'status bad' : 'status';
   }
   if ($('expand-go')) { $('expand-go').disabled = needsWords; }
+  // It starts as the editor's style, there to be read and changed for this song alone; one changed here is kept.
+  var styleBox = $('expand-style');
+  if (styleBox && $('expand-style-picker') && (!styleBox.value.trim() || styleBox.value === styleBox.dataset.from)) {
+    styleBox.value = styleBox.dataset.from = $('style') ? $('style').value.trim() : '';
+  }
+  syncStylePickerLabel('expand-style');
   $('expand-modal').classList.remove('hidden');
 }
 
 function closeExpandModal() {
+  closeStylePicker('expand-style');
   $('expand-modal').classList.add('hidden');
 }
 
@@ -19834,48 +19898,11 @@ function wire() {
       saveForm();
     }
   });
-  if ($('style-picker-btn')) {
-    $('style-picker-btn').addEventListener('click', toggleStylePicker);
-  }
+  STYLE_BOXES.forEach(wireStylePicker);
+  if ($('expand-style')) { $('expand-style').addEventListener('input', function () { syncStylePickerLabel('expand-style'); }); }
   if ($('style-write')) { $('style-write').addEventListener('click', doWriteStyle); } else { ensureStyleWriteButton(); }
   if ($('style-write-stop-btn')) { $('style-write-stop-btn').addEventListener('click', stopStyleWrite); }
   if ($('style-save')) { $('style-save').addEventListener('click', saveCurrentStyle); }
-  if ($('style-picker-menu')) {
-    $('style-picker-menu').addEventListener('click', function (event) {
-      var bin = event.target.closest('[data-style-del]');
-      if (bin) { deleteSavedStyle(bin.dataset.styleDel); return; }
-      if (event.target.closest('[data-style-group]')) {
-        try { localStorage.setItem(SAVED_STYLES_OPEN_KEY, savedStylesOpen() ? '0' : '1'); } catch (err) { /* private mode */ }
-        // After this click has been heard everywhere: redrawn now, the heading would be out of the page
-        // by the time the page asks whether the click was inside the menu, and the menu would shut.
-        setTimeout(paintStylePickerMenu, 0);
-        return;
-      }
-      var kept = event.target.closest('[data-style-saved]');
-      if (kept) { applySavedStyle(kept.dataset.styleSaved); return; }
-      var item = event.target.closest('[data-style-name]');
-      if (item) {
-        applyCannedStyle(item.dataset.styleName);
-      }
-    });
-    $('style-picker-menu').addEventListener('input', function (event) {
-      if (event.target.id === 'style-picker-search') {
-        paintStylePickerMenu(event.target.value);
-      }
-    });
-    $('style-picker-menu').addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') {
-        var first = $('style-picker-menu').querySelector('.style-picker-item');
-        if (first && first.dataset.styleSaved) {
-          event.preventDefault();
-          applySavedStyle(first.dataset.styleSaved);
-        } else if (first && first.dataset.styleName) {
-          event.preventDefault();
-          applyCannedStyle(first.dataset.styleName);
-        }
-      }
-    });
-  }
   $('vocal-sex').addEventListener('click', function (event) {
     var button = event.target.closest('[data-sex]');
     if (button) { setVocalSex(button.dataset.sex); }
@@ -20263,7 +20290,7 @@ function wire() {
       closeSourcePicker();
     }
     if (!event.target.closest('#lora-picker')) { closeLoraPicker(); }
-    if (!event.target.closest('#style-picker')) { closeStylePicker(); }
+    if (!event.target.closest('#style-picker, #expand-style-picker')) { closeStylePicker(); }
     if (!event.target.closest('#persona-picker')) { closePersonaPicker(); }
     if (!event.target.closest('#cover-popup, .cover.has-art, [data-act="cover-pic"], [data-act="cover-make"]')) {
       closeCoverPopup(true);
@@ -21268,7 +21295,7 @@ function wire() {
     if (event.key === 'Escape' && $('cover-popup') && !$('cover-popup').classList.contains('hidden')) { closeCoverPopup(true); return; }
     if (event.key === 'Escape' && $('source-picker-menu') && !$('source-picker-menu').classList.contains('hidden')) { closeSourcePicker(); return; }
     if (event.key === 'Escape' && $('lora-picker-menu') && !$('lora-picker-menu').classList.contains('hidden')) { closeLoraPicker(); return; }
-    if (event.key === 'Escape' && $('style-picker-menu') && !$('style-picker-menu').classList.contains('hidden')) { closeStylePicker(); return; }
+    if (event.key === 'Escape' && stylePickerOpen()) { closeStylePicker(); return; }
     if (event.key === 'Escape' && $('persona-picker-menu') && !$('persona-picker-menu').classList.contains('hidden')) { closePersonaPicker(); return; }
     if (event.key === 'Escape' && $('brand-menu') && !$('brand-menu').classList.contains('hidden')) { closeBrandMenu(); return; }
     if (event.key === 'Escape' && $('details-modal') && !$('details-modal').classList.contains('hidden')) { closeDetails(); return; }

@@ -39,15 +39,15 @@ def test_the_page_has_a_save_button_beside_the_style_menu():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "$('style-save').addEventListener('click', saveCurrentStyle)" in app_js
     # kept without the trigger word of the LoRA in use, which is put back when the style is chosen
-    keep = app_js[app_js.index("function styleToSave()"):app_js.index("function currentSavedStyle()")]
+    keep = app_js[app_js.index("function styleToSave(box)"):app_js.index("function currentSavedStyle(box)")]
     assert "removeStyleWord(val, trigger)" in keep
-    use = app_js[app_js.index("function applyStyleText(prompt)"):app_js.index("/* ----------------------------------------------- a big LoRA's learned styles")]
+    use = app_js[app_js.index("function applyStyleText(prompt, box)"):app_js.index("/* ----------------------------------------------- a big LoRA's learned styles")]
     assert "trigger + ', ' + prompt" in use
 
 
 def test_saved_styles_are_first_in_the_menu_under_a_heading_and_the_search_covers_them():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    menu = app_js[app_js.index("function paintStylePickerMenu(filterText)"):app_js.index("function openStylePicker()")]
+    menu = app_js[app_js.index("function paintStylePickerMenu(filterText, box)"):app_js.index("function openStylePicker(box)")]
     assert "var saved = State.savedStyles.filter(has);" in menu and "var filtered = CANNED_STYLES.filter(has);" in menu
     assert "var listHtml = savedHtml + cannedHtml;" in menu
     assert 'data-style-group="saved"' in menu and "Saved styles" in menu
@@ -55,4 +55,4 @@ def test_saved_styles_are_first_in_the_menu_under_a_heading_and_the_search_cover
     assert "var open = query ? saved.length > 0 : savedStylesOpen();" in menu
     assert 'data-style-del="' in menu and "icon('trash')" in menu
     # the heading is redrawn after its click has been heard, or the menu shuts as if clicked outside
-    assert "setTimeout(paintStylePickerMenu, 0);" in app_js
+    assert "setTimeout(function () { paintStylePickerMenu(null, box); }, 0);" in app_js

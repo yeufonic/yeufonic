@@ -161,3 +161,79 @@ def test_the_same_recording_under_another_name_can_take_that_name(page, app_serv
                            arg=source_id, timeout=10000)
     assert page.evaluate("() => document.getElementById('source-select').value") == source_id
     assert "Renamed" in page.locator("#render-status").inner_text()
+
+
+def with_score(page, app_server, recording):
+    source_id = load_recording(page, app_server, recording)
+    assert not page.locator("#cover-tempo-row").is_visible()      # no score yet, so no tempo
+    page.click("#transcribe")
+    page.wait_for_function("() => /^Q:1.4=/m.test(document.getElementById('abc').value)", timeout=60000)
+    return source_id
+
+
+def tempo_line(abc):
+    return next(int(line.split("=")[1]) for line in abc.splitlines() if line.startswith("Q:1/4="))
+
+
+def test_the_tempo_of_a_cover_is_set_on_its_page(page, app_server, recording):
+    source_id = with_score(page, app_server, recording)
+    own = int(page.input_value("#cover-tempo"))
+    assert own == tempo_line(page.input_value("#abc"))
+    cap = int(page.input_value("#max-duration"))
+
+    page.fill("#cover-tempo", str(own // 2))
+    page.press("#cover-tempo", "Enter")
+    assert tempo_line(page.input_value("#abc")) == own // 2
+    assert int(page.input_value("#max-duration")) >= cap          # half as fast is twice as long
+    back = page.locator("#cover-tempo-back")
+    assert str(own) in back.inner_text()
+
+    page.wait_for_timeout(1500)                                   # past the score's own saving: this is the cover's alone
+
+    page.fill("#style", "acoustic folk, warm vocal")
+    before = take_ids(page)
+    page.click("#create-cover")
+    first = new_take_id(page, before)
+    assert tempo_line(wait_take(app_server, first)["abc"]) == own // 2
+    assert tempo_line(api(app_server, f"/api/sources/{source_id}")["abc"]) == own
+
+    # The next one, at the recording's own tempo; a second take of the same name says so on its card.
+    open_new(page, "Cover")
+    page.wait_for_function("(own) => document.getElementById('cover-tempo').value === String(own)", arg=own)
+    assert not back.is_visible()
+    before = take_ids(page)
+    page.click("#create-cover")
+    second = new_take_id(page, before)
+    assert tempo_line(wait_take(app_server, second)["abc"]) == own
+    assert page.locator(f'.take[data-id="{second}"] .take-no').inner_text() == "#2"
+    assert page.locator(f'.take[data-id="{first}"] .take-no').count() == 0
+
+
+def test_a_tempo_read_wrong_can_be_put_right(page, app_server, recording):
+    """A score that lasts twice as long as its recording is half as fast as it should be."""
+    source_id = with_score(page, app_server, recording)
+    source = next(s for s in api(app_server, "/api/sources") if s["id"] == source_id)
+    page.evaluate("""(slow) => { const box = document.getElementById('abc');
+        box.value = box.value.replace(/^Q:1.4=\\d+/m, 'Q:1/4=' + slow); box.dispatchEvent(new Event('input')); saveScore(false); }""",
+                  round(source["score_bpm"] * source["score_seconds"] / source["duration"] / 2))
+    page.wait_for_selector("#cover-tempo-fit", state="visible")
+    assert "probably wrong" in page.locator("#source-tempo").inner_text()
+    page.click("#cover-tempo-fit")
+    page.wait_for_function("() => !document.getElementById('source-tempo').textContent")
+    fixed = next(s for s in api(app_server, "/api/sources") if s["id"] == source_id)
+    assert abs(fixed["score_seconds"] - fixed["duration"]) < 1
+    assert not page.locator("#cover-tempo-fit").is_visible()
+
+
+def test_the_expand_window_has_the_style_menu(page, app_server, recording):
+    with_score(page, app_server, recording)
+    page.fill("#style", "acoustic folk, warm vocal")
+    page.click("#source-expand-song")
+    page.wait_for_selector("#expand-modal:not(.hidden)")
+    assert page.input_value("#expand-style") == "acoustic folk, warm vocal"
+    page.click("#expand-style-picker-btn")
+    page.fill("#expand-style-picker-search", "yacht")
+    page.click('#expand-style-picker-menu [data-style-name="yacht rock"]')
+    assert "Yacht Rock" in page.input_value("#expand-style")
+    assert page.locator("#expand-style-picker-label").inner_text() == "yacht rock"
+    assert page.input_value("#style") == "acoustic folk, warm vocal"

@@ -1392,7 +1392,14 @@
     </div>
     <div class="field">
       <label for="expand-style">Style</label>
-      <input type="text" id="expand-style" placeholder="The editor's style, if left empty">
+      <textarea id="expand-style" class="style-box" rows="2" autocomplete="off" placeholder="The editor's style, if left empty"></textarea>
+      <div class="source-picker style-picker" id="expand-style-picker">
+        <button type="button" class="source-picker-btn style-picker-btn" id="expand-style-picker-btn" aria-haspopup="listbox" aria-expanded="false" title="Choose a style: one you saved, or a canned one">
+          <span id="expand-style-picker-label" class="source-picker-label">Choose a style…</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div id="expand-style-picker-menu" class="source-picker-menu style-picker-menu hidden" role="listbox"></div>
+      </div>
     </div>
     <div class="row confirm-actions" style="margin-top:16px;">
       <button id="expand-cancel" class="ghost" type="button">Cancel</button>
