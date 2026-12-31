@@ -52,9 +52,25 @@ cannot creep back in.
 - **Choosing a look says who is in its scenes.** Some looks have your singer in the story, some have characters of their own, and some show places, with the singer only in the singing shots. With two singers, **Love story** is now about them.
 - **A photo of the singer no longer gives a painted video.** A look filmed like real life could come out as watercolour or pencil drawings all through, when the photo was taken for a drawing, the singer had tattoos or a cartoon T-shirt, or a scene had a comic book in it. A singer who is drawn still gets a video in that style, and so does a place you describe as drawn.
 - **Describe a video in your own language.** The story and the words for a shot are turned into English before the video is made, as the picture and video models, and the app's own checks on who is in a scene, work from English. The box keeps what you typed. This needs Gemma (the Lyric drafts model) or an external LLM. The story and scenes written for a song in another language are now always in English too.
+- **Another picture asks whose it is.** Pressing **+** on a second portrait asks whether it is the same singer or a second one. Before, a second person was taken for the first and the two were blended, in a story about other people.
+- **A story written for one singer says so.** Add a second singer afterwards, and the Story step offers to write another with both of them in it.
+- **Singers already drawn are used again.** Drawing the scenes again, or going back to an earlier look, no longer draws the singers again when nothing about them has changed.
+- **A scene's picture can always be drawn again.** A scene whose words you had changed lost its picture instead, and stayed blank. A drawing that fails or is stopped now leaves the picture you had.
+- **Scenes are no longer told of a beard.** People without one, women among them, were sometimes drawn with one.
 - **The Live look is filmed in twelve different ways,** so that one concert video does not follow the same pattern as the next.
 - **Guided no longer stops at an empty Story step** after a look at the Storyboard in **Full control**.
 - **A sung take without a score is no longer filmed as an instrumental.** Its scenes showed only places.
+- **The tempo of a cover is on the Cover page.** Type how fast the cover should play, for that cover only, and go back to the recording's own tempo with one click.
+- **The advice about a wrong tempo was the wrong way round.** For a score twice as long as its recording it said to halve the tempo, not double it. It is right now, and a button puts it right for you.
+- **Expand to full song works with longer recordings.** It takes the recording's own chorus or verse as the tune, or the part you choose. Before, the whole recording went into every chorus, and a few words were stretched over minutes of song. It also says about how long the song would last.
+- **Expand to full song can write the rest of the words.** When the lyrics box has only your tune's words, **Write the rest** drafts the other sections to go with them. Before, the song was only as long as those few words.
+- **Expand to full song uses the Cover page's settings,** such as a Style LoRA, a recorded voice and Advanced+, which it left out before. Its style box has the menu of saved and built-in styles.
+- **Copy, cut, paste and repeat notes in the piano roll,** with Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D or the buttons. Selected notes are also much easier to see.
+- **Takes with the same name are numbered.** The second shows #2, the third #3, on its card, in its panel, in Compare and in playlists, so that several covers of one recording can be told apart.
+- **Extract lyrics keeps a take's exact words.** A recording made from a take was listened to again, and the words misheard took the place of the right ones. It now gives the take's own words, and asks before listening.
+- **Transcribing a recording again shows the new score.** The old one stayed in the box, and covers were made from it.
+- **A video's clips play again after a song heard while it was made.** They stood on their first frame while the song started from the beginning. The A-B loop had the same fault.
+- **A cover slowed with Tempo lock is no longer cut short.**
 
 ## 0.1.2 (2026-12-30)
 

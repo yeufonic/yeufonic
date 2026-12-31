@@ -559,6 +559,7 @@ La corsia **Harmony** (verde) contiene l’armonia che scrivi tu, solo sulle par
 - **Spostare le note:** trascina una nota selezionata per anticiparla o posticiparla, o in verticale per trasporne l'altezza. Quando sono selezionate più note — vocali, strumentali o di entrambe — si spostano tutte insieme, mantenendo il tempo relativo, le melodie e il testo.
 - **Durata:** trascina il bordo destro di una nota per allungarla o accorciarla. Il selettore **Aggancio** (1/16, 1/8 o 1/4 di nota) vincola spostamenti e ridimensionamenti a suddivisioni musicali pulite.
 - **Eliminare le note:** fai doppio clic su una nota per eliminarla, o selezionane una o più e premi <kbd>Delete</kbd> o <kbd>Backspace</kbd>.
+- **Copiare, tagliare, incollare e ripetere:** seleziona alcune note, che diventano bianche, e premi <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) o **Copia**. <kbd>Ctrl</kbd>+<kbd>X</kbd> invece le taglia. <kbd>Ctrl</kbd>+<kbd>V</kbd> o **Incolla** le mette a partire dalla battuta in cui si trova il cursore di riproduzione, sopra ciò che c'era, e <kbd>Ctrl</kbd>+<kbd>D</kbd> le ripete subito dopo. Le parole le seguono, gli accordi no.
 - **Annulla e ripeti:** ogni modifica, spostamento, ridimensionamento, aggiunta ed eliminazione di una nota finisce nella cronologia. Premi <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) per annullare, e <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> o <kbd>Ctrl</kbd>+<kbd>Y</kbd> per ripetere.
 - **Ascoltare i tasti:** clicca un tasto della tastiera di pianoforte a sinistra per sentirne l'altezza.
 - **Massimizzare:** clicca **Massimizza** nella barra in alto per allargare il piano roll a tutta la larghezza della finestra del browser.
@@ -605,6 +606,8 @@ Premi <kbd>Space</kbd> o clicca **▶ Riproduci** per iniziare a riprodurre dal 
 | <kbd>C</kbd> o <kbd>M</kbd> | Attiva / disattiva il clic udibile (metronomo) |
 | <kbd>H</kbd> | Attiva / disattiva l'accompagnamento degli accordi |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Elimina le note selezionate |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copia, taglia o incolla le note selezionate |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Ripete le note selezionate subito dopo |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Annulla l'ultima modifica |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Ripeti |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Seleziona tutte le note di entrambe le voci |
@@ -860,6 +863,10 @@ Quando una canzone non finisce come dovrebbe:
 
 Per fare la cover di una registrazione che hai già, apri l'elenco delle registrazioni e scrivi parte del suo nome: la ricerca trova registrazioni e canzoni dei corpus allo stesso modo, e Invio sceglie la prima.
 
+**Tempo**, sotto la registrazione, è la velocità della cover. Parte dal tempo della registrazione, e quello che scrivi vale solo
+per la prossima cover: **Torna a … BPM** torna a quello della registrazione. Se la partitura dura molto più o molto meno della
+registrazione, il tempo è stato probabilmente letto male, e **Usa … BPM** lo corregge in modo definitivo.
+
 Una cover segue la melodia e gli accordi dell'originale mentre lo stile decide tutto il resto, ed è
 ciò che la rende una cover e non una copia.
 
@@ -900,6 +907,8 @@ con la tua melodia dentro: il piano è nella tonalità, nel metro e nel tempo de
 se lo scegli) contiene la tua melodia, e il resto della canzone viene scritto attorno. Poi viene renderizzata
 come cover della tua registrazione.
 
+- **Prendi la melodia da:** una registrazione breve si usa per intero. In una più lunga la melodia è il suo ritornello (o la sua
+  strofa), se la partitura ne segna le sezioni. Puoi scegliere un'altra sezione, o tutta la registrazione.
 - **Cantata da:** un uomo o una donna. La tua melodia si sposta di ottave intere fin dove canta quella voce,
   perché l'ottava in cui è scritta la melodia decide chi la canta. Se lo stile non nomina alcun cantante,
   la voce gli viene aggiunta.
@@ -910,8 +919,13 @@ come cover della tua registrazione.
   da essa.
 - **Struttura della canzone:** usata quando il riquadro del testo è vuoto. Con parole nel riquadro, le loro sezioni sono
   la struttura, e serve un **[Chorus]** (o un **[Verse]**) in cui mettere la tua melodia.
+  La finestra dice all'incirca quanto durerebbe la canzone.
 - **Testo:** un canticchiare si può pianificare senza testo. Una melodia suonata su uno strumento ha bisogno di un testo per
   essere cantata, quindi scrivilo prima: **Scrivi testo** lo abbozza per te.
+  Se nel riquadro ci sono solo le parole della tua melodia, scegli comunque la struttura, e **Scrivi il resto** prepara una bozza per le
+  altre sezioni, da leggere e cambiare.
+- **Stile e impostazioni:** lo stile è all'inizio quello dell'editor, e uno scelto qui vale solo per questa canzone. Tutto il
+  resto è come impostato nella pagina Cover, ad esempio una LoRA di stile, una voce registrata o Avanzate+.
 
 ### File MIDI e cover {#midi-files-and-covers}
 
@@ -988,6 +1002,8 @@ Puoi creare una base karaoke in due modi:
 - **Dove gira.** La voce viene separata, e le sue parole ascoltate, sulla GPU quando il motore ha Demucs e Whisper, e sulla CPU altrimenti (Impostazioni, **Usa la GPU per stem e testi**). La barra dice in quale delle due fasi è. Whisper sulla GPU e sulla CPU non scrive sempre le stesse parole per la stessa voce, perché nessuno dei due è esatto: una voce difficile, come dei cori sopra una voce principale, può differire di un quinto delle parole.
 - **Rifarlo.** La voce separata viene conservata, quindi estrarre di nuovo la stessa registrazione passa subito all'ascolto, risparmiando gran parte dell'attesa.
 - **Il testo resta con la registrazione.** Premi di nuovo **Estrai il testo** e torna subito nel riquadro, e ti viene chiesto se estrarlo di nuovo, cosa che conviene dopo aver cambiato il metodo nelle Impostazioni. Scegliere un'altra registrazione prende il suo testo allo stesso modo, e una registrazione senza testo cancella quello della precedente. Le parole che hai scritto o modificato restano, a meno che tu non accetti di sostituirle.
+- **Una registrazione fatta da un take** ha già le sue parole esatte, quindi **Estrai il testo** le mette nel riquadro. Poi ti
+  chiede se ascoltare invece la registrazione, che può essere capita male: premi **Tieni le parole esatte** per restare con quelle.
 - **Testi da studio online (LRCLIB) e richiesta di scrittura stile.** Quando **Ricerca dei testi da studio (LRCLIB)** è attiva nelle Impostazioni, Yeufonic interroga il database online LRCLIB per artista, titolo e durata, verifica le parole con Whisper e inserisce gli eventuali ritornelli cantati omessi da LRCLIB se confermati sia da Whisper sia dalla partitura vocale. Per ottenere i risultati migliori, nomina il file della registrazione come `Artista - Titolo del brano` (ad esempio `The Harbour Band - Glass Orchard.flac`) oppure compila i tag di artista e titolo. Quando il brano viene trovato su LRCLIB ed è disponibile un generatore di stile (Gemma locale o LLM esterno), Yeufonic chiede se avviare automaticamente **Scrivi stile** con artista e titolo trovati per compilare il campo Stile.
 
 Aspettati una buona bozza più che una trascrizione. Confrontato con il testo vero di due canzoni, Whisper ha sbagliato l'**1,5% delle parole** in una e il **25%** nell'altra, dove voce principale e cori si sovrappongono nell'ultimo ritornello. Ascolta tutta la voce: prima saltava ciò che il suo rilevatore di voce prendeva per silenzio, che nel canto era gran parte della canzone. Leggi la bozza e correggi ciò che ha sentito male, soprattutto dove le voci si sovrappongono.
@@ -1516,6 +1532,7 @@ pulsante di quel passo.
 - **Più foto della stessa persona** aiutano il cantante a sembrare sé stesso da ogni lato. Aggiungine fino a dieci: con
   una scelta, premi il piccolo **+** su ognuna delle altre. Includine una che mostri bene il volto di fronte. Dalla vita
   in su è l'ideale.
+  La prima volta che premi il piccolo **+** ti viene chiesto **Chi è?** Scegli **Stesso cantante**.
 - **Disegna qualcuno** crea un cantante da poche parole, come *una donna sui trent'anni, capelli corti e scuri, giacca
   di jeans*. **Arricchisci con LLM** ne fa prima una descrizione completa, che di solito dà un'immagine migliore.
 - **Un'immagine da un'altra app** è una buona scelta per un personaggio preciso o uno stile disegnato. Falla con lo
@@ -1525,6 +1542,10 @@ pulsante di quel passo.
   In una scena, scrivi *il cantante*, *la cantante* o *entrambi i cantanti* per scegliere chi c'è.
   Anche un testo che non segna nessuno può avere due cantanti: premi **Aggiungi un secondo cantante** e ogni verso va
   all'uomo o alla donna, secondo chi si sente. Se i due sono invertiti, premi **Scambia le voci**.
+  Puoi anche premere il piccolo **+** su un ritratto e scegliere **Secondo cantante**. Se la storia era già scritta, premi **Scrivine un'altra**
+  nel passo **Storia** per averli entrambi.
+- **I tuoi cantanti vengono disegnati una sola volta** per ogni luogo e look. Se ridisegni le scene, o torni a un look
+  precedente, si usano le stesse immagini.
 
 ### Scegliere un look {#choosing-a-look}
 
@@ -1681,6 +1702,9 @@ I take fatti prima che esistesse questo restano dove sono, uno accanto all'altro
 ### Schede {#cards}
 
 Ogni scheda nomina le impostazioni che hanno dato forma al take — Armonia, Interpretazione, la voce registrata, Varietà del piano, il LoRA e le sue intensità, il seme, il motore che l'ha generato e la sua età —, così una scheda si legge come la ricetta che l'ha fatto. Un titolo resta sempre su una riga, finendo con … quando è lungo; passa il puntatore su titolo, impostazioni o stile di una scheda per leggere tutto.
+
+**I take con lo stesso nome sono numerati.** Le cover prendono il nome della loro registrazione, quindi accanto al secondo take
+di un nome c'è **#2**, accanto al terzo **#3**, e così via. Un take tiene il suo numero quando un altro viene eliminato.
 
 **Nota**, la matita tra i piccoli pulsanti di una scheda e nella riga in alto dell’editor, conserva qualche parola tua sulla take: a cosa serve, la parte da tenere, cosa tagliare. La matita è accesa finché la take ha una nota, e passandoci sopra la nota appare. **Cerca take** trova le take anche dalle loro note, e il file della ricetta della take (Salva → Take) porta con sé la nota. Una take fatta a partire da questa inizia senza.
 
@@ -1922,7 +1946,7 @@ Spunta da due a sei take e premi **Confronta** (compare accanto a Seleziona tutt
 
 La barra del lettore rimane visibile in fondo allo schermo in libreria, playlist, editor e Jam: aprire o chiudere l'editor o Jam non interrompe mai la riproduzione. Clicca o trascina sulla forma d'onda per spostarti. Precedente e successivo scorrono le schede nell'ordine mostrato (oppure i pass della cronologia quando Jam è aperto).
 
-**Riproduci durante il render.** Un nuovo brano, o una passata Jam, inizia a suonare mentre il resto è ancora in lavorazione, così puoi fermare quello che non ti piace senza aspettare la fine. Se sta suonando altro, continua, e il nuovo brano aspetta con **Riproduci** sulla sua scheda. Quando è finito compare la durata e puoi spostarti al suo interno. Si disattiva nelle **Impostazioni**, in **Audio, take e stem**.
+**Riproduci durante il render.** Un nuovo brano, o una passata Jam, inizia a suonare mentre il resto è ancora in lavorazione, così puoi fermare quello che non ti piace senza aspettare la fine. Se sta suonando altro, continua, e il nuovo brano aspetta con **Riproduci** sulla sua scheda. Quando è finito compare la durata e puoi spostarti al suo interno. Si disattiva nelle **Impostazioni**, in **Audio, take e stem**. Una voce registrata e l'armonia vocale si aggiungono alla fine, quindi le senti quando la canzone è finita.
 
 **Vai a ciò che sta suonando.** Cliccare sul titolo in basso a sinistra ti porta sempre direttamente al take in riproduzione nel suo spazio (chiudendo l'editor o Jam se aperti), oppure riapre la pagina Jam in cui è stato creato il pass in riproduzione. Mentre l'audio è in riproduzione, il collegamento pulsa leggermente per indicare che è cliccabile.
 

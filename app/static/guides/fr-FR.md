@@ -559,6 +559,7 @@ La piste **Harmony** (verte) contient l’harmonie que vous écrivez vous-même,
 - **Déplacer des notes :** faites glisser une note sélectionnée pour l’avancer ou la retarder, ou verticalement pour transposer sa hauteur. Quand plusieurs notes sont sélectionnées — vocales, instrumentales ou les deux — elles bougent toutes ensemble, en gardant leur timing relatif, leurs mélodies et leurs paroles.
 - **Durée :** faites glisser le bord droit d’une note pour l’allonger ou la raccourcir. Le sélecteur **Grille** (1/16, 1/8 ou 1/4 de note) contraint les déplacements et redimensionnements à des divisions musicales nettes.
 - **Supprimer des notes :** double-cliquez sur une note pour la supprimer, ou sélectionnez une ou plusieurs notes et appuyez sur <kbd>Delete</kbd> ou <kbd>Backspace</kbd>.
+- **Copier, couper, coller et répéter :** sélectionnez des notes, qui deviennent blanches, puis appuyez sur <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) ou **Copier**. <kbd>Ctrl</kbd>+<kbd>X</kbd> les coupe. <kbd>Ctrl</kbd>+<kbd>V</kbd> ou **Coller** les place à partir de la mesure où se trouve le curseur de lecture, par-dessus ce qui s’y trouvait, et <kbd>Ctrl</kbd>+<kbd>D</kbd> les répète juste après. Leurs paroles suivent, pas les accords.
 - **Annuler et rétablir :** chaque modification, déplacement, redimensionnement, ajout et suppression de note est enregistré dans l’historique. Appuyez sur <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) pour annuler, et <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> ou <kbd>Ctrl</kbd>+<kbd>Y</kbd> pour rétablir.
 - **Écouter les touches :** cliquez sur une touche du clavier de piano à gauche pour entendre sa hauteur.
 - **Agrandir :** cliquez sur **Agrandir** dans la barre d’outils du haut pour étendre le piano roll à toute la largeur de votre fenêtre de navigateur.
@@ -605,6 +606,8 @@ Appuyez sur <kbd>Space</kbd> ou cliquez sur **▶ Lire** pour lancer la lecture 
 | <kbd>C</kbd> ou <kbd>M</kbd> | Activer / couper le clic audible (métronome) |
 | <kbd>H</kbd> | Activer / couper l’accompagnement d’accords |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Supprimer la ou les notes sélectionnées |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copier, couper ou coller les notes sélectionnées |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Répéter les notes sélectionnées juste après |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Annuler la dernière modification |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Rétablir |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Sélectionner toutes les notes des deux voix |
@@ -865,6 +868,10 @@ Quand une chanson ne finit pas comme elle devrait :
 
 Pour reprendre un enregistrement que vous avez déjà, ouvrez la liste des enregistrements et tapez une partie de son nom : la recherche trouve aussi bien les enregistrements que les chansons des corpus, et Entrée choisit le premier.
 
+**Tempo**, sous l’enregistrement, règle la vitesse de la reprise. Il part du tempo de l’enregistrement, et celui que vous tapez
+ne vaut que pour la prochaine reprise : **Revenir à … BPM** rétablit celui de l’enregistrement. Quand la partition dure bien plus ou bien
+moins longtemps que l’enregistrement, le tempo a sans doute été mal lu, et **Utiliser … BPM** le corrige pour de bon.
+
 Une reprise suit la mélodie et les accords de l’original tandis que le style décide de tout le reste, et c’est
 ce qui en fait une reprise plutôt qu’une copie.
 
@@ -905,6 +912,8 @@ qui contient votre air : le plan est dans la tonalité, la mesure et le tempo de
 si vous le choisissez) contient votre air, et le reste de la chanson est écrit autour. Puis elle est rendue
 comme une reprise de votre enregistrement.
 
+- **Prendre l’air dans :** un enregistrement court est utilisé en entier. Dans un plus long, l’air est son propre refrain (ou
+  couplet), si la partition marque ses sections. Vous pouvez choisir une autre section, ou tout l’enregistrement.
 - **Chanté par :** un homme ou une femme. Votre air est déplacé par octaves entières là où chante cette voix,
   puisque l’octave dans laquelle la mélodie est écrite décide de qui la chante. Si le style ne nomme aucun chanteur,
   la voix y est ajoutée.
@@ -915,8 +924,13 @@ comme une reprise de votre enregistrement.
   de lui.
 - **Structure de la chanson :** utilisée quand la zone des paroles est vide. S’il y a des mots dans la zone, leurs sections sont
   la structure, et il leur faut un **[Chorus]** (ou un **[Verse]**) pour accueillir votre air.
+  La fenêtre indique à peu près combien de temps durerait la chanson.
 - **Paroles :** un fredonnement peut être planifié sans paroles. Un air joué sur un instrument a besoin de paroles pour être
   chanté, alors écrivez-les d’abord : **Écrire les paroles** les rédige pour vous.
+  Si la zone des paroles n’a que celles de votre air, vous choisissez quand même la structure, et **Écrire le reste** rédige une ébauche
+  pour les autres sections, à lire et à modifier.
+- **Style et réglages :** le style est au départ celui de l’éditeur, et celui que vous choisissez ici ne vaut que pour cette
+  chanson. Tout le reste suit les réglages de la page Reprise, comme un LoRA de style, une voix enregistrée ou Avancé+.
 
 ### Fichiers MIDI et reprises {#midi-files-and-covers}
 
@@ -993,6 +1007,9 @@ Vous pouvez créer une piste karaoké de deux façons :
 - **Où cela tourne.** Le chant est séparé, et ses mots entendus, sur le GPU quand le moteur a Demucs et Whisper, et sur le CPU sinon (Paramètres, **Utiliser le GPU pour les stems et les paroles**). La barre dit à laquelle des deux étapes on en est. Whisper sur le GPU et sur le CPU n'écrit pas toujours les mêmes mots pour le même chant, aucun n'étant exact : un chant difficile, comme des chœurs sur une voix principale, peut différer d'un cinquième de ses mots.
 - **Recommencer.** Le chant séparé est gardé, donc extraire de nouveau le même enregistrement passe directement à l'écoute, ce qui épargne l'essentiel de l'attente.
 - **Les paroles sont gardées avec l'enregistrement.** Appuyez de nouveau sur **Extraire les paroles** et elles reviennent directement dans la zone, et on vous demande s'il faut les extraire à nouveau, ce qui vaut la peine après avoir changé la méthode dans les Paramètres. Choisir un autre enregistrement reprend ses paroles de la même façon, et un enregistrement sans paroles efface celles du précédent. Les mots que vous avez tapés ou modifiés restent, sauf si vous acceptez de les remplacer.
+- **Un enregistrement fait à partir d’une prise** a déjà ses paroles exactes : **Extraire les paroles** les met dans la zone. On vous
+  demande ensuite s’il faut plutôt écouter l’enregistrement, ce qui peut donner des erreurs : appuyez sur **Garder les paroles exactes** pour vous en
+  tenir à elles.
 - **Paroles studio en ligne (LRCLIB) et proposition d’écriture du style.** Quand **Recherche de paroles studio (LRCLIB)** est activée dans les Paramètres, Yeufonic interroge la base en ligne LRCLIB par artiste, titre et durée, vérifie les mots avec Whisper et réinsère tout refrain chanté omis par LRCLIB lorsque Whisper et la partition vocale le confirment. Pour de meilleurs résultats de recherche, nommez le fichier d’enregistrement `Artiste - Titre de la chanson` (par exemple `The Harbour Band - Glass Orchard.flac`) ou renseignez ses balises d’artiste et de titre. Si la chanson est trouvée sur LRCLIB et qu’un rédacteur de style est disponible (Gemma local ou LLM externe), Yeufonic propose de lancer **Écrire le style** automatiquement avec l’artiste et le titre trouvés pour remplir le champ Style.
 
 Attendez-vous à un bon brouillon plutôt qu'à une transcription. Comparé aux vraies paroles de deux chansons, Whisper s'est trompé sur **1,5 % des mots** pour l'une et **25 %** pour l'autre, où voix principale et chœurs se chevauchent dans le dernier refrain. Il écoute tout le chant : il sautait autrefois ce que son détecteur de voix prenait pour du silence, ce qui, sur du chant, était l'essentiel de la chanson. Relisez le brouillon et corrigez ce qu'il a mal entendu, surtout là où les voix se chevauchent.
@@ -1524,6 +1541,7 @@ sur le bouton de cette étape.
 - **Plusieurs photos de la même personne** aident le chanteur à être ressemblant sous tous les angles. Ajoutez-en
   jusqu’à dix : une fois la première choisie, cliquez sur le petit **+** de chacune des autres. Prévoyez-en une qui
   montre clairement le visage de face. À partir de la taille, c’est l’idéal.
+  La première fois que vous cliquez sur le petit **+**, on vous demande **Qui est-ce ?** Choisissez **Même chanteur**.
 - **Dessiner quelqu’un** crée un chanteur à partir de quelques mots, comme *une femme d’une trentaine d’années,
   cheveux courts et bruns, veste en jean*. **Enrichir avec le LLM** en fait d’abord une description complète, ce qui
   donne en général une meilleure image.
@@ -1534,6 +1552,10 @@ sur le bouton de cette étape.
   Dans une scène, écrivez *le chanteur*, *la chanteuse* ou *les deux chanteurs* pour choisir qui s’y trouve.
   Des paroles qui ne marquent personne peuvent aussi avoir deux chanteurs : appuyez sur **Ajouter un deuxième chanteur**,
   et chaque ligne va à l’homme ou à la femme, selon qui l’on entend. S’ils sont inversés, appuyez sur **Échanger les voix**.
+  Vous pouvez aussi cliquer sur le petit **+** d’un portrait et choisir **Deuxième chanteur**. Si l’histoire était déjà écrite, appuyez sur
+  **En écrire une autre** à l’étape **Histoire** pour y avoir les deux.
+- **Vos chanteurs sont dessinés une seule fois** pour chaque lieu et chaque look. Si vous redessinez les scènes ou revenez à un
+  look précédent, les mêmes images servent à nouveau.
 
 ### Choisir un look {#choosing-a-look}
 
@@ -1693,6 +1715,9 @@ Les prises faites avant cette fonction restent où elles sont, côte à côte da
 ### Cartes {#cards}
 
 Chaque carte nomme les réglages qui ont façonné la prise — Harmonie, Interprétation, la voix enregistrée, Variété du plan, le LoRA et ses intensités, la graine, le moteur qui l'a rendue et son âge —, si bien qu'une carte se lit comme la recette qui l'a faite. Un titre reste toujours sur une ligne, terminé par … quand il est long ; survolez le titre, les réglages ou le style d'une carte pour tout lire.
+
+**Les prises de même nom sont numérotées.** Les reprises portent le nom de leur enregistrement : la deuxième prise d’un nom
+affiche donc **#2**, la troisième **#3**, et ainsi de suite. Une prise garde son numéro quand une autre est supprimée.
 
 **Note**, le crayon parmi les petits boutons d’une carte et dans la rangée du haut de l’éditeur, garde quelques mots à vous sur la prise : à quoi elle sert, la partie à garder, ce qu’il faut couper. Le crayon est allumé tant que la prise a une note, et le survoler affiche la note. **Rechercher des prises** trouve aussi les prises par leur note, et le fichier de recette de la prise (Enregistrer → Prise) contient sa note. Une prise faite à partir d’elle commence sans note.
 
@@ -1934,7 +1959,7 @@ Cochez de deux à six prises et appuyez sur **Comparer** (il apparaît à côté
 
 La barre de lecture reste visible en bas de l’écran dans la bibliothèque, les playlists, l’éditeur et Jam : ouvrir ou fermer l’éditeur ou Jam n’interrompt jamais la lecture. Cliquez ou faites glisser sur la forme d’onde pour vous déplacer. Précédent et suivant parcourent les cartes dans l’ordre affiché (ou les passes de l’historique lorsque Jam est ouvert).
 
-**Lire pendant le rendu.** Une nouvelle chanson, ou une passe Jam, commence à jouer pendant que le reste est encore en cours de création : vous pouvez arrêter celle qui ne vous plaît pas sans attendre la fin. Si autre chose est en cours de lecture, la lecture continue, et la nouvelle chanson attend avec **Lire** sur sa carte. Sa durée s’affiche, et vous pouvez vous y déplacer, une fois qu’elle est terminée. Vous pouvez désactiver cette option dans les **Paramètres**, sous **Audio, prises et stems**.
+**Lire pendant le rendu.** Une nouvelle chanson, ou une passe Jam, commence à jouer pendant que le reste est encore en cours de création : vous pouvez arrêter celle qui ne vous plaît pas sans attendre la fin. Si autre chose est en cours de lecture, la lecture continue, et la nouvelle chanson attend avec **Lire** sur sa carte. Sa durée s’affiche, et vous pouvez vous y déplacer, une fois qu’elle est terminée. Vous pouvez désactiver cette option dans les **Paramètres**, sous **Audio, prises et stems**. Une voix enregistrée et l’harmonie vocale sont ajoutées à la fin : vous les entendez une fois la chanson terminée.
 
 **Aller à la lecture en cours.** Cliquer sur le titre en bas à gauche vous emmène toujours directement vers la prise en cours dans son espace (en fermant l’éditeur ou Jam s’ils sont ouverts) — ou rouvre la page Jam où la passe a été créée. Pendant la lecture, ce lien pulse doucement pour indiquer qu’il est cliquable.
 

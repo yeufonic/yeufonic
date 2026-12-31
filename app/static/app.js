@@ -13630,6 +13630,7 @@ async function openExpandModal() {
   }
   // It starts as the editor's style, there to be read and changed for this song alone; one changed here is kept.
   var styleBox = $('expand-style');
+  if (styleBox) { styleBox.placeholder = t("The editor's style, if left empty"); }      // the page's own translation leaves text boxes alone
   if (styleBox && $('expand-style-picker') && (!styleBox.value.trim() || styleBox.value === styleBox.dataset.from)) {
     styleBox.value = styleBox.dataset.from = $('style') ? $('style').value.trim() : '';
   }

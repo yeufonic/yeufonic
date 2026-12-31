@@ -560,6 +560,7 @@ El carril **Harmony** (verde) guarda la armonía que escribes tú, solo en las p
 - **Mover notas:** arrastra una nota seleccionada para adelantarla o retrasarla, o en vertical para transponer su altura. Cuando hay varias notas seleccionadas — vocales, instrumentales o de ambas — se mueven todas juntas, conservando su tiempo relativo, sus melodías y su letra.
 - **Duración:** arrastra el borde derecho de una nota para alargarla o acortarla. El selector **Ajuste** (1/16, 1/8 o 1/4 de nota) limita los movimientos y cambios de tamaño a divisiones musicales limpias.
 - **Borrar notas:** haz doble clic en una nota para borrarla, o selecciona una o varias y pulsa <kbd>Delete</kbd> o <kbd>Backspace</kbd>.
+- **Copiar, cortar, pegar y repetir:** selecciona unas notas, que se vuelven blancas, y pulsa <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) o **Copiar**. <kbd>Ctrl</kbd>+<kbd>X</kbd> las corta. <kbd>Ctrl</kbd>+<kbd>V</kbd> o **Pegar** las coloca desde el compás en el que está el cursor de reproducción, sobre lo que hubiera, y <kbd>Ctrl</kbd>+<kbd>D</kbd> las repite justo después. Su letra va con ellas; los acordes no.
 - **Deshacer y rehacer:** cada edición, movimiento, cambio de tamaño, adición y borrado de una nota queda en el historial. Pulsa <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) para deshacer, y <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> o <kbd>Ctrl</kbd>+<kbd>Y</kbd> para rehacer.
 - **Escuchar teclas:** haz clic en una tecla del teclado de piano de la izquierda para oír su altura.
 - **Maximizar:** haz clic en **Maximizar** en la barra superior para extender el piano roll a todo el ancho de la ventana del navegador.
@@ -606,6 +607,8 @@ Pulsa <kbd>Space</kbd> o haz clic en **▶ Reproducir** para empezar a reproduci
 | <kbd>C</kbd> o <kbd>M</kbd> | Activar / desactivar el clic audible (metrónomo) |
 | <kbd>H</kbd> | Activar / desactivar el acompañamiento de acordes |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Borrar las notas seleccionadas |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copiar, cortar o pegar las notas seleccionadas |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Repetir las notas seleccionadas justo después |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Deshacer la última edición |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Rehacer |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Seleccionar todas las notas de ambas voces |
@@ -860,6 +863,10 @@ Cuando una canción no termina como debería:
 
 Para versionar una grabación que ya tienes, abre la lista de grabaciones y escribe parte de su nombre: la búsqueda encuentra grabaciones y canciones de corpus por igual, e Intro elige la primera.
 
+**Tempo**, debajo de la grabación, es la velocidad de la versión. Empieza con el de la grabación, y el que escribas solo vale para
+la próxima versión: **Volver a … BPM** vuelve al de la grabación. Si la partitura dura mucho más o mucho menos que la grabación,
+probablemente se leyó mal el tempo, y **Usar … BPM** lo corrige de forma permanente.
+
 Una versión sigue la melodía y los acordes del original mientras el estilo decide todo lo demás, que es
 lo que la convierte en una versión y no en una copia.
 
@@ -900,6 +907,8 @@ con tu melodía dentro: el plan está en la tonalidad, el compás y el tempo de 
 si lo eliges) contiene tu melodía, y el resto de la canción se escribe a su alrededor. Después se renderiza
 como una versión de tu grabación.
 
+- **Tomar la melodía de:** una grabación corta se usa entera. En una más larga, la melodía es su propio estribillo (o su
+  estrofa), si la partitura marca sus secciones. Puedes elegir otra sección o toda la grabación.
 - **Cantada por:** un hombre o una mujer. Tu melodía se mueve por octavas enteras a donde canta esa voz,
   porque la octava en que está escrita la melodía decide quién la canta. Si el estilo no nombra a ningún cantante,
   se le añade la voz.
@@ -910,8 +919,13 @@ como una versión de tu grabación.
   de ella.
 - **Estructura de la canción:** se usa cuando el cuadro de la letra está vacío. Con palabras en el cuadro, sus secciones son
   la estructura, y necesitan un **[Chorus]** (o un **[Verse]**) donde poner tu melodía.
+  La ventana dice cuánto duraría la canción, más o menos.
 - **Letra:** un tarareo se puede planificar sin letra. Una melodía tocada con un instrumento necesita letra para
   cantarse, así que escríbela primero: **Escribir letra** la redacta por ti.
+  Si en el cuadro solo está la letra de tu melodía, sigues eligiendo la estructura, y **Escribir el resto** prepara un borrador para las
+  demás secciones, para que lo leas y lo cambies.
+- **Estilo y ajustes:** el estilo empieza siendo el del editor, y el que elijas aquí es solo para esta canción. Todo lo demás
+  sigue los ajustes de la página Versión, como un LoRA de estilo, una voz grabada o Avanzado+.
 
 ### Archivos MIDI y versiones {#midi-files-and-covers}
 
@@ -988,6 +1002,8 @@ Puedes crear una pista de karaoke de dos maneras:
 - **Dónde se ejecuta.** La voz se separa, y sus palabras se oyen, en la GPU cuando el motor tiene Demucs y Whisper, y en la CPU si no (Configuración, **Usar la GPU para stems y letras**). La barra dice en cuál de las dos etapas está. Whisper en la GPU y en la CPU no siempre escribe las mismas palabras para la misma voz, ya que ninguno es exacto: una voz difícil, como coros sobre una voz principal, puede diferir en una quinta parte de sus palabras.
 - **Repetirlo.** La voz separada se guarda, así que extraer de nuevo la misma grabación pasa directamente a la escucha, lo que ahorra la mayor parte de la espera.
 - **La letra se guarda con la grabación.** Pulsa **Extraer la letra** otra vez y vuelve directamente al cuadro, y se te pregunta si quieres extraerla de nuevo, lo que vale la pena tras cambiar el método en Configuración. Elegir otra grabación recoge su letra del mismo modo, y una grabación sin letra borra la de la anterior. Las palabras que escribiste o editaste se quedan salvo que aceptes reemplazarlas.
+- **Una grabación hecha a partir de una toma** ya tiene su letra exacta, así que **Extraer la letra** la pone en el cuadro.
+  Después pregunta si prefieres que se escuche la grabación, lo que puede dar errores: pulsa **Conservar la letra exacta** para quedarte con ella.
 - **Letras de estudio en línea (LRCLIB) y propuesta de estilo.** Cuando **Búsqueda de letras de estudio (LRCLIB)** está activada en Ajustes, Yeufonic consulta la base de datos en línea LRCLIB por artista, título y duración, verifica las palabras con Whisper e inserta los estribillos cantados que LRCLIB omitió cuando Whisper y la partitura vocal los confirman. Para mejorar la búsqueda, nombra el archivo de grabación como `Artista - Título de la canción` (por ejemplo, `The Harbour Band - Glass Orchard.flac`) o rellena sus etiquetas de artista y título. Si se encuentra la canción en LRCLIB y hay un redactor de estilo disponible (Gemma local o LLM externo), Yeufonic pregunta si quieres usar **Escribir estilo** automáticamente con el artista y el título encontrados para rellenar el cuadro de estilo.
 
 Espera un buen borrador más que una transcripción. Comparado con la letra real de dos canciones, Whisper se equivocó en el **1,5 % de las palabras** en una y en el **25 %** en la otra, donde la voz principal y los coros se superponen en el último estribillo. Escucha toda la voz: antes se saltaba lo que su detector de voz tomaba por silencio, que en voces cantadas era casi toda la canción. Lee el borrador y corrige lo que oyó mal, sobre todo donde las voces se superponen.
@@ -1515,6 +1531,7 @@ paso.
 - **Varias fotos de la misma persona** ayudan a que el cantante se vea bien desde todos los lados. Añade hasta diez: con
   una elegida, pulsa el pequeño **+** de cada una de las demás. Incluye una que muestre bien la cara de frente. Lo mejor
   es de cintura para arriba.
+  La primera vez que pulsas el pequeño **+** se te pregunta **¿Quién es?** Elige **El mismo cantante**.
 - **Dibujar a alguien** crea un cantante a partir de unas palabras, como *una mujer de unos treinta años, pelo corto y
   oscuro, cazadora vaquera*. **Enriquecer con LLM** las convierte antes en una descripción completa, lo que suele dar
   una imagen mejor.
@@ -1525,6 +1542,10 @@ paso.
   En una escena, escribe *el cantante*, *la cantante* o *ambos cantantes* para elegir quién sale.
   Una letra que no marca a nadie también puede tener dos cantantes: pulsa **Añadir un segundo cantante** y cada línea va
   al hombre o a la mujer, según a quién se oiga. Si están al revés, pulsa **Intercambiar las voces**.
+  También puedes pulsar el pequeño **+** de un retrato y elegir **Segundo cantante**. Si la historia ya estaba escrita, pulsa
+  **Escribir otra** en el paso **Historia** para que salgan los dos.
+- **Tus cantantes se dibujan una sola vez** para cada lugar y estilo. Si vuelves a dibujar las escenas, o regresas a un estilo
+  anterior, se usan las mismas imágenes.
 
 ### Elegir un estilo {#choosing-a-look}
 
@@ -1682,6 +1703,9 @@ Las tomas hechas antes de que existiera esto se quedan donde están, una al lado
 ### Tarjetas {#cards}
 
 Cada tarjeta nombra los ajustes que dieron forma a la toma — Armonía, Interpretación, la voz grabada, Variedad del plan, el LoRA y sus intensidades, la semilla, el motor que la renderizó y su antigüedad —, así que una tarjeta se lee como la receta que la hizo. Un título se queda siempre en una línea y termina en … cuando es largo; pasa el puntero por el título, los ajustes o el estilo de una tarjeta para leerlo entero.
+
+**Las tomas con el mismo nombre van numeradas.** Las versiones llevan el nombre de su grabación, así que la segunda toma de un
+nombre muestra **#2**, la tercera **#3**, y así sucesivamente. Una toma conserva su número cuando se elimina otra.
 
 **Nota**, el lápiz entre los botones pequeños de una tarjeta y en la fila superior del editor, guarda unas palabras tuyas sobre la toma: para qué es, la parte que se queda, lo que hay que cortar. El lápiz se ilumina mientras la toma tiene una nota, y al pasar el ratón por encima se muestra la nota. **Buscar tomas** también encuentra tomas por sus notas, y el archivo de receta de la toma (Guardar → Toma) lleva su nota. Una toma hecha a partir de ella empieza sin nota.
 
@@ -1923,7 +1947,7 @@ Marca de dos a seis tomas y pulsa **Comparar** (aparece junto a Seleccionar todo
 
 La barra del reproductor permanece visible en la parte inferior en la biblioteca, listas, el editor y Jam: abrir o cerrar el editor o Jam nunca detiene la reproducción. Haz clic o arrastra en la forma de onda para desplazarte. Anterior y siguiente recorren las tarjetas en el orden mostrado (o los pases del historial cuando Jam está abierto).
 
-**Reproducir mientras se renderiza.** Una canción nueva, o una pasada de Jam, empieza a sonar mientras el resto aún se está creando, así que puedes detener la que no te guste sin esperar a que termine. Si ya está sonando otra cosa, sigue sonando, y la canción nueva espera con **Reproducir** en su tarjeta. Cuando termina, se muestra su duración y puedes moverte por ella. Se desactiva en **Configuración**, en **Audio, tomas y stems**.
+**Reproducir mientras se renderiza.** Una canción nueva, o una pasada de Jam, empieza a sonar mientras el resto aún se está creando, así que puedes detener la que no te guste sin esperar a que termine. Si ya está sonando otra cosa, sigue sonando, y la canción nueva espera con **Reproducir** en su tarjeta. Cuando termina, se muestra su duración y puedes moverte por ella. Se desactiva en **Configuración**, en **Audio, tomas y stems**. La voz grabada y la armonía vocal se añaden al final, así que las oyes cuando la canción está terminada.
 
 **Ir a lo que está sonando.** Hacer clic en el enlace del título abajo a la izquierda siempre te lleva directamente a la toma que está sonando en su espacio (cerrando el editor o Jam si están abiertos), o vuelve a abrir la página de Jam donde se creó el pase en reproducción. Mientras suena audio, el enlace pulsa suavemente para indicar que se puede hacer clic.
 

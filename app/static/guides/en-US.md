@@ -622,6 +622,7 @@ The **Harmony** lane (green) holds harmony you write yourself, on just the words
 - **Move notes:** Drag any selected note to shift its timing earlier or later, or drag vertically to transpose its pitch. When multiple notes are selected — whether vocal, instrumental, or a combination of both — they all move together in lockstep, preserving their relative timing, melodies, and lyrics.
 - **Resize and duration:** Drag the right-hand edge of a note to lengthen or shorten its duration. The **Snap** selector (1/16, 1/8, or 1/4 note) constrains movement and resizing to clean musical divisions.
 - **Delete notes:** Double-click any note to delete it, or select one or more notes and press <kbd>Delete</kbd> or <kbd>Backspace</kbd>.
+- **Copy, cut, paste and repeat:** Select some notes, which turn white, and press <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) or **Copy**. <kbd>Ctrl</kbd>+<kbd>X</kbd> cuts them instead. <kbd>Ctrl</kbd>+<kbd>V</kbd> or **Paste** puts them in from the bar the playhead is in, over what was there, and <kbd>Ctrl</kbd>+<kbd>D</kbd> repeats them straight after themselves. Their words go with them; chords do not.
 - **Undo and redo:** Every note edit, move, resize, addition, and deletion is recorded in the history stack. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) to undo, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd> to redo.
 - **Audition keys:** Click any key on the left-hand piano keyboard to hear its pitch.
 - **Maximize:** Click **Maximize** in the top toolbar to expand the piano roll to the full width of your browser window.
@@ -668,6 +669,8 @@ Press <kbd>Space</kbd> or click **▶ Play** to start playback from the playhead
 | <kbd>C</kbd> or <kbd>M</kbd> | Toggle audible click track (metronome) on / off |
 | <kbd>H</kbd> | Toggle chord harmony accompaniment on / off |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete selected note(s) |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copy, cut or paste the selected notes |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Repeat the selected notes straight after themselves |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Undo last edit |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Redo edit |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Select all notes across both voices |
@@ -934,6 +937,10 @@ When a song does not end as it should:
 
 To cover one you already have, open the recording list and type part of its name: the search finds recordings and corpus songs alike, and Enter picks the first.
 
+**Tempo**, under the recording, is how fast the cover plays. It starts at the recording's own tempo, and one you type is
+for the next cover only: **Back to … BPM** returns to the recording's. When the score lasts much longer or shorter than the
+recording, its tempo was probably misread, and **Use … BPM** corrects it for good.
+
 A cover follows the original's melody and chords while the style decides everything else, which is
 what makes it a cover rather than a copy.
 
@@ -974,6 +981,8 @@ with your tune in it: the plan is in your tune's key, meter and tempo, every cho
 if you choose) holds your tune, and the rest of the song is written around it. Then it is rendered
 as a cover of your recording.
 
+- **Take the tune from:** a short recording is used whole. From a longer one, the tune is its own chorus (or verse), if the
+  score marks its sections. You can choose another section, or the whole recording.
 - **Sung by:** a man or a woman. Your tune is moved by whole octaves to where that voice sings,
   since the octave the melody is written in decides who sings it. If the style names no singer,
   the voice is added to it.
@@ -984,8 +993,13 @@ as a cover of your recording.
   it.
 - **Song structure:** used when the lyrics box is empty. With words in the box, their sections are
   the structure, and they need a **[Chorus]** (or **[Verse]**) for your tune to be.
+  The window says about how long the song would last.
 - **Words:** a hum can be planned without words. A tune played on an instrument needs words to
   sing, so write them first: **Write lyrics** drafts them for you.
+  If the lyrics box has only your tune's words, you still choose the structure, and **Write the rest** drafts words for the
+  other sections, for you to read and change.
+- **Style and settings:** the style starts as the editor's, and one you choose here is for this song only. Everything else is
+  as the Cover page is set, such as a Style LoRA, a recorded voice or Advanced+.
 
 ### MIDI files and covers {#midi-files-and-covers}
 
@@ -1071,6 +1085,8 @@ it takes a couple of minutes where transcribing a score takes seconds.
   you're asked whether to extract them again, which is worth doing after changing the method in Settings. Choosing
   another recording takes its words in the same way, and a recording with none clears the last one's. Words you typed
   or edited stay unless you agree to replace them.
+- **A recording made from a take** already has its exact words, so **Extract lyrics** puts those in the box. It then asks
+  whether to listen to the recording instead, which can mishear them: press **Keep the exact words** to stay with them.
 - **Online studio lyrics (LRCLIB) and style prompt.** When **Studio lyrics lookup (LRCLIB)** is enabled in Settings,
   Yeufonic checks the online LRCLIB database by artist, title, and duration, verifies the words against Whisper, and
   splices in any sung refrains that LRCLIB omitted when Whisper and the vocal score both confirm them. For the best
@@ -1672,6 +1688,7 @@ To go back a step, click its name at the top. Going back changes nothing until y
 - **Several photos of the same person** help the singer look right from every side. Add up to ten: with one chosen,
   press the small **+** on each of the others. Include one that shows the face clearly from the front. From the waist up
   works best.
+  The first time you press the small **+**, you are asked **Who is this?**: choose **Same singer**.
 - **Draw someone** makes a singer from a few words, such as *a woman in her thirties, short dark hair, denim jacket*.
   **Enrich with LLM** writes those words out as a full description first, which usually gives a better picture.
 - **A picture from another app** is a good choice for a particular character or a drawn style. Make it in any image
@@ -1681,6 +1698,10 @@ To go back a step, click its name at the top. Going back changes nothing until y
   In a scene, say *the male singer*, *the female singer* or *both singers* to choose who is in it.
   Lyrics that mark nobody can have two singers too: press **Add a second singer**, and each line goes to the man or the
   woman, whoever is heard singing it. If the two are the wrong way round, press **Swap voices**.
+  You can also press the small **+** on a portrait and choose **Second singer**. If the story was written before you added
+  them, press **Write another** in the Story step to have both of them in it.
+- **Your singers are drawn once** for each look and place. Draw the scenes again, or go back to an earlier look, and the same
+  pictures are used.
 
 ### Choosing a look {#choosing-a-look}
 
@@ -1841,6 +1862,9 @@ Takes made before this existed stay where they are, side by side in the list.
 Each card names the settings that shaped it — Harmony, Interpretation, the recorded voice, Plan variety, the LoRA and
 its strengths, the seed, the engine that rendered it and its age — so a card reads as the recipe that made it. A title
 always stays on one line, ending in … when it is long; hover over a card's title, settings or style to read all of it.
+
+**Takes with the same name are numbered.** Covers are named after their recording, so the second take of a name shows
+**#2** beside it, the third **#3**, and so on. A take keeps its number when another is deleted.
 
 **Note**, the pen among a card's small buttons and in the editor's top row, keeps a few words of your own on the take: what it is for, the part to keep, what to cut. The pen is lit while the take has a note, and hovering over it shows the note. **Search takes** finds takes by their notes too, and the take's recipe file (Save → Take) carries its note. A take made from it starts with none.
 
@@ -2184,7 +2208,7 @@ still rendering). The takes stack in one window on a shared position:
 
 The player bar stays visible at the bottom of the screen across the library, playlists, the editor and Jam — opening or closing the editor or Jam never stops playback. Click or drag the waveform to seek. Previous and next step through the cards in the order shown (or through Roll History passes while Jam is open).
 
-**Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. If something else is playing it goes on, and the new song waits with **Play** on its card. Its length shows, and you can move about in it, once it is finished. Turn it off in **Settings**, under **Audio, Takes & Stems**.
+**Play while rendering.** A new song, or a Jam pass, starts to play while the rest of it is still being made, so you can stop one you do not like without waiting for it. If something else is playing it goes on, and the new song waits with **Play** on its card. Its length shows, and you can move about in it, once it is finished. Turn it off in **Settings**, under **Audio, Takes & Stems**. A recorded voice and vocal harmony are added at the end, so you hear them once the song is finished.
 
 **Jump to what is playing.** Clicking the title link at the bottom left always takes you straight to the currently playing take in its space (closing Jam or the editor if open) — or re-opens the Jam page where it was created when a Jam pass is playing. While audio is playing, the link pulses gently to indicate it is clickable.
 

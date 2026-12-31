@@ -560,6 +560,7 @@ Die **Harmony**-Spur (grün) enthält Harmonie, die du selbst schreibst, nur auf
 - **Noten verschieben:** Ziehe eine ausgewählte Note, um ihr Timing früher oder später zu legen, oder ziehe senkrecht, um ihre Tonhöhe zu transponieren. Wenn mehrere Noten ausgewählt sind — Gesang, Instrument oder beides —, bewegen sie sich alle gemeinsam im Gleichschritt und behalten ihr relatives Timing, ihre Melodien und ihren Text.
 - **Länge ändern:** Ziehe den rechten Rand einer Note, um ihre Dauer zu verlängern oder zu verkürzen. Die Auswahl **Raster** (1/16, 1/8 oder 1/4 Note) beschränkt Verschieben und Längenänderung auf saubere musikalische Einteilungen.
 - **Noten löschen:** Doppelklicke eine Note, um sie zu löschen, oder wähle eine oder mehrere Noten aus und drücke <kbd>Delete</kbd> oder <kbd>Backspace</kbd>.
+- **Kopieren, ausschneiden, einfügen und wiederholen:** Wähle Noten aus, sie werden dann weiß, und drücke <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) oder **Kopieren**. <kbd>Ctrl</kbd>+<kbd>X</kbd> schneidet sie stattdessen aus. <kbd>Ctrl</kbd>+<kbd>V</kbd> oder **Einfügen** setzt sie ab dem Takt ein, in dem der Abspielcursor steht, über das, was dort war, und <kbd>Ctrl</kbd>+<kbd>D</kbd> wiederholt sie direkt danach. Ihr Text kommt mit, Akkorde nicht.
 - **Rückgängig und Wiederholen:** Jede Bearbeitung, Verschiebung, Längenänderung, Hinzufügung und Löschung einer Note wird im Verlauf festgehalten. Drücke <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) zum Rückgängigmachen und <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> oder <kbd>Ctrl</kbd>+<kbd>Y</kbd> zum Wiederholen.
 - **Tasten anhören:** Klicke auf eine Taste der Klaviertastatur links, um ihre Tonhöhe zu hören.
 - **Maximieren:** Klicke **Maximieren** in der oberen Werkzeugleiste, um die Pianorolle auf die volle Breite deines Browserfensters zu erweitern.
@@ -606,6 +607,8 @@ Drücke <kbd>Space</kbd> oder klicke **▶ Abspielen**, um ab dem Abspielcursor 
 | <kbd>C</kbd> oder <kbd>M</kbd> | Hörbaren Klick (Metronom) ein / aus |
 | <kbd>H</kbd> | Akkordbegleitung ein / aus |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Ausgewählte Note(n) löschen |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | Ausgewählte Noten kopieren, ausschneiden oder einfügen |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | Ausgewählte Noten direkt danach wiederholen |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Letzte Bearbeitung rückgängig |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Bearbeitung wiederholen |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Alle Noten in beiden Stimmen auswählen |
@@ -865,6 +868,10 @@ Wenn ein Song nicht endet, wie er sollte:
 
 Um eine schon vorhandene Aufnahme zu covern, öffne die Aufnahmeliste und tippe einen Teil ihres Namens: Die Suche findet Aufnahmen und Korpus-Songs gleichermaßen, und Enter wählt die erste.
 
+**Tempo**, unter der Aufnahme, bestimmt, wie schnell das Cover spielt. Es beginnt mit dem Tempo der Aufnahme, und ein
+eingetipptes gilt nur für das nächste Cover: **Zurück zu … BPM** kehrt zu dem der Aufnahme zurück. Dauert die Partitur viel länger oder
+kürzer als die Aufnahme, wurde das Tempo wohl falsch gelesen, und **… BPM verwenden** berichtigt es dauerhaft.
+
 Ein Cover folgt Melodie und Akkorden des Originals, während der Stil alles andere entscheidet, und genau
 das macht es zu einem Cover statt einer Kopie.
 
@@ -905,6 +912,8 @@ mit deiner Melodie darin planen: Der Plan steht in Tonart, Metrum und Tempo dein
 wenn du willst) enthält deine Melodie, und der Rest des Songs wird um sie herum geschrieben. Dann wird er
 als Cover deiner Aufnahme gerendert.
 
+- **Melodie nehmen aus:** Eine kurze Aufnahme wird ganz verwendet. Aus einer längeren wird ihr eigener Refrain (oder ihre
+  Strophe) zur Melodie, wenn die Partitur ihre Teile markiert. Du kannst einen anderen Teil oder die ganze Aufnahme wählen.
 - **Gesungen von:** ein Mann oder eine Frau. Deine Melodie wird um ganze Oktaven dorthin verschoben, wo diese Stimme singt,
   da die Oktave, in der die Melodie geschrieben ist, bestimmt, wer sie singt. Nennt der Stil keinen Sänger,
   wird die Stimme hinzugefügt.
@@ -915,8 +924,13 @@ als Cover deiner Aufnahme gerendert.
   zeigt.
 - **Songstruktur:** wird benutzt, wenn das Textfeld leer ist. Mit Wörtern im Feld sind deren Abschnitte
   die Struktur, und sie brauchen einen **[Chorus]** (oder **[Verse]**), in dem deine Melodie stehen kann.
+  Das Fenster sagt, wie lang der Song ungefähr würde.
 - **Text:** Ein Summen kann ohne Wörter geplant werden. Eine auf einem Instrument gespielte Melodie braucht Wörter zum
   Singen, also schreibe sie zuerst: **Songtext schreiben** entwirft sie für dich.
+  Steht im Textfeld nur der Text deiner Melodie, wählst du die Struktur trotzdem, und **Den Rest schreiben** entwirft Text für die
+  anderen Teile, den du lesen und ändern kannst.
+- **Stil und Einstellungen:** Am Anfang steht der Stil des Editors, und ein hier gewählter gilt nur für diesen Song. Alles
+  andere ist wie auf der Cover-Seite eingestellt, etwa eine Stil-LoRA, eine aufgenommene Stimme oder Erweitert+.
 
 ### MIDI-Dateien und Cover {#midi-files-and-covers}
 
@@ -993,6 +1007,9 @@ Du kannst eine Karaoke-Begleitspur auf zwei Arten erstellen:
 - **Wo es läuft.** Der Gesang wird getrennt und seine Wörter gehört, auf der GPU, wenn die Engine Demucs und Whisper hat, sonst auf der CPU (Einstellungen, **GPU für Stems und Songtexte verwenden**). Der Balken sagt, in welcher der beiden Phasen es ist. Whisper auf der GPU und auf der CPU schreibt für denselben Gesang nicht immer dieselben Wörter, da keins von beiden genau ist: Ein schwieriger Gesang, etwa Backgroundsänger über einer Leadstimme, kann sich um ein Fünftel seiner Wörter unterscheiden.
 - **Noch einmal.** Der getrennte Gesang wird aufbewahrt, sodass das erneute Extrahieren derselben Aufnahme direkt zum Zuhören springt, was den Großteil der Wartezeit spart.
 - **Die Wörter bleiben bei der Aufnahme.** Drücke **Songtext extrahieren** erneut, und sie gehen direkt zurück ins Feld, und du wirst gefragt, ob sie neu extrahiert werden sollen, was sich nach einer Änderung der Methode in den Einstellungen lohnt. Eine andere Aufnahme zu wählen übernimmt deren Wörter auf dieselbe Weise, und eine Aufnahme ohne Wörter leert die der letzten. Wörter, die du getippt oder bearbeitet hast, bleiben, es sei denn, du stimmst zu, sie zu ersetzen.
+- **Eine aus einem Take gemachte Aufnahme** hat ihren genauen Text schon, daher setzt **Songtext extrahieren** diesen ins Feld.
+  Danach wirst du gefragt, ob stattdessen die Aufnahme angehört werden soll, wobei manches falsch verstanden werden kann:
+  Mit **Den genauen Text behalten** bleibst du beim genauen Text.
 - **Online-Studio-Songtexte (LRCLIB) und Stil-Vorschlag.** Wenn **Studio-Songtexte nachschlagen (LRCLIB)** in den Einstellungen aktiviert ist, sucht Yeufonic in der Online-Datenbank LRCLIB nach Künstler, Titel und Dauer, prüft die Wörter gegen Whisper und fügt gesungene Refrains ein, die LRCLIB ausgelassen hat, sobald Whisper und Gesangspartitur sie bestätigen. Für die besten Suchergebnisse benennen Sie die Aufnahmedatei als `Künstler - Songtitel` (zum Beispiel `The Harbour Band - Glass Orchard.flac`) oder pflegen die Künstler- und Titel-Tags. Wird ein Song auf LRCLIB gefunden und ist ein Stil-Schreiber (lokales Gemma oder externes LLM) verfügbar, fragt Yeufonic nach, ob **Stil schreiben** automatisch mit dem gefundenen Künstler und Titel gestartet und das Stilfeld ausgefüllt werden soll.
 
 Erwarte einen guten Entwurf statt einer Abschrift. Gemessen an den echten Wörtern zweier Songs lag Whisper bei **1,5 % der Wörter falsch** bei dem einen und bei **25 %** bei dem anderen, wo sich Lead- und Backgroundgesang im letzten Refrain überlagern. Es hört den ganzen Gesang: Früher übersprang es, was sein Stimmerkenner für Stille hielt, und das war bei gesungenem Gesang der größte Teil des Songs. Lies den Entwurf und korrigiere, was es falsch gehört hat, besonders wo sich Stimmen überlagern.
@@ -1521,6 +1538,7 @@ dieses Schritts drückst.
 - **Mehrere Fotos derselben Person** helfen, dass der Sänger von jeder Seite richtig aussieht. Füge bis zu zehn hinzu:
   Wenn eins gewählt ist, klicke bei jedem weiteren auf das kleine **+**. Eins davon sollte das Gesicht deutlich von vorn
   zeigen. Am besten ab der Taille aufwärts.
+  Beim ersten Klick auf das kleine **+** wirst du gefragt: **Wer ist das?** Wähle dann **Derselbe Sänger**.
 - **Jemanden zeichnen** macht einen Sänger aus ein paar Wörtern, zum Beispiel *eine Frau in den Dreißigern, kurzes
   dunkles Haar, Jeansjacke*. **Mit LLM ausschmücken** schreibt daraus zuerst eine ausführliche Beschreibung, was meist
   ein besseres Bild ergibt.
@@ -1531,6 +1549,10 @@ dieses Schritts drückst.
   In einer Szene bestimmst du mit *der Sänger*, *die Sängerin* oder *beide Sänger*, wer darin ist.
   Auch ein Text ohne solche Angaben kann zwei Sänger haben: Mit **Zweiten Sänger hinzufügen** geht jede Zeile an den Mann
   oder die Frau, je nachdem, wer zu hören ist. Sind die beiden vertauscht, drücke **Stimmen tauschen**.
+  Du kannst auch auf das kleine **+** eines Porträts klicken und **Zweiter Sänger** wählen. Wurde die Geschichte vorher geschrieben,
+  drücke im Schritt **Geschichte** auf **Eine andere schreiben**, damit beide darin vorkommen.
+- **Deine Sänger werden** für jeden Ort und Look **nur einmal gezeichnet.** Zeichnest du die Szenen neu oder gehst du zu einem
+  früheren Look zurück, werden dieselben Bilder verwendet.
 
 ### Einen Look wählen {#choosing-a-look}
 
@@ -1690,6 +1712,9 @@ Takes, die vor dieser Funktion gemacht wurden, bleiben, wo sie sind, nebeneinand
 ### Karten {#cards}
 
 Jede Karte nennt die Einstellungen, die den Take geformt haben — Harmonie, Interpretation, die aufgenommene Stimme, Planvielfalt, das LoRA und seine Stärken, den Seed, die Engine, die ihn gerendert hat, und sein Alter —, sodass eine Karte sich wie das Rezept liest, aus dem er entstand. Ein Titel bleibt immer auf einer Zeile und endet mit …, wenn er lang ist; fahre über Titel, Einstellungen oder Stil einer Karte, um alles zu lesen.
+
+**Takes mit demselben Namen sind nummeriert.** Cover heißen wie ihre Aufnahme, daher steht neben dem zweiten Take eines
+Namens **#2**, neben dem dritten **#3** und so weiter. Ein Take behält seine Nummer, wenn ein anderer gelöscht wird.
 
 **Notiz**, der Stift unter den kleinen Knöpfen einer Karte und in der oberen Reihe des Editors, hält ein paar eigene Worte zum Take fest: wofür er ist, welcher Teil bleibt, was rausfliegt. Der Stift leuchtet, solange der Take eine Notiz hat, und mit der Maus darüber erscheint sie. **Takes durchsuchen** findet Takes auch über ihre Notizen, und die Rezeptdatei des Takes (Speichern → Take) enthält seine Notiz. Ein daraus gemachter Take beginnt ohne.
 
@@ -1932,7 +1957,7 @@ Hake zwei bis sechs Takes an und drücke **Vergleichen** (es erscheint neben All
 
 Die Player-Leiste bleibt in der Bibliothek, in Playlists, im Editor und in Jam unten am Bildschirm sichtbar — das Öffnen oder Schließen von Editor oder Jam unterbricht die Wiedergabe nie. Klicke oder ziehe auf der Wellenform, um zu springen. Zurück und Weiter gehen die Karten in der angezeigten Reihenfolge durch (in Jam die Durchgänge im Roll-Verlauf).
 
-**Abspielen beim Rendern.** Ein neuer Song oder ein Jam-Durchgang wird schon abgespielt, während der Rest noch entsteht: Was dir nicht gefällt, kannst du abbrechen, ohne darauf zu warten. Läuft gerade etwas anderes, spielt es weiter, und der neue Song wartet mit **Abspielen** auf seiner Karte. Seine Länge siehst du, sobald er fertig ist; dann kannst du auch darin springen. Ausschalten lässt es sich in den **Einstellungen** unter **Audio, Takes & Stems**.
+**Abspielen beim Rendern.** Ein neuer Song oder ein Jam-Durchgang wird schon abgespielt, während der Rest noch entsteht: Was dir nicht gefällt, kannst du abbrechen, ohne darauf zu warten. Läuft gerade etwas anderes, spielt es weiter, und der neue Song wartet mit **Abspielen** auf seiner Karte. Seine Länge siehst du, sobald er fertig ist; dann kannst du auch darin springen. Ausschalten lässt es sich in den **Einstellungen** unter **Audio, Takes & Stems**. Eine aufgenommene Stimme und die Gesangsharmonie kommen erst am Ende dazu, du hörst sie also, wenn der Song fertig ist.
 
 **Zum aktuellen Titel springen.** Ein Klick auf den Titel-Link unten links bringt dich immer direkt zum aktuell spielenden Take in seinem Space (und schließt Editor oder Jam, falls offen) — oder öffnet wieder die Jam-Seite, auf der der spielende Jam-Durchgang erstellt wurde. Während Audio läuft, pulsiert der Link sanft, um zu zeigen, dass er anklickbar ist.
 

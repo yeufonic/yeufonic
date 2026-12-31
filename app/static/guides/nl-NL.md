@@ -559,6 +559,7 @@ De **Harmony**-baan (groen) bevat harmonie die je zelf schrijft, alleen op de wo
 - **Noten verplaatsen:** sleep een geselecteerde noot naar voren of naar achteren in de tijd, of verticaal om de toonhoogte te transponeren. Als er meerdere noten geselecteerd zijn — zang, instrumentaal of beide — bewegen ze allemaal samen, met behoud van hun onderlinge timing, melodieën en tekst.
 - **Lengte:** sleep de rechterrand van een noot om hem langer of korter te maken. De keuzelijst **Uitlijnen** (1/16, 1/8 of 1/4 noot) beperkt verplaatsen en van grootte veranderen tot nette muzikale onderverdelingen.
 - **Noten verwijderen:** dubbelklik op een noot om hem te verwijderen, of selecteer er een of meer en druk op <kbd>Delete</kbd> of <kbd>Backspace</kbd>.
+- **Kopiëren, knippen, plakken en herhalen:** Selecteer noten, ze worden dan wit, en druk op <kbd>Ctrl</kbd>+<kbd>C</kbd> (<kbd>Cmd</kbd>+<kbd>C</kbd>) of **Kopiëren**. Met <kbd>Ctrl</kbd>+<kbd>X</kbd> knip je ze. <kbd>Ctrl</kbd>+<kbd>V</kbd> of **Plakken** zet ze neer vanaf de maat waarin de afspeelcursor staat, over wat daar stond, en <kbd>Ctrl</kbd>+<kbd>D</kbd> herhaalt ze er direct achter. Hun tekst gaat mee, akkoorden niet.
 - **Ongedaan maken en opnieuw:** elke bewerking, verplaatsing, lengteverandering, toevoeging en verwijdering van een noot komt in de geschiedenis. Druk op <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>Cmd</kbd>+<kbd>Z</kbd>) om ongedaan te maken, en <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> of <kbd>Ctrl</kbd>+<kbd>Y</kbd> om opnieuw te doen.
 - **Toetsen beluisteren:** klik op een toets van het pianoklavier links om de toonhoogte te horen.
 - **Maximaliseren:** klik op **Maximaliseren** in de bovenbalk om de pianorol over de volle breedte van het browservenster uit te rekken.
@@ -605,6 +606,8 @@ Druk op <kbd>Space</kbd> of klik op **▶ Afspelen** om vanaf de cursor af te sp
 | <kbd>C</kbd> of <kbd>M</kbd> | Hoorbare klik (metronoom) aan / uit |
 | <kbd>H</kbd> | Akkoordbegeleiding aan / uit |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Geselecteerde noten verwijderen |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> | De geselecteerde noten kopiëren, knippen of plakken |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd> | De geselecteerde noten er direct achter herhalen |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Cmd</kbd>+<kbd>Z</kbd> | Laatste bewerking ongedaan maken |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Opnieuw |
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> | Alle noten in beide stemmen selecteren |
@@ -862,6 +865,10 @@ Als een nummer niet eindigt zoals het zou moeten:
 
 Om een opname te coveren die je al hebt, open je de lijst met opnames en typ je een deel van de naam: de zoekfunctie vindt opnames en corpusnummers allebei, en Enter kiest de eerste.
 
+**Tempo**, onder de opname, bepaalt hoe snel de cover speelt. Het begint met het tempo van de opname zelf, en een tempo dat je
+typt geldt alleen voor de volgende cover: **Terug naar … BPM** zet dat van de opname terug. Duurt de partituur veel langer of korter dan de
+opname, dan is het tempo waarschijnlijk verkeerd gelezen, en **… BPM gebruiken** verbetert het voorgoed.
+
 Een cover volgt de melodie en de akkoorden van het origineel terwijl de stijl al het andere bepaalt, en dat
 maakt het een cover en geen kopie.
 
@@ -902,6 +909,8 @@ met jouw melodie erin: het plan staat in de toonsoort, maatsoort en het tempo va
 als je dat kiest) bevat je melodie, en de rest van het nummer wordt eromheen geschreven. Daarna wordt het gerenderd
 als cover van je opname.
 
+- **Melodie nemen uit:** een korte opname wordt in haar geheel gebruikt. Uit een langere wordt het eigen refrein (of couplet) de
+  melodie, als de partituur haar secties aangeeft. Je kunt een andere sectie kiezen, of de hele opname.
 - **Gezongen door:** een man of een vrouw. Je melodie schuift per heel octaaf naar waar die stem zingt,
   omdat het octaaf waarin de melodie is geschreven bepaalt wie hem zingt. Als de stijl geen zanger noemt,
   wordt de stem eraan toegevoegd.
@@ -912,8 +921,13 @@ als cover van je opname.
   gemaakt.
 - **Structuur van het nummer:** gebruikt als het tekstvak leeg is. Met woorden in het vak zijn hun secties
   de structuur, en ze hebben een **[Chorus]** (of een **[Verse]**) nodig om je melodie in te zetten.
+  Het venster zegt hoe lang het nummer ongeveer zou duren.
 - **Woorden:** een geneurie kan zonder tekst worden gepland. Een melodie gespeeld op een instrument heeft een tekst nodig om
   gezongen te worden, dus schrijf die eerst: **Songtekst schrijven** zet hem voor je op.
+  Staat in het tekstvak alleen de tekst van je melodie, dan kies je de structuur nog zelf, en **De rest schrijven** maakt een opzet
+  voor de andere secties, om te lezen en te wijzigen.
+- **Stijl en instellingen:** de stijl begint als die van de editor, en een stijl die je hier kiest geldt alleen voor dit nummer.
+  Al het andere is zoals de Cover-pagina is ingesteld, zoals een Stijl-LoRA, een opgenomen stem of Geavanceerd+.
 
 ### MIDI-bestanden en covers {#midi-files-and-covers}
 
@@ -990,6 +1004,9 @@ Je kunt op twee manieren een karaokebegeleiding maken:
 - **Waar het draait.** De zang wordt gescheiden, en de woorden gehoord, op de GPU als de engine Demucs en Whisper heeft, en anders op de CPU (Instellingen, **De GPU gebruiken voor stems en teksten**). De balk zegt in welke van de twee fases het is. Whisper op de GPU en op de CPU schrijft niet altijd dezelfde woorden voor dezelfde zang, omdat geen van beide exact is: moeilijke zang, zoals achtergrondzangers over een leadstem, kan een vijfde van de woorden verschillen.
 - **Opnieuw doen.** De gescheiden zang wordt bewaard, dus dezelfde opname opnieuw eruit halen gaat meteen naar het luisteren, wat het grootste deel van het wachten scheelt.
 - **De woorden blijven bij de opname.** Druk opnieuw op **Songtekst eruit halen** en ze gaan meteen terug in het vak, en je wordt gevraagd of ze opnieuw eruit gehaald moeten worden, wat de moeite waard is na het veranderen van de methode in Instellingen. Een andere opname kiezen neemt diens woorden op dezelfde manier over, en een opname zonder woorden wist die van de vorige. Woorden die je typte of bewerkte, blijven staan, tenzij je instemt met vervangen.
+- **Een opname die van een take is gemaakt** heeft haar exacte tekst al, dus **Songtekst eruit halen** zet die in het vak. Daarna
+  wordt gevraagd of er toch naar de opname geluisterd moet worden, wat dingen verkeerd kan verstaan: druk op **De exacte tekst houden** om bij de
+  exacte tekst te blijven.
 - **Online studiosteksten (LRCLIB) en stijlvoorstel.** Wanneer **Studiosteksten opzoeken (LRCLIB)** in Instellingen is ingeschakeld, zoekt Yeufonic in de online LRCLIB-database op artiest, titel en duur, controleert de woorden met Whisper en voegt gezongen refreinen toe die LRCLIB heeft overgeslagen als zowel Whisper als de zangpartituur ze bevestigen. Geef het opnamebestand voor de beste zoekresultaten de naam `Artiest - Titel van het nummer` (bijvoorbeeld `The Harbour Band - Glass Orchard.flac`) of vul de artiest- en titeltags in. Wanneer een nummer op LRCLIB wordt gevonden en een stijlschrijver beschikbaar is (lokale Gemma of externe LLM), vraagt Yeufonic of je automatisch **Stijl schrijven** wilt gebruiken met de gevonden artiest en titel om het stijlvak in te vullen.
 
 Verwacht een goed concept in plaats van een transcriptie. Gemeten tegen de echte woorden van twee nummers zat Whisper bij het ene op **1,5% van de woorden fout** en bij het andere op **25%**, waar lead- en achtergrondzang elkaar in het laatste refrein overlappen. Het luistert naar de hele zang: vroeger sloeg het over wat zijn stemdetector voor stilte hield, en dat was bij gezongen zang het grootste deel van het nummer. Lees het concept en verbeter wat het verkeerd hoorde, vooral waar stemmen elkaar overlappen.
@@ -1519,6 +1536,7 @@ drukt.
 - **Meer foto's van dezelfde persoon** helpen de zanger er van elke kant goed uit te laten zien. Voeg er tot tien toe:
   met één gekozen klik je bij elke volgende op de kleine **+**. Zorg dat er een bij is die het gezicht duidelijk van
   voren toont. Vanaf de taille werkt het best.
+  De eerste keer dat je op de kleine **+** drukt, wordt gevraagd: **Wie is dit?** Kies dan **Dezelfde zanger**.
 - **Iemand tekenen** maakt een zanger van een paar woorden, zoals *een vrouw van in de dertig, kort donker haar,
   spijkerjasje*. **Uitschrijven met LLM** schrijft die woorden eerst uit tot een volledige beschrijving, wat meestal
   een betere afbeelding geeft.
@@ -1529,6 +1547,10 @@ drukt.
   Schrijf bij een scène *de zanger*, *de zangeres* of *beide zangers* om te kiezen wie erin is.
   Ook een tekst zonder markeringen kan twee zangers hebben: druk op **Tweede zanger toevoegen** en elke regel gaat naar
   de man of de vrouw, wie er maar te horen is. Zijn de twee verwisseld, druk dan op **Stemmen omwisselen**.
+  Je kunt ook op de kleine **+** van een portret drukken en **Tweede zanger** kiezen. Was het verhaal al geschreven, druk dan in de
+  stap **Verhaal** op **Een ander schrijven** om ze er allebei in te hebben.
+- **Je zangers worden één keer getekend** voor elke plek en look. Teken je de scènes opnieuw, of ga je terug naar een eerdere
+  look, dan worden dezelfde foto's gebruikt.
 
 ### Een look kiezen {#choosing-a-look}
 
@@ -1688,6 +1710,9 @@ Takes die gemaakt zijn voordat dit bestond blijven waar ze zijn, naast elkaar in
 ### Kaarten {#cards}
 
 Elke kaart noemt de instellingen die de take vormden — Harmonie, Interpretatie, de opgenomen stem, Planvariatie, de LoRA en zijn sterktes, de seed, de engine die hem renderde en zijn leeftijd —, zodat een kaart leest als het recept dat hem maakte. Een titel blijft altijd op één regel en eindigt met … als hij lang is; beweeg over de titel, instellingen of stijl van een kaart om alles te lezen.
+
+**Takes met dezelfde naam zijn genummerd.** Covers heten naar hun opname, dus bij de tweede take van een naam staat **#2**,
+bij de derde **#3**, enzovoort. Een take houdt zijn nummer als een andere wordt verwijderd.
 
 **Notitie**, de pen tussen de kleine knoppen van een kaart en in de bovenste rij van de editor, bewaart een paar eigen woorden bij de take: waar hij voor is, welk deel blijft, wat eruit moet. De pen licht op zolang de take een notitie heeft, en met de muis erboven zie je de notitie. **Takes zoeken** vindt takes ook op hun notitie, en het receptbestand van de take (Opslaan → Take) neemt de notitie mee. Een take die ervan gemaakt wordt, begint zonder.
 
@@ -1929,7 +1954,7 @@ Vink twee tot zes takes aan en druk op **Vergelijken** (dat verschijnt naast All
 
 De spelersbalk blijft onderaan het scherm zichtbaar in de bibliotheek, afspeellijsten, de editor en Jam — het openen of sluiten van de editor of Jam stopt het afspelen nooit. Klik of sleep in de golfvorm om te zoeken. Vorige en volgende lopen door de kaarten in de getoonde volgorde (of door de passes in de rolgeschiedenis wanneer Jam open is).
 
-**Afspelen tijdens het renderen.** Een nieuw nummer, of een Jam-ronde, begint te spelen terwijl de rest nog wordt gemaakt, zodat je kunt stoppen wat je niet bevalt zonder erop te wachten. Speelt er al iets anders, dan gaat dat door, en wacht het nieuwe nummer met **Afspelen** op zijn kaart. Zodra het klaar is, zie je de lengte en kun je erin heen en weer springen. Je zet het uit in **Instellingen**, onder **Audio, takes & stems**.
+**Afspelen tijdens het renderen.** Een nieuw nummer, of een Jam-ronde, begint te spelen terwijl de rest nog wordt gemaakt, zodat je kunt stoppen wat je niet bevalt zonder erop te wachten. Speelt er al iets anders, dan gaat dat door, en wacht het nieuwe nummer met **Afspelen** op zijn kaart. Zodra het klaar is, zie je de lengte en kun je erin heen en weer springen. Je zet het uit in **Instellingen**, onder **Audio, takes & stems**. Een opgenomen stem en vocale harmonie komen er pas aan het eind bij, dus die hoor je zodra het nummer klaar is.
 
 **Spring naar wat speelt.** Klikken op de titellink linksonder brengt je altijd direct naar de spelende take in zijn ruimte (en sluit de editor of Jam als die open staan) — of opent opnieuw de Jam-pagina waar een spelende Jam-pass is gemaakt. Tijdens het afspelen pulseert de link zachtjes om te laten zien dat je erop kunt klikken.
 
