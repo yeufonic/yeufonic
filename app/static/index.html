@@ -411,6 +411,14 @@
                 <div class="hear-job-line"><span id="lyrics-hear-stage" class="muted">Waiting</span><button id="lyrics-hear-stop" class="chip action compact">stop</button></div>
               </div>
               <div id="source-tempo" class="status"></div>
+              <div id="cover-tempo-row" class="cover-tempo hidden">
+                <label for="cover-tempo" title="How fast the cover plays. It starts at the recording's own tempo, read when it was transcribed.">Tempo</label>
+                <input type="number" id="cover-tempo" min="20" max="400" step="1" title="How fast the cover plays. It starts at the recording's own tempo, read when it was transcribed.">
+                <span class="muted">BPM</span>
+                <button type="button" id="cover-tempo-fit" class="chip action compact hidden"></button>
+                <button type="button" id="cover-tempo-back" class="chip action compact hidden"></button>
+                <span id="cover-tempo-note" class="muted small"></span>
+              </div>
             </div>
 
             <div class="field" id="style-field">

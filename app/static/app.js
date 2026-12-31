@@ -2160,9 +2160,21 @@ function scoreReset(text) {
 
 /* The tempo lives in the score, as Q:1/4=. This edits that line, which is what the
    render follows: YuE2 keeps the tempo its plan carries, within a couple of BPM. */
-function scoreTempo() {
-  var match = /^Q:1\/4=(\d+)/m.exec($('score-big').value || '');
+function tempoOf(text) {
+  var match = /^Q:1\/4=(\d+)/m.exec(text || '');
   return match ? parseInt(match[1], 10) : null;
+}
+
+function scoreTempo() { return tempoOf($('score-big').value); }
+
+function withTempo(text, bpm) {
+  var line = 'Q:1/4=' + bpm;
+  if (/^Q:1\/4=\d+/m.test(text)) { return text.replace(/^Q:1\/4=\d+.*$/m, line); }
+  // A score with no tempo line: put one under the note length, where ABC wants it.
+  var lines = text.split('\n');
+  var at = lines.findIndex(function (l) { return /^L:/.test(l.trim()); });
+  lines.splice(at >= 0 ? at + 1 : 1, 0, line);
+  return lines.join('\n');
 }
 
 function paintScoreTempo() {
@@ -2177,17 +2189,76 @@ function setScoreTempo(bpm) {
   var box = $('score-big');
   var text = box.value || '';
   if (!text.trim() || !bpm) { return; }
-  var line = 'Q:1/4=' + bpm;
-  if (/^Q:1\/4=\d+/m.test(text)) {
-    box.value = text.replace(/^Q:1\/4=\d+.*$/m, line);
-  } else {
-    // A score with no tempo line: put one under the note length, where ABC wants it.
-    var lines = text.split('\n');
-    var at = lines.findIndex(function (l) { return /^L:/.test(l.trim()); });
-    lines.splice(at >= 0 ? at + 1 : 1, 0, line);
-    box.value = lines.join('\n');
-  }
+  box.value = withTempo(text, bpm);
   syncScoreFromBig();
+}
+
+/* The Cover page's own tempo box: the score's tempo line, or the Tempo lock when one is set in Advanced+, since that
+   is what a render uses over the score's.  A tempo set here is the next cover's: like sections rearranged here, it is
+   not saved over the recording's score (or a finished take's), and Back puts that one's own tempo back.  `mine` is that
+   tempo while the score box holds it, and `fits` the one at which the score lasts as long as the recording. */
+var COVER_TEMPO = { fits: null, mine: null };
+
+/* The score box's text as it would be saved: with the recording's own tempo, whatever this cover's is. */
+function scoreToSave() {
+  var text = $('abc').value || '';
+  return COVER_TEMPO.mine && tempoOf(text) === COVER_TEMPO.mine ? withTempo(text, tempoOf(State.savedAbc)) : text;
+}
+
+function tempoLock() {
+  var bpm = $('adv-target-bpm') ? parseInt($('adv-target-bpm').value, 10) : NaN;
+  return bpm > 0 ? bpm : null;
+}
+
+function paintCoverTempo() {
+  var row = $('cover-tempo-row');
+  if (!row || !$('abc')) { return; }              // a page from before it
+  var text = $('abc').value || '';
+  var lock = tempoLock();
+  var own = tempoOf(text);
+  if (own !== COVER_TEMPO.mine) { COVER_TEMPO.mine = null; }     // changed since, in the score itself
+  row.classList.toggle('hidden', State.mode !== 'cover' || text.trim().length < 20);
+  if (document.activeElement !== $('cover-tempo')) { $('cover-tempo').value = lock || own || ''; }
+  var was = !lock && COVER_TEMPO.mine ? tempoOf(State.savedAbc) : null;
+  $('cover-tempo-back').classList.toggle('hidden', !was || was === own);
+  if (was) { $('cover-tempo-back').textContent = t('Back to {bpm} BPM', { bpm: was }); }
+  var source = currentSource();
+  var fits = !lock && source && Selection.boxKind === 'source' && Selection.boxId === source.id ? COVER_TEMPO.fits : null;
+  $('cover-tempo-fit').classList.toggle('hidden', !fits || fits === own);
+  if (fits) { $('cover-tempo-fit').textContent = t('Use {bpm} BPM', { bpm: fits }); }
+  $('cover-tempo-note').textContent = lock ? t('Tempo lock, in Advanced+') : '';
+}
+
+function setCoverTempo(bpm) {
+  var text = $('abc').value || '';
+  if (!(bpm > 0) || !text.trim()) { paintCoverTempo(); return; }
+  if (tempoLock()) {
+    var lock = $('adv-target-bpm');
+    lock.value = bpm;
+    lock.dispatchEvent(new Event('input'));
+    lock.dispatchEvent(new Event('change'));
+    paintCoverTempo();
+    return;
+  }
+  if (tempoOf(text) === bpm) { paintCoverTempo(); return; }
+  var take = Selection.boxKind === 'take' ? takeById(Selection.boxId) : null;
+  var saved = tempoOf(State.savedAbc);
+  // A plan not rendered yet is a take's own, so its tempo is saved with it.
+  COVER_TEMPO.mine = saved && saved !== bpm && !(take && !take.has_audio) ? bpm : null;
+  scoreStack.at = 0;                 // a tempo change is its own undo step
+  $('abc').value = withTempo(text, bpm);
+  $('abc').dispatchEvent(new Event('input'));
+  if (!COVER_TEMPO.mine) { scheduleScoreAutoSave(); }
+  followRecordingCap();              // the same score lasts longer at a slower tempo, and the length cap with it
+  showPlanLength($('abc').value);
+}
+
+/* The transcription read the wrong tempo: the one that fits is saved with the recording. */
+function fitCoverTempo() {
+  if (!COVER_TEMPO.fits) { return; }
+  setCoverTempo(COVER_TEMPO.fits);
+  COVER_TEMPO.mine = null;
+  saveScore(false);
 }
 
 function paintScoreHistory() {
@@ -5452,19 +5523,30 @@ window.masterOriginalOf = masterOriginalOf;
    and then its tempo is wrong: the cover follows the score, so it plays too slow
    or too fast. Both numbers are known here, so say so, with the tempo that fits. */
 function paintSourceTempo(source) {
+  COVER_TEMPO.fits = tellSourceTempo(source);
+  paintCoverTempo();
+}
+
+/* Says so under the recording, and answers the tempo that fits (null when the score's does). */
+function tellSourceTempo(source) {
   var node = $('source-tempo');
-  if (!node) { return; }
+  if (!node) { return null; }
   var seconds = source && source.duration ? Number(source.duration) : 0;
   var estimate = source && source.score_seconds
     ? { seconds: Number(source.score_seconds), bpm: Number(source.score_bpm) || 120 }
     : null;
   // Not for a new take that kept its recording (an instrumental): it is old news there until the recording is chosen again.
-  if (!estimate || !seconds || source.id === State.tempoQuiet) { node.textContent = ''; node.className = 'status'; return; }
+  if (!estimate || !seconds || source.id === State.tempoQuiet) { node.textContent = ''; node.className = 'status'; return null; }
   var ratio = estimate.seconds / seconds;
-  if (ratio > 0.85 && ratio < 1.15) { node.textContent = ''; node.className = 'status'; return; }
-  var fits = Math.round(estimate.bpm / ratio);
-  node.textContent = t('The score describes {seconds}s of music for a {seconds2}s recording ({ratio}x), so its tempo is probably wrong. The score says {bpm} BPM and about {fits} fits the recording. {value} follows the score, so it plays at that tempo. Expand the score to change it.', { seconds: Math.round(estimate.seconds), seconds2: Math.round(seconds), ratio: ratio.toFixed(2), bpm: estimate.bpm, fits: fits, value: State.mode === 'inst' ? t('An instrumental') : t('A cover') });
+  if (ratio > 0.85 && ratio < 1.15) { node.textContent = ''; node.className = 'status'; return null; }
+  var fits = Math.round(estimate.bpm * ratio);      // a score that lasts too long is too slow
+  if (State.mode === 'cover' && $('cover-tempo-row')) {
+    node.textContent = t('The score lasts {seconds}s and the recording {seconds2}s, so the tempo is probably wrong. About {fits} BPM fits.', { seconds: Math.round(estimate.seconds), seconds2: Math.round(seconds), fits: fits });
+  } else {
+    node.textContent = t('The score describes {seconds}s of music for a {seconds2}s recording ({ratio}x), so its tempo is probably wrong. The score says {bpm} BPM and about {fits} fits the recording. {value} follows the score, so it plays at that tempo. Expand the score to change it.', { seconds: Math.round(estimate.seconds), seconds2: Math.round(seconds), ratio: ratio.toFixed(2), bpm: estimate.bpm, fits: fits, value: State.mode === 'inst' ? t('An instrumental') : t('A cover') });
+  }
   node.className = 'status bad';
+  return fits;
 }
 
 async function deleteSource() {
@@ -5570,7 +5652,7 @@ function followRecordingCap() {
   if (!box || State.capTyped) { return; }
   var fromRecording = (State.mode === 'cover' || State.mode === 'inst') && Selection.boxKind === 'source' &&
     Boolean(currentSource()) && Selection.boxId === currentSource().id;
-  var cap = fromRecording ? capForScore($('abc').value) : null;
+  var cap = fromRecording ? capForScore(tempoLock() ? withTempo($('abc').value, tempoLock()) : $('abc').value) : null;
   if (cap) {
     box.value = cap;
     State.capFromScore = true;
@@ -9100,6 +9182,7 @@ function setMode(mode) {
   var sourceLabel = $('cover-only') ? $('cover-only').querySelector('label') : null;
   if (sourceLabel) { sourceLabel.textContent = inst ? t('From a recording (optional)') : t('Source recording'); }
   paintSourcePickerMenu();
+  paintCoverTempo();
   updateLyricsWriteVisibility();
   // It acts on a recording, so it lives with the recording's own buttons, which
   // the whole cover-only block already shows and hides.
@@ -9208,6 +9291,7 @@ function loadWorkingScore() {
    that arrives from the engine counts as already saved. */
 function scoreBaseline(text) {
   State.savedAbc = text || '';
+  COVER_TEMPO.mine = null;
   State.sectionsOriginal = '';
   State.wordsOriginal = '';
   State.wordsFollowed = false;
@@ -9215,11 +9299,12 @@ function scoreBaseline(text) {
   if (State.mode === 'inst' && $('structure-body')) { paintInstSource(); }
   paintStructureNotice();
   paintScoreDirty();
+  paintCoverTempo();
 }
 
 function scoreIsDirty() {
   if (!State.savedAbc) { return false; }
-  return ($('abc').value || '') !== State.savedAbc;
+  return scoreToSave() !== State.savedAbc;
 }
 
 function paintScoreDirty() {
@@ -9401,6 +9486,8 @@ async function saveScore(silent) {
   // Sections rearranged here are not saved over the recording or the take as they go: they are made into the next
   // cover or render, and Reset undoes them.  Saving them was what made a recording forget its own order.
   if (silent && sectionsRearranged()) { return true; }
+  var abcVal = scoreToSave();
+  var coverTempo = COVER_TEMPO.mine;
   var takeId = takeIdInEditor();
   var source = currentSource();
   var url = takeId ? '/api/takes/' + takeId + '/score'
@@ -9413,9 +9500,10 @@ async function saveScore(silent) {
     }
     return false;
   }
-  var abcVal = $('abc').value;
   var oldBaseline = State.savedAbc;
   scoreBaseline(abcVal);
+  COVER_TEMPO.mine = coverTempo;
+  paintCoverTempo();
   var t = takeId ? takeById(takeId) : null;
   var oldTakeAbc = t ? t.abc : null;
   if (t) { t.abc = abcVal; }
@@ -20838,7 +20926,17 @@ function wire() {
     saveWorkingScore();
     pushScoreHistory($('abc').value);
     paintScoreDirty();
+    paintCoverTempo();
   });
+  if ($('cover-tempo')) {
+    $('cover-tempo').addEventListener('change', function () {
+      setCoverTempo(parseInt($('cover-tempo').value, 10));
+      $('cover-tempo').blur();
+    });
+    $('cover-tempo-fit').addEventListener('click', fitCoverTempo);
+    $('cover-tempo-back').addEventListener('click', function () { setCoverTempo(tempoOf(State.savedAbc)); });
+    $('adv-target-bpm').addEventListener('input', function () { paintCoverTempo(); followRecordingCap(); });
+  }
 
   $('brand').addEventListener('click', function (event) {
     event.stopPropagation();
