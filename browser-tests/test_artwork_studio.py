@@ -178,7 +178,7 @@ def test_a_picture_made_from_the_full_view_shows_in_the_studio(page, app_server,
     upload(page, app_server, song["id"], (40, 40, 200))
     open_studio(page, song["id"])
     before = art(app_server, song["id"])
-    shown = "() => document.querySelectorAll('.art-hist-item').length"
+    shown = "() => document.querySelectorAll('[data-hist-restore]').length"      # the uploads are listed the same way
 
     page.click("#art-canvas")
     page.wait_for_selector("#picture-view")
