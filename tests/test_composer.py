@@ -91,6 +91,25 @@ def test_the_words_in_the_lyrics_box_are_the_structure(client):
     assert take["lyrics"] == words and take["hook_section"] == "verse"
 
 
+def test_the_pages_settings_go_onto_the_song(client):
+    """Expand sent only the style, the words and the voice: a Style LoRA chosen on the page was left out unsaid."""
+    sid = _source()
+    res = client.post("/api/composer/expand", json={
+        "source_id": sid, "style": "mara, folk", "seed": 77, "normalise": True, "realaudio": False, "interpretation": "tight",
+        "style_lora": "mara.safetensors", "style_lora_model": 0.8, "style_lora_clip": 0.6, "target_bpm": 90, "avoid": "drums",
+        "target_meter": "3/4", "follow_structure": 0, "max_duration": 240})
+    assert res.status_code == 200, res.text
+    assert res.json()["bpm"] == 90
+    take = one("SELECT * FROM takes WHERE id = ?", (res.json()["take_id"],))
+    assert (take["style_lora"], take["style_lora_model"], take["style_lora_clip"]) == ("mara.safetensors", 0.8, 0.6)
+    assert (take["seed"], take["normalise"], take["realaudio"], take["interpretation"]) == (77, 1, 0, "tight")
+    assert (take["target_bpm"], take["avoid"], take["max_duration"], take["cap_typed"]) == (90, "drums", 240, 1)
+    # The tune brings its own time signature, and the structure is always followed: the tune has a place in it.
+    assert take["target_meter"] is None and take["follow_structure"] == 1
+    graph = jobs.build_plan_graph(take)
+    assert graph["21"]["inputs"]["lora_name"] == "mara.safetensors" and graph["2"]["inputs"]["hook_body"]
+
+
 def test_a_structure_with_no_place_for_the_tune_is_refused(client):
     sid = _source()
     res = client.post("/api/composer/expand", json={"source_id": sid, "preset": "aaba", "role": "chorus"})

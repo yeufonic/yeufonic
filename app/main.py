@@ -1166,18 +1166,6 @@ class ScoreIn(BaseModel):
     abc: str = Field(max_length=200_000)
 
 
-class ComposerExpandIn(BaseModel):
-    source_id: str | None = None
-    abc: str | None = Field(None, max_length=200_000)
-    preset: str = Field("standard", max_length=64)
-    role: str = Field("chorus", pattern="^(chorus|verse)$")
-    voice: str = Field("male", pattern="^(male|female)$")
-    style: str = Field("", max_length=2000)
-    title: str | None = Field(None, max_length=200)
-    lyrics: str = Field("", max_length=20_000)
-    space_id: str = Field(DEFAULT_SPACE, max_length=64)
-
-
 class RetrackIn(BaseModel):
     vocal_track: int
     ins_track: int | None = None
@@ -1302,6 +1290,29 @@ class SongIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     normalise: bool = False
     # "off": no score.  The song is rendered at once, YuE2 composing as it sings.  Anything else writes a plan first.
     mode: str | None = None
+
+
+class ComposerExpandIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
+    source_id: str | None = None
+    abc: str | None = Field(None, max_length=200_000)
+    preset: str = Field("standard", max_length=64)
+    role: str = Field("chorus", pattern="^(chorus|verse)$")
+    voice: str = Field("male", pattern="^(male|female)$")
+    style: str = Field("", max_length=2000)
+    title: str | None = Field(None, max_length=200)
+    lyrics: str = Field("", max_length=20_000)
+    space_id: str = Field(DEFAULT_SPACE, max_length=64)
+    # What the Cover page is set to, as a cover from it is made with; each left out is a new song's own.
+    seed: int | None = Field(None, ge=0, le=MAX_SEED)
+    max_duration: float | None = Field(None, ge=10, le=900)
+    interpretation: str = "standard"
+    realaudio: bool = True
+    normalise: bool = False
+
+
+# Taken from Expand's request onto the song it makes.  Not the time signature: the tune brings its own.
+_EXPAND_KEEPS = (set(LoraSettingsMixin.model_fields) | set(AdvancedRenderSettingsMixin.model_fields)
+                 | {"seed", "max_duration", "interpretation", "realaudio", "normalise"}) - {"target_meter"}
 
 
 class JamRollIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
@@ -2565,8 +2576,9 @@ async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
                                  "Choose another structure or melody role, or add one.")
     title = (body.title or "").strip() or f"{source['title']} (Full Song)"
     # Rendered as soon as the plan is written and passes its checks: the cover workflow ends in a cover.
-    song = SongIn(title=title, style=composer.style_for_voice(body.style.strip() or "melodic pop arrangement", body.voice), lyrics=words,
-                  follow_structure=1, auto_render=True, space_id=body.space_id)
+    song = SongIn(**{**body.model_dump(include=_EXPAND_KEEPS, exclude_unset=True),
+                     "title": title, "style": composer.style_for_voice(body.style.strip() or "melodic pop arrangement", body.voice),
+                     "lyrics": words, "follow_structure": 1, "auto_render": True, "space_id": body.space_id})
     record = _new_take_record("cover", title, words, song)
     record.update({"source_id": source["id"], "hook_abc": hook.head + hook.body, "hook_section": section})
     _insert_new_take(record)
@@ -2575,7 +2587,7 @@ async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
              "for a %s voice%s", title, record["id"], source["title"], hook.bars, section, hook.key, hook.bpm, body.voice,
              f", moved {octaves:+d} octave(s)" if octaves else "")
     return {"take_id": record["id"], "status": "queued", "section": section, "bars": hook.bars,
-            "key": hook.key, "bpm": hook.bpm, "voice": body.voice, "octaves": octaves}
+            "key": record["target_key"] or hook.key, "bpm": record["target_bpm"] or hook.bpm, "voice": body.voice, "octaves": octaves}
 
 
 # ------------------------------------------------------ a corpus song as a recording

@@ -237,3 +237,12 @@ def test_the_expand_window_has_the_style_menu(page, app_server, recording):
     assert "Yacht Rock" in page.input_value("#expand-style")
     assert page.locator("#expand-style-picker-label").inner_text() == "yacht rock"
     assert page.input_value("#style") == "acoustic folk, warm vocal"
+
+    # It is made with what the page is set to, the seed kept there included.
+    page.evaluate("""() => { document.getElementById('seed').value = '4242'; document.getElementById('seed-fixed').checked = true;
+        document.getElementById('normalise').checked = true; }""")
+    with page.expect_response("**/api/composer/expand") as answer:
+        page.click("#expand-go")
+    song = wait_take(app_server, answer.value.json()["take_id"])
+    assert song["kind"] == "cover" and "Yacht Rock" in song["style"]
+    assert song["seed"] == 4242 and song["normalise"] and song["max_duration"] >= 60

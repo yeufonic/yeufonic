@@ -1360,10 +1360,15 @@ function withStyleLora(data) {
     applyLoraTrigger(item.trigger);
     if (typeof data.style === 'string') { data.style = $('style').value; }
   }
-  data.style_lora = select.value;
-  data.style_lora_model = $('style-lora-model').disabled ? 0 : parseFloat($('style-lora-model').value);
-  data.style_lora_clip = $('style-lora-clip').disabled ? 0 : parseFloat($('style-lora-clip').value);
-  return data;
+  return Object.assign(data, styleLoraChosen());
+}
+
+function styleLoraChosen() {
+  return {
+    style_lora: $('style-lora').value,
+    style_lora_model: $('style-lora-model').disabled ? 0 : parseFloat($('style-lora-model').value),
+    style_lora_clip: $('style-lora-clip').disabled ? 0 : parseFloat($('style-lora-clip').value)
+  };
 }
 
 /* ============================================== who sings: voice cues in the lyrics */
@@ -11648,7 +11653,7 @@ function wireStylePicker(box) {
 function applyStyleText(prompt, box) {
   if (!prompt) { return; }
   if (box && box !== 'style') {          // Expand's own style, for the song it makes: the editor's stays as it is
-    $(box).value = prompt;
+    $(box).value = formatCannedStyle(prompt);
     syncStylePickerLabel(box);
     closeStylePicker(box);
     return;
@@ -13573,7 +13578,7 @@ async function openExpandModal() {
   var keyMatch = motifAbc.match(/^K:\s*([^\n\r]+)/m);
   var bpmMatch = motifAbc.match(/^Q:\s*1\/4\s*=\s*(\d+)/m);
   if ($('expand-motif-summary')) {
-    $('expand-motif-summary').textContent = t('Your tune: {value} · {value2} BPM', { value: keyMatch ? keyMatch[1].trim() : 'C', value2: bpmMatch ? bpmMatch[1] : '120' });
+    $('expand-motif-summary').textContent = t('Your tune: {value} · {value2} BPM', { value: keyMatch ? keyMatch[1].trim() : 'C', value2: tempoLock() || (bpmMatch ? bpmMatch[1] : '120') });
   }
   var words = ($('lyrics') ? $('lyrics').value : '').trim();
   // A tune played on an instrument has nothing to sing without words of its own.
@@ -13620,6 +13625,23 @@ function closeExpandModal() {
   $('expand-modal').classList.add('hidden');
 }
 
+/* What the Cover page is set to, for the song Expand makes: the settings a cover made from it has.  The length cap goes
+   only when it was typed, since the page's own is the short recording's. */
+function expandSettings() {
+  var data = withAdvancedSettings({
+    seed: pickSeed(),
+    interpretation: $('interpretation').value,
+    realaudio: $('realaudio').checked, normalise: normaliseWanted()
+  });
+  if (State.capTyped) { data.max_duration = capInBox(); }
+  if (State.mode === 'cover' && !karaokeWanted()) {
+    data.voice_id = VOICES.pick || null;
+    data.voice_mix = voiceMixWanted();
+  }
+  if ($('style-lora') && $('style-lora').value) { Object.assign(data, styleLoraChosen()); }
+  return data;
+}
+
 async function doExpandToSong() {
   var source = currentSource();
   var role = $('expand-role') ? $('expand-role').value : 'chorus';
@@ -13627,6 +13649,9 @@ async function doExpandToSong() {
   try { localStorage.setItem('yue2.expandVoice', voice); } catch (e) { /* no storage */ }
   var style = ($('expand-style') ? $('expand-style').value.trim() : '') || ($('style') ? $('style').value.trim() : '');
   var title = ($('title') ? $('title').value.trim() : '') || (source ? t('{title} (Full Song)', { title: source.title }) : '');
+  // A LoRA does next to nothing without its trigger word in the style.
+  var lora = $('style-lora') && $('style-lora').value ? loraChosen() : null;
+  if (lora && lora.trigger && !styleHas(style, lora.trigger)) { style = tidyStyle(lora.trigger + (style ? ', ' + style : '')); }
 
   if ($('expand-status')) {
     $('expand-status').textContent = t('Queuing the plan…');
@@ -13638,7 +13663,7 @@ async function doExpandToSong() {
     var res = await api('/api/composer/expand', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(Object.assign(expandSettings(), {
         source_id: source ? source.id : null,
         abc: expandBoxIsTune(source) ? ($('abc').value.trim() || null) : null,
         preset: $('expand-preset') ? $('expand-preset').value : 'standard',
@@ -13648,7 +13673,7 @@ async function doExpandToSong() {
         title: title,
         lyrics: $('lyrics') ? $('lyrics').value : '',
         space_id: targetSpaceId()
-      })
+      }))
     });
     closeExpandModal();
     setSelection({ formTakeId: res.take_id, boxKind: 'none', boxId: null, awaiting: res.take_id });
