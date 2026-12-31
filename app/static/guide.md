@@ -1772,7 +1772,7 @@ Ask before you use a photo of a real person: it is their face. See [Copyright an
 - **The scenes do not suit the song.** Go back to **Story** and change the words there, or press **Write another**.
 - **Someone who is not your singer appears.** This is rarer when one of the singer's photos shows the face clearly from
   the front. Make the shot again, or put the right person in it with **Change the singer**.
-  In a scene, write "the singer" in its words to have your singer in it.
+  In a scene, mention the singer in its words to have your singer in it. You can write in your own language.
 - **The videos take a lot of space.** Every finished video is kept until you delete it. [Storage](#storage) lists the
   videos of all your takes, and can remove many at once, or only their shots.
 

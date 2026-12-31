@@ -637,7 +637,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
         "(quiet verses/bridges intimate and observational; choruses/climaxes wider and more dynamic). " + people
         + "Do not write front-facing lip-sync shots. NEVER put text-bearing signage (no neon "
         "signs, street signs, billboards, posters, graffiti, shop lettering, or license plates) in any scene; describe "
-        "plain lights and plain walls instead.",
+        "plain lights and plain walls instead. " + IN_ENGLISH,
     ]
     return "\n".join(x for x in parts if x)
 
@@ -734,8 +734,13 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         + ("The main person of the story is the singer, who is always called 'the singer', and never said to look like anything. The other "
            "person is called by the same two or three words every time. " if stars else
            f"The two main {'characters' if treatment.get('models') else 'people'} are called by the same two or three words "
-           f"every time (such as 'the {'fox' if treatment.get('models') else 'woman'}'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs.",
+           f"every time (such as 'the {'fox' if treatment.get('models') else 'woman'}'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs. "
+        + IN_ENGLISH,
     ] if x)
+
+
+# A song in another language had its story written in that, which the checks on who is in a scene cannot read
+IN_ENGLISH = "Write all of it in English, whatever language the song is in."
 
 
 def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, shots: list[dict[str, Any]],
@@ -787,7 +792,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "Never show a thing nobody would have there, and never put one in a dancer's hands because it is sung.\n"
         "6. No two shots show the same thing.\n"
         "7. A shot that GOES ON stays with the same people in the same spot and takes the same action one step further, with no cut.\n"
-        "8. Nobody sings or looks at the camera. No written words, signs, labels or logos."
+        "8. Nobody sings or looks at the camera. No written words, signs, labels or logos. " + IN_ENGLISH
         + ("\n9. A shot of a thing or a place has nobody in it: do not mention anybody." if stars else ""),
     ] if x)
 
@@ -1023,7 +1028,7 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
         "evolving the framing or atmosphere for the next line.\n"
         f"6. {people}\n"
         "7. NEVER describe text-bearing signage (no neon signs, street signs, billboards, posters, graffiti, shop "
-        "lettering, or license plates) and nobody singing; plain lights and plain surfaces instead.",
+        "lettering, or license plates) and nobody singing; plain lights and plain surfaces instead. " + IN_ENGLISH,
     ]
     return "\n".join(x for x in parts if x)
 

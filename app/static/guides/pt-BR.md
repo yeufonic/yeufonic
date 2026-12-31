@@ -1597,7 +1597,7 @@ consentimento](#copyright-and-consent).
   outra**.
 - **Aparece alguém que não é o seu cantor.** Isso é mais raro quando uma das fotos mostra bem o rosto de frente. Faça o
   plano de novo, ou coloque a pessoa certa com **Mudar o cantor**.
-  Em uma cena, escreva "the singer" (em inglês) nas palavras dela para ter o seu cantor nela.
+  Em uma cena, mencione o cantor nas palavras dela para ter o seu cantor nela. Você pode escrever no seu idioma.
 - **Os vídeos ocupam muito espaço.** Cada vídeo pronto fica até você excluí-lo. [Armazenamento](#storage) lista os
   vídeos de todos os seus takes e pode remover muitos de uma vez, ou só os planos deles.
 

@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, library, llm, stems, treatments
+from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, language, library, llm, stems, treatments
 from .db import bump_average
 from .winfiles import replace_file
 
@@ -682,8 +682,8 @@ class Film:
         self.take_id = take["id"]
         self.dir = animation.parts_dir(self.take_id, name)
         # A plan from before settings were kept in it is made with the ones there are now.
-        self.settings = animation.clean_settings(state.get("settings") or job["settings"])
-        job["settings"] = self.settings
+        job["settings"] = animation.clean_settings(state.get("settings") or job["settings"])
+        self.settings = _in_english(job["settings"], state.get("english") or {})
         job["target_name"] = name
         self.format = state.get("format") or job["format"]
         self.vocal: Path | None = None
@@ -698,6 +698,11 @@ class Film:
 
     def save(self) -> None:
         animation.save_parts_plan(self.take_id, self.name, self.state)
+
+    def words(self, part: dict) -> str:
+        """What a shot shows, in English where it was typed in another language."""
+        typed = str(part.get("shot_text") or "")
+        return (self.state.get("english") or {}).get(typed, typed)
 
     def notice(self, text: str) -> None:
         """Something the person should know about how this video was made: logged, and kept for the page."""
@@ -838,7 +843,7 @@ class Film:
             idea = str((sections.get(cue) or {}).get("text") or "").strip()
             shots.append({"index": i, "section_cue": cue, "camera": p["camera"], "at": p["at"], "until": p["until"],
                           "sung": p.get("sung") or "", "fixed": fixed,
-                          "stock": p.get("stock"), "seed_idea": idea or p.get("shot_text") or p.get("prompt") or "",
+                          "stock": p.get("stock"), "seed_idea": idea or self.words(p) or p.get("prompt") or "",
                           "continues": (i - 1) if (carries_on and not fixed) else None})
             if not fixed:
                 open_.append(i)
@@ -907,7 +912,7 @@ class Film:
         for n, shot in enumerate(shots):
             i = shot["index"]
             if not shot["fixed"] and i not in undirected:
-                told.append(f"SHOT {i}: {plan[i].get('shot_text') or plan[i]['prompt'][:140]}")
+                told.append(f"SHOT {i}: {self.words(plan[i]) or plan[i]['prompt'][:140]}")
                 continue
             batch.append(shot)
             if not shot["fixed"]:
@@ -1043,7 +1048,7 @@ class Film:
             scene, total = n + 1, len(want)
             _tell(job, f"Drawing scene {scene} of {total}", n / total)
             part = self.plan[i]
-            said = (part.get("shot_text") or part.get("prompt") or "").strip()
+            said = (self.words(part) or part.get("prompt") or "").strip()
             face = star if stars else self._singer_named(said, film) if by_picture else None
             if not (face and face.is_file() and treatments.SINGER_RE.search(said)):
                 face = None
@@ -1461,6 +1466,8 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     total = float(take.get("duration") or 0.0) or float(library.audio_duration(staged) or 0.0)
     if total <= 0:
         raise RuntimeError("the take's length could not be read")
+    english = await _to_english(job, take_id, _typed(settings), {})
+    asked, settings = settings, _in_english(settings, english)
     vocal = await lead_vocal(take, staged, job)
     sync = await lyric_sync(take, vocal, job)
     beats = await song_beats(take, job)
@@ -1482,7 +1489,7 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
         "transition": settings.get("ltx_transition") or "cut", "pacing": settings.get("ltx_pacing"),
         "start": start, "seconds": length, "seed": seed, "stamp": animation.picture_stamp(take_id), "film": None,
         "vocal_isolated": bool(vocal), "beat_locked": bool(beats and (beats.get("downbeats") or beats.get("beats"))),
-        "sync_source": song.sync_source, "settings": settings, "notices": list(job.get("notices") or []),
+        "sync_source": song.sync_source, "settings": asked, "english": english, "notices": list(job.get("notices") or []),
         "parts": [{**p, "index": i, "seed": seed + i, "done": False, "quality": quality, "enhanced": "",
                    "clip": f"p{i:03d}.mp4", "end_frame": f"p{i:03d}-end.png", "thumb": f"p{i:03d}.jpg",
                    "latent": f"p{i:03d}-s1.pt"} for i, p in enumerate(plan)]}
@@ -1490,6 +1497,10 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
         animation.delete_parts(take_id, name)
     else:
         animation.keep_version(take_id, name)
+    typed = {e["prompt"]: asked["ltx_overrides"][k]["prompt"] for k, e in settings["ltx_overrides"].items() if e.get("prompt")}
+    for p in state["parts"]:      # a shot whose words were changed before is shown with them as they were typed
+        if p.get("custom_prompt") and typed.get(p["prompt"], p["prompt"]) != p["prompt"]:
+            p["shot_text"] = typed[p["prompt"]]
     film = Film(job, take, staged, work, name, state)
     film.vocal = vocal
     lost = animation.lost_edits(settings, plan) if job["length"] == "full" and not job["preview"] else []
@@ -1537,12 +1548,13 @@ def _tuned_for_singing(text: str) -> bool:
 def _reword(film: Film, part: dict, text: str) -> None:
     """The person's own words for a shot.  What keeps the shot like the rest of the video is added to them, unless
     they are the whole description with that already in it."""
+    typed, text = text, (film.state.get("english") or {}).get(text, text)
     if part["camera"] == "singer":
         prompt = text if _tuned_for_singing(text) else _singer_words(film, part, how=text)
     else:
         prompt = text if animation.WORLD_CONSISTENCY in text else \
             f"{text if text[-1] in '.!?' else text + '.'} {animation.WORLD_CONSISTENCY}"
-    part.update(prompt=prompt, shot_text=text, enhanced="", custom_prompt=True, shot_directed=False)
+    part.update(prompt=prompt, shot_text=typed, enhanced="", custom_prompt=True, shot_directed=False)
 
 
 def _sung_instead(text: str, before: dict, part: dict) -> str:
@@ -1568,7 +1580,10 @@ def _carry_words(film: Film, group: list[int], text: str, was: str) -> None:
             log.warning("Video of take %s: shot %d keeps its own words, though the shot it carries on from has new ones",
                         film.take_id, j + 1)
             continue
-        _reword(film, part, _sung_instead(text, first, part))
+        said, english = _sung_instead(text, first, part), film.state.get("english") or {}
+        if text in english:
+            english.setdefault(said, _sung_instead(english[text], first, part))
+        _reword(film, part, said)
 
 
 def _singer_words(film: Film, part: dict, how: str = "") -> str:
@@ -1616,7 +1631,7 @@ def _recast(film: Film, group: list[int], singer: str) -> None:
             break
         part.update(singer=singer, enhanced="")
         part["singer_angle_idx"] = _angle(film, j)
-        typed = part.get("shot_text") or "" if part.get("custom_prompt") else ""
+        typed = film.words(part) if part.get("custom_prompt") else ""
         if typed and not _tuned_for_singing(typed):
             part["prompt"] = _singer_words(film, part, how=typed)
         elif not part.get("custom_prompt"):
@@ -1713,6 +1728,11 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 "group": [c["index"], *animation.linked_after(plan, c["index"])]} for c in changes if c.get("restore") is None]
     if any(c["camera"] == "singer" and not plan[c["index"]].get("sung") for c in changes):
         raise RuntimeError("no one sings in this shot")
+    english = film.state.setdefault("english", {})
+    told = len(film.job.get("notices") or [])
+    english.update(await _to_english(film.job, film.take_id, [c["text"] for c in changes], english))
+    for said in (film.job.get("notices") or [])[told:]:
+        film.notice(said)
     runs: list[dict[str, Any]] = []       # shots that carry on from one another, which are kept or go back together
     for c in changes:
         if not runs or c["index"] not in runs[-1]["shots"]:
@@ -1738,7 +1758,7 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             part["seed"] = random.randint(1, 2 ** 31 - 1000)
             part.pop("opened", None)
             if text:
-                if part["camera"] != "singer" and not part.get("new", True) and treatments.SINGER_RE.search(text):
+                if part["camera"] != "singer" and not part.get("new", True) and treatments.SINGER_RE.search(english.get(text, text)):
                     _open_afresh(part)      # on a picture with the singer in it: the last shot's end may not have them
                     part["picture"] = "none"
                 was = str(part.get("shot_text") or "") if part.get("custom_prompt") else ""
@@ -2162,6 +2182,8 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
     settings = animation.load_settings(take_id)
     film = _film_look(settings, {"place": world, "looks": looks}) if (treatments.get(settings["ltx_treatment"]) or {}).get("styles") else ""
     job["so_far"] = {"section_pics": drawn}
+    known = await _to_english(job, take_id, [world, looks, *(" ".join(str(s.get("text") or "").split())[:520] for s in todo)], {})
+    world, looks = known.get(world, world), known.get(looks, looks)
     log.info("Drawing %d scene pictures for take %s with %s", len(todo), take_id, still_painter())
     for n, item in enumerate(todo):
         _check(job)
@@ -2169,6 +2191,7 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
         _tell(job, f"Drawing scene {scene} of {total}", n / total)
         cue = str(item["cue"]).strip().lower()
         text = " ".join(str(item.get("text") or "").split())[:520]
+        text = known.get(text, text)
         sung = " ".join(str(item.get("words") or "").split())[:180]
         what = text or (f'Atmospheric cinematic scene capturing the spirit of: "{sung}".' if sung else world) \
             or "A cinematic narrative film still."
@@ -2200,6 +2223,82 @@ async def _ask(owner: str, prompt: str, **gemma: Any) -> tuple[str, str]:
     except Exception as exc:  # noqa: BLE001
         llm.record_alert_from_exception(exc)
         raise
+
+
+# The start of a line of the story's text, which says what the rest of it is for
+_LINE_IS_RE = re.compile(r"^\s*(?:(?:singer|people)\s*:|\d{1,2}:\d{2}(?:\.\d+)?\s*[-–:]?|[A-Za-z][A-Za-z0-9 \-]{0,45}:)\s*(?:new(?:\s+picture\s+\d+)?\s*[:\-–]?\s)?\s*", re.I)
+
+
+def _pieces(settings: dict) -> list[str]:
+    """What was typed into the Storyboard, as the story's text has it."""
+    board = settings.get("ltx_board") or {}
+    said = [board.get("place"), board.get("looks"), board.get("people"), *(board.get("things") or []),
+            *(s.get("text") for s in (board.get("sections") or {}).values())]
+    return [x for x in (str(x or "").strip().rstrip(" .,;") for x in said) if x]
+
+
+def _typed(settings: dict) -> list[str]:
+    """Every piece of a video's words that may be in another language."""
+    pieces = [x for x in _pieces(settings) if language.foreign(x)]
+    lines = []
+    for line in (settings.get("ltx_prompt") or "").splitlines():
+        for x in sorted(pieces, key=len, reverse=True):
+            line = line.replace(x, " ")
+        lines.append(_LINE_IS_RE.sub("", line).strip())
+    return [*pieces, *lines, *(str(e.get("prompt") or "") for e in (settings.get("ltx_overrides") or {}).values())]
+
+
+def _in_english(settings: dict, known: dict[str, str]) -> dict:
+    """A video's settings with the words that were typed in another language in English."""
+    if not known:
+        return settings
+    pieces = sorted((x for x in _pieces(settings) if x in known), key=len, reverse=True)
+
+    def put(text: Any) -> str:
+        said = str(text or "")
+        bare = said.strip().rstrip(" .,;")
+        return known.get(said) or (known[bare].rstrip(" .") if bare in known else said)
+
+    def line(text: str) -> str:
+        for x in pieces:
+            text = text.replace(x, known[x].rstrip(" ."))
+        head = _LINE_IS_RE.match(text)
+        at = head.end() if head else 0
+        return text[:at] + known.get(text[at:].strip(), text[at:])
+
+    out = {**settings, "ltx_prompt": "\n".join(line(x) for x in (settings.get("ltx_prompt") or "").splitlines()),
+           "ltx_overrides": {k: {**e, "prompt": put(e.get("prompt"))} for k, e in (settings.get("ltx_overrides") or {}).items()}}
+    if board := settings.get("ltx_board"):
+        out["ltx_board"] = {**board, **{k: put(board.get(k)) for k in ("place", "looks", "people")},
+                            "things": [put(x) for x in board.get("things") or []],
+                            "sections": {c: {**s, "text": put(s.get("text"))} for c, s in (board.get("sections") or {}).items()}}
+    return out
+
+
+async def _to_english(job: dict, take_id: str, texts: list[str], known: dict[str, str]) -> dict[str, str]:
+    """The English of those of these words that are in another language, by what was typed.  What cannot be had is left out,
+    and used as it was typed."""
+    todo = [x for x in dict.fromkeys(texts) if x and x not in known and language.foreign(x)]
+    if not todo:
+        return {}
+    got: dict[str, str] = {}
+    if artwork.gemma_ready() or llm.is_external_enabled():
+        _tell(job, "Writing the scenes")
+        for batch in (todo[n:n + 10] for n in range(0, len(todo), 10)):
+            _check(job)
+            try:
+                reply, _ = await _ask(take_id, language.english_request(batch), max_length=1600, temperature=0.2)
+                got.update(language.parse(reply, batch))
+            except Exception as exc:  # noqa: BLE001
+                if _stopped(job, exc):
+                    raise
+                log.warning("Video of take %s: %d descriptions could not be put into English (%s)", take_id, len(batch), exc)
+        await _free()
+    log.info("Video of take %s: %d of %d descriptions put into English", take_id, len(got), len(todo))
+    if len(got) < len(todo):
+        log.warning("Video of take %s: %d descriptions are used in the language they were typed in", take_id, len(todo) - len(got))
+        _notice(job, "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.")
+    return got
 
 
 async def choose_cuts(job: dict, take_id: str, settings: dict[str, Any]) -> dict[str, Any]:

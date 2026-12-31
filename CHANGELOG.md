@@ -45,6 +45,7 @@ cannot creep back in.
 - **Choosing the singer shows this take's pictures first.** Guided mixed in recent ones from other takes. **All portraits** now shows those, under the name of their take, as in the Storyboard.
 - **Fewer strangers in place of the singer.** Shots could show somebody else when a photo did not show the face clearly, in the dark scenes of a concert, or in a reflection.
 - **A scene that mentions the singer shows your singer.** Words such as "the singer" or "the female singer" gave a different person each time with most looks. The scene is now drawn from your singer's own picture, also when you change its words after the video is made.
+- **Describe a video in your own language.** The story and the words for a shot are turned into English before the video is made, as the picture and video models, and the app's own checks on who is in a scene, work from English. The box keeps what you typed. This needs Gemma (the Lyric drafts model) or an external LLM. The story and scenes written for a song in another language are now always in English too.
 - **The Live look is filmed in twelve different ways,** so that one concert video does not follow the same pattern as the next.
 - **Guided no longer stops at an empty Story step** after a look at the Storyboard in **Full control**.
 - **A sung take without a score is no longer filmed as an instrumental.** Its scenes showed only places.

@@ -4815,5 +4815,7 @@
  "Looking at the singer's pictures": "가수 그림을 살펴보는 중",
  "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.": "가수 그림 중 얼굴을 정면에서 보여 주는 것이 없어 얼굴을 지어내야 했습니다. 정면 그림을 추가하세요.",
  "Drawing another close-up from your pictures": "내 그림으로 다른 클로즈업을 그리는 중",
- "Write \"the singer\" in the words to have your singer in this shot.": "이 샷에 가수가 나오게 하려면 설명에 영어로 \"the singer\"라고 쓰세요."
+ "Write \"the singer\" in the words to have your singer in this shot.": "이 샷에 가수가 나오게 하려면 설명에 영어로 \"the singer\"라고 쓰세요.",
+ "Mention the singer in the words to have your singer in this shot.": "이 샷에 가수가 나오게 하려면 설명에 가수를 언급하세요.",
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "일부 설명을 영어로 번역하지 못해 그 안의 가수나 다른 사람이 잘못 보일 수 있습니다."
 }

@@ -1626,8 +1626,8 @@
         ' aria-label="' + esc(t('What happens in this shot')) + '" placeholder="' + esc(t('What happens in this shot')) + '">' +
         esc(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp)) + '</textarea>' + go + '</div>' +
       (casting ? castPanel(ps, sp, act) : '') +
-      (can && sp.camera !== 'singer' && !nobody && !A.data.is_instrumental && A.data.flux2_ref && !/\b(?:singer|vocalist)\b/i.test(key in A.shotDraft ? A.shotDraft[key] : wordsOf(sp))
-        ? '<p class="art-hint">' + esc(t('Write "the singer" in the words to have your singer in this shot.')) + '</p>' : '') +
+      (can && sp.camera !== 'singer' && !nobody && !A.data.is_instrumental && A.data.flux2_ref && !(typedFor(ps.name, sp) ? /\b(?:singer|vocalist)\b/i.test(A.shotDraft[key]) : sp.names_singer || /\b(?:singer|vocalist)\b/i.test(wordsOf(sp)))
+        ? '<p class="art-hint">' + esc(A.data.storyline ? t('Mention the singer in the words to have your singer in this shot.') : t('Write "the singer" in the words to have your singer in this shot.')) + '</p>' : '') +
       (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
       (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.singer ? t('This shot will have the new singer.') : mine.camera === 'singer' ? t('This shot will be the singer.')
         : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +

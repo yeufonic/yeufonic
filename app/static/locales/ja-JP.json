@@ -4815,5 +4815,7 @@
  "Looking at the singer's pictures": "歌手の画像を確認しています",
  "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.": "歌手の画像に顔を正面から写したものがないため、顔は想像で作られました。正面の画像を追加してください。",
  "Drawing another close-up from your pictures": "あなたの画像をもとに、別のアップを描いています",
- "Write \"the singer\" in the words to have your singer in this shot.": "このショットに歌手を出すには、言葉に英語で「the singer」と書いてください。"
+ "Write \"the singer\" in the words to have your singer in this shot.": "このショットに歌手を出すには、言葉に英語で「the singer」と書いてください。",
+ "Mention the singer in the words to have your singer in this shot.": "このショットに歌手を出すには、言葉の中で歌手に触れてください。",
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "一部の説明を英語に訳せなかったため、その中の歌手やほかの人が正しく表示されないことがあります。"
 }

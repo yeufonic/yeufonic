@@ -4815,5 +4815,7 @@
  "Looking at the singer's pictures": "正在查看歌手的图片",
  "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.": "歌手的图片中没有一张从正面展示面部，因此只能凭空生成。请添加一张正面的图片。",
  "Drawing another close-up from your pictures": "正在根据你的图片绘制另一张特写",
- "Write \"the singer\" in the words to have your singer in this shot.": "在文字中用英文写上“the singer”，此镜头中就会出现你的歌手。"
+ "Write \"the singer\" in the words to have your singer in this shot.": "在文字中用英文写上“the singer”，此镜头中就会出现你的歌手。",
+ "Mention the singer in the words to have your singer in this shot.": "在文字中提到歌手，此镜头中就会出现你的歌手。",
+ "Some descriptions could not be translated into English, so the singer or other people in them may look wrong.": "有些描述无法翻译成英文，因此其中的歌手或其他人可能显示不正确。"
 }

@@ -1601,7 +1601,7 @@ consenso](#copyright-and-consent).
 - **Le scene non vanno con la canzone.** Torna a **Storia** e cambia lì le parole, o premi **Scrivine un'altra**.
 - **Compare qualcuno che non è il tuo cantante.** Succede meno se una delle foto mostra bene il volto di fronte. Rifai
   l'inquadratura, o mettici la persona giusta con **Cambia il cantante**.
-  In una scena, scrivi "the singer" (in inglese) nelle sue parole per farci comparire il tuo cantante.
+  In una scena, nomina il cantante nelle sue parole per farci comparire il tuo. Puoi scrivere nella tua lingua.
 - **I video occupano molto spazio.** Ogni video finito resta finché non lo elimini. [Spazio su disco](#storage) elenca i
   video di tutti i tuoi take e può toglierne molti insieme, o solo le loro inquadrature.
 

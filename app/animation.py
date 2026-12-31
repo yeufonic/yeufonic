@@ -2886,6 +2886,8 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "sung": p.get("sung") or "",
             "prompt": p.get("prompt") or "",
             "text": p.get("shot_text") or "",
+            # typed in another language, it is the English of it that is drawn
+            "names_singer": bool(treatments.SINGER_RE.search((data.get("english") or {}).get(p.get("shot_text") or "") or p.get("shot_text") or p.get("prompt") or "")),
             "custom": bool(p.get("custom_prompt")),
             "singer": p.get("singer") or "",
             "by": p.get("by") or "",

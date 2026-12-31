@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from app import animation, artwork, db, dynamics, forced_align, jobs, llm, stems, treatments, video, voices
+from app import animation, artwork, db, dynamics, forced_align, jobs, language, llm, stems, treatments, video, voices
 
 from conftest import make_take, tone
 
@@ -1564,12 +1564,14 @@ def test_a_scene_that_names_the_singer_is_drawn_from_their_picture(client, engin
     (still,), used = again("A gull on a brass rail")
     assert still[2] == 0 and not used
     # one that carries on from the shot before gets a picture of its own to be in
-    held = next((i for i, p in enumerate(plan) if p["camera"] != "singer" and not p["new"]), None)
-    assert held is not None
+    state = animation.load_parts_plan(take["id"], "square-full")
+    held = next(i for i, p in enumerate(state["parts"]) if i)
+    state["parts"][held].update(camera="story", new=False, picture=None, overlap=1)
+    animation.save_parts_plan(take["id"], "square-full", state)
     (still,), used = again("The singer looks out over the water", index=held)
     assert still[2] == 2 and animation.load_parts_plan(take["id"], "square-full")["parts"][held]["new"]
     # whoever sings the rest of the video now is the singer of its scenes as well
-    singing = [i for i, p in enumerate(plan) if p["camera"] == "singer"]
+    singing = [i for i, p in enumerate(animation.load_parts_plan(take["id"], "square-full")["parts"]) if p["camera"] == "singer"]
     run(client, take, "shots", name="square-full", changes=[{"index": i, "singer": pic[2]} for i in singing])
     state = animation.load_parts_plan(take["id"], "square-full")
     (still,), used = again("The singer walks along the quay")
@@ -1582,3 +1584,87 @@ def test_a_scene_that_names_the_singer_is_drawn_from_their_picture(client, engin
 def test_how_a_scene_names_the_singer(said, means):
     assert bool(treatments.SINGER_RE.search(said)) == bool(means)
     assert (means or said) in treatments.in_person(said, "")
+
+
+@pytest.mark.parametrize("said, other", [
+    ("Певица читает письмо", True), ("La cantante lee una carta", True), ("Die Sängerin liest einen Brief", True), ("歌手が手紙を読む", True),
+    ("The singer reads a letter", False), ("Neon rain", False), ("A road to La Paz at dusk", False), ('She sings "la vie en rose"', False),
+    ('The singer sings "Я люблю тебя" to the camera', False)])
+def test_words_in_another_language_are_told_from_english(said, other):
+    assert language.foreign(said) == other
+
+
+def test_a_shot_typed_in_another_language_is_made_from_the_english_of_it(client, engine, take, monkeypatch):
+    drawn, asked = [], []
+
+    async def draw(tag, words, refs, **_):
+        drawn.append((words, len(refs)))
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    async def gemma(owner, prompt, **_):
+        if not prompt.startswith("Translate"):
+            return ""       # the scenes that carry on from it
+        asked.append(prompt)
+        return "1. The female singer reads a letter at the kitchen table"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    pic = f"u:{artwork.add_to_pool(artwork.png_bytes(np.full((64, 64, 4), 90, dtype=np.uint8)), name='p', take_id=take['id'])}"
+    run(client, take, settings=settings(ltx_singer=pic))
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    plan = lambda: animation.load_parts_plan(take["id"], "square-full")["parts"]  # noqa: E731
+    scene = next(i for i, p in enumerate(plan()) if p["camera"] != "singer" and p["new"])
+    drawn.clear()
+    typed = "Певица читает письмо за кухонным столом"
+    run(client, take, "shot", name="square-full", index=scene, prompt=typed)
+    assert len(asked) == 1 and typed in asked[0]
+    assert len(drawn) == 1 and "the woman reads a letter" in drawn[0][0].lower() and drawn[0][1] == 1
+    assert plan()[scene]["prompt"].startswith("The female singer reads a letter")
+    shown = shots(take)["parts"][scene]
+    assert shown["text"] == typed and shown["names_singer"]       # the box has what was typed
+    run(client, take, "shot", name="square-full", index=scene)      # made again as it is: known already
+    assert len(asked) == 1 and "the woman reads a letter" in drawn[-1][0].lower()
+    # one that cannot be put into English is used as it was typed, and says so
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: False)
+    run(client, take, "shot", name="square-full", index=scene, prompt="Лодка уходит в море")
+    state = animation.load_parts_plan(take["id"], "square-full")
+    assert state["parts"][scene]["prompt"].startswith("Лодка уходит в море") and any("translated" in n for n in state["notices"])
+
+
+def test_a_story_in_another_language_is_filmed_in_english_and_kept_as_typed(client, engine, take, monkeypatch):
+    english = {"Тихая гавань на закате": "A quiet harbour at sunset", "женщина в жёлтом пальто": "a woman in a yellow coat",
+               "Лодка уходит в море": "A boat puts out to sea", "Певица смотрит на воду": "The singer looks at the water"}
+
+    async def gemma(owner, prompt, **_):
+        return "\n".join(f"{n}. {english[said.strip()]}" for n, said in re.findall(r"^(\d+)\. (.+)$", prompt, re.M))
+
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    board = {"perf": "move", "place": "Тихая гавань на закате", "looks": "женщина в жёлтом пальто", "light": "dusk", "who": "singer",
+             "sections": {"verse 1": {"text": "Лодка уходит в море", "camera": "auto", "new": False}}}
+    text = animation.board_text(board, ["verse 1"])
+    assert "Певица" not in text and "Тихая гавань" in text
+    given = settings(ltx_board=board, ltx_prompt=text)
+    run(client, take, settings=given)
+    state = animation.load_parts_plan(take["id"], "square-full")
+    assert state["settings"]["ltx_prompt"] == text and state["settings"]["ltx_board"]["place"] == board["place"]
+    said = " ".join(p["prompt"] for p in state["parts"])
+    assert "A boat puts out to sea" in said and "a woman in a yellow coat" in said.lower() and not re.search("[а-я]", said)
+    now = video._in_english(animation.clean_settings(state["settings"]), state["english"])
+    assert video._world(take["id"], now)["place"] == "A quiet harbour at sunset"
+    assert now["ltx_prompt"].splitlines()[0].startswith("A quiet harbour at sunset, ")
+    # a shot whose words were changed in the Storyboard is shown as it was typed
+    cut = next(p for p in state["parts"] if p["camera"] != "singer")
+    run(client, take, settings={**given, "ltx_overrides": {animation.edit_key(cut): {"camera": "auto", "prompt": "Певица смотрит на воду", "at": cut["at"], "until": cut["until"], "sung": cut["sung"]}}})
+    mine = [p for p in animation.load_parts_plan(take["id"], "square-full")["parts"] if p["custom_prompt"]]
+    assert len(mine) == 1 and mine[0]["shot_text"] == "Певица смотрит на воду" and mine[0]["prompt"].startswith("The singer looks at the water")
+    assert shots(take)["parts"][mine[0]["index"]]["names_singer"] and not client.get(f"/api/takes/{take['id']}/animation").json()["renders"][0]["stale_settings"]
+
+
+def test_the_story_and_scenes_are_asked_for_in_english():
+    cue = [{"cue": "verse 1", "start": 0, "end": 9, "sung": True, "words": "Тихая ночь", "part": "v"}]
+    shot = [{"index": 0, "section_cue": "verse 1", "camera": "away", "at": 0, "until": 4, "sung": "Тихая ночь"}]
+    assert llm.IN_ENGLISH in llm.storyline_request("", "x", "", "Тихая ночь", cue)
+    assert llm.IN_ENGLISH in llm.shot_director_request("a harbour", "x", "", shot)
+    assert llm.IN_ENGLISH in llm.treatment_shots_request(treatments.get("party"), "a harbour", "x", shot, [])
