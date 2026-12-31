@@ -37,7 +37,7 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
-## Unreleased
+## 0.1.3 (2026-12-31)
 
 - **Music videos: a take can have as many as you like.** Making another of the same shape no longer replaces the one you have. The Video tab lists them all, to play, download or delete, and **Use this** chooses which one the card, the Visualizer and **Save** use. You can also remove only a video's shots to free space. Before, the oldest was dropped after three, and a video whose shots had been cleared in Storage was replaced for good.
 - **Storage lists your music videos.** Every video of every take is there with its size, to remove many at once, whole or only their shots. A finished video is only removed when you remove it.
