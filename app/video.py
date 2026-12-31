@@ -17,6 +17,7 @@ import logging
 import random
 import re
 import shutil
+import statistics
 import subprocess
 import tempfile
 import threading
@@ -28,7 +29,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, language, library, llm, stems, treatments
+import numpy as np
+
+from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, language, library, llm, stems, treatments, vocalharmony, voices
 from .db import bump_average
 from .winfiles import replace_file
 
@@ -57,7 +60,7 @@ def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, t
     words = library.sung_words(take["kind"], take["lyrics"])
     sync = sync or (forced_align.load_sync(audio, words) if audio and words else None)
     lines, source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio, sync=sync)
-    lines = animation.with_voices(lines, words, take["style"])
+    lines = animation.with_voices(lines, words, take["style"], _pitch_heard(take["id"], audio) if audio else None)
     beats = beats or (animation.load_cached_beats(audio, take["abc"]) if audio else None)
     scored = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     total = float(total or take["duration"] or 0) or (scored[-1]["start"] + 30.0 if scored else 0.0)
@@ -69,6 +72,57 @@ def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, t
     got = dynamics.load(_measured_at(take["id"]), audio) if audio else None
     return Song(words, lines, source, beats, total, sections, cues,
                 dynamics.stretches(got, (beats or {}).get("downbeats")) if got else None)
+
+
+VOICE_STEP = 0.05      # seconds between the pitches kept of a song's voice
+
+
+def _voice_stamp(vocal: Path) -> list[int]:
+    return [int(vocal.stat().st_size), int(vocal.stat().st_mtime_ns)]
+
+
+def _pitch_heard(take_id: str, audio: Path) -> Callable[[float, float], float] | None:
+    """The pitch sung between two times of a take, in Hz (0 where there is hardly any), once its voice was listened to."""
+    vocal, kept = cached_vocal(take_id, audio), animation.folder(take_id) / "voices.json"
+    try:
+        saved = json.loads(kept.read_text(encoding="utf-8")) if vocal else {}
+        if not vocal or saved.get("stamp") != _voice_stamp(vocal):
+            return None
+        track = [float(hz) for hz in saved["hz"]]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+    def pitch(at: float, until: float) -> float:
+        held = [hz for hz in track[max(0, int(at / VOICE_STEP)):max(0, int(until / VOICE_STEP)) + 1] if hz]
+        return statistics.median(held) if len(held) >= 5 else 0.0
+    return pitch
+
+
+async def hear_voices(take: dict) -> None:
+    """Listen to the pitch of a song's voice, once, where its lyrics cue two singers but not for every line: whoever sings
+    the others is heard and not said.  Needs the voice by itself; without it they stay the main singer's."""
+    audio = Path(take["audio_path"] or "")
+    words = library.sung_words(take["kind"], take["lyrics"]) or ""
+    if not audio.is_file() or not animation.voices_in(words, take["style"])[1] or all(ln["cue"] for ln in voices.sung_lines(words)):
+        return
+    vocal = cached_vocal(take["id"], audio)
+    if not vocal or _pitch_heard(take["id"], audio):
+        return
+
+    def listen() -> None:
+        rate = 16000
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(vocal), "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
+                             check=True, capture_output=True, timeout=300).stdout
+        _, hz = vocalharmony.track_pitch(np.frombuffer(raw, np.float32), rate)
+        step = int(round(VOICE_STEP / vocalharmony.HOP))
+        kept = animation.folder(take["id"]) / "voices.json"
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps({"stamp": _voice_stamp(vocal), "hz": [round(float(x)) for x in hz[::step]]}), encoding="utf-8")
+
+    try:
+        await asyncio.to_thread(listen)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("The voices of take %s could not be told apart (%s), so lines with no cue are the main singer's", take["id"], exc)
 
 
 def _measured_at(take_id: str) -> Path:
@@ -1505,6 +1559,7 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     beats = await song_beats(take, job)
     await _free()
     await measure_song(take, settings)
+    await hear_voices(take)
     song = song_of(take, sync=sync, beats=beats, total=total)
     start = min(animation.ltx_start(take, job, total, lines=song.lines, sections=song.sections), max(0.0, total - 2.0))
     length = float(job.get("shot_seconds") or 5.0) if job["preview"] else \
@@ -2094,7 +2149,9 @@ LOOK_FACE = ("Look at the singer in this picture. Which way is their face turned
              "or BACK (the face is not seen)? Answer with that one word.")
 
 
-LOOK_DRAWN = "Is this picture a PHOTO, or is it a DRAWING (a painting, a cartoon or an illustration)? Answer with that one word."
+# Asked only whether it is a photo or a drawing, it took smooth, computer-made portraits that look real for drawings.
+LOOK_DRAWN = ("Which of these is this picture most like: a PHOTOGRAPH, a REALISTIC computer image that looks like a photograph, a CARTOON, "
+              "an ANIME, a PAINTING or a SKETCH? Answer with that one word.")
 
 
 async def _is_drawing(job: dict, take_id: str, path: Path) -> bool:
@@ -2106,7 +2163,7 @@ async def _is_drawing(job: dict, take_id: str, path: Path) -> bool:
             raise
         log.warning("Video of take %s: the singer's picture could not be looked at (%s), so it is taken for a photograph", take_id, exc)
         return False
-    return "DRAWING" in said and "PHOTO" not in said
+    return bool(re.search(r"CARTOON|ANIME|PAINT|SKETCH|DRAW|ILLUSTRAT|WATERCOL", said)) and not re.search(r"PHOTO|REALIS", said)
 
 
 async def look_at_photos(job: dict, take_id: str, settings: dict, refs: list[str]) -> dict[str, tuple[bool, str]]:
@@ -2387,6 +2444,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     """The LLM writes the video's story: where it is set, the singer, and a line for each section of the song.  Gemma
     looks at the singer's picture for it, or at the cover for an instrumental."""
     take = _take(take_id)
+    await hear_voices(take)
     song = song_of(take)
     if not song.cues:
         raise RuntimeError("this take has no sections or length to write a story over")

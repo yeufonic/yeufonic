@@ -14,9 +14,11 @@ import os
 import random
 import re
 import shutil
+import statistics
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -744,9 +746,14 @@ def voices_in(lyrics: str | None, style: str | None = "") -> tuple[str, str]:
     return lead, second
 
 
-def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | None = "") -> list[dict[str, Any]]:
+APART = 1.25        # how much higher one voice is sung than the other, about four semitones, for its pitch to tell them apart
+
+
+def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | None = "",
+                pitch: Callable[[float, float], float] | None = None) -> list[dict[str, Any]]:
     """The sung lines, each saying who sings it ("by": "lead", "second" or "both") in a song that cues two voices.  A
-    line with no cue is the main singer's."""
+    line with no cue is the voice's that is heard in it, where `pitch` (the Hz sung between two times, 0 for none) tells the
+    two apart by the lines that have one; else the main singer's."""
     lead, second = voices_in(lyrics, style)
     if not second or not lines:
         return lines
@@ -758,7 +765,17 @@ def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | No
     last = 0
     for i, ln in enumerate(lines):      # one that does not match its words goes with the line before it
         last = at.get(i, last)
-        ln["by"] = who[said[last]["cue"]]
+        ln["by"], ln["cued"] = who[said[last]["cue"]], bool(said[last]["cue"])
+    open_ = [ln for ln in lines if not ln.pop("cued")]
+    if pitch and open_:
+        sung = {by: [hz for ln in lines if ln["by"] == by and not any(ln is x for x in open_) and (hz := pitch(ln["start"], ln["end"]))] for by in ("lead", "second")}
+        if all(sung.values()):
+            ours, theirs = statistics.median(sung["lead"]), statistics.median(sung["second"])
+            if max(ours, theirs) >= APART * min(ours, theirs):
+                for ln in open_:
+                    hz = pitch(ln["start"], ln["end"])
+                    if hz and abs(math.log(hz / theirs)) < abs(math.log(hz / ours)):
+                        ln["by"] = "second"
     return lines
 
 

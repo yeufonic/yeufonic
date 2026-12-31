@@ -1755,8 +1755,8 @@ def test_a_look_says_who_is_in_its_scenes(client, duet):
         assert video._stars(made) == (who == "singer") and video._stars({**made, "ltx_singer_2": "u:deadbeef01234567"}) == (who in ("singer", "pair")), look
 
 
-@pytest.mark.parametrize("answer, look, painted", [("PHOTO", "love", False), ("Drawing", "love", True), ("Drawing", "story", True), ("", "story", False),
-                                                  ("PHOTO", "animation", False), ("Drawing", "animation", True)])
+@pytest.mark.parametrize("answer, look, painted", [("PHOTOGRAPH", "love", False), ("Anime", "love", True), ("PAINTING", "story", True), ("", "story", False),
+                                                  ("REALISTIC", "love", False), ("Photograph", "animation", False), ("SKETCH", "animation", True)])
 def test_a_story_is_painted_only_when_the_singers_picture_is(client, duet, monkeypatch, answer, look, painted):
     told = []
 
@@ -1860,3 +1860,31 @@ def test_every_way_of_saying_who_sings_reaches_the_video(client, duet, monkeypat
     listed = "\n".join(x for x in told[0].splitlines() if "Sung here" in x)
     assert "voice" not in listed and "vocal" not in listed         # a marker is not sung
     assert "Sung here by the male singer and then the female singer: " in listed
+
+
+def test_a_line_with_no_cue_is_given_to_the_voice_that_is_heard(client, duet):
+    """A last chorus with no marker went to the main singer, though it was the other who sang it."""
+    from app.db import execute
+    words = DUET.replace("[both vocals]\n", "").rsplit("[male vocal]\n", 1)[0] + "stay with me a while"
+    execute("UPDATE takes SET lyrics = ? WHERE id = ?", (words, duet["id"]))
+    audio = Path(duet["audio_path"])
+    forced_align.save_sync(audio, video.library.sung_words("song", words), {"lines": [
+        {"text": t, "start": a, "end": b, "section": "verse 1" if n < 3 else "chorus 1", "words": []} for n, (t, a, b) in enumerate(LINES)]})
+    who = lambda: [ln["by"] for ln in video.song_of(video._take(duet["id"])).lines]      # noqa: E731
+    asyncio.run(video.hear_voices(video._take(duet["id"])))      # no voice by itself yet
+    assert who() == ["lead", "lead", "second", "lead", "lead", "lead"]
+
+    def sung(*hz):
+        vocal = animation.folder(duet["id"]) / "vocal.flac"
+        vocal.parent.mkdir(parents=True, exist_ok=True)
+        parts = "+".join(f"0.4*sin(2*PI*{f}*t)*between(t,{a},{b})" for f, (_, a, b) in zip(hz, LINES) if f)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{parts}':s=16000:d={LINES[-1][2] + 1}", str(vocal)], check=True)
+        stat = audio.stat()
+        (animation.folder(duet["id"]) / "vocal.json").write_text(json.dumps({"stamp": [stat.st_size, stat.st_mtime_ns], "model": "bs_roformer"}))
+        asyncio.run(video.hear_voices(video._take(duet["id"])))
+        return who()
+
+    assert sung(130, 140, 280, 262, 135, 290) == ["lead", "lead", "second", "second", "lead", "second"]
+    # what the lyrics say wins over what is heard; two voices too near each other are not told apart, and nor is silence
+    assert sung(290, 130, 280, 262, 135, 290)[:3] == ["lead", "lead", "second"]
+    assert sung(240, 250, 262, 262, 240, 290) == sung(130, 140, 280, 0, 0, 0) == ["lead", "lead", "second", "lead", "lead", "lead"]
