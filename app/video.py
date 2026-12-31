@@ -2090,6 +2090,21 @@ LOOK_FACE = ("Look at the singer in this picture. Which way is their face turned
              "or BACK (the face is not seen)? Answer with that one word.")
 
 
+LOOK_DRAWN = "Is this picture a PHOTO, or is it a DRAWING (a painting, a cartoon or an illustration)? Answer with that one word."
+
+
+async def _is_drawing(job: dict, take_id: str, path: Path) -> bool:
+    """Whether a picture of the singer is a drawing and not a photograph, as Gemma sees it, asked nothing else."""
+    try:
+        said = (await jobs.gemma_text(take_id, LOOK_DRAWN, max_length=12, temperature=0.1, image=path)).upper()
+    except Exception as exc:  # noqa: BLE001
+        if _stopped(job, exc):
+            raise
+        log.warning("Video of take %s: the singer's picture could not be looked at (%s), so it is taken for a photograph", take_id, exc)
+        return False
+    return "DRAWING" in said and "PHOTO" not in said
+
+
 async def look_at_photos(job: dict, take_id: str, settings: dict, refs: list[str]) -> dict[str, tuple[bool, str]]:
     """Of each of these pictures of the singer, whether they are near enough to be sung from and which way they face, as
     Gemma sees it (asked one thing at a time: of both together it got the distance wrong).  Without Gemma, nothing."""
@@ -2397,6 +2412,10 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
         cues = [{**c, "drive": dynamics.drive_of(drives, c["start"], c["end"])} for c in cues]
     own_place = (board or {}).get("place") or ""
     duo = _duo(take, settings)
+    lead, second = duo or ("", "")
+    cues = [{**c, "by": {"lead": lead, "second": second}.get(who := animation.voice_in(c["start"], c["end"], song.lines), who)} for c in cues] if duo else cues
+    stars = bool(treatment) and _stars({**settings, "ltx_board": board or settings["ltx_board"]})
+    drawing = bool(treatment and singer and shown and (stars or treatment.get("styles"))) and await _is_drawing(job, take_id, shown)
     look = settings["ltx_look"]
     # a look's own place is only where an earlier version of it always was: the song takes one of a few
     places = treatments.ways(settings["ltx_treatment"] or look, "places") if own_place in ("", ((animation.LOOKS.get(look) or {}).get("board") or {}).get("place")) else []
@@ -2405,8 +2424,8 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     ask = llm.treatment_story_request(
         treatment, treatments.plots(settings["ltx_treatment"]), take["title"] or "", song.words, cues,
         place="" if own_place == treatment["world"] else own_place,
-        looks=(board or {}).get("looks") or "", picture=seen if song.lines and not unseen else "", stars=_stars({**settings, "ltx_board": board or settings["ltx_board"]}),
-        places=places, styles=styles, voice=voice if unseen else "", duo=bool(duo)) \
+        looks=(board or {}).get("looks") or "", picture=seen if song.lines and not unseen else "", stars=stars,
+        places=places, styles=styles, voice=voice if unseen else "", duo=bool(duo), drawing=drawing) \
         if treatment else llm.storyline_request(
             scene, take["title"] or "", take["style"] or "", song.words, song.cues, text, seen,
             animation.clean_board({**board, "place": "" if places else own_place}) if board else None,

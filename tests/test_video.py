@@ -462,6 +462,8 @@ def test_a_story_has_the_singer_in_it_from_their_own_picture(client, engine, tak
               "Medium shot of a packed crowd of guests")
 
     async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return "PHOTO"
         told.append(prompt)
         if "SHOT" in prompt:
             wanted = [int(n) for n in re.findall(r"^- SHOT (\d+)", prompt, re.M)]
@@ -500,6 +502,8 @@ def test_a_look_is_in_every_picture_of_its_video(client, engine, take, monkeypat
     people = "the wooden fox in a red scarf; the tin owl in a blue hat" if look == "tiny" else "the woman in a yellow coat"
 
     async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return "PHOTO"
         told.append(prompt)
         if "SHOT" in prompt:
             who = "the wooden fox in a red scarf" if look == "tiny" else "the singer"
@@ -696,6 +700,8 @@ def test_a_singer_already_on_a_stage_stays_on_it(client, engine, take, monkeypat
     asked, told = [], []
 
     async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return "PHOTO"
         told.append(prompt)
         if "SHOT" in prompt:
             return "\n".join(f"SHOT {n}: Close-up of a cymbal shaking" for n in re.findall(r"^- SHOT (\d+)", prompt, re.M))
@@ -1747,3 +1753,25 @@ def test_a_look_says_who_is_in_its_scenes(client, duet):
     for look, who in cast.items():      # and it is so, for one singer and for two
         made = {**settings(), **{k: v for k, v in animation.LOOKS[look].items() if k != "board"}, "ltx_board": animation.clean_board({"perf": "move", **animation.LOOKS[look]["board"]})}
         assert video._stars(made) == (who == "singer") and video._stars({**made, "ltx_singer_2": "u:deadbeef01234567"}) == (who in ("singer", "pair")), look
+
+
+@pytest.mark.parametrize("answer, look, painted", [("PHOTO", "love", False), ("Drawing", "love", True), ("Drawing", "story", True), ("", "story", False),
+                                                  ("PHOTO", "animation", False), ("Drawing", "animation", True)])
+def test_a_story_is_painted_only_when_the_singers_picture_is(client, duet, monkeypatch, answer, look, painted):
+    told = []
+
+    async def gemma(owner, prompt, **_):
+        if prompt == video.LOOK_DRAWN:
+            return answer
+        told.append(prompt)
+        return "A boatyard, blue and brown.\nSinger: none\nPeople: none\nverse 1: The male singer waits.\nchorus 1: The two row."
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    made = {k: v for k, v in animation.LOOKS[look].items() if k != "board"}
+    board = animation.clean_board({"perf": "move", **animation.LOOKS[look]["board"]})
+    asyncio.run(video.write_storyline({"id": "x"}, duet["id"], board=board,
+                                      settings={**made, "ltx_look": look, "ltx_singer_2": "cover"}))
+    # it is not asked to judge for itself: it called a photograph a watercolour
+    assert ("art style of the picture" in told[0]) == painted and "Where the attached" not in told[0] and "Only where" not in told[0]
+    assert "Sung here by both singers: " in told[0]

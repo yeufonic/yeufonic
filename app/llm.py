@@ -677,27 +677,28 @@ def tidy_singer_prompt(reply: str) -> str:
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
                             sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
                             stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None,
-                            voice: str = "", duo: bool = False) -> str:
+                            voice: str = "", duo: bool = False, drawing: bool = False) -> str:
     """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
     same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it.
     `places`, `styles`: a few to choose from of where it could be set and how it could be drawn.  `voice`: whether a man
-    or a woman is heard, for a singer there is no picture of.  `duo`: a woman and a man sing, and the story is theirs."""
+    or a woman is heard, for a singer there is no picture of.  `duo`: a woman and a man sing, and the story is theirs.
+    `drawing`: the attached picture is one, and the video is to look like it.  Looked into beforehand: told to say so "only
+    where the picture is a drawing", Gemma called a photograph a watercolour, and the whole video was painted."""
     duo = duo and stars
     heard = {"male": "a man", "female": "a woman"}.get(voice, "") if not (picture or looks) else ""
     first = f"First line: the place, its light and {treatment.get('colours') or 'its three main colours'}, in one sentence of at most 25 words, with no people in it"
     if styles:
         first += ", which ends with a comma and the art style, in exactly the words listed ('drawn as ...')"
-        if picture:
-            first += ". Where the attached picture is itself a drawing and not a photograph, that is instead 'drawn as ' and the art style of the picture, in at most 12 words" \
-                if treatment["look"] == "Still from an animated film" else ""
-    elif picture and stars:
-        first += (". Only where the attached picture is a drawing and not a photograph, it ends with a comma, 'drawn as ' and the "
-                  "art style of the picture, in at most 12 words")
+        if picture and drawing and treatment["look"] == "Still from an animated film":
+            first += ". The attached picture is itself a drawing, so that is instead 'drawn as ' and the art style of the picture, in at most 12 words"
+    elif picture and stars and drawing:
+        first += ". The attached picture is a drawing, so it ends with a comma, 'drawn as ' and the art style of the picture, in at most 12 words"
     asks_stage = bool(treatment.get("stage") and picture and stars and not place)
+    by = lambda s: {"both": " by both singers", "": ""}.get(s.get("by") or "", f" by the {s.get('by')} singer") if duo else ""  # noqa: E731
     listing = "\n".join(
         f"- {s['cue']} ({s['end'] - s['start']:.0f} seconds): {treatment['arc'][s['part']]}"
         + (f"; the music is {treatment['drives'][s['drive']]}" if s.get("drive") else "")
-        + (f'. Sung here: "{voices.spoken(s.get("words"))[:220]}"' if voices.spoken(s.get("words")) else "")
+        + (f'. Sung here{by(s)}: "{voices.spoken(s.get("words"))[:220]}"' if voices.spoken(s.get("words")) else "")
         for s in sections)
     return "\n".join(x for x in [
         f"You are {treatment['director']}. Write the story of a music video for an AI video model.",
