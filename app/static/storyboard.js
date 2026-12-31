@@ -60,7 +60,7 @@
             undo: null, drawOpen: false, drawing: false, drawPrompt: '', portraitChanged: false, playingAt: null, stopAt: null,
             anglesBusy: false, kfBusy: false, kfCueBusy: null, kfPickerCue: null, infoMsg: '', cutsBusy: false,
             job: null,
-            picScope: 'take', kfScope: 'take', pruning: false };
+            picScope: 'take', kfScope: 'take', pruning: false, two: false, second: false };
 
   function sbAudio() {
     var el = document.getElementById('sb-audio');
@@ -692,9 +692,11 @@
     var isInst = isInstrumental();
     var canRefDraw = Boolean(d.flux2_ref || d.can_draw_portrait);
     var angles = Array.isArray(s.ltx_singer_angles) ? s.ltx_singer_angles : [];
-    var keepSpecs = [s.ltx_singer || ''].concat(angles);
+    var duet = hasTwo(), second = duet && B.second;
+    var keepSpecs = [s.ltx_singer || ''].concat(angles, s.ltx_singer_2 || '');
     var picScope = isInst ? (B.picScope === 'all' ? 'all' : 'take') : (B.picScope || 'take');
     var items = galleryItems(keepSpecs, { scope: picScope, mode: isInst ? 'world' : 'singer' });
+    if (second) { items = items.filter(function (it) { return it.spec && it.spec !== s.ltx_singer; }); }
     var unusedN = unusedVideoCount();
     function picTileHtml(it) {
       var delBtn = it.poolId
@@ -708,6 +710,12 @@
           (it.isCover ? '<span class="sb-angle-badge primary" title="' + esc(t('World visual anchor')) + '">★</span>' : '') +
           delBtn +
         '</div>';
+      }
+      if (second) {
+        var isSecond = s.ltx_singer_2 === it.spec;
+        return '<div class="sb-pic-wrap"><button type="button" class="anim-pic' + (isSecond ? ' on' : '') + '" data-sb-second="' + esc(it.spec) +
+          '" data-sb-full="' + esc(it.full) + '" data-sb-label="' + esc(it.label) + '" title="' + esc(it.label) + '" aria-pressed="' + isSecond + '">' +
+          '<img src="' + esc(it.thumb) + '" alt="" loading="lazy"></button>' + delBtn + '</div>';
       }
       var isPrimary = (s.ltx_singer || '') === it.spec;
       var angIdx = angles.indexOf(it.spec);
@@ -732,7 +740,7 @@
       (d.can_draw_portrait ? '<button type="button" class="anim-pic sb-pic-gen' + (B.drawOpen ? ' on' : '') + '" id="sb-pic-gen" title="' +
         esc(isInst ? t('Draw an extra scene still into your uploads pool') : t('Draw a singer portrait with AI without changing the album cover')) + '">' +
         esc(B.drawing ? '…' : t('Draw')) + '</button>' : '') +
-      '<input type="file" id="sb-pic-file" accept="image/*"' + (isInst ? '' : ' multiple') + ' class="hidden">';
+      '<input type="file" id="sb-pic-file" accept="image/*"' + (isInst || second ? '' : ' multiple') + ' class="hidden">';
     var pics = '';
     if (picScope === 'take') {
       pics = '<div class="anim-pics">' + items.map(picTileHtml).join('') + actionTiles + '</div>';
@@ -760,9 +768,9 @@
     var defaultDrawPrompt = isInst
       ? (b.place ? (b.place + ', cinematic 35mm film still, atmospheric lighting, rich textures, no people')
         : 'Cinematic 35mm film still of an atmospheric landscape, dramatic natural lighting, rich textures, no people')
-      : (b.looks
+      : (b.looks && !second
         ? ('Head-and-shoulders studio portrait of ' + b.looks + ', shoulders and upper torso visible, plain unbranded attire with no text or logos, soft cinematic lighting, realistic film photography, looking at camera')
-        : 'Head-and-shoulders studio portrait of a vocalist, shoulders and upper torso visible, plain unbranded attire with no text or logos, soft cinematic lighting, realistic film photography, looking at camera');
+        : 'Head-and-shoulders studio portrait of a ' + (duet ? voiceOf(second ? 1 : 0) + ' ' : '') + 'vocalist, shoulders and upper torso visible, plain unbranded attire with no text or logos, soft cinematic lighting, realistic film photography, looking at camera');
     var drawBox = B.drawOpen ? ('<div class="sb-draw-box">' +
       '<textarea rows="' + ((B.drawPrompt || '').length > 300 ? 8 : 2) + '" class="sb-line" id="sb-draw-prompt" maxlength="1500">' + esc(B.drawPrompt || defaultDrawPrompt) + '</textarea>' +
       '<button type="button" class="primary small" id="sb-draw-go"' + (B.drawing ? ' disabled' : '') + '>' +
@@ -786,13 +794,25 @@
           ' title="' + esc(t('Delete drawn scenes and angles no take uses')) + '">' +
           esc(B.pruning ? t('Cleaning…') : t('Clean up {n} unused', { n: unusedN })) + '</button>'
       : '';
+    var act = function (id, label) { return '<button type="button" class="ghost small" id="' + id + '">' + esc(label) + '</button>'; };
+    var tab = function (n) {
+      var on = second === Boolean(n);
+      return '<button type="button" class="sb-scope-pill' + (on ? ' on' : '') + '" data-sb-tab="' + n + '" aria-pressed="' + on + '">' +
+        esc(voiceOf(n) === 'male' ? t('Male lines') : t('Female lines')) + '</button>';
+    };
+    var whoBar = duet ? '<div class="sb-who-bar">' + tab(0) + tab(1) + '</div>' : '';
+    var addSinger = !duet && d.add_singer && !isInst ? act('sb-two-singers', t('Add a second singer')) : '';
     var leftCard = isInst
       ? ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The world')) + '</span>' + scopePills + '</div>' + pics + drawBox +
           (pruneLink ? '<div class="sb-angles-bar">' + pruneLink + '</div>' : '') +
           '<p class="art-hint">' + esc(t('The scenes keep to the world of the cover (★). Add or draw more pictures here to use for a section below.')) + '</p>' +
         '</div>')
-      : ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The singer')) + '</span>' + scopePills + '</div>' + pics + drawBox +
-          (canRefDraw || angles.length > 0 || pruneLink ? '<div class="sb-angles-bar">' +
+      : ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The singer')) + '</span>' + scopePills + '</div>' + whoBar + pics + drawBox +
+          (second ? '<div class="sb-angles-bar">' + (s.ltx_singer_2 && d.add_singer !== undefined ? act('sb-swap', t('Swap voices')) : '') +
+            (!marked() || s.ltx_singer_2 ? act('sb-one-singer', t('Remove')) : '') + '</div>' +
+            '<p class="art-hint">' + esc(t('Click a photo for the second singer, shown on the lines they sing.')) +
+            (marked() ? '' : ' ' + esc(t('Each line goes to the voice heard in it.'))) + '</p>' :
+          (canRefDraw || angles.length > 0 || pruneLink || addSinger ? '<div class="sb-angles-bar">' + addSinger +
             (canRefDraw ? '<button type="button" class="ghost small" id="sb-gen-angles"' + (anyBusy() ? ' disabled' : '') +
               ' title="' + esc(t('The same singer closer, from the side and from further away')) + '">' +
               esc(B.anglesBusy ? t('Drawing…') : t('Draw 3 more angles')) + '</button>' : '') +
@@ -808,7 +828,7 @@
             ? '<p class="art-hint anim-singer-tip">' +
                 esc(t('This may describe another singer picture.')) +
                 ' <button type="button" class="link" id="sb-clear-looks">' + esc(t('Clear Looks')) + '</button></p>'
-            : '') +
+            : '')) +
           pick(t('Performance'), chips('perf', PERFS, b.perf)) +
           pick(t('Expression'), chips('expr', EXPRS, b.expr)) +
           pick(t('Framing'), chips('frame', FRAMES, b.frame)) +
@@ -975,6 +995,25 @@
     });
   }
 
+  // Two singers: where the lyrics mark lines for each, or a second one was added to a song that does not say (animate.js)
+  function marked() { return Boolean((B.ctx.data.voices || [])[1]); }
+  function hasTwo() {
+    return !isInstrumental() && (marked() || Boolean(B.ctx.data.add_singer && (settings().ltx_singer_2 || B.two)));
+  }
+  function voiceOf(n) {
+    var lead = settings().ltx_voice || (B.ctx.data.voices || [])[0] || 'male';
+    return n ? (lead === 'male' ? 'female' : 'male') : lead;
+  }
+
+  // The second singer's picture, or none.  With no look the two are drawn into one place, so not in the main one's own
+  // pictures; those are back when there is one singer again.
+  function setSecond(ref, s) {
+    s.ltx_singer_2 = ref;
+    if (!ref) { s.ltx_voice = ''; }
+    if (!s.ltx_treatment) { s.ltx_singer_angles = ref ? [] : (s.ltx_singer_photos || []).slice(); }
+    return false;
+  }
+
   // A new picture of the singer: what was written about the last one's looks would only argue with it
   function newSinger(ref, s, b) {
     var had = Boolean((b.looks || '').trim()) && ref !== (s.ltx_singer || '');
@@ -984,6 +1023,7 @@
       if (at >= 0) { if (s.ltx_singer) { list[at] = s.ltx_singer; } else { list.splice(at, 1); } }
       s[key] = list;
     });
+    if (ref && ref === s.ltx_singer_2) { s.ltx_singer_2 = s.ltx_singer || ''; }      // the two change places
     s.ltx_singer = ref;
     B.portraitChanged = false;
     if (had) {
@@ -1044,7 +1084,25 @@
       btn.addEventListener('focus', function () { showPicZoom(btn); });
       btn.addEventListener('blur', hidePicZoom);
     });
-    body.querySelectorAll('[data-sb-world-pic], .sb-kf-thumb.has-pic, .sb-kf-opt').forEach(function (btn) {
+    body.querySelectorAll('[data-sb-second]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        hidePicZoom();
+        changed(setSecond(s.ltx_singer_2 === btn.dataset.sbSecond ? '' : btn.dataset.sbSecond, s));
+        B.two = true;
+        paint();
+      });
+    });
+    var toTab = function (n) { B.second = Boolean(n); B.drawPrompt = ''; paint(); };
+    body.querySelectorAll('[data-sb-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () { toTab(Number(btn.dataset.sbTab)); });
+    });
+    [['sb-two-singers', function () { B.two = true; toTab(1); }],
+     ['sb-one-singer', function () { B.two = false; changed(setSecond('', s)); toTab(0); }],
+     ['sb-swap', function () { s.ltx_voice = voiceOf(1); changed(false); paint(); }]].forEach(function (one) {
+      var el = document.getElementById(one[0]);
+      if (el) { el.addEventListener('click', one[1]); }
+    });
+    body.querySelectorAll('[data-sb-second], [data-sb-world-pic], .sb-kf-thumb.has-pic, .sb-kf-opt').forEach(function (btn) {
       btn.addEventListener('mouseenter', function () { showPicZoom(btn); });
       btn.addEventListener('mouseleave', hidePicZoom);
       btn.addEventListener('focus', function () { showPicZoom(btn); });
@@ -1257,10 +1315,11 @@
       drawGo.addEventListener('click', function () {
         var prText = ((drawPromptEl && drawPromptEl.value) || B.drawPrompt || '').trim();
         if (!prText || anyBusy()) { return; }
+        var second = hasTwo() && B.second;
         run('/api/art/uploads/generate', { prompt: prText, take_id: B.ctx.takeId || '', kind: isInst ? 'upload' : 'portrait' }, 'drawing', true,
           function (r, s, b) {
             B.drawOpen = false;
-            return isInst ? false : newSinger('u:' + r.id, s, b);
+            return isInst ? false : second ? setSecond('u:' + r.id, s) : newSinger('u:' + r.id, s, b);
           }, t('Could not draw the picture.'));
       });
     }
@@ -1290,7 +1349,7 @@
         var files = Array.prototype.slice.call(picFile.files || []);
         picFile.value = '';
         if (!files.length) { return; }
-        var ctx = B.ctx;
+        var ctx = B.ctx, second = hasTwo() && B.second;
         B.uploading = true;
         B.error = '';
         paint();
@@ -1305,6 +1364,7 @@
             if (B.ctx.takeId !== ctx.takeId) { return; }
             B.ctx.data.uploads = r.items || [];
             if (isInst) { return; }
+            if (second) { changed(setSecond('u:' + r.id, settings())); return; }
             // those added one after another are of the one singer: the first of them stays the main picture
             var ref = 'u:' + r.id, s = settings(), more = B.added && B.added.takeId === ctx.takeId && B.added.refs.indexOf(s.ltx_singer) >= 0;
             if (more) { toggleAngle(ref, s, true); changed(false); } else {
@@ -1657,6 +1717,7 @@
     B.kfPickerCue = null;
     B.picScope = 'take';
     B.kfScope = 'take';
+    B.two = B.second = false;
     B.undo = null;
     var s = settings();
     B.before = JSON.stringify(s);

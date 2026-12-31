@@ -4821,5 +4821,11 @@
  "The scenes are places. Singers are only in the singing shots.": "Les scènes montrent des lieux. Les chanteurs ne sont que dans les plans chantés.",
  "The story has its own characters. Singers are only in the singing shots.": "L’histoire a ses propres personnages. Les chanteurs ne sont que dans les plans chantés.",
  "Both singers are in the story too.": "Les deux chanteurs sont aussi dans l’histoire.",
- "Your singer is in the story too.": "Votre chanteur est aussi dans l’histoire."
+ "Your singer is in the story too.": "Votre chanteur est aussi dans l’histoire.",
+ "Each line goes to the voice heard in it.": "Chaque ligne va à la voix qu’on y entend.",
+ "Add a second singer": "Ajouter un deuxième chanteur",
+ "Swap voices": "Échanger les voix",
+ "Male lines": "Lignes de l’homme",
+ "Female lines": "Lignes de la femme",
+ "Click a photo for the second singer, shown on the lines they sing.": "Clique sur une photo pour le deuxième chanteur, montré sur les lignes qu’il chante."
 }

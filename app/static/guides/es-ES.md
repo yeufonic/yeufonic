@@ -1523,6 +1523,8 @@ paso.
 - **Dos cantantes:** cuando la letra marca líneas con `[male vocal]` y `[female vocal]`, el paso pregunta quién canta
   cada una. Las líneas marcadas con `[both vocals]` los muestran a los dos juntos.
   En una escena, escribe *el cantante*, *la cantante* o *ambos cantantes* para elegir quién sale.
+  Una letra que no marca a nadie también puede tener dos cantantes: pulsa **Añadir un segundo cantante** y cada línea va
+  al hombre o a la mujer, según a quién se oiga. Si están al revés, pulsa **Intercambiar las voces**.
 
 ### Elegir un estilo {#choosing-a-look}
 

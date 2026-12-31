@@ -4821,5 +4821,11 @@
  "The scenes are places. Singers are only in the singing shots.": "장면에는 장소가 나옵니다. 가수는 노래하는 샷에만 나옵니다.",
  "The story has its own characters. Singers are only in the singing shots.": "이야기에는 따로 등장인물이 있습니다. 가수는 노래하는 샷에만 나옵니다.",
  "Both singers are in the story too.": "두 가수 모두 이야기에도 나옵니다.",
- "Your singer is in the story too.": "가수가 이야기에도 나옵니다."
+ "Your singer is in the story too.": "가수가 이야기에도 나옵니다.",
+ "Each line goes to the voice heard in it.": "각 줄은 그 줄에서 들리는 목소리의 가수에게 갑니다.",
+ "Add a second singer": "두 번째 가수 추가",
+ "Swap voices": "목소리 바꾸기",
+ "Male lines": "남자 부분",
+ "Female lines": "여자 부분",
+ "Click a photo for the second singer, shown on the lines they sing.": "두 번째 가수의 사진을 클릭하세요. 그 가수가 부르는 줄에 나옵니다."
 }

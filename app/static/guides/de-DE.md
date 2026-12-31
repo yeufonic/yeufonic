@@ -1529,6 +1529,8 @@ dieses Schritts drückst.
 - **Zwei Sänger:** Sind im Text Zeilen mit `[male vocal]` und `[female vocal]` markiert, fragt der Schritt, wer welche
   singt. Zeilen mit `[both vocals]` zeigen die beiden zusammen.
   In einer Szene bestimmst du mit *der Sänger*, *die Sängerin* oder *beide Sänger*, wer darin ist.
+  Auch ein Text ohne solche Angaben kann zwei Sänger haben: Mit **Zweiten Sänger hinzufügen** geht jede Zeile an den Mann
+  oder die Frau, je nachdem, wer zu hören ist. Sind die beiden vertauscht, drücke **Stimmen tauschen**.
 
 ### Einen Look wählen {#choosing-a-look}
 

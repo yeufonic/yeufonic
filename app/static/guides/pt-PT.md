@@ -1515,6 +1515,8 @@ Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até vo
 - **Dois cantores:** quando a letra marca linhas com `[male vocal]` e `[female vocal]`, o passo pergunta quem canta
   cada uma. Linhas marcadas com `[both vocals]` mostram os dois juntos.
   Numa cena, escreva *o cantor*, *a cantora* ou *os dois cantores* para escolher quem aparece.
+  Uma letra que não marca ninguém também pode ter dois cantores: prima **Adicionar um segundo cantor** e cada linha vai
+  para o homem ou a mulher, conforme quem se ouve. Se estiverem trocados, prima **Trocar as vozes**.
 
 ### Escolher um visual {#choosing-a-look}
 

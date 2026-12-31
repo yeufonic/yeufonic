@@ -69,8 +69,10 @@ DEFAULTS: dict[str, Any] = {
     "ltx_cutaways": "some",
     "ltx_singer": "",
     # A second singer's picture, for a song whose lyrics cue a man's lines and a woman's: they sing the lines the main one
-    # does not (with_voices).  "" for one singer throughout.
+    # does not (with_voices).  "" for one singer throughout.  Lyrics that mark no voices are a duet once there is one.
     "ltx_singer_2": "",
+    # The main singer's voice where there are two, "male" or "female": "" as the style or the lyrics say (voices_in).
+    "ltx_voice": "",
     # Additional consistent singer camera-angle pictures (pool "u:<id>" or history ids) cycled across verses/choruses.
     "ltx_singer_angles": [],
     # More pictures of the singer picked by hand, beside ltx_singer.  They are the angles as they are, unless a treatment
@@ -190,6 +192,7 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_singer"] = clean_picture(raw.get("ltx_singer"))
     second = clean_picture(raw.get("ltx_singer_2"))
     out["ltx_singer_2"] = second if second != out["ltx_singer"] else ""
+    out["ltx_voice"] = raw.get("ltx_voice") if raw.get("ltx_voice") in (voices.MALE, voices.FEMALE) else ""
     raw_angles = raw.get("ltx_singer_angles") if isinstance(raw.get("ltx_singer_angles"), list) else []
     angles: list[str] = []
     for item in raw_angles:
@@ -733,9 +736,10 @@ def sung_in(at: float, until: float, lines: list[dict[str, Any]]) -> str:
 
 # ---- who sings what
 
-def voices_in(lyrics: str | None, style: str | None = "") -> tuple[str, str]:
+def voices_in(lyrics: str | None, style: str | None = "", settings: dict | None = None) -> tuple[str, str]:
     """The main singer's voice, "male" or "female", and the second's where the lyrics cue both ("" where it is not said).
-    The main one is whoever the style names, if it names one, else the first the lyrics do."""
+    The main one is whoever the style names, if it names one, else the first the lyrics do.  With a video's `settings`, a
+    song whose lyrics mark nobody has two as well once a second singer was added, and the main one's voice may be chosen."""
     cued = [ln["cue"] for ln in voices.sung_lines(lyrics or "") if ln["cue"] in (voices.MALE, voices.FEMALE)]
     named = [v for v, words in ((voices.MALE, voices._MALE_STRONG), (voices.FEMALE, voices._FEMALE_STRONG))
              if voices._word(words, style or "")]
@@ -743,18 +747,47 @@ def voices_in(lyrics: str | None, style: str | None = "") -> tuple[str, str]:
     second = next((v for v in cued if v != lead), "")
     if lead and not second and any(ln["cue"] == voices.BOTH for ln in voices.sung_lines(lyrics or "")):
         second = voices.FEMALE if lead == voices.MALE else voices.MALE      # "both" with one of them named
+    if settings and settings.get("ltx_singer_2") and not second:
+        lead = lead or voices.MALE
+        second = voices.FEMALE if lead == voices.MALE else voices.MALE
+    if settings and second and settings.get("ltx_voice") == second:
+        lead, second = second, lead
     return lead, second
 
 
 APART = 1.25        # how much higher one voice is sung than the other, about four semitones, for its pitch to tell them apart
 
 
+def _two_heights(heard: list[float]) -> tuple[float, float] | None:
+    """The lower and the higher of the two voices these pitches are sung in, where they do fall into two."""
+    low, high = min(heard, default=0.0), max(heard, default=0.0)
+    if not low or high < APART * low:
+        return None
+    for _ in range(12):
+        above = [hz for hz in heard if hz * hz > low * high]
+        below = [hz for hz in heard if hz * hz <= low * high]
+        low, high = statistics.geometric_mean(below), statistics.geometric_mean(above)
+    # a line or two of a whole song on their own are a slip of the listening, and not somebody else
+    return (low, high) if high >= APART * low and min(len(above), len(below)) >= max(1, round(len(heard) / 10)) else None
+
+
+def _by_turns(lines: list[dict[str, Any]], parts: list[str]) -> None:
+    """Two singers with nothing to tell their lines apart: a section each in turn, and the choruses together."""
+    turn, chorus, single = -1, False, len(set(parts)) < 2
+    for i, ln in enumerate(lines):
+        if i == 0 or parts[i] != parts[i - 1] or (single and i % 4 == 0):
+            chorus = "chorus" in parts[i].lower() and not single
+            turn += not chorus
+        ln["by"] = "both" if chorus else ("lead", "second")[turn % 2]
+
+
 def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | None = "",
-                pitch: Callable[[float, float], float] | None = None) -> list[dict[str, Any]]:
-    """The sung lines, each saying who sings it ("by": "lead", "second" or "both") in a song that cues two voices.  A
-    line with no cue is the voice's that is heard in it, where `pitch` (the Hz sung between two times, 0 for none) tells the
-    two apart by the lines that have one; else the main singer's."""
-    lead, second = voices_in(lyrics, style)
+                pitch: Callable[[float, float], float] | None = None, settings: dict | None = None) -> list[dict[str, Any]]:
+    """The sung lines, each saying who sings it ("by": "lead", "second" or "both") in a song that cues two voices, or was
+    given two singers.  A line with no cue is the voice's that is heard in it, where `pitch` (the Hz sung between two times,
+    0 for none) tells the two apart, by the lines that have one if each has; else the main singer's, or by turns where
+    the lyrics mark nobody."""
+    lead, second = voices_in(lyrics, style, settings)
     if not second or not lines:
         return lines
     said = voices.sung_lines(lyrics or "")
@@ -762,20 +795,27 @@ def with_voices(lines: list[dict[str, Any]], lyrics: str | None, style: str | No
     plain = lambda text: re.sub(r"[\W_]+", "", str(text).lower())      # noqa: E731
     same = difflib.SequenceMatcher(None, [plain(ln["text"]) for ln in lines], [plain(ln["text"]) for ln in said], autojunk=False)
     at = {a + k: b + k for a, b, n in same.get_matching_blocks() for k in range(n)}
-    last = 0
+    last, open_at = 0, {}
     for i, ln in enumerate(lines):      # one that does not match its words goes with the line before it
-        last = at.get(i, last)
+        last = open_at[id(ln)] = at.get(i, last)
         ln["by"], ln["cued"] = who[said[last]["cue"]], bool(said[last]["cue"])
     open_ = [ln for ln in lines if not ln.pop("cued")]
-    if pitch and open_:
+    if not open_:
+        return lines
+    marked, ours, theirs = bool(voices_in(lyrics, style)[1]), 0.0, 0.0
+    if pitch:
         sung = {by: [hz for ln in lines if ln["by"] == by and not any(ln is x for x in open_) and (hz := pitch(ln["start"], ln["end"]))] for by in ("lead", "second")}
         if all(sung.values()):
             ours, theirs = statistics.median(sung["lead"]), statistics.median(sung["second"])
-            if max(ours, theirs) >= APART * min(ours, theirs):
-                for ln in open_:
-                    hz = pitch(ln["start"], ln["end"])
-                    if hz and abs(math.log(hz / theirs)) < abs(math.log(hz / ours)):
-                        ln["by"] = "second"
+        elif not marked and (two := _two_heights([hz for ln in lines if ln["by"] != "both" and (hz := pitch(ln["start"], ln["end"]))])):
+            ours, theirs = two if lead == voices.MALE else two[::-1]
+    if ours and max(ours, theirs) >= APART * min(ours, theirs):
+        for ln in open_:
+            hz = pitch(ln["start"], ln["end"])
+            if hz and abs(math.log(hz / theirs)) < abs(math.log(hz / ours)):
+                ln["by"] = "second"
+    elif not marked:
+        _by_turns(open_, [str(said[open_at[id(ln)]].get("section") or "") for ln in open_])
     return lines
 
 

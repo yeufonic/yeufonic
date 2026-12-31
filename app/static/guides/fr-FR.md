@@ -1532,6 +1532,8 @@ sur le bouton de cette étape.
 - **Deux chanteurs :** quand les paroles marquent des lignes avec `[male vocal]` et `[female vocal]`, l’étape demande
   qui chante lesquelles. Les lignes marquées `[both vocals]` les montrent tous les deux ensemble.
   Dans une scène, écrivez *le chanteur*, *la chanteuse* ou *les deux chanteurs* pour choisir qui s’y trouve.
+  Des paroles qui ne marquent personne peuvent aussi avoir deux chanteurs : appuyez sur **Ajouter un deuxième chanteur**,
+  et chaque ligne va à l’homme ou à la femme, selon qui l’on entend. S’ils sont inversés, appuyez sur **Échanger les voix**.
 
 ### Choisir un look {#choosing-a-look}
 

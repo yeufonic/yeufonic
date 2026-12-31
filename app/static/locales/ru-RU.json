@@ -4821,5 +4821,11 @@
  "The scenes are places. Singers are only in the singing shots.": "В сценах показаны места. Певцы есть только в кадрах с пением.",
  "The story has its own characters. Singers are only in the singing shots.": "У истории свои персонажи. Певцы есть только в кадрах с пением.",
  "Both singers are in the story too.": "Оба певца есть и в истории.",
- "Your singer is in the story too.": "Ваш певец есть и в истории."
+ "Your singer is in the story too.": "Ваш певец есть и в истории.",
+ "Each line goes to the voice heard in it.": "Каждая строка достаётся тому голосу, который в ней слышен.",
+ "Add a second singer": "Добавить второго певца",
+ "Swap voices": "Поменять голоса",
+ "Male lines": "Мужские строки",
+ "Female lines": "Женские строки",
+ "Click a photo for the second singer, shown on the lines they sing.": "Нажмите на фото второго певца: он будет показан на строках, которые поёт."
 }

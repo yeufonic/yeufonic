@@ -4821,5 +4821,11 @@
  "The scenes are places. Singers are only in the singing shots.": "場景展示的是地點。歌手只出現在演唱鏡頭中。",
  "The story has its own characters. Singers are only in the singing shots.": "故事有自己的角色。歌手只出現在演唱鏡頭中。",
  "Both singers are in the story too.": "兩位歌手也會出現在故事中。",
- "Your singer is in the story too.": "你的歌手也會出現在故事中。"
+ "Your singer is in the story too.": "你的歌手也會出現在故事中。",
+ "Each line goes to the voice heard in it.": "每一句歸聽到的那個聲音。",
+ "Add a second singer": "新增第二位歌手",
+ "Swap voices": "交換聲音",
+ "Male lines": "男聲歌詞",
+ "Female lines": "女聲歌詞",
+ "Click a photo for the second singer, shown on the lines they sing.": "點選一張照片作為第二位歌手，會在其演唱的歌詞處出現。"
 }

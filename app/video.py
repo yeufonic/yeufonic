@@ -53,14 +53,15 @@ class Song:
     drives: list[dict[str, Any]] | None = None      # how hard it drives, stretch by stretch (dynamics.py), once measured
 
 
-def song_of(take: Any, *, sync: dict | None = None, beats: dict | None = None, total: float | None = None) -> Song:
-    """What is known of the take's timing now (nothing is worked out: `sync` and `beats` where they just were)."""
+def song_of(take: Any, settings: dict | None = None, *, sync: dict | None = None, beats: dict | None = None, total: float | None = None) -> Song:
+    """What is known of the take's timing now (nothing is worked out: `sync` and `beats` where they just were).  Who sings
+    what is by the lyrics alone, unless the video's `settings` are given: they may have added a second singer."""
     audio = Path(take["audio_path"]) if take["audio_path"] else None
     audio = audio if audio and audio.is_file() else None
     words = library.sung_words(take["kind"], take["lyrics"])
     sync = sync or (forced_align.load_sync(audio, words) if audio and words else None)
     lines, source = animation.sung_lines_with_source(take["abc"], words, audio_path=audio, sync=sync)
-    lines = animation.with_voices(lines, words, take["style"], _pitch_heard(take["id"], audio) if audio else None)
+    lines = animation.with_voices(lines, words, take["style"], _pitch_heard(take["id"], audio) if audio else None, settings)
     beats = beats or (animation.load_cached_beats(audio, take["abc"]) if audio else None)
     scored = (animation.timing_of(take["abc"]) or {}).get("sections") or []
     total = float(total or take["duration"] or 0) or (scored[-1]["start"] + 30.0 if scored else 0.0)
@@ -98,12 +99,17 @@ def _pitch_heard(take_id: str, audio: Path) -> Callable[[float, float], float] |
     return pitch
 
 
-async def hear_voices(take: dict) -> None:
-    """Listen to the pitch of a song's voice, once, where its lyrics cue two singers but not for every line: whoever sings
-    the others is heard and not said.  Needs the voice by itself; without it they stay the main singer's."""
-    audio = Path(take["audio_path"] or "")
+def _voices_unsaid(take: dict, settings: dict | None) -> bool:
+    """Whether a song has two singers and lines that nothing says the singer of."""
     words = library.sung_words(take["kind"], take["lyrics"]) or ""
-    if not audio.is_file() or not animation.voices_in(words, take["style"])[1] or all(ln["cue"] for ln in voices.sung_lines(words)):
+    return bool(animation.voices_in(words, take["style"], settings)[1]) and not all(ln["cue"] for ln in voices.sung_lines(words))
+
+
+async def hear_voices(take: dict, settings: dict | None = None) -> None:
+    """Listen to the pitch of a song's voice, once, where it has two singers but its lyrics do not say who sings every
+    line: whoever sings the others is heard.  Needs the voice by itself; without it they are not told apart."""
+    audio = Path(take["audio_path"] or "")
+    if not audio.is_file() or not _voices_unsaid(take, settings):
         return
     vocal = cached_vocal(take["id"], audio)
     if not vocal or _pitch_heard(take["id"], audio):
@@ -122,7 +128,7 @@ async def hear_voices(take: dict) -> None:
     try:
         await asyncio.to_thread(listen)
     except Exception as exc:  # noqa: BLE001
-        log.warning("The voices of take %s could not be told apart (%s), so lines with no cue are the main singer's", take["id"], exc)
+        log.warning("The voices of take %s could not be told apart (%s), so who sings a line with no cue is not known", take["id"], exc)
 
 
 def _measured_at(take_id: str) -> Path:
@@ -674,7 +680,7 @@ def _duo(take: dict, settings: dict) -> tuple[str, ...]:
     """The main singer's voice and the other's, in a video with a picture of each; () for one singer."""
     if not settings.get("ltx_singer_2") or settings.get("ltx_cutaways") == "all":
         return ()
-    lead, second = animation.voices_in(take.get("lyrics"), take.get("style"))
+    lead, second = animation.voices_in(take.get("lyrics"), take.get("style"), settings)
     return (lead, second) if lead and second else ()
 
 
@@ -1559,8 +1565,8 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     beats = await song_beats(take, job)
     await _free()
     await measure_song(take, settings)
-    await hear_voices(take)
-    song = song_of(take, sync=sync, beats=beats, total=total)
+    await hear_voices(take, settings)
+    song = song_of(take, settings, sync=sync, beats=beats, total=total)
     start = min(animation.ltx_start(take, job, total, lines=song.lines, sections=song.sections), max(0.0, total - 2.0))
     length = float(job.get("shot_seconds") or 5.0) if job["preview"] else \
         float(job["clip_seconds"]) if job["length"] == "clip" else total - start
@@ -1911,14 +1917,14 @@ def with_story_text(take: Any, settings: dict[str, Any]) -> dict[str, Any]:
     return settings
 
 
-def _voice_to_make_up(take: dict, quick: dict) -> str:
+def _voice_to_make_up(take: dict, quick: dict, settings: dict) -> str:
     """Whether a "male" or a "female" singer is to be drawn for a cover with nobody on it: left to the pictures, a
     woman's song was sung by a man.  "" for none: nobody sings, no voice is named, or nothing here draws."""
     if not quick.get("from_cover") or quick.get("keep_story") or not animation.cover_shows_nobody(take["id"]) \
             or artwork.resolve_drawer(None) not in ("local", "external"):
         return ""
     song = song_of(take)
-    return animation.voices_in(song.words, take["style"])[0] if song.words else ""
+    return animation.voices_in(song.words, take["style"], settings)[0] if song.words else ""
 
 
 async def _made_up_singer(job: dict, take: dict, voice: str) -> str:
@@ -1949,7 +1955,7 @@ async def _quick_start(job: dict, take: dict) -> None:
         _tell(job, "Drawing the singer")
         made = await draw_portrait(job, quick["describe"], take_id)
         settings.update(ltx_singer=f"u:{made['id']}", ltx_singer_angles=[], ltx_singer_photos=[])
-    elif voice := _voice_to_make_up(take, quick):
+    elif voice := _voice_to_make_up(take, quick, settings):
         job["span"] = job["spans"]["singer"]
         try:
             words = await _made_up_singer(job, take, voice)
@@ -2410,7 +2416,7 @@ async def choose_cuts(job: dict, take_id: str, settings: dict[str, Any]) -> dict
     take = _take(take_id)
     # the cuts are chosen phrase by phrase, so a treatment's quicker ones are left to the plan
     settings = animation.clean_settings({**settings, "ltx_director_cuts": {}, "ltx_treatment": ""})
-    plan = plan_of(take_id, settings, song_of(take))
+    plan = plan_of(take_id, settings, song_of(take, settings))
     sung = {i for i, p in enumerate(plan) if p.get("sung")}
     if len(sung) < 2 or settings["ltx_cutaways"] not in ("some", "many"):
         return {"director_cuts": {}, "writer": "", "count": 0, "holds": 0}
@@ -2444,11 +2450,20 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     """The LLM writes the video's story: where it is set, the singer, and a line for each section of the song.  Gemma
     looks at the singer's picture for it, or at the cover for an instrumental."""
     take = _take(take_id)
-    await hear_voices(take)
-    song = song_of(take)
+    settings = animation.clean_settings({**animation.load_settings(take_id), **(settings or {})})
+    audio = Path(take["audio_path"] or "")
+    if settings["ltx_singer_2"] and _voices_unsaid(take, settings) and audio.is_file() and not _pitch_heard(take_id, audio) \
+            and (job.get("quick") or artwork.gemma_ready()):
+        # who sings each part is told in the story, so the voice is needed now and not only for the shots; the job has
+        # the GPU here (main._llm_needed)
+        if vocal := await lead_vocal(take, audio, job):
+            await lyric_sync(take, vocal, job)
+            job.pop("time_again", None)
+        await _free()
+    await hear_voices(take, settings)
+    song = song_of(take, settings)
     if not song.cues:
         raise RuntimeError("this take has no sections or length to write a story over")
-    settings = animation.clean_settings({**animation.load_settings(take_id), **(settings or {})})
     base, _ = animation.parse_cues(text, song.sections)
     # from the Storyboard the place comes apart, with the other choices: the scene is the picture's own
     scene = (base if not board else "") or animation.ltx_prompt(take_id, {})
@@ -2456,7 +2471,7 @@ async def write_storyline(job: dict, take_id: str, text: str = "", board: dict[s
     singer = bool(song.lines) and settings["ltx_cutaways"] != "all"
     # a cover with nobody in it says where they are, not what they look like: said to show them, they were made up from it
     unseen = singer and not settings["ltx_singer"] and animation.cover_shows_nobody(take_id)
-    voice = animation.voices_in(song.words, take["style"])[0]
+    voice = animation.voices_in(song.words, take["style"], settings)[0]
     if artwork.gemma_ready():
         shown = animation.singer_picture(take_id, settings) if singer else animation.cover_picture(take_id)
         seen = "the cover picture showing the surroundings and visual world" if not singer or unseen else \

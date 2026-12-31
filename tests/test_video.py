@@ -1862,6 +1862,86 @@ def test_every_way_of_saying_who_sings_reaches_the_video(client, duet, monkeypat
     assert "Sung here by the male singer and then the female singer: " in listed
 
 
+PLAIN = "[verse 1]\nthe harbour lights are low\nand the rain falls slow\nI wait for you\n[chorus]\nstay with me\nstay the night\nstay with me a while"
+
+
+@pytest.fixture
+def unmarked(take):
+    """A song two people sing, whose lyrics do not say who sings what."""
+    from app import library
+    from app.db import execute
+    execute("UPDATE takes SET lyrics = ? WHERE id = ?", (PLAIN, take["id"]))
+    words = [ln for ln in PLAIN.splitlines() if not ln.startswith("[")]
+    forced_align.save_sync(Path(take["audio_path"]), library.sung_words("song", PLAIN), {"lines": [
+        {"text": t, "start": a, "end": b, "section": "verse 1" if n < 3 else "chorus", "words": []} for n, (t, (_, a, b)) in enumerate(zip(words, LINES))]})
+    return take
+
+
+def test_a_second_singer_makes_a_duet_of_lyrics_that_mark_nobody():
+    two = {"ltx_singer_2": "u:abc"}
+    voices_in = lambda lyrics, style="", **more: animation.voices_in(lyrics, style, {**two, **more})      # noqa: E731
+    assert voices_in(PLAIN) == ("male", "female") and voices_in(PLAIN, "folk, female vocal") == ("female", "male")
+    assert voices_in(PLAIN, ltx_voice="female") == ("female", "male") == voices_in(PLAIN, "male vocal", ltx_voice="female")
+    assert voices_in("[both voices]\n" + PLAIN) == ("male", "female")
+    assert animation.voices_in(PLAIN, "", {"ltx_voice": "female"}) == ("", "")       # one singer
+    assert voices_in(DUET) == ("male", "female") and voices_in(DUET, ltx_voice="female") == ("female", "male")
+    assert animation.clean_settings({"ltx_voice": "loud"})["ltx_voice"] == "" and animation.clean_settings({"ltx_voice": "male"})["ltx_voice"] == "male"
+
+    lines = lambda n=6: [{"text": t, "start": float(k), "end": k + 1.0} for k, t in enumerate(x for x in PLAIN.splitlines() if x[0] != "[")][:n]      # noqa: E731
+    who = lambda hz, lyrics=PLAIN, **more: [ln["by"] for ln in animation.with_voices(lines(), lyrics, "", hz and (lambda a, b: hz[int(a)]), {**two, **more})]      # noqa: E731
+    assert who([130, 280, 140, 150, 260, 300]) == ["lead", "second", "lead", "lead", "second", "second"]
+    assert who([130, 280, 140, 150, 260, 300], ltx_voice="female") == ["second", "lead", "second", "second", "lead", "lead"]
+    # two voices that cannot be told apart, or were not listened to: by turns, and the chorus together
+    turns = ["lead"] * 3 + ["both"] * 3
+    assert who([200, 210, 205, 220, 215, 200]) == who(None) == who([0] * 6) == turns
+    assert who(None, "\n".join(x for x in PLAIN.splitlines() if x[0] != "[")) == ["lead"] * 4 + ["second"] * 2
+    # what is marked stays as it is marked
+    assert who([130, 280, 140, 150, 260, 300], PLAIN.replace("[chorus]", "[chorus]\n[both voices]")) == ["lead", "second", "lead"] + ["both"] * 3
+    assert "by" not in animation.with_voices(lines(), PLAIN)[0]
+
+
+def test_two_singers_of_a_song_that_marks_nobody_sing_what_is_heard(client, engine, unmarked, monkeypatch):
+    """The voice is separated before the story is written, which is told who sings each part."""
+    listened, told = [], []
+
+    async def draw(tag, words, refs, **_):
+        return artwork.png_bytes(np.full((40, 40, 4), 90, dtype=np.uint8)), "me"
+
+    async def alone(take, staged, job):
+        listened.append("story" if not told else "shots")
+        vocal, stat = animation.folder(take["id"]) / "vocal.flac", Path(take["audio_path"]).stat()
+        vocal.parent.mkdir(parents=True, exist_ok=True)
+        parts = "+".join(f"0.4*sin(2*PI*{f}*t)*between(t,{a},{b})" for f, (_, a, b) in zip((130, 140, 135, 280, 262, 290), LINES))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{parts}':s=16000:d={LINES[-1][2] + 1}", str(vocal)], check=True)
+        (animation.folder(take["id"]) / "vocal.json").write_text(json.dumps({"stamp": [stat.st_size, stat.st_mtime_ns], "model": "bs_roformer"}))
+        return vocal
+
+    async def gemma(take_id, ask, **_):
+        told.append(ask if isinstance(ask, str) else json.dumps(ask))
+        raise RuntimeError("no story")
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(video, "lead_vocal", alone)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(video.jobs, "gemma_text", gemma)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait")
+                  for v in (200, 120))
+    url = f"/api/takes/{unmarked['id']}/animation"
+    assert client.get(url).json()["voices"][1] == "" and client.get(url).json()["add_singer"] is True
+    r = client.post(url + "/quick", json={"who": "picture", "singer": man, "singer_2": woman, "voice": "male", "look": "story", "format": "square"})
+    assert r.status_code == 200, r.text
+    asyncio.run(video.jobs.run_animation(r.json()["job"]["id"]))
+    assert listened[0] == "story" and any("male singer" in x and "female singer" in x for x in told)
+    run(client, unmarked, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_cutaways="none"))
+    singing = [p for p in animation.load_parts_plan(unmarked["id"], "square-full")["parts"] if p["camera"] == "singer"]
+    whose = lambda n: {p["singer"] for p in singing if p["at"] < LINES[n][2] - 1 and p["until"] > LINES[n][1] + 1}      # noqa: E731
+    assert whose(0) == whose(1) == whose(2) == {man} and whose(3) == whose(4) == whose(5) == {woman}
+    # and with the second one taken out there is one singer, as before
+    assert client.post(url + "/quick", json={"who": "picture", "singer": man, "singer_2": "", "voice": "", "look": "keep", "format": "square"}).status_code == 200
+    assert animation.load_settings(unmarked["id"])["ltx_singer_2"] == "" and video._duo(video._take(unmarked["id"]), animation.load_settings(unmarked["id"])) == ()
+
+
 def test_a_line_with_no_cue_is_given_to_the_voice_that_is_heard(client, duet):
     """A last chorus with no marker went to the main singer, though it was the other who sang it."""
     from app.db import execute

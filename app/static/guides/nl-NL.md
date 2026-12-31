@@ -1527,6 +1527,8 @@ drukt.
 - **Twee zangers:** als regels in de tekst zijn gemarkeerd met `[male vocal]` en `[female vocal]`, vraagt de stap wie
   welke zingt. Regels met `[both vocals]` tonen de twee samen.
   Schrijf bij een scène *de zanger*, *de zangeres* of *beide zangers* om te kiezen wie erin is.
+  Ook een tekst zonder markeringen kan twee zangers hebben: druk op **Tweede zanger toevoegen** en elke regel gaat naar
+  de man of de vrouw, wie er maar te horen is. Zijn de twee verwisseld, druk dan op **Stemmen omwisselen**.
 
 ### Een look kiezen {#choosing-a-look}
 

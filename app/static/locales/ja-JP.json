@@ -4821,5 +4821,11 @@
  "The scenes are places. Singers are only in the singing shots.": "シーンには場所が映ります。歌手が出るのは歌うショットだけです。",
  "The story has its own characters. Singers are only in the singing shots.": "物語には独自の登場人物がいます。歌手が出るのは歌うショットだけです。",
  "Both singers are in the story too.": "二人の歌手は物語にも出ます。",
- "Your singer is in the story too.": "歌手は物語にも出ます。"
+ "Your singer is in the story too.": "歌手は物語にも出ます。",
+ "Each line goes to the voice heard in it.": "各行は、そこで聞こえる声の歌手に割り当てられます。",
+ "Add a second singer": "二人目の歌手を追加",
+ "Swap voices": "声を入れ替える",
+ "Male lines": "男性の行",
+ "Female lines": "女性の行",
+ "Click a photo for the second singer, shown on the lines they sing.": "二人目の歌手の写真をクリックしてください。その歌手が歌う行で映ります。"
 }

@@ -1698,6 +1698,8 @@ To go back a step, click its name at the top. Going back changes nothing until y
 - **Two singers:** when the lyrics mark lines with `[male vocal]` and `[female vocal]`, the step asks who sings each.
   Lines marked `[both vocals]` show the two of them together.
   In a scene, say *the male singer*, *the female singer* or *both singers* to choose who is in it.
+  Lyrics that mark nobody can have two singers too: press **Add a second singer**, and each line goes to the man or the
+  woman, whoever is heard singing it. If the two are the wrong way round, press **Swap voices**.
 
 ### Choosing a look
 

@@ -1523,6 +1523,8 @@ pulsante di quel passo.
 - **Due cantanti:** quando il testo segna le righe con `[male vocal]` e `[female vocal]`, il passo chiede chi canta
   quali. Le righe segnate `[both vocals]` li mostrano insieme.
   In una scena, scrivi *il cantante*, *la cantante* o *entrambi i cantanti* per scegliere chi c'è.
+  Anche un testo che non segna nessuno può avere due cantanti: premi **Aggiungi un secondo cantante** e ogni verso va
+  all'uomo o alla donna, secondo chi si sente. Se i due sono invertiti, premi **Scambia le voci**.
 
 ### Scegliere un look {#choosing-a-look}
 

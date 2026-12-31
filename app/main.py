@@ -3880,6 +3880,7 @@ class QuickVideoIn(BaseModel):
     who: str = Field("cover", pattern="^(picture|draw|cover|nobody)$")
     singer: str = Field("", max_length=60)        # for "picture": an upload or an earlier cover
     singer_2: str | None = Field(None, max_length=60)     # who sings the other voice's lines; "" for the same singer
+    voice: str | None = Field(None, pattern="^(male|female|)$")     # the main singer's, of two; "" as the song says
     describe: str = Field("", max_length=1500)    # for "draw"
     look: str = Field("cover", max_length=20)     # one of animation.LOOKS, or "keep" for the Storyboard as it is
     format: str = Field("landscape", pattern="^(square|vertical|landscape)$")
@@ -3931,7 +3932,7 @@ def take_animation(take_id: str) -> dict:
         if has_picture else []
     audio_path = Path(take["audio_path"]) if take["audio_path"] else None
     vocal_ready = bool(audio_path and audio_path.is_file() and video.cached_vocal(take_id, audio_path))
-    song = video.song_of(take)
+    song = video.song_of(take, settings)
     return {"engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
@@ -3941,6 +3942,8 @@ def take_animation(take_id: str) -> dict:
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
             "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
             "pairs": artwork.flux2_ref_ready(),        # two singers can be drawn together
+            # a song that marks nobody's lines, or not all of them, can be given a second singer
+            "add_singer": take["kind"] != "instrumental" and any(not ln["cue"] for ln in voices.sung_lines(song.words or "")),
             # the main singer's voice, and the second's where the lyrics mark lines for each
             "voices": list(animation.voices_in(song.words, take["style"])), "cover_empty": has_picture and animation.cover_shows_nobody(take_id),
             "best_quality": True, "best_fits": video.fits_large(),
@@ -4009,7 +4012,7 @@ def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
     sections (each sung or not) and each shot's time, camera and what the video model is told.  Nothing is made."""
     take = _animation_take(take_id)
     settings = animation.clean_settings(body.settings)
-    song = video.song_of(take)
+    song = video.song_of(take, settings)
     plan = video.plan_of(take_id, settings, song)
     return {"sections": song.cues, "sync_source": song.sync_source, "beat_locked": bool(song.beats),
             "scenes": sum(1 for p in plan if p.get("new")),
@@ -4191,6 +4194,8 @@ def quick_video(take_id: str, body: QuickVideoIn) -> dict:
         settings["ltx_singer_2"] = body.singer_2
         if not settings["ltx_treatment"]:         # the two are drawn into one place, so not in the main one's own picture
             settings["ltx_singer_angles"] = []
+    if body.voice is not None:
+        settings["ltx_voice"] = body.voice
     settings = animation.save_settings(take_id, settings)
     job = animation.new_job(take_id, preview=False, fmt=body.format, length="full", clip_seconds=30.0, start=None,
                             settings=settings, prepare=True, stop_at=body.stop_at,
