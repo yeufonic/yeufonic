@@ -7678,15 +7678,7 @@ function paintStorage() {
       '<span style="text-align:right">' + sizeText(area.bytes) + '</span><small>' + esc(tr(area.note)) + '</small></div>';
   }).join('');
 
-  if ($('storage-videos')) {
-    var vids = report.videos || [];
-    $('storage-videos').innerHTML = vids.length ?
-      '<table class="storage-table"><tr><th>' + t('Take') + '</th><th>' + t('Videos') + '</th><th>' + t('Finished MP4s') + '</th>' +
-      '<th>' + t('Shot checkpoints') + '</th><th>' + t('Total') + '</th></tr>' + vids.map(function (v) {
-        return '<tr><td>' + esc(v.title) + '</td><td>' + v.videos + '</td><td>' + sizeText(v.renders) +
-          '</td><td>' + sizeText(v.checkpoints) + '</td><td>' + sizeText(v.renders + v.checkpoints) + '</td></tr>';
-      }).join('') + '</table>' : '<p class="hint">' + t('No rendered videos yet.') + '</p>';
-  }
+  paintStorageVideos();
 
   $('storage-corpora').innerHTML = report.corpora.length ?
     '<table class="storage-table"><tr><th>' + t('Corpus') + '</th><th>' + t('Songs and vocals') + '</th><th>' + t('Working copies') + '</th>' +
@@ -7695,6 +7687,84 @@ function paintStorage() {
         '</td><td>' + sizeText(c.training_set) + '</td><td>' + sizeText(c.checkpoints) + '</td><td>' +
         sizeText(c.songs + c.working_copies + c.training_set + c.checkpoints) + '</td></tr>';
     }).join('') + '</table>' : '<p class="hint">' + t('No corpora yet.') + '</p>';
+}
+
+/* Every music video, to look after many at once: ticked, and removed whole or only the shots they were made from. */
+var VIDEO_SHAPES = { square: t('Square'), vertical: t('Vertical'), landscape: t('Landscape') };
+
+function storageFilms() {
+  var list = [];
+  ((STORAGE.report && STORAGE.report.videos) || []).forEach(function (v) {
+    (v.films || []).forEach(function (f) { list.push(Object.assign({ take: v.id, title: v.title, busy: v.busy }, f)); });
+  });
+  return list.sort(function (a, b) { return b.bytes + b.shot_bytes - a.bytes - a.shot_bytes; });
+}
+
+function paintStorageVideos() {
+  var box = $('storage-videos');
+  if (!box) { return; }
+  var list = STORAGE.films = storageFilms();
+  if (!list.length) { box.innerHTML = '<p class="hint">' + t('No rendered videos yet.') + '</p>'; return; }
+  box.innerHTML = '<div class="storage-films"><table class="storage-table"><tr><th><label><input type="checkbox" id="storage-films-all" aria-label="' + esc(t('Tick them all')) + '"> ' + t('Take') + '</label></th>' +
+    '<th>' + t('Shape') + '</th><th>' + t('Made') + '</th><th>' + t('Video') + '</th><th>' + t('Its shots') + '</th></tr>' +
+    list.map(function (f, i) {
+      var state = f.busy ? t('being made') : !f.bytes ? t('not finished') : f.id ? '' : t('In use');
+      return '<tr><td><label><input type="checkbox" data-film="' + i + '"' + (f.busy ? ' disabled' : '') + '> ' + esc(f.title) +
+        (state ? ' <small>' + esc(state) + '</small>' : '') + '</label></td>' +
+        '<td>' + esc((VIDEO_SHAPES[f.format] || f.format) + (f.length === 'clip' ? ' · ' + t('{n} s clip', { n: Math.round(f.seconds || 0) }) : '')) + '</td>' +
+        '<td>' + esc(new Date(f.made * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + '</td>' +
+        '<td>' + (f.bytes ? sizeText(f.bytes) : '–') + '</td><td>' + (f.shot_bytes ? sizeText(f.shot_bytes) : '–') + '</td></tr>';
+    }).join('') + '</table></div>' +
+    '<div class="storage-actions"><button type="button" class="ghost small" id="storage-films-spare" title="' + esc(t('Of each shape a take has, the one its card, the Visualizer and Save use is left alone')) + '">' + t('Tick the ones not in use') + '</button>' +
+    '<button type="button" class="ghost" id="storage-films-shots" disabled>' + t('Remove their shots') + '</button>' +
+    '<button type="button" class="primary" id="storage-films-remove" disabled>' + t('Remove the videos') + '</button>' +
+    '<span id="storage-films-said" class="hint"></span></div>';
+  var boxes = function () { return Array.prototype.slice.call(box.querySelectorAll('[data-film]:not(:disabled)')); };
+  function tick(which) { boxes().forEach(function (b) { b.checked = which(list[b.dataset.film]); }); paintFilmSelection(); }
+  $('storage-films-all').onchange = function () { var on = this.checked; tick(function () { return on; }); };
+  $('storage-films-spare').onclick = function () { tick(function (f) { return Boolean(f.id); }); };
+  $('storage-films-spare').disabled = !list.some(function (f) { return f.id && !f.busy; });
+  $('storage-films-shots').onclick = function () { removeStorageFilms(true); };
+  $('storage-films-remove').onclick = function () { removeStorageFilms(false); };
+  boxes().forEach(function (b) { b.onchange = paintFilmSelection; });
+}
+
+function filmsChosen() {
+  return Array.prototype.map.call(document.querySelectorAll('#storage-videos [data-film]:checked'), function (b) { return STORAGE.films[b.dataset.film]; });
+}
+
+function filmBytes(list, shotsOnly) {
+  return list.reduce(function (sum, f) { return sum + f.shot_bytes + (shotsOnly ? 0 : f.bytes); }, 0);
+}
+
+function paintFilmSelection() {
+  var chosen = filmsChosen(), shots = filmBytes(chosen, true);
+  $('storage-films-all').checked = chosen.length > 0 && chosen.length === document.querySelectorAll('#storage-videos [data-film]:not(:disabled)').length;
+  $('storage-films-remove').disabled = !chosen.length;
+  $('storage-films-shots').disabled = !shots;
+  $('storage-films-said').textContent = chosen.length ? t('{n} ticked · {all}, of which their shots {shots}', { n: chosen.length, all: sizeText(filmBytes(chosen)), shots: sizeText(shots) }) : '';
+}
+
+async function removeStorageFilms(shotsOnly) {
+  var chosen = filmsChosen().filter(function (f) { return !shotsOnly || f.shot_bytes; });
+  if (!chosen.length) { return; }
+  var bytes = sizeText(filmBytes(chosen, shotsOnly)), unfinished = chosen.filter(function (f) { return !f.bytes; }).length;
+  var yes = await confirmModal(shotsOnly ? { title: t('Remove their shots?'), confirmText: t('Remove'), danger: true,
+    message: tn(chosen.length, 'The shots of {n} video, {size}. The video still plays, but its shots can no longer be changed one by one.', 'The shots of {n} videos, {size}. The videos still play, but their shots can no longer be changed one by one.', { size: bytes }) +
+      (unfinished ? '\n\n' + tn(unfinished, '{n} of them was never finished, and goes altogether.', '{n} of them were never finished, and go altogether.') : '') }
+    : { title: t('Remove these videos?'), message: tn(chosen.length, '{n} video and its shots, {size}. This cannot be undone.', '{n} videos and their shots, {size}. This cannot be undone.', { size: bytes }), confirmText: t('Remove'), danger: true });
+  if (!yes) { return; }
+  $('storage-films-remove').disabled = $('storage-films-shots').disabled = true;
+  try {
+    var got = await api('/api/storage/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shots: shotsOnly, films: chosen.map(function (f) { return { take: f.take, name: f.name, id: f.id }; }) }) });
+    await loadStorage();
+    $('storage-films-said') && ($('storage-films-said').textContent = t('Freed {sizeText}.', { sizeText: sizeText(got.freed) }) +
+      (got.skipped ? ' ' + tn(got.skipped, '{n} was left alone: it is being made, or gone already.', '{n} were left alone: they are being made, or gone already.') : ''));
+    loadTakes();       // a card's video button goes with the last one
+  } catch (err) {
+    $('storage-films-said').textContent = t('Could not remove: {message}', { message: err.message });
+  }
 }
 
 function storageChosen() {

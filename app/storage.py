@@ -216,10 +216,8 @@ def _video_parts_paths() -> tuple[list[Path], list[Path]]:
         if not take_dir.is_dir():
             continue
         parts_root = take_dir / "parts"
-        if not parts_root.is_dir():
-            continue
         tid = take_dir.name
-        for pdir in sorted(parts_root.iterdir()):
+        for pdir in sorted(parts_root.iterdir()) if parts_root.is_dir() else ():
             if not pdir.is_dir():
                 continue
             rname = pdir.name
@@ -236,13 +234,15 @@ def _video_parts_paths() -> tuple[list[Path], list[Path]]:
                 finished.append(pdir)
             else:
                 draft_or_partial.append(pdir)
+        # the other videos of the take: their shots, and never the videos themselves
+        for name, kept in animation.versions(tid).items():
+            for v in kept:
+                vdir = animation.versions_dir(tid, name) / v["id"]
+                if not v["has_video"]:
+                    draft_or_partial.append(vdir)
+                elif (vdir / "parts").is_dir():
+                    (draft_or_partial if v["quality"] in ("draft", "fast") else finished).append(vdir / "parts")
     return finished, draft_or_partial
-
-
-def _video_version_paths() -> list[Path]:
-    """The videos set aside when a new one was made, shots and all."""
-    root = artwork.art_dir() / "anim"
-    return sorted(p for p in root.glob("*/versions/*/*") if p.is_dir()) if root.is_dir() else []
 
 
 def _staged_training_copies() -> list[Path]:
@@ -383,16 +383,6 @@ def items(busy: Busy, lora_base: Callable[[dict], str]) -> list[dict]:
             "blocked": "a video is being made" if busy.animating else None,
             "what": "Auto-generated Storyboard keyframes and singer angles that are no longer referenced by any take.",
             "consequence": "Nothing you will notice. Your uploaded photos, drawn portraits, and stills used by any take are untouched.",
-        })
-
-    earlier = _video_version_paths()
-    if earlier:
-        out.append({
-            "id": "video-versions", "title": "Earlier versions of music videos",
-            "bytes": sum(tree(p)[0] for p in earlier), "files": sum(tree(p)[1] for p in earlier),
-            "_paths": earlier, "blocked": "a video is being made" if busy.animating else None,
-            "what": "Videos set aside when a new one of the same shape was made, with their shots.",
-            "consequence": "You can no longer go back to them. The videos you have now are untouched.",
         })
 
     fin_parts, draft_parts = _video_parts_paths()
@@ -568,7 +558,7 @@ def areas() -> list[dict]:
 
 
 def videos() -> list[dict]:
-    """Per take with animated videos or shot checkpoints: where the video space is."""
+    """Per take with music videos or their shots: where the video space is, and each of them (`films`)."""
     anim_root = artwork.art_dir() / "anim"
     if not anim_root.is_dir():
         return []
@@ -578,26 +568,37 @@ def videos() -> list[dict]:
         if not take_dir.is_dir():
             continue
         tid = take_dir.name
-        renders_bytes = renders_count = 0
-        for mp4 in take_dir.glob("*.mp4"):
-            if mp4.is_file():
-                try:
-                    renders_bytes += mp4.stat().st_size
-                    renders_count += 1
-                except OSError:
-                    pass
-        parts_bytes = tree(take_dir / "parts")[0] + tree(take_dir / "versions")[0]
-        if renders_bytes == 0 and parts_bytes == 0:
+        films = animation.films(tid)
+        if not films:
             continue
         out.append({
             "id": tid,
             "title": titles.get(tid) or tid,
-            "renders": renders_bytes,
-            "checkpoints": parts_bytes,
-            "videos": renders_count,
+            "renders": sum(f["bytes"] for f in films),
+            "checkpoints": sum(f["shot_bytes"] for f in films),
+            "videos": sum(1 for f in films if f["bytes"]),
+            "busy": animation.busy(tid),
+            "films": films,
         })
     out.sort(key=lambda v: v["renders"] + v["checkpoints"], reverse=True)
     return out
+
+
+def remove_videos(wanted: list[dict], shots_only: bool = False) -> dict:
+    """Remove these videos, or only the shots they were made from: each {take, name, id}, as `videos` lists them."""
+    freed, removed, skipped = 0, 0, 0
+    # the ones in use last: with one gone, another of its shape takes its place, and that may be one to go too
+    for film in sorted(wanted, key=lambda f: not f["id"]):
+        take, name, vid = film["take"], film["name"], film["id"]
+        have = next((f for f in animation.films(take) if (f["name"], f["id"]) == (name, vid)), None) \
+            if re.fullmatch(r"[0-9a-f]{12}", take) and not animation.busy(take) else None
+        if not have or not animation.delete_film(take, name, vid, shots_only):
+            skipped += 1
+            continue
+        removed += 1
+        freed += have["shot_bytes"] + (0 if shots_only else have["bytes"])
+    log.info("Storage: removed %s of %d music videos (%s)", "the shots" if shots_only else "all", removed, human(freed))
+    return {"freed": freed, "removed": removed, "skipped": skipped}
 
 
 def corpora(lora_base: Callable[[dict], str]) -> list[dict]:

@@ -1457,3 +1457,80 @@ def test_a_film_of_many_shots_is_joined_within_the_length_windows_allows_a_comma
     video.join_clips(clips, plan, 64, 36, frames / 24, out)
     assert max(len(subprocess.list2cmdline(cmd)) for cmd in asked) < 8000
     assert video.frames_in(out, 0) == frames and not list(tmp_path.glob("*.graph.txt"))
+
+
+def test_every_video_is_kept_and_can_be_managed(client, engine, take):
+    """A new one never takes the place of the last: not with its shots removed, nor after three of them."""
+    tid, name = take["id"], "square-full"
+    listed = lambda: client.get(f"/api/takes/{tid}/animation").json()["films"]  # noqa: E731
+    run(client, take, settings=settings())
+    first = animation.film_of(tid, name)
+    assert client.delete(f"/api/takes/{tid}/animation/{name}?shots=true").status_code == 200
+    only = listed()
+    assert len(only) == 1 and only[0]["bytes"] and not only[0]["shot_bytes"] and only[0]["id"] == ""
+    for _ in range(4):
+        run(client, take, settings=settings())
+    films = listed()
+    assert len(films) == 5 and [f["id"] for f in films].count("") == 1 and all(f["bytes"] for f in films)
+    bare = next(f for f in films if not f["shot_bytes"])
+    got = client.get(f"/api/takes/{tid}/animation/versions/{name}/{bare['id']}.mp4?download=1")
+    assert got.status_code == 200 and "attachment" in got.headers["content-disposition"]
+    # the one without its shots can be used again, and the one it replaces stays
+    assert client.post(f"/api/takes/{tid}/animation/versions/{name}/{bare['id']}/restore").status_code == 200
+    assert animation.film_of(tid, name) == first and len(listed()) == 5 and not animation.parts_dir(tid, name).exists()
+    # with the one in use deleted, the newest of the others takes its place
+    assert client.delete(f"/api/takes/{tid}/animation/{name}").status_code == 200
+    films = listed()
+    assert len(films) == 4 and animation.film_of(tid, name) not in (None, first) and films[0]["id"] == ""
+    assert animation.has_video(tid)
+
+
+def test_a_video_stays_while_its_successor_is_being_made(client, engine, take):
+    tid, name = take["id"], "square-full"
+    run(client, take, settings=settings())
+    engine.stop_after = len(engine.graphs) + 1
+    run(client, take, expect="cancelled", settings=settings(ltx_pacing="long"))
+    films = animation.films(tid)
+    assert sorted(f["id"] for f in films) == ["", "new"] and all(f["shot_bytes"] for f in films)
+    assert client.delete(f"/api/takes/{tid}/animation/{name}").status_code == 200
+    assert [f["id"] for f in animation.films(tid)] == ["new"], "the shots of the new one are not its own"
+    assert not animation.versions(tid)
+
+
+def test_many_videos_are_removed_at_once(client, engine, take):
+    tid, name = take["id"], "square-full"
+    for _ in range(3):
+        run(client, take, settings=settings())
+    report = client.get("/api/storage").json()
+    assert "video-versions" not in {i["id"] for i in report["items"]}, "a kept video is not a leftover"
+    films = next(v for v in report["videos"] if v["id"] == tid)["films"]
+    refs = [{"take": tid, "name": name, "id": f["id"]} for f in films]
+    got = client.post("/api/storage/videos", json={"films": refs, "shots": True}).json()
+    assert got["removed"] == 3 and got["freed"] == sum(f["shot_bytes"] for f in films)
+    left = animation.films(tid)
+    assert len(left) == 3 and not any(f["shot_bytes"] for f in left)
+    got = client.post("/api/storage/videos", json={"films": refs + [{"take": "../../x", "name": name}]}).json()
+    assert got["removed"] == 3 and got["skipped"] == 1 and not animation.films(tid) and not animation.has_video(tid)
+
+
+def test_another_of_the_takes_videos_is_found_for_a_mastered_copy(client, take, monkeypatch):
+    from app import main
+
+    kept = animation.versions_dir(take["id"], "square-full") / "20261231-101010"
+    kept.mkdir(parents=True)
+    (kept / "video.mp4").write_bytes(b"x")
+    assert main._film_file(take["id"], "square-full/20261231-101010") == kept / "video.mp4"
+    assert main._film_file(take["id"], "square-full").name == "square-full.mp4"
+    assert main._film_file(take["id"], "../x") is None and main._film_file(take["id"], "square-full/../../x") is None
+    asked = []
+    monkeypatch.setattr(main.library, "animation_copy", lambda made, src, out, title, words, start, *a, **k: (asked.append((made, start)), out.write_bytes(b"v")))
+    monkeypatch.setattr(main.library, "remux_animation_audio", lambda made, src, out, *a, **k: (asked.append((made, None)), out.write_bytes(b"v")))
+    clip = animation.versions_dir(take["id"], "square-clip") / "20261231-101010"
+    clip.mkdir(parents=True)
+    (clip / "video.mp4").write_bytes(b"x")
+    (clip / "video.json").write_text(json.dumps({"start": 12.0, "seconds": 15.0}))
+    for film in ("square-full/20261231-101010", "square-clip/20261231-101010"):
+        got = client.post(f"/api/takes/{take['id']}/export-mastered", params={"format": "mp4", "animated": True, "film": film},
+                          files={"audio_file": ("a.wav", tone(Path(take["audio_path"]).with_suffix(".wav"), 3).read_bytes())})
+        assert got.status_code == 200, got.text
+    assert [a[0] for a in asked] == [kept / "video.mp4", clip / "video.mp4"] and asked[1][1] == 12.0

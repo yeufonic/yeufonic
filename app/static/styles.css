@@ -4730,6 +4730,9 @@ button.ghost.run-all { margin-left: 10px; }
 .storage-table th, .storage-table td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); }
 .storage-table th:first-child, .storage-table td:first-child { text-align: left; }
 .storage-table th { color: var(--muted); font-weight: 600; }
+.storage-films { max-height: 340px; overflow: auto; }
+.storage-films label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: inherit; color: inherit; }
+.storage-films small { color: var(--muted); }
 .storage-actions .primary { width: auto; flex: 0 0 auto; padding: 9px 22px; }
 .storage-auto-row select { width: 100%; }
 .storage-convert { grid-column: 2; display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
@@ -12482,6 +12485,7 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-video.playing .anim-video-name { color: var(--accent-a); }
 .anim-video-name { justify-self: start; max-width: 100%; text-align: left; font-weight: 600; }
 .anim-video-meta { grid-column: 1; font-size: 11.5px; color: var(--muted); }
+.anim-video-acts button { white-space: nowrap; }
 .anim-video-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
 .art-notice-inline { font-size: 12.5px; padding: 8px 10px; border-radius: 8px; background: rgb(var(--accent-a-rgb) / 0.10); color: var(--text); }
 .art-canvas-frame.hidden { display: none; }
@@ -12726,7 +12730,6 @@ body.refine-open .modal:where(:not(#refine-modal)) { z-index: 62; }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }
-.anim-video.old .anim-video-name { font-weight: 500; font-size: 12.5px; }
 .take-move.lit-video, .take-move.lit-video:hover { color: var(--accent-a); }
 
 /* A planned video's scenes, looked over before it is made: they fill the stage */

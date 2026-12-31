@@ -2418,20 +2418,6 @@ def takes_with_videos() -> dict[str, dict[str, Any]]:
     return {d.name: best for d in root.iterdir() if d.is_dir() and (best := best_video(d.name))}
 
 
-def delete_render(take_id: str, name: str) -> bool:
-    if not RENDER_NAME_RE.match(name):
-        return False
-    gone = False
-    for suffix in (".mp4", ".json"):
-        p = folder(take_id) / f"{name}{suffix}"
-        if p.exists():
-            p.unlink()
-            gone = True
-    if delete_parts(take_id, name):
-        gone = True
-    return gone
-
-
 # ------------------------------------------------------------------------------------------------ LTX checkpoints / parts
 
 def parts_dir(take_id: str, name: str) -> Path:
@@ -2481,7 +2467,7 @@ def delete_parts(take_id: str, name: str) -> bool:
 
 # ---- earlier versions: a new video sets the last one of its shape aside whole, shots and all
 
-KEEP_VERSIONS = 3
+KEEP_VERSIONS = 3      # of the ones never finished; a finished video goes only when it is deleted
 VERSION_ID_RE = re.compile(r"^\d{8}-\d{6}(?:-\d{1,3})?$")
 
 
@@ -2514,40 +2500,62 @@ def is_behind(take_id: str, name: str, plan: dict[str, Any]) -> bool:
     return bool(plan.get("film_was")) and not plan.get("film") and plan["film_was"] == film_of(take_id, name)
 
 
-def keep_version(take_id: str, name: str, spare: str | None = None) -> str | None:
-    """Set these shots aside (with the video they were joined into) to make room for new ones; shots of which none
-    was made are let go.  The oldest beyond KEEP_VERSIONS goes, but never `spare`."""
-    plan = load_parts_plan(take_id, name)
-    d = parts_dir(take_id, name)
-    if not plan or not any(p.get("done") and (d / (p.get("clip") or "")).is_file() for p in plan["parts"]):
-        delete_parts(take_id, name)
-        return None
-    root = versions_dir(take_id, name)
-    root.mkdir(parents=True, exist_ok=True)
+def _new_version(root: Path) -> Path:
     stamp = time.strftime("%Y%m%d-%H%M%S")
     vid, n = stamp, 1
     while (root / vid).exists():
         n += 1
         vid = f"{stamp}-{n}"
-    dest = root / vid
-    dest.mkdir()
-    if is_joined(take_id, name, plan) or is_behind(take_id, name, plan):
-        for suffix in (".mp4", ".json"):
-            src = folder(take_id) / f"{name}{suffix}"
-            if not src.is_file():
-                continue
-            try:
-                if suffix == ".json":      # written over in place by the next video, so never shared with it
-                    raise OSError
-                os.link(src, dest / f"video{suffix}")
-            except OSError:
-                shutil.copy2(src, dest / f"video{suffix}")
+    (root / vid).mkdir(parents=True)
+    return root / vid
+
+
+def _copy_video(take_id: str, name: str, dest: Path) -> None:
+    for suffix in (".mp4", ".json"):
+        src = folder(take_id) / f"{name}{suffix}"
+        if not src.is_file():
+            continue
+        try:
+            if suffix == ".json":      # written over in place by the next video, so never shared with it
+                raise OSError
+            os.link(src, dest / f"video{suffix}")
+        except OSError:
+            shutil.copy2(src, dest / f"video{suffix}")
+
+
+def _same_video(a: Path, b: Path) -> bool:
+    """Whether these are one video: a link to it, or a copy with its time kept."""
+    try:
+        x, y = a.stat(), b.stat()
+    except OSError:
+        return False
+    return (x.st_size, x.st_mtime_ns) == (y.st_size, y.st_mtime_ns)
+
+
+def keep_version(take_id: str, name: str, spare: str | None = None) -> str | None:
+    """Set the video there is and its shots aside to make room for a new one.  A video whose shots were removed to save
+    space is kept as well, by itself; shots of which none was made are let go.  A finished video is never let go here:
+    of the ones that were not finished the oldest beyond KEEP_VERSIONS are, but never `spare`."""
+    plan = load_parts_plan(take_id, name)
+    d, root, mp4 = parts_dir(take_id, name), versions_dir(take_id, name), folder(take_id) / f"{name}.mp4"
+    made = bool(plan and any(p.get("done") and (d / (p.get("clip") or "")).is_file() for p in plan["parts"]))
+    its = bool(plan and made and (is_joined(take_id, name, plan) or is_behind(take_id, name, plan)))
+    if mp4.is_file() and not its and not any(_same_video(mp4, p) for p in root.glob("*/video.mp4")):
+        _copy_video(take_id, name, _new_version(root))
+    if not made:
+        delete_parts(take_id, name)
+        return None
+    dest = _new_version(root)
+    if its:
+        _copy_video(take_id, name, dest)
     with _PLAN_LOCK:
         move_folder(d, dest / "parts")
-    kept = sorted((p for p in root.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)), key=lambda p: p.name)
+    vid = dest.name
+    kept = sorted((p for p in root.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name) and not (p / "video.mp4").is_file()),
+                  key=lambda p: p.name)
     for old in [p for p in kept if p.name not in (spare, vid)][:max(0, len(kept) - KEEP_VERSIONS)]:
-        log.info("An earlier version of take %s's %s video (%s) makes room: %d are kept", take_id, name, old.name,
-                 KEEP_VERSIONS)
+        log.warning("Take %s's %s video of %s was never finished, and its shots make room: %d of those are kept", take_id, name,
+                    old.name, KEEP_VERSIONS)
         shutil.rmtree(old, ignore_errors=True)
     return vid
 
@@ -2563,18 +2571,26 @@ def versions(take_id: str) -> dict[str, list[dict[str, Any]]]:
             continue
         for d in sorted((p for p in sub.iterdir() if p.is_dir() and VERSION_ID_RE.match(p.name)),
                         key=lambda p: p.name, reverse=True):
+            video = d / "video.mp4"
             try:
                 plan = json.loads((d / "parts" / "plan.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                continue
+                if not video.is_file():
+                    continue
+                try:        # its shots were removed: what it says about itself
+                    said = json.loads((d / "video.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    said = {}
+                plan = {"start": said.get("start"), "seconds": said.get("seconds"), "updated": video.stat().st_mtime,
+                        "quality": (said.get("engine") or {}).get("quality"), "film": (said.get("engine") or {}).get("film")}
             shots = plan.get("parts") or []
-            video = d / "video.mp4"
             out.setdefault(sub.name, []).append({
                 "id": d.name, "made": int(plan.get("updated") or d.stat().st_mtime), "shots": len(shots),
                 "done": sum(1 for p in shots if p.get("done")), "quality": plan.get("quality") or "standard",
                 "start": plan.get("start") or 0.0, "seconds": plan.get("seconds"),
                 # still the video the take has, until the new shots are joined into theirs
-                "current": bool(mark := plan.get("film") or plan.get("film_was")) and mark == film_of(take_id, sub.name),
+                "current": bool(mark := plan.get("film") or plan.get("film_was")) and mark == film_of(take_id, sub.name)
+                or _same_video(video, folder(take_id) / f"{sub.name}.mp4"),
                 "has_video": video.is_file(), "v": video.stat().st_mtime_ns if video.is_file() else 0})
     return out
 
@@ -2591,12 +2607,14 @@ def restore_version(take_id: str, name: str, vid: str) -> bool:
     if not RENDER_NAME_RE.match(name) or not VERSION_ID_RE.match(vid):
         return False
     src = versions_dir(take_id, name) / vid
-    if not (src / "parts" / "plan.json").is_file():
+    shots = (src / "parts" / "plan.json").is_file()
+    if not shots and not (src / "video.mp4").is_file():
         return False
     keep_version(take_id, name, spare=vid)
-    parts_dir(take_id, name).parent.mkdir(parents=True, exist_ok=True)
-    with _PLAN_LOCK:
-        move_folder(src / "parts", parts_dir(take_id, name))
+    if shots:
+        parts_dir(take_id, name).parent.mkdir(parents=True, exist_ok=True)
+        with _PLAN_LOCK:
+            move_folder(src / "parts", parts_dir(take_id, name))
     for suffix in (".mp4", ".json"):
         if (src / f"video{suffix}").is_file():
             replace_file(src / f"video{suffix}", folder(take_id) / f"{name}{suffix}")
@@ -2611,6 +2629,92 @@ def delete_version(take_id: str, name: str, vid: str) -> bool:
     if not d.is_dir():
         return False
     shutil.rmtree(d, ignore_errors=True)
+    return True
+
+
+# ---- all of them, to look after: the finished videos, and the shots each was made from
+
+def _bytes_in(*paths: Path) -> int:
+    total = 0
+    for root in paths:
+        for p in root.rglob("*") if root.is_dir() else ():
+            try:
+                total += p.stat().st_size if p.is_file() else 0
+            except OSError:
+                continue
+    return total
+
+
+def _shots_of_video(take_id: str, name: str) -> Path | None:
+    """Where the shots of the video in use are: beside it, or set aside already for new ones that are being made."""
+    plan = load_parts_plan(take_id, name)
+    if plan and (is_joined(take_id, name, plan) or is_behind(take_id, name, plan)):
+        return parts_dir(take_id, name)
+    its = next((v for v in versions(take_id).get(name, []) if v["current"]), None)
+    return versions_dir(take_id, name) / its["id"] if its else None
+
+
+def films(take_id: str) -> list[dict[str, Any]]:
+    """Every video of the take, newest first, and what each takes up.  `id` is "" for the one in use (the card's, the
+    Visualizer's), "new" for shots not joined into a video yet, else the version's."""
+    d = folder(take_id)
+    if not d.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    kept, now = versions(take_id), {r["name"]: r for r in renders(take_id)}
+    planned = {p.name for p in (d / "parts").iterdir() if p.is_dir()} if (d / "parts").is_dir() else set()
+
+    def add(name: str, vid: str, **what: Any) -> None:
+        shape, length = name.split("-", 1)
+        out.append({"name": name, "id": vid, "format": shape, "length": length, "shots": 0, "done": 0, "shot_bytes": 0, **what})
+
+    for name in sorted(n for n in {*now, *kept, *planned} if RENDER_NAME_RE.match(n) and not n.endswith("-preview")):
+        video, state = now.get(name), parts_state(take_id, name) if name in planned else None
+        where = _shots_of_video(take_id, name) if video else None
+        its = next((v for v in kept.get(name, []) if v["current"]), None) if video else None
+        if video:
+            beside = where == parts_dir(take_id, name)
+            count = state if beside else {"total": its["shots"], "done": its["done"]} if its else None
+            add(name, "", made=video["made"], v=video["v"], bytes=video["bytes"], seconds=video["seconds"], start=video["start"],
+                quality=video["quality"],
+                shot_bytes=_bytes_in(where if beside else where / "parts") if where else 0,
+                **({"shots": count["total"], "done": count["done"]} if count else {}))
+        if state and where != parts_dir(take_id, name):
+            add(name, "new", made=int((load_parts_plan(take_id, name) or {}).get("updated") or 0), v=0, bytes=0, seconds=state.get("seconds"),
+                quality=state.get("quality"), shots=state["total"], done=state["done"], shot_bytes=_bytes_in(parts_dir(take_id, name)))
+        for v in kept.get(name, []):
+            if not (video and v["current"]):
+                at = versions_dir(take_id, name) / v["id"]
+                size = (at / "video.mp4").stat() if v["has_video"] else None
+                add(name, v["id"], made=int(size.st_mtime) if size else v["made"], v=v["v"], bytes=size.st_size if size else 0,
+                    seconds=v["seconds"], start=v["start"], quality=v["quality"], shots=v["shots"], done=v["done"],
+                    shot_bytes=_bytes_in(at / "parts"))
+    return sorted(out, key=lambda f: -f["made"])
+
+
+def delete_film(take_id: str, name: str, vid: str = "", shots_only: bool = False) -> bool:
+    """Delete one of them (`id` as `films` gives it), or only its shots.  With the one in use gone, the newest finished
+    one of its shape takes its place."""
+    if not RENDER_NAME_RE.match(name):
+        return False
+    mp4 = folder(take_id) / f"{name}.mp4"
+    if vid == "new" or (not vid and not mp4.is_file()):
+        return delete_parts(take_id, name)
+    if vid:
+        if not shots_only or not version_video(take_id, name, vid):
+            return delete_version(take_id, name, vid)
+        shutil.rmtree(versions_dir(take_id, name) / vid / "parts", ignore_errors=True)
+        return True
+    where = _shots_of_video(take_id, name)
+    if where:
+        shutil.rmtree(where, ignore_errors=True)
+    if shots_only:
+        return bool(where)
+    for suffix in (".mp4", ".json"):
+        (folder(take_id) / f"{name}{suffix}").unlink(missing_ok=True)
+    left = [v for v in versions(take_id).get(name, []) if v["has_video"]]
+    if left and not parts_dir(take_id, name).is_dir():        # not in the way of new ones being made
+        restore_version(take_id, name, left[0]["id"])
     return True
 
 

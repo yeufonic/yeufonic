@@ -1000,48 +1000,57 @@
 
   function draftTag() { return ' <span class="anim-shot-tag anim-shot-tag-draft">' + esc(t('Draft')) + '</span>'; }
 
+  // Every video of the take, newest first (an app not started again yet has the ones in use and the earlier ones apart)
+  function films() {
+    var d = A.data || {}, old = d.versions || {};
+    if (d.films) { return d.films; }
+    var out = (d.renders || []).map(function (r) { return Object.assign({ id: '' }, r); });
+    Object.keys(old).forEach(function (name) {
+      old[name].forEach(function (v) {
+        if (v.current && out.some(function (f) { return f.name === name && !f.id; })) { return; }
+        out.push(Object.assign({ name: name, format: name.split('-')[0], length: name.split('-')[1], bytes: v.has_video ? 1 : 0 }, v));
+      });
+    });
+    return out.sort(function (a, b) { return b.made - a.made; });
+  }
+
+  function size(bytes) { return window.sizeText ? window.sizeText(bytes) : ''; }
+
   function renderVideos() {
-    var list = (A.data && A.data.renders) || [], old = (A.data && A.data.versions) || {};
-    var names = list.map(function (r) { return r.name; });
-    Object.keys(old).forEach(function (n) { if (names.indexOf(n) < 0 && old[n].length) { names.push(n); } });
-    if (!names.length) { return ''; }
-    var live = jobLive();
+    var list = films(), live = jobLive();
+    if (live) { list = list.filter(function (f) { return f.id !== 'new'; }); }      // the one being made says so itself
+    if (!list.length) { return ''; }
     return '<div class="art-group">' +
       '<div class="art-group-head">' + esc(t('Videos')) + '</div>' +
-      names.map(function (name) {
-        var r = list.filter(function (x) { return x.name === name; })[0], html = '';
-        if (r) {
-          var ps = A.data.parts && A.data.parts[name];
-          var isDraft = r.quality === 'draft' || Boolean(ps && ps.can_upgrade);
-          var stale = r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : ps && ps.behind ? t('without your latest changes') : '');
-          // A new one has been planned in its place: until that is made, this one can still be gone back to
-          var its = (old[name] || []).filter(function (v) { return v.current; })[0];
-          html = '<div class="anim-video' + (A.playing === name && !A.playingVersion ? ' playing' : '') + '">' +
-            '<button type="button" class="link anim-video-name" data-anim-play="' + esc(name) + '">' + esc(videoTitle(r.format, r.length, r.seconds)) + (isDraft ? draftTag() : '') + '</button>' +
-            '<span class="anim-video-meta">' + esc(when(r.made)) + (stale ? ' · <em>' + esc(stale) + '</em>' : '') + '</span>' +
-            '<span class="anim-video-acts">' +
-              (its ? '<button type="button" class="ghost small" data-ver-back data-name="' + esc(name) + '" data-id="' + esc(its.id) + '"' + (live ? ' disabled' : '') +
-                ' title="' + esc(t('Go back to this video, in place of the new one')) + '">' + esc(t('Bring back')) + '</button>' : '') +
-              '<a class="ghost small" data-anim-download="' + esc(name) + '" href="' + base() + '/' + encodeURIComponent(name) + '.mp4?download=1&v=' + r.v + '" download>' + esc(t('Download')) + '</a>' +
-              '<button type="button" class="ghost small" data-anim-del="' + esc(name) + '"' + (live ? ' disabled' : '') + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
-            '</span></div>';
-        }
-        (old[name] || []).forEach(function (v) {
-          if (r && v.current) { return; }      // the row above
-          var at = name.split('-'), on = A.playingVersion && A.playingVersion.name === name && A.playingVersion.id === v.id;
-          var what = t('Earlier') + ' · ' + (r ? when(v.made) : videoTitle(at[0], at[1], 0));
-          var ids = ' data-name="' + esc(name) + '" data-id="' + esc(v.id) + '"';
-          html += '<div class="anim-video old' + (on ? ' playing' : '') + '">' +
-            (v.has_video ? '<button type="button" class="link anim-video-name" data-ver-play' + ids + '>' + esc(what) + '</button>'
-              : '<span class="anim-video-name">' + esc(what) + '</span>') +
-            '<span class="anim-video-meta">' + esc(v.done < v.shots ? t('{done} of {total} shots made', { done: v.done, total: v.shots }) : tn(v.shots, '{n} shot', '{n} shots')) +
-              (v.quality === 'draft' ? ' · ' + esc(t('Draft')) : '') + '</span>' +
-            '<span class="anim-video-acts">' +
-              '<button type="button" class="ghost small" data-ver-back' + ids + (live ? ' disabled' : '') + ' title="' + esc(t('Swap it with the video there now')) + '">' + esc(t('Bring back')) + '</button>' +
-              '<button type="button" class="ghost small" data-ver-del' + ids + (live ? ' disabled' : '') + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
-            '</span></div>';
-        });
-        return html;
+      list.map(function (f) {
+        var r = f.id ? null : ((A.data.renders || []).filter(function (x) { return x.name === f.name; })[0] || null);
+        var ps = r && A.data.parts && A.data.parts[f.name], pv = A.playingVersion;
+        var on = f.id ? pv && pv.name === f.name && pv.id === f.id : A.playing === f.name && !pv;
+        var several = list.some(function (x) { return x !== f && x.name === f.name && x.bytes; });
+        var ids = ' data-name="' + esc(f.name) + '" data-id="' + esc(f.id) + '"', off = live ? ' disabled' : '';
+        var stale = !r ? '' : r.stale_picture ? t('the cover has changed since') : (r.stale_settings ? t('the settings have changed since') : ps && ps.behind ? t('without your latest changes') : '');
+        var name = esc(videoTitle(f.format, f.length, f.seconds)), says = [esc(when(f.made))];
+        // the one set aside for new shots that were not made yet can still be gone back to
+        var its = r ? ((A.data.versions || {})[f.name] || []).filter(function (v) { return v.current; })[0] : null;
+        if (f.shots && f.done < f.shots) { says.push(esc(t('{done} of {total} shots made', { done: f.done, total: f.shots }))); }
+        if (f.bytes > 1) { says.push(esc(size(f.bytes))); }
+        if (stale) { says.push('<em>' + esc(stale) + '</em>'); }
+        return '<div class="anim-video' + (on ? ' playing' : '') + '">' +
+          (f.bytes ? '<button type="button" class="link anim-video-name"' + (f.id ? ' data-ver-play' + ids : ' data-anim-play="' + esc(f.name) + '"') + '>' + name + '</button>'
+            : '<span class="anim-video-name">' + name + '</span>') +
+          '<span class="anim-video-meta">' +
+            (r && several ? '<span class="anim-shot-tag" title="' + esc(t('The one the card, the Visualizer and Save use')) + '">' + esc(t('In use')) + '</span> ' : '') +
+            (f.quality === 'draft' || (ps && ps.can_upgrade) ? draftTag() + ' ' : '') + says.join(' · ') +
+            (f.shot_bytes ? '<br>' + esc(t('Its shots: {size}', { size: size(f.shot_bytes) })) + (f.bytes ? ' · <button type="button" class="link" data-film-shots' + ids + off +
+              ' title="' + esc(t('The video stays. Its shots can no longer be changed one by one')) + '">' + esc(t('Remove')) + '</button>' : '') : '') + '</span>' +
+          '<span class="anim-video-acts">' +
+            (its || (f.id && f.id !== 'new') ? '<button type="button" class="ghost small" data-ver-back data-name="' + esc(f.name) + '" data-id="' + esc(its ? its.id : f.id) + '"' + off +
+              ' title="' + esc(its ? t('Go back to this video, in place of the new one') : t('Make it the one the card, the Visualizer and Save use. The other stays here')) + '">' +
+              esc(its || !f.bytes ? t('Bring back') : t('Use this')) + '</button>' : '') +
+            (f.bytes ? '<a class="ghost small"' + ' data-anim-download="' + esc(f.name + (f.id ? '/' + f.id : '')) + '"' + ' href="' + base() + (f.id ? '/versions' : '') + '/' + encodeURIComponent(f.name) +
+              (f.id ? '/' + encodeURIComponent(f.id) : '') + '.mp4?download=1&v=' + f.v + '" download>' + esc(t('Download')) + '</a>' : '') +
+            '<button type="button" class="ghost small" data-film-del' + ids + off + ' title="' + esc(t('Delete this video')) + '" aria-label="' + esc(t('Delete this video')) + '">&times;</button>' +
+          '</span></div>';
       }).join('') + '</div>';
   }
 
@@ -1088,9 +1097,6 @@
     body.querySelectorAll('[data-anim-play]').forEach(function (b) {
       b.addEventListener('click', function () { show(b.dataset.animPlay); });
     });
-    body.querySelectorAll('[data-anim-del]').forEach(function (b) {
-      b.addEventListener('click', function () { deleteVideo(b.dataset.animDel); });
-    });
     body.querySelectorAll('[data-ver-play]').forEach(function (b) {
       b.addEventListener('click', function () {
         var v = version(b.dataset.name, b.dataset.id);
@@ -1106,14 +1112,11 @@
           .then(function () { show(b.dataset.name); load(A.takeId); if (window.loadTakes) { window.loadTakes(); } }).catch(failed);
       });
     });
-    body.querySelectorAll('[data-ver-del]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        ask({ title: t('Delete this video?'), message: t('The earlier video and its shots are deleted for good.'), confirmText: t('Delete'), danger: true }).then(function (yes) {
-          if (!yes) { return; }
-          api(base() + '/versions/' + encodeURIComponent(b.dataset.name) + '/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' })
-            .then(function (r) { A.data.versions = r.versions; A.playingVersion = null; repaint(); }).catch(failed);
-        });
-      });
+    body.querySelectorAll('[data-film-del]').forEach(function (b) {
+      b.addEventListener('click', function () { deleteVideo(b.dataset.name, b.dataset.id); });
+    });
+    body.querySelectorAll('[data-film-shots]').forEach(function (b) {
+      b.addEventListener('click', function () { deleteVideo(b.dataset.name, b.dataset.id, true); });
     });
   }
 
@@ -1134,12 +1137,18 @@
     repaint();
   }
 
-  function deleteVideo(name) {
-    ask({ title: t('Delete this video?'), message: t('The video and its shots are deleted for good. Earlier ones stay.'), confirmText: t('Delete'), danger: true }).then(function (yes) {
+  // One video of the take (`id` as films() gives it), or only the shots it was made from
+  function deleteVideo(name, id, shots) {
+    var path = base() + (id === 'new' ? '/parts/' : id ? '/versions/' : '/') + encodeURIComponent(name) + (id && id !== 'new' ? '/' + encodeURIComponent(id) : '');
+    ask(shots ? { title: t('Remove its shots?'), message: t('The video stays as it is. Its shots can no longer be changed one by one.'), confirmText: t('Remove'), danger: true }
+      : { title: t('Delete this video?'), message: t('The video and its shots are deleted for good. The others stay.'), confirmText: t('Delete'), danger: true }).then(function (yes) {
       if (!yes) { return; }
-      api(base() + '/' + encodeURIComponent(name), { method: 'DELETE' }).then(function () {
-        if (A.playing === name) { A.playing = null; }
-        A.playingPart = null;
+      api(path + (shots ? '?shots=true' : ''), { method: 'DELETE' }).then(function () {
+        if (!shots) {
+          if (!id && A.playing === name) { A.playing = null; }
+          A.playingVersion = null;
+          A.playingPart = null;
+        }
         load(A.takeId);
         if (window.loadTakes) { window.loadTakes(); }      // the card's video button goes with the last one
       }).catch(failed);

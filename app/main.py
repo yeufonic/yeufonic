@@ -3935,7 +3935,7 @@ def take_animation(take_id: str) -> dict:
     return {"engine_kind": getattr(ENGINE, "kind", "comfyui"),
             "has_picture": has_picture, "settings": settings, "defaults": animation.DEFAULTS,
             "renders": animation.renders(take_id), "job": animation.job_for(take_id),
-            "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id),
+            "parts": animation.all_parts_states(take_id), "versions": animation.versions(take_id), "films": animation.films(take_id),
             "looks": list(animation.LOOKS),
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
@@ -4272,19 +4272,36 @@ def restore_animation_version(take_id: str, name: str, version: str) -> dict:
 
 
 @app.delete("/api/takes/{take_id}/animation/versions/{name}/{version}")
-def delete_animation_version(take_id: str, name: str, version: str) -> dict:
+def delete_animation_version(take_id: str, name: str, version: str, shots: bool = False) -> dict:
+    """Delete an earlier video, or with `shots` only the shots it was made from."""
     _animation_take(take_id)
-    if not animation.delete_version(take_id, name, version):
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's video is being made")
+    if not animation.VERSION_ID_RE.match(version) or not animation.delete_film(take_id, name, version, shots):
         raise HTTPException(404, "no such version")
-    return {"versions": animation.versions(take_id)}
+    return {"versions": animation.versions(take_id), "films": animation.films(take_id)}
 
 
 @app.get("/api/takes/{take_id}/animation/versions/{name}/{version}.mp4")
-def animation_version_file(take_id: str, name: str, version: str) -> FileResponse:
+def animation_version_file(take_id: str, name: str, version: str, download: bool = False) -> FileResponse:
     path = animation.version_video(take_id, name, version)
     if not path:
         raise HTTPException(404, "no such version")
-    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+    return FileResponse(path, media_type="video/mp4", filename=f"{_video_title(_animation_take(take_id))} ({name} {version}).mp4",
+                        content_disposition_type="attachment" if download else "inline",
+                        headers={"Cache-Control": "no-cache"})
+
+
+def _film_file(take_id: str, film: str) -> Path | None:
+    """The file of one of the take's videos: "landscape-full" for the one in use, "landscape-full/<version>" for another."""
+    name, _, version = film.partition("/")
+    if version:
+        return animation.version_video(take_id, name, version)
+    return animation.folder(take_id) / f"{name}.mp4" if animation.RENDER_NAME_RE.match(name) else None
+
+
+def _video_title(take: dict) -> str:
+    return "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
 
 
 @app.delete("/api/takes/{take_id}/animation/parts/{name}")
@@ -4347,19 +4364,20 @@ def animation_file(take_id: str, name: str, download: bool = False) -> FileRespo
     path = animation.folder(take_id) / f"{name}.mp4"
     if not path.is_file():
         raise HTTPException(404, "no such video")
-    take = _animation_take(take_id)
-    safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
-    return FileResponse(path, media_type="video/mp4", filename=f"{safe} ({name}).mp4",
+    return FileResponse(path, media_type="video/mp4", filename=f"{_video_title(_animation_take(take_id))} ({name}).mp4",
                         content_disposition_type="attachment" if download else "inline",
                         headers={"Cache-Control": "no-cache"})
 
 
 @app.delete("/api/takes/{take_id}/animation/{name}")
-def delete_animation(take_id: str, name: str) -> dict:
+def delete_animation(take_id: str, name: str, shots: bool = False) -> dict:
+    """Delete the video in use, or with `shots` only the shots it was made from."""
     _animation_take(take_id)
-    if not animation.delete_render(take_id, name):
+    if animation.busy(take_id):
+        raise HTTPException(409, "this take's video is being made")
+    if not animation.delete_film(take_id, name, shots_only=shots):
         raise HTTPException(404, "no such video")
-    return {"renders": animation.renders(take_id)}
+    return {"renders": animation.renders(take_id), "films": animation.films(take_id)}
 
 
 @app.delete("/api/takes/{take_id}/art")
@@ -6907,6 +6925,23 @@ async def storage_reclaim(body: ReclaimIn) -> dict:
     return result
 
 
+class FilmRef(BaseModel):
+    take: str
+    name: str
+    id: str = ""
+
+
+class FilmsIn(BaseModel):
+    films: list[FilmRef] = Field(max_length=2000)
+    shots: bool = False          # only the shots they were made from
+
+
+@app.post("/api/storage/videos")
+async def storage_remove_videos(body: FilmsIn) -> dict:
+    """Remove these music videos, or only their shots, and say how much came back."""
+    return await asyncio.to_thread(storage.remove_videos, [f.model_dump() for f in body.films], body.shots)
+
+
 @app.get("/api/storage/compress-vocals")
 def storage_compress_state() -> dict:
     return storage.compress_state()
@@ -8152,12 +8187,13 @@ def _save_copy(take_id: str, take, src: Path, out: Path, fmt: str, deep: bool = 
         return
     words = library.sung_words(take["kind"], take["lyrics"])
     if fmt == VIDEO_FORMAT and animated:
-        made = animation.folder(take_id) / f"{film}.mp4" if film else animation.full_render(take_id)
+        made = _film_file(take_id, film) if film else animation.full_render(take_id)
         if not made or not made.is_file():
             raise HTTPException(409, "this take has no video yet: make one in the Artwork studio's Video tab")
         end_fade = _end_fade_of(take)
-        if film and not film.endswith("-full"):      # a clip: its own stretch of the song
-            info = next((r for r in animation.renders(take_id) if r["name"] == film), {})
+        name, _, version = (film or "").partition("/")
+        if film and not name.endswith("-full"):      # a clip: its own stretch of the song
+            info = next((f for f in animation.films(take_id) if (f["name"], f["id"]) == (name, version)), {})
             library.animation_copy(made, src, out, take["title"] or "", words, float(info.get("start") or 0.0),
                                    float(info.get("seconds") or 0.0) or library.audio_duration(made) or 0.0, False)
             return
@@ -8960,7 +8996,7 @@ async def export_mastered_take(
     `film` is which of the take's music videos, rather than the newest of the whole song.
     If prepare=True, returns JSON {"download_url": ...} so browser triggers a native HTTP download prompt."""
     fmt = _save_format(format.lower())
-    if film and not animation.RENDER_NAME_RE.match(film):
+    if film and not _film_file(take_id, film):
         raise HTTPException(404, "no such video")
     take = one("SELECT audio_path, title, kind, lyrics, parent_id, abc, end_fade FROM takes WHERE id = ?", (take_id,))
     if not take or not take["audio_path"] or not Path(take["audio_path"]).exists():
@@ -8969,7 +9005,7 @@ async def export_mastered_take(
     media = "video/mp4" if fmt == VIDEO_FORMAT else SAVE_FORMATS[fmt][0]
     safe = "".join(ch for ch in (take["title"] or "take") if ch.isalnum() or ch in " -_")[:60].strip() or "take"
     if film:
-        safe = f"{safe} ({film})"
+        safe = f"{safe} ({film.replace('/', ' ')})"
 
     config.WORK_DIR.mkdir(parents=True, exist_ok=True)
     temp_wav = config.WORK_DIR / f"upload-master-{take_id}-{uuid.uuid4().hex[:8]}.wav"
