@@ -1608,6 +1608,7 @@ toestemming](#copyright-and-consent).
   ander schrijven**.
 - **Er verschijnt iemand die niet je zanger is.** Dat gebeurt minder als een van de foto's het gezicht duidelijk van
   voren toont. Maak het shot opnieuw, of zet er met **Andere zanger kiezen** de juiste persoon in.
+  Schrijf bij een scène "the singer" (in het Engels) in de woorden om je zanger erin te hebben.
 - **De video's nemen veel ruimte in.** Elke voltooide video blijft tot je hem verwijdert. [Opslag](#storage) toont de
   video's van al je takes en kan er veel tegelijk verwijderen, of alleen hun shots.
 

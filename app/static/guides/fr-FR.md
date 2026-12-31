@@ -1612,6 +1612,7 @@ et consentement](#copyright-and-consent).
   une autre**.
 - **Quelqu’un qui n’est pas votre chanteur apparaît.** C’est plus rare quand l’une des photos montre clairement le
   visage de face. Refaites le plan, ou mettez-y la bonne personne avec **Changer de chanteur**.
+  Dans une scène, écrivez « the singer » (en anglais) dans ses mots pour que votre chanteur y soit.
 - **Les vidéos prennent beaucoup de place.** Chaque vidéo terminée est gardée jusqu’à ce que vous la supprimiez.
   [Stockage](#storage) liste les vidéos de toutes vos prises et peut en supprimer beaucoup d’un coup, ou seulement leurs
   plans.

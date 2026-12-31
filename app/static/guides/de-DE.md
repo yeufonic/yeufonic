@@ -1610,6 +1610,7 @@ Einwilligung](#copyright-and-consent).
   andere schreiben**.
 - **Jemand anderes als dein Sänger ist zu sehen.** Das passiert seltener, wenn eins der Fotos das Gesicht deutlich von
   vorn zeigt. Mach den Shot neu, oder gib ihm mit **Sänger wechseln** die richtige Person.
+  In einer Szene schreibst du „the singer“ (auf Englisch) in ihre Wörter, damit dein Sänger darin ist.
 - **Die Videos brauchen viel Platz.** Jedes fertige Video bleibt, bis du es löschst. [Speicher](#storage) listet die
   Videos aller Takes auf und kann viele auf einmal entfernen, oder nur ihre Shots.
 

@@ -461,6 +461,8 @@ def handled_alone(text: str, people: list[str]) -> bool:
 
 
 PERSON_RE = re.compile(r"\b(woman|man|girl|boy|lady|gentleman|android|robot|cyborg)\b", re.I)
+# The singer, as a scene's words name them: "the singer", "the female singer", "female vocalist".  Not a backing singer.
+SINGER_RE = re.compile(r"\b(?:(the|our) (?:(?:young|lead|main|solo) )?(?:(female|male) )?(?:lead )?(?:singer|vocalist)|(female|male) (?:lead )?(?:singer|vocalist))\b", re.I)
 
 
 def in_person(text: str, looks: str) -> str:
@@ -468,7 +470,12 @@ def in_person(text: str, looks: str) -> str:
     somebody at a workbench is given a microphone, or starts to sing."""
     said = PERSON_RE.search(looks or "")
     who = said.group(1).lower() if said else "person"
-    return re.sub(r"\b(the) singer\b", lambda m: f"{m.group(1)} {who}", text, flags=re.I)
+    return SINGER_RE.sub(lambda m: f"{m.group(1) or 'the'} " + {"female": "woman", "male": "man"}.get(voice_named(m), who), text)
+
+
+def voice_named(m: re.Match) -> str:
+    """"female" or "male" where a match of SINGER_RE says which singer it means, else ""."""
+    return (m.group(2) or m.group(3) or "").lower()
 
 
 # What somebody has on, in a description of them, and all that is said after it.

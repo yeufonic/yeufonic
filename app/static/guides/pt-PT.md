@@ -1593,6 +1593,7 @@ consentimento](#copyright-and-consent).
 - **As cenas não combinam com a música.** Volte a **História** e mude as palavras ali, ou prima **Escrever outra**.
 - **Aparece alguém que não é o seu cantor.** É mais raro quando uma das fotos mostra bem o rosto de frente. Faça o plano
   de novo, ou coloque a pessoa certa com **Mudar o cantor**.
+  Numa cena, escreva "the singer" (em inglês) nas palavras dela para ter o seu cantor nela.
 - **Os vídeos ocupam muito espaço.** Cada vídeo pronto fica até o eliminar. [Armazenamento](#storage) lista os vídeos de
   todos os seus takes e pode remover muitos de uma vez, ou só os planos deles.
 

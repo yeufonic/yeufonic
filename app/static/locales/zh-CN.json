@@ -4814,5 +4814,6 @@
  "The video and its shots are deleted for good. The others stay.": "视频及其镜头将被永久删除。其他的会保留。",
  "Looking at the singer's pictures": "正在查看歌手的图片",
  "None of the singer's pictures shows their face from the front, so it had to be made up. Add one that does.": "歌手的图片中没有一张从正面展示面部，因此只能凭空生成。请添加一张正面的图片。",
- "Drawing another close-up from your pictures": "正在根据你的图片绘制另一张特写"
+ "Drawing another close-up from your pictures": "正在根据你的图片绘制另一张特写",
+ "Write \"the singer\" in the words to have your singer in this shot.": "在文字中用英文写上“the singer”，此镜头中就会出现你的歌手。"
 }

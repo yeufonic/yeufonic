@@ -1534,3 +1534,51 @@ def test_another_of_the_takes_videos_is_found_for_a_mastered_copy(client, take, 
                           files={"audio_file": ("a.wav", tone(Path(take["audio_path"]).with_suffix(".wav"), 3).read_bytes())})
         assert got.status_code == 200, got.text
     assert [a[0] for a in asked] == [kept / "video.mp4", clip / "video.mp4"] and asked[1][1] == 12.0
+
+
+def test_a_scene_that_names_the_singer_is_drawn_from_their_picture(client, engine, take, monkeypatch):
+    """Any look, and the words as people write them: from words alone the singer was a stranger."""
+    drawn, sent, upload = [], [], jobs._upload
+
+    async def draw(tag, words, refs, **_):
+        drawn.append((tag, words, len(refs)))
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(jobs, "_upload", lambda path, name, *a, **k: sent.append((path, name)) or upload(path, name, *a, **k))
+    pic = [f"u:{artwork.add_to_pool(artwork.png_bytes(np.full((64, 64, 4), 90 + n, dtype=np.uint8)), name='p', take_id=take['id'])}" for n in range(3)]
+    run(client, take, settings=settings(ltx_singer=pic[0], ltx_singer_angles=[pic[1]], ltx_singer_photos=[pic[1]]))
+    plan = animation.load_parts_plan(take["id"], "square-full")["parts"]
+    scene = next(i for i, p in enumerate(plan) if p["camera"] != "singer" and p["new"])
+    files = [animation.resolve_picture_spec(take["id"], p) for p in pic]
+
+    def again(words, index=scene, **more):
+        drawn.clear()
+        sent.clear()
+        run(client, take, "shot", name="square-full", index=index, prompt=words, **more)
+        return [x for x in drawn if x[0].startswith("still-")], [path for path, name in sent if "-star" in name]
+
+    (still,), used = again("Close-up of the female singer's hands on a brass rail")
+    assert still[2] == 2 and set(used) == set(files[:2]) and "the woman's hands" in still[1] and "one and the same person" in still[1]
+    (still,), used = again("A gull on a brass rail")
+    assert still[2] == 0 and not used
+    # one that carries on from the shot before gets a picture of its own to be in
+    held = next((i for i, p in enumerate(plan) if p["camera"] != "singer" and not p["new"]), None)
+    assert held is not None
+    (still,), used = again("The singer looks out over the water", index=held)
+    assert still[2] == 2 and animation.load_parts_plan(take["id"], "square-full")["parts"][held]["new"]
+    # whoever sings the rest of the video now is the singer of its scenes as well
+    singing = [i for i, p in enumerate(plan) if p["camera"] == "singer"]
+    run(client, take, "shots", name="square-full", changes=[{"index": i, "singer": pic[2]} for i in singing])
+    state = animation.load_parts_plan(take["id"], "square-full")
+    (still,), used = again("The singer walks along the quay")
+    assert used[-1:] == [animation.parts_dir(take["id"], "square-full") / state["singers"][pic[2]][0]] and still[2] == 1
+
+
+@pytest.mark.parametrize("said, means", [
+    ("Close-up of the singer", "the person"), ("a shot of the female singer", "the woman"), ("male vocalist at the bar", "the man"),
+    ("the lead singer's hat", "the person"), ("the backing singer", None), ("two singers", None), ("a singer", None)])
+def test_how_a_scene_names_the_singer(said, means):
+    assert bool(treatments.SINGER_RE.search(said)) == bool(means)
+    assert (means or said) in treatments.in_person(said, "")

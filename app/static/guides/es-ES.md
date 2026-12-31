@@ -1602,6 +1602,7 @@ consentimiento](#copyright-and-consent).
 - **Las escenas no van con la canción.** Vuelve a **Historia** y cambia allí las palabras, o pulsa **Escribir otra**.
 - **Aparece alguien que no es tu cantante.** Pasa menos si una de las fotos muestra bien la cara de frente. Vuelve a
   hacer el plano, o pon a la persona correcta con **Cambiar el cantante**.
+  En una escena, escribe "the singer" (en inglés) en sus palabras para que salga tu cantante.
 - **Los vídeos ocupan mucho.** Cada vídeo terminado se conserva hasta que lo eliminas. [Almacenamiento](#storage)
   enumera los vídeos de todas tus tomas y puede quitar muchos a la vez, o solo sus planos.
 

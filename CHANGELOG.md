@@ -44,6 +44,7 @@ cannot creep back in.
 - **Up to ten photos of the singer.** Add several photos of the same person and the video uses all of them, so the singer looks right from more sides. With a photo that faces the camera, fewer pictures of the singer have to be drawn first.
 - **Choosing the singer shows this take's pictures first.** Guided mixed in recent ones from other takes. **All portraits** now shows those, under the name of their take, as in the Storyboard.
 - **Fewer strangers in place of the singer.** Shots could show somebody else when a photo did not show the face clearly, in the dark scenes of a concert, or in a reflection.
+- **A scene that mentions the singer shows your singer.** Words such as "the singer" or "the female singer" gave a different person each time with most looks. The scene is now drawn from your singer's own picture, also when you change its words after the video is made.
 - **The Live look is filmed in twelve different ways,** so that one concert video does not follow the same pattern as the next.
 - **Guided no longer stops at an empty Story step** after a look at the Storyboard in **Full control**.
 - **A sung take without a score is no longer filmed as an instrumental.** Its scenes showed only places.

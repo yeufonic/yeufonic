@@ -997,6 +997,35 @@ class Film:
                                 check=True, capture_output=True, timeout=60)
         return await jobs._upload(half, f"ltx-{self.job['id']}-person{n}.png")
 
+    def _main_singer(self, film: str) -> Path:
+        """The picture of the main singer that a scene is drawn from.  In a drawn world, how they were drawn into it: from
+        the photo they came out another drawing each time.  Dressed for the look, from there as well: their own picture
+        has their own clothes."""
+        dressed = animation.STYLIZED_RE.search(film) or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")
+        return animation.singer_angle_pictures(self.take_id, self.settings)[0] if dressed and animation.placed_singer(self.settings) \
+            else animation.singer_picture(self.take_id, self.settings)
+
+    def _singer_named(self, said: str, film: str) -> Path | None:
+        """A picture of the singer a scene's words name ("the singer", "the female singer"), for a look that does not make
+        them its main person: from words alone it was a stranger, a man in one scene and a woman in the next.  Whoever sings
+        the rest of the video, the one with that voice where there are two; None where nobody is known to look like them."""
+        named = treatments.SINGER_RE.search(said)
+        if not named or self.settings["ltx_cutaways"] == "all":
+            return None
+        main, second = self.settings["ltx_singer"], self.settings["ltx_singer_2"]
+        singing = Counter(p.get("singer") or "" for p in self.plan if p["camera"] == "singer" and p.get("singer") != animation.TOGETHER)
+        spec = singing.most_common(1)[0][0] if singing and not second else ""
+        if second:
+            voice = animation.voices_in(self.take.get("lyrics"), self.take.get("style"))[1]
+            spec = second if voice and treatments.voice_named(named) == voice else main
+        if drawn := animation.cast_picture(self.dir, self.state, {"singer": spec}):
+            return drawn
+        if spec and spec != main and not animation.picture_missing(self.take_id, spec):
+            return animation.resolve_picture_spec(self.take_id, spec)
+        if self.has_singer or not animation.cover_shows_nobody(self.take_id):
+            return self._main_singer(film)
+        return next(iter(self._singer_frames()), None)
+
     async def _draw_stills(self, want: list[int], world: dict[str, str]) -> None:
         job, drawn, painter = self.job, 0, still_painter()
         log.info("Video of take %s: drawing %d scene stills with %s", self.take_id, len(want), painter)
@@ -1004,16 +1033,9 @@ class Film:
         w, h = STILL_SIZES.get(self.format, (1024, 1024))
         film = _film_look(self.settings, world)
         skin = REAL_SKIN if _realistic(self.settings, world) else ""
-        models, drawn_film = bool((treatments.get(self.settings.get("ltx_treatment")) or {}).get("models")), animation.STYLIZED_RE.search(film)
-        star = None
-        if _stars(self.settings) and artwork.flux2_ref_ready():
-            # in a drawn world, from how they were drawn into it: from the photo they came out another drawing each time.
-            # Dressed for the look, from there as well: their own picture has their own clothes
-            star = animation.singer_angle_pictures(self.take_id, self.settings)[0] if (drawn_film or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")) and animation.placed_singer(self.settings) \
-                else animation.singer_picture(self.take_id, self.settings)
-        # the other pictures picked of them, where it is their own that the scenes are drawn from
-        own = star and star == animation.singer_picture(self.take_id, self.settings)
-        more = [p for p in animation.singer_photo_files(self.take_id, self.settings) if p != star][:REFS_AT_ONCE - 1] if own else []
+        models = bool((treatments.get(self.settings.get("ltx_treatment")) or {}).get("models"))
+        stars, by_picture = _stars(self.settings), artwork.flux2_ref_ready()
+        star = self._main_singer(film) if stars and by_picture else None
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
         for n, i in enumerate(want):
@@ -1022,7 +1044,13 @@ class Film:
             _tell(job, f"Drawing scene {scene} of {total}", n / total)
             part = self.plan[i]
             said = (part.get("shot_text") or part.get("prompt") or "").strip()
-            what = self._in_person(said, world)
+            face = star if stars else self._singer_named(said, film) if by_picture else None
+            if not (face and face.is_file() and treatments.SINGER_RE.search(said)):
+                face = None
+            # the other pictures picked of them, where it is their own that the scene is drawn from
+            more = [p for p in animation.singer_photo_files(self.take_id, self.settings) if p != face][:REFS_AT_ONCE - 1] \
+                if face and face == animation.singer_picture(self.take_id, self.settings) else []
+            what = treatments.in_person(said, world["looks"]) if stars or face else said
             # words typed for this one shot win over who the storyline lets into the scenes
             who = "people" if part.get("custom_prompt") and world["who"] == "place" and animation.PEOPLE_RE.search(what) \
                 else world["who"]
@@ -1039,13 +1067,14 @@ class Film:
                         likeness[key] = await self._likeness(people, shown, world["place"], film)
                     refs = [likeness[key]]
                     same = SAME_PEOPLE if len(shown) > 1 else SAME_PERSON.format(who=shown[0][0].upper() + shown[0][1:])
-                if star and star.is_file() and re.search(r"\bthe singer\b", said, re.I):
-                    who_is = self._in_person("The singer", world)
+                if face:
+                    who_is = treatments.in_person(treatments.SINGER_RE.search(said).group(0), world["looks"])
+                    who_is = who_is[0].upper() + who_is[1:]
                     same = SAME_BOTH.format(who=who_is, other=shown[0]) if shown else SAME_PERSON.format(who=who_is)
                     if more and not shown:
                         same = SAME_SINGER.format(n=len(more) + 1) + same.replace("in the reference image", "in the reference images")
                         refs = [await jobs._upload(p, f"ltx-{job['id']}-star{n}.png") for n, p in enumerate(more, 1)]
-                    refs = [await jobs._upload(star, f"ltx-{job['id']}-star.png"), *refs]
+                    refs = [await jobs._upload(face, f"ltx-{job['id']}-star.png"), *refs]
                 # told of pores where people are only dark shapes, it put a stranger's face in front of the crowd
                 if (same or animation.PEOPLE_RE.search(what)) and not treatments.UNLIT_RE.search(what):
                     same += skin
@@ -1709,6 +1738,9 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             part["seed"] = random.randint(1, 2 ** 31 - 1000)
             part.pop("opened", None)
             if text:
+                if part["camera"] != "singer" and not part.get("new", True) and treatments.SINGER_RE.search(text):
+                    _open_afresh(part)      # on a picture with the singer in it: the last shot's end may not have them
+                    part["picture"] = "none"
                 was = str(part.get("shot_text") or "") if part.get("custom_prompt") else ""
                 _reword(film, part, text)
                 _carry_words(film, c["group"], text, was)
