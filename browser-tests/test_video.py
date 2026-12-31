@@ -1,6 +1,8 @@
 """Video both ways: Save offers a video of the song with its picture once the take has one, and a video dropped in as
 a cover's recording comes in as its sound."""
+import http.server
 import subprocess
+import threading
 
 import pytest
 
@@ -62,3 +64,74 @@ def test_a_video_dropped_in_for_a_cover_comes_in_as_its_sound(page, app_server, 
     source_id = page.evaluate("() => document.getElementById('source-select').value")
     source = next(s for s in api(app_server, "/api/sources") if s["id"] == source_id)
     assert abs(source["duration"] - 6.0) < 0.3
+
+
+@pytest.fixture
+def growing(app_server, tmp_path):
+    """A take's sound sent as one still being made is: a FLAC with no length, which cannot be moved about in."""
+    def serve(take_id):
+        song = tmp_path / "early.flac"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{app_server['url']}/api/takes/{take_id}/audio", str(song)], check=True)
+
+        class Sound(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/flac")
+                self.end_headers()
+                try:
+                    self.wfile.write(song.read_bytes())
+                except OSError:
+                    pass                      # the player changed over
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sound)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"http://127.0.0.1:{server.server_address[1]}/early"
+    servers = []
+    yield serve
+    for server in servers:
+        server.shutdown()
+
+
+def test_a_clip_plays_its_part_of_a_song_first_heard_while_it_was_made(page, app_server, tmp_path, growing):
+    """The player still holds the recording that grew, which it cannot move about in; a clip has it change to the take."""
+    made = make_song(page, app_server, style="slow folk, fingerpicked guitar")
+    assert made["duration"] > 11, made["duration"]
+    clip = tmp_path / "clip.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=128x72:r=24:d=2", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", str(clip)], check=True)
+    page.route("**/clip.mp4", lambda route: route.fulfill(path=str(clip), content_type="video/mp4"))
+    heard = growing(made["id"])
+    page.route("**/early", lambda route: route.continue_(url=heard))
+    page.evaluate("(id) => { Early.play(takeById(id)); }", made["id"])
+    page.wait_for_function("() => document.getElementById('audio').currentTime > 0.3")
+    page.wait_for_function("(id) => !Early.making(id)", arg=made["id"])
+    assert page.evaluate("() => /early$/.test(document.getElementById('audio').src)")
+    page.evaluate("""(id) => {
+      document.getElementById('audio').pause();
+      const v = document.createElement('video'); v.id = 'a-clip'; v.src = '/clip.mp4'; document.body.appendChild(v);
+      window.clipSong = songVideo(v, { take: () => takeById(id), begins: () => 8, ends: () => 10, shown: () => true, over: () => clipSong.goto(0) });
+      clipSong.start(0);
+    }""", made["id"])
+    page.wait_for_function("() => { const v = document.getElementById('a-clip'); return !v.paused && v.currentTime > 0.4; }", timeout=5000)      # sooner than the song would get there by itself
+    at = page.evaluate("() => [document.getElementById('audio').currentTime, document.getElementById('a-clip').currentTime]")
+    assert abs(at[0] - 8 - at[1]) < 0.4, at
+    # Its own bar moves it too, and it goes round at its end.
+    page.evaluate("() => { clipSong.media.currentTime = 1.6; }")
+    page.wait_for_function("() => { const v = document.getElementById('a-clip'); return !v.paused && v.currentTime < 1 && v.currentTime > 0.1; }", timeout=5000)
+    page.evaluate("() => document.getElementById('audio').pause()")
+
+
+def test_a_loop_goes_back_to_its_start_in_a_song_first_heard_while_it_was_made(page, app_server, growing):
+    made = make_song(page, app_server, style="slow folk, brushed drums")
+    heard = growing(made["id"])
+    page.route("**/early", lambda route: route.continue_(url=heard))
+    page.evaluate("(id) => { Early.play(takeById(id)); }", made["id"])
+    page.wait_for_function("(id) => !Early.making(id) && document.getElementById('audio').currentTime > 1.6", arg=made["id"])
+    page.evaluate("() => { ABLOOP.a = 1; ABLOOP.last = 1.5; ABLOOP.b = document.getElementById('audio').currentTime + 0.4; window.loopEnd = ABLOOP.b; }")
+    page.wait_for_function("() => !/early$/.test(document.getElementById('audio').src)", timeout=5000)
+    page.wait_for_function("() => { const at = document.getElementById('audio').currentTime; return at >= 0.95 && at < window.loopEnd; }", timeout=5000)
+    page.evaluate("() => { ABLOOP.a = ABLOOP.b = null; document.getElementById('audio').pause(); }")

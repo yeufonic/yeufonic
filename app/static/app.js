@@ -18654,7 +18654,7 @@ function abLoopCheck() {
   var audio = $('audio');
   var cur = audio.currentTime || 0;
   if (ABLOOP.a !== null && ABLOOP.b !== null && ABLOOP.last < ABLOOP.b && cur >= ABLOOP.b && !audio.paused) {
-    audio.currentTime = ABLOOP.a;
+    songSeek(ABLOOP.a);
     cur = ABLOOP.a;
   }
   ABLOOP.last = cur;
@@ -23864,7 +23864,7 @@ function songVideo(video, o) {
       if (!take || take.has_audio === false) { return; }
       if (String(State.loadedId) !== String(take.id)) { s.want = { id: take.id, at: from }; s.pos = at || 0; }
       else if (at !== undefined ? Math.abs(audio.currentTime - from) > 0.3
-        : audio.currentTime < o.begins() - 0.05 || audio.currentTime >= o.ends() - 0.1) { audio.currentTime = from; s.pos = at || 0; }
+        : audio.currentTime < o.begins() - 0.05 || audio.currentTime >= o.ends() - 0.1) { songSeek(from); s.pos = at || 0; }
       playTake(take.id, take);
     },
     // Put the song in the bottom player where the video is, without playing it
@@ -23876,7 +23876,7 @@ function songVideo(video, o) {
     goto: function (at) {
       s.pos = at;
       if (s.want) { s.want.at = at + o.begins(); }
-      else if (s.active()) { audio.currentTime = at + o.begins(); }
+      else if (s.active()) { songSeek(at + o.begins()); }
       else { s.keepUp(true); }
     },
     pause: function () { if (s.active() && !audio.paused) { audio.pause(); } },
