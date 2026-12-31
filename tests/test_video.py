@@ -196,6 +196,52 @@ def test_a_scene_made_again_as_it_is_opens_on_a_new_picture(client, engine, take
     assert still.read_bytes() == was and shots(take)["behind"]
 
 
+@pytest.mark.parametrize("own_words", [False, True])
+def test_a_scenes_picture_is_drawn_again_before_the_video_is_made(client, engine, take, monkeypatch, own_words):
+    """With the same words, typed or not; and one that fails or is stopped leaves the picture there was."""
+    drawn, failing = [], []
+
+    async def gemma(owner, prompt, **_):
+        if "SHOT" in prompt:
+            return "\n".join(f"SHOT {n}: Waves number {n} against the stone harbour wall." for n in range(20))
+        return "A stone harbour under lanterns.\nverse: Boats rocking at their moorings.\nchorus: The harbour mouth opening to the sea."
+
+    async def draw(tag, words, refs, **_):
+        if failing:
+            raise RuntimeError(failing[0])
+        drawn.append(words)
+        return artwork.png_bytes(np.full((16, 16, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(video, "draw_still", draw)
+    run(client, take, "quick", who="cover", look="neon", format="square")
+    i = next(p["index"] for p in shots(take)["parts"] if p["still"] and p["camera"] != "singer")
+    folder = animation.parts_dir(take["id"], "square-full")
+    still = folder / f"p{i:03d}-kf.png"
+    if own_words:
+        run(client, take, "shot", name="square-full", index=i, prompt="A man mending nets", still_only=True)
+    text = shots(take)["parts"][i]["text"]
+    assert (text == "A man mending nets") == own_words
+    for _ in range(2):
+        was, count = still.read_bytes(), len(drawn)
+        run(client, take, "shot", name="square-full", index=i, still_only=True)
+        assert len(drawn) == count + 1 and still.read_bytes() != was and shots(take)["parts"][i]["text"] == text
+    was = still.read_bytes()
+    for reason in ("engine error: no", "cancelled"):
+        failing[:] = [reason]
+        job = client.post(f"/api/takes/{take['id']}/animation/shot", json={"name": "square-full", "index": i, "still_only": True}).json()["job"]
+        asyncio.run(jobs.run_animation(job["id"]))
+        assert still.read_bytes() == was and shots(take)["parts"][i]["text"] == text, reason
+    failing.clear()
+    assert shots(take)["prepared"] and not engine.graphs and not list(folder.glob("*.was.png"))
+    # one left with no picture by an earlier version gets one
+    still.unlink()
+    run(client, take, "shot", name="square-full", index=i, still_only=True)
+    assert still.is_file()
+
+
 def test_a_shot_that_could_not_be_made_again_is_left_as_it_was(client, engine, take):
     run(client, take, settings=settings())
     plan = animation.load_parts_plan(take["id"], "square-full")

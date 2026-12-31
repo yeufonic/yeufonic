@@ -1833,6 +1833,7 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
             runs.append({"shots": c["group"], "batch": uuid.uuid4().hex[:8], "todo": {j for j in c["group"] if film.made(j)}})
         runs[-1]["todo"].add(c["index"])
     before = {j: json.loads(json.dumps(plan[j])) for r in runs for j in r["shots"]}
+    taken: dict[Path, Path] = {}      # pictures to be drawn again, put aside until they are
     try:
         for r in runs:
             for j in r["shots"]:
@@ -1859,12 +1860,14 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 _reword(film, part, text)
                 _carry_words(film, c["group"], text, was)
             if camera or text or still_only:
-                if str(part.get("picture")).startswith("part:"):
-                    (film.dir / Path(part["picture"][5:]).name).unlink(missing_ok=True)
+                if str(part.get("picture")).startswith("part:") and (still := film.dir / Path(part["picture"][5:]).name).is_file():
+                    taken[still] = still.with_suffix(".was.png")
+                    replace_file(still, taken[still])
                 rewrite |= set(c["group"])
         await film.cast_singers()
         typed = {c["index"] for c in changes if c["text"]}
-        rewrite = {j for j in rewrite - typed if plan[j]["camera"] != "singer"}
+        # one with words of its own, and not given others, is only drawn again: nobody writes it anew
+        rewrite = {j for j in rewrite - typed if plan[j]["camera"] != "singer" and not plan[j].get("custom_prompt")}
         film.save()
         if rewrite:
             await film.direct(only=rewrite)
@@ -1878,6 +1881,10 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 draw.append(c["index"])
         if draw and artwork.flux2_ref_ready():
             await film._draw_stills(draw, _world(film.take_id, film.settings))
+        for c in changes:
+            still = film.dir / f"p{c['index']:03d}-kf.png"
+            if still in taken and not still.is_file() and not (c["text"] or c["camera"]):
+                replace_file(taken[still], still)       # it could not be drawn: the same words keep the picture they had
         film.save()
         if not still_only:
             todo = sorted(j for r in runs for j in r["todo"])
@@ -1898,11 +1905,17 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 else:
                     plan[j].clear()
                     plan[j].update(before[j])
+                    still = film.dir / f"p{j:03d}-kf.png"
+                    if taken.get(still) and taken[still].is_file():
+                        replace_file(taken[still], still)
             if not isinstance(exc, asyncio.CancelledError):
                 log.warning("Video of take %s: shot %d was not made again (%s), so it is back as it was", film.take_id,
                             r["shots"][0] + 1, exc)
         film.save()
         raise
+    finally:
+        for was in taken.values():
+            was.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------------------------------------ Guided
