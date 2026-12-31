@@ -531,7 +531,7 @@ async def expand_style(prompt: str, *, instrumental: bool = False) -> str:
 def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                       sections: list[dict[str, Any]], current: str = "", picture: str = "",
                       board: dict[str, Any] | None = None, places: list[str] | None = None, threads: list[str] | None = None,
-                      shows_singer: bool = True, voice: str = "") -> str:
+                      shows_singer: bool = True, voice: str = "", duo: bool = False) -> str:
     """What Gemma (or the external LLM) is asked for a storyline for the video model (LTX-2.5) over a take's sections:
     the scene in one line, the singer as they look, then a cue line per section saying what the story/B-roll shots
     show, in the form the Video tab reads ("chorus 1: ...", "bridge new: ...").  Pairs each sung section with its
@@ -572,7 +572,7 @@ def storyline_request(scene: str, title: str, style: str, lyrics_text: str,
                      "vehicles, weather and details from the song's world. ",
             "people": "People may appear in story and cutaway shots, faces and all, as long as they are busy doing "
                       "something with their hands or with each other (never looking at the camera, never singing). ",
-        }.get(who, "The singer or a companion may appear in some story shots, faces and all, as long as they are busy "
+        }.get(who, DUO_MAY_APPEAR if duo else "The singer or a companion may appear in some story shots, faces and all, as long as they are busy "
                    "doing something (never looking at the camera or mouthing words there). ")
         people += ("Give every scene something that happens. Never a lone figure walking away from the camera, and no "
                    "mist, empty streets or bleak weather unless the lyrics or the person's choices ask for them. ")
@@ -677,11 +677,12 @@ def tidy_singer_prompt(reply: str) -> str:
 def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: str, lyrics_text: str,
                             sections: list[dict[str, Any]], place: str = "", looks: str = "", picture: str = "",
                             stars: bool = False, places: list[str] | None = None, styles: list[str] | None = None,
-                            voice: str = "") -> str:
+                            voice: str = "", duo: bool = False) -> str:
     """The storyline of a video with a treatment: one of its plots, told through this song's words.  Answered in the
     same form as storyline_request.  `place`: where the person has set it, if they have.  `stars`: the singer is in it.
     `places`, `styles`: a few to choose from of where it could be set and how it could be drawn.  `voice`: whether a man
-    or a woman is heard, for a singer there is no picture of."""
+    or a woman is heard, for a singer there is no picture of.  `duo`: a woman and a man sing, and the story is theirs."""
+    duo = duo and stars
     heard = {"male": "a man", "female": "a woman"}.get(voice, "") if not (picture or looks) else ""
     first = f"First line: the place, its light and {treatment.get('colours') or 'its three main colours'}, in one sentence of at most 25 words, with no people in it"
     if styles:
@@ -721,7 +722,8 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
            f"Second line: 'Singer: ' then the singer in one sentence: {heard}, grown up, and their face, hair, build and clothes, as suits these words.\n"
            if heard else "Second line: Singer: none\n")
         + ("Next line: 'On stage: yes' if the attached picture shows the singer on a stage or performing, else 'On stage: no'.\n" if asks_stage else "")
-        + (treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
+        + ("Third line: People: none\n" if duo else
+           treatment["people"] if treatment.get("people") and (stars or treatment.get("models")) else
            "Third line: 'People: ' then the one other person who matters in the story: what they are called, then their hair and one "
            "plain piece of clothing with its colour (such as 'People: the woman with short grey hair in a yellow raincoat'), grown up. "
            "Where the singer is alone in it, 'People: none'.\n" if stars else
@@ -731,7 +733,10 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
         +         "Then one line for each section in order: its name exactly as listed, a colon, then 20 to 40 words in the present "
         "tense saying what happens there. In every section something happens that moves the plot on, "
         "not only a mood or more dancing, and it comes to an end in the last. "
-        + ("The main person of the story is the singer, who is always called 'the singer', and never said to look like anything. The other "
+        + ("The story is about the song's two singers, a woman and a man, who are always called 'the female singer' and 'the male singer', never only "
+           "'the singer', and never said to look like anything. Some sections have one of them, some the other and some the two together, as the words "
+           "sung there suggest. Nobody else matters in it. " if duo else
+           "The main person of the story is the singer, who is always called 'the singer', and never said to look like anything. The other "
            "person is called by the same two or three words every time. " if stars else
            f"The two main {'characters' if treatment.get('models') else 'people'} are called by the same two or three words "
            f"every time (such as 'the {'fox' if treatment.get('models') else 'woman'}'), and their clothes are not said again. ") + "Nobody sings or looks at the camera. No written words or signs. "
@@ -740,14 +745,17 @@ def treatment_story_request(treatment: dict[str, Any], plots: list[str], title: 
 
 
 # A song in another language had its story written in that, which the checks on who is in a scene cannot read
+TWO_SINGERS = ("The two main people: the female singer and the male singer. Some shots show one of them, some the other and some the two "
+               "together. There is nobody else in the story.")
 IN_ENGLISH = "Write all of it in English, whatever language the song is in."
 
 
 def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, shots: list[dict[str, Any]],
                             story: list[tuple[str, str]], prior: list[str] | None = None, people: str = "",
-                            stars: bool = False) -> str:
+                            stars: bool = False, duo: bool = False) -> str:
     """The scenes of a video with a treatment.  Each is told what kind of shot to be, since left to itself an LLM writes
     every video the same few; some are to picture the words sung there.  Answered as shot_director_request is."""
+    duo = duo and stars
     lines = []
     for sh in shots:
         n, sec = int(sh["index"]), sh.get("section_cue") or "scene"
@@ -766,6 +774,7 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         f"You are {treatment['director']}, writing the shot list of a music video for an AI video model.",
         f"Song title: {title}" if title else "",
         f"The place: {place}",
+        TWO_SINGERS if duo else
         "The main person: the singer. " + (f"The other person: {people}" if people else "There is nobody else in the story.") if stars else
         f"The two main people: {people}" if people else "",
         f"How it feels: {treatment['energy']}",
@@ -778,9 +787,11 @@ def treatment_shots_request(treatment: dict[str, Any], place: str, title: str, s
         "2. Start with the framing. Then who or what is seen, doing one simple thing already under way, in which corner of the "
         "place, in what light and colour. End with one small camera move: never one that pulls back or shows more than the shot began with.\n"
         "3. Each shot is drawn by somebody who has read nothing else. "
-        + ("Call the main person 'the singer' every time, and say nothing of their looks or clothes, which are known. Say what the "
+        + ("Call the two 'the female singer' and 'the male singer' every time, never only 'the singer', and say nothing of their looks or clothes, "
+           "which are known. Write " if duo else
+           "Call the main person 'the singer' every time, and say nothing of their looks or clothes, which are known. Say what the "
            "other person looks like and wears every time, " if stars else "Say what the people look like and wear every time, ")
-        + ("in exactly the words above" if people else "in the story's own words") + ", and never write 'they', 'the couple', 'the same' or 'again'.\n"
+        + ("everything else plainly" if duo else "in exactly the words above" if people else "in the story's own words") + ", and never write 'they', 'the couple', 'the same' or 'again'.\n"
         "4. One or two people in a shot, never more. Others are only silhouettes or out of focus behind. No lifting, tumbling, jostling, spinning each other, "
         "fighting, piles of people or many hands. Arms stay close to the body or hold something, never waved, raised or flung out. "
         "A close-up of a hand shows one hand of one person, its sleeve in the picture, doing one plain thing: never hands joined, "
@@ -957,9 +968,14 @@ def parse_director_cuts(reply: str, sung_indices: set[int], section_of: dict[int
     return out
 
 
+DUO_MAY_APPEAR = ("The song's two singers may appear in some shots, one of them or the two together, faces and all, as long as they are busy doing "
+                  "something. They are always called 'the female singer' and 'the male singer', never only 'the singer', and nothing is said of "
+                  "their looks. They never look at the camera and never sing. ")
+
+
 def shot_director_request(style_world: str, title: str, style: str, shots: list[dict[str, Any]],
                           who: str = "place", looks: str = "",
-                          prior_context: list[str] | None = None) -> str:
+                          prior_context: list[str] | None = None, duo: bool = False) -> str:
     """Ask Gemma (or the external LLM) to expand repeated section cutaways and multi-shot instrumental stretches into
     unique, non-repeating cinematic shot descriptions unified under the shared `style_world` film look."""
     people = {
@@ -967,7 +983,7 @@ def shot_director_request(style_world: str, title: str, style: str, shots: list[
                  "machinery, weather and light.",
         "people": "People may appear in any shot, faces and all, as long as they are busy doing something with their "
                   "hands or with each other. They never look at the camera and never sing.",
-    }.get(who, ((f"The singer ({looks.strip()[:160]})" if looks and looks.strip() else "The singer")
+    }.get(who, DUO_MAY_APPEAR if duo else ((f"The singer ({looks.strip()[:160]})" if looks and looks.strip() else "The singer")
                 + " or a companion may appear in some shots, faces and all, as long as they are busy doing something. "
                   "They never look at the camera and never sing."))
     lines = []

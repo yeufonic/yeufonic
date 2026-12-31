@@ -1531,6 +1531,7 @@ sur le bouton de cette étape.
   l’outil d’image de votre choix, puis ajoutez-la avec **+** comme une photo.
 - **Deux chanteurs :** quand les paroles marquent des lignes avec `[male vocal]` et `[female vocal]`, l’étape demande
   qui chante lesquelles. Les lignes marquées `[both vocals]` les montrent tous les deux ensemble.
+  Dans une scène, écrivez *le chanteur*, *la chanteuse* ou *les deux chanteurs* pour choisir qui s’y trouve.
 
 ### Choisir un look {#choosing-a-look}
 

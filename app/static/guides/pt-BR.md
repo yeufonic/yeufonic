@@ -1518,6 +1518,7 @@ Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até vo
   ferramenta de imagem que quiser e adicione-a com **+** como foto.
 - **Dois cantores:** quando a letra marca linhas com `[male vocal]` e `[female vocal]`, o passo pergunta quem canta
   cada uma. Linhas marcadas com `[both vocals]` mostram os dois juntos.
+  Em uma cena, escreva *o cantor*, *a cantora* ou *os dois cantores* para escolher quem aparece.
 
 ### Escolher um visual {#choosing-a-look}
 

@@ -1668,3 +1668,72 @@ def test_the_story_and_scenes_are_asked_for_in_english():
     assert llm.IN_ENGLISH in llm.storyline_request("", "x", "", "Тихая ночь", cue)
     assert llm.IN_ENGLISH in llm.shot_director_request("a harbour", "x", "", shot)
     assert llm.IN_ENGLISH in llm.treatment_shots_request(treatments.get("party"), "a harbour", "x", shot, [])
+
+
+@pytest.mark.parametrize("said, voices_, means", [
+    ("The male singer on the quay", ["male"], "The man on the quay"), ("The singer looks up", ["female"], "The woman looks up"),
+    ("Both singers on the quay", ["female", "male"], "the woman and the man on the quay"),
+    ("The two singers' hands", ["female", "male"], "the woman's and the man's hands"),
+    ("The male singer hands a letter to the female singer", ["male", "female"], "The man hands a letter to the woman"),
+    ("the female and the male singer dance", ["female", "male"], "the woman and the man dance"),
+    ("A crowd in the rain", [], "A crowd in the rain"), ("Two backing singers", [], "Two backing singers")])
+def test_which_of_two_singers_a_scene_names(said, voices_, means):
+    assert treatments.singers_named(said, ("female", "male")) == voices_
+    assert treatments.in_person(said, "", ("female", "male")) == means
+
+
+@pytest.mark.parametrize("look", ["", "story", "party"])
+def test_a_scene_has_whichever_of_the_two_singers_its_words_name(client, engine, duet, monkeypatch, look):
+    drawn, sent, asked, upload = [], [], [], jobs._upload
+
+    async def draw(tag, words, refs, **_):
+        drawn.append((tag, words, len(refs)))
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    async def gemma(owner, prompt, **_):
+        asked.append(prompt)
+        return ""
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(artwork, "gemma_ready", lambda: True)
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(jobs, "_upload", lambda path, name, *a, **k: sent.append((path, name)) or upload(path, name, *a, **k))
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
+    board = {"perf": "move", "place": "A harbour at night", "who": "people" if look == "party" else "singer", "looks": "a man with red hair"}
+    run(client, duet, settings=settings(ltx_singer=man, ltx_singer_2=woman, ltx_treatment=look, ltx_board=board, ltx_auto_shots=True))
+    # who writes the scenes knows of the two, where the singer may be in them
+    scenes = [a for a in asked if "SHOT" in a]
+    assert scenes and all(("the female singer" in a and "the male singer" in a) == (look != "party") for a in scenes)
+    if look == "story":
+        kinds = " ".join(re.findall(r"^- SHOT .*$", " \n".join(scenes), re.M))
+        assert not re.search(r"\bthe singer\b|the other person", kinds)
+    plan = animation.load_parts_plan(duet["id"], "square-full")["parts"]
+    scene = next(i for i, p in enumerate(plan) if p["camera"] != "singer" and p["new"])
+    folder = animation.parts_dir(duet["id"], "square-full")
+
+    def again(words):
+        drawn.clear()
+        sent.clear()
+        run(client, duet, "shot", name="square-full", index=scene, prompt=words)
+        (still,) = [x for x in drawn if x[0].startswith("still-")]
+        cast = animation.load_parts_plan(duet["id"], "square-full")["singers"]
+        who = {folder / n: "woman" for n in cast[woman]} | {folder / n: "man" for n in cast.get(man, [])}
+        return still[1], [who.get(path, "man") for path, name in sent if "-star" in name]
+
+    words, used = again("The female singer reads a letter by the window, in the warm light of one lamp")
+    assert used == ["woman"] and "The woman is the person in the reference image" in words and "red hair" not in words
+    words, used = again("The male singer reads a letter by the window, in the warm light of one lamp")
+    assert used == ["man"] and "The man is the person in the reference image" in words
+    words, used = again("Both singers dance slowly in an empty room, in the warm light of one lamp")
+    assert used == ["man", "woman"] and "The man is the person in the first reference image and the woman is the person in the second" in words
+
+
+def test_the_story_of_a_duet_is_about_the_two_of_them():
+    cue = [{"cue": "verse 1", "start": 0, "end": 9, "sung": True, "words": "one", "part": "v"}]
+    treatment = treatments.get("story")
+    for duo in (False, True):
+        for ask in (llm.treatment_story_request(treatment, ["A plot."], "x", "one", cue, stars=True, duo=duo),
+                    llm.storyline_request("", "x", "", "one", cue, duo=duo)):
+            assert ("'the female singer' and 'the male singer'" in ask) == duo
+    assert "two singers" in language.english_request(["x"], True) and "two singers" not in language.english_request(["x"])

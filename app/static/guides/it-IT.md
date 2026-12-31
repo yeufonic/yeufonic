@@ -1522,6 +1522,7 @@ pulsante di quel passo.
   strumento che preferisci, poi aggiungila con **+** come foto.
 - **Due cantanti:** quando il testo segna le righe con `[male vocal]` e `[female vocal]`, il passo chiede chi canta
   quali. Le righe segnate `[both vocals]` li mostrano insieme.
+  In una scena, scrivi *il cantante*, *la cantante* o *entrambi i cantanti* per scegliere chi c'è.
 
 ### Scegliere un look {#choosing-a-look}
 

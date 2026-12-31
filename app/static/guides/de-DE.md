@@ -1528,6 +1528,7 @@ dieses Schritts drückst.
   Bildprogramm deiner Wahl und füge es mit **+** als Foto hinzu.
 - **Zwei Sänger:** Sind im Text Zeilen mit `[male vocal]` und `[female vocal]` markiert, fragt der Schritt, wer welche
   singt. Zeilen mit `[both vocals]` zeigen die beiden zusammen.
+  In einer Szene bestimmst du mit *der Sänger*, *die Sängerin* oder *beide Sänger*, wer darin ist.
 
 ### Einen Look wählen {#choosing-a-look}
 

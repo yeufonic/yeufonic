@@ -1697,6 +1697,7 @@ To go back a step, click its name at the top. Going back changes nothing until y
   tool you like, then add it with **+** as a photo.
 - **Two singers:** when the lyrics mark lines with `[male vocal]` and `[female vocal]`, the step asks who sings each.
   Lines marked `[both vocals]` show the two of them together.
+  In a scene, say *the male singer*, *the female singer* or *both singers* to choose who is in it.
 
 ### Choosing a look
 

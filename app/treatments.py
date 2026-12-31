@@ -440,7 +440,7 @@ def steady(text: str) -> str:
 
 # Somebody against the light, with nothing of their face or skin to be seen.
 UNLIT_RE = re.compile(r"\b(?:silhouettes?|dark (?:shapes?|outlines?))\b", re.I)
-SINGER_UNLIT_RE = re.compile(r"\bthe singer\b(,?)(?= (?:(?:as|in|is|becomes) )?(?:an? )?(?:silhouettes?|dark (?:shape|outline))\b)", re.I)
+SINGER_UNLIT_RE = re.compile(r"\bthe (?:female |male )?singer\b(,?)(?= (?:(?:as|in|is|becomes) )?(?:an? )?(?:silhouettes?|dark (?:shape|outline))\b)", re.I)
 
 
 def turned_away(text: str) -> str:
@@ -465,12 +465,30 @@ PERSON_RE = re.compile(r"\b(woman|man|girl|boy|lady|gentleman|android|robot|cybo
 SINGER_RE = re.compile(r"\b(?:(the|our) (?:(?:young|lead|main|solo) )?(?:(female|male) )?(?:lead )?(?:singer|vocalist)|(female|male) (?:lead )?(?:singer|vocalist))\b", re.I)
 
 
-def in_person(text: str, looks: str) -> str:
+# Two singers at once: "both singers", "the two singers", "the female and male singers"
+BOTH_RE = re.compile(r"\b(?:both(?: of)?(?: the)?(?: two)?|(?:the|our)(?: two)?(?: lead)?) (?:singers|vocalists)\b(')?|"
+                     r"\b(?:the )?(?:female and (?:the )?male|male and (?:the )?female) (?:singer|vocalist)s?\b(')?", re.I)
+PERSON_OF = {"female": "woman", "male": "man"}
+
+
+def in_person(text: str, looks: str, duo: tuple[str, ...] = ()) -> str:
     """A scene's words for the picture and video models, with "the singer" as who they are to look at: called a singer,
-    somebody at a workbench is given a microphone, or starts to sing."""
+    somebody at a workbench is given a microphone, or starts to sing.  `duo`: the main singer's voice and the other's,
+    in a video with two."""
     said = PERSON_RE.search(looks or "")
-    who = said.group(1).lower() if said else "person"
-    return SINGER_RE.sub(lambda m: f"{m.group(1) or 'the'} " + {"female": "woman", "male": "man"}.get(voice_named(m), who), text)
+    who = PERSON_OF[duo[0]] if duo else said.group(1).lower() if said else "person"
+    if duo:
+        text = BOTH_RE.sub(lambda m: " and ".join(f"the {PERSON_OF[v]}" + ("'s" if m.group(1) or m.group(2) else "") for v in duo), text)
+    return SINGER_RE.sub(lambda m: f"{m.group(1) or 'the'} " + PERSON_OF.get(voice_named(m), who), text)
+
+
+def singers_named(text: str, duo: tuple[str, ...] = ()) -> list[str]:
+    """Whose pictures a scene is drawn from, by voice in the order they are named: "" for the one singer there is."""
+    if not duo:
+        return [""] if SINGER_RE.search(text) else []
+    if BOTH_RE.search(text):
+        return list(duo)
+    return list(dict.fromkeys(voice_named(m) or duo[0] for m in SINGER_RE.finditer(text)))
 
 
 def voice_named(m: re.Match) -> str:

@@ -32,8 +32,9 @@ def foreign(text: str) -> bool:
     return sum(w in _OTHERS for w in words) > sum(w in _ENGLISH for w in words)
 
 
-def english_request(texts: list[str]) -> str:
-    """What an LLM is asked, to have these in English."""
+def english_request(texts: list[str], two: bool = False) -> str:
+    """What an LLM is asked, to have these in English.  `two`: the song has a man and a woman singing, so which of them is
+    meant matters."""
     return "\n".join([
         "Translate these descriptions for a music video into plain English, for a picture model.",
         "",
@@ -42,7 +43,9 @@ def english_request(texts: list[str]) -> str:
         "Rules:",
         "- One line for each, with its number, in the same order, and nothing else.",
         "- Say exactly what it says. Add nothing and leave nothing out.",
-        "- The person who sings the song is 'the singer', or 'the female singer' or 'the male singer' where the word says which.",
+        "- The song has two singers, a woman and a man. Never write only 'the singer': where the word for the singer is feminine write "
+        "'the female singer', and where it is masculine write 'the male singer'. The two of them together are 'both singers'." if two else
+        "- The person who sings the song is always called 'the singer'.",
         "- Anything in quotation marks stays in them exactly as it is, in its own language.",
     ])
 

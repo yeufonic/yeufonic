@@ -1526,6 +1526,7 @@ drukt.
   in een beeldprogramma naar keuze en voeg hem met **+** toe als foto.
 - **Twee zangers:** als regels in de tekst zijn gemarkeerd met `[male vocal]` en `[female vocal]`, vraagt de stap wie
   welke zingt. Regels met `[both vocals]` tonen de twee samen.
+  Schrijf bij een scène *de zanger*, *de zangeres* of *beide zangers* om te kiezen wie erin is.
 
 ### Een look kiezen {#choosing-a-look}
 
