@@ -8156,13 +8156,13 @@ function showHearError(message) {
   paintAudition();
 }
 
-async function useHeardLyrics(text) {
+async function useHeardLyrics(text, message) {
   var box = $('lyrics');
   // Another recording's words, as the app put them in, go without asking.
   if (box.value.trim() && !sameWords(box.value, text) && !sameWords(box.value, recordingWords())) {
     if (!await confirmModal({
       title: t('Replace lyrics'),
-      message: t('Replace the lyrics in the box with the words heard in the recording?'),
+      message: message || t('Replace the lyrics in the box with the words heard in the recording?'),
       confirmText: t('Replace'),
       danger: true
     })) { return; }
@@ -8267,7 +8267,25 @@ async function hearLyrics() {
   // first try's words in place, and they should still come back first.
   var state = await api('/api/sources/' + source.id + '/lyrics');
   var busy = state.state === 'queued' || state.state === 'running';
-  if (state.lyrics && !busy) {
+  if (state.own && !busy) {
+    // Made from a take, whose words are known: they come back whatever was heard since, and listening is second best.
+    if (!sameWords(state.lyrics, state.own)) {
+      await api('/api/sources/' + source.id + '/lyrics/own', { method: 'POST' });
+      loadSources();
+    }
+    await useHeardLyrics(state.own, t('Replace the words in the box with the words of {name}?', { name: '\u201c' + source.title + '\u201d' }));
+    if (!await confirmModal({
+      title: t('Extract lyrics again'),
+      message: t('This recording was made from a take, so its exact words are known. Listen with {method} instead? It can mishear them.',
+        { method: hearMethodNow() }),
+      confirmText: t('Listen instead'),
+      cancelText: t('Keep the exact words'),
+      danger: false
+    })) {
+      statusLine(t('These are the words the take was made with.'), 'good');
+      return;
+    }
+  } else if (state.lyrics && !busy) {
     await useHeardLyrics(state.lyrics);
     var before = state.method ? ' ' + t('(heard by {method})', { method: state.method }) : '';
     if (!await confirmModal({

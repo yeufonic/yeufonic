@@ -246,3 +246,34 @@ def test_the_expand_window_has_the_style_menu(page, app_server, recording):
     song = wait_take(app_server, answer.value.json()["take_id"])
     assert song["kind"] == "cover" and "Yacht Rock" in song["style"]
     assert song["seed"] == 4242 and song["normalise"] and song["max_duration"] >= 60
+
+
+def test_a_recording_made_from_a_take_gets_the_takes_own_words_back(page, app_server, recording):
+    """Extracting wrote Whisper's hearing over the exact words, and pressing it again only brought the hearing back."""
+    load_recording(page, app_server, recording)
+    page.click("#transcribe")
+    page.wait_for_function("() => /score/.test(document.getElementById('source-picker-label').textContent)", timeout=60000)
+    exact = "[Verse]\nLanterns over water"
+    before = take_ids(page)
+    page.fill("#style", "acoustic folk, warm vocal")
+    page.fill("#lyrics", exact)
+    page.click("#create-cover")
+    take_id = new_take_id(page, before)
+    wait_take(app_server, take_id)
+
+    made = page.evaluate("async (id) => await api('/api/sources/from-take/' + id, { method: 'POST' })", take_id)
+    open_new(page, "Cover")
+    page.evaluate("""async (id) => { await loadSources(); const s = document.getElementById('source-select');
+        s.value = id; s.dispatchEvent(new Event('change')); }""", made["id"])
+    page.click("#source-lyrics")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    assert "exact words are known" in page.locator("#confirm-message").inner_text()
+    page.click("#confirm-ok")
+    page.wait_for_function("() => document.getElementById('lyrics').value.includes('harbour wall')", timeout=60000)
+
+    page.click("#source-lyrics")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    assert page.input_value("#lyrics") == exact
+    page.click("#confirm-cancel")
+    state = api(app_server, f"/api/sources/{made['id']}/lyrics")
+    assert state["lyrics"] == exact and state["state"] == "done"

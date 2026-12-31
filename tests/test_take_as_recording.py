@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from app import config
+from app.db import execute
 from conftest import make_take, tone
 
 SCORE = "X:1\nT:Test\nM:4/4\nL:1/8\nQ:1/4=100\nK:C\n% verse\nV:Vocal\nCDEF GABc|\n"
@@ -56,3 +57,26 @@ def test_a_take_with_no_score_is_left_to_transcribe(client):
 def test_a_take_with_no_audio_is_refused(client):
     take = make_take(status="planned")
     assert client.post(f"/api/sources/from-take/{take['id']}").status_code == 400
+
+
+def test_the_takes_own_words_come_back_after_others_were_heard(client):
+    """Extracting put Whisper's hearing over the exact words, with no way back to them."""
+    take, _ = _take()
+    made = client.post(f"/api/sources/from-take/{take['id']}").json()
+    execute("UPDATE sources SET lyrics = '[verse]\nlah lah', lyrics_method = 'Whisper' WHERE id = ?", (made["id"],))
+    state = client.get(f"/api/sources/{made['id']}/lyrics").json()
+    assert state["lyrics"] == "[verse]\nlah lah" and state["own"] == "[verse]\nla la la"
+    back = client.post(f"/api/sources/{made['id']}/lyrics/own")
+    assert back.status_code == 200, back.text
+    state = client.get(f"/api/sources/{made['id']}/lyrics").json()
+    assert (state["lyrics"], state["method"]) == ("[verse]\nla la la", "the take it was made from")
+    execute("UPDATE sources SET lyrics_state = 'running' WHERE id = ?", (made["id"],))
+    assert client.post(f"/api/sources/{made['id']}/lyrics/own").status_code == 409
+
+
+def test_a_recording_with_no_words_of_its_own_has_none_to_put_back(client):
+    take, _ = _take(kind="instrumental")
+    made = client.post(f"/api/sources/from-take/{take['id']}").json()
+    assert client.get(f"/api/sources/{made['id']}/lyrics").json()["own"] is None
+    assert client.post(f"/api/sources/{made['id']}/lyrics/own").status_code == 400
+    assert client.post("/api/sources/nothere/lyrics/own").status_code == 404

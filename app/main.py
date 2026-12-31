@@ -2702,6 +2702,21 @@ async def source_from_corpus(song_id: str) -> dict:
 
 
 # ------------------------------------------------------ a take as a recording
+FROM_ITS_TAKE = "the take it was made from"      # sources.lyrics_method, for words nobody had to hear
+
+
+def _words_of_take(take: dict | None) -> str:
+    """A song's or a cover's words; an instrumental keeps only section tags where a song keeps its lyrics."""
+    return (take.get("lyrics") or "").strip() if take and take.get("kind") != "instrumental" else ""
+
+
+def _own_words(source: dict) -> str:
+    """The words the take a recording was made from was made with.  Empty for any other recording, or with the take gone."""
+    if not source.get("take_id"):
+        return ""
+    return _words_of_take(one("SELECT kind, lyrics FROM takes WHERE id = ?", (source["take_id"],)))
+
+
 @app.post("/api/sources/from-take/{take_id}")
 async def source_from_take(take_id: str) -> dict:
     """Make a take a recording, to cover or play as an instrumental: its audio as it plays, linked in rather than
@@ -2735,8 +2750,7 @@ async def source_from_take(take_id: str) -> dict:
     clicktrack.copy_beats_cache(playing, dest)
     forced_align.copy_sync_cache(playing, dest)
     abc = "" if take.get("mode") == NO_SCORE else (take.get("abc") or "")
-    # A song's or a cover's words; an instrumental keeps only section tags where a song keeps its lyrics.
-    words = (take.get("lyrics") or "").strip() if take.get("kind") != "instrumental" else ""
+    words = _words_of_take(take)
     now = time.time()
     record = {
         "id": uuid.uuid4().hex[:12], "title": title, "filename": f"{title}{dest.suffix}",
@@ -2744,7 +2758,7 @@ async def source_from_take(take_id: str) -> dict:
         "duration": take.get("duration") or await asyncio.to_thread(audio_duration, dest),
         "abc": abc or None, "abc_updated_at": now if abc else None, "transcribe_state": "done" if abc else "none",
         "lyrics": words or None, "lyrics_state": "done" if words else "none",
-        "lyrics_method": "the take it was made from" if words else None,
+        "lyrics_method": FROM_ITS_TAKE if words else None,
         "origin": "take", "take_id": take_id,
     }
     execute(
@@ -9833,6 +9847,23 @@ async def source_lyrics(source_id: str) -> dict:
     return {"state": "queued", "progress": 0.0}
 
 
+@app.post("/api/sources/{source_id}/lyrics/own")
+def source_own_lyrics(source_id: str) -> dict:
+    """Give a recording made from a take that take's own words again, in place of any heard in it since."""
+    source = one("SELECT * FROM sources WHERE id = ?", (source_id,))
+    if not source:
+        raise HTTPException(404, "no such recording")
+    words = _own_words(source)
+    if not words:
+        raise HTTPException(400, "This recording was not made from a take whose words are known.")
+    if source["lyrics_state"] in ("queued", "running"):
+        raise HTTPException(409, "The words are being extracted. Stop that first.")
+    execute("UPDATE sources SET lyrics = ?, lyrics_state = 'done', lyrics_error = NULL, lyrics_stage = NULL,"
+            " lyrics_method = ?, lyrics_match = NULL WHERE id = ?", (words, FROM_ITS_TAKE, source_id))
+    log.info("Lyrics for '%s': the words of the take it was made from, put back", source.get("title") or source_id)
+    return source_lyrics_state(source_id)
+
+
 @app.get("/api/sources/{source_id}/lyrics")
 def source_lyrics_state(source_id: str) -> dict:
     """What the job is doing, and the words once it has them."""
@@ -9856,6 +9887,8 @@ def source_lyrics_state(source_id: str) -> dict:
         "error": source["lyrics_error"],
         "lyrics": source["lyrics"],
         "last_used": last_used["lyrics"] if last_used else None,
+        # Exact, where anything heard is a guess: the words of the take this recording was made from.
+        "own": _own_words(source) or None,
         # Whisper, or the external LLM timed by Whisper, or Whisper with the reason
         # the LLM was not used.  None for lyrics heard before this was recorded.
         "method": source["lyrics_method"],
