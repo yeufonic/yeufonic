@@ -142,3 +142,68 @@ def test_a_cap_typed_for_a_cover_stops_it_there(page, app_server, recording, typ
     made = wait_take(app_server, new_take_id(page, before))
     assert made["cap_typed"] == int(kept)
     assert made["max_duration"] == 60 if kept else made["max_duration"] >= 115
+
+
+def test_what_was_changed_in_the_roll_is_what_is_sung(page, app_server, recording):
+    """One note moved by the keys, one deleted by a right-click and another brought back by Undo: the cover has that score."""
+    with_score(page, app_server, recording)
+    page.click("#song-roll")
+    settled(page)
+    notes = sorted(page.evaluate(NOTES), key=lambda n: n[3])
+    at = lambda note: page.locator(f'.roll-note[data-note-id="{note[0]}"]')
+    at(notes[0]).click(position={"x": 3, "y": 4})
+    page.keyboard.press("Shift+ArrowUp")
+    at(notes[1]).click(button="right", position={"x": 3, "y": 4})
+    at(notes[2]).click(button="right", position={"x": 3, "y": 4})
+    page.keyboard.press("Control+z")
+    page.click("#score-close")
+    page.fill("#style", "acoustic folk, warm vocal")
+    page.fill("#lyrics", "[Verse]\nLanterns over water")
+    before = take_ids(page)
+    page.click("#create-cover")
+    made = wait_take(app_server, new_take_id(page, before))
+    sung = page.evaluate("abc => { PianoRoll.loadAbc(abc); return PianoRoll.model.notes.map(n => [n.startTick, n.pitch]); }", made["abc"])
+    wanted = [[notes[0][3], notes[0][2] + 1]] + [[n[3], n[2]] for n in notes[2:]]
+    assert sorted(sung) == wanted
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_the_seed_tick_decides_the_seed_an_opened_take_is_rendered_with(page, app_server, keep):
+    song = make_song(page, app_server)
+    page.evaluate("() => localStorage.setItem('yeufonic_keep_seed', '0')")
+    another(page, "Song")
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); document.querySelector('#seed').closest('details').open = true; }", song["id"])
+    if keep:
+        page.click("#seed-fixed")
+    assert page.locator("#seed-fixed").is_checked() is keep
+    before = take_ids(page)
+    page.click("#foot-render")
+    made = wait_take(app_server, new_take_id(page, before))
+    assert (made["seed"] == song["seed"]) is keep and made["abc"] == song["abc"]
+
+
+def test_a_cap_typed_for_a_take_made_again_is_kept(page, app_server):
+    """From the editor, from Variations and from Try more, on a song whose own cap nobody typed."""
+    song = make_song(page, app_server)
+    assert song["cap_typed"] == 0
+    another(page, "Song")
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); }", song["id"])
+    assert page.evaluate("() => planLength(document.getElementById('abc').value).seconds") > 10
+    page.fill("#max-duration", "10")
+    before = take_ids(page)
+    page.click("#foot-render")
+    made = wait_take(app_server, new_take_id(page, before))
+    assert (made["max_duration"], made["cap_typed"]) == (10, 1)
+
+    another(page, "Song")
+    for opened, box, go, path in (("openVariations", "#variations-cap", "#variations-go", "variations"), ("openTries", "#tries-cap", "#tries-go", "tries")):
+        page.evaluate("([open, id]) => window[open](takeById(id))", [opened, song["id"]])
+        if path == "variations":
+            page.evaluate("() => document.querySelectorAll('#variations-list input').forEach((b, i) => { b.checked = i === 0; b.dispatchEvent(new Event('change', { bubbles: true })); })")
+        else:
+            page.fill("#tries-count", "1")
+        page.fill(box, "12")
+        with page.expect_response(f"**/api/takes/{song['id']}/{path}") as answer:
+            page.click(go)
+        again = wait_take(app_server, answer.value.json()["created"][0]["id"])
+        assert (again["max_duration"], again["cap_typed"]) == (12, 1), path
