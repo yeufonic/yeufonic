@@ -503,6 +503,98 @@
     }).join('') + '</div>';
   }
 
+  /* What a singer is like, set once under their picture and told to every scene they are in (singer_details.py).  A list
+     for each thing, with the person's own words as its last choice.  What is kept is the English the models are told. */
+  var DETAILS = [
+    ['hair', t('Hair'), [['a shaved head', t('Shaved head')], ['very short hair', t('Very short')], ['short hair', t('Short')], ['short curly hair', t('Short and curly')],
+      ['shoulder-length hair', t('Shoulder-length')], ['long straight hair', t('Long and straight')], ['long wavy hair', t('Long and wavy')],
+      ['long curly hair', t('Long and curly')], ['hair tied back in a ponytail', t('Ponytail')], ['braids', t('Braids')], ['dreadlocks', t('Dreadlocks')], ['an afro', t('Afro')]]],
+    ['beard', t('Facial hair'), [['clean-shaven', t('Clean-shaven')], ['light stubble', t('Stubble')], ['a moustache', t('Moustache')], ['a goatee', t('Goatee')],
+      ['a short beard', t('Short beard')], ['a full beard', t('Full beard')]]],
+    ['glasses', t('Glasses'), [['no glasses', t('None')], ['glasses', t('Glasses')], ['sunglasses', t('Sunglasses')]]],
+    ['clothes', t('Clothes'), [['a plain T-shirt and jeans', t('T-shirt and jeans')], ['a shirt', t('Shirt')], ['a denim jacket', t('Denim jacket')],
+      ['a leather jacket', t('Leather jacket')], ['a hoodie', t('Hoodie')], ['a knitted jumper', t('Jumper')], ['a long coat', t('Long coat')],
+      ['a dark suit', t('Suit')], ['a dress', t('Dress')]]]
+  ];
+
+  function detailsOf(s, spec, uploads) {
+    var here = (s.ltx_details || {})[spec || 'cover'];
+    return here || ((uploads || []).filter(function (u) { return 'u:' + u.id === spec; })[0] || {}).details || {};
+  }
+
+  function detailsSay(d) {
+    return DETAILS.map(function (x) {
+      return d[x[0]] ? (x[0] === 'glasses' && d.glasses === 'no glasses' ? t('No glasses') : (x[2].filter(function (o) { return o[0] === d[x[0]]; })[0] || [0, d[x[0]]])[1]) : '';
+    }).concat(d.more || '').filter(Boolean).join(' · ');
+  }
+
+  // `o`: { s: the settings, spec, uploads, open: whether it is unfolded, look: Gemma can look at the picture, looking }
+  function detailsHtml(o) {
+    var d = detailsOf(o.s, o.spec, o.uploads);
+    if (!A.data || !(A.data.defaults || {}).ltx_details) { return ''; }      // an app not started again yet
+    return '<details class="anim-advanced singer-details" data-details="' + esc(o.spec || 'cover') + '"' + (o.open ? ' open' : '') + '><summary>' + esc(t('Details')) +
+      ' <span class="singer-details-say">' + esc(detailsSay(d)) + '</span></summary>' +
+      DETAILS.map(function (x) {
+        var v = d[x[0]] || '', own = Boolean(v) && !x[2].some(function (c) { return c[0] === v; });
+        return '<div class="singer-detail"><label><span>' + esc(x[1]) + '</span><select data-detail="' + x[0] + '">' +
+          [['', t('As in the picture')]].concat(x[2], [['*', t('Custom…')]]).map(function (c) {
+            return '<option value="' + esc(c[0]) + '"' + (c[0] === (own ? '*' : v) ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
+          }).join('') + '</select></label>' +
+          '<input type="text" class="sb-line' + (own ? '' : ' hidden') + '" maxlength="120" data-detail-own="' + x[0] + '" aria-label="' + esc(x[1]) + '" value="' + (own ? esc(v) : '') + '"></div>';
+      }).join('') +
+      '<div class="singer-detail"><label><span>' + esc(t('Anything else')) + '</span><input type="text" class="sb-line" maxlength="120" data-detail-own="more" placeholder="' +
+        esc(t('A scar, tattoos, a hat')) + '" value="' + esc(d.more || '') + '"></label></div>' +
+      (o.look ? '<div class="anim-story-row"><button type="button" class="ghost small" data-detail-look' + (o.looking ? ' disabled' : '') + ' title="' +
+        esc(t('Gemma looks at the picture and fills in what is not set')) + '">' + esc(o.looking ? t('Looking…') : t('Fill in from the picture')) + '</button></div>' : '') + '</details>';
+  }
+
+  // `on`: { set(spec, details), look(spec), opened(spec, open) }
+  function wireDetails(root, on) {
+    root.querySelectorAll('[data-details]').forEach(function (box) {
+      var spec = box.dataset.details;
+      function read() {
+        var d = {};
+        box.querySelectorAll('[data-detail]').forEach(function (sel) { if (sel.value && sel.value !== '*') { d[sel.dataset.detail] = sel.value; } });
+        box.querySelectorAll('[data-detail-own]').forEach(function (el) { if (!el.classList.contains('hidden') && el.value.trim()) { d[el.dataset.detailOwn] = el.value.trim(); } });
+        box.querySelector('.singer-details-say').textContent = detailsSay(d);
+        on.set(spec, d);
+      }
+      box.addEventListener('toggle', function () { on.opened(spec, box.open); });
+      box.querySelectorAll('[data-detail]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          var own = box.querySelector('[data-detail-own="' + sel.dataset.detail + '"]');
+          own.classList.toggle('hidden', sel.value !== '*');
+          if (sel.value === '*') { own.focus(); }
+          read();
+        });
+      });
+      box.querySelectorAll('[data-detail-own]').forEach(function (el) { el.addEventListener('input', read); });
+      var look = box.querySelector('[data-detail-look]');
+      if (look) { look.addEventListener('click', function () { on.look(spec); }); }
+    });
+  }
+
+  // Gemma's answers go only where nothing was set
+  function lookAtSinger(spec) {
+    return runTask(base() + '/singer-details', { singer: spec === 'cover' ? '' : spec }).then(function (r) { return r.details || {}; });
+  }
+
+  function setDetails(s, spec, d) { s.ltx_details = Object.assign({}, s.ltx_details); s.ltx_details[spec] = d; }
+
+  function guidedDetails(spec) {
+    return detailsHtml({ s: A.settings, spec: spec, uploads: A.data.uploads, open: A.detailsOpen === (spec || 'cover'), look: A.data.ltx_enhancer, looking: Boolean(A.looking) });
+  }
+
+  function keepDetails(spec, d) {
+    var s = A.settings;
+    setDetails(s, spec, d);
+    if (spec === (s.ltx_singer || 'cover') && !s.ltx_treatment && (s.ltx_singer_angles || []).length) {      // drawn of them as they were
+      s.ltx_singer_angles = ownPhotos(s);
+      s.ltx_angles_for = '';
+    }
+    edited(false);
+  }
+
   function renderSinger() { return singers().map(renderOneSinger).join(''); }
 
   function renderOneSinger(q, n) {
@@ -545,6 +637,8 @@
     } else if (q.who === 'cover' && d.cover_empty) {
       html += '<p class="art-hint">' + esc(t('Nobody is on this cover, so the singer is made up.')) + '</p>';
     }
+    if (q.who === 'picture' && q.singer) { html += guidedDetails(q.singer); }
+    else if (q.who === 'cover' && !d.cover_empty) { html += guidedDetails(''); }
     if (n && !marked()) {
       html += '<p class="art-hint">' + esc(t('Each line goes to the voice heard in it.')) + '</p>';
     } else if (n) {
@@ -1261,6 +1355,21 @@
   }
 
   function wireQuick(body) {
+    wireDetails(body, {
+      set: keepDetails,
+      opened: function (spec, open) { if (open) { A.detailsOpen = spec; } else if (A.detailsOpen === spec) { A.detailsOpen = ''; } },
+      look: function (spec) {
+        var takeId = A.takeId;
+        if (A.looking) { return; }
+        A.looking = true;
+        A.error = '';
+        repaint();
+        lookAtSinger(spec).then(function (seen) {
+          if (A.takeId === takeId) { keepDetails(spec, Object.assign({}, seen, detailsOf(A.settings, spec, A.data.uploads))); }
+        }).catch(function (err) { if (A.takeId === takeId) { A.error = tr(err.message); } })
+          .then(function () { A.looking = false; if (A.takeId === takeId) { repaint(); } });
+      }
+    });
     body.querySelectorAll('[data-pic-scope]').forEach(function (b) {
       b.addEventListener('click', function () {
         hideZoom();
@@ -2389,6 +2498,8 @@
     return api('/api/takes/' + encodeURIComponent(takeId)).then(function (take) { return Boolean(take.video); })
       .catch(function () { return false; });
   }
+
+  window.SingerDetails = { html: detailsHtml, wire: wireDetails, of: detailsOf, set: setDetails, look: lookAtSinger };
 
   window.ArtAnimate = {
     renderTab: renderTab,

@@ -175,3 +175,62 @@ def test_a_second_singer_can_be_added_before_the_first_is_chosen(page, app_serve
     assert following.is_enabled()
     following.click()
     page.locator("[data-quick-look]").first.wait_for()
+
+
+def test_a_singers_details_are_set_once_under_their_picture(page, app_server):
+    made = make_song(page, app_server, style="dream pop, hazy synths")
+    art = app_server["data"] / "art"
+    art.mkdir(exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=teal:s=256x256", "-frames:v", "1",
+                    str(art / f"{made['id']}.png")], check=True)
+    pic = f"/api/takes/{made['id']}/art.png"
+    one, two = "u:0123456789abcdef", "u:fedcba9876543210"
+    uploads = [{"id": x[2:], "kind": "portrait", "take_id": made["id"], "url": pic, "thumb": pic, "details": d}
+               for x, d in ((one, {}), (two, {"glasses": "glasses"}))]
+
+    def give(route):
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "ltx": True, "voices": ["male", ""], "add_singer": True, "cover_empty": True,
+                                          "can_draw_portrait": True, "is_instrumental": False, "ltx_enhancer": True, "uploads": uploads})
+
+    page.route(re.compile(r"/api/takes/[^/]+/animation(\?.*)?$"), give)
+    page.route("**/animation/singer-details", lambda route: route.fulfill(json={"details": {"hair": "short dark hair", "beard": "a full beard"}}))
+    page.evaluate("() => loadTakes()")
+    page.evaluate("(id) => openTakeAnimate(id)", made["id"])
+    page.locator('[data-anim-seg="quick_who"] [data-v="picture"]').click()
+    assert page.locator("[data-details]").count() == 0
+    page.click(f'[data-quick-singer="{two}"]')
+    box = page.locator("[data-details]")
+    assert box.locator(".singer-details-say").inner_text() == "Glasses"           # as set in another video
+    page.click(f'[data-quick-singer="{one}"]')
+    box.locator("summary").click()
+    box.locator('[data-detail="beard"]').select_option("clean-shaven")
+    box.locator('[data-detail="clothes"]').select_option("*")
+    box.locator('[data-detail-own="clothes"]').fill("a green raincoat")
+    assert box.locator(".singer-details-say").inner_text() == "Clean-shaven · a green raincoat"
+
+    def kept():
+        return api(app_server, f"/api/takes/{made['id']}/animation")["settings"]["ltx_details"].get(one)
+
+    page.wait_for_timeout(900)
+    assert kept() == {"beard": "clean-shaven", "clothes": "a green raincoat"}
+    box.locator("[data-detail-look]").click()                                      # only what was not set
+    page.wait_for_function("() => /short dark hair/.test(document.querySelector('.singer-details-say').textContent)")
+    page.wait_for_timeout(900)
+    assert kept() == {"hair": "short dark hair", "beard": "clean-shaven", "clothes": "a green raincoat"}
+    assert box.get_attribute("open") is not None
+    page.screenshot(path="browser-tests/artifacts/details-guided.png")
+    page.locator('[data-anim-act="go-look"]').click()
+    page.locator('[data-anim-mode="full"]').click()
+    page.locator("[data-anim-board]").click()
+    page.locator("#storyboard-modal [data-details]").wait_for()
+    side = page.locator("#storyboard-modal [data-details]")
+    assert side.locator(".singer-details-say").inner_text() == "short dark hair · Clean-shaven · a green raincoat"
+    side.locator("summary").click()
+    side.locator('[data-detail="beard"]').select_option("")
+    page.screenshot(path="browser-tests/artifacts/details-storyboard.png")
+    page.wait_for_timeout(900)
+    assert kept() == {"hair": "short dark hair", "clothes": "a green raincoat"}

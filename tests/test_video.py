@@ -1790,6 +1790,85 @@ def test_a_scene_has_whichever_of_the_two_singers_its_words_name(client, engine,
     assert used == ["man", "woman"] and "The man is the person in the first reference image and the woman is the person in the second" in words
 
 
+def test_what_is_set_about_the_singers_is_told_wherever_they_are_drawn(client, engine, duet, monkeypatch):
+    drawn, shot, encode = [], [], animation.ltx_graph
+
+    async def draw(tag, words, refs, **_):
+        drawn.append((tag, words))
+        return artwork.png_bytes(np.full((40, 40, 4), 10 + len(drawn), dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    monkeypatch.setattr(animation, "ltx_graph", lambda image, audio, prompt, *a, **k: shot.append(prompt) or encode(image, audio, prompt, *a, **k))
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
+    board = {"perf": "move", "place": "A harbour at night", "who": "singer"}
+    given = settings(ltx_singer=man, ltx_singer_2=woman, ltx_treatment="story", ltx_board=board,
+                     ltx_details={man: {"beard": "clean-shaven", "clothes": "a dark suit"}, woman: {"glasses": "glasses"}, "../x": {"hair": "x"}})
+    saved = client.put(f"/api/takes/{duet['id']}/animation/settings", json=given).json()["settings"]
+    assert set(saved["ltx_details"]) == {man, woman}
+    run(client, duet, settings=given)
+    hers = [w for t, w in drawn if t.startswith("ang-") and "That person wears glasses." in w]
+    assert hers and "dark suit" not in " ".join(hers)
+    drawn.clear()
+    asyncio.run(video.draw_angles({"id": "x", "span": (0, 1)}, duet["id"], man))
+    assert len(drawn) == 3 and all("but dressed in a dark suit" in w and "That person is clean-shaven and is dressed in a dark suit." in w for _, w in drawn)
+    plan = animation.load_parts_plan(duet["id"], "square-full")["parts"]
+    scene = next(i for i, p in enumerate(plan) if p["camera"] != "singer" and p["new"])
+
+    def again(words, **change):
+        drawn.clear()
+        shot.clear()
+        if change:
+            client.put(f"/api/takes/{duet['id']}/animation/settings", json={**given, **change})
+        run(client, duet, "shot", name="square-full", index=scene, prompt=words)
+        return next(w for t, w in drawn if t.startswith("still-")), next(p for p in shot if words.split()[-1].strip(".") in p)
+
+    still, clip = again("The male singer reads a letter by the window, in the warm light of one lamp")
+    for words in (still, clip):
+        assert "is clean-shaven and is dressed in a dark suit." in words and "glasses" not in words
+    assert "the same face, hair and build, but clean-shaven, in a new" in still
+    still, clip = again("Both singers dance slowly in an empty room, in the warm light of one lamp")
+    for words in (still, clip):
+        assert "is clean-shaven and is dressed in a dark suit." in words and "wears glasses." in words
+    assert "the same face, hair, build and clothes" in still          # hers are as in her picture
+    assert "The man is the person in the first reference image, but clean-shaven, and the woman is the person in the second, each" in still
+    # a scene's own words stand, and a change counts for what is drawn next
+    still, clip = again("The bearded male singer reads a letter by the window, in the warm light of one lamp")
+    assert "clean-shaven" not in still + clip and "dark suit" in still and "dark suit" in clip
+    still, clip = again("The male singer reads a book by the window, in the warm light of one lamp", ltx_details={man: {"beard": "a moustache"}})
+    assert "has a moustache." in still and "has a moustache." in clip and "clean-shaven" not in still + clip
+    assert client.get(f"/api/takes/{duet['id']}/animation").json()["parts"]["square-full"]["stale"]
+    # kept with the picture, for another video
+    assert artwork.pool_details(man[2:]) == {"beard": "a moustache"} and artwork.pool_details(woman[2:]) == {"glasses": "glasses"}
+    assert animation.details_of(animation.clean_settings({}), man) == {"beard": "a moustache"}
+
+
+def test_the_angles_are_drawn_again_for_what_was_set_since(client):
+    ref = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 90, dtype=np.uint8)), "p", kind="portrait")
+    was = animation.clean_settings({"ltx_singer": ref, "ltx_treatment": "story", "ltx_singer_angles": ["u:deadbeef01234567"]})
+    was["ltx_angles_for"] = animation.angles_for(was)
+    now = {**was, "ltx_details": {ref: {"beard": "clean-shaven"}}}
+    assert animation.angles_for(now) != was["ltx_angles_for"] and animation.placed_singer(now)
+    assert animation.angles_for({**was, "ltx_details": {ref: {}}}) == was["ltx_angles_for"]
+
+
+@pytest.mark.parametrize("sex, face, glasses, found", [
+    ("MAN", "CLEAN-SHAVEN", "NO GLASSES", {"hair": "short dark hair", "beard": "clean-shaven"}),
+    ("Man.", "SHORT BEARD", "GLASSES", {"hair": "short dark hair", "beard": "a short beard", "glasses": "glasses"}),
+    ("WOMAN", "CLEAN-SHAVEN", "SUNGLASSES", {"hair": "short dark hair", "glasses": "sunglasses"})])
+def test_gemma_says_what_a_singer_is_like(client, take, monkeypatch, sex, face, glasses, found):
+    async def gemma(owner, prompt, **_):
+        return {video.LOOK_SEX: sex, video.LOOK_BEARD: face, video.LOOK_GLASSES: glasses, video.LOOK_HAIR: '"Short dark hair."'}[prompt]
+
+    async def nothing(*a, **k):
+        return None
+
+    monkeypatch.setattr(jobs, "gemma_text", gemma)
+    monkeypatch.setattr(jobs.ENGINE, "free", nothing)
+    job = {"id": "x", "span": (0, 1)}
+    assert asyncio.run(video.look_at_singer(job, take["id"], ""))["details"] == found
+
+
 def test_the_story_of_a_duet_is_about_the_two_of_them():
     cue = [{"cue": "verse 1", "start": 0, "end": 9, "sung": True, "words": "one", "part": "v"}]
     treatment = treatments.get("story")

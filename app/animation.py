@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import aligner, artwork, clicktrack, config, dynamics, forced_align, treatments, voices
+from . import aligner, artwork, clicktrack, config, dynamics, forced_align, singer_details, treatments, voices
 from .db import get_setting
 from .winfiles import move_folder, replace_file
 
@@ -33,6 +33,7 @@ CLIP_SECONDS = (15, 30, 60)
 
 SINGER_VIEWS = ("front", "side", "far")
 MAX_PHOTOS = 9      # of the singer, beside the main one
+MAX_DETAILS = 24    # singers of a take with something set about them
 MAX_ANGLES = MAX_PHOTOS + 3     # those, and the ones drawn from them
 
 DEFAULTS: dict[str, Any] = {
@@ -84,6 +85,9 @@ DEFAULTS: dict[str, Any] = {
     # How the singer is seen in their own pictures, by picture: "front", near and facing the camera, or "side" or "far",
     # which their shots do not start from (video.look_at_photos).
     "ltx_singer_views": {},
+    # What was set about a singer, by their picture ("cover" for the cover): {"u:<id>": {"beard": "clean-shaven", ...}}
+    # (singer_details.py).  A picture with nothing here has what was last set for it in any video (details_of).
+    "ltx_details": {},
     # The singer's picture ("cover" for the cover) where the story found them on a stage in it, for a look that is set on
     # one: they stay there, and are not drawn into another place.
     "ltx_on_stage": "",
@@ -210,6 +214,8 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
     out["ltx_told_two"] = raw.get("ltx_told_two") is True
     views = raw.get("ltx_singer_views") if isinstance(raw.get("ltx_singer_views"), dict) else {}
     out["ltx_singer_views"] = {k: v for k, v in views.items() if v in SINGER_VIEWS and (k == "cover" or clean_picture(k) == k)}
+    details = raw.get("ltx_details") if isinstance(raw.get("ltx_details"), dict) else {}
+    out["ltx_details"] = dict([(k, singer_details.clean(v)) for k, v in details.items() if k == "cover" or clean_picture(k) == k and k][-MAX_DETAILS:])
     out["ltx_angles_for"] = str(raw.get("ltx_angles_for") or "")[:80] if angles else ""
     out["ltx_film"] = raw.get("ltx_film") if raw.get("ltx_film") in ((treatments.get(out["ltx_treatment"]) or {}).get("films") or ()) else ""
     out["ltx_on_stage"] = clean_picture(raw.get("ltx_on_stage"), allow_cover=True)
@@ -1596,7 +1602,7 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
     follows = bool(treatment and treatment.get("follows"))
     if follows:
         drives = drives or _drives_by_name(sections, end=max(start + length, total or 0.0))
-    singer = singer_of(settings.get("ltx_prompt") or "")
+    singer = singer_details.looks(singer_of(settings.get("ltx_prompt") or ""), details_of(settings, settings.get("ltx_singer") or ""))
     perf, expr, frame = performance_of(settings.get("ltx_prompt") or "")
     who = story_shots_of(settings.get("ltx_prompt") or "")
     cutaways = settings.get("ltx_cutaways")
@@ -2121,6 +2127,19 @@ def treatment_move(settings: dict, perf: str, k: int, full: bool, drive: str = "
     return treatments.move(name, k, full, drive, settings.get("ltx_film") or "") if name and perf == LOOKS[name]["board"].get("perf") else ""
 
 
+def details_of(settings: dict, spec: str) -> dict[str, str]:
+    """What was set about the singer in this picture ("" for the cover), here or else in the last video they were in."""
+    spec = spec or "cover"
+    here = (settings.get("ltx_details") or {}).get(spec)
+    return here if here is not None else artwork.pool_details(spec[2:]) if spec.startswith("u:") else {}
+
+
+def details_now(take_id: str, settings: dict) -> dict[str, dict[str, str]]:
+    """Those of this video's singers as they are set now: a scene drawn again goes by them, whenever it was planned."""
+    now = load_settings(take_id)
+    return {spec: details_of(now, spec) for spec in (settings.get("ltx_singer") or "cover", settings.get("ltx_singer_2")) if spec}
+
+
 def own_photos(settings: dict) -> list[str]:
     """The other pictures of the singer picked by hand.  Settings saved before they had a name of their own have them
     among the angles, where the ones drawn say so."""
@@ -2158,6 +2177,8 @@ def angles_for(settings: dict) -> str:
     place = str((settings.get("ltx_board") or {}).get("place") or "")
     photos = settings.get("ltx_singer_photos") or []
     more = "+" + hashlib.sha1(" ".join(photos).encode()).hexdigest()[:6] if photos else ""
+    if details := details_of(settings, settings.get("ltx_singer") or ""):       # with the place: changed, the ones drawn are still of them
+        place += json.dumps(details, sort_keys=True)
     return f"{settings['ltx_treatment']}{'@stage' if on_stage(settings) else ''}:{settings.get('ltx_singer') or ''}{more}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
 
 
@@ -2389,7 +2410,10 @@ def _made_from(settings: dict[str, Any] | None) -> dict[str, Any]:
     """The settings a video's shots are made from: its quality (an upgrade changes it), its grain (put on when they are
     joined) and how the storyline came to be written do not make it out of date."""
     apart = {"ltx_quality", "ltx_grain", "ltx_hand", "ltx_board", "ltx_look", "ltx_told_two"}
-    return {k: v for k, v in clean_settings(settings).items() if k not in apart}
+    made = {k: v for k, v in clean_settings(settings).items() if k not in apart}
+    seen = (made["ltx_singer"] or "cover", made["ltx_singer_2"])
+    made["ltx_details"] = {k: v for k, v in made["ltx_details"].items() if v and k in seen}
+    return made
 
 
 def out_of_date(data: dict[str, Any], current: dict[str, Any]) -> dict[str, bool]:

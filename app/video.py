@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 
-from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, language, library, llm, stems, treatments, vocalharmony, voices
+from . import animation, artwork, clicktrack, config, dynamics, forced_align, jobs, language, library, llm, singer_details, stems, treatments, vocalharmony, voices
 from .db import bump_average
 from .winfiles import replace_file
 
@@ -666,7 +666,8 @@ def _world(take_id: str, settings: dict) -> dict[str, str]:
     place = place or animation.ltx_prompt(take_id, {}).split("\n")[0]
     who = animation.story_shots_of(typed) or board.get("who")
     return {"place": _plain_line(place, 360), "who": who if who in animation.STORY_WHO else "place",
-            "looks": _plain_line(board.get("looks") or animation.singer_of(typed), 220),
+            "looks": singer_details.looks(_plain_line(board.get("looks") or animation.singer_of(typed), 220),
+                                          animation.details_of(settings, settings.get("ltx_singer") or "")),
             "people": _plain_line(board.get("people") or animation.main_people_of(typed), 400)}
 
 
@@ -757,6 +758,7 @@ class Film:
         # A plan from before settings were kept in it is made with the ones there are now.
         job["settings"] = animation.clean_settings(state.get("settings") or job["settings"])
         self.settings = _in_english(job["settings"], state.get("english") or {})
+        self.settings = {**self.settings, "ltx_details": _details_in_english(animation.details_now(self.take_id, self.settings))}
         job["target_name"] = name
         self.format = state.get("format") or job["format"]
         self.vocal: Path | None = None
@@ -1061,6 +1063,28 @@ class Film:
         if gemma:
             await _free()
 
+    def _told(self, said: str) -> str:
+        """What was set about the singers a scene names, but for what the scene's own words say of them."""
+        if self.settings["ltx_cutaways"] == "all":
+            return ""
+        return " ".join(x for x in (singer_details.sentence(f"the {voice} singer" if voice else treatments.SINGER_RE.search(said).group(0).lower(),
+                                                            self._details(voice, said)) for voice in treatments.singers_named(said, self.duo)) if x)
+
+    def _details(self, voice: str, said: str = "") -> dict[str, str]:
+        """What was set about the singer with this voice, of two ("" for the one there is), but for what a scene says itself."""
+        spec = self.settings["ltx_singer"] if not voice and _stars(self.settings) else self._spec_of(voice)
+        return singer_details.unsaid(animation.details_of(self.settings, spec or self.settings["ltx_singer"]), said)
+
+    def says(self, i: int) -> str:
+        """What the video model is told for a shot: its words, and in a scene what the singers in it are like, as set now."""
+        part = self.plan[i]
+        text, said = (part.get("enhanced") or "").strip() or part["prompt"], self.words(part)
+        if part.get("camera") == "singer" or not (told := self._told(said)) or animation.STORY_PEOPLE["place"] in text:
+            return text
+        if not treatments.SINGER_RE.search(text):       # called a man or a woman there
+            told = treatments.in_person(told, _world(self.take_id, self.settings)["looks"], self.duo)
+        return f"{text} {told}"
+
     def _in_person(self, text: str, world: dict[str, str]) -> str:
         return treatments.in_person(text, world["looks"], self.duo) if _stars(self.settings) or self.duo else text
 
@@ -1094,7 +1118,7 @@ class Film:
         """The picture of the main singer that a scene is drawn from.  In a drawn world, how they were drawn into it: from
         the photo they came out another drawing each time.  Dressed for the look, from there as well: their own picture
         has their own clothes."""
-        dressed = treatments.stylized(film) or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")
+        dressed = treatments.stylized(film) or self._details("").get("clothes") or (treatments.get(self.settings.get("ltx_treatment")) or {}).get("wear")
         return animation.singer_angle_pictures(self.take_id, self.settings)[0] if dressed and animation.placed_singer(self.settings) \
             else animation.singer_picture(self.take_id, self.settings)
 
@@ -1109,13 +1133,17 @@ class Film:
                  for v in treatments.singers_named(said, duo)]
         return [(v, p) for v, p in found if p and p.is_file()]
 
-    def _picture_of(self, voice: str, film: str) -> Path | None:
-        """A picture of the singer with this voice, of two; of one, of whoever sings the rest of the video."""
+    def _spec_of(self, voice: str) -> str:
+        """Whose picture that is, "" for the main singer."""
         main, second = self.settings["ltx_singer"], self.settings["ltx_singer_2"]
         singing = Counter(p.get("singer") or "" for p in self.plan if p["camera"] == "singer" and p.get("singer") != animation.TOGETHER)
-        spec = singing.most_common(1)[0][0] if singing and not second else ""
         if voice:
-            spec = second if voice == self.duo[1] else main
+            return second if voice == self.duo[1] else main
+        return singing.most_common(1)[0][0] if singing and not second else ""
+
+    def _picture_of(self, voice: str, film: str) -> Path | None:
+        """A picture of the singer with this voice, of two; of one, of whoever sings the rest of the video."""
+        main, spec = self.settings["ltx_singer"], self._spec_of(voice)
         if drawn := animation.cast_picture(self.dir, self.state, {"singer": spec}):
             return drawn
         if spec and spec != main and not animation.picture_missing(self.take_id, spec):
@@ -1135,6 +1163,8 @@ class Film:
         stars, by_picture, duo = _stars(self.settings), artwork.flux2_ref_ready(), self.duo
         people: list[str] = treatments.main_people(world["people"]) if film else []
         likeness: dict[str, str] = {}
+        await self.know_details()
+        world = {**world, "looks": _world(self.take_id, self.settings)["looks"]}
         for n, i in enumerate(want):
             _check(job)
             scene, total = n + 1, len(want)
@@ -1146,23 +1176,26 @@ class Film:
             # the other pictures picked of them, where it is their own that the scene is drawn from
             more = [p for p in animation.singer_photo_files(self.take_id, self.settings) if p != face][:REFS_AT_ONCE - 1] \
                 if len(faces) == 1 and face == animation.singer_picture(self.take_id, self.settings) else []
-            what = treatments.in_person(said, world["looks"], duo) if stars or face else said
+            what = shows = treatments.in_person(said, world["looks"], duo) if stars or face else said
+            if told := self._told(said):
+                what = f"{shows if shows[-1] in '.!?' else shows + '.'} {treatments.in_person(told, world['looks'], duo) if stars or face else told}"
             # words typed for this one shot win over who the storyline lets into the scenes
             who = "people" if part.get("custom_prompt") and world["who"] == "place" and animation.PEOPLE_RE.search(what) \
                 else world["who"]
             try:
                 # a few typed words need the video's place added; a whole description has its own
                 ask = animation.treatment_still_prompt(what, film) \
-                    if film and not (part.get("custom_prompt") and len(what.split()) < 12) else \
+                    if film and not (part.get("custom_prompt") and len(said.split()) < 12) else \
                     animation.still_prompt(what, world["place"], who, "" if duo else world["looks"], film=film)
                 refs, same = [], ""
-                shown = treatments.seen_in(people, what) if not part.get("cartoon") and len(faces) < 2 else []
+                shown = treatments.seen_in(people, shows) if not part.get("cartoon") and len(faces) < 2 else []
                 if shown:
                     key = "; ".join(shown)
                     if key not in likeness:
                         likeness[key] = await self._likeness(people, shown, world["place"], film)
                     refs = [likeness[key]]
                     same = SAME_PEOPLE if len(shown) > 1 else SAME_PERSON.format(who=shown[0][0].upper() + shown[0][1:])
+                set_for = [*(self._details(v, said) for v, _ in faces), *([{}] if shown else [])]
                 if len(faces) > 1:
                     one, other = (f"the {treatments.PERSON_OF[v]}" for v, _ in faces)
                     same = SAME_BOTH.format(who=one[0].upper() + one[1:], other=other)
@@ -1175,6 +1208,13 @@ class Film:
                         same = SAME_SINGER.format(n=len(more) + 1) + same.replace("in the reference image", "in the reference images")
                         refs = [await jobs._upload(p, f"ltx-{job['id']}-star{n}.png") for n, p in enumerate(more, 1)]
                     refs = [await jobs._upload(face, f"ltx-{job['id']}-star.png"), *refs]
+                if len(set_for) == 1:
+                    same = singer_details.kept(same, set_for[0])
+                elif set_for:       # what is set for both is not as in either picture
+                    same = singer_details.kept(same, {k: v for k, v in set_for[0].items() if k != "beard" and all(k in d for d in set_for)})
+                    for which, d in zip(("the person in the first reference image", "the person in the second"), set_for):
+                        if of_face := singer_details.face(d):
+                            same = same.replace(which, f"{which}, but {of_face},", 1).replace(",,", ",")
                 # told of pores where people are only dark shapes, it put a stranger's face in front of the crowd
                 if (same or animation.PEOPLE_RE.search(what)) and not treatments.UNLIT_RE.search(what):
                     same += skin
@@ -1200,6 +1240,11 @@ class Film:
         if drawn < len(want):
             self.notice("Some scene pictures could not be drawn, so those shots were made from their words alone.")
         await _free()
+
+    async def know_details(self) -> None:
+        """Have what was typed about the singers in English."""
+        await _learn_details(self.job, self.take_id, self.settings["ltx_details"].values())
+        self.settings["ltx_details"] = _details_in_english(self.settings["ltx_details"])
 
     async def enhance(self, indices: list[int]) -> None:
         """Gemma rewrites the scenes' words in the video model's caption style.  Not the singer's: that wording is
@@ -1234,7 +1279,8 @@ class Film:
                 and self.vocal is None:
             self.vocal = await lead_vocal(self.take, self.staged, self.job)
         self.job["span"] = self.job["spans"]["encode"]
-        encoded = await encode_prompts(self.plan, indices, self.job["id"], self.job)
+        await self.know_details()
+        encoded = await encode_prompts([{**p, "enhanced": "", "prompt": self.says(i)} for i, p in enumerate(self.plan)], indices, self.job["id"], self.job)
         try:
             for n, i in enumerate(indices):
                 _check(self.job)
@@ -1255,7 +1301,7 @@ class Film:
         no_singer_yet = singer and part.get("new", True) and not part.get("singer") and not self.has_singer \
             and (not self._singer_frames() or (upgrade and i == self._lead_shots()[0]))
         image, tail = await self.opening(i, w, h)
-        said = (part.get("enhanced") or "").strip() or part["prompt"]
+        said = self.says(i)
         latent = self._from_draft(i) if upgrade else None
         keeps_latent = quality == "draft" and jobs.can_ltx_latent_cache()
         if latent:
@@ -1430,7 +1476,8 @@ class Film:
 
         if artwork.flux2_ref_ready():
             self.job["span"] = span or self.job["spans"]["singer"]
-            await _draw_singer(self.job, self.take_id, self.settings, srcs, self.format, keep, place=True, again=again)
+            await _draw_singer(self.job, self.take_id, self.settings, srcs, self.format, keep, place=True, again=again,
+                               who=[self.settings["ltx_singer"], self.settings["ltx_singer_2"]] if spec == animation.TOGETHER else [spec])
             await _free()
         else:
             log.warning("Video of take %s: there is no FLUX.2 klein to draw the new singer into its setting, so their "
@@ -1692,7 +1739,7 @@ def _singer_words(film: Film, part: dict, how: str = "") -> str:
                                      full, perf, animation.drive_face(film.settings, expr, drive), how)
     own = bool(part.get("singer"))       # the story's words are about the singer of the rest
     return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
-                                   "" if own else animation.singer_of(typed), int(part.get("index") or 0),
+                                   "" if own else singer_details.looks(animation.singer_of(typed), film._details("")), int(part.get("index") or 0),
                                    full, perf, animation.drive_face(film.settings, expr, drive), frame,
                                    has_portrait=own or bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings)
                                    or animation.on_stage(film.settings),
@@ -2158,22 +2205,27 @@ def forget_singer_picture(pool_id: str) -> None:
 
 async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path], fmt: str, keep: Any, told: str = "",
                        place: bool = False, one: bool = False, ways: tuple[tuple[str, str], ...] = SINGER_ANGLES,
-                       again: bool = False) -> str:
+                       again: bool = False, who: list[str] | None = None) -> str:
     """Draw a singer from their picture, a way at a time, each handed to `keep`: in a treatment's world, or with `place`
     in the world of any other video; else as in the picture, from other camera positions.  From two pictures, the two of
     them together, or with `one` the same singer seen from different sides.  `ways`: the camera positions.  Those drawn
-    before from the same pictures and words are used again, unless new ones are asked for (`again`).  Who drew them."""
+    before from the same pictures and words are used again, unless new ones are asked for (`again`).  `who`: whose pictures
+    these are, where it is not the main singer.  Who drew them."""
     w, h = STILL_SIZES.get(fmt, (1024, 1024))
     refs: list = list(srcs) if artwork.flux2_ref_ready() else []
     # already on a stage in their own picture, they stay there: the camera moves, not they
     treatment = treatments.get(settings.get("ltx_treatment")) if refs and not animation.on_stage(settings) else None
     wanted, painter, seed = ways, "", int(time.time() * 1000) % 2 ** 30
     skin = REAL_SKIN if _realistic(settings, _world(take_id, settings)) else ""
+    now = animation.load_settings(take_id)
+    set_for = [animation.details_of(now, spec) for spec in who or [settings.get("ltx_singer") or ""]]
+    await _learn_details(job, take_id, set_for)
+    set_for = list(_details_in_english(dict(enumerate(set_for))).values())
     if treatment or (place and refs):
         world = _world(take_id, settings)
         where_all, look = world["place"].rstrip("."), (treatment or {}).get("singer_look") or _film_look(settings, world)
-        dressed = treatments.wear(settings.get("ltx_treatment"), world["place"], world["looks"])
-        kept = KEPT_DRESSED.format(wear=dressed) if dressed else KEPT
+        dressed = set_for[0].get("clothes") or treatments.wear(settings.get("ltx_treatment"), world["place"], world["looks"])
+        kept = singer_details.kept(KEPT_DRESSED.format(wear=dressed) if dressed else KEPT, {**set_for[0], "clothes": ""})
         redrawn = f"{look} The person in the reference image redrawn in that style, still clearly themselves. " if treatments.stylized(look) else ""
         wanted = tuple((label, redrawn + PLACED_SINGER.format(kept=kept, framing=framing, where=where, place=where_all, look="" if redrawn else look))
                        for (label, where), framing in zip((treatment or {}).get("singer") or PLACED_ANYWHERE, PLACED_FRAMINGS))
@@ -2186,6 +2238,8 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
     elif len(refs) > 1 and one:
         wanted = tuple((label, SAME_SINGER.format(n=min(len(refs), REFS_AT_ONCE)) + how.replace("the reference image", "the reference images")
                         + " The singer faces the camera.") for label, how in wanted)
+    for d, them in zip(set_for, ("The person in the first reference image", "The person in the second reference image") if len(set_for) > 1 else ("That person",)):
+        told += f" {said}" if (said := singer_details.sentence(them, d)) else ""
     asks, key, made, ids = [f"{how} {skin}".rstrip() + told for _, how in wanted], "", [], []
     if refs:
         drawn_from = [hashlib.sha1(await asyncio.to_thread(src.read_bytes)).hexdigest() for src in srcs]
@@ -2274,6 +2328,42 @@ async def look_at_photos(job: dict, take_id: str, settings: dict, refs: list[str
             seen[ref] = (not re.search(r"KNEES|FEET", low), way.group(0).lower())
     log.info("The singer's pictures for take %s: %s", take_id, ", ".join(f"{'near' if near else 'far'} {way}" for near, way in seen.values()) or "not looked at")
     return seen
+
+
+LOOK_SEX = "Is the singer in this picture a MAN or a WOMAN? Answer with that one word."
+LOOK_BEARD = ("Look at the singer's chin, cheeks and upper lip in this picture. Which is it: CLEAN-SHAVEN, STUBBLE, MOUSTACHE, GOATEE, SHORT BEARD or "
+              "FULL BEARD? Answer with that alone.")
+LOOK_GLASSES = "Is the singer in this picture wearing NO GLASSES, GLASSES or SUNGLASSES? Answer with that alone."
+LOOK_HAIR = ("Say what the singer's hair is like in this picture, in two to five words: its length, style and colour, such as \"short curly "
+             "black hair\" or \"shaved head\". Answer with those words alone.")
+# What is answered, first one found, and what it is in the list on the page (animate.js)
+_BEARDS = (("FULL", "a full beard"), ("SHORT BEARD", "a short beard"), ("GOATEE", "a goatee"), ("MOUSTACHE", "a moustache"), ("MUSTACHE", "a moustache"),
+           ("STUBBLE", "light stubble"), ("SHAVEN", "clean-shaven"))
+
+
+async def look_at_singer(job: dict, take_id: str, spec: str) -> dict[str, Any]:
+    """What Gemma sees of a singer's hair, facial hair and glasses in their picture, asked one thing at a time.  Of a woman's
+    face nothing is said: named at all, a beard has been drawn."""
+    path = animation.resolve_picture_spec(take_id, spec) if spec else animation.cover_picture(take_id)
+    _tell(job, "Looking at the singer's pictures")
+
+    async def see(ask: str) -> str:
+        _check(job)
+        return (await jobs.gemma_text(take_id, ask, max_length=24, temperature=0.1, image=path)).strip()
+
+    found: dict[str, str] = {}
+    hair = re.sub(r"[^\w ,'-]", "", ((await see(LOOK_HAIR)).splitlines() or [""])[0]).strip(" .").lower()
+    if hair and len(hair.split()) <= 8:
+        found["hair"] = hair if re.search(r"hair|bald|head|braid|locks|afro|ponytail", hair) else f"{hair} hair"
+    if not re.search(r"\bWOMAN\b", (await see(LOOK_SEX)).upper()):
+        said = (await see(LOOK_BEARD)).upper()
+        found["beard"] = next((ours for theirs, ours in _BEARDS if theirs in said), "")
+    said = (await see(LOOK_GLASSES)).upper()
+    found["glasses"] = "sunglasses" if "SUNGLASSES" in said else "" if "NO " in said or "GLASSES" not in said else "glasses"
+    await _free()
+    found = singer_details.clean(found)
+    log.info("The singer in %s of take %s: %s", spec or "the cover", take_id, found or "nothing could be said of them")
+    return {"singer": spec, "details": found}
 
 
 def _view(near: bool, way: str) -> str:
@@ -2402,6 +2492,17 @@ async def draw_scenes(job: dict, take_id: str, sections: list[dict[str, Any]], p
     artwork.prune_pool_unused(take_id=take_id, kinds=("keyframe",), exclude={v[2:] for v in drawn.values()})
     log.info("Drew %d scene pictures for take %s with %s", len(drawn), take_id, painter)
     return {"section_pics": drawn, "painter": painter}
+
+
+_DETAILS_ENGLISH: dict[str, str] = {}      # of what was typed about the singers in another language
+
+
+async def _learn_details(job: dict, take_id: str, details: Any) -> None:
+    _DETAILS_ENGLISH.update(await _to_english(job, take_id, [v for d in details for v in d.values()], _DETAILS_ENGLISH))
+
+
+def _details_in_english(details: dict[Any, dict[str, str]]) -> dict[Any, dict[str, str]]:
+    return {spec: {k: _DETAILS_ENGLISH.get(v, v).strip(" .") for k, v in d.items()} for spec, d in details.items()}
 
 
 async def _ask(owner: str, prompt: str, **gemma: Any) -> tuple[str, str]:

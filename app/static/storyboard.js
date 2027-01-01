@@ -801,6 +801,9 @@
         esc(voiceOf(n) === 'male' ? t('Male lines') : t('Female lines')) + '</button>';
     };
     var whoBar = duet ? '<div class="sb-who-bar">' + tab(0) + tab(1) + '</div>' : '';
+    var details = function (spec) {      // what they are like, as in Guided (animate.js)
+      return !window.SingerDetails ? '' : window.SingerDetails.html({ s: s, spec: spec, uploads: allUps, open: B.detailsOpen, look: d.ltx_enhancer, looking: Boolean(B.looking) });
+    };
     var addSinger = !duet && d.add_singer && !isInst ? act('sb-two-singers', t('Add a second singer')) : '';
     var leftCard = isInst
       ? ('<div class="art-group"><div class="art-group-head sb-head-row"><span>' + esc(t('The world')) + '</span>' + scopePills + '</div>' + pics + drawBox +
@@ -811,7 +814,7 @@
           (second ? '<div class="sb-angles-bar">' + (s.ltx_singer_2 && d.add_singer !== undefined ? act('sb-swap', t('Swap voices')) : '') +
             (!marked() || s.ltx_singer_2 ? act('sb-one-singer', t('Remove')) : '') + '</div>' +
             '<p class="art-hint">' + esc(t('Click a photo for the second singer, shown on the lines they sing.')) +
-            (marked() ? '' : ' ' + esc(t('Each line goes to the voice heard in it.'))) + '</p>' :
+            (marked() ? '' : ' ' + esc(t('Each line goes to the voice heard in it.'))) + '</p>' + (s.ltx_singer_2 ? details(s.ltx_singer_2) : '') :
           (canRefDraw || angles.length > 0 || pruneLink || addSinger ? '<div class="sb-angles-bar">' + addSinger +
             (canRefDraw ? '<button type="button" class="ghost small" id="sb-gen-angles"' + (anyBusy() ? ' disabled' : '') +
               ' title="' + esc(t('The same singer closer, from the side and from further away')) + '">' +
@@ -828,7 +831,7 @@
             ? '<p class="art-hint anim-singer-tip">' +
                 esc(t('This may describe another singer picture.')) +
                 ' <button type="button" class="link" id="sb-clear-looks">' + esc(t('Clear Looks')) + '</button></p>'
-            : '')) +
+            : '') + (s.ltx_singer || !d.cover_empty ? details(s.ltx_singer) : '')) +
           pick(t('Performance'), chips('perf', PERFS, b.perf)) +
           pick(t('Expression'), chips('expr', EXPRS, b.expr)) +
           pick(t('Framing'), chips('frame', FRAMES, b.frame)) +
@@ -1048,6 +1051,21 @@
   function wire(body) {
     var s = settings(), b = B.board, isInst = isInstrumental();
     var activePresets = isInst ? INST_PRESETS : PRESETS;
+    if (window.SingerDetails) { window.SingerDetails.wire(body, {
+      set: function (spec, d) { window.SingerDetails.set(s, spec, d); changed(false); },
+      opened: function (spec, open) { B.detailsOpen = open; },
+      look: function (spec) {
+        if (B.looking) { return; }
+        B.looking = true;
+        B.error = '';
+        paint();
+        window.SingerDetails.look(spec).then(function (seen) {
+          if (settings() !== s) { return; }
+          window.SingerDetails.set(s, spec, Object.assign({}, seen, window.SingerDetails.of(s, spec, B.ctx.data.uploads)));
+          changed(false);
+        }).catch(function (err) { B.error = tr(err.message); }).then(function () { B.looking = false; if (isOpen()) { paint(); } });
+      }
+    }); }
     body.querySelectorAll('[data-sb-preset]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var pr = activePresets.filter(function (x) { return x.id === btn.dataset.sbPreset; })[0];

@@ -12761,6 +12761,13 @@ button.anim-video-name:hover::before, .anim-video.playing button.anim-video-name
 .look-noughties { background-image: radial-gradient(ellipse at 50% 100%, #e9f4ff 0 18%, transparent 60%), radial-gradient(circle at 50% 46%, transparent 0 30%, #d9ecff 31% 34%, transparent 35%), linear-gradient(180deg, #0f4fa8, #5fb2f2); }
 .anim-advanced > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .anim-advanced[open] { display: flex; flex-direction: column; gap: 6px; }
+.singer-details { margin: 8px 0; }
+.singer-details-say { font-weight: 400; }
+.singer-detail { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 4px 8px; margin-top: 6px; }
+.singer-detail label { display: contents; font-size: 12.5px; color: var(--muted); }
+.singer-detail select, .singer-detail input.sb-line { width: 100%; min-width: 0; margin: 0; padding: 5px 8px; font-size: 12.5px; }
+.singer-detail > .sb-line { grid-column: 2; }
+.singer-details .anim-story-row { margin-top: 8px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }
 .take-move.lit-video, .take-move.lit-video:hover { color: var(--accent-a); }
 

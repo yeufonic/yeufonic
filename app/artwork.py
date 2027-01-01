@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import numpy as np
 
-from . import artscene, config, llm
+from . import artscene, config, llm, singer_details
 from .db import get_setting
 from .winfiles import replace_file
 
@@ -628,6 +628,18 @@ def pool_kind(pool_id: str) -> str:
     return _infer_pool_kind(str(meta.get("name") or ""), str(meta.get("kind") or ""))
 
 
+def pool_details(pool_id: str) -> dict[str, str]:
+    """What was last set about the singer in a picture of the pool (singer_details.py)."""
+    return singer_details.clean((_read_json(pool_dir() / f"{pool_id}.json") or {}).get("details")) if pool_path(pool_id) else {}
+
+
+def set_pool_details(pool_id: str, details: dict[str, str]) -> None:
+    """Kept with the picture, for the next video the same singer is in."""
+    if pool_path(pool_id):
+        meta_p = pool_dir() / f"{pool_id}.json"
+        _atomic_write_text(meta_p, json.dumps({**(_read_json(meta_p) or {}), "details": singer_details.clean(details)}))
+
+
 def list_pool(take_titles: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """The pool pictures, newest first, enriched with take_id, take_title, kind, and in_use (backfilling legacy sidecars)."""
     out = []
@@ -658,7 +670,7 @@ def list_pool(take_titles: dict[str, str] | None = None) -> list[dict[str, Any]]
         out.append({
             "id": p.stem, "v": v, "name": name, "w": meta.get("w"), "h": meta.get("h"),
             "kind": kind, "take_id": tid, "take_title": titles.get(tid, "") if tid else "",
-            "in_use": bool(ref_tids), "used_by": ref_tids,
+            "in_use": bool(ref_tids), "used_by": ref_tids, "details": singer_details.clean(meta.get("details")),
             "url": f"/api/art/uploads/{p.stem}.png?v={v}", "thumb": f"/api/art/uploads/{p.stem}.thumb?v={v}",
         })
     return out

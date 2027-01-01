@@ -4056,7 +4056,11 @@ def take_animation_progress(take_id: str) -> dict:
 def put_animation_settings(take_id: str, body: dict[str, Any], story: bool = False) -> dict:
     """`story`: the story's pieces (ltx_board) were changed, so the text the video follows is written again from them."""
     take = _animation_take(take_id)
+    before = animation.load_settings(take_id)["ltx_details"]
     saved = animation.save_settings(take_id, video.with_story_text(take, body) if story else body)
+    for spec, details in saved["ltx_details"].items():
+        if spec.startswith("u:") and before.get(spec) != details:
+            artwork.set_pool_details(spec[2:], details)
     return {"settings": saved, "stale": animation.stale(take_id)}
 
 
@@ -4137,6 +4141,21 @@ async def animation_singer_angles(take_id: str, body: SingerAnglesIn) -> dict:
     fmt = body.format if body.format in animation.FORMATS else "square"
     return _video_task(take_id, "drawing the singer", _drawer_needed(), lambda job: video.draw_angles(
         job, take_id, body.singer, place=body.place, looks=body.looks, fmt=fmt, again=True))
+
+
+class SingerLookIn(BaseModel):
+    singer: str = ""
+
+
+@app.post("/api/takes/{take_id}/animation/singer-details")
+async def animation_singer_details(take_id: str, body: SingerLookIn) -> dict:
+    """Gemma looks at a singer's picture and says what their hair, facial hair and glasses are: a job, with them as its result."""
+    _animation_take(take_id)
+    if not artwork.gemma_ready():
+        raise HTTPException(400, "this needs Gemma (the Lyric drafts install option)")
+    if body.singer and animation.picture_missing(take_id, body.singer):
+        raise HTTPException(404, "that picture was not found")
+    return _video_task(take_id, "looking at the singer", True, lambda job: video.look_at_singer(job, take_id, body.singer))
 
 
 class KeyframesIn(BaseModel):
