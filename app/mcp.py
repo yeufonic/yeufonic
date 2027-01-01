@@ -1187,7 +1187,8 @@ async def call_tool(name: str, args: dict, api: Api, base: str = "") -> dict:
             sources = {r["id"]: r for r in await api("GET", "/api/sources")}
             seconds = (sources.get(source["id"]) or {}).get("score_seconds")
             body = {"source_id": source["id"], "style": args["style"], "lyrics": lyrics,
-                    "max_duration": float(args["max_duration"]) if args.get("max_duration") else min(900.0, float(int(seconds or 350) + 10))}
+                    "max_duration": float(args["max_duration"]) if args.get("max_duration") else min(900.0, float(int(seconds or 350) + 10)),
+                    "cap_typed": bool(args.get("max_duration"))}
             for key in ("title", "seed"):
                 if args.get(key) not in (None, ""):
                     body[key] = args[key]

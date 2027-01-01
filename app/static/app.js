@@ -9738,6 +9738,7 @@ function editorRenderSettings() {
   var data = withStyleLora({
     style: $('style').value,
     max_duration: capInBox(),
+    cap_typed: Boolean(State.capTyped),      // a cap nobody typed rises to fit the plan
     mode: $('mode').value,
     seed: pickSeed(),
     interpretation: $('interpretation').value,
@@ -12556,7 +12557,7 @@ function openVariations(take) {
     $('variations-keep-sampling').checked = false;
   }
   // Starts from the left panel's cap; a change here is for these takes only.
-  $('variations-cap').value = capInBox();
+  $('variations-cap').value = VARIATIONS.cap = capInBox();
   paintVariationsEstimate();
   $('variations-modal').classList.remove('hidden');
 }
@@ -12598,6 +12599,7 @@ async function doVariations() {
     });
     closeVariations();
     openInside(take.id);
+    cap_typed: cap !== VARIATIONS.cap || State.capTyped ? true : undefined,     // typed here or there; or the take's own
     statusLine(tn(reply.created.length, 'Queued {n} variation of {title}. They are kept inside it, and each shows there when it finishes.', 'Queued {n} variations of {title}. They are kept inside it, and each shows there when it finishes.', { title: take.title }), 'good');
     loadTakes();
   } catch (err) {
@@ -12996,7 +12998,7 @@ function openTries(take) {
   }).join('');
   document.querySelector('#tries-modes input[value="seeds"]').checked = true;
   $('tries-count').value = 4;
-  $('tries-cap').value = Math.round(take.max_duration || capInBox());
+  $('tries-cap').value = TRIES.cap = Math.round(take.max_duration || capInBox());
   $('tries-status').textContent = '';
   paintTries();
   $('tries-modal').classList.remove('hidden');
@@ -13034,7 +13036,7 @@ async function doTries() {
     return;
   }
   var planner = triesMode() === 'planner';
-  var body = { mode: planner ? 'planner' : 'seeds', max_duration: cap };
+  var body = { mode: planner ? 'planner' : 'seeds', max_duration: cap, cap_typed: cap !== TRIES.cap ? true : undefined };
   if (planner) { body.planner = triesPlannerValues(); } else { body.count = triesCount(); }
   try {
     var reply = await api('/api/takes/' + take.id + '/tries', {
@@ -13111,7 +13113,7 @@ function openLoraSteps() {
   $('steps-hint').textContent = STEP_MODES[mode].hint + (checkpointsHolder()
     ? ' ' + t('Each is a take named after its step, kept inside this take.')
     : ' ' + t('Each is a take named after its step, and the last of them holds the others inside it.'));
-  $('steps-cap').value = capInBox();
+  $('steps-cap').value = STEPS.cap = capInBox();
   $('steps-list').innerHTML = steps.map(function (s) {
     return '<label><input type="checkbox" value="' + esc(s.name) + '" data-label="' + stepLabel(s) + '" checked><strong>' +
       (s.step === null ? t('Full') : t('Step {step}', { step: s.step })) + '</strong><span class="muted">' +
@@ -13175,6 +13177,7 @@ async function runLoraSteps() {
     }
     closeLoraSteps();
     if (origin) { openInside(origin.id); }
+      if (cap !== STEPS.cap) { body.cap_typed = true; }
     statusLine(tn(queued, 'Queued {n} take, one on each checkpoint, with seed {seed}.{kept}', 'Queued {n} takes, one on each checkpoint, with seed {seed}.{kept}', { seed: seed, kept: origin ? ' ' + t('They are kept inside “{title}”.', { title: origin.title })
         : (queued > 1 && holder ? ' ' + t('The others are kept inside “{title}”.', { title: holder.title }) : '') }), 'good');
     // Back to the library, where the takes are: the editor left open looked as if nothing had happened.
@@ -19598,6 +19601,7 @@ function coverBody(seed) {
     realaudio: $('realaudio').checked, normalise: normaliseWanted()
   }));
 }
+    cap_typed: Boolean(State.capTyped),      // a cap nobody typed rises to fit the plan
 
 /* A cover the planner wrote around the recording's tune (Expand to full song), not yet rendered:
    its plan is in the box, so Create cover renders that take rather than making another beside it.

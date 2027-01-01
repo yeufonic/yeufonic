@@ -602,6 +602,7 @@ def test_karaoke_cover_api_and_render_graph(client, monkeypatch):
         "abc": KARAOKE_SAMPLE,
         "karaoke": "chorus_lift",
         "max_duration": 900.0,
+        "cap_typed": False,                # as the page sends a cap nobody typed
     })
     assert made.status_code == 200, made.text
     tid = made.json()["id"]

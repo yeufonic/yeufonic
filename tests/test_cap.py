@@ -139,7 +139,7 @@ def test_the_built_in_cap_can_come_from_the_environment(monkeypatch):
 
 def test_the_page_says_whose_cap_it_is_and_takes_up_a_raised_one():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    assert app_js.count("cap_typed: Boolean(State.capTyped)") == 2          # a song and an instrumental
+    assert app_js.count("cap_typed: Boolean(State.capTyped)") == 4          # a song, an instrumental, a cover, a take rendered again
     assert "State.capTyped = take.cap_typed === 1;" in app_js
     assert "if (!State.capTyped && take.max_duration) { $('max-duration').value = Math.round(take.max_duration); }" in app_js
     assert "box.value = defaultCap();" in app_js
@@ -171,3 +171,35 @@ def test_a_score_written_by_hand_longer_than_the_cap_raises_it_when_rendered(mon
     assert rendered_with(monkeypatch, long, max_duration=360) == (490, 490)
     assert rendered_with(monkeypatch, long, max_duration=360, cap_typed=1) == (360, 360)
     assert rendered_with(monkeypatch, plan(100), max_duration=360) == (360, 360)
+
+
+def test_a_cap_typed_for_a_cover_or_a_take_made_again_is_kept(client, monkeypatch):
+    """A cover never said its cap was typed, and neither did a take rendered again: the cap rose to fit the score."""
+    from tests.test_instrumental import a_recording, engine_ready
+    long = plan(120)                                       # 240 seconds
+    engine_ready(monkeypatch)
+    a_recording(long)
+    marks = lambda ident: tuple(one("SELECT max_duration, cap_typed FROM takes WHERE id = ?", (ident,)).values())
+    body = {"source_id": "rec1", "style": "folk", "lyrics": "[Verse]\nla la", "abc": long}
+    cover = client.post("/api/takes", json={**body, "max_duration": 120, "cap_typed": True}).json()["id"]
+    assert marks(cover) == (120, 1)
+    nobodys = client.post("/api/takes", json={**body, "max_duration": 360, "cap_typed": False}).json()["id"]
+    assert marks(nobodys) == (360, 0)
+    assert marks(client.post("/api/takes", json=body).json()["id"]) == (360, 0)
+
+    execute("UPDATE takes SET status = 'done'")
+    again = lambda ident, **said: client.post(f"/api/takes/{ident}/render", json=said).status_code == 200 and marks(ident)
+    assert again(nobodys, max_duration=100, cap_typed=True) == (100, 1)
+    execute("UPDATE takes SET status = 'done'")
+    assert again(nobodys) == (100, 1)                      # nothing said: the take's own
+    execute("UPDATE takes SET status = 'done'")
+    assert again(nobodys, max_duration=360, cap_typed=False) == (360, 0)
+
+    execute("UPDATE takes SET status = 'done'")
+    made = lambda path, **said: marks(client.post(f"/api/takes/{cover}/{path}", json=said).json()["created"][0]["id"])
+    assert made("variations", interpretations=[list(main.INTERPRETATIONS)[1]]) == (120, 1)
+    assert made("tries", count=1) == (120, 1)
+    assert made("tries", count=1, max_duration=90, cap_typed=True) == (90, 1)
+    song = make_take(kind="song", status="done", abc=long, max_duration=360)["id"]
+    arranged = client.post(f"/api/takes/{song}/rearrange", json={"abc": long, "max_duration": 80, "cap_typed": True})
+    assert arranged.status_code == 200 and marks(arranged.json()["id"]) == (80, 1)

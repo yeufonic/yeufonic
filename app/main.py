@@ -1388,6 +1388,7 @@ class TakeIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     seed: int | None = Field(None, ge=0, le=MAX_SEED)
     # Left out, the cap is the one in Settings.
     max_duration: float | None = Field(None, ge=10, le=900)
+    cap_typed: bool | None = None
     space_id: str = Field(DEFAULT_SPACE, max_length=64)
     interpretation: str = "standard"
     realaudio: bool = True
@@ -1486,6 +1487,7 @@ class RenderIn(BaseModel):
     # the take last had. Each omitted field keeps the take's own.
     style: str | None = Field(None, max_length=2000)
     max_duration: float | None = Field(None, ge=10, le=900)
+    cap_typed: bool | None = None      # typed by hand, so it is not raised to fit the score
     mode: str | None = None
     style_lora: str | None = Field(None, max_length=200)
     style_lora_model: float | None = Field(None, ge=0.0, le=3.0)
@@ -1541,6 +1543,7 @@ class VariationsIn(BaseModel):
     keep_sampling: bool = False
     # For these takes only; omitted, each keeps the original's.
     max_duration: float | None = Field(None, ge=10, le=900)
+    cap_typed: bool | None = None
     realaudio: bool | None = None
     normalise: bool | None = None
     identity_id: str | None = Field(None, max_length=64)
@@ -4656,6 +4659,8 @@ async def create_take(body: TakeIn) -> dict:
         "seed": seed,
         "checkpoint": _checkpoint(),
         "max_duration": body.max_duration or default_cap(),
+        # A cap someone typed stays; one nobody did rises to fit the score, as a song's does.
+        "cap_typed": 1 if (body.cap_typed if body.cap_typed is not None else body.max_duration is not None) else 0,
         "created_at": time.time(),
         "space_id": body.space_id,
         "parent_id": _parent_for(body.parent_id, body.space_id),
@@ -4675,12 +4680,12 @@ async def create_take(body: TakeIn) -> dict:
         "karaoke": karaoke_mode,
     }
     execute(
-        """INSERT INTO takes(id, source_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration, status, created_at,
+        """INSERT INTO takes(id, source_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration, cap_typed, status, created_at,
                              space_id, parent_id, interpretation, realaudio, normalise, identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                              style_lora, style_lora_model, style_lora_clip,
                              sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
                              chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, vocal_harmony, karaoke)
-           VALUES(:id, :source_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration, 'queued', :created_at,
+           VALUES(:id, :source_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration, :cap_typed, 'queued', :created_at,
                   :space_id, :parent_id, :interpretation, :realaudio, :normalise, :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                   :style_lora, :style_lora_model, :style_lora_clip,
                   :sampler_steps, :avoid, :target_key, :target_bpm, :max_abc_tokens,
@@ -5551,6 +5556,7 @@ def _render_settings(take: dict, body: RenderIn | None) -> dict:
         "voice_mix": take.get("voice_mix"),
         "style": take["style"],
         "max_duration": take["max_duration"],
+        "cap_typed": take.get("cap_typed"),
         "mode": take["mode"],
         "style_lora": take.get("style_lora"),
         "style_lora_model": take.get("style_lora_model", 1.0),
@@ -5562,6 +5568,8 @@ def _render_settings(take: dict, body: RenderIn | None) -> dict:
         got["style"] = body.style.strip() or config.DEFAULT_STYLE
     if body.max_duration is not None:
         got["max_duration"] = body.max_duration
+    if body.cap_typed is not None:
+        got["cap_typed"] = 1 if body.cap_typed else 0
     if body.mode is not None:
         got["mode"] = body.mode if body.mode in ("full", "melody") or _no_score_wanted(body.mode, take) else "full"
     if body.style_lora is not None:
@@ -5655,7 +5663,7 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
         seed = int.from_bytes(os.urandom(4), "big")
     else:
         seed = take["seed"]
-    execute("UPDATE takes SET status = 'queued', error = NULL, stage = NULL, checkpoint = ?, interpretation = ?, realaudio = ?, normalise = ?, identity_id = ?, persona_id = ?, voice_id = ?, voice_mix = ?, voice_lora = ?, voice_lora_strength = ?, style_lora = ?, style_lora_model = ?, style_lora_clip = ?, style = ?, max_duration = ?, mode = ?, seed = ?, sound_seed = ?, vocal_check = NULL, loudness = NULL, sampler_steps = ?, avoid = ?, target_key = ?, target_bpm = ?, max_abc_tokens = ?, chord_hold_limit = ?, chord_outside_bonus = ?, chord_sections = ?, follow_structure = ?, voice_cues = ?, target_lufs = ?, fade_out_seconds = ?, cfg_scale = ?, target_meter = ?, sampling = ?, karaoke = ? WHERE id = ?",
+    execute("UPDATE takes SET status = 'queued', error = NULL, stage = NULL, checkpoint = ?, interpretation = ?, realaudio = ?, normalise = ?, identity_id = ?, persona_id = ?, voice_id = ?, voice_mix = ?, voice_lora = ?, voice_lora_strength = ?, style_lora = ?, style_lora_model = ?, style_lora_clip = ?, style = ?, max_duration = ?, mode = ?, seed = ?, sound_seed = ?, vocal_check = NULL, loudness = NULL, sampler_steps = ?, avoid = ?, target_key = ?, target_bpm = ?, max_abc_tokens = ?, chord_hold_limit = ?, chord_outside_bonus = ?, chord_sections = ?, follow_structure = ?, voice_cues = ?, target_lufs = ?, fade_out_seconds = ?, cfg_scale = ?, target_meter = ?, sampling = ?, karaoke = ?, cap_typed = ? WHERE id = ?",
             (config.CHECKPOINT, interpretation, realaudio, normalise,
              None if karaoke_mode else identity_val, None if karaoke_mode else identity_val,
              None if karaoke_mode else sl["voice_id"], None if karaoke_mode else sl["voice_mix"],
@@ -5664,7 +5672,7 @@ async def render_take(take_id: str, body: RenderIn | None = None) -> dict:
              sl["style"], sl["max_duration"], "full" if karaoke_mode else sl["mode"], seed,
              take.get("sound_seed") if seed == take["seed"] else None,
              adv["sampler_steps"], adv["avoid"], adv["target_key"], adv["target_bpm"], adv["max_abc_tokens"],
-             adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], karaoke_mode, take_id))
+             adv["chord_hold_limit"], adv["chord_outside_bonus"], adv["chord_sections"], adv["follow_structure"], adv["voice_cues"], adv["target_lufs"], adv["fade_out_seconds"], adv["cfg_scale"], adv["target_meter"], adv["sampling"], karaoke_mode, sl["cap_typed"], take_id))
     if take.get("vocal_harmony_from") or karaoke_mode:     # rendered again from its score: a take like any other now
         execute("UPDATE takes SET vocal_harmony = NULL, vocal_harmony_from = NULL WHERE id = ?", (take_id,))
     if not karaoke_mode and body is not None and body.vocal_harmony is not None:      # the harmony to add as it is rendered ({}: none)
@@ -6533,6 +6541,7 @@ async def variations(take_id: str, body: VariationsIn) -> dict:
             "title": f"{base} \u00b7 {INTERPRETATION_NAMES[name]}", "style": take["style"], "lyrics": take["lyrics"],
             "abc": take["abc"], "mode": take["mode"], "seed": take["seed"], "checkpoint": config.CHECKPOINT,
             "max_duration": body.max_duration or take["max_duration"], "created_at": now + offset * 0.001,
+            "cap_typed": take.get("cap_typed") if body.cap_typed is None else (1 if body.cap_typed else 0),
             "variety": take["variety"],
             "harmony": take["harmony"], "space_id": home, "interpretation": name, "feel": take["feel"],
             "realaudio": realaudio, "normalise": normalise, "identity_id": identity_val, "persona_id": identity_val,
@@ -6560,13 +6569,13 @@ async def variations(take_id: str, body: VariationsIn) -> dict:
             "karaoke": take.get("karaoke"),
         }
         execute(
-            """INSERT INTO takes(id, kind, source_id, parent_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration,
+            """INSERT INTO takes(id, kind, source_id, parent_id, title, style, lyrics, abc, mode, seed, checkpoint, max_duration, cap_typed,
                                  status, created_at, variety, harmony, space_id, interpretation, feel, realaudio, normalise,
                                  identity_id, persona_id, voice_id, voice_mix, voice_lora, voice_lora_strength, voice_lora_clip,
                                  style_lora, style_lora_model, style_lora_clip, sound_seed,
                                  sampler_steps, avoid, target_key, target_bpm, max_abc_tokens,
                                  chord_hold_limit, chord_outside_bonus, chord_sections, follow_structure, voice_cues, target_lufs, fade_out_seconds, cfg_scale, target_meter, sampling, karaoke)
-               VALUES(:id, :kind, :source_id, :parent_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration,
+               VALUES(:id, :kind, :source_id, :parent_id, :title, :style, :lyrics, :abc, :mode, :seed, :checkpoint, :max_duration, :cap_typed,
                       'queued', :created_at, :variety, :harmony, :space_id, :interpretation, :feel, :realaudio, :normalise,
                       :identity_id, :persona_id, :voice_id, :voice_mix, :voice_lora, :voice_lora_strength, :voice_lora_clip,
                       :style_lora, :style_lora_model, :style_lora_clip, :sound_seed,
@@ -6727,6 +6736,7 @@ class TriesIn(BaseModel):
     count: int = Field(4, ge=1, le=8)                                   # new seeds
     planner: list[float] = Field(default_factory=list, max_length=8)   # planner strengths to try
     max_duration: float | None = Field(None, ge=10, le=900)
+    cap_typed: bool | None = None
 
 
 def _next_try(base: str, space_id: str) -> int:
@@ -6783,6 +6793,8 @@ async def tries(take_id: str, body: TriesIn) -> dict:
         record = _copy_of(take)
         record.update(id=uuid.uuid4().hex[:12], status="queued", created_at=now + offset * 0.001, parent_id=mother,
                       checkpoint=config.CHECKPOINT, max_duration=body.max_duration or take["max_duration"], **spec)
+        if body.cap_typed is not None:
+            record["cap_typed"] = 1 if body.cap_typed else 0
         columns = list(record)
         execute(f"INSERT INTO takes({', '.join(columns)}) VALUES({', '.join(':' + c for c in columns)})", record)
         await queue_take("render", record["id"])
