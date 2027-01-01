@@ -480,6 +480,7 @@
 
           </div>
           <div class="ed-col ed-words">
+            <button type="button" id="song-roll" class="chip action compact hidden" title="Open the visual piano roll note editor">Piano roll</button>
             <h4 id="ed-words-head">The words</h4>
             <div class="field" id="song-structure-field" style="display:none">
               <div class="label-row">
@@ -906,7 +907,10 @@
           <div class="hotkey-row"><span class="hk-keys"><kbd>H</kbd></span><span class="hk-desc">Toggle chord harmony accompaniment</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>L</kbd></span><span class="hk-desc">Edit lyric for selected note</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>V</kbd></span><span class="hk-desc">Toggle note voice (lead / harmony)</span></div>
+          <div class="hotkey-row"><span class="hk-keys"><kbd>Shift</kbd>+<kbd>&uarr;</kbd> <kbd>&darr;</kbd></span><span class="hk-desc">Move the selected notes up or down a semitone</span></div>
+          <div class="hotkey-row"><span class="hk-keys"><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>&uarr;</kbd> <kbd>&darr;</kbd></span><span class="hk-desc">Move the selected notes up or down an octave</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>Del</kbd> / <kbd>Backspace</kbd></span><span class="hk-desc">Delete selected note(s)</span></div>
+          <div class="hotkey-row"><span class="hk-keys">Right-click</span><span class="hk-desc">Delete the note under the pointer</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Z</kbd></span><span class="hk-desc">Undo edit</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>Ctrl</kbd>+<kbd>Y</kbd> / <kbd>Shift</kbd>+<kbd>Z</kbd></span><span class="hk-desc">Redo edit</span></div>
           <div class="hotkey-row"><span class="hk-keys"><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd></span><span class="hk-desc">Save score</span></div>
@@ -1097,7 +1101,7 @@
       <button id="score-redo" class="ghost" title="Redo (Ctrl+Shift+Z)">Redo</button>
       <button id="score-maximize" class="ghost" title="Maximize (Full width)">Maximize</button>
       <button id="score-save" class="ghost" title="Save changes to this score (Ctrl+S)">Save</button>
-      <button id="score-close" class="ghost">Done</button>
+      <button id="score-close" class="primary small">Done</button>
     </div>
     <div class="score-split">
       <textarea id="score-big" spellcheck="false" placeholder="Transcribe a recording, or write a score plan, to fill this in."></textarea>
@@ -1214,7 +1218,7 @@
         </div>
       </div>
       <div class="roll-hint-bar">
-        <span>Click: add note • Drag: move note • Edge: resize • Marquee select • V: toggle voice • +/−: zoom • L: edit lyric • C: click track • H: chords • Del: delete • Left/Right: step bar • Space: play</span>
+        <span>Click: add note • Drag: move note • Edge: resize • Marquee select • V: toggle voice • +/−: zoom • L: edit lyric • C: click track • H: chords • Right-click or Del: delete • Shift+Up/Down: semitone • Ctrl+Up/Down: octave • Left/Right: step bar • Space: play</span>
       </div>
       <div class="roll-container" id="roll-container">
         <div class="roll-corner">

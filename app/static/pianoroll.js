@@ -1468,7 +1468,7 @@
       // Update hint bar
       var hintBar = document.querySelector('.roll-hint-bar span');
       if (hintBar && hintBar.textContent.indexOf('Follow') === -1) {
-        hintBar.textContent = t('Click: add note • Drag: move note • Edge: resize • Marquee select • V: voice • +/−: zoom • L: lyric • C: click • H: chords • Follow: auto-scroll • Del: delete • Left/Right: step bar • Space: play');
+        hintBar.textContent = t('Click: add note • Drag: move note • Edge: resize • Marquee select • V: voice • +/−: zoom • L: lyric • C: click • H: chords • Follow: auto-scroll • Right-click or Del: delete • Shift+Up/Down: semitone • Ctrl+Up/Down: octave • Left/Right: step bar • Space: play');
       }
     },
 
@@ -2396,6 +2396,17 @@
       this.commitEdit();
     },
 
+    /* Up or down by so many semitones, all together: near the top or bottom they stay put rather than squash up. */
+    transposeSelectedNotes: function (semitones) {
+      var self = this;
+      var picked = this.model ? this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); }) : [];
+      var fits = picked.every(function (n) { return n.pitch + semitones >= MIN_PITCH && n.pitch + semitones <= MAX_PITCH; });
+      if (!picked.length || !fits) { return; }
+      this.moveSelectedNotes(0, semitones);
+      var lead = this.findNote(this.selectedNoteId) || picked[0];
+      playTone(lead.pitch, 0.2, lead.voice || this.currentVoice);
+    },
+
     /* Copied notes keep their place in the bar: each is kept as its distance from the start of the bar the first one
        is in, and Paste puts that bar where the playhead is.  They outlast the score, so a phrase can go into another. */
     copySelectedNotes: function () {
@@ -2513,7 +2524,18 @@
 
       var dragState = null;
 
+      // A right-click on a note deletes it.  Ctrl+click on a Mac asks for the same menu, but is how notes are added to a
+      // selection, and so is a long press: only the right button itself counts.
+      var lastButton = 0;
+      gridEl.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var noteEl = e.target.closest('.roll-note');
+        if (noteEl && lastButton === 2) { self.deleteNote(parseInt(noteEl.dataset.noteId, 10)); }
+      });
+
       gridEl.addEventListener('pointerdown', function (e) {
+        lastButton = e.button;
+        if (e.button !== 0) { return; }
         var resizeHandle = e.target.closest('.roll-note-resize');
         var noteEl = e.target.closest('.roll-note');
 
@@ -2529,6 +2551,7 @@
           self.selectedNoteIds = [rId];
           self.selectedNoteId = rId;
           self.updateSelectionVisuals();
+          self.setVoice(rNote.voice, false);
 
           dragState = {
             type: 'resize',
@@ -2563,6 +2586,7 @@
             if (!wasAlreadySelected) {
               self.selectNote(nId, false);
             }
+            self.setVoice(mNote.voice, false);      // the next note drawn joins the lane of the one clicked
           }
 
           playTone(mNote.pitch, 0.2, mNote.voice || self.currentVoice);

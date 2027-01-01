@@ -2230,13 +2230,15 @@ label .lora-value:disabled { opacity: 0.6; }
   border-bottom: 1px solid rgb(var(--ink) / 0.12);
   cursor: pointer;
 }
+/* A piano's own colours, in every theme. */
 .roll-key.white {
-  background: var(--panel);
-  color: var(--muted);
+  background: #eceff3;
+  color: #475569;
+  border-bottom-color: #b4bcc8;
 }
 .roll-key.white.c-key {
-  background: rgb(var(--card-rgb, 40 45 55) / 0.9);
-  color: var(--text-strong);
+  background: #d9dfe8;
+  color: #0f172a;
   font-weight: 700;
 }
 .roll-key.black {
@@ -4464,6 +4466,7 @@ body.jam-open .modal:where(:not(#jam-modal)) { z-index: 62; }
 .ed-col-handle::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; border-radius: 1px; background: transparent; transition: background 0.15s; }
 .ed-col-handle:hover::after, .ed-col-handle.dragging::after { background: rgb(var(--ink) / 0.25); }
 body.ed-col-dragging { cursor: col-resize; user-select: none; }
+#song-roll { float: inline-end; margin-top: -4px; }        /* at the end of the heading's line, which runs under it */
 .ed-col h4 { margin: 0 0 12px; font-size: 13.5px; color: var(--text); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .ed-words #lyrics { height: 250px; min-height: 250px; max-height: 250px; resize: none; overflow-y: auto; }
 .ed-col #advanced > summary { color: var(--muted); font-size: 12.5px; }

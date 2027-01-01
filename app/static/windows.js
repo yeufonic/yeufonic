@@ -800,7 +800,7 @@
 
   var LEGACY_HEADER_CTRL_SEL = [
     '#editor-close', '#editor-max',
-    '#score-maximize', '#score-close',
+    '#score-maximize',
     '#art-btn-close', '#art-btn-max',
     '[data-jam-act="close"]', '#jam-max',
     '#refine-close',

@@ -9673,6 +9673,7 @@ function paintVocalMove(btn, take) {
 
 function setScoreActions() {
   var enabled = Boolean(takeIdInEditor());
+  if ($('song-roll')) { $('song-roll').classList.toggle('hidden', !$('abc').value.trim()); }
   ['render-take', 'reroll', 'make-instrumental'].forEach(function (name) {
     var node = $(name);
     if (!node) { return; }
@@ -21357,13 +21358,14 @@ function wire() {
       openScoreEditor();
     });
   }
-  var scoreRoll = $('score-roll');
-  if (scoreRoll) {
-    scoreRoll.addEventListener('click', function (event) {
+  // From the Score page, or from the Song page: closing it is back to whichever it was.
+  ['score-roll', 'song-roll'].forEach(function (id) {
+    if (!$(id)) { return; }
+    $(id).addEventListener('click', function (event) {
       event.preventDefault();
       openScoreEditor('roll');
     });
-  }
+  });
   if (window.PianoRoll) {
     window.PianoRoll.onUpdate(function (newAbc) {
       scoreStack.at = 0;
@@ -21646,6 +21648,14 @@ function wire() {
         if (event.key === 'Home') {
           event.preventDefault();
           if (window.PianoRoll) { window.PianoRoll.rewindToStart(); }
+          return;
+        }
+        // Shift and an arrow: the selected notes a semitone up or down; Ctrl (Cmd) and an arrow: an octave.
+        if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey &&
+            event.shiftKey !== (event.ctrlKey || event.metaKey) &&
+            window.PianoRoll && window.PianoRoll.transposeSelectedNotes && window.PianoRoll.hasSelection()) {
+          event.preventDefault();
+          window.PianoRoll.transposeSelectedNotes((event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 1 : 12));
           return;
         }
         if (event.key === 'Delete' || event.key === 'Backspace') {
