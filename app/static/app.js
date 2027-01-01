@@ -3203,6 +3203,12 @@ window.rollContinue = async function () {
       return;
     }
     roll.landRest(found.abc, kept.bars, inst ? '' : words);
+    if ($('keep-tune')) {          // written for these words, whatever their count against its notes: it is what is sung
+      $('keep-tune').checked = true;
+      State.gapSeen = owner || null;
+      State.gapUnticked = false;
+      setScoreActions();
+    }
     toast(t('The rest is written from bar {n}. Undo takes it back; Continue writes another.', { n: kept.bars + 1 }));
   } catch (err) {
     ended();
@@ -9820,9 +9826,15 @@ function setScoreActions() {
   var owner = scoreOwner();
   if (gap && owner && State.gapSeen !== owner.id) {
     State.gapSeen = owner.id;
-    if ($('keep-tune')) { $('keep-tune').checked = false; }
+    if ($('keep-tune')) { State.gapUnticked = $('keep-tune').checked; $('keep-tune').checked = false; }
   }
-  if (!gap) { State.gapSeen = null; }
+  if (!gap) {
+    // The tune has grown to fit the words (Continue in the piano roll wrote the rest): it is kept again, rather than
+    // a new plan written over it.
+    if (State.gapSeen && State.gapUnticked && $('keep-tune')) { $('keep-tune').checked = true; }
+    State.gapSeen = null;
+    State.gapUnticked = false;
+  }
   if ($('keep-tune-note')) {
     $('keep-tune-note').classList.toggle('hidden', !gap);
     if (gap) {
@@ -20327,6 +20339,7 @@ function wire() {
   $('lyrics').addEventListener('input', setScoreActions);
   if ($('keep-tune')) {
     $('keep-tune').addEventListener('change', function () {
+      State.gapUnticked = false;
       setScoreActions();
       if (typeof editorOpen === 'function' && editorOpen()) { paintEditor(); }
     });

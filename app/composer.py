@@ -408,8 +408,14 @@ def opening_of(abc: str, words: str, tune_only: bool = False, section_over: bool
     return Opening(text=text, sections=names + coming, wanted=wanted, key=key, bpm=bpm)
 
 
+PLENTY = 2.0             # notes to a syllable: a melisma has more now and then, a whole section seldom
+ROOM = 40                # and this many are never too many: one short line sung over and over is a chorus too
+
+
 def fullness(abc: str, wanted: list[int]) -> float:
-    """Notes to a syllable in the section that has the fewest, of those written for words: YuE2 now and then gives a
-    verse two bars, and its words are then lost."""
+    """How well the worst section written for words holds them, 1 at best: its notes to a syllable where it has too
+    few (YuE2 now and then gives a verse two bars, and its words are then lost), and as much below 1 where it has far
+    more than they need (or writes the rest of a song as one chorus, sung on with no words)."""
     head, *parts = re.split(r"^%.*\n", abc, flags=re.M)
-    return min((score.sung_notes(head + part) / count for part, count in zip(parts, wanted) if count), default=1.0)
+    held = [(score.sung_notes(head + part), count) for part, count in zip(parts, wanted) if count]
+    return min((min(1.0, notes / count, max(PLENTY * count, ROOM) / max(notes, 1)) for notes, count in held), default=1.0)

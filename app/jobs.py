@@ -69,7 +69,7 @@ STYLE_DRAFTS: dict[str, dict] = {}
 # Scores being carried on from the piano roll, by id.  Kept in memory only: the rest goes into the roll as it lands.
 CARRIES: dict[str, dict] = {}
 CARRY_TRIES = 3       # a try takes seconds, and a verse with no room for its words is as good as none
-CARRY_FULL = 0.6      # fewer notes to a syllable than this and a section's words are lost
+CARRY_FULL = 0.6      # fewer notes to a syllable than this and a section's words are lost; over three, and it sings on without any
 # External LLM style expansions run beside the GPU lane so a render never holds them up.
 _STYLE_TASKS: dict[str, asyncio.Task] = {}
 
@@ -1742,7 +1742,7 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
         if full > record.get("full", 0.0):
             record.update({"full": full, "best": abc})            # the fullest of those usable, should none be full
         if full < CARRY_FULL:
-            said = ", ".join(issues) or f"a section with {full:.1f} notes to a syllable"
+            said = ", ".join(issues) or "a section with far fewer notes than its words need, or far more"
             record["tries"] = record.get("tries", 0) + 1
             if record["tries"] < CARRY_TRIES:
                 record.update({"status": "queued", "seed": int.from_bytes(os.urandom(4), "big")})

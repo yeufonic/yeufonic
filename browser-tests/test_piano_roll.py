@@ -844,6 +844,42 @@ def test_the_rest_is_dropped_when_the_start_is_no_longer_what_it_was(page, app_s
     assert page.evaluate(NOTES) == was and "% chorus" not in page.input_value("#abc")
 
 
+@pytest.mark.parametrize("count", ["fits", "few words for its notes"])
+def test_a_song_given_more_words_and_continued_is_sung_with_the_tune_it_has_now(page, app_server, count):
+    song = make_song(page, app_server)
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); }", song["id"])
+    abc = CHORDED.replace('V: Vocal\n"C"c8', 'V: Vocal\n"C"z4c4')
+    page.evaluate("async ([id, abc]) => { await api('/api/takes/' + id + '/score', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ abc }) }); "
+                  "const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }", [song["id"], abc])
+    words = page.locator("#lyrics")
+    words.fill(CONTINUED)
+    main = page.locator("#create-song")
+    assert main.text_content() == "Write score plan"              # three sections of words, and a tune of one
+    page.click("#song-roll")
+    settled(page)
+    if count != "fits":
+        page.evaluate("() => { window.tuneGap = () => ({ keep: 'The singer fills the rest.', fresh: 'A new plan is written.' }); }")
+    page.click("#roll-continue")
+    page.wait_for_function("() => PianoRoll.model.sections.length === 3 && !PianoRoll.continuing")
+    page.click("#score-close")
+    whole = page.input_value("#abc")
+    assert main.text_content() == "Sing with new words" and page.is_checked("#keep-tune")
+    before = take_ids(page)
+    main.click()
+    made = wait_take(app_server, new_take_id(page, before))
+    notes = lambda text: [line for line in text.splitlines() if not line.startswith(("w:", "X:", "T:"))]
+    assert notes(made["abc"]) == notes(whole) and made["lyrics"] == CONTINUED
+
+    if count != "fits":
+        return
+    another(page, "Song")                                         # unticked by the person, it stays so
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); }", song["id"])
+    words.fill(CONTINUED)
+    page.evaluate("() => { const box = document.getElementById('keep-tune'); box.checked = true; box.dispatchEvent(new Event('change')); box.checked = false; box.dispatchEvent(new Event('change')); }")
+    page.evaluate("abc => { const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); setScoreActions(); }", whole)
+    assert not page.is_checked("#keep-tune")
+
+
 def test_continue_with_no_words_opens_the_words_window(page, app_server, recording):
     rolled(page, app_server, recording)
     page.evaluate("() => { const box = document.getElementById('lyrics'); box.value = ''; box.dispatchEvent(new Event('input')); }")

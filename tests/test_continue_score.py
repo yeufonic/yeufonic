@@ -159,3 +159,13 @@ def test_a_lead_in_puts_two_bars_of_the_first_chord_before_everything():
     assert _kept(0, got["abc"])["atOnce"] is False
     minor = _roll("PianoRoll.addLeadIn(2);", "X:1\nT:\nM:3/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:F#m\n% verse\nV: Vocal\nf12|a12|f12|a12|\nV: Ins\nZ4|\n")
     assert [c[1] for c in minor["chords"]] == ["F#m", "F#m"] and minor["vocal"][0][0] == 24
+
+
+def test_a_section_with_far_too_few_notes_or_far_too_many_for_its_words_is_not_full():
+    of = lambda *bars: HEAD + "".join(f"% {name}\n" + ONE * n for name, n in zip(("verse", "chorus"), bars))       # nine notes each
+    assert composer.fullness(of(2, 3), [15, 20]) == 1.0
+    assert composer.fullness(of(1, 3), [15, 20]) == pytest.approx(9 / 15)
+    assert composer.fullness(of(2, 5), [15, 20]) == pytest.approx(40 / 45)               # drawn out, and still a chorus
+    assert composer.fullness(of(2, 8), [15, 20]) < jobs.CARRY_FULL                       # the same lines again and again, with no words
+    assert composer.fullness(of(2, 4), [15, 5]) == 1.0                                   # one short line, sung over and over
+    assert composer.fullness(of(2, 8), [15, 0]) == 1.0                                   # a part that is not this one's to judge
