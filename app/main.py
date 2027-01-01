@@ -8506,19 +8506,29 @@ async def take_karaoke_video(
 async def early_now() -> dict:
     """The take being made that can already be heard, and how much of it: small enough to ask for often."""
     ref = CURRENT.get("id") if CURRENT.get("kind") == "render" else None
-    return {"id": ref, "seconds": early.heard(ref) if ref else None}
+    seconds = early.heard(ref) if ref else None
+    return {"id": ref, "seconds": seconds, "length": early.LIVE[ref].length if seconds is not None else None}
 
 
 @app.get("/api/takes/{take_id}/early")
-async def take_early(take_id: str, now: bool = False) -> Response:
+async def take_early(take_id: str, now: bool = False, start: float = Query(0.0, alias="from", ge=0)) -> Response:
     """An unfinished take as it is made: one recording that goes on into the finished take, waiting where the sound
-    is not there yet.  `now` is what there is of it so far, as a file, for Jam."""
+    is not there yet, and beginning `from` seconds into it.  `now` is what there is of it so far, as a file, for Jam."""
     song = early.LIVE.get(take_id)
     if not song or not song.pieces or (song.over and not song.whole):
         raise HTTPException(404, "nothing to hear of this take yet")
     if now:
         return Response(await asyncio.to_thread(early.wav, song), media_type="audio/wav", headers={"Cache-Control": "no-store"})
-    return StreamingResponse(early.stream(song), media_type="audio/flac", headers={"Cache-Control": "no-store"})
+    return StreamingResponse(early.stream(song, start), media_type="audio/flac", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/takes/{take_id}/early/peaks")
+async def take_early_peaks(take_id: str) -> dict:
+    """The waveform of an unfinished take so far, over the length it is expected to have."""
+    song = early.LIVE.get(take_id)
+    if not song or not song.pieces:
+        raise HTTPException(404, "nothing to hear of this take yet")
+    return await asyncio.to_thread(song.peaks)
 
 
 @app.get("/api/takes/{take_id}/audio")

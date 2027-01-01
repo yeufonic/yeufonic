@@ -23,12 +23,14 @@ def nothing_live():
     early.LIVE.clear()
 
 
-def heard(song):
+async def _parts(song, start):
+    return [part async for part in early.stream(song, start)]
+
+
+def heard(song, start=0.0):
     import av
 
-    async def all_of_it():
-        return b"".join([part async for part in early.stream(song)])
-    with av.open(io.BytesIO(asyncio.run(all_of_it()))) as f:
+    with av.open(io.BytesIO(b"".join(asyncio.run(_parts(song, start))))) as f:
         return np.concatenate([frame.to_ndarray().reshape(-1, 2) for frame in f.decode(audio=0)])
 
 
@@ -65,6 +67,27 @@ def test_a_stopped_take_ends_where_it_got_to():
     early.end("a")
     assert early.heard("a") is None
     assert len(heard(song)) == 5 * RATE
+
+
+def test_a_song_still_being_made_can_be_begun_part_way():
+    song = early.begin("a", expected=40)
+    song.add(tone(10), 0)
+    early.end("a")
+    assert np.abs(heard(song, 6.5).astype(int) - tone(3.5, 6.5)).max() < 40      # from that moment of it to the end of what there is
+    assert b"".join(asyncio.run(_parts(song, 99)))[:4] == b"fLaC"                # past the end: a recording with nothing in it
+
+
+def test_the_waveform_covers_the_length_the_score_says_as_far_as_it_has_got():
+    song = early.begin("a", expected=40)
+    song.add(tone(10.1), 0)
+    shape = song.peaks()
+    assert (shape["seconds"], shape["length"], len(shape["peaks"])) == (10.0, 40, early.COLUMNS)
+    drawn = sum(1 for p in shape["peaks"] if p > 0)
+    assert drawn == pytest.approx(early.COLUMNS / 4, abs=2) and all(shape["peaks"][:drawn]) and max(shape["rms"]) == 1.0
+    song.add(tone(40, 10.0), 10 * RATE)                                          # longer than the score said
+    assert song.length == song.seconds == pytest.approx(49.9)
+    song.finish(tone(55))
+    assert song.length == 55 and early.begin("b").length == 0
 
 
 def test_a_player_waits_for_what_is_not_made_yet():

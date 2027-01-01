@@ -17146,7 +17146,7 @@ function songLength() {
 function songSeek(at) {
   var audio = $('audio');
   if (window.Early && window.Early.goTo(at)) { return; }
-  if (window.Early && window.Early.current()) { window.Early.change(at, !audio.paused && !audio.ended); return; }
+  if (window.Early && window.Early.current()) { window.Early.move(at); return; }
   audio.currentTime = at;
 }
 
@@ -17163,14 +17163,15 @@ function updateTimes() {
     dur = songLength();
   }
   var hasDur = dur && isFinite(dur);
+  var likely = Boolean(window.Early && window.Early.growing());      // a song still being made: what its score says
   var floorCur = Math.floor(cur);
-  var floorDur = hasDur ? Math.floor(dur) : -1;
+  var floorDur = hasDur ? Math.floor(dur) + (likely ? 0.5 : 0) : -1;
 
   if (floorCur !== _lastSecsCur || floorDur !== _lastSecsDur) {
     _lastSecsCur = floorCur;
     _lastSecsDur = floorDur;
     $('t-now').textContent = secs(cur);
-    $('t-total').textContent = hasDur ? secs(dur) : '--:--';
+    $('t-total').textContent = hasDur ? (likely ? '~' : '') + secs(dur) : '--:--';
     var edTake = editorTake();
     if (editorOpen() && edTake && State.loadedId === edTake.id) {
       paintPlayingSection(cur);
@@ -18927,7 +18928,7 @@ function drawWave() {
   // The A–B part: shaded between its ends, or a line at A while B is still to come.
   var loopDur = (window.Jam && typeof window.Jam.isSyncActive === 'function' && window.Jam.isSyncActive())
     ? ((window.Jam.syncClock() || {}).duration || 0)
-    : (($('audio') && $('audio').duration) || 0);
+    : (songLength() || 0);
   if (ABLOOP.a !== null && loopDur && isFinite(loopDur)) {
     var ax = Math.round(Math.min(1, ABLOOP.a / loopDur) * w);
     var bx = ABLOOP.b !== null ? Math.round(Math.min(1, ABLOOP.b / loopDur) * w) : ax;
@@ -19091,7 +19092,7 @@ function applyEndFade() {
   if (!audio || !$('volume')) { return; }
   if (window.Jam && typeof window.Jam.isSyncActive === 'function' && window.Jam.isSyncActive()) { return; }
   var take = State.loadedId ? currentTake() : null;
-  var seconds = take && take.id === State.loadedId ? endFadeOf(take) : 0;
+  var seconds = take && take.id === State.loadedId && !(window.Early && window.Early.growing()) ? endFadeOf(take) : 0;
   var gain = 1;
   var length = seconds ? songLength() : 0;
   if (length) {
@@ -19242,6 +19243,7 @@ function seekFromPointer(event) {
   var ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
   songSeek(ratio * length);
   wave.ratio = ratio;
+  if (window.Early && window.Early.growing()) { syncWaveRatio(); }       // no further than there is of it
   drawWave();
   updateTimes();
 }
@@ -19311,7 +19313,8 @@ function wireTransport() {
     //    the take wherever it came from and resumes it without reloading the media.  Only an
     //    empty transport falls through to the take in focus, or the first take with sound.
     var held = State.loadedTake;
-    if (held && held.id && held.has_audio !== false) {
+    // One still being made has no audio of its own yet, but what there is of it is in the player.
+    if (held && held.id && (held.has_audio !== false || (window.Early && window.Early.current() === held.id))) {
       playTake(held.id);
       return;
     }

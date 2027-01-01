@@ -7,9 +7,12 @@ klein.  Nothing is computed; the audio is a few seconds of tones, so a take play
 
     python browser-tests/fake_engine.py --port 8199
 
-GET /calls lists what was asked of it, for a test to check what the app sent.
+GET /calls lists what was asked of it, for a test to check what the app sent.  POST /hold {"on": true} keeps renders from
+finishing, and POST /piece {"start": 0, "seconds": 12} has part of the one running heard meanwhile.
 """
 import argparse
+import base64
+import hashlib
 import io
 import json
 import re
@@ -31,6 +34,8 @@ RUN_SECONDS = 1.0
 LOCK = threading.Lock()
 JOBS: dict[str, dict] = {}      # prompt id -> {"graph", "started", "outputs", "number", "extra"}
 FILES: dict[str, bytes] = {}    # file name -> bytes, for /view
+HELD: list[bool] = []            # while there is anything in it, a render is not finished
+LISTENING: list = []            # the app's websocket
 UPLOADS: dict[str, bytes] = {}  # what the app uploaded, by the name it was given
 CALLS: list[dict] = []
 COUNTER = [0]
@@ -45,7 +50,8 @@ def object_info() -> dict:
         "SaveAudioAdvanced", "SaveImage", "SheetSage2AudioToABC", "TextGenerate", "UNETLoader", "VAEDecode",
         "VAEDecodeAudioTiled", "VAELoader", "YuE2GenerateABC", "YuE2GenerateABCHarmony", "YuE2GenerateMusic",
         "YuE2TrainerAcousticLoRA", "YuE2TrainerDatasetFolder", "YuE2TrainerEncodeDataset", "YuE2TrainerPlannerLoRA",
-        "YuE2TrainerRegularizationScores", "YuE2TrainerSaveLoRA", "Yue2Hear", "Yue2PeakGuard", "Yue2Separate")}
+        "YuE2TrainerRegularizationScores", "YuE2TrainerSaveLoRA", "Yue2GenerateMusicEarly", "Yue2Hear", "Yue2KSampler",
+        "Yue2PeakGuard", "Yue2Separate")}
     four, nine = config.PICTURE_PAIRS[0], config.PICTURE_PAIRS_9B[0]
     nodes["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"] = [[config.CHECKPOINT_BF16]]
     nodes["AudioEncoderLoader"]["input"]["required"]["audio_encoder_name"] = [["sheetsage2_bf16.safetensors"]]
@@ -203,7 +209,7 @@ def queue() -> dict:
             (running if i == 0 else pending).append(entry)
             if i == 0 and job.get("running_from") is None:
                 job["running_from"] = now
-            if i == 0 and now - job["running_from"] >= RUN_SECONDS:
+            if i == 0 and now - job["running_from"] >= RUN_SECONDS and not (HELD and "Yue2GenerateMusicEarly" in str(job["graph"])):
                 job["outputs"] = finish(pid, job["graph"])
                 job["finished"] = now
     return {"queue_running": running, "queue_pending": pending}
@@ -213,6 +219,29 @@ def ticker() -> None:
     while True:
         queue()
         time.sleep(0.2)
+
+
+def frame(data: bytes, kind: int = 1) -> bytes:
+    """A websocket message, as a server sends them: whole, and not masked."""
+    size = bytes([len(data)]) if len(data) < 126 else b"\x7e" + struct.pack(">H", len(data))
+    return bytes([0x80 | kind]) + size + data
+
+
+def piece(start: float, seconds: float) -> None:
+    """A part of the song being rendered, told to the app as engine/custom_nodes/yue2_harmony/early.py does."""
+    name = f"piece-{uuid.uuid4().hex[:8]}.wav"
+    FILES[name] = tones(seconds, 48000)
+    for _ in range(100):             # the app says it renders a moment before the engine is asked to
+        with LOCK:
+            waiting = [(job["number"], pid) for pid, job in JOBS.items()
+                       if job.get("outputs") is None and "Yue2GenerateMusicEarly" in str(job["graph"])]
+        if waiting:
+            break
+        time.sleep(0.1)
+    pid = min(waiting)[1]
+    said = json.dumps({"type": "yeufonic.piece", "data": {"prompt_id": pid, "filename": name, "subfolder": "", "type": "temp", "start": start}})
+    for out in LISTENING:
+        out.write(frame(said.encode()))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -232,6 +261,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/ws":
+            return self.listen()
         if url.path == "/object_info":
             return self.reply(object_info())
         if url.path == "/system_stats":
@@ -261,9 +292,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(CALLS)
         return self.reply({"error": "not here"}, 404)
 
+    def listen(self):
+        """The app's websocket: what `piece` says goes out on it, and its pings are answered."""
+        key = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                         b"Sec-WebSocket-Accept: " + base64.b64encode(hashlib.sha1(key.encode()).digest()) + b"\r\n\r\n")
+        LISTENING.append(self.wfile)
+        try:
+            while len(head := self.rfile.read(2)) == 2:
+                mask, data = self.rfile.read(4), self.rfile.read(head[1] & 0x7F)        # a client's are short, and masked
+                if head[0] & 0x0F == 8:
+                    break
+                if head[0] & 0x0F == 9:
+                    self.wfile.write(frame(bytes(b ^ mask[i % 4] for i, b in enumerate(data)), 10))
+        finally:
+            LISTENING.remove(self.wfile)
+            self.close_connection = True
+
     def do_POST(self):
         url = urlparse(self.path)
         raw = self.body()
+        if url.path == "/hold":           # the tests': renders wait, heard as far as /piece says, until they are let go
+            HELD[:] = [True] if json.loads(raw)["on"] else []
+            return self.reply({})
+        if url.path == "/piece":
+            piece(**json.loads(raw))
+            return self.reply({})
         if url.path == "/prompt":
             payload = json.loads(raw or b"{}")
             pid = str(uuid.uuid4())

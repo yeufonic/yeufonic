@@ -671,9 +671,10 @@ def with_early(graph: dict, take: dict) -> dict:
     return graph
 
 
-async def _hear_early(take_id: str, prompt_id: str) -> None:
-    """Fetch the pieces of a song as the engine makes them, for whoever is listening."""
-    song, have = early.begin(take_id), 0
+async def _hear_early(take_id: str, prompt_id: str, expected: float = 0.0) -> None:
+    """Fetch the pieces of a song as the engine makes them, for whoever is listening.  `expected`: the seconds its
+    score says it lasts."""
+    song, have = early.begin(take_id, expected), 0
     while not song.over:
         for item in ENGINE.pieces(prompt_id)[have:]:
             have += 1
@@ -1660,7 +1661,8 @@ async def run_job(kind: str, ref_id: str) -> None:
         art_for_new_take(ref_id)
     hearing = None
     if kind == "render" and graph.get("11", {}).get("class_type") == "Yue2GenerateMusicEarly":
-        hearing = asyncio.create_task(_hear_early(ref_id, prompt_id))
+        music = graph["11"]["inputs"]
+        hearing = asyncio.create_task(_hear_early(ref_id, prompt_id, float(music["expected_seconds"]) if music["abc"].strip() else 0.0))
     try:
         outcome, job = await _wait_for(kind, ref_id, prompt_id)
         if outcome != "done":

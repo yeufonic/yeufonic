@@ -4,7 +4,8 @@ The engine sends the opening of a song as sound while it is still writing the re
 early.py), in **pieces**, each beginning a moment before the last one ended.  A `Song` holds what has come so far, the
 pieces blended into one another, and once the take is finished, the rest of it: the finished take, blended in where the
 pieces stop.  So a player given `stream` hears one recording from its first second to its last, though it was made
-twice, and is never told to change over.
+twice, and is never told to change over.  One that wants to be somewhere else in what there is so far asks for the
+same recording from that second on.
 
 Nothing here is kept.  The take itself is rendered whole, as ever, and is the only thing saved.
 """
@@ -27,6 +28,7 @@ MATCH = 4 * RATE             # how much of the join is listened to, to set the f
 SETTLE = 8 * RATE            # and how long the level takes to become the finished take's own
 KEEP = 600.0                 # seconds a finished song is kept for a player still going through it
 BLOCK = RATE // 2            # samples encoded at a time
+COLUMNS = 800                # of the waveform, over the whole length the song is expected to have
 
 LIVE: dict[str, "Song"] = {}
 
@@ -40,8 +42,9 @@ def _faded(old: np.ndarray, new: np.ndarray) -> np.ndarray:
 class Song:
     """The sound of a take so far, as 16-bit stereo samples."""
 
-    def __init__(self, take_id: str):
+    def __init__(self, take_id: str, expected: float = 0.0):
         self.take_id = take_id
+        self.expected = expected     # the seconds its score says it lasts, 0 when nothing does
         self.sound = np.zeros((0, CHANNELS), np.int16)
         self.pieces = 0
         self.players = 0
@@ -57,6 +60,23 @@ class Song:
     @property
     def seconds(self) -> float:
         return round(self.ready / RATE, 2)
+
+    @property
+    def length(self) -> float:
+        """The seconds it is likely to have in the end: what its score says, or what there is once that is more."""
+        return self.seconds if self.whole else round(max(self.expected, self.seconds), 2)
+
+    def peaks(self) -> dict:
+        """Its waveform so far, as library.compute_peaks has a finished take's: nothing yet where it is not made."""
+        peaks, rms = np.zeros(COLUMNS), np.zeros(COLUMNS)
+        per = max(1, int(self.length * RATE) // COLUMNS)
+        heard = np.abs(self.sound[:self.ready:16].astype(np.float32).mean(axis=1))      # the outline: every 16th sample will do
+        per = max(1, per // 16)
+        full = min(COLUMNS, len(heard) // per)
+        frames = heard[:full * per].reshape(full, per)
+        peaks[:full], rms[:full] = frames.max(axis=1, initial=0.0), np.sqrt(np.square(frames).mean(axis=1))
+        scaled = lambda values: [round(float(v), 3) for v in values / (values.max() or 1.0)]
+        return {"columns": COLUMNS, "peaks": scaled(peaks), "rms": scaled(rms), "seconds": self.seconds, "length": self.length}
 
     def add(self, sound: np.ndarray, start: int) -> None:
         """A piece that begins at sample `start` of the song."""
@@ -89,13 +109,13 @@ class Song:
         self.touched = time.monotonic()
 
 
-def begin(take_id: str) -> Song:
+def begin(take_id: str, expected: float = 0.0) -> Song:
     """A take whose opening the engine will send.  One being made again starts again from nothing."""
     end(take_id)
     now = time.monotonic()
     for old in [k for k, s in LIVE.items() if s.over and not s.players and now - s.touched > KEEP]:
         LIVE.pop(old, None)
-    song = LIVE[take_id] = Song(take_id)
+    song = LIVE[take_id] = Song(take_id, expected)
     return song
 
 
@@ -181,12 +201,14 @@ class _Pipe(io.RawIOBase):
         return data
 
 
-async def stream(song: Song):
-    """The song as one FLAC, sent as it is made: it waits where the sound has not been made yet."""
+async def stream(song: Song, start: float = 0.0):
+    """The song as one FLAC, from `start` seconds into it, sent as it is made: it waits where the sound has not been
+    made yet."""
     import av
 
     song.players += 1
-    pipe, at = _Pipe(), 0
+    pipe, at = _Pipe(), min(song.ready, max(0, round(start * RATE)))
+    begun = at
     out = av.open(pipe, "w", format="flac")
     try:
         track = out.add_stream("flac", rate=RATE, layout="stereo")
@@ -195,7 +217,7 @@ async def stream(song: Song):
             if at < song.ready:
                 block = song.sound[at:min(song.ready, at + BLOCK)]
                 frame = av.AudioFrame.from_ndarray(block.reshape(1, -1).copy(), format="s16", layout="stereo")
-                frame.sample_rate, frame.pts = RATE, at
+                frame.sample_rate, frame.pts = RATE, at - begun
                 at += len(block)
                 out.mux(track.encode(frame))
                 data = pipe.taken()
