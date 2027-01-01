@@ -219,3 +219,17 @@ def test_stray_intro_note_does_not_steal_first_syllable_when_section_counts_diff
     assert [w for t, w in out["roll"] if t < 32] == []
     assert out["roll"][0] == [32, LINES[0].split()[0]]
 
+
+def test_words_sung_just_before_a_sections_bar_line_are_that_sections():
+    """A chorus often opens with a pickup: "Bring it | home".  Its first words go on those notes, not a phrase late."""
+    score = (HEAD.format(unit=8) + "% verse\nV: Vocal\n"
+             f'"C"CDEFGAz2|"F"CDEFGAz2|"G"z4GGGG|\nV: Ins\nZ3|\n% chorus\nV: Vocal\n"C"AAz6|"F"CDEFGAz2|\nV: Ins\nZ2|\n')
+    words = "\n".join(["[Verse]", LINES[0], LINES[1], "[Chorus]", LINES[2], LINES[3]])
+    got = in_the_roll(score, words)
+    assert got["roll"] == got["server"]
+    assert [w for _, w in got["roll"]] == " ".join(LINES[:4]).split()
+    assert [t for t, w in got["roll"] if w == "hold"] == [2 * 16 + 8]
+    # Notes that end a phrase of the verse, with a rest before the line, stay the verse's own.
+    kept = score.replace('"G"z4GGGG|', '"G"GGGGz4|').replace('"F"CDEFGAz2|"G"', '"F"CDz6|"G"')
+    got = in_the_roll(kept, "\n".join(["[Verse]", LINES[0], LINES[1], "[Chorus]", LINES[2] + " now then"]))
+    assert got["roll"] == got["server"] and [t for t, w in got["roll"] if w == "hold"] == [3 * 16]

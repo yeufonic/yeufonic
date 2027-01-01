@@ -8684,6 +8684,18 @@ async def source_beats(source_id: str) -> dict:
     return data
 
 
+def _checked_by_words(take: dict, data: dict, anchors: list | None) -> list | None:
+    """Where the take has been listened to, the way of lining its score up with it that puts the words where they are
+    heard: the one found, the default, or the words' own."""
+    heard = jobs.words_heard(jobs.harmony_parts(Path(take["audio_path"])) / "vocal.flac")
+    words = [w for seg in (heard or {}).get("segments") or [] for w in seg.get("words") or []]
+    if not words:
+        return anchors
+    beats, downbeats = data.get("beats") or [], data.get("downbeats")
+    by_words = aligner.solve_score_anchors(take["abc"], take["lyrics"], words, beats, downbeats)
+    return aligner.anchors_by_words(take["abc"], take["lyrics"], words, beats, downbeats, [anchors, None, by_words or None])
+
+
 @app.get("/api/takes/{take_id}/beats")
 async def take_beats(take_id: str) -> dict:
     """Detected beat and downbeat times (seconds) for a take, cached beside the audio."""
@@ -8734,6 +8746,8 @@ async def take_beats(take_id: str) -> dict:
                         anchors = aligner.solve_score_anchors(src.get("abc") or take["abc"],
                                                               src.get("lyrics") or take["lyrics"],
                                                               s_words, sb["beats"], sb.get("downbeats"))
+    if take.get("abc") and take.get("lyrics"):
+        anchors = await asyncio.to_thread(_checked_by_words, take, data, anchors)
     if anchors:
         data["anchor"] = int(round(anchors[0][1]))
         if len(anchors) > 1:

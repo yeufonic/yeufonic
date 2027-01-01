@@ -1037,6 +1037,54 @@ def solve_score_anchors(abc_text: str, lyrics_text: str, heard: list, beats: lis
                               beats, downbeats, _score_bpm(lines))
 
 
+# a chord's name, a rest, several notes at once, one note
+_ABC_TOKEN = re.compile(
+    r'\"([^\"]*)\"|([zZ])([\d/]*)|\[([^\]]+)\]([\d/]*)(-?)|([_^=]*[A-Ga-g][,\']*)([\d/]*)(-?)')
+ON_TIME = 0.6           # seconds: a word shown this near to when it is heard is in time
+
+
+def anchors_by_words(abc_text: str, lyrics_text: str, heard: list, beats: list[float], downbeats: list[float] | None,
+                     candidates: list[list[list[float]] | None]) -> list[list[float]] | None:
+    """Of several ways of lining a score up with its take (None is the default), the one that puts the most of its
+    words where those same words are heard, or the first when there is nothing between them.  Where singing starts and
+    stops fits a bar early nearly as well as it does in place, and so can the chords; the words themselves do not.
+    The default, when it wins, is given as an anchor of its own, so that nobody solves for another."""
+    notes: list[dict[str, Any]] = []
+    align_lyrics_to_abc(abc_text, lyrics_text, notes_out=notes)
+    shown: list[tuple[str, float]] = []
+    word, at, going_on = "", 0.0, False
+    for n in sorted(notes, key=lambda n: n["start_tick"]):
+        syllable = (n.get("lyric") or "").strip()
+        if not syllable.strip("_*"):
+            continue
+        if not going_on:
+            word, at = "", n["start_tick"]
+        word += syllable.rstrip("-")
+        going_on = syllable.endswith("-")
+        if not going_on and _heard_key(word):
+            shown.append((_heard_key(word), at))
+    said = [(float(h[0]), _heard_key(str(h[2]))) for h in heard if _heard_key(str(h[2]))]
+    pairs = align_word_keys([w[0] for w in shown], [s[1] for s in said])
+    if len(pairs) < 8:
+        return candidates[0]
+    lines = abc_text.splitlines()
+    ticks_per_bar = next((max(1, round(_meter_ticks(line[2:], 16.0))) for line in lines if line.startswith("M:")), 16)
+    length = next((m for m in (re.match(r"L:\s*(\d+)\s*/\s*(\d+)", line) for line in lines) if m and int(m.group(2))), None)
+    unit = 16.0 * int(length.group(1)) / int(length.group(2)) if length else 2.0
+    first_tick = _first_sound(lines, ticks_per_bar, unit, _ABC_TOKEN)
+    bpm = _score_bpm(lines)
+    default = [[0.0, float(_default_beat_anchor(first_tick, ticks_per_bar, normalize_beats(beats, downbeats, bpm), downbeats))]]
+    best, best_share = candidates[0], -1.0
+    for anchors in candidates:
+        clock = beat_clock(first_tick, ticks_per_bar, beats, downbeats, bpm, anchors=anchors or default)
+        if clock is None:
+            return candidates[0]
+        share = sum(abs(clock(shown[a][1]) - said[b][0]) <= ON_TIME for a, b in pairs) / len(pairs)
+        if share > best_share + 0.05:           # a word or two is chance
+            best, best_share = anchors or default, share
+    return best
+
+
 def solve_score_anchor(abc_text: str, lyrics_text: str, heard: list, beats: list[float],
                        downbeats: list[float] | None = None) -> int | None:
     """Solve the opening beat anchor for an ABC score against cached heard words and beats, or None when the default
@@ -2425,6 +2473,21 @@ def _first_sound(lines: list[str], ticks_per_bar: int, unit: float, tok_re) -> f
     return 0.0 if first == float("inf") else first
 
 
+def _pickup_before(notes: list[dict[str, Any]], tick: float, ticks_per_bar: float) -> float:
+    """Where a section's singing starts.  Its first words are often sung just before its bar line, as a pickup: notes
+    in the bar before it that follow a beat's rest and run on into it are its own, if there are two or more: a lone
+    one is as often a stray from the band, as transcribed (pianoroll.js pickupBefore)."""
+    def rest(i: int) -> float:
+        return notes[i]["start_tick"] - notes[i - 1]["start_tick"] - notes[i - 1]["dur"]
+    first = next((i for i, n in enumerate(notes) if n["start_tick"] >= tick), 0)
+    if first < 1 or notes[first]["start_tick"] - tick > 2:
+        return tick
+    start = first
+    while start > 0 and notes[start - 1]["start_tick"] >= tick - ticks_per_bar and rest(start) < 4:
+        start -= 1
+    return notes[start]["start_tick"] if start < first - 1 and (start == 0 or rest(start) >= 4) else tick
+
+
 def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = False,
                         heard: dict[str, Any] | None = None,
                         notes_out: list | None = None) -> str:
@@ -2604,9 +2667,10 @@ def align_lyrics_to_abc(abc_text: str, lyrics_text: str, name_sections: bool = F
         score_sections.sort(key=lambda x: x["bar"])
 
     vocal_score_sections = []
+    starts = [_pickup_before(vocal_notes, bar_starts[s["bar"]], ticks_per_bar) if s["bar"] < len(bar_starts) else float("inf")
+              for s in score_sections] + [float("inf")]
     for si, s_item in enumerate(score_sections):
-        next_bar = score_sections[si + 1]["bar"] if si + 1 < len(score_sections) else float("inf")
-        sec_notes = [n for n in vocal_notes if s_item["bar"] <= n["bar"] < next_bar]
+        sec_notes = [n for n in vocal_notes if starts[si] <= n["start_tick"] < starts[si + 1]]
         if len(sec_notes) >= MIN_SUNG_NOTES or (sec_notes and len(score_sections) == 1):
             vocal_score_sections.append({
                 "bar": s_item["bar"],

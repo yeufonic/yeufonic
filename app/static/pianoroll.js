@@ -1409,6 +1409,17 @@
     muted: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>')
   };
 
+  /* Where a section's singing starts.  Its first words are often sung just before its bar line, as a pickup: notes in
+     the bar before it that follow a beat's rest and run on into it are its own, if there are two or more: a lone one
+     is as often a stray from the band, as transcribed (aligner._pickup_before). */
+  function pickupBefore(notes, tick, ticksPerBar, perSixteenth) {
+    function rest(i) { return (notes[i].startTick - notes[i - 1].startTick - notes[i - 1].durationTicks) * perSixteenth; }
+    var first = notes.findIndex(function (n) { return n.startTick >= tick; }), from = first;
+    if (first < 1 || (notes[first].startTick - tick) * perSixteenth > 2) { return tick; }
+    while (from > 0 && notes[from - 1].startTick >= tick - ticksPerBar && rest(from) < 4) { from--; }
+    return from < first - 1 && (from === 0 || rest(from) >= 4) ? notes[from].startTick : tick;
+  }
+
   var PianoRoll = {
     model: null,
     currentVoice: "Vocal",
@@ -4616,6 +4627,9 @@
         var nextBar = (si + 1 < scoreSections.length) ? scoreSections[si + 1].barIndex : Infinity;
         var startTick = barStartTick(this.model, sSec.barIndex);
         var endTick = isFinite(nextBar) ? barStartTick(this.model, nextBar) : Infinity;
+
+        startTick = pickupBefore(vocalNotes, startTick, ticksPerBar, perSixteenth);
+        endTick = isFinite(endTick) ? pickupBefore(vocalNotes, endTick, ticksPerBar, perSixteenth) : endTick;
 
         var secNotes = vocalNotes.filter(function (n) {
           return n.startTick >= startTick && n.startTick < endTick;

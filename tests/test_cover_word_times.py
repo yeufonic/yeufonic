@@ -747,3 +747,25 @@ def test_leading_melisma_pullback_does_not_overwrite_unwritten_backing_words():
     bars = [b.strip().split() for b in w_line[2:].split("|")[:-1]]
     assert bars[0][0] == "_" and bars[0][-1] == "You're"
 
+
+def test_the_words_heard_settle_how_a_take_is_lined_up_with_its_score(monkeypatch):
+    """Where singing starts and stops fits a bar out nearly as well as in place; the words themselves do not."""
+    from app import jobs, main
+    words = "red moon calm sea warm wind soft light".split()
+    abc = ("X:1\nM:2/4\nL:1/16\nQ:1/4=60\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+           "c4d4|e4f4|g4a4|b4c'4|\nV: Ins\nC8|D8|E8|F8|\n")
+    lyrics = "[Verse]\nred moon\ncalm sea\nwarm wind\nsoft light\n"
+    beats = [float(i) for i in range(20)]
+    sung_at = lambda first: [[first + i, first + i + 0.8, w] for i, w in enumerate(words)]
+    early, late = [[0.0, 2.0]], [[0.0, -2.0]]
+    pick = lambda first, found: aligner.anchors_by_words(abc, lyrics, sung_at(first), beats, None, found)
+    assert pick(0, [early, None]) == [[0.0, 0.0]]                 # the default wins, and is said outright
+    assert pick(2, [None, early, late]) == late                   # the render opened with a bar more than the score
+    assert pick(2, [late, None]) == late
+    assert aligner.anchors_by_words(abc, lyrics, sung_at(0)[:3], beats, None, [early, None]) == early       # too few to tell
+
+    take = {"audio_path": "/nowhere/a.flac", "abc": abc, "lyrics": lyrics}
+    monkeypatch.setattr(jobs, "words_heard", lambda vocal: {"segments": [{"words": sung_at(0)}]})
+    assert main._checked_by_words(take, {"beats": beats}, early) == [[0.0, 0.0]]
+    monkeypatch.setattr(jobs, "words_heard", lambda vocal: None)
+    assert main._checked_by_words(take, {"beats": beats}, early) == early                # not listened to: as it was
