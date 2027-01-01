@@ -2640,3 +2640,27 @@ def test_deleting_the_end_of_the_song_takes_its_chords_and_names_too():
     every = ["intro", "verse", "chorus", "outro"]
     assert after(64, 999, "Vocal") == (every, 8, 8)                                               # the tune alone, to write another over its chords
     assert after(32, 64) == (every, 8, 8) and after(112, 999) == (every, 8, 8)                    # the middle; and one note
+
+
+def test_a_sharp_in_one_octave_does_not_change_the_note_an_octave_away():
+    """A bass in octaves with the same letter sharp in one and natural in the other, in one bar: each is written so that it
+    is the same note whether a sign is taken to hold in its own octave only or in every octave."""
+    raw = "X:1\nM:4/4\nL:1/16\nK:D\n% verse\nV: Vocal\nz16|\nV: Ins\nz16|\n"
+    data = run_node_script(f"""
+        const m = parseAbc({json.dumps(raw)});
+        const tune = [[75, 0], [62, 2], [74, 2], [75, 4], [63, 6], [74, 8], [62, 10], [61, 12], [73, 14]];
+        m.notes = tune.map(([pitch, at], id) => ({{ id, voice: 'Ins', pitch, startTick: at, durationTicks: 2 }}));
+        const abc = serializeToAbc(m);
+        const read = parseAbc(abc).notes.map(n => [n.pitch, n.startTick]);
+        console.log(JSON.stringify({{ tune, read, abc }}));
+    """)
+    order = lambda notes: sorted(notes, key=lambda n: (n[1], n[0]))
+    assert order(data["read"]) == order(data["tune"])
+    # and for a reader that has a sign hold in every octave
+    import re
+    held, heard = {"F": 1, "C": 1}, []
+    for sign, letter, marks in re.findall(r"([_^=]?)([A-Ga-g])([,']*)", data["abc"].split("V: Ins\n")[1]):
+        if sign:
+            held[letter.upper()] = {"^": 1, "_": -1, "=": 0}[sign]
+        heard.append({"C": 60, "D": 62}[letter.upper()] + (12 if letter.islower() else 0) + 12 * (marks.count("'") - marks.count(",")) + held.get(letter.upper(), 0))
+    assert heard == [n[0] for n in order(data["tune"])]

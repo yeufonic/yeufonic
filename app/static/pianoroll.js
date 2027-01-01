@@ -1298,20 +1298,23 @@
 
             var curBarTick = 0;
             var barStr = "";
-            // Track each letter's active accidental in this bar, starting from the key signature so
-            // in-key notes omit redundant sharps/flats and altered notes restore cleanly.
-            var barState = {};
+            // Each letter's active accidental in this bar, starting from the key signature, so in-key notes carry no
+            // needless sign and altered ones are put back.  Readers differ on whether a sign holds in its own octave
+            // or in them all, so a note goes without one only where every reading gives it the same pitch.
+            var barState = {}, octaveState = {};
             var spell = function (pitch) {
               var raw = midiToAbcNote(pitch, key);
               var sign = /^[_^=]/.test(raw) ? raw.charAt(0) : "";
               var body = sign ? raw.slice(1) : raw;
               var letter = body.charAt(0).toUpperCase();
               var target = sign === "^" ? 1 : (sign === "_" ? -1 : 0);
-              var active = barState[letter] !== undefined ? barState[letter] : (keyAccs[letter] || 0);
-              if (active === target) {
+              var inKey = keyAccs[letter] || 0;
+              var anywhere = barState[letter] !== undefined ? barState[letter] : inKey;
+              var here = octaveState[body] !== undefined ? octaveState[body] : inKey;
+              if (anywhere === target && here === target) {
                 return body;
               }
-              barState[letter] = target;
+              barState[letter] = octaveState[body] = target;
               return (target === 1 ? "^" : (target === -1 ? "_" : "=")) + body;
             };
 
