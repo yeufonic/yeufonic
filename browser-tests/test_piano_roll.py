@@ -29,6 +29,9 @@ def test_the_roll_opens_from_the_song_page_and_done_goes_back_to_it(page, app_se
     page.evaluate("() => closeEditor()")
     with_score(page, app_server, recording)
     page.fill("#style", "acoustic folk, warm vocal")
+    row = [page.locator(name).bounding_box() for name in ("#ed-tab-score", "#song-roll", ".ed-head .wm-win-btns")]
+    assert row[0]["x"] + row[0]["width"] <= row[1]["x"] and row[1]["x"] + row[1]["width"] <= row[2]["x"]      # after Score
+    assert abs(row[0]["y"] - row[1]["y"]) < 2
     page.click("#song-roll")
     settled(page)
     assert page.locator("#view-roll").is_visible()

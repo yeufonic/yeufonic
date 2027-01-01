@@ -21358,7 +21358,7 @@ function wire() {
       openScoreEditor();
     });
   }
-  // From the Score page, or from the Song page: closing it is back to whichever it was.
+  // From the Score page, or from the top row on either page: closing it is back to whichever it was.
   ['score-roll', 'song-roll'].forEach(function (id) {
     if (!$(id)) { return; }
     $(id).addEventListener('click', function (event) {
