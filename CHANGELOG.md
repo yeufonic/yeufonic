@@ -37,6 +37,13 @@ Release notes live in two places and neither is a file in this repository: this 
 history, and each GitHub release holds its published notes. `RELEASE-NOTES-*.md` is ignored so it
 cannot creep back in.
 
+## Unreleased
+
+- **Say once what your singer looks like.** **Details,** under the singer's picture in Guided and in the Storyboard, sets their hair, facial hair, glasses, clothes and anything else, and the scenes and shots of the video keep to it. Choose from the lists or write your own, or press **Fill in from the picture** to have Gemma do it. Before, a man could have a beard in one scene and none in the next. [Choosing the singer](app/static/guide.md#choosing-the-singer)
+- **Choose the singer's mood:** happy, sad, angry, neutral, excited or chilled, for the whole video or for a single shot. Two singers can each have their own, also when they sing together. A finished video's shot can be given another mood without making the rest again. [Changing a shot](app/static/guide.md#changing-a-shot)
+- **Singers are no longer given glasses or a hat they do not have.** It happened in looks that dress the singer, such as the decades.
+- **Linux:** About no longer says that an install comes from a branch.
+
 ## 0.1.3 (2026-12-31)
 
 - **Music videos: a take can have as many as you like.** Making another of the same shape no longer replaces the one you have. The Video tab lists them all, to play, download or delete, and **Use this** chooses which one the card, the Visualizer and **Save** use. You can also remove only a video's shots to free space. Before, the oldest was dropped after three, and a video whose shots had been cleared in Storage was replaced for good.

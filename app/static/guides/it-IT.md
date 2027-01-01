@@ -1544,6 +1544,13 @@ pulsante di quel passo.
   all'uomo o alla donna, secondo chi si sente. Se i due sono invertiti, premi **Scambia le voci**.
   Puoi anche premere il piccolo **+** su un ritratto e scegliere **Secondo cantante**. Se la storia era già scritta, premi **Scrivine un'altra**
   nel passo **Storia** per averli entrambi.
+- **Dettagli,** sotto l'immagine del cantante, lo mantiene uguale da una scena all'altra. Scegli capelli, barba,
+  occhiali e vestiti, oppure descrivili tu con **Personalizzato…**, e aggiungi altro, per esempio una cicatrice. Ciò che
+  resta su **Come nell'immagine** segue la foto. Con **Compila dall'immagine** Gemma guarda l'immagine e compila ciò che
+  non hai impostato.
+- Anche **Umore del cantante** è in **Dettagli**: felice, triste, arrabbiato, neutro, entusiasta o rilassato. È l'aria
+  che ha mentre canta. Una singola inquadratura può avere un umore suo: vedi [Cambiare
+  un'inquadratura](#changing-a-shot).
 - **I tuoi cantanti vengono disegnati una sola volta** per ogni luogo e look. Se ridisegni le scene, o torni a un look
   precedente, si usano le stesse immagini.
 
@@ -1567,8 +1574,9 @@ canzone, quindi lo stesso look dà un video diverso per ogni canzone.
 Ogni tanto un'inquadratura viene male: una mano strana, un viso non proprio giusto. Non serve rifare tutto il video.
 
 1. Fai clic sull'inquadratura nella fila sotto il video.
-2. Scegli cosa fare: **Rifai questa inquadratura**, cambiare le parole e premere **Usa queste parole**, trasformarla
-   in una scena o in un'inquadratura del cantante, oppure **Cambia il cantante**.
+2. Scegli cosa fare: **Rifai questa inquadratura**, cambiare le parole e premere **Usa queste parole**, trasformarla in
+   una scena o in un'inquadratura del cantante, **Cambia il cantante**, oppure scegliere un altro **Umore del
+   cantante**.
 3. Fai lo stesso con le altre, poi premi **Fai le modifiche**.
 4. Quando ti piace quello che vedi, premi **Monta il video** per fare il video finito.
 
@@ -1606,7 +1614,7 @@ rimetterlo a posto.
 - **Grana da pellicola:** una grana leggera, come la pellicola. Il file è diverse volte più grande.
 - **Durata:** la canzone intera o uno spezzone. **Anteprima** fa qualche secondo per giudicare le impostazioni.
 - **Storyboard:** una finestra per pianificare il video parte per parte: il luogo, l'atmosfera, la luce e cosa succede
-  in ogni sezione della canzone.
+  in ogni sezione della canzone. Fai clic su un'inquadratura del cantante per darle un **Umore del cantante** tutto suo.
 
 ### Condividere un video {#sharing-a-video}
 
@@ -1627,6 +1635,8 @@ consenso](#copyright-and-consent).
 - **Compare qualcuno che non è il tuo cantante.** Succede meno se una delle foto mostra bene il volto di fronte. Rifai
   l'inquadratura, o mettici la persona giusta con **Cambia il cantante**.
   In una scena, nomina il cantante nelle sue parole per farci comparire il tuo. Puoi scrivere nella tua lingua.
+- **Il cantante cambia da una scena all'altra,** con la barba in una e senza nella successiva. Apri **Dettagli** sotto
+  la sua immagine, scegli come deve apparire e ridisegna le scene.
 - **I video occupano molto spazio.** Ogni video finito resta finché non lo elimini. [Spazio su disco](#storage) elenca i
   video di tutti i tuoi take e può toglierne molti insieme, o solo le loro inquadrature.
 

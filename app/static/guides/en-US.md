@@ -1700,6 +1700,12 @@ To go back a step, click its name at the top. Going back changes nothing until y
   woman, whoever is heard singing it. If the two are the wrong way round, press **Swap voices**.
   You can also press the small **+** on a portrait and choose **Second singer**. If the story was written before you added
   them, press **Write another** in the Story step to have both of them in it.
+- **Details,** under the singer's picture, keep them the same from scene to scene. Choose their hair, facial hair,
+  glasses and clothes, or write your own with **Custom…**, and add anything else, such as a scar. What is left on **As
+  in the picture** follows the photo. **Fill in from the picture** has Gemma look at it and fill in what you have not
+  set.
+- **Singer's mood** is in Details too: happy, sad, angry, neutral, excited or chilled. It is how they look as they sing.
+  One shot can have a mood of its own: see [Changing a shot](#changing-a-shot).
 - **Your singers are drawn once** for each look and place. Draw the scenes again, or go back to an earlier look, and the same
   pictures are used.
 
@@ -1724,8 +1730,8 @@ Now and then a shot comes out wrong: a strange hand, a face that is not quite ri
 video again.
 
 1. Click the shot in the row under the video.
-2. Choose what to do: **Make this shot again**, change its words and press **Use these words**, turn it into a scene or a
-   shot of the singer, or **Change the singer**.
+2. Choose what to do: **Make this shot again**, change its words and press **Use these words**, turn it into a scene or
+   a shot of the singer, **Change the singer**, or pick another **Singer's mood**.
 3. Do the same for any other shots, then press **Make the changes**.
 4. When you like what you see, press **Put it together** to make the finished video.
 
@@ -1760,7 +1766,7 @@ and you can switch between the two at any time. Guided lists what you have chang
 - **Film grain:** a light grain, like film. The file is several times larger.
 - **Length:** the whole song, or a clip of it. **Preview** makes a few seconds to judge the settings by.
 - **Storyboard:** a window for planning the video part by part: the place, the mood, the light, and what happens in each
-  section of the song.
+  section of the song. Click a shot of the singer to give it a **Singer's mood** of its own.
 
 ### Sharing a video {#sharing-a-video}
 
@@ -1779,6 +1785,8 @@ Ask before you use a photo of a real person: it is their face. See [Copyright an
 - **Someone who is not your singer appears.** This is rarer when one of the singer's photos shows the face clearly from
   the front. Make the shot again, or put the right person in it with **Change the singer**.
   In a scene, mention the singer in its words to have your singer in it. You can write in your own language.
+- **The singer looks different from scene to scene,** with a beard in one and none in the next. Open **Details** under
+  their picture, choose how they should look, and draw the scenes again.
 - **The videos take a lot of space.** Every finished video is kept until you delete it. [Storage](#storage) lists the
   videos of all your takes, and can remove many at once, or only their shots.
 

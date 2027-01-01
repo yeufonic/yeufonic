@@ -1554,6 +1554,12 @@ sur le bouton de cette étape.
   et chaque ligne va à l’homme ou à la femme, selon qui l’on entend. S’ils sont inversés, appuyez sur **Échanger les voix**.
   Vous pouvez aussi cliquer sur le petit **+** d’un portrait et choisir **Deuxième chanteur**. Si l’histoire était déjà écrite, appuyez sur
   **En écrire une autre** à l’étape **Histoire** pour y avoir les deux.
+- **Détails,** sous l’image du chanteur, le gardent pareil d’une scène à l’autre. Choisissez ses cheveux, sa barbe, ses
+  lunettes et ses vêtements, ou décrivez-les vous-même avec **Personnalisé…**, et ajoutez ce que vous voulez d’autre,
+  comme une cicatrice. Ce qui reste sur **Comme sur l'image** suit la photo. Avec **Remplir d'après l'image**, Gemma
+  regarde l’image et remplit ce que vous n’avez pas réglé.
+- **Humeur du chanteur** se trouve aussi dans **Détails** : heureux, triste, en colère, neutre, enthousiaste ou détendu.
+  C’est l’air qu’il a en chantant. Un plan peut avoir sa propre humeur : voir [Changer un plan](#changing-a-shot).
 - **Vos chanteurs sont dessinés une seule fois** pour chaque lieu et chaque look. Si vous redessinez les scènes ou revenez à un
   look précédent, les mêmes images servent à nouveau.
 
@@ -1579,7 +1585,7 @@ vidéo.
 
 1. Cliquez sur le plan dans la rangée sous la vidéo.
 2. Choisissez quoi faire : **Refaire ce plan**, changer ses mots et appuyer sur **Utiliser ces mots**, en faire une
-   scène ou un plan du chanteur, ou **Changer de chanteur**.
+   scène ou un plan du chanteur, **Changer de chanteur**, ou choisir une autre **Humeur du chanteur**.
 3. Faites de même pour d’autres plans, puis appuyez sur **Faire les changements**.
 4. Quand le résultat vous plaît, appuyez sur **Assembler la vidéo** pour faire la vidéo finale.
 
@@ -1617,7 +1623,8 @@ y avez changé et peut le rétablir.
 - **Grain de film :** un léger grain, comme sur pellicule. Le fichier est plusieurs fois plus gros.
 - **Durée :** la chanson entière ou un extrait. **Aperçu** fait quelques secondes pour juger les réglages.
 - **Storyboard :** une fenêtre pour prévoir la vidéo partie par partie : le lieu, l’ambiance, la lumière et ce qui se
-  passe dans chaque section de la chanson.
+  passe dans chaque section de la chanson. Cliquez sur un plan du chanteur pour lui donner sa propre **Humeur du
+  chanteur**.
 
 ### Partager une vidéo {#sharing-a-video}
 
@@ -1639,6 +1646,8 @@ et consentement](#copyright-and-consent).
 - **Quelqu’un qui n’est pas votre chanteur apparaît.** C’est plus rare quand l’une des photos montre clairement le
   visage de face. Refaites le plan, ou mettez-y la bonne personne avec **Changer de chanteur**.
   Dans une scène, mentionnez le chanteur dans ses mots pour que le vôtre y soit. Vous pouvez écrire dans votre langue.
+- **Le chanteur change d’une scène à l’autre,** avec une barbe dans l’une et sans barbe dans la suivante. Ouvrez
+  **Détails** sous son image, choisissez son apparence, puis redessinez les scènes.
 - **Les vidéos prennent beaucoup de place.** Chaque vidéo terminée est gardée jusqu’à ce que vous la supprimiez.
   [Stockage](#storage) liste les vidéos de toutes vos prises et peut en supprimer beaucoup d’un coup, ou seulement leurs
   plans.

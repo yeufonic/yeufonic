@@ -1536,6 +1536,12 @@ Para voltar um passo, clique no nome dele em cima. Voltar não muda nada até vo
   para o homem ou a mulher, conforme quem se ouve. Se estiverem trocados, prima **Trocar as vozes**.
   Também pode premir o pequeno **+** de um retrato e escolher **Segundo cantor**. Se a história já estava escrita, prima
   **Escrever outra** no passo **História** para ter os dois nela.
+- **Detalhes,** por baixo da imagem do cantor, mantém o aspeto dele de uma cena para outra. Escolha o cabelo, a barba,
+  os óculos e a roupa, ou descreva-os com **Personalizado…**, e acrescente o que mais quiser, como uma cicatriz. O que
+  fica em **Como na imagem** segue a foto. Com **Preencher a partir da imagem**, o Gemma vê a imagem e preenche o que
+  não definiu.
+- **Humor do cantor** também está em **Detalhes**: feliz, triste, zangado, neutro, entusiasmado ou descontraído. É a
+  expressão dele ao cantar. Um plano pode ter um humor próprio: consulte [Mudar um plano](#changing-a-shot).
 - **Os seus cantores são desenhados uma só vez** para cada lugar e visual. Se desenhar as cenas de novo, ou voltar a um visual
   anterior, são usadas as mesmas imagens.
 
@@ -1561,7 +1567,7 @@ vídeo.
 
 1. Clique no plano, na fila por baixo do vídeo.
 2. Escolha o que fazer: **Fazer este plano de novo**, mudar as palavras dele e premir **Usar estas palavras**,
-   transformá-lo numa cena ou num plano do cantor, ou **Mudar o cantor**.
+   transformá-lo numa cena ou num plano do cantor, **Mudar o cantor**, ou escolher outro **Humor do cantor**.
 3. Faça o mesmo com outros planos e depois prima **Fazer as mudanças**.
 4. Quando gostar do que vê, prima **Montar o vídeo** para fazer o vídeo final.
 
@@ -1598,7 +1604,7 @@ voltar ao normal.
 - **Grão de filme:** um grão ligeiro, como em película. O ficheiro fica várias vezes maior.
 - **Duração:** a música toda ou um excerto dela. **Pré-visualização** faz alguns segundos para avaliar as definições.
 - **Storyboard:** uma janela para planear o vídeo parte por parte: o lugar, o ambiente, a luz e o que acontece em cada
-  secção da música.
+  secção da música. Clique num plano do cantor para lhe dar um **Humor do cantor** próprio.
 
 ### Partilhar um vídeo {#sharing-a-video}
 
@@ -1619,6 +1625,8 @@ consentimento](#copyright-and-consent).
 - **Aparece alguém que não é o seu cantor.** É mais raro quando uma das fotos mostra bem o rosto de frente. Faça o plano
   de novo, ou coloque a pessoa certa com **Mudar o cantor**.
   Numa cena, mencione o cantor nas palavras dela para ter o seu cantor nela. Pode escrever na sua língua.
+- **O cantor muda de uma cena para outra,** com barba numa e sem barba na seguinte. Abra **Detalhes** por baixo da
+  imagem dele, escolha como deve aparecer e desenhe as cenas de novo.
 - **Os vídeos ocupam muito espaço.** Cada vídeo pronto fica até o eliminar. [Armazenamento](#storage) lista os vídeos de
   todos os seus takes e pode remover muitos de uma vez, ou só os planos deles.
 

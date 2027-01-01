@@ -1549,6 +1549,13 @@ drukt.
   de man of de vrouw, wie er maar te horen is. Zijn de twee verwisseld, druk dan op **Stemmen omwisselen**.
   Je kunt ook op de kleine **+** van een portret drukken en **Tweede zanger** kiezen. Was het verhaal al geschreven, druk dan in de
   stap **Verhaal** op **Een ander schrijven** om ze er allebei in te hebben.
+- **Details** onder de afbeelding van de zanger zorgt dat die er in elke scène hetzelfde uitziet. Kies haar,
+  gezichtsbeharing, bril en kleding, of beschrijf ze zelf met **Aangepast…**, en voeg toe wat er verder opvalt, zoals
+  een litteken. Wat op **Zoals op de afbeelding** blijft staan, volgt de foto. Met **Invullen vanaf de afbeelding**
+  bekijkt Gemma de afbeelding en vult in wat je niet hebt ingesteld.
+- De **Stemming van de zanger** staat ook bij **Details**: blij, droevig, boos, neutraal, enthousiast of ontspannen. Zo
+  kijkt de zanger tijdens het zingen. Eén shot kan een eigen stemming hebben: zie [Een shot
+  veranderen](#changing-a-shot).
 - **Je zangers worden één keer getekend** voor elke plek en look. Teken je de scènes opnieuw, of ga je terug naar een eerdere
   look, dan worden dezelfde foto's gebruikt.
 
@@ -1573,8 +1580,8 @@ Af en toe mislukt een shot: een vreemde hand, een gezicht dat niet helemaal klop
 opnieuw te maken.
 
 1. Klik het shot aan in de rij onder de video.
-2. Kies wat je wilt: **Dit shot opnieuw maken**, de woorden veranderen en op **Deze woorden gebruiken** drukken, er
-   een scène of een shot van de zanger van maken, of **Andere zanger kiezen**.
+2. Kies wat je wilt: **Dit shot opnieuw maken**, de woorden veranderen en op **Deze woorden gebruiken** drukken, er een
+   scène of een shot van de zanger van maken, **Andere zanger kiezen**, of een andere **Stemming van de zanger** kiezen.
 3. Doe hetzelfde voor andere shots en druk dan op **Wijzigingen maken**.
 4. Bevalt het, druk dan op **In elkaar zetten** om de definitieve video te maken.
 
@@ -1612,8 +1619,8 @@ kan het terugzetten.
 - **Filmkorrel:** een lichte korrel, zoals bij film. Het bestand wordt een paar keer zo groot.
 - **Lengte:** het hele nummer of een fragment ervan. **Voorbeeld** maakt een paar seconden om de instellingen mee te
   beoordelen.
-- **Storyboard:** een venster om de video deel voor deel te plannen: de plek, de sfeer, het licht en wat er in elk
-  deel van het nummer gebeurt.
+- **Storyboard:** een venster om de video deel voor deel te plannen: de plek, de sfeer, het licht en wat er in elk deel
+  van het nummer gebeurt. Klik op een shot van de zanger om het een eigen **Stemming van de zanger** te geven.
 
 ### Een video delen {#sharing-a-video}
 
@@ -1635,6 +1642,8 @@ toestemming](#copyright-and-consent).
 - **Er verschijnt iemand die niet je zanger is.** Dat gebeurt minder als een van de foto's het gezicht duidelijk van
   voren toont. Maak het shot opnieuw, of zet er met **Andere zanger kiezen** de juiste persoon in.
   Noem bij een scène de zanger in de woorden om je zanger erin te hebben. Je kunt in je eigen taal schrijven.
+- **De zanger ziet er per scène anders uit,** de ene keer met baard en de andere keer zonder. Open **Details** onder de
+  afbeelding, kies hoe de zanger eruit moet zien en teken de scènes opnieuw.
 - **De video's nemen veel ruimte in.** Elke voltooide video blijft tot je hem verwijdert. [Opslag](#storage) toont de
   video's van al je takes en kan er veel tegelijk verwijderen, of alleen hun shots.
 

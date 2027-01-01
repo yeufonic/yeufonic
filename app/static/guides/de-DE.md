@@ -1551,6 +1551,13 @@ dieses Schritts drückst.
   oder die Frau, je nachdem, wer zu hören ist. Sind die beiden vertauscht, drücke **Stimmen tauschen**.
   Du kannst auch auf das kleine **+** eines Porträts klicken und **Zweiter Sänger** wählen. Wurde die Geschichte vorher geschrieben,
   drücke im Schritt **Geschichte** auf **Eine andere schreiben**, damit beide darin vorkommen.
+- **Details** unter dem Bild des Sängers sorgen dafür, dass er in jeder Szene gleich aussieht. Wähle Haare, Bart, Brille
+  und Kleidung aus, oder beschreibe sie mit **Eigenes…** selbst, und ergänze, was sonst noch auffällt, etwa eine Narbe.
+  Was auf **Wie im Bild** steht, richtet sich nach dem Foto. Mit **Aus dem Bild ausfüllen** sieht sich Gemma das Bild an
+  und füllt aus, was du nicht eingestellt hast.
+- Die **Stimmung des Sängers** findest du auch unter **Details**: glücklich, traurig, wütend, neutral, begeistert oder
+  entspannt. So sieht er beim Singen aus. Ein einzelner Shot kann eine eigene Stimmung haben: siehe [Einen Shot
+  ändern](#changing-a-shot).
 - **Deine Sänger werden** für jeden Ort und Look **nur einmal gezeichnet.** Zeichnest du die Szenen neu oder gehst du zu einem
   früheren Look zurück, werden dieselben Bilder verwendet.
 
@@ -1576,7 +1583,8 @@ Video neu machen.
 
 1. Klicke den Shot in der Reihe unter dem Video an.
 2. Wähle, was geschehen soll: **Diesen Shot noch einmal machen**, seine Wörter ändern und **Diese Wörter verwenden**
-   drücken, eine Szene oder einen Shot des Sängers daraus machen oder **Sänger wechseln**.
+   drücken, eine Szene oder einen Shot des Sängers daraus machen, **Sänger wechseln** oder eine andere **Stimmung des
+   Sängers** wählen.
 3. Mach dasselbe mit anderen Shots und drücke dann **Änderungen machen**.
 4. Wenn dir das Ergebnis gefällt, drücke **Zusammenfügen**, um das fertige Video zu machen.
 
@@ -1615,7 +1623,7 @@ dort geändert hast, und kann es zurücksetzen.
 - **Länge:** der ganze Song oder ein Ausschnitt. **Vorschau** macht ein paar Sekunden, an denen du die Einstellungen
   beurteilen kannst.
 - **Storyboard:** ein Fenster, um das Video Teil für Teil zu planen: den Ort, die Stimmung, das Licht und was in jedem
-  Abschnitt des Songs passiert.
+  Abschnitt des Songs passiert. Klicke auf einen Shot des Sängers, um ihm eine eigene **Stimmung des Sängers** zu geben.
 
 ### Ein Video teilen {#sharing-a-video}
 
@@ -1637,6 +1645,8 @@ Einwilligung](#copyright-and-consent).
 - **Jemand anderes als dein Sänger ist zu sehen.** Das passiert seltener, wenn eins der Fotos das Gesicht deutlich von
   vorn zeigt. Mach den Shot neu, oder gib ihm mit **Sänger wechseln** die richtige Person.
   In einer Szene erwähnst du den Sänger in ihren Wörtern, damit dein Sänger darin ist. Du kannst in deiner Sprache schreiben.
+- **Der Sänger sieht von Szene zu Szene anders aus,** mal mit Bart, mal ohne. Öffne **Details** unter seinem Bild,
+  wähle, wie er aussehen soll, und zeichne die Szenen neu.
 - **Die Videos brauchen viel Platz.** Jedes fertige Video bleibt, bis du es löschst. [Speicher](#storage) listet die
   Videos aller Takes auf und kann viele auf einmal entfernen, oder nur ihre Shots.
 

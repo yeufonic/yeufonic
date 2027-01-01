@@ -1544,6 +1544,12 @@ paso.
   al hombre o a la mujer, según a quién se oiga. Si están al revés, pulsa **Intercambiar las voces**.
   También puedes pulsar el pequeño **+** de un retrato y elegir **Segundo cantante**. Si la historia ya estaba escrita, pulsa
   **Escribir otra** en el paso **Historia** para que salgan los dos.
+- **Detalles,** debajo de la imagen del cantante, hace que se vea igual en todas las escenas. Elige el pelo, la barba,
+  las gafas y la ropa, o descríbelos tú con **Personalizado…**, y añade lo que quieras, como una cicatriz. Lo que se
+  queda en **Como en la imagen** sigue la foto. Con **Rellenar a partir de la imagen**, Gemma mira la imagen y rellena
+  lo que no hayas elegido.
+- **Ánimo del cantante** también está en **Detalles**: feliz, triste, enfadado, neutro, entusiasmado o relajado. Es la
+  expresión que tiene al cantar. Un plano puede tener su propio ánimo: consulta [Cambiar un plano](#changing-a-shot).
 - **Tus cantantes se dibujan una sola vez** para cada lugar y estilo. Si vuelves a dibujar las escenas, o regresas a un estilo
   anterior, se usan las mismas imágenes.
 
@@ -1568,8 +1574,8 @@ De vez en cuando un plano sale mal: una mano extraña, una cara que no acaba de 
 hacer todo el vídeo.
 
 1. Haz clic en el plano, en la fila de debajo del vídeo.
-2. Elige qué hacer: **Volver a hacer este plano**, cambiar sus palabras y pulsar **Usar estas palabras**, convertirlo
-   en una escena o en un plano del cantante, o **Cambiar el cantante**.
+2. Elige qué hacer: **Volver a hacer este plano**, cambiar sus palabras y pulsar **Usar estas palabras**, convertirlo en
+   una escena o en un plano del cantante, **Cambiar el cantante**, o elegir otro **Ánimo del cantante**.
 3. Haz lo mismo con otros planos y luego pulsa **Hacer los cambios**.
 4. Cuando te guste lo que ves, pulsa **Montar el vídeo** para hacer el vídeo final.
 
@@ -1607,7 +1613,7 @@ devolverlo a su sitio.
 - **Grano de película:** un grano ligero, como el del cine. El archivo ocupa varias veces más.
 - **Duración:** la canción entera o un fragmento. **Vista previa** hace unos segundos para juzgar los ajustes.
 - **Storyboard:** una ventana para planificar el vídeo parte por parte: el lugar, el ambiente, la luz y lo que pasa en
-  cada sección de la canción.
+  cada sección de la canción. Haz clic en un plano del cantante para darle su propio **Ánimo del cantante**.
 
 ### Compartir un vídeo {#sharing-a-video}
 
@@ -1628,6 +1634,8 @@ consentimiento](#copyright-and-consent).
 - **Aparece alguien que no es tu cantante.** Pasa menos si una de las fotos muestra bien la cara de frente. Vuelve a
   hacer el plano, o pon a la persona correcta con **Cambiar el cantante**.
   En una escena, menciona al cantante en sus palabras para que salga el tuyo. Puedes escribir en tu idioma.
+- **El cantante cambia de una escena a otra,** con barba en una y sin ella en la siguiente. Abre **Detalles** debajo de
+  su imagen, elige cómo debe verse y vuelve a dibujar las escenas.
 - **Los vídeos ocupan mucho.** Cada vídeo terminado se conserva hasta que lo eliminas. [Almacenamiento](#storage)
   enumera los vídeos de todas tus tomas y puede quitar muchos a la vez, o solo sus planos.
 
