@@ -576,15 +576,20 @@ def test_what_is_played_while_recording_is_sung(page, app_server, recording):
     before = page.evaluate(NOTES)
     reach = lambda tick: page.wait_for_function("tick => PianoRoll._tickNow && PianoRoll._tickNow() >= tick", arg=tick, polling=10)
     page.evaluate("() => PianoRoll.seekTick(64)")                 # past the end
+    says = lambda: page.locator("#roll-record").inner_text()
+    assert says() == "● Record Vocal"                             # who will have it is said before it is played
+    page.keyboard.press("v")
+    assert says() == "● Record Ins"
+    page.keyboard.press("v")
     page.click("#roll-record")
-    assert page.locator("#roll-record").inner_text() == "● Count-in" and "active" in page.locator("#roll-keyboard").get_attribute("class")
+    assert says() == "● Count-in" and "active" in page.locator("#roll-keyboard").get_attribute("class")
     base = page.evaluate("() => PianoRoll.keyboardBase")
     for key, tick in (("a", 64), ("d", 72), ("g", 80)):
         reach(tick)
         page.keyboard.down(key)
         reach(tick + 5)
         page.keyboard.up(key)
-    assert page.locator("#roll-record").inner_text() == "● Record"
+    assert says() == "● Record Vocal"
     reach(112)                                                    # on past where the grid ended
     assert page.evaluate("() => PianoRoll.isPlaying")
     page.keyboard.press("Space")

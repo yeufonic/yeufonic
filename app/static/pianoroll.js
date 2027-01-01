@@ -2248,10 +2248,15 @@
       }
       if (record) {
         record.classList.toggle('active', Boolean(this.recording));
-        record.textContent = this.recording && this.recording.waiting ? t('● Count-in') : t('● Record');
+        // It says who will have what is played: the singer, or an instrument.
+        var into = this.recording ? this.recording.voice : this.currentVoice;
+        record.textContent = this.recording && this.recording.waiting ? t('● Count-in')
+          : into === 'Ins' ? t('● Record Ins') : into === 'Harmony' ? t('● Record Harmony') : t('● Record Vocal');
         record.disabled = this.layer === 'Chords';
         record.title = this.recording ? t('Stop, and keep what was played') : record.disabled ? t('Chords are added by name: choose another layer to record')
-          : t('Record what you play from the playhead on, after a bar of clicks, in place of what its layer has there');
+          : into === 'Ins' ? t('Play a part for an instrument, from the playhead on, after a bar of clicks. It takes the place of what Ins has there. Choose another layer for the singer')
+          : into === 'Harmony' ? t('Play the harmony, from the playhead on, after a bar of clicks. It takes the place of what Harmony has there')
+          : t('Play the tune the singer sings, from the playhead on, after a bar of clicks. It takes the place of the tune that is there. Choose Ins for an instrument');
       }
     },
 
