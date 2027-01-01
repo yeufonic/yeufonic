@@ -3143,6 +3143,41 @@ window.rollAlong = function (mode) {
   return null;
 };
 
+/* The words of the take open in the editor as they are heard in it, [[start, end, word], ...], for the roll to show while
+   the take plays with it.  A take not listened to yet is, once, as Match to Take does: the work pill says so, and the
+   roll is told when they are here.  Null until then, and for a take nothing was heard in. */
+var ROLL_SUNG = {};
+window.rollSungWords = function () {
+  var take = editorTake();
+  if (!take || !take.has_audio || take.kind === 'instrumental' || !String(take.lyrics || '').trim()) { return null; }
+  var key = take.id + ':' + (take.finished_at || '');
+  if (ROLL_SUNG[key]) { return ROLL_SUNG[key].words; }
+  var found = ROLL_SUNG[key] = { words: null }, work = null;
+  function ask() {
+    api('/api/takes/' + encodeURIComponent(take.id) + '/heard-words').then(function (data) {
+      if (data && data.preparing) {
+        var stage = tr(data.label || 'Hearing the words');
+        if (!work) { work = window.pageWork(t('Words as they are sung'), stage, null, take.id); }
+        work.update(stage, data.progress > 0 ? data.progress : null);
+        setTimeout(ask, 2000);
+        return;
+      }
+      found.words = (data && (data.shown || data.words)) || [];
+      if (work) {
+        work.done();
+        delete ROLL_ALONG_BEATS['take:' + take.id];      // the words settle how score and take line up: from the next Play on
+        window.PianoRoll._along = null;
+      }
+      window.PianoRoll.paintSung();
+    }).catch(function (err) {
+      if (work) { work.finish(t('Words as they are sung'), t('could not hear the words'), 5000); }
+      console.warn('the words of the take were not heard:', err);
+    });
+  }
+  ask();
+  return null;
+};
+
 /* Play with offers what the take has: its audio, and the recording it was made from (a cover or an instrumental of
    one; never a song from a prompt).  A remembered choice the take cannot play shows as the roll alone, and is kept
    for the next take that can. */

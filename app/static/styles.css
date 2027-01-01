@@ -2180,6 +2180,21 @@ input.roll-type {
   transition: background 0.15s, border-color 0.15s, transform 0.12s, box-shadow 0.15s;
   z-index: 2;
 }
+/* The take's words as they are heard, in place of the notes' own while it plays */
+.roll-lyrics-footer.as-sung .roll-lyric-item { visibility: hidden; }
+.roll-sung-item {
+  position: absolute;
+  top: 14px;
+  height: 26px;
+  line-height: 26px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+.roll-sung-item.illuminated { color: #fff; background: #be123c; z-index: 10; }
 .roll-lyric-item:hover {
   background: rgb(var(--song-rgb, 120 180 255) / 0.35);
   border-color: var(--song);

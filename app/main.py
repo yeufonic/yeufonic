@@ -6126,7 +6126,8 @@ async def vocal_harmony_words(take_id: str):
 @app.get("/api/takes/{take_id}/heard-words")
 async def take_heard_words(take_id: str):
     """Every word heard or force-aligned in the take's vocal, with the seconds it is sung over:
-    [[start, end, word], ...], for the piano roll to put the lyrics on the notes they are sung on."""
+    [[start, end, word], ...], for the piano roll to put the lyrics on the notes they are sung on.  `shown` is the same
+    for showing them as the take plays: spelled as the lyrics are."""
     take = _harmony_take(take_id)
     # Prefer waveform-accurate forced-aligned words when .sync.json already exists for this take & lyrics.
     if take.get("audio_path") and take.get("lyrics"):
@@ -6134,7 +6135,7 @@ async def take_heard_words(take_id: str):
         if synced:
             fwords = forced_align.sync_to_heard_words(synced)
             if fwords:
-                return {"words": fwords, "source": "forced_align"}
+                return {"words": fwords, "shown": fwords, "source": "forced_align"}
     # For recorded-voice takes, hear the pre-RVC full vocal (yue2.flac) so backing lines and crisp
     # diction are preserved instead of a lead-only or tail-gated RVC stem.
     use_yue2 = _take_has_yue2_render(take)
@@ -6167,7 +6168,8 @@ async def take_heard_words(take_id: str):
                 words.append([w.get("start"), w.get("end"), w.get("word") or w.get("text") or ""])
             elif isinstance(w, (list, tuple)) and len(w) >= 3:
                 words.append([w[0], w[1], w[2]])
-    return {"words": [w for w in words if w[0] is not None and str(w[2]).strip()]}
+    words = [w for w in words if w[0] is not None and str(w[2]).strip()]
+    return {"words": words, "shown": aligner.words_as_written(take.get("lyrics"), words, heard.get("phrases"))}
 
 
 async def _harmony_prep_answer(take: dict, key: str) -> JSONResponse:

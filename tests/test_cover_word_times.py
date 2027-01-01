@@ -769,3 +769,16 @@ def test_the_words_heard_settle_how_a_take_is_lined_up_with_its_score(monkeypatc
     assert main._checked_by_words(take, {"beats": beats}, early) == [[0.0, 0.0]]
     monkeypatch.setattr(jobs, "words_heard", lambda vocal: None)
     assert main._checked_by_words(take, {"beats": beats}, early) == early                # not listened to: as it was
+
+
+def test_the_words_shown_as_they_are_sung_are_spelled_as_written():
+    lyrics = "[Verse]\nLanterns over quiet water,\nEvery window holds a light\n[Chorus]\nBring it home (soon) to me"
+    said = ["Lanterns", "over", "what", "water", "every", "window", "holds", "a", "light", "ooh",
+            "every", "window", "hold", "a", "light", "Bring", "it", "home", "you"]
+    heard = [[float(i), i + 0.8, f" {w}"] for i, w in enumerate(said)]
+    shown = aligner.words_as_written(lyrics, heard, [[0, 17.5]])
+    assert [w for _, _, w in shown] == ["Lanterns", "over", "quiet", "water,", "Every", "window", "holds", "a", "light", "ooh",
+                                        "Every", "window", "holds", "a", "light", "Bring", "it", "home"]      # twice sung, twice known
+    assert [w[:2] for w in shown] == [h[:2] for h in heard[:-1]]                 # heard where nothing is sung: left out
+    assert aligner.words_as_written("", heard[:2]) == [[0.0, 0.8, "Lanterns"], [1.0, 1.8, "over"]]
+    assert aligner.words_as_written(lyrics, []) == []

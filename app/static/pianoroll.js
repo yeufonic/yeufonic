@@ -2666,6 +2666,56 @@
       });
     },
 
+    /* While the take plays with the roll, the strip has its words where they are heard, not where the notes have them: a
+       singer does not keep to the score.  Stopped, it has the notes' own again, to be edited. */
+    paintSung: function () {
+      var footer = typeof document === 'undefined' ? null : document.getElementById('roll-lyrics-footer');
+      if (!footer) { return; }
+      var words = this.isPlaying && this._sungMap && window.rollSungWords ? window.rollSungWords() : null;
+      if (!this._sung && !(words && words.length)) { return; }
+      var label = document.querySelector('.roll-lyrics-corner-label');
+      var strip = document.getElementById('roll-sung-items');
+      this._sung = words && words.length ? words : null;
+      this._sungNow = -1;
+      footer.classList.toggle('as-sung', Boolean(this._sung));
+      if (label) { label.textContent = this._sung ? t('As sung') : t('Lyrics'); }
+      if (!this._sung) { if (strip) { strip.innerHTML = ''; } return; }
+      if (!strip) {
+        strip = document.createElement('div');
+        strip.id = 'roll-sung-items';
+        strip.className = 'roll-lyrics-items';
+        document.getElementById('roll-lyrics-strip').appendChild(strip);
+      }
+      strip.innerHTML = this._sung.map(function (w) { return '<span class="roll-sung-item">' + escapeHtml(String(w[2]).trim()) + '</span>'; }).join('');
+      // Each where it is heard; one with no room there is moved along a little.
+      var toTick = this._sungMap, width = this.tickWidth, free = 0;
+      var wide = Array.prototype.map.call(strip.children, function (el) { return el.offsetWidth; });
+      this._sungAt = this._sung.map(function (w, i) {
+        var at = Math.max(0, toTick(w[0]) * width), left = Math.max(at, Math.min(free, at + 24));
+        free = left + wide[i] + 2;
+        strip.children[i].style.left = left + 'px';
+        return { left: left, width: wide[i] };
+      });
+    },
+
+    /* The word being sung at this moment of the take, lit, with the ball over it. */
+    lightSung: function (seconds) {
+      var words = this._sung, now = -1;
+      for (var i = 0; i < words.length && words[i][0] <= seconds; i++) { now = i; }
+      if (now >= 0 && seconds > words[now][1] + 0.25) { now = -1; }
+      var strip = document.getElementById('roll-sung-items'), ball = document.getElementById('roll-dancing-ball');
+      if (now !== this._sungNow) {
+        if (strip.children[this._sungNow]) { strip.children[this._sungNow].classList.remove('illuminated'); }
+        if (strip.children[now]) { strip.children[now].classList.add('illuminated'); }
+        this._sungNow = now;
+      }
+      if (!ball) { return; }
+      ball.classList.toggle('hidden', now < 0);
+      if (now < 0) { return; }
+      var through = Math.min(1, (seconds - words[now][0]) / Math.max(0.1, words[now][1] - words[now][0])), at = this._sungAt[now];
+      ball.style.transform = 'translate3d(' + (at.left + through * Math.max(0, at.width - 14)) + 'px, ' + (6 - Math.sin(through * Math.PI) * 6) + 'px, 0)';
+    },
+
     renderLyricsFooter: function () {
       if (typeof document === 'undefined') { return; }
       var footerEl = document.getElementById('roll-lyrics-footer');
@@ -2721,6 +2771,7 @@
       }
 
       itemsEl.innerHTML = html.join('');
+      this.paintSung();
 
       // Click lyric item to edit; click empty footer space to seek
       footerEl.onclick = function (e) {
@@ -3854,6 +3905,8 @@
         alongAudio.volume = vol ? Math.max(0, Math.min(1, Number(vol.value) / 100)) : 1;
       }
       this._applyStereoSplit();
+      this._sungMap = alongAudio && this.alongMode === 'take' ? audioToTick : null;
+      this.paintSung();
       // How far after the start a tick falls, in seconds of audio.
       function offsetOf(tick) { return alongAudio ? tickToAudio(tick) - tickToAudio(startTick) : (tick - startTick) * secondsPerTick; }
       var playToken = this._playToken = (this._playToken || 0) + 1;
@@ -4082,6 +4135,7 @@
         if (oldNote) { oldNote.classList.remove('singing-now'); }
         this._currentIlluminatedNoteId = null;
       }
+      this.paintSung();
       this.updatePlayhead();
     },
 
@@ -4254,7 +4308,7 @@
           this._currentIlluminatedNoteId = activeId;
         }
 
-        if (ballEl) {
+        if (ballEl && !this._sung) {
           if (this.isPlaying) {
             var dur = Math.max(1, activeVocalNote.durationTicks);
             var progress = (curTick - activeVocalNote.startTick) / dur;
@@ -4278,10 +4332,11 @@
           if (oldNote) { oldNote.classList.remove('singing-now'); }
           this._currentIlluminatedNoteId = null;
         }
-        if (ballEl) {
+        if (ballEl && !this._sung) {
           ballEl.classList.add('hidden');
         }
       }
+      if (this._sung && this.isPlaying && this._alongAudio) { this.lightSung(this._alongAudio.currentTime); }
 
       if (this.isPlaying) {
         var scrollEl = document.getElementById('roll-grid-scroll');

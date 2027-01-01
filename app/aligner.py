@@ -623,6 +623,37 @@ def align_word_keys(lkeys: list[str], hkeys: list[str]) -> list[tuple[int, int]]
     return pairs
 
 
+def words_as_written(lyrics_text: str | None, heard: list, phrases: list | None = None) -> list[list[Any]]:
+    """The words heard in a take ([[start, end, word], ...]), to be shown as they are sung: spelled as the lyrics have
+    them where they are the lyrics' words, a misheard few between two known ones included, and as heard where they are
+    not (an ad-lib).  Lines sung a second time are known too.  A word heard where nothing is sung (`phrases`, [[start,
+    end], ...]) and that the lyrics do not have there is left out: a hearing makes some up over silence."""
+    written = [w for s in sung_sections(lyrics_text or "") for line in s["lines"] for w in re.findall(r"[^\s()]+", line) if _heard_key(w)]
+    said = [[float(h[0]), float(h[1]), str(h[2]).strip()] for h in heard if h[0] is not None and h[1] is not None and str(h[2]).strip()]
+    lkeys, hkeys = [_heard_key(w) for w in written], [_heard_key(h[2]) for h in said]
+    known: dict[int, str] = {}
+
+    def spell(first: int, last: int) -> None:
+        pairs = [(a, b + first) for a, b in align_word_keys(lkeys, hkeys[first:last])]
+        for (a, b), (a2, b2) in zip(pairs, pairs[1:] + [(None, None)]):
+            known[b] = written[a]
+            if a2 is not None and 1 < a2 - a == b2 - b <= 4:
+                known.update({b + i: written[a + i] for i in range(1, a2 - a)})
+
+    if lkeys and hkeys:
+        spell(0, len(said))
+        run = 0
+        for i in range(len(said) + 1):                       # what is left is looked for in the whole of the lyrics again
+            if i < len(said) and i not in known:
+                run += 1
+                continue
+            if run >= 4:
+                spell(i - run, i)
+            run = 0
+    sung = lambda st, en: not phrases or any(a - 0.3 < en and st < b + 0.3 for a, b in phrases)
+    return [[st, en, known.get(i, w)] for i, (st, en, w) in enumerate(said) if sung(st, en)]
+
+
 def _meter_ticks(meter_str: str, default: float = 16.0) -> float:
     """Bar length in sixteenths for an ABC M: value (e.g. '4/4' -> 16, '2/4' -> 8, 'C|' -> 16)."""
     s = (meter_str or "").strip()

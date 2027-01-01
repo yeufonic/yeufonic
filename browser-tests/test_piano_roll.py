@@ -255,6 +255,14 @@ def sung_from_here(page, app_server):
     return page.evaluate(NOTES), page.evaluate(CHORDS)
 
 
+def opened_with_its_sound(page, app_server):
+    """The cover made of it, opened in the editor.  Its beats are given: finding them takes a model that is not here."""
+    sung(page, app_server)
+    page.wait_for_function("() => State.takes.slice().sort((a, b) => b.created_at - a.created_at)[0].has_audio")
+    page.evaluate("() => { selectTake(State.takes.slice().sort((a, b) => b.created_at - a.created_at)[0]); openEditor('cover'); }")
+    page.route("**/api/takes/*/beats", lambda route: route.fulfill(json={"beats": [i * 0.6 for i in range(40)], "downbeats": [i * 2.4 for i in range(10)]}))
+
+
 def listen(page):
     """Counts what is played from here on: plain tones and samples."""
     page.add_init_script("""window.sounded = { tones: 0, samples: 0 };
@@ -626,3 +634,63 @@ def test_record_called_off_changes_nothing_and_closing_keeps_what_was_played(pag
     notes, chords = sung_from_here(page, app_server)
     assert [n[2] for n in notes if n[1] == "Ins"][0] == base and [n for n in notes if n[1] == "Vocal"] == [n for n in before if n[1] == "Vocal"]
     assert chords == AS_WRITTEN
+
+
+def test_the_takes_words_are_shown_as_they_are_sung_while_it_plays(page, app_server, recording):
+    rolled(page, app_server, recording)
+    opened_with_its_sound(page, app_server)
+    asked = []
+    words = [[0.2, 0.6, "Lanterns"], [0.7, 1.1, "over"], [1.2, 1.6, "water"], [1.7, 2.1, "again"]]
+
+    def heard(route):
+        asked.append(1)
+        if len(asked) == 1:                                       # not listened to yet: it is, once
+            route.fulfill(status=202, json={"preparing": True, "label": "Hearing the words", "progress": 0.5})
+        else:
+            route.fulfill(json={"words": words, "shown": words})
+    page.route("**/heard-words", heard)
+    page.click("#song-roll")
+    settled(page)
+    page.select_option("#roll-along", "take")
+    label, mine = page.locator(".roll-lyrics-corner-label"), page.locator(".roll-lyric-item").first
+    was = page.evaluate(NOTES)
+    page.keyboard.press("Space")
+    page.wait_for_function("() => PianoRoll.isPlaying && PianoRoll._alongAudio && !PianoRoll._alongAudio.paused")
+    assert label.text_content() == "Lyrics" and mine.is_visible()              # the notes' own until they are here
+    page.wait_for_function("() => document.querySelectorAll('.roll-sung-item').length === 4")
+    assert label.text_content() == "As sung" and not mine.is_visible()
+    page.keyboard.press("Space")
+    assert label.text_content() == "Lyrics" and mine.is_visible() and page.locator(".roll-sung-item").count() == 0
+
+    page.evaluate("() => PianoRoll.seekTick(0)")
+    page.evaluate("""() => { window.lit = []; (function look() {
+        const on = document.querySelector('.roll-sung-item.illuminated'), at = PianoRoll._alongAudio && PianoRoll._alongAudio.currentTime;
+        if (on && PianoRoll.isPlaying && (!lit.length || lit[lit.length - 1][0] !== on.textContent)) {
+          const line = document.getElementById('roll-playhead').getBoundingClientRect().left, box = on.getBoundingClientRect();
+          lit.push([on.textContent, at, Math.round(line - box.left)]); }
+        requestAnimationFrame(look); })(); }""")
+    page.keyboard.press("Space")
+    page.wait_for_function("() => lit.length >= 4")
+    page.keyboard.press("Space")
+    lit = page.evaluate("() => lit.slice(0, 4)")
+    assert [w for w, _, _ in lit] == [w for _, _, w in words]
+    assert all(-0.02 <= at - w[0] <= 0.25 for (_, at, _), w in zip(lit, words)), lit
+    assert all(-26 <= off <= 30 for _, _, off in lit), lit                      # and the playhead is at it
+    assert len(asked) == 2 and page.evaluate(NOTES) == was
+
+
+def test_a_take_whose_words_cannot_be_heard_keeps_the_notes_own(page, app_server, recording):
+    rolled(page, app_server, recording)
+    opened_with_its_sound(page, app_server)
+    asked = []
+    page.route("**/heard-words", lambda route: (asked.append(1), route.fulfill(status=503, json={"detail": "no demucs here"})))
+    page.click("#song-roll")
+    settled(page)
+    page.select_option("#roll-along", "take")
+    for _ in range(2):
+        page.keyboard.press("Space")
+        page.wait_for_function("() => PianoRoll.isPlaying && PianoRoll._alongAudio && !PianoRoll._alongAudio.paused")
+        page.wait_for_timeout(300)
+        assert page.locator(".roll-lyrics-corner-label").text_content() == "Lyrics" and page.locator(".roll-lyric-item").first.is_visible()
+        page.keyboard.press("Space")
+    assert len(asked) == 1                                        # and it is not asked again each time
