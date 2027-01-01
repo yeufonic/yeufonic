@@ -918,6 +918,55 @@ def test_dragging_the_end_of_one_selected_note_lengthens_them_all(page, app_serv
     assert page.evaluate(lengths) == [7, 7, 6] + [4] * (len(was) - 3)
 
 
+def test_a_chorus_pasted_at_the_end_is_sung_again_with_its_words(page, app_server):
+    """Its notes, its chords, its name, and its words in the lyrics: one Undo takes them all back."""
+    song = make_song(page, app_server)
+    words = "[Verse]\nLanterns over water\n\n[Chorus]\n[female voice]\nBring it home to me"
+    score = ("X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n\"C\"z4c4d4e4|\"Am\"f8g8|\nV: Ins\nZ2|\n"
+             "% chorus\nV: Vocal\n\"F\"a4a4g4f4|\"G\"g16|\nV: Ins\nZ2|\n")
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); }", song["id"])
+    page.evaluate("async ([id, abc]) => { await api('/api/takes/' + id + '/score', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ abc }) }); "
+                  "const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }", [song["id"], score])
+    page.fill("#lyrics", words)
+    page.click("#song-roll")
+    settled(page)
+    names = "() => PianoRoll.model.sections.map(s => [s.barIndex, s.text]).sort((a, b) => a[0] - b[0])"
+    page.evaluate("() => PianoRoll.seekTick(32)")
+    page.click("#roll-select-right")
+    page.keyboard.press("Control+c")
+    page.evaluate("() => PianoRoll.seekTick(64)")
+    page.keyboard.press("Control+v")
+    page.wait_for_selector("text=Pasted with its words")
+    chorus = "[Chorus]\n[female voice]\nBring it home to me"
+    assert page.evaluate(names) == [[0, "% verse"], [2, "% chorus"], [4, "% chorus"]]
+    assert page.input_value("#lyrics").strip() == words + "\n\n" + chorus
+    page.keyboard.press("Control+v")                              # and again
+    assert page.evaluate(names)[-1] == [6, "% chorus"] and page.input_value("#lyrics").strip() == words + ("\n\n" + chorus) * 2
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")
+    assert page.evaluate(names) == [[0, "% verse"], [2, "% chorus"]] and page.input_value("#lyrics") == words
+    page.keyboard.press("Control+y")
+    assert page.input_value("#lyrics").strip() == words + "\n\n" + chorus
+    page.click("#score-close")
+    before = take_ids(page)
+    page.locator("#create-song").click()
+    made = wait_take(app_server, new_take_id(page, before))
+    assert made["lyrics"].count("Bring it home to me") == 2 and made["abc"].count("% chorus") == 2 and '"F"' in made["abc"].split("% chorus")[2]
+
+    another(page, "Song")                                         # words typed already for a chorus the score has yet to have
+    page.evaluate("id => { selectTake(takeById(id)); openEditor('song'); }", song["id"])
+    page.evaluate("abc => { const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }", score)
+    page.fill("#lyrics", words + "\n\n[Chorus]\nBring me home again")
+    page.click("#song-roll")
+    settled(page)
+    page.evaluate("() => PianoRoll.seekTick(32)")
+    page.click("#roll-select-right")
+    page.keyboard.press("Control+c")
+    page.evaluate("() => PianoRoll.seekTick(64)")
+    page.keyboard.press("Control+v")
+    assert page.input_value("#lyrics") == words + "\n\n[Chorus]\nBring me home again"
+
+
 def test_the_end_of_a_song_deleted_leaves_nothing_behind(page, app_server, recording):
     rolled(page, app_server, recording)
     page.evaluate("() => { PianoRoll.model.sections.push({ barIndex: 2, text: '% chorus' }); PianoRoll.commitEdit(); PianoRoll.seekTick(32); }")

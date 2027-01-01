@@ -2677,3 +2677,16 @@ def test_a_tune_started_from_an_empty_roll_is_a_whole_score():
     assert [line for line in data["sung"] if line.startswith("%")] == ["% verse"]
     assert [line for line in data["played"] if line.startswith("%")] == ["% intro"]
     assert data["same"]
+
+
+def test_a_whole_section_copied_keeps_its_name_where_it_is_pasted():
+    """SECTIONED: an intro, a verse, a chorus and an outro of two bars each."""
+    def after(start, end, bar):
+        got = _roll(f"pick('Vocal', {start}, {end}); PianoRoll.copySelectedNotes(); PianoRoll.pasteAt({bar});", SECTIONED)
+        return [line[2:] for line in got["abc"].splitlines() if line.startswith("%")]
+    every = ["intro", "verse", "chorus", "outro"]
+    assert after(64, 96, 8) == every + ["chorus"]
+    assert after(32, 96, 8) == every + ["verse", "chorus"]
+    assert after(64, 80, 8) == every                                                # a bar of it is no chorus
+    assert after(64, 96, 0) == ["chorus", "verse", "chorus", "outro"]                # in place of the intro
+    assert after(64, 96, 1) == ["intro", "chorus", "verse", "chorus", "outro"]       # over a part of two: the verse goes on after it

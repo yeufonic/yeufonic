@@ -2157,6 +2157,7 @@ function pushScoreHistory(text) {
 }
 
 function scoreReset(text) {
+  PASTED_WORDS = [];
   scoreStack.items = [text];
   scoreStack.index = 0;
   scoreStack.at = Date.now();
@@ -2283,6 +2284,7 @@ function applyScoreHistory() {
   $('abc').dispatchEvent(new Event('input'));
   scoreStack.applying = false;
   scoreStack.at = Date.now();
+  pastedWordsFollow();
   paintScoreHistory();
   if (ROLL_MATCH.mode && text !== ROLL_MATCH.matchedAbc) {
     ROLL_MATCH.mode = null;
@@ -2292,6 +2294,51 @@ function applyScoreHistory() {
   if (scoreView() === 'roll' && window.PianoRoll) {
     window.PianoRoll.loadAbc(text || '');
   }
+}
+
+/* Sections pasted at the end of the score in the roll ([{name, nth, of}, ...]: the nth of the `of` the score had of that
+   name): their words go at the end of the lyrics too, or the singer has none for them.  Not when the lyrics have them already, typed for a tune still to be written. */
+var PASTED_WORDS = [];
+
+window.rollPastedWords = function (sections) {
+  var box = $('lyrics');
+  if (!box || State.mode === 'inst' || !box.value.trim()) { return; }
+  var blocks = [];
+  box.value.replace(/\s+$/, '').split('\n').forEach(function (line) {
+    var tag = (/^\s*\[([^\]]+)\]\s*$/.exec(line) || [])[1];
+    var name = tag ? tag.replace(/\s*\d+$/, '').trim().toLowerCase() : '';
+    if (SECTIONS.indexOf(name) >= 0 || SCORE_SECTION_AS[name]) { blocks.push({ name: name, lines: [] }); }
+    if (blocks.length) { blocks[blocks.length - 1].lines.push(line); }
+  });
+  var again = [];
+  sections.forEach(function (section) {
+    var same = blocks.filter(function (b) { return b.name === section.name; });
+    if (same.length === section.of && same[section.nth].lines.slice(1).join('').trim()) {
+      again.push(same[section.nth].lines.join('\n').trim());
+    }
+  });
+  if (!again.length) { return; }
+  var paste = { score: scoreStack.items[scoreStack.index], before: box.value, after: box.value.replace(/\s+$/, '') + '\n\n' + again.join('\n\n') + '\n' };
+  PASTED_WORDS.push(paste);
+  setLyricsBox(paste.after);
+  toast(t('Pasted with its words: they are at the end of the lyrics too.'));
+};
+
+function setLyricsBox(words) {
+  $('lyrics').value = words;
+  $('lyrics').dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/* Undo of such a paste takes the words back, and Redo brings them again, unless the lyrics were changed since. */
+function pastedWordsFollow() {
+  var reached = scoreStack.items.slice(0, scoreStack.index + 1);
+  PASTED_WORDS.slice().reverse().forEach(function (paste) {
+    var on = reached.indexOf(paste.score) >= 0;
+    if (!on && $('lyrics').value === paste.after) { setLyricsBox(paste.before); }
+  });
+  PASTED_WORDS.forEach(function (paste) {
+    if (reached.indexOf(paste.score) >= 0 && $('lyrics').value === paste.before) { setLyricsBox(paste.after); }
+  });
 }
 
 function undoScore() {

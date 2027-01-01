@@ -515,6 +515,9 @@
     return pitches;
   }
 
+  /* "% Chorus 2" is a chorus. */
+  function sectionName(text) { return String(text || '').replace(/^%\s*/, '').replace(/\s*\d+$/, '').trim().toLowerCase(); }
+
   function chordTick(model, ch) { return barStartTick(model, ch.barIndex) + (ch.tickInBar || 0); }
 
   function chordAt(model, tick, name, voice) {
@@ -3017,11 +3020,37 @@
         notes: picked.map(function (n) { return Object.assign({}, n, { startTick: n.startTick - from }); }),
         chords: chords,
         span: chords.length ? [span[0] - from, span[1] - from] : null,
+        sections: this.layer === 'All' && phrase && !blocks.length ? this.wholeSections(from, to) : [],
+        bars: tickToBarInfo(model, last - 1).bar + 1 - tickToBarInfo(model, first).bar,
         count: picked.length || blocks.length,
         ticks: last - from
       };
       this.updateCopyVisual();
       return this.copied.count;
+    },
+
+    /* The names of the sections from one tick to another, when they start with a whole one: a copied chorus is a chorus
+       where it is pasted, and a verse's first bar is no verse.  `nth`: which verse or chorus of the song each is. */
+    wholeSections: function (from, to) {
+      var model = this.model, start = tickToBarInfo(model, from).bar, end = tickToBarInfo(model, to - 1).bar + 1;
+      var all = model.sections.slice().sort(function (a, b) { return a.barIndex - b.barIndex; });
+      var first = all.findIndex(function (s) { return s.barIndex === start; });
+      if (first < 0 || end < (all[first + 1] ? all[first + 1].barIndex : this.lastNoteBar() + 1)) { return []; }
+      return all.slice(first).filter(function (s) { return s.barIndex < end; }).map(function (s) {
+        var same = all.filter(function (other) { return sectionName(other.text) === sectionName(s.text); });
+        return { text: s.text, bar: s.barIndex - start, name: sectionName(s.text), nth: same.indexOf(s) };
+      });
+    },
+
+    /* The copied sections' names from bar `bar` on, and after them the name of the section they were put in, if it goes on. */
+    pasteSections: function (bar) {
+      var model = this.model, copied = this.copied, end = bar + copied.bars;
+      if (!copied.sections || !copied.sections.length) { return; }
+      var before = model.sections.filter(function (s) { return s.barIndex <= end; }).sort(function (a, b) { return b.barIndex - a.barIndex; })[0];
+      var goesOn = model.notes.some(function (n) { return n.startTick >= barStartTick(model, end); });
+      model.sections = model.sections.filter(function (s) { return s.barIndex < bar || s.barIndex >= end; })
+        .concat(copied.sections.map(function (s) { return { barIndex: bar + s.bar, text: s.text }; }));
+      if (before && goesOn && before.barIndex !== end) { model.sections.push({ barIndex: end, text: before.text }); }
     },
 
     /* The last chord written before this tick, which goes on sounding until the next. */
@@ -3045,6 +3074,7 @@
       if (!this.model || !this.copied) { return null; }
       var model = this.model, copied = this.copied;
       var at = barStartTick(model, toBar);
+      var atTheEnd = !model.notes.some(function (n) { return n.startTick >= at; });
       var nextId = model.notes.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
       var added = copied.notes.map(function (n) { return Object.assign({}, n, { id: nextId++, startTick: at + n.startTick }); });
       var spans = {};
@@ -3058,10 +3088,17 @@
         return !span || n.startTick < span.from || n.startTick >= span.to;
       }).concat(added);
       if (copied.span) { this.pasteChords(copied.chords, at, at + copied.span[0], at + copied.span[1]); }
+      var named = (copied.sections || []).map(function (s) {
+        return { name: s.name, nth: s.nth, of: model.sections.filter(function (other) { return sectionName(other.text) === s.name; }).length };
+      });
+      this.pasteSections(toBar);
       this.selectedNoteIds = added.map(function (n) { return n.id; });
       this.selectedNoteId = added.length ? added[0].id : null;
       this.selectedChords = !added.length && this.layer === 'Chords' ? copied.chords.map(function (ch) { return at + ch.tick; }) : [];
       this.commitEdit();
+      if (atTheEnd && named.length && typeof global.rollPastedWords === 'function') {
+        global.rollPastedWords(named);          // sung again, they need their words again
+      }
       return tickToBarInfo(model, at + copied.ticks - 1).bar + 1;
     },
 
