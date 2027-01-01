@@ -1435,7 +1435,13 @@
     heldKeys: {},             // the pitch each key held down is playing
     sounding: {},             // the notes being played by hand: their tone, and the tick they began on
     recording: null,          // {voice, from, notes, begunAt} while Record is on
-    snapTicks: 1, // 1 = 1/16, 2 = 1/8, 4 = 1/4
+    snapTo: 16,           // a sixteenth, as Snap says it
+
+    /* Snap in the score's own steps: half the scores YuE2 writes count in thirty-seconds. */
+    snapStep: function () {
+      return Math.max(1, Math.round(((this.model && this.model.unitLength) || 16) / this.snapTo));
+    },
+
     tickWidth: TICK_WIDTH,
     rowHeight: ROW_HEIGHT,
     selectedNoteId: null,
@@ -1567,8 +1573,8 @@
       var snapSel = document.getElementById('roll-snap-val');
       if (snapSel) {
         snapSel.addEventListener('change', function () {
-          var val = parseInt(snapSel.value, 10);
-          self.snapTicks = Math.round(16 / val);
+          self.snapTo = parseInt(snapSel.value, 10);
+          self.drawTicks = 0;
         });
       }
 
@@ -2009,6 +2015,7 @@
       this.layer = 'All';
       this.hidden = {};
       this.muted = {};
+      this.drawTicks = 0;         // a new note is as long as Snap until one is made longer
       if (this.keyboardOn) { this.toggleKeyboard(false); }
       this.loadAbc(abcText);
       var voices = (this.model && this.model.voices) || [];
@@ -2280,7 +2287,7 @@
 
     /* One note of a recording, moved to the nearest step of Snap.  One begun before the count-in ended is on the first. */
     writeDown: function (pitch, from, to) {
-      var snap = this.snapTicks || 1, take = this.recording;
+      var snap = this.snapStep(), take = this.recording;
       if (to <= take.from - snap) { return; }
       // Fingers never land quite together: notes begun within a twentieth of a second of each other are one chord.
       var together = 0.05 * (this.model.bpm || 120) / 60 * Math.max(1, Math.round((this.model.unitLength || 16) / 4));
@@ -3293,6 +3300,7 @@
           dragState = {
             type: 'resize',
             notes: self.selectedNoteIds.map(function (id) { var n = self.findNote(id); return { note: n, was: n.durationTicks }; }),
+            lead: rNote,
             startX: e.clientX,
             origDuration: rNote.durationTicks,
             by: 0
@@ -3417,7 +3425,7 @@
 
       function onPointerMove(e) {
         if (!dragState) { return; }
-        var snap = self.snapTicks || 1;
+        var snap = self.snapStep();
 
         if (dragState.type === 'resize') {
           var deltaX = e.clientX - dragState.startX;
@@ -3519,6 +3527,7 @@
         dragState = null;
 
         if (state.type === 'resize') {
+          self.drawTicks = state.lead.durationTicks;
           self.commitEdit();
         } else if (state.type === 'chords') {
           if (state.by || state.up) { self.commitEdit(); }
@@ -3538,27 +3547,34 @@
           if (boxEl) { boxEl.classList.add('hidden'); }
           self.renderNotes();
         } else if (state.type === 'grid_down') {
-          // Click on empty grid space without dragging
-          if (self.hasSelection() && !state.shiftKey) {
+          // Click on empty grid space without dragging: lets go of what is selected, or draws a note.  The note just
+          // drawn is selected, and is no reason to ignore the click that draws the next one.
+          var drawing = self.drawnNoteId && !self.selectedChords.length && self.selectedNoteIds.length === 1 && self.selectedNoteIds[0] === self.drawnNoteId;
+          if (self.hasSelection() && !drawing && !state.shiftKey) {
             // Deselect all
             self.clearSelection();
           } else if (self.layer !== 'Chords') {      // a chord is added by its name, in the row above
             // Add note at clicked cell
-            var snap = self.snapTicks || 1;
+            var snap = self.snapStep();
             var clickedTick = Math.max(0, Math.floor(state.clickGridX / self.tickWidth));
             var noteStartTick = Math.floor(clickedTick / snap) * snap;
             var clickedPitch = MAX_PITCH - Math.floor(state.clickGridY / self.rowHeight);
             clickedPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, clickedPitch));
 
+            // As long as the last note was made by dragging its end, up to the next note of its lane.
+            var room = self.model.notes.reduce(function (least, n) {
+              return n.voice === self.currentVoice && n.startTick > noteStartTick ? Math.min(least, n.startTick - noteStartTick) : least;
+            }, Infinity);
             var newNote = {
               id: Date.now(),
               voice: self.currentVoice,
               pitch: clickedPitch,
               startTick: noteStartTick,
-              durationTicks: snap
+              durationTicks: Math.min(room, Math.max(snap, self.drawTicks || 0))
             };
 
             self.model.notes.push(newNote);
+            self.drawnNoteId = newNote.id;
             self.selectedNoteIds = [newNote.id];
             self.selectedNoteId = newNote.id;
             playTone(clickedPitch, 0.25, self.currentVoice);

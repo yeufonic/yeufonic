@@ -61,6 +61,36 @@ def test_a_tune_can_be_drawn_with_no_score_to_start_from(page, app_server):
     assert "V: Vocal" in page.input_value("#abc") and page.locator("#style").is_visible()
 
 
+def test_one_click_after_another_draws_a_note_each_as_long_as_the_last_was_made(page, app_server, recording):
+    """In a score counted in thirty-seconds, as half of YuE2's are: Snap means the same in it."""
+    with_score(page, app_server, recording)
+    page.evaluate("abc => { const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }",
+                  "X:1\nM:4/4\nL:1/32\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\nz32|z32|z32|c32|\nV: Ins\nZ4|\n")
+    page.click("#song-roll")
+    settled(page)
+    made = "() => PianoRoll.model.notes.filter(n => n.startTick < 96).sort((a, b) => a.startTick - b.startTick).map(n => [n.startTick, n.durationTicks])"
+    wide = page.evaluate("() => PianoRoll.tickWidth")
+    grid = page.locator("#roll-grid").bounding_box()
+    high = page.locator(".roll-note").first.bounding_box()["y"] + 40
+    click = lambda tick, y=0: page.mouse.click(grid["x"] + (tick + .5) * wide, high + y)
+    for tick in (1, 8, 16):
+        click(tick)
+    assert page.evaluate(made) == [[0, 2], [8, 2], [16, 2]]                     # a sixteenth each, on sixteenths
+    end = page.locator(".roll-note.selected .roll-note-resize").bounding_box()
+    page.mouse.move(end["x"] + end["width"] / 2, end["y"] + 3)
+    page.mouse.down()
+    page.mouse.move(end["x"] + end["width"] / 2 + 6 * wide, end["y"] + 3, steps=4)
+    page.mouse.up()
+    page.keyboard.press("Escape")
+    click(28)
+    click(12)                                                                   # and not over the note after it
+    assert page.evaluate(made) == [[0, 2], [8, 2], [12, 4], [16, 8], [28, 8]]
+    page.keyboard.press("Control+a")
+    many = page.evaluate("() => PianoRoll.model.notes.length")
+    click(40)                                                                   # with more selected, a click lets go of them
+    assert page.evaluate("() => [PianoRoll.model.notes.length, PianoRoll.selectedNoteIds.length]") == [many, 0]
+
+
 def test_notes_are_moved_by_keys_and_deleted_by_a_right_click(page, app_server, recording):
     with_score(page, app_server, recording)
     page.click("#song-roll")
@@ -458,6 +488,7 @@ def test_a_click_or_a_drag_along_the_top_moves_the_playhead_and_opens_nothing(pa
 
     page.keyboard.press("Space")                                   # playing goes on from where it is let go
     page.wait_for_function("() => PianoRoll.isPlaying")
+    page.evaluate("() => { PianoRoll.setFollow(false); document.getElementById('roll-grid-scroll').scrollLeft = 0; }")     # the click is aimed at what is on screen
     page.mouse.click(*along_the_top(page, "#roll-ruler", 8))
     page.wait_for_function("() => PianoRoll.isPlaying && PianoRoll.playheadTick >= 8 && PianoRoll.playheadTick < 40")
     page.keyboard.press("Space")

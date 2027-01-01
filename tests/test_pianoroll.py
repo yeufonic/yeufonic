@@ -1624,7 +1624,7 @@ def test_piano_roll_voice_toggle_and_drawing_instrument_notes():
     PianoRoll.model = parseAbc(input);
     PianoRoll.tickWidth = 10;
     PianoRoll.rowHeight = 16;
-    PianoRoll.snapTicks = 4;
+    PianoRoll.snapTo = 4;
 
     // Initially defaults to Vocal
     const initialVoice = PianoRoll.currentVoice;
@@ -2579,7 +2579,7 @@ def test_sections_and_chords_are_named_added_and_taken_away_by_typing():
 def _recorded(presses: str, snap: int = 1, voice: str = "Vocal") -> dict:
     """What a recording from bar 2 leaves, `presses` being [pitch, from tick, to tick] as they were played."""
     return _roll(f"""
-    PianoRoll.snapTicks = {snap};
+    PianoRoll.snapTo = {16 // snap};
     let now = 0;
     PianoRoll._tickNow = () => now;
     PianoRoll.recording = {{ voice: {json.dumps(voice)}, from: 16, notes: [], begunAt: {{}} }};
