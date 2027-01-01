@@ -1495,8 +1495,9 @@
       if (/^\d+\s*bpm$/.test(low) || low === 'instrumental' || /^key of /.test(low) || triggers.indexOf(low) >= 0) { return; }
       if (GENDER_VOCAL_RE.test(low)) { return; }
       if (skipVocals && /\bvocals?\b/.test(low)) { return; }
-      if (parts.length >= (limit || 7) || parts.some(function (p) { return p.name.toLowerCase() === low; })) { return; }
-      parts.push({ name: tag.charAt(0).toUpperCase() + tag.slice(1), cat: window.Sounds.kind(low), level: 2 });
+      var sound = window.Sounds.read(tag), name = sound.name;      // "prominent harp": harp, at that strength
+      if (parts.length >= (limit || 7) || parts.some(function (p) { return p.name.toLowerCase() === name.toLowerCase(); })) { return; }
+      parts.push({ name: name.charAt(0).toUpperCase() + name.slice(1), cat: window.Sounds.kind(name), level: sound.level });
     });
     return parts;
   }

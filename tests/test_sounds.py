@@ -56,3 +56,12 @@ def test_jam_and_the_style_box_share_it():
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     assert re.search(r"sounds\.js.*app\.js.*jam\.js", page, re.S)
     assert "window.Sounds.palette" in (STATIC / "jam.js").read_text(encoding="utf-8")
+
+
+def test_a_styles_strengths_are_kept_by_jam():
+    jam = (STATIC / "jam.js").read_text(encoding="utf-8")
+    words = jam[jam.index("  var GENDER_VOCAL_RE ="):jam.index("  function compileStyle(")]
+    parts = jam[jam.index("  function partsFromStyle("):jam.index("  function applyLoraSong(", jam.index("  function partsFromStyle("))].rsplit("  /*", 1)[0]
+    got = sounds("function knownTriggers() { return []; }\n" + words + parts
+                 + "\nreturn partsFromStyle('lead harp focus, subtle vinyl crackle, warm folk, Harp, 96 BPM, male vocal');")
+    assert [(p["name"], p["level"]) for p in got] == [("Harp", 4), ("Vinyl crackle", 1), ("Warm folk", 2)]
