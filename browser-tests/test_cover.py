@@ -338,13 +338,13 @@ def test_a_box_dragged_in_the_piano_roll_selects_notes_to_copy(page, app_server,
     page.click("#song-roll")
     page.wait_for_selector(".roll-note")
     # the roll scrolls to its notes just after they are drawn: measured before that, the box was dragged over nothing
-    page.wait_for_function("""() => { const top = document.querySelector('.roll-note').getBoundingClientRect().top, now = performance.now();
+    page.wait_for_function("""() => { const top = document.querySelector('.roll-note[data-note-id]').getBoundingClientRect().top, now = performance.now();
         if (window.noteTop !== top) { window.noteTop = top; window.noteSince = now; }
         return now - window.noteSince > 400; }""")
-    box = page.evaluate("""() => { const all = [...document.querySelectorAll('.roll-note')].slice(0, 3).map(n => n.getBoundingClientRect());
+    box = page.evaluate("""() => { const all = [...document.querySelectorAll('.roll-note[data-note-id]')].slice(0, 3).map(n => n.getBoundingClientRect());
         return [Math.min(...all.map(r => r.left)), Math.min(...all.map(r => r.top)),
                 Math.max(...all.map(r => r.right)), Math.max(...all.map(r => r.bottom))]; }""")
-    plain = page.locator(".roll-note").first.evaluate("n => getComputedStyle(n).backgroundImage")
+    plain = page.locator(".roll-note[data-note-id]").first.evaluate("n => getComputedStyle(n).backgroundImage")
     page.mouse.move(box[2] + 3, box[3] + 8)        # from the far corner: the first note can start at the grid's edge
     page.mouse.down()
     page.mouse.move(box[0] + 2, box[1] + 2, steps=6)

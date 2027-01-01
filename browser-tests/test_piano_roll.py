@@ -62,7 +62,7 @@ def test_notes_are_moved_by_keys_and_deleted_by_a_right_click(page, app_server, 
     page.click("#song-roll")
     settled(page)
     before = page.evaluate(NOTES)
-    first = page.locator(".roll-note").first
+    first = page.locator(".roll-note.vocal").first
     ident = int(first.get_attribute("data-note-id"))
     pitch = lambda: next(n[2] for n in page.evaluate(NOTES) if n[0] == ident)
     was = pitch()
@@ -76,7 +76,7 @@ def test_notes_are_moved_by_keys_and_deleted_by_a_right_click(page, app_server, 
     page.locator(f'.roll-note[data-note-id="{ident}"]').click(button="right", position={"x": 3, "y": 4})
     left = page.evaluate(NOTES)
     assert left == [n for n in before if n[0] != ident]
-    spot = page.locator(".roll-note").first.bounding_box()
+    spot = page.locator(".roll-note.vocal").first.bounding_box()
     page.mouse.click(spot["x"] + 4, spot["y"] + 5 * spot["height"], button="right")
     assert page.evaluate(NOTES) == left
 
@@ -88,9 +88,9 @@ def test_a_new_note_joins_the_lane_of_the_note_clicked(page, app_server, recordi
     page.evaluate("""() => { const first = PianoRoll.model.notes[0];
         PianoRoll.model.notes.push({ id: 777, voice: 'Ins', pitch: first.pitch - 3, startTick: first.startTick, durationTicks: 4 });
         PianoRoll.commitEdit(); }""")
-    assert "active" in page.locator("#roll-voice-vocal").get_attribute("class")
+    assert "draws" in page.locator(".roll-layer-vocal").get_attribute("class")
     page.locator('.roll-note[data-note-id="777"]').click(position={"x": 3, "y": 4})
-    assert "active" in page.locator("#roll-voice-ins").get_attribute("class")
+    assert "draws" in page.locator(".roll-layer-ins").get_attribute("class") and "draws" not in page.locator(".roll-layer-vocal").get_attribute("class")
     assert [n[1] for n in page.evaluate(NOTES) if n[0] != 777].count("Ins") == 0       # the lane is picked, no note is moved to it
     page.keyboard.press("Escape")
     spot = page.locator('.roll-note[data-note-id="777"]').bounding_box()
@@ -219,3 +219,147 @@ def test_a_cap_typed_for_a_take_made_again_is_kept(page, app_server):
             page.click(go)
         again = wait_take(app_server, answer.value.json()["created"][0]["id"])
         assert (again["max_duration"], again["cap_typed"]) == (12, 1), path
+
+
+CHORDED = ("X:1\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+           '"C"c8"Am"d8|e16|"F"f16|"G"g8"G7"a8|\nV: Ins\nC16|D16|E16|F16|\n')
+CHORDS = "() => PianoRoll.model.chords.map(c => [c.barIndex * 16 + c.tickInBar, c.name]).sort((a, b) => a[0] - b[0])"
+AS_WRITTEN = [[0, "C"], [8, "Am"], [32, "F"], [48, "G"], [56, "G7"]]
+
+
+def rolled(page, app_server, recording):
+    """A cover with CHORDED for its score, open in the roll."""
+    with_score(page, app_server, recording)
+    page.evaluate("abc => { const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }", CHORDED)
+    page.click("#song-roll")
+    settled(page)
+
+
+def sung(page, app_server):
+    """The cover made of it: its notes and its chords."""
+    page.click("#score-close")
+    page.fill("#style", "acoustic folk, warm vocal")
+    page.fill("#lyrics", "[Verse]\nLanterns over water")
+    before = take_ids(page)
+    page.click("#create-cover")
+    made = wait_take(app_server, new_take_id(page, before))
+    page.evaluate("abc => PianoRoll.loadAbc(abc)", made["abc"])
+    return page.evaluate(NOTES), page.evaluate(CHORDS)
+
+
+def middle(page, tick):
+    """Where to press on the chord that starts at this tick: its highest note."""
+    box = page.locator(f'.roll-note.chord[data-chord-tick="{tick}"]').last.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def test_chords_are_copied_with_the_notes_and_reach_the_finished_take(page, app_server, recording):
+    rolled(page, app_server, recording)
+    drawn = page.locator(".roll-note.chord.ghost")
+    assert drawn.count() == 4 * 4 + 5                              # four notes each and five for the seventh, behind the tune
+    notes = [page.locator(".roll-note.vocal").nth(n).bounding_box() for n in (0, 1)]
+    page.mouse.move(notes[0]["x"] + 2, min(n["y"] for n in notes) - 30)
+    page.mouse.down()
+    page.mouse.move(notes[1]["x"] + notes[1]["width"] - 4, max(n["y"] + n["height"] for n in notes) + 4, steps=6)
+    page.mouse.up()
+    assert page.locator(".roll-note.selected").count() == 2
+    page.click("#roll-copy")
+    page.evaluate("() => PianoRoll.seekTick(64)")                 # past the end: the song is carried on
+    page.click("#roll-paste")
+    page.keyboard.press("Control+v")
+    longer = AS_WRITTEN + [[64, "C"], [72, "Am"], [80, "C"], [88, "Am"]]
+    assert page.evaluate(CHORDS) == longer
+    page.keyboard.press("Control+z")
+    assert page.evaluate(CHORDS) == longer[:-2]
+    notes, chords = sung(page, app_server)
+    assert chords == longer[:-2] and sorted(n[3] for n in notes if n[1] == "Vocal")[-2:] == [64, 72]
+
+
+def test_whole_chords_are_moved_and_deleted_with_the_mouse(page, app_server, recording):
+    rolled(page, app_server, recording)
+    tune = page.evaluate(NOTES)
+    page.click("#roll-voice-chords")
+    settled(page)
+    assert page.locator(".roll-note.chord.ghost").count() == 0 and page.locator(".roll-note.vocal.ghost").count() == 6
+    step, row = page.evaluate("() => [PianoRoll.tickWidth, PianoRoll.rowHeight]")
+    x, y = middle(page, 8)
+    page.mouse.click(x, y)
+    assert page.locator(".roll-note.selected").count() == 4 and page.locator(".roll-chord-tag.selected").inner_text() == "Am"
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 4 * step, y - 2 * row, steps=8)            # a beat later and a tone up
+    page.mouse.up()
+    moved = [[0, "C"], [12, "Bm"]] + AS_WRITTEN[2:]
+    assert page.evaluate(CHORDS) == moved
+    page.mouse.click(*middle(page, 56), button="right")
+    page.mouse.click(*middle(page, 48))
+    page.keyboard.press("Delete")
+    page.mouse.click(*middle(page, 32))
+    page.keyboard.press("Shift+ArrowDown")
+    assert page.evaluate(CHORDS) == [[0, "C"], [12, "Bm"], [32, "E"]]
+    page.keyboard.press("Escape")
+    x, y = middle(page, 0)
+    page.mouse.click(x, y + 3 * row)                              # empty grid: no note is drawn while the chords are worked on
+    assert page.evaluate(NOTES) == tune
+    notes, chords = sung(page, app_server)
+    assert chords == [[0, "C"], [12, "Bm"], [32, "E"]] and sorted(n[1:] for n in notes) == sorted(n[1:] for n in tune)
+
+
+def test_one_layer_is_worked_on_at_a_time(page, app_server, recording):
+    rolled(page, app_server, recording)
+    lanes = lambda: sorted(n[1] for n in page.evaluate(NOTES))
+    was = lanes()
+    page.locator(".roll-note.vocal").first.click(position={"x": 3, "y": 4})
+    page.click("#roll-voice-ins")                                 # choosing a layer moves nothing
+    settled(page)
+    assert lanes() == was and page.locator(".roll-note.selected").count() == 0
+    assert page.locator(".roll-note.vocal.ghost").count() == 6 and page.locator(".roll-note.ins.ghost").count() == 0
+    page.keyboard.press("Control+a")
+    assert page.locator(".roll-note.selected").count() == page.locator(".roll-note.ins.selected").count() == 4
+    assert page.locator("#roll-copy").inner_text() == "Copy (4)"
+    page.click("#roll-copy")
+    page.evaluate("() => PianoRoll.seekTick(64)")
+    page.click("#roll-paste")
+    assert lanes().count("Ins") == 8 and lanes().count("Vocal") == 6 and page.evaluate(CHORDS) == AS_WRITTEN
+    page.keyboard.press("Control+z")
+    assert "active" in page.locator(".roll-layer-ins").get_attribute("class")          # an Undo stays in the layer
+
+    # Moving notes has a control of its own.
+    page.click("#roll-voice-vocal")
+    page.keyboard.press("Control+a")
+    page.select_option("#roll-move-to", "Harmony")
+    assert lanes().count("Harmony") == 6 and lanes().count("Vocal") == 0
+    page.keyboard.press("Control+z")
+    assert lanes() == was
+
+
+def test_a_layer_can_be_hidden_and_muted(page, app_server, recording):
+    page.add_init_script("""window.sounded = 0;
+      const made = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function () { window.sounded++; return made.apply(this, arguments); };""")
+    page.reload()
+    page.wait_for_function("() => window.State && State.takes")
+    rolled(page, app_server, recording)
+    page.click('[data-hide="Ins"]')
+    assert page.locator(".roll-note.ins").count() == 0 and page.locator(".roll-note.vocal").count() == 6
+    page.keyboard.press("Control+a")
+    assert page.locator(".roll-note.selected").count() == 6
+    page.click('[data-hide="Ins"]')
+    page.click('[data-hide="Chords"]')
+    assert page.locator(".roll-note.ins").count() == 4 and page.locator(".roll-note.chord").count() == 0
+    page.click("#roll-metronome")
+
+    def played():
+        page.evaluate("() => { window.sounded = 0; PianoRoll.seekTick(0); }")
+        page.keyboard.press("Space")
+        page.wait_for_timeout(1200)
+        page.keyboard.press("Space")
+        return page.evaluate("() => window.sounded")
+    assert played() > 0
+    for layer in ("Vocal", "Ins", "Chords"):
+        page.click(f'[data-mute="{layer}"]')
+    assert "active" not in page.locator("#roll-chords").get_attribute("class")         # the same thing as Chords beside Play
+    assert played() == 0
+    page.click('[data-mute="Ins"]')
+    assert played() > 0
+    assert sorted(n[1] for n in page.evaluate(NOTES)) == ["Ins"] * 4 + ["Vocal"] * 6   # seen or heard, every layer is still sung

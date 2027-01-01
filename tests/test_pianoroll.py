@@ -2444,9 +2444,9 @@ def test_match_to_heard_recovers_leading_misheard_word_and_pulls_late_melisma():
     assert data["words"][21:27] == ["the", "one", "who", "wan-", "dered", "home"]
 
 
-def _roll(steps: str) -> dict:
+def _roll(steps: str, raw: str = "") -> dict:
     """A four-bar tune in the roll, `steps` run on it, and the notes and the score it is left with."""
-    raw = ("X:1\nT:Copying\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+    raw = raw or ("X:1\nT:Copying\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
            '"C"z4c4d4e4|f8g8|a16|b16|\nw: one two three | four five | six | sev-en |\nV: Ins\nC16|D16|E16|F16|\n')
     return run_node_script(f"""
     PianoRoll.model = parseAbc({json.dumps(raw)});
@@ -2460,6 +2460,8 @@ def _roll(steps: str) -> dict:
       .map(n => [n.startTick, n.pitch, n.durationTicks, (n.lyric || '').trim()]);
     const ids = PianoRoll.model.notes.map(n => n.id);
     console.log(JSON.stringify({{ vocal: line('Vocal'), ins: line('Ins'), playhead: PianoRoll.playheadTick,
+      chords: PianoRoll.model.chords.map(c => [c.barIndex * 16 + c.tickInBar, c.name]).sort((a, b) => a[0] - b[0]),
+      picked: PianoRoll.selectedChords, harmony: line('Harmony'), copied: PianoRoll.copied && PianoRoll.copied.count,
       unique: new Set(ids).size === ids.length, selected: PianoRoll.selectedNoteIds.length, abc: serializeToAbc(PianoRoll.model) }}));
     """)
 
@@ -2485,3 +2487,81 @@ def test_cut_takes_the_notes_away_and_duplicate_repeats_them_straight_after():
     assert [n[0] for n in cut["vocal"]] == [16, 24, 32, 48]
     twice = _roll("pick('Vocal', 16, 32); PianoRoll.duplicateSelectedNotes();")
     assert [n[:2] for n in twice["vocal"]][5:] == [[32, 77], [40, 79], [48, 83]]
+
+
+CHORDED = ("X:1\nT:Chords\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+           '"C"c8"Am"d8|e16|"F"f16|"G"g8"G7"a8|c16|d16|\nV: Ins\nC16|D16|E16|F16|G16|A16|\n')
+
+
+def test_chords_go_along_with_the_bars_copied():
+    first = [[0, "C"], [8, "Am"], [32, "F"], [48, "G"], [56, "G7"]]
+    got = _roll("pick('Vocal', 0, 16); PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 32; PianoRoll.pasteNotes();", CHORDED)
+    assert got["chords"] == [[0, "C"], [8, "Am"], [32, "C"], [40, "Am"], [48, "G"], [56, "G7"]]
+    assert score.problems(got["abc"]) == []
+    # Repeated to the end of the song and past it, and cut: the chords are left where they were, as Delete leaves them.
+    on = _roll("pick('Vocal', 0, 16); PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 96; PianoRoll.pasteNotes(); PianoRoll.pasteNotes();", CHORDED)
+    assert on["chords"] == first + [[96, "C"], [104, "Am"], [112, "C"], [120, "Am"]]
+    assert _roll("pick('Vocal', 0, 16); PianoRoll.cutSelectedNotes();", CHORDED)["chords"] == first
+
+
+def test_a_chord_held_into_what_is_copied_goes_along_and_one_held_past_a_paste_is_kept():
+    """Bar 2 has no chord of its own: Am is still sounding.  Pasted in bar 4 it is still Am there, and bar 5 is still G7."""
+    got = _roll("pick('Vocal', 16, 32); PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 48; PianoRoll.pasteNotes();", CHORDED)
+    assert got["chords"] == [[0, "C"], [8, "Am"], [32, "F"], [48, "Am"], [64, "G7"]]
+    back = parse_chords(got["abc"])
+    assert back == got["chords"]
+
+
+def parse_chords(abc: str) -> list:
+    return _roll("", abc)["chords"]
+
+
+def test_one_layer_copies_only_itself_and_a_few_notes_leave_the_chords_alone():
+    for steps in ("PianoRoll.setLayer('Vocal'); pick('Vocal', 0, 16);", "pick('Vocal', 0, 8);", "PianoRoll.toggleHidden('Chords'); pick('Vocal', 0, 16);"):
+        got = _roll(steps + "PianoRoll.copySelectedNotes(); PianoRoll.playheadTick = 32; PianoRoll.pasteNotes();", CHORDED)
+        assert got["chords"] == [[0, "C"], [8, "Am"], [32, "F"], [48, "G"], [56, "G7"]], steps
+
+
+def test_whole_chords_are_picked_moved_copied_repeated_and_deleted():
+    chords = "PianoRoll.setLayer('Chords');"
+    everything = _roll(chords + "PianoRoll.selectAll();", CHORDED)
+    assert everything["picked"] == [0, 8, 32, 48, 56] and everything["selected"] == 0
+    boxed = _roll(chords + "PianoRoll.tickWidth = 10; PianoRoll.rowHeight = 20; PianoRoll.selectNotesInBox(330, 0, 100, 5000, false);", CHORDED)
+    assert boxed["picked"] == [32]
+    up = _roll(chords + "PianoRoll.selectChords([0, 8]); PianoRoll.transposeSelectedNotes(2);", CHORDED)
+    assert up["chords"][:3] == [[0, "D"], [8, "Bm"], [32, "F"]]
+    gone = _roll(chords + "PianoRoll.selectChords([8, 48]); PianoRoll.deleteSelectedNotes();", CHORDED)
+    assert gone["chords"] == [[0, "C"], [32, "F"], [56, "G7"]]
+    twice = _roll(chords + "PianoRoll.selectChords([0, 8]); PianoRoll.duplicateSelectedNotes();", CHORDED)
+    # Am is held for bar 2 as well, so the two of them last two bars, and bar 5 still has the G7 it had.
+    assert twice["chords"] == [[0, "C"], [8, "Am"], [32, "C"], [40, "Am"], [64, "G7"]] and twice["picked"] == [32, 40]
+    for got in (up, gone, twice):
+        assert got["vocal"] == everything["vocal"] and got["ins"] == everything["ins"]
+        assert parse_chords(got["abc"]) == got["chords"] and score.problems(got["abc"]) == []
+
+
+def test_a_chord_dragged_over_others_and_back_leaves_them_as_they_were():
+    got = _roll("const from = PianoRoll.model.chords.slice(); [16, 32, 48, 4].forEach(by => PianoRoll.moveChords(from, [0], by, 0));", CHORDED)
+    assert got["chords"] == [[4, "C"], [8, "Am"], [32, "F"], [48, "G"], [56, "G7"]]
+    named = run_node_script("""
+    const roll = n => { PianoRoll.model = parseAbc('X:1\\nM:4/4\\nL:1/16\\nK:' + n[1] + '\\nV: Vocal\\n"' + n[0] + '"c16|\\n');
+      PianoRoll.moveChords(PianoRoll.model.chords, [0], 0, n[2]); return PianoRoll.model.chords[0].name; };
+    console.log(JSON.stringify([['C', 'C', 1], ['C', 'F', 1], ['Am7/G', 'C', 2], ['Bbmaj7', 'F', -1], ['F#dim', 'C', 12]].map(roll)));
+    """)
+    assert named == ["C#", "Db", "Bm7/A", "Amaj7", "F#dim"]
+
+
+def test_choosing_a_layer_never_moves_notes_and_move_to_does():
+    still = _roll("pick('Vocal', 0, 16); PianoRoll.setLayer('Ins'); PianoRoll.setLayer('Harmony'); PianoRoll.setLayer('All');")
+    assert len(still["vocal"]) == 7 and len(still["ins"]) == 4 and still["harmony"] == [] and still["selected"] == 0
+    only = _roll("PianoRoll.setLayer('Ins'); PianoRoll.selectAll();")
+    assert only["selected"] == 4
+    moved = _roll("PianoRoll.setLayer('Vocal'); pick('Vocal', 16, 32); PianoRoll.moveSelectionTo('Harmony');")
+    assert [n[0] for n in moved["harmony"]] == [16, 24] and len(moved["vocal"]) == 5
+    hidden = _roll("PianoRoll.toggleHidden('Ins'); PianoRoll.selectAll();")
+    assert hidden["selected"] == 7
+
+
+def test_chords_are_drawn_as_they_are_named():
+    assert run_node_script("console.log(JSON.stringify(['Csus2', 'Csus4', 'CM7', 'Cmaj7', 'Cm7'].map(chordToMidiPitches)));") == [
+        [36, 48, 50, 55], [36, 48, 53, 55], [36, 48, 52, 55, 59], [36, 48, 52, 55, 59], [36, 48, 51, 55, 58]]

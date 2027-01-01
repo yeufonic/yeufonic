@@ -459,7 +459,9 @@
     var baseMidi = 48 + rootSemi;
     var intervals = [0, 4, 7];
 
-    if (qual.startsWith('m7') || qual.startsWith('min7')) {
+    if (/^M7/.test(match[2])) {
+      intervals = [0, 4, 7, 11];
+    } else if (qual.startsWith('m7') || qual.startsWith('min7')) {
       intervals = [0, 3, 7, 10];
     } else if (qual.startsWith('maj7') || qual.startsWith('m7+')) {
       intervals = [0, 4, 7, 11];
@@ -471,10 +473,10 @@
       intervals = [0, 3, 6];
     } else if (qual.startsWith('aug') || qual.startsWith('+')) {
       intervals = [0, 4, 8];
-    } else if (qual.startsWith('sus4') || qual.startsWith('sus')) {
-      intervals = [0, 5, 7];
     } else if (qual.startsWith('sus2')) {
       intervals = [0, 2, 7];
+    } else if (qual.startsWith('sus')) {
+      intervals = [0, 5, 7];
     }
 
     var pitches = intervals.map(function (iv) { return baseMidi + iv; });
@@ -484,6 +486,37 @@
     }
     pitches.unshift(36 + bassSemi);
     return pitches;
+  }
+
+  function chordTick(model, ch) { return barStartTick(model, ch.barIndex) + (ch.tickInBar || 0); }
+
+  function chordAt(model, tick, name, voice) {
+    var spot = tickToBarInfo(model, tick);
+    return { voice: voice, barIndex: spot.bar, tickInBar: spot.tickInBar, name: name };
+  }
+
+  /* The chords in order, each with the notes it is played with and where it ends: at the next one, or the last with its
+     bar.  One written in both voices at the same place is one chord. */
+  function chordBlocks(model) {
+    var at = {};
+    ((model && model.chords) || []).forEach(function (ch) {
+      var tick = chordTick(model, ch);
+      if (!at[tick]) { at[tick] = { tick: tick, name: ch.name, barEnd: barStartTick(model, ch.barIndex + 1), pitches: chordToMidiPitches(ch.name) }; }
+    });
+    var blocks = Object.keys(at).map(function (tick) { return at[tick]; }).sort(function (a, b) { return a.tick - b.tick; });
+    blocks.forEach(function (b, i) { b.end = i + 1 < blocks.length ? blocks[i + 1].tick : b.barEnd; });
+    return blocks;
+  }
+
+  /* The name of the chord so many semitones away: its root and any bass note move, the rest of the name stays. */
+  function transposeChord(name, semitones, key) {
+    if (!(semitones % 12)) { return name; }
+    return String(name).replace(/^(\(?)([A-G][#b]?)|\/([A-G][#b]?)/g, function (whole, open, root, bass) {
+      var semi = NOTE_SEMITONES[(root || bass).toUpperCase()];
+      if (semi === undefined) { return whole; }
+      var moved = midiToNoteName(60 + (((semi + semitones) % 12) + 12) % 12, key).replace(/-?\d+$/, '');
+      return root ? open + moved : '/' + moved;
+    });
   }
 
   function playChord(pitches, durationSec, startTime) {
@@ -1338,10 +1371,24 @@
   }
 
   /* ---------------------------------------------------- PianoRoll Controller */
+  var LAYERS = ['Vocal', 'Ins', 'Harmony', 'Chords'];
+  var icon = function (inside) {
+    return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inside + '</svg>';
+  };
+  var LAYER_ICONS = {
+    shown: icon('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+    hidden: icon('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 20L20 4"/>'),
+    heard: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a4 4 0 0 1 0 6"/>'),
+    muted: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>')
+  };
+
   var PianoRoll = {
     model: null,
     currentVoice: "Vocal",
-    ghostOther: true,
+    layer: 'All',
+    hidden: {},
+    muted: {},
+    selectedChords: [],       // the ticks the selected chords start at
     snapTicks: 1, // 1 = 1/16, 2 = 1/8, 4 = 1/4
     tickWidth: TICK_WIDTH,
     rowHeight: ROW_HEIGHT,
@@ -1372,8 +1419,8 @@
           var selGroup = document.createElement('div');
           selGroup.className = 'roll-select';
           selGroup.innerHTML =
-            '<button id="roll-select-all" class="ghost compact" title="' + t('Select all notes across both Vocal and Instrument voices (Ctrl+A)') + '">' + t('Select All') + '</button>' +
-            '<button id="roll-select-right" class="ghost compact" title="' + t('Select all notes from cursor/playhead to right across both voices (Ctrl+Shift+A or Alt+A)') + '">' + t('From Cursor ▶') + '</button>';
+            '<button id="roll-select-all" class="ghost compact" title="' + t('Select everything in the layer (Ctrl+A)') + '">' + t('Select All') + '</button>' +
+            '<button id="roll-select-right" class="ghost compact" title="' + t('Select everything in the layer from the playhead on (Ctrl+Shift+A or Alt+A)') + '">' + t('From Cursor ▶') + '</button>';
           snapEl.parentNode.insertBefore(selGroup, snapEl);
           selectAllBtn = document.getElementById('roll-select-all');
           selectRightBtn = document.getElementById('roll-select-right');
@@ -1394,13 +1441,13 @@
         var copyBtn = document.createElement('button');
         copyBtn.id = 'roll-copy';
         copyBtn.className = 'ghost compact';
-        copyBtn.title = t('Copy the selected notes (Ctrl+C). Ctrl+X cuts them, Ctrl+D repeats them straight after');
+        copyBtn.title = t('Copy the selected notes and their chords (Ctrl+C). Ctrl+X cuts them, Ctrl+D repeats them straight after');
         copyBtn.textContent = t('Copy');
         copyBtn.addEventListener('click', function () { self.copySelectedNotes(); });
         var pasteBtn = document.createElement('button');
         pasteBtn.id = 'roll-paste';
         pasteBtn.className = 'ghost compact';
-        pasteBtn.title = t('Paste the copied notes from the bar the playhead is in, over what is there (Ctrl+V)');
+        pasteBtn.title = t('Paste what was copied from the bar the playhead is in, over what is there (Ctrl+V)');
         pasteBtn.textContent = t('Paste');
         pasteBtn.addEventListener('click', function () { self.pasteNotes(); });
         selectRightBtn.parentNode.appendChild(copyBtn);
@@ -1408,48 +1455,7 @@
         this.updateCopyVisual();
       }
 
-      // Ensure voice selector exists and is visible
-      var rollVoices = document.querySelector('.roll-voices');
-      if (!rollVoices) {
-        var toolbar = document.querySelector('.roll-toolbar');
-        if (toolbar) {
-          rollVoices = document.createElement('div');
-          rollVoices.className = 'roll-voices';
-          rollVoices.innerHTML =
-            '<span class="roll-label" title="' + t('Active voice when adding new notes:') + '">' + t('Voice:') + '</span>' +
-            '<button class="chip compact active" id="roll-voice-vocal" data-voice="Vocal" title="' + t('Add Vocal notes (Blue) • or convert selected notes to Vocal (V)') + '">' + t('● Vocal') + '</button>' +
-            '<button class="chip compact" id="roll-voice-ins" data-voice="Ins" title="' + t('Add Instrument notes (Amber) • or convert selected notes to Instrument (V)') + '">' + t('● Ins') + '</button>';
-          toolbar.insertBefore(rollVoices, toolbar.firstChild);
-        }
-      } else {
-        rollVoices.style.display = '';
-      }
-      // The Harmony lane's chip, on a page from before it too.
-      if (rollVoices && !document.getElementById('roll-voice-harmony')) {
-        var harmonyChip = document.createElement('button');
-        harmonyChip.className = 'chip compact';
-        harmonyChip.id = 'roll-voice-harmony';
-        harmonyChip.dataset.voice = 'Harmony';
-        harmonyChip.title = t('Add Harmony notes (Green), sung by the take\'s own voice • or move selected notes to Harmony');
-        harmonyChip.textContent = t('● Harmony');
-        rollVoices.appendChild(harmonyChip);
-      }
-      var harmonyBtn = document.getElementById('roll-voice-harmony');
-      if (harmonyBtn && !harmonyBtn._bound) {
-        harmonyBtn._bound = true;
-        harmonyBtn.addEventListener('click', function () { self.setVoice('Harmony', true); });
-      }
-
-      var vocalBtn = document.getElementById('roll-voice-vocal');
-      var insBtn = document.getElementById('roll-voice-ins');
-      if (vocalBtn && !vocalBtn._bound) {
-        vocalBtn._bound = true;
-        vocalBtn.addEventListener('click', function () { self.setVoice('Vocal', true); });
-      }
-      if (insBtn && !insBtn._bound) {
-        insBtn._bound = true;
-        insBtn.addEventListener('click', function () { self.setVoice('Ins', true); });
-      }
+      this.paintLayers();
 
       // Update zoom button tooltips
       var zOut = document.getElementById('roll-zoom-out');
@@ -1686,55 +1692,153 @@
       this.bindGridEvents();
     },
 
-    setVoice: function (voiceName, convertSelected) {
-      this.currentVoice = voiceName || 'Vocal';
-      if (typeof document !== 'undefined') {
-        var vocalBtn = document.getElementById('roll-voice-vocal');
-        var insBtn = document.getElementById('roll-voice-ins');
-        var harmonyBtn = document.getElementById('roll-voice-harmony');
-        if (vocalBtn) { vocalBtn.classList.toggle('active', this.currentVoice === 'Vocal'); }
-        if (insBtn) { insBtn.classList.toggle('active', this.currentVoice === 'Ins'); }
-        if (harmonyBtn) { harmonyBtn.classList.toggle('active', this.currentVoice === 'Harmony'); }
+    /* The layers: what is worked on, All of them or one.  With one, clicks, boxes, Select All and Copy take that layer
+       alone and the others stay in sight, faded.  The chords are a layer too: each is a name in the score, drawn as the
+       notes it is played with, and picked, moved, copied and deleted whole. */
+    paintLayers: function () {
+      var bar = typeof document === 'undefined' ? null : document.querySelector('.roll-voices');
+      if (!bar) { return; }
+      var self = this;
+      var names = { Vocal: t('Vocal'), Ins: t('Ins'), Harmony: t('Harmony'), Chords: t('Chords') };
+      var about = {
+        Vocal: t('Work on the sung tune alone. New notes go here'),
+        Ins: t('Work on the instrument alone. New notes go here'),
+        Harmony: t('Work on the harmony, sung by the take\'s own voice, alone. New notes go here'),
+        Chords: t('Work on the chords alone: each is picked, moved, copied and deleted whole')
+      };
+      var html = '<span class="roll-label">' + t('Layer:') + '</span>' +
+        '<button type="button" class="chip compact' + (this.layer === 'All' ? ' active' : '') + '" data-layer="All" title="' +
+        escapeHtml(t('Work on every layer at once. New notes go in the layer of the note last clicked')) + '">' + t('All') + '</button>';
+      LAYERS.forEach(function (name) {
+        var off = Boolean(self.hidden[name]), mute = self.isMuted(name);
+        // With All, the layer a new note goes in wears its colour without being filled.
+        var draws = self.layer === 'All' && self.currentVoice === name;
+        html += '<span class="roll-layer roll-layer-' + name.toLowerCase() + (self.layer === name ? ' active' : '') + (draws ? ' draws' : '') +
+          (off ? ' off' : '') + '">' +
+          '<button type="button" id="roll-voice-' + name.toLowerCase() + '" data-layer="' + name + '" title="' + escapeHtml(about[name]) + '">' + names[name] + '</button>' +
+          '<button type="button" class="roll-layer-set' + (off ? ' is-off' : '') + '" data-hide="' + name + '" aria-pressed="' + off + '" title="' +
+          escapeHtml(off ? t('Show this layer') : t('Hide this layer')) + '">' + LAYER_ICONS[off ? 'hidden' : 'shown'] + '</button>' +
+          '<button type="button" class="roll-layer-set' + (mute ? ' is-off' : '') + '" data-mute="' + name + '" aria-pressed="' + mute + '" title="' +
+          escapeHtml(mute ? t('Play this layer') : t('Mute this layer')) + '">' + LAYER_ICONS[mute ? 'muted' : 'heard'] + '</button></span>';
+      });
+      html += '<select id="roll-move-to" class="compact-select" title="' + escapeHtml(t('Move the selected notes to another layer')) + '">' +
+        '<option value="">' + t('Move to…') + '</option>' +
+        ['Vocal', 'Ins', 'Harmony'].map(function (name) { return '<option value="' + name + '">' + names[name] + '</option>'; }).join('') + '</select>';
+      bar.innerHTML = html;
+      if (!bar._bound) {
+        bar._bound = true;
+        bar.addEventListener('click', function (event) {
+          var button = event.target.closest('button');
+          if (!button) { return; }
+          if (button.dataset.layer) { self.setLayer(button.dataset.layer); }
+          else if (button.dataset.hide) { self.toggleHidden(button.dataset.hide); }
+          else if (button.dataset.mute) { self.toggleMuted(button.dataset.mute); }
+          button.blur();       // or the next Space would press it again rather than play
+        });
+        bar.addEventListener('change', function (event) {
+          if (event.target.id !== 'roll-move-to' || !event.target.value) { return; }
+          self.moveSelectionTo(event.target.value);
+          self.paintLayers();
+        });
       }
-
-      if (convertSelected && this.model && this.hasSelection && this.hasSelection()) {
-        var changed = false;
-        for (var i = 0; i < this.model.notes.length; i++) {
-          var n = this.model.notes[i];
-          if (this.isNoteSelected(n.id) && n.voice !== this.currentVoice) {
-            n.voice = this.currentVoice;
-            changed = true;
-          }
-        }
-        if (changed) {
-          if (this.selectedNoteId) {
-            var lead = this.findNote(this.selectedNoteId);
-            if (lead) { playTone(lead.pitch, 0.2, this.currentVoice); }
-          }
-          this.commitEdit();
-        }
-      }
+      this.updateCopyVisual();
     },
 
-    toggleVoice: function () {
-      var nextVoice = (this.currentVoice === 'Vocal') ? 'Ins' : 'Vocal';
-      if (this.model && this.hasSelection && this.hasSelection()) {
-        var hasVocal = false;
-        var hasIns = false;
-        for (var i = 0; i < this.model.notes.length; i++) {
-          var n = this.model.notes[i];
-          if (this.isNoteSelected(n.id)) {
-            if (n.voice === 'Ins') { hasIns = true; }
-            else { hasVocal = true; }
-          }
-        }
-        if (hasVocal && !hasIns) {
-          nextVoice = 'Ins';
-        } else if (hasIns && !hasVocal) {
-          nextVoice = 'Vocal';
-        }
+    setLayer: function (name) {
+      this.layer = name;
+      if (name !== 'All') { this.hidden[name] = false; }
+      if (name !== 'All' && name !== 'Chords') { this.currentVoice = name; }
+      this.dropUnreachable();
+      this.paintLayers();
+      this.renderNotes();
+      this.updateSelectionVisuals();
+      this.showLayer();
+    },
+
+    toggleHidden: function (name) {
+      this.hidden[name] = !this.hidden[name];
+      if (this.hidden[name] && this.layer === name) { this.layer = 'All'; }
+      this.dropUnreachable();
+      this.paintLayers();
+      this.renderNotes();
+      this.updateSelectionVisuals();
+    },
+
+    isMuted: function (name) { return name === 'Chords' ? !this.chordsEnabled : Boolean(this.muted[name]); },
+
+    toggleMuted: function (name) {
+      if (name === 'Chords') { this.toggleChords(); return; }      // the same thing as Chords beside Play
+      this.muted[name] = !this.muted[name];
+      this.paintLayers();
+    },
+
+    /* A note that can be clicked, boxed and copied as things stand. */
+    inReach: function (note) {
+      return !this.hidden[note.voice] && (this.layer === 'All' || this.layer === note.voice);
+    },
+
+    dropUnreachable: function () {
+      var self = this;
+      this.selectedNoteIds = ((this.model && this.model.notes) || []).filter(function (n) { return self.isNoteSelected(n.id) && self.inReach(n); })
+        .map(function (n) { return n.id; });
+      this.selectedNoteId = this.selectedNoteIds.length ? this.selectedNoteIds[0] : null;
+      if (this.layer !== 'Chords') { this.selectedChords = []; }
+    },
+
+    /* Scrolls to the layer chosen when most of it is out of view: the chords are played well below the tune. */
+    showLayer: function () {
+      var scroll = typeof document === 'undefined' ? null : document.getElementById('roll-grid-scroll');
+      if (!scroll || this.layer === 'All') { return; }
+      var row = this.rowHeight;
+      var tops = this.layerPitches().map(function (p) { return (MAX_PITCH - p) * row; });
+      var seen = tops.filter(function (top) { return top >= scroll.scrollTop && top + row <= scroll.scrollTop + scroll.clientHeight; });
+      if (seen.length < tops.length / 2) { this.scrollToNotes(); }
+    },
+
+    layerPitches: function () {
+      var self = this;
+      if (!this.model) { return []; }
+      if (this.layer === 'Chords') {
+        return [].concat.apply([], chordBlocks(this.model).map(function (b) { return b.pitches; }));
       }
-      this.setVoice(nextVoice, true);
+      return this.model.notes.filter(function (n) { return self.inReach(n); }).map(function (n) { return n.pitch; });
+    },
+
+    /* The selected notes into another layer.  Choosing a layer never does this by itself. */
+    moveSelectionTo: function (voiceName) {
+      var self = this, moved = false;
+      if (!this.model || !this.hasSelection()) { return false; }
+      this.model.notes.forEach(function (n) {
+        if (self.isNoteSelected(n.id) && n.voice !== voiceName) { n.voice = voiceName; moved = true; }
+      });
+      if (!moved) { return false; }
+      var lead = this.findNote(this.selectedNoteId);
+      if (lead) { playTone(lead.pitch, 0.2, voiceName); }
+      this.hidden[voiceName] = false;
+      this.dropUnreachable();
+      this.commitEdit();
+      return true;
+    },
+
+    /* The layer new notes go in. */
+    setVoice: function (voiceName, convertSelected) {
+      this.currentVoice = voiceName || 'Vocal';
+      if (convertSelected) { this.moveSelectionTo(this.currentVoice); }
+      this.paintLayers();
+    },
+
+    /* V: the selected notes to the other of Vocal and Ins; with none selected, new notes go there instead. */
+    toggleVoice: function () {
+      var self = this;
+      var nextVoice = (this.currentVoice === 'Vocal') ? 'Ins' : 'Vocal';
+      var picked = this.model ? this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); }) : [];
+      if (!picked.length) {
+        if (this.layer === 'All') { this.setVoice(nextVoice, false); } else { this.setLayer(nextVoice); }
+        return;
+      }
+      if (picked.every(function (n) { return n.voice === 'Ins'; })) { nextVoice = 'Vocal'; }
+      else if (picked.every(function (n) { return n.voice !== 'Ins'; })) { nextVoice = 'Ins'; }
+      if (this.layer === 'All') { this.setVoice(nextVoice, true); } else { this.moveSelectionTo(nextVoice); }
     },
 
     setInstrument: function (inst) {
@@ -1759,17 +1863,8 @@
       }
       this.selectedNoteIds = [];
       this.selectedNoteId = null;
-      if (this.model && this.model.voices) {
-        if (this.model.voices.indexOf('Vocal') !== -1) {
-          this.setVoice('Vocal', false);
-        } else if (this.model.voices.length > 0) {
-          this.setVoice(this.model.voices[0], false);
-        } else {
-          this.setVoice('Vocal', false);
-        }
-      } else {
-        this.setVoice('Vocal', false);
-      }
+      this.selectedChords = [];
+      this.paintLayers();         // the layer worked on, and the one new notes go in, stay as they were: an Undo loads too
 
       // Auto-match song lyrics on load if score has no lyrics embedded yet
       var hasAnyLyrics = this.model.notes.some(function (n) { return n.voice === 'Vocal' && n.lyric; });
@@ -1798,7 +1893,12 @@
     render: function (abcText) {
       this.init();
       this.stop();
+      this.layer = 'All';
+      this.hidden = {};
+      this.muted = {};
       this.loadAbc(abcText);
+      var voices = (this.model && this.model.voices) || [];
+      this.setVoice(voices.length && voices.indexOf('Vocal') === -1 ? voices[0] : 'Vocal', false);
     },
 
     renderAll: function () {
@@ -2000,7 +2100,8 @@
         var chTick = barStartTick(this.model, ch.barIndex) + (ch.tickInBar || 0);
         var chLeft = chTick * self.tickWidth;
         chordHtml.push(
-          '<span class="roll-chord-tag" data-chord-idx="' + ci + '" style="left:' + chLeft + 'px">' +
+          '<span class="roll-chord-tag' + (self.selectedChords.indexOf(chTick) !== -1 ? ' selected' : '') + '" data-chord-idx="' + ci +
+          '" data-chord-tick="' + chTick + '" style="left:' + chLeft + 'px">' +
           ch.name + '</span>'
         );
       }
@@ -2127,8 +2228,23 @@
       var self = this;
       var html = [];
 
+      if (!this.hidden.Chords) {
+        var apart = this.layer === 'Chords';
+        chordBlocks(this.model).forEach(function (block) {
+          var picked = self.selectedChords.indexOf(block.tick) !== -1;
+          var title = apart ? ' title="' + escapeHtml(t('{name}: drag to move it, right-click to delete it', { name: block.name })) + '"' : '';
+          block.pitches.forEach(function (pitch, at) {
+            html.push('<div class="roll-note chord' + (apart ? '' : ' ghost') + (picked ? ' selected' : '') + '" data-chord-tick="' + block.tick + '"' + title +
+              ' style="left:' + (block.tick * self.tickWidth) + 'px; top:' + ((MAX_PITCH - pitch) * self.rowHeight) + 'px; width:' +
+              Math.max(4, (block.end - block.tick) * self.tickWidth - 2) + 'px; height:' + (self.rowHeight - 2) + 'px">' +
+              '<span class="roll-note-title">' + (at ? '' : escapeHtml(block.name)) + '</span></div>');
+          });
+        });
+      }
+
       for (var i = 0; i < this.model.notes.length; i++) {
         var note = this.model.notes[i];
+        if (this.hidden[note.voice]) { continue; }
         var left = note.startTick * self.tickWidth;
         var top = (MAX_PITCH - note.pitch) * self.rowHeight;
         var width = Math.max(4, note.durationTicks * self.tickWidth - 2);
@@ -2150,7 +2266,7 @@
 
         var voiceClass = (note.voice === 'Ins') ? 'ins' : (note.voice === 'Harmony' ? 'harmony' : 'vocal');
         var voiceLabel = (note.voice === 'Ins') ? t('Instrument') : (note.voice === 'Harmony' ? t('Harmony') : t('Vocal'));
-        var selClass = isSelected ? 'selected' : '';
+        var selClass = (isSelected ? 'selected' : '') + (self.inReach(note) ? '' : ' ghost');
         var lyrClass = lyricText ? ' has-lyric' : '';
         var noteTitle = t('{voiceLabel} Note ({noteName}) • Press V to flip voice', { voiceLabel: voiceLabel, noteName: noteName });
 
@@ -2274,8 +2390,16 @@
     },
 
     /* ------------------------------------------------ Selection Helpers */
+    /* Notes or chords: only ever one kind, since chords are picked in their own layer alone. */
     hasSelection: function () {
-      return Boolean(this.selectedNoteIds && this.selectedNoteIds.length > 0);
+      return Boolean((this.selectedNoteIds && this.selectedNoteIds.length > 0) || this.selectedChords.length);
+    },
+
+    selectChords: function (ticks) {
+      this.selectedChords = ticks.filter(function (tick, at) { return ticks.indexOf(tick) === at; });
+      this.selectedNoteIds = [];
+      this.selectedNoteId = null;
+      this.updateSelectionVisuals();
     },
 
     isNoteSelected: function (id) {
@@ -2309,28 +2433,26 @@
     },
 
     clearSelection: function () {
+      this.selectedChords = [];
       this.selectedNoteIds = [];
       this.selectedNoteId = null;
       this.updateSelectionVisuals();
     },
 
     selectAll: function () {
-      if (!this.model) { return; }
-      var ids = [];
-      for (var i = 0; i < this.model.notes.length; i++) {
-        ids.push(this.model.notes[i].id);
-      }
-      this.selectedNoteIds = ids;
-      this.selectedNoteId = ids.length > 0 ? ids[0] : null;
-      this.updateSelectionVisuals();
+      this.selectFromTick(0);
     },
 
     selectFromTick: function (fromTick) {
       if (!this.model) { return; }
       fromTick = (fromTick !== undefined && fromTick !== null) ? fromTick : (this.playheadTick || 0);
+      if (this.layer === 'Chords') {
+        this.selectChords(chordBlocks(this.model).map(function (b) { return b.tick; }).filter(function (tick) { return tick >= fromTick; }));
+        return;
+      }
       var ids = [];
       for (var i = 0; i < this.model.notes.length; i++) {
-        if (this.model.notes[i].startTick >= fromTick) {
+        if (this.model.notes[i].startTick >= fromTick && this.inReach(this.model.notes[i])) {
           ids.push(this.model.notes[i].id);
         }
       }
@@ -2345,9 +2467,23 @@
 
     selectNotesInBox: function (boxL, boxT, boxW, boxH, addToSelection) {
       if (!this.model) { return []; }
+      var self = this;
+      if (this.layer === 'Chords') {
+        var ticks = addToSelection ? this.selectedChords.slice() : [];
+        chordBlocks(this.model).forEach(function (b) {
+          var over = b.tick * self.tickWidth < boxL + boxW && b.end * self.tickWidth - 2 > boxL;
+          if (over && b.pitches.some(function (p) {
+            var top = (MAX_PITCH - p) * self.rowHeight;
+            return top < boxT + boxH && top + self.rowHeight - 2 > boxT;
+          })) { ticks.push(b.tick); }
+        });
+        this.selectChords(ticks);
+        return ticks;
+      }
       var newSel = addToSelection ? (this.selectedNoteIds || []).slice() : [];
       for (var j = 0; j < this.model.notes.length; j++) {
         var note = this.model.notes[j];
+        if (!this.inReach(note)) { continue; }
         var nLeft = note.startTick * this.tickWidth;
         var nWidth = Math.max(4, note.durationTicks * this.tickWidth - 2);
         var nRight = nLeft + nWidth;
@@ -2399,6 +2535,10 @@
     /* Up or down by so many semitones, all together: near the top or bottom they stay put rather than squash up. */
     transposeSelectedNotes: function (semitones) {
       var self = this;
+      if (this.selectedChords.length) {
+        if (semitones % 12) { this.moveChords(this.model.chords, this.selectedChords, 0, semitones); this.commitEdit(); }   // an octave is the same chord
+        return;
+      }
       var picked = this.model ? this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); }) : [];
       var fits = picked.every(function (n) { return n.pitch + semitones >= MIN_PITCH && n.pitch + semitones <= MAX_PITCH; });
       if (!picked.length || !fits) { return; }
@@ -2407,18 +2547,51 @@
       playTone(lead.pitch, 0.2, lead.voice || this.currentVoice);
     },
 
-    /* Copied notes keep their place in the bar: each is kept as its distance from the start of the bar the first one
-       is in, and Paste puts that bar where the playhead is.  They outlast the score, so a phrase can go into another. */
+    /* What is selected keeps its place in the bar: it is kept as its distance from the start of the bar it begins in, and
+       Paste puts that bar where the playhead is.  With All layers the chords of the bars it covers come along; in one layer
+       only that layer is copied.  A copy outlasts the score, so a phrase can go into another. */
     copySelectedNotes: function () {
       if (!this.model || !this.hasSelection()) { return 0; }
-      var self = this;
-      var picked = this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); });
-      if (!picked.length) { return 0; }
-      var first = Math.min.apply(null, picked.map(function (n) { return n.startTick; }));
-      var from = barStartTick(this.model, tickToBarInfo(this.model, first).bar);
-      this.copied = { notes: picked.map(function (n) { return Object.assign({}, n, { startTick: n.startTick - from }); }) };
+      var self = this, model = this.model;
+      var picked = model.notes.filter(function (n) { return self.isNoteSelected(n.id); });
+      var blocks = chordBlocks(model).filter(function (b) { return self.selectedChords.indexOf(b.tick) !== -1; });
+      if (!picked.length && !blocks.length) { return 0; }
+      var starts = picked.map(function (n) { return n.startTick; }).concat(blocks.map(function (b) { return b.tick; }));
+      var ends = picked.map(function (n) { return n.startTick + n.durationTicks; }).concat(blocks.map(function (b) { return b.end; }));
+      var first = Math.min.apply(null, starts), last = Math.max.apply(null, ends);
+      var from = barStartTick(model, tickToBarInfo(model, first).bar);
+      var to = barStartTick(model, tickToBarInfo(model, last - 1).bar + 1);
+      // A few notes out of a bar are only notes: pasted in another they leave its chord alone.
+      var phrase = last - first > barLengthAt(model, tickToBarInfo(model, first).bar) / 2;
+      var span = blocks.length ? [first, last] : (this.layer === 'All' && !this.hidden.Chords && phrase ? [from, to] : null);
+      var chords = [];
+      if (span) {
+        chords = model.chords.filter(function (ch) {
+          var tick = chordTick(model, ch);
+          return blocks.length ? self.selectedChords.indexOf(tick) !== -1 : tick >= from && tick < to;
+        }).map(function (ch) { return { voice: ch.voice, name: ch.name, tick: chordTick(model, ch) - from }; });
+        // One still held from an earlier bar is written at the start, or it would be another chord that sounds there.
+        var held = blocks.length || chords.some(function (ch) { return ch.tick === 0; }) ? null : this.chordHeldAt(from);
+        if (held) { chords.unshift({ voice: held.voice, name: held.name, tick: 0 }); }
+      }
+      this.copied = {
+        notes: picked.map(function (n) { return Object.assign({}, n, { startTick: n.startTick - from }); }),
+        chords: chords,
+        span: chords.length ? [span[0] - from, span[1] - from] : null,
+        count: picked.length || blocks.length,
+        ticks: last - from
+      };
       this.updateCopyVisual();
-      return picked.length;
+      return this.copied.count;
+    },
+
+    /* The last chord written before this tick, which goes on sounding until the next. */
+    chordHeldAt: function (tick) {
+      var model = this.model, held = null;
+      model.chords.forEach(function (ch) {
+        if (chordTick(model, ch) < tick && (!held || chordTick(model, ch) >= chordTick(model, held))) { held = ch; }
+      });
+      return held;
     },
 
     cutSelectedNotes: function () {
@@ -2427,28 +2600,45 @@
       return count;
     },
 
-    /* Puts the copied notes in from bar `toBar` on, in place of the notes their own voices have there (a voice sings one
-       line, so notes laid over others would only cut them short), and answers the bar after the last of them. */
+    /* Puts what was copied in from bar `toBar` on, in place of the notes their own voices have there (a voice sings one
+       line, so notes laid over others would only cut them short) and of the chords there, and answers the bar after it. */
     pasteAt: function (toBar) {
-      if (!this.model || !this.copied || !this.copied.notes.length) { return null; }
-      var at = barStartTick(this.model, toBar);
-      var nextId = this.model.notes.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
-      var added = this.copied.notes.map(function (n) { return Object.assign({}, n, { id: nextId++, startTick: at + n.startTick }); });
+      if (!this.model || !this.copied) { return null; }
+      var model = this.model, copied = this.copied;
+      var at = barStartTick(model, toBar);
+      var nextId = model.notes.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
+      var added = copied.notes.map(function (n) { return Object.assign({}, n, { id: nextId++, startTick: at + n.startTick }); });
       var spans = {};
       added.forEach(function (n) {
         var span = spans[n.voice] || (spans[n.voice] = { from: Infinity, to: 0 });
         span.from = Math.min(span.from, n.startTick);
         span.to = Math.max(span.to, n.startTick + n.durationTicks);
       });
-      this.model.notes = this.model.notes.filter(function (n) {
+      model.notes = model.notes.filter(function (n) {
         var span = spans[n.voice];
         return !span || n.startTick < span.from || n.startTick >= span.to;
       }).concat(added);
+      if (copied.span) { this.pasteChords(copied.chords, at, at + copied.span[0], at + copied.span[1]); }
       this.selectedNoteIds = added.map(function (n) { return n.id; });
-      this.selectedNoteId = this.selectedNoteIds[0];
-      var end = Math.max.apply(null, added.map(function (n) { return n.startTick + n.durationTicks; }));
+      this.selectedNoteId = added.length ? added[0].id : null;
+      this.selectedChords = !added.length && this.layer === 'Chords' ? copied.chords.map(function (ch) { return at + ch.tick; }) : [];
       this.commitEdit();
-      return tickToBarInfo(this.model, end - 1).bar + 1;
+      return tickToBarInfo(model, at + copied.ticks - 1).bar + 1;
+    },
+
+    /* The copied chords in place of those from one tick to another.  What was sounding at the end is written again there, so
+       the music after the paste keeps its own chord. */
+    pasteChords: function (chords, at, from, to) {
+      var model = this.model;
+      var after = this.chordHeldAt(to);
+      var goesOn = model.notes.some(function (n) { return n.startTick + n.durationTicks > to; }) ||
+        model.chords.some(function (ch) { return chordTick(model, ch) > to; });
+      var stated = model.chords.some(function (ch) { return chordTick(model, ch) === to; });
+      model.chords = model.chords.filter(function (ch) { var tick = chordTick(model, ch); return tick < from || tick >= to; })
+        .concat(chords.map(function (ch) { return chordAt(model, at + ch.tick, ch.name, ch.voice); }));
+      if (after && goesOn && !stated && this.chordHeldAt(to).name !== after.name) {
+        model.chords.push(chordAt(model, to, after.name, after.voice));
+      }
     },
 
     /* Pastes at the playhead's bar and moves the playhead past what was pasted, so pasting again carries on from there. */
@@ -2462,14 +2652,16 @@
     duplicateSelectedNotes: function () {
       var kept = this.copied;
       if (!this.copySelectedNotes()) { return false; }
-      var last = 0;
-      var self = this;
-      this.model.notes.forEach(function (n) { if (self.isNoteSelected(n.id)) { last = Math.max(last, n.startTick + n.durationTicks); } });
-      this.pasteAt(tickToBarInfo(this.model, last - 1).bar + 1);
+      var self = this, model = this.model;
+      var selected = function () {
+        return model.notes.filter(function (n) { return self.isNoteSelected(n.id); }).map(function (n) { return n.startTick; })
+          .concat(self.selectedChords);
+      };
+      var from = tickToBarInfo(model, Math.min.apply(null, selected())).barStart;
+      this.pasteAt(tickToBarInfo(model, from + this.copied.ticks - 1).bar + 1);
       this.copied = kept || this.copied;
       this.updateCopyVisual();
-      this.scrollToTick(Math.min.apply(null, this.model.notes.filter(function (n) { return self.isNoteSelected(n.id); })
-        .map(function (n) { return n.startTick; })));
+      this.scrollToTick(Math.min.apply(null, selected()));
       return true;
     },
 
@@ -2484,9 +2676,11 @@
       if (typeof document === 'undefined') { return; }
       var copy = document.getElementById('roll-copy'), paste = document.getElementById('roll-paste');
       // How many, so a selection and a copy can be seen to have been made.
-      var picked = this.hasSelection() ? this.selectedNoteIds.length : 0;
+      var picked = this.selectedNoteIds.length || this.selectedChords.length;
+      var move = document.getElementById('roll-move-to');
+      if (move) { move.disabled = !this.selectedNoteIds.length; }
       if (copy) { copy.disabled = !picked; copy.textContent = t('Copy') + (picked ? ' (' + picked + ')' : ''); }
-      if (paste) { paste.disabled = !this.copied; paste.textContent = t('Paste') + (this.copied ? ' (' + this.copied.notes.length + ')' : ''); }
+      if (paste) { paste.disabled = !this.copied; paste.textContent = t('Paste') + (this.copied ? ' (' + this.copied.count + ')' : ''); }
     },
 
     getSelectionBox: function () {
@@ -2510,9 +2704,13 @@
       var noteNodes = notesLayer.querySelectorAll('.roll-note');
       var self = this;
       for (var i = 0; i < noteNodes.length; i++) {
-        var nid = parseInt(noteNodes[i].dataset.noteId, 10);
-        noteNodes[i].classList.toggle('selected', self.isNoteSelected(nid));
+        var data = noteNodes[i].dataset;
+        noteNodes[i].classList.toggle('selected', data.chordTick ? self.selectedChords.indexOf(Number(data.chordTick)) !== -1
+          : self.isNoteSelected(parseInt(data.noteId, 10)));
       }
+      Array.prototype.forEach.call(document.querySelectorAll('.roll-chord-tag'), function (tag) {
+        tag.classList.toggle('selected', self.selectedChords.indexOf(Number(tag.dataset.chordTick)) !== -1);
+      });
       this.updateCopyVisual();
     },
 
@@ -2527,10 +2725,14 @@
       // A right-click on a note deletes it.  Ctrl+click on a Mac asks for the same menu, but is how notes are added to a
       // selection, and so is a long press: only the right button itself counts.
       var lastButton = 0;
+      function deleteAt(el) {
+        if (el.dataset.chordTick) { self.deleteChords([Number(el.dataset.chordTick)]); }
+        else { self.deleteNote(parseInt(el.dataset.noteId, 10)); }
+      }
       gridEl.addEventListener('contextmenu', function (e) {
         e.preventDefault();
         var noteEl = e.target.closest('.roll-note');
-        if (noteEl && lastButton === 2) { self.deleteNote(parseInt(noteEl.dataset.noteId, 10)); }
+        if (noteEl && lastButton === 2) { deleteAt(noteEl); }
       });
 
       gridEl.addEventListener('pointerdown', function (e) {
@@ -2558,6 +2760,26 @@
             note: rNote,
             startX: e.clientX,
             origDuration: rNote.durationTicks
+          };
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+          return;
+        }
+
+        if (noteEl && noteEl.dataset.chordTick) {
+          // A chord: all its notes at once, along with any others selected
+          e.preventDefault();
+          e.stopPropagation();
+          var tick = Number(noteEl.dataset.chordTick);
+          var had = self.selectedChords.indexOf(tick) !== -1;
+          var adding = e.shiftKey || e.metaKey || e.ctrlKey;
+          if (adding && had) { self.selectChords(self.selectedChords.filter(function (x) { return x !== tick; })); return; }
+          if (!had) { self.selectChords(adding ? self.selectedChords.concat(tick) : [tick]); }
+          var block = chordBlocks(self.model).filter(function (b) { return b.tick === tick; })[0];
+          playChord(block.pitches, 0.4);
+          dragState = {
+            type: 'chords', lead: tick, had: had && !adding, startX: e.clientX, startY: e.clientY, by: 0, up: 0,
+            ticks: self.selectedChords.slice(), from: self.model.chords.slice()
           };
           window.addEventListener('pointermove', onPointerMove);
           window.addEventListener('pointerup', onPointerUp);
@@ -2653,8 +2875,7 @@
         if (noteEl) {
           e.preventDefault();
           e.stopPropagation();
-          var id = parseInt(noteEl.dataset.noteId, 10);
-          self.deleteNote(id);
+          deleteAt(noteEl);
         }
       });
 
@@ -2669,6 +2890,21 @@
           if (newDur !== dragState.note.durationTicks) {
             dragState.note.durationTicks = newDur;
             self.renderNotes();
+          }
+        } else if (dragState.type === 'chords') {
+          var by = Math.round(Math.round((e.clientX - dragState.startX) / self.tickWidth) / snap) * snap;
+          by = Math.max(-Math.min.apply(null, dragState.ticks), by);
+          var up = -Math.round((e.clientY - dragState.startY) / self.rowHeight);
+          if (by === dragState.by && up === dragState.up) { return; }
+          var turned = up !== dragState.up;
+          dragState.by = by;
+          dragState.up = up;
+          self.moveChords(dragState.from, dragState.ticks, by, up);
+          self.renderTimeline();
+          self.renderNotes();
+          if (turned) {
+            var sounding = chordBlocks(self.model).filter(function (b) { return b.tick === dragState.lead + by; })[0];
+            if (sounding) { playChord(sounding.pitches, 0.3); }
           }
         } else if (dragState.type === 'move') {
           var dX = e.clientX - dragState.startX;
@@ -2747,6 +2983,9 @@
 
         if (state.type === 'resize') {
           self.commitEdit();
+        } else if (state.type === 'chords') {
+          if (state.by || state.up) { self.commitEdit(); }
+          else if (state.had) { self.selectChords([state.lead]); }
         } else if (state.type === 'move') {
           if (state.hasMoved) {
             self.commitEdit();
@@ -2763,10 +3002,10 @@
           self.renderNotes();
         } else if (state.type === 'grid_down') {
           // Click on empty grid space without dragging
-          if (self.selectedNoteIds && self.selectedNoteIds.length > 0 && !state.shiftKey) {
+          if (self.hasSelection() && !state.shiftKey) {
             // Deselect all
             self.clearSelection();
-          } else {
+          } else if (self.layer !== 'Chords') {      // a chord is added by its name, in the row above
             // Add note at clicked cell
             var snap = self.snapTicks || 1;
             var clickedTick = Math.max(0, Math.floor(state.clickGridX / self.tickWidth));
@@ -2811,8 +3050,32 @@
       this.commitEdit();
     },
 
+    deleteChords: function (ticks) {
+      var model = this.model;
+      model.chords = model.chords.filter(function (ch) { return ticks.indexOf(chordTick(model, ch)) === -1; });
+      this.selectedChords = this.selectedChords.filter(function (tick) { return ticks.indexOf(tick) === -1; });
+      this.commitEdit();
+    },
+
+    /* `from` with the chords at `ticks` moved along by so many ticks and up or down by so many semitones; one that lands on
+       another takes its place.  A drag starts from the chords as they were each time, so none are lost on the way. */
+    moveChords: function (from, ticks, deltaTicks, semitones) {
+      var model = this.model;
+      deltaTicks = Math.max(-Math.min.apply(null, ticks), deltaTicks);
+      var landed = ticks.map(function (tick) { return tick + deltaTicks; });
+      var still = [], moved = [];
+      from.forEach(function (ch) {
+        var tick = chordTick(model, ch);
+        if (ticks.indexOf(tick) === -1) { if (landed.indexOf(tick) === -1) { still.push(ch); } return; }
+        moved.push(chordAt(model, tick + deltaTicks, transposeChord(ch.name, semitones, model.key), ch.voice));
+      });
+      model.chords = still.concat(moved);
+      this.selectedChords = landed;
+    },
+
     deleteSelectedNotes: function () {
       if (!this.model) { return; }
+      if (this.selectedChords.length) { this.deleteChords(this.selectedChords.slice()); return; }
       var idsToDelete = (this.selectedNoteIds && this.selectedNoteIds.length > 0)
         ? this.selectedNoteIds
         : (this.selectedNoteId ? [this.selectedNoteId] : []);
@@ -2831,20 +3094,15 @@
     },
 
     scrollToNotes: function () {
-      if (!this.model || this.model.notes.length === 0) {
+      var pitches = this.layerPitches();
+      if (!pitches.length) {
         // Default scroll to C4 / C5 area
         var centerTop = (MAX_PITCH - 65) * this.rowHeight - 150;
         var gridScroll = document.getElementById('roll-grid-scroll');
         if (gridScroll) { gridScroll.scrollTop = Math.max(0, centerTop); }
         return;
       }
-      var sumPitch = 0;
-      var count = 0;
-      for (var i = 0; i < this.model.notes.length; i++) {
-        sumPitch += this.model.notes[i].pitch;
-        count++;
-      }
-      var avgPitch = Math.round(sumPitch / count);
+      var avgPitch = Math.round(pitches.reduce(function (sum, p) { return sum + p; }, 0) / pitches.length);
       var rowTop = (MAX_PITCH - avgPitch) * this.rowHeight;
       var scrollEl = document.getElementById('roll-grid-scroll');
       if (scrollEl) {
@@ -2926,6 +3184,7 @@
           }
         }
       }
+      this.paintLayers();
       if (typeof window !== 'undefined' && window.toast) {
         window.toast(t('Chords playback: {value}', { value: this.chordsEnabled ? 'ON' : 'OFF' }));
       }
@@ -3235,7 +3494,7 @@
         if (!ctx || !self.model || !self.model.notes) { return; }
         for (var i = 0; i < self.model.notes.length; i++) {
           var note = self.model.notes[i];
-          if (note.startTick >= fromTick && note.startTick < toTick) {
+          if (note.startTick >= fromTick && note.startTick < toTick && !self.muted[note.voice]) {
             var noteOffsetSec = offsetOf(note.startTick);
             var targetAudioTime = baseAudioTime + noteOffsetSec;
             if (targetAudioTime < ctx.currentTime) {
