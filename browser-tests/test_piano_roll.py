@@ -694,3 +694,93 @@ def test_a_take_whose_words_cannot_be_heard_keeps_the_notes_own(page, app_server
         assert page.locator(".roll-lyrics-corner-label").text_content() == "Lyrics" and page.locator(".roll-lyric-item").first.is_visible()
         page.keyboard.press("Space")
     assert len(asked) == 1                                        # and it is not asked again each time
+
+
+CONTINUED = "[Verse]\nLanterns over water tonight\n[Chorus]\nBring it home to me\n[Verse]\nEvery window holds a light"
+
+
+def test_continue_keeps_what_is_before_the_playhead_and_writes_the_rest(page, app_server, recording):
+    rolled(page, app_server, recording)
+    page.evaluate("words => { const box = document.getElementById('lyrics'); box.value = words; box.dispatchEvent(new Event('input')); }", CONTINUED)
+    button = page.locator("#roll-continue")
+    was, chords = page.evaluate(NOTES), page.evaluate(CHORDS)
+    assert button.text_content() == "Continue from Bar 5"                       # at the start, after all there is
+    page.evaluate("() => PianoRoll.seekTick(34)")
+    assert button.text_content() == "Continue from Bar 3"
+    button.click()
+    page.click("#confirm-cancel")                                               # it sings on the first beat: left as it is
+    page.wait_for_function("() => /Stop/.test(document.getElementById('roll-continue').textContent)")
+    page.wait_for_function("() => PianoRoll.model.sections.length === 3")
+    now = page.evaluate(NOTES)
+    start = [[n[1], n[2], n[3]] for n in was if n[3] < 32]
+    assert [[n[1], n[2], n[3]] for n in now if n[3] < 32] == start
+    assert [[n[1], n[2], n[3]] for n in now if 32 <= n[3] < 64] == [["Vocal", 77, 32], ["Vocal", 77, 40], ["Vocal", 79, 48], ["Vocal", 79, 56]]        # new, where there were others
+    assert page.evaluate("() => PianoRoll.model.sections.map(s => [s.barIndex, s.text])") == [[0, "% verse"], [4, "% chorus"], [8, "% verse"]]
+    assert "% chorus" in page.input_value("#abc") and button.text_content() == "Continue from Bar 3"
+    page.click("#roll-undo-btn")
+    assert [n[1:] for n in page.evaluate(NOTES)] == [n[1:] for n in was] and page.evaluate(CHORDS) == chords        # one step back
+
+
+def test_continue_adds_a_lead_in_when_asked_and_can_be_stopped(page, app_server, recording):
+    rolled(page, app_server, recording)
+    page.evaluate("words => { const box = document.getElementById('lyrics'); box.value = words; box.dispatchEvent(new Event('input')); }", CONTINUED)
+    was = page.evaluate(NOTES)
+    button = page.locator("#roll-continue")
+    asked = []
+    page.route("**/api/score/continue/*", lambda route: route.fulfill(json={"status": "failed", "error": "cancelled"} if asked else {"status": "running"}))
+    page.route("**/api/score/continue/*/cancel", lambda route: (asked.append(1), route.fulfill(json={"cancelled": True})))
+    button.click()
+    page.click("#confirm-ok")
+    page.wait_for_function("() => PianoRoll.continuing && PianoRoll.continuing.id")
+    assert button.text_content() == "Stop Writing"
+    button.click()
+    page.wait_for_function("() => !PianoRoll.continuing")
+    assert asked and button.text_content() == "Continue from Bar 7"
+    moved = page.evaluate(NOTES)
+    assert [[n[1], n[2], n[3] - 32] for n in moved] == [[n[1], n[2], n[3]] for n in was]           # two bars in front, and nothing else
+    page.unroute("**/api/score/continue/*")
+    page.unroute("**/api/score/continue/*/cancel")
+    button.click()                                                              # not asked again: it no longer starts on the beat
+    page.wait_for_function("() => PianoRoll.model.sections.length === 4")
+    assert page.evaluate("() => PianoRoll.model.sections.map(s => s.text)") == ["% intro", "% verse", "% chorus", "% verse"]
+
+
+def held_back(page):
+    """Continue pressed, and its answer kept back until the page is let have it."""
+    page.evaluate("words => { const box = document.getElementById('lyrics'); box.value = words; box.dispatchEvent(new Event('input')); }", CONTINUED)
+    page.evaluate("() => { const real = window.fetch; window.letIt = false; window.fetch = async (url, o) => { "
+                  "if (/score\\/continue\\/[^/]+$/.test(String(url))) { while (!window.letIt) { await new Promise(r => setTimeout(r, 50)); } } return real(url, o); }; }")
+    page.evaluate("() => PianoRoll.seekTick(32)")
+    page.click("#roll-continue")
+    page.click("#confirm-cancel")
+    page.wait_for_function("() => PianoRoll.continuing && PianoRoll.continuing.id")
+
+
+def test_the_rest_lands_in_a_roll_closed_meanwhile(page, app_server, recording):
+    rolled(page, app_server, recording)
+    held_back(page)
+    page.click("#score-close")
+    page.evaluate("() => { window.letIt = true; }")
+    page.wait_for_function("() => /% chorus/.test(document.getElementById('abc').value)")
+    page.click("#song-roll")
+    settled(page)
+    assert [n[2:] for n in page.evaluate(NOTES) if n[1] == "Vocal" and n[3] < 64] == [[72, 0], [74, 8], [76, 16], [77, 32], [77, 40], [79, 48], [79, 56]]
+
+
+def test_the_rest_is_dropped_when_the_start_is_no_longer_what_it_was(page, app_server, recording):
+    rolled(page, app_server, recording)
+    held_back(page)
+    page.evaluate("() => { PianoRoll.model.notes.find(n => n.voice === 'Vocal').pitch = 60; PianoRoll.commitEdit(); }")
+    was = page.evaluate(NOTES)
+    page.evaluate("() => { window.letIt = true; }")
+    page.wait_for_function("() => !PianoRoll.continuing")
+    page.wait_for_selector("text=left alone")
+    assert page.evaluate(NOTES) == was and "% chorus" not in page.input_value("#abc")
+
+
+def test_continue_with_no_words_opens_the_words_window(page, app_server, recording):
+    rolled(page, app_server, recording)
+    page.evaluate("() => { const box = document.getElementById('lyrics'); box.value = ''; box.dispatchEvent(new Event('input')); }")
+    page.click("#roll-continue")
+    page.wait_for_selector("#lyrics-big", state="visible")
+    assert page.evaluate("() => !PianoRoll.continuing")

@@ -311,3 +311,105 @@ def style_for_voice(style: str, voice: str) -> str:
            (voices._MALE_STRONG, voices._FEMALE_STRONG, voices._MALE_WEAK, voices._FEMALE_WEAK)):
         return style
     return f"{style}, {voice} vocals" if style else f"{voice} vocals"
+
+
+# ------------------------------------------------ a score written part of the way, carried on
+# The piano roll's Continue: what is written so far is held note for note, as a tune's header is, and the planner
+# writes on from it (the harmony node's hook_head, with no hook after it).
+WORDLESS = {"intro", "interlude", "outro", "solo", "instrumental", "break", "silence"}
+
+
+class NothingToWrite(ValueError):
+    """Every section the words have is written already."""
+
+
+class NoChords(ValueError):
+    """No chord is named and none can be chosen: a plan held to that ran on for hundreds of bars."""
+
+
+@dataclass
+class Opening:
+    text: str                # what the planner is held to, ending at a bar line or at the next section's name
+    sections: list[str]      # every section of the finished score, the written ones first
+    wanted: list[int]        # the syllables each of them has to be sung to; 0 for one already written, or not sung
+    key: str
+    bpm: int
+
+
+def _sections_of(words: str, tune_only: bool) -> list[tuple[str, int]]:
+    """The sections the words ask for, in order, each with about how many notes its lines want."""
+    if tune_only:
+        return [(name, 0) for name in lyrics.structure_names(words)]
+    found = []
+    for part in re.split(r"^(?=[ \t]*\[)", words or "", flags=re.M):
+        names = lyrics.plan_names(part)
+        if names:
+            found.append((names[0], sum(voices.syllables(line) for line in lyrics.sung_lines(part))))
+        elif found:                          # a tag that is no section ([male voice]): its lines are the section's
+            found[-1] = (found[-1][0], found[-1][1] + sum(voices.syllables(line) for line in lyrics.sung_lines(part)))
+    return found
+
+
+def opening_of(abc: str, words: str, tune_only: bool = False, section_over: bool = False, unnamed: bool = False) -> Opening:
+    """The start of a score as the planner is held to it, and the sections it is to end up with.
+
+    `abc` is the part that is kept, as the roll writes it: the lines of words and the harmony lanes, which the
+    planner has never seen, are left out.  `unnamed` is a score nobody has named the sections of: its first is the
+    first the words have.  `section_over` says the section it ends in is finished, as does a tune with a note for
+    every syllable of it; the next one's name is then written too, or the planner sings the same one again."""
+    asked = _sections_of(words, tune_only)
+    if not asked:
+        raise ValueError("Write the lyrics first, with their section tags: the rest is written for them.")
+    lines = (abc or "").split("\n")
+    start = next((i + 1 for i, line in enumerate(lines) if line.startswith("K:")), len(lines))
+    key = _field(abc, "K", "C")
+    tempo = re.search(r"^Q:\s*(?:1/4\s*=\s*)?(\d+)", abc or "", re.M)
+    bpm = int(tempo.group(1)) if tempo else 120
+    head = ["X:1", "T:", f"M:{_field(abc, 'M', '4/4')}", f"L:{_field(abc, 'L', '1/16')}", f"Q:1/4={bpm}", VOCAL_LINE, INS_LINE, f"K:{key}"]
+    body, names, lane = [], [], ""
+    for line in lines[start:]:
+        if line.startswith("%"):
+            name = re.sub(r"\s*\d+$", "", line.lstrip("% ").strip().lower()) or "verse"
+            if unnamed and not names:
+                name = asked[0][0]
+            names.append(name)
+            body.append(f"% {name}")
+            lane = ""
+        elif line.startswith("V:"):
+            lane = (line[2:].split() or [""])[0]
+            if lane in ("Vocal", "Ins"):
+                body.append(f"V: {lane}")
+        elif lane in ("Vocal", "Ins") and line.strip() and not line.startswith("w:"):
+            body.append(line)
+    # Which of the words' sections are written: in order, past an intro or a break the words have no tag for.
+    done = 0
+    for name in names:
+        if done < len(asked) and name == asked[done][0]:
+            done += 1
+        elif name not in WORDLESS and done < len(asked):
+            done += 1
+    text = "\n".join(head + body) + "\n"
+    last = names[-1] if names else ""
+    if not section_over and not tune_only and last and last not in WORDLESS and done:
+        wanted = asked[done - 1][1]
+        tail = text[text.rindex(f"% {last}\n"):]
+        section_over = bool(wanted) and score.sung_notes("\n".join(head) + "\n" + tail) >= wanted
+    coming = [name for name, _ in asked[done:]]
+    if section_over and not coming:
+        raise NothingToWrite("Every section of the lyrics is written already. Move the playhead to where the rest should be written again.")
+    text = with_chords(text)
+    if not re.search(r'"[A-G][#b]?[^"\n]{0,10}"', text):
+        raise NoChords("Name a chord above the first bar, then press Continue again.")
+    if section_over:
+        text += f"% {coming[0]}\n"
+    wanted = [0] * len(names) + [count for _, count in asked[done:]]
+    if names and not section_over and last not in WORDLESS and done:
+        wanted[len(names) - 1] = asked[done - 1][1]
+    return Opening(text=text, sections=names + coming, wanted=wanted, key=key, bpm=bpm)
+
+
+def fullness(abc: str, wanted: list[int]) -> float:
+    """Notes to a syllable in the section that has the fewest, of those written for words: YuE2 now and then gives a
+    verse two bars, and its words are then lost."""
+    head, *parts = re.split(r"^%.*\n", abc, flags=re.M)
+    return min((score.sung_notes(head + part) / count for part, count in zip(parts, wanted) if count), default=1.0)

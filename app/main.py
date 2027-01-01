@@ -1292,6 +1292,15 @@ class SongIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     mode: str | None = None
 
 
+class CarryOnIn(SongIn):
+    """The start of a score, as the piano roll holds it, for the planner to write the rest of.  The rest of the fields
+    are the page's, as for a new song."""
+    abc: str = Field(max_length=200_000)
+    kind: Literal["song", "instrumental"] = "song"
+    section_over: bool = False      # the kept part ends where a section does
+    unnamed: bool = False           # nobody has named a section in it
+
+
 class ComposerExpandIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     source_id: str | None = None
     abc: str | None = Field(None, max_length=200_000)
@@ -1727,6 +1736,9 @@ def _job_title(kind: str, ref_id: str) -> str | None:
     if kind == "style":
         record = STYLE_DRAFTS.get(ref_id)
         return ("Style: " + _shorten(record["prompt"], 60)) if record else None
+    if kind == "carry":
+        record = jobs.CARRIES.get(ref_id)
+        return record["title"] if record else None
     if kind == "art":
         row = one("SELECT title FROM takes WHERE id = ?", (ref_id,))
         return f"Picture: {row['title']}" if row else None
@@ -1874,6 +1886,9 @@ def queue_view() -> list[dict]:
         elif job["kind"] == "style":
             draft = STYLE_DRAFTS.get(job["id"])
             row = {"title": _job_title("style", job["id"]), "status": draft["status"]} if draft else None
+        elif job["kind"] == "carry":
+            draft = jobs.CARRIES.get(job["id"])
+            row = {"title": draft["title"], "status": draft["status"]} if draft else None
         elif job["kind"] == "transcribe":
             row = one("SELECT title, transcribe_state AS status FROM sources WHERE id = ?", (job["id"],))
         elif job["kind"] == "art":
@@ -2629,6 +2644,53 @@ async def expand_melody_to_song(body: ComposerExpandIn) -> dict:
              hook.bpm, body.voice, f", moved {octaves:+d} octave(s)" if octaves else "", song_of["seconds"])
     return {"take_id": record["id"], "status": "queued", "section": section, "bars": hook.bars,
             "key": record["target_key"] or hook.key, "bpm": record["target_bpm"] or hook.bpm, "voice": body.voice, "octaves": octaves}
+
+
+# ------------------------------------------------------ the rest of a score
+@app.post("/api/score/continue")
+async def continue_score(body: CarryOnIn) -> dict:
+    """Queue the rest of a score the piano roll holds the start of.  The page polls GET /api/score/continue/{id} for
+    the whole score, which opens with the part that was sent, note for note."""
+    _gpu_free_for_rendering()
+    if ENGINE.options_loaded and not ENGINE.options.get("hook"):
+        raise HTTPException(400, "The engine cannot hold a tune in a plan yet. Rebuild it: docker compose build "
+                                 + ("engine-cpp" if ENGINE.kind != "comfyui" else "engine") + ", then restart.")
+    words = body.lyrics.replace("\r\n", "\n")
+    try:
+        opening = composer.opening_of(body.abc, words, body.kind == "instrumental", body.section_over, body.unnamed)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    jobs.forget_old_carries()
+    title = (body.title or "").strip() or "Untitled"
+    record = _new_take_record(body.kind, title, words, body)
+    # Key, tempo and metre are the start's own.  At Normal the planner mostly wrote the start out again, where
+    # Lively made a song of it, so Normal is Lively here; a variety chosen on purpose is kept.
+    record.update({"opening": opening.text, "opening_sections": opening.sections, "wanted": opening.wanted, "target_key": None, "target_meter": None,
+                   "target_bpm": opening.bpm, "variety": "lively" if record["variety"] == "normal" else record["variety"],
+                   "status": "queued", "error": None, "abc": None})
+    jobs.CARRIES[record["id"]] = record
+    await QUEUE.put({"kind": "carry", "id": record["id"]})
+    log.info("Queued the rest of a score for '%s' (%s): %s", title, record["id"], ", ".join(opening.sections))
+    return {"id": record["id"], "status": "queued"}
+
+
+@app.get("/api/score/continue/{draft_id}")
+def get_continued_score(draft_id: str) -> dict:
+    record = jobs.CARRIES.get(draft_id)
+    if not record:
+        raise HTTPException(404, "no such draft. It may have expired, or the app restarted.")
+    return {key: record.get(key) for key in ("id", "status", "error", "abc", "seed")}
+
+
+@app.post("/api/score/continue/{draft_id}/cancel")
+async def cancel_continued_score(draft_id: str) -> dict:
+    record = jobs.CARRIES.get(draft_id)
+    if not record:
+        raise HTTPException(404, "no such draft")
+    if record["status"] not in ACTIVE:
+        return {"cancelled": False, "status": record["status"]}
+    await jobs.cancel_style(record)
+    return {"cancelled": True}
 
 
 # ------------------------------------------------------ a corpus song as a recording

@@ -1092,7 +1092,8 @@
     return { lineOf: lineOf, count: ends.length };
   }
 
-  function serializeToAbc(model) {
+  /* `bars`: how many bars to write, for the start of a score; left out, as far as anything goes, and four at least. */
+  function serializeToAbc(model, bars) {
     var lines = [];
     var ticksPerBar = model.ticksPerBar || 16;
     var key = model.key || "C";
@@ -1126,6 +1127,7 @@
     for (var s = 0; s < model.sections.length; s++) {
       if (model.sections[s].barIndex > maxBar) { maxBar = model.sections[s].barIndex; }
     }
+    if (bars) { maxBar = bars - 1; }
 
     var voiceList = (model.voices && model.voices.length > 0) ? model.voices.slice() : ['Vocal', 'Ins'];
     if (voiceList.indexOf('Vocal') === -1) { voiceList.unshift('Vocal'); }
@@ -1734,6 +1736,8 @@
           self.fillGapsFromChords();
         });
       }
+      var continueBtn = document.getElementById('roll-continue');
+      if (continueBtn) { continueBtn.addEventListener('click', function () { if (global.rollContinue) { global.rollContinue(); } }); }
       var compactGapsBtn = document.getElementById('roll-compact-gaps');
       if (compactGapsBtn) {
         compactGapsBtn.addEventListener('click', function () {
@@ -3060,6 +3064,114 @@
       }
     },
 
+    /* ---- Continue: what is before the playhead stays, and YuE2 writes the rest (rollContinue, app.js). ----
+       How many bars stay.  The playhead counts at the bar line nearest to it; at the start, or in or past the last bar
+       with anything in it, where recording leaves it, all of them do.  0 for an empty roll. */
+    barsKept: function () {
+      var model = this.model, last = -1;
+      if (!model) { return 0; }
+      model.notes.forEach(function (n) { last = Math.max(last, tickToBarInfo(model, n.startTick + n.durationTicks - 1).bar); });
+      model.chords.forEach(function (ch) { last = Math.max(last, ch.barIndex); });
+      var at = tickToBarInfo(model, this.playheadTick || 0), bar = at.bar + (at.tickInBar * 2 >= at.barLen ? 1 : 0);
+      if (!bar || at.bar > last || (at.bar === last && at.tickInBar > 0)) { return last + 1; }
+      return bar;
+    },
+
+    /* The part of the score that stays, as it is sent: cut at the bar line, a note held over it shortened to it. */
+    keptPart: function (bars) {
+      var model = this.model, end = barStartTick(model, bars);
+      var kept = Object.assign({}, model, {
+        notes: this.notesBefore(end),
+        chords: model.chords.filter(function (ch) { return ch.barIndex < bars; }),
+        sections: model.sections.filter(function (s) { return s.barIndex < bars; })
+      });
+      return {
+        bars: bars,
+        abc: serializeToAbc(kept, bars),
+        unnamed: !model.sections.some(function (s) { return s.barIndex === 0; }),
+        sectionOver: model.sections.some(function (s) { return s.barIndex === bars; })
+      };
+    },
+
+    notesBefore: function (end) {
+      return this.model.notes.filter(function (n) { return n.startTick < end; }).map(function (n) {
+        return Object.assign({}, n, { durationTicks: Math.min(n.durationTicks, end - n.startTick) });
+      });
+    },
+
+    /* The singing starts within the first beat of the song, where YuE2 hums or drops the first words. */
+    singsAtOnce: function () {
+      var model = this.model;
+      return Boolean(model) && model.notes.some(function (n) { return n.voice === 'Vocal' && n.startTick < (model.unitLength || 16) / 4; });
+    },
+
+    /* Bars of the song's first chord in front of everything, as an intro. */
+    addLeadIn: function (bars) {
+      var model = this.model, ticks = bars * barLengthAt(model, 0), meters = {}, first = barMeterAt(model, 0);
+      var opening = model.chords.slice().sort(function (a, b) { return chordTick(model, a) - chordTick(model, b); })[0];
+      var name = opening ? opening.name : String(model.key || 'C').replace(/^([A-G][#b]?)\s*(m(?!aj|ix)[a-z]*)?.*$/, function (_, root, minor) { return root + (minor ? 'm' : ''); });
+      model.notes.forEach(function (n) { n.startTick += ticks; });
+      model.chords.forEach(function (ch) { ch.barIndex += bars; });
+      model.sections.forEach(function (s) { s.barIndex += bars; });
+      Object.keys(model.barMeters || {}).forEach(function (b) { meters[Number(b) + bars] = model.barMeters[b]; });
+      if (model.barMeters && model.barMeters[0]) { for (var m = 0; m < bars; m++) { meters[m] = first; } }
+      model.barMeters = meters;
+      for (var b = 0; b < bars; b++) { model.chords.push(chordAt(model, b * (ticks / bars), name, 'Vocal')); }
+      if (!model.sections.some(function (s) { return s.barIndex === bars; })) {      // the song's own start keeps a name of its own
+        model.sections.unshift({ barIndex: bars, text: '% verse' });
+      }
+      model.sections.unshift({ barIndex: 0, text: '% intro' });
+      this.playheadTick = (this.playheadTick || 0) > 0 ? this.playheadTick + ticks : 0;
+      this.commitEdit();
+    },
+
+    /* The whole score, as it came back: everything after the bars that stay is replaced by what it has there, one step to
+       undo.  Those bars are not touched, but for the names of chords and of a first section when they had none. */
+    landRest: function (abc, bars, words) {
+      var model = this.model, written = parseAbc(abc), end = barStartTick(model, bars), from = barStartTick(written, bars);
+      var kept = this.notesBefore(end), said = {}, anySaid = false;
+      var nextId = kept.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
+      kept.forEach(function (n) { if (n.voice === 'Vocal' && n.lyric) { said[n.id] = n.lyric; anySaid = true; } });
+      var hadChords = model.chords.some(function (ch) { return ch.barIndex < bars; });
+      var hadName = model.sections.some(function (s) { return s.barIndex === 0; });
+      var before = function (x) { return x.barIndex < bars; }, after = function (x) { return x.barIndex >= bars; };
+      model.notes = kept.concat(written.notes.filter(function (n) { return n.startTick >= from; }).map(function (n) {
+        return Object.assign({}, n, { id: nextId++, startTick: n.startTick - from + end });
+      }));
+      model.chords = (hadChords ? model.chords : written.chords).filter(before).concat(written.chords.filter(after));
+      model.sections = (hadName ? model.sections : written.sections).filter(before).concat(written.sections.filter(after));
+      var meters = {};
+      Object.keys(model.barMeters || {}).forEach(function (b) { if (Number(b) < bars) { meters[b] = model.barMeters[b]; } });
+      Object.keys(written.barMeters || {}).forEach(function (b) { if (Number(b) >= bars) { meters[b] = written.barMeters[b]; } });
+      model.barMeters = meters;
+      this.selectedNoteIds = [];
+      this.selectedNoteId = null;
+      this.selectedChords = [];
+      if (words) {
+        this.matchSongLyrics(words, true);
+        if (anySaid) {                // the words placed on the part that stays are left where they were
+          kept.forEach(function (n) { if (n.voice === 'Vocal') { if (said[n.id]) { n.lyric = said[n.id]; } else { delete n.lyric; } } });
+        }
+      }
+      this.commitEdit();
+      if (!this.isPlaying) { this.seekTick(end); }
+    },
+
+    /* The button says where the rest would start, and while it is being written, that pressing it stops. */
+    paintContinue: function () {
+      var btn = typeof document !== 'undefined' && document.getElementById('roll-continue');
+      if (!btn) { return; }
+      var writing = Boolean(this.continuing && !this.continuing.asking);
+      if (this.isPlaying && !writing) { btn.disabled = true; return; }
+      var bars = this.barsKept();
+      var label = writing ? t('Stop Writing') : bars ? t('Continue from Bar {n}', { n: bars + 1 }) : t('Continue');
+      if (btn.textContent !== label) { btn.textContent = label; }
+      btn.classList.toggle('active', writing);
+      btn.disabled = !writing && !bars;
+      btn.title = writing ? t('YuE2 is writing the rest of the score. Click to stop.')
+        : t('Keep everything before the playhead and have YuE2 write the rest of the score for your lyrics');
+    },
+
     /* Pastes at the playhead's bar and moves the playhead past what was pasted, so pasting again carries on from there. */
     pasteNotes: function () {
       var next = this.pasteAt(tickToBarInfo(this.model, this.playheadTick || 0).bar);
@@ -4261,6 +4373,7 @@
       if (rulerPlayhead) {
         rulerPlayhead.style.left = left + 'px';
       }
+      this.paintContinue();
 
       if (this.followPlayhead && (this.isPlaying || this._following)) {
         this.followActiveBar(curTick, false, true);

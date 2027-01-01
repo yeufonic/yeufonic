@@ -3143,6 +3143,73 @@ window.rollAlong = function (mode) {
   return null;
 };
 
+/* Continue, in the roll: what is before the playhead is sent with the page's style and words, and the score that comes
+   back, which opens with it, gives the roll its rest.  A score changed in the part that stays meanwhile is left alone. */
+window.rollContinue = async function () {
+  var roll = window.PianoRoll;
+  if (roll.continuing) {
+    var stop = roll.continuing;
+    stop.stopped = true;
+    if (stop.id) { try { await api('/api/score/continue/' + stop.id + '/cancel', { method: 'POST' }); } catch (err) { /* the poll says so */ } }
+    return;
+  }
+  if (!roll.model || !roll.barsKept()) { return; }
+  var inst = State.mode === 'inst';
+  var words = inst ? structureText() : $('lyrics').value;
+  if (!inst && !words.trim()) {
+    window.openLyricsEditor();
+    toast(t('Type or paste the words, then press Continue again'));
+    return;
+  }
+  var owner = takeIdInEditor();
+  var job = roll.continuing = { id: null, stopped: false, asking: true };
+  var ended = function () { roll.continuing = null; roll.paintContinue(); };
+  try {
+    if (!inst && roll.singsAtOnce() && await confirmModal({
+      title: t('Add a lead-in?'),
+      message: t('The singing starts on the first beat. YuE2 often hums or drops the first words of a song that does, and two bars of the first chord before it help.'),
+      confirmText: t('Add two bars'), cancelText: t('No')
+    })) { roll.addLeadIn(2); }
+    job.asking = false;
+    roll.paintContinue();
+    var kept = roll.keptPart(roll.barsKept());
+    var made = await api('/api/score/continue', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(withAdvancedSettings(withStyleLora({
+        title: $('title').value.trim() || guessTitle($('lyrics').value), style: $('style').value, lyrics: words,
+        variety: $('variety').value, harmony: harmonyStep(), space_id: targetSpaceId(),
+        kind: inst ? 'instrumental' : 'song', abc: kept.abc, unnamed: kept.unnamed, section_over: kept.sectionOver
+      })))
+    });
+    job.id = made.id;
+    if (job.stopped) { await api('/api/score/continue/' + job.id + '/cancel', { method: 'POST' }); }
+    roll.paintContinue();
+    var found = made;
+    while (found.status !== 'done' && found.status !== 'failed') {
+      await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+      found = await api('/api/score/continue/' + job.id);
+    }
+    ended();
+    if (found.status === 'failed') {
+      toast(found.error === 'cancelled' ? t('Stopped. The score is as it was.') : t('Could not write the rest: {error}', { error: tr(found.error) }));
+      return;
+    }
+    while (roll.recording) { await new Promise(function (resolve) { setTimeout(resolve, 500); }); }
+    // Closed meanwhile, the roll holds the score as it last showed it, and the box may hold another by now.
+    if ($('view-roll').offsetParent === null || !roll.model) { roll.loadAbc($('abc').value); }
+    var notes = function (abc) { return abc.replace(/^w:.*\n/gm, ''); };       // words are placed again as a score is loaded
+    if (takeIdInEditor() !== owner || notes(roll.keptPart(kept.bars).abc) !== notes(kept.abc)) {
+      toast(t('The start of the score changed while the rest was being written, so it was left alone. Press Continue again.'));
+      return;
+    }
+    roll.landRest(found.abc, kept.bars, inst ? '' : words);
+    toast(t('The rest is written from bar {n}. Undo takes it back; Continue writes another.', { n: kept.bars + 1 }));
+  } catch (err) {
+    ended();
+    toast(t('Could not write the rest: {error}', { error: tr(err.message) }));
+  }
+};
+
 /* The words of the take open in the editor as they are heard in it, [[start, end, word], ...], for the roll to show while
    the take plays with it.  A take not listened to yet is, once, as Match to Take does: the work pill says so, and the
    roll is told when they are here.  Null until then, and for a take nothing was heard in. */
@@ -4196,7 +4263,7 @@ function refreshTitleHint() {
   $('title').placeholder = guess ? t('Leave blank to use: {guess}', { guess: guess }) : t('Leave blank and the first lyric line is used');
 }
 
-var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), align: t('Lyric sync'), lyrics: t('Lyrics'), style: t('Style'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
+var JOB_KINDS = { render: t('Render'), plan: t('Score plan'), transcribe: t('Transcription'), separate: t('Stem separation'), hear: t('Lyric hearing'), align: t('Lyric sync'), lyrics: t('Lyrics'), style: t('Style'), carry: t('Score plan'), text: t('Text generation'), train: t('LoRA training'), other: t('Engine job'),
   identity_score: t('Corpus analysis'), identity_style: t('Corpus analysis'), persona_score: t('Corpus analysis'), persona_style: t('Corpus analysis'),
   identity_prep: t('Corpus prep'), persona_prep: t('Corpus prep'), art: t('Picture'), animate: t('Video'), voice: t('Recorded voice') };
 
@@ -4697,7 +4764,7 @@ function paintJob(current, queue, options) {
   var mineRunning = current && head && !head.outside && head.id === current.id;
   var titles = { render: t('Rendering your song'), plan: t('Writing the score plan'), transcribe: t('Transcribing the recording'),
     separate: t('Separating'), hear: t('Hearing the words'), align: t('Syncing lyrics'),
-    lyrics: t('Writing lyrics'), style: t('Writing style'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
+    lyrics: t('Writing lyrics'), style: t('Writing style'), carry: t('Writing the rest of the score'), train: t('Training the LoRA'), identity_score: t('Analysing a corpus song'),
     identity_style: t('Analysing a corpus song'), persona_score: t('Analysing a corpus song'), persona_style: t('Analysing a corpus song'),
     identity_prep: t('Preparing corpus song'), persona_prep: t('Preparing corpus song'), art: t('Drawing a picture'), animate: t('Making video'), voice: t('Training a voice') };
   var making = { singer: t('Making singer'), story: t('Making story'), scenes: t('Making scenes') };       // a music video's steps

@@ -22,7 +22,7 @@ from typing import Any
 
 import httpx
 
-from . import animation, artwork, clicktrack, config, early, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
+from . import animation, artwork, clicktrack, composer, config, early, engine_cpp, forced_align, harmonywords, identities, instrumental, library, llm, loras, lyrics, persona, score, stems, storage, trainsize, transpose, vocalharmony, voices, writtenharmony
 from .db import JAM_SPACE, bump_average, execute, get_setting, one, rows
 from .engine import OUT_OF_MEMORY, Engine, load_template
 from .library import (audio_duration, ensure_peaks, fade_out_end, loudness, inside, normal_target, normalise, normalised_path, original_path,
@@ -66,6 +66,10 @@ LYRICS: dict[str, dict] = {}
 LYRICS_KEEP = 3600   # seconds a finished draft stays readable
 # Style drafts, by id.  Kept in memory only, like lyric drafts.
 STYLE_DRAFTS: dict[str, dict] = {}
+# Scores being carried on from the piano roll, by id.  Kept in memory only: the rest goes into the roll as it lands.
+CARRIES: dict[str, dict] = {}
+CARRY_TRIES = 3       # a try takes seconds, and a verse with no room for its words is as good as none
+CARRY_FULL = 0.6      # fewer notes to a syllable than this and a section's words are lost
 # External LLM style expansions run beside the GPU lane so a render never holds them up.
 _STYLE_TASKS: dict[str, asyncio.Task] = {}
 
@@ -397,7 +401,11 @@ def build_plan_graph(take: dict) -> dict:
     outside_bonus = float(take["chord_outside_bonus"]) if take.get("chord_outside_bonus") is not None else 0.0
     sections = take.get("chord_sections")      # None follows the step; 1 forces sections to open differently, 0 does not
     hook = take.get("hook_abc") or ""
+    # The start of a score the planner is to carry on from, held note for note (composer.opening_of).
+    opening = take.get("opening")
     follow = lyrics.plan_names(take.get("lyrics") or "") if take.get("follow_structure") and (take.get("kind") == "song" or hook) else []
+    if opening:
+        follow = list(take["opening_sections"])
     # An instrumental's structure is its own choice of sections (Sections or Timed sections), not words: the plan writes
     # those sections, in that order and no others, as a song's does with Follow this structure exactly.  Left to
     # itself the planner wrote its own shape, often a fraction of a long structure (6 sections of 23).
@@ -410,7 +418,7 @@ def build_plan_graph(take: dict) -> dict:
     # Off for the planner as it comes: calm or normal, with Harmony at Familiar.  An engine whose node has none goes without.
     guard = bool((getattr(ENGINE, "options", None) or {}).get("guard")) and (
         step in HARMONY or variety["temperature"] > PLAN_VARIETY["normal"]["temperature"])
-    if guard or step in HARMONY or hold_limit != 8 or outside_bonus != 0.0 or sections or follow or hook or meter:
+    if guard or step in HARMONY or hold_limit != 8 or outside_bonus != 0.0 or sections or follow or hook or meter or opening:
         graph["2"]["class_type"] = HARMONY_NODE
         node.update({**HARMONY_OFF, **HARMONY.get(step, {})})
         if guard:
@@ -420,7 +428,9 @@ def build_plan_graph(take: dict) -> dict:
             node["section_strength"] = SECTION_STRENGTH if sections else 0.0
         if follow:
             node["follow_sections"] = ",".join(follow)
-        if meter and not hook:
+        if opening:
+            node["hook_head"] = opening
+        elif meter and not hook:
             node["hook_head"] = f"X:1\nT:\nM:{meter}\n"
             # Held to the head alone, the planner often wrote M:4/4 at the top of the body; an engine whose node
             # can keep the time signature is told to.  Any other is caught after the plan (meter_left).
@@ -1257,6 +1267,12 @@ def forget_old_styles(now: float | None = None) -> None:
         del STYLE_DRAFTS[key]
 
 
+def forget_old_carries(now: float | None = None) -> None:
+    now = now or time.time()
+    for key in [k for k, r in CARRIES.items() if r["status"] in ("done", "failed") and now - r["created_at"] > LYRICS_KEEP]:
+        del CARRIES[key]
+
+
 def start_style_external(record: dict) -> asyncio.Task:
     """Run an external LLM style expansion immediately, without waiting behind GPU jobs.
     If the external LLM fails and local Gemma is ready, fall back to the GPU queue."""
@@ -1350,6 +1366,9 @@ def fail(kind: str, ref_id: str, message: str) -> None:
     elif kind == "style":
         if ref_id in STYLE_DRAFTS:
             STYLE_DRAFTS[ref_id].update({"status": "failed", "error": message})
+    elif kind == "carry":
+        if ref_id in CARRIES:
+            CARRIES[ref_id].update({"status": "failed", "error": message})
     elif kind == "transcribe":
         execute("UPDATE sources SET transcribe_state = 'failed', transcribe_error = ? WHERE id = ?", (message, ref_id))
     else:
@@ -1568,6 +1587,14 @@ async def run_job(kind: str, ref_id: str) -> None:
                         "writing with local Gemma instead", ref_id)
         log.info("Starting local Gemma style expansion for draft %s (seed='%s')", ref_id, (record.get("prompt") or "")[:40])
         graph = build_style_graph(record)
+    elif kind == "carry":
+        record = CARRIES.get(ref_id)
+        if not record or record["status"] != "queued":
+            return   # cancelled while it waited
+        record["status"] = "running"
+        log.info("Writing the rest of a score (%s, %s, from %d characters of it, variety=%s, harmony=%s, seed=%d%s)", ref_id,
+                 record["kind"], len(record["opening"]), record["variety"], record["harmony"], record["seed"], custom_said(record))
+        graph = build_plan_graph(record)
     elif kind == "transcribe":
         record = one("SELECT * FROM sources WHERE id = ?", (ref_id,))
         if not record or record["transcribe_state"] != "queued":
@@ -1702,6 +1729,31 @@ async def _finish(kind: str, ref_id: str, record: dict, job: dict, started: floa
         # Unload the local Gemma LLM (~8 GB) so VRAM returns to normal for music planning and rendering
         with contextlib.suppress(Exception):
             await ENGINE.free()
+        return
+
+    if kind == "carry":
+        abc = extract_text_output(job, "YuE2GenerateABC", "PreviewAny") or ""
+        is_inst = record["kind"] == "instrumental"
+        issues = (["the start was not kept"] if not abc.startswith(record["opening"]) else
+                  score.problems(abc, instrumental=is_inst) or score.runaway(abc, instrumental=is_inst))
+        full = 0.0 if issues else composer.fullness(abc, record["wanted"])
+        if full > record.get("full", 0.0):
+            record.update({"full": full, "best": abc})            # the fullest of those usable, should none be full
+        if full < CARRY_FULL:
+            said = ", ".join(issues) or f"a section with {full:.1f} notes to a syllable"
+            record["tries"] = record.get("tries", 0) + 1
+            if record["tries"] < CARRY_TRIES:
+                record.update({"status": "queued", "seed": int.from_bytes(os.urandom(4), "big")})
+                log.warning("The rest of a score (%s) came out with %s; writing it again with seed %d", ref_id, said, record["seed"])
+                await QUEUE.put({"kind": "carry", "id": ref_id})
+                return
+            log.warning("The rest of a score (%s) came out with %s, the last of %d tries", ref_id, said, CARRY_TRIES)
+            abc = record.get("best")
+            if not abc:
+                fail(kind, ref_id, "nothing usable was written. Press Continue again.")
+                return
+        record.update({"status": "done", "abc": abc, "finished_at": time.time(), "error": None})
+        log.info("The rest of a score (%s) is written in %.1fs", ref_id, time.time() - started)
         return
 
     if kind == "transcribe":
@@ -3921,6 +3973,12 @@ async def cancel_waiting(kind: str, ref_id: str, whole_song: bool = True) -> boo
         return True
     if kind == "style":
         record = STYLE_DRAFTS.get(ref_id)
+        if not record or record["status"] != "queued":
+            return False
+        await cancel_style(record)
+        return True
+    if kind == "carry":
+        record = CARRIES.get(ref_id)
         if not record or record["status"] != "queued":
             return False
         await cancel_style(record)

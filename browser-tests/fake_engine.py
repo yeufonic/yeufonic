@@ -111,6 +111,17 @@ def score(sections: list[str], bars: int = 8) -> str:
     return ('X:1\nM:4/4\nL:1/8\nQ:1/4=100\nV: Vocal clef=treble name="Vocal Melody" snm="Vocal"\nK:C\n' + body)
 
 
+def carried(inputs: dict) -> str | None:
+    """The rest of a score whose start the planner is held to: two bars to end its section, four for each still to come."""
+    start = str(inputs.get("hook_head") or "")
+    if "\n% " not in start:
+        return None
+    open_still = not re.search(r"^% .*\n\Z", start, re.M)
+    coming = str(inputs.get("follow_sections") or "").split(",")[start.count("\n% "):]
+    four = 'V: Vocal\n"C"c8c8|"Am"A8A8|"F"F8F8|"G"G8G8|\nV: Ins\nZ4|\n'
+    return start + ('V: Vocal\n"F"f8f8|"G"g8g8|\nV: Ins\nZ2|\n' if open_still else four) + "".join(f"% {name}\n{four}" for name in coming)
+
+
 def uploaded_seconds(graph: dict) -> float:
     """How long the recording a graph loads is, from the copy the app uploaded."""
     for node in graph.values():
@@ -150,7 +161,7 @@ def finish(prompt_id: str, graph: dict) -> dict:
                 # A transcription as long as the recording: a bar of 4/4 at 100 BPM is 2.4 s.
                 text = score(["verse"], bars=max(2, round(uploaded_seconds(graph) / 2.4)))
             elif upstream in ("YuE2GenerateABC", "YuE2GenerateABCHarmony"):
-                text = score(sections_of(graph), bars=4)
+                text = carried(graph[str(source[0])]["inputs"]) or score(sections_of(graph), bars=4)
             elif upstream == "Yue2Hear":
                 text = json.dumps(HEARD)
             elif upstream == "TextGenerate":
