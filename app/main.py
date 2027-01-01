@@ -46,7 +46,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, animation, artwork, clicktrack, composer, config, daw, early, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
+from . import aligner, animation, artwork, clicktrack, composer, config, daw, early, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, singer_details, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept, winfiles
@@ -3928,6 +3928,7 @@ class ShotChange(BaseModel):
     camera: str | None = Field(None, pattern="^(singer|scene)$")
     # who sings it instead: an upload or an earlier cover, "cover" for whoever is on it, "both" for the two singers together
     singer: str | None = Field(None, max_length=60)
+    mood: str | None = Field(None, pattern="^(|" + "|".join(singer_details.MOODS) + ")$")     # how it is sung; "" as the look has it
     restore: int | None = Field(None, ge=1)       # one of the shot's earlier versions, brought back
 
 
@@ -4005,7 +4006,7 @@ def take_animation(take_id: str) -> dict:
             "looks": list(animation.LOOKS), "look_cast": {k: animation.look_cast(k) for k in animation.LOOKS},
             "look_settings": {k: {x: v[x] for x in ("ltx_pacing", "ltx_cutaways", "ltx_transition")} for k, v in animation.LOOKS.items()},
             "cues": [c["cue"] for c in song.cues], "ltx": jobs.can_ltx(), "ltx_missing": jobs.ltx_missing(),
-            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "render_quality": True,
+            "cond_cache": jobs.can_ltx_cond_cache(), "shot_lists": True, "shot_singer": True, "shot_mood": True, "render_quality": True,
             "pairs": artwork.flux2_ref_ready(),        # two singers can be drawn together
             # a song that marks nobody's lines, or not all of them, can be given a second singer
             "add_singer": take["kind"] != "instrumental" and any(not ln["cue"] for ln in voices.sung_lines(song.words or "")),
@@ -4091,6 +4092,7 @@ def animation_plan(take_id: str, body: AnimationPlanIn) -> dict:
             "parts": [{**{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "transition",
                                             "section_cue", "singer_angle_idx", "picture", "director_cut",
                                             "custom_hold", "custom_prompt", "custom_camera") if k in p},
+                       "mood": animation.mood_told(p["prompt"]) if p["camera"] == "singer" else "", "custom_mood": "mood" in p,
                        # the name a change to this shot is kept under: the one it has, or the one a first change takes
                        "edit": p.get("edit") or animation.edit_key(p)} for p in plan]}
 
@@ -4315,6 +4317,8 @@ def _change_shots(take_id: str, name: str, changes: list[ShotChange], still_only
     if any(c.camera == "singer" and c.restore is None and not state["parts"][c.index].get("sung") for c in changes):
         raise HTTPException(400, "no one sings in this shot")
     for c in changes:
+        if c.mood is not None and c.restore is None and (c.camera or state["parts"][c.index].get("camera")) != "singer":
+            raise HTTPException(400, "only a shot of the singer can have a mood")
         if c.singer and c.restore is None:
             if c.camera == "scene" or (not c.camera and state["parts"][c.index].get("camera") != "singer"):
                 raise HTTPException(400, "only a shot of the singer can have another singer")
@@ -4327,7 +4331,7 @@ def _change_shots(take_id: str, name: str, changes: list[ShotChange], still_only
             elif not animation.clean_picture(c.singer) or animation.picture_missing(take_id, c.singer):
                 raise HTTPException(400, "that picture was not found")
     return _saved_video_job(take_id, name, edit={"name": name, "still_only": still_only, "changes": [
-        c.model_dump(include={"index", "prompt", "camera", "singer", "restore"}) for c in changes]})
+        c.model_dump(include={"index", "prompt", "camera", "singer", "mood", "restore"}) for c in changes]})
 
 
 @app.post("/api/takes/{take_id}/animation/upgrade")

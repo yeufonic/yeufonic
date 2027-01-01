@@ -1,4 +1,4 @@
-"""What was set about a singer under their picture (hair, facial hair, glasses, clothes, anything else), as the picture
+"""What was set about a singer under their picture (hair, facial hair, glasses, clothes, mood, anything else), as the picture
 and video models are told it.  A reference picture alone left them to draw a beard in one scene and none in the next."""
 from __future__ import annotations
 
@@ -7,7 +7,16 @@ from typing import Any
 
 from . import treatments
 
-KEYS = ("hair", "beard", "glasses", "clothes", "more")
+KEYS = ("hair", "beard", "glasses", "clothes", "mood", "more")
+# How they feel: what "looks" it in a scene, and the face they sing with in a shot of them (after "The expression is")
+MOODS = {
+    "happy": ("happy", "happy and warm, smiling between the lines"),
+    "sad": ("sad", "sad and close to tears, the brows drawn together, and does not smile"),
+    "angry": ("angry", "angry and hard, the brows lowered, singing with force, and does not smile"),
+    "neutral": ("calm, with a neutral expression", "calm and neutral, relaxed and composed, singing naturally without exaggerated emotion"),
+    "excited": ("excited", "excited and full of energy, the eyes wide and bright, grinning between the lines"),
+    "chilled": ("relaxed and at ease", "laid-back and at ease, the eyes soft, with a faint easy smile"),
+}
 _GARMENT = (r"(?:t-?shirts?|shirts?|jackets?|coats?|suits?|dress(?:es)?|jumpers?|sweaters?|cardigans?|hoodies?|vests?|jeans|trousers|"
             r"blouses?|skirts?|gowns?|robes?|uniforms?|overalls)")
 # Where a scene's own words say what one of them is like, which then stands for that scene.  "His hair in the wind", "raises
@@ -18,6 +27,9 @@ _SAYS = {
                        r"\b(?:bald|ponytail|pigtails|braids|dreadlocks|afro|mohawk|shaved head|hair tied)\b", re.I),
     "glasses": re.compile(r"\b(?:sunglasses|spectacles|eyeglasses|(?:wear(?:s|ing)?|in|with) (?:[\w-]+ ){0,3}glasses(?! of)|glasses (?:on|off|pushed))\b", re.I),
     "clothes": re.compile(r"\b(?:(?:wear(?:s|ing)?|dressed|clad)\b(?:[ ,-]+[\w-]+){0,6}?|in (?:an?|his|her|their)(?: [\w-]+){0,3}?)[ -]" + _GARMENT + r"\b", re.I),
+    "mood": re.compile(r"\b(?:smil|grin|laugh|frown|scowl|sob|weep|glare|sulk)\w*|\b(?:cry|cries|crying|cried|tears|tearful)\b|"
+                       r"\b(?:happ(?:y|ily)|joyful(?:ly)?|cheerful(?:ly)?|sad(?:ly)?|miserabl[ey]|heartbroken|angry|angrily|furious(?:ly)?|excited(?:ly)?|"
+                       r"thrilled|calm(?:ly)?|relaxed|nervous(?:ly)?|worried|afraid)\b", re.I),
 }
 # Any mention of it, in a description of the singer that is to be corrected
 _MENTIONS = {
@@ -33,7 +45,13 @@ _BARE_RE = re.compile(r"(?:clean|freshly|un)[- ]?shaven|beardless|bald\b", re.I)
 def clean(raw: Any) -> dict[str, str]:
     raw = raw if isinstance(raw, dict) else {}
     said = {k: " ".join(str(raw.get(k) or "").split())[:120].strip(" .,;") for k in KEYS}
+    said["mood"] = said["mood"].lower() if said["mood"].lower() in MOODS else ""
     return {k: v for k, v in said.items() if v}
+
+
+def lasting(details: dict[str, str]) -> dict[str, str]:
+    """What holds for every picture of them: not how they feel, which may be something else from one shot to the next."""
+    return {k: v for k, v in details.items() if k != "mood"}
 
 
 def unsaid(details: dict[str, str], text: str) -> dict[str, str]:
@@ -59,7 +77,7 @@ def _clauses(details: dict[str, str]) -> list[str]:
 
 def sentence(who: str, details: dict[str, str]) -> str:
     """"The man is clean-shaven, has short curly hair and wears glasses."; "" where nothing was set."""
-    said = _clauses(details)
+    said = _clauses(details) + ([f"looks {MOODS[details['mood']][0]}"] if details.get("mood") in MOODS else [])
     if not said:
         return ""
     return f"{who[0].upper()}{who[1:]} {', '.join(said[:-1]) + ' and ' if len(said) > 1 else ''}{said[-1]}."
@@ -67,7 +85,8 @@ def sentence(who: str, details: dict[str, str]) -> str:
 
 def looks(text: str, details: dict[str, str]) -> str:
     """A description of the singer with what was set in place of what it said of the same.  Nothing where there is none:
-    the picture says the rest."""
+    the picture says the rest, and how they feel is said of each shot (animation.in_mood)."""
+    details = lasting(details)
     if not (text or "").strip() or not details:
         return text or ""
     text = treatments.undressed(text) if details.get("clothes") else text.strip(" .")

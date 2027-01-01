@@ -168,8 +168,11 @@ def clean_settings(raw: dict | None) -> dict[str, Any]:
         cam = v.get("camera") if v.get("camera") in ("auto", "singer", "story", "away") else "auto"
         pr = " ".join(str(v.get("prompt") or "").split())[:1200]
         hold = v.get("hold") if isinstance(v.get("hold"), bool) else None
-        if cam != "auto" or pr or hold is not None:
+        mood = v.get("mood") if v.get("mood") == "" or v.get("mood") in singer_details.MOODS else None
+        if cam != "auto" or pr or hold is not None or mood is not None:
             entry: dict[str, Any] = {"camera": cam, "prompt": pr, **_clean_place(v)}
+            if mood is not None:
+                entry["mood"] = mood
             if hold is not None:
                 entry["hold"] = hold
             overrides[ks] = entry
@@ -961,6 +964,52 @@ SINGER_FACES = {
 }
 
 
+MOOD_FACES = {mood: f"The expression is {face}." for mood, (_, face) in singer_details.MOODS.items()}
+_FACE_RE = re.compile(r"(?:(?:(?:The|One singer's|The other singer's|The man's|The woman's) expression is|Both expressions are) [^.]*\.\s*)+")
+_MOOD_RE = re.compile(r"\bexpressions? (?:is|are) (" + "|".join(re.escape(face.split(",")[0]) for _, face in singer_details.MOODS.values()) + r")\b")
+
+
+def _faces_of_both(face: str) -> str:
+    return face.replace("The expression is", "Both expressions are").replace("does not smile", "neither smiles")
+
+
+def own_words(part: dict[str, Any]) -> bool:
+    """Whether the whole of what the video model is told of a singer's shot was written by the person, the face as well."""
+    said = str(part.get("shot_text") or "")
+    return bool(part.get("custom_prompt")) and (not said or "Keep the exact same visual medium" in said)
+
+
+def in_mood(text: str, part: dict[str, Any], settings: dict, duo: tuple[str, ...] = ()) -> str:
+    """A singer's shot sung in the mood picked for that shot, or else the one set about the singer; with neither, as the
+    look or the Storyboard has it.  `duo`: the voices of two singers, who may feel differently where they sing together."""
+    together = part.get("singer") == TOGETHER
+    if "mood" in part:
+        moods = [part["mood"]]
+    else:
+        who = [settings.get("ltx_singer") or "", settings.get("ltx_singer_2") or ""] if together else [part.get("singer") or settings.get("ltx_singer") or ""]
+        moods = [details_of(settings, spec).get("mood") or "" for spec in who]
+    if not any(moods) and not _MOOD_RE.search(text):
+        return text
+    usual = SINGER_FACES.get(drive_face(settings, performance_of(settings.get("ltx_prompt") or "")[1], str(part.get("drive") or "")), SINGER_FACES["heartfelt"])
+    faces = [MOOD_FACES.get(mood, usual) for mood in moods]
+    if len(set(faces)) > 1:
+        whose = [{"male": "The man's", "female": "The woman's"}[v] for v in duo] or ["One singer's", "The other singer's"]
+        face = " ".join(f.replace("The expression", f"{w} expression", 1) for w, f in zip(whose, faces))
+    else:
+        face = _faces_of_both(faces[0]) if together else faces[0]
+    found = _FACE_RE.search(text)
+    return f"{text[:found.start()]}{face} {text[found.end():]}".rstrip() if found else f"{text.rstrip()} {face}"
+
+
+def mood_told(text: str) -> str:
+    """The mood a singer's shot is told to be sung in: "" for the look's own expression, "each" for two who differ."""
+    found = _FACE_RE.search(text or "")
+    told = _MOOD_RE.findall(found.group(0)) if found else []
+    if not told:
+        return ""
+    return "each" if "'s expression" in found.group(0) else next(m for m, (_, face) in singer_details.MOODS.items() if face.startswith(told[0]))
+
+
 # Two singing together keep facing the camera: a face turned to the other one stops singing, as one in profile does.
 PAIR_MOVES = {
     "still": ["standing close together, almost still, only their heads and shoulders moving naturally with the music. The camera holds steady at the same distance"],
@@ -978,7 +1027,7 @@ def pair_prompt(words: str, move: int = 0, full: bool = False, perf: str = "move
     words = voices.spoken(words)
     sing = f'sing "{words.strip().rstrip(",;:")}"' if words else "sing"
     ways = PAIR_MOVES.get(perf) or PAIR_MOVES["full" if full else "calm"]
-    face = SINGER_FACES.get(expr, SINGER_FACES["heartfelt"]).replace("The expression is", "Both expressions are").replace("does not smile", "neither smiles")
+    face = _faces_of_both(SINGER_FACES.get(expr, SINGER_FACES["heartfelt"]))
     return (f"Keeping the framing of the reference image without zooming in, the two singers face the camera side by side. They {sing} "
             f"together, both mouths moving clearly with every word at the same time, {how.strip().rstrip('.') or ways[move % len(ways)]}, both faces "
             f"always in view. {face} Both people stay in the shot throughout. {SINGER_PORTRAIT_LOCK}")
@@ -1878,7 +1927,8 @@ def ltx_plan(take_id: str, settings: dict, sections: list, start: float, length:
                       "director_cut": bool(pc["chosen"] and cutaways in ("some", "many")),
                       "custom_hold": ov.get("hold") if isinstance(ov.get("hold"), bool) else None,
                       "custom_camera": ov.get("camera") if ov.get("camera") in ("singer", "story", "away") else "auto",
-                      **({"singer": own} if own else {}), **({"by": by} if by else {})})
+                      **({"singer": own} if own else {}), **({"by": by} if by else {}),
+                      **({"mood": ov["mood"]} if camera == "singer" and "mood" in ov else {})})
 
     if settings.get("ltx_transition") == "mixed":
         _mix_transitions(parts, take_id, rhythm_seed)
@@ -2177,7 +2227,7 @@ def angles_for(settings: dict) -> str:
     place = str((settings.get("ltx_board") or {}).get("place") or "")
     photos = settings.get("ltx_singer_photos") or []
     more = "+" + hashlib.sha1(" ".join(photos).encode()).hexdigest()[:6] if photos else ""
-    if details := details_of(settings, settings.get("ltx_singer") or ""):       # with the place: changed, the ones drawn are still of them
+    if details := singer_details.lasting(details_of(settings, settings.get("ltx_singer") or "")):       # with the place: changed, the ones drawn are still of them
         place += json.dumps(details, sort_keys=True)
     return f"{settings['ltx_treatment']}{'@stage' if on_stage(settings) else ''}:{settings.get('ltx_singer') or ''}{more}:{hashlib.sha1(place.encode()).hexdigest()[:8]}"
 
@@ -2822,7 +2872,7 @@ def delete_film(take_id: str, name: str, vid: str = "", shots_only: bool = False
 
 KEEP_ATTEMPTS = 4
 _ATTEMPT_WORDS = ("prompt", "shot_text", "enhanced", "custom_prompt", "shot_directed", "seed", "quality", "camera",
-                  "picture", "new", "trim", "singer", "singer_angle_idx", "transition", "opened")
+                  "picture", "new", "trim", "singer", "mood", "singer_angle_idx", "transition", "opened")
 
 
 def _shot_files(part: dict[str, Any], idx: int) -> dict[str, str]:
@@ -2993,6 +3043,7 @@ def parts_state(take_id: str, name: str) -> dict[str, Any] | None:
             "singer": p.get("singer") or "",
             "by": p.get("by") or "",
             "sings": (p.get("singer") or cast["ltx_singer"] or "cover") if p.get("camera") == "singer" else "",
+            "mood": mood_told(p.get("prompt") or "") if p.get("camera") == "singer" else "",
             "done": is_done,
             "linked": linked_after(data["parts"], idx),
             "still": bool(p.get("new", True) and picture_of(take_id, {**data, "name": name}, p)),

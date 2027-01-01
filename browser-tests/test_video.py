@@ -210,6 +210,10 @@ def test_a_singers_details_are_set_once_under_their_picture(page, app_server):
     box.locator('[data-detail="beard"]').select_option("clean-shaven")
     box.locator('[data-detail="clothes"]').select_option("*")
     box.locator('[data-detail-own="clothes"]').fill("a green raincoat")
+    box.locator('[data-detail="mood"]').select_option("happy")
+    assert box.locator(".singer-details-say").inner_text() == "Clean-shaven · a green raincoat · Happy"
+    assert box.locator('[data-detail="mood"] option').all_inner_texts() == ["As in the picture", "Happy", "Sad", "Angry", "Neutral", "Excited", "Chilled"]
+    box.locator('[data-detail="mood"]').select_option("")
     assert box.locator(".singer-details-say").inner_text() == "Clean-shaven · a green raincoat"
 
     def kept():
@@ -234,3 +238,79 @@ def test_a_singers_details_are_set_once_under_their_picture(page, app_server):
     page.screenshot(path="browser-tests/artifacts/details-storyboard.png")
     page.wait_for_timeout(900)
     assert kept() == {"hair": "short dark hair", "clothes": "a green raincoat"}
+
+
+def test_a_shot_of_the_singer_is_given_a_mood_of_its_own(page, app_server):
+    made = make_song(page, app_server, style="dream pop, hazy synths")
+    art = app_server["data"] / "art"
+    art.mkdir(exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=teal:s=256x256", "-frames:v", "1",
+                    str(art / f"{made['id']}.png")], check=True)
+    pic = f"/api/takes/{made['id']}/art.png"
+
+    def shot(i, camera, mood):
+        return {"index": i, "at": i * 4.0, "until": i * 4 + 4.0, "cut": i * 4.0, "sound_at": i * 4.0, "frames": 96, "camera": camera, "new": True,
+                "sung": "a line", "prompt": "The singer sings.", "text": "", "custom": False, "singer": "", "by": "", "mood": mood,
+                "sings": "cover" if camera == "singer" else "", "done": True, "linked": [], "still": False, "attempts": [], "quality": "standard",
+                "has_clip": True, "has_thumb": False, "has_latent": False, "v": 5}
+
+    parts = [shot(0, "singer", "sad"), shot(1, "away", ""), shot(2, "singer", "")]
+    film = {"name": "landscape-full", "format": "landscape", "length": "full", "start": 0.0, "seconds": 12.0, "done": 3, "hq_done": 3, "total": 3,
+            "complete": True, "resumable": False, "behind": False, "prepared": False, "notices": [], "parts": parts, "updated": 1, "quality": "standard",
+            "can_upgrade": False, "stale": False, "new_story": False}
+    sent = []
+
+    def give(route):
+        if route.request.method != "GET":
+            route.continue_()
+            return
+        got = route.fetch()
+        route.fulfill(response=got, json={**got.json(), "ltx": True, "voices": ["male", ""], "is_instrumental": False, "parts": {"landscape-full": film}})
+
+    def change(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(json={"job": None})
+
+    page.route(re.compile(r"/api/takes/[^/]+/animation(\?.*)?$"), give)
+    page.route("**/animation/shots", change)
+    page.route("**/animation/parts/**", lambda route: route.fulfill(status=200, content_type="video/mp4", body=b""))
+    page.route("**/animation/plan", lambda route: route.fulfill(json={
+        "sections": [{"cue": "verse 1", "start": 0, "end": 12, "sung": True}], "sync_source": "x", "beat_locked": False, "scenes": 2, "director_cut_active": False,
+        "estimate": 60, "lost_edits": [], "parts": [{**{k: p[k] for k in ("at", "until", "camera", "prompt", "sung", "new", "mood")}, "section_cue": "verse 1", "edit": f"s{i * 4000}"}
+                                                    for i, p in enumerate(parts)]}))
+    page.evaluate("() => loadTakes()")
+    page.evaluate("(id) => openTakeAnimate(id)", made["id"])
+    page.locator('[data-shot-idx="1"]').click()
+    page.locator(".anim-shot-insp").wait_for()
+    assert page.locator("[data-shot-mood]").count() == 0                      # a scene has none
+    page.locator('[data-shot-idx="0"]').click()
+    mood = page.locator("[data-shot-mood]")
+    mood.wait_for()
+    assert mood.input_value() == "sad"
+    assert page.locator(".anim-shot-insp-acts > *").first.locator("select").count() == 1       # left of Change the singer
+    mood.select_option("angry")
+    page.get_by_text("This shot will have the new mood.").wait_for()
+    page.screenshot(path="browser-tests/artifacts/mood-shot.png")
+    mood.select_option("sad")                                                  # as it was: nothing to change
+    page.get_by_text("This shot will have the new mood.").wait_for(state="detached")
+    mood.select_option("")
+    page.locator('[data-shot-act="make-changes"]').first.click()
+    page.wait_for_timeout(300)
+    assert sent and sent[0]["changes"][0]["mood"] == "" and sent[0]["changes"][0]["index"] == 0
+
+    # and in the Storyboard, for the video made next
+    page.locator('[data-anim-mode="full"]').click()
+    page.locator("[data-anim-board]").click()
+    page.locator('#storyboard-modal [data-shot="1"]').click()
+    page.locator("#storyboard-modal .sb-shot-cam-row").wait_for()
+    assert page.locator("[data-sb-shot-mood]").count() == 0
+    page.locator('#storyboard-modal [data-shot="2"]').click()
+    mood = page.locator("[data-sb-shot-mood]")
+    mood.wait_for()
+    assert mood.input_value() == ""
+    mood.select_option("excited")
+    page.wait_for_timeout(900)
+    page.screenshot(path="browser-tests/artifacts/mood-storyboard.png")
+    kept = api(app_server, f"/api/takes/{made['id']}/animation")["settings"]["ltx_overrides"]
+    assert [e["mood"] for e in kept.values()] == ["excited"]
+    assert mood.input_value() == "excited"

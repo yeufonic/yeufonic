@@ -9,6 +9,7 @@ def test_a_sentence_says_only_what_was_set():
     assert sd.sentence("the man", {"beard": "clean-shaven"}) == "The man is clean-shaven."
     assert sd.sentence("the man", {"hair": "short hair", "beard": "light stubble", "glasses": "glasses", "clothes": "a dark suit", "more": "a scar"}) == \
         "The man has light stubble, has short hair, wears glasses, is dressed in a dark suit and has a scar."
+    assert sd.sentence("the man", {"beard": "clean-shaven", "mood": "chilled"}) == "The man is clean-shaven and looks relaxed and at ease."
 
 
 @pytest.mark.parametrize("scene,key,says", [
@@ -20,6 +21,8 @@ def test_a_sentence_says_only_what_was_set():
     ("Friends raise their glasses to the singer", "glasses", False),
     ("The singer hangs a coat on a chair", "clothes", False),
     ("The singer sits in a chair", "hair", False),
+    ("The singer laughs with friends", "mood", True),
+    ("The singer walks down a street", "mood", False),
 ])
 def test_a_scenes_own_words_about_them_stand(scene, key, says):
     assert (sd.unsaid({key: "x"}, scene) == {}) is says
@@ -47,3 +50,5 @@ def test_what_is_not_as_in_the_picture_is_not_kept_from_it():
         == "face, hair colour, build and accessories, but clean-shaven and dressed in a suit"
     assert sd.kept(same, {"hair": "braids", "clothes": "a dark suit"}) == "with the same face, hair colour and build, in a new place"
     assert sd.clean({"hair": "  long   hair. ", "beard": "", "other": "x"}) == {"hair": "long hair"}
+    assert sd.clean({"mood": "Sad"}) == {"mood": "sad"} and sd.clean({"mood": "like a duck"}) == {}
+    assert sd.looks("A tall woman", {"mood": "sad"}) == "A tall woman"          # said of each shot, and not of her

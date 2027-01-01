@@ -519,7 +519,7 @@
     var parts = partsIn(c), len = Math.max(0.1, c.end - c.start);
     return parts.map(function (x, pos) {
       var p = x.p, sel = B.selected === x.i;
-      var edited = Boolean(p.custom_prompt || (p.custom_camera && p.custom_camera !== 'auto') || typeof p.custom_hold === 'boolean');
+      var edited = Boolean(p.custom_prompt || (p.custom_camera && p.custom_camera !== 'auto') || typeof p.custom_hold === 'boolean' || p.custom_mood);
       var cont = Boolean(!p.new && pos > 0);
       var nextCont = Boolean(pos + 1 < parts.length && !parts[pos + 1].p.new);
       var what = { singer: t('The singer'), away: t('A scene'), story: t('A scene') }[p.camera] || '';
@@ -539,7 +539,7 @@
     var key = editKey(p, i), cur = Object.assign({ camera: 'auto', prompt: '' }, (s.ltx_overrides || {})[key]);
     s.ltx_overrides = s.ltx_overrides || {};
     change(cur);
-    if ((cur.camera || 'auto') === 'auto' && !cur.prompt && typeof cur.hold !== 'boolean') { delete s.ltx_overrides[key]; }
+    if ((cur.camera || 'auto') === 'auto' && !cur.prompt && typeof cur.hold !== 'boolean' && typeof cur.mood !== 'string') { delete s.ltx_overrides[key]; }
     else {
       if (p.edit) { cur.at = p.at; cur.until = p.until; cur.sung = p.sung || ''; }
       s.ltx_overrides[key] = cur;
@@ -552,7 +552,7 @@
     if (!x) { return ''; }
     var p = x.p, s = settings(), key = editKey(p, x.i), ov = (s.ltx_overrides && s.ltx_overrides[key]) || {};
     var curCam = ov.camera || 'auto';
-    var hasOv = Boolean((curCam && curCam !== 'auto') || (ov.prompt && ov.prompt.trim()) || typeof ov.hold === 'boolean');
+    var hasOv = Boolean((curCam && curCam !== 'auto') || (ov.prompt && ov.prompt.trim()) || typeof ov.hold === 'boolean' || typeof ov.mood === 'string');
     var what = { singer: t('The singer'), away: t('A scene'), story: t('A scene') }[p.camera] || '';
     var extrasTag = '';
     if (p.camera === 'singer' && (s.ltx_singer_angles || []).length > 0) {
@@ -585,6 +585,8 @@
           return '<button type="button" class="anim-chip' + (curCam === o[0] || (o[0] === 'away' && curCam === 'story') ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(o[1]) + '</button>';
         }).join('') +
       '</div>' +
+      (p.camera === 'singer' && B.ctx.data.shot_mood && window.SingerDetails
+        ? window.SingerDetails.mood(typeof ov.mood === 'string' ? ov.mood : p.mood, 'data-sb-shot-mood="' + x.i + '"') : '') +
       (canToggleHold
         ? '<label class="sb-new sb-shot-hold"><input type="checkbox" data-sb-shot-hold="' + x.i + '"' + (!p.new ? ' checked' : '') + '> ' +
           esc(t('Carry on from the last shot')) + '</label>'
@@ -634,6 +636,12 @@
         var btn = e.target.closest('button[data-v]');
         if (!btn) { return; }
         changeShot(Number(group.dataset.sbShotCam), function (cur) { cur.camera = btn.dataset.v; });
+        askPlan();
+      });
+    });
+    container.querySelectorAll('[data-sb-shot-mood]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        changeShot(Number(sel.dataset.sbShotMood), function (cur) { cur.mood = sel.value; });
         askPlan();
       });
     });

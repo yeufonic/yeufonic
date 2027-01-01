@@ -1843,6 +1843,75 @@ def test_what_is_set_about_the_singers_is_told_wherever_they_are_drawn(client, e
     assert animation.details_of(animation.clean_settings({}), man) == {"beard": "a moustache"}
 
 
+def test_the_singer_sings_in_the_mood_set(client, engine, duet, monkeypatch):
+    shot, graph = [], animation.ltx_graph
+    monkeypatch.setattr(animation, "ltx_graph", lambda image, audio, prompt, *a, **k: shot.append(prompt) or graph(image, audio, prompt, *a, **k))
+
+    async def draw(tag, words, refs, **_):
+        return artwork.png_bytes(np.full((40, 40, 4), 10, dtype=np.uint8)), "me"
+
+    monkeypatch.setattr(video, "draw_still", draw)
+    monkeypatch.setattr(artwork, "flux2_ref_ready", lambda: True)
+    man, woman = ("u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), v, dtype=np.uint8)), "p", kind="portrait") for v in (200, 120))
+    given = settings(ltx_singer=man, ltx_singer_2=woman, ltx_cutaways="none", ltx_details={man: {"mood": "sad"}, woman: {"mood": "happy"}})
+    client.put(f"/api/takes/{duet['id']}/animation/settings", json=given)
+    run(client, duet, settings=given)
+
+    def told():
+        return animation.load_parts_plan(duet["id"], "square-full")["parts"]
+
+    faces = {man: "The expression is sad and close to tears", woman: "The expression is happy and warm", animation.TOGETHER: "The man's expression is sad and close to tears"}
+    plan, seen = told(), shots(duet)["parts"]
+    assert {p["singer"] for p in plan if p["camera"] == "singer"} == set(faces)
+    for p, view in zip(plan, seen):
+        if p["camera"] != "singer":
+            assert view["mood"] == ""
+            continue
+        assert faces[p["singer"]] in p["prompt"] and "heartfelt" not in p["prompt"] and p["prompt"] in shot
+        assert view["mood"] == {man: "sad", woman: "happy", animation.TOGETHER: "each"}[p["singer"]]
+        assert p["singer"] != animation.TOGETHER or "The woman's expression is happy and warm" in p["prompt"]
+
+    # one shot is sung another way, alone: the one that carries on from it keeps its own mood
+    i = next(i for i, p in enumerate(plan) if p.get("singer") == man)
+    shot.clear()
+    run(client, duet, "shot", name="square-full", index=i, mood="angry")
+    now = told()
+    assert "The expression is angry and hard" in now[i]["prompt"] and "sad" not in now[i]["prompt"] and now[i]["prompt"] in shot
+    assert [p["prompt"] for n, p in enumerate(now) if n != i] == [p["prompt"] for n, p in enumerate(plan) if n != i]
+    run(client, duet, "shot", name="square-full", index=i, mood="")           # as the look has it, whatever is set about him
+    assert "serious and heartfelt" in told()[i]["prompt"] and shots(duet)["parts"][i]["mood"] == ""
+    run(client, duet, "shot", name="square-full", index=i, restore=told()[i]["attempts"][-1]["n"])
+    assert shots(duet)["parts"][i]["mood"] == "angry" and told()[i]["mood"] == "angry"
+    # words of one's own for all of it say the face too, unless a mood is picked with them
+    mine = told()[i]["prompt"].replace("angry and hard, the brows lowered, singing with force, and does not smile", "blank")
+    run(client, duet, "shot", name="square-full", index=i, prompt=mine)
+    assert told()[i]["prompt"] == mine
+    run(client, duet, "shot", name="square-full", index=i, prompt=mine + " At dusk.", mood="excited")
+    assert "blank" not in told()[i]["prompt"] and "excited and full of energy" in told()[i]["prompt"] and told()[i]["prompt"].endswith("At dusk.")
+    # changed since, it counts for what is made next, and the shots made before say what they were made with
+    client.put(f"/api/takes/{duet['id']}/animation/settings", json={**given, "ltx_details": {man: {"mood": "chilled"}}})
+    other = next(n for n, p in enumerate(told()) if p.get("singer") == man and n != i and n not in animation.linked_after(told(), i))
+    was = [p["mood"] for p in shots(duet)["parts"]]
+    run(client, duet, "shot", name="square-full", index=other)
+    after = [p["mood"] for p in shots(duet)["parts"]]
+    again = {other, *animation.linked_after(told(), other)}
+    assert after[other] == "chilled" and [m for n, m in enumerate(after) if n not in again] == [m for n, m in enumerate(was) if n not in again]
+    assert client.post(f"/api/takes/{duet['id']}/animation/shot", json={"name": "square-full", "index": i, "mood": "bored"}).status_code == 422
+
+
+def test_a_mood_is_planned_for_one_shot_and_drawn_in_no_picture(client, take):
+    ref = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 90, dtype=np.uint8)), "p", kind="portrait")
+    base = settings(ltx_singer=ref, ltx_cutaways="none", ltx_details={ref: {"mood": "happy"}})
+    plan = client.post(f"/api/takes/{take['id']}/animation/plan", json={"settings": base}).json()["parts"]
+    sung = [i for i, p in enumerate(plan) if p["camera"] == "singer"]
+    assert len(sung) > 1 and all(plan[i]["mood"] == "happy" for i in sung)
+    edits = {plan[sung[0]]["edit"]: {"at": plan[sung[0]]["at"], "until": plan[sung[0]]["until"], "mood": "sad"}}
+    now = client.post(f"/api/takes/{take['id']}/animation/plan", json={"settings": {**base, "ltx_overrides": edits}}).json()["parts"]
+    assert now[sung[0]]["mood"] == "sad" and "close to tears" in now[sung[0]]["prompt"] and now[sung[1]]["mood"] == "happy"
+    was = animation.clean_settings({"ltx_singer": ref, "ltx_treatment": "story", "ltx_singer_angles": ["u:deadbeef01234567"]})
+    assert animation.angles_for({**was, "ltx_details": {ref: {"mood": "sad"}}}) == animation.angles_for(was)
+
+
 def test_the_angles_are_drawn_again_for_what_was_set_since(client):
     ref = "u:" + artwork.add_to_pool(artwork.png_bytes(np.full((40, 40, 4), 90, dtype=np.uint8)), "p", kind="portrait")
     was = animation.clean_settings({"ltx_singer": ref, "ltx_treatment": "story", "ltx_singer_angles": ["u:deadbeef01234567"]})

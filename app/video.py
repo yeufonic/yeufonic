@@ -151,7 +151,17 @@ def plan_of(take_id: str, settings: dict, song: Song) -> list[dict[str, Any]]:
     """The whole song's shots, for these settings."""
     if song.total <= 0:
         return []
-    return animation.ltx_plan(take_id, settings, song.sections, 0.0, song.total, song.lines, beats=song.beats, drives=song.drives)
+    plan = animation.ltx_plan(take_id, settings, song.sections, 0.0, song.total, song.lines, beats=song.beats, drives=song.drives)
+    _set_moods(plan, settings, _duo(_take(take_id), settings) if settings.get("ltx_singer_2") else ())
+    return plan
+
+
+def _set_moods(parts: list[dict[str, Any]], settings: dict, duo: tuple[str, ...]) -> None:
+    """Have the singer's shots sung in the moods set.  One the person wrote every word of is left to say its own, but
+    where a mood was picked for that shot."""
+    for part in parts:
+        if part["camera"] == "singer" and ("mood" in part or not animation.own_words(part)):
+            part["prompt"] = animation.in_mood(part["prompt"], part, settings, duo)
 
 
 # ------------------------------------------------------------------------------------------------ telling how it goes
@@ -1079,7 +1089,10 @@ class Film:
         """What the video model is told for a shot: its words, and in a scene what the singers in it are like, as set now."""
         part = self.plan[i]
         text, said = (part.get("enhanced") or "").strip() or part["prompt"], self.words(part)
-        if part.get("camera") == "singer" or not (told := self._told(said)) or animation.STORY_PEOPLE["place"] in text:
+        if part.get("camera") == "singer":
+            _set_moods([part], self.settings, self.duo)     # the mood may have been set since the shots were planned
+            return part["prompt"]
+        if not (told := self._told(said)) or animation.STORY_PEOPLE["place"] in text:
             return text
         if not treatments.SINGER_RE.search(text):       # called a man or a woman there
             told = treatments.in_person(told, _world(self.take_id, self.settings)["looks"], self.duo)
@@ -1280,7 +1293,7 @@ class Film:
             self.vocal = await lead_vocal(self.take, self.staged, self.job)
         self.job["span"] = self.job["spans"]["encode"]
         await self.know_details()
-        encoded = await encode_prompts([{**p, "enhanced": "", "prompt": self.says(i)} for i, p in enumerate(self.plan)], indices, self.job["id"], self.job)
+        encoded = await encode_prompts([{**p, "enhanced": "", "prompt": self.says(i) if i in indices else p["prompt"]} for i, p in enumerate(self.plan)], indices, self.job["id"], self.job)
         try:
             for n, i in enumerate(indices):
                 _check(self.job)
@@ -1644,6 +1657,7 @@ async def _plan_film(job: dict, take: dict, staged: Path, work: Path, name: str)
     for p in state["parts"]:      # a shot whose words were changed before is shown with them as they were typed
         if p.get("custom_prompt") and typed.get(p["prompt"], p["prompt"]) != p["prompt"]:
             p["shot_text"] = typed[p["prompt"]]
+    _set_moods(state["parts"], settings, _duo(take, settings))
     film = Film(job, take, staged, work, name, state)
     film.vocal = vocal
     lost = animation.lost_edits(settings, plan) if job["length"] == "full" and not job["preview"] else []
@@ -1735,15 +1749,17 @@ def _singer_words(film: Film, part: dict, how: str = "") -> str:
     drive = str(part.get("drive") or "")
     full = drive != "quiet" if drive else "chorus" in str(part.get("section_cue") or "")
     if part.get("singer") == animation.TOGETHER:
-        return animation.pair_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "", int(part.get("index") or 0),
+        said = animation.pair_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "", int(part.get("index") or 0),
                                      full, perf, animation.drive_face(film.settings, expr, drive), how)
+        return animation.in_mood(said, part, film.settings, film.duo)
     own = bool(part.get("singer"))       # the story's words are about the singer of the rest
-    return animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
+    said = animation.singer_prompt(part.get("sung") or "" if film.settings.get("ltx_words", True) else "",
                                    "" if own else singer_details.looks(animation.singer_of(typed), film._details("")), int(part.get("index") or 0),
                                    full, perf, animation.drive_face(film.settings, expr, drive), frame,
                                    has_portrait=own or bool(film.settings.get("ltx_singer")) or animation.placed_singer(film.settings)
                                    or animation.on_stage(film.settings),
                                    how=how or animation.treatment_move(film.settings, perf, int(part.get("index") or 0), full, drive))
+    return animation.in_mood(said, part, film.settings)
 
 
 def _open_afresh(part: dict) -> None:
@@ -1796,6 +1812,7 @@ def _show(film: Film, group: list[int], camera: str) -> None:
         part.pop("stock", None)
         part.pop("cartoon", None)
         part.pop("singer", None)
+        part.pop("mood", None)
         part.update(custom_prompt=False, shot_directed=False, enhanced="")
         if sings:
             hops = 0 if part["new"] else hops + 1
@@ -1867,7 +1884,7 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
         # asked for again on shots that are all theirs already, they are drawn anew
         await film.cast(singer, again=all(plan[c["index"]].get("singer") == singer for c in asked if c["singer"] == singer))
     _bring_back_shots(film, [c for c in changes if c.get("restore") is not None])
-    changes = [{"index": c["index"], "camera": c.get("camera"), "singer": c.get("singer"), "text": " ".join(str(c.get("prompt") or "").split())[:2000],
+    changes = [{"index": c["index"], "camera": c.get("camera"), "singer": c.get("singer"), "mood": c.get("mood"), "text": " ".join(str(c.get("prompt") or "").split())[:2000],
                 "group": [c["index"], *animation.linked_after(plan, c["index"])]} for c in changes if c.get("restore") is None]
     if any(c["camera"] == "singer" and not plan[c["index"]].get("sung") for c in changes):
         raise RuntimeError("no one sings in this shot")
@@ -1908,6 +1925,13 @@ async def _change_shots(film: Film, edit: dict[str, Any]) -> None:
                 was = str(part.get("shot_text") or "") if part.get("custom_prompt") else ""
                 _reword(film, part, text)
                 _carry_words(film, c["group"], text, was)
+                if "mood" in part and animation.own_words(part) and animation.mood_told(part["prompt"]) != part["mood"]:
+                    part.pop("mood")        # the face was written over as well
+            if c["mood"] is not None and part["camera"] == "singer":
+                part["mood"] = c["mood"]        # of this shot alone: those that carry on from it have moods of their own
+                part["prompt"] = animation.in_mood(part["prompt"], part, film.settings, film.duo)
+                if part.get("shot_text") and animation.own_words(part):
+                    part["shot_text"] = part["prompt"]
             if camera or text or still_only:
                 if str(part.get("picture")).startswith("part:") and (still := film.dir / Path(part["picture"][5:]).name).is_file():
                     taken[still] = still.with_suffix(".was.png")
@@ -2218,7 +2242,7 @@ async def _draw_singer(job: dict, take_id: str, settings: dict, srcs: list[Path]
     wanted, painter, seed = ways, "", int(time.time() * 1000) % 2 ** 30
     skin = REAL_SKIN if _realistic(settings, _world(take_id, settings)) else ""
     now = animation.load_settings(take_id)
-    set_for = [animation.details_of(now, spec) for spec in who or [settings.get("ltx_singer") or ""]]
+    set_for = [singer_details.lasting(animation.details_of(now, spec)) for spec in who or [settings.get("ltx_singer") or ""]]
     await _learn_details(job, take_id, set_for)
     set_for = list(_details_in_english(dict(enumerate(set_for))).values())
     if treatment or (place and refs):

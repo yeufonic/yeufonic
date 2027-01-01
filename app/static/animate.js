@@ -514,8 +514,18 @@
     ['glasses', t('Glasses'), [['no glasses', t('None')], ['glasses', t('Glasses')], ['sunglasses', t('Sunglasses')]]],
     ['clothes', t('Clothes'), [['a plain T-shirt and jeans', t('T-shirt and jeans')], ['a shirt', t('Shirt')], ['a denim jacket', t('Denim jacket')],
       ['a leather jacket', t('Leather jacket')], ['a hoodie', t('Hoodie')], ['a knitted jumper', t('Jumper')], ['a long coat', t('Long coat')],
-      ['a dark suit', t('Suit')], ['a dress', t('Dress')]]]
+      ['a dark suit', t('Suit')], ['a dress', t('Dress')]]],
+    ['mood', t('Mood'), [['happy', t('Happy')], ['sad', t('Sad')], ['angry', t('Angry')], ['neutral', t('Neutral')], ['excited', t('Excited')], ['chilled', t('Chilled')]], true]      // no words of one's own
   ];
+
+  // How one shot of the singer is sung.  `mood`: as it is now, "each" for two singers who differ
+  function moodSelect(mood, attrs) {
+    return '<label class="shot-mood"><span>' + esc(t('Mood')) + '</span><select ' + attrs + '>' +
+      (mood === 'each' ? '<option value="each" selected disabled>' + esc(t('As set for each')) + '</option>' : '') +
+      [['', t('As in the picture')]].concat(DETAILS.filter(function (x) { return x[0] === 'mood'; })[0][2]).map(function (c) {
+        return '<option value="' + c[0] + '"' + (c[0] === (mood || '') ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
+      }).join('') + '</select></label>';
+  }
 
   function detailsOf(s, spec, uploads) {
     var here = (s.ltx_details || {})[spec || 'cover'];
@@ -534,13 +544,13 @@
     if (!A.data || !(A.data.defaults || {}).ltx_details) { return ''; }      // an app not started again yet
     return '<details class="anim-advanced singer-details" data-details="' + esc(o.spec || 'cover') + '"' + (o.open ? ' open' : '') + '><summary>' + esc(t('Details')) +
       ' <span class="singer-details-say">' + esc(detailsSay(d)) + '</span></summary>' +
-      DETAILS.map(function (x) {
+      DETAILS.filter(function (x) { return x[0] !== 'mood' || A.data.shot_mood; }).map(function (x) {
         var v = d[x[0]] || '', own = Boolean(v) && !x[2].some(function (c) { return c[0] === v; });
         return '<div class="singer-detail"><label><span>' + esc(x[1]) + '</span><select data-detail="' + x[0] + '">' +
-          [['', t('As in the picture')]].concat(x[2], [['*', t('Custom…')]]).map(function (c) {
+          [['', t('As in the picture')]].concat(x[2], x[3] ? [] : [['*', t('Custom…')]]).map(function (c) {
             return '<option value="' + esc(c[0]) + '"' + (c[0] === (own ? '*' : v) ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
           }).join('') + '</select></label>' +
-          '<input type="text" class="sb-line' + (own ? '' : ' hidden') + '" maxlength="120" data-detail-own="' + x[0] + '" aria-label="' + esc(x[1]) + '" value="' + (own ? esc(v) : '') + '"></div>';
+          (x[3] ? '' : '<input type="text" class="sb-line' + (own ? '' : ' hidden') + '" maxlength="120" data-detail-own="' + x[0] + '" aria-label="' + esc(x[1]) + '" value="' + (own ? esc(v) : '') + '">') + '</div>';
       }).join('') +
       '<div class="singer-detail"><label><span>' + esc(t('Anything else')) + '</span><input type="text" class="sb-line" maxlength="120" data-detail-own="more" placeholder="' +
         esc(t('A scar, tattoos, a hat')) + '" value="' + esc(d.more || '') + '"></label></div>' +
@@ -563,7 +573,7 @@
       box.querySelectorAll('[data-detail]').forEach(function (sel) {
         sel.addEventListener('change', function () {
           var own = box.querySelector('[data-detail-own="' + sel.dataset.detail + '"]');
-          own.classList.toggle('hidden', sel.value !== '*');
+          if (own) { own.classList.toggle('hidden', sel.value !== '*'); }
           if (sel.value === '*') { own.focus(); }
           read();
         });
@@ -586,9 +596,10 @@
   }
 
   function keepDetails(spec, d) {
-    var s = A.settings;
+    var s = A.settings, looks = function (x) { return JSON.stringify(Object.assign({}, x, { mood: '' }), DETAILS.map(function (k) { return k[0]; }).concat('more')); };
+    var same = looks(detailsOf(s, spec, A.data.uploads)) === looks(d);      // a mood is not in the pictures drawn of them
     setDetails(s, spec, d);
-    if (spec === (s.ltx_singer || 'cover') && !s.ltx_treatment && (s.ltx_singer_angles || []).length) {      // drawn of them as they were
+    if (!same && spec === (s.ltx_singer || 'cover') && !s.ltx_treatment && (s.ltx_singer_angles || []).length) {      // drawn of them as they were
       s.ltx_singer_angles = ownPhotos(s);
       s.ltx_angles_for = '';
     }
@@ -1714,7 +1725,7 @@
 
   function makeChanges(ps) {
     var changes = picked(ps).map(function (c) {
-      return { index: c.index, camera: c.camera || null, singer: c.singer || null, restore: c.restore || null,
+      return { index: c.index, camera: c.camera || null, singer: c.singer || null, mood: c.mood === undefined ? null : c.mood, restore: c.restore || null,
         prompt: c.restore ? null : typedFor(ps.name, ps.parts[c.index]) || null };
     });
     A.recast = '';
@@ -1759,7 +1770,10 @@
     var pick = function (how) { A.changes[name + ':' + index] = Object.assign({ index: index, v: ps.parts[index].v }, how); again(); };
     // before the video is made there is nothing to make again, so it is changed there and then
     var cast = function (spec) {
-      if (!ps.prepared) { pick({ singer: spec }); return; }
+      if (!ps.prepared) {
+        pick(keepMood(name, index, { singer: spec }));
+        return;
+      }
       if (spec === singerFor(name, ps.parts[index])) { return; }
       A.recast = '';
       redrawShot(name, index, { singer: spec });
@@ -1786,7 +1800,7 @@
     }
     else if (act === 'recast-all') {
       var who = singerFor(name, ps.parts[index]);
-      othersToRecast(ps, index).forEach(function (p) { A.changes[name + ':' + p.index] = { index: p.index, v: p.v, singer: who }; });
+      othersToRecast(ps, index).forEach(function (p) { A.changes[name + ':' + p.index] = keepMood(name, p.index, { index: p.index, v: p.v, singer: who }); });
       again();
     }
     else if (act === 'restore') { pick({ restore: Number(btn.dataset.n) }); }
@@ -1811,6 +1825,25 @@
     }
   }
 
+  function keepMood(name, index, how) {
+    var mood = (A.changes[name + ':' + index] || {}).mood;
+    return mood === undefined ? how : Object.assign(how, { mood: mood });
+  }
+
+  // The mood picked for a shot is the change, as with a singer
+  function shotMood(sel) {
+    var ps = activePartsState(), name = sel.dataset.name, index = Number(sel.dataset.index), key = name + ':' + index, sp = ps && ps.parts[index];
+    if (!sp) { return; }
+    if (ps.prepared) { redrawShot(name, index, { mood: sel.value }); return; }
+    var had = A.changes[key] || {}, c = { index: index, v: sp.v };
+    if (had.singer) { c.singer = had.singer; }
+    if (had.camera === 'singer') { c.camera = had.camera; }
+    if (sel.value !== (sp.mood || '')) { c.mood = sel.value; }
+    if (c.singer || c.camera || c.mood !== undefined) { A.changes[key] = c; } else { delete A.changes[key]; }
+    A.shotsSig = '';
+    repaintFoot();
+  }
+
   // The words a shot is made from, as they are shown to be changed: what happens in it where that is known by itself,
   // or all of it (always, in Full control)
   function wordsOf(sp) { return (!A.more && sp.text) || sp.prompt || ''; }
@@ -1831,6 +1864,7 @@
     }
     if (can) {
       if (sp.camera === 'singer') {
+        if (A.data.shot_mood) { acts += moodSelect(mine && mine.mood !== undefined ? mine.mood : sp.mood, 'data-shot-mood' + ids); }
         acts += act('recast', t('Change the singer'), casting ? 'ghost on' : 'ghost', ' aria-expanded="' + casting + '"');
       }
       if (sp.camera === 'singer') { acts += act('scene', t('Change to a scene')); }
@@ -1860,7 +1894,7 @@
         ? '<p class="art-hint">' + esc(A.data.storyline ? t('Mention the singer in the words to have your singer in this shot.') : t('Write "the singer" in the words to have your singer in this shot.')) + '</p>' : '') +
       (live ? '<p class="art-hint">' + esc(t('You can change this shot when the video is done, or if you stop it.')) + '</p>' : '') +
       (mine ? '<p class="art-hint">' + esc(mine.restore ? t('This shot goes back to the last one.') : mine.singer ? t('This shot will have the new singer.') : mine.camera === 'singer' ? t('This shot will be the singer.')
-        : mine.camera ? t('This shot will be a scene.') : t('This shot will be made again.')) + '</p>' : '') +
+        : mine.camera ? t('This shot will be a scene.') : mine.mood !== undefined ? t('This shot will have the new mood.') : t('This shot will be made again.')) + '</p>' : '') +
       (carried.length && can && !(mine && mine.restore) ? '<p class="art-hint">' + esc(tn(carried.length, 'The next shot carries on from this one, so it changes too.', 'The next {n} shots carry on from this one, so they change too.')) + '</p>' : '') +
     '</div>';
   }
@@ -2057,6 +2091,9 @@
         A.autoPlayNext = p.has_clip;
         A.shotsSig = '';
         repaintFoot();
+      });
+      dock.addEventListener('change', function (e) {
+        if (e.target.matches('[data-shot-mood]')) { shotMood(e.target); }
       });
       dock.addEventListener('pointerover', function (e) {
         if (e.pointerType !== 'touch') { overPicture(e.target.closest('[data-shot-idx], ' + SINGER_PIC)); }
@@ -2499,7 +2536,7 @@
       .catch(function () { return false; });
   }
 
-  window.SingerDetails = { html: detailsHtml, wire: wireDetails, of: detailsOf, set: setDetails, look: lookAtSinger };
+  window.SingerDetails = { mood: moodSelect, html: detailsHtml, wire: wireDetails, of: detailsOf, set: setDetails, look: lookAtSinger };
 
   window.ArtAnimate = {
     renderTab: renderTab,

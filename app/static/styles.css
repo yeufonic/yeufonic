@@ -12768,6 +12768,8 @@ button.anim-video-name:hover::before, .anim-video.playing button.anim-video-name
 .singer-detail select, .singer-detail input.sb-line { width: 100%; min-width: 0; margin: 0; padding: 5px 8px; font-size: 12.5px; }
 .singer-detail > .sb-line { grid-column: 2; }
 .singer-details .anim-story-row { margin-top: 8px; }
+.shot-mood { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.shot-mood select { width: auto; margin: 0; padding: 4px 8px; font-size: 12px; }
 .anim-foot-row.one { grid-template-columns: 1fr; }
 .take-move.lit-video, .take-move.lit-video:hover { color: var(--accent-a); }
 
