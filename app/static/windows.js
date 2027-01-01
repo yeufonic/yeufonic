@@ -1513,6 +1513,12 @@
   }
 
   window.addEventListener('keydown', function (ev) {
+    // The piano roll's keyboard, while it is on, has the letters first.
+    if (window.PianoRoll && window.PianoRoll.pressKey && !isTextInputTarget(ev.target) && window.PianoRoll.pressKey(ev)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
     if (!ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.repeat && !isTextInputTarget(ev.target)) {
       var k = (ev.key || '').toLowerCase();
       var curTop = topmostVisibleWindow();

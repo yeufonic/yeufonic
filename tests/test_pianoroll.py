@@ -2574,3 +2574,41 @@ def test_sections_and_chords_are_named_added_and_taken_away_by_typing():
     gone = _roll("PianoRoll.nameSection(2, 'chorus'); PianoRoll.nameSection(2, '');", CHORDED)
     assert [line for line in gone["abc"].splitlines() if line.startswith("%")] == ["% verse"]
     assert gone["vocal"] == got["vocal"]
+
+
+def _recorded(presses: str, snap: int = 1, voice: str = "Vocal") -> dict:
+    """What a recording from bar 2 leaves, `presses` being [pitch, from tick, to tick] as they were played."""
+    return _roll(f"""
+    PianoRoll.snapTicks = {snap};
+    let now = 0;
+    PianoRoll._tickNow = () => now;
+    PianoRoll.recording = {{ voice: {json.dumps(voice)}, from: 16, notes: [], begunAt: {{}} }};
+    {presses}.flatMap(([p, a, b]) => [[a, 1, p], [b, 0, p]]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).forEach(([t, down, p]) => {{
+      now = t; if (down) {{ PianoRoll.noteOn(p); }} else {{ PianoRoll.noteOff(p); }} }});
+    PianoRoll.finishRecording();""", CHORDED)
+
+
+def test_what_is_played_while_recording_goes_to_the_nearest_step_in_place_of_what_was_there():
+    got = _recorded("[[60, 16.3, 19.8], [62, 20.4, 23.7], [64, 24.2, 33.1]]")
+    assert [n[:3] for n in got["vocal"]] == [[0, 72, 8], [8, 74, 8], [16, 60, 4], [20, 62, 4], [24, 64, 8], [32, 77, 16], [48, 79, 8], [56, 81, 8], [64, 72, 16], [80, 74, 16]]
+    assert len(got["ins"]) == 6 and got["chords"] == [[0, "C"], [8, "Am"], [32, "F"], [48, "G"], [56, "G7"]] and got["selected"] == 3 and got["unique"]
+    assert score.problems(got["abc"]) == []
+    coarse = _recorded("[[60, 16.9, 18.2], [62, 21.1, 21.4]]", snap=4, voice="Ins")
+    assert [n[:3] for n in coarse["ins"]][:4] == [[0, 60, 16], [16, 60, 4], [20, 62, 4], [32, 64, 16]] and len(coarse["vocal"]) == 8
+
+
+def test_a_recording_forgives_early_held_and_repeated_notes():
+    early = _recorded("[[60, 13.5, 18], [62, 5, 9]]")                        # begun in the count-in; and one only tried out in it
+    assert [n[:3] for n in early["vocal"] if n[0] >= 16][0] == [16, 60, 2]
+    assert 62 not in [n[1] for n in early["vocal"]]
+    held = _recorded("[[60, 16, 23], [62, 20, 28]]")                         # held into the next: it ends there
+    assert [n[:3] for n in held["vocal"] if 16 <= n[0] < 32] == [[16, 60, 4], [20, 62, 8]]
+    chord = _recorded("[[64, 16.6, 20.1], [60, 16.4, 22], [67, 16.45, 19], [60, 23, 23.1]]", voice="Ins")      # fingers never quite together
+    assert sorted(n[:3] for n in chord["ins"] if 16 <= n[0] < 32) == [[16, 60, 6], [16, 64, 4], [16, 67, 3], [23, 60, 1]]
+    assert score.problems(chord["abc"]) == []
+    over = _recorded("[[60, 24, 33.6]]")                                     # let go late: the next bar keeps its note
+    assert [n[:3] for n in over["vocal"] if 16 <= n[0] < 48] == [[16, 76, 16], [24, 60, 8], [32, 77, 16]]
+    through = _recorded("[[60, 24, 44]]")                                    # held right through it: it goes
+    assert [n[:3] for n in through["vocal"] if 24 <= n[0] < 48] == [[24, 60, 20]]
+    nothing = _recorded("[]")
+    assert nothing["vocal"] == _roll("", CHORDED)["vocal"]

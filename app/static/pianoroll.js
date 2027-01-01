@@ -365,6 +365,8 @@
           var idx = activeOscillators.indexOf(src);
           if (idx !== -1) { activeOscillators.splice(idx, 1); }
         };
+        src._level = gain.gain;
+        src._from = now;
         return src;
       } catch (err) {}
     }
@@ -397,8 +399,31 @@
       var idx = activeOscillators.indexOf(osc);
       if (idx !== -1) { activeOscillators.splice(idx, 1); }
     };
+    osc._level = gain.gain;
+    osc._from = now;
     return osc;
   }
+
+  /* Lets a tone go: it dies away at once, though a short press is still heard. */
+  function endTone(tone) {
+    var ctx = tone && getAudioContext();
+    if (!ctx) { return; }
+    var at = Math.max(ctx.currentTime, tone._from + 0.15);
+    try {
+      if (tone._level.cancelAndHoldAtTime) { tone._level.cancelAndHoldAtTime(at); }
+      else { tone._level.cancelScheduledValues(at); tone._level.setValueAtTime(Math.max(0.0001, tone._level.value), at); }
+      tone._level.exponentialRampToValueAtTime(0.0001, at + 0.12);
+      tone.stop(at + 0.14);
+    } catch (err) { /* it has ended already */ }
+  }
+
+  /* The computer keyboard as a piano, in semitones from its C.  By where a key sits and not by its letter, so it has the
+     same shape on every keyboard. */
+  var KEY_NOTES = {
+    KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11,
+    KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16, Quote: 17
+  };
+  var keyLetters = null;       // what this keyboard prints on them, where the browser can say
 
   function playClick(isDownbeat, startTime) {
     var ctx = getAudioContext();
@@ -1391,6 +1416,11 @@
     hidden: {},
     muted: {},
     selectedChords: [],       // the ticks the selected chords start at
+    keyboardOn: false,
+    keyboardBase: 60,         // the C the computer keyboard starts from
+    heldKeys: {},             // the pitch each key held down is playing
+    sounding: {},             // the notes being played by hand: their tone, and the tick they began on
+    recording: null,          // {voice, from, notes, begunAt} while Record is on
     snapTicks: 1, // 1 = 1/16, 2 = 1/8, 4 = 1/4
     tickWidth: TICK_WIDTH,
     rowHeight: ROW_HEIGHT,
@@ -1458,6 +1488,29 @@
       }
 
       this.paintLayers();
+
+      // Record beside Play, and the computer keyboard beside the sound it plays with
+      var play = document.getElementById('roll-play'), sound = document.querySelector('.roll-sound');
+      if (play && !document.getElementById('roll-record')) {
+        var record = document.createElement('button');
+        record.id = 'roll-record';
+        record.className = 'ghost compact';
+        record.addEventListener('click', function () { self.toggleRecord(); record.blur(); });
+        play.parentNode.insertBefore(record, play.nextSibling);
+      }
+      if (sound && !document.getElementById('roll-keyboard')) {
+        var keys = document.createElement('button');
+        keys.id = 'roll-keyboard';
+        keys.className = 'ghost compact';
+        keys.textContent = t('Keyboard');
+        keys.addEventListener('click', function () { self.toggleKeyboard(); keys.blur(); });
+        sound.appendChild(keys);
+        // A list just chosen from would take the next letters for itself.
+        sound.parentNode.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') { e.target.blur(); } });
+        window.addEventListener('keyup', function (e) { self.releaseKey(e.code); }, true);
+        window.addEventListener('blur', function () { self.releaseAll(); });
+      }
+      this.paintHands();
 
       // Update zoom button tooltips
       var zOut = document.getElementById('roll-zoom-out');
@@ -1745,6 +1798,7 @@
         });
       }
       this.updateCopyVisual();
+      this.paintHands();
     },
 
     setLayer: function (name) {
@@ -1873,7 +1927,7 @@
         });
       }).then(function () {
         soundState[inst] = 'here';
-        if (self.model && currentInstrument === inst) { preloadSamplesForNotes(getAllModelPitches(self.model), inst); }
+        if (self.model && currentInstrument === inst) { preloadSamplesForNotes(getAllModelPitches(self.model), inst); self.loadKeyboard(); }
       }).catch(function () {
         soundState[inst] = 'failed';
       }).then(function () { self.paintSounds(); });
@@ -1899,6 +1953,7 @@
     },
 
     loadAbc: function (abcText) {
+      if (this.recording) { this.recording.notes = []; this.stop(); }      // an Undo while recording: what was played belongs to another score
       this.model = parseAbc(abcText);
       if (this.model && currentInstrument !== 'synth') {
         preloadSamplesForNotes(getAllModelPitches(this.model), currentInstrument);
@@ -1938,6 +1993,7 @@
       this.layer = 'All';
       this.hidden = {};
       this.muted = {};
+      if (this.keyboardOn) { this.toggleKeyboard(false); }
       this.loadAbc(abcText);
       var voices = (this.model && this.model.voices) || [];
       this.setVoice(voices.length && voices.indexOf('Vocal') === -1 ? voices[0] : 'Vocal', false);
@@ -2052,14 +2108,202 @@
       // Key click to audition note
       var keyNodes = keysEl.querySelectorAll('.roll-key');
       Array.prototype.forEach.call(keyNodes, function (node) {
-        node.addEventListener('pointerdown', function () {
-          var pitch = parseInt(node.dataset.pitch, 10);
-          node.classList.add('pressed');
-          playTone(pitch, 0.35, self.currentVoice);
-        });
-        node.addEventListener('pointerup', function () { node.classList.remove('pressed'); });
-        node.addEventListener('pointerleave', function () { node.classList.remove('pressed'); });
+        var pitch = parseInt(node.dataset.pitch, 10);
+        node.addEventListener('pointerdown', function () { self.noteOn(pitch); });
+        node.addEventListener('pointerup', function () { self.noteOff(pitch); });
+        node.addEventListener('pointerleave', function () { self.noteOff(pitch); });
       });
+      this.paintLetters();
+    },
+
+    /* ------------------------------------------------ Playing by hand */
+    /* A note played by hand, on the piano at the left or the computer keyboard: it sounds until it is let go, and while
+       Record is on it goes into the score. */
+    noteOn: function (pitch) {
+      if (this.sounding[pitch] || pitch < MIN_PITCH || pitch > MAX_PITCH) { return; }
+      if (this.recording && !this.recording.waiting) { this.recording.begun = true; }
+      this.sounding[pitch] = { tone: playTone(pitch, 8, this.currentVoice), from: this.recording && this._tickNow ? this._tickNow() : null };
+      this.pressPiano(pitch, true);
+    },
+
+    noteOff: function (pitch) {
+      var note = this.sounding[pitch];
+      if (!note) { return; }
+      delete this.sounding[pitch];
+      endTone(note.tone);
+      this.pressPiano(pitch, false);
+      if (this.recording && this._tickNow && note.from !== null) { this.writeDown(pitch, note.from, this._tickNow()); }
+    },
+
+    pressPiano: function (pitch, down) {
+      var key = typeof document === 'undefined' ? null : document.querySelector('#roll-keys [data-pitch="' + pitch + '"]');
+      if (key) { key.classList.toggle('pressed', down); }
+    },
+
+    releaseKey: function (code) {
+      if (this.heldKeys[code] === undefined) { return; }
+      var pitch = this.heldKeys[code];
+      delete this.heldKeys[code];
+      this.noteOff(pitch);
+    },
+
+    releaseAll: function () {
+      this.heldKeys = {};
+      Object.keys(this.sounding).forEach(function (pitch) { this.noteOff(Number(pitch)); }, this);
+    },
+
+    /* Every key pressed in the app comes here before any other use of it (windows.js).  True when it was the piano's: with
+       the keyboard on, that is every letter, so a slip between notes opens nothing. */
+    pressKey: function (e) {
+      if (!this.keyboardOn || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !this.inFront()) { return false; }
+      if (e.code === 'KeyZ' || e.code === 'KeyX') {
+        if (!e.repeat) { this.moveKeyboard(e.code === 'KeyZ' ? -12 : 12); }
+        return true;
+      }
+      if (KEY_NOTES[e.code] === undefined) { return /^Key[A-Z]$/.test(e.code); }
+      if (!e.repeat && this.heldKeys[e.code] === undefined) {
+        this.heldKeys[e.code] = this.keyboardBase + KEY_NOTES[e.code];
+        this.noteOn(this.heldKeys[e.code]);
+      }
+      return true;
+    },
+
+    inFront: function () {
+      var view = document.getElementById('view-roll');
+      return Boolean(view && view.offsetParent) && (!window.WindowManager || window.WindowManager.topmost() === 'score-modal');
+    },
+
+    toggleKeyboard: function (on) {
+      var self = this;
+      this.keyboardOn = on === undefined ? !this.keyboardOn : on;
+      this.releaseAll();
+      if (this.keyboardOn) {
+        // From the C that puts the letters nearest the middle of what is on screen.
+        var scroll = document.getElementById('roll-grid-scroll');
+        var middle = MAX_PITCH - (scroll.scrollTop + scroll.clientHeight / 2) / this.rowHeight;
+        this.keyboardBase = Math.max(MIN_PITCH, Math.min(MAX_PITCH - 17, 12 * Math.round((middle - 8) / 12)));
+        if (!keyLetters && navigator.keyboard && navigator.keyboard.getLayoutMap) {
+          navigator.keyboard.getLayoutMap().then(function (map) { keyLetters = map; self.paintLetters(); }, function () { /* the usual letters do */ });
+        }
+      }
+      this.moveKeyboard(0);
+      this.paintHands();
+    },
+
+    /* Up or down by an octave, kept on the piano and in view. */
+    moveKeyboard: function (by) {
+      var base = this.keyboardBase + by;
+      if (base >= MIN_PITCH && base + 17 <= MAX_PITCH) { this.keyboardBase = base; }
+      this.paintLetters();
+      this.loadKeyboard();
+      var scroll = document.getElementById('roll-grid-scroll');
+      if (!this.keyboardOn || !scroll) { return; }
+      var top = (MAX_PITCH - this.keyboardBase - 17) * this.rowHeight, bottom = top + 18 * this.rowHeight;
+      // In a window too short for them all, the lowest are the ones kept in view.
+      if (bottom > scroll.scrollTop + scroll.clientHeight || bottom - top > scroll.clientHeight) { scroll.scrollTop = bottom - scroll.clientHeight; }
+      else if (top < scroll.scrollTop) { scroll.scrollTop = top; }
+    },
+
+    /* The sounds under the letters, ready before the first is pressed. */
+    loadKeyboard: function () {
+      if (!this.keyboardOn) { return; }
+      var base = this.keyboardBase;
+      preloadSamplesForNotes(Object.keys(KEY_NOTES).map(function (code) { return base + KEY_NOTES[code]; }), currentInstrument);
+    },
+
+    paintLetters: function () {
+      var piano = typeof document === 'undefined' ? null : document.getElementById('roll-keys');
+      if (!piano) { return; }
+      Array.prototype.forEach.call(piano.querySelectorAll('.key-letter'), function (old) { old.remove(); });
+      if (!this.keyboardOn) { return; }
+      Object.keys(KEY_NOTES).forEach(function (code) {
+        var key = piano.querySelector('[data-pitch="' + (this.keyboardBase + KEY_NOTES[code]) + '"]');
+        if (!key) { return; }
+        var letter = document.createElement('span');
+        letter.className = 'key-letter';
+        letter.textContent = ((keyLetters && keyLetters.get(code)) || { Semicolon: ';', Quote: "'" }[code] || code.slice(3)).toUpperCase();
+        key.appendChild(letter);
+      }, this);
+    },
+
+    paintHands: function () {
+      if (typeof document === 'undefined') { return; }
+      var record = document.getElementById('roll-record'), keys = document.getElementById('roll-keyboard');
+      if (keys) {
+        keys.classList.toggle('active', this.keyboardOn);
+        keys.title = this.keyboardOn
+          ? t('The computer keyboard plays notes: the letters are on the piano, and Z and X go down and up an octave. Press for its shortcuts back')
+          : t('Play notes on the computer keyboard');
+      }
+      if (record) {
+        record.classList.toggle('active', Boolean(this.recording));
+        record.textContent = this.recording && this.recording.waiting ? t('● Count-in') : t('● Record');
+        record.disabled = this.layer === 'Chords';
+        record.title = this.recording ? t('Stop, and keep what was played') : record.disabled ? t('Chords are added by name: choose another layer to record')
+          : t('Record what you play from the playhead on, after a bar of clicks, in place of what its layer has there');
+      }
+    },
+
+    /* ------------------------------------------------ Record */
+    /* After a bar of clicks the song plays from the playhead, and what is played by hand is written into the layer new notes
+       go in.  Stopping, by any button, keeps it. */
+    toggleRecord: function () {
+      if (this.recording) { this.stop(); return; }
+      if (!this.model || this.layer === 'Chords') { return; }
+      if (!this.keyboardOn) { this.toggleKeyboard(true); }
+      this.hidden[this.currentVoice] = false;
+      this.play({ voice: this.currentVoice, from: this.playheadTick, notes: [], begunAt: {}, waiting: true });
+      this.paintLayers();
+      this.paintHands();
+    },
+
+    /* One note of a recording, moved to the nearest step of Snap.  One begun before the count-in ended is on the first. */
+    writeDown: function (pitch, from, to) {
+      var snap = this.snapTicks || 1, take = this.recording;
+      if (to <= take.from - snap) { return; }
+      // Fingers never land quite together: notes begun within a twentieth of a second of each other are one chord.
+      var together = 0.05 * (this.model.bpm || 120) / 60 * Math.max(1, Math.round((this.model.unitLength || 16) / 4));
+      var chord = take.notes.filter(function (n) { return Math.abs(take.begunAt[n.id] - from) <= together; })[0];
+      var start = chord ? chord.startTick : Math.max(take.from, Math.round(from / snap) * snap);
+      var end = Math.max(start + snap, Math.round(to / snap) * snap);
+      if (take.notes.some(function (n) { return n.pitch === pitch && n.startTick === start; })) { return; }
+      var id = this.model.notes.reduce(function (top, n) { return Math.max(top, n.id); }, 0) + 1;
+      var note = { id: id, voice: take.voice, pitch: pitch, startTick: start, durationTicks: end - start, lyric: '' };
+      take.begunAt[id] = from;
+      take.notes.push(note);
+      this.model.notes.push(note);
+      this.renderNotes();
+    },
+
+    /* What was played takes the place of what its layer had from the first note of it to the last, as Paste does, and a note
+       held into the next ends there, as the score has it.  One edit, so one Undo. */
+    finishRecording: function () {
+      this.releaseAll();
+      var take = this.recording;
+      this.recording = null;
+      this._tickNow = null;
+      if (take && take.notes.length) {
+        var from = Math.min.apply(null, take.notes.map(function (n) { return n.startTick; }));
+        var last = Math.max.apply(null, take.notes.map(function (n) { return n.startTick; }));
+        var to = Math.max.apply(null, take.notes.map(function (n) { return n.startTick + n.durationTicks; }));
+        // The last key let go a touch late does not cost the note that follows it.
+        var touch = Math.max(1, Math.round((this.model.unitLength || 16) / 8));
+        this.model.notes.forEach(function (n) {
+          if (n.voice === take.voice && take.notes.indexOf(n) === -1 && n.startTick > last && n.startTick >= to - touch) { to = Math.min(to, n.startTick); }
+        });
+        this.model.notes = this.model.notes.filter(function (n) {
+          return n.voice !== take.voice || take.notes.indexOf(n) !== -1 || n.startTick < from || n.startTick >= to;
+        });
+        take.notes.forEach(function (n) {
+          var next = Math.min.apply(null, take.notes.map(function (x) { return x.startTick; }).filter(function (tick) { return tick > n.startTick; }));
+          n.durationTicks = Math.min(n.durationTicks, Math.min(next, to) - n.startTick);
+        });
+        this.selectedChords = [];
+        this.selectedNoteIds = take.notes.map(function (n) { return n.id; });
+        this.selectedNoteId = this.selectedNoteIds[0];
+        this.commitEdit();
+      }
+      this.paintHands();
     },
 
     renderTimeline: function () {
@@ -2265,6 +2509,7 @@
       for (var c = 0; c < this.model.chords.length; c++) {
         if (this.model.chords[c].barIndex > maxBar) { maxBar = this.model.chords[c].barIndex; }
       }
+      if (this.recording) { maxBar = Math.max(maxBar, tickToBarInfo(this.model, this.playheadTick).bar); }
       // Round up to full bar + 2 extra empty bars for breathing room
       return barStartTick(this.model, maxBar + 3);
     },
@@ -3339,9 +3584,10 @@
       }
     },
 
-    play: function () {
+    play: function (recording) {
       if (!this.model) { return; }
       this.stop();
+      this.recording = recording || null;
       if (typeof window !== 'undefined' && window.studioAudio) { window.studioAudio.takeOver(); }   // one thing plays at a time
 
       var ctx = getAudioContext();
@@ -3365,11 +3611,8 @@
         }
         if (missingPitches.length > 0) {
           if (playBtn) { playBtn.textContent = t('⏳ Loading...'); }
-          preloadSamplesForNotes(missingPitches, currentInstrument).then(function () {
-            self._startPlayback(ctx);
-          }).catch(function () {
-            self._startPlayback(ctx);
-          });
+          var ready = function () { if (self.recording === (recording || null)) { self._startPlayback(ctx); } };      // unless Record was pressed again
+          preloadSamplesForNotes(missingPitches, currentInstrument).then(ready, ready);
           return;
         }
       }
@@ -3545,7 +3788,9 @@
       var bpm = this.model.bpm || 120;
       var ticksPerBeat = Math.max(1, Math.round(unitLength / 4));
       var secondsPerTick = (60 / bpm) / ticksPerBeat;
-      var totalTicks = this.getTotalTicks();
+      var recording = this.recording;
+      var drawnTicks = this.getTotalTicks();
+      var totalTicks = recording ? Infinity : drawnTicks;      // a recording goes on until it is stopped
 
       if (this.playheadTick >= totalTicks) {
         this.playheadTick = 0;
@@ -3562,8 +3807,10 @@
 
       var self = this;
       var startTick = this.playheadTick;
-      var startTime = performance.now();
-      var baseAudioTime = (ctx ? ctx.currentTime : 0) + 0.05;
+      // A recording waits for a bar of clicks
+      var countIn = recording ? barLengthAt(this.model, tickToBarInfo(this.model, startTick).bar) * secondsPerTick : 0;
+      var startTime = performance.now() + countIn * 1000;
+      var baseAudioTime = (ctx ? ctx.currentTime : 0) + 0.05 + countIn;
 
       var along = this._alongFor(ctx);
       if (along && along.pending) { this._waitingForAlong = true; return; }   // starts again once it is known
@@ -3601,7 +3848,8 @@
         if (!ctx || !self.model || !self.model.notes) { return; }
         for (var i = 0; i < self.model.notes.length; i++) {
           var note = self.model.notes[i];
-          if (note.startTick >= fromTick && note.startTick < toTick && !self.muted[note.voice]) {
+          var giveWay = recording && recording.begun && note.voice === recording.voice;     // to what is being played in their place
+          if (note.startTick >= fromTick && note.startTick < toTick && !self.muted[note.voice] && !giveWay) {
             var noteOffsetSec = offsetOf(note.startTick);
             var targetAudioTime = baseAudioTime + noteOffsetSec;
             if (targetAudioTime < ctx.currentTime) {
@@ -3679,6 +3927,21 @@
         }
       }
 
+      if (recording && ctx) {
+        var beats = Math.max(1, barMeterAt(this.model, tickToBarInfo(this.model, startTick).bar).num || 4);
+        for (var beat = 0; beat < beats; beat++) { playClick(beat === 0, baseAudioTime - countIn + beat * countIn / beats); }
+      }
+      // Where in the song a note played this moment belongs: by the clock the sound keeps, less the time it takes to reach
+      // the ear, since a player plays to what is heard.
+      var late = ctx ? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) : 0;
+      if (recording) {
+        this._tickNow = function () {
+          if (alongAudio && !alongAudio.paused) { return audioToTick(alongAudio.currentTime); }
+          var played = ctx ? ctx.currentTime - late - baseAudioTime : (performance.now() - startTime) / 1000;
+          return startTick + (alongAudio ? Math.min(0, played) : played) / secondsPerTick;
+        };
+      }
+
       function begin() {
       if (playToken !== self._playToken || !self.isPlaying) { return; }
       if (alongAudio && !alongAudio.paused) {
@@ -3717,7 +3980,10 @@
           scheduledUpToTick = lookaheadTick;
         }
 
+        currentTick = Math.max(startTick, currentTick);      // it waits through the count-in
         self.playheadTick = Math.floor(currentTick);
+        if (recording && recording.waiting && performance.now() >= startTime) { recording.waiting = false; self.paintHands(); }
+        if (recording && currentTick + ticksPerBar > drawnTicks) { drawnTicks = self.getTotalTicks(); self.renderAll(); }
         self.updatePlayhead(currentTick);
         self.playTimer = requestAnimationFrame(tickLoop);
       }
@@ -3734,8 +4000,11 @@
           var started = alongAudio.play();
           if (started && started.then) { started.then(begin, begin); } else { begin(); }
         };
-        if (alongAudio.readyState >= 1) { go(); }
-        else { alongAudio.addEventListener('loadedmetadata', go, { once: true }); alongAudio.load(); }
+        var ready = function () {
+          if (alongAudio.readyState >= 1) { go(); }
+          else { alongAudio.addEventListener('loadedmetadata', go, { once: true }); alongAudio.load(); }
+        };
+        if (countIn) { setTimeout(ready, countIn * 1000); } else { ready(); }
       } else {
         begin();
       }
@@ -3771,6 +4040,7 @@
     },
 
     stop: function () {
+      if (this.recording) { this.finishRecording(); }
       this._waitingForAlong = false;
       this._playToken = (this._playToken || 0) + 1;
       if (this._alongAudio && !this._alongAudio.paused) { this._alongAudio.pause(); }

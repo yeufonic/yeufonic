@@ -1875,6 +1875,7 @@ label .lora-value:disabled { opacity: 0.6; }
   text-align: center;
 }
 #roll-metronome.active,
+#roll-keyboard.active,
 #roll-chords.active,
 #roll-split.active,
 #roll-follow.active,
@@ -2273,6 +2274,16 @@ input.roll-type {
   background: rgb(var(--accent-a-rgb) / 0.5) !important;
   color: #fff !important;
 }
+/* The letter that plays it, while the computer keyboard is on */
+.roll-key .key-letter {
+  position: absolute;
+  left: 7px;
+  font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #6d28d9;
+}
+.roll-key.black .key-letter { color: #c4b5fd; }
+.roll-key.pressed .key-letter { color: #fff; }
+#roll-record.active { color: #fff; background: #be123c; border-color: #be123c; }
 .roll-key .key-label {
   font-size: 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

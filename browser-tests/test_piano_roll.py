@@ -242,6 +242,10 @@ def rolled(page, app_server, recording):
 def sung(page, app_server):
     """The cover made of it: its notes and its chords."""
     page.click("#score-close")
+    return sung_from_here(page, app_server)
+
+
+def sung_from_here(page, app_server):
     page.fill("#style", "acoustic folk, warm vocal")
     page.fill("#lyrics", "[Verse]\nLanterns over water")
     before = take_ids(page)
@@ -507,3 +511,113 @@ def test_match_lyrics_with_no_words_opens_the_window_they_are_typed_in(page, app
     assert page.locator("#view-roll").is_visible() and not page.locator("#lyrics-big").is_visible()
     page.evaluate("() => PianoRoll.matchSongLyrics()")
     assert page.evaluate("() => PianoRoll.model.notes.filter(n => n.lyric).length") >= 5
+
+
+def test_notes_are_played_on_the_computer_keyboard_while_it_is_on(page, app_server, recording):
+    listen(page)
+    rolled(page, app_server, recording)
+    score, keys = page.evaluate(NOTES), page.keyboard
+    down = lambda: page.evaluate("() => [...document.querySelectorAll('.roll-key.pressed')].map(k => Number(k.dataset.pitch)).sort((a, b) => a - b)")
+    letters = lambda: page.evaluate("() => [...document.querySelectorAll('.key-letter')].map(k => k.textContent).reverse().join('')")
+    keys.press("v")
+    assert "draws" in page.locator(".roll-layer-ins").get_attribute("class")              # off: V is the roll's own
+    keys.press("v")
+
+    page.click("#roll-keyboard")
+    assert letters() == "AWSEDFTGYHUJKOLP;'"
+    base = page.evaluate("() => PianoRoll.keyboardBase")
+    page.wait_for_function("""() => { const seen = document.getElementById('roll-grid-scroll').getBoundingClientRect();
+        return [...document.querySelectorAll('.key-letter')].every(k => { const r = k.getBoundingClientRect(); return r.top >= seen.top - 2 && r.bottom <= seen.bottom + 2; }); }""")
+    assert base % 12 == 0
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"], "height": 700})                        # too short for them all: the lowest is there
+    page.click("#roll-keyboard")
+    page.click("#roll-keyboard")
+    page.wait_for_function("""() => { const seen = document.getElementById('roll-grid-scroll').getBoundingClientRect();
+        const r = document.querySelector(`[data-pitch="${PianoRoll.keyboardBase}"] .key-letter`).getBoundingClientRect(); return r.top >= seen.top && r.bottom <= seen.bottom; }""")
+    page.set_viewport_size(size)
+    page.evaluate("base => { PianoRoll.keyboardBase = base; PianoRoll.moveKeyboard(0); }", base)
+    page.evaluate("() => { window.sounded = { tones: 0, samples: 0 }; }")
+    keys.down("a")
+    keys.down("d")
+    keys.down("g")
+    keys.down("g")                                                # a key held down repeats: still one note
+    assert down() == [base, base + 4, base + 7] and page.evaluate("() => sounded.tones + sounded.samples") == 3
+    for key in "adg":
+        keys.up(key)
+    assert down() == []
+    keys.press("z")
+    keys.down("w")
+    assert down() == [base - 11]
+    keys.press("x")                                               # an octave up with one held: that one is let go as itself
+    keys.up("w")
+    assert down() == [] and page.evaluate("() => PianoRoll.keyboardBase") == base
+    for key in ("v", "l", "h", "m", "r", "n"):                    # no other letter does what it does elsewhere
+        keys.press(key)
+    assert "draws" in page.locator(".roll-layer-vocal").get_attribute("class")
+    assert page.locator(".modal:visible").count() == 2 and page.evaluate("() => PianoRoll.chordsEnabled && PianoRoll.metronomeEnabled")
+    page.select_option("#roll-sound-val", "violin")               # nor does a list just chosen from take them
+    keys.down("a")
+    assert down() == [base]
+    keys.up("a")
+    page.mouse.click(*along_the_top(page, "#roll-chords-track", 17), button="right")       # typing is still typing
+    keys.type("Dm")
+    assert page.locator(".roll-type").input_value() == "Dm"
+    keys.press("Escape")
+    assert page.evaluate(NOTES) == score
+    page.click("#roll-keyboard")
+    assert letters() == ""
+    keys.press("v")
+    assert "draws" in page.locator(".roll-layer-ins").get_attribute("class")
+
+
+def test_what_is_played_while_recording_is_sung(page, app_server, recording):
+    rolled(page, app_server, recording)
+    before = page.evaluate(NOTES)
+    reach = lambda tick: page.wait_for_function("tick => PianoRoll._tickNow && PianoRoll._tickNow() >= tick", arg=tick, polling=10)
+    page.evaluate("() => PianoRoll.seekTick(64)")                 # past the end
+    page.click("#roll-record")
+    assert page.locator("#roll-record").inner_text() == "● Count-in" and "active" in page.locator("#roll-keyboard").get_attribute("class")
+    base = page.evaluate("() => PianoRoll.keyboardBase")
+    for key, tick in (("a", 64), ("d", 72), ("g", 80)):
+        reach(tick)
+        page.keyboard.down(key)
+        reach(tick + 5)
+        page.keyboard.up(key)
+    assert page.locator("#roll-record").inner_text() == "● Record"
+    reach(112)                                                    # on past where the grid ended
+    assert page.evaluate("() => PianoRoll.isPlaying")
+    page.keyboard.press("Space")
+    after = page.evaluate("() => PianoRoll.model.notes.map(n => [n.id, n.voice, n.pitch, n.startTick, n.durationTicks])")
+    played = sorted(after[len(before):], key=lambda n: n[3])
+    assert [n[:4] for n in after[:len(before)]] == before and [n[1:3] for n in played] == [["Vocal", base], ["Vocal", base + 4], ["Vocal", base + 7]]
+    assert all(abs(n[3] - at) <= 2 and 3 <= n[4] <= 8 for n, at in zip(played, (64, 72, 80))), played
+    assert page.locator(".roll-note.selected").count() == 3 and not page.evaluate("() => PianoRoll.isPlaying || PianoRoll.recording")
+
+    page.keyboard.press("Control+z")                              # one Undo takes the whole of it back, and Redo brings it
+    assert len(page.evaluate(NOTES)) == len(before)
+    page.keyboard.press("Control+y")
+    notes, chords = sung(page, app_server)
+    assert sorted(n[3] for n in notes if n[1] == "Vocal")[-3:] == [n[3] for n in played] and chords == AS_WRITTEN
+
+
+def test_record_called_off_changes_nothing_and_closing_keeps_what_was_played(page, app_server, recording):
+    rolled(page, app_server, recording)
+    before = page.evaluate(NOTES)
+    page.click("#roll-record")
+    page.click("#roll-record")                                    # again in the count-in
+    page.wait_for_timeout(400)
+    assert not page.evaluate("() => PianoRoll.isPlaying || PianoRoll.recording") and page.evaluate(NOTES) == before
+    assert page.locator("#roll-undo-btn").is_disabled()
+    page.click("#roll-voice-chords")
+    assert page.locator("#roll-record").is_disabled()             # chords are added by name
+    page.click("#roll-voice-ins")
+    page.click("#roll-record")
+    page.wait_for_function("() => PianoRoll._tickNow && PianoRoll._tickNow() >= 0", polling=10)
+    page.keyboard.down("a")
+    page.wait_for_timeout(300)
+    page.click("#score-close")                                    # with the key still down
+    base = page.evaluate("() => PianoRoll.keyboardBase")
+    notes, chords = sung_from_here(page, app_server)
+    assert [n[2] for n in notes if n[1] == "Ins"][0] == base and [n for n in notes if n[1] == "Vocal"] == [n for n in before if n[1] == "Vocal"]
+    assert chords == AS_WRITTEN
