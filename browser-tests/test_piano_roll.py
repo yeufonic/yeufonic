@@ -126,6 +126,51 @@ def test_one_click_after_another_draws_a_note_each_as_long_as_the_last_was_made(
     assert page.evaluate("() => [PianoRoll.model.notes.length, PianoRoll.selectedNoteIds.length]") == [many, 0]
 
 
+@pytest.mark.parametrize("key", ["Control", "Meta"])
+def test_every_editing_key_does_what_it_says(page, app_server, recording, key):
+    """With Ctrl, and with Cmd as on a Mac."""
+    rolled(page, app_server, recording)
+    sung = "() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').map(n => [n.startTick, n.pitch]).sort((a, b) => a[0] - b[0])"
+    picked = "() => PianoRoll.selectedNoteIds.length"
+    was = page.evaluate(sung)
+    assert was == [[0, 72], [8, 74], [16, 76], [32, 77], [48, 79], [56, 81]]
+    press = page.keyboard.press
+    page.click("#roll-voice-vocal")
+    press(f"{key}+a")
+    assert page.evaluate(picked) == 6
+    press("Escape")
+    assert page.evaluate(picked) == 0
+    page.evaluate("() => PianoRoll.seekTick(32)")
+    press(f"{key}+Shift+a")                                       # from the playhead on
+    assert page.evaluate(picked) == 3
+    press("Escape")
+    press("Alt+a")
+    assert page.evaluate(picked) == 3
+    press(f"{key}+x")
+    assert page.evaluate(sung) == was[:3]
+    press(f"{key}+v")                                             # back where it came from, at the playhead
+    assert page.evaluate(sung) == was
+    press(f"{key}+z")
+    press(f"{key}+z")
+    assert page.evaluate(sung) == was
+    page.evaluate("() => { const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal' && n.startTick >= 48); PianoRoll.selectedNoteIds = v.map(n => n.id); PianoRoll.selectedNoteId = v[0].id; PianoRoll.updateSelectionVisuals(); }")
+    press(f"{key}+d")                                             # again straight after itself
+    assert page.evaluate(sung) == was + [[64, 79], [72, 81]]
+    press("Shift+ArrowDown")                                      # and the copy is what is picked now
+    assert page.evaluate(sung) == was + [[64, 78], [72, 80]]
+    press(f"{key}+ArrowDown")
+    assert page.evaluate(sung) == was + [[64, 66], [72, 68]]
+    press("Delete")
+    assert page.evaluate(sung) == was
+    press("Home")
+    assert page.evaluate("() => PianoRoll.playheadTick") == 0
+    wide = page.evaluate("() => PianoRoll.tickWidth")
+    press("+")
+    assert page.evaluate("() => PianoRoll.tickWidth") > wide
+    press("-")
+    assert page.evaluate("() => PianoRoll.tickWidth") == wide
+
+
 def test_notes_are_moved_by_keys_and_deleted_by_a_right_click(page, app_server, recording):
     with_score(page, app_server, recording)
     page.click("#song-roll")
@@ -486,6 +531,10 @@ def test_an_instruments_sounds_are_fetched_the_first_time_it_is_played(page, app
         assert len(asked) == 1
         page.select_option("#roll-sound-val", "violin")            # another is fetched when chosen, and this one cannot be
         page.wait_for_function("() => document.getElementById('roll-sound-note').textContent === 'Getting the sounds…'")
+        for _ in range(50):
+            if len(asked) > 1:
+                break
+            page.wait_for_timeout(100)
         asked[1].fulfill(status=502, json={"detail": "could not fetch the sounds"})
         page.wait_for_function("() => document.getElementById('roll-sound-note').textContent.startsWith('Plain tones')")
         assert "/violin/" in asked[1].request.url and play_a_little(page)[0]
@@ -916,6 +965,19 @@ def test_dragging_the_end_of_one_selected_note_lengthens_them_all(page, app_serv
     other = page.evaluate("() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick)[2].id")
     drag(other, 2)                                                              # one not selected: itself alone
     assert page.evaluate(lengths) == [7, 7, 6] + [4] * (len(was) - 3)
+
+
+def test_undo_leaves_the_view_where_it_is(page, app_server, recording):
+    rolled(page, app_server, recording)
+    grid = page.locator("#roll-grid-scroll")
+    page.wait_for_timeout(300)                                                  # it has scrolled to the tune as it opened
+    grid.evaluate("el => { el.scrollTop += 120; }")
+    at = grid.evaluate("el => el.scrollTop")
+    page.evaluate("() => { PianoRoll.model.notes[0].durationTicks = 2; PianoRoll.commitEdit(); }")
+    for key in ("Control+z", "Control+y"):
+        page.keyboard.press(key)
+        page.wait_for_timeout(200)
+        assert grid.evaluate("el => el.scrollTop") == at, key
 
 
 def test_a_chorus_pasted_at_the_end_is_sung_again_with_its_words(page, app_server):

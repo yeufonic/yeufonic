@@ -1985,7 +1985,8 @@
       return currentInstrument;
     },
 
-    loadAbc: function (abcText) {
+    /* `stay`: the view stays where it is, for an Undo: whoever is at work on high notes stays by them. */
+    loadAbc: function (abcText, stay) {
       if (this.recording) { this.recording.notes = []; this.stop(); }      // an Undo while recording: what was played belongs to another score
       this.model = parseAbc(abcText);
       if (this.model && currentInstrument !== 'synth') {
@@ -2017,7 +2018,7 @@
 
       this.renderAll();
       var self = this;
-      setTimeout(function () { self.scrollToNotes(); }, 50);
+      if (!stay) { setTimeout(function () { self.scrollToNotes(); }, 50); }
     },
 
     render: function (abcText) {
@@ -2220,8 +2221,8 @@
           navigator.keyboard.getLayoutMap().then(function (map) { keyLetters = map; self.paintLetters(); }, function () { /* the usual letters do */ });
         }
       }
-      this.moveKeyboard(0);
       this.paintHands();
+      this.moveKeyboard(0);              // after the buttons, which can wrap onto another line and leave the grid less room
     },
 
     /* Up or down by an octave, kept on the piano and in view. */

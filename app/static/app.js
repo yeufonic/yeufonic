@@ -2292,7 +2292,7 @@ function applyScoreHistory() {
     paintRollMatch();
   }
   if (scoreView() === 'roll' && window.PianoRoll) {
-    window.PianoRoll.loadAbc(text || '');
+    window.PianoRoll.loadAbc(text || '', true);
   }
 }
 
@@ -3392,7 +3392,7 @@ function revertRollMatch(label) {
     pushScoreHistory(beforeAbc);
     if ($('score-big')) { $('score-big').value = beforeAbc; }
     if ($('abc')) { $('abc').value = beforeAbc; $('abc').dispatchEvent(new Event('input')); }
-    if (window.PianoRoll && window.PianoRoll.loadAbc) { window.PianoRoll.loadAbc(beforeAbc); }
+    if (window.PianoRoll && window.PianoRoll.loadAbc) { window.PianoRoll.loadAbc(beforeAbc, true); }
   } else if (beforeLyrics && window.PianoRoll && window.PianoRoll.restoreLyrics) {
     window.PianoRoll.restoreLyrics(beforeLyrics);
   }
@@ -12780,7 +12780,7 @@ function paintVariationsEstimate() {
   var count = chosenVariations().length;
   var average = State.options.avg_render_seconds || 0;
   $('variations-go').disabled = !count;
-  $('variations-go').textContent = count === 1 ? t('Render 1 variation') : t('Render {count} variations', { count: count });
+  relabel($('variations-go'), count === 1 ? t('Render 1 variation') : t('Render {count} variations', { count: count }));
   $('variations-estimate').textContent = count && average ? t('about {Math} min of rendering', { Math: Math.max(1, Math.round(count * average / 60)) }) : '';
 }
 
@@ -13209,6 +13209,12 @@ function openTries(take) {
   $('tries-modal').classList.remove('hidden');
 }
 
+/* A button's words, written only when they change: pressing it ends the typing in a box, which paints the window again,
+   and Safari drops a click whose words were put there between the press and the release. */
+function relabel(button, words) {
+  if (button.textContent !== words) { button.textContent = words; }
+}
+
 function closeTries() {
   TRIES.take = null;
   $('tries-modal').classList.add('hidden');
@@ -13227,7 +13233,7 @@ function paintTries() {
   var count = triesCount();
   var average = State.options.avg_render_seconds || 0;
   $('tries-go').disabled = !count;
-  $('tries-go').textContent = count === 1 ? t('Render 1 take') : t('Render {count} takes', { count: count });
+  relabel($('tries-go'), count === 1 ? t('Render 1 take') : t('Render {count} takes', { count: count }));
   $('tries-estimate').textContent = count && average ? t('about {Math} min of rendering', { Math: Math.max(1, Math.round(count * average / 60)) }) : '';
 }
 
@@ -22179,11 +22185,11 @@ function sheetScore(abc) {
     var line = raw.trim();
     if (line.charAt(0) === '%') { current = { name: line.replace(/^%\s*/, '') || 'section', chords: [] }; sections.push(current); return; }
     if (line.indexOf('V:') === 0) { voice = line.slice(2).trim().split(/\s+/)[0]; return; }
-    if (!line || voice !== 'Vocal' || /^[XTMLQK]:/.test(line)) { return; }
+    if (!line || voice !== 'Vocal' || /^[A-Za-z]:/.test(line)) { return; }        // a header, or the words (w:)
     if (!current) { current = { name: 'song', chords: [] }; sections.push(current); }
     line.split('|').forEach(function (bar) {
       if (!bar.trim()) { return; }
-      bars += 1;
+      bars += Number((/^\s*Z(\d+)\s*$/.exec(bar) || [])[1]) || 1;                  // Z4: four bars of rest
       (bar.match(/"([A-G][#b]?[^"\s]*)"/g) || []).forEach(function (chord) {
         chord = chord.replace(/"/g, '');
         if (current.chords[current.chords.length - 1] !== chord) { current.chords.push(chord); }

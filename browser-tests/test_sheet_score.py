@@ -14,3 +14,10 @@ def test_the_score_line_names_the_time_signature(page):
     html = page.evaluate("""(abc) => sheetHTML({ id: 'x', title: 'Night drive', kind: 'song', status: 'done', abc: abc + ' '.repeat(60),
                                                   lyrics: '', has_audio: true })""", HELD)
     assert "Key D · 90 BPM · 2 bars · 3/4" in html
+
+
+def test_the_bars_are_counted_without_the_words_under_them(page, app_server):
+    score = 'X:1\nM:4/4\nL:1/16\nK:C\n% verse\nV: Vocal\n"C"c16|"F"f16|\nw: one | two |\nV: Ins\nZ2|\n% chorus\nV: Vocal\n"G"z16|Z4|\nV: Ins\nZ5|\n'
+    found = page.evaluate("(abc) => sheetScore(abc)", score)
+    assert found["bars"] == 7                                    # two sung, one of rest, and Z4 for four
+    assert [s["name"] for s in found["sections"]] == ["verse", "chorus"]
