@@ -2015,6 +2015,22 @@ label .lora-value:disabled { opacity: 0.6; }
   height: 44px;
   z-index: 5;
 }
+.roll-timeline-header { user-select: none; touch-action: none; }
+/* Typing in the roll, where the words go: over a chord, a section's label or a lyric */
+input.roll-type {
+  position: absolute;
+  top: 1px;
+  height: 20px;
+  margin: 0;
+  padding: 0 5px;
+  font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-strong);
+  background: var(--card);
+  border: 1px solid var(--song);
+  border-radius: 4px;
+  z-index: 30;
+}
+#roll-lyrics-items input.roll-type { top: 14px; height: 26px; }
 .roll-ruler {
   height: 22px;
   position: relative;
@@ -2062,7 +2078,7 @@ label .lora-value:disabled { opacity: 0.6; }
   top: 0;
   bottom: 0;
   border-left: 1px dashed rgb(var(--ink) / 0.25);
-  cursor: copy;
+  cursor: pointer;
 }
 .roll-chord-tag {
   position: absolute;

@@ -417,3 +417,93 @@ def test_an_instruments_sounds_are_fetched_the_first_time_it_is_played(page, app
     finally:
         shutil.rmtree(folder / "acoustic_grand_piano-mp3", ignore_errors=True)
         (folder / "acoustic_grand_piano.json").unlink(missing_ok=True)
+
+
+def along_the_top(page, row, tick):
+    """A point over this tick in the row of bars or the row of chords."""
+    box = page.locator(row).bounding_box()
+    return box["x"] + (tick + 0.5) * page.evaluate("() => PianoRoll.tickWidth"), box["y"] + box["height"] / 2
+
+
+def test_a_click_or_a_drag_along_the_top_moves_the_playhead_and_opens_nothing(page, app_server, recording):
+    """Any box that came up would fail the test by itself."""
+    rolled(page, app_server, recording)
+    score = page.input_value("#abc")
+    playhead = lambda: page.evaluate("() => PianoRoll.playheadTick")
+    for row in ("#roll-ruler", "#roll-chords-track"):
+        for tick in (40, 33, 1):                                   # empty bar, a chord's name, the section's label
+            page.mouse.click(*along_the_top(page, row, tick))
+            assert playhead() == tick, row
+            page.wait_for_timeout(600)                             # or the next is a double click
+        page.mouse.move(*along_the_top(page, row, 4))
+        page.mouse.down()
+        page.mouse.move(*along_the_top(page, row, 50), steps=8)
+        assert playhead() == 50
+        page.mouse.up()
+        page.mouse.move(*along_the_top(page, row, 10))             # let go: it stays
+        assert playhead() == 50
+    assert page.locator(".roll-type").count() == 0 and page.input_value("#abc") == score
+
+    page.keyboard.press("Space")                                   # playing goes on from where it is let go
+    page.wait_for_function("() => PianoRoll.isPlaying")
+    page.mouse.click(*along_the_top(page, "#roll-ruler", 8))
+    page.wait_for_function("() => PianoRoll.isPlaying && PianoRoll.playheadTick >= 8 && PianoRoll.playheadTick < 40")
+    page.keyboard.press("Space")
+
+
+def test_chords_sections_and_words_are_typed_where_they_go(page, app_server, recording):
+    rolled(page, app_server, recording)
+    box = page.locator(".roll-type")
+    press = page.keyboard.press
+
+    page.mouse.click(*along_the_top(page, "#roll-chords-track", 17), button="right")       # no chord here: one is added, on the beat
+    assert box.input_value() == ""
+    page.keyboard.type("Dm7")
+    press("Tab")                                                   # and on to the next, F
+    assert box.input_value() == "F"
+    page.keyboard.type("Fmaj7")
+    press("Enter")
+    page.mouse.dblclick(*along_the_top(page, "#roll-chords-track", 49))                    # G, by a double click
+    assert box.input_value() == "G"
+    page.keyboard.type("nothing")
+    press("Escape")                                                # as it was, and the roll still open
+    page.mouse.click(*along_the_top(page, "#roll-chords-track", 57), button="right")
+    press("Delete")
+    page.mouse.click(*along_the_top(page, "#roll-ruler", 20))      # a click elsewhere keeps what was typed: nothing, so it goes
+    chords = [[0, "C"], [8, "Am"], [16, "Dm7"], [32, "Fmaj7"], [48, "G"]]
+    assert page.evaluate(CHORDS) == chords and box.count() == 0 and page.locator("#view-roll").is_visible()
+
+    page.mouse.click(*along_the_top(page, "#roll-ruler", 40), button="right")
+    page.keyboard.type("chorus")
+    press("Enter")
+    page.mouse.click(*along_the_top(page, "#roll-ruler", 4), button="right")
+    assert box.input_value() == "verse"
+    page.keyboard.type("intro <b>")
+    press("Enter")
+    assert page.locator(".roll-sec-badge").all_inner_texts() == ["INTRO <B>", "CHORUS"]
+
+    page.locator(".roll-lyric-item").first.click()
+    page.keyboard.type("Lan- terns")                               # two notes' worth, so Tab goes to the third
+    press("Tab")
+    page.keyboard.type("glow")
+    press("Enter")
+    page.locator(".roll-note.vocal").nth(3).click(position={"x": 3, "y": 4})
+    press("l")
+    page.keyboard.type("here")
+    press("Enter")
+    words = page.evaluate("() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick).map(n => n.lyric || '')")
+    assert words[:4] == ["Lan-", "terns", "glow", "here"]
+    notes, kept = sung(page, app_server)
+    assert kept == chords and len(notes) == 10
+
+
+def test_match_lyrics_with_no_words_opens_the_window_they_are_typed_in(page, app_server, recording):
+    rolled(page, app_server, recording)
+    page.fill("#lyrics", "")
+    page.evaluate("() => PianoRoll.matchSongLyrics()")
+    page.wait_for_function("() => document.activeElement.id === 'lyrics-big'")
+    page.keyboard.type("Lanterns over water, a harbour light")
+    page.keyboard.press("Escape")
+    assert page.locator("#view-roll").is_visible() and not page.locator("#lyrics-big").is_visible()
+    page.evaluate("() => PianoRoll.matchSongLyrics()")
+    assert page.evaluate("() => PianoRoll.model.notes.filter(n => n.lyric).length") >= 5

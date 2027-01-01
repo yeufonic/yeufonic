@@ -439,7 +439,7 @@ def test_abc_lyrics_parsing_and_serialization_roundtrip():
 
 
 def test_piano_roll_edit_lyrics_and_distribution():
-    """Verify editLyricForNote updates single notes or distributes multiple words across notes."""
+    """Verify setLyric updates single notes or distributes multiple words across notes."""
     raw_abc = (
         "X:1\n"
         "M:4/4\n"
@@ -458,12 +458,10 @@ def test_piano_roll_edit_lyrics_and_distribution():
     const vocalNotes = PianoRoll.model.notes.filter(n => n.voice === 'Vocal');
 
     // 1. Single syllable edit
-    global.window = {{ prompt: () => "Sing" }};
-    PianoRoll.editLyricForNote(vocalNotes[0].id);
+    PianoRoll.setLyric(vocalNotes[0].id, "Sing");
 
     // 2. Multi-syllable distribution starting at note 1
-    global.window = {{ prompt: () => "to the morn- ing sun" }};
-    PianoRoll.editLyricForNote(vocalNotes[1].id);
+    PianoRoll.setLyric(vocalNotes[1].id, "to the morn- ing sun");
 
     const resultingLyrics = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').map(n => n.lyric);
     const outAbc = serializeToAbc(PianoRoll.model);
@@ -2565,3 +2563,14 @@ def test_choosing_a_layer_never_moves_notes_and_move_to_does():
 def test_chords_are_drawn_as_they_are_named():
     assert run_node_script("console.log(JSON.stringify(['Csus2', 'Csus4', 'CM7', 'Cmaj7', 'Cm7'].map(chordToMidiPitches)));") == [
         [36, 48, 50, 55], [36, 48, 53, 55], [36, 48, 52, 55, 59], [36, 48, 52, 55, 59], [36, 48, 51, 55, 58]]
+
+
+def test_sections_and_chords_are_named_added_and_taken_away_by_typing():
+    got = _roll("PianoRoll.nameSection(2, 'chorus'); PianoRoll.nameChord(32, ''); PianoRoll.nameChord(20, 'Dm7'); PianoRoll.nameChord(0, 'C' + String.fromCharCode(34) + '6');", CHORDED)
+    assert got["chords"] == [[0, "C6"], [8, "Am"], [20, "Dm7"], [48, "G"], [56, "G7"]]
+    assert parse_chords(got["abc"]) == got["chords"] and score.problems(got["abc"]) == []
+    labels = [line for line in got["abc"].splitlines() if line.startswith("%")]
+    assert labels == ["% verse", "% chorus"]
+    gone = _roll("PianoRoll.nameSection(2, 'chorus'); PianoRoll.nameSection(2, '');", CHORDED)
+    assert [line for line in gone["abc"].splitlines() if line.startswith("%")] == ["% verse"]
+    assert gone["vocal"] == got["vocal"]

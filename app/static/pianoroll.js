@@ -1476,7 +1476,7 @@
       // Update hint bar
       var hintBar = document.querySelector('.roll-hint-bar span');
       if (hintBar && hintBar.textContent.indexOf('Follow') === -1) {
-        hintBar.textContent = t('Click: add note • Drag: move note • Edge: resize • Marquee select • V: voice • +/−: zoom • L: lyric • C: click • H: chords • Follow: auto-scroll • Right-click or Del: delete • Shift+Up/Down: semitone • Ctrl+Up/Down: octave • Left/Right: step bar • Space: play');
+        hintBar.textContent = t('Click: add note • Drag: move note • Edge: resize • Marquee select • V: voice • +/−: zoom • L: lyric • C: click • H: chords • Follow: auto-scroll • Right-click or Del: delete • Shift+Up/Down: semitone • Ctrl+Up/Down: octave • Right-click above the grid: name a chord or section • Left/Right: step bar • Space: play');
       }
     },
 
@@ -1692,6 +1692,7 @@
 
       // Grid interactions: note click, move, resize, add
       this.bindGridEvents();
+      this.bindHeaderEvents();
     },
 
     /* The layers: what is worked on, All of them or one.  With one, clicks, boxes, Select All and Copy take that layer
@@ -2087,7 +2088,7 @@
 
         rulerHtml.push(
           '<div class="roll-bar-marker" style="left:' + left + 'px; width:' + width + 'px">' +
-          (secName ? '<span class="roll-sec-badge" data-bar="' + b + '">' + secName + '</span>' : '') +
+          (secName ? '<span class="roll-sec-badge" data-bar="' + b + '">' + escapeHtml(secName) + '</span>' : '') +
           '<span class="roll-bar-num">' + (b + 1) + '</span>' +
           '</div>'
         );
@@ -2095,35 +2096,7 @@
       }
       rulerEl.style.width = (totalTicks * self.tickWidth) + 'px';
       rulerEl.innerHTML = rulerHtml.join('');
-
-      // Click on ruler to move playhead
-      rulerEl.onclick = function (e) {
-        var rect = rulerEl.getBoundingClientRect();
-        var x = e.clientX - rect.left;
-        var clickedTick = Math.max(0, Math.floor(x / self.tickWidth));
-        self.seekTick(clickedTick);
-      };
-
-      // Click on section badge to edit section name
-      var badges = rulerEl.querySelectorAll('.roll-sec-badge');
-      Array.prototype.forEach.call(badges, function (badge) {
-        badge.onclick = function (e) {
-          e.stopPropagation();
-          var barIndex = parseInt(badge.dataset.bar, 10);
-          var current = badge.textContent.trim();
-          var newName = window.prompt(t('Section name (e.g. intro, verse, chorus):'), current);
-          if (newName !== null) {
-            newName = newName.trim();
-            for (var si = 0; si < self.model.sections.length; si++) {
-              if (self.model.sections[si].barIndex === barIndex) {
-                self.model.sections[si].text = newName ? ("% " + newName) : "";
-              }
-            }
-            self.model.sections = self.model.sections.filter(function (x) { return x.text; });
-            self.commitEdit();
-          }
-        };
-      });
+      rulerEl.title = t('Click or drag to move the playhead. Right-click or double-click to name a section');
 
       // Chords lane
       var chordHtml = [];
@@ -2144,47 +2117,139 @@
         chordHtml.push(
           '<span class="roll-chord-tag' + (self.selectedChords.indexOf(chTick) !== -1 ? ' selected' : '') + '" data-chord-idx="' + ci +
           '" data-chord-tick="' + chTick + '" style="left:' + chLeft + 'px">' +
-          ch.name + '</span>'
+          escapeHtml(ch.name) + '</span>'
         );
       }
       chordsEl.style.width = (totalTicks * self.tickWidth) + 'px';
       chordsEl.innerHTML = chordHtml.join('');
+      chordsEl.title = t('Click or drag to move the playhead. Right-click or double-click to add or change a chord');
+    },
 
-      // Click chord to edit, or slot to add
-      chordsEl.onclick = function (e) {
-        var tag = e.target.closest('.roll-chord-tag');
-        if (tag) {
-          var idx = parseInt(tag.dataset.chordIdx, 10);
-          var chord = self.model.chords[idx];
-          var newChord = window.prompt(t('Edit chord name (e.g. C, Dm7, G/B):'), chord.name);
-          if (newChord !== null) {
-            newChord = newChord.trim();
-            if (newChord) {
-              chord.name = newChord;
-            } else {
-              self.model.chords.splice(idx, 1);
-            }
-            self.commitEdit();
-          }
-          return;
-        }
-        var slot = e.target.closest('.roll-chord-slot');
-        if (slot) {
-          var bar = parseInt(slot.dataset.bar, 10);
-          var rectS = slot.getBoundingClientRect();
-          var offsetTick = Math.floor((e.clientX - rectS.left) / self.tickWidth);
-          var entered = window.prompt(t('Add chord for bar {value}:', { value: bar + 1 }), "C");
-          if (entered && entered.trim()) {
-            self.model.chords.push({
-              voice: self.currentVoice,
-              barIndex: bar,
-              tickInBar: offsetTick,
-              name: entered.trim()
-            });
-            self.commitEdit();
-          }
-        }
+    /* Along the top, in both rows: a click or a drag moves the playhead and opens nothing.  A right-click, or a double one,
+       is for typing: a section's name in the first row, a chord's in the second. */
+    bindHeaderEvents: function () {
+      var header = document.getElementById('roll-timeline-header');
+      var scroll = document.getElementById('roll-grid-scroll');
+      if (!header || !scroll) { return; }
+      var self = this, resume = false;
+      var tickAt = function (e) {
+        var x = e.clientX - header.getBoundingClientRect().left + header.scrollLeft;
+        return Math.max(0, Math.min(self.getTotalTicks() - 1, Math.floor(x / self.tickWidth)));
       };
+      var go = function (e) {
+        var x = e.clientX - header.getBoundingClientRect().left;
+        if (x > header.clientWidth - 24) { scroll.scrollLeft += 24; } else if (x < 24) { scroll.scrollLeft -= 24; }
+        header.scrollLeft = scroll.scrollLeft;
+        self.playheadTick = tickAt(e);
+        self.updatePlayhead();
+      };
+      var done = function () {
+        window.removeEventListener('pointermove', go);
+        window.removeEventListener('pointerup', done);
+        window.removeEventListener('pointercancel', done);
+        if (window.studioAudio) { window.studioAudio.seekTick(self.playheadTick); }
+        if (resume) { self.play(); }
+      };
+      header.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || !self.model || e.target.closest('.roll-type')) { return; }
+        resume = self.isPlaying;
+        if (resume) { self.stop(); }
+        go(e);
+        window.addEventListener('pointermove', go);
+        window.addEventListener('pointerup', done);
+        window.addEventListener('pointercancel', done);
+      });
+      var type = function (e) {
+        if (!self.model || e.target.closest('.roll-type')) { return; }
+        e.preventDefault();
+        var spot = tickToBarInfo(self.model, tickAt(e));
+        if (!e.target.closest('#roll-chords-track')) { self.typeSection(spot.bar); return; }
+        var tag = e.target.closest('.roll-chord-tag');
+        var beat = Math.max(1, Math.round(spot.barLen / (spot.meter.num || 4)));
+        self.typeChord(tag ? Number(tag.dataset.chordTick) : spot.barStart + Math.floor(spot.tickInBar / beat) * beat);
+      };
+      header.addEventListener('contextmenu', type);
+      header.addEventListener('dblclick', type);
+    },
+
+    /* A box to type in, right where the words go.  Enter, or a click anywhere else, keeps what was typed; Escape leaves
+       things as they were; Tab keeps it and goes `onward`, to the next place for one. */
+    typeHere: function (row, left, width, current, hint, keep, onward) {
+      var scroll = document.getElementById('roll-grid-scroll');
+      if (scroll) { left = Math.max(scroll.scrollLeft, Math.min(left, scroll.scrollLeft + scroll.clientWidth - width - 2)); }
+      var box = document.createElement('input');
+      box.type = 'text';
+      box.className = 'roll-type';
+      box.value = current;
+      box.placeholder = hint;
+      box.setAttribute('aria-label', hint);
+      box.autocomplete = 'off';
+      box.spellcheck = false;
+      box.style.left = left + 'px';
+      box.style.width = width + 'px';
+      var over = false;
+      var finish = function (kept) {
+        if (over) { return; }
+        over = true;
+        document.removeEventListener('pointerdown', elsewhere, true);
+        var typed = box.value.trim();
+        box.remove();
+        if (kept && typed !== current) { keep(typed); }
+      };
+      var elsewhere = function (e) { if (e.target !== box) { finish(true); } };
+      box.addEventListener('keydown', function (e) {
+        e.stopPropagation();        // the roll's keys are letters here, and Escape would close the window
+        if (e.key !== 'Enter' && e.key !== 'Escape' && e.key !== 'Tab') { return; }
+        e.preventDefault();
+        finish(e.key !== 'Escape');
+        if (e.key === 'Tab' && onward) { onward(); }
+      });
+      box.addEventListener('blur', function () { finish(true); });
+      document.addEventListener('pointerdown', elsewhere, true);
+      row.appendChild(box);
+      box.focus({ preventScroll: true });
+      box.select();
+    },
+
+    typeSection: function (bar) {
+      var self = this;
+      var here = this.model.sections.filter(function (x) { return x.barIndex === bar; })[0];
+      this.typeHere(document.getElementById('roll-ruler'), barStartTick(this.model, bar) * this.tickWidth + 4, 130,
+        here ? here.text.replace(/^%\s*/, '') : '', t('Section, e.g. chorus'), function (name) { self.nameSection(bar, name); });
+    },
+
+    /* No name takes the section's label away: its bars join the section before. */
+    nameSection: function (bar, name) {
+      this.model.sections = this.model.sections.filter(function (x) { return x.barIndex !== bar; });
+      if (name) { this.model.sections.push({ barIndex: bar, text: '% ' + name }); }
+      this.commitEdit();
+    },
+
+    typeChord: function (tick) {
+      var self = this, model = this.model;
+      var here = model.chords.filter(function (ch) { return chordTick(model, ch) === tick; })[0];
+      this.typeHere(document.getElementById('roll-chords-track'), tick * this.tickWidth, 92, here ? here.name : '',
+        t('Chord, e.g. Am7'), function (name) { self.nameChord(tick, name); }, function () {
+          // On to the next chord, or the next bar if that comes first.
+          var ahead = chordBlocks(model).map(function (b) { return b.tick; }).filter(function (x) { return x > tick; });
+          var next = Math.min.apply(null, ahead.concat(barStartTick(model, tickToBarInfo(model, tick).bar + 1)));
+          self.scrollToTick(next);
+          self.typeChord(next);
+        });
+    },
+
+    /* No name takes the chord away. */
+    nameChord: function (tick, name) {
+      var model = this.model;
+      name = name.replace(/"/g, '');       // what a chord's name stands between in the score
+      var here = model.chords.filter(function (ch) { return chordTick(model, ch) === tick; });
+      if (!name) { model.chords = model.chords.filter(function (ch) { return here.indexOf(ch) === -1; }); }
+      else if (here.length) { here.forEach(function (ch) { ch.name = name; }); }
+      else { model.chords.push(chordAt(model, tick, name, model.chords.length ? model.chords[0].voice : 'Vocal')); }
+      if (name && !chordToMidiPitches(name).length && typeof window !== 'undefined' && window.toast) {
+        window.toast(t('{name} is kept as typed, though the roll cannot play it', { name: name }));
+      }
+      this.commitEdit();
     },
 
     getTotalTicks: function () {
@@ -4157,18 +4222,25 @@
     /* ------------------------------------------------ Lyrics Management */
     editLyricForNote: function (noteId) {
       if (!this.model) { return; }
+      var self = this;
       var note = this.findNote(noteId);
       if (!note || note.voice !== 'Vocal') { return; }
-      var currentVal = note.lyric || "";
-      var pitchName = midiToNoteName(note.pitch, this.model && this.model.key);
-      var entered = window.prompt(I18N.t('Lyric syllable/word for note {pitchName}\n(Tip: enter space- or hyphen-separated syllables to fill subsequent notes):', { pitchName: pitchName }), currentVal);
-      if (entered === null) { return; }
-      entered = entered.trim();
+      var words = 1;
+      this.typeHere(document.getElementById('roll-lyrics-items'), note.startTick * this.tickWidth, 150, note.lyric || '',
+        t('Word, or a line for the notes after it too'), function (typed) { words = self.setLyric(noteId, typed); }, function () {
+          var line = self.model.notes.filter(function (n) { return n.voice === 'Vocal'; }).sort(function (a, b) { return a.startTick - b.startTick; });
+          var next = line[line.map(function (n) { return n.id; }).indexOf(noteId) + words];
+          if (next) { self.scrollToTick(next.startTick); self.editLyricForNote(next.id); }
+        });
+    },
 
+    /* What a note sings: one word or syllable, or several for it and the notes after it.  Answers how many notes that was. */
+    setLyric: function (noteId, entered) {
+      var note = this.findNote(noteId);
       if (!entered) {
         delete note.lyric;
         this.commitEdit();
-        return;
+        return 1;
       }
 
       var tokRe = /([^\s-]+-?|\*|_)/g;
@@ -4188,7 +4260,7 @@
           note.lyric = entered;
         }
         this.commitEdit();
-        return;
+        return 1;
       }
 
       // Distribute multiple tokens across subsequent vocal notes
@@ -4217,11 +4289,13 @@
       }
 
       this.commitEdit();
+      return tokens.length;
     },
 
     editSelectedNoteLyric: function () {
       var id = (this.selectedNoteIds && this.selectedNoteIds.length > 0) ? this.selectedNoteIds[0] : this.selectedNoteId;
       if (!id) { return; }
+      this.scrollToTick(this.findNote(id).startTick);
       this.editLyricForNote(id);
     },
 
@@ -4240,9 +4314,12 @@
 
       if (!lyricsText || !lyricsText.trim()) {
         if (silent) { return; }
-        var entered = window.prompt(t('No song lyrics found in editor. Paste lyrics below to match to vocal melody notes:'));
-        if (!entered || !entered.trim()) { return; }
-        lyricsText = entered.trim();
+        // Nothing to match yet: the song's words are typed in their own window.
+        if (typeof global.openLyricsEditor === 'function') {
+          global.openLyricsEditor();
+          if (global.toast) { global.toast(t('Type or paste the words, then press Match Lyrics again')); }
+        }
+        return;
       }
 
       var vocalNotes = this.model.notes.filter(function (n) { return n.voice === 'Vocal'; });

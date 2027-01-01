@@ -1639,6 +1639,7 @@
     if (tgt && tgt.closest && tgt.closest('.take input, #take-search')) {
       if (tgt.id !== 'take-search' || tgt.value) { return; }
     }
+    if (tgt && tgt.closest && tgt.closest('.roll-type')) { return; }      // typing in the piano roll: the box's own
 
     var top = topmostVisibleWindow();
     if (!top) {
