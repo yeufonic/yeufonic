@@ -1,7 +1,7 @@
 """The piano roll, used as a person does: reached from the Song page, edited with the mouse and the keys, and left again."""
 import pytest
 
-from helpers import make_song, open_new
+from helpers import make_song, new_take_id, open_new, take_ids, wait_take
 from test_cover import recording, with_score  # noqa: F401 - recording: a fixture
 
 pytestmark = pytest.mark.console_allows("Failed to load resource")       # no piano samples here
@@ -115,3 +115,30 @@ def test_keep_this_seed_stays_as_it_was_set(page, app_server):
     assert tick.is_checked()
     another(page, "Song")
     assert tick.is_checked() and page.input_value("#seed") != "4242"
+
+
+def test_the_white_keys_are_white_and_the_black_ones_black(page, app_server, recording):
+    with_score(page, app_server, recording)
+    page.click("#song-roll")
+    settled(page)
+    shade = lambda kind: page.locator(f".roll-key.{kind}").first.evaluate(
+        "k => getComputedStyle(k).backgroundColor.match(/[0-9]+/g).slice(0, 3).map(Number)")
+    assert min(shade("white")) > 200 and max(shade("black")) < 60
+
+
+@pytest.mark.parametrize("typed, kept", [("60", True), (None, False)])
+def test_a_cap_typed_for_a_cover_stops_it_there(page, app_server, recording, typed, kept):
+    """The score is twice as long as the cap typed, which stands; a cap nobody typed makes room for the score."""
+    with_score(page, app_server, recording)
+    long = ("X:1\nM:4/4\nL:1/8\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% verse\nV: Vocal\n"
+            + '"C"c4d4|"Am"A4B4|"F"F4G4|"G"G4A4|\n' * 12)                # 48 bars, 115 seconds
+    page.evaluate("abc => { const box = document.getElementById('abc'); box.value = abc; box.dispatchEvent(new Event('input')); }", long)
+    page.fill("#style", "acoustic folk, warm vocal")
+    page.fill("#lyrics", "[Verse]\nLanterns over water")
+    if typed:
+        page.fill("#max-duration", typed)
+    before = take_ids(page)
+    page.click("#create-cover")
+    made = wait_take(app_server, new_take_id(page, before))
+    assert made["cap_typed"] == int(kept)
+    assert made["max_duration"] == 60 if kept else made["max_duration"] >= 115
