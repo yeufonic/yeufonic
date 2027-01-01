@@ -9673,7 +9673,6 @@ function paintVocalMove(btn, take) {
 
 function setScoreActions() {
   var enabled = Boolean(takeIdInEditor());
-  if ($('song-roll')) { $('song-roll').classList.toggle('hidden', !$('abc').value.trim()); }
   ['render-take', 'reroll', 'make-instrumental'].forEach(function (name) {
     var node = $(name);
     if (!node) { return; }
@@ -21358,14 +21357,8 @@ function wire() {
       openScoreEditor();
     });
   }
-  // From the Score page, or from the top row on either page: closing it is back to whichever it was.
-  ['score-roll', 'song-roll'].forEach(function (id) {
-    if (!$(id)) { return; }
-    $(id).addEventListener('click', function (event) {
-      event.preventDefault();
-      openScoreEditor('roll');
-    });
-  });
+  // In the top row, on the Song and Score pages alike: closing it is back to whichever it was.
+  if ($('song-roll')) { $('song-roll').addEventListener('click', function () { openScoreEditor('roll'); }); }
   if (window.PianoRoll) {
     window.PianoRoll.onUpdate(function (newAbc) {
       scoreStack.at = 0;

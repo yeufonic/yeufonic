@@ -104,7 +104,7 @@ def test_match_lyrics_puts_a_covers_words_where_the_recording_sings_them(page, a
     page.evaluate("""() => { for (const id of ['lyrics', 'lyrics-big']) {
                                const el = document.getElementById(id); if (el) { el.value = '[Verse]\\nLights along the'; } } }""")
     page.click('#ed-tabs [data-edtab="score"]')
-    page.click("#score-roll")
+    page.click("#song-roll")
     page.wait_for_function("() => window.PianoRoll && PianoRoll.model && "
                            "PianoRoll.model.notes.filter(n => n.voice === 'Vocal').length >= 5", timeout=30000)
     # Single Match Lyrics split control picks the recording automatically and offers other sources in its menu.
@@ -335,7 +335,7 @@ def test_a_box_dragged_in_the_piano_roll_selects_notes_to_copy(page, app_server,
     """The selection outlasts the box, can be seen, and is what Copy and Paste work on."""
     with_score(page, app_server, recording)
     page.click('#ed-tabs [data-edtab="score"]')
-    page.click("#score-roll")
+    page.click("#song-roll")
     page.wait_for_selector(".roll-note")
     # the roll scrolls to its notes just after they are drawn: measured before that, the box was dragged over nothing
     page.wait_for_function("""() => { const top = document.querySelector('.roll-note').getBoundingClientRect().top, now = performance.now();

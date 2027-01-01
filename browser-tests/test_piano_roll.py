@@ -24,9 +24,6 @@ def another(page, kind):
 
 
 def test_the_roll_opens_from_the_song_page_and_done_goes_back_to_it(page, app_server, recording):
-    open_new(page, "Cover")
-    assert not page.locator("#song-roll").is_visible()           # no score, nothing to open
-    page.evaluate("() => closeEditor()")
     with_score(page, app_server, recording)
     page.fill("#style", "acoustic folk, warm vocal")
     row = [page.locator(name).bounding_box() for name in ("#ed-tab-score", "#song-roll", ".ed-head .wm-win-btns")]
@@ -40,12 +37,24 @@ def test_the_roll_opens_from_the_song_page_and_done_goes_back_to_it(page, app_se
     assert page.locator("#style").is_visible() and page.input_value("#style") == "acoustic folk, warm vocal"
 
     page.click('#ed-tabs [data-edtab="score"]')                  # from the Score page, back to the Score page
-    page.click("#score-roll")
+    assert page.get_by_role("button", name="Piano roll").count() == 1          # the one in the top row, on both pages
+    page.click("#song-roll")
     settled(page)
     page.click("#score-close")
     assert page.locator("#abc").is_visible()
-    another(page, "Cover")
-    assert not page.locator("#song-roll").is_visible()
+
+
+def test_a_tune_can_be_drawn_with_no_score_to_start_from(page, app_server):
+    open_new(page, "Song")
+    assert not page.input_value("#abc")
+    page.click("#song-roll")
+    page.wait_for_selector("#roll-grid")
+    page.wait_for_timeout(500)
+    grid = page.locator("#roll-grid-scroll").bounding_box()
+    page.mouse.click(grid["x"] + 40, grid["y"] + grid["height"] / 2)
+    assert [n[1] for n in page.evaluate(NOTES)] == ["Vocal"]
+    page.click("#score-close")
+    assert "V: Vocal" in page.input_value("#abc") and page.locator("#style").is_visible()
 
 
 def test_notes_are_moved_by_keys_and_deleted_by_a_right_click(page, app_server, recording):
