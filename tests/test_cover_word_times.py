@@ -782,3 +782,14 @@ def test_the_words_shown_as_they_are_sung_are_spelled_as_written():
     assert [w[:2] for w in shown] == [h[:2] for h in heard[:-1]]                 # heard where nothing is sung: left out
     assert aligner.words_as_written("", heard[:2]) == [[0.0, 0.8, "Lanterns"], [1.0, 1.8, "over"]]
     assert aligner.words_as_written(lyrics, []) == []
+
+
+def test_a_lines_first_word_is_shown_where_the_singing_starts_not_over_the_silence_before_it():
+    lyrics = "[Verse]\nLanterns over water\nBring it home"
+    heard = [[0.0, 1.0, "Lanterns"], [1.0, 1.6, "over"], [1.6, 2.4, "water"], [2.4, 5.3, "Bring"], [5.3, 5.6, "it"], [5.6, 6.9, "home"], [8.0, 9.5, "oh"]]
+    phrases = [[0.6, 2.5], [3.1, 3.15], [5.0, 7.0], [9.0, 9.6]]             # a breath at 3.1
+    shown = aligner.words_as_written(lyrics, heard, phrases)
+    assert [(w, st) for st, _, w in shown] == [("Lanterns", 0.6), ("over", 1.0), ("water", 1.6), ("Bring", 5.0), ("it", 5.3), ("home", 5.6), ("oh", 9.0)]
+    held = [[0.6, 1.0, "Lanterns"], [1.0, 1.6, "over"], [1.6, 5.1, "water"], [5.1, 5.3, "Bring"]]      # a last word drawn out to the next line
+    assert [st for st, _, _ in aligner.words_as_written(lyrics, held, phrases)] == [0.6, 1.0, 1.6, 5.1]
+    assert [st for st, _, _ in aligner.words_as_written(lyrics, heard)] == [h[0] for h in heard]       # where it sings is not known

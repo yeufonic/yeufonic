@@ -627,18 +627,25 @@ def words_as_written(lyrics_text: str | None, heard: list, phrases: list | None 
     """The words heard in a take ([[start, end, word], ...]), to be shown as they are sung: spelled as the lyrics have
     them where they are the lyrics' words, a misheard few between two known ones included, and as heard where they are
     not (an ad-lib).  Lines sung a second time are known too.  A word heard where nothing is sung (`phrases`, [[start,
-    end], ...]) and that the lyrics do not have there is left out: a hearing makes some up over silence."""
-    written = [w for s in sung_sections(lyrics_text or "") for line in s["lines"] for w in re.findall(r"[^\s()]+", line) if _heard_key(w)]
+    end], ...]) and that the lyrics do not have there is left out: a hearing makes some up over silence.  It also has a
+    line's first word begin where the line before it ended: such a word starts where the singing does."""
+    lines = [[w for w in re.findall(r"[^\s()]+", line) if _heard_key(w)] for s in sung_sections(lyrics_text or "") for line in s["lines"]]
+    written = [w for line in lines for w in line]
+    opens = {sum(len(line) for line in lines[:i]) for i, line in enumerate(lines) if len(line) > 1}
     said = [[float(h[0]), float(h[1]), str(h[2]).strip()] for h in heard if h[0] is not None and h[1] is not None and str(h[2]).strip()]
     lkeys, hkeys = [_heard_key(w) for w in written], [_heard_key(h[2]) for h in said]
     known: dict[int, str] = {}
+    firsts: set[int] = set()
 
     def spell(first: int, last: int) -> None:
         pairs = [(a, b + first) for a, b in align_word_keys(lkeys, hkeys[first:last])]
         for (a, b), (a2, b2) in zip(pairs, pairs[1:] + [(None, None)]):
             known[b] = written[a]
+            if a in opens:
+                firsts.add(b)
             if a2 is not None and 1 < a2 - a == b2 - b <= 4:
                 known.update({b + i: written[a + i] for i in range(1, a2 - a)})
+                firsts.update(b + i for i in range(1, a2 - a) if a + i in opens)
 
     if lkeys and hkeys:
         spell(0, len(said))
@@ -651,7 +658,13 @@ def words_as_written(lyrics_text: str | None, heard: list, phrases: list | None 
                 spell(i - run, i)
             run = 0
     sung = lambda st, en: not phrases or any(a - 0.3 < en and st < b + 0.3 for a, b in phrases)
-    return [[st, en, known.get(i, w)] for i, (st, en, w) in enumerate(said) if sung(st, en)]
+    held = [(a, b) for a, b in phrases or [] if b - a >= 0.1]                       # shorter ones are breaths
+    rests = [(b, a) for (_, b), (a, _) in zip([(0.0, 0.0)] + held, held) if a - b >= 0.5]
+
+    def begins(i: int, st: float, en: float) -> float:
+        return max([st] + [to for frm, to in rests if st < to < en - 0.05 and (st >= frm or i in firsts)])
+
+    return [[begins(i, st, en), en, known.get(i, w)] for i, (st, en, w) in enumerate(said) if sung(st, en)]
 
 
 def _meter_ticks(meter_str: str, default: float = 16.0) -> float:
