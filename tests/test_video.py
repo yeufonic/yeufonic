@@ -196,9 +196,9 @@ def test_a_scene_made_again_as_it_is_opens_on_a_new_picture(client, engine, take
     assert still.read_bytes() == was and shots(take)["behind"]
 
 
-def test_people_kept_the_same_are_not_told_of_a_beard():
+def test_people_kept_the_same_are_not_told_of_what_they_may_not_have():
     for same in (video.SAME_PEOPLE, video.SAME_BOTH, video.SAME_PERSON, video.SAME_SINGER, video.KEPT, video.KEPT_DRESSED):
-        assert "beard" not in same
+        assert not re.search("beard|glasses|\\bhat\\b|jewel", same)
         assert "hair" not in video._as_models(same) or same in (video.KEPT, video.KEPT_DRESSED)
 
 

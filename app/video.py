@@ -629,7 +629,8 @@ REFS_AT_ONCE = 3        # pictures one drawing goes by (artwork.reference_pictur
 SAME_SINGER = ("The {n} reference images all show one and the same person, seen from different sides. Draw that person once: nobody else in "
                "the picture has their face. ")
 PAIR_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Waist-up shot, more of the place around them")
-KEPT_DRESSED = "face, hair and build, and any hat, glasses or jewellery of theirs, but dressed in {wear}"
+# Names nothing they may not have: it said "any hat, glasses or jewellery of theirs", and people without were drawn in glasses.
+KEPT_DRESSED = "face, hair, build and accessories, but dressed in {wear}"
 PLACED_ANYWHERE = (("Close", "standing there"), ("Leaning", "leaning on something that belongs there"),
                    ("Wide", "standing with the place opening out behind them"))
 PLACED_FRAMINGS = ("Chest-up shot", "Waist-up shot from a slight angle", "Wider shot from the thighs up, more of the place around them")
