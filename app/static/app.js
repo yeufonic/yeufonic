@@ -9926,6 +9926,15 @@ async function watchPlan() {
 }
 
 /* The seed field's value when it is fixed, else a new one, shown in the field. */
+/* "Keep this seed" is the person's: once they have set the tick, opening a take or starting a new one leaves it as they
+   set it.  Until then an opened take is held to its own seed and a new one is not. */
+var KEEP_SEED_KEY = 'yeufonic_keep_seed';
+function paintKeepSeed(untouched) {
+  var chosen = null;
+  try { chosen = localStorage.getItem(KEEP_SEED_KEY); } catch (err) { /* private mode */ }
+  $('seed-fixed').checked = chosen === null ? untouched : chosen === '1';
+}
+
 function pickSeed() {
   var seed = parseInt($('seed').value, 10);
   if (!($('seed-fixed').checked) || isNaN(seed)) {
@@ -12590,6 +12599,7 @@ async function doVariations() {
     return;
   }
   var body = { interpretations: chosen, max_duration: cap,
+    cap_typed: cap !== VARIATIONS.cap || State.capTyped ? true : undefined,     // typed here or there; or the take's own
     keep_sampling: Boolean($('variations-keep-sampling') && $('variations-keep-sampling').checked &&
       !$('variations-keep-row').classList.contains('hidden')) };
   try {
@@ -12599,7 +12609,6 @@ async function doVariations() {
     });
     closeVariations();
     openInside(take.id);
-    cap_typed: cap !== VARIATIONS.cap || State.capTyped ? true : undefined,     // typed here or there; or the take's own
     statusLine(tn(reply.created.length, 'Queued {n} variation of {title}. They are kept inside it, and each shows there when it finishes.', 'Queued {n} variations of {title}. They are kept inside it, and each shows there when it finishes.', { title: take.title }), 'good');
     loadTakes();
   } catch (err) {
@@ -13168,6 +13177,7 @@ async function runLoraSteps() {
       body.style_lora = order[i].value;
       body.title = (body.title || (STEPS.mode === 'inst' ? t('Untitled instrumental') : t('Untitled'))) + ' \u00b7 ' + order[i].dataset.label;
       body.max_duration = cap;
+      if (cap !== STEPS.cap) { body.cap_typed = true; }
       // To be heard, so a plan goes straight on to its render.
       if (STEPS.mode !== 'cover') { body.auto_render = true; }
       if (holder) { body.parent_id = holder.id; }
@@ -13177,7 +13187,6 @@ async function runLoraSteps() {
     }
     closeLoraSteps();
     if (origin) { openInside(origin.id); }
-      if (cap !== STEPS.cap) { body.cap_typed = true; }
     statusLine(tn(queued, 'Queued {n} take, one on each checkpoint, with seed {seed}.{kept}', 'Queued {n} takes, one on each checkpoint, with seed {seed}.{kept}', { seed: seed, kept: origin ? ' ' + t('They are kept inside “{title}”.', { title: origin.title })
         : (queued > 1 && holder ? ' ' + t('The others are kept inside “{title}”.', { title: holder.title }) : '') }), 'good');
     // Back to the library, where the takes are: the editor left open looked as if nothing had happened.
@@ -15679,7 +15688,7 @@ function selectTake(take) {
   paintKaraoke();
   if (take.seed != null) {
     $('seed').value = take.seed;
-    $('seed-fixed').checked = true;
+    paintKeepSeed(true);
   }
   if (take.style_lora !== undefined) { showStyleLora(take); }
   $('interpretation').value = INTERPRETATIONS[take.interpretation] ? take.interpretation : 'standard';
@@ -15843,9 +15852,8 @@ async function startFresh() {
   paintInterpretation();
   if ($('realaudio') && !$('realaudio').disabled) { $('realaudio').checked = true; }
   if ($('normalise')) { $('normalise').checked = false; }
-  // A fresh seed, and not held: opening a take ticks "keep this seed" with its seed,
-  // and a new take would otherwise reuse it.
-  $('seed-fixed').checked = false;
+  // A fresh seed: a new take would otherwise reuse the one of the take last opened.
+  paintKeepSeed(false);
   $('seed').value = Math.floor(Math.random() * 4294967295);
   if ($('mode')) { $('mode').value = 'full'; }
   // The Advanced settings too, and the ticks under the lyrics with them: a new take starts from the defaults.
@@ -19593,6 +19601,7 @@ function coverBody(seed) {
     seed: seed,
     interpretation: $('interpretation').value,
     max_duration: capInBox(),
+    cap_typed: Boolean(State.capTyped),      // a cap nobody typed rises to fit the plan
     space_id: targetSpaceId(),
     voice_id: karaoke ? null : (VOICES.pick || null),
     voice_mix: karaoke ? null : voiceMixWanted(),
@@ -19601,7 +19610,6 @@ function coverBody(seed) {
     realaudio: $('realaudio').checked, normalise: normaliseWanted()
   }));
 }
-    cap_typed: Boolean(State.capTyped),      // a cap nobody typed rises to fit the plan
 
 /* A cover the planner wrote around the recording's tune (Expand to full song), not yet rendered:
    its plan is in the box, so Create cover renders that take rather than making another beside it.
@@ -21112,6 +21120,14 @@ function wire() {
   $('mode').addEventListener('change', function () { paintNoScore(); setScoreActions(); });
   $('auto-render').addEventListener('change', saveForm);
   $('seed-fixed').addEventListener('change', saveForm);
+  // A click is the person's own; Again and the dice tick it for the one seed, which changes nothing they chose.
+  $('seed-fixed').addEventListener('click', function () {
+    try { localStorage.setItem(KEEP_SEED_KEY, $('seed-fixed').checked ? '1' : '0'); } catch (err) { /* private mode */ }
+  });
+  // A seed typed in is one to use, as the dice's is: unticked, it would be thrown away for a new one.
+  $('seed').addEventListener('input', function (event) {
+    if (event.isTrusted && $('seed').value.trim()) { $('seed-fixed').checked = true; saveForm(); }
+  });
   $('realaudio').addEventListener('change', saveForm);
   if ($('normalise')) { $('normalise').addEventListener('change', saveForm); }
   $('style-lora-field').addEventListener('click', function (event) {
