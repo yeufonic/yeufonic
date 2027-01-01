@@ -11521,6 +11521,7 @@ function syncStylePickerLabel(box) {
   var match = currentSavedStyle(box) || currentCannedStyle(box);
   lbl.textContent = match ? match.name : t('Choose a style…');
   if (box !== 'style') { return; }
+  if (window.Sounds) { window.Sounds.paint(); }
   paintStyleSave();
   if (typeof paintStyleWrite === 'function') { paintStyleWrite(); }
 }
@@ -20238,6 +20239,7 @@ function wire() {
     if (button) { toggleVocalTone(button.dataset.tone); }
   });
   $('style').addEventListener('input', paintVocals);
+  if (window.Sounds) { window.Sounds.wire(); }
   $('harmony').addEventListener('input', paintHarmony);
   // Harmony and Plan variety decide whether an open instrumental's main button renders its plan or writes a new one.
   $('harmony').addEventListener('input', function () { if (State.mode === 'inst') { paintInstSource(); } else { setScoreActions(); } });

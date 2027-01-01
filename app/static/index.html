@@ -434,7 +434,17 @@
                   <div id="style-picker-menu" class="source-picker-menu style-picker-menu hidden" role="listbox"></div>
                 </div>
                 <button type="button" class="chip action" id="style-write" title="Expand what is in the style box into a rich musical style prompt">Write style</button>
+                <button type="button" class="chip action" id="style-sounds" aria-expanded="false" aria-controls="sounds-panel" title="Instruments, ways of playing, genres and textures to add to the style, each as strong as you like">Sounds</button>
                 <button type="button" class="chip action" id="style-save" title="Save this style to use again">Save</button>
+              </div>
+              <div id="sounds-panel" class="sounds-panel hidden">
+                <div id="sounds-chosen" class="jam-parts-rack"></div>
+                <div class="picker-search-field">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <input type="search" id="sounds-search" placeholder="Add any genre, instrument or texture…" autocomplete="off">
+                </div>
+                <div id="sounds-tabs" class="jam-tabs"></div>
+                <div id="sounds-list" class="jam-palette-chips"></div>
               </div>
               <div id="style-write-job" class="hear-job hidden">
                 <div class="bar indeterminate"><div id="style-write-bar"></div></div>
@@ -2121,6 +2131,7 @@
 <script src="/static/recorder.js?v={{VERSION}}"></script>
 <script src="/static/themes.js?v={{VERSION}}"></script>
 <script src="/static/early.js?v={{VERSION}}"></script>
+<script src="/static/sounds.js?v={{VERSION}}"></script>
 <script src="/static/app.js?v={{VERSION}}"></script>
 <script src="/static/jam.js?v={{VERSION}}"></script>
 <script src="/static/refine.js?v={{VERSION}}"></script>

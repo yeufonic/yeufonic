@@ -11,44 +11,8 @@
 
   var MAX_PARTS = 10;
 
-  var PALETTE = {
-    inst: [
-      'Acoustic piano', 'Fender Rhodes', 'Wurlitzer', 'Hammond organ', 'Clavinet',
-      'Analog synth', 'Synth pad', 'Lead synth',
-      'Acoustic guitar', 'Fingerpicked guitar', 'Nylon guitar', 'Clean guitar',
-      'Distorted guitar', '12-string guitar', 'Pedal steel',
-      'Bass guitar', 'Upright bass', 'Funky bass', 'Synth bass', '808 bass',
-      'Warm strings', 'Violin', 'Cello', 'Harp',
-      'Saxophone', 'Trumpet', 'Muted trumpet', 'Trombone', 'Brass section',
-      'Flute', 'Clarinet', 'Oboe',
-      'Vibraphone', 'Steel drums', 'Banjo', 'Mandolin', 'Ukulele',
-      'Accordion', 'Harmonica', 'Choir'
-    ],
-    genre: [
-      'Pop', 'Electro-pop', 'Dream pop', 'Chamber pop',
-      'Indie rock', 'Classic rock', 'Alternative rock', 'Punk rock', 'Post-rock', 'Shoegaze', 'Metal',
-      'Indie folk', 'Folk', 'Country', 'Blues',
-      'Jazz', 'Jazz-funk', 'Acid jazz', 'Bossa nova',
-      'Soul', 'Neo-soul', 'R&B', 'Funk', 'Disco',
-      'Hip-hop', 'Boom bap', 'Lo-fi', 'Trip-hop', 'Synthwave',
-      'House', 'Afro house', 'Drum and bass', 'Ambient', 'Cinematic', 'Reggae', 'Dub'
-    ],
-    prod: [
-      'Vinyl crackle', 'Tape saturation', 'Lo-fi dust', 'Lo-fi cassette',
-      'Warm analog', 'Vintage tube warmth', 'Lush reverb', 'Hall reverb',
-      '80s gated reverb', 'Slapback delay', 'Dub delay', 'Chorus shimmer',
-      'Atmospheric pads', 'Dreamy haze', 'Wide stereo', 'Sub bass',
-      'Crisp studio mix', 'Punchy compression', 'Dry close-mic', 'Live room',
-      'Intimate acoustic', 'Clean acoustic mix', 'Raw garage mix', 'Big arena sound'
-    ],
-    rhythm: [
-      'Acoustic drums', 'Punchy drums', 'Brush drums', 'Electronic drums', '808 drums',
-      'Four-on-the-floor', 'Driving beat', 'Breakbeat', 'Syncopated groove', 'Laid-back groove',
-      'Half-time feel', 'Double-time', 'Swing pocket', 'Shuffle beat', 'Waltz 3/4',
-      'Rimshot snare', 'Handclaps', 'Finger snaps', 'Shakers', 'Tambourine',
-      'Congas', 'Bongos', 'Cajon', 'Minimal percussion'
-    ]
-  };
+  // The sounds to choose from, shared with the style box's own panel (sounds.js).
+  var PALETTE = window.Sounds.palette;
 
   var VOCAL_TONES = ['Airy', 'Smooth', 'Warm', 'Raspy', 'Low pitch', 'Soulful', 'Gritty', 'Intimate'];
   var CUSTOM_VOCAL_TONES = [
@@ -208,7 +172,7 @@
     ]
   ];
 
-  var LEVEL_LABELS = { 1: t('Subtle'), 2: t('Normal'), 3: t('Prominent'), 4: t('Lead') };
+  var LEVEL_LABELS = window.Sounds.levels;
   // The Vibe pad's words, as shown (the cues sent to the model stay in English).
   var VIBE_LABELS = {
     Somber: t('Somber'), Melancholic: t('Melancholic'), Peaceful: t('Peaceful'), Serene: t('Serene'),
@@ -1532,11 +1496,7 @@
       if (GENDER_VOCAL_RE.test(low)) { return; }
       if (skipVocals && /\bvocals?\b/.test(low)) { return; }
       if (parts.length >= (limit || 7) || parts.some(function (p) { return p.name.toLowerCase() === low; })) { return; }
-      var cat = 'genre';
-      if (PALETTE.inst.some(function (i) { return low.indexOf(i.toLowerCase()) >= 0; })) { cat = 'inst'; }
-      else if (PALETTE.rhythm.some(function (i) { return low.indexOf(i.toLowerCase()) >= 0; })) { cat = 'rhythm'; }
-      else if (PALETTE.prod.some(function (i) { return low.indexOf(i.toLowerCase()) >= 0; })) { cat = 'prod'; }
-      parts.push({ name: tag.charAt(0).toUpperCase() + tag.slice(1), cat: cat, level: 2 });
+      parts.push({ name: tag.charAt(0).toUpperCase() + tag.slice(1), cat: window.Sounds.kind(low), level: 2 });
     });
     return parts;
   }
@@ -2367,7 +2327,7 @@
           '<input type="search" id="jam-part-search" placeholder="' + t('Add any genre, instrument or texture\u2026') + '" value="' + escHtml(JamState.searchQuery) + '" autocomplete="off">' +
         '</div>' +
         '<div class="jam-tabs">' +
-          [['inst', t('Instruments')], ['genre', t('Genres')], ['prod', t('Production')], ['rhythm', t('Rhythm')]].map(function (tab) {
+          window.Sounds.tabs.map(function (tab) {
             return '<button type="button" class="jam-tab' + (JamState.paletteTab === tab[0] ? ' active' : '') + '" data-jam-act="palette-tab" data-tab="' + tab[0] + '">' + tab[1] + '</button>';
           }).join('') +
         '</div>' +
