@@ -1212,7 +1212,8 @@
       }
     }
 
-    var sortedSections = model.sections.slice().sort(function (a, b) { return a.barIndex - b.barIndex; });
+    var sortedSections = model.sections.slice().sort(function (a, b) { return a.barIndex - b.barIndex; })
+      .filter(function (sec, i, all) { return !all[i + 1] || all[i + 1].barIndex !== sec.barIndex; });       // one name to a bar: two wrote it twice
     if (sortedSections.length === 0) {
       sortedSections.push({ barIndex: 0, text: "% intro" });
     } else if (sortedSections[0].barIndex > 0) {
@@ -4603,6 +4604,9 @@
       for (var c = 0; c < this.model.chords.length; c++) {
         if (this.model.chords[c].barIndex > maxBar) { maxBar = this.model.chords[c].barIndex; }
       }
+      for (var s = 0; s < this.model.sections.length; s++) {
+        if (this.model.sections[s].barIndex > maxBar) { maxBar = this.model.sections[s].barIndex; }
+      }
 
       var emptyBars = [];
       for (var b = 0; b <= maxBar; b++) {
@@ -4648,6 +4652,10 @@
           }
         }
 
+        // A section none of whose bars are left goes: its name on the bar after would have that bar written twice.
+        var onNext = this.model.sections.some(function (sec) { return sec.barIndex === eb + 1; });
+        if (onNext || eb === maxBar) { this.model.sections = this.model.sections.filter(function (sec) { return sec.barIndex !== eb; }); }
+        maxBar -= 1;
         for (var sIdx = 0; sIdx < this.model.sections.length; sIdx++) {
           if (this.model.sections[sIdx].barIndex > eb) {
             this.model.sections[sIdx].barIndex -= 1;

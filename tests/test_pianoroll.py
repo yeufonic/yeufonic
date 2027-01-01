@@ -2612,3 +2612,20 @@ def test_a_recording_forgives_early_held_and_repeated_notes():
     assert [n[:3] for n in through["vocal"] if 24 <= n[0] < 48] == [[24, 60, 20]]
     nothing = _recorded("[]")
     assert nothing["vocal"] == _roll("", CHORDED)["vocal"]
+
+
+SECTIONED = ("X:1\nT:\nM:4/4\nL:1/16\nQ:1/4=100\nV: Vocal\nV: Ins\nK:C\n% intro\nV: Vocal\n\"C\"c16|\"Am\"A16|\nV: Ins\nZ2|\n"
+             "% verse\nV: Vocal\n\"F\"f16|\"G\"g16|\nV: Ins\nZ2|\n% chorus\nV: Vocal\n\"C\"c8c8|\"F\"f8f8|\nV: Ins\nZ2|\n"
+             "% outro\nV: Vocal\n\"C\"c16|\"C\"e16|\nV: Ins\nZ2|\n")
+
+
+def test_compacting_a_section_away_takes_its_name_and_no_bar_is_written_twice():
+    def left(start, end):
+        got = _roll(f"pick('Vocal', {start}, {end}); PianoRoll.deleteSelectedNotes(); PianoRoll.compactEmptyBars();", SECTIONED)
+        return [line[2:] for line in got["abc"].splitlines() if line.startswith("%")], len(score.vocal_bars(got["abc"])), len(got["vocal"])
+    assert left(32, 64) == (["intro", "chorus", "outro"], 6, 8)          # the verse, in the middle
+    assert left(96, 128) == (["intro", "verse", "chorus"], 6, 8)         # the last one
+    assert left(64, 128) == (["intro", "verse"], 4, 4)                   # the last two
+    assert left(0, 16) == (["intro", "verse", "chorus", "outro"], 7, 9)  # part of one: the rest of it keeps the name
+    twice = _roll("PianoRoll.model.sections.push({ barIndex: 2, text: '% bridge' });", SECTIONED)
+    assert len(score.vocal_bars(twice["abc"])) == 8 and "% verse" not in twice["abc"]
