@@ -5911,7 +5911,7 @@ function paintInstSource() {
     if ($(id)) { $(id).style.display = fromRecording ? 'none' : ''; }
   });
   if ($('auto-wrap')) { $('auto-wrap').style.display = fromRecording ? 'none' : ''; }
-  if ($('create-inst')) { $('create-inst').textContent = fromRecording ? t('Create instrumental') : (instPlanned() ? (planSettingsChanged() ? t('Write a new plan') : t('Render this score')) : (instOfOpenTake() ? t('Make an instrumental') : t('Write score plan')));
+  if ($('create-inst')) { $('create-inst').textContent = fromRecording ? t('Create instrumental') : ownScore() ? t('Render this score') : (instPlanned() ? (planSettingsChanged() ? t('Write a new plan') : t('Render this score')) : (instOfOpenTake() ? t('Make an instrumental') : t('Write score plan')));
     $('create-inst').title = planSettingsChanged() ? t('Harmony and Plan variety apply to a new plan, written into a new take. Render this score keeps this take\'s plan.') : '';
   }
   // The hint the mode switch left says to write a plan, which a recording does without.
@@ -9676,6 +9676,36 @@ async function saveScore(silent) {
    likelier next step, so the foot offers it as the main button, and Write score plan, which writes a new tune, steps
    back beside its tick box. Rendered, it makes a new take beside the original, with the editor's settings as they are
    now: a new voice, a new LoRA, the same seed. */
+/* A score written here, drawn in the piano roll, continued from it or typed, with no take and no recording behind it:
+   it is rendered as it is, into a new take. */
+function ownScore() {
+  if (State.mode === 'cover' || noScore() || takeIdInEditor() || Selection.boxKind !== 'none' || Selection.awaiting) { return false; }
+  if (State.mode === 'inst' && currentSource()) { return false; }
+  return $('abc').value.split('\n').some(function (line) {
+    return !/^\s*(?:%|[A-Za-z]:)/.test(line) && /[A-Ga-g]/.test(line.replace(/"[^"]*"/g, ''));
+  });
+}
+
+async function doRenderOwn() {
+  var inst = State.mode === 'inst';
+  var problem = inst ? '' : songProblem();
+  if (problem) { statusLine(problem, 'bad'); return; }
+  var body = inst ? instBody(pickSeed()) : songBody(pickSeed());
+  body.abc = $('abc').value;
+  try {
+    var made = await api(inst ? '/api/instrumentals' : '/api/songs', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    titleBack();
+    setSelection({ formTakeId: made.id, boxKind: 'take', boxId: made.id });
+    statusLine(t('Rendering…'));
+    loadTakes();
+    closeEditor();
+  } catch (err) {
+    statusLine(t('Could not render: {message}', { message: tr(err.message) }), 'bad');
+  }
+}
+
 function paintFootRender() {
   var btn = $('foot-render');
   if (!btn) {
@@ -9697,9 +9727,10 @@ function paintFootRender() {
   var show = Boolean((rendered || unrendered) && take.abc && take.abc.trim() &&
     !noScore() && !wordsChanged() && !jamPassInEditor());
   var replan = show && songSettingsChanged();
-  show = show && !replan;
+  var own = editorOpen() && State.mode === 'song' && ownScore();
+  show = own || (show && !replan);
   btn.classList.toggle('hidden', !show);
-  btn.title = rendered
+  btn.title = own ? t('Sings this score, with these words, in a new take.') : rendered
     ? t('Sings this score again in a new take, with the settings as they are now: the style and its voice, the Style LoRA, the seed. The original take stays as it is.')
     : (show ? t('Renders this take\'s plan, with the settings as they are now.') : '');
   // Render this score leads; Write score plan steps back beside its tick box, named for what it does to a take that
@@ -9708,7 +9739,8 @@ function paintFootRender() {
   var plan = $('create-song');
   if (plan && (show || replan)) {
     plan.textContent = t('Write new score plan');
-    plan.title = t('Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.');
+    plan.title = own ? t('Writes a new tune and chords for these words. To keep this tune, use Render this score.')
+      : t('Writes a new tune and chords for these words, with the settings as they are now, in a new take. This take keeps its score and its audio. To keep this tune, use Render this score.');
   } else if (plan && plan.textContent === t('Write new score plan')) {
     plan.textContent = t('Write score plan');
     plan.title = '';
@@ -9774,13 +9806,13 @@ function paintVocalMove(btn, take) {
 }
 
 function setScoreActions() {
-  var enabled = Boolean(takeIdInEditor());
+  var enabled = Boolean(takeIdInEditor()), own = ownScore();
   ['render-take', 'reroll', 'make-instrumental'].forEach(function (name) {
-    var node = $(name);
+    var node = $(name), on = enabled || (own && name === 'render-take');
     if (!node) { return; }
-    node.disabled = !enabled;
-    node.style.opacity = enabled ? '' : '0.45';
-    node.style.cursor = enabled ? '' : 'not-allowed';
+    node.disabled = !on;
+    node.style.opacity = on ? '' : '0.45';
+    node.style.cursor = on ? '' : 'not-allowed';
   });
   var fresh = enabled && wordsChanged();
   // Words with more sections than the tune has: the tune cannot sing them, so a new plan is written unless asked otherwise.
@@ -9813,7 +9845,7 @@ function setScoreActions() {
     : (keep ? t('Sing with new words') : (off ? t('Sing with no score') : t('Write score plan')));
   // With no score there is no plan to wait for, so nothing to render once it is written.
   if ($('auto-wrap')) { $('auto-wrap').style.visibility = keep || off || passRender ? 'hidden' : ''; }
-  $('score-note').textContent = !enabled
+  $('score-note').textContent = own ? t('Render this score makes a new take from the score above, keeping its melody and chords.') : !enabled
     ? (off ? t('With no score, YuE2 writes the tune and the chords as it sings.')
       : t('Nothing to render yet. Write a score plan, or press Score on a take in the library.'))
     : off ? t('With no score, YuE2 writes the tune as it sings. Render with no score sings these words again in a new take; Write a new plan writes a score for them.')
@@ -10104,6 +10136,7 @@ async function doPlan() {
 /* Render this score: a take that already has audio gets a new take beside it, so a render never
    overwrites one that may be worth keeping.  A take with no audio yet is filled in. */
 async function doRenderTake() {
+  if (ownScore()) { await doRenderOwn(); return; }
   var take = scoreOwner();
   var asSong = coverAsSong(take);
   if (asSong && wordsChanged()) { await doSingNewWords(); return; }
@@ -12120,6 +12153,7 @@ function instBody(seed) {
 
 async function doInstrumental() {
   if (instFromRecording()) { await doInstrumentalFromRecording(); return; }
+  if (ownScore()) { await doRenderOwn(); return; }
   var replan = planSettingsChanged();
   var planTake = replan ? editorTake() : null;
   if (instPlanned() && !replan) { await doRenderPlanned(); return; }
@@ -21291,6 +21325,7 @@ function wire() {
   $('abc').addEventListener('input', function () {
     if (State.mode === 'inst') { paintInstSource(); }
     if (State.mode === 'cover') { paintStructure(); }
+    setScoreActions();        // the first note of a tune written here, or words it has grown to fit, change what the main button does
     saveWorkingScore();
     pushScoreHistory($('abc').value);
     paintScoreDirty();

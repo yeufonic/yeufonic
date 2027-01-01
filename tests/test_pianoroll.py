@@ -2664,3 +2664,16 @@ def test_a_sharp_in_one_octave_does_not_change_the_note_an_octave_away():
             held[letter.upper()] = {"^": 1, "_": -1, "=": 0}[sign]
         heard.append({"C": 60, "D": 62}[letter.upper()] + (12 if letter.islower() else 0) + 12 * (marks.count("'") - marks.count(",")) + held.get(letter.upper(), 0))
     assert heard == [n[0] for n in order(data["tune"])]
+
+
+def test_a_tune_started_from_an_empty_roll_is_a_whole_score():
+    """It has the header every reader of ABC needs, and a sung tune nobody has named a part of is a verse."""
+    data = run_node_script("""
+        const from = voice => { const m = parseAbc(''); m.notes = [0, 1, 2, 3].map(i => ({ id: i + 1, voice, pitch: 62, startTick: i * 16, durationTicks: 4 })); return serializeToAbc(m); };
+        const abc = from('Vocal'), again = parseAbc(abc);
+        console.log(JSON.stringify({ sung: abc.split('\\n'), played: from('Ins').split('\\n'), same: serializeToAbc(again) === abc }));
+    """)
+    assert data["sung"][:5] == ["X:1", "T:", "M:4/4", "L:1/16", "Q:1/4=120"] and "K:C" in data["sung"]
+    assert [line for line in data["sung"] if line.startswith("%")] == ["% verse"]
+    assert [line for line in data["played"] if line.startswith("%")] == ["% intro"]
+    assert data["same"]

@@ -1290,6 +1290,8 @@ class SongIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     normalise: bool = False
     # "off": no score.  The song is rendered at once, YuE2 composing as it sings.  Anything else writes a plan first.
     mode: str | None = None
+    # A score of the person's own, drawn in the piano roll or typed: it is sung as it is, and no plan is written.
+    abc: str | None = Field(None, max_length=200_000)
 
 
 class CarryOnIn(SongIn):
@@ -1413,7 +1415,8 @@ class InstrumentalIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     style: str = Field(config.DEFAULT_STYLE, max_length=2000)
     structure: str = Field(instrumental.BARE, max_length=4000)
     # From a recording: its transcription is the score, as a cover's is, and its
-    # sections the structure.  The score as the editor holds it, when sent.
+    # sections the structure.  The score as the editor holds it, when sent.  With no recording, a score
+    # of the person's own, played as it is.
     source_id: str | None = Field(None, max_length=64)
     abc: str | None = Field(None, max_length=200_000)
     seed: int | None = Field(None, ge=0, le=MAX_SEED)
@@ -4791,6 +4794,8 @@ async def create_song(body: SongIn) -> dict:
         await queue_take("render", record["id"])
         log.info("Queued song with no score '%s' (%s)", title, record["id"])
         return {**record, "status": "queued"}
+    if (body.abc or "").strip():
+        return await _render_own_score("song", title, body.lyrics, body.abc, body)
     return await _plan_new_take("song", title, body.lyrics, body)
 
 
@@ -4812,6 +4817,9 @@ async def create_instrumental(body: InstrumentalIn) -> dict:
     if body.source_id:
         return await _instrumental_from_recording(body)
     title = (body.title or "").strip() or "Untitled instrumental"
+    if (body.abc or "").strip():
+        abc = _unsung(body.abc)
+        return await _render_own_score("instrumental", title, instrumental.structure_of(abc), abc, body)
     return await _plan_new_take("instrumental", title, structure, body)
 
 
@@ -5004,6 +5012,20 @@ async def _plan_new_take(kind: str, title: str, words: str, body: SongIn | Instr
     await queue_take("plan", record["id"])
     log.info("Queued %s plan for '%s' (%s, variety=%s, auto_render=%s)",
              kind, title, record["id"], record["variety"], bool(record["auto_render"]))
+    return {**record, "status": "queued"}
+
+
+async def _render_own_score(kind: str, title: str, words: str, abc: str, body: SongIn | InstrumentalIn) -> dict:
+    """A new take of a score the person wrote: rendered at once, with no plan to wait for."""
+    _gpu_free_for_rendering()
+    _check_score(abc, kind)
+    record = _new_take_record(kind, title, words, body)
+    record.update(abc=_locked_score(abc, record), auto_render=0)
+    if kind == "song":
+        record["vocal_harmony"] = _pending_harmony(body.vocal_harmony, record["abc"])
+    _insert_new_take(record)
+    await queue_take("render", record["id"])
+    log.info("Queued %s '%s' from a score of its own (%s, %d characters)", kind, title, record["id"], len(record["abc"]))
     return {**record, "status": "queued"}
 
 

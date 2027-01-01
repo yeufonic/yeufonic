@@ -61,6 +61,41 @@ def test_a_tune_can_be_drawn_with_no_score_to_start_from(page, app_server):
     assert "V: Vocal" in page.input_value("#abc") and page.locator("#style").is_visible()
 
 
+@pytest.mark.parametrize("kind", ["Song", "Instrumental"])
+def test_a_tune_of_ones_own_is_rendered_as_it_is_with_no_plan_written(page, app_server, kind):
+    open_new(page, kind)
+    song = kind == "Song"
+    page.fill("#title", "Silver water")
+    page.fill("#style", "acoustic folk, warm vocal")
+    if song:
+        page.fill("#lyrics", "[Verse]\nSilver water under the bridge")
+    main = page.locator("#create-song" if song else "#create-inst")
+    assert main.text_content() == "Write score plan" and not page.locator("#foot-render").is_visible()
+    page.click("#song-roll")
+    page.wait_for_selector("#roll-grid")
+    page.wait_for_timeout(500)
+    if not song:
+        page.click("#roll-voice-ins")
+    grid = page.locator("#roll-grid-scroll").bounding_box()
+    wide = page.evaluate("() => PianoRoll.tickWidth")
+    for i in range(7):
+        page.mouse.click(grid["x"] + 8 + i * 8 * wide, grid["y"] + grid["height"] / 2 - 20 * (i % 3))
+    assert [n[1] for n in page.evaluate(NOTES)] == ["Vocal" if song else "Ins"] * 7
+    page.click("#score-close")
+    abc = page.input_value("#abc")
+    assert abc.startswith("X:1\n") and ("% verse" if song else "% intro") in abc
+    if song:                                                      # as for a take opened with its score: this one first, a new plan beside it
+        assert page.locator("#foot-render").is_visible() and main.text_content() == "Write new score plan"
+        main = page.locator("#foot-render")
+    assert main.text_content() == "Render this score"
+    before = take_ids(page)
+    main.click()
+    made = wait_take(app_server, new_take_id(page, before))
+    assert (made["kind"], made["status"], made["abc"], made["title"]) == ("song" if song else "instrumental", "done", abc, "Silver water")
+    another(page, kind)                                           # and the next one starts clean
+    assert not page.input_value("#abc") and page.locator("#create-song" if song else "#create-inst").text_content() == "Write score plan"
+
+
 def test_one_click_after_another_draws_a_note_each_as_long_as_the_last_was_made(page, app_server, recording):
     """In a score counted in thirty-seconds, as half of YuE2's are: Snap means the same in it."""
     with_score(page, app_server, recording)

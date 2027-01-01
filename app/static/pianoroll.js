@@ -1107,6 +1107,10 @@
       }
     }
 
+    // A roll started empty has no header: without these, nobody else reads its tempo, or how long its notes are.
+    [['X', '1'], ['T', ''], ['M', (model.meterNum || 4) + '/' + (model.meterDen || 4)], ['L', '1/' + (model.unitLength || 16)], ['Q', '1/4=' + (model.bpm || 120)]].forEach(function (field, at) {
+      if (!model.headers.some(function (x) { return x.charAt(0) === field[0] && x.charAt(1) === ':'; })) { lines.splice(Math.min(at, lines.length), 0, field[0] + ':' + field[1]); }
+    });
     if (!model.headers.some(function (x) { return /^V:\s*Vocal\b/.test(x); })) {
       lines.push('V: Vocal clef=treble name="Vocal Melody" snm="Vocal"');
     }
@@ -1215,7 +1219,8 @@
     var sortedSections = model.sections.slice().sort(function (a, b) { return a.barIndex - b.barIndex; })
       .filter(function (sec, i, all) { return !all[i + 1] || all[i + 1].barIndex !== sec.barIndex; });       // one name to a bar: two wrote it twice
     if (sortedSections.length === 0) {
-      sortedSections.push({ barIndex: 0, text: "% intro" });
+      // Nobody has named a section: a tune to sing is a verse, as the words' first section is.
+      sortedSections.push({ barIndex: 0, text: model.notes.some(function (n) { return n.voice === 'Vocal'; }) ? "% verse" : "% intro" });
     } else if (sortedSections[0].barIndex > 0) {
       sortedSections.unshift({ barIndex: 0, text: "% intro" });
     }
