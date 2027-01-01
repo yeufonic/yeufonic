@@ -3282,16 +3282,20 @@
           var rNote = self.findNote(rId);
           if (!rNote) { return; }
 
-          self.selectedNoteIds = [rId];
-          self.selectedNoteId = rId;
-          self.updateSelectionVisuals();
+          // One of several selected: they all grow or shrink by as much
+          if (self.selectedNoteIds.indexOf(rId) === -1) {
+            self.selectedNoteIds = [rId];
+            self.selectedNoteId = rId;
+            self.updateSelectionVisuals();
+          }
           self.setVoice(rNote.voice, false);
 
           dragState = {
             type: 'resize',
-            note: rNote,
+            notes: self.selectedNoteIds.map(function (id) { var n = self.findNote(id); return { note: n, was: n.durationTicks }; }),
             startX: e.clientX,
-            origDuration: rNote.durationTicks
+            origDuration: rNote.durationTicks,
+            by: 0
           };
           window.addEventListener('pointermove', onPointerMove);
           window.addEventListener('pointerup', onPointerUp);
@@ -3418,9 +3422,10 @@
         if (dragState.type === 'resize') {
           var deltaX = e.clientX - dragState.startX;
           var deltaTicks = Math.round(deltaX / self.tickWidth);
-          var newDur = Math.max(snap, Math.round((dragState.origDuration + deltaTicks) / snap) * snap);
-          if (newDur !== dragState.note.durationTicks) {
-            dragState.note.durationTicks = newDur;
+          var longer = Math.max(snap, Math.round((dragState.origDuration + deltaTicks) / snap) * snap) - dragState.origDuration;
+          if (longer !== dragState.by) {
+            dragState.by = longer;
+            dragState.notes.forEach(function (one) { one.note.durationTicks = Math.max(Math.min(snap, one.was), one.was + longer); });
             self.renderNotes();
           }
         } else if (dragState.type === 'chords') {
@@ -3613,12 +3618,33 @@
         : (this.selectedNoteId ? [this.selectedNoteId] : []);
       if (idsToDelete.length === 0) { return; }
 
+      var ended = this.lastNoteBar();
       this.model.notes = this.model.notes.filter(function (n) {
         return idsToDelete.indexOf(n.id) === -1;
       });
+      if (this.layer === 'All' && idsToDelete.length > 1) { this.dropEnd(ended); }
       this.selectedNoteIds = [];
       this.selectedNoteId = null;
       this.commitEdit();
+    },
+
+    lastNoteBar: function () {
+      var model = this.model;
+      return model.notes.reduce(function (last, n) { return Math.max(last, tickToBarInfo(model, n.startTick + n.durationTicks - 1).bar); }, -1);
+    },
+
+    /* The end of the song deleted on every layer: the chords and section names over the bars it emptied go with it, or the
+       song would play on over them.  `ended` is the bar its last note was in. */
+    dropEnd: function (ended) {
+      var last = this.lastNoteBar(), model = this.model;
+      var stays = function (x) { return x.barIndex <= last; };
+      var chords = model.chords.filter(stays), sections = model.sections.filter(stays);
+      if (last >= ended || (chords.length === model.chords.length && sections.length === model.sections.length)) { return; }
+      model.chords = chords;
+      model.sections = sections;
+      if (typeof window !== 'undefined' && window.toast) {
+        window.toast(t('The chords and section names after the last note went too. Undo brings them back.'));
+      }
     },
 
     deleteSelectedNote: function () {

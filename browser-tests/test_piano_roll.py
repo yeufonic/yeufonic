@@ -784,3 +784,45 @@ def test_continue_with_no_words_opens_the_words_window(page, app_server, recordi
     page.click("#roll-continue")
     page.wait_for_selector("#lyrics-big", state="visible")
     assert page.evaluate("() => !PianoRoll.continuing")
+
+
+def test_dragging_the_end_of_one_selected_note_lengthens_them_all(page, app_server, recording):
+    rolled(page, app_server, recording)
+    lengths = "() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick).map(n => n.durationTicks)"
+    was = page.evaluate(lengths)
+    page.evaluate("() => { const v = PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick); "
+                  "v.forEach(n => { n.durationTicks = 4; }); PianoRoll.selectedNoteIds = v.slice(0, 2).map(n => n.id); PianoRoll.commitEdit(); }")
+    settled(page)
+    ids = page.evaluate("() => PianoRoll.selectedNoteIds")
+    wide = page.evaluate("() => PianoRoll.tickWidth")
+
+    def drag(ident, ticks):
+        end = page.locator(f'.roll-note[data-note-id="{ident}"] .roll-note-resize').bounding_box()
+        x, y = end["x"] + end["width"] / 2, end["y"] + end["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + ticks * wide, y, steps=4)
+        page.mouse.up()
+
+    drag(ids[1], 3)
+    assert page.evaluate(lengths) == [7, 7] + [4] * (len(was) - 2)
+    assert page.locator(".roll-note.selected").count() == 2
+    drag(ids[0], -2)
+    assert page.evaluate(lengths) == [5, 5] + [4] * (len(was) - 2)
+    page.click("#roll-undo-btn")
+    assert page.evaluate(lengths) == [7, 7] + [4] * (len(was) - 2)
+    other = page.evaluate("() => PianoRoll.model.notes.filter(n => n.voice === 'Vocal').sort((a, b) => a.startTick - b.startTick)[2].id")
+    drag(other, 2)                                                              # one not selected: itself alone
+    assert page.evaluate(lengths) == [7, 7, 6] + [4] * (len(was) - 3)
+
+
+def test_the_end_of_a_song_deleted_leaves_nothing_behind(page, app_server, recording):
+    rolled(page, app_server, recording)
+    page.evaluate("() => { PianoRoll.model.sections.push({ barIndex: 2, text: '% chorus' }); PianoRoll.commitEdit(); PianoRoll.seekTick(32); }")
+    page.click("#roll-select-right")
+    page.keyboard.press("Delete")
+    page.wait_for_selector("text=went too")
+    abc = page.input_value("#abc")
+    assert "% chorus" not in abc and page.evaluate(CHORDS) == AS_WRITTEN[:2]
+    page.click("#roll-undo-btn")
+    assert page.evaluate(CHORDS) == AS_WRITTEN and "% chorus" in page.input_value("#abc")

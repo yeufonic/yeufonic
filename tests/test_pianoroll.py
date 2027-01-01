@@ -2629,3 +2629,14 @@ def test_compacting_a_section_away_takes_its_name_and_no_bar_is_written_twice():
     assert left(0, 16) == (["intro", "verse", "chorus", "outro"], 7, 9)  # part of one: the rest of it keeps the name
     twice = _roll("PianoRoll.model.sections.push({ barIndex: 2, text: '% bridge' });", SECTIONED)
     assert len(score.vocal_bars(twice["abc"])) == 8 and "% verse" not in twice["abc"]
+
+
+def test_deleting_the_end_of_the_song_takes_its_chords_and_names_too():
+    def after(start, end, layer="All"):
+        got = _roll(f"PianoRoll.layer = {json.dumps(layer)}; pick('Vocal', {start}, {end}); PianoRoll.deleteSelectedNotes(); PianoRoll.layer = 'All';", SECTIONED)
+        return [line[2:] for line in got["abc"].splitlines() if line.startswith("%")], len(got["chords"]), len(score.vocal_bars(got["abc"]))
+    assert after(64, 999) == (["intro", "verse"], 4, 4)
+    assert after(80, 999) == (["intro", "verse", "chorus"], 5, 5)                                 # part of the chorus stays
+    every = ["intro", "verse", "chorus", "outro"]
+    assert after(64, 999, "Vocal") == (every, 8, 8)                                               # the tune alone, to write another over its chords
+    assert after(32, 64) == (every, 8, 8) and after(112, 999) == (every, 8, 8)                    # the middle; and one note
