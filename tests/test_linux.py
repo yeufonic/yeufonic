@@ -181,6 +181,7 @@ def test_build_run_supports_help_version_extract_only_and_checksum(tmp_path):
     assert (extracted / "setup.sh").is_file()
     assert (extracted / "launcher.py").is_file()
     assert (extracted / "studio" / "VERSION").read_text(encoding="utf-8").strip() == "0.0.99"
+    assert not (extracted / "studio" / "app" / ".branch").exists()
 
     # A corrupted payload must be rejected before extraction.
     bad = tmp_path / "corrupt.run"
@@ -191,6 +192,13 @@ def test_build_run_supports_help_version_extract_only_and_checksum(tmp_path):
     fail = subprocess.run([str(bad), "--extract-only", str(tmp_path / "nope")], capture_output=True, text=True)
     assert fail.returncode != 0
     assert "checksum mismatch" in fail.stderr.lower()
+
+
+@pytest.mark.parametrize("script", ["linux/build.sh", "linux/install.sh", "macos/build.sh", "windows/build.sh"])
+def test_no_install_carries_the_builders_branch(script):
+    """A marker left in the folder it was built from named that branch in About, on everybody's install."""
+    copies = [ln for ln in (LINUX.parent / script).read_text(encoding="utf-8").splitlines() if "-cf - app |" in ln]
+    assert len(copies) == 1 and "--exclude='.branch'" in copies[0] and "--exclude='BRANCH'" in copies[0]
 
 
 # --------------------------------------------------------------- setup.sh checks

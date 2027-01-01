@@ -23,7 +23,7 @@ STUDIO="$RES/studio"
 rm -rf "$APP_DIR" "$OUT/stage"
 mkdir -p "$CONTENTS/MacOS" "$STUDIO/engine-nodes"
 
-tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' -cf - app | tar -C "$STUDIO" -xf -
+tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' --exclude='.branch' --exclude='BRANCH' -cf - app | tar -C "$STUDIO" -xf -
 # Vocal harmony's streaming pitch shifter (app/native/signalsmith_stream.cpp), for Apple silicon.  It needs a Mac's
 # clang; elsewhere the app is only put together to look inside, and without it falls back to python-stretch.
 if [ "$(uname -s)" = Darwin ]; then

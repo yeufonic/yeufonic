@@ -83,7 +83,7 @@ else
   echo "Installing Yeufonic from checkout ($ROOT) into $INSTALL_DIR..."
   rm -rf "$INSTALL_DIR/studio.new"
   mkdir -p "$INSTALL_DIR/studio.new/engine-nodes" "$INSTALL_DIR/studio.new/voice" "$INSTALL_DIR/studio.new/engine"
-  tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' -cf - app | tar -C "$INSTALL_DIR/studio.new" -xf -
+  tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' --exclude='.branch' --exclude='BRANCH' -cf - app | tar -C "$INSTALL_DIR/studio.new" -xf -
   cp -f "$ROOT/requirements.txt" "$ROOT/VERSION" "$INSTALL_DIR/studio.new/"
   BUILD_ID="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "$BUILD_ID, $(date -u +'%d %b %Y %H:%M UTC')" > "$INSTALL_DIR/studio.new/BUILD"

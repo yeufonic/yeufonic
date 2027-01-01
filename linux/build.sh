@@ -21,7 +21,7 @@ STUDIO="$PKG/studio"
 rm -rf "$STAGE"
 mkdir -p "$STUDIO/engine-nodes" "$STUDIO/engine" "$STUDIO/voice" "$OUT"
 
-tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' -cf - app | tar -C "$STUDIO" -xf -
+tar -C "$ROOT" --exclude='__pycache__' --exclude='static/__*' --exclude='.branch' --exclude='BRANCH' -cf - app | tar -C "$STUDIO" -xf -
 # Vocal harmony's streaming pitch shifter (app/native/signalsmith_stream.cpp), built against glibc 2.28 (the oldest
 # the installer supports) in the manylinux_2_28 image, with the C++ runtime linked in.  Without it the app falls
 # back to python-stretch, so a build with no Docker (the tests' container) leaves it out and says so.
