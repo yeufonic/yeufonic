@@ -27,13 +27,14 @@ def test_the_editor_shows_what_the_engine_is_doing(page, app_server):
     page.wait_for_selector("#ed-job.hidden", state="attached")
 
 
-@pytest.mark.parametrize("width", [1600, 1280])
+@pytest.mark.parametrize("width", [1920, 1720, 1600, 1470, 1280])
 def test_with_a_take_open_the_header_stays_on_one_line(page, app_server, width):
     page.set_viewport_size({"width": width, "height": 900})
     take_id = make_song(page, app_server)["id"]
     page.evaluate("id => selectTake(takeById(id))", take_id)
     page.evaluate("() => openEditor('song')")
     page.wait_for_selector("#ed-take-tools:not(.hidden)")
+    page.wait_for_selector("#ed-btn-mastering:not(.hidden)", timeout=30_000)      # the song is made: every tool is there
     page.evaluate("() => editorMax() && setEditorMax(false)")
     _busy(page)
     head = page.locator("#editor .ed-head")

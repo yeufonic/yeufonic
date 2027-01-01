@@ -4344,9 +4344,11 @@ body.rack-over-editor .modal:where(:not(#editor-modal)) { z-index: 62; }
 .ed-max-btn { width: 34px; height: 34px; margin-left: -6px; }
 .ed-max-btn .max-off, .ed-max-btn[aria-pressed="true"] .max-on { display: none; }
 .ed-max-btn[aria-pressed="true"] .max-off { display: block; }
-/* Keep the editor header on one line down to 1280px even with a rendered take's full tool row and job pill open. */
-@media (max-width: 1460px) {
-  .ed-head { gap: 8px; padding: 12px 14px; }
+/* The editor header stays on one line with a rendered take's full tool row and the job pill in it.  It goes by the
+   header's own width: the editor is narrower than a wide window, and can be dragged to any size. */
+.ed-head { container: ed-head / inline-size; }
+@media (max-width: 1460px) { .ed-head { gap: 8px; padding: 12px 14px; } }
+@container ed-head (max-width: 1640px) {
   .ed-head .create-head { gap: 6px; }
   .ed-head .create-head h1 { font-size: 17px; }
   .ed-head #start-fresh { padding: 6px 11px; font-size: 12.5px; }
@@ -4361,6 +4363,9 @@ body.rack-over-editor .modal:where(:not(#editor-modal)) { z-index: 62; }
   .ed-tabs button { padding: 5px 9px; font-size: 12.5px; }
   .ed-head #editor-close { padding: 5px 11px; font-size: 12.5px; }
   .ed-max-btn { width: 30px; height: 30px; margin-left: -4px; }
+}
+@container ed-head (max-width: 1400px) {
+  .ed-take-tools:not(.hidden) ~ .ed-advanced-btn > span:not(.adv-dot) { display: none; }   /* their signs alone, beside the tools' */
 }
 /* Keep the persistent bottom player uncovered and interactive beneath the Editor and Jam. */
 #editor-modal,
