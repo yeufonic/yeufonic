@@ -307,6 +307,8 @@ def test_a_shot_of_the_singer_is_given_a_mood_of_its_own(page, app_server):
     page.locator('#storyboard-modal [data-shot="2"]').click()
     mood = page.locator("[data-sb-shot-mood]")
     mood.wait_for()
+    # not the story's own Mood (dreamy, romantic...), on the same page
+    assert page.locator(".shot-mood span").inner_text() == "Singer's mood"
     assert mood.input_value() == ""
     mood.select_option("excited")
     page.wait_for_timeout(900)

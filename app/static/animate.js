@@ -515,12 +515,12 @@
     ['clothes', t('Clothes'), [['a plain T-shirt and jeans', t('T-shirt and jeans')], ['a shirt', t('Shirt')], ['a denim jacket', t('Denim jacket')],
       ['a leather jacket', t('Leather jacket')], ['a hoodie', t('Hoodie')], ['a knitted jumper', t('Jumper')], ['a long coat', t('Long coat')],
       ['a dark suit', t('Suit')], ['a dress', t('Dress')]]],
-    ['mood', t('Mood'), [['happy', t('Happy')], ['sad', t('Sad')], ['angry', t('Angry')], ['neutral', t('Neutral')], ['excited', t('Excited')], ['chilled', t('Chilled')]], true]      // no words of one's own
+    ['mood', t('Singer\'s mood'), [['happy', t('Happy')], ['sad', t('Sad')], ['angry', t('Angry')], ['neutral', t('Neutral')], ['excited', t('Excited')], ['chilled', t('Chilled')]], true]      // no words of one's own
   ];
 
   // How one shot of the singer is sung.  `mood`: as it is now, "each" for two singers who differ
   function moodSelect(mood, attrs) {
-    return '<label class="shot-mood"><span>' + esc(t('Mood')) + '</span><select ' + attrs + '>' +
+    return '<label class="shot-mood"><span>' + esc(t('Singer\'s mood')) + '</span><select ' + attrs + '>' +
       (mood === 'each' ? '<option value="each" selected disabled>' + esc(t('As set for each')) + '</option>' : '') +
       [['', t('As in the picture')]].concat(DETAILS.filter(function (x) { return x[0] === 'mood'; })[0][2]).map(function (c) {
         return '<option value="' + c[0] + '"' + (c[0] === (mood || '') ? ' selected' : '') + '>' + esc(c[1]) + '</option>';
