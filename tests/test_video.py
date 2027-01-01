@@ -1811,7 +1811,7 @@ def test_what_is_set_about_the_singers_is_told_wherever_they_are_drawn(client, e
     assert hers and "dark suit" not in " ".join(hers)
     drawn.clear()
     asyncio.run(video.draw_angles({"id": "x", "span": (0, 1)}, duet["id"], man))
-    assert len(drawn) == 3 and all("but dressed in a dark suit" in w and "That person is clean-shaven and is dressed in a dark suit." in w for _, w in drawn)
+    assert len(drawn) == 3 and all("but clean-shaven and dressed in a dark suit" in w and "That person is clean-shaven and is dressed in a dark suit." in w for _, w in drawn)
     plan = animation.load_parts_plan(duet["id"], "square-full")["parts"]
     scene = next(i for i, p in enumerate(plan) if p["camera"] != "singer" and p["new"])
 

@@ -89,5 +89,5 @@ def kept(words: str, details: dict[str, str]) -> str:
     if details.get("clothes"):
         words = words.replace(", build and clothes", " and build").replace(", build, clothes and accessories", ", build and accessories")
     if said := face(details):
-        words = re.sub(r"(face, hair(?: colour)?(?:,| and) build(?:,? and clothes|, clothes and accessories| and accessories)?)", rf"\1, but {said}", words, count=1)
+        words = re.sub(r"(face, hair(?: colour)?(?:,| and) build(?:,? and clothes|, clothes and accessories| and accessories)?)", rf"\1, but {said}", words, count=1).replace(f"but {said}, but dressed", f"but {said} and dressed")
     return words

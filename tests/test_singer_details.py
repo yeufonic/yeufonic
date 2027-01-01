@@ -43,5 +43,7 @@ def test_what_is_not_as_in_the_picture_is_not_kept_from_it():
     assert sd.kept(same, {"glasses": "glasses"}) == same
     assert sd.kept(same, {"beard": "clean-shaven"}) == "with the same face, hair, build and clothes, but clean-shaven, in a new place"
     assert sd.kept("face, hair, build, clothes and accessories", {"beard": "a goatee"}) == "face, hair, build, clothes and accessories, but with a goatee"
+    assert sd.kept("face, hair, build and accessories, but dressed in a suit", {"beard": "clean-shaven", "hair": "short hair"}) \
+        == "face, hair colour, build and accessories, but clean-shaven and dressed in a suit"
     assert sd.kept(same, {"hair": "braids", "clothes": "a dark suit"}) == "with the same face, hair colour and build, in a new place"
     assert sd.clean({"hair": "  long   hair. ", "beard": "", "other": "x"}) == {"hair": "long hair"}
