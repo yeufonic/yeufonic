@@ -1,4 +1,8 @@
 """The piano roll, used as a person does: reached from the Song page, edited with the mouse and the keys, and left again."""
+import json
+import shutil
+import subprocess
+
 import pytest
 
 from helpers import make_song, new_take_id, open_new, take_ids, wait_take
@@ -247,6 +251,25 @@ def sung(page, app_server):
     return page.evaluate(NOTES), page.evaluate(CHORDS)
 
 
+def listen(page):
+    """Counts what is played from here on: plain tones and samples."""
+    page.add_init_script("""window.sounded = { tones: 0, samples: 0 };
+      [['createOscillator', 'tones'], ['createBufferSource', 'samples']].forEach(([name, kind]) => {
+        const made = AudioContext.prototype[name];
+        AudioContext.prototype[name] = function () { window.sounded[kind]++; return made.apply(this, arguments); }; });""")
+    page.reload()
+    page.wait_for_function("() => window.State && State.takes")
+
+
+def play_a_little(page):
+    """Plays from the start for a second, with the click off: how many plain tones and how many samples were started."""
+    page.evaluate("() => { window.sounded = { tones: 0, samples: 0 }; PianoRoll.toggleMetronome(false); PianoRoll.seekTick(0); }")
+    page.keyboard.press("Space")
+    page.wait_for_timeout(1200)
+    page.keyboard.press("Space")
+    return page.evaluate("() => [sounded.tones, sounded.samples]")
+
+
 def middle(page, tick):
     """Where to press on the chord that starts at this tick: its highest note."""
     box = page.locator(f'.roll-note.chord[data-chord-tick="{tick}"]').last.bounding_box()
@@ -334,11 +357,7 @@ def test_one_layer_is_worked_on_at_a_time(page, app_server, recording):
 
 
 def test_a_layer_can_be_hidden_and_muted(page, app_server, recording):
-    page.add_init_script("""window.sounded = 0;
-      const made = AudioContext.prototype.createOscillator;
-      AudioContext.prototype.createOscillator = function () { window.sounded++; return made.apply(this, arguments); };""")
-    page.reload()
-    page.wait_for_function("() => window.State && State.takes")
+    listen(page)
     rolled(page, app_server, recording)
     page.click('[data-hide="Ins"]')
     assert page.locator(".roll-note.ins").count() == 0 and page.locator(".roll-note.vocal").count() == 6
@@ -347,14 +366,7 @@ def test_a_layer_can_be_hidden_and_muted(page, app_server, recording):
     page.click('[data-hide="Ins"]')
     page.click('[data-hide="Chords"]')
     assert page.locator(".roll-note.ins").count() == 4 and page.locator(".roll-note.chord").count() == 0
-    page.click("#roll-metronome")
-
-    def played():
-        page.evaluate("() => { window.sounded = 0; PianoRoll.seekTick(0); }")
-        page.keyboard.press("Space")
-        page.wait_for_timeout(1200)
-        page.keyboard.press("Space")
-        return page.evaluate("() => window.sounded")
+    played = lambda: sum(play_a_little(page))
     assert played() > 0
     for layer in ("Vocal", "Ins", "Chords"):
         page.click(f'[data-mute="{layer}"]')
@@ -363,3 +375,45 @@ def test_a_layer_can_be_hidden_and_muted(page, app_server, recording):
     page.click('[data-mute="Ins"]')
     assert played() > 0
     assert sorted(n[1] for n in page.evaluate(NOTES)) == ["Ins"] * 4 + ["Vocal"] * 6   # seen or heard, every layer is still sung
+
+
+def test_an_instruments_sounds_are_fetched_the_first_time_it_is_played(page, app_server, recording, tmp_path):
+    listen(page)
+    asked = []
+    page.route("**/api/soundfonts/*/download", lambda route: asked.append(route))
+    note = page.locator("#roll-sound-note")
+    folder = app_server["data"] / "models" / "soundfonts"
+    try:
+        rolled(page, app_server, recording)                        # nothing pressed but Piano roll
+        page.wait_for_function("() => document.getElementById('roll-sound-note').textContent === 'Getting the sounds…'")
+        assert len(asked) == 1 and "/acoustic_grand_piano/" in asked[0].request.url
+        tones, samples = play_a_little(page)                       # playable meanwhile
+        assert tones and not samples
+
+        tone = tmp_path / "tone.mp3"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=440:duration=1", str(tone)], check=True)
+        names = [f"{n}{o}" for o in range(9) for n in ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")]
+        (folder / "acoustic_grand_piano-mp3").mkdir(parents=True)
+        for name in names:
+            shutil.copy(tone, folder / "acoustic_grand_piano-mp3" / f"{name}.mp3")
+        (folder / "acoustic_grand_piano.json").write_text(json.dumps({"notes": names}))
+        asked[0].fulfill(json={"fetched": 88, "installed": ["acoustic_grand_piano"]})
+        page.wait_for_function("() => !document.getElementById('roll-sound-note').textContent")
+        page.wait_for_timeout(700)                                 # the samples themselves
+        tones, samples = play_a_little(page)
+        assert samples and not tones
+
+        page.click("#score-close")                                 # opened again: they are here
+        page.click("#song-roll")
+        settled(page)
+        assert len(asked) == 1
+        page.select_option("#roll-sound-val", "violin")            # another is fetched when chosen, and this one cannot be
+        page.wait_for_function("() => document.getElementById('roll-sound-note').textContent === 'Getting the sounds…'")
+        asked[1].fulfill(status=502, json={"detail": "could not fetch the sounds"})
+        page.wait_for_function("() => document.getElementById('roll-sound-note').textContent.startsWith('Plain tones')")
+        assert "/violin/" in asked[1].request.url and play_a_little(page)[0]
+        page.select_option("#roll-sound-val", "acoustic_grand_piano")
+        assert not note.is_visible()
+    finally:
+        shutil.rmtree(folder / "acoustic_grand_piano-mp3", ignore_errors=True)
+        (folder / "acoustic_grand_piano.json").unlink(missing_ok=True)

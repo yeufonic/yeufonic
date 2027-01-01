@@ -276,6 +276,8 @@
     return pendingFetches[key];
   }
 
+  var soundState = {};       // by instrument: 'asked', 'coming' (being fetched), 'here' or 'failed'
+
   function getOrPreloadSample(instrument, noteName) {
     if (!instrument || !noteName || instrument === 'synth') return null;
     var key = instrument + '_' + noteName;
@@ -1850,6 +1852,45 @@
       if (currentInstrument !== 'synth' && this.model) {
         preloadSamplesForNotes(getAllModelPitches(this.model), currentInstrument);
       }
+      this.ensureSounds();
+    },
+
+    /* An instrument's sounds, under 10 MB, are fetched the first time it is played in the roll, and kept.  Until they are
+       here, or with no connection, plain tones are played; the next opening, or choosing it again, tries once more. */
+    ensureSounds: function () {
+      var self = this, inst = currentInstrument;
+      if (typeof document === 'undefined') { return; }
+      this.paintSounds();
+      if (inst === 'synth' || (soundState[inst] && soundState[inst] !== 'failed')) { return; }
+      soundState[inst] = 'asked';
+      fetch('/api/soundfonts').then(function (answer) { return answer.json(); }).then(function (have) {
+        if (have.installed.indexOf(inst) !== -1) { return null; }
+        soundState[inst] = 'coming';
+        self.paintSounds();
+        return fetch('/api/soundfonts/' + encodeURIComponent(inst) + '/download', { method: 'POST' }).then(function (answer) {
+          if (!answer.ok) { throw new Error('the sounds were not fetched'); }
+        });
+      }).then(function () {
+        soundState[inst] = 'here';
+        if (self.model && currentInstrument === inst) { preloadSamplesForNotes(getAllModelPitches(self.model), inst); }
+      }).catch(function () {
+        soundState[inst] = 'failed';
+      }).then(function () { self.paintSounds(); });
+    },
+
+    paintSounds: function () {
+      var select = document.getElementById('roll-sound-val');
+      if (!select) { return; }
+      var note = document.getElementById('roll-sound-note');
+      if (!note) {
+        note = document.createElement('span');
+        note.id = 'roll-sound-note';
+        note.className = 'muted small';
+        select.parentNode.appendChild(note);
+      }
+      var state = soundState[currentInstrument];
+      note.textContent = state === 'coming' ? t('Getting the sounds…') : state === 'failed' ? t('Plain tones: the sounds could not be fetched') : '';
+      note.classList.toggle('hidden', !note.textContent);
     },
 
     getInstrument: function () {
@@ -1899,6 +1940,7 @@
       this.loadAbc(abcText);
       var voices = (this.model && this.model.voices) || [];
       this.setVoice(voices.length && voices.indexOf('Vocal') === -1 ? voices[0] : 'Vocal', false);
+      this.ensureSounds();
     },
 
     renderAll: function () {
