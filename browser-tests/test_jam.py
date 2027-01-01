@@ -140,10 +140,11 @@ def test_a_pass_is_rolled_built_on_and_kept_out_of_the_library(page, app_server)
     pass_after = api(app_server, f"/api/takes/{pass_id}")
     assert pass_after["space_id"] == "__jam__" and pass_after["abc"] == pass_before["abc"]
     # Back in Jam, the engine's work outside it shows in Jam's top bar, as the page's top bar shows it.
-    page.evaluate("""() => { State.currentJob = { id: 'elsewhere', kind: 'render', title: 'Another take', stage: 'Rendering audio',
-        elapsed: 3, progress: 0.4 }; paintJob(State.currentJob, [], State.options || {}); }""")
-    page.wait_for_selector('#jam-topbar #jam-job:not(.hidden)')
-    assert "Another take" in page.locator('#jam-job').inner_text()
+    # Read as it is painted: the page's own look at the queue paints the song asked for above, which may still be rendering.
+    shown = page.evaluate("""() => { State.currentJob = { id: 'elsewhere', kind: 'render', title: 'Another take', stage: 'Rendering audio',
+        elapsed: 3, progress: 0.4 }; paintJob(State.currentJob, [], State.options || {});
+        const bar = document.querySelector('#jam-topbar #jam-job'); return bar.offsetParent ? bar.innerText : 'hidden'; }""")
+    assert "Another take" in shown
     page.evaluate("() => { State.currentJob = null; paintJob(null, [], State.options || {}); }")
     page.wait_for_selector('#jam-job', state='hidden')
 
