@@ -4,6 +4,7 @@ import pytest
 pytest.importorskip("playwright.sync_api")
 
 from fake_engine import tones  # noqa: E402
+from playwright.sync_api import expect  # noqa: E402
 from helpers import api, new_take_id, open_new, take_ids, wait_take  # noqa: E402
 
 
@@ -361,3 +362,15 @@ def test_a_box_dragged_in_the_piano_roll_selects_notes_to_copy(page, app_server,
     page.wait_for_function("(was) => document.getElementById('abc').value !== was || "
                            "document.querySelectorAll('.roll-note.selected').length > 0", arg=before)
     assert page.locator(".roll-note.selected").count() == picked
+
+
+def test_an_instrumental_names_no_recording_until_one_is_chosen(page, app_server, recording):
+    """Each page keeps its own recording.  Coming from a cover, the Instrumental page still named the cover's, with
+    buttons that did nothing."""
+    load_recording(page, app_server, recording)
+    page.locator('button.mode[data-mode="inst"]').click()
+    expect(page.locator("#source-picker-label")).to_have_text("Choose a recording…")
+    expect(page.locator("#transcribe")).to_be_disabled()
+    page.locator('button.mode[data-mode="cover"]').click()
+    expect(page.locator("#source-picker-label")).to_contain_text(recording.stem)
+    expect(page.locator("#transcribe")).to_be_enabled()

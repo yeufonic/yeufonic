@@ -5537,10 +5537,9 @@ async function linkRecording(take, sourceId) {
   loadTakes();
 }
 
-function paintSource() {
+/* The recording's own row: its name in the picker, and which of its buttons can be used. */
+function paintSourceRow() {
   var source = currentSource();
-  var badge = $('score-badge');
-  paintRecordingLess();
   if (HEAR.shown && (!source || source.id !== HEAR.shown)) { clearHearError(); }
   paintHearButton();
   paintAudition();
@@ -5586,6 +5585,14 @@ function paintSource() {
     $('source-tracks').classList.toggle('hidden', !source || !isMidi);
     $('source-tracks').disabled = !source || !isMidi;
   }
+}
+
+function paintSource() {
+  var source = currentSource();
+  var badge = $('score-badge');
+  var isMidi = Boolean(source && source.filename && source.filename.match(/\.midi?$/i));
+  paintRecordingLess();
+  paintSourceRow();
 
   if (!source) {
     badge.textContent = t('no score');
@@ -9446,6 +9453,7 @@ function setMode(mode) {
     setChart('');
     statusLine(inst ? t('Choose an instrument and structure to start an instrumental.') : t('Write a score plan to start a song from scratch.'));
   }
+  if (inst && !currentSource()) { paintSourceRow(); }     // none chosen: the cover's recording was still named
   followRecordingCap();
   if (inst) { paintInstSource(); }
   paintKaraoke();
