@@ -3,6 +3,8 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
+import re
+
 from helpers import api, card, make_song, open_new, wait_take  # noqa: E402
 
 
@@ -213,8 +215,11 @@ def test_a_pass_is_sung_in_the_seeds_octave(page, app_server):
     def seeded(tune):
         page.evaluate("""([id, abc]) => fetch('/api/takes/' + id + '/score', { method: 'PUT',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ abc }) })""", [made["id"], score.format(tune)])
+        sung = page.evaluate("(id) => api('/api/takes/' + id + '/render', { method: 'POST', body: '{}' })", made["id"])["id"]
+        wait_take(app_server, sung)
         page.reload()
-        page.wait_for_function("(id) => window.State && State.takes && takeById(id)", arg=made["id"])
+        page.wait_for_function("(id) => window.State && State.takes && takeById(id)", arg=sung)
+        open_jam(page, sung)
 
     def rolled(n):
         with page.expect_response(lambda r: r.url.endswith("/api/jam/roll")) as got:
@@ -225,16 +230,34 @@ def test_a_pass_is_sung_in_the_seeds_octave(page, app_server):
         return made_now["abc"]
 
     seeded(high)
-    open_jam(page, made["id"])
     assert high in rolled(1), "a man's tune written high, and sung there by him"
-    page.evaluate("() => localStorage.removeItem('yue2.jam.sessions')")
     seeded(low)
-    open_jam(page, made["id"])
     assert low in rolled(1)
     page.click('[data-jam-act="vocals"][data-v="female"]')
     assert lifted in rolled(2), "too low for a woman: an octave up"
     page.click('[data-jam-act="vocals"][data-v="male"]')
     assert low in rolled(3), "the Seed's singer again, built on her pass"
+
+
+def test_a_jam_plays_with_the_tune_that_is_heard(page, app_server):
+    """A finished take's score edited in the piano roll and not rendered: the take still sounds as it did, so a roll
+    keeps the tune and the tempo that are heard."""
+    made = make_song(page, app_server, style="synthwave, analog synth, female vocal")
+    sung = api(app_server, f"/api/takes/{made['id']}")["abc"]
+    notes = lambda abc: [line for line in abc.splitlines() if line and not line.startswith("w:")]
+    edited = re.sub(r"^Q:.*$", "Q:1/4=77", re.sub(r"[A-G]2", "z2", sung), flags=re.M)
+    page.evaluate("""([id, abc]) => fetch('/api/takes/' + id + '/score', { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ abc }) })""", [made["id"], edited])
+    page.reload()
+    page.wait_for_function("(id) => window.State && State.takes && takeById(id)", arg=made["id"])
+    open_jam(page, made["id"])
+    page.wait_for_function("() => document.getElementById('jam-bpm-slider').value !== '77'")
+    with page.expect_response(lambda r: r.url.endswith("/api/jam/roll")) as got:
+        page.click('[data-jam-act="roll"]')
+    rolled = got.value.json()
+    assert "77 BPM" not in rolled["style"]
+    assert notes(rolled["abc"]) == notes(sung) != notes(edited)
+    assert api(app_server, f"/api/takes/{made['id']}")["abc"] == edited, "the edit is still on the take, to render when wanted"
 
 
 def test_jam_lyrics_edit_per_pass_and_reset(page, app_server):

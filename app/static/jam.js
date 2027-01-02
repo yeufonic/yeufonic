@@ -1103,6 +1103,7 @@
     seedLyrics: '',     // the Seed's own original lyrics (for Reset to Seed and edited state)
     seedStructure: '',  // an instrumental Seed's sections, planned again by Plan & Roll
     seedVocals: '',     // the Seed's own vocal mode ('instrumental' | 'female' | 'male' | 'voice')
+    sungAbc: '',        // the score the Seed was sung from, where the one on the take has been edited since
     styleLora: '',
     styleLoraModel: 0.7,
     styleLoraClip: 0.7,
@@ -1198,6 +1199,7 @@
     JamState.lyrics = s.lyrics || '';
     JamState.seedLyrics = typeof s.seedLyrics === 'string' ? s.seedLyrics : (s.lyrics || '');
     JamState.seedStructure = s.seedStructure || '';
+    JamState.sungAbc = '';
     JamState.seedVocals = s.seedVocals || (s.passes && s.passes[0] && s.passes[0].snapshot && s.passes[0].snapshot.vocals) || '';
     JamState.styleLora = s.styleLora || '';
     JamState.styleLoraModel = s.styleLoraModel != null ? Number(s.styleLoraModel) : 0.7;
@@ -1584,6 +1586,7 @@
     var seedVoc = vocalsOfTake(take);
     JamState.vocals = seedVoc;
     JamState.seedVocals = seedVoc;
+    JamState.sungAbc = '';
     JamState.voiceId = take.voice_id || '';
     JamState.tones = [];
     JamState.customTone = '';
@@ -1635,10 +1638,27 @@
     saveSession();
     paintAll();
     var audio = JamAudio.audio();
+    findSungScore(take);
     if (take.has_audio && !JamAudio.playing && !(audio && (audio.currentSrc || audio.src)) && typeof activateTakeRecording === 'function') {
       activateTakeRecording(take);
     }
     if (typeof paintTransport === 'function') { paintTransport(); }
+  }
+
+  /* A take's score can be edited after it was sung, and its audio stays as it was.  A Jam plays with the Seed as it is
+     heard, so its rolls use the score it was sung from (the server's choice), and the tempo and sections here are that one's. */
+  async function findSungScore(take) {
+    var got;
+    try { got = await api('/api/takes/' + encodeURIComponent(take.id) + '/sung-score'); } catch (err) { return; }
+    if (!got.abc || JamState.sessionKey !== 'take:' + take.id) { return; }
+    JamState.sungAbc = got.abc;
+    delete SECTION_CACHE[take.id];
+    var seed = JamState.passes.find(isSeedPass), edited = seedTempo(take), heard = seedTempo(Object.assign({}, take, { abc: got.abc }));
+    if (seed && seed.snapshot && seed.snapshot.bpm === edited) {
+      if (JamState.bpm === edited) { JamState.bpm = heard; }
+      seed.snapshot.bpm = heard;
+    }
+    paintAll();
   }
 
   /* ------------------------------------------------- Rolling */
@@ -2599,7 +2619,7 @@
     SECTION_CACHE[src.id] = [];
     api('/api/takes/' + encodeURIComponent(src.id)).then(function (rec) {
       var seen = [];
-      String(rec.abc || '').split('\n').forEach(function (line) {
+      String((src.id === seedId() && JamState.sungAbc) || rec.abc || '').split('\n').forEach(function (line) {
         var m = /^%\s+([a-z-]+)\s*$/i.exec(line);
         if (m && seen.indexOf(m[1].toLowerCase()) < 0) { seen.push(m[1].toLowerCase()); }
       });
@@ -3586,6 +3606,7 @@
       syncSeedIdentity();
       paintAll();
       syncPassesFromServer();
+      findSungScore(take);
       cueIfIdle();
       return;
     }
@@ -3594,6 +3615,7 @@
       syncSeedIdentity();
       paintAll();
       syncPassesFromServer();
+      findSungScore(take);
       cueIfIdle();
       return;
     }

@@ -456,6 +456,45 @@ def test_jam_leaves_a_tune_where_its_singer_already_sings_it(client):
         assert written(other["abc"]) == written(middle), "where either sings, the style alone changes who it is"
 
 
+def test_a_pass_plays_with_the_tune_that_is_heard(client):
+    """An edit to a finished take's score is kept on the take, and its audio stays as it was.  A roll used the edited
+    score, so its words fell nowhere near where the Seed sings them."""
+    from app import library, voices
+
+    words = "[verse]\nLanterns on the pier\nglowing in the rain tonight now\nsilver on the tide\ndrifting into open sea here"
+    edited = MALE_SCORE.replace('"Eb"E2 D2 C2 B,2 |', '"Eb"z8 |', 1)
+    audio = library.take_audio_path("5eed00000001", "Harbor")
+    audio.parent.mkdir(parents=True)
+    audio.write_bytes(b"fLaC")
+    seed = make_take(id="5eed00000001", title="Harbor", style="indie rock, male vocal", seed=7, abc=MALE_SCORE, lyrics=words, audio_path=str(audio))
+    library.write_take_note(seed, audio)
+    asked = lambda: client.get(f"/api/takes/{seed['id']}/sung-score").json()["abc"]
+    tune = lambda abc: [(n["pitch"], n["length"]) for n in voices.read(abc)["notes"]]
+    save = lambda abc: client.put(f"/api/takes/{seed['id']}/score", json={"abc": abc})
+    ask = {"lock_score": True, "instrumental": False, "voice_gender": "male", "style": "male vocal, jazz-funk", "lyrics": words,
+           "base_take_id": seed["id"], "seed_take_id": seed["id"]}
+
+    assert asked() is None
+    save("\n".join(line for line in MALE_SCORE.splitlines() if not line.startswith("w:")).replace('"Bb"F4 z4', '"Bb"F2-F2 z4', 1))
+    assert asked() is None, "written out another way, and with other words under it, it is the same tune"
+    save(edited)
+    assert tune(asked()) == tune(MALE_SCORE)
+    assert tune(roll(client, **ask)["abc"]) == tune(MALE_SCORE)
+    for changed in (MALE_SCORE.replace("=96", "=120"), MALE_SCORE.replace('"Eb"', '"Cm"'), MALE_SCORE.replace("% verse", "M:3/4\n% verse")):
+        save(changed)
+        assert asked(), "the tempo, the chords and the metre are part of it"
+
+    # Renamed, its folder is a new one and its note is written again: with the score it was sung from.
+    save(edited)
+    execute("UPDATE takes SET title = 'Pier' WHERE id = ?", (seed["id"],))
+    library.relayout()
+    assert one("SELECT audio_path FROM takes WHERE id = ?", (seed["id"],))["audio_path"] != str(audio)
+    assert tune(asked()) == tune(MALE_SCORE)
+    # A recording's score was heard in it: putting it right is not another tune.
+    execute("UPDATE takes SET kind = 'recording' WHERE id = ?", (seed["id"],))
+    assert asked() is None
+
+
 @pytest.mark.parametrize("style, voice", [("indie rock, male vocal", "male"), ("warm Female vocals, jazz", "female"),
                                           ("duet, male and female voices", None), ("synthwave, 96 BPM", None)])
 def test_the_voice_a_style_names(style, voice):

@@ -2,6 +2,7 @@
 the take.json sidecar, durations and waveform peaks."""
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import math
@@ -14,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import config
+from . import config, writtenharmony
 from .db import execute, get_setting, rows
 from .winfiles import replace_file
 
@@ -78,8 +79,33 @@ def inside(path: Path, root: Path) -> bool:
         return False
 
 
+def _tune(abc: str) -> tuple:
+    """What a score has played and sung, however it is written out: its notes in quarter notes, its chords and metres in
+    order, and its tempo.  The words under it and its Harmony lane, which the engine is not given, are not part of it."""
+    abc = writtenharmony.without(abc)
+    score = writtenharmony.read(abc)
+    quarter = score.beat / score.seconds_per_tick
+    notes = sorted((n["voice"], round(n["start"] / quarter, 3), round(n["length"] / quarter, 3), n["pitch"]) for n in score.notes)
+    chords, metres = ([name for name, _ in itertools.groupby(re.findall(mark, abc, re.M))]
+                      for mark in (r'"([^"^_<>@][^"]*)"', r"^M:\s*(\S+)"))
+    return notes, chords, metres, round(60 / score.beat)
+
+
+def sung_score(take: dict) -> str | None:
+    """The score a take's audio was made from, where the one it holds now plays or sings something else: an edit to a
+    finished take's score is kept on the take, and its audio stays as it was.  None where they are the same, and for a
+    recording, whose score was heard in it."""
+    if not take.get("audio_path") or take.get("status") != "done" or take.get("kind") not in ("song", "cover", "instrumental"):
+        return None
+    try:
+        sung = json.loads((Path(take["audio_path"]).parent / "take.json").read_text(encoding="utf-8")).get("score") or ""
+    except (OSError, ValueError, AttributeError):
+        return None
+    return sung if sung.strip() and _tune(sung) != _tune(take.get("abc") or "") else None
+
+
 def write_take_note(take: dict, audio: Path) -> None:
-    """A sidecar, so a folder copied out of the library explains itself."""
+    """A sidecar, so a folder copied out of the library explains itself.  Its score is the one the audio was made from."""
     note = {
         "id": take["id"],
         "title": take["title"],
@@ -196,6 +222,7 @@ def relayout() -> None:
         if is_normalised_file(have):
             want = normalised_path(want)
         if have != want:
+            take["abc"] = sung_score(take) or take["abc"]     # its note is written again in the new folder
             try:
                 want.parent.mkdir(parents=True, exist_ok=True)
                 if not want.exists():

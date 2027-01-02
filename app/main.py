@@ -4846,12 +4846,29 @@ def _words_from_section(words: str, name: str) -> str:
     return words
 
 
-def _octaves_for(voice: str | None, base: dict, seed_id: str | None) -> int:
+@app.get("/api/takes/{take_id}/sung-score")
+def sung_score(take_id: str) -> dict:
+    """The score a take was sung from, where the one it holds has been edited into another tune since; else null."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,))
+    if not take:
+        raise HTTPException(404, "no such take")
+    return {"abc": library.sung_score(take)}
+
+
+def _as_heard(take_id: str | None) -> dict | None:
+    """A take as a Jam rolls it: what is heard, so with the score it was sung from and not one edited since."""
+    take = one("SELECT * FROM takes WHERE id = ?", (take_id,)) if take_id else None
+    sung = library.sung_score(take) if take else None
+    if sung:
+        log.info("Jam: '%s' has had its score edited since it was sung; the roll goes by the one it was sung from", take["title"])
+    return {**take, "abc": sung} if sung else take
+
+
+def _octaves_for(voice: str | None, base: dict, seed: dict | None) -> int:
     """How many octaves a Jam pass's tune moves from where its base has it, to be sung where its singer sings it.  The
     Seed's singer sings the Seed's tune where the Seed does, whatever the passes between tried.  The base's own singer
     has it left alone, and another has it moved only from outside their range.  It is judged on the whole tune, as a
     pass may start at a chorus written higher than the rest."""
-    seed = one("SELECT abc FROM takes WHERE id = ?", (seed_id,)) if seed_id else None
     under = voices.octaves_between(base["abc"], seed["abc"]) if seed else None
     if under is not None:
         return under
@@ -4879,7 +4896,8 @@ async def jam_roll(body: JamRollIn) -> dict:
         raise HTTPException(400, f"The engine cannot make instrumentals: it needs {config.INSTRUMENTAL_LORA} "
                                  "in models/loras. Run scripts/fetch-models.sh.")
 
-    base_take = one("SELECT * FROM takes WHERE id = ?", (body.base_take_id,)) if body.base_take_id else None
+    base_take = await asyncio.to_thread(_as_heard, body.base_take_id)
+    seed_take = base_take if body.seed_take_id == body.base_take_id else await asyncio.to_thread(_as_heard, body.seed_take_id)
     locked_abc = ""
     if body.lock_score and base_take and (base_take.get("abc") or "").strip():
         locked_abc = base_take["abc"]
@@ -4927,7 +4945,7 @@ async def jam_roll(body: JamRollIn) -> dict:
     adv = _advanced_of(body)
     final_abc = _locked_score(locked_abc, adv) if locked_abc else ""
     if final_abc and kind == "song" and not voices.has_cues(words):
-        moved = _octaves_for(body.voice_gender, base_take, body.seed_take_id)
+        moved = _octaves_for(body.voice_gender, base_take, seed_take)
         if moved:
             final_abc = voices.move_octaves(final_abc, moved)
             log.info("Jam: moved the tune %+d octave(s) for its singer (%s) on '%s'", moved, body.voice_gender or "the Seed's", title)
