@@ -27,8 +27,9 @@ from . import clicktrack, config
 
 log = logging.getLogger("yue2.heardstyle")
 
-MODELS_URL = "https://essentia.upf.edu/models"
-MODELS = {   # the file's name here: where it is on the publisher's own server, and its SHA-256
+COPY_REPO = "pshields/yeufonic-music-tagger"          # an unchanged copy, with the publisher's own folders
+MODELS_URL = "https://essentia.upf.edu/models"        # the publisher, asked when the copy cannot be reached
+MODELS = {   # the file's name here: where it is on either server, and its SHA-256
     "listener.onnx": ("feature-extractors/discogs-effnet/discogs-effnet-bsdynamic-1.onnx",
                       "a280825b334797cf677939db8cd5762c0392aedd0ca6415dbc1cd083f045e43c"),
     "genres.json": ("feature-extractors/discogs-effnet/discogs-effnet-bs64-1.json",
@@ -82,22 +83,39 @@ def folder() -> Path:
     return config.DATA_DIR / "models" / "music_tags"
 
 
+def sources() -> list[str]:
+    """Where the models are fetched from, in order: the copy on Hugging Face (honouring HF_ENDPOINT), then the
+    publisher.  MUSIC_TAGS_URL is used instead of both."""
+    own = (os.environ.get("MUSIC_TAGS_URL") or "").strip().rstrip("/")
+    if own:
+        return [own]
+    hf = (os.environ.get("HF_ENDPOINT") or "https://huggingface.co").strip().rstrip("/")
+    return [f"{hf}/{COPY_REPO}/resolve/main", MODELS_URL]
+
+
 def ensure_models() -> Path:
     """The models' folder, with any that are missing downloaded and checked."""
-    base = (os.environ.get("MUSIC_TAGS_URL") or MODELS_URL).rstrip("/")
     with _LOCK:
         missing = [name for name in MODELS if not (folder() / name).is_file()]
+        bases = sources()
         if missing:
-            log.info("Downloading the music tagger (25 MB) from %s", base)
+            log.info("Downloading the music tagger (25 MB) from %s", bases[0])
             folder().mkdir(parents=True, exist_ok=True)
         for name in missing:
             path, sha = MODELS[name]
             tmp = folder() / f"{name}.tmp"
-            try:
-                clicktrack._download_one(f"{base}/{path}", tmp, sha, None, what="music tagger")
-                tmp.replace(folder() / name)
-            except Exception as exc:
-                tmp.unlink(missing_ok=True)
+            exc: Exception | None = None
+            for base in list(bases):
+                try:
+                    clicktrack._download_one(f"{base}/{path}", tmp, sha, None, what="music tagger")
+                    tmp.replace(folder() / name)
+                    break
+                except Exception as err:
+                    exc = err
+                    tmp.unlink(missing_ok=True)
+                    log.warning("The music tagger's %s could not be fetched from %s: %s", name, base, err)
+                    bases.append(bases.pop(bases.index(base)))      # asked last for the files still to come
+            else:
                 raise HeardStyleError(f"could not download the music tagger: {exc}") from exc
     return folder()
 

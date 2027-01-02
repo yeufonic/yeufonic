@@ -62,6 +62,25 @@ def test_a_model_that_arrives_damaged_is_not_kept(tmp_path, monkeypatch):
     assert not list(heardstyle.folder().iterdir())
 
 
+def test_the_publisher_is_asked_when_the_copy_cannot_be_reached(monkeypatch):
+    monkeypatch.delenv("MUSIC_TAGS_URL", raising=False)
+    monkeypatch.setenv("HF_ENDPOINT", "https://copy.example/")
+    asked = []
+
+    def fetch(url, tmp, sha, progress, what):
+        asked.append(url)
+        if url.startswith("https://copy.example/"):
+            raise OSError("no answer")
+        tmp.write_bytes(b"a model")
+
+    monkeypatch.setattr(clicktrack, "_download_one", fetch)
+    where = heardstyle.ensure_models()
+    assert sorted(p.name for p in where.iterdir()) == sorted(heardstyle.MODELS)
+    paths = [path for path, _ in heardstyle.MODELS.values()]
+    assert asked == [f"https://copy.example/{heardstyle.COPY_REPO}/resolve/main/{paths[0]}"] \
+        + [f"{heardstyle.MODELS_URL}/{path}" for path in paths], "a server that does not answer is waited for once"
+
+
 def _recording(tmp_path, filename="paper-demo.wav", abc=None):
     path = tmp_path / filename
     path.write_bytes(b"sound")

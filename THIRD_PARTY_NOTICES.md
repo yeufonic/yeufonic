@@ -164,8 +164,10 @@ differ, the publisher's terms apply.
 - By the Music Technology Group, Universitat Pompeu Fabra ([Essentia models](https://essentia.upf.edu/models.html)):
   Discogs-EffNet (genre), MTG-Jamendo instrument and mood/theme, voice/instrumental and gender. Weights:
   **CC BY-NC-SA 4.0** (non-commercial use). Essentia itself is not used; the code that runs them is in
-  `app/heardstyle.py`. About 25 MB, downloaded unchanged from the publisher's own server into `data/models/music_tags/`
-  on the first press of **Extract style**, each file checked against its SHA-256.
+  `app/heardstyle.py`. About 25 MB, downloaded into `data/models/music_tags/` on the first press of **Extract style**,
+  fetched first from an unchanged copy at
+  [pshields/yeufonic-music-tagger](https://huggingface.co/pshields/yeufonic-music-tagger) with the publisher's own
+  server as the fallback (either must match the same SHA-256 checksums).
 - Official licence: [Essentia models LICENSE](https://essentia.upf.edu/models/LICENSE)
 
 ### MMS-FA (forced lyric alignment)
