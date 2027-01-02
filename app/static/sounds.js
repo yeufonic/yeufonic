@@ -56,7 +56,7 @@
     ]
   };
 
-  var TABS = [['inst', t('Instruments')], ['play', t('Playing')], ['genre', t('Genres')], ['prod', t('Production')], ['rhythm', t('Rhythm')]];
+  var TABS = [['inst', t('Instruments')], ['play', t('Playing style')], ['genre', t('Genres')], ['prod', t('Production')], ['rhythm', t('Rhythm')]];
   var LEVELS = { 1: t('Subtle'), 2: t('Normal'), 3: t('Prominent'), 4: t('Lead') };
   var OPEN_KEY = 'yue2.soundsOpen';
   var view = { tab: 'inst', query: '', family: '' };

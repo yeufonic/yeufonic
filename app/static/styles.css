@@ -1747,6 +1747,11 @@ label .lora-value:disabled { opacity: 0.6; }
 .modal-head .tempo input:disabled { opacity: 0.5; }
 .score-tabs .chip.active { border-color: rgb(var(--accent-a-rgb) / 0.75); background: rgb(var(--accent-a-rgb) / 0.2); color: var(--text); }
 #score-count { margin-left: auto; }
+/* How the piano roll's sounds are coming along, in the same place */
+#roll-sound-note { margin-inline-start: auto; }
+#roll-sound-note:not(.hidden) + #score-count { margin-left: 0; margin-inline-start: 14px; }
+.score-tabs:not(:has([data-view="roll"].active)) #roll-sound-note { display: none; }
+.score-tabs:not(:has([data-view="roll"].active)) #roll-sound-note + #score-count { margin-left: auto; }
 .score-view { flex: 1 1 auto; min-height: 0; overflow: auto; }
 #notation-big { display: block; }
 #notation-big svg { position: static !important; max-width: 100%; height: auto; }
@@ -1806,8 +1811,9 @@ label .lora-value:disabled { opacity: 0.6; }
   padding: 2px 0 4px;
   border-bottom: 1px solid var(--line);
 }
-/* Each transport button on one line: "◀ Back" and "Forward ▶" wrapped into two-line circles */
-.roll-transport button { white-space: nowrap; }
+/* Each button and label on one line: "◀ Back" wrapped into a two-line circle, and Japanese and Chinese names, which
+   may break between any two characters, into columns */
+.roll-toolbar button, .roll-toolbar .roll-label { white-space: nowrap; }
 .roll-voices, .roll-select, .roll-snap, .roll-sound, .roll-transport, .roll-history, .roll-zoom, .roll-extra {
   display: flex;
   align-items: center;

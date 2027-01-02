@@ -112,8 +112,9 @@ def page(browser, app_server, request):
     page.on("dialog", lambda d: (errors.append(f"dialog: {d.message}"), d.dismiss()))
     log_from = app_server["log"].stat().st_size
     page.goto(app_server["url"] + "/")
-    # The first state from the app has arrived, with the engine's options: the page is set up.
-    page.wait_for_function("() => window.State && State.options && Object.keys(State.options).length > 0")
+    # The first state from the app has arrived, with the engine's options, and so has the library (without it an old take
+    # passes for the one a test is about to make): the page is set up.
+    page.wait_for_function("() => window.State && State.options && Object.keys(State.options).length > 0 && State.takesAt > 0")
     yield page
     failed = getattr(request.node, "rep_call", None)
     if failed is not None and failed.failed:

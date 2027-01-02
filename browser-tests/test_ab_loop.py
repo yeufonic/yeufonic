@@ -14,12 +14,11 @@ def test_a_part_plays_round_until_the_loop_is_let_go(page, app_server):
     button = page.locator("#btn-abloop")
     assert button.inner_text() == "A–B" and "on" not in button.get_attribute("class")
 
-    page.evaluate("() => { $('audio').currentTime = 1.0; }")
-    button.click()
+    at = "(seconds) => { $('audio').currentTime = seconds; $('btn-abloop').click(); }"     # at once: the song plays on meanwhile
+    page.evaluate(at, 1.0)
     assert page.evaluate("() => ABLOOP.a") == pytest.approx(1.0, abs=0.3)
     assert "half" in button.get_attribute("class")
-    page.evaluate("() => { $('audio').currentTime = 2.5; }")
-    button.click()
+    page.evaluate(at, 2.5)
     assert "on" in button.get_attribute("class") and button.get_attribute("aria-pressed") == "true"
     loop = page.evaluate("() => [ABLOOP.a, ABLOOP.b]")
     assert loop[0] == pytest.approx(1.0, abs=0.3) and loop[1] == pytest.approx(2.5, abs=0.3)

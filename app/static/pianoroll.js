@@ -1974,7 +1974,9 @@
         note = document.createElement('span');
         note.id = 'roll-sound-note';
         note.className = 'muted small';
-        select.parentNode.appendChild(note);
+        // Up beside the count of lines, which has room: among the tools it came and went with the grid jumping under the pointer.
+        var count = document.getElementById('score-count');
+        count.parentNode.insertBefore(note, count);
       }
       var state = soundState[currentInstrument];
       note.textContent = state === 'coming' ? t('Getting the sounds…') : state === 'failed' ? t('Plain tones: the sounds could not be fetched') : '';
@@ -2702,7 +2704,7 @@
       this._sung = words && words.length ? words : null;
       this._sungNow = -1;
       footer.classList.toggle('as-sung', Boolean(this._sung));
-      if (label) { label.textContent = this._sung ? t('As sung') : t('Lyrics'); }
+      if (label) { label.textContent = this._sung ? t('Words as sung') : t('Lyrics'); }
       if (!this._sung) { if (strip) { strip.innerHTML = ''; } return; }
       if (!strip) {
         strip = document.createElement('div');

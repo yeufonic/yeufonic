@@ -529,14 +529,18 @@ def test_an_instruments_sounds_are_fetched_the_first_time_it_is_played(page, app
         page.click("#song-roll")
         settled(page)
         assert len(asked) == 1
+        top = lambda: page.locator("#roll-chords-track").bounding_box()["y"]
+        where = top()
         page.select_option("#roll-sound-val", "violin")            # another is fetched when chosen, and this one cannot be
         page.wait_for_function("() => document.getElementById('roll-sound-note').textContent === 'Getting the sounds…'")
+        assert note.is_visible() and top() == where                # said where it moves nothing from under the pointer
         for _ in range(50):
             if len(asked) > 1:
                 break
             page.wait_for_timeout(100)
         asked[1].fulfill(status=502, json={"detail": "could not fetch the sounds"})
         page.wait_for_function("() => document.getElementById('roll-sound-note').textContent.startsWith('Plain tones')")
+        assert note.is_visible() and top() == where
         assert "/violin/" in asked[1].request.url and play_a_little(page)[0]
         page.select_option("#roll-sound-val", "acoustic_grand_piano")
         assert not note.is_visible()
@@ -773,7 +777,7 @@ def test_the_takes_words_are_shown_as_they_are_sung_while_it_plays(page, app_ser
     page.wait_for_function("() => PianoRoll.isPlaying && PianoRoll._alongAudio && !PianoRoll._alongAudio.paused")
     assert label.text_content() == "Lyrics" and mine.is_visible()              # the notes' own until they are here
     page.wait_for_function("() => document.querySelectorAll('.roll-sung-item').length === 4")
-    assert label.text_content() == "As sung" and not mine.is_visible()
+    assert label.text_content() == "Words as sung" and not mine.is_visible()
     page.keyboard.press("Space")
     assert label.text_content() == "Lyrics" and mine.is_visible() and page.locator(".roll-sung-item").count() == 0
 
