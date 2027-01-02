@@ -374,3 +374,56 @@ def test_an_instrumental_names_no_recording_until_one_is_chosen(page, app_server
     page.locator('button.mode[data-mode="cover"]').click()
     expect(page.locator("#source-picker-label")).to_contain_text(recording.stem)
     expect(page.locator("#transcribe")).to_be_enabled()
+
+
+def test_extract_style_puts_what_is_heard_in_the_style_box(page, app_server, recording):
+    """The listening itself needs its models (tests/test_heardstyle.py has what is made of it): its answer is given here."""
+    asked = []
+
+    def heard(route):
+        asked.append(route.request.post_data_json["instrumental"])
+        route.fulfill(json={"style": f"folk rock, acoustic guitar, drums, {95 + len(asked)} BPM"})
+    page.route("**/api/sources/*/style", heard)
+    load_recording(page, app_server, recording)
+    style = page.locator("#style")
+    page.fill("#style", "")
+
+    page.click("#source-style")
+    expect(style).to_have_value("folk rock, acoustic guitar, drums, 96 BPM")      # an empty box: nothing to ask
+    expect(page.locator("#source-style")).to_have_text("Extract style")
+    page.click("#source-style")
+    expect(style).to_have_value("folk rock, acoustic guitar, drums, 97 BPM")      # what it put there itself: the same
+
+    page.fill("#style", "my own words, accordion")
+    page.click("#source-style")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    assert "98 BPM" in page.locator("#confirm-message").inner_text()                    # what it would put, to judge by
+    page.click("#confirm-cancel")
+    expect(style).to_have_value("my own words, accordion")
+    page.click("#source-style")
+    page.wait_for_selector("#confirm-modal:not(.hidden)")
+    page.click("#confirm-ok")
+    expect(style).to_have_value("folk rock, acoustic guitar, drums, 99 BPM")
+
+    page.locator('button.mode[data-mode="song"]').click()                               # a new song in that style
+    expect(page.locator("#source-style")).to_be_hidden()
+    expect(style).to_have_value("folk rock, acoustic guitar, drums, 99 BPM")
+    page.locator('button.mode[data-mode="inst"]').click()                               # where no recording is chosen yet
+    expect(page.locator("#source-style")).to_be_disabled()
+    page.click("#source-picker-btn")
+    page.locator(".source-picker-item", has_text=recording.stem).first.click()
+    page.click("#source-style")
+    expect(style).to_have_value("folk rock, acoustic guitar, drums, 100 BPM")
+    assert asked == [False] * 4 + [True]
+
+
+@pytest.mark.console_allows("status of 400")
+def test_extract_style_says_why_it_could_not(page, app_server, recording):
+    page.route("**/api/sources/*/style",
+               lambda route: route.fulfill(status=400, json={"detail": "there is no sound in this recording"}))
+    load_recording(page, app_server, recording)
+    page.fill("#style", "my own words")
+    page.click("#source-style")
+    expect(page.locator("#render-status")).to_contain_text("there is no sound in this recording")
+    expect(page.locator("#source-style")).to_be_enabled()
+    expect(page.locator("#style")).to_have_value("my own words")

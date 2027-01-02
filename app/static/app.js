@@ -5568,6 +5568,7 @@ function paintSourceRow() {
       : (source && source.instrument) ? t('Played on an instrument: there are no words to hear. Use Write lyrics.')
       : t('Write down the words this recording sings');
   }
+  paintSourceStyle();
   if ($('source-expand-song')) {
     var hasMelody = Boolean(source && (source.has_score || isMidi || $('abc').value.trim()));
     var holdsTune = !State.options || State.options.hook_available !== false;
@@ -8201,6 +8202,58 @@ function paintHearButton() {
     : source.origin === 'recording' ? t('Extract words heard in recording (or use Write lyrics if you hummed)')
     : source.has_lyrics ? t('Put the words heard earlier in the box, and offer to hear them again')
     : t('Separate the vocal from this recording and write down what it sings. English recordings only: Whisper hears nothing else, and would write down nonsense.');
+}
+
+/* The style of the recording, heard by a small music tagger on the processor and put in the Style box, where Write
+   style can go on to fill it out.  A style somebody wrote is asked about first; one put in from here before is not. */
+var SOURCE_STYLE = { busy: false, put: '' };
+
+function paintSourceStyle() {
+  var button = $('source-style');
+  if (!button) { return; }
+  var source = currentSource();
+  var isMidi = Boolean(source && /\.midi?$/i.test(source.filename || ''));
+  button.disabled = !source || isMidi || SOURCE_STYLE.busy;
+  button.classList.toggle('loading', SOURCE_STYLE.busy);
+  button.textContent = SOURCE_STYLE.busy ? t('Listening…') : t('Extract style');
+  button.title = !source ? t('Choose a recording first')
+    : isMidi ? t('A MIDI file has no sound to hear a style in')
+    : t('Listen to this recording and put its style in the Style box');
+}
+
+async function extractStyle() {
+  var source = currentSource();
+  if (!source || SOURCE_STYLE.busy) { return; }
+  SOURCE_STYLE.busy = true;
+  paintSourceStyle();
+  statusLine(t('Listening to the recording…'), 'wait');
+  try {
+    var heard = await api('/api/sources/' + encodeURIComponent(source.id) + '/style', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instrumental: State.mode === 'inst' })
+    });
+    var now = currentSource();
+    if (!now || now.id !== source.id || !editorOpen()) { statusLine('', ''); return; }
+    var has = styleToSave();
+    if (has && has !== heard.style && has !== SOURCE_STYLE.put && !await confirmModal({
+      title: t('Replace style'),
+      message: t('Replace the style in the box with what was heard in the recording? {style}', { style: heard.style }),
+      confirmText: t('Replace'),
+      danger: true
+    })) { statusLine('', ''); return; }
+    applyStyleText(heard.style);
+    $('style').dispatchEvent(new Event('input'));
+    SOURCE_STYLE.put = styleToSave();
+    State.formEdited = true;
+    saveForm();
+    statusLine(t('The recording’s style is in the box.'), 'good');
+  } catch (err) {
+    statusLine(t('Could not hear the style: {message}', { message: tr(err.message) }), 'bad');
+  } finally {
+    SOURCE_STYLE.busy = false;
+    paintSourceStyle();
+  }
 }
 
 /* Auditioning the recording itself, through the player at the foot of the page.
@@ -20837,6 +20890,7 @@ function wire() {
   $('source-lyrics').addEventListener('click', function () {
     hearLyrics().catch(function (err) { statusLine(t('Could not start: {message}', { message: err.message }), 'bad'); });
   });
+  if ($('source-style')) { $('source-style').addEventListener('click', extractStyle); }
   if ($('source-expand-song')) { $('source-expand-song').addEventListener('click', openExpandModal); }
   if ($('expand-close')) { $('expand-close').addEventListener('click', closeExpandModal); }
   if ($('expand-cancel')) { $('expand-cancel').addEventListener('click', closeExpandModal); }

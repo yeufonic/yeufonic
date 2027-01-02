@@ -46,7 +46,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import recipe as recipes
-from . import aligner, animation, artwork, clicktrack, composer, config, daw, early, forced_align, harmonywords, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, singer_details, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
+from . import aligner, animation, artwork, clicktrack, composer, config, daw, early, forced_align, harmonywords, heardstyle, identities, instrumental, jobs, library, llm, locales, logging_setup, lora_url, loras, lyrics, mcp, midi, persona, refine, score, singer_details, soundfonts, starter_pack, stems, storage, system_stats, themes, trainsize, transpose, update, video, vocalharmony, voices, writtenharmony
 from . import db as db_module
 from .db import DEFAULT_SPACE, JAM_SPACE, TRASH_SPACE, delete_setting, execute, get_setting, migrate, one, rows, set_setting, transaction
 from . import winaccept, winfiles
@@ -10033,6 +10033,38 @@ async def source_lyrics(source_id: str) -> dict:
     await STEM_QUEUE.put({"kind": "lyrics", "id": source_id})
     log.info("Queued lyrics extraction for source '%s' (%s)", source.get("title") or source_id, source_id)
     return {"state": "queued", "progress": 0.0}
+
+
+class SourceStyleIn(BaseModel):
+    instrumental: bool = False
+
+
+@app.post("/api/sources/{source_id}/style")
+async def source_style(source_id: str, body: SourceStyleIn) -> dict:
+    """What a recording sounds like, as a style.  Heard on the processor in a few seconds, so it is answered here
+    rather than queued.  The tempo is the recording's score's where it has one, and otherwise found from its beats."""
+    source = one("SELECT title, stored_path, filename, abc FROM sources WHERE id = ?", (source_id,))
+    if not source:
+        raise HTTPException(404, "no such recording")
+    path = Path(source["stored_path"])
+    if (source.get("filename") or "").lower().endswith((".mid", ".midi")):
+        raise HTTPException(400, "a MIDI file has no sound to hear a style in")
+    if not path.exists():
+        raise HTTPException(400, "the file for this recording is missing")
+    try:
+        heard = await asyncio.to_thread(heardstyle.listen, path)
+    except heardstyle.HeardStyleError as exc:
+        log.warning("The style of '%s' could not be heard: %s", source["title"] or source_id, exc)
+        raise HTTPException(400, str(exc)) from None
+    bpm = identities.key_and_tempo(source["abc"] or "")[1]
+    if not bpm:
+        try:
+            bpm = (await asyncio.to_thread(clicktrack.detect_beats, path)).get("bpm")
+        except clicktrack.ClickTrackError as exc:
+            log.warning("The tempo of '%s' could not be found, so its style goes without one: %s", source["title"] or source_id, exc)
+    style = heardstyle.style_of(heard, bpm, sung=not body.instrumental)
+    log.info("Heard the style of '%s': %s", source["title"] or source_id, style)
+    return {"style": style}
 
 
 @app.post("/api/sources/{source_id}/lyrics/own")

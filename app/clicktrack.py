@@ -109,7 +109,8 @@ def _path_lock(path: Path) -> threading.Lock:
         return lock
 
 
-def _download_one(url: str, tmp: Path, expected_sha: str, progress: Callable[[float], None] | None) -> None:
+def _download_one(url: str, tmp: Path, expected_sha: str, progress: Callable[[float], None] | None,
+                  what: str = "beat tracker checkpoint") -> None:
     h = hashlib.sha256()
     req = urllib.request.Request(url, headers={"User-Agent": "Yeufonic"})
     with urllib.request.urlopen(req, timeout=60) as resp, tmp.open("wb") as fh:
@@ -126,7 +127,7 @@ def _download_one(url: str, tmp: Path, expected_sha: str, progress: Callable[[fl
                 progress(min(1.0, got / total))
     digest = h.hexdigest()
     if expected_sha and digest != expected_sha:
-        raise ClickTrackError(f"beat tracker checkpoint checksum mismatch ({digest[:12]})")
+        raise ClickTrackError(f"{what} checksum mismatch ({digest[:12]})")
 
 
 def ensure_model(progress: Callable[[float], None] | None = None) -> Path:

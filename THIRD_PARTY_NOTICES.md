@@ -159,6 +159,15 @@ differ, the publisher's terms apply.
   fallback (either must match the same SHA-256 checksum).
 - Official licence: [Beat This! LICENSE](https://github.com/CPJKU/beat_this/blob/main/LICENSE)
 
+### Discogs-EffNet and its classifiers (a recording's style)
+
+- By the Music Technology Group, Universitat Pompeu Fabra ([Essentia models](https://essentia.upf.edu/models.html)):
+  Discogs-EffNet (genre), MTG-Jamendo instrument and mood/theme, voice/instrumental and gender. Weights:
+  **CC BY-NC-SA 4.0** (non-commercial use). Essentia itself is not used; the code that runs them is in
+  `app/heardstyle.py`. About 25 MB, downloaded unchanged from the publisher's own server into `data/models/music_tags/`
+  on the first press of **Extract style**, each file checked against its SHA-256.
+- Official licence: [Essentia models LICENSE](https://essentia.upf.edu/models/LICENSE)
+
 ### MMS-FA (forced lyric alignment)
 
 - By Meta AI (Massively Multilingual Speech forced alignment via `torchaudio.pipelines.MMS_FA`). Weights
