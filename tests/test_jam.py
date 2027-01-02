@@ -2,6 +2,8 @@
 
 A pass is a real take, so it renders like any other, but it is kept out of the spaces, the library
 and Trash.  Takes made from one go to the space its Jam was opened from, as takes of their own."""
+import pytest
+
 from app.db import JAM_SPACE, TRASH_SPACE, execute, one, rows
 
 from conftest import make_take
@@ -401,15 +403,62 @@ def test_jam_roll_shifts_locked_score_vocal_register_for_chosen_gender(client):
                 lyrics=lyrics_text)
     assert fem2["abc"] == fem["abc"]
 
-    # Switching back to male shifts the Vocal line back down into the male register.
-    male = roll(client, base_take_id=fem["id"], lock_score=True, instrumental=False,
-                voice_gender="male", style="male vocal, indie pop",
-                lyrics=lyrics_text)
-    assert voices.register_of(male["abc"]) == voices.MALE
 
     # Explicit lyric voice cues keep control instead of being overwritten by voice_gender.
     cued = roll(client, base_take_id=orig["id"], lock_score=True, instrumental=False,
                 voice_gender="female", style="female vocal, indie pop",
                 lyrics="[verse]\n[male]\nLanterns on the pier\nglowing in the rain")
     assert voices.register_of(cued["abc"]) == voices.MALE
+
+
+def test_jam_leaves_a_tune_where_its_singer_already_sings_it(client):
+    """The planner writes for a man between about C4 and F5, and it is sung an octave lower.  A pass used to put every
+    one written above A4 down an octave, so an unchanged male voice came out an octave below the Seed."""
+    from app import voices
+
+    def written(abc):
+        return voices._mean(voices.read(abc)["notes"])
+
+    words = "[verse]\nLanterns on the pier\nglowing in the rain tonight now\nsilver on the tide\ndrifting into open sea here"
+    ask = {"lock_score": True, "instrumental": False, "lyrics": words}
+    high = voices.move_octaves(MALE_SCORE, 2)
+    seed = make_take(title="Harbor", style="indie rock, male vocal", seed=7, abc=high, lyrics=words)
+    assert written(high) > voices.ALONE[voices.MALE][1], "higher than most men are given, and sung by this one"
+    for known in ({}, {"seed_take_id": seed["id"]}):
+        same = roll(client, base_take_id=seed["id"], voice_gender="male", style="male vocal, jazz-funk", **ask, **known)
+        assert written(same["abc"]) == written(high), "the same singer: the tune is not moved, wherever it is"
+
+    # Another singer and back again: the Seed's is where the Seed has it, and so is one a pass was put too low for.
+    seed = make_take(title="Harbor", style="indie rock, male vocal", seed=7, abc=MALE_SCORE, lyrics=words)
+    hers = roll(client, base_take_id=seed["id"], voice_gender="female", style="female vocal", **ask)
+    assert written(hers["abc"]) == written(MALE_SCORE) + 12
+    his = roll(client, base_take_id=hers["id"], seed_take_id=seed["id"], voice_gender="male", style="male vocal", **ask)
+    assert written(his["abc"]) == written(MALE_SCORE)
+    low = make_take(title="Harbor", style="male vocal", seed=7, abc=voices.move_octaves(MALE_SCORE, -1), lyrics=words)
+    again = roll(client, base_take_id=low["id"], seed_take_id=seed["id"], voice_gender="male", style="male vocal", **ask)
+    assert written(again["abc"]) == written(MALE_SCORE)
+    whole = roll(client, base_take_id=low["id"], snippet=False, voice_gender="male", style="male vocal", **ask)
+    assert written(whole["abc"]) == written(MALE_SCORE) - 12, "a Full Song of a pass is sung as the pass is"
+
+    # A pass that starts at a chorus, written higher than the verse: judged by the whole tune, so it is not moved down.
+    song = MALE_SCORE + voices.move_octaves(MALE_SCORE, 1).split("K:Bb\n")[1].replace("% verse", "% chorus")
+    seed = make_take(title="Harbor", style="indie rock, male vocal", seed=7, abc=song, lyrics=words + "\n\n[chorus]\nOver the water\ncalling")
+    ask["lyrics"] = seed["lyrics"]
+    for known in ({}, {"seed_take_id": seed["id"]}):
+        there = roll(client, base_take_id=seed["id"], start_section="chorus", voice_gender="male", style="male vocal", **ask, **known)
+        assert written(there["abc"]) == written(MALE_SCORE) + 12
+
+    middle = MALE_SCORE.replace('"Bb"F2 B,2 C2 D2 |', '"Bb"f2 B2 c2 d2 |').replace('"Eb"E2 D2 C2 B,2 |', '"Eb"e2 d2 c2 B2 |')
+    assert voices.ALONE[voices.FEMALE][0] <= written(middle) < voices.ALONE[voices.MALE][1]
+    for first, then in (("male", "female"), ("female", "male")):
+        seed = make_take(title="Harbor", style=f"indie rock, {first} vocal", seed=7, abc=middle, lyrics=words)
+        other = roll(client, base_take_id=seed["id"], voice_gender=then, style=f"{then} vocal, jazz-funk", **ask)
+        assert written(other["abc"]) == written(middle), "where either sings, the style alone changes who it is"
+
+
+@pytest.mark.parametrize("style, voice", [("indie rock, male vocal", "male"), ("warm Female vocals, jazz", "female"),
+                                          ("duet, male and female voices", None), ("synthwave, 96 BPM", None)])
+def test_the_voice_a_style_names(style, voice):
+    from app import voices
+    assert voices.named_in(style) == voice
 

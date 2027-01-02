@@ -1332,6 +1332,7 @@ class JamRollIn(LoraSettingsMixin, AdvancedRenderSettingsMixin):
     title: str | None = Field(None, max_length=200)
     space_id: str = Field(DEFAULT_SPACE, max_length=64)
     base_take_id: str | None = Field(None, max_length=64)
+    seed_take_id: str | None = Field(None, max_length=64)    # the take the Jam started from, when its own singer sings the pass
     # A short pass of a kept score can start at one of its sections (intro, verse, chorus…) rather than the top.
     start_section: str | None = Field(None, max_length=40)
     snippet: bool = True
@@ -4845,6 +4846,20 @@ def _words_from_section(words: str, name: str) -> str:
     return words
 
 
+def _octaves_for(voice: str | None, base: dict, seed_id: str | None) -> int:
+    """How many octaves a Jam pass's tune moves from where its base has it, to be sung where its singer sings it.  The
+    Seed's singer sings the Seed's tune where the Seed does, whatever the passes between tried.  The base's own singer
+    has it left alone, and another has it moved only from outside their range.  It is judged on the whole tune, as a
+    pass may start at a chorus written higher than the rest."""
+    seed = one("SELECT abc FROM takes WHERE id = ?", (seed_id,)) if seed_id else None
+    under = voices.octaves_between(base["abc"], seed["abc"]) if seed else None
+    if under is not None:
+        return under
+    if not voice or voices.named_in(base["style"]) == voice:
+        return 0
+    return voices.octaves_to_fit(base["abc"], voice)
+
+
 @app.post("/api/jam/roll")
 async def jam_roll(body: JamRollIn) -> dict:
     """Create and queue a new Jam pass — snippets live in the hidden JAM_SPACE so they never
@@ -4911,11 +4926,11 @@ async def jam_roll(body: JamRollIn) -> dict:
 
     adv = _advanced_of(body)
     final_abc = _locked_score(locked_abc, adv) if locked_abc else ""
-    if final_abc and kind == "song" and body.voice_gender in (voices.MALE, voices.FEMALE) and not voices.has_cues(words):
-        final_abc, shifted_oct = voices.fit_voice(final_abc, body.voice_gender)
-        if shifted_oct:
-            log.info("Jam: shifted vocal score %+d octave(s) for %s voice on '%s'",
-                     shifted_oct, body.voice_gender, title)
+    if final_abc and kind == "song" and not voices.has_cues(words):
+        moved = _octaves_for(body.voice_gender, base_take, body.seed_take_id)
+        if moved:
+            final_abc = voices.move_octaves(final_abc, moved)
+            log.info("Jam: moved the tune %+d octave(s) for its singer (%s) on '%s'", moved, body.voice_gender or "the Seed's", title)
     seed = body.seed if body.seed is not None else int.from_bytes(os.urandom(4), "big")
     record = {
         "id": uuid.uuid4().hex[:12],

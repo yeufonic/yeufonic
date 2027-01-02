@@ -1840,6 +1840,8 @@
       space_id: jamSpaceId(),
       snippet: !isFullSong,
       base_take_id: baseScorePass ? baseScorePass.id : null,
+      // The Seed's own singer sings where the Seed does.  A Full Song of a pass is sung where the pass is.
+      seed_take_id: !opts.basePassId && snap.vocals === JamState.seedVocals ? seedId() : null,
       lock_score: Boolean(baseScorePass),
       instrumental: snap.vocals === 'instrumental',
       voice_gender: (snap.vocals === 'male' || snap.vocals === 'female') ? snap.vocals : null,

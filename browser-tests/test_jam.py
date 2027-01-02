@@ -202,6 +202,41 @@ def test_a_jam_starts_at_the_seeds_tempo(page, app_server):
     assert "185 BPM" in page.locator("#jam-bpm-val").inner_text()
 
 
+def test_a_pass_is_sung_in_the_seeds_octave(page, app_server):
+    """The Seed's singer keeps the octave of the Seed; another singer may be given it in theirs; and the Seed's is
+    back where it was when they are chosen again."""
+    made = make_song(page, app_server, style="indie rock, male vocal")
+    score = ("X:1\nT:Harbour\nM:4/4\nL:1/8\nQ:1/4=96\nV: Vocal clef=treble\nV: Ins clef=treble\nK:C\n% verse\n"
+             + 4 * "V: Vocal\n{0}\nV: Ins\nC2 E2 G2 E2 | F2 A2 c2 A2 |\n")
+    high, low, lifted = ('"C"c2 d2 e2 c2 | "F"d2 c2 A2 z2 |', '"C"C2 D2 E2 C2 | "F"D2 C2 A,2 z2 |', '"C"c2 d2 e2 c2 | "F"d2 c2 A2 z2 |')
+
+    def seeded(tune):
+        page.evaluate("""([id, abc]) => fetch('/api/takes/' + id + '/score', { method: 'PUT',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ abc }) })""", [made["id"], score.format(tune)])
+        page.reload()
+        page.wait_for_function("(id) => window.State && State.takes && takeById(id)", arg=made["id"])
+
+    def rolled(n):
+        with page.expect_response(lambda r: r.url.endswith("/api/jam/roll")) as got:
+            page.click('[data-jam-act="roll"]')
+        made_now = got.value.json()
+        wait_take(app_server, made_now["id"])
+        page.wait_for_selector(f'.jam-hist-card.selectable[data-pass-id="{made_now["id"]}"]', timeout=30000)
+        return made_now["abc"]
+
+    seeded(high)
+    open_jam(page, made["id"])
+    assert high in rolled(1), "a man's tune written high, and sung there by him"
+    page.evaluate("() => localStorage.removeItem('yue2.jam.sessions')")
+    seeded(low)
+    open_jam(page, made["id"])
+    assert low in rolled(1)
+    page.click('[data-jam-act="vocals"][data-v="female"]')
+    assert lifted in rolled(2), "too low for a woman: an octave up"
+    page.click('[data-jam-act="vocals"][data-v="male"]')
+    assert low in rolled(3), "the Seed's singer again, built on her pass"
+
+
 def test_jam_lyrics_edit_per_pass_and_reset(page, app_server):
     made = make_song(page, app_server, style="indie folk, acoustic guitar, female vocal")
     seed_lyrics = api(app_server, f"/api/takes/{made['id']}")["lyrics"]

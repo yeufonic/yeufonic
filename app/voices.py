@@ -44,6 +44,12 @@ FEMALE_TOP = 86.0
 # together, so a melody is never broken in the middle to make a point about a single phrase.
 LEAP = 7.0
 
+# A song one person sings is another matter: there the style decides who it is, and the planner writes for either in
+# much the same place.  Of a library's songs with "male vocal" in the style, nine in ten are written between 64 and 77,
+# and those for a woman between 69 and 86, each sung an octave lower.  A tune is moved only from outside these, so that
+# one already sung well by a man is not put an octave under him.
+ALONE = {MALE: (57.0, 77.0), FEMALE: (69.0, 86.0)}
+
 # ------------------------------------------------------------------ the cues in the lyrics
 _MALE_STRONG = r"male|masculine?|masculin[eo]?|m[aä]nnlich"
 _FEMALE_STRONG = r"female|feminine?|f[eé]minine?|femenin[ao]|weiblich"
@@ -371,6 +377,17 @@ def _octaves(mean: float, cue: str) -> int:
     return moved
 
 
+def octaves_alone(mean: float, voice: str) -> int:
+    """How many octaves to move a whole tune written at `mean` for one man or one woman to sing (see ALONE)."""
+    low, high = ALONE[voice]
+    moved = 0
+    while mean + 12 * moved >= high:
+        moved -= 1
+    while mean + 12 * moved < low:
+        moved += 1
+    return moved
+
+
 def moves(groups: list[list[dict[str, Any]]], cues: list[str | None]) -> list[int]:
     """The octaves each phrase moves by.  Neighbouring phrases of one voice that sit together are a
     stretch of tune and are judged, and moved, as one: the planner's habit is a whole run of lines
@@ -450,19 +467,33 @@ def register_of(abc: str) -> str | None:
     return MALE if mean < (MALE_TOP + FEMALE_FLOOR) / 2.0 else FEMALE
 
 
-def fit_voice(abc: str, voice: str) -> tuple[str, int]:
-    """Move a score's entire Vocal line uniformly by whole octaves so it sits in `voice`'s register
-    (`male` or `female`).  Returns `(abc, octaves_moved)`.  Preserves chords, bar-local accidentals,
-    key signatures, lyric alignment lines (`w:`), and accompaniment voices."""
-    if voice not in (MALE, FEMALE) or not (abc or "").strip():
-        return abc, 0
+def named_in(style: str) -> str | None:
+    """The one voice a style names, `male` or `female`; None for neither, and for both."""
+    man, woman = _word(_MALE_STRONG, style or ""), _word(_FEMALE_STRONG, style or "")
+    return None if man == woman else MALE if man else FEMALE
+
+
+def octaves_to_fit(abc: str, voice: str) -> int:
+    """How many octaves a score's Vocal line has to move for one `voice` (`male` or `female`) to sing it: none where
+    they sing it already (ALONE)."""
+    notes = read(abc or "")["notes"]
+    return octaves_alone(_mean(notes), voice) if notes else 0
+
+
+def octaves_between(abc: str, other: str) -> int | None:
+    """How many octaves a score's Vocal line is under another's, when both are one tune (in any key); else None."""
+    here, there = ([note["pitch"] for note in read(text or "")["notes"]] for text in (abc, other))
+    apart = {b - a for a, b in zip(here, there)}
+    return round(apart.pop() / 12) if len(here) == len(there) and len(apart) == 1 else None
+
+
+def move_octaves(abc: str, moved: int) -> str:
+    """The whole Vocal line moved by octaves.  Preserves chords, bar-local accidentals, key signatures, lyric
+    alignment lines (`w:`), and accompaniment voices."""
+    if not moved:
+        return abc
     plan = read(abc)
     notes = plan["notes"]
-    if not notes:
-        return abc, 0
-    moved = _octaves(_mean(notes), voice)
-    if not moved:
-        return abc, 0
     wanted = {id(note): moved for note in notes}
     lines = list(plan["lines"])
     keys = _key_at(lines)
@@ -474,7 +505,7 @@ def fit_voice(abc: str, voice: str) -> tuple[str, int]:
         new = _rewrite(lines[index], line_notes, wanted, keys[index], keep_chords=True)
         if new != lines[index]:
             lines[index], changed = new, True
-    return ("\n".join(lines) if changed else abc), (moved if changed else 0)
+    return "\n".join(lines) if changed else abc
 
 
 def _members(note: dict[str, Any], octaves: int | None, keep_chords: bool = False) -> list[tuple[dict[str, Any], int]]:

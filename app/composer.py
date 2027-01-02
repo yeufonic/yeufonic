@@ -284,15 +284,14 @@ def _shift_octaves(line: str, octaves: int) -> str:
 
 def fit_to_voice(hook: Hook, voice: str) -> tuple[Hook, int]:
     """The hook with its tune moved by whole octaves to where the chosen voice is sung, and by how
-    many.  The render takes the singer from the octave the vocal line is written in (voices.py),
-    so a man's tune hummed, or a guitar line played, between the two registers or below them
-    would otherwise be sung by whoever the model chose."""
+    many: a guitar line played low, or a tune hummed by somebody else.  One they can sing as it is stays where it is
+    (voices.ALONE)."""
     notes = voices.read(hook.head + hook.body)["notes"]
     total = sum(note["length"] for note in notes)
     if not total:
         return hook, 0
     mean = sum(note["pitch"] * note["length"] for note in notes) / total
-    octaves = voices._octaves(mean, voice)
+    octaves = voices.octaves_alone(mean, voice)
     if not octaves:
         return hook, 0
     lines, voice_now = hook.body.split("\n"), ""
