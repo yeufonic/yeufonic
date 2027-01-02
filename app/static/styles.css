@@ -32,6 +32,11 @@
   --play-bg: #f4f4f7;
   --play-fg: #101014;
   --play-bg-hover: #fff;
+  /* The editor header's buttons, which stand on a bar of their own colour: filled, so that they read as buttons. */
+  --head-btn: rgb(var(--ink) / 0.13);
+  --head-btn-hover: rgb(var(--ink) / 0.22);
+  --head-btn-line: rgb(var(--ink) / 0.26);
+  --head-btn-text: color-mix(in srgb, var(--text) 88%, var(--muted));
   --line: rgb(var(--ink) / 0.07);
   --text: #f4f4f7;
   --muted: #9b9ba8;
@@ -93,6 +98,9 @@
 
 /* Light: the same layout on white, with darker status colours so they read on it. */
 :root[data-theme="light"] {
+  --head-btn: rgb(255 255 255 / 0.88);
+  --head-btn-hover: #fff;
+  --head-btn-line: rgb(var(--ink) / 0.3);
   color-scheme: light;
   --bg: #f4f4f8;
   --bg-2: #ebebf1;
@@ -209,6 +217,9 @@
 
 /* High contrast: black and white, with lines and muted text strong enough to read. */
 :root[data-theme="contrast"] {
+  --head-btn: #262626;
+  --head-btn-hover: #3a3a3a;
+  --head-btn-line: rgb(255 255 255 / 0.6);
   --bg: #000;
   --bg-2: #000;
   --panel: #0b0b0b;
@@ -4145,9 +4156,9 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid var(--head-btn-line);
+  background: var(--head-btn);
+  color: var(--head-btn-text);
   font: inherit;
   font-size: 13.5px;
   padding: 7px 14px;
@@ -4159,12 +4170,13 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 }
 .ed-advanced-btn:hover {
   color: var(--text);
-  border-color: rgb(var(--accent-a-rgb) / 0.5);
+  background: var(--head-btn-hover);
+  border-color: rgb(var(--accent-a-rgb) / 0.7);
 }
 .ed-advanced-btn.is-active {
   color: var(--accent-a, #38bdf8);
   border-color: rgb(var(--accent-a-rgb) / 0.7);
-  background: rgb(var(--accent-a-rgb) / 0.12);
+  background: rgb(var(--accent-a-rgb) / 0.2);
   font-weight: 500;
 }
 .ed-advanced-btn .adv-icon {
@@ -4194,6 +4206,7 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 .ed-take-tools:not(.hidden) + .ed-picture-btn { margin-left: -8px; }   /* the tools' own gap, not the header's */
 .ed-picture-btn.hidden { display: none; }
 .ed-picture-btn:not(.hidden) + .ed-master-btn, .ed-picture-btn:not(.hidden) + .ed-master-btn.hidden + .ed-advanced-btn { margin-left: 0; }
+.ed-picture-btn:not(.has-art) { color: var(--muted); }
 .ed-picture-btn.has-art { color: var(--text); }
 .ed-picture-menu { position: fixed; z-index: 80; width: 280px; padding: 8px; border-radius: 12px; display: flex; flex-direction: column; gap: 4px;
   background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); }
@@ -4321,11 +4334,11 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 .ed-take-tools:not(.hidden) ~ .ed-advanced-btn { margin-left: 0; }
 .ed-tool {
   display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0;
-  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer;
+  border: 1px solid var(--head-btn-line); border-radius: 999px; background: var(--head-btn); color: var(--head-btn-text); cursor: pointer;
   transition: all 0.15s ease;
 }
 .ed-tool svg { width: 21px; height: 21px; }
-.ed-tool:hover:not(:disabled) { color: var(--info); border-color: rgb(var(--accent-a-rgb) / 0.5); background: var(--card-2); }
+.ed-tool:hover:not(:disabled) { color: var(--info); border-color: rgb(var(--accent-a-rgb) / 0.7); background: var(--head-btn-hover); }
 .ed-tool:focus-visible { outline: 2px solid var(--accent-a); outline-offset: 2px; }
 .ed-tool.lit, .ed-tool.lit:hover { color: var(--lit-take); }
 .ed-tool.on, .ed-tool.on:hover { color: var(--good); border-color: rgb(var(--good-rgb) / 0.5); background: rgb(var(--good-rgb) / 0.1); }
@@ -4343,9 +4356,10 @@ button.take-status.sung:hover { background: rgb(var(--warn-rgb) / 0.16); }
 body.rack-over-editor .rack-panel { z-index: 61; }
 body.rack-over-editor .modal:where(:not(#editor-modal)) { z-index: 62; }
 .ed-tabs { display: flex; gap: 4px; margin-left: 0; }
-.ed-tabs button { border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit;
+.ed-tabs button { border: 1px solid var(--head-btn-line); background: var(--head-btn); color: var(--head-btn-text); font: inherit;
   font-size: 13.5px; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
-.ed-tabs button.on { color: var(--text); border-color: rgb(var(--accent-a-rgb) / 0.7); background: rgb(var(--accent-a-rgb) / 0.14); }
+.ed-tabs button:hover { background: var(--head-btn-hover); }
+.ed-tabs button.on { color: var(--text); border-color: rgb(var(--accent-a-rgb) / 0.9); background: rgb(var(--accent-a-rgb) / 0.3); }
 .ed-head #editor-close { padding: 7px 16px; font-size: 13.5px; }
 /* The editor filling the browser window, and back (its button sits after Close) */
 .ed-max-btn { width: 34px; height: 34px; margin-left: -6px; }
