@@ -1233,6 +1233,9 @@
       return;
     }
 
+    // Where it was before, brought back into view: the browser's window may have been made smaller while it was shut.
+    if (rec.placed && rec.rect) { applyFloatingRect(rec, rec.rect, rec.heightLocked, false); return; }
+
     // Fresh unplaced Tier-1 window: if another unmaximized Tier-1 window sits open, cascade gently
     if (rec.spec.tier === 'floating' && !rec.placed && !rec.spec.directPanel) {
       var openPeers = Object.keys(registry).filter(function (id) {

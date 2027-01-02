@@ -1151,6 +1151,34 @@
     </div>
     <div class="score-view hidden" id="view-roll">
       <div class="roll-toolbar">
+        <!-- The transport first, where it stays whatever the window's width; what changes its length (Match, Continue, the key) last -->
+        <div class="roll-transport">
+          <div class="roll-deck">
+            <button id="roll-rewind" class="ghost compact" title="Return to start (Home)">⏮</button>
+            <button id="roll-prev" class="ghost compact" title="Back 1 bar (Left arrow)">◀ Back</button>
+            <button id="roll-play" class="ghost compact" title="Play / Pause (Space)">▶ Play</button>
+            <button id="roll-next" class="ghost compact" title="Forward 1 bar (Right arrow)">Forward ▶</button>
+            <span id="roll-time" class="roll-time muted small" title="Current Bar.Beat (Time)">1.1 (0:00)</span>
+          </div>
+          <button id="roll-metronome" class="ghost compact active" title="Toggle audible click track / metronome (C or M)">Click</button>
+          <button id="roll-chords" class="ghost compact active" title="Toggle chord accompaniment during playback (H)">Chords</button>
+          <select id="roll-along" class="compact-select" title="Play audio along with the roll">
+            <option value="none">Roll only</option>
+            <option value="take">With the take</option>
+            <option value="source">With the recording</option>
+          </select>
+          <button id="roll-split" class="ghost compact" title="Split stereo channels: MIDI on left, audio on right" disabled>Split L/R</button>
+          <button id="roll-follow" class="ghost compact active" title="Toggle auto-scroll to follow active bar during playback">Follow</button>
+        </div>
+        <div class="roll-history">
+          <button id="roll-undo-btn" class="ghost compact" title="Undo (Ctrl+Z)" disabled>Undo</button>
+          <button id="roll-redo-btn" class="ghost compact" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+        </div>
+        <div class="roll-zoom">
+          <button id="roll-zoom-out" class="ghost compact" title="Zoom out (− or _)">−</button>
+          <button id="roll-zoom-in" class="ghost compact" title="Zoom in (+ or =)">+</button>
+          <button id="roll-zoom-fit" class="ghost compact" title="Scroll to notes (F or 0)">Fit</button>
+        </div>
         <div class="roll-voices"></div>
         <div class="roll-select">
           <button id="roll-select-all" class="ghost compact" title="Select everything in the layer (Ctrl+A)">Select All</button>
@@ -1181,32 +1209,10 @@
             <option value="synth">Synth (Oscillator)</option>
           </select>
         </div>
-        <div class="roll-transport">
-          <button id="roll-rewind" class="ghost compact" title="Return to start (Home)">⏮</button>
-          <button id="roll-prev" class="ghost compact" title="Back 1 bar (Left arrow)">◀ Back</button>
-          <button id="roll-play" class="ghost compact" title="Play / Pause (Space)">▶ Play</button>
-          <button id="roll-next" class="ghost compact" title="Forward 1 bar (Right arrow)">Forward ▶</button>
-          <button id="roll-metronome" class="ghost compact active" title="Toggle audible click track / metronome (C or M)">Click</button>
-          <button id="roll-chords" class="ghost compact active" title="Toggle chord accompaniment during playback (H)">Chords</button>
-          <select id="roll-along" class="compact-select" title="Play audio along with the roll">
-            <option value="none">Roll only</option>
-            <option value="take">With the take</option>
-            <option value="source">With the recording</option>
-          </select>
-          <button id="roll-split" class="ghost compact" title="Split stereo channels: MIDI on left, audio on right" hidden>Split L/R</button>
-          <button id="roll-follow" class="ghost compact active" title="Toggle auto-scroll to follow active bar during playback">Follow</button>
-          <span id="roll-time" class="roll-time muted small" title="Current Bar.Beat (Time)">1.1 (0:00)</span>
-        </div>
-        <div class="roll-history">
-          <button id="roll-undo-btn" class="ghost compact" title="Undo (Ctrl+Z)" disabled>Undo</button>
-          <button id="roll-redo-btn" class="ghost compact" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
-        </div>
-        <div class="roll-zoom">
-          <button id="roll-zoom-out" class="ghost compact" title="Zoom out (− or _)">−</button>
-          <button id="roll-zoom-in" class="ghost compact" title="Zoom in (+ or =)">+</button>
-          <button id="roll-zoom-fit" class="ghost compact" title="Scroll to notes (F or 0)">Fit</button>
-        </div>
         <div class="roll-extra">
+          <button id="roll-fill-gaps" class="ghost compact" title="Harmonize empty bars with accompaniment notes from chords">Fill Gaps</button>
+          <button id="roll-compact-gaps" class="ghost compact" title="Remove silent empty bars and compact score">Compact Gaps</button>
+          <button id="roll-toggle-text" class="ghost compact" title="Toggle ABC text area">Show ABC</button>
           <div class="roll-match-split" id="roll-match-split">
             <button id="roll-match-lyrics" class="ghost compact" title="Match lyrics to vocal melody notes">Match Lyrics</button>
             <button id="roll-match-menu-btn" class="ghost compact roll-match-caret hidden" aria-haspopup="menu" aria-expanded="false" title="Choose how to match lyrics">▾</button>
@@ -1218,9 +1224,6 @@
             </div>
           </div>
           <button id="roll-continue" class="ghost compact" disabled>Continue</button>
-          <button id="roll-fill-gaps" class="ghost compact" title="Harmonize empty bars with accompaniment notes from chords">Fill Gaps</button>
-          <button id="roll-compact-gaps" class="ghost compact" title="Remove silent empty bars and compact score">Compact Gaps</button>
-          <button id="roll-toggle-text" class="ghost compact" title="Toggle ABC text area">Show ABC</button>
           <span id="roll-meta" class="muted small"></span>
         </div>
       </div>

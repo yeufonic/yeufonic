@@ -1529,6 +1529,9 @@
         record.className = 'ghost compact';
         record.addEventListener('click', function () { self.toggleRecord(); record.blur(); });
         play.parentNode.insertBefore(record, play.nextSibling);
+        // Both keep the room of the longest thing they say, so that the ones after them stay where they are
+        record.dataset.says = [t('● Count-in'), t('● Record Ins'), t('● Record Harmony'), t('● Record Vocal')].join('\n');
+        play.dataset.says = [t('⏸ Pause'), t('▶ Play')].join('\n');
       }
       if (sound && !document.getElementById('roll-keyboard')) {
         var keys = document.createElement('button');
@@ -3953,7 +3956,7 @@
       var btn = document.getElementById('roll-split');
       if (!btn) { return; }
       var withAudio = Boolean(this.alongMode && this.alongMode !== 'none');
-      btn.hidden = !withAudio;
+      btn.disabled = !withAudio;                   // greyed rather than gone, so that nothing beside it moves
       btn.classList.toggle('active', Boolean(this.splitChannels && withAudio));
       btn.setAttribute('aria-pressed', this.splitChannels && withAudio ? 'true' : 'false');
     },
@@ -4194,6 +4197,7 @@
       var playBtn = document.getElementById('roll-play');
       if (playBtn) {
         playBtn.textContent = t('⏸ Pause');
+        playBtn.classList.add('playing');
         playBtn.title = t('Pause (Space)');
       }
 
@@ -4450,6 +4454,7 @@
         var playBtn = document.getElementById('roll-play');
         if (playBtn) {
           playBtn.textContent = t('▶ Play');
+          playBtn.classList.remove('playing');
           playBtn.title = t('Play (Space)');
         }
         var ballEl = document.getElementById('roll-dancing-ball');

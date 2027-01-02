@@ -49,6 +49,8 @@ cannot creep back in.
 - **A section you paste keeps its name.** Pasted at the end of the song, its words are added to the lyrics too, so that it is sung.
 - **Words in time with the singing.** While a take plays along with the piano roll, its words are shown as they are sung. **Match Lyrics** also places them better, in songs whose lines start before the bar, and where the score had been lined up with the take a bar out.
 - **The piano roll has one button, at the top of the editor,** on every page, and **Done** is back to close it. Its sounds are fetched the first time you use them: a new install played plain tones.
+- **The piano roll's transport stands out, and its buttons stay where they are,** whatever you open it from.
+- **The editor's header buttons are easier to see,** in every theme.
 - **Notes stay as you wrote them.** A sharp or flat could change a note of the same letter in another octave when the score was saved. The sus2 and CM7 chords now sound right, and Undo no longer scrolls the view away.
 - **Short notes in the Harmony layer are all sung.** Some were left out where the tune moved from one note to the next.
 - **Taking a part out leaves nothing behind.** **Compact Gaps** could leave a section's name on the bar after it, and that bar was then sung twice. Deleting the end of a song now takes its chords and section names with it.

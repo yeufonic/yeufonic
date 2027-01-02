@@ -3135,6 +3135,7 @@ function paintRollStudio() {
     var playing = studioAudioPlaying();
     btn.dataset.studio = '1';
     btn.textContent = playing ? t('⏸ Pause') : t('▶ Play');
+    btn.classList.toggle('playing', playing);
     btn.title = playing ? t('Pause the studio audio (Space)') : t('Play the studio audio (Space)');
   } else if (btn.dataset.studio === '1') {
     delete btn.dataset.studio;

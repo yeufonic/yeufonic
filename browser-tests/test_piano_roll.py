@@ -734,6 +734,47 @@ def test_what_is_played_while_recording_is_sung(page, app_server, recording):
     assert sorted(n[3] for n in notes if n[1] == "Vocal")[-3:] == [n[3] for n in played] and chords == AS_WRITTEN
 
 
+PLACES = """() => { const bar = document.querySelector('.roll-toolbar').getBoundingClientRect(), at = {};
+    document.querySelectorAll('.roll-toolbar button, .roll-toolbar select, #roll-time').forEach(el => {
+      const box = el.getBoundingClientRect();
+      if (box.width) { at[el.id || el.title] = [Math.round(box.x - bar.x), Math.round(box.width)]; } });
+    at.tall = Math.round(bar.height);
+    return at; }"""
+
+
+def test_the_toolbar_stays_where_it_is(page, app_server, recording):
+    """What a button says used to move the ones after it, and the transport went from row to row: as the playhead moved (the
+    bar Continue starts from), with the layer (what Record says), while it played, and with the kind of take."""
+    rolled(page, app_server, recording)
+    first = page.evaluate(PLACES)
+    moved = lambda: {name: (first.get(name), at) for name, at in page.evaluate(PLACES).items() if name != "roll-continue" and first.get(name) != at}
+    page.evaluate("() => PianoRoll.seekTick(1700)")                # bar 107
+    assert not moved()
+    for layer in ("Ins", "Harmony", "Chords", "Vocal", "All"):
+        page.evaluate("name => PianoRoll.setLayer(name)", layer)
+        assert not moved(), layer
+    page.evaluate("() => PianoRoll.seekTick(0)")
+    page.click("#roll-play")
+    page.locator("#roll-play.playing").wait_for()                 # the key stays down while it plays
+    assert not moved()
+    page.click("#roll-play")
+    page.wait_for_function("() => !document.getElementById('roll-play').classList.contains('playing')")
+    assert not moved()
+
+    transport = ("roll-rewind", "roll-prev", "roll-play", "roll-record", "roll-next", "roll-time", "roll-metronome", "roll-chords", "roll-along",
+                 "roll-split", "roll-follow", "roll-undo-btn", "roll-redo-btn")
+    page.click("#score-close")
+    for kind, width in (("Song", 1280), ("Instrumental", 1600)):  # the same in an empty roll, and in a window of another size
+        page.set_viewport_size({"width": width, "height": 900})
+        another(page, kind)
+        page.click("#song-roll")
+        page.wait_for_selector("#roll-grid")
+        places = page.evaluate(PLACES)
+        assert [places[name] for name in transport] == [first[name] for name in transport], kind
+        assert places["roll-play"][0] < 200
+        page.click("#score-close")
+
+
 def midi_keyboards(page):
     """A browser with MIDI that has already said yes, and keyboards to plug in: midi.plug(name), midi.pull(name) and
     midi.send(name, bytes), as the Web MIDI API has them."""
@@ -763,8 +804,11 @@ def test_a_midi_keyboard_plays_in_the_roll(page, app_server, recording):
     send = lambda *data: page.evaluate("data => midi.send('Harbour 49', ...data)", list(data))
     lit = lambda: "active" in button.get_attribute("class")
     assert page.evaluate("() => midi.asked") == 0                 # the browser is never made to ask by opening the roll
-    row = [page.locator(name).bounding_box()["y"] for name in (".roll-sound", ".roll-transport")]
-    assert abs(row[0] - row[1]) < 2                               # the button costs the grid no room
+    tall = lambda: page.locator(".roll-toolbar").bounding_box()["height"]
+    with_it = tall()
+    button.evaluate("b => { b.style.display = 'none'; }")
+    assert tall() == with_it                                      # the button costs the grid no room
+    button.evaluate("b => { b.style.display = ''; }")
 
     page.evaluate("() => { midi.allow = false; }")
     button.click()
