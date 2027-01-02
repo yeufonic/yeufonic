@@ -41,7 +41,8 @@ def test_the_roll_opens_from_the_song_page_and_done_goes_back_to_it(page, app_se
     assert page.locator("#style").is_visible() and page.input_value("#style") == "acoustic folk, warm vocal"
 
     page.click('#ed-tabs [data-edtab="score"]')                  # from the Score page, back to the Score page
-    assert page.get_by_role("button", name="Piano roll").count() == 1          # the one in the top row, on both pages
+    # The one in the top row, on both pages.  Exact: the Score button on every take behind the editor speaks of it too.
+    assert page.get_by_role("button", name="Piano roll", exact=True).count() == 1
     page.click("#song-roll")
     settled(page)
     page.click("#score-close")
