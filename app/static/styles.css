@@ -10039,7 +10039,18 @@ body.knob-dragging { cursor: ns-resize !important; user-select: none !important;
 .sounds-panel .jam-part-chip { max-width: 100%; min-width: 0; }
 .sounds-panel .sound-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds-panel .jam-pips { flex: 0 0 auto; }
-.sounds-panel .jam-palette-chips { max-height: 190px; overflow-y: auto; }
+.sounds-panel .jam-palette-chips { max-height: 240px; overflow-y: auto; }
+/* The instruments' families, above those of the one that is open. */
+.sound-families { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.sound-family {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px 5px 11px; border-radius: 8px;
+  border: 1px solid var(--input-border); background: transparent; color: var(--text);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.sound-family:hover { border-color: var(--input-border-hover); }
+.sound-family .chev { width: 12px; height: 12px; color: var(--muted); }
+.sound-family.open { background: rgb(var(--ink) / 0.09); border-color: var(--input-border-hover); }
+.sound-family.open .chev { transform: rotate(180deg); }
 .jam-part-x { border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; padding: 0 2px; }
 .jam-part-x:hover { color: var(--bad); }
 

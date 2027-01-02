@@ -23,6 +23,14 @@ def test_a_pass_is_rolled_built_on_and_kept_out_of_the_library(page, app_server)
     assert page.locator(".jam-part-chip").count() >= 2
     assert "Seed" in page.locator(".jam-roll-from").inner_text()
 
+    # The instruments are by family, one open at a time, as under the style box.
+    assert page.locator(".jam-pick-chip").count() == 0
+    page.click('.sound-family[data-family="woodwind"]')
+    assert page.locator(".jam-pick-chip").all_text_contents() == \
+        ["+ Saxophone", "+ Flute", "+ Clarinet", "+ Oboe", "+ Bassoon", "+ Pan flute"]
+    page.click('.sound-family[data-family="woodwind"]')
+    assert page.locator(".jam-pick-chip").count() == 0
+
     # A Part added counts as a change on Roll.
     page.click('.jam-tab[data-tab="genre"]')
     page.click('.jam-pick-chip[data-part-name="Shoegaze"]')

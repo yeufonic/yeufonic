@@ -1118,6 +1118,7 @@
     feelOpen: false,
     holdSeed: true,     // roll with the base's seed by default, so a pass differs only by what was changed
     paletteTab: 'inst',
+    paletteFamily: '',
     searchQuery: '',
     passes: [],         // [{ num, id, title, status, progress, stage, hasAudio, hasScore, duration, snapshot, diffs, error }; the Seed and scratch passes]
     lastPassNum: 0,
@@ -2285,7 +2286,7 @@
     var q = JamState.searchQuery.trim().toLowerCase();
     var activeSet = {};
     JamState.parts.forEach(function (p) { activeSet[p.name.toLowerCase()] = true; });
-    var tabItems = PALETTE[JamState.paletteTab] || [];
+    var tabItems = window.Sounds.shelf(JamState.paletteTab, JamState.paletteFamily);
     var filtered = q
       ? Object.keys(PALETTE).reduce(function (acc, cat) {
           PALETTE[cat].forEach(function (name) {
@@ -2300,6 +2301,9 @@
       return '<button type="button" class="jam-pick-chip' + (added ? ' added' : '') + '" data-jam-act="toggle-part" data-part-name="' + escHtml(item.name) + '" data-part-cat="' + escHtml(item.cat) + '">' +
         (added ? '\u2713 ' : '+ ') + escHtml(item.name) + '</button>';
     }).join('');
+    if (!q && JamState.paletteTab === 'inst') {
+      paletteHtml = window.Sounds.familiesHtml(JamState.paletteFamily, 'data-jam-act="palette-family"') + paletteHtml;
+    }
     if (q && !filtered.some(function (i) { return i.name.toLowerCase() === q; })) {
       paletteHtml = '<button type="button" class="jam-pick-chip custom" data-jam-act="add-custom-part">' + t('+ Add \u201C{text}\u201D', { text: escHtml(JamState.searchQuery.trim()) }) + '</button>' + paletteHtml;
     }
@@ -3031,6 +3035,11 @@
     if (act === 'scope-full') { JamState.fastLoop = false; paintTopbar(); return; }
     if (act === 'palette-tab') {
       JamState.paletteTab = btn.dataset.tab;
+      paintPartsCol();
+      return;
+    }
+    if (act === 'palette-family') {
+      JamState.paletteFamily = JamState.paletteFamily === btn.dataset.family ? '' : btn.dataset.family;
       paintPartsCol();
       return;
     }

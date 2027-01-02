@@ -7,21 +7,25 @@
 (function () {
   'use strict';
 
+  /* The instruments, by family: what is shown is the families, and the instruments of the one that is open. */
+  var FAMILIES = [
+    ['keys', t('Keys'), ['Acoustic piano', 'Fender Rhodes', 'Wurlitzer', 'Hammond organ', 'Clavinet', 'Pipe organ', 'Harpsichord']],
+    ['synths', t('Synths'), ['Analog synth', 'Synth pad', 'Lead synth', 'Supersaw synth', 'Pluck synth', 'Arpeggiated synth',
+      'Synth brass', 'Synth bells', 'Chiptune lead', 'Vocoder']],
+    ['guitars', t('Guitars'), ['Acoustic guitar', 'Fingerpicked guitar', 'Nylon guitar', 'Clean guitar', 'Distorted guitar',
+      '12-string guitar', 'Pedal steel', 'Banjo', 'Mandolin', 'Ukulele']],
+    ['bass', t('Bass'), ['Bass guitar', 'Upright bass', 'Funky bass', 'Synth bass', '808 bass', 'Moog bass', 'Acid bass',
+      'Reese bass', 'Wobble bass']],
+    ['drums', t('Drums'), ['Acoustic drums', 'Punchy drums', 'Brush drums', 'Electronic drums', '808 drums', 'Steel drums',
+      'Congas', 'Bongos', 'Cajon', 'Shakers', 'Tambourine', 'Timpani']],
+    ['strings', t('Strings'), ['Warm strings', 'Violin', 'Viola', 'Cello', 'String quartet', 'Harp']],
+    ['brass', t('Brass'), ['Brass section', 'Trumpet', 'Muted trumpet', 'Trombone', 'French horn', 'Tuba']],
+    ['woodwind', t('Woodwind'), ['Saxophone', 'Flute', 'Clarinet', 'Oboe', 'Bassoon', 'Pan flute']],
+    ['other', t('Other'), ['Vibraphone', 'Glockenspiel', 'Marimba', 'Accordion', 'Harmonica', 'Sitar', 'Choir']]
+  ];
+
   var PALETTE = {
-    inst: [
-      'Acoustic piano', 'Fender Rhodes', 'Wurlitzer', 'Hammond organ', 'Clavinet',
-      'Analog synth', 'Synth pad', 'Lead synth',
-      'Supersaw synth', 'Pluck synth', 'Arpeggiated synth', 'Synth brass', 'Synth bells', 'Chiptune lead', 'Vocoder',
-      'Acoustic guitar', 'Fingerpicked guitar', 'Nylon guitar', 'Clean guitar',
-      'Distorted guitar', '12-string guitar', 'Pedal steel',
-      'Bass guitar', 'Upright bass', 'Funky bass', 'Synth bass', '808 bass',
-      'Moog bass', 'Acid bass', 'Reese bass', 'Wobble bass',
-      'Warm strings', 'Violin', 'Cello', 'Harp',
-      'Saxophone', 'Trumpet', 'Muted trumpet', 'Trombone', 'Brass section',
-      'Flute', 'Clarinet', 'Oboe',
-      'Vibraphone', 'Steel drums', 'Banjo', 'Mandolin', 'Ukulele',
-      'Accordion', 'Harmonica', 'Choir'
-    ],
+    inst: FAMILIES.reduce(function (all, family) { return all.concat(family[2]); }, []),
     genre: [
       'Pop', 'Electro-pop', 'Dream pop', 'Chamber pop',
       'Indie rock', 'Classic rock', 'Alternative rock', 'Punk rock', 'Post-rock', 'Shoegaze', 'Metal',
@@ -46,18 +50,33 @@
       'Intimate acoustic', 'Clean acoustic mix', 'Raw garage mix', 'Big arena sound'
     ],
     rhythm: [
-      'Acoustic drums', 'Punchy drums', 'Brush drums', 'Electronic drums', '808 drums',
       'Four-on-the-floor', 'Driving beat', 'Breakbeat', 'Syncopated groove', 'Laid-back groove',
       'Half-time feel', 'Double-time', 'Swing pocket', 'Shuffle beat', 'Waltz 3/4',
-      'Rimshot snare', 'Handclaps', 'Finger snaps', 'Shakers', 'Tambourine',
-      'Congas', 'Bongos', 'Cajon', 'Minimal percussion'
+      'Rimshot snare', 'Handclaps', 'Finger snaps', 'Minimal percussion'
     ]
   };
 
   var TABS = [['inst', t('Instruments')], ['play', t('Playing')], ['genre', t('Genres')], ['prod', t('Production')], ['rhythm', t('Rhythm')]];
   var LEVELS = { 1: t('Subtle'), 2: t('Normal'), 3: t('Prominent'), 4: t('Lead') };
   var OPEN_KEY = 'yue2.soundsOpen';
-  var view = { tab: 'inst', query: '' };
+  var view = { tab: 'inst', query: '', family: '' };
+
+  /* What a tab shows while nothing is searched for.  The instruments are one family's at a time, none while all are shut. */
+  function shelf(tab, open) {
+    if (tab !== 'inst') { return PALETTE[tab] || []; }
+    var family = FAMILIES.filter(function (f) { return f[0] === open; })[0];
+    return family ? family[2] : [];
+  }
+
+  /* The families as buttons that open and shut; `attrs` is what the page they are on knows a click by. */
+  function familiesHtml(open, attrs) {
+    return '<div class="sound-families">' + FAMILIES.map(function (family) {
+      var on = family[0] === open;
+      return '<button type="button" class="sound-family' + (on ? ' open' : '') + '" data-family="' + family[0] + '" aria-expanded="' + on + '"' +
+        (attrs ? ' ' + attrs : '') + '>' + esc(family[1]) +
+        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
+    }).join('') + '</div>';
+  }
 
   /* Which shelf a tag belongs on, by what it names; a genre when nothing says otherwise. */
   function kind(tag) {
@@ -138,13 +157,14 @@
     var names = query
       ? Object.keys(PALETTE).reduce(function (all, cat) { return all.concat(PALETTE[cat]); }, [])
           .filter(function (name) { return name.toLowerCase().indexOf(query) >= 0; })
-      : PALETTE[view.tab];
-    el('sounds-list').innerHTML = names.map(function (name) {
+      : shelf(view.tab, view.family);
+    var families = !query && view.tab === 'inst' ? familiesHtml(view.family) : '';
+    el('sounds-list').innerHTML = families + (names.map(function (name) {
       var on = mine.some(function (sound) { return same(sound.name, name); });
       return '<button type="button" class="jam-pick-chip' + (on ? ' added' : '') + '" data-add="' + esc(name) + '" aria-pressed="' + on + '">' +
         (on ? '\u2713 ' : '+ ') + esc(name) + '</button>';
-    }).join('') || '<button type="button" class="jam-pick-chip custom" data-add="' + esc(view.query.trim()) + '">' +
-      esc(t('+ Add \u201C{text}\u201D', { text: view.query.trim() })) + '</button>';
+    }).join('') || (query ? '<button type="button" class="jam-pick-chip custom" data-add="' + esc(view.query.trim()) + '">' +
+      esc(t('+ Add \u201C{text}\u201D', { text: view.query.trim() })) + '</button>' : ''));
   }
 
   function toggle(on) {
@@ -200,6 +220,7 @@
       var button = e.target.closest('button');
       if (!button) { return; }
       if (button.dataset.tab) { view.tab = button.dataset.tab; view.query = el('sounds-search').value = ''; paint(); }
+      else if (button.dataset.family) { view.family = view.family === button.dataset.family ? '' : button.dataset.family; paint(); }
       else if (button.classList.contains('jam-part-x')) { put(button.parentElement.dataset.sound, 0); }
       else if (button.dataset.add) { put(button.dataset.add, button.classList.contains('added') ? 0 : 2); }
     });
@@ -208,5 +229,5 @@
     if (was === '1') { toggle(true); }
   }
 
-  window.Sounds = { palette: PALETTE, tabs: TABS, levels: LEVELS, kind: kind, worded: worded, read: read, written: written, paint: paint, wire: wire };
+  window.Sounds = { palette: PALETTE, shelf: shelf, familiesHtml: familiesHtml, tabs: TABS, levels: LEVELS, kind: kind, worded: worded, read: read, written: written, paint: paint, wire: wire };
 })();
