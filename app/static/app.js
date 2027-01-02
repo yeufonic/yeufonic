@@ -9232,8 +9232,9 @@ function inSight(node) {
 }
 
 /* The status line is in the editor, which Jam, Settings and the other windows cover: a message sent while it
-   cannot be seen is shown over whatever is open.  One at a time; a click puts it away. */
-function popMessage(message, kind) {
+   cannot be seen is shown over whatever is open.  One at a time; a click puts it away.  It fades by itself, unless it
+   `stays` until the next one (work that is still going on). */
+function popMessage(message, kind, stays) {
   var old = $('message-pop');
   if (old) { clearTimeout(old.timer); old.remove(); }
   if (!message) { return; }
@@ -9244,7 +9245,11 @@ function popMessage(message, kind) {
   pop.textContent = message;
   pop.addEventListener('click', function () { pop.remove(); });
   (document.fullscreenElement || document.body).appendChild(pop);
-  pop.timer = setTimeout(function () { pop.remove(); }, kind === 'bad' ? 12000 : 5000);
+  if (stays) { return; }
+  pop.timer = setTimeout(function () {
+    pop.classList.add('fading');
+    pop.timer = setTimeout(function () { pop.remove(); }, 400);
+  }, kind === 'bad' ? 12000 : 5000);
 }
 
 if (typeof window !== 'undefined') {
@@ -24656,29 +24661,26 @@ function npTitle(text, takeId, tip) {
 /* A take file (.yeufonic.json) someone saved becomes a new take in this space, holding its plan, ready to render:
    from the Import take button, or dropped on the library. */
 /* Import take (#60): a recipe (.yeufonic.json), a zip from Save (the recipe, its audio, its recording under
-   recording/), or a recipe chosen with its recording.  The server sorts them out; the note says how the take came. */
+   recording/), or a recipe chosen with its recording.  The server sorts them out; a message says how the take came. */
 async function importTakeFile(files) {
   files = Array.prototype.slice.call(files || []).filter(Boolean);
   if (!files.length) { return; }
   var named = files.map(function (f) { return f.name; }).join(', ');
   if (!files.some(function (f) { return /\.(json|zip)$/i.test(f.name); })) {
-    importNote(t('Choose a Yeufonic take file (.yeufonic.json) or a zip saved with one: {name}', { name: named }), 'bad');
+    popMessage(t('Choose a Yeufonic take file (.yeufonic.json) or a zip saved with one: {name}', { name: named }), 'bad');
     return;
   }
   var form = new FormData();
   files.forEach(function (f) { form.append('files', f, f.name); });
   form.append('space_id', targetSpaceId());
-  importNote(t('Importing {name}…', { name: named }), '');
+  popMessage(t('Importing {name}…', { name: named }), 'good', true);
   var got;
   try {
     got = await api('/api/takes/import-file', { method: 'POST', body: form });
   } catch (err) {
-    importNote(t('Could not import “{name}”: {message}', { name: named, message: err.message }), 'bad');
+    popMessage(t('Could not import “{name}”: {message}', { name: named, message: err.message }), 'bad');
     return;
   }
-  await loadSources();
-  await loadTakes();
-  if (typeof openTakeInLibrary === 'function') { openTakeInLibrary(got.id); }
   var notes = [got.rendition ? t('Imported “{title}” with its audio: it is ready to play.', { title: got.title })
     : t('Imported “{title}”: its plan is ready to render.', { title: got.title })];
   if (got.recording === 'linked') { notes.push(t('It is linked to its recording.')); }
@@ -24691,15 +24693,12 @@ async function importTakeFile(files) {
   if (got.missing_voice) {
     notes.push(t('No recorded voice called {value} here: it renders without one until you choose a voice.', { value: got.missing_voice }));
   }
-  importNote(notes.join(' '), (got.missing_loras && got.missing_loras.length) || got.missing_voice ? 'bad' : '');
-}
-
-/* What an import did, beside the Import take button: no window to answer, it stays until the next import. */
-function importNote(text, kind) {
-  var note = $('take-import-note');
-  if (!note) { return; }
-  note.textContent = text || '';
-  note.className = 'import-note' + (kind ? ' ' + kind : '');
+  // Something the take needs is shown for longer than what went well.
+  var lacks = got.recording === 'missing' || (got.missing_loras && got.missing_loras.length) || got.missing_voice;
+  popMessage(notes.join(' '), lacks ? 'bad' : 'good');
+  await loadSources();
+  await loadTakes();
+  if (typeof openTakeInLibrary === 'function') { openTakeInLibrary(got.id); }
 }
 
 function wireTakeImport() {

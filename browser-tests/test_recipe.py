@@ -64,9 +64,11 @@ def test_the_recipe_is_saved_beside_the_audio_and_alone_and_comes_back_as_a_take
     assert imported["status"] == "planned" and imported["abc"] == original["abc"]
     assert imported["seed"] == original["seed"] and imported["style"] == original["style"]
     assert "plan ready" in card(page, new_id).inner_text()
-    # Imported at once, with no window to answer: the note beside the button says so.
+    # Imported at once, with no window to answer: a message says so, over the page, and goes by itself.
     assert page.locator("#confirm-modal.hidden").count() == 1
-    assert "ready to render" in page.locator("#take-import-note").inner_text()
+    assert "ready to render" in page.locator("#message-pop").inner_text()
+    assert page.locator(".libhead #message-pop").count() == 0     # it takes no room from the list
+    page.wait_for_function("() => !document.getElementById('message-pop')", timeout=8000)
 
     # And it renders.
     card(page, new_id).locator(".take-status, [data-act='render']").first.wait_for()
@@ -76,7 +78,7 @@ def test_the_recipe_is_saved_beside_the_audio_and_alone_and_comes_back_as_a_take
 
 @pytest.mark.console_allows("status of 400")
 def test_a_file_that_is_not_a_take_is_refused_and_says_so(page, app_server, tmp_path):
-    """No window to answer: the note beside Import take says why, and nothing is made."""
+    """No window to answer: a message says why, and nothing is made."""
     def count():
         listed = api(app_server, "/api/takes")
         return len(listed["takes"] if isinstance(listed, dict) else listed)
@@ -84,6 +86,6 @@ def test_a_file_that_is_not_a_take_is_refused_and_says_so(page, app_server, tmp_
     bad = tmp_path / "notes.json"
     bad.write_text('{"hello": "world"}')
     page.set_input_files("#take-import-file", str(bad))
-    page.wait_for_function("() => /no Yeufonic take file/.test(document.getElementById('take-import-note').textContent)")
+    page.locator("#message-pop.bad", has_text="no Yeufonic take file").wait_for()
     assert page.locator("#confirm-modal.hidden").count() == 1
     assert count() == before

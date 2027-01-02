@@ -1741,6 +1741,7 @@ details.block[open] > summary { margin-bottom: 10px; }
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere;
 }
 #message-pop.bad { border-color: var(--bad); color: var(--bad); }
+#message-pop.fading { opacity: 0; transition: opacity 0.4s; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--card-2); color: var(--muted); }
 .badge.ok { color: var(--good); }
 .chart {
@@ -3546,8 +3547,6 @@ input.roll-type {
   color: var(--accent, #a78bfa);
 }
 #save-run:disabled { opacity: 0.5; cursor: default; }
-.import-note { font-size: 12.5px; color: var(--muted); align-self: center; }
-.import-note.bad { color: var(--bad, #f87171); }
 #takes.drop-take { outline: 2px dashed rgba(163, 230, 53, 0.55); outline-offset: 4px; border-radius: 12px; }
 .structure-total { font-size: 12px; }
 .structure-total.over { color: var(--bad); }
